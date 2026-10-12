@@ -1,0 +1,76 @@
+# Traffitect
+
+Traffitect is a browser-based 3D city-building game focused on road design and
+traffic management.
+
+The current milestone is a minimal technical prototype. It provides a 3D scene,
+top-down camera controls, a ground plane, and the initial application setup.
+Road construction, vehicles, routing, and traffic simulation are planned for
+later stages.
+
+## Stack
+
+- React.
+- TypeScript with strict settings.
+- Vite.
+- Three.js and React Three Fiber.
+- `@react-three/drei` for scene controls.
+- Zustand for small application state.
+- Vitest and React Testing Library.
+- ESLint and Prettier.
+
+Playwright, Web Workers, backend services, authentication, and persistence are
+not part of this initial setup.
+
+## Requirements
+
+- Node.js 22 or newer.
+- npm 10 or newer.
+
+## Installation
+
+```bash
+npm install
+```
+
+## Development
+
+Start the Vite development server:
+
+```bash
+npm run dev
+```
+
+Build and preview the production bundle:
+
+```bash
+npm run build
+npm run preview
+```
+
+## Checks
+
+```bash
+npm run lint
+npm run typecheck
+npm run test
+npm run format:check
+```
+
+Use `npm run test:watch` for watch mode and `npm run format` to format the
+repository.
+
+## Project Structure
+
+```text
+src/
+  components/   Shared UI components.
+  scene/        React Three Fiber scene components.
+  shared/       Shared theme values and utilities.
+  state/        Minimal Zustand stores.
+  styles/       Global reset, base styles, and design tokens.
+  test/         Vitest setup.
+```
+
+See [the architecture overview](docs/architecture/overview.md) and [the testing
+guide](docs/development/testing.md) for more details.

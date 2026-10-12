@@ -1,0 +1,10 @@
+.app {
+    position: relative;
+    min-height: 100dvh;
+    overflow: hidden;
+}
+
+.sceneArea {
+    position: absolute;
+    inset: 0;
+}
