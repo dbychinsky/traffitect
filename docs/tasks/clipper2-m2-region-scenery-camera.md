@@ -65,6 +65,31 @@ Do not allow the adapter to return a successful partial network without explicit
 - Provide simple, visible loading and rejection diagnostics for region initialization, plus dev-only snapshot fields for region ID, loaded count, excluded unsupported segments, region bounds and camera frame.
 - Preserve mobile/desktop Road tool and existing controls; do not add simulation panels or unrelated functionality.
 
+## 4A. Camera controls — full 360-degree orbit with mouse wheel button
+
+User-requested correction to the current camera behavior:
+
+- Scrolling the mouse wheel **only zooms** in/out; it must not rotate the camera or switch tools.
+- **Press and hold the middle mouse button (the scroll wheel), then drag the mouse** to orbit the camera around the current target. Horizontal drag must support a full continuous **360° yaw rotation**, not stop at a half-circle or a restricted azimuth. Vertical drag may adjust pitch within safe above-ground limits; do not flip below terrain.
+- Keep existing useful orbit/pan gestures where they do not conflict, and document right-button behavior based on actual current controls. Mousewheel-click/drag must not start or finish roads, select roads, upgrade roads or change history.
+- Camera target and controls must work across the authored Region 01 bounds and must not reset after selection, road edits, or rerenders.
+- Verify in browser with multiple full middle-button drag rotations, zoom with wheel scroll, and build a road immediately after rotating. Do not claim full 360° rotation from HTTP 200 or unit tests alone.
+
+## 4B. Road upgrade workflow — Cities: Skylines-style interaction
+
+User-requested UX correction: **merely selecting a road must NEVER change its width**. Replace any implicit "select road → becomes wider" behavior with an intentional road **Upgrade** action.
+
+- Keep `Select` mode strictly read-only: clicking a source road highlights it and shows its profile/width; no automatic geometry or history mutation.
+- Add a simple, explicit `Upgrade` mode in the existing Road tool panel (do not redesign the whole UI). The user **chooses the target road profile/type first** (e.g. existing `local`/`wide`; `highway` only if integrated and validated) and then clicks an existing source road to apply that profile. This is the interaction principle inspired by Cities: Skylines; it is not a requirement to copy its entire UI.
+- Upgrade a source road segment, never an arbitrary compiled split piece or asphalt triangle. Hit-testing must be deterministic at intersections, work at different zoom levels and not intercept camera drags.
+- Show hovered road/upgrade target preview or highlight clearly without mutating the accepted network before click. If same profile is already applied, do nothing (no history step/no compile).
+- An upgrade click uses the **existing atomic profile-change transaction**: candidate `RoadNetwork` → `compileRoadGeometry` → publish network+surface together on valid, or preserve previous accepted state and show typed rejection on failure.
+- Preserve segment ID, neighboring roads, junction connectivity and source-to-compiled mapping. Do not mutate legacy adapter profile catalog globally just to upgrade one road. Make it possible to switch road type/profile again by choosing another target profile.
+- After a successful upgrade, keep Upgrade mode active to allow upgrading multiple roads, unless explicit user choice exits it. `Escape` cancels hover/upgrade targeting or returns to Select/Road mode in a documented manner, without undoing accepted road changes.
+- Reuse existing `changeProfile`/history boundary, if present. Do not create a second profile-mutation implementation, and do not add new Undo/Redo features in this task.
+- The existing Phase 4.1 explicit property-edit controls may remain only if clearly intentional. Remove/disable any profile change triggered as a side effect of selection, and make the primary interaction "choose profile → click road".
+- Do not draw a second accepted asphalt mesh to highlight an upgrade; reuse non-interactive outline/centerline indicators.
+
 ## 5. Unit tests and acceptance evidence
 
 Add focused Vitest tests grounded in legacy region data for:
@@ -81,6 +106,10 @@ Add focused Vitest tests grounded in legacy region data for:
 10. Scenery mapping, camera settings/target, ground picking and ground bounds are testable; no scenery raycast obstruction.
 11. Deterministic region load and compiled geometry given source record order permutations.
 12. Existing M1 and Phase 1–4.2 regression tests remain green.
+13. Select mode clicking a road never changes profile, area or history; Upgrade mode changes only clicked source segment's profile after preselecting target profile.
+14. Upgrade success/rejection and same-profile no-op use the existing atomic edit/history logic and preserve unrelated roads and IDs.
+15. Upgrade road picking works near intersections and under different zoom levels; camera middle-button drag never upgrades or builds roads.
+16. Middle-button drag changes camera yaw through 360° without changing road state; wheel scroll changes zoom only. Validate event/control configuration and supplement with manual browser review.
 
 Track unconverted features precisely; this M2 is not full legacy parity.
 
@@ -91,9 +120,12 @@ Run the new project Vite server (typically `http://127.0.0.1:5180/`, never confu
 Provide this manual checklist:
 
 - [ ] Region 01 opens with recognizable authored ground, road layout and scenery.
-- [ ] Camera initially frames the region; orbit and zoom remain usable and stable.
+- [ ] Camera initially frames the region; **hold and drag the middle mouse button (scroll wheel) to orbit horizontally through a full 360°**; **scroll the wheel to zoom only**. Camera movement must not edit roads.
 - [ ] Existing straight roads are visible as one coherent pavement, including junctions without cracks/spikes.
-- [ ] Region road can be selected, deleted and have its profile changed.
+- [ ] Selecting an existing road highlights it **without changing width/profile**.
+- [ ] Choose Upgrade mode, select target profile (e.g. wide), then click a road to widen **that road only**; select local and click to switch it back. The target preview must not alter geometry before click.
+- [ ] Upgrading a road does not affect nearby roads and preserves crossings; an invalid upgrade rejects atomically with visible diagnostics.
+- [ ] Region road can also be deleted using existing management controls.
 - [ ] New road can be added over region ground and joined to an existing road.
 - [ ] Empty/new scene behavior (if exposed) does not wipe the region unexpectedly.
 - [ ] Reload/remount semantics are documented and match user expectation; edits never disappear from incidental rerenders.
@@ -104,7 +136,7 @@ Record an actual screenshot/user acceptance outcome; no claims of manual click t
 
 ## 7. Out of scope
 
-No cubic compiler, curved-road editing, lane topology, markings, materials parity, routing, traffic, vehicles, analytics, closures, persistence or bulk migration of legacy UI. No copying old B1–B5 Boolean/triangulation stack. No silent fallback, tolerance weakening, clipping away thin positive-area features or bogus visual overlays.
+No cubic compiler, curved-road editing, lane topology, markings, materials parity, routing, traffic, vehicles, analytics, closures, persistence or bulk migration of legacy UI. The explicitly requested middle-button 360° camera orbit and intentional road Upgrade mode in §4A–4B are in scope. No copying old B1–B5 Boolean/triangulation stack. No silent fallback, tolerance weakening, clipping away thin positive-area features or bogus visual overlays.
 
 Stop and report a genuine blocker if region data cannot be adapted without losing identities/coverage, if a profile name collision cannot be resolved without changing existing user roads, or if the initial network would bypass atomic geometry validation.
 
@@ -112,7 +144,7 @@ Stop and report a genuine blocker if region data cannot be adapted without losin
 
 Run targeted Vitest and applicable existing geometry/editor/adapter tests, `npm run typecheck`, `npm run lint`, `npm run build`, changed-files Prettier and `git diff --check`. Report `architecture:check` absence if unavailable; don't mass-format unrelated baseline files. No Playwright/full E2E.
 
-Create/update a short English M2 region-migration record documenting provenance, included/excluded roads, region assets, exact data choices, camera settings, initialization semantics, test results and unsupported legacy capabilities. Update **local** roadmap preserving Phase 2/3/4.1 acceptance, deferred Phase 4.2, M1 status and local changes. Don't start M3.
+Create/update a short English M2 region-migration record documenting provenance, included/excluded roads, region assets, exact data choices, camera settings, middle-button 360° orbit vs wheel zoom behavior, road selection vs Upgrade mode semantics, initialization semantics, test results and unsupported legacy capabilities. Update **local** roadmap preserving Phase 2/3/4.1 acceptance, deferred Phase 4.2, M1 status and local changes. Don't start M3.
 
 Print a **complete final report in Russian** with files, exact feature coverage, ground/source coordinate mappings, road counts/IDs, camera/scenery behavior, tests/checks, actual browser URL/manual status and blockers. Confirm no commit/push, legacy worktree modification, Playwright or full E2E.
 
