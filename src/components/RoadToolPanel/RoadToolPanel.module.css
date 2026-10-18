@@ -46,6 +46,51 @@
     background: rgb(255 255 255 / 5%);
 }
 
+.selectButton {
+    padding: 0.55rem 0.7rem;
+    border: 1px solid var(--color-panel-border);
+    border-radius: 0.65rem;
+    background: transparent;
+    color: var(--color-text-muted);
+    cursor: pointer;
+    font-size: 0.75rem;
+    text-align: left;
+}
+
+.selectButton:hover,
+.selectButton:focus-visible {
+    border-color: var(--color-accent);
+    color: var(--color-text-primary);
+    outline: none;
+}
+
+.historyControls {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+}
+
+.historyButton {
+    padding: 0.5rem 0.65rem;
+    border: 1px solid var(--color-panel-border);
+    border-radius: 0.5rem;
+    background: rgb(255 255 255 / 5%);
+    color: var(--color-text-primary);
+    cursor: pointer;
+    font-size: 0.72rem;
+}
+
+.historyButton:hover:not(:disabled),
+.historyButton:focus-visible:not(:disabled) {
+    border-color: var(--color-accent);
+    outline: none;
+}
+
+.historyButton:disabled {
+    cursor: not-allowed;
+    opacity: 0.38;
+}
+
 .toolButton:hover,
 .toolButton:focus-visible,
 .selected {
@@ -83,6 +128,12 @@
     font-size: 0.75rem;
 }
 
+.regionStatus {
+    margin: -0.35rem 0 0;
+    color: var(--color-accent);
+    font-size: 0.7rem;
+}
+
 .cancelButton {
     padding: 0.55rem 0.7rem;
     background: transparent;
@@ -104,6 +155,90 @@
     border-top: 1px solid var(--color-panel-border);
     color: var(--color-text-muted);
     font-size: 0.7rem;
+}
+
+.selection {
+    display: grid;
+    gap: 0.55rem;
+    padding: 0.75rem;
+    border: 1px solid rgb(255 209 102 / 42%);
+    border-radius: 0.65rem;
+    background: rgb(255 209 102 / 8%);
+}
+
+.selectionHeader {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    color: var(--color-warning);
+    font-size: 0.65rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.selectionHeader button {
+    border: 0;
+    background: transparent;
+    color: var(--color-text-muted);
+    cursor: pointer;
+    font-size: 0.65rem;
+}
+
+.selectionHeader button:hover,
+.selectionHeader button:focus-visible {
+    color: var(--color-text-primary);
+    outline: none;
+}
+
+.selection > strong {
+    color: var(--color-text-primary);
+    font-size: 0.85rem;
+}
+
+.profileLabel {
+    display: grid;
+    gap: 0.3rem;
+    color: var(--color-text-muted);
+    font-size: 0.7rem;
+}
+
+.profileLabel select {
+    width: 100%;
+    padding: 0.45rem;
+    border: 1px solid var(--color-panel-border);
+    border-radius: 0.45rem;
+    background: var(--color-panel-surface);
+    color: var(--color-text-primary);
+}
+
+.profileReadout {
+    display: flex;
+    justify-content: space-between;
+    color: var(--color-text-muted);
+    font-size: 0.72rem;
+}
+
+.profileReadout strong {
+    color: var(--color-text-primary);
+}
+
+.deleteButton {
+    padding: 0.55rem 0.7rem;
+    border: 1px solid rgb(255 120 120 / 35%);
+    border-radius: 0.5rem;
+    background: rgb(255 100 100 / 8%);
+    color: #ffb0b0;
+    cursor: pointer;
+    font-size: 0.75rem;
+    text-align: left;
+}
+
+.deleteButton:hover,
+.deleteButton:focus-visible {
+    border-color: #ff9090;
+    background: rgb(255 100 100 / 15%);
+    outline: none;
 }
 
 .diagnostic {

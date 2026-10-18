@@ -3,4 +3,10 @@ export const sceneColors = {
     ground: '#53616a',
     pavement: '#2b3338',
     preview: '#5be0c3',
+    selection: '#ffd166',
+    upgrade: '#7aa7ff',
+    regionResidential: '#c98f68',
+    regionResidentialRoof: '#76515c',
+    regionTree: '#6bbf76',
+    regionTreeDark: '#3f8c61',
 } as const;

@@ -17,6 +17,29 @@ import type {
 const localProfile = { id: 'local', width: 2 };
 
 describe('Phase 1 road geometry compiler', () => {
+    it('accepts an empty network as valid empty geometry', () => {
+        const result = compileRoadGeometry({
+            nodes: {},
+            segments: {},
+            profiles: { local: localProfile },
+        });
+
+        expect(result).toEqual({
+            status: 'valid',
+            value: {
+                frame: { anchorX: 0, anchorZ: 0 },
+                required: { components: [] },
+                produced: { components: [] },
+                partitioned: { components: [] },
+                triangles: [],
+                segments: [],
+                junctions: [],
+                sourceToCompiled: [],
+            },
+            diagnostics: [],
+        });
+    });
+
     it('compiles one straight segment with a positive canonical surface', () => {
         const geometry = compileValid(
             network(

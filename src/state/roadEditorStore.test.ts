@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { useRoadEditorStore } from './roadEditorStore';
+import { REGION_01 } from '#/region/regionDefinition';
+import { getRoadEditorSnapshot, useRoadEditorStore } from './roadEditorStore';
 
 describe('useRoadEditorStore', () => {
     beforeEach(() => {
@@ -15,6 +16,69 @@ describe('useRoadEditorStore', () => {
         expect(state.network.segments).toEqual({});
         expect(state.compiledGeometry).toBeUndefined();
         expect(state.previewEnd).toEqual({ x: 10, z: 0 });
+    });
+
+    it('initializes Region 01 with compiled geometry and authored camera data', () => {
+        const editor = useRoadEditorStore.getState();
+
+        editor.initializeRegion(REGION_01);
+
+        const state = useRoadEditorStore.getState();
+        expect(state.region.status).toBe('ready');
+        expect(state.region.regionId).toBe('region-01');
+        expect(state.region.loadedNodeCount).toBe(7);
+        expect(state.region.loadedSegmentCount).toBe(6);
+        expect(state.region.bounds).toEqual(REGION_01.bounds);
+        expect(state.region.camera).toEqual(REGION_01.camera);
+        expect(state.compiledGeometry).toBeDefined();
+        expect(state.network.identity?.networkId).toBe('region-01');
+    });
+
+    it('upgrades Region 01 segment-3 repeatedly without losing atomic state', () => {
+        const editor = useRoadEditorStore.getState();
+        editor.initializeRegion(REGION_01);
+        editor.selectTool('upgrade');
+
+        for (const profileId of ['wide', 'local', 'wide']) {
+            editor.selectUpgradeProfile(profileId);
+            editor.setUpgradeTarget('segment-3');
+            editor.upgradeRoad('segment-3');
+
+            const state = useRoadEditorStore.getState();
+            expect(state.lastAttempt?.status).toBe('valid');
+            expect(state.lastSuccessfulOperation).toBe('change-profile');
+            expect(state.selectedSegmentId).toBe('segment-3');
+            expect(state.network.segments['segment-1']).toBeDefined();
+            expect(state.network.segments['segment-2']).toBeDefined();
+            expect(state.network.segments['segment-4']).toBeDefined();
+            expect(state.network.segments['segment-5']).toBeDefined();
+            expect(state.network.segments['segment-6']).toBeDefined();
+            expect(state.compiledGeometry).toBeDefined();
+            expect(state.compiledGeometry?.junctions).toHaveLength(2);
+        }
+
+        expect(
+            useRoadEditorStore.getState().network.segments['segment-3']
+                ?.profileId,
+        ).toBe('wide');
+        expect(useRoadEditorStore.getState().past).toHaveLength(3);
+    });
+
+    it('upgrades a clicked road through the same history boundary as profile edits', () => {
+        const editor = useRoadEditorStore.getState();
+        editor.beginConstruction({ x: 0, z: 0 });
+        editor.commitConstruction({ x: 10, z: 0 });
+        editor.selectTool('upgrade');
+        editor.selectUpgradeProfile('wide');
+        editor.setUpgradeTarget('segment-1');
+        editor.upgradeRoad('segment-1');
+
+        const state = useRoadEditorStore.getState();
+        expect(state.network.segments['segment-1']?.profileId).toBe('wide');
+        expect(state.selectedSegmentId).toBe('segment-1');
+        expect(state.lastSuccessfulOperation).toBe('change-profile');
+        expect(state.past).toHaveLength(2);
+        expect(state.future).toHaveLength(0);
     });
 
     it('publishes successive roads and returns to ready-to-start state', () => {
@@ -78,4 +142,385 @@ describe('useRoadEditorStore', () => {
             'DUPLICATE_SEGMENT',
         );
     });
+
+    it('changes the selected profile while preserving source identity', () => {
+        const editor = useRoadEditorStore.getState();
+        editor.beginConstruction({ x: 0, z: 0 });
+        editor.commitConstruction({ x: 10, z: 0 });
+        editor.selectTool('select');
+        editor.selectRoad('segment-1');
+        const localGeometry = useRoadEditorStore.getState().compiledGeometry;
+
+        editor.changeSelectedProfile('wide');
+
+        const state = useRoadEditorStore.getState();
+        expect(state.selectedSegmentId).toBe('segment-1');
+        expect(state.network.segments['segment-1']?.profileId).toBe('wide');
+        expect(state.network.profiles.wide?.width).toBe(4);
+        expect(state.compiledGeometry).not.toBe(localGeometry);
+
+        editor.changeSelectedProfile('local');
+        expect(
+            useRoadEditorStore.getState().network.segments['segment-1']
+                ?.profileId,
+        ).toBe('local');
+    });
+
+    it('deletes the final road and publishes a valid empty network', () => {
+        const editor = useRoadEditorStore.getState();
+        editor.beginConstruction({ x: 0, z: 0 });
+        editor.commitConstruction({ x: 10, z: 0 });
+        editor.selectTool('select');
+        editor.selectRoad('segment-1');
+        editor.deleteSelectedRoad();
+
+        const state = useRoadEditorStore.getState();
+        expect(state.network.nodes).toEqual({});
+        expect(state.network.segments).toEqual({});
+        expect(state.compiledGeometry?.triangles).toEqual([]);
+        expect(state.selectedSegmentId).toBeUndefined();
+        expect(state.lastAttempt?.operation).toBe('delete');
+        expect(state.lastAttempt?.status).toBe('valid');
+    });
+
+    it('deletes one crossing source road without deleting the other', () => {
+        const editor = useRoadEditorStore.getState();
+        editor.beginConstruction({ x: -10, z: 0 });
+        editor.commitConstruction({ x: 10, z: 0 });
+        editor.beginConstruction({ x: 0, z: -10 });
+        editor.commitConstruction({ x: 0, z: 10 });
+        editor.selectTool('select');
+        editor.selectRoad('segment-1');
+        editor.deleteSelectedRoad();
+
+        const state = useRoadEditorStore.getState();
+        expect(state.network.segments['segment-1']).toBeUndefined();
+        expect(state.network.segments['segment-2']).toBeDefined();
+        expect(state.compiledGeometry?.junctions).toEqual([]);
+    });
+
+    it('rejects an invalid profile edit atomically and keeps selection', () => {
+        const editor = useRoadEditorStore.getState();
+        editor.beginConstruction({ x: 0, z: 0 });
+        editor.commitConstruction({ x: 10, z: 0 });
+        editor.selectTool('select');
+        editor.selectRoad('segment-1');
+        const acceptedNetwork = useRoadEditorStore.getState().network;
+        const acceptedGeometry = useRoadEditorStore.getState().compiledGeometry;
+
+        editor.changeSelectedProfile('missing');
+
+        const state = useRoadEditorStore.getState();
+        expect(state.network).toBe(acceptedNetwork);
+        expect(state.compiledGeometry).toBe(acceptedGeometry);
+        expect(state.selectedSegmentId).toBe('segment-1');
+        expect(state.lastAttempt?.operation).toBe('change-profile');
+        expect(state.lastAttempt?.diagnostics[0]?.code).toBe('UNKNOWN_PROFILE');
+    });
+
+    it('clears unfinished construction when switching to Select', () => {
+        const editor = useRoadEditorStore.getState();
+        editor.beginConstruction({ x: 0, z: 0 });
+        editor.selectTool('select');
+
+        const state = useRoadEditorStore.getState();
+        expect(state.constructionStart).toBeUndefined();
+        expect(state.previewEnd).toBeUndefined();
+        expect(state.activeTool).toBe('select');
+    });
+
+    it('cancels construction before clearing selection on Escape', () => {
+        const editor = useRoadEditorStore.getState();
+        editor.beginConstruction({ x: 0, z: 0 });
+        editor.selectRoad('future-segment');
+        editor.handleEscape();
+
+        expect(useRoadEditorStore.getState().constructionStart).toBeUndefined();
+        expect(useRoadEditorStore.getState().selectedSegmentId).toBe(
+            'future-segment',
+        );
+
+        editor.handleEscape();
+        expect(useRoadEditorStore.getState().selectedSegmentId).toBeUndefined();
+    });
+
+    it('undoes and redoes construction with exact IDs and geometry', () => {
+        const editor = useRoadEditorStore.getState();
+        editor.beginConstruction({ x: 0, z: 0 });
+        editor.commitConstruction({ x: 10, z: 0 });
+        const accepted = getRoadEditorSnapshot();
+        expect(accepted.lastSuccessfulOperation).toBe('construction');
+
+        editor.undo();
+        expect(useRoadEditorStore.getState().network.segments).toEqual({});
+        expect(
+            useRoadEditorStore.getState().compiledGeometry?.triangles,
+        ).toEqual([]);
+        expect(getRoadEditorSnapshot().history).toMatchObject({
+            canUndo: false,
+            canRedo: true,
+            pastDepth: 0,
+            futureDepth: 1,
+        });
+
+        editor.redo();
+        const restored = getRoadEditorSnapshot();
+        expect(restored.acceptedSegmentIds).toEqual(
+            accepted.acceptedSegmentIds,
+        );
+        expect(restored.acceptedNodeIds).toEqual(accepted.acceptedNodeIds);
+        expect(restored.acceptedCompiled).toEqual(accepted.acceptedCompiled);
+    });
+
+    it('undoes only the latest construction in a crossing and redoes its junction', () => {
+        const editor = useRoadEditorStore.getState();
+        commitRoad(editor, { x: -10, z: 0 }, { x: 10, z: 0 });
+        commitRoad(editor, { x: 0, z: -10 }, { x: 0, z: 10 });
+
+        editor.undo();
+        expect(
+            Object.keys(useRoadEditorStore.getState().network.segments),
+        ).toEqual(['segment-1']);
+        expect(
+            useRoadEditorStore.getState().compiledGeometry?.junctions,
+        ).toEqual([]);
+
+        editor.redo();
+        expect(
+            Object.keys(useRoadEditorStore.getState().network.segments),
+        ).toEqual(['segment-1', 'segment-2']);
+        expect(
+            useRoadEditorStore.getState().compiledGeometry?.junctions,
+        ).toHaveLength(1);
+    });
+
+    it('undoes and redoes deletion of one crossing source road', () => {
+        const editor = useRoadEditorStore.getState();
+        commitRoad(editor, { x: -10, z: 0 }, { x: 10, z: 0 });
+        commitRoad(editor, { x: 0, z: -10 }, { x: 0, z: 10 });
+        editor.selectTool('select');
+        editor.selectRoad('segment-1');
+        editor.deleteSelectedRoad();
+
+        editor.undo();
+        expect(
+            useRoadEditorStore.getState().network.segments['segment-1'],
+        ).toBeDefined();
+        expect(
+            useRoadEditorStore.getState().compiledGeometry?.junctions,
+        ).toHaveLength(1);
+
+        editor.redo();
+        expect(
+            useRoadEditorStore.getState().network.segments['segment-1'],
+        ).toBeUndefined();
+        expect(
+            useRoadEditorStore.getState().compiledGeometry?.junctions,
+        ).toHaveLength(0);
+    });
+
+    it('restores and re-removes the final road without stale selection', () => {
+        const editor = useRoadEditorStore.getState();
+        commitRoad(editor, { x: 0, z: 0 }, { x: 10, z: 0 });
+        editor.selectTool('select');
+        editor.selectRoad('segment-1');
+        editor.deleteSelectedRoad();
+
+        editor.undo();
+        expect(
+            Object.keys(useRoadEditorStore.getState().network.segments),
+        ).toEqual(['segment-1']);
+        expect(useRoadEditorStore.getState().selectedSegmentId).toBeUndefined();
+
+        editor.redo();
+        expect(
+            Object.keys(useRoadEditorStore.getState().network.segments),
+        ).toEqual([]);
+        expect(
+            useRoadEditorStore.getState().compiledGeometry?.triangles,
+        ).toEqual([]);
+    });
+
+    it('undoes and redoes a profile change while preserving source identity', () => {
+        const editor = useRoadEditorStore.getState();
+        commitRoad(editor, { x: 0, z: 0 }, { x: 10, z: 0 });
+        editor.selectTool('select');
+        editor.selectRoad('segment-1');
+        editor.changeSelectedProfile('wide');
+        expect(getRoadEditorSnapshot().lastSuccessfulOperation).toBe(
+            'change-profile',
+        );
+        expect(
+            useRoadEditorStore.getState().network.segments['segment-1']
+                ?.profileId,
+        ).toBe('wide');
+
+        editor.undo();
+        expect(
+            useRoadEditorStore.getState().network.segments['segment-1']
+                ?.profileId,
+        ).toBe('local');
+        expect(useRoadEditorStore.getState().selectedSegmentId).toBe(
+            'segment-1',
+        );
+
+        editor.redo();
+        expect(
+            useRoadEditorStore.getState().network.segments['segment-1']
+                ?.profileId,
+        ).toBe('wide');
+        const compiled = getRoadEditorSnapshot().acceptedCompiled;
+        expect(compiled.status).toBe('valid');
+        if (compiled.status === 'valid') {
+            expect(compiled.area).toBeCloseTo(40);
+        }
+    });
+
+    it('traverses mixed construction, profile, and deletion edits', () => {
+        const editor = useRoadEditorStore.getState();
+        commitRoad(editor, { x: -10, z: 0 }, { x: 10, z: 0 });
+        commitRoad(editor, { x: 0, z: -10 }, { x: 0, z: 10 });
+        editor.selectTool('select');
+        editor.selectRoad('segment-1');
+        editor.changeSelectedProfile('wide');
+        editor.selectRoad('segment-2');
+        editor.deleteSelectedRoad();
+
+        editor.undo();
+        expect(
+            Object.keys(useRoadEditorStore.getState().network.segments),
+        ).toEqual(['segment-1', 'segment-2']);
+        expect(
+            useRoadEditorStore.getState().network.segments['segment-1']
+                ?.profileId,
+        ).toBe('wide');
+        editor.undo();
+        expect(
+            useRoadEditorStore.getState().network.segments['segment-1']
+                ?.profileId,
+        ).toBe('local');
+        editor.undo();
+        expect(
+            Object.keys(useRoadEditorStore.getState().network.segments),
+        ).toEqual(['segment-1']);
+
+        editor.redo();
+        editor.redo();
+        editor.redo();
+        expect(
+            Object.keys(useRoadEditorStore.getState().network.segments),
+        ).toEqual(['segment-1']);
+        expect(
+            useRoadEditorStore.getState().network.segments['segment-1']
+                ?.profileId,
+        ).toBe('wide');
+        expect(getRoadEditorSnapshot().history.canRedo).toBe(false);
+    });
+
+    it('clears the redo branch only after a new successful edit', () => {
+        const editor = useRoadEditorStore.getState();
+        commitRoad(editor, { x: 0, z: 0 }, { x: 10, z: 0 });
+        editor.undo();
+        editor.selectRoad('segment-1');
+        editor.deleteSelectedRoad();
+        expect(getRoadEditorSnapshot().history.futureDepth).toBe(1);
+
+        editor.selectTool('road');
+        editor.beginConstruction({ x: 0, z: 0 });
+        editor.commitConstruction({ x: 0, z: 0 });
+        expect(getRoadEditorSnapshot().history.futureDepth).toBe(1);
+        expect(getRoadEditorSnapshot().history.pastDepth).toBe(0);
+
+        editor.commitConstruction({ x: 10, z: 0 });
+        expect(getRoadEditorSnapshot().history).toMatchObject({
+            canRedo: false,
+            pastDepth: 1,
+        });
+    });
+
+    it('does not create history for a no-op profile change after undo', () => {
+        const editor = useRoadEditorStore.getState();
+        commitRoad(editor, { x: 0, z: 0 }, { x: 10, z: 0 });
+        editor.selectTool('select');
+        editor.selectRoad('segment-1');
+        editor.changeSelectedProfile('wide');
+        editor.undo();
+        const before = getRoadEditorSnapshot().history;
+
+        editor.changeSelectedProfile('local');
+
+        expect(getRoadEditorSnapshot().history).toEqual(before);
+    });
+
+    it('keeps preview, selection, and cancellation outside history', () => {
+        const editor = useRoadEditorStore.getState();
+        commitRoad(editor, { x: 0, z: 0 }, { x: 10, z: 0 });
+        const before = getRoadEditorSnapshot().history;
+        editor.beginConstruction({ x: 4, z: 4 });
+        editor.updatePreview({ x: 8, z: 4 });
+        editor.selectRoad('segment-1');
+        editor.cancelConstruction();
+        editor.selectTool('select');
+
+        expect(getRoadEditorSnapshot().history).toEqual(before);
+    });
+
+    it('bounds history and leaves the oldest retained state predictable', () => {
+        const editor = useRoadEditorStore.getState();
+        for (let index = 0; index < 51; index += 1) {
+            commitRoad(editor, { x: 0, z: index * 3 }, { x: 10, z: index * 3 });
+        }
+
+        expect(getRoadEditorSnapshot().history).toMatchObject({
+            pastDepth: 50,
+            futureDepth: 0,
+            capacity: 50,
+        });
+        for (let index = 0; index < 50; index += 1) {
+            editor.undo();
+        }
+        expect(
+            Object.keys(useRoadEditorStore.getState().network.segments),
+        ).toHaveLength(1);
+        expect(getRoadEditorSnapshot().history.canUndo).toBe(false);
+    });
+
+    it('leaves accepted state and history pointers unchanged when restore fails', () => {
+        const editor = useRoadEditorStore.getState();
+        commitRoad(editor, { x: 0, z: 0 }, { x: 10, z: 0 });
+        const state = useRoadEditorStore.getState();
+        const invalidTarget = {
+            ...state.past[0],
+            segments: {
+                invalid: {
+                    id: 'invalid',
+                    startNodeId: 'missing',
+                    endNodeId: 'missing-end',
+                    profileId: 'local',
+                },
+            },
+        };
+        useRoadEditorStore.setState({ past: [invalidTarget] });
+        const before = useRoadEditorStore.getState();
+
+        editor.undo();
+
+        const after = useRoadEditorStore.getState();
+        expect(after.network).toBe(before.network);
+        expect(after.compiledGeometry).toBe(before.compiledGeometry);
+        expect(after.past).toBe(before.past);
+        expect(after.lastHistoryFailure?.command).toBe('undo');
+        expect(after.lastHistoryFailure?.diagnostics[0]?.code).toBe(
+            'UNKNOWN_NODE',
+        );
+    });
 });
+
+function commitRoad(
+    editor: ReturnType<typeof useRoadEditorStore.getState>,
+    start: { readonly x: number; readonly z: number },
+    end: { readonly x: number; readonly z: number },
+): void {
+    editor.beginConstruction(start);
+    editor.commitConstruction(end);
+}

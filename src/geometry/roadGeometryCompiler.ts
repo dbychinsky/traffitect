@@ -54,6 +54,25 @@ interface TopologyBuild {
 export function compileRoadGeometry(
     network: RoadNetwork,
 ): GeometryCompilationResult {
+    if (
+        Object.keys(network.nodes).length === 0 &&
+        Object.keys(network.segments).length === 0
+    ) {
+        return {
+            status: 'valid',
+            value: {
+                frame: { anchorX: 0, anchorZ: 0 },
+                required: { components: [] },
+                produced: { components: [] },
+                partitioned: { components: [] },
+                triangles: [],
+                segments: [],
+                junctions: [],
+                sourceToCompiled: [],
+            },
+            diagnostics: [],
+        };
+    }
     const inputDiagnostics = validateNetwork(network);
     if (hasErrors(inputDiagnostics)) {
         return rejected(inputDiagnostics);

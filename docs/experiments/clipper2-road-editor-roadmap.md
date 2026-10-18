@@ -1,11 +1,11 @@
 # Traffitect Clipper2 Road Editor Roadmap
 
-**Status:** Phase 3 implementation complete - awaiting manual browser acceptance
+**Status:** M2 implementation complete - awaiting manual browser acceptance
 **Target branch:** `experiment/clipper2`
 **Target worktree:** `D:\projects\traffitect-clipper2`
 **Reference worktree:** `D:\projects\traffitect` (read-only)
 **Last reviewed:** 2026-10-18
-**Tested revision:** local working tree; task specification `6b40322`
+**Tested revision:** local working tree; M2.1 task specification `d0fb5e2`
 
 ## Goal And Scope
 
@@ -86,7 +86,7 @@ Focused Vitest coverage demonstrates:
 
 ## Phase 2: Browser Vertical Slice
 
-**Status:** Implementation complete - awaiting manual browser acceptance.
+**Status:** Accepted by the user; implementation retained for later phases.
 
 ### Implemented Modules
 
@@ -162,7 +162,7 @@ Focused Vitest coverage demonstrates:
 
 ## Phase 3: Geometry Robustness
 
-**Status:** Implementation complete - awaiting manual browser acceptance.
+**Status:** Accepted by the user; implementation retained for later phases.
 
 ### Implemented Modules
 
@@ -260,8 +260,332 @@ duplicate construction atomically with `DUPLICATE_SEGMENT`.
       accepted network and pavement remain unchanged with diagnostics visible.
 - [ ] Inspect `window.__TRAFFITECT_TEST__.getSnapshot()` after a rejection.
 
-Phase 3 is not finally accepted until these visual and failure-recovery checks
-are confirmed by the user. Phase 4 has not been started.
+Phase 3 was manually accepted by the user before Phase 4.1. The checklist above
+retains the detailed regression record. Phase 4.1 implementation is recorded
+below.
+
+## Phase 4.1: Road Management
+
+**Status:** Accepted by the user; implementation retained for Phase 4.2.
+
+### Implemented Modules
+
+- `src/editor/roadSelection.ts` selects source centerlines with a bounded
+  zoom-aware world tolerance and deterministic nearest/ID tie-breaking.
+- `src/editor/roadProfileCatalog.ts` defines the bounded editor profile catalog:
+  `local` width `2` and `wide` width `4` world units.
+- `src/editor/roadEditorTransaction.ts` creates deletion and profile-edit
+  candidates while preserving source IDs and removing only orphan nodes.
+- `src/state/roadEditorStore.ts` owns selected source identity, profile edits,
+  deletion, Escape priority, atomic recompilation, and operation diagnostics.
+- `src/scene/CityScene.tsx` handles Select-mode source hit testing and renders a
+  separate non-raycastable source centerline highlight.
+- `src/components/RoadToolPanel/` exposes Select/Road tools, selected source ID,
+  profile selector, clear selection, delete action, and diagnostics.
+- `src/editor/roadSelection.test.ts`,
+  `src/editor/roadManagementTransaction.test.ts`,
+  `src/components/RoadToolPanel/RoadToolPanel.test.tsx`, and the extended
+  `src/state/roadEditorStore.test.ts` cover the Phase 4.1 state and geometry
+  behavior.
+
+### State And Mutation Semantics
+
+- Select mode clicks source centerlines, never derived split pieces or triangles.
+- Empty ground clears selection; Escape cancels construction first and clears
+  selection on a subsequent Escape.
+- Switching tools clears unfinished construction, preview, and stale selection.
+- Delete creates a candidate from `RoadNetwork.segments`, removes unreferenced
+  nodes, preserves shared nodes and keeps profiles registered, including on an
+  empty accepted network.
+- Profile edits preserve the selected source segment ID and recompile the whole
+  network using the profile definition, not rendered triangle mutation.
+- Valid edits publish candidate network and compiled geometry atomically.
+- Rejected edits retain the previous network, compiled geometry reference,
+  selection, and visible diagnostic with operation metadata.
+- The accepted pavement remains one authoritative compiled union mesh. The
+  selected centerline highlight is an independent line overlay and is excluded
+  from raycasting.
+
+### Phase 4.1 Verification
+
+- `npm test -- --run`: 12 test files and 57 tests passed.
+- `npm run typecheck`: passed.
+- `npm run lint`: passed.
+- `npm run build`: passed with the existing Vite large-chunk warning.
+- Targeted Prettier check for Phase 4.1 files: passed.
+- `git diff --check`: passed.
+- `npm run architecture:check` remains unavailable because no such package
+  script exists.
+- Full repository formatting retains the previously documented unrelated
+  baseline issues; no mass-formatting is planned.
+
+### Phase 4.1 Manual Browser Acceptance
+
+- [x] Draw three roads including a crossing, then switch to Select.
+- [x] Select an individual source road and verify highlight and source ID.
+- [x] Change profile to wide and back; verify no holes, spikes, or overlaps and
+      no logical changes to other roads.
+- [x] Delete one road at a crossing; verify the other survives and junctions
+      update.
+- [x] Delete the last road; verify no ghost asphalt or stale selection.
+- [x] Build a closed loop, delete one side, and verify remaining pavement and
+      inner opening.
+- [x] Click empty ground, press Escape, and switch tools without unwanted
+      editing.
+- [x] Drag the camera in Select and Road modes without unwanted editing.
+- [ ] Trigger rejected profile editing and verify previous geometry remains with
+      diagnostics, if naturally reproducible.
+- [ ] Build a new road after editing and verify preview, snapping, and
+      construction. Construction completion was observed; preview and snapping
+      were not independently verified.
+
+Phase 4.1 was manually accepted by the user before Phase 4.2. The checklist
+above retains the detailed interaction record. Phase 4.2 is recorded below.
+
+## Phase 4.2: Undo / Redo
+
+**Status:** Implementation complete - awaiting manual browser acceptance.
+
+### Implemented Modules
+
+- `src/editor/roadEditorHistory.ts` provides immutable-by-value source-network
+  cloning and the bounded capacity of `50` accepted history steps.
+- `src/state/roadEditorStore.ts` routes construction, deletion, and profile
+  changes through one accepted-edit boundary and adds Undo/Redo restoration.
+- `src/editor/roadEditorKeyboard.ts` maps Ctrl/Cmd Undo and Redo shortcuts while
+  preserving native history in editable controls.
+- `src/components/RoadToolPanel/` provides accessible Undo and Redo controls
+  with disabled states and keyboard tooltips.
+- `src/scene/CityScene.tsx` handles global editor shortcuts without allowing
+  repeated keydown, text fields, camera gestures, or pointer movement to create
+  history commands.
+- `src/state/roadEditorDebug.ts` continues to expose the read-only bridge; its
+  snapshot now includes history depths/capacity, command metadata, stable source
+  IDs, and restore diagnostics.
+
+### History And Mutation Semantics
+
+- `past` stores cloned accepted predecessor networks and `future` stores cloned
+  undone networks; compiled Three.js geometry is never stored in history.
+- One successful construction, deletion, or profile change creates exactly one
+  history step. Preview, pointer movement, selection, tool changes, Escape,
+  rejected edits, and no-op edits do not.
+- A successful edit after Undo clears the Redo branch. Rejected and no-op edits
+  preserve it.
+- Undo and Redo recompile the requested network before atomically publishing the
+  restored network and compiled geometry. Failed restoration leaves network,
+  geometry, and history pointers unchanged and exposes a typed diagnostic.
+- Undo/Redo cancels unfinished construction, clears invalid restored selection,
+  clears stale rejection state on success, and preserves the current tool.
+- Empty networks are valid history states, including Undo/Redo around deletion
+  of the last road.
+
+### Phase 4.2 Verification
+
+- `npm test -- --run`: 14 test files and 77 tests passed.
+- Targeted history/store/UI/keyboard tests: 4 test files and 32 tests passed.
+- `npm run typecheck`: passed.
+- `npm run lint`: passed.
+- `npm run build`: passed with the existing Vite large-chunk warning.
+- Targeted Prettier checks for changed Phase 4.2 files: passed.
+- `git diff --check`: passed.
+- `npm run architecture:check` remains unavailable because no such package
+  script exists.
+- Full repository formatting retains the previously documented unrelated
+  baseline issues; no mass-formatting is planned.
+- Playwright and full browser E2E were not run.
+
+### Phase 4.2 Manual Browser Acceptance
+
+- [ ] Draw one road; Undo removes it; Redo returns it exactly.
+- [ ] Build a crossing; Undo removes only the latest road; Redo restores the
+      crossing without cracks.
+- [ ] Select and delete a road; Undo restores it; Redo deletes it.
+- [ ] Change local to wide; Undo/Redo restores each width without ghost
+      pavement.
+- [ ] Undo several operations and make a new road; Redo becomes unavailable.
+- [ ] Use Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y, and toolbar buttons.
+- [ ] Start a preview and use Undo without a stuck preview or new road.
+- [ ] Keep native Undo/Redo behavior in editable UI fields.
+- [ ] Orbit camera, select, cancel, and trigger rejected construction without
+      changing history depths.
+
+Phase 4.2 is not finally accepted until these browser scenarios are confirmed
+by the user. Phase 4.3 and later phases have not been started.
+
+## Migration M1: Legacy Straight Source-Network Adapter
+
+**Status:** Implemented. M2 is recorded below.
+
+### Implemented Modules
+
+- `src/geometry/legacyRoadNetworkAdapter.ts` validates the source-grounded
+  legacy in-memory network shape and returns the current `RoadNetwork` without
+  importing the legacy worktree.
+- The adapter preserves node and segment IDs, endpoint direction, explicit
+  profile identity, and legacy type fallback semantics.
+- `profileMappings` preserves legacy lane counts, lane width, labels, and
+  material roles outside the current width-only compiler profile.
+- Unsupported cubic records fail atomically with typed source-specific
+  diagnostics and retained control-point metadata.
+- `docs/experiments/clipper2-legacy-source-adapter-contract.md` records the
+  schema, API, profile units, diagnostics, limitations, and M2 boundary.
+
+### M1 Verification
+
+- `src/geometry/legacyRoadNetworkAdapter.test.ts`: 8 tests passed.
+- Targeted geometry/editor/store/UI Vitest run: 12 test files and 82 tests
+  passed.
+- `npm run typecheck`: passed.
+- `npm run lint`: passed.
+- `npm run build`: passed with the existing Vite large-chunk warning.
+- Targeted Prettier check for M1 files and updated documents: passed.
+- `git diff --check`: passed with existing line-ending normalization warnings.
+- A source-grounded six-segment Region 01 straight subset adapts and compiles
+  through the current `compileRoadGeometry` with exact required/produced area
+  equality.
+- Unknown profiles, missing nodes, duplicate IDs, invalid coordinates, invalid
+  widths, missing references, inconsistent profile/type data, unsupported
+  elevation, and cubic records are rejected without partial output.
+- The current editor profile catalog and compiler contracts were not changed.
+- Region loading, scenery, camera framing, curves, routing, lanes, traffic, and
+  the legacy B1-B5 Boolean stack remain outside M1.
+
+### M1 Boundary
+
+M1 ends at the pure source-network compatibility boundary. Region loading,
+scenery, camera framing, and Upgrade interaction are documented in the M2
+section below. M2 does not migrate traffic, cubic geometry, or the legacy
+Boolean stack.
+
+## Migration M2: Region 01, Camera, And Upgrade Tool
+
+**Status:** Implemented - awaiting manual browser acceptance.
+
+### Implemented Modules
+
+- `src/region/regionDefinition.ts` contains the source-grounded Region 01
+  bounds, six straight source segments, authored camera frame, and seven
+  scenery placements.
+- `src/region/regionNetwork.ts` calls the M1 adapter, scopes legacy profile IDs,
+  and produces the current editor network without a second graph.
+- `src/state/roadEditorStore.ts` loads the authored network atomically through
+  the current compiler and exposes typed region diagnostics and lifecycle state.
+- `src/scene/RegionSceneryLayer.tsx` renders current low-poly house/tree
+  primitives from authored placements and excludes them from raycasting.
+- `src/scene/CityScene.tsx` uses region bounds/camera framing, configures
+  middle-button orbit with full azimuth rotation and wheel zoom, and handles
+  Upgrade hit testing without mutating selection in Select mode.
+- `src/components/RoadToolPanel/` exposes the separate Upgrade tool and target
+  profile selector while showing the selected source profile read-only.
+
+### M2 Behavior
+
+- Region 01 loads on scene initialization through the adapter and compiler.
+- Initial authored roads remain source segments with stable IDs; compiled
+  pavement remains the single authoritative surface.
+- Select mode never changes a road profile.
+- Upgrade mode highlights the hovered source road and applies the selected
+  target profile through the existing atomic profile-edit/history boundary.
+- Camera middle-button drag rotates through the full azimuth range; the wheel
+  is reserved for zoom and camera limits come from Region 01.
+- Curves, routing, lanes, traffic, persistence, and legacy B1-B5 Boolean code
+  remain outside M2.
+
+### M2 Verification
+
+- `npm test`: 16 test files and 89 tests passed.
+- `npm run typecheck`: passed.
+- `npm run lint`: passed.
+- `npm run build`: passed with the existing Vite large-chunk warning.
+- Targeted Prettier check for changed M2 files and documents: passed.
+- `git diff --check`: passed with existing line-ending normalization warnings.
+- `npm run architecture:check` remains unavailable because no such package
+  script exists.
+- Playwright and full browser E2E were not run.
+
+### M2 Manual Browser Acceptance
+
+- [ ] Confirm Region 01 opens with six authored roads, scenery, and camera frame.
+- [ ] Confirm middle-button drag rotates 360 degrees without creating roads.
+- [ ] Confirm the wheel zooms and camera distance remains bounded.
+- [ ] Confirm Select mode changes selection only and never changes width.
+- [ ] Choose a target profile in Upgrade, click a road, and verify the width and
+      compiled pavement update atomically.
+- [ ] Confirm Upgrade hover highlighting and diagnostics for a rejected edit.
+
+M2 is not finally accepted until these scenarios are confirmed manually.
+
+## Migration M2.1: Region 01 Upgrade Triangulation Fix
+
+**Status:** Implemented - awaiting manual browser acceptance.
+
+### Proven Regression
+
+The exact user-supplied seven-node/six-segment candidate is a valid concave
+single-component union with no holes. Its lattice frame is
+`anchorX = -11`, `anchorZ = -6`, and its physical surface is one 17-vertex
+component with:
+
+- `REQUIRED`/`PRODUCED` area: `2160000000000` doubled lattice units;
+- world area: `108.00000000000001`;
+- source corridors: six positive-area rectangles, including the widened
+  `segment-3` corridor.
+
+The Clipper2 TypeScript triangulator returned `success` but produced 13
+positive-CCW triangles with summed area `2994000000000`. Their union had area
+`2807848540000`, with `647848540000` added area and the same positive area in
+the symmetric difference. The expected area mismatch was therefore not a
+compiler or source-union error: the triangulator output crossed the concave
+indentations and extended outside the physical union. Running the package with
+`useDelaunay = true` produced the same 13-triangle/`2994000000000` result.
+
+### Implemented Fix
+
+- `src/geometry/roadGeometryTriangulation.ts` independently validates both
+  exact summed area and spatial coverage of Clipper2 output.
+- When a simple no-hole component fails that validation, deterministic integer
+  ear clipping triangulates the canonical outer ring without changing
+  `SNAP_GRID`, coordinates, source IDs, or positive-area policy.
+- Components with holes continue to use the existing Clipper2 constrained
+  triangulation path; failed fallback and all compiler partition checks remain
+  fail-closed.
+- `src/geometry/fixtures/region01UpgradeTriangulationRegression.ts` preserves
+  the exact rejected candidate as a checked-in fixture.
+- `src/geometry/region01UpgradeTriangulationRegression.test.ts` keeps the raw
+  Clipper2 mismatch as evidence and verifies the corrected compiler output.
+- `src/state/roadEditorStore.test.ts` verifies repeated `segment-3` upgrades
+  and downgrades remain atomic and preserve unrelated source IDs and junctions.
+
+After the fix the exact candidate produces 14 positive unique triangles:
+`REQUIRED`, `PRODUCED`, and `PARTITIONED` are each `2160000000000`, the summed
+triangle area is identical, and missing/added/symmetric differences are zero.
+The known thin positive-area triangle remains rejected as
+`POSITIVE_AREA_LOST`.
+
+### M2.1 Verification
+
+- `npm test`: 17 test files and 92 tests passed.
+- `npm run typecheck`: passed.
+- `npm run lint`: passed.
+- Targeted Prettier checks: passed.
+- `npm run build`: passed with the existing Vite large-chunk warning.
+- `git diff --check`: passed with existing line-ending normalization warnings.
+- Playwright and full browser E2E were not run.
+
+### M2.1 Manual Browser Acceptance
+
+- [ ] Open `http://127.0.0.1:5180/` in the new worktree and load Region 01.
+- [ ] Enter Upgrade, choose `wide / 4 m`, and click `segment-3`.
+- [ ] Upgrade and downgrade `segment-3` repeatedly without
+      `TRIANGULATION_FAILED`, spikes, holes, or overlaps.
+- [ ] Upgrade other roads near both junctions.
+- [ ] Confirm rejected invalid operations retain network, mesh, history, and
+      selection while showing diagnostics.
+- [ ] Recheck middle-button orbit, wheel zoom, and Select width preservation.
+
+M2 and M2.1 remain pending manual acceptance until these scenarios are
+confirmed by the user.
 
 ## Work Rules
 

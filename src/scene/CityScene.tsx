@@ -1,12 +1,16 @@
 import { OrbitControls } from '@react-three/drei';
-import { Canvas, type ThreeEvent } from '@react-three/fiber';
+import { Canvas, useThree, type ThreeEvent } from '@react-three/fiber';
 import { useEffect, useMemo, type ReactElement } from 'react';
 import * as THREE from 'three';
+import { getRoadEditorHistoryShortcut } from '#/editor/roadEditorKeyboard';
+import { pickRoadSegment, selectionTolerance } from '#/editor/roadSelection';
+import { REGION_01 } from '#/region/regionDefinition';
 import { sceneColors } from '#/shared/theme/colors';
 import {
     PAVEMENT_HEIGHT,
     createCompiledPavementGeometry,
 } from '#/scene/compiledPavementGeometry';
+import { RegionSceneryLayer } from '#/scene/RegionSceneryLayer';
 import type { CompiledRoadGeometry } from '#/geometry/roadGeometryTypes';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 import { useViewStore } from '#/state/viewStore';
@@ -29,41 +33,91 @@ function SceneContent(): ReactElement {
         (state) => state.commitConstruction,
     );
     const activeTool = useRoadEditorStore((state) => state.activeTool);
+    const network = useRoadEditorStore((state) => state.network);
+    const selectedSegmentId = useRoadEditorStore(
+        (state) => state.selectedSegmentId,
+    );
+    const upgradeTargetSegmentId = useRoadEditorStore(
+        (state) => state.upgradeTargetSegmentId,
+    );
+    const selectRoad = useRoadEditorStore((state) => state.selectRoad);
+    const upgradeRoad = useRoadEditorStore((state) => state.upgradeRoad);
+    const setUpgradeTarget = useRoadEditorStore(
+        (state) => state.setUpgradeTarget,
+    );
+    const initializeRegion = useRoadEditorStore(
+        (state) => state.initializeRegion,
+    );
+    const undo = useRoadEditorStore((state) => state.undo);
+    const redo = useRoadEditorStore((state) => state.redo);
+    const handleEscape = useRoadEditorStore((state) => state.handleEscape);
+    const { camera } = useThree();
 
     useEffect(() => {
+        initializeRegion(REGION_01);
         useViewStore.getState().markSceneReady();
-    }, []);
+    }, [initializeRegion]);
 
     useEffect(() => {
         const handleKeyDown = (event: KeyboardEvent): void => {
             if (event.key === 'Escape') {
-                useRoadEditorStore.getState().cancelConstruction();
+                handleEscape();
+                return;
+            }
+            const command = getRoadEditorHistoryShortcut(event);
+            if (command !== undefined) {
+                event.preventDefault();
+                if (command === 'redo') {
+                    redo();
+                } else {
+                    undo();
+                }
             }
         };
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, []);
+    }, [handleEscape, redo, undo]);
 
     const handleGroundClick = (event: ThreeEvent<MouseEvent>): void => {
-        if (
-            activeTool !== 'road' ||
-            event.nativeEvent.button !== 0 ||
-            event.delta > 4
-        ) {
+        if (event.nativeEvent.button !== 0 || event.delta > 4) {
             return;
         }
         event.stopPropagation();
         const point = { x: event.point.x, z: event.point.z };
-        if (previewStart === undefined) {
-            beginConstruction(point);
+        if (activeTool === 'road') {
+            if (previewStart === undefined) {
+                beginConstruction(point);
+                return;
+            }
+            commitConstruction(point);
             return;
         }
-        commitConstruction(point);
+        const hit = pickRoadSegment(
+            network,
+            point,
+            selectionTolerance(camera.position.distanceTo(event.point)),
+        );
+        if (activeTool === 'upgrade') {
+            if (hit !== undefined) {
+                upgradeRoad(hit.segmentId);
+            }
+            return;
+        }
+        selectRoad(hit?.segmentId);
     };
 
     const handleGroundMove = (event: ThreeEvent<PointerEvent>): void => {
         if (activeTool === 'road' && previewStart !== undefined) {
             updatePreview({ x: event.point.x, z: event.point.z });
+            return;
+        }
+        if (activeTool === 'upgrade') {
+            const hit = pickRoadSegment(
+                network,
+                { x: event.point.x, z: event.point.z },
+                selectionTolerance(camera.position.distanceTo(event.point)),
+            );
+            setUpgradeTarget(hit?.segmentId);
         }
     };
 
@@ -72,14 +126,35 @@ function SceneContent(): ReactElement {
             <color attach="background" args={[sceneColors.background]} />
             <ambientLight intensity={0.65} />
             <directionalLight intensity={1.5} position={[8, 14, 6]} />
+            <RegionSceneryLayer />
             <CompiledPavement compiledGeometry={compiledGeometry} />
+            <SelectedRoadHighlight
+                network={network}
+                segmentId={
+                    activeTool === 'upgrade'
+                        ? upgradeTargetSegmentId
+                        : selectedSegmentId
+                }
+                color={
+                    activeTool === 'upgrade'
+                        ? sceneColors.upgrade
+                        : sceneColors.selection
+                }
+            />
             <PreviewRoad start={previewStart} end={previewEnd} />
             <mesh
+                position={[
+                    REGION_01.ground.center.x,
+                    0,
+                    REGION_01.ground.center.z,
+                ]}
                 rotation-x={-Math.PI / 2}
                 onClick={handleGroundClick}
                 onPointerMove={handleGroundMove}
             >
-                <planeGeometry args={[40, 40]} />
+                <planeGeometry
+                    args={[REGION_01.ground.width, REGION_01.ground.depth]}
+                />
                 <meshStandardMaterial
                     color={sceneColors.ground}
                     roughness={0.9}
@@ -88,9 +163,23 @@ function SceneContent(): ReactElement {
             <OrbitControls
                 makeDefault
                 enableDamping
-                maxDistance={35}
-                maxPolarAngle={Math.PI / 2 - 0.05}
-                minDistance={4}
+                maxDistance={REGION_01.camera.maxDistance}
+                maxPolarAngle={REGION_01.camera.maxPolarAngle}
+                minDistance={REGION_01.camera.minDistance}
+                minPolarAngle={REGION_01.camera.minPolarAngle}
+                minAzimuthAngle={-Infinity}
+                maxAzimuthAngle={Infinity}
+                screenSpacePanning={false}
+                mouseButtons={{
+                    LEFT: THREE.MOUSE.PAN,
+                    MIDDLE: THREE.MOUSE.ROTATE,
+                    RIGHT: THREE.MOUSE.PAN,
+                }}
+                target={[
+                    REGION_01.camera.target.x,
+                    REGION_01.camera.target.y,
+                    REGION_01.camera.target.z,
+                ]}
             />
         </>
     );
@@ -105,7 +194,8 @@ function CompiledPavement({
 }: CompiledPavementProps): ReactElement | null {
     const geometry = useMemo(
         () =>
-            compiledGeometry === undefined
+            compiledGeometry === undefined ||
+            compiledGeometry.triangles.length === 0
                 ? undefined
                 : createCompiledPavementGeometry(compiledGeometry),
         [compiledGeometry],
@@ -127,6 +217,57 @@ function CompiledPavement({
                 roughness={0.82}
             />
         </mesh>
+    );
+}
+
+interface SelectedRoadHighlightProps {
+    readonly network: ReturnType<typeof useRoadEditorStore.getState>['network'];
+    readonly segmentId?: string;
+    readonly color: string;
+}
+
+function SelectedRoadHighlight({
+    network,
+    segmentId,
+    color,
+}: SelectedRoadHighlightProps): ReactElement | null {
+    const segment =
+        segmentId === undefined ? undefined : network.segments[segmentId];
+    const start =
+        segment === undefined ? undefined : network.nodes[segment.startNodeId];
+    const end =
+        segment === undefined ? undefined : network.nodes[segment.endNodeId];
+    const geometry = useMemo(() => {
+        if (start === undefined || end === undefined) {
+            return undefined;
+        }
+        const value = new THREE.BufferGeometry();
+        value.setAttribute(
+            'position',
+            new THREE.Float32BufferAttribute(
+                [
+                    start.position.x,
+                    0.09,
+                    start.position.z,
+                    end.position.x,
+                    0.09,
+                    end.position.z,
+                ],
+                3,
+            ),
+        );
+        return value;
+    }, [end, start]);
+    useEffect(() => {
+        return () => geometry?.dispose();
+    }, [geometry]);
+    if (geometry === undefined) {
+        return null;
+    }
+    return (
+        <lineSegments geometry={geometry} raycast={ignoreRaycast}>
+            <lineBasicMaterial color={color} linewidth={3} />
+        </lineSegments>
     );
 }
 
@@ -180,7 +321,16 @@ function ignoreRaycast(
 export function CityScene(): ReactElement {
     return (
         <Canvas
-            camera={{ far: 100, fov: 45, near: 0.1, position: [12, 10, 12] }}
+            camera={{
+                far: 100,
+                fov: 45,
+                near: 0.1,
+                position: [
+                    REGION_01.camera.position.x,
+                    REGION_01.camera.position.y,
+                    REGION_01.camera.position.z,
+                ],
+            }}
         >
             <SceneContent />
         </Canvas>

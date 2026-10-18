@@ -15,6 +15,50 @@ export interface ConstructionEndpoint {
     readonly nodeId?: string;
 }
 
+/** Creates an editor candidate with one source segment removed. */
+export function createRoadDeletionCandidate(
+    network: RoadNetwork,
+    segmentId: string,
+): RoadNetwork {
+    const segments = { ...network.segments };
+    const segment = segments[segmentId];
+    if (segment === undefined) {
+        return network;
+    }
+    delete segments[segmentId];
+    const referencedNodeIds = new Set(
+        Object.values(segments).flatMap((item) => [
+            item.startNodeId,
+            item.endNodeId,
+        ]),
+    );
+    const nodes = Object.fromEntries(
+        Object.values(network.nodes)
+            .filter((node) => referencedNodeIds.has(node.id))
+            .map((node) => [node.id, node]),
+    );
+    return { ...network, nodes, segments };
+}
+
+/** Creates an editor candidate with one source profile changed. */
+export function createRoadProfileCandidate(
+    network: RoadNetwork,
+    segmentId: string,
+    profileId: string,
+): RoadNetwork {
+    const segment = network.segments[segmentId];
+    if (segment === undefined) {
+        return network;
+    }
+    return {
+        ...network,
+        segments: {
+            ...network.segments,
+            [segmentId]: { ...segment, profileId },
+        },
+    };
+}
+
 export type RoadTransactionResult =
     | {
           readonly status: 'valid';
