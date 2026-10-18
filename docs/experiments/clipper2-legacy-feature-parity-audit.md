@@ -1,0 +1,421 @@
+# Clipper2 Legacy Feature Parity Audit
+
+## Scope
+
+This document compares the read-only legacy worktree at
+`D:\projects\traffitect` with the current Clipper2 worktree at
+`D:\projects\traffitect-clipper2`.
+
+The audit is limited to existing product and architecture behavior.
+It does not implement migration work, alter the legacy worktree, or change
+current source code, dependencies, tests, or the roadmap.
+
+The current baseline includes the completed local Phase 1 through Phase 4.2
+implementation.
+Phase 4.2 has automated verification recorded in the roadmap, but its final
+manual browser acceptance is still pending.
+
+## Status Legend
+
+- Present: the current worktree provides the capability with the same relevant
+  user or domain behavior.
+- Partial: a current capability exists, but its scope or contract is narrower.
+- Missing: no current implementation provides the capability.
+- Deferred: intentionally excluded from the current Clipper2 milestone.
+- Not parity scope: not an implemented legacy capability or not required for
+  the migration baseline.
+
+## Feature Parity
+
+| Capability | Legacy implementation | Current implementation | Status | Migration note |
+|---|---|---|---|---|
+| Authored region | `core/region/regionDefinition.ts` defines bounds, camera framing, initial network, road metadata, and scenery. | A 40 by 40 ground plane and generic orbit camera are defined in `src/scene/CityScene.tsx`. | Missing | Add region data only after the source-network contract is stable. |
+| Initial road layout | `REGION_01` builds a deterministic six-road junction fixture. | The accepted network starts empty and is edited interactively. | Missing | Port as authored data, not as a renderer fixture. |
+| Scenery | `RegionSceneryLayer` renders deterministic low-poly houses and trees. | No scenery layer exists. | Missing | Independent of routing, but depends on region bounds and camera framing. |
+| Road source graph | Nodes and segments are connected by stable IDs. Segments can carry profile identity, legacy type, and geometry metadata. | Nodes, straight segments, and width-only profiles are defined in `roadGeometryTypes.ts`. | Partial | Current graph is a good source boundary, but it must gain explicit compatible metadata before traffic migration. |
+| Straight road construction | Atomic insertion with endpoint and interior snapping, intersection splitting, and validation. | Atomic candidate construction through `roadEditorTransaction.ts` and the Clipper2 compiler. | Present | Preserve current transaction and compiler boundaries. |
+| Curved road construction | Cubic Bezier authoring, validation, arc-length lookup, projection, splitting, and curve editing. | Only straight segments with endpoint positions are supported. | Missing | Requires a geometry-model and compiler extension. Do not flatten curves silently. |
+| Road profiles | `local`, `wide`, and `highway` profiles include lane counts, lane width, pavement width, and material role. | Current editor exposes `local` and `wide`; compiler consumes only positive width. | Partial | Separate geometric width from lane and visual metadata. |
+| Legacy type compatibility | `RoadType` values are resolved to stable profile IDs when reading older data. | No legacy network adapter is present. | Missing | First migration task should define this compatibility boundary. |
+| Endpoint and interior snapping | Road nodes and nearest road projections are used for intentional snapping. | Nodes and straight centerlines are snapped in the editor transaction. | Present | Curve projection must be added only with curve support. |
+| Topology splitting | Crossed physical segments are atomically split and replacement IDs are reported. | Endpoint, crossing, and T-junction topology is compiled with deterministic split pieces. | Present | Current compiled topology is not yet a lane topology. |
+| Road selection | Select mode identifies source segments and keeps source identity separate from derived pieces. | Source centerline selection and deterministic nearest-hit selection exist. | Present | This is compatible with future lane and rendering layers. |
+| Road deletion | Editor removes a segment and preserves shared nodes and valid topology. | Candidate deletion removes orphan nodes and recompiles atomically. | Present | Retain current source-network mutation semantics. |
+| Profile editing | Selected source roads can switch among all legacy profiles. | Selected roads can switch among the bounded current profile catalog. | Partial | `highway` and lane/material fields are still absent. |
+| Undo and redo | Legacy editor has no equivalent current parity requirement in the inspected feature set. | Bounded immutable-by-value history supports construction, deletion, and profile edits. | Present | Treat this as current infrastructure and keep domain history independent of rendering. |
+| Road pavement | Legacy scene renders network roads through the road network layer. | One authoritative compiled union mesh renders accepted pavement. | Partial | The current single-surface approach is authoritative and should not be replaced by legacy per-road meshes. |
+| Lane markings | Legacy road rendering includes lane markings and related road visual layers. | No lane markings are rendered. | Missing | Depends on profile lane metadata and stable lane topology. |
+| Road materials | Legacy profiles distinguish road and highway material roles. | Current renderer uses one pavement material plus a selected source highlight. | Partial | Add material roles after profile metadata, not by copying legacy scene code. |
+| Junction visuals | Legacy scene has junction-aware road rendering. | Compiled junction identity exists, but there are no dedicated visual junction or marking layers. | Partial | Use compiler junctions as input to future visual layers. |
+| Road preview | Legacy editor previews straight and curved construction states. | Current editor previews straight construction only and never publishes preview geometry. | Partial | Preserve non-mutating preview behavior while adding curve states. |
+| Camera and input | Region-specific camera framing, input coordination, and separate interaction layers exist. | Orbit controls, ground input, click filtering, and Escape cancellation exist. | Partial | Region framing and legacy input modes are missing. |
+| Route search | Deterministic shortest paths, waypoints, unavailable segments, and typed failures exist in `core/routing/roadRouter.ts`. | No routing module exists. | Missing | Requires a stable graph contract and closure semantics. |
+| Traffic flow demand | Up to four origin-destination flows support waypoints, enablement, and spawn intervals. | No traffic flow model or editor exists. | Missing | Depends on routing and node selection. |
+| Lane network | Directed lanes are derived from profile lane counts for straight and cubic roads. | No lane graph or lane path model exists. | Missing | Must consume source topology and profile metadata, not rendered polygons. |
+| Route trajectory | Legacy creates lane-aware route trajectories and speed profiles. | No route trajectory or speed profile exists. | Missing | Depends on lane graph and curve geometry policy. |
+| Intersection control | Reservation and conflict-space controller handles connected-junction movements. | No intersection controller exists. | Missing | Depends on directed lanes, route trajectories, and junction movement identity. |
+| Traffic simulation | Fixed-step simulation supports spawning, car following, curvature limits, intersection control, closures, and deterministic snapshots. | No simulation exists. | Missing | Must remain pure and independent of React and Three.js. |
+| Vehicle rendering | Legacy renders simulated vehicles and exposes vehicle diagnostics. | No vehicle layer exists. | Missing | Add only after simulation snapshots and render frequency are defined. |
+| Traffic controls | Legacy UI provides start, pause, reset, speed, target count, route editing, and flow controls. | Current UI provides road tools, selection, profile editing, and Undo/Redo only. | Missing | Depends on the complete traffic domain path. |
+| Traffic analytics | Legacy UI displays active cars, speeds, completed trips, travel time, waiting time, flow breakdown, and congestion toggle. | No traffic analytics exist. | Missing | Depends on simulation aggregate snapshots. |
+| Closures | Legacy routing and simulation can exclude unavailable segment IDs. | No closure state or behavior exists. | Missing | Add before traffic acceptance, after routing. |
+| Diagnostics bridge | Legacy has browser diagnostics for projected positions and traffic state. | Current dev bridge exposes read-only road editor snapshots and history metadata. | Partial | Extend only for new domain snapshots when those domains exist. |
+| Persistence | No implemented save/cloud persistence capability is part of the inspected legacy parity baseline. | No persistence exists. | Not parity scope | Remains outside this migration. |
+| Legacy B1-B5 Boolean stack | Historical Boolean helpers and browser candidates exist in the legacy history and evidence. | Current compiler uses the isolated `clipper2Adapter.ts`. | Deferred | Do not port, wrap, or restore the legacy stack. |
+
+## Current Architectural Boundaries
+
+The current application data flow is:
+
+```text
+React input
+  -> Zustand road editor store
+  -> road editor transaction
+  -> RoadNetwork source graph
+  -> compileRoadGeometry
+  -> CompiledRoadGeometry
+  -> compiled pavement scene mesh
+```
+
+The current authoritative source contract is in
+`src/geometry/roadGeometryTypes.ts`.
+The current authoritative geometry boundary is
+`src/geometry/roadGeometryCompiler.ts`.
+The current compiler accepts straight centerline segments with positive-width
+profiles, derives topology events and split pieces, validates coverage, and
+emits triangulated pavement.
+
+The legacy domain flow is:
+
+```text
+RegionDefinition
+  -> RoadNetwork and RoadProfiles
+  -> road geometry and topology
+  -> RoadRouter
+  -> LaneNetwork and route trajectories
+  -> TrafficFlow
+  -> fixed-step TrafficSimulation
+  -> presentation stores and scene layers
+```
+
+Important legacy module groups are:
+
+- `src/core/region/regionDefinition.ts` owns the authored test ground.
+- `src/core/road-network/roadNetwork.ts` owns the mutable physical graph,
+  straight and cubic segment geometry, snapping, and topology transactions.
+- `src/core/road-network/roadProfiles.ts` owns width, lane, and material
+  semantics.
+- `src/core/routing/roadRouter.ts` owns graph routes and unavailable segments.
+- `src/core/traffic/laneNetwork.ts` derives directed lane paths from physical
+  segments and profiles.
+- `src/core/traffic/trafficFlow.ts` owns origin-destination demand and route
+  status.
+- `src/core/traffic/intersectionControl.ts` owns movement conflicts and
+  reservations.
+- `src/core/traffic/trafficSimulation.ts` owns fixed-step vehicle state,
+  spawning, car following, intersection interaction, and analytics.
+- `src/presentation/state/roadEditorStore.ts` and the traffic stores connect
+  domain state to the legacy UI.
+- `src/presentation/scene/RoadEditorScene.tsx` composes input, roads, preview,
+  scenery-adjacent scene behavior, and traffic rendering.
+
+The legacy dependency direction is compatible with a staged migration only if
+the domain modules remain independent of React and Three.js.
+The current compiler must remain a pure geometry service rather than becoming a
+traffic or UI service.
+
+## Contract Gaps
+
+### Source graph identity
+
+Both versions use stable node and segment IDs.
+The current model is intentionally smaller and has no curve metadata, legacy
+type compatibility, or network-owned ID counters.
+An adapter must preserve IDs and reject unsupported curve records explicitly.
+It must not silently approximate a cubic road as a straight segment.
+
+### Profile semantics
+
+The current compiler needs only a positive width.
+The legacy traffic system needs directional lane count, total lane count, lane
+width, and material role.
+These values should be added to a profile/domain model without coupling the
+compiler to lane creation or scene materials.
+
+### Compiled topology versus traffic topology
+
+Current compiled pieces describe intervals of a source segment and compiled
+junctions describe endpoint, crossing, and T-junction identity.
+Legacy routing uses source node and segment IDs.
+Legacy traffic requires directed lane IDs and movement transitions.
+The current `sourceToCompiled` mapping is useful evidence, but it is not yet a
+lane graph contract.
+
+### Curves
+
+Legacy curves are first-class physical road geometry.
+They affect intersection projection, splitting, length, lane offsets, route
+trajectory, curvature speed limits, and rendering.
+Curve support therefore cannot be added only in the UI.
+It must be introduced through the source model, compiler topology, and all
+downstream geometry consumers.
+
+### Region ownership
+
+Legacy region data owns the initial network and camera/scenery context.
+Current state owns an empty editable network and the scene owns a generic
+ground plane.
+An authored region should load through a data boundary and then enter the
+current editor transaction path.
+It should not be hardcoded into a React component.
+
+## Excluded Boolean Migration
+
+The legacy B1-B5 Boolean stack is explicitly excluded from parity migration.
+
+The current Clipper2 experiment has already established these rules:
+
+- `clipper2Adapter.ts` is the only Boolean backend boundary.
+- `roadGeometryCompiler.ts` is the authoritative compiler.
+- No fallback to legacy Boolean behavior is allowed.
+- Historical legacy candidates remain regression evidence only.
+- Exact area, coverage, partition, triangulation, and typed rejection checks
+  remain current-model responsibilities.
+
+Future feature migration must consume `CompiledRoadGeometry` and its typed
+diagnostics.
+It must not recreate per-road Boolean meshes or copy legacy Boolean helpers
+into a compatibility layer.
+
+## Recommended Migration Order
+
+### 0. Freeze the contract boundary
+
+Document the current source graph and compiled geometry contracts as the only
+accepted inputs and outputs for the Clipper2 editor.
+Define which data is source identity, which data is derived geometry, and which
+data is downstream traffic metadata.
+
+Prerequisite:
+
+- Current Phase 4.2 browser acceptance should be completed separately from
+  this audit.
+
+Risk:
+
+- If this boundary is not frozen, traffic and region work may depend on
+  renderer implementation details or unstable compiled piece IDs.
+
+### 1. Add a pure legacy-to-current source compatibility adapter
+
+Implement a small domain-only compatibility boundary for straight legacy road
+records and profile identity.
+It should map legacy node and segment records to the current `RoadNetwork`,
+preserve stable IDs, map legacy profile/type values, and return typed rejection
+for unsupported curve records.
+
+This is the first recommended implementation task.
+It is smaller than migrating routing or traffic and exposes the real contract
+gaps without changing the current editor or Boolean backend.
+
+Prerequisites:
+
+- Current source graph and profile contracts.
+- Explicit policy for unsupported cubic geometry.
+
+Risk:
+
+- A permissive adapter could silently lose curves, lane metadata, or profile
+  identity.
+
+Acceptance evidence:
+
+- Deterministic mapping of a representative legacy straight network.
+- Stable IDs after repeated conversion.
+- Typed rejection for cubic records until curve support exists.
+- No dependency on React, Three.js, or the legacy Boolean stack.
+
+### 2. Load the authored region as data
+
+Port the region bounds, camera framing, initial straight network, and scenery
+placements through a current region definition.
+Use the compatibility adapter for the initial network, then publish it through
+the current store and compiler transaction path.
+
+Prerequisites:
+
+- Step 1 adapter.
+- Current scene support for region bounds and camera framing.
+
+Risk:
+
+- Region fixtures can accidentally bypass atomic editing or introduce a second
+  source graph.
+
+### 3. Complete profile semantics and road presentation
+
+Extend profiles with lane and material metadata while keeping width validation
+and geometry compilation separate.
+Add road material roles, lane markings, and junction presentation as derived
+scene layers over accepted compiled geometry.
+
+Prerequisites:
+
+- Step 1 source/profile contract.
+- Current compiled junction identity.
+
+Risk:
+
+- Rendering individual legacy road meshes could reintroduce cracks, overlaps,
+  or stale geometry that the current union compiler intentionally avoids.
+
+### 4. Add cubic source geometry and compiler support
+
+Extend source segments with explicit cubic metadata.
+Add curve validation, projection, intersection, splitting, length, and
+triangulation coverage while preserving the current atomic publish boundary.
+
+Prerequisites:
+
+- Current straight compiler invariants.
+- Profile and source compatibility policy.
+
+Risk:
+
+- Curves affect every downstream consumer and must not be represented as a
+  renderer-only approximation.
+
+### 5. Add routing and unavailable-segment state
+
+Port the pure route result contract, shortest path behavior, waypoints, typed
+unreachable outcomes, and closure filtering.
+Keep routing dependent on the source road graph, not on triangles.
+
+Prerequisites:
+
+- Stable source node and segment identity.
+- Explicit closure ownership in current state.
+
+Risk:
+
+- Routing against compiled triangles would make route identity unstable and
+  prevent lane-level traffic migration.
+
+### 6. Add lane graph and route preparation
+
+Derive directed lanes from profile metadata and source geometry.
+Port lane paths, curve sampling, route trajectories, and speed-profile inputs.
+
+Prerequisites:
+
+- Steps 3 through 5.
+- A defined policy for current compiled split pieces and source segment IDs.
+
+Risk:
+
+- Lane IDs and lane transitions must remain stable across topology edits and
+  must not be inferred from render mesh triangle order.
+
+### 7. Add flows and intersection control
+
+Port origin-destination flows, waypoint editing, route preparation status,
+movement generation, conflict detection, and deterministic reservations.
+
+Prerequisites:
+
+- Lane graph and route trajectory contracts.
+- Connected junction identity.
+
+Risk:
+
+- Intersection control needs directed movement identity that current geometry
+  alone does not provide.
+
+### 8. Add fixed-step simulation and diagnostics
+
+Port deterministic spawning, car following, curvature speed limits, closures,
+intersection reservations, aggregate analytics, and read-only diagnostics.
+Keep simulation independent of React and Three.js.
+
+Prerequisites:
+
+- Steps 5 through 7.
+- Explicit fixed-step configuration and deterministic seed policy.
+
+Risk:
+
+- Per-frame UI state or renderer-owned vehicle movement would violate the
+  current architecture and the performance target.
+
+### 9. Add traffic presentation and controls
+
+Add vehicle rendering, traffic controls, route editing UI, analytics, and
+congestion presentation from detached simulation snapshots.
+
+Prerequisites:
+
+- Stable simulation snapshot and analytics contracts.
+
+Risk:
+
+- Rendering or React state must not become the simulation authority.
+
+## First Recommended Task
+
+The first implementation task should be:
+
+> Define and implement a pure legacy-to-Clipper2 source-network compatibility
+> adapter for straight segments and profile identity, with explicit typed
+> rejection for unsupported cubic geometry.
+
+The adapter should reuse:
+
+- the current `RoadNetwork` and `RoadProfile` source contracts;
+- the current `compileRoadGeometry` transaction boundary;
+- the legacy stable node, segment, and profile identities as input data;
+- the existing typed diagnostic style for rejected input.
+
+The adapter should not reuse:
+
+- legacy React stores or scene components;
+- legacy Boolean helpers or browser candidates;
+- compiled triangles as a routing or lane graph;
+- silent straight-line approximations of cubic records.
+
+This task is the smallest useful bridge between the two architectures.
+It enables authored-region migration next while making unsupported legacy
+behavior visible before routing, lanes, or traffic are attempted.
+
+## Audit Evidence
+
+Primary legacy sources inspected:
+
+- `src/core/region/regionDefinition.ts`
+- `src/core/road-network/roadNetwork.ts`
+- `src/core/road-network/roadProfiles.ts`
+- `src/core/routing/roadRouter.ts`
+- `src/core/traffic/laneNetwork.ts`
+- `src/core/traffic/trafficFlow.ts`
+- `src/core/traffic/intersectionControl.ts`
+- `src/core/traffic/trafficSimulation.ts`
+- `src/presentation/components/RoadToolbar/RoadToolbar.tsx`
+- `src/presentation/components/TrafficControls/TrafficControls.tsx`
+- `src/presentation/components/TrafficControls/TrafficAnalytics.tsx`
+- `src/presentation/scene/CityScene.tsx`
+- `src/presentation/scene/RoadEditorScene.tsx`
+- `src/presentation/scene/RegionSceneryLayer.tsx`
+
+Primary current sources inspected:
+
+- `src/geometry/roadGeometryTypes.ts`
+- `src/geometry/roadGeometryCompiler.ts`
+- `src/editor/roadEditorTransaction.ts`
+- `src/editor/roadSelection.ts`
+- `src/editor/roadEditorHistory.ts`
+- `src/state/roadEditorStore.ts`
+- `src/state/roadEditorDebug.ts`
+- `src/components/RoadToolPanel/RoadToolPanel.tsx`
+- `src/scene/CityScene.tsx`
+- `docs/experiments/clipper2-road-editor-roadmap.md`
+
+The audit was performed without modifying the legacy worktree.
