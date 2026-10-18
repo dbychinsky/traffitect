@@ -307,7 +307,13 @@ function buildTopology(
             if (result.value === undefined) {
                 continue;
             }
-            mergeIntersectionEvent(events, result.value);
+            const mergeDiagnostic = mergeIntersectionEvent(
+                events,
+                result.value,
+            );
+            if (mergeDiagnostic !== undefined) {
+                diagnostics.push(mergeDiagnostic);
+            }
         }
     }
     return {
@@ -442,11 +448,29 @@ function detectIntersection(
 function mergeIntersectionEvent(
     events: Map<string, TopologyEvent>,
     intersection: TopologyEvent,
-): void {
+): GeometryDiagnostic | undefined {
     const existing = events.get(intersection.key);
     if (existing === undefined) {
         events.set(intersection.key, intersection);
-        return;
+        return undefined;
+    }
+    if (!samePosition(existing.position, intersection.position)) {
+        return diagnostic(
+            'AMBIGUOUS_INTERSECTION',
+            'Different centerline intersections collapse to one lattice coordinate.',
+            {
+                segmentIds: [
+                    ...new Set([
+                        ...existing.segmentIntersections.map(
+                            (entry) => entry.segmentId,
+                        ),
+                        ...intersection.segmentIntersections.map(
+                            (entry) => entry.segmentId,
+                        ),
+                    ]),
+                ].sort(compareIds),
+            },
+        );
     }
     const segmentIntersections = new Map(
         existing.segmentIntersections.map((entry) => [entry.segmentId, entry]),
@@ -464,6 +488,7 @@ function mergeIntersectionEvent(
             (first, second) => compareIds(first.segmentId, second.segmentId),
         ),
     });
+    return undefined;
 }
 
 function compileSegments(
@@ -974,6 +999,13 @@ function findSharedNodeId(
 
 function dotVector(first: WorldPoint, second: WorldPoint): number {
     return first.x * second.x + first.z * second.z;
+}
+
+function samePosition(first: WorldPoint, second: WorldPoint): boolean {
+    return (
+        Math.hypot(first.x - second.x, first.z - second.z) <=
+        INTERSECTION_EPSILON
+    );
 }
 
 function isUnitInterval(parameter: number): boolean {

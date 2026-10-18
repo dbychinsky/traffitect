@@ -99,6 +99,7 @@ export type GeometryDiagnosticCode =
     | 'UNKNOWN_NODE'
     | 'UNKNOWN_PROFILE'
     | 'INVALID_PROFILE'
+    | 'DUPLICATE_SEGMENT'
     | 'ZERO_LENGTH_SEGMENT'
     | 'DEGENERATE_CORRIDOR'
     | 'AMBIGUOUS_INTERSECTION'

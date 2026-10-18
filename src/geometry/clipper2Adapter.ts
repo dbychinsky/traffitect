@@ -6,6 +6,8 @@ import {
     type Paths64,
     PolyPath64,
     PolyTree64,
+    triangulate as triangulatePaths,
+    TriangulateResult,
 } from 'clipper2-ts';
 
 /** World distance represented by one experiment lattice step. */
@@ -26,6 +28,11 @@ export interface IntegerPolygon {
 /** A disconnected polygon region preserving holes. */
 export interface IntegerRegion {
     readonly components: readonly IntegerPolygon[];
+}
+
+/** One positive-area triangle returned by the Clipper2 constrained triangulator. */
+export interface IntegerTriangle {
+    readonly vertices: readonly [IntegerPoint, IntegerPoint, IntegerPoint];
 }
 
 /** A typed adapter failure returned instead of an empty successful geometry. */
@@ -83,6 +90,70 @@ export function symmetricDifference(
     second: readonly IntegerPolygon[],
 ): Clipper2Result<IntegerRegion> {
     return executeBoolean(ClipType.Xor, first, second);
+}
+
+/** Triangulates one canonical polygon while preserving its holes. */
+export function triangulatePolygon(
+    polygon: IntegerPolygon,
+): Clipper2Result<readonly IntegerTriangle[]> {
+    try {
+        const paths: Paths64 = [
+            toClipperPath(canonicalizeRing(polygon.outer, false)),
+            ...(polygon.holes ?? []).map((hole) =>
+                toClipperPath(canonicalizeRing(hole, true)),
+            ),
+        ];
+        const result = triangulatePaths(paths, false);
+        if (result.result !== TriangulateResult.success) {
+            return {
+                ok: false,
+                error: {
+                    code: 'CLIPPER_FAILURE',
+                    message: `Clipper2 triangulation failed with result ${result.result}.`,
+                },
+            };
+        }
+        const triangles: IntegerTriangle[] = [];
+        for (const path of result.solution) {
+            if (path.length !== 3) {
+                return {
+                    ok: false,
+                    error: {
+                        code: 'CLIPPER_FAILURE',
+                        message: 'Clipper2 returned a non-triangular path.',
+                    },
+                };
+            }
+            const vertices: [IntegerPoint, IntegerPoint, IntegerPoint] = [
+                { x: path[0]!.x, z: path[0]!.y },
+                { x: path[1]!.x, z: path[1]!.y },
+                { x: path[2]!.x, z: path[2]!.y },
+            ];
+            if (signedAreaTwice(vertices) <= 0n) {
+                return {
+                    ok: false,
+                    error: {
+                        code: 'CLIPPER_FAILURE',
+                        message:
+                            'Clipper2 returned a degenerate or incorrectly wound triangle.',
+                    },
+                };
+            }
+            triangles.push({ vertices });
+        }
+        return { ok: true, value: triangles };
+    } catch (error: unknown) {
+        return {
+            ok: false,
+            error: {
+                code: 'CLIPPER_FAILURE',
+                message:
+                    error instanceof Error
+                        ? error.message
+                        : 'Clipper2 triangulation failed with an unknown error.',
+            },
+        };
+    }
 }
 
 /**

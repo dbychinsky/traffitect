@@ -5,6 +5,8 @@
     --color-scene-background: #18232d;
     --color-text-primary: #f1f5f7;
     --color-text-muted: #afbdc5;
+    --color-accent: #5be0c3;
+    --color-warning: #f5b24f;
     --color-panel-surface: rgb(16 25 33 / 82%);
     --color-panel-border: rgb(205 222 230 / 18%);
     --space-2: 0.5rem;
