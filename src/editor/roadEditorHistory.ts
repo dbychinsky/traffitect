@@ -4,6 +4,11 @@ export const ROAD_EDITOR_HISTORY_CAPACITY = 50;
 
 export type RoadEditorHistoryCommand = 'edit' | 'undo' | 'redo';
 
+export interface RoadEditorHistorySnapshot {
+    readonly network: RoadNetwork;
+    readonly unavailableSegmentIds: readonly string[];
+}
+
 /** Clones the source graph so history entries do not share mutable records. */
 export function cloneRoadNetwork(network: RoadNetwork): RoadNetwork {
     return {
@@ -50,10 +55,15 @@ export function cloneRoadNetwork(network: RoadNetwork): RoadNetwork {
 
 /** Appends one accepted predecessor while retaining the newest bounded entries. */
 export function appendHistorySnapshot(
-    past: readonly RoadNetwork[],
+    past: readonly RoadEditorHistorySnapshot[],
     network: RoadNetwork,
-): readonly RoadNetwork[] {
-    return [...past, cloneRoadNetwork(network)].slice(
-        -ROAD_EDITOR_HISTORY_CAPACITY,
-    );
+    unavailableSegmentIds: readonly string[],
+): readonly RoadEditorHistorySnapshot[] {
+    return [
+        ...past,
+        {
+            network: cloneRoadNetwork(network),
+            unavailableSegmentIds: [...unavailableSegmentIds],
+        },
+    ].slice(-ROAD_EDITOR_HISTORY_CAPACITY);
 }

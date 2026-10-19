@@ -1,10 +1,12 @@
 import { create } from 'zustand';
 import {
+    applyRoadAngleAssistance,
     createRoadDeletionCandidate,
     createRoadProfileCandidate,
     snapConstructionEndpoint,
     transactRoadConstruction,
     type ConstructionEndpoint,
+    type ReplacedRoadSegments,
 } from '#/editor/roadEditorTransaction';
 import { createEditorProfiles } from '#/editor/roadProfileCatalog';
 import {
@@ -15,9 +17,11 @@ import {
     appendHistorySnapshot,
     cloneRoadNetwork,
     ROAD_EDITOR_HISTORY_CAPACITY,
+    type RoadEditorHistorySnapshot,
     type RoadEditorHistoryCommand,
 } from '#/editor/roadEditorHistory';
 import { areaTwice, SNAP_GRID } from '#/geometry/clipper2Adapter';
+import type { RoadSnapTarget } from '#/editor/roadEndpointSnapping';
 import type { LegacyAdapterDiagnostic } from '#/geometry/legacyRoadNetworkAdapter';
 import { compileRoadGeometry } from '#/geometry/roadGeometryCompiler';
 import {
@@ -32,13 +36,32 @@ import type {
     RoadNetwork,
     WorldPoint,
 } from '#/geometry/roadGeometryTypes';
+import {
+    findRouteViaWaypoints,
+    pruneUnavailableSegmentIds,
+    type RouteResult,
+} from '#/routing/roadRouter';
+import {
+    createEmptyRouteNodeSelection,
+    extendRouteNodeSelection,
+    type RouteNodeSelection,
+} from '#/routing/routeSelection';
 
-export type RoadEditorTool = 'select' | 'road' | 'upgrade';
+export type RoadEditorTool = 'select' | 'road' | 'upgrade' | 'route';
+export type RouteInteractionMode = 'select' | 'close';
+export type RouteConstructionStatus = 'selecting' | 'completed';
 export type RoadConstructionGeometryKind = 'straight' | 'cubic-bezier';
 export type RoadEditorOperation = 'construction' | 'delete' | 'change-profile';
 export type RoadEditorHistoryAction = 'undo' | 'redo';
 export type RegionInitializationStatus =
     'idle' | 'loading' | 'ready' | 'rejected';
+
+interface ReconciledRouteState {
+    readonly routeSelection: RouteNodeSelection;
+    readonly routeResult?: RouteResult;
+    readonly routeExtensionFailure?: RouteResult;
+    readonly routeConstructionStatus: RouteConstructionStatus;
+}
 
 export type RegionInitializationDiagnostic =
     LegacyAdapterDiagnostic | GeometryDiagnostic;
@@ -67,14 +90,23 @@ export interface RoadEditorHistoryFailure {
     readonly message: string;
 }
 
+export type { RouteNodeSelection } from '#/routing/routeSelection';
+
 export interface RoadEditorState {
     readonly activeTool: RoadEditorTool;
     readonly sourceProfileId: string;
     readonly sourceGeometryKind: RoadConstructionGeometryKind;
     readonly snapToRoadEndpoints: boolean;
+    readonly snapTarget?: RoadSnapTarget;
     readonly upgradeProfileId: string;
     readonly network: RoadNetwork;
     readonly compiledGeometry?: CompiledRoadGeometry;
+    readonly unavailableSegmentIds: readonly string[];
+    readonly routeSelection: RouteNodeSelection;
+    readonly routeResult?: RouteResult;
+    readonly routeExtensionFailure?: RouteResult;
+    readonly routeInteractionMode: RouteInteractionMode;
+    readonly routeConstructionStatus: RouteConstructionStatus;
     readonly constructionStart?: ConstructionEndpoint;
     readonly previewEnd?: WorldPoint;
     readonly curveControlPoint?: WorldPoint;
@@ -84,17 +116,26 @@ export interface RoadEditorState {
     readonly region: RegionInitializationState;
     readonly lastAttempt?: RoadEditorAttempt;
     readonly lastRejectedCandidate?: RoadNetwork;
-    readonly past: readonly RoadNetwork[];
-    readonly future: readonly RoadNetwork[];
+    readonly past: readonly RoadEditorHistorySnapshot[];
+    readonly future: readonly RoadEditorHistorySnapshot[];
     readonly lastHistoryCommand?: RoadEditorHistoryCommand;
     readonly lastHistoryFailure?: RoadEditorHistoryFailure;
     readonly lastSuccessfulOperation?: RoadEditorOperation;
     readonly selectTool: (tool: RoadEditorTool) => void;
     readonly setSnapToRoadEndpoints: (enabled: boolean) => void;
+    readonly setSnapTarget: (target: RoadSnapTarget | undefined) => void;
     readonly selectSourceProfile: (profileId: string) => void;
     readonly selectSourceGeometry: (kind: RoadConstructionGeometryKind) => void;
     readonly selectUpgradeProfile: (profileId: string) => void;
     readonly setUpgradeTarget: (segmentId: string | undefined) => void;
+    readonly setSegmentAvailability: (
+        segmentId: string,
+        available: boolean,
+    ) => void;
+    readonly selectRouteNode: (nodeId: string) => void;
+    readonly finishRouteConstruction: () => void;
+    readonly clearRoute: () => void;
+    readonly setRouteInteractionMode: (mode: RouteInteractionMode) => void;
     readonly upgradeRoad: (segmentId: string) => void;
     readonly initializeRegion: (region: AuthoredRegionDefinition) => void;
     readonly beginConstruction: (
@@ -146,12 +187,29 @@ export const useRoadEditorStore = create<RoadEditorState>()((set, get) => ({
     sourceProfileId: 'local',
     sourceGeometryKind: 'straight',
     snapToRoadEndpoints: true,
+    snapTarget: undefined,
     upgradeProfileId: 'wide',
     network: createEmptyRoadNetwork(),
+    unavailableSegmentIds: [],
+    routeSelection: createEmptyRouteNodeSelection(),
+    routeInteractionMode: 'select',
+    routeConstructionStatus: 'selecting',
     region: createEmptyRegionState(),
     past: [],
     future: [],
-    selectTool: (activeTool) =>
+    selectTool: (activeTool) => {
+        const state = get();
+        const routeState =
+            activeTool !== state.activeTool &&
+            (activeTool === 'route' || state.activeTool === 'route')
+                ? {
+                      routeSelection: createEmptyRouteNodeSelection(),
+                      routeResult: undefined,
+                      routeExtensionFailure: undefined,
+                      routeInteractionMode: 'select' as const,
+                      routeConstructionStatus: 'selecting' as const,
+                  }
+                : {};
         set({
             activeTool,
             constructionStart: undefined,
@@ -160,12 +218,18 @@ export const useRoadEditorStore = create<RoadEditorState>()((set, get) => ({
             curveDraft: undefined,
             selectedSegmentId: undefined,
             upgradeTargetSegmentId: undefined,
-        }),
-    setSnapToRoadEndpoints: (enabled) => set({ snapToRoadEndpoints: enabled }),
+            snapTarget: undefined,
+            ...routeState,
+        });
+    },
+    setSnapToRoadEndpoints: (enabled) =>
+        set({ snapToRoadEndpoints: enabled, snapTarget: undefined }),
+    setSnapTarget: (snapTarget) => set({ snapTarget }),
     selectSourceProfile: (sourceProfileId) => set({ sourceProfileId }),
     selectSourceGeometry: (sourceGeometryKind) =>
         set({
             sourceGeometryKind,
+            snapTarget: undefined,
             constructionStart: undefined,
             previewEnd: undefined,
             curveControlPoint: undefined,
@@ -174,6 +238,47 @@ export const useRoadEditorStore = create<RoadEditorState>()((set, get) => ({
     selectUpgradeProfile: (upgradeProfileId) => set({ upgradeProfileId }),
     setUpgradeTarget: (upgradeTargetSegmentId) =>
         set({ upgradeTargetSegmentId }),
+    setSegmentAvailability: (segmentId, available) => {
+        const state = get();
+        if (state.network.segments[segmentId] === undefined) {
+            return;
+        }
+        const unavailableSegmentIds = available
+            ? state.unavailableSegmentIds.filter((id) => id !== segmentId)
+            : sortIds([...state.unavailableSegmentIds, segmentId]);
+        set({
+            unavailableSegmentIds,
+            routeExtensionFailure: undefined,
+            routeResult: calculateEditorRoute(
+                state.network,
+                state.routeSelection,
+                unavailableSegmentIds,
+            ),
+        });
+    },
+    selectRouteNode: (nodeId) => selectRouteNode(set, get, nodeId),
+    finishRouteConstruction: () => {
+        const state = get();
+        if (
+            state.activeTool !== 'route' ||
+            state.routeSelection.originNodeId === undefined ||
+            state.routeSelection.destinationNodeId === undefined ||
+            state.routeResult?.kind !== 'found' ||
+            state.routeResult.segmentIds.length === 0
+        ) {
+            return;
+        }
+        set({ routeConstructionStatus: 'completed' });
+    },
+    clearRoute: () =>
+        set({
+            routeSelection: createEmptyRouteNodeSelection(),
+            routeResult: undefined,
+            routeExtensionFailure: undefined,
+            routeConstructionStatus: 'selecting',
+        }),
+    setRouteInteractionMode: (routeInteractionMode) =>
+        set({ routeInteractionMode }),
     upgradeRoad: (segmentId) => {
         const state = get();
         if (state.activeTool !== 'upgrade') {
@@ -271,7 +376,7 @@ export const useRoadEditorStore = create<RoadEditorState>()((set, get) => ({
             state.sourceGeometryKind === 'straight' ||
             state.curveControlPoint !== undefined;
         const commitEndpoint = shouldSnapEnd
-            ? resolveConstructionEndpoint(state, point, snappedEndpoint)
+            ? resolveConstructionEndpoint(state, point, snappedEndpoint, true)
             : { position: point };
         const commitPoint = commitEndpoint.position;
         if (
@@ -342,6 +447,7 @@ export const useRoadEditorStore = create<RoadEditorState>()((set, get) => ({
                 curveControlPoint: undefined,
                 curveDraft: undefined,
             },
+            result.replacedSegments,
         );
     },
     deleteSelectedRoad: () => {
@@ -363,6 +469,7 @@ export const useRoadEditorStore = create<RoadEditorState>()((set, get) => ({
     redo: () => restoreHistory(set, get, 'redo'),
     cancelConstruction: () =>
         set({
+            snapTarget: undefined,
             constructionStart: undefined,
             previewEnd: undefined,
             curveControlPoint: undefined,
@@ -378,6 +485,13 @@ export const useRoadEditorStore = create<RoadEditorState>()((set, get) => ({
             snapToRoadEndpoints: true,
             network: createEmptyRoadNetwork(),
             compiledGeometry: undefined,
+            unavailableSegmentIds: [],
+            routeSelection: createEmptyRouteNodeSelection(),
+            routeResult: undefined,
+            routeExtensionFailure: undefined,
+            routeInteractionMode: 'select',
+            routeConstructionStatus: 'selecting',
+            snapTarget: undefined,
             constructionStart: undefined,
             previewEnd: undefined,
             curveControlPoint: undefined,
@@ -400,11 +514,27 @@ function resolveConstructionEndpoint(
     state: RoadEditorState,
     point: WorldPoint,
     snappedEndpoint: ConstructionEndpoint | undefined,
+    assistAngle: boolean = false,
 ): ConstructionEndpoint {
     if (!state.snapToRoadEndpoints) {
         return { position: point };
     }
-    return snappedEndpoint ?? snapConstructionEndpoint(state.network, point);
+    const resolved =
+        snappedEndpoint ?? snapConstructionEndpoint(state.network, point);
+    if (
+        !assistAngle ||
+        resolved.nodeId !== undefined ||
+        resolved.join !== undefined
+    ) {
+        return resolved;
+    }
+    return {
+        position: applyRoadAngleAssistance(
+            state.network,
+            state.constructionStart ?? { position: point },
+            point,
+        ),
+    };
 }
 
 function resolveConstructionPoint(
@@ -414,7 +544,8 @@ function resolveConstructionPoint(
     shouldSnap: boolean,
 ): WorldPoint {
     return shouldSnap
-        ? resolveConstructionEndpoint(state, point, snappedEndpoint).position
+        ? resolveConstructionEndpoint(state, point, snappedEndpoint, true)
+              .position
         : point;
 }
 
@@ -525,6 +656,13 @@ function initializeRegion(
     set({
         network: regionNetwork.network,
         compiledGeometry: compilation.value,
+        snapTarget: undefined,
+        unavailableSegmentIds: [],
+        routeSelection: createEmptyRouteNodeSelection(),
+        routeResult: undefined,
+        routeExtensionFailure: undefined,
+        routeInteractionMode: 'select',
+        routeConstructionStatus: 'selecting',
         constructionStart: undefined,
         previewEnd: undefined,
         selectedSegmentId: undefined,
@@ -586,12 +724,38 @@ function publishAcceptedEdit(
             | 'curveDraft'
         >
     >,
+    replacedSegments: ReplacedRoadSegments = {},
 ): void {
+    const unavailableSegmentIds = inheritUnavailableSegmentIds(
+        state.unavailableSegmentIds,
+        candidate,
+        replacedSegments,
+    );
+    const historyUnavailableSegmentIds =
+        lastAttempt.operation === 'delete' &&
+        state.selectedSegmentId !== undefined
+            ? state.unavailableSegmentIds.filter(
+                  (id) => id !== state.selectedSegmentId,
+              )
+            : state.unavailableSegmentIds;
+    const routeState = reconcileRouteState(
+        candidate,
+        state.routeSelection,
+        state.routeConstructionStatus,
+        unavailableSegmentIds,
+    );
     set({
         network: candidate,
         compiledGeometry,
+        snapTarget: undefined,
+        unavailableSegmentIds,
+        ...routeState,
         ...cleanup,
-        past: appendHistorySnapshot(state.past, state.network),
+        past: appendHistorySnapshot(
+            state.past,
+            state.network,
+            historyUnavailableSegmentIds,
+        ),
         future: [],
         lastAttempt,
         lastRejectedCandidate: undefined,
@@ -614,7 +778,7 @@ function restoreHistory(
     if (target === undefined) {
         return;
     }
-    const restoredNetwork = cloneRoadNetwork(target);
+    const restoredNetwork = cloneRoadNetwork(target.network);
     const compilation = compileRoadGeometry(restoredNetwork);
     if (compilation.status === 'rejected') {
         set({
@@ -635,17 +799,40 @@ function restoreHistory(
     const nextPast =
         command === 'undo'
             ? state.past.slice(0, -1)
-            : [...state.past, cloneRoadNetwork(state.network)].slice(
-                  -ROAD_EDITOR_HISTORY_CAPACITY,
-              );
+            : [
+                  ...state.past,
+                  {
+                      network: cloneRoadNetwork(state.network),
+                      unavailableSegmentIds: [...state.unavailableSegmentIds],
+                  },
+              ].slice(-ROAD_EDITOR_HISTORY_CAPACITY);
     const nextFuture =
         command === 'undo'
-            ? [cloneRoadNetwork(state.network), ...state.future]
+            ? [
+                  {
+                      network: cloneRoadNetwork(state.network),
+                      unavailableSegmentIds: [...state.unavailableSegmentIds],
+                  },
+                  ...state.future,
+              ]
             : state.future.slice(1);
+    const unavailableSegmentIds = reconcileUnavailableSegmentIds(
+        restoredNetwork,
+        target.unavailableSegmentIds,
+    );
+    const routeState = reconcileRouteState(
+        restoredNetwork,
+        state.routeSelection,
+        state.routeConstructionStatus,
+        unavailableSegmentIds,
+    );
 
     set({
         network: restoredNetwork,
         compiledGeometry: compilation.value,
+        snapTarget: undefined,
+        unavailableSegmentIds,
+        ...routeState,
         constructionStart: undefined,
         previewEnd: undefined,
         selectedSegmentId,
@@ -664,6 +851,7 @@ export function getRoadEditorSnapshot(): RoadEditorTestSnapshot {
         tool: state.activeTool,
         sourceProfileId: state.sourceProfileId,
         snapToRoadEndpoints: state.snapToRoadEndpoints,
+        snapTarget: state.snapTarget,
         upgradeProfileId: state.upgradeProfileId,
         acceptedNodeCount: Object.keys(state.network.nodes).length,
         acceptedSegmentCount: Object.keys(state.network.segments).length,
@@ -679,6 +867,7 @@ export function getRoadEditorSnapshot(): RoadEditorTestSnapshot {
                       triangleCount: state.compiledGeometry.triangles.length,
                       junctionCount: state.compiledGeometry.junctions.length,
                   },
+        acceptedNetwork: state.network,
         constructionStart: state.constructionStart,
         previewEnd: state.previewEnd,
         selectedSegmentId: state.selectedSegmentId,
@@ -694,6 +883,12 @@ export function getRoadEditorSnapshot(): RoadEditorTestSnapshot {
             capacity: ROAD_EDITOR_HISTORY_CAPACITY,
         },
         networkId: state.network.identity?.networkId,
+        unavailableSegmentIds: state.unavailableSegmentIds,
+        routeSelection: state.routeSelection,
+        routeResult: state.routeResult,
+        routeExtensionFailure: state.routeExtensionFailure,
+        routeInteractionMode: state.routeInteractionMode,
+        routeConstructionStatus: state.routeConstructionStatus,
         acceptedNodeIds: Object.keys(state.network.nodes).sort(),
         acceptedSegmentIds: Object.keys(state.network.segments).sort(),
         lastHistoryCommand: state.lastHistoryCommand,
@@ -706,6 +901,7 @@ export interface RoadEditorTestSnapshot {
     readonly tool: RoadEditorTool;
     readonly sourceProfileId: string;
     readonly snapToRoadEndpoints: boolean;
+    readonly snapTarget?: RoadSnapTarget;
     readonly upgradeProfileId: string;
     readonly acceptedNodeCount: number;
     readonly acceptedSegmentCount: number;
@@ -717,6 +913,7 @@ export interface RoadEditorTestSnapshot {
               readonly triangleCount: number;
               readonly junctionCount: number;
           };
+    readonly acceptedNetwork: RoadNetwork;
     readonly constructionStart?: ConstructionEndpoint;
     readonly previewEnd?: WorldPoint;
     readonly selectedSegmentId?: string;
@@ -732,9 +929,171 @@ export interface RoadEditorTestSnapshot {
         readonly capacity: number;
     };
     readonly networkId?: string;
+    readonly unavailableSegmentIds: readonly string[];
+    readonly routeSelection: RouteNodeSelection;
+    readonly routeResult?: RouteResult;
+    readonly routeExtensionFailure?: RouteResult;
+    readonly routeInteractionMode: RouteInteractionMode;
+    readonly routeConstructionStatus: RouteConstructionStatus;
     readonly acceptedNodeIds: readonly string[];
     readonly acceptedSegmentIds: readonly string[];
     readonly lastHistoryCommand?: RoadEditorHistoryCommand;
     readonly lastHistoryFailure?: RoadEditorHistoryFailure;
     readonly lastSuccessfulOperation?: RoadEditorOperation;
+}
+
+function selectRouteNode(
+    set: (partial: Partial<RoadEditorState>) => void,
+    get: () => RoadEditorState,
+    nodeId: string,
+): void {
+    const state = get();
+    if (
+        state.activeTool !== 'route' ||
+        state.routeConstructionStatus === 'completed' ||
+        state.network.nodes[nodeId] === undefined
+    ) {
+        return;
+    }
+    if (getLastRouteNodeId(state.routeSelection) === nodeId) {
+        return;
+    }
+    const routeSelection = extendRouteNodeSelection(
+        state.routeSelection,
+        nodeId,
+    );
+    const routeResult = calculateEditorRoute(
+        state.network,
+        routeSelection,
+        state.unavailableSegmentIds,
+    );
+    if (routeResult !== undefined && routeResult.kind !== 'found') {
+        set({ routeExtensionFailure: routeResult });
+        return;
+    }
+    set({
+        routeSelection,
+        routeResult,
+        routeExtensionFailure: undefined,
+    });
+}
+
+function getLastRouteNodeId(
+    routeSelection: RouteNodeSelection,
+): string | undefined {
+    return routeSelection.destinationNodeId ?? routeSelection.originNodeId;
+}
+
+function calculateEditorRoute(
+    network: RoadNetwork,
+    routeSelection: RouteNodeSelection,
+    unavailableSegmentIds: readonly string[],
+): RouteResult | undefined {
+    if (
+        routeSelection.originNodeId === undefined ||
+        routeSelection.destinationNodeId === undefined
+    ) {
+        return undefined;
+    }
+    return findRouteViaWaypoints({
+        network,
+        originNodeId: routeSelection.originNodeId,
+        destinationNodeId: routeSelection.destinationNodeId,
+        waypointNodeIds: routeSelection.waypointNodeIds,
+        unavailableSegmentIds: new Set(unavailableSegmentIds),
+    });
+}
+
+function reconcileRouteState(
+    network: RoadNetwork,
+    routeSelection: RouteNodeSelection,
+    routeConstructionStatus: RouteConstructionStatus,
+    unavailableSegmentIds: readonly string[],
+): ReconciledRouteState {
+    const normalizedSelection = normalizeRouteSelection(
+        network,
+        routeSelection,
+    );
+    if (normalizedSelection.originNodeId === undefined) {
+        return {
+            routeSelection: createEmptyRouteNodeSelection(),
+            routeResult: undefined,
+            routeExtensionFailure: undefined,
+            routeConstructionStatus: 'selecting',
+        };
+    }
+
+    const routeResult = calculateEditorRoute(
+        network,
+        normalizedSelection,
+        unavailableSegmentIds,
+    );
+    const hasSuccessfulRoute =
+        routeResult?.kind === 'found' && routeResult.segmentIds.length > 0;
+    return {
+        routeSelection: normalizedSelection,
+        routeResult,
+        routeExtensionFailure: undefined,
+        routeConstructionStatus:
+            routeConstructionStatus === 'completed' && hasSuccessfulRoute
+                ? 'completed'
+                : 'selecting',
+    };
+}
+
+function normalizeRouteSelection(
+    network: RoadNetwork,
+    routeSelection: RouteNodeSelection,
+): RouteNodeSelection {
+    if (
+        routeSelection.originNodeId === undefined ||
+        network.nodes[routeSelection.originNodeId] === undefined
+    ) {
+        return createEmptyRouteNodeSelection();
+    }
+
+    const waypointNodeIds = routeSelection.waypointNodeIds.filter(
+        (nodeId) => network.nodes[nodeId] !== undefined,
+    );
+    const destinationNodeId = routeSelection.destinationNodeId;
+    if (
+        destinationNodeId === undefined ||
+        network.nodes[destinationNodeId] === undefined
+    ) {
+        return {
+            originNodeId: routeSelection.originNodeId,
+            waypointNodeIds,
+        };
+    }
+    return {
+        originNodeId: routeSelection.originNodeId,
+        waypointNodeIds,
+        destinationNodeId,
+    };
+}
+
+function reconcileUnavailableSegmentIds(
+    network: RoadNetwork,
+    unavailableSegmentIds: readonly string[],
+): readonly string[] {
+    return [
+        ...pruneUnavailableSegmentIds(network, new Set(unavailableSegmentIds)),
+    ];
+}
+
+function inheritUnavailableSegmentIds(
+    unavailableSegmentIds: readonly string[],
+    network: RoadNetwork,
+    replacedSegments: ReplacedRoadSegments,
+): readonly string[] {
+    const inheritedSegmentIds = unavailableSegmentIds.flatMap(
+        (segmentId) => replacedSegments[segmentId] ?? [segmentId],
+    );
+    return reconcileUnavailableSegmentIds(network, inheritedSegmentIds);
+}
+
+function sortIds(ids: readonly string[]): readonly string[] {
+    return [...new Set(ids)].sort((first, second) =>
+        first.localeCompare(second),
+    );
 }

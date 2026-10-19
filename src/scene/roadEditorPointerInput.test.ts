@@ -6,6 +6,7 @@ import {
     preventContextMenu,
     registerRightClickConstructionCancellation,
     shouldBeginConstructionOnLeftPointerDown,
+    shouldFinishRouteOnGroundClick,
     shouldHandleGroundClick,
     shouldCancelConstructionOnRightClick,
 } from './roadEditorPointerInput';
@@ -141,6 +142,77 @@ describe('road editor pointer input', () => {
                 button: 0,
             }),
         ).toBe(false);
+        expect(
+            shouldBeginConstructionOnLeftPointerDown({
+                activeTool: 'route',
+                constructionStarted: false,
+                button: 0,
+            }),
+        ).toBe(false);
+    });
+
+    it('finishes progressive route construction only on a stationary click away from any road', () => {
+        expect(
+            shouldFinishRouteOnGroundClick({
+                activeTool: 'route',
+                routeInteractionMode: 'select',
+                routeConstructionStatus: 'selecting',
+                hasDestination: true,
+                hasSuccessfulRoute: true,
+                overRoad: false,
+                button: 0,
+                delta: 0,
+            }),
+        ).toBe(true);
+        expect(
+            shouldFinishRouteOnGroundClick({
+                activeTool: 'route',
+                routeInteractionMode: 'select',
+                routeConstructionStatus: 'selecting',
+                hasDestination: true,
+                hasSuccessfulRoute: true,
+                overRoad: true,
+                button: 0,
+                delta: 0,
+            }),
+        ).toBe(false);
+        expect(
+            shouldFinishRouteOnGroundClick({
+                activeTool: 'route',
+                routeInteractionMode: 'close',
+                routeConstructionStatus: 'selecting',
+                hasDestination: true,
+                hasSuccessfulRoute: true,
+                overRoad: false,
+                button: 0,
+                delta: 0,
+            }),
+        ).toBe(false);
+        expect(
+            shouldFinishRouteOnGroundClick({
+                activeTool: 'route',
+                routeInteractionMode: 'select',
+                routeConstructionStatus: 'completed',
+                hasDestination: true,
+                hasSuccessfulRoute: true,
+                overRoad: false,
+                button: 0,
+                delta: 0,
+            }),
+        ).toBe(false);
+
+        expect(
+            shouldFinishRouteOnGroundClick({
+                activeTool: 'route',
+                routeInteractionMode: 'select',
+                routeConstructionStatus: 'selecting',
+                hasDestination: false,
+                hasSuccessfulRoute: false,
+                overRoad: false,
+                button: 0,
+                delta: 0,
+            }),
+        ).toBe(false);
     });
 
     it('cancels once at the canvas boundary and ignores right-button drags', () => {
@@ -176,6 +248,34 @@ describe('road editor pointer input', () => {
             );
             canvas.dispatchEvent(createPointerEvent('pointerup', 20, 20, 2, 0));
             expect(cancellationCount).toBe(1);
+        } finally {
+            unregister();
+        }
+    });
+
+    it('cancels construction on pointer cancellation and window blur', () => {
+        const canvas = document.createElement('canvas');
+        let constructionActive = true;
+        let cancellationCount = 0;
+        const unregister = registerRightClickConstructionCancellation(
+            canvas,
+            window,
+            () => constructionActive,
+            () => {
+                constructionActive = false;
+                cancellationCount += 1;
+            },
+        );
+
+        try {
+            canvas.dispatchEvent(
+                new Event('pointercancel', { bubbles: true, cancelable: true }),
+            );
+            expect(cancellationCount).toBe(1);
+
+            constructionActive = true;
+            window.dispatchEvent(new Event('blur'));
+            expect(cancellationCount).toBe(2);
         } finally {
             unregister();
         }

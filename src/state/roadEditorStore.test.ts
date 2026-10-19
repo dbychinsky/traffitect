@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { REGION_01 } from '#/region/regionDefinition';
 import { calculateRoadLaneMarkings } from '#/scene/roadMarkingGeometry';
-import { getRoadEditorSnapshot, useRoadEditorStore } from './roadEditorStore';
+import {
+    createEmptyRoadNetwork,
+    getRoadEditorSnapshot,
+    useRoadEditorStore,
+} from './roadEditorStore';
 
 describe('useRoadEditorStore', () => {
     beforeEach(() => {
@@ -29,6 +33,58 @@ describe('useRoadEditorStore', () => {
         editor.selectTool('upgrade');
 
         expect(useRoadEditorStore.getState().snapToRoadEndpoints).toBe(false);
+    });
+
+    it('resets every mutable editor domain to the empty startup state', () => {
+        const editor = useRoadEditorStore.getState();
+        editor.initializeRegion(REGION_01);
+        editor.selectSourceProfile('wide');
+        editor.selectSourceGeometry('cubic-bezier');
+        editor.setSnapToRoadEndpoints(false);
+        editor.selectUpgradeProfile('local');
+        editor.setSegmentAvailability('segment-1', false);
+        editor.selectTool('route');
+        editor.setRouteInteractionMode('close');
+        editor.selectRouteNode('node-1');
+        editor.selectRouteNode('node-2');
+        editor.selectRoad('segment-1');
+
+        editor.reset();
+
+        const state = useRoadEditorStore.getState();
+        expect(state.activeTool).toBe('road');
+        expect(state.sourceProfileId).toBe('local');
+        expect(state.sourceGeometryKind).toBe('straight');
+        expect(state.snapToRoadEndpoints).toBe(true);
+        expect(state.upgradeProfileId).toBe('wide');
+        expect(state.network).toEqual(createEmptyRoadNetwork());
+        expect(state.compiledGeometry).toBeUndefined();
+        expect(state.unavailableSegmentIds).toEqual([]);
+        expect(state.routeSelection).toEqual({ waypointNodeIds: [] });
+        expect(state.routeResult).toBeUndefined();
+        expect(state.routeExtensionFailure).toBeUndefined();
+        expect(state.routeInteractionMode).toBe('select');
+        expect(state.routeConstructionStatus).toBe('selecting');
+        expect(state.constructionStart).toBeUndefined();
+        expect(state.previewEnd).toBeUndefined();
+        expect(state.curveControlPoint).toBeUndefined();
+        expect(state.curveDraft).toBeUndefined();
+        expect(state.selectedSegmentId).toBeUndefined();
+        expect(state.upgradeTargetSegmentId).toBeUndefined();
+        expect(state.region).toEqual({
+            status: 'idle',
+            loadedNodeCount: 0,
+            loadedSegmentCount: 0,
+            excludedSegmentIds: [],
+            diagnostics: [],
+        });
+        expect(state.lastAttempt).toBeUndefined();
+        expect(state.lastRejectedCandidate).toBeUndefined();
+        expect(state.past).toEqual([]);
+        expect(state.future).toEqual([]);
+        expect(state.lastHistoryCommand).toBeUndefined();
+        expect(state.lastHistoryFailure).toBeUndefined();
+        expect(state.lastSuccessfulOperation).toBeUndefined();
     });
 
     it('keeps a curve control click unsnapped while allowing endpoint reuse', () => {
@@ -175,6 +231,327 @@ describe('useRoadEditorStore', () => {
         expect(state.compiledGeometry).toBeDefined();
         expect(state.constructionStart).toBeUndefined();
         expect(state.previewEnd).toBeUndefined();
+    });
+
+    it('routes over accepted source nodes and reroutes when a road closes', () => {
+        const editor = useRoadEditorStore.getState();
+        commitRoad(editor, { x: 0, z: 0 }, { x: 10, z: 0 });
+        commitRoad(editor, { x: 10, z: 0 }, { x: 20, z: 0 });
+        editor.selectTool('route');
+        editor.selectRouteNode('node-1');
+        editor.selectRouteNode('node-3');
+
+        expect(useRoadEditorStore.getState().routeResult).toMatchObject({
+            kind: 'found',
+            nodeIds: ['node-1', 'node-2', 'node-3'],
+            segmentIds: ['segment-1', 'segment-2'],
+            totalDistance: 20,
+        });
+        const acceptedNetwork = useRoadEditorStore.getState().network;
+        const acceptedGeometry = useRoadEditorStore.getState().compiledGeometry;
+        const acceptedHistory = getRoadEditorSnapshot().history;
+
+        editor.setSegmentAvailability('segment-1', false);
+
+        const closed = useRoadEditorStore.getState();
+        expect(closed.unavailableSegmentIds).toEqual(['segment-1']);
+        expect(closed.routeResult).toMatchObject({
+            kind: 'unreachable',
+            originNodeId: 'node-1',
+            destinationNodeId: 'node-3',
+        });
+        expect(closed.network).toBe(acceptedNetwork);
+        expect(closed.compiledGeometry).toBe(acceptedGeometry);
+        expect(getRoadEditorSnapshot().history).toEqual(acceptedHistory);
+
+        editor.selectRoad('segment-1');
+        editor.changeSelectedProfile('wide');
+        expect(useRoadEditorStore.getState().unavailableSegmentIds).toEqual([
+            'segment-1',
+        ]);
+        expect(useRoadEditorStore.getState().routeResult?.kind).toBe(
+            'unreachable',
+        );
+
+        editor.setSegmentAvailability('segment-1', true);
+        expect(useRoadEditorStore.getState().unavailableSegmentIds).toEqual([]);
+        expect(useRoadEditorStore.getState().routeResult).toMatchObject({
+            kind: 'found',
+            segmentIds: ['segment-1', 'segment-2'],
+        });
+    });
+
+    it('routes through a snapped interior junction and restores it atomically', () => {
+        const editor = useRoadEditorStore.getState();
+        commitRoad(editor, { x: -10, z: 0 }, { x: 10, z: 0 });
+        editor.setSegmentAvailability('segment-1', false);
+        editor.beginConstruction({ x: 0, z: 10 });
+        editor.commitConstruction(
+            { x: 0, z: 0 },
+            {
+                position: { x: 0, z: 0 },
+                join: { segmentId: 'segment-1', parameter: 0.5 },
+            },
+        );
+
+        let state = useRoadEditorStore.getState();
+        expect(Object.keys(state.network.segments)).toEqual([
+            'segment-1',
+            'segment-2',
+            'segment-3',
+        ]);
+        expect(state.unavailableSegmentIds).toEqual(['segment-1', 'segment-2']);
+        expect(state.past).toHaveLength(2);
+
+        editor.setSegmentAvailability('segment-1', true);
+        editor.setSegmentAvailability('segment-2', true);
+        editor.selectTool('route');
+        editor.selectRouteNode('node-4');
+        editor.selectRouteNode('node-1');
+        expect(useRoadEditorStore.getState().routeResult).toMatchObject({
+            kind: 'found',
+            nodeIds: ['node-4', 'node-3', 'node-1'],
+        });
+        editor.finishRouteConstruction();
+        expect(useRoadEditorStore.getState().routeConstructionStatus).toBe(
+            'completed',
+        );
+
+        editor.undo();
+        state = useRoadEditorStore.getState();
+        expect(state.network.segments).toEqual({
+            'segment-1': expect.objectContaining({
+                startNodeId: 'node-1',
+                endNodeId: 'node-2',
+            }),
+        });
+        expect(state.unavailableSegmentIds).toEqual(['segment-1']);
+        expect(state.past).toHaveLength(1);
+        expect(state.future).toHaveLength(1);
+        expect(state.routeSelection).toEqual({ waypointNodeIds: [] });
+        expect(state.routeResult).toBeUndefined();
+        expect(state.routeConstructionStatus).toBe('selecting');
+
+        editor.redo();
+        state = useRoadEditorStore.getState();
+        expect(Object.keys(state.network.segments)).toEqual([
+            'segment-1',
+            'segment-2',
+            'segment-3',
+        ]);
+        expect(state.unavailableSegmentIds).toEqual([]);
+        expect(state.routeSelection).toEqual({ waypointNodeIds: [] });
+        expect(state.routeResult).toBeUndefined();
+
+        editor.selectRouteNode('node-4');
+        editor.selectRouteNode('node-1');
+        expect(useRoadEditorStore.getState().routeResult).toMatchObject({
+            kind: 'found',
+            nodeIds: ['node-4', 'node-3', 'node-1'],
+        });
+    });
+
+    it('progressively extends successful route legs with user control points', () => {
+        const editor = useRoadEditorStore.getState();
+        commitRoad(editor, { x: 0, z: 0 }, { x: 10, z: 0 });
+        commitRoad(editor, { x: 10, z: 0 }, { x: 20, z: 0 });
+        const acceptedNetwork = useRoadEditorStore.getState().network;
+        const acceptedGeometry = useRoadEditorStore.getState().compiledGeometry;
+
+        editor.selectTool('route');
+        editor.selectRouteNode('node-1');
+        expect(useRoadEditorStore.getState().routeSelection).toEqual({
+            originNodeId: 'node-1',
+            waypointNodeIds: [],
+        });
+        editor.selectRouteNode('node-3');
+        expect(useRoadEditorStore.getState().routeResult?.kind).toBe('found');
+
+        editor.selectRouteNode('node-2');
+        const state = useRoadEditorStore.getState();
+        expect(state.routeSelection).toEqual({
+            originNodeId: 'node-1',
+            waypointNodeIds: ['node-3'],
+            destinationNodeId: 'node-2',
+        });
+        expect(state.routeResult).toMatchObject({
+            kind: 'found',
+            nodeIds: ['node-1', 'node-2', 'node-3', 'node-2'],
+            segmentIds: ['segment-1', 'segment-2', 'segment-2'],
+        });
+        expect(state.routeConstructionStatus).toBe('selecting');
+        expect(state.network).toBe(acceptedNetwork);
+        expect(state.compiledGeometry).toBe(acceptedGeometry);
+    });
+
+    it('preserves the previous route when a progressive extension is unreachable', () => {
+        const editor = useRoadEditorStore.getState();
+        commitRoad(editor, { x: 0, z: 0 }, { x: 10, z: 0 });
+        commitRoad(editor, { x: 10, z: 0 }, { x: 20, z: 0 });
+        commitRoad(editor, { x: 100, z: 0 }, { x: 110, z: 0 });
+        editor.selectTool('route');
+        editor.selectRouteNode('node-1');
+        editor.selectRouteNode('node-2');
+        const previousRoute = useRoadEditorStore.getState().routeResult;
+
+        editor.selectRouteNode('node-4');
+
+        const failed = useRoadEditorStore.getState();
+        expect(failed.routeSelection).toEqual({
+            originNodeId: 'node-1',
+            waypointNodeIds: [],
+            destinationNodeId: 'node-2',
+        });
+        expect(failed.routeResult).toBe(previousRoute);
+        expect(failed.routeExtensionFailure).toMatchObject({
+            kind: 'unreachable',
+            originNodeId: 'node-2',
+            destinationNodeId: 'node-4',
+        });
+
+        editor.selectRouteNode('node-3');
+        expect(
+            useRoadEditorStore.getState().routeExtensionFailure,
+        ).toBeUndefined();
+        expect(
+            useRoadEditorStore.getState().routeSelection.destinationNodeId,
+        ).toBe('node-3');
+    });
+
+    it('finishes route construction on ground, ignores later nodes, and restarts after clear', () => {
+        const editor = useRoadEditorStore.getState();
+        commitRoad(editor, { x: 0, z: 0 }, { x: 10, z: 0 });
+        commitRoad(editor, { x: 10, z: 0 }, { x: 20, z: 0 });
+        editor.selectTool('route');
+        editor.selectRouteNode('node-1');
+        editor.selectRouteNode('node-3');
+        const routeBeforeFinish = useRoadEditorStore.getState().routeResult;
+
+        editor.finishRouteConstruction();
+        expect(useRoadEditorStore.getState().routeConstructionStatus).toBe(
+            'completed',
+        );
+        editor.selectRouteNode('node-2');
+        expect(useRoadEditorStore.getState().routeResult).toBe(
+            routeBeforeFinish,
+        );
+        expect(
+            useRoadEditorStore.getState().routeSelection.destinationNodeId,
+        ).toBe('node-3');
+
+        editor.clearRoute();
+        expect(useRoadEditorStore.getState().routeConstructionStatus).toBe(
+            'selecting',
+        );
+        editor.selectRouteNode('node-2');
+        expect(useRoadEditorStore.getState().routeSelection).toEqual({
+            originNodeId: 'node-2',
+            waypointNodeIds: [],
+        });
+    });
+
+    it('keeps route construction active when ground is clicked after only the origin', () => {
+        const editor = useRoadEditorStore.getState();
+        commitRoad(editor, { x: 0, z: 0 }, { x: 10, z: 0 });
+        editor.selectTool('route');
+        editor.selectRouteNode('node-1');
+
+        editor.finishRouteConstruction();
+
+        const state = useRoadEditorStore.getState();
+        expect(state.routeConstructionStatus).toBe('selecting');
+        expect(state.routeSelection).toEqual({
+            originNodeId: 'node-1',
+            waypointNodeIds: [],
+        });
+        expect(state.routeResult).toBeUndefined();
+    });
+
+    it('keeps route state consistent when an accepted road is deleted', () => {
+        const editor = useRoadEditorStore.getState();
+        commitRoad(editor, { x: 0, z: 0 }, { x: 10, z: 0 });
+        editor.selectTool('route');
+        editor.selectRouteNode('node-1');
+        editor.selectRouteNode('node-2');
+        editor.setSegmentAvailability('segment-1', false);
+        editor.selectRoad('segment-1');
+        editor.deleteSelectedRoad();
+
+        const deleted = useRoadEditorStore.getState();
+        expect(deleted.unavailableSegmentIds).toEqual([]);
+        expect(deleted.routeSelection).toEqual({ waypointNodeIds: [] });
+        expect(deleted.routeResult).toBeUndefined();
+        expect(deleted.routeConstructionStatus).toBe('selecting');
+
+        editor.undo();
+        const restored = useRoadEditorStore.getState();
+        expect(restored.unavailableSegmentIds).toEqual([]);
+        expect(restored.routeSelection).toEqual({ waypointNodeIds: [] });
+        expect(restored.routeResult).toBeUndefined();
+
+        editor.selectRouteNode('node-1');
+        editor.selectRouteNode('node-2');
+        expect(useRoadEditorStore.getState().routeResult).toMatchObject({
+            kind: 'found',
+            segmentIds: ['segment-1'],
+        });
+    });
+
+    it('filters a deleted waypoint while preserving a valid route', () => {
+        const editor = useRoadEditorStore.getState();
+        commitRoad(editor, { x: 0, z: 0 }, { x: 20, z: 0 });
+        commitRoad(editor, { x: 0, z: 0 }, { x: 0, z: 10 });
+        editor.selectTool('route');
+        editor.selectRouteNode('node-1');
+        editor.selectRouteNode('node-3');
+        editor.selectRouteNode('node-2');
+
+        expect(useRoadEditorStore.getState().routeSelection).toEqual({
+            originNodeId: 'node-1',
+            waypointNodeIds: ['node-3'],
+            destinationNodeId: 'node-2',
+        });
+
+        editor.selectRoad('segment-2');
+        editor.deleteSelectedRoad();
+
+        const deleted = useRoadEditorStore.getState();
+        expect(deleted.routeSelection).toEqual({
+            originNodeId: 'node-1',
+            waypointNodeIds: [],
+            destinationNodeId: 'node-2',
+        });
+        expect(deleted.routeResult).toMatchObject({
+            kind: 'found',
+            segmentIds: ['segment-1'],
+        });
+        expect(deleted.routeConstructionStatus).toBe('selecting');
+    });
+
+    it('preserves a valid origin when the selected destination is deleted', () => {
+        const editor = useRoadEditorStore.getState();
+        commitRoad(editor, { x: 0, z: 0 }, { x: 20, z: 0 });
+        commitRoad(editor, { x: 0, z: 0 }, { x: 0, z: 10 });
+        editor.selectTool('route');
+        editor.selectRouteNode('node-1');
+        editor.selectRouteNode('node-3');
+
+        editor.selectRoad('segment-2');
+        editor.deleteSelectedRoad();
+
+        const deleted = useRoadEditorStore.getState();
+        expect(deleted.routeSelection).toEqual({
+            originNodeId: 'node-1',
+            waypointNodeIds: [],
+        });
+        expect(deleted.routeResult).toBeUndefined();
+        expect(deleted.routeConstructionStatus).toBe('selecting');
+
+        editor.selectRouteNode('node-2');
+        expect(useRoadEditorStore.getState().routeResult).toMatchObject({
+            kind: 'found',
+            segmentIds: ['segment-1'],
+        });
     });
 
     it('cancels preview without deleting accepted roads', () => {
@@ -703,12 +1080,15 @@ describe('useRoadEditorStore', () => {
         const state = useRoadEditorStore.getState();
         const invalidTarget = {
             ...state.past[0],
-            segments: {
-                invalid: {
-                    id: 'invalid',
-                    startNodeId: 'missing',
-                    endNodeId: 'missing-end',
-                    profileId: 'local',
+            network: {
+                ...state.past[0]!.network,
+                segments: {
+                    invalid: {
+                        id: 'invalid',
+                        startNodeId: 'missing',
+                        endNodeId: 'missing-end',
+                        profileId: 'local',
+                    },
                 },
             },
         };

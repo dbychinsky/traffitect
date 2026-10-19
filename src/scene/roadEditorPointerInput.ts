@@ -1,4 +1,8 @@
-import type { RoadEditorTool } from '#/state/roadEditorStore';
+import type {
+    RoadEditorTool,
+    RouteConstructionStatus,
+    RouteInteractionMode,
+} from '#/state/roadEditorStore';
 
 export const RIGHT_MOUSE_BUTTON = 2;
 export const RIGHT_CLICK_DRAG_THRESHOLD = 4;
@@ -44,6 +48,31 @@ export function shouldHandleGroundClick(input: {
     readonly delta: number;
 }): boolean {
     return input.button === 0 && input.delta <= LEFT_CLICK_DRAG_THRESHOLD;
+}
+
+/** Returns whether a selection-mode click away from any road finishes route construction. */
+export function shouldFinishRouteOnGroundClick(input: {
+    readonly activeTool: RoadEditorTool;
+    readonly routeInteractionMode: RouteInteractionMode;
+    readonly routeConstructionStatus: RouteConstructionStatus;
+    readonly hasDestination: boolean;
+    readonly hasSuccessfulRoute: boolean;
+    readonly overRoad: boolean;
+    readonly button: number;
+    readonly delta: number;
+}): boolean {
+    return (
+        input.activeTool === 'route' &&
+        input.routeInteractionMode === 'select' &&
+        input.routeConstructionStatus === 'selecting' &&
+        input.hasDestination &&
+        input.hasSuccessfulRoute &&
+        !input.overRoad &&
+        shouldHandleGroundClick({
+            button: input.button,
+            delta: input.delta,
+        })
+    );
 }
 
 /** Starts road construction immediately on the first stationary LMB gesture. */
@@ -153,7 +182,13 @@ export function registerRightClickConstructionCancellation(
         }
         reset();
     };
-    const handlePointerCancel = (): void => reset();
+    const handlePointerCancel = (): void => {
+        if (!handled && isConstructionActive()) {
+            cancelConstruction();
+            handled = true;
+        }
+        reset();
+    };
 
     canvas.addEventListener('pointerdown', handlePointerDown, true);
     canvas.addEventListener('pointermove', handlePointerMove, true);

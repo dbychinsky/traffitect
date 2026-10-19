@@ -42,7 +42,7 @@
 
 .modeGroup {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(4, 1fr);
     gap: 0.35rem;
 }
 
@@ -76,6 +76,107 @@
     font-size: 0.75rem;
 }
 
+.routeSection {
+    display: grid;
+    gap: 0.55rem;
+    padding: 0.75rem;
+    border: 1px solid rgb(91 224 195 / 32%);
+    border-radius: 0.65rem;
+    background: rgb(91 224 195 / 6%);
+}
+
+.sectionHeading {
+    display: flex;
+    justify-content: space-between;
+    color: var(--color-accent);
+    font-size: 0.65rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.sectionHeading span:last-child {
+    color: var(--color-text-muted);
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+.clearRouteButton {
+    border: 0;
+    background: transparent;
+    color: var(--color-text-muted);
+    cursor: pointer;
+    font-size: 0.65rem;
+}
+
+.clearRouteButton:hover:not(:disabled),
+.clearRouteButton:focus-visible {
+    color: var(--color-text-primary);
+    outline: none;
+}
+
+.clearRouteButton:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+}
+
+.routeModeGroup {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.35rem;
+}
+
+.routeModeButton {
+    padding: 0.45rem 0.35rem;
+    border: 1px solid var(--color-panel-border);
+    border-radius: 0.45rem;
+    background: transparent;
+    color: var(--color-text-muted);
+    cursor: pointer;
+    font-size: 0.65rem;
+}
+
+.routeModeButton:hover,
+.routeModeButton:focus-visible,
+.routeModeButton.selected {
+    border-color: var(--color-accent);
+    color: var(--color-text-primary);
+    outline: none;
+}
+
+.routeModeButton.selected {
+    background: rgb(91 224 195 / 12%);
+}
+
+.routeHint {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: 0.72rem;
+    line-height: 1.35;
+}
+
+.routeSummary {
+    display: grid;
+    gap: 0.25rem;
+    padding: 0.55rem;
+    border-left: 2px solid var(--color-accent);
+    color: var(--color-text-muted);
+    font-size: 0.7rem;
+}
+
+.routeSummary strong {
+    color: var(--color-accent);
+    font-size: 0.78rem;
+}
+
+.routeUnavailable {
+    margin: 0;
+    color: #ffc0a8;
+    font-size: 0.72rem;
+    line-height: 1.35;
+}
+
 .regionStatus {
     margin: -0.35rem 0 0;
     color: var(--color-accent);
@@ -96,6 +197,24 @@
     border-top: 1px solid var(--color-panel-border);
     color: var(--color-text-muted);
     font-size: 0.7rem;
+}
+
+.resetButton {
+    padding: 0.55rem 0.7rem;
+    border: 1px solid rgb(255 209 102 / 35%);
+    border-radius: 0.5rem;
+    background: rgb(255 209 102 / 7%);
+    color: var(--color-warning);
+    cursor: pointer;
+    font-size: 0.75rem;
+    text-align: left;
+}
+
+.resetButton:hover,
+.resetButton:focus-visible {
+    border-color: var(--color-warning);
+    background: rgb(255 209 102 / 14%);
+    outline: none;
 }
 
 .selection {

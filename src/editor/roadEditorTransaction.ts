@@ -1,4 +1,12 @@
 import { compileRoadGeometry } from '#/geometry/roadGeometryCompiler';
+import {
+    calculateCenterlineLength,
+    evaluateCenterline,
+    resolveCenterlineGeometry,
+    tangentOfCenterline,
+} from '#/geometry/roadCenterlineGeometry';
+import { splitCubicBezier } from '#/geometry/cubicBezier';
+import { ROAD_INTERIOR_SNAP_PARAMETER_MARGIN } from '#/editor/roadEndpointSnapping';
 import type {
     GeometryCompilationResult,
     GeometryDiagnostic,
@@ -7,11 +15,20 @@ import type {
 } from '#/geometry/roadGeometryTypes';
 
 const POSITION_EPSILON = 1e-6;
+export const ROAD_ANGLE_ASSIST_TOLERANCE_DEGREES = 7.5;
 
 export interface ConstructionEndpoint {
     readonly position: WorldPoint;
     readonly nodeId?: string;
+    readonly join?: {
+        readonly segmentId: string;
+        readonly parameter: number;
+    };
 }
+
+export type ReplacedRoadSegments = Readonly<
+    Record<string, readonly [string, string]>
+>;
 
 /** Source geometry selected for a newly constructed road. */
 export type RoadConstructionGeometry =
@@ -74,6 +91,7 @@ export type RoadTransactionResult =
               GeometryCompilationResult,
               { readonly status: 'valid' }
           >;
+          readonly replacedSegments: ReplacedRoadSegments;
       }
     | {
           readonly status: 'rejected';
@@ -95,6 +113,50 @@ export function snapConstructionEndpoint(
         : { position: node.position, nodeId: node.id };
 }
 
+/** Aligns a free endpoint to a nearby straight or right-angle continuation. */
+export function applyRoadAngleAssistance(
+    network: RoadNetwork,
+    anchor: ConstructionEndpoint,
+    point: WorldPoint,
+): WorldPoint {
+    const tangents = resolveAnchorTangents(network, anchor);
+    if (tangents.length === 0) {
+        return point;
+    }
+    const delta = {
+        x: point.x - anchor.position.x,
+        z: point.z - anchor.position.z,
+    };
+    const length = Math.hypot(delta.x, delta.z);
+    if (length <= POSITION_EPSILON) {
+        return point;
+    }
+    const pointerAngle = Math.atan2(delta.z, delta.x);
+    const candidates = tangents.flatMap((tangent) => {
+        const baseAngle = Math.atan2(tangent.z, tangent.x);
+        return [0, Math.PI / 2, Math.PI, (3 * Math.PI) / 2].map(
+            (offset) => baseAngle + offset,
+        );
+    });
+    const nearest = candidates
+        .map((angle) => ({
+            angle,
+            difference: angularDistance(pointerAngle, angle),
+        }))
+        .sort((first, second) => first.difference - second.difference)[0];
+    if (
+        nearest === undefined ||
+        nearest.difference >
+            (ROAD_ANGLE_ASSIST_TOLERANCE_DEGREES * Math.PI) / 180
+    ) {
+        return point;
+    }
+    return {
+        x: anchor.position.x + Math.cos(nearest.angle) * length,
+        z: anchor.position.z + Math.sin(nearest.angle) * length,
+    };
+}
+
 /** Compiles one candidate road and returns an atomic publish decision. */
 export function transactRoadConstruction(
     network: RoadNetwork,
@@ -106,11 +168,16 @@ export function transactRoadConstruction(
     const end: ConstructionEndpoint = isConstructionEndpoint(endPoint)
         ? endPoint
         : { position: endPoint };
-    const candidate = createCandidate(network, start, end, profileId, geometry);
+    const topology = createCandidate(network, start, end, profileId, geometry);
+    if (topology.status === 'rejected') {
+        return topology;
+    }
+    const { candidate, resolvedStart, resolvedEnd, replacedSegments } =
+        topology;
     const duplicateDiagnostic = findDuplicateDiagnostic(
         network,
-        start,
-        end,
+        resolvedStart,
+        resolvedEnd,
         profileId,
     );
     if (duplicateDiagnostic !== undefined) {
@@ -128,8 +195,18 @@ export function transactRoadConstruction(
             diagnostics: compilation.diagnostics,
         };
     }
-    return { status: 'valid', candidate, compilation };
+    return { status: 'valid', candidate, compilation, replacedSegments };
 }
+
+type CandidateResult =
+    | {
+          readonly status: 'valid';
+          readonly candidate: RoadNetwork;
+          readonly resolvedStart: ConstructionEndpoint;
+          readonly resolvedEnd: ConstructionEndpoint;
+          readonly replacedSegments: ReplacedRoadSegments;
+      }
+    | Extract<RoadTransactionResult, { readonly status: 'rejected' }>;
 
 function createCandidate(
     network: RoadNetwork,
@@ -137,27 +214,282 @@ function createCandidate(
     end: ConstructionEndpoint,
     profileId: string,
     geometry: RoadConstructionGeometry,
-): RoadNetwork {
+): CandidateResult {
     const nodes: Record<string, RoadNetwork['nodes'][string]> = {
         ...network.nodes,
     };
-    const startNodeId = ensureNode(nodes, start, 'node');
-    const endNodeId = ensureNode(nodes, end, 'node');
-    const segmentId = nextStableId(network.segments, 'segment');
+    const segments: Record<string, RoadNetwork['segments'][string]> = {
+        ...network.segments,
+    };
+    const joins = [start, end].filter(
+        (endpoint) => endpoint.join !== undefined,
+    );
+    const joinSegmentIds = joins.map((endpoint) => endpoint.join!.segmentId);
+    if (new Set(joinSegmentIds).size !== joinSegmentIds.length) {
+        return {
+            status: 'rejected',
+            candidate: network,
+            diagnostics: [
+                createInvalidSnapDiagnostic(
+                    'A road cannot join the same target segment twice.',
+                ),
+            ],
+        };
+    }
+    const replacedSegments: Record<string, readonly [string, string]> = {};
+    const resolvedEndpoints = new Map<
+        ConstructionEndpoint,
+        ConstructionEndpoint
+    >();
+    for (const endpoint of [start, end]) {
+        if (endpoint.join === undefined) {
+            resolvedEndpoints.set(endpoint, endpoint);
+            continue;
+        }
+        const split = splitTargetSegment(
+            network,
+            segments,
+            nodes,
+            endpoint.join,
+        );
+        if (split.status === 'rejected') {
+            return {
+                status: 'rejected',
+                candidate: network,
+                diagnostics: split.diagnostics,
+            };
+        }
+        replacedSegments[endpoint.join.segmentId] = split.childSegmentIds;
+        resolvedEndpoints.set(endpoint, {
+            position: split.position,
+            nodeId: split.nodeId,
+        });
+    }
+    const resolvedStart = resolvedEndpoints.get(start) ?? start;
+    const resolvedEnd = resolvedEndpoints.get(end) ?? end;
+    const startNodeId = ensureNode(nodes, resolvedStart, 'node');
+    const endNodeId = ensureNode(nodes, resolvedEnd, 'node');
+    const segmentId = nextStableId(segments, 'segment');
     return {
-        ...network,
-        nodes,
-        segments: {
-            ...network.segments,
-            [segmentId]: {
-                id: segmentId,
-                startNodeId,
-                endNodeId,
-                profileId,
-                ...(geometry.kind === 'cubic-bezier' ? { geometry } : {}),
+        status: 'valid',
+        candidate: {
+            ...network,
+            nodes,
+            segments: {
+                ...segments,
+                [segmentId]: {
+                    id: segmentId,
+                    startNodeId,
+                    endNodeId,
+                    profileId,
+                    ...(geometry.kind === 'cubic-bezier' ? { geometry } : {}),
+                },
             },
         },
+        resolvedStart,
+        resolvedEnd,
+        replacedSegments,
     };
+}
+
+function splitTargetSegment(
+    network: RoadNetwork,
+    segments: Record<string, RoadNetwork['segments'][string]>,
+    nodes: Record<string, RoadNetwork['nodes'][string]>,
+    join: NonNullable<ConstructionEndpoint['join']>,
+):
+    | {
+          readonly status: 'valid';
+          readonly nodeId: string;
+          readonly position: WorldPoint;
+          readonly childSegmentIds: readonly [string, string];
+      }
+    | {
+          readonly status: 'rejected';
+          readonly diagnostics: readonly GeometryDiagnostic[];
+      } {
+    const target = segments[join.segmentId];
+    if (target === undefined) {
+        return {
+            status: 'rejected',
+            diagnostics: [
+                createInvalidSnapDiagnostic(
+                    `Unknown target segment '${join.segmentId}'.`,
+                ),
+            ],
+        };
+    }
+    if (
+        join.parameter <= ROAD_INTERIOR_SNAP_PARAMETER_MARGIN ||
+        join.parameter >= 1 - ROAD_INTERIOR_SNAP_PARAMETER_MARGIN
+    ) {
+        return {
+            status: 'rejected',
+            diagnostics: [
+                createInvalidSnapDiagnostic(
+                    'The snapped junction is too close to a road endpoint.',
+                ),
+            ],
+        };
+    }
+    const start = network.nodes[target.startNodeId];
+    const end = network.nodes[target.endNodeId];
+    if (start === undefined || end === undefined) {
+        return {
+            status: 'rejected',
+            diagnostics: [
+                createInvalidSnapDiagnostic(
+                    `Target segment '${join.segmentId}' has an invalid endpoint.`,
+                ),
+            ],
+        };
+    }
+    const centerline = resolveCenterlineGeometry(
+        target,
+        start.position,
+        end.position,
+    );
+    const position = evaluateCenterline(centerline, join.parameter);
+    const nodeId = nextStableId(nodes, 'node');
+    const childSegmentId = nextStableId(segments, 'segment');
+    const childGeometry = splitSegmentGeometry(centerline, join.parameter);
+    const firstChild: RoadNetwork['segments'][string] = {
+        ...target,
+        endNodeId: nodeId,
+        ...(childGeometry.first === undefined
+            ? {}
+            : { geometry: childGeometry.first }),
+    };
+    const secondChild: RoadNetwork['segments'][string] = {
+        ...target,
+        id: childSegmentId,
+        startNodeId: nodeId,
+        endNodeId: target.endNodeId,
+        ...(childGeometry.second === undefined
+            ? {}
+            : { geometry: childGeometry.second }),
+    };
+    const minimumChildLength = network.profiles[target.profileId]?.width ?? 0;
+    const childLengths = [
+        calculateCenterlineLength(
+            resolveCenterlineGeometry(firstChild, start.position, position),
+        ),
+        calculateCenterlineLength(
+            resolveCenterlineGeometry(secondChild, position, end.position),
+        ),
+    ];
+    if (childLengths.some((length) => length < minimumChildLength)) {
+        return {
+            status: 'rejected',
+            diagnostics: [
+                createInvalidSnapDiagnostic(
+                    'The snapped junction would leave a road shorter than its width.',
+                ),
+            ],
+        };
+    }
+    nodes[nodeId] = { id: nodeId, position };
+    segments[target.id] = firstChild;
+    segments[childSegmentId] = secondChild;
+    return {
+        status: 'valid',
+        nodeId,
+        position,
+        childSegmentIds: [target.id, childSegmentId],
+    };
+}
+
+function splitSegmentGeometry(
+    centerline: ReturnType<typeof resolveCenterlineGeometry>,
+    parameter: number,
+): {
+    readonly first?: RoadNetwork['segments'][string]['geometry'];
+    readonly second?: RoadNetwork['segments'][string]['geometry'];
+} {
+    if (centerline.kind === 'straight') {
+        return {};
+    }
+    const split = splitCubicBezier(centerline.curve, parameter);
+    return {
+        first: {
+            kind: 'cubic-bezier',
+            startControl: split.first.startControl,
+            endControl: split.first.endControl,
+        },
+        second: {
+            kind: 'cubic-bezier',
+            startControl: split.second.startControl,
+            endControl: split.second.endControl,
+        },
+    };
+}
+
+function createInvalidSnapDiagnostic(message: string): GeometryDiagnostic {
+    return {
+        code: 'INVALID_SNAP_TARGET',
+        severity: 'error',
+        message,
+        subject: {},
+    };
+}
+
+/**
+ * Returns the outgoing tangent of every source segment that meets the anchor,
+ * so angle assistance does not favor one connected road at an intersection.
+ */
+function resolveAnchorTangents(
+    network: RoadNetwork,
+    anchor: ConstructionEndpoint,
+): readonly WorldPoint[] {
+    if (anchor.join !== undefined) {
+        const segment = network.segments[anchor.join.segmentId];
+        const start =
+            segment === undefined
+                ? undefined
+                : network.nodes[segment.startNodeId]?.position;
+        const end =
+            segment === undefined
+                ? undefined
+                : network.nodes[segment.endNodeId]?.position;
+        if (segment === undefined || start === undefined || end === undefined) {
+            return [];
+        }
+        const tangent = tangentOfCenterline(
+            resolveCenterlineGeometry(segment, start, end),
+            anchor.join.parameter,
+        );
+        return tangent === undefined ? [] : [tangent];
+    }
+    const nodeId = anchor.nodeId;
+    if (nodeId === undefined) {
+        return [];
+    }
+    return Object.values(network.segments)
+        .filter(
+            (segment) =>
+                segment.startNodeId === nodeId || segment.endNodeId === nodeId,
+        )
+        .flatMap((segment) => {
+            const start = network.nodes[segment.startNodeId]?.position;
+            const end = network.nodes[segment.endNodeId]?.position;
+            if (start === undefined || end === undefined) {
+                return [];
+            }
+            const isStart = segment.startNodeId === nodeId;
+            const tangent = tangentOfCenterline(
+                resolveCenterlineGeometry(segment, start, end),
+                isStart ? 0 : 1,
+            );
+            if (tangent === undefined) {
+                return [];
+            }
+            return [isStart ? tangent : { x: -tangent.x, z: -tangent.z }];
+        });
+}
+
+function angularDistance(first: number, second: number): number {
+    const difference = Math.abs(first - second) % (2 * Math.PI);
+    return Math.min(difference, 2 * Math.PI - difference);
 }
 
 function ensureNode(

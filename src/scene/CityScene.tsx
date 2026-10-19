@@ -13,16 +13,21 @@ import { registerRoadEditorKeyboardShortcuts } from '#/editor/roadEditorKeyboard
 import { registerRoadEditorFocusSurface } from '#/editor/roadEditorFocus';
 import {
     findNearestRoadEndpointSnap,
-    type RoadEndpointSnap,
+    ROAD_ENDPOINT_SNAP_RADIUS_PX,
+    type RoadSnapTarget,
 } from '#/editor/roadEndpointSnapping';
-import { pickRoadSegment, selectionTolerance } from '#/editor/roadSelection';
+import {
+    nodeSelectionTolerance,
+    pickRoadNode,
+    pickRoadSegment,
+    selectionTolerance,
+} from '#/editor/roadSelection';
 import { REGION_01 } from '#/region/regionDefinition';
 import { sceneColors } from '#/shared/theme/colors';
 import {
     PAVEMENT_HEIGHT,
     createCompiledPavementGeometry,
 } from '#/scene/compiledPavementGeometry';
-import { RegionSceneryLayer } from '#/scene/RegionSceneryLayer';
 import { RoadLaneMarkings } from '#/scene/RoadLaneMarkings';
 import { ROAD_EDITOR_MOUSE_BUTTONS } from '#/scene/roadEditorCameraControls';
 import {
@@ -30,19 +35,58 @@ import {
     preventContextMenu,
     LEFT_CLICK_DRAG_THRESHOLD,
     shouldBeginConstructionOnLeftPointerDown,
+    shouldFinishRouteOnGroundClick,
     shouldHandleGroundClick,
     type PointerScreenPosition,
     registerRightClickConstructionCancellation,
 } from '#/scene/roadEditorPointerInput';
 import type { CompiledRoadGeometry } from '#/geometry/roadGeometryTypes';
 import { recordRoadEditorKeyboardTrace } from '#/state/roadEditorDebug';
-import { useRoadEditorStore } from '#/state/roadEditorStore';
+import {
+    useRoadEditorStore,
+    type RouteNodeSelection,
+    type RouteInteractionMode,
+} from '#/state/roadEditorStore';
 import { useViewStore } from '#/state/viewStore';
 import { useRoadEditorCameraKeyboard } from '#/scene/roadEditorCameraKeyboard';
 import type { CubicBezierCurve } from '#/geometry/cubicBezier';
 import { createCurveRoadPreviewGeometry } from '#/scene/curveRoadPreviewGeometry';
+import {
+    createRoutePolyline,
+    createSourceSegmentPolyline,
+} from '#/scene/routeOverlayGeometry';
+import type { FoundRoute } from '#/routing/roadRouter';
 
 const ROAD_PREVIEW_HEIGHT = 0.12;
+const ROUTE_OVERLAY_HEIGHT = 0.14;
+const UNAVAILABLE_OVERLAY_HEIGHT = 0.1;
+const ROUTE_MARKER_HEIGHT = 0.3;
+
+interface RouteHoverState {
+    readonly selection: RouteNodeSelection;
+    readonly mode: RouteInteractionMode;
+    readonly nodeId?: string;
+    readonly segmentId?: string;
+}
+
+interface SceneIntersectionPoint {
+    readonly x: number;
+    readonly y: number;
+    readonly z: number;
+}
+
+type PointerEventWithIntersectionPoint = PointerEvent & {
+    readonly point?: SceneIntersectionPoint;
+};
+
+function getIntersectionPoint(
+    event: ThreeEvent<PointerEvent>,
+): SceneIntersectionPoint | undefined {
+    return (
+        event.point ??
+        (event.nativeEvent as PointerEventWithIntersectionPoint).point
+    );
+}
 
 function SceneContent(): ReactElement {
     const compiledGeometry = useRoadEditorStore(
@@ -73,6 +117,8 @@ function SceneContent(): ReactElement {
     const snapToRoadEndpoints = useRoadEditorStore(
         (state) => state.snapToRoadEndpoints,
     );
+    const snapTarget = useRoadEditorStore((state) => state.snapTarget);
+    const setSnapTarget = useRoadEditorStore((state) => state.setSnapTarget);
     const network = useRoadEditorStore((state) => state.network);
     const selectedSegmentId = useRoadEditorStore(
         (state) => state.selectedSegmentId,
@@ -80,13 +126,30 @@ function SceneContent(): ReactElement {
     const upgradeTargetSegmentId = useRoadEditorStore(
         (state) => state.upgradeTargetSegmentId,
     );
+    const unavailableSegmentIds = useRoadEditorStore(
+        (state) => state.unavailableSegmentIds,
+    );
+    const routeResult = useRoadEditorStore((state) => state.routeResult);
+    const routeSelection = useRoadEditorStore((state) => state.routeSelection);
+    const routeInteractionMode = useRoadEditorStore(
+        (state) => state.routeInteractionMode,
+    );
+    const routeConstructionStatus = useRoadEditorStore(
+        (state) => state.routeConstructionStatus,
+    );
+    const selectRouteNode = useRoadEditorStore(
+        (state) => state.selectRouteNode,
+    );
+    const finishRouteConstruction = useRoadEditorStore(
+        (state) => state.finishRouteConstruction,
+    );
+    const setSegmentAvailability = useRoadEditorStore(
+        (state) => state.setSegmentAvailability,
+    );
     const selectRoad = useRoadEditorStore((state) => state.selectRoad);
     const upgradeRoad = useRoadEditorStore((state) => state.upgradeRoad);
     const setUpgradeTarget = useRoadEditorStore(
         (state) => state.setUpgradeTarget,
-    );
-    const initializeRegion = useRoadEditorStore(
-        (state) => state.initializeRegion,
     );
     const cancelConstruction = useRoadEditorStore(
         (state) => state.cancelConstruction,
@@ -101,13 +164,25 @@ function SceneContent(): ReactElement {
     const leftPointerDownPosition = useRef<PointerScreenPosition | undefined>(
         undefined,
     );
-    const [snapTarget, setSnapTarget] = useState<RoadEndpointSnap>();
+    const [routeHover, setRouteHover] = useState<RouteHoverState>();
     useRoadEditorCameraKeyboard(controlsRef, REGION_01.bounds);
+    const routeHoverNodeId =
+        activeTool === 'route' &&
+        routeConstructionStatus === 'selecting' &&
+        routeHover?.selection === routeSelection &&
+        routeHover.mode === 'select'
+            ? routeHover.nodeId
+            : undefined;
+    const routeHoverSegmentId =
+        activeTool === 'route' &&
+        routeHover?.selection === routeSelection &&
+        routeHover.mode === 'close'
+            ? routeHover.segmentId
+            : undefined;
 
     useEffect(() => {
-        initializeRegion(REGION_01);
         useViewStore.getState().markSceneReady();
-    }, [initializeRegion]);
+    }, []);
 
     useEffect(() => {
         return registerRoadEditorKeyboardShortcuts(
@@ -146,13 +221,20 @@ function SceneContent(): ReactElement {
 
     const findSnapTarget = (
         event: ThreeEvent<PointerEvent>,
-    ): RoadEndpointSnap | undefined => {
+    ): RoadSnapTarget | undefined => {
+        if (activeTool !== 'road') {
+            return undefined;
+        }
         const isCurveControlStage =
             activeTool === 'road' &&
             sourceGeometryKind === 'cubic-bezier' &&
             previewStart !== undefined &&
             curveControlPoint === undefined;
         if (!snapToRoadEndpoints || isCurveControlStage) {
+            return undefined;
+        }
+        const intersectionPoint = getIntersectionPoint(event);
+        if (intersectionPoint === undefined) {
             return undefined;
         }
         const canvasBounds = gl.domElement.getBoundingClientRect();
@@ -174,6 +256,8 @@ function SceneContent(): ReactElement {
                         ((1 - projected.y) / 2) * canvasBounds.height,
                 };
             },
+            ROAD_ENDPOINT_SNAP_RADIUS_PX,
+            { x: intersectionPoint.x, z: intersectionPoint.z },
         );
     };
 
@@ -187,21 +271,31 @@ function SceneContent(): ReactElement {
             return;
         }
         event.stopPropagation();
-        const point = { x: event.point.x, z: event.point.z };
+        const intersectionPoint = getIntersectionPoint(event);
+        if (intersectionPoint === undefined) {
+            return;
+        }
+        const point = { x: intersectionPoint.x, z: intersectionPoint.z };
         const snapTarget = findSnapTarget(event);
         setSnapTarget(snapTarget);
+        const constructionSnapTarget =
+            snapTarget?.kind === 'invalid' ? undefined : snapTarget;
+        if (activeTool === 'route') {
+            handleRouteGroundClick(event, point);
+            return;
+        }
         if (activeTool === 'road') {
             if (previewStart === undefined) {
-                beginConstruction(point, snapTarget);
+                beginConstruction(point, constructionSnapTarget);
                 return;
             }
-            commitConstruction(point, snapTarget);
+            commitConstruction(point, constructionSnapTarget);
             return;
         }
         const hit = pickRoadSegment(
             network,
             point,
-            selectionTolerance(camera.position.distanceTo(event.point)),
+            selectionTolerance(camera.position.distanceTo(intersectionPoint)),
         );
         if (activeTool === 'upgrade') {
             if (hit !== undefined) {
@@ -210,6 +304,58 @@ function SceneContent(): ReactElement {
             return;
         }
         selectRoad(hit?.segmentId);
+    };
+
+    const handleRouteGroundClick = (
+        event: ThreeEvent<PointerEvent>,
+        point: { readonly x: number; readonly z: number },
+    ): void => {
+        const intersectionPoint = getIntersectionPoint(event);
+        if (intersectionPoint === undefined) {
+            return;
+        }
+        const distance = camera.position.distanceTo(intersectionPoint);
+        const segmentHit = pickRoadSegment(
+            network,
+            point,
+            selectionTolerance(distance),
+        );
+        if (routeInteractionMode === 'close') {
+            if (segmentHit !== undefined) {
+                setSegmentAvailability(
+                    segmentHit.segmentId,
+                    useRoadEditorStore
+                        .getState()
+                        .unavailableSegmentIds.includes(segmentHit.segmentId),
+                );
+            }
+            return;
+        }
+        const nodeHit = pickRoadNode(
+            network,
+            point,
+            nodeSelectionTolerance(distance),
+        );
+        if (nodeHit !== undefined) {
+            selectRouteNode(nodeHit.nodeId);
+            return;
+        }
+        if (
+            shouldFinishRouteOnGroundClick({
+                activeTool,
+                routeInteractionMode,
+                routeConstructionStatus,
+                hasDestination: routeSelection.destinationNodeId !== undefined,
+                hasSuccessfulRoute:
+                    routeResult?.kind === 'found' &&
+                    routeResult.segmentIds.length > 0,
+                overRoad: segmentHit !== undefined,
+                button: event.nativeEvent.button,
+                delta: event.delta,
+            })
+        ) {
+            finishRouteConstruction();
+        }
     };
 
     const handleGroundPointerDown = (event: ThreeEvent<PointerEvent>): void => {
@@ -227,11 +373,17 @@ function SceneContent(): ReactElement {
                 });
             if (leftPointerStartedConstruction.current) {
                 event.stopPropagation();
+                const intersectionPoint = getIntersectionPoint(event);
+                if (intersectionPoint === undefined) {
+                    return;
+                }
                 const snapTarget = findSnapTarget(event);
                 setSnapTarget(snapTarget);
+                const constructionSnapTarget =
+                    snapTarget?.kind === 'invalid' ? undefined : snapTarget;
                 beginConstruction(
-                    { x: event.point.x, z: event.point.z },
-                    snapTarget,
+                    { x: intersectionPoint.x, z: intersectionPoint.z },
+                    constructionSnapTarget,
                 );
             }
         }
@@ -274,17 +426,65 @@ function SceneContent(): ReactElement {
                 );
             }
         }
+        const intersectionPoint = getIntersectionPoint(event);
+        if (intersectionPoint === undefined) {
+            return;
+        }
         const snapTarget = findSnapTarget(event);
         setSnapTarget(snapTarget);
+        const constructionSnapTarget =
+            snapTarget?.kind === 'invalid' ? undefined : snapTarget;
         if (activeTool === 'road' && previewStart !== undefined) {
-            updatePreview({ x: event.point.x, z: event.point.z }, snapTarget);
+            updatePreview(
+                { x: intersectionPoint.x, z: intersectionPoint.z },
+                constructionSnapTarget,
+            );
+            return;
+        }
+        if (activeTool === 'route') {
+            const worldPoint = {
+                x: intersectionPoint.x,
+                z: intersectionPoint.z,
+            };
+            const distance = camera.position.distanceTo(intersectionPoint);
+            const nextHover: RouteHoverState =
+                routeInteractionMode === 'close'
+                    ? {
+                          selection: routeSelection,
+                          mode: 'close',
+                          segmentId: pickRoadSegment(
+                              network,
+                              worldPoint,
+                              selectionTolerance(distance),
+                          )?.segmentId,
+                      }
+                    : {
+                          selection: routeSelection,
+                          mode: 'select',
+                          nodeId: pickRoadNode(
+                              network,
+                              worldPoint,
+                              nodeSelectionTolerance(distance),
+                          )?.nodeId,
+                      };
+            setRouteHover((previous) =>
+                previous !== undefined &&
+                previous.selection === nextHover.selection &&
+                previous.mode === nextHover.mode &&
+                previous.nodeId === nextHover.nodeId &&
+                previous.segmentId === nextHover.segmentId
+                    ? previous
+                    : nextHover,
+            );
             return;
         }
         if (activeTool === 'upgrade') {
             const hit = pickRoadSegment(
                 network,
-                { x: event.point.x, z: event.point.z },
-                selectionTolerance(camera.position.distanceTo(event.point)),
+                { x: intersectionPoint.x, z: intersectionPoint.z },
+                selectionTolerance(
+                    camera.position.distanceTo(intersectionPoint),
+                ),
             );
             setUpgradeTarget(hit?.segmentId);
         }
@@ -295,12 +495,26 @@ function SceneContent(): ReactElement {
             <color attach="background" args={[sceneColors.background]} />
             <ambientLight intensity={0.65} />
             <directionalLight intensity={1.5} position={[8, 14, 6]} />
-            <RegionSceneryLayer />
             <CompiledPavement compiledGeometry={compiledGeometry} />
             <RoadLaneMarkings
                 network={network}
                 compiledGeometry={compiledGeometry}
             />
+            <UnavailableRoadHighlights
+                network={network}
+                segmentIds={unavailableSegmentIds}
+            />
+            {activeTool === 'route' && (
+                <RouteInteractionMarkers
+                    network={network}
+                    routeSelection={routeSelection}
+                    hoverNodeId={routeHoverNodeId}
+                    hoverSegmentId={routeHoverSegmentId}
+                    routeInteractionMode={routeInteractionMode}
+                    onNodeClick={selectRouteNode}
+                />
+            )}
+            <RouteHighlight network={network} route={routeResult} />
             <SelectedRoadHighlight
                 network={network}
                 segmentId={
@@ -323,9 +537,19 @@ function SceneContent(): ReactElement {
             {activeTool === 'road' &&
                 snapToRoadEndpoints &&
                 snapTarget !== undefined && (
-                    <SnapEndpointMarker position={snapTarget.position} />
+                    <SnapEndpointMarker
+                        position={snapTarget.position}
+                        color={
+                            snapTarget.kind === 'endpoint'
+                                ? sceneColors.preview
+                                : snapTarget.kind === 'interior'
+                                  ? sceneColors.routeHover
+                                  : sceneColors.unavailable
+                        }
+                    />
                 )}
             <mesh
+                name="road-editor-ground"
                 position={[
                     REGION_01.ground.center.x,
                     0,
@@ -336,7 +560,10 @@ function SceneContent(): ReactElement {
                 onPointerDown={handleGroundPointerDown}
                 onPointerUp={handleGroundPointerUp}
                 onPointerMove={handleGroundMove}
-                onPointerLeave={() => setSnapTarget(undefined)}
+                onPointerLeave={() => {
+                    setSnapTarget(undefined);
+                    setRouteHover(undefined);
+                }}
             >
                 <planeGeometry
                     args={[REGION_01.ground.width, REGION_01.ground.depth]}
@@ -407,6 +634,255 @@ interface SelectedRoadHighlightProps {
     readonly network: ReturnType<typeof useRoadEditorStore.getState>['network'];
     readonly segmentId?: string;
     readonly color: string;
+}
+
+interface UnavailableRoadHighlightsProps {
+    readonly network: ReturnType<typeof useRoadEditorStore.getState>['network'];
+    readonly segmentIds: readonly string[];
+}
+
+function UnavailableRoadHighlights({
+    network,
+    segmentIds,
+}: UnavailableRoadHighlightsProps): ReactElement {
+    return (
+        <>
+            {segmentIds.map((segmentId) => (
+                <CenterlineHighlight
+                    key={segmentId}
+                    network={network}
+                    segmentId={segmentId}
+                    color={sceneColors.unavailable}
+                    height={UNAVAILABLE_OVERLAY_HEIGHT}
+                />
+            ))}
+        </>
+    );
+}
+
+interface RouteInteractionMarkersProps {
+    readonly network: ReturnType<typeof useRoadEditorStore.getState>['network'];
+    readonly routeSelection: RouteNodeSelection;
+    readonly hoverNodeId?: string;
+    readonly hoverSegmentId?: string;
+    readonly routeInteractionMode: RouteInteractionMode;
+    readonly onNodeClick: (nodeId: string) => void;
+}
+
+interface RouteMarker {
+    readonly nodeId: string;
+    readonly color: string;
+    readonly label: string;
+}
+
+function RouteInteractionMarkers({
+    network,
+    routeSelection,
+    hoverNodeId,
+    hoverSegmentId,
+    routeInteractionMode,
+    onNodeClick,
+}: RouteInteractionMarkersProps): ReactElement {
+    const selectedMarkers: RouteMarker[] = [];
+    if (routeSelection.originNodeId !== undefined) {
+        selectedMarkers.push({
+            nodeId: routeSelection.originNodeId,
+            color: sceneColors.routeStart,
+            label: 'Route start',
+        });
+    }
+    if (routeSelection.destinationNodeId !== undefined) {
+        selectedMarkers.push({
+            nodeId: routeSelection.destinationNodeId,
+            color: sceneColors.routeEnd,
+            label: 'Route destination',
+        });
+    }
+    routeSelection.waypointNodeIds.forEach((nodeId, index) => {
+        selectedMarkers.push({
+            nodeId,
+            color: sceneColors.routeWaypoint,
+            label: `Route waypoint ${index + 1}`,
+        });
+    });
+
+    return (
+        <>
+            {selectedMarkers.map((marker, index) => (
+                <RouteNodeMarker
+                    key={`${marker.label}-${marker.nodeId}-${index}`}
+                    network={network}
+                    nodeId={marker.nodeId}
+                    color={marker.color}
+                    size={0.24}
+                    onNodeClick={onNodeClick}
+                />
+            ))}
+            {routeInteractionMode === 'select' &&
+                hoverNodeId !== undefined &&
+                !selectedMarkers.some(
+                    (marker) => marker.nodeId === hoverNodeId,
+                ) && (
+                    <RouteNodeMarker
+                        network={network}
+                        nodeId={hoverNodeId}
+                        color={sceneColors.routeHover}
+                        size={0.3}
+                        onNodeClick={onNodeClick}
+                    />
+                )}
+            {routeInteractionMode === 'close' &&
+                hoverSegmentId !== undefined && (
+                    <CenterlineHighlight
+                        network={network}
+                        segmentId={hoverSegmentId}
+                        color={sceneColors.routeHover}
+                        height={ROUTE_OVERLAY_HEIGHT + 0.01}
+                    />
+                )}
+        </>
+    );
+}
+
+interface RouteNodeMarkerProps {
+    readonly network: ReturnType<typeof useRoadEditorStore.getState>['network'];
+    readonly nodeId: string;
+    readonly color: string;
+    readonly size: number;
+    readonly onNodeClick: (nodeId: string) => void;
+}
+
+function RouteNodeMarker({
+    network,
+    nodeId,
+    color,
+    size,
+    onNodeClick,
+}: RouteNodeMarkerProps): ReactElement | null {
+    const node = network.nodes[nodeId];
+    if (node === undefined) {
+        return null;
+    }
+    return (
+        <mesh
+            name="route-node-marker"
+            position={[node.position.x, ROUTE_MARKER_HEIGHT, node.position.z]}
+            onPointerDown={stopOverlayPointer}
+            onPointerUp={stopOverlayPointer}
+            onClick={(event) => {
+                event.stopPropagation();
+                onNodeClick(nodeId);
+            }}
+        >
+            <sphereGeometry args={[size, 16, 16]} />
+            <meshBasicMaterial color={color} />
+        </mesh>
+    );
+}
+
+interface RouteHighlightProps {
+    readonly network: ReturnType<typeof useRoadEditorStore.getState>['network'];
+    readonly route?: ReturnType<
+        typeof useRoadEditorStore.getState
+    >['routeResult'];
+}
+
+function RouteHighlight({
+    network,
+    route,
+}: RouteHighlightProps): ReactElement | null {
+    if (route?.kind !== 'found') {
+        return null;
+    }
+    return <FoundRouteHighlight network={network} route={route} />;
+}
+
+interface FoundRouteHighlightProps {
+    readonly network: ReturnType<typeof useRoadEditorStore.getState>['network'];
+    readonly route: FoundRoute;
+}
+
+function FoundRouteHighlight({
+    network,
+    route,
+}: FoundRouteHighlightProps): ReactElement | null {
+    const geometry = useMemo(() => {
+        const points = createRoutePolyline(
+            network,
+            route.nodeIds,
+            route.segmentIds,
+        );
+        return createPolylineGeometry(points, ROUTE_OVERLAY_HEIGHT);
+    }, [network, route]);
+    useEffect(() => () => geometry?.dispose(), [geometry]);
+    if (geometry === undefined) {
+        return null;
+    }
+    return (
+        <lineSegments geometry={geometry} raycast={ignoreRaycast}>
+            <lineBasicMaterial color={sceneColors.route} linewidth={4} />
+        </lineSegments>
+    );
+}
+
+interface CenterlineHighlightProps {
+    readonly network: ReturnType<typeof useRoadEditorStore.getState>['network'];
+    readonly segmentId: string;
+    readonly color: string;
+    readonly height: number;
+}
+
+function CenterlineHighlight({
+    network,
+    segmentId,
+    color,
+    height,
+}: CenterlineHighlightProps): ReactElement | null {
+    const geometry = useMemo(() => {
+        const points = createSourceSegmentPolyline(network, segmentId);
+        return createPolylineGeometry(points, height);
+    }, [height, network, segmentId]);
+    useEffect(() => () => geometry?.dispose(), [geometry]);
+    if (geometry === undefined) {
+        return null;
+    }
+    return (
+        <lineSegments geometry={geometry} raycast={ignoreRaycast}>
+            <lineBasicMaterial color={color} linewidth={2} />
+        </lineSegments>
+    );
+}
+
+function stopOverlayPointer(event: ThreeEvent<PointerEvent>): void {
+    event.stopPropagation();
+}
+
+function createPolylineGeometry(
+    points: readonly { readonly x: number; readonly z: number }[],
+    height: number,
+): THREE.BufferGeometry | undefined {
+    if (points.length < 2) {
+        return undefined;
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute(
+        'position',
+        new THREE.Float32BufferAttribute(
+            points.slice(1).flatMap((point, index) => {
+                const previous = points[index]!;
+                return [
+                    previous.x,
+                    height,
+                    previous.z,
+                    point.x,
+                    height,
+                    point.z,
+                ];
+            }),
+            3,
+        ),
+    );
+    return geometry;
 }
 
 function SelectedRoadHighlight({
@@ -504,16 +980,19 @@ function PreviewRoad({
 
 function SnapEndpointMarker({
     position,
+    color,
 }: {
     readonly position: { readonly x: number; readonly z: number };
+    readonly color: string;
 }): ReactElement {
     return (
         <mesh
+            name="road-editor-snap-target"
             position={[position.x, ROAD_PREVIEW_HEIGHT + 0.08, position.z]}
             raycast={ignoreRaycast}
         >
             <sphereGeometry args={[0.18, 12, 12]} />
-            <meshBasicMaterial color={sceneColors.preview} />
+            <meshBasicMaterial color={color} />
         </mesh>
     );
 }

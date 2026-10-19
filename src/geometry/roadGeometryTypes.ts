@@ -110,6 +110,7 @@ export type GeometryDiagnosticCode =
     | 'UNKNOWN_NODE'
     | 'UNKNOWN_PROFILE'
     | 'INVALID_PROFILE'
+    | 'INVALID_SNAP_TARGET'
     | 'INVALID_CURVE'
     | 'DUPLICATE_SEGMENT'
     | 'ZERO_LENGTH_SEGMENT'

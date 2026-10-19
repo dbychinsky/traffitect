@@ -2,6 +2,7 @@ import { useRef, type ReactElement } from 'react';
 import { ROAD_PROFILE_OPTIONS } from '#/editor/roadProfileCatalog';
 import { focusRoadEditorSurface } from '#/editor/roadEditorFocus';
 import type { GeometryDiagnostic } from '#/geometry/roadGeometryTypes';
+import { routeControlPointCount } from '#/routing/routeSelection';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 import styles from './RoadToolPanel.module.css';
 
@@ -57,6 +58,7 @@ export function RoadToolPanel(): ReactElement {
     const cancelConstruction = useRoadEditorStore(
         (state) => state.cancelConstruction,
     );
+    const reset = useRoadEditorStore((state) => state.reset);
     const region = useRoadEditorStore((state) => state.region);
     const selectedSegment =
         selectedSegmentId === undefined
@@ -89,11 +91,13 @@ export function RoadToolPanel(): ReactElement {
             : 'Click a second point to finish'
         : activeTool === 'road'
           ? 'Click the ground to start'
-          : activeTool === 'upgrade'
-            ? 'Choose a profile, then click a road'
-            : selectedSegmentId === undefined
-              ? 'Click a road to edit it'
-              : 'Road selected';
+          : activeTool === 'route'
+            ? undefined
+            : activeTool === 'upgrade'
+              ? 'Choose a profile, then click a road'
+              : selectedSegmentId === undefined
+                ? 'Click a road to edit it'
+                : 'Road selected';
 
     return (
         <aside className={styles.root} aria-label="Road editor">
@@ -127,6 +131,14 @@ export function RoadToolPanel(): ReactElement {
                     onClick={() => selectTool('select')}
                 >
                     Edit
+                </button>
+                <button
+                    className={`${styles.modeButton} ${activeTool === 'route' ? styles.selected : ''}`}
+                    type="button"
+                    aria-pressed={activeTool === 'route'}
+                    onClick={() => selectTool('route')}
+                >
+                    Route
                 </button>
             </div>
             {activeTool === 'road' && (
@@ -208,9 +220,12 @@ export function RoadToolPanel(): ReactElement {
                     </select>
                 </label>
             )}
-            <p className={styles.status} role="status">
-                {status}
-            </p>
+            {activeTool === 'route' && <RoutePanel />}
+            {status !== undefined && (
+                <p className={styles.status} role="status">
+                    {status}
+                </p>
+            )}
             {region.status === 'loading' && (
                 <p className={styles.regionStatus} role="status">
                     Loading {region.regionId ?? 'authored region'}...
@@ -264,6 +279,13 @@ export function RoadToolPanel(): ReactElement {
                 <span>{Object.keys(network.segments).length} roads</span>
                 <span>{compiledGeometry?.junctions.length ?? 0} junctions</span>
             </div>
+            <button
+                className={styles.resetButton}
+                type="button"
+                onClick={reset}
+            >
+                Reset editor
+            </button>
             {rejection !== undefined && (
                 <div className={styles.diagnostic} role="alert">
                     {briefDiagnostic(rejection)}
@@ -283,6 +305,141 @@ export function RoadToolPanel(): ReactElement {
     );
 }
 
+/** Provides map-first route selection and closure controls. */
+function RoutePanel(): ReactElement {
+    const routeSelection = useRoadEditorStore((state) => state.routeSelection);
+    const routeResult = useRoadEditorStore((state) => state.routeResult);
+    const routeExtensionFailure = useRoadEditorStore(
+        (state) => state.routeExtensionFailure,
+    );
+    const routeInteractionMode = useRoadEditorStore(
+        (state) => state.routeInteractionMode,
+    );
+    const routeConstructionStatus = useRoadEditorStore(
+        (state) => state.routeConstructionStatus,
+    );
+    const clearRoute = useRoadEditorStore((state) => state.clearRoute);
+    const setRouteInteractionMode = useRoadEditorStore(
+        (state) => state.setRouteInteractionMode,
+    );
+    const hasSelection = routeSelection.originNodeId !== undefined;
+
+    return (
+        <section className={styles.routeSection} aria-label="Route">
+            <div className={styles.sectionHeading}>
+                <span>Route</span>
+                <button
+                    className={styles.clearRouteButton}
+                    type="button"
+                    disabled={!hasSelection}
+                    onClick={clearRoute}
+                >
+                    Clear route
+                </button>
+            </div>
+            <div
+                className={styles.routeModeGroup}
+                role="group"
+                aria-label="Route actions"
+            >
+                <button
+                    className={`${styles.routeModeButton} ${routeInteractionMode === 'select' ? styles.selected : ''}`}
+                    type="button"
+                    aria-pressed={routeInteractionMode === 'select'}
+                    onClick={() => setRouteInteractionMode('select')}
+                >
+                    Route selection
+                </button>
+                <button
+                    className={`${styles.routeModeButton} ${routeInteractionMode === 'close' ? styles.selected : ''}`}
+                    type="button"
+                    aria-pressed={routeInteractionMode === 'close'}
+                    onClick={() => setRouteInteractionMode('close')}
+                >
+                    Close roads
+                </button>
+            </div>
+            {routeInteractionMode === 'close' ? (
+                <p className={styles.routeHint} role="status">
+                    Click a road to close or open it for routing.
+                </p>
+            ) : (
+                <RouteSelectionContent
+                    routeSelection={routeSelection}
+                    routeResult={routeResult}
+                    routeExtensionFailure={routeExtensionFailure}
+                    routeConstructionStatus={routeConstructionStatus}
+                />
+            )}
+        </section>
+    );
+}
+
+interface RouteSelectionContentProps {
+    readonly routeSelection: ReturnType<
+        typeof useRoadEditorStore.getState
+    >['routeSelection'];
+    readonly routeResult: ReturnType<
+        typeof useRoadEditorStore.getState
+    >['routeResult'];
+    readonly routeExtensionFailure: ReturnType<
+        typeof useRoadEditorStore.getState
+    >['routeExtensionFailure'];
+    readonly routeConstructionStatus: ReturnType<
+        typeof useRoadEditorStore.getState
+    >['routeConstructionStatus'];
+}
+
+function RouteSelectionContent({
+    routeSelection,
+    routeResult,
+    routeExtensionFailure,
+    routeConstructionStatus,
+}: RouteSelectionContentProps): ReactElement {
+    const hasOrigin = routeSelection.originNodeId !== undefined;
+    const hasDestination = routeSelection.destinationNodeId !== undefined;
+    const isNoRoute =
+        routeExtensionFailure !== undefined ||
+        (routeResult !== undefined && routeResult.kind !== 'found');
+    const routeHint =
+        routeConstructionStatus === 'completed'
+            ? 'Route complete. Click Clear route to start again.'
+            : routeExtensionFailure !== undefined
+              ? 'No route available for the new segment. Select another node.'
+              : !hasOrigin
+                ? 'Select starting point on the map.'
+                : !hasDestination
+                  ? 'Select the next point on the map.'
+                  : 'Select the next point or click empty ground to finish.';
+
+    return (
+        <>
+            <p className={styles.routeHint} role="status">
+                {routeHint}
+            </p>
+            {routeResult?.kind === 'found' && (
+                <div className={styles.routeSummary}>
+                    <strong>Route found</strong>
+                    <span>From selected</span>
+                    <span>To selected</span>
+                    <span>
+                        Distance: {routeResult.totalDistance.toFixed(2)} m
+                    </span>
+                    <span>{routeResult.segmentIds.length} roads</span>
+                    <span>
+                        User points: {routeControlPointCount(routeSelection)}
+                    </span>
+                </div>
+            )}
+            {isNoRoute && (
+                <p className={styles.routeUnavailable} role="status">
+                    No route available.
+                </p>
+            )}
+        </>
+    );
+}
+
 function profileName(profileId: string): string {
     return profileId === 'local' ? 'Local road' : 'Wide road';
 }
@@ -296,6 +453,8 @@ function briefDiagnostic(diagnostic: GeometryDiagnostic): string {
         case 'UNKNOWN_PROFILE':
         case 'INVALID_PROFILE':
             return 'Choose a valid road profile.';
+        case 'INVALID_SNAP_TARGET':
+            return diagnostic.message;
         case 'COVERAGE_MISSING':
         case 'COVERAGE_ADDED':
         case 'PARTITION_MISMATCH':

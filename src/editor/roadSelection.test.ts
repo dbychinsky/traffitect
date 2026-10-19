@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { RoadNetwork } from '#/geometry/roadGeometryTypes';
-import { pickRoadSegment, selectionTolerance } from './roadSelection';
+import {
+    nodeSelectionTolerance,
+    pickRoadNode,
+    pickRoadSegment,
+    selectionTolerance,
+} from './roadSelection';
 
 const crossingNetwork: RoadNetwork = {
     nodes: {
@@ -27,6 +32,27 @@ const crossingNetwork: RoadNetwork = {
 };
 
 describe('road selection', () => {
+    it('selects the nearest source node with a stable ID tie-break', () => {
+        const network: RoadNetwork = {
+            ...crossingNetwork,
+            nodes: {
+                zeta: { id: 'zeta', position: { x: 0, z: 0 } },
+                alpha: { id: 'alpha', position: { x: 0, z: 0 } },
+            },
+        };
+
+        expect(pickRoadNode(network, { x: 0, z: 0 }, 0.6)).toEqual({
+            nodeId: 'alpha',
+            distance: 0,
+        });
+    });
+
+    it('uses a comfortable bounded tolerance for map node picking', () => {
+        expect(nodeSelectionTolerance(4)).toBe(0.6);
+        expect(nodeSelectionTolerance(20)).toBeCloseTo(0.9);
+        expect(nodeSelectionTolerance(100)).toBe(2.25);
+    });
+
     it('selects a source segment with a stable ID tie-break at a crossing', () => {
         expect(pickRoadSegment(crossingNetwork, { x: 0, z: 0 }, 0.5)).toEqual({
             segmentId: 'horizontal',

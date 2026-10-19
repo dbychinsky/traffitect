@@ -3,4 +3,5 @@ dist/
 .vite/
 coverage/
 .playwright-mcp/
+test-artifacts/
 *.local

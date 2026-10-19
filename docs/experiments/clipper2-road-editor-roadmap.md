@@ -1155,6 +1155,206 @@ remains pending.
 - Browser manual acceptance remains unchecked. Playwright and full browser E2E
   were not run.
 
+## M5: Source-Graph Routing, Waypoints, And Unavailable Segments
+
+**Status:** Implementation complete with automated and browser verification.
+
+### Source Routing Contract
+
+- `docs/experiments/clipper2-m5-routing-contract.md` records the legacy parity
+  mapping, source-topology policy, cubic length policy, closure/history policy,
+  and current M5 limits.
+- `src/routing/roadRouter.ts` is pure TypeScript and depends on the accepted
+  source `RoadNetwork`, not compiled triangles, Clipper2 boundaries, or scene
+  markings.
+- Accepted source segments are bidirectional in M5. Stable node and segment ID
+  sequences provide deterministic tie-breaking independent of record order.
+- Straight edges use Euclidean centerline length. Cubic edges use the existing
+  deterministic `calculateCenterlineLength` arc-length helper, not endpoint
+  chord distance.
+- Unknown origin, destination, waypoint, invalid closures, malformed source
+  networks, and unreachable legs have typed route results. Ordered waypoints
+  concatenate complete legs without repeated boundary nodes.
+- Physical crossings without a shared source node remain disconnected. M5 does
+  not promote compiled crossings or coincident coordinates into graph edges.
+
+### Closure And Presentation Integration
+
+- `roadEditorStore.ts` owns unavailable source segment IDs separately from the
+  accepted network and recomputes the route after availability and source graph
+  changes.
+- Closure toggles do not alter pavement, markings, compilation, or the existing
+  road Undo/Redo stack. Successful edits, undo, redo, region load, reset, and
+  deletion reconcile stale IDs. Undo can reintroduce a segment, but it returns
+  available under the documented policy.
+- `RoadToolPanel` exposes the Route tool's source-node route result,
+  route length/count, and Close/Open routing controls for the selected source
+  road. M5.1 defines the progressive control-point interaction in detail.
+- `routeOverlayGeometry.ts` and `CityScene.tsx` render route and unavailable
+  overlays from sampled source straight/cubic centerlines. The overlays are
+  non-raycastable and preserve traversal direction.
+
+### M5 Verification
+
+- Pure router and overlay tests: 11 tests passed.
+- Store and RoadToolPanel targeted suite after M5 integration: passed as part of
+  the 4-file targeted run with 50 tests.
+- Full Vitest: 30 test files and 202 tests passed.
+- `npm run typecheck`: passed.
+- `npm run lint`: passed.
+- `npm run build`: passed with the existing Vite large-chunk warning.
+- Targeted Prettier checks: passed.
+- `git diff --check`: passed; Git reported only the repository's LF/CRLF
+  normalization warnings.
+- Browser acceptance was run with real Chromium canvas pointer events. Connected
+  source-node routes, cubic route overlays, disconnected nodes, ordered
+  waypoints, close/open rerouting, and the visual-crossing/no-source-node case
+  were verified. The visual crossing correctly remained unreachable under the
+  documented M5 source-topology policy.
+
+### M5 Manual Browser Acceptance
+
+- [x] Select connected source nodes and verify route overlay follows straight and
+      cubic centerlines with plausible total length.
+- [x] Select disconnected nodes and verify a typed no-route status with no stale
+      route overlay.
+- [x] Add ordered waypoints and verify each leg is visited in order.
+- [x] Close a selected road, verify asphalt and markings remain visible, then
+      reopen it and verify the route is restored.
+- [x] Delete, undo, redo, and upgrade closed roads according to the documented
+      closure policy without stale route state.
+- [x] Recheck Build, Curve, magnetic snapping, RMB cancellation, camera input,
+      Undo/Redo, and markings.
+
+M5 browser acceptance is complete for the current source-graph routing scope.
+M6 lane graphs, M7 flows/signals, M8 simulation, M9 vehicles/analytics,
+persistence, and backend work remain out of scope.
+
+## M5.1: Routing UX And Map Interaction
+
+**Status:** Implementation complete with automated and map-interaction browser
+verification.
+
+### Implemented UX
+
+- `Route` is a fourth editor tool. It clears route-specific selection when
+  entered or left and never starts construction or changes road geometry.
+- Route construction is progressive. The first valid graph-node click selects
+  the start, the second builds the first route, and every later node click
+  appends one user control point and routes the new leg.
+- Existing source nodes are picked with a bounded world tolerance and stable
+  node-ID tie-break. Coincident visual coordinates do not create new nodes.
+- Green start, orange intermediate, red latest-point, and hover markers are
+  shown on the map. Automatic intermediate graph nodes are not marked as user
+  points.
+- Empty-ground LMB completes construction without clearing the overlay. After
+  completion, further node clicks are ignored until Clear route is used.
+- A failed extension keeps the previous successful route and user points while
+  showing No route available for the new leg.
+- The Route panel provides only progressive status, route result, distance, road
+  count, user control-point count, a hint, and Clear route.
+- Route selection and Close roads are separate submodes. Close roads picks the
+  nearest source centerline, toggles the existing closure state, and triggers
+  the existing route recomputation without mixing with Edit or Upgrade.
+- Existing M4.1 snapping and M4.2 RMB pointer ownership remain unchanged. Route
+  clicks do not enter construction state. UI, overlay, and outside-canvas
+  clicks are not treated as empty-ground completion clicks.
+
+### M5.1 Verification
+
+- Added sequential source-node, shortest-leg, ground-finish, failed-extension,
+  clear/restart, and route-tool pointer regression tests.
+- Full Vitest passed: 30 test files and 202 tests.
+- Typecheck, lint, production build, targeted Prettier checks, and `git diff
+--check` passed. The repository-wide format check still reports pre-existing
+  formatting drift outside this change.
+- Browser smoke passed for current-worktree startup, Route tool visibility,
+  Route selection and Close roads submode switching, duplicate-hint cleanup,
+  and clearing transient route UI when returning to Build. The browser emitted
+  no application errors; Three.js emitted its existing `THREE.Clock`
+  deprecation warning.
+- Browser acceptance used real Chromium `page.mouse` events against built road
+  networks. It verified source-node selection, successful multi-leg extension,
+  failed extension preservation, empty-ground completion, Clear route restart,
+  centerline close/open toggling with rerouting, and leaving Route without
+  changing accepted roads. A visual crossing without a shared source node was
+  also verified as intentionally unreachable.
+
+### M5.1 Manual Browser Acceptance
+
+- [x] Enter Route and select start and subsequent control points by clicking
+      visible graph-node markers.
+- [x] Verify each successful click extends the route through the existing pure
+      router and automatic intermediate nodes are not marked as user points.
+- [x] Click empty ground to finish, verify the overlay remains, and verify
+      later node clicks do not change the route.
+- [x] Attempt an unreachable extension, verify the previous route remains, then
+      select a reachable replacement point.
+- [x] Clear the route and verify a new progressive sequence can start.
+- [x] Enter Close roads, close/open a road by clicking its centerline, and
+      verify automatic rerouting or No route available.
+- [x] Leave Route for Build, Upgrade, or Edit and verify route visuals and
+      transient hover state are cleared without changing roads.
+- [x] Verify Build, curve construction, snapping, RMB cancellation, camera
+      input, Undo/Redo, and markings remain unchanged.
+
+## M5.2a: Smart Snapping And Road Connectivity
+
+**Status:** Implementation and verification complete.
+
+### Implemented Behavior
+
+- Existing endpoint targets have priority over interior candidates and reuse
+  the existing source node without duplicate nodes.
+- Straight and cubic centerlines support explicit endpoint-to-interior
+  projection within a bounded screen-space tolerance.
+- Interior targets near an existing endpoint are invalid rather than silently
+  producing a duplicate or zero-length split.
+- A valid interior join is committed as one atomic transaction. The target
+  segment is split with stable IDs, cubic geometry uses De Casteljau splitting,
+  the new branch shares the split node, and closed targets inherit closure to
+  both replacement segments.
+- Preview state distinguishes endpoint, interior, invalid, and free-drawing
+  targets. Preview geometry is not accepted source geometry.
+- 90-degree and straight-continuation angle assistance uses source tangents but
+  never moves a confirmed snap target.
+- Visual crossings without an accepted snap remain disconnected and unreachable
+  by the source router.
+- Undo, Redo, RMB cancellation, `pointercancel`, and window blur do not publish
+  partial topology.
+
+### M5.2a Verification
+
+- Added unit and integration coverage for straight/cubic projection, endpoint
+  priority, near-endpoint rejection, De Casteljau split geometry, stable IDs,
+  branch routing, closure inheritance, angle assistance, history, and pointer
+  cancellation.
+- Targeted M5.2a tests passed: 4 test files and 70 tests.
+- Full Vitest passed: 30 test files and 215 tests. Typecheck, lint, production
+  build, targeted Prettier checks, and `git diff --check` also passed.
+- Canvas acceptance passed for straight interior joins, straight-to-cubic
+  joins, unsnapped crossings, closure inheritance, and Undo/Redo topology.
+- Canvas cancellation acceptance passed after handling `pointercancel` and
+  window `blur`; a fresh browser tab emitted zero application errors. The
+  existing Three.js deprecation warning remains non-blocking.
+
+### M5.2a Scope Boundary
+
+Full intersection meshes, seamless pavement-border redesign, road marking
+redesign, vehicles, traffic lights, traffic simulation, and M5.2b are out of
+scope.
+
+## Default Editor Startup
+
+The editor now starts with an empty accepted source network and a clean ground
+field. Region 01 roads and authored scenery are not rendered automatically.
+Region 01 remains available as an explicit store initialization fixture and its
+camera/ground bounds continue to define the current editor frame.
+
+The Road editor panel exposes `Reset editor`, which restores this empty startup
+state, default Build/Local/Straight settings, magnetic snapping, route state,
+selection, closures, and road edit history.
+
 ## Work Rules
 
 - Keep the legacy worktree read-only.

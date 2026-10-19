@@ -3,10 +3,12 @@ import {
     type RoadEditorTestSnapshot,
 } from '#/state/roadEditorStore';
 import type { RoadEditorKeyboardTrace } from '#/editor/roadEditorKeyboard';
+import type { RoadSnapTarget } from '#/editor/roadEndpointSnapping';
 
 export interface RoadEditorTestBridge {
     readonly getSnapshot: () => RoadEditorTestSnapshot;
     readonly getKeyboardTrace: () => RoadEditorKeyboardTrace | undefined;
+    readonly getSnapTarget: () => RoadSnapTarget | undefined;
 }
 
 let bridgeInstalled = false;
@@ -27,6 +29,11 @@ export function getRoadEditorKeyboardTrace():
     return lastKeyboardTrace;
 }
 
+/** Returns the current scene snap target for manual Canvas diagnostics. */
+export function getRoadEditorSnapTarget(): RoadSnapTarget | undefined {
+    return getRoadEditorSnapshot().snapTarget;
+}
+
 declare global {
     interface Window {
         __TRAFFITECT_TEST__?: RoadEditorTestBridge;
@@ -40,6 +47,7 @@ export function installRoadEditorTestBridge(): () => void {
     window.__TRAFFITECT_TEST__ = {
         getKeyboardTrace: getRoadEditorKeyboardTrace,
         getSnapshot: getRoadEditorSnapshot,
+        getSnapTarget: getRoadEditorSnapTarget,
     };
     return () => {
         bridgeInstalled = false;

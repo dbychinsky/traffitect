@@ -9,6 +9,34 @@ export interface RoadSelectionHit {
     readonly distance: number;
 }
 
+export interface RoadNodeSelectionHit {
+    readonly nodeId: string;
+    readonly distance: number;
+}
+
+/** Selects the nearest source node using a stable ID tie-break. */
+export function pickRoadNode(
+    network: RoadNetwork,
+    point: WorldPoint,
+    tolerance: number,
+): RoadNodeSelectionHit | undefined {
+    return Object.values(network.nodes)
+        .map((node) => ({
+            nodeId: node.id,
+            distance: Math.hypot(
+                node.position.x - point.x,
+                node.position.z - point.z,
+            ),
+        }))
+        .filter((hit) => hit.distance <= tolerance)
+        .sort(compareNodeHits)[0];
+}
+
+/** Converts camera distance to a comfortable world-space node hit tolerance. */
+export function nodeSelectionTolerance(cameraDistance: number): number {
+    return Math.max(0.6, Math.min(2.25, cameraDistance * 0.045));
+}
+
 /** Selects the nearest source centerline using a stable ID tie-break. */
 export function pickRoadSegment(
     network: RoadNetwork,
@@ -47,5 +75,15 @@ function compareHits(
     return (
         first.distance - second.distance ||
         first.segmentId.localeCompare(second.segmentId)
+    );
+}
+
+function compareNodeHits(
+    first: RoadNodeSelectionHit,
+    second: RoadNodeSelectionHit,
+): number {
+    return (
+        first.distance - second.distance ||
+        first.nodeId.localeCompare(second.nodeId)
     );
 }
