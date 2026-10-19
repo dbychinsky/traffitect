@@ -16,7 +16,24 @@ export function cloneRoadNetwork(network: RoadNetwork): RoadNetwork {
         segments: Object.fromEntries(
             Object.entries(network.segments).map(([id, segment]) => [
                 id,
-                { ...segment },
+                {
+                    ...segment,
+                    ...(segment.geometry?.kind === 'cubic-bezier'
+                        ? {
+                              geometry: {
+                                  kind: 'cubic-bezier' as const,
+                                  startControl: {
+                                      ...segment.geometry.startControl,
+                                  },
+                                  endControl: {
+                                      ...segment.geometry.endControl,
+                                  },
+                              },
+                          }
+                        : segment.geometry === undefined
+                          ? {}
+                          : { geometry: { kind: 'straight' as const } }),
+                },
             ]),
         ),
         profiles: Object.fromEntries(

@@ -7,6 +7,19 @@ import {
     type IntegerPolygon,
     type IntegerRegion,
 } from '#/geometry/clipper2Adapter';
+import {
+    DEFAULT_CURVE_FLATTENING_ERROR,
+    DEFAULT_CURVE_SUBDIVISION_DEPTH,
+    validateCubicBezier,
+} from '#/geometry/cubicBezier';
+import {
+    flattenCenterline,
+    hasCenterlineOverlap,
+    hasCenterlineSelfIntersection,
+    intersectCenterlines,
+    resolveCenterlineGeometry,
+    type CenterlineGeometry,
+} from '#/geometry/roadCenterlineGeometry';
 import { triangulateRegion } from '#/geometry/roadGeometryTriangulation';
 import type {
     CompiledJunction,
@@ -24,12 +37,17 @@ import type {
 
 const SNAP_GRID = 1e-5;
 const INTERSECTION_EPSILON = 1e-9;
+const CURVE_GEOMETRY_OPTIONS = {
+    flatteningError: DEFAULT_CURVE_FLATTENING_ERROR,
+    maxSubdivisionDepth: DEFAULT_CURVE_SUBDIVISION_DEPTH,
+} as const;
 
 interface SegmentInput {
     readonly segment: RoadSegment;
     readonly start: WorldPoint;
     readonly end: WorldPoint;
     readonly width: number;
+    readonly geometry: CenterlineGeometry;
 }
 
 interface SegmentIntersection {
@@ -243,6 +261,43 @@ function validateNetwork(network: RoadNetwork): readonly GeometryDiagnostic[] {
         if (
             startNode !== undefined &&
             endNode !== undefined &&
+            segment.geometry?.kind === 'cubic-bezier'
+        ) {
+            const curveValidation = validateCubicBezier({
+                start: startNode.position,
+                startControl: segment.geometry.startControl,
+                endControl: segment.geometry.endControl,
+                end: endNode.position,
+            });
+            if (!curveValidation.ok) {
+                diagnostics.push(
+                    diagnostic(
+                        'INVALID_CURVE',
+                        `Segment '${segment.id}' has invalid cubic geometry: ${curveValidation.error}.`,
+                        { segmentIds: [segment.id] },
+                    ),
+                );
+            }
+            const geometry = resolveCenterlineGeometry(
+                segment,
+                startNode.position,
+                endNode.position,
+            );
+            if (
+                hasCenterlineSelfIntersection(geometry, CURVE_GEOMETRY_OPTIONS)
+            ) {
+                diagnostics.push(
+                    diagnostic(
+                        'INVALID_CURVE',
+                        `Segment '${segment.id}' self-intersects.`,
+                        { segmentIds: [segment.id] },
+                    ),
+                );
+            }
+        }
+        if (
+            startNode !== undefined &&
+            endNode !== undefined &&
             Math.hypot(
                 startNode.position.x - endNode.position.x,
                 startNode.position.z - endNode.position.z,
@@ -263,7 +318,23 @@ function validateNetwork(network: RoadNetwork): readonly GeometryDiagnostic[] {
 }
 
 function createFrame(network: RoadNetwork): LatticeFrame {
-    const positions = Object.values(network.nodes).map((node) => node.position);
+    const positions = Object.values(network.nodes).flatMap((node) => {
+        const controls = Object.values(network.segments)
+            .filter(
+                (segment) =>
+                    segment.startNodeId === node.id ||
+                    segment.endNodeId === node.id,
+            )
+            .flatMap((segment) =>
+                segment.geometry?.kind === 'cubic-bezier'
+                    ? [
+                          segment.geometry.startControl,
+                          segment.geometry.endControl,
+                      ]
+                    : [],
+            );
+        return [node.position, ...controls];
+    });
     return {
         anchorX: Math.min(...positions.map((position) => position.x)),
         anchorZ: Math.min(...positions.map((position) => position.z)),
@@ -278,6 +349,11 @@ function createSegmentInputs(network: RoadNetwork): readonly SegmentInput[] {
             start: network.nodes[segment.startNodeId]!.position,
             end: network.nodes[segment.endNodeId]!.position,
             width: network.profiles[segment.profileId]!.width,
+            geometry: resolveCenterlineGeometry(
+                segment,
+                network.nodes[segment.startNodeId]!.position,
+                network.nodes[segment.endNodeId]!.position,
+            ),
         }));
 }
 
@@ -314,7 +390,7 @@ function buildTopology(
             secondIndex < segments.length;
             secondIndex += 1
         ) {
-            const result = detectIntersection(
+            const result = detectIntersections(
                 segments[firstIndex]!,
                 segments[secondIndex]!,
                 frame,
@@ -323,15 +399,14 @@ function buildTopology(
                 diagnostics.push(result.diagnostic);
                 continue;
             }
-            if (result.value === undefined) {
-                continue;
-            }
-            const mergeDiagnostic = mergeIntersectionEvent(
-                events,
-                result.value,
-            );
-            if (mergeDiagnostic !== undefined) {
-                diagnostics.push(mergeDiagnostic);
+            for (const intersection of result.value) {
+                const mergeDiagnostic = mergeIntersectionEvent(
+                    events,
+                    intersection,
+                );
+                if (mergeDiagnostic !== undefined) {
+                    diagnostics.push(mergeDiagnostic);
+                }
             }
         }
     }
@@ -464,6 +539,99 @@ function detectIntersection(
     };
 }
 
+function detectIntersections(
+    first: SegmentInput,
+    second: SegmentInput,
+    frame: LatticeFrame,
+):
+    | { readonly ok: true; readonly value: readonly TopologyEvent[] }
+    | { readonly ok: false; readonly diagnostic: GeometryDiagnostic } {
+    if (
+        first.geometry.kind === 'cubic-bezier' ||
+        second.geometry.kind === 'cubic-bezier'
+    ) {
+        return detectCurveIntersections(first, second, frame);
+    }
+    const result = detectIntersection(first, second, frame);
+    return result.ok
+        ? { ok: true, value: result.value === undefined ? [] : [result.value] }
+        : result;
+}
+
+function detectCurveIntersections(
+    first: SegmentInput,
+    second: SegmentInput,
+    frame: LatticeFrame,
+):
+    | { readonly ok: true; readonly value: readonly TopologyEvent[] }
+    | { readonly ok: false; readonly diagnostic: GeometryDiagnostic } {
+    const intersections = intersectCenterlines(
+        first.geometry,
+        second.geometry,
+        CURVE_GEOMETRY_OPTIONS,
+    );
+    if (
+        hasCenterlineOverlap(
+            first.geometry,
+            second.geometry,
+            CURVE_GEOMETRY_OPTIONS,
+        )
+    ) {
+        return {
+            ok: false,
+            diagnostic: diagnostic(
+                'UNSUPPORTED_PARALLEL_OVERLAP',
+                `Segments '${first.segment.id}' and '${second.segment.id}' overlap along their centerlines.`,
+                { segmentIds: [first.segment.id, second.segment.id] },
+            ),
+        };
+    }
+    const events: TopologyEvent[] = [];
+    for (const intersection of intersections) {
+        const firstAtEndpoint = isEndpointParameter(
+            intersection.firstParameter,
+        );
+        const secondAtEndpoint = isEndpointParameter(
+            intersection.secondParameter,
+        );
+        if (firstAtEndpoint && secondAtEndpoint) {
+            if (sharesEndpoint(first.segment, second.segment)) {
+                continue;
+            }
+            return {
+                ok: false,
+                diagnostic: diagnostic(
+                    'AMBIGUOUS_INTERSECTION',
+                    'Two different source endpoints occupy the same crossing point.',
+                    { segmentIds: [first.segment.id, second.segment.id] },
+                ),
+            };
+        }
+        const kind: CompiledJunction['kind'] =
+            firstAtEndpoint || secondAtEndpoint ? 't-junction' : 'crossing';
+        const latticePosition = toLatticePoint(intersection.position, frame);
+        if (!latticePosition.ok) {
+            return { ok: false, diagnostic: latticePosition.diagnostic };
+        }
+        events.push({
+            key: `intersection:${latticePosition.value.x}:${latticePosition.value.z}`,
+            position: intersection.position,
+            kind,
+            segmentIntersections: [
+                {
+                    segmentId: first.segment.id,
+                    parameter: intersection.firstParameter,
+                },
+                {
+                    segmentId: second.segment.id,
+                    parameter: intersection.secondParameter,
+                },
+            ],
+        });
+    }
+    return { ok: true, value: events };
+}
+
 function mergeIntersectionEvent(
     events: Map<string, TopologyEvent>,
     intersection: TopologyEvent,
@@ -540,6 +708,9 @@ function createCorridor(
 ):
     | { readonly ok: true; readonly value: IntegerPolygon }
     | { readonly ok: false; readonly diagnostic: GeometryDiagnostic } {
+    if (input.geometry.kind === 'cubic-bezier') {
+        return createCurvedCorridor(input, frame);
+    }
     const direction = vector(input.start, input.end);
     const length = Math.hypot(direction.x, direction.z);
     if (length <= INTERSECTION_EPSILON) {
@@ -581,6 +752,101 @@ function createCorridor(
         };
     }
     return { ok: true, value: { outer: latticeCorners } };
+}
+
+function createCurvedCorridor(
+    input: SegmentInput,
+    frame: LatticeFrame,
+):
+    | { readonly ok: true; readonly value: IntegerPolygon }
+    | { readonly ok: false; readonly diagnostic: GeometryDiagnostic } {
+    const samples = flattenCenterline(input.geometry, CURVE_GEOMETRY_OPTIONS);
+    const halfWidth = input.width / 2;
+    const left: IntegerPoint[] = [];
+    const right: IntegerPoint[] = [];
+    for (let index = 0; index < samples.length; index += 1) {
+        const tangent = sampleTangent(samples, index);
+        if (tangent === undefined) {
+            return {
+                ok: false,
+                diagnostic: diagnostic(
+                    'DEGENERATE_CORRIDOR',
+                    `Segment '${input.segment.id}' has an unusable cubic tangent.`,
+                    { segmentIds: [input.segment.id] },
+                ),
+            };
+        }
+        const normal = { x: -tangent.z, z: tangent.x };
+        const sample = samples[index]!.position;
+        const leftPoint = toLatticePoint(
+            {
+                x: sample.x + normal.x * halfWidth,
+                z: sample.z + normal.z * halfWidth,
+            },
+            frame,
+        );
+        const rightPoint = toLatticePoint(
+            {
+                x: sample.x - normal.x * halfWidth,
+                z: sample.z - normal.z * halfWidth,
+            },
+            frame,
+        );
+        if (!leftPoint.ok) {
+            return { ok: false, diagnostic: leftPoint.diagnostic };
+        }
+        if (!rightPoint.ok) {
+            return { ok: false, diagnostic: rightPoint.diagnostic };
+        }
+        left.push(leftPoint.value);
+        right.push(rightPoint.value);
+    }
+    const outer = [...left, ...right.reverse()];
+    if (signedAreaTwice(outer) === 0n) {
+        return {
+            ok: false,
+            diagnostic: diagnostic(
+                'DEGENERATE_CORRIDOR',
+                `Segment '${input.segment.id}' collapses after cubic lattice conversion.`,
+                { segmentIds: [input.segment.id] },
+            ),
+        };
+    }
+    const polygon: IntegerPolygon = { outer };
+    const normalized = union([polygon]);
+    if (!normalized.ok) {
+        return {
+            ok: false,
+            diagnostic: booleanDiagnostic(
+                normalized.error.code,
+                normalized.error.message,
+            ),
+        };
+    }
+    if (normalized.value.components.length !== 1) {
+        return {
+            ok: false,
+            diagnostic: diagnostic(
+                'DEGENERATE_CORRIDOR',
+                `Segment '${input.segment.id}' produced disconnected cubic corridor components.`,
+                { segmentIds: [input.segment.id] },
+            ),
+        };
+    }
+    return { ok: true, value: normalized.value.components[0]! };
+}
+
+function sampleTangent(
+    samples: readonly { readonly position: WorldPoint }[],
+    index: number,
+): WorldPoint | undefined {
+    const previous = samples[Math.max(0, index - 1)]!.position;
+    const next = samples[Math.min(samples.length - 1, index + 1)]!.position;
+    const direction = vector(previous, next);
+    const length = Math.hypot(direction.x, direction.z);
+    return length <= INTERSECTION_EPSILON
+        ? undefined
+        : { x: direction.x / length, z: direction.z / length };
 }
 
 function createRequiredCorridors(

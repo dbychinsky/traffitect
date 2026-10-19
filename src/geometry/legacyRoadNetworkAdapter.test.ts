@@ -220,7 +220,7 @@ describe('legacy straight road network adapter', () => {
         ]);
     });
 
-    it('rejects one cubic record and mixed input atomically with source metadata', () => {
+    it('preserves one planar cubic record and mixed input atomically', () => {
         const cubicSegment: LegacyRoadSegmentRecord = {
             id: 'curve-1',
             startNodeId: 'a',
@@ -254,28 +254,54 @@ describe('legacy straight road network adapter', () => {
             ),
         );
 
-        expect(cubicResult).toMatchObject({
-            ok: false,
-            diagnostics: [
-                {
-                    code: 'UNSUPPORTED_CUBIC_GEOMETRY',
-                    subject: { segmentIds: ['curve-1'] },
-                    cubicGeometry: {
-                        kind: 'cubic-bezier',
-                        startControl: { x: 2, y: 0, z: 4 },
-                        endControl: { x: 8, y: 0, z: 4 },
-                    },
-                },
-            ],
-        });
-        expect(mixedResult.ok).toBe(false);
-        if (mixedResult.ok) {
+        expect(cubicResult.ok).toBe(true);
+        if (!cubicResult.ok) {
             return;
         }
-        expect(mixedResult.diagnostics[0]?.code).toBe(
-            'UNSUPPORTED_CUBIC_GEOMETRY',
+        expect(cubicResult.network.segments['curve-1']?.geometry).toEqual({
+            kind: 'cubic-bezier',
+            startControl: { x: 2, z: 4 },
+            endControl: { x: 8, z: 4 },
+        });
+        expect(mixedResult.ok).toBe(true);
+        if (!mixedResult.ok) {
+            return;
+        }
+        expect(mixedResult.network.segments['curve-1']?.geometry).toEqual({
+            kind: 'cubic-bezier',
+            startControl: { x: 2, z: 4 },
+            endControl: { x: 8, z: 4 },
+        });
+        expect(mixedResult.idMappings.segmentIds).toEqual([
+            { legacyId: 'curve-1', currentId: 'curve-1' },
+            { legacyId: 'straight-1', currentId: 'straight-1' },
+        ]);
+        expect(
+            mixedResult.network.segments['straight-1']?.geometry,
+        ).toBeUndefined();
+    });
+
+    it('rejects elevated cubic controls without projecting them', () => {
+        const result = adaptLegacyRoadNetwork(
+            legacyNetwork(
+                { a: node('a', 0, 0), b: node('b', 10, 0) },
+                {
+                    curve: {
+                        ...segment('curve', 'a', 'b', { profileId: 'local' }),
+                        geometry: {
+                            kind: 'cubic-bezier',
+                            startControl: { x: 2, y: 1, z: 4 },
+                            endControl: position(8, 4),
+                        },
+                    },
+                },
+            ),
         );
-        expect('network' in mixedResult).toBe(false);
+        expect(result.ok).toBe(false);
+        if (result.ok) {
+            return;
+        }
+        expect(result.diagnostics[0]?.code).toBe('UNSUPPORTED_ELEVATION');
     });
 
     it('rejects invalid and ambiguous source references without partial output', () => {

@@ -54,6 +54,104 @@ describe('Phase 1 road geometry compiler', () => {
         expect(geometry.sourceToCompiled[0]?.pieceIds).toEqual(['road-a#0']);
     });
 
+    it('compiles a planar cubic corridor with exact positive coverage', () => {
+        const geometry = compileValid(
+            network(
+                [
+                    {
+                        ...segment('curve-a', 'a', 'b'),
+                        geometry: {
+                            kind: 'cubic-bezier',
+                            startControl: { x: 0, z: 8 },
+                            endControl: { x: 10, z: 8 },
+                        },
+                    },
+                ],
+                [node('a', 0, 0), node('b', 10, 0)],
+            ),
+        );
+
+        expect(geometry.segments[0]?.corridor.outer.length).toBeGreaterThan(4);
+        expect(geometry.triangles.length).toBeGreaterThan(2);
+        expect(areaTwice(geometry.required)).toBe(areaTwice(geometry.produced));
+        expect(areaTwice(geometry.produced)).toBe(
+            areaTwice(geometry.partitioned),
+        );
+    });
+
+    it('creates parameterized pieces for a straight crossing a cubic', () => {
+        const geometry = compileValid(
+            network(
+                [
+                    {
+                        ...segment('curve-a', 'a', 'b'),
+                        geometry: {
+                            kind: 'cubic-bezier',
+                            startControl: { x: 0, z: 8 },
+                            endControl: { x: 10, z: -8 },
+                        },
+                    },
+                    segment('line-b', 'c', 'd'),
+                ],
+                [
+                    node('a', 0, 0),
+                    node('b', 10, 0),
+                    node('c', 5, -10),
+                    node('d', 5, 10),
+                ],
+            ),
+        );
+
+        expect(geometry.junctions[0]?.kind).toBe('crossing');
+        expect(
+            geometry.segments.flatMap((segment) => segment.pieces),
+        ).toHaveLength(4);
+        expect(
+            geometry.segments
+                .find((segment) => segment.sourceSegmentId === 'curve-a')
+                ?.pieces.every(
+                    (piece) =>
+                        piece.startParameter >= 0 && piece.endParameter <= 1,
+                ),
+        ).toBe(true);
+    });
+
+    it('keeps curved pavement canonical when source endpoints are reversed', () => {
+        const forward = compileValid(
+            network(
+                [
+                    {
+                        ...segment('curve-a', 'a', 'b'),
+                        geometry: {
+                            kind: 'cubic-bezier',
+                            startControl: { x: 0, z: 8 },
+                            endControl: { x: 10, z: 8 },
+                        },
+                    },
+                ],
+                [node('a', 0, 0), node('b', 10, 0)],
+            ),
+        );
+        const reversed = compileValid(
+            network(
+                [
+                    {
+                        ...segment('curve-a', 'b', 'a'),
+                        geometry: {
+                            kind: 'cubic-bezier',
+                            startControl: { x: 10, z: 8 },
+                            endControl: { x: 0, z: 8 },
+                        },
+                    },
+                ],
+                [node('b', 10, 0), node('a', 0, 0)],
+            ),
+        );
+
+        expect(reversed.produced).toEqual(forward.produced);
+        expect(reversed.partitioned).toEqual(forward.partitioned);
+    });
+
     it('compiles endpoint-connected roads and creates a stable endpoint junction', () => {
         const geometry = compileValid(
             network(

@@ -18,6 +18,12 @@ describe('RoadToolPanel', () => {
         expect(
             screen.getByRole('combobox', { name: 'Road profile' }),
         ).toHaveValue('local');
+        expect(
+            screen.getByRole('combobox', { name: 'Road shape' }),
+        ).toHaveValue('straight');
+        expect(
+            screen.getByRole('checkbox', { name: 'Magnetic snapping' }),
+        ).toBeChecked();
 
         fireEvent.change(
             screen.getByRole('combobox', { name: 'Road profile' }),
@@ -26,6 +32,18 @@ describe('RoadToolPanel', () => {
             },
         );
         expect(useRoadEditorStore.getState().sourceProfileId).toBe('wide');
+
+        fireEvent.change(screen.getByRole('combobox', { name: 'Road shape' }), {
+            target: { value: 'cubic-bezier' },
+        });
+        expect(useRoadEditorStore.getState().sourceGeometryKind).toBe(
+            'cubic-bezier',
+        );
+
+        fireEvent.click(
+            screen.getByRole('checkbox', { name: 'Magnetic snapping' }),
+        );
+        expect(useRoadEditorStore.getState().snapToRoadEndpoints).toBe(false);
     });
 
     it('shows source identity and a read-only profile for a selected road', () => {

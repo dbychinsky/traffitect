@@ -1,11 +1,11 @@
 # Traffitect Clipper2 Road Editor Roadmap
 
-**Status:** M3.2 implementation complete - awaiting manual browser acceptance
+**Status:** M4-A/B/C and M4.1 supported planar implementation complete - awaiting manual browser acceptance
 **Target branch:** `experiment/clipper2`
 **Target worktree:** `D:\projects\traffitect-clipper2`
 **Reference worktree:** `D:\projects\traffitect` (read-only)
 **Last reviewed:** 2026-10-19
-**Tested revision:** local working tree; M3.2 task `bd2606b`
+**Tested revision:** local working tree; M4 task `821a3af`; M4.1 task `501c74b`
 
 ## Goal And Scope
 
@@ -430,8 +430,9 @@ by the user. Phase 4.3 and later phases have not been started.
   profile identity, and legacy type fallback semantics.
 - `profileMappings` preserves legacy lane counts, lane width, labels, and
   material roles outside the current width-only compiler profile.
-- Unsupported cubic records fail atomically with typed source-specific
-  diagnostics and retained control-point metadata.
+- Valid planar cubic records preserve absolute controls and stable IDs; invalid
+  or elevated cubic records fail atomically with typed diagnostics and retained
+  control-point metadata.
 - `docs/experiments/clipper2-legacy-source-adapter-contract.md` records the
   schema, API, profile units, diagnostics, limitations, and M2 boundary.
 
@@ -450,10 +451,11 @@ by the user. Phase 4.3 and later phases have not been started.
   equality.
 - Unknown profiles, missing nodes, duplicate IDs, invalid coordinates, invalid
   widths, missing references, inconsistent profile/type data, unsupported
-  elevation, and cubic records are rejected without partial output.
+  elevation, and invalid cubic records are rejected without partial output.
 - The current editor profile catalog and compiler contracts were not changed.
-- Region loading, scenery, camera framing, curves, routing, lanes, traffic, and
-  the legacy B1-B5 Boolean stack remain outside M1.
+- Region loading, scenery, camera framing, routing, lanes, traffic, and the
+  legacy B1-B5 Boolean stack remain outside M1. M4 later consumes the valid
+  planar cubic records preserved by this boundary.
 
 ### M1 Boundary
 
@@ -890,6 +892,268 @@ the documented two-step lattice margin; positive-area stripe overlap is not.
 
 Browser visual acceptance remains pending; Playwright and full browser E2E are
 excluded by the task.
+
+## Migration M3.3: Undo And Keyboard Camera Pan
+
+**Status:** Implemented - awaiting manual browser acceptance.
+
+### Browser Undo Diagnosis
+
+The existing window listener, store history, compiler restoration and derived
+markings were present and passed the previous integration tests. The browser
+failure had a separate input-boundary cause: `getRoadEditorHistoryShortcut()`
+matched only `event.key` values `z` and `y`. On a Russian keyboard layout the
+physical Z/Y keys report text keys `я`/`н` while retaining stable `code` values
+`KeyZ`/`KeyY`, so Ctrl+Z and Ctrl+Y were rejected before the store actions.
+
+The classifier now uses `event.code` for physical shortcut identity with a key
+fallback for synthetic or older events. A DEV-only `getKeyboardTrace()` was
+added to `window.__TRAFFITECT_TEST__`; it records only the latest shortcut key,
+code, command, target category, handling result, and default-prevention state.
+It does not record general text input.
+
+### Keyboard Camera Pan
+
+- `src/scene/roadEditorCameraKeyboard.ts` classifies Arrow keys and WASD
+  aliases, including Russian-layout fallback characters, without intercepting
+  Ctrl/Meta/Alt shortcuts or editable/UI controls.
+- Held keys are tracked in a scene-local Set and cleared on keyup, window blur,
+  document visibility changes, editable/UI focus and component cleanup.
+- `useFrame(delta)` moves camera position and `OrbitControls.target` together.
+  Movement uses the camera-relative ground-plane right/forward basis, normalizes
+  diagonals, smoothly accelerates/decelerates held-key velocity and clamps frame
+  delta and target travel to Region 01 bounds.
+- Orbit distance, camera height, viewing direction, MMB orbit, wheel zoom, LMB
+  editor input and RMB cancellation/pan remain outside the keyboard pan state.
+
+### M3.3 Regression Coverage
+
+- Physical-code keyboard tests reproduce Russian-layout Ctrl+Z/Ctrl+Y events and
+  dispatch them through the registered window listener into the actual store.
+- Store tests verify accepted construction, deletion and profile Undo/Redo with
+  source network, compiled pavement and derived markings.
+- Camera tests cover Arrow/WASD aliases, duplicate alias normalization,
+  camera-relative movement after azimuth rotation, frame-rate equivalence,
+  bounds, modifiers, editable controls and held-key cleanup.
+- Existing M2.1/M2.2 geometry and M3.1 marking suites remain unchanged and are
+  included in the full verification run.
+
+### M3.3 Verification
+
+- `npm test -- --run`: 23 test files and 148 tests passed.
+- Targeted keyboard/camera/store suite: 3 test files and 51 tests passed.
+- `npm run typecheck`: passed.
+- `npm run lint`: passed.
+- `npm run build`: passed with the existing Vite large-chunk warning.
+- Targeted Prettier check: passed.
+- `git diff --check`: passed.
+- Playwright and full browser E2E were not run by task requirement.
+
+### M3.3 Manual Browser Acceptance
+
+- [ ] Build, Delete and Upgrade each work with Ctrl+Z and Redo in the actual
+      browser, including asphalt and markings.
+- [ ] Ctrl+Z works with both Latin and Russian keyboard layouts and after scene
+      or panel focus changes.
+- [ ] Hold Arrow keys and WASD for smooth camera-relative ground movement;
+      W+D remains normalized and duplicate aliases do not double speed.
+- [ ] Orbit with MMB, zoom with wheel, build with LMB and cancel with RMB after
+      keyboard panning.
+- [ ] Release keys, switch tabs and return; camera movement stops immediately.
+- [ ] Existing M3.1 intersections and Region 01 remain visually unchanged.
+
+Manual browser acceptance remains pending. Playwright and full browser E2E were
+not run by task requirement.
+
+## Migration M4: Cubic Road Geometry
+
+**Status:** Implemented for supported planar cubic geometry - awaiting manual
+browser acceptance.
+
+### Source-Grounded Contract
+
+- The read-only legacy implementation stores one cubic source segment with
+  absolute `P0=start`, `P1=startControl`, `P2=endControl`, and `P3=end` points.
+- The legacy curved-road authoring gesture is three clicks: start, bend control
+  point, and end. The current Build tool preserves Straight as the default and
+  exposes Curve as an explicit Build-only shape choice.
+- `docs/experiments/clipper2-m4-curve-contract.md` records the parity mapping,
+  planar elevation policy, numerical strategy, topology boundary, and known
+  limitations.
+
+### M4-A Source Geometry
+
+- `src/geometry/cubicBezier.ts` provides deterministic evaluation, tangent and
+  projection, adaptive flattening, arc-length sampling, reversal, splitting,
+  validation, and the legacy two-thirds bend-point construction.
+- `RoadSegment.geometry` is optional for backward compatibility; missing or
+  straight geometry remains the existing straight source path.
+- `legacyRoadNetworkAdapter.ts` now preserves valid planar cubic controls and
+  stable IDs. Non-finite or elevated controls fail atomically with typed
+  diagnostics instead of being projected or straightened.
+- Curve validation rejects zero endpoint length and unusable endpoint tangents.
+
+### M4-B Compiled Geometry And Topology
+
+- Cubic centerlines use adaptive samples tied to the existing `SNAP_GRID`:
+  flattening error `4 * SNAP_GRID` and maximum subdivision depth `14`.
+- Curved corridors are finite-width sampled centerline corridors with
+  deterministic end caps and joins, normalized through the existing Clipper2
+  union boundary. Straight rectangle construction is unchanged.
+- Curve intersections use the source curve samples plus bounded parameter
+  refinement and retain source parameters in `CompiledSegmentPiece`.
+- Self-intersection and positive-length collinear overlap are rejected fail
+  closed. The current topology approximation is bounded and deterministic; it
+  is not a claim of analytic curve/Minkowski exactness.
+- `REQUIRED`, `PRODUCED`, `PARTITIONED`, symmetric differences, triangle area,
+  and positive winding remain checked for the canonical sampled corridor.
+
+### M4-C Editor And Markings
+
+- `src/state/roadEditorStore.ts` supports the source-grounded three-click Curve
+  gesture without adding a second history stack or publishing incomplete
+  gestures.
+- Cancel, Escape, and right-click cancellation clear curve controls, preview,
+  source records, and history state consistently.
+- Selection projects onto the actual cubic centerline rather than the endpoint
+  chord. Upgrade, Delete, and Undo/Redo operate on the preserved source curve.
+- `src/scene/curveRoadPreviewGeometry.ts` renders derived finite-width preview
+  geometry; accepted pavement still comes only from the canonical compiled
+  union.
+- Curve markings follow arc-length samples with a `0.45` world-unit solid
+  tessellation budget and deterministic dash spacing. Each visual strip is
+  clipped against its own corridor and all other accepted corridors.
+- Curve marking geometry is visual-only and does not define a traffic lane graph.
+
+### M4 Verification
+
+- Focused M4 geometry/editor/marking checks: 5 test files and 70 tests passed.
+- Full Vitest: 27 test files and 173 tests passed.
+- `npm run typecheck`: passed.
+- `npm run lint`: passed.
+- `npm run build`: passed with the existing Vite large-chunk warning.
+- Targeted Prettier checks for M4 files: passed.
+- `git diff --check`: passed with existing line-ending normalization warnings.
+- Playwright and full browser E2E were not run.
+
+### M4 Known Limitations
+
+- Coverage proof is exact for the canonical integer sampled corridor, not an
+  analytic proof against the continuous cubic offset region.
+- Tangential or near-parallel curve contacts that cannot be represented as a
+  stable positive-area topology event remain fail-closed or are not promoted to
+  a graph event.
+- Post-commit control-point dragging is not exposed; Curve authoring is the
+  supported editing gesture in this milestone.
+
+### M4 Manual Browser Acceptance
+
+- [ ] Build the default Straight/Local 2 m road and verify unchanged behavior.
+- [ ] Build a simple Curve, an S curve, and straight/curve and curve/curve
+      crossings without gaps, spikes, double asphalt, or compiler diagnostics.
+- [ ] Verify curve markings follow the arc, preserve dash spacing, and stop at
+      mixed corridor intersections.
+- [ ] Select a curve away from its endpoint chord, Upgrade it, Delete it, and
+      restore it with Undo/Redo including the Russian-layout shortcuts.
+- [ ] Cancel the second-click and third-click Curve states with right click and
+      Escape; verify no source or history residue remains.
+- [ ] Recheck Region 01, M2.1/M2.2 geometry, M3.1 markings, and M3.3 camera/input
+      behavior.
+
+Manual browser acceptance remains unchecked until the user performs these
+scenarios. M5 routing, lanes, flows, simulation, and traffic presentation were
+not started.
+
+## M4.1: Endpoint Snapping And Cubic Crossing Diagnosis
+
+**Status:** Implemented with automated verification; manual browser acceptance
+remains pending.
+
+### Editor Input Contract
+
+- The Build panel exposes `Magnetic snapping`, enabled by default and retained
+  across tool, shape, and profile changes during the session.
+- Snapping uses a 14 CSS-pixel screen radius and deterministic node-ID tie
+  breaking. Candidates are only nodes referenced by accepted segment endpoints.
+- A snapped start or end reuses the actual source `nodeId`. Mid-segment
+  centerline snapping and automatic graph splitting are not part of M4.1.
+- Straight endpoints and the final cubic endpoint can snap. The cubic bend
+  control point remains an unsnapped world point.
+- The preview receives the same resolved endpoint as the construction
+  transaction. Snap markers are non-raycastable and are hidden during the cubic
+  bend-control stage.
+- Mouse-driven shape/profile changes return focus to the focusable scene canvas;
+  keyboard-only select navigation remains native and editable targets remain
+  excluded from camera movement.
+- A native canvas pointer boundary handles one stationary RMB cancellation for
+  ground, road, and preview hit paths. Pointer drags, pointer cancellation,
+  window blur, and release outside the canvas reset ownership without editing.
+
+### Cubic Intersection Regression
+
+- The exact immutable 12-node/9-segment candidate is stored in
+  `src/geometry/fixtures/clipper2M41IntersectionFixture.ts`.
+- The reported false `AMBIGUOUS_INTERSECTION` rejection came from Newton
+  refinement using normalized cubic tangents as parameter derivatives. The
+  resulting steps clamped to cubic endpoints `(1, 0)` and `(0, 1)` instead of
+  converging to the interior crossings.
+- Refinement now uses unnormalized straight/cubic parameter derivatives. The
+  exact candidate compiles with nine source segments, six deterministic
+  junctions, `area=101.7389695773`, equal required/produced/partitioned area,
+  zero symmetric difference, and 1369 canonical triangles.
+- The accepted eight-segment state remains valid with four junctions,
+  `area=87.94632368275`, and 859 canonical triangles.
+- The two proven interior crossings are `(0.0000000000000002,
+0.22802669797065372)` at parameters `(0.6920029664411838,
+0.7018301227326592)` for `segment-3`/`segment-9` and
+  `(2.6693803574660024, 3)` at parameters `(0.2965978174962225,
+0.22870797695613432)` for `segment-5`/`segment-9`.
+- Endpoint conflicts remain typed `AMBIGUOUS_INTERSECTION` errors. The Build
+  panel now includes the diagnostic code and implicated source segment IDs.
+
+### M4.1 Automated Verification
+
+- Endpoint snapping, exact endpoint ID reuse, toggle persistence, control-point
+  non-snapping, focus registration, and canvas RMB cancellation have focused
+  tests.
+- The exact M4.1 fixture has compiler, intersection-parameter, area, and
+  symmetric-difference regression tests.
+- Full Vitest currently passes 27 test files and 178 tests.
+- Browser visual acceptance remains unchecked. Playwright and full browser E2E
+  were not run.
+
+## M4.2: Canvas Context Menu Boundary
+
+**Status:** Implemented with automated verification; manual browser acceptance
+remains pending.
+
+- The R3F `onContextMenu` callback receives a wrapper whose callable browser
+  method is `event.nativeEvent.preventDefault()`, not
+  `event.preventDefault()`. `preventContextMenu` now exposes this contract
+  explicitly and prevents the actual native event.
+- The canvas-wide native listener remains responsible for cancellation and
+  pointer ownership. It handles ground, accepted road, nonraycastable
+  markings, preview, and selection/highlight paths without relying on R3F
+  bubbling. The JSX context-menu boundary only suppresses the native menu and
+  does not dispatch cancellation.
+- Stationary RMB cancellation remains one-shot across pointer-up and
+  contextmenu delivery. Pointer drags, pointercancel, blur, and release outside
+  the canvas reset state without cancelling construction.
+- Straight construction after its first point and Curve construction after its
+  first or second point retain accepted network, compiled geometry, markings,
+  selection, and history unchanged after RMB cancellation.
+- RMB outside the canvas is not intercepted by this boundary. Escape, LMB,
+  MMB orbit, wheel zoom, WASD, magnetic snapping, and Ctrl+Z/Y remain outside
+  the context-menu fix.
+- The unrelated THREE.Clock deprecation warning remains out of scope.
+
+### M4.2 Verification
+
+- Regression coverage includes the red-before-green R3F wrapper mismatch, native
+  canvas default prevention, unrelated panel isolation, one-shot Straight/Curve
+  cancellation, drag rejection, and store/history preservation.
+- Browser manual acceptance remains unchecked. Playwright and full browser E2E
+  were not run.
 
 ## Work Rules
 

@@ -26,6 +26,39 @@ describe('road editor transactions', () => {
         expect(result.compilation.value.triangles).toHaveLength(2);
     });
 
+    it('reuses explicitly snapped endpoint node IDs without creating duplicates', () => {
+        const first = transactRoadConstruction(
+            createEmptyRoadNetwork(),
+            { position: { x: 0, z: 0 } },
+            { x: 10, z: 0 },
+            'local',
+        );
+        expect(first.status).toBe('valid');
+        if (first.status !== 'valid') {
+            return;
+        }
+
+        const second = transactRoadConstruction(
+            first.candidate,
+            { position: { x: 10, z: 0 }, nodeId: 'node-2' },
+            { x: 10, z: 10 },
+            'local',
+        );
+
+        expect(second.status).toBe('valid');
+        if (second.status !== 'valid') {
+            return;
+        }
+        expect(second.candidate.segments['segment-2']?.startNodeId).toBe(
+            'node-2',
+        );
+        expect(Object.keys(second.candidate.nodes)).toEqual([
+            'node-1',
+            'node-2',
+            'node-3',
+        ]);
+    });
+
     it('creates a compiled crossing from a second road', () => {
         const first = transactRoadConstruction(
             createEmptyRoadNetwork(),
@@ -54,7 +87,7 @@ describe('road editor transactions', () => {
         ).toHaveLength(4);
     });
 
-    it('snaps a branch endpoint to an existing centerline for a T-junction', () => {
+    it('does not snap a branch endpoint to an existing centerline', () => {
         const first = transactRoadConstruction(
             createEmptyRoadNetwork(),
             { position: { x: -10, z: 0 } },
@@ -76,13 +109,12 @@ describe('road editor transactions', () => {
             'local',
         );
 
-        expect(snapped.position.x).toBeCloseTo(0.2);
-        expect(snapped.position.z).toBe(0);
+        expect(snapped).toEqual({ position: { x: 0.2, z: 0.1 } });
         expect(second.status).toBe('valid');
         if (second.status !== 'valid') {
             return;
         }
-        expect(second.compilation.value.junctions[0]?.kind).toBe('t-junction');
+        expect(second.compilation.value.junctions).toEqual([]);
     });
 
     it('rejects zero-length construction without changing the source network', () => {

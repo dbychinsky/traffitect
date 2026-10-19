@@ -8,10 +8,11 @@ This document compares the read-only legacy worktree at
 
 The audit records existing product and architecture behavior together with the
 accepted staged migration work. It does not alter the legacy worktree or
-introduce traffic, routing, curves, persistence, or the legacy Boolean stack.
+introduce traffic, routing, persistence, or the legacy Boolean stack.
 
 The current baseline includes the completed local Phase 1 through Phase 4.2
-implementation and the M3 profile/presentation layer.
+implementation, the M3 profile/presentation layer, and the supported M4 planar
+cubic geometry implementation.
 Phase 4.2 has automated verification recorded in the roadmap, but its final
 manual browser acceptance is still pending.
 
@@ -27,41 +28,41 @@ manual browser acceptance is still pending.
 
 ## Feature Parity
 
-| Capability                     | Legacy implementation                                                                                                                  | Current implementation                                                                                                                      | Status           | Migration note                                                                                             |
-| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- | ---------------------------------------------------------------------------------------------------------- |
-| Authored region                | `core/region/regionDefinition.ts` defines bounds, camera framing, initial network, road metadata, and scenery.                         | `src/region/regionDefinition.ts` defines the source-grounded Region 01 bounds, camera frame, network, and scenery.                          | Present          | Region loading remains routed through the current store and compiler.                                      |
-| Initial road layout            | `REGION_01` builds a deterministic six-road junction fixture.                                                                          | `initializeRegion` adapts and compiles the six-road fixture before publishing it to the editor store.                                       | Present          | The authored graph remains source data, not a renderer fixture.                                            |
-| Scenery                        | `RegionSceneryLayer` renders deterministic low-poly houses and trees.                                                                  | `src/scene/RegionSceneryLayer.tsx` renders the authored placements with current scene primitives.                                           | Present          | Scenery is non-raycastable and independent of road geometry input.                                         |
-| Road source graph              | Nodes and segments are connected by stable IDs. Segments can carry profile identity, legacy type, and geometry metadata.               | Nodes, straight segments, width-only profiles, and the M1 legacy adapter are defined in `src/geometry/`.                                    | Partial          | M1 covers straight source compatibility. Curve, lane, and traffic metadata remain separate gaps.           |
-| Straight road construction     | Atomic insertion with endpoint and interior snapping, intersection splitting, and validation.                                          | Atomic candidate construction through `roadEditorTransaction.ts` and the Clipper2 compiler.                                                 | Present          | Preserve current transaction and compiler boundaries.                                                      |
-| Curved road construction       | Cubic Bezier authoring, validation, arc-length lookup, projection, splitting, and curve editing.                                       | Only straight segments with endpoint positions are supported.                                                                               | Missing          | Requires a geometry-model and compiler extension. Do not flatten curves silently.                          |
-| Road profiles                  | `local`, `wide`, and `highway` profiles include lane counts, lane width, pavement width, and material role.                            | Current editor exposes `local` and `wide`; `roadProfileSemantics.ts` resolves current and namespaced legacy metadata separately from width. | Present          | Highway remains preserved in Region 01 but is not a current selectable profile.                            |
-| Legacy type compatibility      | `RoadType` values are resolved to stable profile IDs when reading older data.                                                          | `legacyRoadNetworkAdapter.ts` preserves explicit IDs and applies the source fallback rules for straight records.                            | Partial          | M1 rejects unknown and conflicting references.                                                             |
-| Endpoint and interior snapping | Road nodes and nearest road projections are used for intentional snapping.                                                             | Nodes and straight centerlines are snapped in the editor transaction.                                                                       | Present          | Curve projection must be added only with curve support.                                                    |
-| Topology splitting             | Crossed physical segments are atomically split and replacement IDs are reported.                                                       | Endpoint, crossing, and T-junction topology is compiled with deterministic split pieces.                                                    | Present          | Current compiled topology is not yet a lane topology.                                                      |
-| Road selection                 | Select mode identifies source segments and keeps source identity separate from derived pieces.                                         | Source centerline selection and deterministic nearest-hit selection exist.                                                                  | Present          | This is compatible with future lane and rendering layers.                                                  |
-| Road deletion                  | Editor removes a segment and preserves shared nodes and valid topology.                                                                | Candidate deletion removes orphan nodes and recompiles atomically.                                                                          | Present          | Retain current source-network mutation semantics.                                                          |
-| Profile editing                | Selected source roads can switch among all legacy profiles.                                                                            | Selected roads can switch among the bounded current profile catalog.                                                                        | Partial          | `highway` and lane/material fields are still absent.                                                       |
-| Undo and redo                  | Legacy editor has no equivalent current parity requirement in the inspected feature set.                                               | Bounded immutable-by-value history supports construction, deletion, and profile edits.                                                      | Present          | Treat this as current infrastructure and keep domain history independent of rendering.                     |
-| Road pavement                  | Legacy scene renders network roads through the road network layer.                                                                     | One authoritative compiled union mesh renders accepted pavement.                                                                            | Partial          | The current single-surface approach is authoritative and should not be replaced by legacy per-road meshes. |
-| Lane markings                  | Legacy road rendering includes lane markings and related road visual layers.                                                           | `roadMarkingGeometry.ts` derives profile-aware edge lines, center dividers, and separators clipped against accepted source corridors.       | Partial          | Current straight-only markings are visual presentation, not a lane graph.                                  |
-| Road materials                 | Legacy profiles distinguish road and highway material roles.                                                                           | Typed semantics preserve roles; one canonical asphalt surface remains, with highway-colored derived markings.                               | Partial          | Exact per-face asphalt material attribution is deferred until source-to-face provenance exists.            |
-| Junction visuals               | Legacy scene has junction-aware road rendering.                                                                                        | Accepted source corridor footprints drive marking suppression while the canonical union remains the junction surface.                       | Partial          | No second junction asphalt mesh or legacy Boolean surface was restored.                                    |
-| Road preview                   | Legacy editor previews straight and curved construction states.                                                                        | Current editor previews straight construction only and never publishes preview geometry.                                                    | Partial          | Preserve non-mutating preview behavior while adding curve states.                                          |
-| Camera and input               | Region-specific camera framing, input coordination, and separate interaction layers exist.                                             | Region framing, ground input, click filtering, middle-button orbit, wheel zoom, and Escape cancellation exist.                              | Present          | Legacy traffic and lane interaction modes remain deferred.                                                 |
-| Route search                   | Deterministic shortest paths, waypoints, unavailable segments, and typed failures exist in `core/routing/roadRouter.ts`.               | No routing module exists.                                                                                                                   | Missing          | Requires a stable graph contract and closure semantics.                                                    |
-| Traffic flow demand            | Up to four origin-destination flows support waypoints, enablement, and spawn intervals.                                                | No traffic flow model or editor exists.                                                                                                     | Missing          | Depends on routing and node selection.                                                                     |
-| Lane network                   | Directed lanes are derived from profile lane counts for straight and cubic roads.                                                      | No lane graph or lane path model exists.                                                                                                    | Missing          | Must consume source topology and profile metadata, not rendered polygons.                                  |
-| Route trajectory               | Legacy creates lane-aware route trajectories and speed profiles.                                                                       | No route trajectory or speed profile exists.                                                                                                | Missing          | Depends on lane graph and curve geometry policy.                                                           |
-| Intersection control           | Reservation and conflict-space controller handles connected-junction movements.                                                        | No intersection controller exists.                                                                                                          | Missing          | Depends on directed lanes, route trajectories, and junction movement identity.                             |
-| Traffic simulation             | Fixed-step simulation supports spawning, car following, curvature limits, intersection control, closures, and deterministic snapshots. | No simulation exists.                                                                                                                       | Missing          | Must remain pure and independent of React and Three.js.                                                    |
-| Vehicle rendering              | Legacy renders simulated vehicles and exposes vehicle diagnostics.                                                                     | No vehicle layer exists.                                                                                                                    | Missing          | Add only after simulation snapshots and render frequency are defined.                                      |
-| Traffic controls               | Legacy UI provides start, pause, reset, speed, target count, route editing, and flow controls.                                         | Current UI provides road tools, selection, profile editing, and Undo/Redo only.                                                             | Missing          | Depends on the complete traffic domain path.                                                               |
-| Traffic analytics              | Legacy UI displays active cars, speeds, completed trips, travel time, waiting time, flow breakdown, and congestion toggle.             | No traffic analytics exist.                                                                                                                 | Missing          | Depends on simulation aggregate snapshots.                                                                 |
-| Closures                       | Legacy routing and simulation can exclude unavailable segment IDs.                                                                     | No closure state or behavior exists.                                                                                                        | Missing          | Add before traffic acceptance, after routing.                                                              |
-| Diagnostics bridge             | Legacy has browser diagnostics for projected positions and traffic state.                                                              | Current dev bridge exposes read-only road editor snapshots and history metadata.                                                            | Partial          | Extend only for new domain snapshots when those domains exist.                                             |
-| Persistence                    | No implemented save/cloud persistence capability is part of the inspected legacy parity baseline.                                      | No persistence exists.                                                                                                                      | Not parity scope | Remains outside this migration.                                                                            |
-| Legacy B1-B5 Boolean stack     | Historical Boolean helpers and browser candidates exist in the legacy history and evidence.                                            | Current compiler uses the isolated `clipper2Adapter.ts`.                                                                                    | Deferred         | M1 does not port, wrap, or restore the legacy stack.                                                       |
+| Capability                     | Legacy implementation                                                                                                                  | Current implementation                                                                                                                                      | Status           | Migration note                                                                                                               |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Authored region                | `core/region/regionDefinition.ts` defines bounds, camera framing, initial network, road metadata, and scenery.                         | `src/region/regionDefinition.ts` defines the source-grounded Region 01 bounds, camera frame, network, and scenery.                                          | Present          | Region loading remains routed through the current store and compiler.                                                        |
+| Initial road layout            | `REGION_01` builds a deterministic six-road junction fixture.                                                                          | `initializeRegion` adapts and compiles the six-road fixture before publishing it to the editor store.                                                       | Present          | The authored graph remains source data, not a renderer fixture.                                                              |
+| Scenery                        | `RegionSceneryLayer` renders deterministic low-poly houses and trees.                                                                  | `src/scene/RegionSceneryLayer.tsx` renders the authored placements with current scene primitives.                                                           | Present          | Scenery is non-raycastable and independent of road geometry input.                                                           |
+| Road source graph              | Nodes and segments are connected by stable IDs. Segments can carry profile identity, legacy type, and geometry metadata.               | Nodes, backward-compatible straight segments, planar cubic controls, width-only profiles, and the M1 adapter are defined in `src/geometry/`.                | Present          | Invalid/elevated controls remain typed rejection cases; lane and traffic metadata remain separate.                           |
+| Straight road construction     | Atomic insertion with endpoint and interior snapping, intersection splitting, and validation.                                          | Atomic candidate construction through `roadEditorTransaction.ts` and the Clipper2 compiler.                                                                 | Present          | Preserve current transaction and compiler boundaries.                                                                        |
+| Curved road construction       | Cubic Bezier authoring, validation, arc-length lookup, projection, splitting, and curve editing.                                       | Supported planar cubic source segments, adaptive corridor compilation, three-click Build authoring, source selection, profile upgrade, delete, and history. | Partial          | Supported ordinary cubics are present; analytic continuous-offset proof, control dragging, and M5 consumers remain deferred. |
+| Road profiles                  | `local`, `wide`, and `highway` profiles include lane counts, lane width, pavement width, and material role.                            | Current editor exposes `local` and `wide`; `roadProfileSemantics.ts` resolves current and namespaced legacy metadata separately from width.                 | Present          | Highway remains preserved in Region 01 but is not a current selectable profile.                                              |
+| Legacy type compatibility      | `RoadType` values are resolved to stable profile IDs when reading older data.                                                          | `legacyRoadNetworkAdapter.ts` preserves explicit IDs and applies the source fallback rules for straight records.                                            | Partial          | M1 rejects unknown and conflicting references.                                                                               |
+| Endpoint and interior snapping | Road nodes and nearest road projections are used for intentional snapping.                                                             | Nodes and straight/cubic centerlines are projected in the editor transaction and selection path.                                                            | Present          | Curve projection uses bounded adaptive samples and refinement.                                                               |
+| Topology splitting             | Crossed physical segments are atomically split and replacement IDs are reported.                                                       | Endpoint, crossing, and T-junction topology is compiled with deterministic split pieces.                                                                    | Present          | Current compiled topology is not yet a lane topology.                                                                        |
+| Road selection                 | Select mode identifies source segments and keeps source identity separate from derived pieces.                                         | Source centerline selection and deterministic nearest-hit selection work on straight and cubic centerlines.                                                 | Present          | Derived pieces and triangles remain outside source picking.                                                                  |
+| Road deletion                  | Editor removes a segment and preserves shared nodes and valid topology.                                                                | Candidate deletion removes orphan nodes and recompiles atomically.                                                                                          | Present          | Retain current source-network mutation semantics.                                                                            |
+| Profile editing                | Selected source roads can switch among all legacy profiles.                                                                            | Selected roads can switch among the bounded current profile catalog.                                                                                        | Partial          | `highway` and lane/material fields are still absent.                                                                         |
+| Undo and redo                  | Legacy editor has no equivalent current parity requirement in the inspected feature set.                                               | Bounded immutable-by-value history supports construction, deletion, and profile edits.                                                                      | Present          | Treat this as current infrastructure and keep domain history independent of rendering.                                       |
+| Road pavement                  | Legacy scene renders network roads through the road network layer.                                                                     | One authoritative compiled union mesh renders accepted pavement.                                                                                            | Partial          | The current single-surface approach is authoritative and should not be replaced by legacy per-road meshes.                   |
+| Lane markings                  | Legacy road rendering includes lane markings and related road visual layers.                                                           | `roadMarkingGeometry.ts` derives straight and cubic arc-following edge lines, center dividers, and separators clipped against accepted corridors.           | Partial          | Markings remain visual presentation, not a lane graph; curved tessellation is bounded.                                       |
+| Road materials                 | Legacy profiles distinguish road and highway material roles.                                                                           | Typed semantics preserve roles; one canonical asphalt surface remains, with highway-colored derived markings.                                               | Partial          | Exact per-face asphalt material attribution is deferred until source-to-face provenance exists.                              |
+| Junction visuals               | Legacy scene has junction-aware road rendering.                                                                                        | Accepted source corridor footprints drive marking suppression while the canonical union remains the junction surface.                                       | Partial          | No second junction asphalt mesh or legacy Boolean surface was restored.                                                      |
+| Road preview                   | Legacy editor previews straight and curved construction states.                                                                        | Current editor previews straight and cubic finite-width construction states without publishing source geometry.                                             | Present          | Preview is derived and non-authoritative; accepted pavement still comes from the compiler.                                   |
+| Camera and input               | Region-specific camera framing, input coordination, and separate interaction layers exist.                                             | Region framing, ground input, click filtering, middle-button orbit, wheel zoom, and Escape cancellation exist.                                              | Present          | Legacy traffic and lane interaction modes remain deferred.                                                                   |
+| Route search                   | Deterministic shortest paths, waypoints, unavailable segments, and typed failures exist in `core/routing/roadRouter.ts`.               | No routing module exists.                                                                                                                                   | Missing          | Requires a stable graph contract and closure semantics.                                                                      |
+| Traffic flow demand            | Up to four origin-destination flows support waypoints, enablement, and spawn intervals.                                                | No traffic flow model or editor exists.                                                                                                                     | Missing          | Depends on routing and node selection.                                                                                       |
+| Lane network                   | Directed lanes are derived from profile lane counts for straight and cubic roads.                                                      | No lane graph or lane path model exists.                                                                                                                    | Missing          | Must consume source topology and profile metadata, not rendered polygons.                                                    |
+| Route trajectory               | Legacy creates lane-aware route trajectories and speed profiles.                                                                       | No route trajectory or speed profile exists.                                                                                                                | Missing          | Depends on lane graph and curve geometry policy.                                                                             |
+| Intersection control           | Reservation and conflict-space controller handles connected-junction movements.                                                        | No intersection controller exists.                                                                                                                          | Missing          | Depends on directed lanes, route trajectories, and junction movement identity.                                               |
+| Traffic simulation             | Fixed-step simulation supports spawning, car following, curvature limits, intersection control, closures, and deterministic snapshots. | No simulation exists.                                                                                                                                       | Missing          | Must remain pure and independent of React and Three.js.                                                                      |
+| Vehicle rendering              | Legacy renders simulated vehicles and exposes vehicle diagnostics.                                                                     | No vehicle layer exists.                                                                                                                                    | Missing          | Add only after simulation snapshots and render frequency are defined.                                                        |
+| Traffic controls               | Legacy UI provides start, pause, reset, speed, target count, route editing, and flow controls.                                         | Current UI provides road tools, selection, profile editing, and Undo/Redo only.                                                                             | Missing          | Depends on the complete traffic domain path.                                                                                 |
+| Traffic analytics              | Legacy UI displays active cars, speeds, completed trips, travel time, waiting time, flow breakdown, and congestion toggle.             | No traffic analytics exist.                                                                                                                                 | Missing          | Depends on simulation aggregate snapshots.                                                                                   |
+| Closures                       | Legacy routing and simulation can exclude unavailable segment IDs.                                                                     | No closure state or behavior exists.                                                                                                                        | Missing          | Add before traffic acceptance, after routing.                                                                                |
+| Diagnostics bridge             | Legacy has browser diagnostics for projected positions and traffic state.                                                              | Current dev bridge exposes read-only road editor snapshots and history metadata.                                                                            | Partial          | Extend only for new domain snapshots when those domains exist.                                                               |
+| Persistence                    | No implemented save/cloud persistence capability is part of the inspected legacy parity baseline.                                      | No persistence exists.                                                                                                                                      | Not parity scope | Remains outside this migration.                                                                                              |
+| Legacy B1-B5 Boolean stack     | Historical Boolean helpers and browser candidates exist in the legacy history and evidence.                                            | Current compiler uses the isolated `clipper2Adapter.ts`.                                                                                                    | Deferred         | M1 does not port, wrap, or restore the legacy stack.                                                                         |
 
 ## Current Architectural Boundaries
 
@@ -129,9 +130,10 @@ traffic or UI service.
 ### Source graph identity
 
 Both versions use stable node and segment IDs.
-The current model is intentionally smaller and has no curve metadata, legacy
-type compatibility, or network-owned ID counters.
-An adapter must preserve IDs and reject unsupported curve records explicitly.
+The current model now has backward-compatible planar cubic metadata and the M1
+adapter preserves valid controls without straightening them.
+Invalid, elevated, self-intersecting, overlapping, and unsafe curve cases still
+require explicit typed rejection.
 It must not silently approximate a cubic road as a straight segment.
 
 ### Profile semantics
@@ -156,9 +158,10 @@ lane graph contract.
 Legacy curves are first-class physical road geometry.
 They affect intersection projection, splitting, length, lane offsets, route
 trajectory, curvature speed limits, and rendering.
-Curve support therefore cannot be added only in the UI.
-It must be introduced through the source model, compiler topology, and all
-downstream geometry consumers.
+M4 introduces source-model, compiler-topology, selection, preview, and marking
+support for bounded planar cubic curves.
+Coverage is exact for the canonical sampled integer corridor, while analytic
+continuous-offset proof and downstream traffic consumers remain gaps.
 
 ### Region ownership
 
@@ -290,7 +293,8 @@ Acceptance evidence:
 
 - Deterministic mapping of a representative legacy straight network.
 - Stable IDs after repeated conversion.
-- Typed rejection for cubic records until curve support exists.
+- Typed rejection for elevated or invalid cubic records; valid planar cubic
+  records are preserved for the M4 compiler.
 - No dependency on React, Three.js, or the legacy Boolean stack.
 
 ### 2. Load the authored region as data
@@ -331,6 +335,12 @@ Risk:
   or stale geometry that the current union compiler intentionally avoids.
 
 ### 4. Add cubic source geometry and compiler support
+
+Status: implemented for supported planar cubic geometry as M4-A/B/C.
+
+See `src/geometry/cubicBezier.ts`, `src/geometry/roadCenterlineGeometry.ts`,
+`src/geometry/roadGeometryCompiler.ts`, and
+`docs/experiments/clipper2-m4-curve-contract.md`.
 
 Extend source segments with explicit cubic metadata.
 Add curve validation, projection, intersection, splitting, length, and
@@ -427,8 +437,8 @@ The first implementation task is complete.
 The delivered adapter is:
 
 > Define and implement a pure legacy-to-Clipper2 source-network compatibility
-> adapter for straight segments and profile identity, with explicit typed
-> rejection for unsupported cubic geometry.
+> adapter for straight and valid planar cubic segments and profile identity,
+> with explicit typed rejection for invalid or elevated cubic geometry.
 
 The adapter should reuse:
 
@@ -449,9 +459,10 @@ It enables authored-region migration while making unsupported legacy behavior
 visible before routing, lanes, or traffic are attempted.
 
 M2 is now implemented through the authored region definition, current store,
-scene scenery layer, camera framing, and separate Upgrade tool. The next staged
-work remains profile semantics, lane metadata, and road presentation; traffic,
-curves, and the legacy B1-B5 Boolean stack remain excluded.
+scene scenery layer, camera framing, and separate Upgrade tool. M3 profile and
+presentation work and M4 supported planar cubic geometry are also implemented;
+routing, lanes, traffic, persistence, and the legacy B1-B5 Boolean stack remain
+excluded.
 
 ## Audit Evidence
 
@@ -475,6 +486,8 @@ Primary legacy sources inspected:
 Primary current sources inspected:
 
 - `src/geometry/roadGeometryTypes.ts`
+- `src/geometry/cubicBezier.ts`
+- `src/geometry/roadCenterlineGeometry.ts`
 - `src/geometry/roadGeometryCompiler.ts`
 - `src/editor/roadEditorTransaction.ts`
 - `src/editor/roadSelection.ts`
@@ -483,6 +496,26 @@ Primary current sources inspected:
 - `src/state/roadEditorDebug.ts`
 - `src/components/RoadToolPanel/RoadToolPanel.tsx`
 - `src/scene/CityScene.tsx`
+- `src/scene/roadMarkingGeometry.ts`
+- `src/scene/curveRoadPreviewGeometry.ts`
+- `docs/experiments/clipper2-m4-curve-contract.md`
 - `docs/experiments/clipper2-road-editor-roadmap.md`
 
 The audit was performed without modifying the legacy worktree.
+
+## M4.1 Audit Note
+
+The current editor now provides an explicit `Magnetic snapping` toggle. When
+enabled, accepted road endpoints are selected in screen space within a
+14 CSS-pixel radius and the existing source `nodeId` is reused. Construction no
+longer performs automatic mid-segment centerline snapping; centerline
+projection remains available for selection and curve geometry operations.
+
+Mouse-driven shape and profile changes return focus to the scene canvas without
+interfering with keyboard-only select navigation. A native canvas pointer
+boundary handles stationary RMB cancellation and preserves right-button camera
+drag behavior.
+
+The exact M4.1 cubic candidate is now accepted after replacing normalized
+tangent Newton steps with unnormalized source derivatives. The regression
+fixture and typed intersection evidence are recorded in the roadmap.

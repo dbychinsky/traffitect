@@ -1,4 +1,8 @@
 import type { RoadNetwork, WorldPoint } from '#/geometry/roadGeometryTypes';
+import {
+    projectPointOntoCenterline,
+    resolveCenterlineGeometry,
+} from '#/geometry/roadCenterlineGeometry';
 
 export interface RoadSelectionHit {
     readonly segmentId: string;
@@ -18,7 +22,12 @@ export function pickRoadSegment(
         if (start === undefined || end === undefined) {
             continue;
         }
-        const distance = distanceToSegment(point, start, end);
+        const distance = Math.sqrt(
+            projectPointOntoCenterline(
+                resolveCenterlineGeometry(segment, start, end),
+                point,
+            ).distanceSquared,
+        );
         if (distance <= tolerance) {
             candidates.push({ segmentId: segment.id, distance });
         }
@@ -38,31 +47,5 @@ function compareHits(
     return (
         first.distance - second.distance ||
         first.segmentId.localeCompare(second.segmentId)
-    );
-}
-
-function distanceToSegment(
-    point: WorldPoint,
-    start: WorldPoint,
-    end: WorldPoint,
-): number {
-    const directionX = end.x - start.x;
-    const directionZ = end.z - start.z;
-    const lengthSquared = directionX ** 2 + directionZ ** 2;
-    const parameter =
-        lengthSquared === 0
-            ? 0
-            : Math.max(
-                  0,
-                  Math.min(
-                      1,
-                      ((point.x - start.x) * directionX +
-                          (point.z - start.z) * directionZ) /
-                          lengthSquared,
-                  ),
-              );
-    return Math.hypot(
-        point.x - (start.x + directionX * parameter),
-        point.z - (start.z + directionZ * parameter),
     );
 }

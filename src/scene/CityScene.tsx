@@ -1,8 +1,20 @@
 import { OrbitControls } from '@react-three/drei';
 import { Canvas, useThree, type ThreeEvent } from '@react-three/fiber';
-import { useEffect, useMemo, useRef, type ReactElement } from 'react';
+import {
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+    type ElementRef,
+    type ReactElement,
+} from 'react';
 import * as THREE from 'three';
 import { registerRoadEditorKeyboardShortcuts } from '#/editor/roadEditorKeyboard';
+import { registerRoadEditorFocusSurface } from '#/editor/roadEditorFocus';
+import {
+    findNearestRoadEndpointSnap,
+    type RoadEndpointSnap,
+} from '#/editor/roadEndpointSnapping';
 import { pickRoadSegment, selectionTolerance } from '#/editor/roadSelection';
 import { REGION_01 } from '#/region/regionDefinition';
 import { sceneColors } from '#/shared/theme/colors';
@@ -15,18 +27,20 @@ import { RoadLaneMarkings } from '#/scene/RoadLaneMarkings';
 import { ROAD_EDITOR_MOUSE_BUTTONS } from '#/scene/roadEditorCameraControls';
 import {
     hasExceededRightClickDragThreshold,
-    isRightPointerPressed,
     preventContextMenu,
     LEFT_CLICK_DRAG_THRESHOLD,
     shouldBeginConstructionOnLeftPointerDown,
     shouldHandleGroundClick,
     type PointerScreenPosition,
-    RIGHT_MOUSE_BUTTON,
-    shouldCancelConstructionOnRightClick,
+    registerRightClickConstructionCancellation,
 } from '#/scene/roadEditorPointerInput';
 import type { CompiledRoadGeometry } from '#/geometry/roadGeometryTypes';
+import { recordRoadEditorKeyboardTrace } from '#/state/roadEditorDebug';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 import { useViewStore } from '#/state/viewStore';
+import { useRoadEditorCameraKeyboard } from '#/scene/roadEditorCameraKeyboard';
+import type { CubicBezierCurve } from '#/geometry/cubicBezier';
+import { createCurveRoadPreviewGeometry } from '#/scene/curveRoadPreviewGeometry';
 
 const ROAD_PREVIEW_HEIGHT = 0.12;
 
@@ -38,8 +52,15 @@ function SceneContent(): ReactElement {
         (state) => state.constructionStart?.position,
     );
     const previewEnd = useRoadEditorStore((state) => state.previewEnd);
+    const curveDraft = useRoadEditorStore((state) => state.curveDraft);
+    const curveControlPoint = useRoadEditorStore(
+        (state) => state.curveControlPoint,
+    );
     const sourceProfileId = useRoadEditorStore(
         (state) => state.sourceProfileId,
+    );
+    const sourceGeometryKind = useRoadEditorStore(
+        (state) => state.sourceGeometryKind,
     );
     const beginConstruction = useRoadEditorStore(
         (state) => state.beginConstruction,
@@ -49,6 +70,9 @@ function SceneContent(): ReactElement {
         (state) => state.commitConstruction,
     );
     const activeTool = useRoadEditorStore((state) => state.activeTool);
+    const snapToRoadEndpoints = useRoadEditorStore(
+        (state) => state.snapToRoadEndpoints,
+    );
     const network = useRoadEditorStore((state) => state.network);
     const selectedSegmentId = useRoadEditorStore(
         (state) => state.selectedSegmentId,
@@ -70,16 +94,15 @@ function SceneContent(): ReactElement {
     const undo = useRoadEditorStore((state) => state.undo);
     const redo = useRoadEditorStore((state) => state.redo);
     const handleEscape = useRoadEditorStore((state) => state.handleEscape);
-    const { camera } = useThree();
+    const { camera, gl } = useThree();
+    const controlsRef = useRef<ElementRef<typeof OrbitControls> | null>(null);
     const leftPointerDragged = useRef(false);
     const leftPointerStartedConstruction = useRef(false);
     const leftPointerDownPosition = useRef<PointerScreenPosition | undefined>(
         undefined,
     );
-    const rightPointerDragged = useRef(false);
-    const rightPointerDownPosition = useRef<PointerScreenPosition | undefined>(
-        undefined,
-    );
+    const [snapTarget, setSnapTarget] = useState<RoadEndpointSnap>();
+    useRoadEditorCameraKeyboard(controlsRef, REGION_01.bounds);
 
     useEffect(() => {
         initializeRegion(REGION_01);
@@ -87,12 +110,72 @@ function SceneContent(): ReactElement {
     }, [initializeRegion]);
 
     useEffect(() => {
-        return registerRoadEditorKeyboardShortcuts(window, {
-            handleEscape,
-            redo,
-            undo,
-        });
+        return registerRoadEditorKeyboardShortcuts(
+            window,
+            {
+                handleEscape,
+                redo,
+                undo,
+            },
+            recordRoadEditorKeyboardTrace,
+        );
     }, [handleEscape, redo, undo]);
+
+    useEffect(() => {
+        return registerRightClickConstructionCancellation(
+            gl.domElement,
+            window,
+            () => {
+                const state = useRoadEditorStore.getState();
+                return (
+                    state.activeTool === 'road' &&
+                    state.constructionStart !== undefined
+                );
+            },
+            cancelConstruction,
+        );
+    }, [cancelConstruction, gl]);
+
+    useEffect(() => {
+        const canvas = gl.domElement;
+        const unregister = registerRoadEditorFocusSurface(canvas);
+        return () => {
+            unregister();
+        };
+    }, [gl]);
+
+    const findSnapTarget = (
+        event: ThreeEvent<PointerEvent>,
+    ): RoadEndpointSnap | undefined => {
+        const isCurveControlStage =
+            activeTool === 'road' &&
+            sourceGeometryKind === 'cubic-bezier' &&
+            previewStart !== undefined &&
+            curveControlPoint === undefined;
+        if (!snapToRoadEndpoints || isCurveControlStage) {
+            return undefined;
+        }
+        const canvasBounds = gl.domElement.getBoundingClientRect();
+        return findNearestRoadEndpointSnap(
+            network,
+            { x: event.nativeEvent.clientX, y: event.nativeEvent.clientY },
+            (point) => {
+                const projected = new THREE.Vector3(
+                    point.x,
+                    0,
+                    point.z,
+                ).project(event.camera);
+                return {
+                    x:
+                        canvasBounds.left +
+                        ((projected.x + 1) / 2) * canvasBounds.width,
+                    y:
+                        canvasBounds.top +
+                        ((1 - projected.y) / 2) * canvasBounds.height,
+                };
+            },
+        );
+    };
 
     const handleGroundClick = (event: ThreeEvent<PointerEvent>): void => {
         if (
@@ -105,12 +188,14 @@ function SceneContent(): ReactElement {
         }
         event.stopPropagation();
         const point = { x: event.point.x, z: event.point.z };
+        const snapTarget = findSnapTarget(event);
+        setSnapTarget(snapTarget);
         if (activeTool === 'road') {
             if (previewStart === undefined) {
-                beginConstruction(point);
+                beginConstruction(point, snapTarget);
                 return;
             }
-            commitConstruction(point);
+            commitConstruction(point, snapTarget);
             return;
         }
         const hit = pickRoadSegment(
@@ -125,23 +210,6 @@ function SceneContent(): ReactElement {
             return;
         }
         selectRoad(hit?.segmentId);
-    };
-
-    const handleGroundContextMenu = (event: ThreeEvent<MouseEvent>): void => {
-        event.stopPropagation();
-        event.nativeEvent.preventDefault();
-        const shouldCancel = shouldCancelConstructionOnRightClick({
-            activeTool,
-            constructionStarted: previewStart !== undefined,
-            button: event.nativeEvent.button,
-            delta: event.delta,
-            dragged: rightPointerDragged.current,
-        });
-        rightPointerDragged.current = false;
-        rightPointerDownPosition.current = undefined;
-        if (shouldCancel) {
-            cancelConstruction();
-        }
     };
 
     const handleGroundPointerDown = (event: ThreeEvent<PointerEvent>): void => {
@@ -159,15 +227,13 @@ function SceneContent(): ReactElement {
                 });
             if (leftPointerStartedConstruction.current) {
                 event.stopPropagation();
-                beginConstruction({ x: event.point.x, z: event.point.z });
+                const snapTarget = findSnapTarget(event);
+                setSnapTarget(snapTarget);
+                beginConstruction(
+                    { x: event.point.x, z: event.point.z },
+                    snapTarget,
+                );
             }
-        }
-        if (event.nativeEvent.button === RIGHT_MOUSE_BUTTON) {
-            rightPointerDragged.current = false;
-            rightPointerDownPosition.current = {
-                x: event.nativeEvent.clientX,
-                y: event.nativeEvent.clientY,
-            };
         }
     };
 
@@ -193,35 +259,9 @@ function SceneContent(): ReactElement {
             }
             return;
         }
-        if (event.nativeEvent.button !== RIGHT_MOUSE_BUTTON) {
-            return;
-        }
-        const shouldCancel = shouldCancelConstructionOnRightClick({
-            activeTool,
-            constructionStarted: previewStart !== undefined,
-            button: event.nativeEvent.button,
-            delta: event.delta,
-            dragged: rightPointerDragged.current,
-        });
-        rightPointerDragged.current = false;
-        rightPointerDownPosition.current = undefined;
-        if (shouldCancel) {
-            cancelConstruction();
-        }
     };
 
     const handleGroundMove = (event: ThreeEvent<PointerEvent>): void => {
-        if (isRightPointerPressed(event.nativeEvent.buttons)) {
-            const start = rightPointerDownPosition.current;
-            if (start !== undefined) {
-                rightPointerDragged.current =
-                    hasExceededRightClickDragThreshold(start, {
-                        x: event.nativeEvent.clientX,
-                        y: event.nativeEvent.clientY,
-                    });
-            }
-            return;
-        }
         if ((event.nativeEvent.buttons & 1) !== 0) {
             const start = leftPointerDownPosition.current;
             if (start !== undefined) {
@@ -234,8 +274,10 @@ function SceneContent(): ReactElement {
                 );
             }
         }
+        const snapTarget = findSnapTarget(event);
+        setSnapTarget(snapTarget);
         if (activeTool === 'road' && previewStart !== undefined) {
-            updatePreview({ x: event.point.x, z: event.point.z });
+            updatePreview({ x: event.point.x, z: event.point.z }, snapTarget);
             return;
         }
         if (activeTool === 'upgrade') {
@@ -275,8 +317,14 @@ function SceneContent(): ReactElement {
             <PreviewRoad
                 start={previewStart}
                 end={previewEnd}
+                curve={curveDraft}
                 width={network.profiles[sourceProfileId]?.width ?? 0}
             />
+            {activeTool === 'road' &&
+                snapToRoadEndpoints &&
+                snapTarget !== undefined && (
+                    <SnapEndpointMarker position={snapTarget.position} />
+                )}
             <mesh
                 position={[
                     REGION_01.ground.center.x,
@@ -284,10 +332,11 @@ function SceneContent(): ReactElement {
                     REGION_01.ground.center.z,
                 ]}
                 rotation-x={-Math.PI / 2}
-                onContextMenu={handleGroundContextMenu}
+                onContextMenu={preventContextMenu}
                 onPointerDown={handleGroundPointerDown}
                 onPointerUp={handleGroundPointerUp}
                 onPointerMove={handleGroundMove}
+                onPointerLeave={() => setSnapTarget(undefined)}
             >
                 <planeGeometry
                     args={[REGION_01.ground.width, REGION_01.ground.depth]}
@@ -298,6 +347,7 @@ function SceneContent(): ReactElement {
                 />
             </mesh>
             <OrbitControls
+                ref={controlsRef}
                 makeDefault
                 enableDamping
                 maxDistance={REGION_01.camera.maxDistance}
@@ -407,14 +457,19 @@ function SelectedRoadHighlight({
 interface PreviewRoadProps {
     readonly start?: { readonly x: number; readonly z: number };
     readonly end?: { readonly x: number; readonly z: number };
+    readonly curve?: CubicBezierCurve;
     readonly width: number;
 }
 
 function PreviewRoad({
     start,
     end,
+    curve,
     width,
 }: PreviewRoadProps): ReactElement | null {
+    if (curve !== undefined && width > 0) {
+        return <CurvePreviewRoad curve={curve} width={width} />;
+    }
     if (start === undefined || end === undefined) {
         return null;
     }
@@ -435,6 +490,52 @@ function PreviewRoad({
             raycast={ignoreRaycast}
         >
             <boxGeometry args={[length, 0.035, width]} />
+            <meshStandardMaterial
+                color={sceneColors.preview}
+                emissive={sceneColors.preview}
+                emissiveIntensity={0.35}
+                roughness={0.62}
+                transparent
+                opacity={0.72}
+            />
+        </mesh>
+    );
+}
+
+function SnapEndpointMarker({
+    position,
+}: {
+    readonly position: { readonly x: number; readonly z: number };
+}): ReactElement {
+    return (
+        <mesh
+            position={[position.x, ROAD_PREVIEW_HEIGHT + 0.08, position.z]}
+            raycast={ignoreRaycast}
+        >
+            <sphereGeometry args={[0.18, 12, 12]} />
+            <meshBasicMaterial color={sceneColors.preview} />
+        </mesh>
+    );
+}
+
+function CurvePreviewRoad({
+    curve,
+    width,
+}: {
+    readonly curve: CubicBezierCurve;
+    readonly width: number;
+}): ReactElement | null {
+    const geometry = useMemo(
+        () => createCurveRoadPreviewGeometry(curve, width),
+        [curve, width],
+    );
+    useEffect(() => () => geometry.dispose(), [geometry]);
+    return (
+        <mesh
+            geometry={geometry}
+            position-y={ROAD_PREVIEW_HEIGHT}
+            raycast={ignoreRaycast}
+        >
             <meshStandardMaterial
                 color={sceneColors.preview}
                 emissive={sceneColors.preview}
@@ -469,6 +570,7 @@ export function CityScene(): ReactElement {
                     REGION_01.camera.position.z,
                 ],
             }}
+            tabIndex={-1}
             onContextMenu={preventContextMenu}
         >
             <SceneContent />

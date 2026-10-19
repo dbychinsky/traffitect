@@ -44,6 +44,27 @@ describe('road editor history shortcuts', () => {
         ).toBeUndefined();
     });
 
+    it('uses physical key codes when the active keyboard layout changes key text', () => {
+        expect(
+            getRoadEditorHistoryShortcut(
+                new KeyboardEvent('keydown', {
+                    code: 'KeyZ',
+                    key: 'я',
+                    ctrlKey: true,
+                }),
+            ),
+        ).toBe('undo');
+        expect(
+            getRoadEditorHistoryShortcut(
+                new KeyboardEvent('keydown', {
+                    code: 'KeyY',
+                    key: 'н',
+                    ctrlKey: true,
+                }),
+            ),
+        ).toBe('redo');
+    });
+
     it('leaves editable controls on native undo and redo', () => {
         const input = document.createElement('input');
         document.body.append(input);
@@ -91,6 +112,33 @@ describe('road editor history shortcuts', () => {
             expect(
                 Object.keys(useRoadEditorStore.getState().network.segments),
             ).toEqual(['segment-1']);
+        } finally {
+            unregister();
+        }
+    });
+
+    it('restores history from a real-layout window shortcut event', () => {
+        const editor = useRoadEditorStore.getState();
+        editor.beginConstruction({ x: 0, z: 0 });
+        editor.commitConstruction({ x: 10, z: 0 });
+        const unregister = registerRoadEditorKeyboardShortcuts(window, {
+            handleEscape: editor.handleEscape,
+            redo: editor.redo,
+            undo: editor.undo,
+        });
+
+        try {
+            const undoEvent = new KeyboardEvent('keydown', {
+                cancelable: true,
+                code: 'KeyZ',
+                key: 'я',
+                ctrlKey: true,
+            });
+            window.dispatchEvent(undoEvent);
+            expect(undoEvent.defaultPrevented).toBe(true);
+            expect(
+                Object.keys(useRoadEditorStore.getState().network.segments),
+            ).toEqual([]);
         } finally {
             unregister();
         }

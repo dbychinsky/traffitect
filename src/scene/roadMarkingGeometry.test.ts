@@ -60,6 +60,50 @@ describe('road marking geometry', () => {
         ).toBe(true);
     });
 
+    it('follows a cubic centerline with arc-length sampled markings', () => {
+        const network: RoadNetwork = {
+            nodes: {
+                start: { id: 'start', position: { x: 0, z: 0 } },
+                end: { id: 'end', position: { x: 10, z: 0 } },
+            },
+            segments: {
+                curve: {
+                    id: 'curve',
+                    startNodeId: 'start',
+                    endNodeId: 'end',
+                    profileId: 'local',
+                    geometry: {
+                        kind: 'cubic-bezier',
+                        startControl: { x: 0, z: 8 },
+                        endControl: { x: 10, z: 8 },
+                    },
+                },
+            },
+            profiles: { local: { id: 'local', width: 2 } },
+        };
+        const compilation = compileRoadGeometry(network);
+        expect(compilation.status).toBe('valid');
+        if (compilation.status !== 'valid') {
+            return;
+        }
+
+        const markings = calculateRoadLaneMarkings(network, compilation.value);
+        expect(
+            markings.filter((marking) => marking.style === 'solid').length,
+        ).toBeGreaterThan(2);
+        expect(
+            markings.filter((marking) => marking.style === 'dashed').length,
+        ).toBeGreaterThan(0);
+        expect(
+            markings.some(
+                (marking) =>
+                    marking.center.x > 4 &&
+                    marking.center.x < 6 &&
+                    marking.center.z > 2,
+            ),
+        ).toBe(true);
+    });
+
     it('preserves legacy highway semantics and skips unknown metadata', () => {
         const highwayNetwork = createStraightNetwork(
             'region-01:legacy:highway',

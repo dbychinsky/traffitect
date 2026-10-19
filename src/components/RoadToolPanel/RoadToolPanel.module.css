@@ -153,6 +153,25 @@
     color: var(--color-text-primary);
 }
 
+.snapToggle {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 0.45rem;
+    color: var(--color-text-muted);
+    font-size: 0.7rem;
+}
+
+.snapToggle input {
+    accent-color: var(--color-accent);
+}
+
+.snapToggle strong {
+    color: var(--color-accent);
+    font-size: 0.65rem;
+    letter-spacing: 0.08em;
+}
+
 .profileReadout {
     display: flex;
     justify-content: space-between;

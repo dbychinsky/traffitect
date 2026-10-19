@@ -6,14 +6,21 @@ import type {
     WorldPoint,
 } from '#/geometry/roadGeometryTypes';
 
-const NODE_SNAP_RADIUS = 0.75;
-const CENTERLINE_SNAP_RADIUS = 0.65;
 const POSITION_EPSILON = 1e-6;
 
 export interface ConstructionEndpoint {
     readonly position: WorldPoint;
     readonly nodeId?: string;
 }
+
+/** Source geometry selected for a newly constructed road. */
+export type RoadConstructionGeometry =
+    | { readonly kind: 'straight' }
+    | {
+          readonly kind: 'cubic-bezier';
+          readonly startControl: WorldPoint;
+          readonly endControl: WorldPoint;
+      };
 
 /** Creates an editor candidate with one source segment removed. */
 export function createRoadDeletionCandidate(
@@ -74,31 +81,32 @@ export type RoadTransactionResult =
           readonly diagnostics: readonly GeometryDiagnostic[];
       };
 
-/** Snaps an editor point to a nearby node or centerline without mutating the network. */
+/** Reuses an existing endpoint only when the supplied world point is exactly coincident. */
 export function snapConstructionEndpoint(
     network: RoadNetwork,
     point: WorldPoint,
 ): ConstructionEndpoint {
-    const nodeSnap = nearestNode(network, point);
-    if (nodeSnap !== undefined) {
-        return nodeSnap;
-    }
-    const centerlineSnap = nearestCenterline(network, point);
-    return centerlineSnap ?? { position: point };
+    const node = Object.values(network.nodes)
+        .filter((candidate) => isReferencedEndpoint(network, candidate.id))
+        .filter((candidate) => samePosition(candidate.position, point))
+        .sort((first, second) => first.id.localeCompare(second.id))[0];
+    return node === undefined
+        ? { position: point }
+        : { position: node.position, nodeId: node.id };
 }
 
 /** Compiles one candidate road and returns an atomic publish decision. */
 export function transactRoadConstruction(
     network: RoadNetwork,
     start: ConstructionEndpoint,
-    endPoint: WorldPoint,
+    endPoint: WorldPoint | ConstructionEndpoint,
     profileId: string,
+    geometry: RoadConstructionGeometry = { kind: 'straight' },
 ): RoadTransactionResult {
-    const end: ConstructionEndpoint = snapConstructionEndpoint(
-        network,
-        endPoint,
-    );
-    const candidate = createCandidate(network, start, end, profileId);
+    const end: ConstructionEndpoint = isConstructionEndpoint(endPoint)
+        ? endPoint
+        : { position: endPoint };
+    const candidate = createCandidate(network, start, end, profileId, geometry);
     const duplicateDiagnostic = findDuplicateDiagnostic(
         network,
         start,
@@ -128,6 +136,7 @@ function createCandidate(
     start: ConstructionEndpoint,
     end: ConstructionEndpoint,
     profileId: string,
+    geometry: RoadConstructionGeometry,
 ): RoadNetwork {
     const nodes: Record<string, RoadNetwork['nodes'][string]> = {
         ...network.nodes,
@@ -145,6 +154,7 @@ function createCandidate(
                 startNodeId,
                 endNodeId,
                 profileId,
+                ...(geometry.kind === 'cubic-bezier' ? { geometry } : {}),
             },
         },
     };
@@ -197,82 +207,6 @@ function findDuplicateDiagnostic(
     };
 }
 
-function nearestNode(
-    network: RoadNetwork,
-    point: WorldPoint,
-): ConstructionEndpoint | undefined {
-    let best:
-        | { readonly distance: number; readonly endpoint: ConstructionEndpoint }
-        | undefined;
-    for (const node of Object.values(network.nodes)) {
-        const distance = distanceBetween(point, node.position);
-        if (
-            distance <= NODE_SNAP_RADIUS &&
-            (best === undefined || distance < best.distance)
-        ) {
-            best = {
-                distance,
-                endpoint: { position: node.position, nodeId: node.id },
-            };
-        }
-    }
-    return best?.endpoint;
-}
-
-function nearestCenterline(
-    network: RoadNetwork,
-    point: WorldPoint,
-): ConstructionEndpoint | undefined {
-    let best:
-        | { readonly distance: number; readonly endpoint: ConstructionEndpoint }
-        | undefined;
-    for (const segment of Object.values(network.segments)) {
-        const start = network.nodes[segment.startNodeId]?.position;
-        const end = network.nodes[segment.endNodeId]?.position;
-        if (start === undefined || end === undefined) {
-            continue;
-        }
-        const projection = projectPoint(point, start, end);
-        if (
-            projection.distance <= CENTERLINE_SNAP_RADIUS &&
-            (best === undefined || projection.distance < best.distance)
-        ) {
-            best = {
-                distance: projection.distance,
-                endpoint: { position: projection.point },
-            };
-        }
-    }
-    return best?.endpoint;
-}
-
-function projectPoint(
-    point: WorldPoint,
-    start: WorldPoint,
-    end: WorldPoint,
-): { readonly point: WorldPoint; readonly distance: number } {
-    const directionX = end.x - start.x;
-    const directionZ = end.z - start.z;
-    const lengthSquared = directionX ** 2 + directionZ ** 2;
-    const parameter =
-        lengthSquared <= POSITION_EPSILON
-            ? 0
-            : Math.max(
-                  0,
-                  Math.min(
-                      1,
-                      ((point.x - start.x) * directionX +
-                          (point.z - start.z) * directionZ) /
-                          lengthSquared,
-                  ),
-              );
-    const projected = {
-        x: start.x + directionX * parameter,
-        z: start.z + directionZ * parameter,
-    };
-    return { point: projected, distance: distanceBetween(point, projected) };
-}
-
 function nextStableId(
     records: Readonly<Record<string, object>>,
     prefix: string,
@@ -289,6 +223,19 @@ function nextStableId(
 
 function distanceBetween(first: WorldPoint, second: WorldPoint): number {
     return Math.hypot(first.x - second.x, first.z - second.z);
+}
+
+function isReferencedEndpoint(network: RoadNetwork, nodeId: string): boolean {
+    return Object.values(network.segments).some(
+        (segment) =>
+            segment.startNodeId === nodeId || segment.endNodeId === nodeId,
+    );
+}
+
+function isConstructionEndpoint(
+    value: WorldPoint | ConstructionEndpoint,
+): value is ConstructionEndpoint {
+    return 'position' in value;
 }
 
 function samePosition(first: WorldPoint, second: WorldPoint): boolean {

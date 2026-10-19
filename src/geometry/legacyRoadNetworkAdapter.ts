@@ -22,7 +22,7 @@ export interface LegacyWorldPosition {
     readonly z: number;
 }
 
-/** The legacy straight or unsupported cubic segment geometry. */
+/** The legacy straight or cubic segment geometry. */
 export type LegacyRoadSegmentGeometry =
     | { readonly kind: 'straight' }
     | {
@@ -113,7 +113,7 @@ export interface LegacyAdapterDiagnosticSubject {
     readonly profileIds?: readonly string[];
 }
 
-/** Cubic metadata retained when the adapter rejects unsupported geometry. */
+/** Cubic metadata retained when the adapter rejects invalid geometry. */
 export interface UnsupportedCubicGeometryMetadata {
     readonly kind: 'cubic-bezier';
     readonly startControl: LegacyWorldPosition;
@@ -361,6 +361,21 @@ function validateSegmentRecords(
                 startNodeId: segment.startNodeId,
                 endNodeId: segment.endNodeId,
                 profileId,
+                ...(segment.geometry?.kind === 'cubic-bezier'
+                    ? {
+                          geometry: {
+                              kind: 'cubic-bezier' as const,
+                              startControl: {
+                                  x: segment.geometry.startControl.x,
+                                  z: segment.geometry.startControl.z,
+                              },
+                              endControl: {
+                                  x: segment.geometry.endControl.x,
+                                  z: segment.geometry.endControl.z,
+                              },
+                          },
+                      }
+                    : {}),
             };
             mappings.push({ legacyId: segment.id, currentId: segment.id });
         }
@@ -393,19 +408,52 @@ function validateSegmentGeometry(
     if (segment.geometry?.kind !== 'cubic-bezier') {
         return;
     }
-    diagnostics.push(
-        diagnostic(
-            'UNSUPPORTED_CUBIC_GEOMETRY',
-            `Segment '${segment.id}' contains unsupported cubic Bezier geometry.`,
-            'The current source graph supports straight segments only and must not use a chord approximation.',
-            { segmentIds: [segment.id] },
-            {
-                kind: 'cubic-bezier',
-                startControl: copyLegacyPosition(segment.geometry.startControl),
-                endControl: copyLegacyPosition(segment.geometry.endControl),
-            },
-        ),
-    );
+    const controls = [
+        segment.geometry.startControl,
+        segment.geometry.endControl,
+    ];
+    for (const control of controls) {
+        if (!isFlatFinitePosition(control)) {
+            diagnostics.push(
+                diagnostic(
+                    'INVALID_COORDINATE',
+                    `Segment '${segment.id}' has a non-finite cubic control.`,
+                    'Cubic controls must contain finite X, Y and Z coordinates.',
+                    { segmentIds: [segment.id] },
+                    {
+                        kind: 'cubic-bezier',
+                        startControl: copyLegacyPosition(
+                            segment.geometry.startControl,
+                        ),
+                        endControl: copyLegacyPosition(
+                            segment.geometry.endControl,
+                        ),
+                    },
+                ),
+            );
+            return;
+        }
+        if (control.y !== 0) {
+            diagnostics.push(
+                diagnostic(
+                    'UNSUPPORTED_ELEVATION',
+                    `Segment '${segment.id}' has cubic control elevation ${control.y}.`,
+                    'The current cubic source contract is planar and does not silently project controls to X/Z.',
+                    { segmentIds: [segment.id] },
+                    {
+                        kind: 'cubic-bezier',
+                        startControl: copyLegacyPosition(
+                            segment.geometry.startControl,
+                        ),
+                        endControl: copyLegacyPosition(
+                            segment.geometry.endControl,
+                        ),
+                    },
+                ),
+            );
+            return;
+        }
+    }
 }
 
 function resolveProfileId(

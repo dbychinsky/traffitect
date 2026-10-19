@@ -8,6 +8,10 @@ import {
 } from '#/editor/roadEditorTransaction';
 import { createEditorProfiles } from '#/editor/roadProfileCatalog';
 import {
+    createCurveFromControlPoint,
+    type CubicBezierCurve,
+} from '#/geometry/cubicBezier';
+import {
     appendHistorySnapshot,
     cloneRoadNetwork,
     ROAD_EDITOR_HISTORY_CAPACITY,
@@ -30,6 +34,7 @@ import type {
 } from '#/geometry/roadGeometryTypes';
 
 export type RoadEditorTool = 'select' | 'road' | 'upgrade';
+export type RoadConstructionGeometryKind = 'straight' | 'cubic-bezier';
 export type RoadEditorOperation = 'construction' | 'delete' | 'change-profile';
 export type RoadEditorHistoryAction = 'undo' | 'redo';
 export type RegionInitializationStatus =
@@ -65,11 +70,15 @@ export interface RoadEditorHistoryFailure {
 export interface RoadEditorState {
     readonly activeTool: RoadEditorTool;
     readonly sourceProfileId: string;
+    readonly sourceGeometryKind: RoadConstructionGeometryKind;
+    readonly snapToRoadEndpoints: boolean;
     readonly upgradeProfileId: string;
     readonly network: RoadNetwork;
     readonly compiledGeometry?: CompiledRoadGeometry;
     readonly constructionStart?: ConstructionEndpoint;
     readonly previewEnd?: WorldPoint;
+    readonly curveControlPoint?: WorldPoint;
+    readonly curveDraft?: CubicBezierCurve;
     readonly selectedSegmentId?: string;
     readonly upgradeTargetSegmentId?: string;
     readonly region: RegionInitializationState;
@@ -81,14 +90,25 @@ export interface RoadEditorState {
     readonly lastHistoryFailure?: RoadEditorHistoryFailure;
     readonly lastSuccessfulOperation?: RoadEditorOperation;
     readonly selectTool: (tool: RoadEditorTool) => void;
+    readonly setSnapToRoadEndpoints: (enabled: boolean) => void;
     readonly selectSourceProfile: (profileId: string) => void;
+    readonly selectSourceGeometry: (kind: RoadConstructionGeometryKind) => void;
     readonly selectUpgradeProfile: (profileId: string) => void;
     readonly setUpgradeTarget: (segmentId: string | undefined) => void;
     readonly upgradeRoad: (segmentId: string) => void;
     readonly initializeRegion: (region: AuthoredRegionDefinition) => void;
-    readonly beginConstruction: (point: WorldPoint) => void;
-    readonly updatePreview: (point: WorldPoint) => void;
-    readonly commitConstruction: (point: WorldPoint) => void;
+    readonly beginConstruction: (
+        point: WorldPoint,
+        snappedEndpoint?: ConstructionEndpoint,
+    ) => void;
+    readonly updatePreview: (
+        point: WorldPoint,
+        snappedEndpoint?: ConstructionEndpoint,
+    ) => void;
+    readonly commitConstruction: (
+        point: WorldPoint,
+        snappedEndpoint?: ConstructionEndpoint,
+    ) => void;
     readonly cancelConstruction: () => void;
     readonly reset: () => void;
     readonly selectRoad: (segmentId: string | undefined) => void;
@@ -124,6 +144,8 @@ export function createEmptyRegionState(): RegionInitializationState {
 export const useRoadEditorStore = create<RoadEditorState>()((set, get) => ({
     activeTool: 'road',
     sourceProfileId: 'local',
+    sourceGeometryKind: 'straight',
+    snapToRoadEndpoints: true,
     upgradeProfileId: 'wide',
     network: createEmptyRoadNetwork(),
     region: createEmptyRegionState(),
@@ -134,10 +156,21 @@ export const useRoadEditorStore = create<RoadEditorState>()((set, get) => ({
             activeTool,
             constructionStart: undefined,
             previewEnd: undefined,
+            curveControlPoint: undefined,
+            curveDraft: undefined,
             selectedSegmentId: undefined,
             upgradeTargetSegmentId: undefined,
         }),
+    setSnapToRoadEndpoints: (enabled) => set({ snapToRoadEndpoints: enabled }),
     selectSourceProfile: (sourceProfileId) => set({ sourceProfileId }),
+    selectSourceGeometry: (sourceGeometryKind) =>
+        set({
+            sourceGeometryKind,
+            constructionStart: undefined,
+            previewEnd: undefined,
+            curveControlPoint: undefined,
+            curveDraft: undefined,
+        }),
     selectUpgradeProfile: (upgradeProfileId) => set({ upgradeProfileId }),
     setUpgradeTarget: (upgradeTargetSegmentId) =>
         set({ upgradeTargetSegmentId }),
@@ -181,35 +214,103 @@ export const useRoadEditorStore = create<RoadEditorState>()((set, get) => ({
         }
         state.clearSelection();
     },
-    beginConstruction: (point) => {
+    beginConstruction: (point, snappedEndpoint) => {
         const state = get();
         if (state.activeTool !== 'road') {
             return;
         }
+        const start = resolveConstructionEndpoint(
+            state,
+            point,
+            snappedEndpoint,
+        );
         set({
-            constructionStart: snapConstructionEndpoint(state.network, point),
-            previewEnd: point,
+            constructionStart: start,
+            previewEnd: start.position,
+            curveControlPoint: undefined,
+            curveDraft: undefined,
             selectedSegmentId: undefined,
             lastAttempt: undefined,
             lastRejectedCandidate: undefined,
         });
     },
-    updatePreview: (point) => {
-        if (get().constructionStart === undefined) {
-            return;
-        }
-        set({ previewEnd: point });
-    },
-    commitConstruction: (point) => {
+    updatePreview: (point, snappedEndpoint) => {
         const state = get();
         if (state.constructionStart === undefined) {
             return;
         }
+        const previewPoint = resolveConstructionPoint(
+            state,
+            point,
+            snappedEndpoint,
+            state.sourceGeometryKind === 'straight' ||
+                state.curveControlPoint !== undefined,
+        );
+        if (
+            state.sourceGeometryKind === 'cubic-bezier' &&
+            state.curveControlPoint !== undefined
+        ) {
+            set({
+                previewEnd: previewPoint,
+                curveDraft: createCurveFromControlPoint(
+                    state.constructionStart.position,
+                    state.curveControlPoint,
+                    previewPoint,
+                ),
+            });
+            return;
+        }
+        set({ previewEnd: previewPoint });
+    },
+    commitConstruction: (point, snappedEndpoint) => {
+        const state = get();
+        if (state.constructionStart === undefined) {
+            return;
+        }
+        const shouldSnapEnd =
+            state.sourceGeometryKind === 'straight' ||
+            state.curveControlPoint !== undefined;
+        const commitEndpoint = shouldSnapEnd
+            ? resolveConstructionEndpoint(state, point, snappedEndpoint)
+            : { position: point };
+        const commitPoint = commitEndpoint.position;
+        if (
+            state.sourceGeometryKind === 'cubic-bezier' &&
+            state.curveControlPoint === undefined
+        ) {
+            set({
+                previewEnd: commitPoint,
+                curveControlPoint: commitPoint,
+                curveDraft: createCurveFromControlPoint(
+                    state.constructionStart.position,
+                    commitPoint,
+                    commitPoint,
+                ),
+            });
+            return;
+        }
+        const constructionGeometry =
+            state.sourceGeometryKind === 'cubic-bezier' &&
+            state.curveControlPoint !== undefined
+                ? (() => {
+                      const curve = createCurveFromControlPoint(
+                          state.constructionStart!.position,
+                          state.curveControlPoint!,
+                          commitPoint,
+                      );
+                      return {
+                          kind: 'cubic-bezier' as const,
+                          startControl: curve.startControl,
+                          endControl: curve.endControl,
+                      };
+                  })()
+                : { kind: 'straight' as const };
         const result = transactRoadConstruction(
             state.network,
             state.constructionStart,
-            point,
+            commitEndpoint,
             state.sourceProfileId,
+            constructionGeometry,
         );
         if (result.status === 'rejected') {
             set({
@@ -220,7 +321,7 @@ export const useRoadEditorStore = create<RoadEditorState>()((set, get) => ({
                     diagnostics: result.diagnostics,
                 },
                 lastRejectedCandidate: result.candidate,
-                previewEnd: point,
+                previewEnd: commitPoint,
             });
             return;
         }
@@ -235,7 +336,12 @@ export const useRoadEditorStore = create<RoadEditorState>()((set, get) => ({
                 candidate: result.candidate,
                 diagnostics: result.compilation.diagnostics,
             },
-            { constructionStart: undefined, previewEnd: undefined },
+            {
+                constructionStart: undefined,
+                previewEnd: undefined,
+                curveControlPoint: undefined,
+                curveDraft: undefined,
+            },
         );
     },
     deleteSelectedRoad: () => {
@@ -259,6 +365,8 @@ export const useRoadEditorStore = create<RoadEditorState>()((set, get) => ({
         set({
             constructionStart: undefined,
             previewEnd: undefined,
+            curveControlPoint: undefined,
+            curveDraft: undefined,
             lastAttempt: undefined,
             lastRejectedCandidate: undefined,
         }),
@@ -266,10 +374,14 @@ export const useRoadEditorStore = create<RoadEditorState>()((set, get) => ({
         set({
             activeTool: 'road',
             sourceProfileId: 'local',
+            sourceGeometryKind: 'straight',
+            snapToRoadEndpoints: true,
             network: createEmptyRoadNetwork(),
             compiledGeometry: undefined,
             constructionStart: undefined,
             previewEnd: undefined,
+            curveControlPoint: undefined,
+            curveDraft: undefined,
             selectedSegmentId: undefined,
             upgradeTargetSegmentId: undefined,
             upgradeProfileId: 'wide',
@@ -283,6 +395,28 @@ export const useRoadEditorStore = create<RoadEditorState>()((set, get) => ({
             lastSuccessfulOperation: undefined,
         }),
 }));
+
+function resolveConstructionEndpoint(
+    state: RoadEditorState,
+    point: WorldPoint,
+    snappedEndpoint: ConstructionEndpoint | undefined,
+): ConstructionEndpoint {
+    if (!state.snapToRoadEndpoints) {
+        return { position: point };
+    }
+    return snappedEndpoint ?? snapConstructionEndpoint(state.network, point);
+}
+
+function resolveConstructionPoint(
+    state: RoadEditorState,
+    point: WorldPoint,
+    snappedEndpoint: ConstructionEndpoint | undefined,
+    shouldSnap: boolean,
+): WorldPoint {
+    return shouldSnap
+        ? resolveConstructionEndpoint(state, point, snappedEndpoint).position
+        : point;
+}
 
 function publishEdit(
     set: (partial: Partial<RoadEditorState>) => void,
@@ -445,7 +579,11 @@ function publishAcceptedEdit(
     cleanup: Partial<
         Pick<
             RoadEditorState,
-            'constructionStart' | 'previewEnd' | 'selectedSegmentId'
+            | 'constructionStart'
+            | 'previewEnd'
+            | 'selectedSegmentId'
+            | 'curveControlPoint'
+            | 'curveDraft'
         >
     >,
 ): void {
@@ -525,6 +663,7 @@ export function getRoadEditorSnapshot(): RoadEditorTestSnapshot {
     return {
         tool: state.activeTool,
         sourceProfileId: state.sourceProfileId,
+        snapToRoadEndpoints: state.snapToRoadEndpoints,
         upgradeProfileId: state.upgradeProfileId,
         acceptedNodeCount: Object.keys(state.network.nodes).length,
         acceptedSegmentCount: Object.keys(state.network.segments).length,
@@ -566,6 +705,7 @@ export function getRoadEditorSnapshot(): RoadEditorTestSnapshot {
 export interface RoadEditorTestSnapshot {
     readonly tool: RoadEditorTool;
     readonly sourceProfileId: string;
+    readonly snapToRoadEndpoints: boolean;
     readonly upgradeProfileId: string;
     readonly acceptedNodeCount: number;
     readonly acceptedSegmentCount: number;

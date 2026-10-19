@@ -16,12 +16,23 @@ export interface RoadNode {
     readonly position: WorldPoint;
 }
 
+/** Explicit source geometry for one road segment. */
+export type RoadSegmentGeometry =
+    | { readonly kind: 'straight' }
+    | {
+          readonly kind: 'cubic-bezier';
+          readonly startControl: WorldPoint;
+          readonly endControl: WorldPoint;
+      };
+
 /** A stable source segment connecting two nodes with one road profile. */
 export interface RoadSegment {
     readonly id: string;
     readonly startNodeId: string;
     readonly endNodeId: string;
     readonly profileId: string;
+    /** Missing geometry is backward-compatible straight geometry. */
+    readonly geometry?: RoadSegmentGeometry;
 }
 
 /** A road profile with a positive full pavement width in world units. */
@@ -99,6 +110,7 @@ export type GeometryDiagnosticCode =
     | 'UNKNOWN_NODE'
     | 'UNKNOWN_PROFILE'
     | 'INVALID_PROFILE'
+    | 'INVALID_CURVE'
     | 'DUPLICATE_SEGMENT'
     | 'ZERO_LENGTH_SEGMENT'
     | 'DEGENERATE_CORRIDOR'

@@ -6,6 +6,14 @@ import {
     type IntegerRegion,
 } from '#/geometry/clipper2Adapter';
 import { resolveRoadProfileSemantics } from '#/editor/roadProfileSemantics';
+import {
+    createCubicBezierArcLengthLookup,
+    sampleCubicBezierByDistance,
+} from '#/geometry/cubicBezier';
+import {
+    projectPointOntoCenterline,
+    resolveCenterlineGeometry,
+} from '#/geometry/roadCenterlineGeometry';
 import type {
     CompiledRoadGeometry,
     RoadNetwork,
@@ -14,6 +22,10 @@ import type {
 } from '#/geometry/roadGeometryTypes';
 
 const GEOMETRY_EPSILON = 1e-9;
+const CURVE_MARKING_GEOMETRY_OPTIONS = {
+    flatteningError: 0.01,
+    maxSubdivisionDepth: 10,
+} as const;
 
 /** Width of one rendered lane marking in world units. */
 export const ROAD_MARKING_WIDTH = 0.035;
@@ -38,6 +50,9 @@ export const ROAD_CENTER_DASH_GAP = 0.8;
 
 /** Offset of the two solid center lines on a four-lane profile. */
 export const ROAD_CENTER_DOUBLE_LINE_OFFSET = ROAD_MARKING_WIDTH * 2;
+
+/** Maximum world length of one tessellated curved solid marking. */
+export const ROAD_CURVE_MARKING_CHUNK_LENGTH = 0.45;
 
 /** One visual-only line segment derived from an accepted source road. */
 export interface RoadMarkingGeometry {
@@ -85,6 +100,19 @@ function calculateSegmentMarkings(
         profile.width <= 0
     ) {
         return [];
+    }
+
+    if (segment.geometry?.kind === 'cubic-bezier') {
+        return calculateCurvedSegmentMarkings(
+            compiledGeometry,
+            segment,
+            profile.width,
+            semantics.materialRole,
+            semantics.markingPolicy,
+            semantics.laneWidth,
+            startNode.position,
+            endNode.position,
+        );
     }
 
     const canonicalEndpoints = canonicalizeEndpoints(
@@ -179,6 +207,399 @@ function calculateSegmentMarkings(
         );
     }
     return markings;
+}
+
+function calculateCurvedSegmentMarkings(
+    compiledGeometry: CompiledRoadGeometry,
+    segment: RoadSegment,
+    width: number,
+    materialRole: 'road' | 'highway',
+    markingPolicy: 'two-lane' | 'four-lane',
+    laneWidth: number,
+    start: WorldPoint,
+    end: WorldPoint,
+): readonly RoadMarkingGeometry[] {
+    const geometry = resolveCenterlineGeometry(segment, start, end);
+    if (geometry.kind !== 'cubic-bezier') {
+        return [];
+    }
+    const lookup = createCubicBezierArcLengthLookup(
+        geometry.curve,
+        CURVE_MARKING_GEOMETRY_OPTIONS,
+    );
+    if (lookup.totalLength <= GEOMETRY_EPSILON) {
+        return [];
+    }
+    const markings: RoadMarkingGeometry[] = [];
+    const edgeOffset = Math.max(0, width / 2 - ROAD_EDGE_MARKING_INSET);
+    for (const offset of [-edgeOffset, edgeOffset]) {
+        const visibleIntervals = calculateCurveVisibleIntervals(
+            compiledGeometry,
+            segment.id,
+            geometry,
+            lookup,
+            offset,
+        );
+        appendCurveSolidMarkings(
+            markings,
+            segment.id,
+            geometry.curve,
+            lookup,
+            visibleIntervals,
+            offset,
+            materialRole,
+        );
+    }
+    if (markingPolicy === 'two-lane') {
+        const visibleIntervals = calculateCurveVisibleIntervals(
+            compiledGeometry,
+            segment.id,
+            geometry,
+            lookup,
+            0,
+        );
+        appendCurveDashedMarkings(
+            markings,
+            segment.id,
+            geometry.curve,
+            lookup,
+            visibleIntervals,
+            0,
+            materialRole,
+        );
+        return markings;
+    }
+    for (const offset of [-laneWidth, laneWidth]) {
+        const visibleIntervals = calculateCurveVisibleIntervals(
+            compiledGeometry,
+            segment.id,
+            geometry,
+            lookup,
+            offset,
+        );
+        appendCurveDashedMarkings(
+            markings,
+            segment.id,
+            geometry.curve,
+            lookup,
+            visibleIntervals,
+            offset,
+            materialRole,
+        );
+    }
+    for (const offset of [
+        -ROAD_CENTER_DOUBLE_LINE_OFFSET,
+        ROAD_CENTER_DOUBLE_LINE_OFFSET,
+    ]) {
+        const visibleIntervals = calculateCurveVisibleIntervals(
+            compiledGeometry,
+            segment.id,
+            geometry,
+            lookup,
+            offset,
+        );
+        appendCurveSolidMarkings(
+            markings,
+            segment.id,
+            geometry.curve,
+            lookup,
+            visibleIntervals,
+            offset,
+            materialRole,
+        );
+    }
+    return markings;
+}
+
+function calculateCurveVisibleIntervals(
+    compiledGeometry: CompiledRoadGeometry,
+    sourceSegmentId: string,
+    geometry: Exclude<
+        ReturnType<typeof resolveCenterlineGeometry>,
+        { kind: 'straight' }
+    >,
+    lookup: ReturnType<typeof createCubicBezierArcLengthLookup>,
+    offset: number,
+): readonly VisibleInterval[] {
+    const markingStrip = createCurveMarkingStrip(
+        geometry.curve,
+        lookup,
+        offset,
+        compiledGeometry.frame,
+    );
+    if (markingStrip === undefined) {
+        return [];
+    }
+    const sourceGeometry = compiledGeometry.segments.find(
+        (compiledSegment) =>
+            compiledSegment.sourceSegmentId === sourceSegmentId,
+    );
+    if (sourceGeometry === undefined) {
+        return [];
+    }
+    const accepted = intersection([markingStrip], [sourceGeometry.corridor]);
+    if (!accepted.ok) {
+        return [];
+    }
+    const visible = projectCurveRegionIntervals(
+        accepted.value,
+        geometry,
+        lookup,
+        compiledGeometry.frame,
+    );
+    const blocked: VisibleInterval[] = [];
+    for (const otherGeometry of compiledGeometry.segments) {
+        if (otherGeometry.sourceSegmentId === sourceSegmentId) {
+            continue;
+        }
+        const blockedStrip = intersection(
+            [markingStrip],
+            [otherGeometry.corridor],
+        );
+        if (!blockedStrip.ok) {
+            return [];
+        }
+        blocked.push(
+            ...projectCurveRegionIntervals(
+                blockedStrip.value,
+                geometry,
+                lookup,
+                compiledGeometry.frame,
+            ),
+        );
+    }
+    return subtractIntervals(
+        visible,
+        mergeIntervals(blocked, lookup.totalLength),
+        lookup.totalLength,
+    );
+}
+
+function createCurveMarkingStrip(
+    curve: Parameters<typeof sampleCubicBezierByDistance>[0],
+    lookup: ReturnType<typeof createCubicBezierArcLengthLookup>,
+    offset: number,
+    frame: CompiledRoadGeometry['frame'],
+): IntegerPolygon | undefined {
+    const halfWidth = ROAD_MARKING_WIDTH / 2 + ROAD_MARKING_CLIP_MARGIN;
+    const left: IntegerPoint[] = [];
+    const right: IntegerPoint[] = [];
+    for (const point of lookup.points) {
+        const sample = sampleCubicBezierByDistance(
+            curve,
+            lookup,
+            point.distance,
+        );
+        const normal = { x: -sample.tangent.z, z: sample.tangent.x };
+        const center = {
+            x: sample.position.x + normal.x * offset,
+            z: sample.position.z + normal.z * offset,
+        };
+        const leftPoint = toMarkingLatticePoint(
+            {
+                x: center.x + normal.x * halfWidth,
+                z: center.z + normal.z * halfWidth,
+            },
+            frame,
+        );
+        const rightPoint = toMarkingLatticePoint(
+            {
+                x: center.x - normal.x * halfWidth,
+                z: center.z - normal.z * halfWidth,
+            },
+            frame,
+        );
+        if (leftPoint === undefined || rightPoint === undefined) {
+            return undefined;
+        }
+        left.push(leftPoint);
+        right.push(rightPoint);
+    }
+    return { outer: [...left, ...right.reverse()] };
+}
+
+function projectCurveRegionIntervals(
+    region: IntegerRegion,
+    geometry: Exclude<
+        ReturnType<typeof resolveCenterlineGeometry>,
+        { kind: 'straight' }
+    >,
+    lookup: ReturnType<typeof createCubicBezierArcLengthLookup>,
+    frame: CompiledRoadGeometry['frame'],
+): readonly VisibleInterval[] {
+    const outer = region.components.map((component) =>
+        projectCurveRingInterval(component.outer, geometry, lookup, frame),
+    );
+    const holes = region.components.flatMap((component) =>
+        (component.holes ?? []).map((hole) =>
+            projectCurveRingInterval(hole, geometry, lookup, frame),
+        ),
+    );
+    return subtractIntervals(
+        mergeIntervals(outer, lookup.totalLength),
+        mergeIntervals(holes, lookup.totalLength),
+        lookup.totalLength,
+    );
+}
+
+function projectCurveRingInterval(
+    ring: readonly IntegerPoint[],
+    geometry: Exclude<
+        ReturnType<typeof resolveCenterlineGeometry>,
+        { kind: 'straight' }
+    >,
+    lookup: ReturnType<typeof createCubicBezierArcLengthLookup>,
+    frame: CompiledRoadGeometry['frame'],
+): VisibleInterval {
+    const distances = ring.map((point) => {
+        const projection = projectPointOntoCenterline(geometry, {
+            x: frame.anchorX + point.x * SNAP_GRID,
+            z: frame.anchorZ + point.z * SNAP_GRID,
+        });
+        return curveDistanceForParameter(lookup, projection.parameter);
+    });
+    return {
+        start: Math.max(
+            0,
+            Math.min(lookup.totalLength, Math.min(...distances)),
+        ),
+        end: Math.max(0, Math.min(lookup.totalLength, Math.max(...distances))),
+    };
+}
+
+function curveDistanceForParameter(
+    lookup: ReturnType<typeof createCubicBezierArcLengthLookup>,
+    parameter: number,
+): number {
+    for (let index = 0; index < lookup.points.length - 1; index += 1) {
+        const first = lookup.points[index]!;
+        const second = lookup.points[index + 1]!;
+        if (parameter <= second.parameter) {
+            const span = second.parameter - first.parameter;
+            const progress =
+                span <= GEOMETRY_EPSILON
+                    ? 0
+                    : (parameter - first.parameter) / span;
+            return (
+                first.distance + (second.distance - first.distance) * progress
+            );
+        }
+    }
+    return lookup.totalLength;
+}
+
+function toMarkingLatticePoint(
+    point: WorldPoint,
+    frame: CompiledRoadGeometry['frame'],
+): IntegerPoint | undefined {
+    const latticePoint = {
+        x: Math.round((point.x - frame.anchorX) / SNAP_GRID),
+        z: Math.round((point.z - frame.anchorZ) / SNAP_GRID),
+    };
+    return Number.isSafeInteger(latticePoint.x) &&
+        Number.isSafeInteger(latticePoint.z)
+        ? latticePoint
+        : undefined;
+}
+
+function appendCurveSolidMarkings(
+    markings: RoadMarkingGeometry[],
+    sourceSegmentId: string,
+    curve: Parameters<typeof sampleCubicBezierByDistance>[0],
+    lookup: ReturnType<typeof createCubicBezierArcLengthLookup>,
+    intervals: readonly VisibleInterval[],
+    offset: number,
+    materialRole: 'road' | 'highway',
+): void {
+    for (const interval of intervals) {
+        for (
+            let distance = interval.start;
+            distance < interval.end - ROAD_MARKING_MIN_LENGTH;
+            distance += ROAD_CURVE_MARKING_CHUNK_LENGTH
+        ) {
+            const length = Math.min(
+                ROAD_CURVE_MARKING_CHUNK_LENGTH,
+                interval.end - distance,
+            );
+            if (length > ROAD_MARKING_MIN_LENGTH) {
+                markings.push(
+                    createCurveMarking(
+                        sourceSegmentId,
+                        curve,
+                        lookup,
+                        distance,
+                        length,
+                        offset,
+                        'solid',
+                        materialRole,
+                    ),
+                );
+            }
+        }
+    }
+}
+
+function appendCurveDashedMarkings(
+    markings: RoadMarkingGeometry[],
+    sourceSegmentId: string,
+    curve: Parameters<typeof sampleCubicBezierByDistance>[0],
+    lookup: ReturnType<typeof createCubicBezierArcLengthLookup>,
+    intervals: readonly VisibleInterval[],
+    offset: number,
+    materialRole: 'road' | 'highway',
+): void {
+    for (const interval of intervals) {
+        for (
+            let distance = interval.start;
+            distance + ROAD_CENTER_DASH_LENGTH <=
+            interval.end + GEOMETRY_EPSILON;
+            distance += ROAD_CENTER_DASH_LENGTH + ROAD_CENTER_DASH_GAP
+        ) {
+            markings.push(
+                createCurveMarking(
+                    sourceSegmentId,
+                    curve,
+                    lookup,
+                    distance,
+                    ROAD_CENTER_DASH_LENGTH,
+                    offset,
+                    'dashed',
+                    materialRole,
+                ),
+            );
+        }
+    }
+}
+
+function createCurveMarking(
+    sourceSegmentId: string,
+    curve: Parameters<typeof sampleCubicBezierByDistance>[0],
+    lookup: ReturnType<typeof createCubicBezierArcLengthLookup>,
+    startDistance: number,
+    length: number,
+    offset: number,
+    style: 'solid' | 'dashed',
+    materialRole: 'road' | 'highway',
+): RoadMarkingGeometry {
+    const sample = sampleCubicBezierByDistance(
+        curve,
+        lookup,
+        startDistance + length / 2,
+    );
+    const perpendicular = { x: -sample.tangent.z, z: sample.tangent.x };
+    return {
+        sourceSegmentId,
+        center: {
+            x: sample.position.x + perpendicular.x * offset,
+            z: sample.position.z + perpendicular.z * offset,
+        },
+        length,
+        rotationY: normalizeLineRotation(
+            -Math.atan2(sample.tangent.z, sample.tangent.x),
+        ),
+        style,
+        materialRole,
+    };
 }
 
 interface SegmentDirection {

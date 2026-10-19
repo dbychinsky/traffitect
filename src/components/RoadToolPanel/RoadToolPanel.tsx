@@ -1,6 +1,7 @@
-import type { ReactElement } from 'react';
+import { useRef, type ReactElement } from 'react';
 import { ROAD_PROFILE_OPTIONS } from '#/editor/roadProfileCatalog';
-import type { GeometryDiagnosticCode } from '#/geometry/roadGeometryTypes';
+import { focusRoadEditorSurface } from '#/editor/roadEditorFocus';
+import type { GeometryDiagnostic } from '#/geometry/roadGeometryTypes';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 import styles from './RoadToolPanel.module.css';
 
@@ -10,11 +11,20 @@ export function RoadToolPanel(): ReactElement {
     const sourceProfileId = useRoadEditorStore(
         (state) => state.sourceProfileId,
     );
+    const sourceGeometryKind = useRoadEditorStore(
+        (state) => state.sourceGeometryKind,
+    );
+    const snapToRoadEndpoints = useRoadEditorStore(
+        (state) => state.snapToRoadEndpoints,
+    );
     const upgradeProfileId = useRoadEditorStore(
         (state) => state.upgradeProfileId,
     );
     const constructionStart = useRoadEditorStore(
         (state) => state.constructionStart,
+    );
+    const curveControlPoint = useRoadEditorStore(
+        (state) => state.curveControlPoint,
     );
     const network = useRoadEditorStore((state) => state.network);
     const compiledGeometry = useRoadEditorStore(
@@ -30,6 +40,12 @@ export function RoadToolPanel(): ReactElement {
     const selectTool = useRoadEditorStore((state) => state.selectTool);
     const selectSourceProfile = useRoadEditorStore(
         (state) => state.selectSourceProfile,
+    );
+    const setSnapToRoadEndpoints = useRoadEditorStore(
+        (state) => state.setSnapToRoadEndpoints,
+    );
+    const selectSourceGeometry = useRoadEditorStore(
+        (state) => state.selectSourceGeometry,
     );
     const selectUpgradeProfile = useRoadEditorStore(
         (state) => state.selectUpgradeProfile,
@@ -54,8 +70,23 @@ export function RoadToolPanel(): ReactElement {
         lastAttempt?.status === 'rejected'
             ? lastAttempt.diagnostics[0]
             : undefined;
+    const pointerSelectionPending = useRef(false);
+    const markPointerSelection = (): void => {
+        pointerSelectionPending.current = true;
+    };
+    const focusAfterPointerSelection = (): void => {
+        if (!pointerSelectionPending.current) {
+            return;
+        }
+        pointerSelectionPending.current = false;
+        focusRoadEditorSurface();
+    };
     const status = constructionStart
-        ? 'Click a second point to finish'
+        ? sourceGeometryKind === 'cubic-bezier'
+            ? curveControlPoint === undefined
+                ? 'Click a bend control point'
+                : 'Click an end point to finish'
+            : 'Click a second point to finish'
         : activeTool === 'road'
           ? 'Click the ground to start'
           : activeTool === 'upgrade'
@@ -99,22 +130,65 @@ export function RoadToolPanel(): ReactElement {
                 </button>
             </div>
             {activeTool === 'road' && (
-                <label className={styles.profileLabel}>
-                    Road type
-                    <select
-                        aria-label="Road profile"
-                        value={sourceProfileId}
-                        onChange={(event) =>
-                            selectSourceProfile(event.target.value)
-                        }
-                    >
-                        {ROAD_PROFILE_OPTIONS.map((profile) => (
-                            <option key={profile.id} value={profile.id}>
-                                {profileName(profile.id)} / {profile.width} m
-                            </option>
-                        ))}
-                    </select>
-                </label>
+                <>
+                    <label className={styles.profileLabel}>
+                        Road shape
+                        <select
+                            aria-label="Road shape"
+                            value={sourceGeometryKind}
+                            onPointerDown={markPointerSelection}
+                            onBlur={() => {
+                                pointerSelectionPending.current = false;
+                            }}
+                            onChange={(event) =>
+                                (() => {
+                                    selectSourceGeometry(
+                                        event.target
+                                            .value as typeof sourceGeometryKind,
+                                    );
+                                    focusAfterPointerSelection();
+                                })()
+                            }
+                        >
+                            <option value="straight">Straight</option>
+                            <option value="cubic-bezier">Curve</option>
+                        </select>
+                    </label>
+                    <label className={styles.profileLabel}>
+                        Road type
+                        <select
+                            aria-label="Road profile"
+                            value={sourceProfileId}
+                            onPointerDown={markPointerSelection}
+                            onBlur={() => {
+                                pointerSelectionPending.current = false;
+                            }}
+                            onChange={(event) => {
+                                selectSourceProfile(event.target.value);
+                                focusAfterPointerSelection();
+                            }}
+                        >
+                            {ROAD_PROFILE_OPTIONS.map((profile) => (
+                                <option key={profile.id} value={profile.id}>
+                                    {profileName(profile.id)} / {profile.width}{' '}
+                                    m
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+                    <label className={styles.snapToggle}>
+                        <input
+                            type="checkbox"
+                            aria-label="Magnetic snapping"
+                            checked={snapToRoadEndpoints}
+                            onChange={(event) =>
+                                setSnapToRoadEndpoints(event.target.checked)
+                            }
+                        />
+                        <span>Magnetic snapping</span>
+                        <strong>{snapToRoadEndpoints ? 'ON' : 'OFF'}</strong>
+                    </label>
+                </>
             )}
             {activeTool === 'upgrade' && (
                 <label className={styles.profileLabel}>
@@ -192,7 +266,7 @@ export function RoadToolPanel(): ReactElement {
             </div>
             {rejection !== undefined && (
                 <div className={styles.diagnostic} role="alert">
-                    {briefDiagnostic(rejection.code)}
+                    {briefDiagnostic(rejection)}
                 </div>
             )}
             {region.status === 'rejected' && (
@@ -213,8 +287,8 @@ function profileName(profileId: string): string {
     return profileId === 'local' ? 'Local road' : 'Wide road';
 }
 
-function briefDiagnostic(code: GeometryDiagnosticCode): string {
-    switch (code) {
+function briefDiagnostic(diagnostic: GeometryDiagnostic): string {
+    switch (diagnostic.code) {
         case 'ZERO_LENGTH_SEGMENT':
             return 'Road needs two different points.';
         case 'DUPLICATE_SEGMENT':
@@ -229,7 +303,15 @@ function briefDiagnostic(code: GeometryDiagnosticCode): string {
         case 'TRIANGLE_AREA_MISMATCH':
         case 'DEGENERATE_TRIANGLE':
             return 'Road geometry could not be accepted.';
+        case 'AMBIGUOUS_INTERSECTION':
+            return `Ambiguous endpoint intersection: ${formatSegmentIds(diagnostic)}.`;
+        case 'UNSUPPORTED_PARALLEL_OVERLAP':
+            return `Roads overlap along their centerlines: ${formatSegmentIds(diagnostic)}.`;
         default:
-            return 'Road could not be built.';
+            return `${diagnostic.code}: Road could not be built.`;
     }
+}
+
+function formatSegmentIds(diagnostic: GeometryDiagnostic): string {
+    return diagnostic.subject.segmentIds?.join(', ') ?? 'source segments';
 }
