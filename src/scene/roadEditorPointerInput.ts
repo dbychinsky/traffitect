@@ -3,9 +3,25 @@ import type { RoadEditorTool } from '#/state/roadEditorStore';
 export const RIGHT_MOUSE_BUTTON = 2;
 export const RIGHT_CLICK_DRAG_THRESHOLD = 4;
 
+export interface PointerScreenPosition {
+    readonly x: number;
+    readonly y: number;
+}
+
 /** Returns whether the native pointer event currently holds the right button. */
 export function isRightPointerPressed(buttons: number): boolean {
     return (buttons & (1 << (RIGHT_MOUSE_BUTTON - 1))) !== 0;
+}
+
+/** Returns whether a right-button pointer moved beyond the camera-drag threshold. */
+export function hasExceededRightClickDragThreshold(
+    start: PointerScreenPosition,
+    current: PointerScreenPosition,
+): boolean {
+    return (
+        Math.hypot(current.x - start.x, current.y - start.y) >
+        RIGHT_CLICK_DRAG_THRESHOLD
+    );
 }
 
 /** Prevents the browser menu from replacing game-scene pointer behavior. */

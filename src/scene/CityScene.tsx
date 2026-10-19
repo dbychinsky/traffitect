@@ -12,8 +12,10 @@ import {
 } from '#/scene/compiledPavementGeometry';
 import { RegionSceneryLayer } from '#/scene/RegionSceneryLayer';
 import {
+    hasExceededRightClickDragThreshold,
     isRightPointerPressed,
     preventContextMenu,
+    type PointerScreenPosition,
     RIGHT_MOUSE_BUTTON,
     shouldCancelConstructionOnRightClick,
 } from '#/scene/roadEditorPointerInput';
@@ -62,6 +64,9 @@ function SceneContent(): ReactElement {
     const handleEscape = useRoadEditorStore((state) => state.handleEscape);
     const { camera } = useThree();
     const rightPointerDragged = useRef(false);
+    const rightPointerDownPosition = useRef<PointerScreenPosition | undefined>(
+        undefined,
+    );
 
     useEffect(() => {
         initializeRegion(REGION_01);
@@ -127,6 +132,7 @@ function SceneContent(): ReactElement {
             dragged: rightPointerDragged.current,
         });
         rightPointerDragged.current = false;
+        rightPointerDownPosition.current = undefined;
         if (shouldCancel) {
             cancelConstruction();
         }
@@ -135,12 +141,41 @@ function SceneContent(): ReactElement {
     const handleGroundPointerDown = (event: ThreeEvent<PointerEvent>): void => {
         if (event.nativeEvent.button === RIGHT_MOUSE_BUTTON) {
             rightPointerDragged.current = false;
+            rightPointerDownPosition.current = {
+                x: event.nativeEvent.clientX,
+                y: event.nativeEvent.clientY,
+            };
+        }
+    };
+
+    const handleGroundPointerUp = (event: ThreeEvent<PointerEvent>): void => {
+        if (event.nativeEvent.button !== RIGHT_MOUSE_BUTTON) {
+            return;
+        }
+        const shouldCancel = shouldCancelConstructionOnRightClick({
+            activeTool,
+            constructionStarted: previewStart !== undefined,
+            button: event.nativeEvent.button,
+            delta: event.delta,
+            dragged: rightPointerDragged.current,
+        });
+        rightPointerDragged.current = false;
+        rightPointerDownPosition.current = undefined;
+        if (shouldCancel) {
+            cancelConstruction();
         }
     };
 
     const handleGroundMove = (event: ThreeEvent<PointerEvent>): void => {
         if (isRightPointerPressed(event.nativeEvent.buttons)) {
-            rightPointerDragged.current = true;
+            const start = rightPointerDownPosition.current;
+            if (start !== undefined) {
+                rightPointerDragged.current =
+                    hasExceededRightClickDragThreshold(start, {
+                        x: event.nativeEvent.clientX,
+                        y: event.nativeEvent.clientY,
+                    });
+            }
             return;
         }
         if (activeTool === 'road' && previewStart !== undefined) {
@@ -188,6 +223,7 @@ function SceneContent(): ReactElement {
                 onClick={handleGroundClick}
                 onContextMenu={handleGroundContextMenu}
                 onPointerDown={handleGroundPointerDown}
+                onPointerUp={handleGroundPointerUp}
                 onPointerMove={handleGroundMove}
             >
                 <planeGeometry

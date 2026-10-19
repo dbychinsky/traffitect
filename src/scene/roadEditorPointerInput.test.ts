@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+    hasExceededRightClickDragThreshold,
     isRightPointerPressed,
     preventContextMenu,
     shouldCancelConstructionOnRightClick,
@@ -62,6 +63,21 @@ describe('road editor pointer input', () => {
         expect(isRightPointerPressed(3)).toBe(true);
         expect(isRightPointerPressed(1)).toBe(false);
         expect(isRightPointerPressed(0)).toBe(false);
+    });
+
+    it('ignores pointer jitter but recognizes a real camera drag', () => {
+        expect(
+            hasExceededRightClickDragThreshold(
+                { x: 100, y: 100 },
+                { x: 102, y: 102 },
+            ),
+        ).toBe(false);
+        expect(
+            hasExceededRightClickDragThreshold(
+                { x: 100, y: 100 },
+                { x: 104, y: 104 },
+            ),
+        ).toBe(true);
     });
 
     it('prevents the browser context menu for scene events', () => {
