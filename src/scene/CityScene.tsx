@@ -33,6 +33,9 @@ function SceneContent(): ReactElement {
         (state) => state.constructionStart?.position,
     );
     const previewEnd = useRoadEditorStore((state) => state.previewEnd);
+    const sourceProfileId = useRoadEditorStore(
+        (state) => state.sourceProfileId,
+    );
     const beginConstruction = useRoadEditorStore(
         (state) => state.beginConstruction,
     );
@@ -212,7 +215,11 @@ function SceneContent(): ReactElement {
                         : sceneColors.selection
                 }
             />
-            <PreviewRoad start={previewStart} end={previewEnd} />
+            <PreviewRoad
+                start={previewStart}
+                end={previewEnd}
+                width={network.profiles[sourceProfileId]?.width ?? 0}
+            />
             <mesh
                 position={[
                     REGION_01.ground.center.x,
@@ -348,16 +355,21 @@ function SelectedRoadHighlight({
 interface PreviewRoadProps {
     readonly start?: { readonly x: number; readonly z: number };
     readonly end?: { readonly x: number; readonly z: number };
+    readonly width: number;
 }
 
-function PreviewRoad({ start, end }: PreviewRoadProps): ReactElement | null {
+function PreviewRoad({
+    start,
+    end,
+    width,
+}: PreviewRoadProps): ReactElement | null {
     if (start === undefined || end === undefined) {
         return null;
     }
     const directionX = end.x - start.x;
     const directionZ = end.z - start.z;
     const length = Math.hypot(directionX, directionZ);
-    if (length < 0.01) {
+    if (length < 0.01 || width <= 0) {
         return null;
     }
     return (
@@ -370,7 +382,7 @@ function PreviewRoad({ start, end }: PreviewRoadProps): ReactElement | null {
             rotation-y={-Math.atan2(directionZ, directionX)}
             raycast={ignoreRaycast}
         >
-            <boxGeometry args={[length, 0.035, 2]} />
+            <boxGeometry args={[length, 0.035, width]} />
             <meshStandardMaterial
                 color={sceneColors.preview}
                 emissive={sceneColors.preview}
