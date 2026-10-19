@@ -1,11 +1,15 @@
 import type { ReactElement } from 'react';
 import { ROAD_PROFILE_OPTIONS } from '#/editor/roadProfileCatalog';
+import type { GeometryDiagnosticCode } from '#/geometry/roadGeometryTypes';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 import styles from './RoadToolPanel.module.css';
 
-/** Provides the minimal tool selection and live editor diagnostics. */
+/** Provides compact road construction, upgrade, and editing controls. */
 export function RoadToolPanel(): ReactElement {
     const activeTool = useRoadEditorStore((state) => state.activeTool);
+    const sourceProfileId = useRoadEditorStore(
+        (state) => state.sourceProfileId,
+    );
     const upgradeProfileId = useRoadEditorStore(
         (state) => state.upgradeProfileId,
     );
@@ -24,6 +28,9 @@ export function RoadToolPanel(): ReactElement {
         (state) => state.selectedSegmentId,
     );
     const selectTool = useRoadEditorStore((state) => state.selectTool);
+    const selectSourceProfile = useRoadEditorStore(
+        (state) => state.selectSourceProfile,
+    );
     const selectUpgradeProfile = useRoadEditorStore(
         (state) => state.selectUpgradeProfile,
     );
@@ -31,10 +38,6 @@ export function RoadToolPanel(): ReactElement {
     const deleteSelectedRoad = useRoadEditorStore(
         (state) => state.deleteSelectedRoad,
     );
-    const canUndo = useRoadEditorStore((state) => state.past.length > 0);
-    const canRedo = useRoadEditorStore((state) => state.future.length > 0);
-    const undo = useRoadEditorStore((state) => state.undo);
-    const redo = useRoadEditorStore((state) => state.redo);
     const cancelConstruction = useRoadEditorStore(
         (state) => state.cancelConstruction,
     );
@@ -47,57 +50,75 @@ export function RoadToolPanel(): ReactElement {
         selectedSegment === undefined
             ? undefined
             : network.profiles[selectedSegment.profileId];
+    const rejection =
+        lastAttempt?.status === 'rejected'
+            ? lastAttempt.diagnostics[0]
+            : undefined;
     const status = constructionStart
         ? 'Click a second point to finish'
         : activeTool === 'road'
           ? 'Click the ground to start'
           : activeTool === 'upgrade'
-            ? 'Choose a target profile, then click a road'
+            ? 'Choose a profile, then click a road'
             : selectedSegmentId === undefined
-              ? 'Click a road to select it'
+              ? 'Click a road to edit it'
               : 'Road selected';
-    const rejection =
-        lastAttempt?.status === 'rejected'
-            ? lastAttempt.diagnostics[0]
-            : undefined;
 
     return (
         <aside className={styles.root} aria-label="Road editor">
-            <div className={styles.eyebrow}>Build</div>
-            <h2 className={styles.title}>Road tool</h2>
-            <button
-                className={`${styles.toolButton} ${activeTool === 'road' ? styles.selected : ''}`}
-                type="button"
-                aria-pressed={activeTool === 'road'}
-                onClick={() => selectTool('road')}
+            <div className={styles.eyebrow}>Roads</div>
+            <h2 className={styles.title}>Road editor</h2>
+            <div
+                className={styles.modeGroup}
+                role="group"
+                aria-label="Road editor modes"
             >
-                <span className={styles.toolIcon} aria-hidden="true">
-                    +
-                </span>
-                <span>
-                    <strong>Road</strong>
-                    <small>Local profile / 2.0 m</small>
-                </span>
-            </button>
-            <button
-                className={`${styles.selectButton} ${activeTool === 'select' ? styles.selected : ''}`}
-                type="button"
-                aria-pressed={activeTool === 'select'}
-                onClick={() => selectTool('select')}
-            >
-                Select road
-            </button>
-            <button
-                className={`${styles.selectButton} ${activeTool === 'upgrade' ? styles.selected : ''}`}
-                type="button"
-                aria-pressed={activeTool === 'upgrade'}
-                onClick={() => selectTool('upgrade')}
-            >
-                Upgrade road
-            </button>
+                <button
+                    className={`${styles.modeButton} ${activeTool === 'road' ? styles.selected : ''}`}
+                    type="button"
+                    aria-pressed={activeTool === 'road'}
+                    onClick={() => selectTool('road')}
+                >
+                    Build
+                </button>
+                <button
+                    className={`${styles.modeButton} ${activeTool === 'upgrade' ? styles.selected : ''}`}
+                    type="button"
+                    aria-pressed={activeTool === 'upgrade'}
+                    onClick={() => selectTool('upgrade')}
+                >
+                    Upgrade
+                </button>
+                <button
+                    className={`${styles.modeButton} ${activeTool === 'select' ? styles.selected : ''}`}
+                    type="button"
+                    aria-pressed={activeTool === 'select'}
+                    onClick={() => selectTool('select')}
+                >
+                    Edit
+                </button>
+            </div>
+            {activeTool === 'road' && (
+                <label className={styles.profileLabel}>
+                    Road type
+                    <select
+                        aria-label="Road profile"
+                        value={sourceProfileId}
+                        onChange={(event) =>
+                            selectSourceProfile(event.target.value)
+                        }
+                    >
+                        {ROAD_PROFILE_OPTIONS.map((profile) => (
+                            <option key={profile.id} value={profile.id}>
+                                {profileName(profile.id)} / {profile.width} m
+                            </option>
+                        ))}
+                    </select>
+                </label>
+            )}
             {activeTool === 'upgrade' && (
                 <label className={styles.profileLabel}>
-                    Target profile
+                    Upgrade to
                     <select
                         aria-label="Upgrade target profile"
                         value={upgradeProfileId}
@@ -107,34 +128,12 @@ export function RoadToolPanel(): ReactElement {
                     >
                         {ROAD_PROFILE_OPTIONS.map((profile) => (
                             <option key={profile.id} value={profile.id}>
-                                {profile.id} / {profile.width} m
+                                {profileName(profile.id)} / {profile.width} m
                             </option>
                         ))}
                     </select>
                 </label>
             )}
-            <div className={styles.historyControls} aria-label="Edit history">
-                <button
-                    className={styles.historyButton}
-                    type="button"
-                    onClick={undo}
-                    disabled={!canUndo}
-                    aria-label="Undo last road edit"
-                    title="Undo (Ctrl+Z / Cmd+Z)"
-                >
-                    Undo
-                </button>
-                <button
-                    className={styles.historyButton}
-                    type="button"
-                    onClick={redo}
-                    disabled={!canRedo}
-                    aria-label="Redo last road edit"
-                    title="Redo (Ctrl+Shift+Z / Ctrl+Y)"
-                >
-                    Redo
-                </button>
-            </div>
             <p className={styles.status} role="status">
                 {status}
             </p>
@@ -145,7 +144,7 @@ export function RoadToolPanel(): ReactElement {
             )}
             {region.status === 'ready' && (
                 <p className={styles.regionStatus} role="status">
-                    {region.regionId} loaded / {region.loadedSegmentCount} roads
+                    {region.regionId} / {region.loadedSegmentCount} roads
                 </p>
             )}
             {constructionStart !== undefined && (
@@ -154,59 +153,83 @@ export function RoadToolPanel(): ReactElement {
                     type="button"
                     onClick={cancelConstruction}
                 >
-                    Cancel construction
+                    Cancel
                 </button>
             )}
-            {selectedSegment !== undefined && selectedProfile !== undefined && (
-                <section
-                    className={styles.selection}
-                    aria-label="Selected road"
-                >
-                    <div className={styles.selectionHeader}>
-                        <span>Selected source road</span>
-                        <button type="button" onClick={clearSelection}>
-                            Clear
-                        </button>
-                    </div>
-                    <strong>{selectedSegment.id}</strong>
-                    <div className={styles.profileReadout}>
-                        <span>Profile</span>
-                        <strong>
-                            {selectedProfile.id} / {selectedProfile.width} m
-                        </strong>
-                    </div>
-                    <button
-                        className={styles.deleteButton}
-                        type="button"
-                        onClick={deleteSelectedRoad}
+            {activeTool === 'select' &&
+                selectedSegment !== undefined &&
+                selectedProfile !== undefined && (
+                    <section
+                        className={styles.selection}
+                        aria-label="Selected road"
                     >
-                        Delete road
-                    </button>
-                </section>
-            )}
+                        <div className={styles.selectionHeader}>
+                            <span>Selected road</span>
+                            <button type="button" onClick={clearSelection}>
+                                Clear
+                            </button>
+                        </div>
+                        <strong>{selectedSegment.id}</strong>
+                        <div className={styles.profileReadout}>
+                            <span>Profile</span>
+                            <strong>
+                                {profileName(selectedProfile.id)} /{' '}
+                                {selectedProfile.width} m
+                            </strong>
+                        </div>
+                        <button
+                            className={styles.deleteButton}
+                            type="button"
+                            onClick={deleteSelectedRoad}
+                        >
+                            Delete road
+                        </button>
+                    </section>
+                )}
             <div className={styles.metrics}>
                 <span>{Object.keys(network.segments).length} roads</span>
                 <span>{compiledGeometry?.junctions.length ?? 0} junctions</span>
             </div>
             {rejection !== undefined && (
                 <div className={styles.diagnostic} role="alert">
-                    <strong>{rejection.code}</strong>
-                    <span>{rejection.message}</span>
+                    {briefDiagnostic(rejection.code)}
                 </div>
             )}
-            {region.status === 'rejected' &&
-                region.diagnostics[0] !== undefined && (
-                    <div className={styles.diagnostic} role="alert">
-                        <strong>{region.diagnostics[0].code}</strong>
-                        <span>{region.diagnostics[0].message}</span>
-                    </div>
-                )}
+            {region.status === 'rejected' && (
+                <div className={styles.diagnostic} role="alert">
+                    Region could not be loaded.
+                </div>
+            )}
             {lastHistoryFailure !== undefined && (
                 <div className={styles.diagnostic} role="alert">
-                    <strong>HISTORY_RESTORE_FAILED</strong>
-                    <span>{lastHistoryFailure.message}</span>
+                    Road edit could not be restored.
                 </div>
             )}
         </aside>
     );
+}
+
+function profileName(profileId: string): string {
+    return profileId === 'local' ? 'Local road' : 'Wide road';
+}
+
+function briefDiagnostic(code: GeometryDiagnosticCode): string {
+    switch (code) {
+        case 'ZERO_LENGTH_SEGMENT':
+            return 'Road needs two different points.';
+        case 'DUPLICATE_SEGMENT':
+            return 'That road already exists.';
+        case 'UNKNOWN_PROFILE':
+        case 'INVALID_PROFILE':
+            return 'Choose a valid road profile.';
+        case 'COVERAGE_MISSING':
+        case 'COVERAGE_ADDED':
+        case 'PARTITION_MISMATCH':
+        case 'TRIANGULATION_FAILED':
+        case 'TRIANGLE_AREA_MISMATCH':
+        case 'DEGENERATE_TRIANGLE':
+            return 'Road geometry could not be accepted.';
+        default:
+            return 'Road could not be built.';
+    }
 }

@@ -81,6 +81,7 @@ export interface RoadEditorState {
     readonly lastHistoryFailure?: RoadEditorHistoryFailure;
     readonly lastSuccessfulOperation?: RoadEditorOperation;
     readonly selectTool: (tool: RoadEditorTool) => void;
+    readonly selectSourceProfile: (profileId: string) => void;
     readonly selectUpgradeProfile: (profileId: string) => void;
     readonly setUpgradeTarget: (segmentId: string | undefined) => void;
     readonly upgradeRoad: (segmentId: string) => void;
@@ -121,7 +122,7 @@ export function createEmptyRegionState(): RegionInitializationState {
 }
 
 export const useRoadEditorStore = create<RoadEditorState>()((set, get) => ({
-    activeTool: 'select',
+    activeTool: 'road',
     sourceProfileId: 'local',
     upgradeProfileId: 'wide',
     network: createEmptyRoadNetwork(),
@@ -136,6 +137,7 @@ export const useRoadEditorStore = create<RoadEditorState>()((set, get) => ({
             selectedSegmentId: undefined,
             upgradeTargetSegmentId: undefined,
         }),
+    selectSourceProfile: (sourceProfileId) => set({ sourceProfileId }),
     selectUpgradeProfile: (upgradeProfileId) => set({ upgradeProfileId }),
     setUpgradeTarget: (upgradeTargetSegmentId) =>
         set({ upgradeTargetSegmentId }),
@@ -262,7 +264,7 @@ export const useRoadEditorStore = create<RoadEditorState>()((set, get) => ({
         }),
     reset: () =>
         set({
-            activeTool: 'select',
+            activeTool: 'road',
             sourceProfileId: 'local',
             network: createEmptyRoadNetwork(),
             compiledGeometry: undefined,

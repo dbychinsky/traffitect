@@ -8,6 +8,26 @@ describe('RoadToolPanel', () => {
         useRoadEditorStore.getState().reset();
     });
 
+    it('starts in Build mode with the local road profile', () => {
+        render(<RoadToolPanel />);
+
+        expect(screen.getByRole('button', { name: 'Build' })).toHaveAttribute(
+            'aria-pressed',
+            'true',
+        );
+        expect(
+            screen.getByRole('combobox', { name: 'Road profile' }),
+        ).toHaveValue('local');
+
+        fireEvent.change(
+            screen.getByRole('combobox', { name: 'Road profile' }),
+            {
+                target: { value: 'wide' },
+            },
+        );
+        expect(useRoadEditorStore.getState().sourceProfileId).toBe('wide');
+    });
+
     it('shows source identity and a read-only profile for a selected road', () => {
         const editor = useRoadEditorStore.getState();
         act(() => {
@@ -21,7 +41,7 @@ describe('RoadToolPanel', () => {
         render(<RoadToolPanel />);
 
         expect(screen.getByText('segment-1')).toBeInTheDocument();
-        expect(screen.getByText('local / 2 m')).toBeInTheDocument();
+        expect(screen.getByText('Local road / 2 m')).toBeInTheDocument();
         expect(
             screen.queryByRole('combobox', { name: 'Road profile' }),
         ).not.toBeInTheDocument();
@@ -34,9 +54,7 @@ describe('RoadToolPanel', () => {
         render(<RoadToolPanel />);
 
         act(() => {
-            fireEvent.click(
-                screen.getByRole('button', { name: 'Upgrade road' }),
-            );
+            fireEvent.click(screen.getByRole('button', { name: 'Upgrade' }));
         });
 
         expect(
@@ -44,48 +62,14 @@ describe('RoadToolPanel', () => {
         ).toHaveValue('wide');
     });
 
-    it('provides disabled history controls and restores a road through them', () => {
-        const view = render(<RoadToolPanel />);
-
-        const undo = screen.getByRole('button', {
-            name: 'Undo last road edit',
-        });
-        const redo = screen.getByRole('button', {
-            name: 'Redo last road edit',
-        });
-        expect(undo).toBeDisabled();
-        expect(redo).toBeDisabled();
-
-        const editor = useRoadEditorStore.getState();
-        act(() => {
-            editor.selectTool('road');
-            editor.beginConstruction({ x: 0, z: 0 });
-            editor.commitConstruction({ x: 10, z: 0 });
-        });
-        view.rerender(<RoadToolPanel />);
+    it('keeps history controls out of the panel', () => {
+        render(<RoadToolPanel />);
 
         expect(
-            screen.getByRole('button', { name: 'Undo last road edit' }),
-        ).toBeEnabled();
-        act(() => {
-            fireEvent.click(
-                screen.getByRole('button', { name: 'Undo last road edit' }),
-            );
-        });
+            screen.queryByRole('button', { name: 'Undo last road edit' }),
+        ).not.toBeInTheDocument();
         expect(
-            Object.keys(useRoadEditorStore.getState().network.segments),
-        ).toEqual([]);
-        view.rerender(<RoadToolPanel />);
-        expect(
-            screen.getByRole('button', { name: 'Redo last road edit' }),
-        ).toBeEnabled();
-        act(() => {
-            fireEvent.click(
-                screen.getByRole('button', { name: 'Redo last road edit' }),
-            );
-        });
-        expect(
-            Object.keys(useRoadEditorStore.getState().network.segments),
-        ).toEqual(['segment-1']);
+            screen.queryByRole('button', { name: 'Redo last road edit' }),
+        ).not.toBeInTheDocument();
     });
 });
