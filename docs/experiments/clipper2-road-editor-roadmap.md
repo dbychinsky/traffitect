@@ -5,7 +5,7 @@
 **Target worktree:** `D:\projects\traffitect-clipper2`
 **Reference worktree:** `D:\projects\traffitect` (read-only)
 **Last reviewed:** 2026-10-18
-**Tested revision:** local working tree; M2.1 task specification `d0fb5e2`
+**Tested revision:** local working tree; M2.2 task specification `340d650`
 
 ## Goal And Scope
 
@@ -155,6 +155,10 @@ Focused Vitest coverage demonstrates:
 - [ ] Build three or more consecutive segments and verify completion.
 - [ ] Orbit or drag the camera without placing a road.
 - [ ] Press Escape during preview and verify accepted roads remain.
+- [ ] Right-click during preview cancels it without changing accepted roads,
+      history, or geometry; the browser context menu does not appear.
+- [ ] Right-button camera drag does not update the preview or trigger Select or
+      Upgrade actions; middle-button orbit and wheel zoom remain unchanged.
 - [ ] Trigger invalid construction and verify accepted geometry is unchanged
       while rejection diagnostics remain visible.
 - [ ] Inspect for cracks, overlaps, missing fill, and incorrect winding.
@@ -586,6 +590,90 @@ The known thin positive-area triangle remains rejected as
 
 M2 and M2.1 remain pending manual acceptance until these scenarios are
 confirmed by the user.
+
+## Migration M2.2: Crossing Triangulation Regression
+
+**Status:** Implemented - awaiting manual browser acceptance.
+
+### Proven Regression
+
+The exact 11-node/8-segment candidate from task `340d650` reproduces the
+browser-reported `TRIANGULATION_FAILED` on the pre-fix local compiler. The
+compiler creates one produced component with an outer ring of 32 vertices and
+two holes. Its lattice frame is:
+
+- `anchorX = -11`;
+- `anchorZ = -10.755842591535044`;
+- `SNAP_GRID = 1e-5`.
+
+The produced physical area is `2980322272987` doubled lattice units. The
+Clipper2 TypeScript triangulator reports success but returns 38 triangles with
+summed area `2939447557575`. Their union has area `2929946974575`, with
+`52109214206` missing area, `1733866800` added area, and
+`53843081006` symmetric-difference area. The task text records a different
+`got` value of `2993447557575`; the local reproduction on the current
+`clipper2-ts@2.0.1-18` and compiler revision produced the values above.
+
+The failure is in triangulation of a valid polygon-with-holes result. Source
+corridor construction, Boolean union, lattice conversion, and produced area
+are correct. The invalid Clipper2 triangles cover some hole/boundary regions
+incorrectly; this is not evidence that the source crossing angle is invalid.
+
+### Implemented Fix
+
+- `src/geometry/roadGeometryTriangulation.ts` now independently validates
+  Clipper2 output for exact area and both-direction spatial differences.
+- When the primary result is invalid, simple components use deterministic
+  integer ear clipping, and components with holes use deterministic visible
+  integer bridges before ear clipping.
+- Bridged weakly-simple rings use the integer ear-clipping path without a
+  separate diagonal rejection; the resulting triangle set is accepted only if
+  exact area, positive winding, union, missing, added, and symmetric spatial
+  checks all pass.
+- No change was made to `SNAP_GRID`, coordinate conversion, positive-area
+  handling, source IDs, Boolean fallback policy, or render behavior.
+- The thin positive-area triangle remains rejected as `POSITIVE_AREA_LOST`.
+
+### Regression Coverage
+
+- `src/geometry/fixtures/crossingTriangulationRegression.ts` preserves all
+  source coordinates, IDs, profile widths, segment directions, and Region 01
+  identity from the exact task candidate.
+- `src/geometry/crossingTriangulationRegression.test.ts` checks the exact
+  candidate, raw Clipper2 evidence, canonical areas, two holes, spatial
+  differences, positive unique triangles, source order/direction invariance,
+  and constructed 15°, 10°, and 5° valid crossings.
+- `src/state/roadEditorStore.test.ts` explicitly verifies that a rejected edit
+  retains accepted geometry, selection, diagnostics, and history pointers.
+- Existing M2.1 upgrade, holes, grid, loop, disconnected, thin-feature, and
+  Phase 3 geometry regressions remain covered.
+
+After the fix the exact candidate compiles as valid with one component and 39
+positive unique triangles. `REQUIRED`, `PRODUCED`, and `PARTITIONED` are each
+`2980322272987` doubled lattice units, summed triangle area is identical, and
+all missing/added/symmetric differences are zero.
+
+### M2.2 Verification
+
+- Targeted Vitest: 5 test files and 56 tests passed.
+- Full Vitest, typecheck, lint, build, Prettier, and `git diff --check` are
+  still required before final acceptance reporting.
+- Playwright and full browser E2E were not run, as required by the task.
+
+### M2.2 Manual Browser Acceptance
+
+- [ ] Reproduce the two added diagonal Region 01 roads in the new worktree at
+      `http://127.0.0.1:5180/` and verify accepted continuous pavement.
+- [ ] Construct additional diagonal crossings at several angles and inspect
+      for spikes, holes, overlaps, and double surfaces.
+- [ ] Repeat the M2.1 `segment-3` wide Upgrade scenario.
+- [ ] Trigger an invalid construction and verify atomic network, geometry,
+      history, selection, and persistent diagnostics.
+- [ ] Capture `window.__TRAFFITECT_TEST__.getSnapshot()` and a screenshot if
+      browser behavior differs from the pure compiler result.
+
+M2.2 is not finally accepted until these browser scenarios are confirmed by
+the user.
 
 ## Work Rules
 

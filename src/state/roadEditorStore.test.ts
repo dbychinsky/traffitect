@@ -109,6 +109,34 @@ describe('useRoadEditorStore', () => {
         expect(state.constructionStart).toBeUndefined();
     });
 
+    it('cancels a preview without changing accepted geometry or history', () => {
+        const editor = useRoadEditorStore.getState();
+        editor.beginConstruction({ x: 0, z: 0 });
+        editor.commitConstruction({ x: 10, z: 0 });
+
+        const accepted = useRoadEditorStore.getState();
+        const acceptedNetwork = accepted.network;
+        const acceptedGeometry = accepted.compiledGeometry;
+        const acceptedPast = accepted.past;
+
+        editor.beginConstruction({ x: 10, z: 0 });
+        editor.updatePreview({ x: 10, z: 10 });
+        editor.cancelConstruction();
+
+        const cancelled = useRoadEditorStore.getState();
+        expect(cancelled.network).toBe(acceptedNetwork);
+        expect(cancelled.compiledGeometry).toBe(acceptedGeometry);
+        expect(cancelled.past).toBe(acceptedPast);
+        expect(cancelled.constructionStart).toBeUndefined();
+        expect(cancelled.previewEnd).toBeUndefined();
+
+        editor.beginConstruction({ x: 10, z: 0 });
+        editor.commitConstruction({ x: 10, z: 10 });
+        expect(
+            Object.keys(useRoadEditorStore.getState().network.segments),
+        ).toHaveLength(2);
+    });
+
     it('keeps rejected candidate diagnostics after pointer movement', () => {
         const editor = useRoadEditorStore.getState();
         editor.beginConstruction({ x: 0, z: 0 });
@@ -207,6 +235,7 @@ describe('useRoadEditorStore', () => {
         editor.selectRoad('segment-1');
         const acceptedNetwork = useRoadEditorStore.getState().network;
         const acceptedGeometry = useRoadEditorStore.getState().compiledGeometry;
+        const acceptedHistory = getRoadEditorSnapshot().history;
 
         editor.changeSelectedProfile('missing');
 
@@ -216,6 +245,8 @@ describe('useRoadEditorStore', () => {
         expect(state.selectedSegmentId).toBe('segment-1');
         expect(state.lastAttempt?.operation).toBe('change-profile');
         expect(state.lastAttempt?.diagnostics[0]?.code).toBe('UNKNOWN_PROFILE');
+        expect(state.lastRejectedCandidate).toBeDefined();
+        expect(getRoadEditorSnapshot().history).toEqual(acceptedHistory);
     });
 
     it('clears unfinished construction when switching to Select', () => {

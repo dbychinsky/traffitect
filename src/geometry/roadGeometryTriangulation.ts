@@ -25,16 +25,20 @@ export function triangulateRegion(region: IntegerRegion): TriangulationResult {
             primaryTriangles !== undefined &&
             isValidTriangulation(component, primaryTriangles, expectedArea);
         // The Clipper2 TypeScript triangulator can report success while
-        // producing overlapping triangles for some concave simple polygons.
-        // Keep its hole handling, but use exact integer ear clipping for this
-        // validated no-hole case instead of publishing invalid surface data.
-        const fallbackTriangles =
-            validPrimary || (component.holes?.length ?? 0) > 0
-                ? undefined
-                : triangulateSimplePolygon(component.outer);
+        // producing invalid triangles for concave polygons and polygons with
+        // holes. Use exact integer ear clipping after bridging holes, then
+        // validate the fallback with the same area and spatial checks.
+        const fallbackTriangles = validPrimary
+            ? undefined
+            : triangulatePolygonWithHoles(component);
+        const validFallback =
+            fallbackTriangles !== undefined &&
+            isValidTriangulation(component, fallbackTriangles, expectedArea)
+                ? fallbackTriangles
+                : undefined;
         const selectedTriangles = validPrimary
             ? primaryTriangles
-            : fallbackTriangles;
+            : validFallback;
         if (selectedTriangles === undefined) {
             return {
                 ok: false,
@@ -96,7 +100,10 @@ function triangleArea(
     );
 }
 
-function triangulateSimplePolygon(ring: readonly IntegerPoint[]):
+function triangulateSimplePolygon(
+    ring: readonly IntegerPoint[],
+    requireClearDiagonal = true,
+):
     | readonly {
           readonly vertices: readonly [
               IntegerPoint,
@@ -128,7 +135,10 @@ function triangulateSimplePolygon(ring: readonly IntegerPoint[]):
             if (cross(previous, current, next) <= 0n) {
                 continue;
             }
-            if (!diagonalIsClear(vertices, previousIndex, nextIndex)) {
+            if (
+                requireClearDiagonal &&
+                !diagonalIsClear(vertices, previousIndex, nextIndex)
+            ) {
                 continue;
             }
             if (
@@ -137,6 +147,9 @@ function triangulateSimplePolygon(ring: readonly IntegerPoint[]):
                         pointIndex !== previousIndex &&
                         pointIndex !== index &&
                         pointIndex !== nextIndex &&
+                        !samePoint(point, previous) &&
+                        !samePoint(point, current) &&
+                        !samePoint(point, next) &&
                         pointInTriangle(point, previous, current, next),
                 )
             ) {
@@ -157,6 +170,182 @@ function triangulateSimplePolygon(ring: readonly IntegerPoint[]):
     }
     triangles.push({ vertices: last });
     return triangles;
+}
+
+function triangulatePolygonWithHoles(
+    component: IntegerRegion['components'][number],
+): ReturnType<typeof triangulateSimplePolygon> {
+    const outer = normalizeRing(component.outer);
+    if (outer.length < 3) {
+        return undefined;
+    }
+    let mergedRing = orientRing(outer, false);
+    const holes = (component.holes ?? [])
+        .map(normalizeRing)
+        .filter((hole) => hole.length >= 3)
+        .map((hole) => orientRing(hole, true))
+        .sort(compareRingStart);
+    if (holes.length === 0) {
+        return triangulateSimplePolygon(outer);
+    }
+    for (const hole of holes) {
+        const bridge = findVisibleBridge(mergedRing, hole, holes);
+        if (bridge === undefined) {
+            return undefined;
+        }
+        mergedRing = mergeHole(mergedRing, hole, bridge);
+    }
+    // A bridged ring is weakly simple at repeated bridge endpoints. The final
+    // exact area and spatial validation guards the resulting ear-clipping set.
+    return triangulateSimplePolygon(mergedRing, false);
+}
+
+function orientRing(
+    ring: readonly IntegerPoint[],
+    clockwise: boolean,
+): IntegerPoint[] {
+    const shouldReverse = signedRingAreaTwice(ring) < 0n !== clockwise;
+    return shouldReverse ? [...ring].reverse() : [...ring];
+}
+
+function compareRingStart(
+    first: readonly IntegerPoint[],
+    second: readonly IntegerPoint[],
+): number {
+    const firstPoint = first.reduce(compareLeftmostPoint);
+    const secondPoint = second.reduce(compareLeftmostPoint);
+    return firstPoint.x - secondPoint.x || firstPoint.z - secondPoint.z;
+}
+
+function compareLeftmostPoint(
+    first: IntegerPoint,
+    second: IntegerPoint,
+): IntegerPoint {
+    return first.x < second.x || (first.x === second.x && first.z < second.z)
+        ? first
+        : second;
+}
+
+function findVisibleBridge(
+    ring: readonly IntegerPoint[],
+    hole: readonly IntegerPoint[],
+    allHoles: readonly (readonly IntegerPoint[])[],
+): { readonly ringIndex: number; readonly holeIndex: number } | undefined {
+    const holeIndices = hole
+        .map((point, index) => ({ point, index }))
+        .sort(
+            (first, second) =>
+                first.point.x - second.point.x ||
+                first.point.z - second.point.z,
+        );
+    const ringIndices = ring
+        .map((point, index) => ({ point, index }))
+        .sort(
+            (first, second) =>
+                squaredDistance(first.point, holeIndices[0]!.point) -
+                    squaredDistance(second.point, holeIndices[0]!.point) ||
+                first.point.x - second.point.x ||
+                first.point.z - second.point.z,
+        );
+    for (const holeEntry of holeIndices) {
+        for (const ringEntry of ringIndices) {
+            if (
+                bridgeIsVisible(
+                    ring,
+                    hole,
+                    allHoles,
+                    ringEntry.index,
+                    holeEntry.index,
+                )
+            ) {
+                return {
+                    ringIndex: ringEntry.index,
+                    holeIndex: holeEntry.index,
+                };
+            }
+        }
+    }
+    return undefined;
+}
+
+function bridgeIsVisible(
+    ring: readonly IntegerPoint[],
+    hole: readonly IntegerPoint[],
+    allHoles: readonly (readonly IntegerPoint[])[],
+    ringIndex: number,
+    holeIndex: number,
+): boolean {
+    const first = ring[ringIndex]!;
+    const second = hole[holeIndex]!;
+    for (let index = 0; index < ring.length; index += 1) {
+        const nextIndex = (index + 1) % ring.length;
+        if (
+            index === ringIndex ||
+            nextIndex === ringIndex ||
+            samePoint(ring[index]!, first) ||
+            samePoint(ring[nextIndex]!, first)
+        ) {
+            continue;
+        }
+        if (segmentsIntersect(first, second, ring[index]!, ring[nextIndex]!)) {
+            return false;
+        }
+    }
+    for (let index = 0; index < hole.length; index += 1) {
+        const nextIndex = (index + 1) % hole.length;
+        if (
+            index === holeIndex ||
+            nextIndex === holeIndex ||
+            samePoint(hole[index]!, second) ||
+            samePoint(hole[nextIndex]!, second)
+        ) {
+            continue;
+        }
+        if (segmentsIntersect(first, second, hole[index]!, hole[nextIndex]!)) {
+            return false;
+        }
+    }
+    for (const otherHole of allHoles) {
+        if (otherHole === hole) {
+            continue;
+        }
+        for (let index = 0; index < otherHole.length; index += 1) {
+            if (
+                segmentsIntersect(
+                    first,
+                    second,
+                    otherHole[index]!,
+                    otherHole[(index + 1) % otherHole.length]!,
+                )
+            ) {
+                return false;
+            }
+        }
+    }
+    const midpoint = {
+        x: (first.x + second.x) / 2,
+        z: (first.z + second.z) / 2,
+    };
+    return pointInRing(midpoint, ring);
+}
+
+function mergeHole(
+    ring: readonly IntegerPoint[],
+    hole: readonly IntegerPoint[],
+    bridge: { readonly ringIndex: number; readonly holeIndex: number },
+): IntegerPoint[] {
+    const holeCycle = [
+        ...hole.slice(bridge.holeIndex),
+        ...hole.slice(0, bridge.holeIndex),
+    ];
+    const ringPoint = ring[bridge.ringIndex]!;
+    return [
+        ...ring.slice(0, bridge.ringIndex + 1),
+        ...holeCycle,
+        holeCycle[0]!,
+        ringPoint,
+        ...ring.slice(bridge.ringIndex + 1),
+    ];
 }
 
 function normalizeRing(ring: readonly IntegerPoint[]): IntegerPoint[] {
@@ -285,6 +474,37 @@ function onSegment(
         Math.min(first.z, second.z) <= point.z &&
         point.z <= Math.max(first.z, second.z)
     );
+}
+
+function samePoint(first: IntegerPoint, second: IntegerPoint): boolean {
+    return first.x === second.x && first.z === second.z;
+}
+
+function squaredDistance(first: IntegerPoint, second: IntegerPoint): number {
+    const x = first.x - second.x;
+    const z = first.z - second.z;
+    return x * x + z * z;
+}
+
+function pointInRing(
+    point: { readonly x: number; readonly z: number },
+    ring: readonly IntegerPoint[],
+): boolean {
+    let inside = false;
+    for (let index = 0; index < ring.length; index += 1) {
+        const first = ring[index]!;
+        const second = ring[(index + 1) % ring.length]!;
+        if (first.z > point.z !== second.z > point.z) {
+            const intersectionX =
+                first.x +
+                ((second.x - first.x) * (point.z - first.z)) /
+                    (second.z - first.z);
+            if (point.x < intersectionX) {
+                inside = !inside;
+            }
+        }
+    }
+    return inside;
 }
 
 function cross(

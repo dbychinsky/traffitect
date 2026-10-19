@@ -1,6 +1,6 @@
 import { OrbitControls } from '@react-three/drei';
 import { Canvas, useThree, type ThreeEvent } from '@react-three/fiber';
-import { useEffect, useMemo, type ReactElement } from 'react';
+import { useEffect, useMemo, useRef, type ReactElement } from 'react';
 import * as THREE from 'three';
 import { getRoadEditorHistoryShortcut } from '#/editor/roadEditorKeyboard';
 import { pickRoadSegment, selectionTolerance } from '#/editor/roadSelection';
@@ -11,6 +11,12 @@ import {
     createCompiledPavementGeometry,
 } from '#/scene/compiledPavementGeometry';
 import { RegionSceneryLayer } from '#/scene/RegionSceneryLayer';
+import {
+    isRightPointerPressed,
+    preventContextMenu,
+    RIGHT_MOUSE_BUTTON,
+    shouldCancelConstructionOnRightClick,
+} from '#/scene/roadEditorPointerInput';
 import type { CompiledRoadGeometry } from '#/geometry/roadGeometryTypes';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 import { useViewStore } from '#/state/viewStore';
@@ -48,10 +54,14 @@ function SceneContent(): ReactElement {
     const initializeRegion = useRoadEditorStore(
         (state) => state.initializeRegion,
     );
+    const cancelConstruction = useRoadEditorStore(
+        (state) => state.cancelConstruction,
+    );
     const undo = useRoadEditorStore((state) => state.undo);
     const redo = useRoadEditorStore((state) => state.redo);
     const handleEscape = useRoadEditorStore((state) => state.handleEscape);
     const { camera } = useThree();
+    const rightPointerDragged = useRef(false);
 
     useEffect(() => {
         initializeRegion(REGION_01);
@@ -106,7 +116,33 @@ function SceneContent(): ReactElement {
         selectRoad(hit?.segmentId);
     };
 
+    const handleGroundContextMenu = (event: ThreeEvent<MouseEvent>): void => {
+        event.stopPropagation();
+        event.nativeEvent.preventDefault();
+        const shouldCancel = shouldCancelConstructionOnRightClick({
+            activeTool,
+            constructionStarted: previewStart !== undefined,
+            button: event.nativeEvent.button,
+            delta: event.delta,
+            dragged: rightPointerDragged.current,
+        });
+        rightPointerDragged.current = false;
+        if (shouldCancel) {
+            cancelConstruction();
+        }
+    };
+
+    const handleGroundPointerDown = (event: ThreeEvent<PointerEvent>): void => {
+        if (event.nativeEvent.button === RIGHT_MOUSE_BUTTON) {
+            rightPointerDragged.current = false;
+        }
+    };
+
     const handleGroundMove = (event: ThreeEvent<PointerEvent>): void => {
+        if (isRightPointerPressed(event.nativeEvent.buttons)) {
+            rightPointerDragged.current = true;
+            return;
+        }
         if (activeTool === 'road' && previewStart !== undefined) {
             updatePreview({ x: event.point.x, z: event.point.z });
             return;
@@ -150,6 +186,8 @@ function SceneContent(): ReactElement {
                 ]}
                 rotation-x={-Math.PI / 2}
                 onClick={handleGroundClick}
+                onContextMenu={handleGroundContextMenu}
+                onPointerDown={handleGroundPointerDown}
                 onPointerMove={handleGroundMove}
             >
                 <planeGeometry
@@ -331,6 +369,7 @@ export function CityScene(): ReactElement {
                     REGION_01.camera.position.z,
                 ],
             }}
+            onContextMenu={preventContextMenu}
         >
             <SceneContent />
         </Canvas>
