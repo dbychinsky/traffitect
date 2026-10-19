@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { REGION_01 } from '#/region/regionDefinition';
+import { calculateRoadLaneMarkings } from '#/scene/roadMarkingGeometry';
 import { getRoadEditorSnapshot, useRoadEditorStore } from './roadEditorStore';
 
 describe('useRoadEditorStore', () => {
@@ -157,8 +158,17 @@ describe('useRoadEditorStore', () => {
         const editor = useRoadEditorStore.getState();
         editor.beginConstruction({ x: 0, z: 0 });
         editor.commitConstruction({ x: 10, z: 0 });
-        const acceptedNetwork = useRoadEditorStore.getState().network;
-        const acceptedGeometry = useRoadEditorStore.getState().compiledGeometry;
+        const acceptedState = useRoadEditorStore.getState();
+        const acceptedNetwork = acceptedState.network;
+        const acceptedGeometry = acceptedState.compiledGeometry;
+        expect(acceptedGeometry).toBeDefined();
+        if (acceptedGeometry === undefined) {
+            return;
+        }
+        const acceptedMarkings = calculateRoadLaneMarkings(
+            acceptedNetwork,
+            acceptedGeometry,
+        );
 
         editor.beginConstruction({ x: 0, z: 0 });
         editor.commitConstruction({ x: 10, z: 0 });
@@ -166,6 +176,9 @@ describe('useRoadEditorStore', () => {
         const state = useRoadEditorStore.getState();
         expect(state.network).toBe(acceptedNetwork);
         expect(state.compiledGeometry).toBe(acceptedGeometry);
+        expect(
+            calculateRoadLaneMarkings(state.network, acceptedGeometry),
+        ).toEqual(acceptedMarkings);
         expect(state.lastAttempt?.diagnostics[0]?.code).toBe(
             'DUPLICATE_SEGMENT',
         );
@@ -280,12 +293,28 @@ describe('useRoadEditorStore', () => {
         editor.beginConstruction({ x: 0, z: 0 });
         editor.commitConstruction({ x: 10, z: 0 });
         const accepted = getRoadEditorSnapshot();
+        const acceptedState = useRoadEditorStore.getState();
         expect(accepted.lastSuccessfulOperation).toBe('construction');
+        expect(acceptedState.compiledGeometry).toBeDefined();
+        if (acceptedState.compiledGeometry === undefined) {
+            return;
+        }
+        const acceptedMarkings = calculateRoadLaneMarkings(
+            acceptedState.network,
+            acceptedState.compiledGeometry,
+        );
 
         editor.undo();
-        expect(useRoadEditorStore.getState().network.segments).toEqual({});
+        const undoneState = useRoadEditorStore.getState();
+        expect(undoneState.network.segments).toEqual({});
+        expect(undoneState.compiledGeometry?.triangles).toEqual([]);
         expect(
-            useRoadEditorStore.getState().compiledGeometry?.triangles,
+            undoneState.compiledGeometry === undefined
+                ? []
+                : calculateRoadLaneMarkings(
+                      undoneState.network,
+                      undoneState.compiledGeometry,
+                  ),
         ).toEqual([]);
         expect(getRoadEditorSnapshot().history).toMatchObject({
             canUndo: false,
@@ -301,6 +330,19 @@ describe('useRoadEditorStore', () => {
         );
         expect(restored.acceptedNodeIds).toEqual(accepted.acceptedNodeIds);
         expect(restored.acceptedCompiled).toEqual(accepted.acceptedCompiled);
+        const redoneState = useRoadEditorStore.getState();
+        expect(redoneState.network).toEqual(acceptedState.network);
+        expect(redoneState.compiledGeometry).toEqual(
+            acceptedState.compiledGeometry,
+        );
+        expect(
+            redoneState.compiledGeometry === undefined
+                ? []
+                : calculateRoadLaneMarkings(
+                      redoneState.network,
+                      redoneState.compiledGeometry,
+                  ),
+        ).toEqual(acceptedMarkings);
     });
 
     it('undoes only the latest construction in a crossing and redoes its junction', () => {

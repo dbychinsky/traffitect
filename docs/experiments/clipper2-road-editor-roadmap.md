@@ -1,11 +1,11 @@
 # Traffitect Clipper2 Road Editor Roadmap
 
-**Status:** M3 implementation complete - awaiting manual browser acceptance
+**Status:** M3.2 implementation complete - awaiting manual browser acceptance
 **Target branch:** `experiment/clipper2`
 **Target worktree:** `D:\projects\traffitect-clipper2`
 **Reference worktree:** `D:\projects\traffitect` (read-only)
 **Last reviewed:** 2026-10-19
-**Tested revision:** local working tree; M2.2 task specification `340d650`
+**Tested revision:** local working tree; M3.2 task `bd2606b`
 
 ## Goal And Scope
 
@@ -765,6 +765,131 @@ not yet a selectable current-editor contract.
       and wheel zoom remain correct.
 - [ ] Invalid construction or Upgrade retains the previous accepted pavement and
       visual presentation while showing its diagnostic.
+
+## Migration M3.1: Junction Lane Marking Cleanup
+
+**Status:** Implemented - awaiting manual browser acceptance.
+
+### Proven Reproduction And Root Cause
+
+The pre-fix marking generator was tested with deterministic fixtures rather than
+claiming the screenshot was a byte-identical network. Two new pre-fix cases
+failed:
+
+- An offset orthogonal corridor overlapped a main-road edge stripe even though
+  its centerline had no junction event.
+- A 15 degree crossing overlapped the full edge stripe outside the old
+  centerline-based clearance interval.
+
+The previous implementation projected each `CompiledJunction.position` onto
+the source centerline and used one symmetric clearance for every marking
+offset. It considered only `junction.segmentIds`, so a positive-area corridor
+overlap without a centerline intersection was invisible to trimming. For an
+acute crossing, an offset edge stripe also reaches a different longitudinal
+boundary than its centerline. The old interval therefore allowed the actual
+width-bearing Three.js box to enter another accepted corridor.
+
+### Implemented Correction
+
+- `src/scene/roadMarkingGeometry.ts` creates one lattice-safe rectangle for
+  each full marking strip, including its real visual width and a two-lattice-step
+  rounding margin used only during visual clipping.
+- The strip is intersected with its own compiled source corridor, then positive
+  intersections with every other accepted compiled source corridor are
+  projected back to source-axis intervals and subtracted.
+- The approach handles endpoint, T, orthogonal, diagonal, acute, offset and
+  near-parallel corridor footprints without relying on `CompiledJunction` as
+  the exclusion relationship.
+- The output remains rectangular visual strips rendered by the existing
+  non-raycastable `RoadLaneMarkings` boxes. The overlay transform is verified
+  against the same `ROAD_MARKING_WIDTH` and rotation convention.
+- Solid visual fragments no longer than `2 * ROAD_MARKING_WIDTH` are omitted
+  to avoid micro-slivers created at lattice boundaries. This affects markings
+  only and never changes positive-area asphalt geometry.
+
+The canonical Clipper2 pavement, source network, `SNAP_GRID`, compiler
+coverage fields, triangulation, input, selection, preview, history and editor
+controls were not changed.
+
+### M3.1 Regression Coverage
+
+- `src/scene/roadMarkingGeometry.test.ts` now checks the full width-bearing
+  footprint against other compiled corridors rather than checking only marking
+  center points.
+- Fixtures cover offset orthogonal overlap without a centerline junction,
+  mixed-width 15/10/5 degree crossings, a wide-to-narrow T-junction, an
+  unconnected source road, endpoint reversal and record order, profile refresh,
+  deletion, and rendered strip length/width geometry.
+- The exact M2.1 Region 01 upgrade candidate and M2.2 crossing candidate are
+  compiled and checked for marking overlap regressions.
+- `src/state/roadEditorStore.test.ts` verifies that a rejected duplicate
+  candidate preserves the accepted network, compiled geometry, and markings.
+- The screenshot network was not available as `getSnapshot()` data, so no
+  byte-identical screenshot fixture is claimed.
+
+### M3.1 Manual Browser Acceptance
+
+- [ ] Region 01 loads without stray lines crossing accepted asphalt.
+- [ ] Recreate angled, long and wide-road crossings similar to the report and
+      verify no diagonal white strokes cross another corridor.
+- [ ] Inspect a dense multi-arm cluster for clean edge and lane-stripe ends.
+- [ ] Inspect right-side crossings for no orphaned tiny segments or jitter.
+- [ ] Check 90 degree, T, 15/10/5 degree and offset corridor crossings at
+      different camera zoom and orbit positions.
+- [ ] Repeat Local/Wide Upgrade, delete, Undo/Redo and new construction while
+      checking marking refresh and unchanged physical widths.
+- [ ] Confirm rejected construction preserves previous pavement and markings.
+- [ ] Confirm the single canonical asphalt surface remains continuous.
+
+The checklist remains unchecked because browser visual acceptance was not
+performed. A narrow contact at the integer corridor boundary is tolerated within
+the documented two-step lattice margin; positive-area stripe overlap is not.
+
+## Migration M3.2: Editor Input And Undo Reliability
+
+**Status:** Implemented - awaiting manual browser acceptance.
+
+### Implemented Correction
+
+- `src/scene/roadEditorCameraControls.ts` maps the LMB to the OrbitControls
+  no-op state, preserves middle-button rotation, preserves right-button camera
+  pan and context-menu cancellation, and leaves wheel zoom on its existing path.
+- `src/scene/roadEditorPointerInput.ts` centralizes the stationary LMB click
+  threshold; `src/scene/CityScene.tsx` starts the first road endpoint on
+  pointer-down and uses pointer-up for the second endpoint. A drag does not
+  publish an accepted road; the active construction remains available for
+  preview or explicit Cancel/Escape/RMB cancellation instead of depending on
+  the native R3F click lifecycle.
+- `src/editor/roadEditorKeyboard.ts` owns keyboard listener registration and
+  cleanup, dispatches Escape/Undo/Redo to the existing store actions, prevents
+  browser history shortcuts, and keeps editable controls on native behavior.
+- `src/scene/CityScene.tsx` uses these input boundaries without changing the
+  accepted road, pavement, or M3.1 marking pipeline.
+
+### M3.2 Regression Coverage
+
+- Keyboard tests dispatch Ctrl+Z and Ctrl+Shift+Z through the registered window
+  listener and verify the accepted source network changes and returns.
+- Pointer tests cover a stationary first LMB click, the drag threshold, and
+  right-button behavior.
+- Camera mapping tests verify LMB no-op, MMB rotation, and existing RMB pan.
+- Store tests verify Undo/Redo restoration of source network, compiled pavement
+  geometry, and derived lane markings.
+
+### M3.2 Manual Browser Acceptance
+
+- [ ] First LMB ground click starts construction without moving the camera.
+- [ ] LMB drag pans neither the camera nor the accepted editor state.
+- [ ] Middle-button orbit and wheel zoom remain unchanged.
+- [ ] Right-click cancels unfinished construction and right-button drag does not
+      trigger construction cancellation or selection changes.
+- [ ] Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y, and toolbar Undo/Redo restore road, pavement,
+      and lane markings without stale previews or ghost geometry.
+- [ ] Editable fields retain native Undo/Redo behavior.
+- [ ] A rejected construction preserves accepted pavement and markings.
+
+Browser visual acceptance remains pending; Playwright and full browser E2E are
+excluded by the task.
 
 ## Work Rules
 

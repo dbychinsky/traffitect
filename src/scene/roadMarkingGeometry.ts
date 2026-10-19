@@ -1,3 +1,10 @@
+import {
+    intersection,
+    SNAP_GRID,
+    type IntegerPoint,
+    type IntegerPolygon,
+    type IntegerRegion,
+} from '#/geometry/clipper2Adapter';
 import { resolveRoadProfileSemantics } from '#/editor/roadProfileSemantics';
 import type {
     CompiledRoadGeometry,
@@ -17,6 +24,12 @@ export const ROAD_EDGE_MARKING_INSET = ROAD_MARKING_WIDTH * 2;
 /** Height used by the Three.js marking overlay above the canonical pavement. */
 export const ROAD_MARKING_HEIGHT = 0.052;
 
+/** Lattice rounding margin used only while clipping visual marking footprints. */
+export const ROAD_MARKING_CLIP_MARGIN = SNAP_GRID * 2;
+
+/** Minimum visible solid marking length; this affects visual strips only. */
+export const ROAD_MARKING_MIN_LENGTH = ROAD_MARKING_WIDTH * 2;
+
 /** Length of one dashed divider in world units. */
 export const ROAD_CENTER_DASH_LENGTH = 0.8;
 
@@ -25,9 +38,6 @@ export const ROAD_CENTER_DASH_GAP = 0.8;
 
 /** Offset of the two solid center lines on a four-lane profile. */
 export const ROAD_CENTER_DOUBLE_LINE_OFFSET = ROAD_MARKING_WIDTH * 2;
-
-/** Additional clearance from every compiled junction footprint. */
-export const ROAD_JUNCTION_MARKING_CLEARANCE = 0.08;
 
 /** One visual-only line segment derived from an accepted source road. */
 export interface RoadMarkingGeometry {
@@ -88,17 +98,16 @@ function calculateSegmentMarkings(
     if (direction === undefined) {
         return [];
     }
-    const intervals = calculateVisibleIntervals(
-        network,
-        compiledGeometry,
-        segment,
-        canonicalEndpoints.start,
-        direction,
-        profile.width,
-    );
     const markings: RoadMarkingGeometry[] = [];
     const edgeOffset = Math.max(0, profile.width / 2 - ROAD_EDGE_MARKING_INSET);
     for (const offset of [-edgeOffset, edgeOffset]) {
+        const intervals = calculateVisibleIntervals(
+            compiledGeometry,
+            segment,
+            canonicalEndpoints.start,
+            direction,
+            offset,
+        );
         appendSolidMarkings(
             markings,
             segment.id,
@@ -111,6 +120,13 @@ function calculateSegmentMarkings(
     }
 
     if (semantics.markingPolicy === 'two-lane') {
+        const intervals = calculateVisibleIntervals(
+            compiledGeometry,
+            segment,
+            canonicalEndpoints.start,
+            direction,
+            0,
+        );
         appendDashedMarkings(
             markings,
             segment.id,
@@ -124,6 +140,13 @@ function calculateSegmentMarkings(
     }
 
     for (const offset of [-semantics.laneWidth, semantics.laneWidth]) {
+        const intervals = calculateVisibleIntervals(
+            compiledGeometry,
+            segment,
+            canonicalEndpoints.start,
+            direction,
+            offset,
+        );
         appendDashedMarkings(
             markings,
             segment.id,
@@ -138,6 +161,13 @@ function calculateSegmentMarkings(
         -ROAD_CENTER_DOUBLE_LINE_OFFSET,
         ROAD_CENTER_DOUBLE_LINE_OFFSET,
     ]) {
+        const intervals = calculateVisibleIntervals(
+            compiledGeometry,
+            segment,
+            canonicalEndpoints.start,
+            direction,
+            offset,
+        );
         appendSolidMarkings(
             markings,
             segment.id,
@@ -199,95 +229,161 @@ interface VisibleInterval {
 }
 
 function calculateVisibleIntervals(
-    network: RoadNetwork,
     compiledGeometry: CompiledRoadGeometry,
     segment: RoadSegment,
     start: WorldPoint,
     direction: SegmentDirection,
-    profileWidth: number,
+    offset: number,
 ): readonly VisibleInterval[] {
-    const cuts: VisibleInterval[] = [];
-    for (const junction of compiledGeometry.junctions) {
-        if (!junction.segmentIds.includes(segment.id)) {
-            continue;
-        }
-        const distance = projectDistance(start, junction.position, direction);
-        const clearance = calculateJunctionClearance(
-            network,
-            junction.segmentIds,
-            segment.id,
-            direction,
-            profileWidth,
-        );
-        cuts.push({
-            start: Math.max(0, distance - clearance),
-            end: Math.min(direction.length, distance + clearance),
-        });
+    const sourceGeometry = compiledGeometry.segments.find(
+        (compiledSegment) => compiledSegment.sourceSegmentId === segment.id,
+    );
+    if (sourceGeometry === undefined) {
+        return [];
     }
 
-    if (cuts.length === 0) {
-        return [{ start: 0, end: direction.length }];
+    const markingStrip = createMarkingStrip(
+        start,
+        direction,
+        0,
+        direction.length,
+        offset,
+        compiledGeometry.frame,
+    );
+    if (markingStrip === undefined) {
+        return [];
     }
-    const mergedCuts = mergeIntervals(cuts, direction.length);
-    const intervals: VisibleInterval[] = [];
-    let cursor = 0;
-    for (const cut of mergedCuts) {
-        if (cut.start - cursor > GEOMETRY_EPSILON) {
-            intervals.push({ start: cursor, end: cut.start });
+
+    const acceptedStrip = intersection(
+        [markingStrip],
+        [sourceGeometry.corridor],
+    );
+    if (!acceptedStrip.ok) {
+        return [];
+    }
+    const visibleIntervals = projectRegionIntervals(
+        acceptedStrip.value,
+        start,
+        direction,
+        compiledGeometry.frame,
+        direction.length,
+    );
+    const blockedIntervals: VisibleInterval[] = [];
+    for (const otherGeometry of compiledGeometry.segments) {
+        if (otherGeometry.sourceSegmentId === segment.id) {
+            continue;
         }
-        cursor = Math.max(cursor, cut.end);
+        const blockedStrip = intersection(
+            [markingStrip],
+            [otherGeometry.corridor],
+        );
+        if (!blockedStrip.ok) {
+            return [];
+        }
+        blockedIntervals.push(
+            ...projectRegionIntervals(
+                blockedStrip.value,
+                start,
+                direction,
+                compiledGeometry.frame,
+                direction.length,
+            ),
+        );
     }
-    if (direction.length - cursor > GEOMETRY_EPSILON) {
-        intervals.push({ start: cursor, end: direction.length });
-    }
-    return intervals;
+    return subtractIntervals(
+        visibleIntervals,
+        mergeIntervals(blockedIntervals, direction.length),
+        direction.length,
+    );
 }
 
-function calculateJunctionClearance(
-    network: RoadNetwork,
-    segmentIds: readonly string[],
-    segmentId: string,
+function createMarkingStrip(
+    start: WorldPoint,
     direction: SegmentDirection,
-    profileWidth: number,
-): number {
-    let clearance = profileWidth / 2;
-    for (const incidentSegmentId of segmentIds) {
-        if (incidentSegmentId === segmentId) {
-            continue;
-        }
-        const incidentSegment = network.segments[incidentSegmentId];
-        if (incidentSegment === undefined) {
-            continue;
-        }
-        const incidentStart = network.nodes[incidentSegment.startNodeId];
-        const incidentEnd = network.nodes[incidentSegment.endNodeId];
-        const incidentProfile = network.profiles[incidentSegment.profileId];
+    startDistance: number,
+    endDistance: number,
+    offset: number,
+    frame: CompiledRoadGeometry['frame'],
+): IntegerPolygon | undefined {
+    const halfWidth = ROAD_MARKING_WIDTH / 2 + ROAD_MARKING_CLIP_MARGIN;
+    const firstCenter = pointAtDistance(
+        start,
+        direction,
+        startDistance - ROAD_MARKING_CLIP_MARGIN,
+        offset,
+    );
+    const secondCenter = pointAtDistance(
+        start,
+        direction,
+        endDistance + ROAD_MARKING_CLIP_MARGIN,
+        offset,
+    );
+    const worldCorners: readonly WorldPoint[] = [
+        addPerpendicular(firstCenter, direction, -halfWidth),
+        addPerpendicular(secondCenter, direction, -halfWidth),
+        addPerpendicular(secondCenter, direction, halfWidth),
+        addPerpendicular(firstCenter, direction, halfWidth),
+    ];
+    const latticeCorners: IntegerPoint[] = [];
+    for (const corner of worldCorners) {
+        const latticeCorner: IntegerPoint = {
+            x: Math.round((corner.x - frame.anchorX) / SNAP_GRID),
+            z: Math.round((corner.z - frame.anchorZ) / SNAP_GRID),
+        };
         if (
-            incidentStart === undefined ||
-            incidentEnd === undefined ||
-            incidentProfile === undefined
+            !Number.isSafeInteger(latticeCorner.x) ||
+            !Number.isSafeInteger(latticeCorner.z)
         ) {
-            continue;
+            return undefined;
         }
-        const incidentDirection = getDirection(
-            incidentStart.position,
-            incidentEnd.position,
-        );
-        if (incidentDirection === undefined) {
-            continue;
-        }
-        const sineOfAngle = Math.abs(
-            direction.x * incidentDirection.z -
-                direction.z * incidentDirection.x,
-        );
-        if (sineOfAngle > GEOMETRY_EPSILON) {
-            clearance = Math.max(
-                clearance,
-                incidentProfile.width / (2 * sineOfAngle),
-            );
-        }
+        latticeCorners.push(latticeCorner);
     }
-    return clearance + ROAD_JUNCTION_MARKING_CLEARANCE;
+    return { outer: latticeCorners };
+}
+
+function projectRegionIntervals(
+    region: IntegerRegion,
+    start: WorldPoint,
+    direction: SegmentDirection,
+    frame: CompiledRoadGeometry['frame'],
+    length: number,
+): readonly VisibleInterval[] {
+    const outerIntervals = region.components.map((component) =>
+        projectRingInterval(component.outer, start, direction, frame, length),
+    );
+    const holeIntervals = region.components.flatMap((component) =>
+        (component.holes ?? []).map((hole) =>
+            projectRingInterval(hole, start, direction, frame, length),
+        ),
+    );
+    return subtractIntervals(
+        mergeIntervals(outerIntervals, length),
+        mergeIntervals(holeIntervals, length),
+        length,
+    );
+}
+
+function projectRingInterval(
+    ring: readonly IntegerPoint[],
+    start: WorldPoint,
+    direction: SegmentDirection,
+    frame: CompiledRoadGeometry['frame'],
+    length: number,
+): VisibleInterval {
+    const distances = ring.map((point) =>
+        projectDistance(
+            start,
+            {
+                x: frame.anchorX + point.x * SNAP_GRID,
+                z: frame.anchorZ + point.z * SNAP_GRID,
+            },
+            direction,
+        ),
+    );
+    return {
+        start: Math.max(0, Math.min(length, Math.min(...distances))),
+        end: Math.max(0, Math.min(length, Math.max(...distances))),
+    };
 }
 
 function projectDistance(
@@ -298,6 +394,54 @@ function projectDistance(
     return (
         (point.x - start.x) * direction.x + (point.z - start.z) * direction.z
     );
+}
+
+function pointAtDistance(
+    start: WorldPoint,
+    direction: SegmentDirection,
+    distance: number,
+    offset: number,
+): WorldPoint {
+    return {
+        x: start.x + direction.x * distance + direction.perpendicularX * offset,
+        z: start.z + direction.z * distance + direction.perpendicularZ * offset,
+    };
+}
+
+function addPerpendicular(
+    point: WorldPoint,
+    direction: SegmentDirection,
+    offset: number,
+): WorldPoint {
+    return {
+        x: point.x + direction.perpendicularX * offset,
+        z: point.z + direction.perpendicularZ * offset,
+    };
+}
+
+function subtractIntervals(
+    visibleIntervals: readonly VisibleInterval[],
+    blockedIntervals: readonly VisibleInterval[],
+    length: number,
+): readonly VisibleInterval[] {
+    let remaining = [...visibleIntervals];
+    for (const blocked of blockedIntervals) {
+        const next: VisibleInterval[] = [];
+        for (const visible of remaining) {
+            if (blocked.end <= visible.start || blocked.start >= visible.end) {
+                next.push(visible);
+                continue;
+            }
+            if (blocked.start - visible.start > GEOMETRY_EPSILON) {
+                next.push({ start: visible.start, end: blocked.start });
+            }
+            if (visible.end - blocked.end > GEOMETRY_EPSILON) {
+                next.push({ start: blocked.end, end: visible.end });
+            }
+        }
+        remaining = next;
+    }
+    return mergeIntervals(remaining, length);
 }
 
 function mergeIntervals(
@@ -334,7 +478,7 @@ function appendSolidMarkings(
 ): void {
     for (const interval of intervals) {
         const length = interval.end - interval.start;
-        if (length <= GEOMETRY_EPSILON) {
+        if (length <= ROAD_MARKING_MIN_LENGTH) {
             continue;
         }
         markings.push(
@@ -417,6 +561,61 @@ function createMarking(
 function normalizeLineRotation(rotationY: number): number {
     const normalized = rotationY % Math.PI;
     return normalized < 0 ? normalized + Math.PI : normalized;
+}
+
+/** Returns the world-space rectangle occupied by one rendered marking strip. */
+export function getRoadMarkingFootprint(
+    marking: RoadMarkingGeometry,
+): readonly WorldPoint[] {
+    const direction = {
+        x: Math.cos(marking.rotationY),
+        z: -Math.sin(marking.rotationY),
+    };
+    const perpendicular = { x: -direction.z, z: direction.x };
+    const halfLength = marking.length / 2;
+    const halfWidth = ROAD_MARKING_WIDTH / 2;
+    return [
+        {
+            x:
+                marking.center.x -
+                direction.x * halfLength -
+                perpendicular.x * halfWidth,
+            z:
+                marking.center.z -
+                direction.z * halfLength -
+                perpendicular.z * halfWidth,
+        },
+        {
+            x:
+                marking.center.x +
+                direction.x * halfLength -
+                perpendicular.x * halfWidth,
+            z:
+                marking.center.z +
+                direction.z * halfLength -
+                perpendicular.z * halfWidth,
+        },
+        {
+            x:
+                marking.center.x +
+                direction.x * halfLength +
+                perpendicular.x * halfWidth,
+            z:
+                marking.center.z +
+                direction.z * halfLength +
+                perpendicular.z * halfWidth,
+        },
+        {
+            x:
+                marking.center.x -
+                direction.x * halfLength +
+                perpendicular.x * halfWidth,
+            z:
+                marking.center.z -
+                direction.z * halfLength +
+                perpendicular.z * halfWidth,
+        },
+    ];
 }
 
 function compareById(

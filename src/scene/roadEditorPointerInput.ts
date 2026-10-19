@@ -2,6 +2,7 @@ import type { RoadEditorTool } from '#/state/roadEditorStore';
 
 export const RIGHT_MOUSE_BUTTON = 2;
 export const RIGHT_CLICK_DRAG_THRESHOLD = 4;
+export const LEFT_CLICK_DRAG_THRESHOLD = RIGHT_CLICK_DRAG_THRESHOLD;
 
 export interface PointerScreenPosition {
     readonly x: number;
@@ -21,6 +22,27 @@ export function hasExceededRightClickDragThreshold(
     return (
         Math.hypot(current.x - start.x, current.y - start.y) >
         RIGHT_CLICK_DRAG_THRESHOLD
+    );
+}
+
+/** Keeps a stationary LMB ground click available for the editor while ignoring camera drags. */
+export function shouldHandleGroundClick(input: {
+    readonly button: number;
+    readonly delta: number;
+}): boolean {
+    return input.button === 0 && input.delta <= LEFT_CLICK_DRAG_THRESHOLD;
+}
+
+/** Starts road construction immediately on the first stationary LMB gesture. */
+export function shouldBeginConstructionOnLeftPointerDown(input: {
+    readonly activeTool: RoadEditorTool;
+    readonly constructionStarted: boolean;
+    readonly button: number;
+}): boolean {
+    return (
+        input.activeTool === 'road' &&
+        !input.constructionStarted &&
+        input.button === 0
     );
 }
 

@@ -1,9 +1,18 @@
 import { describe, expect, it } from 'vitest';
+import { SNAP_GRID } from '#/geometry/clipper2Adapter';
 import { compileRoadGeometry } from '#/geometry/roadGeometryCompiler';
-import type { RoadNetwork } from '#/geometry/roadGeometryTypes';
+import { CROSSING_TRIANGULATION_REGRESSION_CANDIDATE } from '#/geometry/fixtures/crossingTriangulationRegression';
+import { REGION_01_UPGRADE_TRIANGULATION_CANDIDATE } from '#/geometry/fixtures/region01UpgradeTriangulationRegression';
+import type {
+    CompiledRoadGeometry,
+    RoadNetwork,
+    WorldPoint,
+} from '#/geometry/roadGeometryTypes';
 import {
     calculateRoadLaneMarkings,
+    getRoadMarkingFootprint,
     ROAD_CENTER_DASH_LENGTH,
+    ROAD_MARKING_WIDTH,
     type RoadMarkingGeometry,
 } from './roadMarkingGeometry';
 
@@ -276,15 +285,180 @@ describe('road marking geometry', () => {
                 network,
                 compilation.value,
             ).filter((marking) => marking.sourceSegmentId === 'main');
-            const clearance =
-                1 / (2 * Math.sin((angleInDegrees * Math.PI) / 180)) + 0.08;
+            const crossingCorridor = getCompiledCorridorFootprint(
+                compilation.value,
+                'crossing',
+            );
+            expect(crossingCorridor).toBeDefined();
+            if (crossingCorridor === undefined) {
+                return;
+            }
             expect(
                 markings.every(
-                    (marking) => Math.abs(marking.center.x) >= clearance,
+                    (marking) =>
+                        !polygonsHavePositiveAreaOverlap(
+                            getRoadMarkingFootprint(marking),
+                            crossingCorridor,
+                        ),
                 ),
             ).toBe(true);
         },
     );
+
+    it('trims an edge stripe that crosses an offset orthogonal corridor', () => {
+        const network = createOffsetOrthogonalCorridorNetwork();
+        const compilation = compileRoadGeometry(network);
+        expect(compilation.status).toBe('valid');
+        if (compilation.status !== 'valid') {
+            return;
+        }
+
+        const markings = calculateRoadLaneMarkings(
+            network,
+            compilation.value,
+        ).filter((marking) => marking.sourceSegmentId === 'main');
+        const offsetCorridor = getCompiledCorridorFootprint(
+            compilation.value,
+            'offset-arm',
+        );
+        expect(offsetCorridor).toBeDefined();
+        if (offsetCorridor === undefined) {
+            return;
+        }
+
+        expect(
+            markings.some((marking) =>
+                polygonsHavePositiveAreaOverlap(
+                    getRoadMarkingFootprint(marking),
+                    offsetCorridor,
+                ),
+            ),
+        ).toBe(false);
+    });
+
+    it.each([15, 10, 5])(
+        'handles mixed-width acute corridor intersections at %d degrees',
+        (angleInDegrees) => {
+            const baseNetwork = createCrossingNetwork(angleInDegrees);
+            const network: RoadNetwork = {
+                ...baseNetwork,
+                segments: {
+                    main: {
+                        ...baseNetwork.segments.main!,
+                        profileId: 'wide',
+                    },
+                    crossing: {
+                        ...baseNetwork.segments.crossing!,
+                        profileId: 'region-01:legacy:highway',
+                    },
+                },
+                profiles: {
+                    ...baseNetwork.profiles,
+                    wide: { id: 'wide', width: 4 },
+                    'region-01:legacy:highway': {
+                        id: 'region-01:legacy:highway',
+                        width: 1.2,
+                    },
+                },
+            };
+            const compilation = compileRoadGeometry(network);
+            expect(compilation.status).toBe('valid');
+            if (compilation.status !== 'valid') {
+                return;
+            }
+
+            expect(
+                markingsAvoidOtherCorridors(
+                    calculateRoadLaneMarkings(network, compilation.value),
+                    compilation.value,
+                ),
+            ).toBe(true);
+        },
+    );
+
+    it('handles a wide main road and narrow T-junction arm', () => {
+        const network = createWideToNarrowTNetwork();
+        const compilation = compileRoadGeometry(network);
+        expect(compilation.status).toBe('valid');
+        if (compilation.status !== 'valid') {
+            return;
+        }
+
+        expect(
+            markingsAvoidOtherCorridors(
+                calculateRoadLaneMarkings(network, compilation.value),
+                compilation.value,
+            ),
+        ).toBe(true);
+    });
+
+    it.each([
+        ['M2.1 Region 01 upgrade', REGION_01_UPGRADE_TRIANGULATION_CANDIDATE],
+        ['M2.2 crossing', CROSSING_TRIANGULATION_REGRESSION_CANDIDATE],
+    ] as const)(
+        '%s keeps marking strips outside other corridors',
+        (_, network) => {
+            const compilation = compileRoadGeometry(network);
+            expect(compilation.status).toBe('valid');
+            if (compilation.status !== 'valid') {
+                return;
+            }
+
+            expect(
+                calculateRoadLaneMarkings(network, compilation.value).length,
+            ).toBeGreaterThan(0);
+            expect(
+                markingsAvoidOtherCorridors(
+                    calculateRoadLaneMarkings(network, compilation.value),
+                    compilation.value,
+                ),
+            ).toBe(true);
+        },
+    );
+
+    it('keeps normal markings on an unconnected source road', () => {
+        const network = createStraightNetwork('local', 2);
+        const compilation = compileRoadGeometry(network);
+        expect(compilation.status).toBe('valid');
+        if (compilation.status !== 'valid') {
+            return;
+        }
+
+        const markings = calculateRoadLaneMarkings(network, compilation.value);
+        expect(
+            markings.filter((marking) => marking.style === 'solid'),
+        ).toHaveLength(2);
+        expect(
+            markings.filter((marking) => marking.style === 'dashed'),
+        ).not.toHaveLength(0);
+    });
+
+    it('matches rendered marking dimensions and rotation', () => {
+        const network = createCrossingNetwork(15);
+        const compilation = compileRoadGeometry(network);
+        expect(compilation.status).toBe('valid');
+        if (compilation.status !== 'valid') {
+            return;
+        }
+
+        const markings = calculateRoadLaneMarkings(
+            network,
+            compilation.value,
+        ).filter((marking) => marking.sourceSegmentId === 'main');
+        const marking = markings.find((item) => item.style === 'solid');
+        expect(marking).toBeDefined();
+        if (marking === undefined) {
+            return;
+        }
+
+        const footprint = getRoadMarkingFootprint(marking);
+        expect(distanceBetween(footprint[0]!, footprint[1]!)).toBeCloseTo(
+            marking.length,
+        );
+        expect(distanceBetween(footprint[1]!, footprint[2]!)).toBeCloseTo(
+            ROAD_MARKING_WIDTH,
+        );
+    });
 });
 
 function createStraightNetwork(profileId: string, width: number): RoadNetwork {
@@ -383,6 +557,161 @@ function createCrossingNetwork(angleInDegrees: number): RoadNetwork {
             },
         },
         profiles: { local: { id: 'local', width: 2 } },
+    };
+}
+
+function createOffsetOrthogonalCorridorNetwork(): RoadNetwork {
+    return {
+        nodes: {
+            mainStart: { id: 'mainStart', position: { x: -10, z: 0 } },
+            mainEnd: { id: 'mainEnd', position: { x: 10, z: 0 } },
+            crossingStart: { id: 'crossingStart', position: { x: -5, z: -5 } },
+            crossingEnd: { id: 'crossingEnd', position: { x: -5, z: 5 } },
+            offsetStart: { id: 'offsetStart', position: { x: 0.5, z: 0.7 } },
+            offsetEnd: { id: 'offsetEnd', position: { x: 0.5, z: 5 } },
+        },
+        segments: {
+            main: {
+                id: 'main',
+                startNodeId: 'mainStart',
+                endNodeId: 'mainEnd',
+                profileId: 'local',
+            },
+            crossing: {
+                id: 'crossing',
+                startNodeId: 'crossingStart',
+                endNodeId: 'crossingEnd',
+                profileId: 'local',
+            },
+            'offset-arm': {
+                id: 'offset-arm',
+                startNodeId: 'offsetStart',
+                endNodeId: 'offsetEnd',
+                profileId: 'local',
+            },
+        },
+        profiles: { local: { id: 'local', width: 2 } },
+    };
+}
+
+function createWideToNarrowTNetwork(): RoadNetwork {
+    return {
+        nodes: {
+            mainStart: { id: 'mainStart', position: { x: -10, z: 0 } },
+            junction: { id: 'junction', position: { x: 10, z: 0 } },
+            armEnd: { id: 'armEnd', position: { x: 10, z: 6 } },
+        },
+        segments: {
+            main: {
+                id: 'main',
+                startNodeId: 'mainStart',
+                endNodeId: 'junction',
+                profileId: 'wide',
+            },
+            arm: {
+                id: 'arm',
+                startNodeId: 'junction',
+                endNodeId: 'armEnd',
+                profileId: 'region-01:legacy:highway',
+            },
+        },
+        profiles: {
+            wide: { id: 'wide', width: 4 },
+            'region-01:legacy:highway': {
+                id: 'region-01:legacy:highway',
+                width: 1.2,
+            },
+        },
+    };
+}
+
+function getCompiledCorridorFootprint(
+    compilation: CompiledRoadGeometry,
+    sourceSegmentId: string,
+): readonly WorldPoint[] | undefined {
+    const segment = compilation.segments.find(
+        (item) => item.sourceSegmentId === sourceSegmentId,
+    );
+    const outer = segment?.corridor.outer;
+    return outer?.map((point) => ({
+        x: compilation.frame.anchorX + point.x * SNAP_GRID,
+        z: compilation.frame.anchorZ + point.z * SNAP_GRID,
+    }));
+}
+
+function distanceBetween(first: WorldPoint, second: WorldPoint): number {
+    return Math.hypot(first.x - second.x, first.z - second.z);
+}
+
+function markingsAvoidOtherCorridors(
+    markings: readonly RoadMarkingGeometry[],
+    compilation: CompiledRoadGeometry,
+): boolean {
+    return markings.every((marking) =>
+        markingAvoidsOtherCorridors(marking, compilation),
+    );
+}
+
+function markingAvoidsOtherCorridors(
+    marking: RoadMarkingGeometry,
+    compilation: CompiledRoadGeometry,
+): boolean {
+    const otherCorridors = compilation.segments
+        .filter(
+            (segment) => segment.sourceSegmentId !== marking.sourceSegmentId,
+        )
+        .map((segment) =>
+            getCompiledCorridorFootprint(compilation, segment.sourceSegmentId),
+        );
+    return otherCorridors
+        .filter(
+            (corridor): corridor is readonly WorldPoint[] =>
+                corridor !== undefined,
+        )
+        .every(
+            (corridor) =>
+                !polygonsHavePositiveAreaOverlap(
+                    getRoadMarkingFootprint(marking),
+                    corridor,
+                ),
+        );
+}
+
+function polygonsHavePositiveAreaOverlap(
+    first: readonly WorldPoint[],
+    second: readonly WorldPoint[],
+): boolean {
+    const axes = [...getPolygonAxes(first), ...getPolygonAxes(second)];
+    return axes.every((axis) => {
+        const firstProjection = projectPolygon(first, axis);
+        const secondProjection = projectPolygon(second, axis);
+        return (
+            Math.min(firstProjection.max, secondProjection.max) -
+                Math.max(firstProjection.min, secondProjection.min) >
+            SNAP_GRID * 2
+        );
+    });
+}
+
+function getPolygonAxes(polygon: readonly WorldPoint[]): readonly WorldPoint[] {
+    return polygon.map((point, index) => {
+        const next = polygon[(index + 1) % polygon.length]!;
+        const edge = { x: next.x - point.x, z: next.z - point.z };
+        const length = Math.hypot(edge.x, edge.z);
+        return { x: -edge.z / length, z: edge.x / length };
+    });
+}
+
+function projectPolygon(
+    polygon: readonly WorldPoint[],
+    axis: WorldPoint,
+): { readonly min: number; readonly max: number } {
+    const projections = polygon.map(
+        (point) => point.x * axis.x + point.z * axis.z,
+    );
+    return {
+        min: Math.min(...projections),
+        max: Math.max(...projections),
     };
 }
 

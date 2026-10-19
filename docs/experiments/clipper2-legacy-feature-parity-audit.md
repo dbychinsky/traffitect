@@ -44,9 +44,9 @@ manual browser acceptance is still pending.
 | Profile editing                | Selected source roads can switch among all legacy profiles.                                                                            | Selected roads can switch among the bounded current profile catalog.                                                                        | Partial          | `highway` and lane/material fields are still absent.                                                       |
 | Undo and redo                  | Legacy editor has no equivalent current parity requirement in the inspected feature set.                                               | Bounded immutable-by-value history supports construction, deletion, and profile edits.                                                      | Present          | Treat this as current infrastructure and keep domain history independent of rendering.                     |
 | Road pavement                  | Legacy scene renders network roads through the road network layer.                                                                     | One authoritative compiled union mesh renders accepted pavement.                                                                            | Partial          | The current single-surface approach is authoritative and should not be replaced by legacy per-road meshes. |
-| Lane markings                  | Legacy road rendering includes lane markings and related road visual layers.                                                           | `roadMarkingGeometry.ts` derives profile-aware edge lines, center dividers, and separators with junction trims.                             | Partial          | Current straight-only markings are visual presentation, not a lane graph.                                  |
+| Lane markings                  | Legacy road rendering includes lane markings and related road visual layers.                                                           | `roadMarkingGeometry.ts` derives profile-aware edge lines, center dividers, and separators clipped against accepted source corridors.       | Partial          | Current straight-only markings are visual presentation, not a lane graph.                                  |
 | Road materials                 | Legacy profiles distinguish road and highway material roles.                                                                           | Typed semantics preserve roles; one canonical asphalt surface remains, with highway-colored derived markings.                               | Partial          | Exact per-face asphalt material attribution is deferred until source-to-face provenance exists.            |
-| Junction visuals               | Legacy scene has junction-aware road rendering.                                                                                        | Compiled junctions drive angle-aware marking suppression while the canonical union remains the junction surface.                            | Partial          | No second junction asphalt mesh or legacy Boolean surface was restored.                                    |
+| Junction visuals               | Legacy scene has junction-aware road rendering.                                                                                        | Accepted source corridor footprints drive marking suppression while the canonical union remains the junction surface.                       | Partial          | No second junction asphalt mesh or legacy Boolean surface was restored.                                    |
 | Road preview                   | Legacy editor previews straight and curved construction states.                                                                        | Current editor previews straight construction only and never publishes preview geometry.                                                    | Partial          | Preserve non-mutating preview behavior while adding curve states.                                          |
 | Camera and input               | Region-specific camera framing, input coordination, and separate interaction layers exist.                                             | Region framing, ground input, click filtering, middle-button orbit, wheel zoom, and Escape cancellation exist.                              | Present          | Legacy traffic and lane interaction modes remain deferred.                                                 |
 | Route search                   | Deterministic shortest paths, waypoints, unavailable segments, and typed failures exist in `core/routing/roadRouter.ts`.               | No routing module exists.                                                                                                                   | Missing          | Requires a stable graph contract and closure semantics.                                                    |
@@ -207,6 +207,21 @@ endpoint reversal and record order, current and legacy profile marking layouts,
 T-junction and orthogonal trimming, and 15/10/5 degree crossing clearance.
 Manual browser acceptance was not performed; Playwright and full browser E2E
 remain excluded by the task.
+
+## M3.1 Junction Marking Cleanup
+
+M3.1 confirmed that centerline junction identity is not sufficient as a visual
+marking exclusion relationship. A source corridor can overlap another accepted
+corridor without a centerline event, and an offset edge stripe has a different
+longitudinal footprint from its centerline. The local implementation now clips
+each width-bearing visual strip against its own compiled corridor and subtracts
+positive intersections with every other compiled source corridor.
+
+The correction is presentation-only. It does not modify the canonical Clipper2
+union, source network, triangulation, coverage invariants or editor controls.
+The exact screenshot network was not captured, so deterministic offset,
+mixed-width, acute-angle, M2.1 and M2.2 fixtures provide the regression evidence.
+The M3.1 browser checklist remains unchecked pending manual user acceptance.
 
 ## Excluded Boolean Migration
 

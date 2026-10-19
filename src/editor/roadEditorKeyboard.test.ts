@@ -1,7 +1,16 @@
-import { describe, expect, it } from 'vitest';
-import { getRoadEditorHistoryShortcut } from './roadEditorKeyboard';
+import { beforeEach, describe, expect, it } from 'vitest';
+import {
+    getRoadEditorHistoryShortcut,
+    registerRoadEditorKeyboardShortcuts,
+} from './roadEditorKeyboard';
+import { useRoadEditorStore } from '#/state/roadEditorStore';
 
 describe('road editor history shortcuts', () => {
+    beforeEach(() => {
+        useRoadEditorStore.getState().reset();
+        useRoadEditorStore.getState().selectTool('road');
+    });
+
     it.each([
         [{ key: 'z', ctrlKey: true }, 'undo'],
         [{ key: 'z', metaKey: true }, 'undo'],
@@ -48,5 +57,42 @@ describe('road editor history shortcuts', () => {
         );
 
         expect(shortcut).toBeUndefined();
+    });
+
+    it('dispatches window shortcuts through the editor history actions', () => {
+        const editor = useRoadEditorStore.getState();
+        editor.beginConstruction({ x: 0, z: 0 });
+        editor.commitConstruction({ x: 10, z: 0 });
+        const unregister = registerRoadEditorKeyboardShortcuts(window, {
+            handleEscape: editor.handleEscape,
+            redo: editor.redo,
+            undo: editor.undo,
+        });
+
+        try {
+            const undoEvent = new KeyboardEvent('keydown', {
+                cancelable: true,
+                key: 'z',
+                ctrlKey: true,
+            });
+            window.dispatchEvent(undoEvent);
+            expect(undoEvent.defaultPrevented).toBe(true);
+            expect(
+                Object.keys(useRoadEditorStore.getState().network.segments),
+            ).toEqual([]);
+
+            const redoEvent = new KeyboardEvent('keydown', {
+                cancelable: true,
+                key: 'z',
+                ctrlKey: true,
+                shiftKey: true,
+            });
+            window.dispatchEvent(redoEvent);
+            expect(
+                Object.keys(useRoadEditorStore.getState().network.segments),
+            ).toEqual(['segment-1']);
+        } finally {
+            unregister();
+        }
     });
 });

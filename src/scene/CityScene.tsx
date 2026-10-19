@@ -2,7 +2,7 @@ import { OrbitControls } from '@react-three/drei';
 import { Canvas, useThree, type ThreeEvent } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, type ReactElement } from 'react';
 import * as THREE from 'three';
-import { getRoadEditorHistoryShortcut } from '#/editor/roadEditorKeyboard';
+import { registerRoadEditorKeyboardShortcuts } from '#/editor/roadEditorKeyboard';
 import { pickRoadSegment, selectionTolerance } from '#/editor/roadSelection';
 import { REGION_01 } from '#/region/regionDefinition';
 import { sceneColors } from '#/shared/theme/colors';
@@ -12,10 +12,14 @@ import {
 } from '#/scene/compiledPavementGeometry';
 import { RegionSceneryLayer } from '#/scene/RegionSceneryLayer';
 import { RoadLaneMarkings } from '#/scene/RoadLaneMarkings';
+import { ROAD_EDITOR_MOUSE_BUTTONS } from '#/scene/roadEditorCameraControls';
 import {
     hasExceededRightClickDragThreshold,
     isRightPointerPressed,
     preventContextMenu,
+    LEFT_CLICK_DRAG_THRESHOLD,
+    shouldBeginConstructionOnLeftPointerDown,
+    shouldHandleGroundClick,
     type PointerScreenPosition,
     RIGHT_MOUSE_BUTTON,
     shouldCancelConstructionOnRightClick,
@@ -67,6 +71,11 @@ function SceneContent(): ReactElement {
     const redo = useRoadEditorStore((state) => state.redo);
     const handleEscape = useRoadEditorStore((state) => state.handleEscape);
     const { camera } = useThree();
+    const leftPointerDragged = useRef(false);
+    const leftPointerStartedConstruction = useRef(false);
+    const leftPointerDownPosition = useRef<PointerScreenPosition | undefined>(
+        undefined,
+    );
     const rightPointerDragged = useRef(false);
     const rightPointerDownPosition = useRef<PointerScreenPosition | undefined>(
         undefined,
@@ -78,27 +87,20 @@ function SceneContent(): ReactElement {
     }, [initializeRegion]);
 
     useEffect(() => {
-        const handleKeyDown = (event: KeyboardEvent): void => {
-            if (event.key === 'Escape') {
-                handleEscape();
-                return;
-            }
-            const command = getRoadEditorHistoryShortcut(event);
-            if (command !== undefined) {
-                event.preventDefault();
-                if (command === 'redo') {
-                    redo();
-                } else {
-                    undo();
-                }
-            }
-        };
-        window.addEventListener('keydown', handleKeyDown);
-        return () => window.removeEventListener('keydown', handleKeyDown);
+        return registerRoadEditorKeyboardShortcuts(window, {
+            handleEscape,
+            redo,
+            undo,
+        });
     }, [handleEscape, redo, undo]);
 
-    const handleGroundClick = (event: ThreeEvent<MouseEvent>): void => {
-        if (event.nativeEvent.button !== 0 || event.delta > 4) {
+    const handleGroundClick = (event: ThreeEvent<PointerEvent>): void => {
+        if (
+            !shouldHandleGroundClick({
+                button: event.nativeEvent.button,
+                delta: event.delta,
+            })
+        ) {
             return;
         }
         event.stopPropagation();
@@ -143,6 +145,23 @@ function SceneContent(): ReactElement {
     };
 
     const handleGroundPointerDown = (event: ThreeEvent<PointerEvent>): void => {
+        if (event.nativeEvent.button === 0) {
+            leftPointerDragged.current = false;
+            leftPointerDownPosition.current = {
+                x: event.nativeEvent.clientX,
+                y: event.nativeEvent.clientY,
+            };
+            leftPointerStartedConstruction.current =
+                shouldBeginConstructionOnLeftPointerDown({
+                    activeTool,
+                    constructionStarted: previewStart !== undefined,
+                    button: event.nativeEvent.button,
+                });
+            if (leftPointerStartedConstruction.current) {
+                event.stopPropagation();
+                beginConstruction({ x: event.point.x, z: event.point.z });
+            }
+        }
         if (event.nativeEvent.button === RIGHT_MOUSE_BUTTON) {
             rightPointerDragged.current = false;
             rightPointerDownPosition.current = {
@@ -153,6 +172,27 @@ function SceneContent(): ReactElement {
     };
 
     const handleGroundPointerUp = (event: ThreeEvent<PointerEvent>): void => {
+        if (event.nativeEvent.button === 0) {
+            const dragged = leftPointerDragged.current;
+            const startedConstruction = leftPointerStartedConstruction.current;
+            leftPointerDragged.current = false;
+            leftPointerDownPosition.current = undefined;
+            leftPointerStartedConstruction.current = false;
+            if (startedConstruction) {
+                return;
+            }
+            if (
+                shouldHandleGroundClick({
+                    button: event.nativeEvent.button,
+                    delta: dragged
+                        ? LEFT_CLICK_DRAG_THRESHOLD + 1
+                        : event.delta,
+                })
+            ) {
+                handleGroundClick(event);
+            }
+            return;
+        }
         if (event.nativeEvent.button !== RIGHT_MOUSE_BUTTON) {
             return;
         }
@@ -181,6 +221,18 @@ function SceneContent(): ReactElement {
                     });
             }
             return;
+        }
+        if ((event.nativeEvent.buttons & 1) !== 0) {
+            const start = leftPointerDownPosition.current;
+            if (start !== undefined) {
+                leftPointerDragged.current = hasExceededRightClickDragThreshold(
+                    start,
+                    {
+                        x: event.nativeEvent.clientX,
+                        y: event.nativeEvent.clientY,
+                    },
+                );
+            }
         }
         if (activeTool === 'road' && previewStart !== undefined) {
             updatePreview({ x: event.point.x, z: event.point.z });
@@ -232,7 +284,6 @@ function SceneContent(): ReactElement {
                     REGION_01.ground.center.z,
                 ]}
                 rotation-x={-Math.PI / 2}
-                onClick={handleGroundClick}
                 onContextMenu={handleGroundContextMenu}
                 onPointerDown={handleGroundPointerDown}
                 onPointerUp={handleGroundPointerUp}
@@ -256,11 +307,7 @@ function SceneContent(): ReactElement {
                 minAzimuthAngle={-Infinity}
                 maxAzimuthAngle={Infinity}
                 screenSpacePanning={false}
-                mouseButtons={{
-                    LEFT: THREE.MOUSE.PAN,
-                    MIDDLE: THREE.MOUSE.ROTATE,
-                    RIGHT: THREE.MOUSE.PAN,
-                }}
+                mouseButtons={ROAD_EDITOR_MOUSE_BUTTONS}
                 target={[
                     REGION_01.camera.target.x,
                     REGION_01.camera.target.y,

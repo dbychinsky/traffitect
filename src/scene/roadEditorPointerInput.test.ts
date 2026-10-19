@@ -3,6 +3,8 @@ import {
     hasExceededRightClickDragThreshold,
     isRightPointerPressed,
     preventContextMenu,
+    shouldBeginConstructionOnLeftPointerDown,
+    shouldHandleGroundClick,
     shouldCancelConstructionOnRightClick,
 } from './roadEditorPointerInput';
 
@@ -90,5 +92,36 @@ describe('road editor pointer input', () => {
         });
 
         expect(prevented).toBe(true);
+    });
+
+    it('delivers a stationary first LMB click but ignores a camera drag', () => {
+        expect(shouldHandleGroundClick({ button: 0, delta: 0 })).toBe(true);
+        expect(shouldHandleGroundClick({ button: 0, delta: 4 })).toBe(true);
+        expect(shouldHandleGroundClick({ button: 0, delta: 5 })).toBe(false);
+        expect(shouldHandleGroundClick({ button: 2, delta: 0 })).toBe(false);
+    });
+
+    it('starts road construction only for the first LMB gesture', () => {
+        expect(
+            shouldBeginConstructionOnLeftPointerDown({
+                activeTool: 'road',
+                constructionStarted: false,
+                button: 0,
+            }),
+        ).toBe(true);
+        expect(
+            shouldBeginConstructionOnLeftPointerDown({
+                activeTool: 'road',
+                constructionStarted: true,
+                button: 0,
+            }),
+        ).toBe(false);
+        expect(
+            shouldBeginConstructionOnLeftPointerDown({
+                activeTool: 'select',
+                constructionStarted: false,
+                button: 0,
+            }),
+        ).toBe(false);
     });
 });
