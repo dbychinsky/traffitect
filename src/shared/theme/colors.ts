@@ -3,6 +3,8 @@ export const sceneColors = {
     ground: '#53616a',
     pavement: '#2b3338',
     preview: '#5be0c3',
+    roadMarking: '#f4f1d0',
+    highwayMarking: '#f3c969',
     selection: '#ffd166',
     upgrade: '#7aa7ff',
     regionResidential: '#c98f68',

@@ -1,10 +1,10 @@
 # Traffitect Clipper2 Road Editor Roadmap
 
-**Status:** M2 implementation complete - awaiting manual browser acceptance
+**Status:** M3 implementation complete - awaiting manual browser acceptance
 **Target branch:** `experiment/clipper2`
 **Target worktree:** `D:\projects\traffitect-clipper2`
 **Reference worktree:** `D:\projects\traffitect` (read-only)
-**Last reviewed:** 2026-10-18
+**Last reviewed:** 2026-10-19
 **Tested revision:** local working tree; M2.2 task specification `340d650`
 
 ## Goal And Scope
@@ -674,6 +674,97 @@ all missing/added/symmetric differences are zero.
 
 M2.2 is not finally accepted until these browser scenarios are confirmed by
 the user.
+
+## Migration M3: Profiles, Materials, Markings, And Junction Presentation
+
+**Status:** Implemented - awaiting manual browser acceptance.
+
+### Source-Grounded Profile Mapping
+
+The read-only legacy source defines three profiles in
+`src/core/road-network/roadProfiles.ts`:
+
+| Profile          | Width | Directional lanes | Total lanes | Lane width | Material role |
+| ---------------- | ----: | ----------------: | ----------: | ---------: | ------------- |
+| Legacy `local`   | `1.2` |               `1` |         `2` |      `0.6` | `road`        |
+| Legacy `wide`    | `2.4` |               `2` |         `4` |      `0.6` | `road`        |
+| Legacy `highway` | `1.2` |               `1` |         `2` |      `0.6` | `highway`     |
+| Current `local`  |   `2` |               `1` |         `2` |        `1` | `road`        |
+| Current `wide`   |   `4` |               `2` |         `4` |        `1` | `road`        |
+
+The current 2 m and 4 m lane policy is explicit current-editor semantics, not a
+claim that the legacy lane width was 1 m. Region 01 profile IDs remain
+namespaced as `region-01:legacy:*`; the highway profile is not added to the
+current Build/Upgrade selector because its legacy material and lane metadata are
+not yet a selectable current-editor contract.
+
+### Implemented Modules
+
+- `src/editor/roadProfileSemantics.ts` resolves current and namespaced legacy
+  IDs to typed lane counts, lane width, material role, and marking policy without
+  extending the width-only compiler profile.
+- `src/scene/roadMarkingGeometry.ts` derives deterministic edge lines, center
+  dividers, and four-lane separators from accepted source segments and compiled
+  junction identities.
+- `src/scene/RoadLaneMarkings.tsx` renders non-raycastable visual overlays above
+  the one authoritative Clipper2 pavement union.
+- `src/scene/CityScene.tsx` composes the markings layer without changing input,
+  selection, preview, or pavement ownership.
+- `src/shared/theme/colors.ts` adds road and highway marking colors.
+
+### Presentation Semantics And Boundaries
+
+- The canonical pavement remains one mesh from
+  `compiledGeometry.triangles`; no per-source asphalt meshes or fake coverage
+  overlays were added.
+- Highway material role is visibly distinguished by highway-colored derived
+  markings. Exact per-face highway asphalt attribution is deferred because the
+  current compiled triangle contract does not expose a safe source-to-face
+  material partition. This avoids violating exact `REQUIRED`/`PRODUCED`/
+  `PARTITIONED` coverage invariants.
+- Edge markings and lane dividers are visual-only and excluded from raycasting.
+  They use accepted source segment IDs, profile widths, and typed lane metadata.
+- Markings terminate before endpoint, T, orthogonal, diagonal, and acute
+  junction footprints. Acute-angle clearance is angle-aware, so narrow valid
+  corridor overlaps do not receive stripes through their shared area.
+- The existing compiled union remains the visible intersection presentation;
+  no second junction asphalt surface is generated.
+- Existing Build/Upgrade/Edit controls, current `local`/`wide` geometry widths,
+  right-click cancellation, camera gestures, atomic edits, and history remain
+  unchanged.
+
+### M3 Verification
+
+- Added semantic mapping tests for current profiles, namespaced legacy profiles,
+  highway material role, and unknown metadata.
+- Added marking tests for current and legacy profiles, deterministic reversed
+  endpoints and input order, profile-specific marking counts, T-junctions,
+  orthogonal crossings, and 15/10/5 degree crossings.
+- `npm test`: 21 test files and 118 tests passed.
+- `npm run typecheck`: passed.
+- `npm run lint`: passed.
+- `npm run build`: passed with the existing Vite large-chunk warning.
+- Targeted Prettier checks for touched source and documentation files passed.
+- `git diff --check`: passed with existing line-ending normalization warnings.
+- Browser manual acceptance was not run. Playwright and full browser E2E remain
+  intentionally excluded.
+
+### M3 Manual Browser Acceptance
+
+- [ ] Region 01 keeps its seven authored nodes, six source roads, scenery, and
+      legacy 1.2/2.4 widths.
+- [ ] Legacy local, wide, and highway semantics are visibly differentiated only
+      where the current presentation layer supports them.
+- [ ] Build defaults to current Local 2 m; switching to Wide 4 m updates preview
+      width, accepted pavement, and markings together.
+- [ ] Upgrade changes only the clicked road and updates its derived markings;
+      Edit and selection remain read-only.
+- [ ] Endpoint, T, orthogonal, diagonal, and acute junctions do not show
+      markings crossing the junction footprint or terrain gaps.
+- [ ] Delete, Undo, Redo, Select, hover, right-click cancel, middle-button orbit,
+      and wheel zoom remain correct.
+- [ ] Invalid construction or Upgrade retains the previous accepted pavement and
+      visual presentation while showing its diagnostic.
 
 ## Work Rules
 

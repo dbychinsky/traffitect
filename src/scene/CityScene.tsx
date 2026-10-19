@@ -11,6 +11,7 @@ import {
     createCompiledPavementGeometry,
 } from '#/scene/compiledPavementGeometry';
 import { RegionSceneryLayer } from '#/scene/RegionSceneryLayer';
+import { RoadLaneMarkings } from '#/scene/RoadLaneMarkings';
 import {
     hasExceededRightClickDragThreshold,
     isRightPointerPressed,
@@ -202,6 +203,10 @@ function SceneContent(): ReactElement {
             <directionalLight intensity={1.5} position={[8, 14, 6]} />
             <RegionSceneryLayer />
             <CompiledPavement compiledGeometry={compiledGeometry} />
+            <RoadLaneMarkings
+                network={network}
+                compiledGeometry={compiledGeometry}
+            />
             <SelectedRoadHighlight
                 network={network}
                 segmentId={
