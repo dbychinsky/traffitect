@@ -31,6 +31,10 @@ export interface RoadSegment {
     readonly startNodeId: string;
     readonly endNodeId: string;
     readonly profileId: string;
+    /** Stable visual lineage used to continue marking phase across topology splits. */
+    readonly markingPathId?: string;
+    /** Physical distance from the visual lineage origin to this segment start. */
+    readonly markingPhaseOffset?: number;
     /** Missing geometry is backward-compatible straight geometry. */
     readonly geometry?: RoadSegmentGeometry;
 }

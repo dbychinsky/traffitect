@@ -104,6 +104,49 @@ describe('road marking geometry', () => {
         ).toBe(true);
     });
 
+    it('continues dashed phase across source segments with shared marking lineage', () => {
+        const network: RoadNetwork = {
+            nodes: {
+                first: { id: 'first', position: { x: 0, z: 0 } },
+                middle: { id: 'middle', position: { x: 10, z: 0 } },
+                end: { id: 'end', position: { x: 20, z: 0 } },
+            },
+            segments: {
+                firstRoad: {
+                    id: 'firstRoad',
+                    startNodeId: 'first',
+                    endNodeId: 'middle',
+                    profileId: 'local',
+                    markingPathId: 'main-road',
+                    markingPhaseOffset: 0,
+                },
+                secondRoad: {
+                    id: 'secondRoad',
+                    startNodeId: 'middle',
+                    endNodeId: 'end',
+                    profileId: 'local',
+                    markingPathId: 'main-road',
+                    markingPhaseOffset: 10,
+                },
+            },
+            profiles: { local: { id: 'local', width: 2 } },
+        };
+        const compilation = compileRoadGeometry(network);
+        expect(compilation.status).toBe('valid');
+        if (compilation.status !== 'valid') {
+            return;
+        }
+
+        const markings = calculateRoadLaneMarkings(network, compilation.value);
+        const secondRoadDashes = markings.filter(
+            (marking) =>
+                marking.sourceSegmentId === 'secondRoad' &&
+                marking.style === 'dashed',
+        );
+
+        expect(secondRoadDashes[0]?.center.x).toBeCloseTo(11.6, 5);
+    });
+
     it('preserves legacy highway semantics and skips unknown metadata', () => {
         const highwayNetwork = createStraightNetwork(
             'region-01:legacy:highway',

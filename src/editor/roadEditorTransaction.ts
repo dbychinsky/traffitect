@@ -5,7 +5,11 @@ import {
     resolveCenterlineGeometry,
     tangentOfCenterline,
 } from '#/geometry/roadCenterlineGeometry';
-import { splitCubicBezier } from '#/geometry/cubicBezier';
+import {
+    createCurveFromControlPoint,
+    splitCubicBezier,
+    type CubicBezierCurve,
+} from '#/geometry/cubicBezier';
 import { ROAD_INTERIOR_SNAP_PARAMETER_MARGIN } from '#/editor/roadEndpointSnapping';
 import type {
     GeometryCompilationResult,
@@ -16,6 +20,8 @@ import type {
 
 const POSITION_EPSILON = 1e-6;
 export const ROAD_ANGLE_ASSIST_TOLERANCE_DEGREES = 7.5;
+const MIN_SMOOTH_HANDLE_RATIO = 0.05;
+const MAX_SMOOTH_HANDLE_RATIO = 0.5;
 
 export interface ConstructionEndpoint {
     readonly position: WorldPoint;
@@ -155,6 +161,88 @@ export function applyRoadAngleAssistance(
         x: anchor.position.x + Math.cos(nearest.angle) * length,
         z: anchor.position.z + Math.sin(nearest.angle) * length,
     };
+}
+
+/** Aligns one new cubic handle with an existing endpoint continuation tangent. */
+export function applyRoadTangentAssistance(
+    network: RoadNetwork,
+    curve: CubicBezierCurve,
+    endpoint: ConstructionEndpoint,
+    side: 'start' | 'end',
+): CubicBezierCurve {
+    if (endpoint.nodeId === undefined || endpoint.join !== undefined) {
+        return curve;
+    }
+    const connectedSegments = Object.values(network.segments).filter(
+        (segment) =>
+            segment.startNodeId === endpoint.nodeId ||
+            segment.endNodeId === endpoint.nodeId,
+    );
+    if (connectedSegments.length === 0 || connectedSegments.length > 2) {
+        return curve;
+    }
+    const currentTangent = tangentOfCenterline(
+        { kind: 'cubic-bezier', curve },
+        side === 'start' ? 0 : 1,
+    );
+    if (currentTangent === undefined) {
+        return curve;
+    }
+    const continuationTangent = chooseContinuationTangent(
+        network,
+        endpoint.nodeId,
+        currentTangent,
+    );
+    if (continuationTangent === undefined) {
+        return curve;
+    }
+    const chordLength = distanceBetween(curve.start, curve.end);
+    if (chordLength <= POSITION_EPSILON) {
+        return curve;
+    }
+    const existingHandleLength =
+        side === 'start'
+            ? distanceBetween(curve.start, curve.startControl)
+            : distanceBetween(curve.end, curve.endControl);
+    const handleLength = clamp(
+        existingHandleLength > POSITION_EPSILON
+            ? existingHandleLength
+            : chordLength / 3,
+        chordLength * MIN_SMOOTH_HANDLE_RATIO,
+        chordLength * MAX_SMOOTH_HANDLE_RATIO,
+    );
+    const handle =
+        side === 'start'
+            ? addScaled(curve.start, continuationTangent, handleLength)
+            : addScaled(curve.end, continuationTangent, -handleLength);
+    return side === 'start'
+        ? { ...curve, startControl: handle }
+        : { ...curve, endControl: handle };
+}
+
+/** Builds the cubic source curve shared by preview and committed construction. */
+export function createRoadCubicCurve(
+    network: RoadNetwork,
+    start: ConstructionEndpoint,
+    controlPoint: WorldPoint,
+    end: ConstructionEndpoint,
+    smoothContinuation: boolean,
+): CubicBezierCurve {
+    const curve = createCurveFromControlPoint(
+        start.position,
+        controlPoint,
+        end.position,
+    );
+    if (!smoothContinuation) {
+        return curve;
+    }
+    const startSmoothed = applyRoadTangentAssistance(
+        network,
+        curve,
+        start,
+        'start',
+    );
+    return applyRoadTangentAssistance(network, startSmoothed, end, 'end');
 }
 
 /** Compiles one candidate road and returns an atomic publish decision. */
@@ -388,9 +476,21 @@ function splitTargetSegment(
             ],
         };
     }
+    const markingPathId = target.markingPathId ?? target.id;
+    const markingPhaseOffset = target.markingPhaseOffset ?? 0;
+    const firstChildWithMarkingLineage = {
+        ...firstChild,
+        markingPathId,
+        markingPhaseOffset,
+    };
+    const secondChildWithMarkingLineage = {
+        ...secondChild,
+        markingPathId,
+        markingPhaseOffset: markingPhaseOffset + childLengths[0]!,
+    };
     nodes[nodeId] = { id: nodeId, position };
-    segments[target.id] = firstChild;
-    segments[childSegmentId] = secondChild;
+    segments[target.id] = firstChildWithMarkingLineage;
+    segments[childSegmentId] = secondChildWithMarkingLineage;
     return {
         status: 'valid',
         nodeId,
@@ -487,6 +587,24 @@ function resolveAnchorTangents(
         });
 }
 
+function chooseContinuationTangent(
+    network: RoadNetwork,
+    nodeId: string,
+    currentTangent: WorldPoint,
+): WorldPoint | undefined {
+    const candidates = resolveAnchorTangents(network, {
+        nodeId,
+        position: { x: 0, z: 0 },
+    });
+    return candidates
+        .flatMap((tangent) => [tangent, { x: -tangent.x, z: -tangent.z }])
+        .map((tangent) => ({
+            tangent,
+            score: tangent.x * currentTangent.x + tangent.z * currentTangent.z,
+        }))
+        .sort((first, second) => second.score - first.score)[0]?.tangent;
+}
+
 function angularDistance(first: number, second: number): number {
     const difference = Math.abs(first - second) % (2 * Math.PI);
     return Math.min(difference, 2 * Math.PI - difference);
@@ -555,6 +673,21 @@ function nextStableId(
 
 function distanceBetween(first: WorldPoint, second: WorldPoint): number {
     return Math.hypot(first.x - second.x, first.z - second.z);
+}
+
+function addScaled(
+    point: WorldPoint,
+    direction: WorldPoint,
+    scale: number,
+): WorldPoint {
+    return {
+        x: point.x + direction.x * scale,
+        z: point.z + direction.z * scale,
+    };
+}
+
+function clamp(value: number, minimum: number, maximum: number): number {
+    return Math.max(minimum, Math.min(maximum, value));
 }
 
 function isReferencedEndpoint(network: RoadNetwork, nodeId: string): boolean {

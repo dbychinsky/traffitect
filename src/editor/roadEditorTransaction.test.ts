@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { evaluateCubicBezier } from '#/geometry/cubicBezier';
+import {
+    evaluateCubicBezier,
+    evaluateCubicBezierDerivative,
+} from '#/geometry/cubicBezier';
 import { createEmptyRoadNetwork } from '#/state/roadEditorStore';
 import {
     applyRoadAngleAssistance,
+    applyRoadTangentAssistance,
     snapConstructionEndpoint,
     transactRoadConstruction,
 } from './roadEditorTransaction';
@@ -132,7 +136,17 @@ describe('road editor transactions', () => {
         }
 
         const second = transactRoadConstruction(
-            first.candidate,
+            {
+                ...first.candidate,
+                segments: {
+                    ...first.candidate.segments,
+                    'segment-1': {
+                        ...first.candidate.segments['segment-1']!,
+                        markingPathId: 'main-road',
+                        markingPhaseOffset: 3,
+                    },
+                },
+            },
             { position: { x: 0, z: 10 } },
             {
                 position: { x: 0, z: 0 },
@@ -153,8 +167,18 @@ describe('road editor transactions', () => {
             z: 0,
         });
         expect(second.candidate.segments).toMatchObject({
-            'segment-1': { startNodeId: 'node-1', endNodeId: 'node-3' },
-            'segment-2': { startNodeId: 'node-3', endNodeId: 'node-2' },
+            'segment-1': {
+                startNodeId: 'node-1',
+                endNodeId: 'node-3',
+                markingPathId: 'main-road',
+                markingPhaseOffset: 3,
+            },
+            'segment-2': {
+                startNodeId: 'node-3',
+                endNodeId: 'node-2',
+                markingPathId: 'main-road',
+                markingPhaseOffset: 13,
+            },
             'segment-3': { startNodeId: 'node-4', endNodeId: 'node-3' },
         });
         expect(second.compilation.value.junctions).toEqual(
@@ -463,6 +487,86 @@ describe('road editor transactions', () => {
             diagonal,
             6,
         );
+    });
+
+    it('aligns an opt-in cubic continuation to a straight endpoint tangent', () => {
+        const first = transactRoadConstruction(
+            createEmptyRoadNetwork(),
+            { position: { x: 0, z: 0 } },
+            { x: 10, z: 0 },
+            'local',
+        );
+        expect(first.status).toBe('valid');
+        if (first.status !== 'valid') {
+            return;
+        }
+
+        const curve = {
+            start: { x: 10, z: 0 },
+            startControl: { x: 12, z: 4 },
+            endControl: { x: 18, z: 4 },
+            end: { x: 20, z: 0 },
+        };
+        const smoothed = applyRoadTangentAssistance(
+            first.candidate,
+            curve,
+            { position: curve.start, nodeId: 'node-2' },
+            'start',
+        );
+        const derivative = evaluateCubicBezierDerivative(smoothed, 0);
+
+        expect(smoothed.start).toEqual(curve.start);
+        expect(derivative.z).toBeCloseTo(0, 8);
+        expect(derivative.x).toBeGreaterThan(0);
+        expect(smoothed.endControl).toEqual(curve.endControl);
+    });
+
+    it('does not smooth an opt-in continuation at a degree-three junction', () => {
+        const first = transactRoadConstruction(
+            createEmptyRoadNetwork(),
+            { position: { x: 0, z: 0 } },
+            { x: 10, z: 0 },
+            'local',
+        );
+        expect(first.status).toBe('valid');
+        if (first.status !== 'valid') {
+            return;
+        }
+        const second = transactRoadConstruction(
+            first.candidate,
+            { position: { x: 10, z: 0 }, nodeId: 'node-2' },
+            { x: 10, z: 10 },
+            'local',
+        );
+        expect(second.status).toBe('valid');
+        if (second.status !== 'valid') {
+            return;
+        }
+        const third = transactRoadConstruction(
+            second.candidate,
+            { position: { x: 10, z: 0 }, nodeId: 'node-2' },
+            { x: 20, z: 0 },
+            'local',
+        );
+        expect(third.status).toBe('valid');
+        if (third.status !== 'valid') {
+            return;
+        }
+
+        const curve = {
+            start: { x: 10, z: 0 },
+            startControl: { x: 12, z: 4 },
+            endControl: { x: 18, z: 4 },
+            end: { x: 20, z: 0 },
+        };
+        expect(
+            applyRoadTangentAssistance(
+                third.candidate,
+                curve,
+                { position: curve.start, nodeId: 'node-2' },
+                'start',
+            ),
+        ).toEqual(curve);
     });
 
     it('rejects zero-length construction without changing the source network', () => {

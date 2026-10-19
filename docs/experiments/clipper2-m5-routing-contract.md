@@ -112,5 +112,18 @@ either child centerline would be shorter than the target road width.
 Interior projection and splitting are never inferred from a visual crossing.
 No confirmed snap means no source graph connection.
 
+## M5.2b Geometry Assistance And Marking Lineage
+
+M5.2b does not infer routing connections from pavement overlap or from the
+smooth-continuation preview. Tangent assistance changes only cubic control
+handles before source transaction validation. It is applied at degree-two
+endpoint nodes; degree-three and higher nodes remain explicit branch points
+unless a separate source join is intentionally confirmed.
+
+When an accepted source segment is split, both children retain the source
+marking lineage and carry cumulative arc-length phase offsets. Markings use
+those offsets for visual dash continuity only. They do not create graph edges,
+change route costs, or alter the canonical compiled pavement union.
+
 M5 does not add lane direction, lane graphs, traffic demand, signals, vehicles,
 or persistence.

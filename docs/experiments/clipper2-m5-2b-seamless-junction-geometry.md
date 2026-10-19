@@ -2,7 +2,8 @@
 
 **Target:** `experiment/clipper2`  
 **Depends on:** accepted M5.2a source-graph connectivity, atomic splitting, routing, Undo/Redo and pointer contracts.  
-**Status:** specification; implementation pending.
+**Status:** implementation and browser acceptance complete; M5.2b remains
+limited to editor geometry, rendering, markings, and source-graph invariants.
 
 ## 1. User problem and outcome
 
@@ -15,6 +16,7 @@ An ordinary connected continuation should look continuous, with clean road borde
 ## 2. Investigation before changes
 
 Inspect current repo implementation, M4–M5.2a documents, geometry helpers, road meshes, markings, snapping, RoadToolPanel, CityScene, route overlays, roadEditorTransaction, and store. Use screenshots from reproducible Canvas actions to classify faults separately:
+
 - Centerline endpoint coordinates and tangent mismatch.
 - Road surface polygon/mesh gaps or overlap.
 - Border rendering and z-fighting.
@@ -26,6 +28,7 @@ Write a short implementation plan with invariants and selected geometry techniqu
 ## 3. Curve tangent snapping (G0 + optional G1)
 
 For a new cubic continuation at a confirmed existing endpoint, derive the outgoing tangent from the attached straight/cubic centerline. Offer **opt-in/clearly indicated smooth continuation** so the incoming and outgoing tangents are collinear and point consistently; adjust the cubic handle(s), not the confirmed snapped node. Distinguish:
+
 - **G0:** endpoints coincide exactly.
 - **G1:** tangent directions align at continuation, without necessarily equal derivative magnitudes.
 - **C1 (not required):** derivative magnitudes match.
@@ -39,6 +42,7 @@ Do not silently impose G1 on ordinary T/X junction branches: many branches meet 
 ## 4. Road surface and junction meshing
 
 Provide a deterministic, geometry-aware construction of visible asphalt at nodes:
+
 - At degree-2 continuation, connect strip boundaries without seams, cracks, visible caps or unintentional width jumps.
 - At degree-3/4 junction, merge incident road footprints (prefer existing polygon/Clipper2 facilities after reviewing their contracts), producing valid union/intersection geometry rather than transparent gaps or z-fighting overlap.
 - Use correct tangent/normal near cubic ends and joins; handle varying road widths, acute angles and near-parallel incidents.
@@ -88,6 +92,7 @@ Prefer geometric assertions over screenshot-only snapshots. Do not weaken tests 
 ## 9. Mandatory Playwright browser acceptance
 
 Start dev server and use Chromium with genuine Canvas pointer events, with test-only world/screen projection support if needed. Build and photograph:
+
 - A: straight→straight continuation (180°).
 - B: straight→curve smooth continuation.
 - C: curve→curve smooth continuation.

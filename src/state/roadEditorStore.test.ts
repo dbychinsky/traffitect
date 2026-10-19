@@ -142,6 +142,32 @@ describe('useRoadEditorStore', () => {
         expect(state.curveDraft).toBeUndefined();
     });
 
+    it('uses the same smooth cubic geometry for preview and commit', () => {
+        const editor = useRoadEditorStore.getState();
+        commitRoad(editor, { x: 0, z: 0 }, { x: 10, z: 0 });
+        editor.setSmoothContinuation(true);
+        editor.selectSourceGeometry('cubic-bezier');
+        editor.beginConstruction(
+            { x: 10, z: 0 },
+            { position: { x: 10, z: 0 }, nodeId: 'node-2' },
+        );
+        editor.commitConstruction({ x: 14, z: 4 });
+        editor.updatePreview({ x: 20, z: 0 });
+        const preview = useRoadEditorStore.getState().curveDraft;
+
+        editor.commitConstruction({ x: 20, z: 0 });
+        const committed =
+            useRoadEditorStore.getState().network.segments['segment-2']
+                ?.geometry;
+
+        expect(preview).toBeDefined();
+        expect(committed).toMatchObject({
+            kind: 'cubic-bezier',
+            startControl: preview?.startControl,
+            endControl: preview?.endControl,
+        });
+    });
+
     it('cancels an incomplete cubic gesture without history or source records', () => {
         const editor = useRoadEditorStore.getState();
         editor.selectSourceGeometry('cubic-bezier');

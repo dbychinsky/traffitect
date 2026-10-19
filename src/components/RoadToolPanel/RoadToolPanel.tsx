@@ -18,6 +18,9 @@ export function RoadToolPanel(): ReactElement {
     const snapToRoadEndpoints = useRoadEditorStore(
         (state) => state.snapToRoadEndpoints,
     );
+    const smoothContinuation = useRoadEditorStore(
+        (state) => state.smoothContinuation,
+    );
     const upgradeProfileId = useRoadEditorStore(
         (state) => state.upgradeProfileId,
     );
@@ -44,6 +47,9 @@ export function RoadToolPanel(): ReactElement {
     );
     const setSnapToRoadEndpoints = useRoadEditorStore(
         (state) => state.setSnapToRoadEndpoints,
+    );
+    const setSmoothContinuation = useRoadEditorStore(
+        (state) => state.setSmoothContinuation,
     );
     const selectSourceGeometry = useRoadEditorStore(
         (state) => state.selectSourceGeometry,
@@ -199,6 +205,18 @@ export function RoadToolPanel(): ReactElement {
                         />
                         <span>Magnetic snapping</span>
                         <strong>{snapToRoadEndpoints ? 'ON' : 'OFF'}</strong>
+                    </label>
+                    <label className={styles.snapToggle}>
+                        <input
+                            type="checkbox"
+                            aria-label="Smooth continuation"
+                            checked={smoothContinuation}
+                            onChange={(event) =>
+                                setSmoothContinuation(event.target.checked)
+                            }
+                        />
+                        <span>Smooth continuation</span>
+                        <strong>{smoothContinuation ? 'ON' : 'OFF'}</strong>
                     </label>
                 </>
             )}

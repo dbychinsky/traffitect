@@ -24,6 +24,9 @@ describe('RoadToolPanel', () => {
         expect(
             screen.getByRole('checkbox', { name: 'Magnetic snapping' }),
         ).toBeChecked();
+        expect(
+            screen.getByRole('checkbox', { name: 'Smooth continuation' }),
+        ).not.toBeChecked();
 
         fireEvent.change(
             screen.getByRole('combobox', { name: 'Road profile' }),
@@ -44,6 +47,11 @@ describe('RoadToolPanel', () => {
             screen.getByRole('checkbox', { name: 'Magnetic snapping' }),
         );
         expect(useRoadEditorStore.getState().snapToRoadEndpoints).toBe(false);
+
+        fireEvent.click(
+            screen.getByRole('checkbox', { name: 'Smooth continuation' }),
+        );
+        expect(useRoadEditorStore.getState().smoothContinuation).toBe(true);
     });
 
     it('shows source identity and a read-only profile for a selected road', () => {
@@ -102,6 +110,7 @@ describe('RoadToolPanel', () => {
         expect(state.sourceProfileId).toBe('local');
         expect(state.sourceGeometryKind).toBe('straight');
         expect(state.snapToRoadEndpoints).toBe(true);
+        expect(state.smoothContinuation).toBe(false);
         expect(state.network.segments).toEqual({});
         expect(state.routeSelection).toEqual({ waypointNodeIds: [] });
         expect(state.past).toEqual([]);
@@ -113,6 +122,9 @@ describe('RoadToolPanel', () => {
         expect(
             screen.getByRole('checkbox', { name: 'Magnetic snapping' }),
         ).toBeChecked();
+        expect(
+            screen.getByRole('checkbox', { name: 'Smooth continuation' }),
+        ).not.toBeChecked();
     });
 
     it('uses progressive map-first route construction', () => {

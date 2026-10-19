@@ -1340,9 +1340,58 @@ verification.
 
 ### M5.2a Scope Boundary
 
-Full intersection meshes, seamless pavement-border redesign, road marking
-redesign, vehicles, traffic lights, traffic simulation, and M5.2b are out of
-scope.
+At M5.2a completion, full intersection meshes, seamless pavement-border
+redesign, road marking redesign, vehicles, traffic lights, traffic simulation,
+and M5.2b remained out of scope.
+
+## M5.2b: Seamless Junction Geometry And Curve Tangent Snapping
+
+**Status:** Implementation and Canvas verification complete.
+
+### Implemented Behavior
+
+- Curve construction uses one cubic source-curve builder for preview and commit,
+  so the displayed control geometry and accepted segment metadata share the
+  same endpoint and control-point calculation.
+- Optional smooth continuation aligns a new cubic endpoint handle to a single
+  existing continuation tangent at degree-two source nodes. Degree-three and
+  higher junctions remain explicit corners unless the user creates a separate
+  branch with a deliberate join.
+- Split source segments retain marking lineage and cumulative arc-length phase
+  offsets, allowing dashed markings to continue across derived pieces without
+  changing routing topology.
+- Exterior border rendering is derived from the canonical compiled pavement
+  components; source segment meshes are not used to create a second asphalt
+  surface or internal junction seams.
+- Selected cubic roads use their flattened source centerline for the selection
+  overlay, and the Build panel exposes a `Smooth continuation` toggle with a
+  tangent preview cue.
+
+### M5.2b Verification
+
+- RED regressions were added for cubic tangent assistance, degree-three corner
+  preservation, split marking phase, exterior boundary derivation, preview and
+  commit geometry agreement, and the smooth-continuation UI toggle.
+- Targeted M5.2b tests passed: 5 test files and 87 tests.
+- Full Vitest passed: 32 test files and 228 tests. Typecheck, lint, and
+  production build passed.
+- Repository-wide Prettier check still reports pre-existing formatting drift in
+  unrelated files; only touched files were formatted.
+- Browser checks confirmed the application loads with no application console
+  errors and exposes the new control. Playwright acceptance passed 8/8: A
+  straight continuation, B straight-to-curve, C curve-to-curve, D sharp
+  corner, E straight and cubic T-junctions, F explicit X and unsnapped
+  crossings with source-route separation, G repeated split/Upgrade/Delete/
+  Undo/Redo, and H joined routing, Close/Open road results, snap-off, and RMB
+  cancellation.
+  Preview/commit comparison and close-up visual review found no gaps, internal
+  border seams, z-fighting, marking discontinuities, or false route joins.
+  Artifacts are in `artifacts/`.
+
+### M5.2b Scope Boundary
+
+This stage does not change the source routing model, add lane simulation,
+vehicles, traffic lights, or introduce a second physical asphalt pipeline.
 
 ## Default Editor Startup
 

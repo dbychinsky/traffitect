@@ -127,6 +127,7 @@ function calculateSegmentMarkings(
         return [];
     }
     const markings: RoadMarkingGeometry[] = [];
+    const markingPhaseOffset = getMarkingPhaseOffset(segment);
     const edgeOffset = Math.max(0, profile.width / 2 - ROAD_EDGE_MARKING_INSET);
     for (const offset of [-edgeOffset, edgeOffset]) {
         const intervals = calculateVisibleIntervals(
@@ -163,6 +164,7 @@ function calculateSegmentMarkings(
             intervals,
             0,
             semantics.materialRole,
+            markingPhaseOffset,
         );
         return markings;
     }
@@ -183,6 +185,7 @@ function calculateSegmentMarkings(
             intervals,
             offset,
             semantics.materialRole,
+            markingPhaseOffset,
         );
     }
     for (const offset of [
@@ -231,6 +234,7 @@ function calculateCurvedSegmentMarkings(
         return [];
     }
     const markings: RoadMarkingGeometry[] = [];
+    const markingPhaseOffset = getMarkingPhaseOffset(segment);
     const edgeOffset = Math.max(0, width / 2 - ROAD_EDGE_MARKING_INSET);
     for (const offset of [-edgeOffset, edgeOffset]) {
         const visibleIntervals = calculateCurveVisibleIntervals(
@@ -266,6 +270,7 @@ function calculateCurvedSegmentMarkings(
             visibleIntervals,
             0,
             materialRole,
+            markingPhaseOffset,
         );
         return markings;
     }
@@ -285,6 +290,7 @@ function calculateCurvedSegmentMarkings(
             visibleIntervals,
             offset,
             materialRole,
+            markingPhaseOffset,
         );
     }
     for (const offset of [
@@ -547,13 +553,19 @@ function appendCurveDashedMarkings(
     intervals: readonly VisibleInterval[],
     offset: number,
     materialRole: 'road' | 'highway',
+    markingPhaseOffset: number,
 ): void {
     for (const interval of intervals) {
+        const period = ROAD_CENTER_DASH_LENGTH + ROAD_CENTER_DASH_GAP;
         for (
-            let distance = interval.start;
+            let distance = firstDashStart(
+                interval.start,
+                markingPhaseOffset,
+                period,
+            );
             distance + ROAD_CENTER_DASH_LENGTH <=
             interval.end + GEOMETRY_EPSILON;
-            distance += ROAD_CENTER_DASH_LENGTH + ROAD_CENTER_DASH_GAP
+            distance += period
         ) {
             markings.push(
                 createCurveMarking(
@@ -925,13 +937,19 @@ function appendDashedMarkings(
     intervals: readonly VisibleInterval[],
     offset: number,
     materialRole: 'road' | 'highway',
+    markingPhaseOffset: number,
 ): void {
     for (const interval of intervals) {
+        const period = ROAD_CENTER_DASH_LENGTH + ROAD_CENTER_DASH_GAP;
         for (
-            let distance = interval.start;
+            let distance = firstDashStart(
+                interval.start,
+                markingPhaseOffset,
+                period,
+            );
             distance + ROAD_CENTER_DASH_LENGTH <=
             interval.end + GEOMETRY_EPSILON;
-            distance += ROAD_CENTER_DASH_LENGTH + ROAD_CENTER_DASH_GAP
+            distance += period
         ) {
             markings.push(
                 createMarking(
@@ -947,6 +965,26 @@ function appendDashedMarkings(
             );
         }
     }
+}
+
+function firstDashStart(
+    intervalStart: number,
+    phaseOffset: number,
+    period: number,
+): number {
+    return (
+        Math.ceil((phaseOffset + intervalStart - GEOMETRY_EPSILON) / period) *
+            period -
+        phaseOffset
+    );
+}
+
+function getMarkingPhaseOffset(segment: RoadSegment): number {
+    return segment.markingPathId !== undefined &&
+        segment.markingPhaseOffset !== undefined &&
+        Number.isFinite(segment.markingPhaseOffset)
+        ? segment.markingPhaseOffset
+        : 0;
 }
 
 function createMarking(

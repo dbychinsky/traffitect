@@ -49,8 +49,13 @@ import {
 } from '#/state/roadEditorStore';
 import { useViewStore } from '#/state/viewStore';
 import { useRoadEditorCameraKeyboard } from '#/scene/roadEditorCameraKeyboard';
-import type { CubicBezierCurve } from '#/geometry/cubicBezier';
+import {
+    evaluateCubicBezierTangent,
+    flattenCubicBezier,
+    type CubicBezierCurve,
+} from '#/geometry/cubicBezier';
 import { createCurveRoadPreviewGeometry } from '#/scene/curveRoadPreviewGeometry';
+import { RoadExteriorBorders } from '#/scene/RoadExteriorBorders';
 import {
     createRoutePolyline,
     createSourceSegmentPolyline,
@@ -116,6 +121,9 @@ function SceneContent(): ReactElement {
     const activeTool = useRoadEditorStore((state) => state.activeTool);
     const snapToRoadEndpoints = useRoadEditorStore(
         (state) => state.snapToRoadEndpoints,
+    );
+    const smoothContinuation = useRoadEditorStore(
+        (state) => state.smoothContinuation,
     );
     const snapTarget = useRoadEditorStore((state) => state.snapTarget);
     const setSnapTarget = useRoadEditorStore((state) => state.setSnapTarget);
@@ -496,6 +504,7 @@ function SceneContent(): ReactElement {
             <ambientLight intensity={0.65} />
             <directionalLight intensity={1.5} position={[8, 14, 6]} />
             <CompiledPavement compiledGeometry={compiledGeometry} />
+            <RoadExteriorBorders compiledGeometry={compiledGeometry} />
             <RoadLaneMarkings
                 network={network}
                 compiledGeometry={compiledGeometry}
@@ -533,6 +542,10 @@ function SceneContent(): ReactElement {
                 end={previewEnd}
                 curve={curveDraft}
                 width={network.profiles[sourceProfileId]?.width ?? 0}
+            />
+            <TangentPreviewCue
+                curve={curveDraft}
+                enabled={smoothContinuation}
             />
             {activeTool === 'road' &&
                 snapToRoadEndpoints &&
@@ -900,23 +913,23 @@ function SelectedRoadHighlight({
         if (start === undefined || end === undefined) {
             return undefined;
         }
-        const value = new THREE.BufferGeometry();
-        value.setAttribute(
-            'position',
-            new THREE.Float32BufferAttribute(
-                [
-                    start.position.x,
-                    0.09,
-                    start.position.z,
-                    end.position.x,
-                    0.09,
-                    end.position.z,
-                ],
-                3,
-            ),
-        );
-        return value;
-    }, [end, start]);
+        const points =
+            segment?.geometry?.kind === 'cubic-bezier'
+                ? flattenCubicBezier(
+                      {
+                          start: start.position,
+                          startControl: segment.geometry.startControl,
+                          endControl: segment.geometry.endControl,
+                          end: end.position,
+                      },
+                      {
+                          flatteningError: 0.02,
+                          maxSubdivisionDepth: 10,
+                      },
+                  ).map(({ position }) => position)
+                : [start.position, end.position];
+        return createPolylineGeometry(points, 0.09);
+    }, [end, segment, start]);
     useEffect(() => {
         return () => geometry?.dispose();
     }, [geometry]);
@@ -1024,6 +1037,61 @@ function CurvePreviewRoad({
                 opacity={0.72}
             />
         </mesh>
+    );
+}
+
+function TangentPreviewCue({
+    curve,
+    enabled,
+}: {
+    readonly curve?: CubicBezierCurve;
+    readonly enabled: boolean;
+}): ReactElement | null {
+    const geometry = useMemo(() => {
+        if (!enabled || curve === undefined) {
+            return undefined;
+        }
+        const startTangent = evaluateCubicBezierTangent(curve, 0);
+        const endTangent = evaluateCubicBezierTangent(curve, 1);
+        if (startTangent === undefined || endTangent === undefined) {
+            return undefined;
+        }
+        const handleLength = 1.2;
+        const positions = [
+            curve.start.x,
+            0,
+            curve.start.z,
+            curve.start.x + startTangent.x * handleLength,
+            0,
+            curve.start.z + startTangent.z * handleLength,
+            curve.end.x,
+            0,
+            curve.end.z,
+            curve.end.x - endTangent.x * handleLength,
+            0,
+            curve.end.z - endTangent.z * handleLength,
+        ];
+        const value = new THREE.BufferGeometry();
+        value.setAttribute(
+            'position',
+            new THREE.Float32BufferAttribute(positions, 3),
+        );
+        return value;
+    }, [curve, enabled]);
+
+    useEffect(() => () => geometry?.dispose(), [geometry]);
+
+    if (geometry === undefined) {
+        return null;
+    }
+    return (
+        <lineSegments
+            geometry={geometry}
+            position-y={ROAD_PREVIEW_HEIGHT + 0.04}
+            raycast={ignoreRaycast}
+        >
+            <lineBasicMaterial color={sceneColors.routeHover} />
+        </lineSegments>
     );
 }
 

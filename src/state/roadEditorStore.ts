@@ -3,16 +3,14 @@ import {
     applyRoadAngleAssistance,
     createRoadDeletionCandidate,
     createRoadProfileCandidate,
+    createRoadCubicCurve,
     snapConstructionEndpoint,
     transactRoadConstruction,
     type ConstructionEndpoint,
     type ReplacedRoadSegments,
 } from '#/editor/roadEditorTransaction';
 import { createEditorProfiles } from '#/editor/roadProfileCatalog';
-import {
-    createCurveFromControlPoint,
-    type CubicBezierCurve,
-} from '#/geometry/cubicBezier';
+import type { CubicBezierCurve } from '#/geometry/cubicBezier';
 import {
     appendHistorySnapshot,
     cloneRoadNetwork,
@@ -97,6 +95,7 @@ export interface RoadEditorState {
     readonly sourceProfileId: string;
     readonly sourceGeometryKind: RoadConstructionGeometryKind;
     readonly snapToRoadEndpoints: boolean;
+    readonly smoothContinuation: boolean;
     readonly snapTarget?: RoadSnapTarget;
     readonly upgradeProfileId: string;
     readonly network: RoadNetwork;
@@ -123,6 +122,7 @@ export interface RoadEditorState {
     readonly lastSuccessfulOperation?: RoadEditorOperation;
     readonly selectTool: (tool: RoadEditorTool) => void;
     readonly setSnapToRoadEndpoints: (enabled: boolean) => void;
+    readonly setSmoothContinuation: (enabled: boolean) => void;
     readonly setSnapTarget: (target: RoadSnapTarget | undefined) => void;
     readonly selectSourceProfile: (profileId: string) => void;
     readonly selectSourceGeometry: (kind: RoadConstructionGeometryKind) => void;
@@ -187,6 +187,7 @@ export const useRoadEditorStore = create<RoadEditorState>()((set, get) => ({
     sourceProfileId: 'local',
     sourceGeometryKind: 'straight',
     snapToRoadEndpoints: true,
+    smoothContinuation: false,
     snapTarget: undefined,
     upgradeProfileId: 'wide',
     network: createEmptyRoadNetwork(),
@@ -224,6 +225,7 @@ export const useRoadEditorStore = create<RoadEditorState>()((set, get) => ({
     },
     setSnapToRoadEndpoints: (enabled) =>
         set({ snapToRoadEndpoints: enabled, snapTarget: undefined }),
+    setSmoothContinuation: (smoothContinuation) => set({ smoothContinuation }),
     setSnapTarget: (snapTarget) => set({ snapTarget }),
     selectSourceProfile: (sourceProfileId) => set({ sourceProfileId }),
     selectSourceGeometry: (sourceGeometryKind) =>
@@ -344,23 +346,25 @@ export const useRoadEditorStore = create<RoadEditorState>()((set, get) => ({
         if (state.constructionStart === undefined) {
             return;
         }
-        const previewPoint = resolveConstructionPoint(
-            state,
-            point,
-            snappedEndpoint,
+        const shouldSnapEnd =
             state.sourceGeometryKind === 'straight' ||
-                state.curveControlPoint !== undefined,
-        );
+            state.curveControlPoint !== undefined;
+        const previewEndpoint = shouldSnapEnd
+            ? resolveConstructionEndpoint(state, point, snappedEndpoint, true)
+            : { position: point };
+        const previewPoint = previewEndpoint.position;
         if (
             state.sourceGeometryKind === 'cubic-bezier' &&
             state.curveControlPoint !== undefined
         ) {
             set({
                 previewEnd: previewPoint,
-                curveDraft: createCurveFromControlPoint(
-                    state.constructionStart.position,
+                curveDraft: createRoadCubicCurve(
+                    state.network,
+                    state.constructionStart,
                     state.curveControlPoint,
-                    previewPoint,
+                    previewEndpoint,
+                    state.smoothContinuation,
                 ),
             });
             return;
@@ -386,10 +390,12 @@ export const useRoadEditorStore = create<RoadEditorState>()((set, get) => ({
             set({
                 previewEnd: commitPoint,
                 curveControlPoint: commitPoint,
-                curveDraft: createCurveFromControlPoint(
-                    state.constructionStart.position,
+                curveDraft: createRoadCubicCurve(
+                    state.network,
+                    state.constructionStart,
                     commitPoint,
-                    commitPoint,
+                    { position: commitPoint },
+                    state.smoothContinuation,
                 ),
             });
             return;
@@ -398,10 +404,12 @@ export const useRoadEditorStore = create<RoadEditorState>()((set, get) => ({
             state.sourceGeometryKind === 'cubic-bezier' &&
             state.curveControlPoint !== undefined
                 ? (() => {
-                      const curve = createCurveFromControlPoint(
-                          state.constructionStart!.position,
+                      const curve = createRoadCubicCurve(
+                          state.network,
+                          state.constructionStart!,
                           state.curveControlPoint!,
-                          commitPoint,
+                          commitEndpoint,
+                          state.smoothContinuation,
                       );
                       return {
                           kind: 'cubic-bezier' as const,
@@ -483,6 +491,7 @@ export const useRoadEditorStore = create<RoadEditorState>()((set, get) => ({
             sourceProfileId: 'local',
             sourceGeometryKind: 'straight',
             snapToRoadEndpoints: true,
+            smoothContinuation: false,
             network: createEmptyRoadNetwork(),
             compiledGeometry: undefined,
             unavailableSegmentIds: [],
@@ -535,18 +544,6 @@ function resolveConstructionEndpoint(
             point,
         ),
     };
-}
-
-function resolveConstructionPoint(
-    state: RoadEditorState,
-    point: WorldPoint,
-    snappedEndpoint: ConstructionEndpoint | undefined,
-    shouldSnap: boolean,
-): WorldPoint {
-    return shouldSnap
-        ? resolveConstructionEndpoint(state, point, snappedEndpoint, true)
-              .position
-        : point;
 }
 
 function publishEdit(
@@ -851,6 +848,7 @@ export function getRoadEditorSnapshot(): RoadEditorTestSnapshot {
         tool: state.activeTool,
         sourceProfileId: state.sourceProfileId,
         snapToRoadEndpoints: state.snapToRoadEndpoints,
+        smoothContinuation: state.smoothContinuation,
         snapTarget: state.snapTarget,
         upgradeProfileId: state.upgradeProfileId,
         acceptedNodeCount: Object.keys(state.network.nodes).length,
@@ -901,6 +899,7 @@ export interface RoadEditorTestSnapshot {
     readonly tool: RoadEditorTool;
     readonly sourceProfileId: string;
     readonly snapToRoadEndpoints: boolean;
+    readonly smoothContinuation: boolean;
     readonly snapTarget?: RoadSnapTarget;
     readonly upgradeProfileId: string;
     readonly acceptedNodeCount: number;

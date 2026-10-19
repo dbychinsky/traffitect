@@ -205,6 +205,18 @@ accent without creating per-road asphalt meshes or violating coverage checks.
 This is presentation support, not a claim of exact legacy asphalt partition
 parity.
 
+## M5.2b Seamless Geometry Status
+
+M5.2b adds optional cubic tangent assistance and a derived exterior-border
+overlay while preserving the canonical Clipper2 pavement union. Smooth
+continuation is editor assistance only: it does not create source graph edges,
+change routing, or turn visual crossings into connected junctions. Split source
+segments retain marking lineage and cumulative arc-length phase for dashed
+continuity. Canvas acceptance for straight, curved, T, X, branch, upgrade,
+history, and routing scenarios passed; screenshots are retained in
+`artifacts/`. The existing Three.js deprecation and duplicate-instance
+warnings remain non-blocking.
+
 M3 automated coverage includes semantic mapping, unknown metadata, deterministic
 endpoint reversal and record order, current and legacy profile marking layouts,
 T-junction and orthogonal trimming, and 15/10/5 degree crossing clearance.
