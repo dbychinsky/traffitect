@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { evaluateCubicBezierDerivative } from '#/geometry/cubicBezier';
 import { REGION_01 } from '#/region/regionDefinition';
 import { calculateRoadLaneMarkings } from '#/scene/roadMarkingGeometry';
 import {
@@ -59,6 +60,9 @@ describe('useRoadEditorStore', () => {
         expect(state.upgradeProfileId).toBe('wide');
         expect(state.network).toEqual(createEmptyRoadNetwork());
         expect(state.compiledGeometry).toBeUndefined();
+        expect(state.laneGraphResult.status).toBe('valid');
+        expect(Object.keys(state.laneGraphResult.graph.lanes)).toHaveLength(0);
+        expect(state.laneDebugVisible).toBe(false);
         expect(state.unavailableSegmentIds).toEqual([]);
         expect(state.routeSelection).toEqual({ waypointNodeIds: [] });
         expect(state.routeResult).toBeUndefined();
@@ -85,6 +89,39 @@ describe('useRoadEditorStore', () => {
         expect(state.lastHistoryCommand).toBeUndefined();
         expect(state.lastHistoryFailure).toBeUndefined();
         expect(state.lastSuccessfulOperation).toBeUndefined();
+    });
+
+    it('rebuilds the derived lane graph across edits, closures, history, and reset', () => {
+        const editor = useRoadEditorStore.getState();
+        editor.beginConstruction({ x: 0, z: 0 });
+        editor.commitConstruction({ x: 10, z: 0 });
+
+        expect(getRoadEditorSnapshot()).toMatchObject({
+            laneGraphStatus: 'valid',
+            laneCount: 2,
+            laneConnectionCount: 0,
+        });
+
+        editor.setSegmentAvailability('segment-1', false);
+        expect(getRoadEditorSnapshot().laneCount).toBe(2);
+        expect(getRoadEditorSnapshot().unavailableSegmentIds).toEqual([
+            'segment-1',
+        ]);
+
+        editor.undo();
+        expect(getRoadEditorSnapshot()).toMatchObject({
+            laneCount: 0,
+            laneConnectionCount: 0,
+        });
+
+        editor.redo();
+        expect(getRoadEditorSnapshot()).toMatchObject({
+            laneGraphStatus: 'valid',
+            laneCount: 2,
+        });
+
+        editor.reset();
+        expect(getRoadEditorSnapshot().laneCount).toBe(0);
     });
 
     it('keeps a curve control click unsnapped while allowing endpoint reuse', () => {
@@ -142,6 +179,43 @@ describe('useRoadEditorStore', () => {
         expect(state.curveDraft).toBeUndefined();
     });
 
+    it('magnetically aligns a Curve control point by its start tangent', () => {
+        const editor = useRoadEditorStore.getState();
+        commitRoad(editor, { x: 0, z: 0 }, { x: 10, z: 0 });
+        editor.selectSourceGeometry('cubic-bezier');
+        editor.beginConstruction(
+            { x: 10, z: 0 },
+            { position: { x: 10, z: 0 }, nodeId: 'node-2' },
+        );
+
+        editor.commitConstruction({ x: 14, z: 0.4 });
+
+        const state = useRoadEditorStore.getState();
+        expect(state.angleAssist).toMatchObject({
+            stage: 'curve-control',
+            position: { x: expect.closeTo(14.01995, 4), z: 0 },
+        });
+        expect(state.curveControlPoint?.z).toBeCloseTo(0, 8);
+    });
+
+    it('magnetically aligns a Curve endpoint by its actual endpoint tangent', () => {
+        const editor = useRoadEditorStore.getState();
+        commitRoad(editor, { x: 0, z: 0 }, { x: 10, z: 0 });
+        editor.selectSourceGeometry('cubic-bezier');
+        editor.beginConstruction(
+            { x: 10, z: 0 },
+            { position: { x: 10, z: 0 }, nodeId: 'node-2' },
+        );
+        editor.commitConstruction({ x: 14, z: 5 });
+        editor.updatePreview({ x: 20, z: 5.5 });
+
+        const state = useRoadEditorStore.getState();
+        expect(state.angleAssist).toMatchObject({ stage: 'curve-end' });
+        expect(state.curveDraft?.end.z).toBeCloseTo(5, 4);
+        const tangent = evaluateCubicBezierDerivative(state.curveDraft!, 1);
+        expect(tangent.z).toBeCloseTo(0, 4);
+    });
+
     it('uses the same smooth cubic geometry for preview and commit', () => {
         const editor = useRoadEditorStore.getState();
         commitRoad(editor, { x: 0, z: 0 }, { x: 10, z: 0 });
@@ -166,6 +240,179 @@ describe('useRoadEditorStore', () => {
             startControl: preview?.startControl,
             endControl: preview?.endControl,
         });
+    });
+
+    it('uses the same tangent-corrected Curve geometry for preview and commit', () => {
+        const editor = useRoadEditorStore.getState();
+        commitRoad(editor, { x: 0, z: 0 }, { x: 10, z: 0 });
+        editor.selectSourceGeometry('cubic-bezier');
+        editor.beginConstruction(
+            { x: 10, z: 0 },
+            { position: { x: 10, z: 0 }, nodeId: 'node-2' },
+        );
+        editor.commitConstruction({ x: 14, z: 5 });
+        editor.updatePreview({ x: 20, z: 5.5 });
+
+        const preview = useRoadEditorStore.getState().curveDraft;
+        expect(preview).toBeDefined();
+        expect(useRoadEditorStore.getState().angleAssist?.stage).toBe(
+            'curve-end',
+        );
+
+        editor.commitConstruction({ x: 20, z: 5.5 });
+
+        const state = useRoadEditorStore.getState();
+        const committedSegment = state.network.segments['segment-2'];
+        const committedEnd =
+            committedSegment === undefined
+                ? undefined
+                : state.network.nodes[committedSegment.endNodeId]?.position;
+        expect(committedSegment?.geometry).toMatchObject({
+            kind: 'cubic-bezier',
+            startControl: preview?.startControl,
+            endControl: preview?.endControl,
+        });
+        expect(committedEnd).toEqual(preview?.end);
+        if (
+            preview === undefined ||
+            committedEnd === undefined ||
+            committedSegment?.geometry?.kind !== 'cubic-bezier'
+        ) {
+            return;
+        }
+        const committedTangent = evaluateCubicBezierDerivative(
+            {
+                start: { x: 10, z: 0 },
+                startControl: committedSegment.geometry.startControl,
+                endControl: committedSegment.geometry.endControl,
+                end: committedEnd,
+            },
+            1,
+        );
+        expect(committedTangent.z).toBeCloseTo(0, 4);
+    });
+
+    it('uses the same snapped cubic geometry for preview and interior commit', () => {
+        const editor = useRoadEditorStore.getState();
+        commitRoad(editor, { x: -10, z: 0 }, { x: 10, z: 0 });
+        editor.selectSourceGeometry('cubic-bezier');
+        editor.beginConstruction({ x: 0, z: 10 });
+        editor.commitConstruction({ x: 4, z: 6 });
+
+        const snappedEndpoint = {
+            position: { x: 0, z: 0 },
+            join: { segmentId: 'segment-1', parameter: 0.5 },
+        } as const;
+        editor.updatePreview({ x: 0, z: 0 }, snappedEndpoint);
+        const preview = useRoadEditorStore.getState().curveDraft;
+        editor.commitConstruction({ x: 0, z: 0 }, snappedEndpoint);
+
+        const state = useRoadEditorStore.getState();
+        expect(preview).toBeDefined();
+        expect(state.network.segments).toMatchObject({
+            'segment-1': { endNodeId: 'node-3' },
+            'segment-2': { startNodeId: 'node-3' },
+            'segment-3': { endNodeId: 'node-3' },
+        });
+        expect(state.lastAttempt?.status).toBe('valid');
+        expect(
+            state.lastAttempt?.candidate.segments['segment-3'],
+        ).toMatchObject({
+            geometry: {
+                kind: 'cubic-bezier',
+                startControl: preview?.startControl,
+                endControl: preview?.endControl,
+            },
+        });
+    });
+
+    it('does not apply Curve snap targets when magnetic snapping is off', () => {
+        const editor = useRoadEditorStore.getState();
+        commitRoad(editor, { x: -10, z: 0 }, { x: 10, z: 0 });
+        editor.setSnapToRoadEndpoints(false);
+        editor.selectSourceGeometry('cubic-bezier');
+        editor.beginConstruction({ x: 0, z: 10 });
+        editor.commitConstruction({ x: 4, z: 6 });
+        editor.commitConstruction(
+            { x: 0, z: 0 },
+            {
+                position: { x: 0, z: 0 },
+                join: { segmentId: 'segment-1', parameter: 0.5 },
+            },
+        );
+
+        const state = useRoadEditorStore.getState();
+        expect(Object.keys(state.network.segments)).toHaveLength(2);
+        expect(Object.keys(state.network.nodes)).toHaveLength(4);
+        expect(state.network.segments['segment-1']?.startNodeId).toBe('node-1');
+    });
+
+    it('removes active Curve angle assistance immediately when magnetic snapping turns off', () => {
+        const editor = useRoadEditorStore.getState();
+        commitRoad(editor, { x: 0, z: 0 }, { x: 10, z: 0 });
+        editor.setSmoothContinuation(true);
+        editor.selectSourceGeometry('cubic-bezier');
+        editor.beginConstruction(
+            { x: 10, z: 0 },
+            { position: { x: 10, z: 0 }, nodeId: 'node-2' },
+        );
+        editor.commitConstruction({ x: 14, z: 4 });
+        editor.updatePreview({ x: 20, z: 4.5 });
+        expect(useRoadEditorStore.getState().angleAssist).toBeDefined();
+
+        editor.setSnapToRoadEndpoints(false);
+
+        const state = useRoadEditorStore.getState();
+        expect(state.angleAssist).toBeUndefined();
+        expect(state.previewEnd).toEqual({ x: 20, z: 4.5 });
+    });
+
+    it('rebuilds the active Curve preview when Smooth continuation changes', () => {
+        const editor = useRoadEditorStore.getState();
+        commitRoad(editor, { x: 0, z: 0 }, { x: 10, z: 0 });
+        editor.setSmoothContinuation(true);
+        editor.selectSourceGeometry('cubic-bezier');
+        editor.beginConstruction(
+            { x: 10, z: 0 },
+            { position: { x: 10, z: 0 }, nodeId: 'node-2' },
+        );
+        editor.commitConstruction({ x: 14, z: 4 });
+        editor.updatePreview({ x: 20, z: 1 });
+        const smoothedStartControl =
+            useRoadEditorStore.getState().curveDraft?.startControl;
+
+        editor.setSmoothContinuation(false);
+
+        const freeStartControl =
+            useRoadEditorStore.getState().curveDraft?.startControl;
+        expect(freeStartControl).not.toEqual(smoothedStartControl);
+    });
+
+    it('undoes and redoes a Curve interior junction atomically', () => {
+        const editor = useRoadEditorStore.getState();
+        commitRoad(editor, { x: -10, z: 0 }, { x: 10, z: 0 });
+        editor.selectSourceGeometry('cubic-bezier');
+        editor.beginConstruction({ x: 0, z: 10 });
+        editor.commitConstruction({ x: 4, z: 6 });
+        editor.commitConstruction(
+            { x: 0, z: 0 },
+            {
+                position: { x: 0, z: 0 },
+                join: { segmentId: 'segment-1', parameter: 0.5 },
+            },
+        );
+
+        expect(
+            Object.keys(useRoadEditorStore.getState().network.segments),
+        ).toHaveLength(3);
+        editor.undo();
+        expect(
+            Object.keys(useRoadEditorStore.getState().network.segments),
+        ).toHaveLength(1);
+        editor.redo();
+        expect(
+            Object.keys(useRoadEditorStore.getState().network.segments),
+        ).toHaveLength(3);
     });
 
     it('cancels an incomplete cubic gesture without history or source records', () => {

@@ -7,6 +7,9 @@ import { createEmptyRoadNetwork } from '#/state/roadEditorStore';
 import {
     applyRoadAngleAssistance,
     applyRoadTangentAssistance,
+    createRoadCubicCurve,
+    getRoadAngleAssistance,
+    getRoadCurveAngleAssistance,
     snapConstructionEndpoint,
     transactRoadConstruction,
 } from './roadEditorTransaction';
@@ -314,6 +317,89 @@ describe('road editor transactions', () => {
         });
     });
 
+    it('connects a curve to a straight road at an existing endpoint', () => {
+        const first = transactRoadConstruction(
+            createEmptyRoadNetwork(),
+            { position: { x: 0, z: 0 } },
+            { x: 10, z: 0 },
+            'local',
+            {
+                kind: 'cubic-bezier',
+                startControl: { x: 3, z: 0 },
+                endControl: { x: 7, z: 0 },
+            },
+        );
+        expect(first.status).toBe('valid');
+        if (first.status !== 'valid') {
+            return;
+        }
+
+        const second = transactRoadConstruction(
+            first.candidate,
+            { position: { x: 10, z: 0 }, nodeId: 'node-2' },
+            { x: 10, z: 10 },
+            'local',
+        );
+
+        expect(second.status).toBe('valid');
+        if (second.status !== 'valid') {
+            return;
+        }
+        expect(second.candidate.segments['segment-2']).toMatchObject({
+            startNodeId: 'node-2',
+            endNodeId: 'node-3',
+        });
+    });
+
+    it('connects a curve to a curve with smooth endpoint tangents', () => {
+        const first = transactRoadConstruction(
+            createEmptyRoadNetwork(),
+            { position: { x: 0, z: 0 } },
+            { x: 10, z: 0 },
+            'local',
+            {
+                kind: 'cubic-bezier',
+                startControl: { x: 3, z: 0 },
+                endControl: { x: 7, z: 0 },
+            },
+        );
+        expect(first.status).toBe('valid');
+        if (first.status !== 'valid') {
+            return;
+        }
+
+        const curve = createRoadCubicCurve(
+            first.candidate,
+            { position: { x: 10, z: 0 }, nodeId: 'node-2' },
+            { x: 13, z: 5 },
+            { position: { x: 20, z: 5 } },
+            true,
+        );
+        const second = transactRoadConstruction(
+            first.candidate,
+            { position: { x: 10, z: 0 }, nodeId: 'node-2' },
+            { position: { x: 20, z: 5 } },
+            'local',
+            {
+                kind: 'cubic-bezier',
+                startControl: curve.startControl,
+                endControl: curve.endControl,
+            },
+        );
+
+        expect(second.status).toBe('valid');
+        if (second.status !== 'valid') {
+            return;
+        }
+        expect(second.candidate.segments['segment-2']).toMatchObject({
+            startNodeId: 'node-2',
+            geometry: { kind: 'cubic-bezier' },
+        });
+        const derivative = evaluateCubicBezierDerivative(curve, 0);
+        expect(derivative.x).toBeGreaterThan(0);
+        expect(derivative.z).toBeCloseTo(0, 8);
+    });
+
     it('reuses stable IDs while repeatedly splitting a child segment', () => {
         const first = transactRoadConstruction(
             createEmptyRoadNetwork(),
@@ -489,6 +575,94 @@ describe('road editor transactions', () => {
         );
     });
 
+    it('reports the tangent-based angle assistance used by a curve preview', () => {
+        const first = transactRoadConstruction(
+            createEmptyRoadNetwork(),
+            { position: { x: 0, z: 0 } },
+            { x: 10, z: 0 },
+            'local',
+        );
+        expect(first.status).toBe('valid');
+        if (first.status !== 'valid') {
+            return;
+        }
+
+        const assistance = getRoadAngleAssistance(
+            first.candidate,
+            { position: { x: 10, z: 0 }, nodeId: 'node-2' },
+            { x: 20, z: 1 },
+        );
+
+        expect(assistance).toMatchObject({
+            position: { x: expect.closeTo(20.0498756, 6), z: 0 },
+            angle: 0,
+            anchor: { x: 10, z: 0 },
+        });
+        expect(assistance?.tangent.x).toBeCloseTo(-1, 8);
+        expect(assistance?.tangent.z).toBeCloseTo(0, 8);
+    });
+
+    it('captures a Curve control-point tangent near a cardinal angle', () => {
+        const first = transactRoadConstruction(
+            createEmptyRoadNetwork(),
+            { position: { x: 0, z: 0 } },
+            { x: 10, z: 0 },
+            'local',
+        );
+        expect(first.status).toBe('valid');
+        if (first.status !== 'valid') {
+            return;
+        }
+
+        const assistance = getRoadCurveAngleAssistance(
+            first.candidate,
+            { position: { x: 10, z: 0 }, nodeId: 'node-2' },
+            { x: 14, z: 0.4 },
+            { x: 14, z: 0.4 },
+            'curve-control',
+        );
+
+        expect(assistance).toMatchObject({
+            stage: 'curve-control',
+            position: { x: expect.closeTo(14.01995, 4), z: 0 },
+            pivot: { x: 10, z: 0 },
+            angle: 0,
+        });
+        expect(assistance?.currentTangent.z).toBeGreaterThan(0);
+    });
+
+    it('captures the Curve endpoint tangent instead of its endpoint chord', () => {
+        const first = transactRoadConstruction(
+            createEmptyRoadNetwork(),
+            { position: { x: 0, z: 0 } },
+            { x: 10, z: 0 },
+            'local',
+        );
+        expect(first.status).toBe('valid');
+        if (first.status !== 'valid') {
+            return;
+        }
+
+        const assistance = getRoadCurveAngleAssistance(
+            first.candidate,
+            { position: { x: 10, z: 0 }, nodeId: 'node-2' },
+            { x: 14, z: 5 },
+            { x: 20, z: 5.5 },
+            'curve-end',
+        );
+
+        expect(assistance).toMatchObject({
+            stage: 'curve-end',
+            position: {
+                x: expect.closeTo(20.0208, 4),
+                z: expect.closeTo(5, 4),
+            },
+            pivot: { x: 14, z: 5 },
+            angle: 0,
+        });
+        expect(assistance?.currentTangent.z).toBeGreaterThan(0);
+    });
+
     it('aligns an opt-in cubic continuation to a straight endpoint tangent', () => {
         const first = transactRoadConstruction(
             createEmptyRoadNetwork(),
@@ -519,6 +693,46 @@ describe('road editor transactions', () => {
         expect(derivative.z).toBeCloseTo(0, 8);
         expect(derivative.x).toBeGreaterThan(0);
         expect(smoothed.endControl).toEqual(curve.endControl);
+    });
+
+    it('aligns a smooth cubic continuation to a snapped straight interior tangent', () => {
+        const first = transactRoadConstruction(
+            createEmptyRoadNetwork(),
+            { position: { x: -10, z: 0 } },
+            { x: 10, z: 0 },
+            'local',
+        );
+        expect(first.status).toBe('valid');
+        if (first.status !== 'valid') {
+            return;
+        }
+
+        const curve = createRoadCubicCurve(
+            first.candidate,
+            {
+                position: { x: 0, z: 0 },
+                join: { segmentId: 'segment-1', parameter: 0.5 },
+            },
+            { x: 1, z: 6 },
+            { position: { x: 10, z: 10 } },
+            true,
+        );
+        const derivative = evaluateCubicBezierDerivative(curve, 0);
+
+        expect(derivative.x).toBeGreaterThan(0);
+        expect(derivative.z).toBeCloseTo(0, 8);
+    });
+
+    it('keeps a free curve handle unchanged when smooth continuation is off', () => {
+        const curve = createRoadCubicCurve(
+            createEmptyRoadNetwork(),
+            { position: { x: 0, z: 0 } },
+            { x: 1, z: 6 },
+            { position: { x: 10, z: 10 } },
+            false,
+        );
+
+        expect(curve.startControl).toEqual({ x: 2 / 3, z: 4 });
     });
 
     it('does not smooth an opt-in continuation at a degree-three junction', () => {

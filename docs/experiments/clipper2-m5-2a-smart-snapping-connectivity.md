@@ -23,6 +23,13 @@ Review `src/state/roadEditorStore.ts`, `src/routing/roadRouter.ts`, `src/scene/C
 - Preview must distinguish endpoint snap, interior junction snap, invalid snap and free drawing. Show actual target and proposed junction. No misleading green confirmation of disconnected topology.
 - Offer modest optional angle assistance for 90° and straight continuation (180°), with a small documented tolerance. Do not force all roads to orthogonal angles, and never shift a confirmed target off the graph to improve appearance. Use cubic endpoint tangents where relevant.
 
+Curve construction uses the same endpoint and interior target priority as
+straight construction. The Curve control-point click remains a free source
+point, while optional angular assistance corrects its actual start tangent
+without creating topology. The final Curve endpoint re-enters the shared
+snapping path. A confirmed endpoint or interior target is passed unchanged to
+the atomic transaction.
+
 ## Atomic topology and geometry mutation
 
 For a confirmed endpoint-to-interior operation, atomically create junction **J**, replace A—B with A—J and J—B, and attach C—J. Preserve valid centerline shape and accurate length. Straight segments split by projection. Cubic Bézier segments split by de Casteljau; child curves together must reproduce the original curve within numerical tolerance. Disallow zero-length segments and duplicate junction nodes.

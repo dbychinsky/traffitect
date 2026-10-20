@@ -21,6 +21,12 @@ export function RoadToolPanel(): ReactElement {
     const smoothContinuation = useRoadEditorStore(
         (state) => state.smoothContinuation,
     );
+    const laneDebugVisible = useRoadEditorStore(
+        (state) => state.laneDebugVisible,
+    );
+    const laneGraphResult = useRoadEditorStore(
+        (state) => state.laneGraphResult,
+    );
     const upgradeProfileId = useRoadEditorStore(
         (state) => state.upgradeProfileId,
     );
@@ -50,6 +56,9 @@ export function RoadToolPanel(): ReactElement {
     );
     const setSmoothContinuation = useRoadEditorStore(
         (state) => state.setSmoothContinuation,
+    );
+    const setLaneDebugVisible = useRoadEditorStore(
+        (state) => state.setLaneDebugVisible,
     );
     const selectSourceGeometry = useRoadEditorStore(
         (state) => state.selectSourceGeometry,
@@ -218,6 +227,26 @@ export function RoadToolPanel(): ReactElement {
                         <span>Smooth continuation</span>
                         <strong>{smoothContinuation ? 'ON' : 'OFF'}</strong>
                     </label>
+                    <label className={styles.snapToggle}>
+                        <input
+                            type="checkbox"
+                            aria-label="Lane debug overlay"
+                            checked={laneDebugVisible}
+                            onChange={(event) =>
+                                setLaneDebugVisible(event.target.checked)
+                            }
+                        />
+                        <span>Lane debug overlay</span>
+                        <strong>{laneDebugVisible ? 'ON' : 'OFF'}</strong>
+                    </label>
+                    {laneDebugVisible && (
+                        <p className={styles.status} role="status">
+                            Lane graph:{' '}
+                            {Object.keys(laneGraphResult.graph.lanes).length}{' '}
+                            lanes / {laneGraphResult.graph.connections.length}{' '}
+                            moves
+                        </p>
+                    )}
                 </>
             )}
             {activeTool === 'upgrade' && (

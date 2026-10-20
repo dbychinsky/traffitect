@@ -132,6 +132,53 @@ describe('CityScene integration', () => {
         expect(getMarker()).toBeNull();
     });
 
+    it('renders the Curve angle-assist cue without intercepting pointer input', () => {
+        const editor = useRoadEditorStore.getState();
+        editor.beginConstruction({ x: 0, z: 0 });
+        editor.commitConstruction({ x: 10, z: 0 });
+        editor.selectSourceGeometry('cubic-bezier');
+        editor.beginConstruction(
+            { x: 10, z: 0 },
+            { position: { x: 10, z: 0 }, nodeId: 'node-2' },
+        );
+        editor.commitConstruction({ x: 14, z: 4 });
+        editor.updatePreview({ x: 20, z: 4.5 });
+
+        const { container } = render(<CityScene />);
+
+        expect(
+            container.querySelector('[name="road-editor-angle-assist"]'),
+        ).not.toBeNull();
+        expect(useRoadEditorStore.getState().angleAssist).toBeDefined();
+    });
+
+    it('renders the Curve angle-assist cue while choosing its control point', () => {
+        const editor = useRoadEditorStore.getState();
+        editor.beginConstruction({ x: 0, z: 0 });
+        editor.commitConstruction({ x: 10, z: 0 });
+        editor.selectSourceGeometry('cubic-bezier');
+        editor.beginConstruction(
+            { x: 10, z: 0 },
+            { position: { x: 10, z: 0 }, nodeId: 'node-2' },
+        );
+        editor.updatePreview({ x: 14, z: 0.4 });
+
+        const { container } = render(<CityScene />);
+
+        expect(
+            container.querySelector('[name="road-editor-angle-assist"]'),
+        ).not.toBeNull();
+        expect(
+            container.querySelector('[name="road-editor-angle-assist-anchor"]'),
+        ).not.toBeNull();
+        expect(
+            container.querySelector('[name="road-editor-angle-assist-target"]'),
+        ).not.toBeNull();
+        expect(useRoadEditorStore.getState().angleAssist).toMatchObject({
+            stage: 'curve-control',
+        });
+    });
+
     it('does not let a route marker pointer event complete ground construction', () => {
         const editor = useRoadEditorStore.getState();
         editor.beginConstruction({ x: 0, z: 0 });

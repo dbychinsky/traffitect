@@ -11,6 +11,7 @@ import {
 import * as THREE from 'three';
 import { registerRoadEditorKeyboardShortcuts } from '#/editor/roadEditorKeyboard';
 import { registerRoadEditorFocusSurface } from '#/editor/roadEditorFocus';
+import type { RoadAngleAssistance } from '#/editor/roadEditorTransaction';
 import {
     findNearestRoadEndpointSnap,
     ROAD_ENDPOINT_SNAP_RADIUS_PX,
@@ -29,6 +30,7 @@ import {
     createCompiledPavementGeometry,
 } from '#/scene/compiledPavementGeometry';
 import { RoadLaneMarkings } from '#/scene/RoadLaneMarkings';
+import { LaneDebugOverlay } from '#/scene/LaneDebugOverlay';
 import { ROAD_EDITOR_MOUSE_BUTTONS } from '#/scene/roadEditorCameraControls';
 import {
     hasExceededRightClickDragThreshold,
@@ -105,6 +107,7 @@ function SceneContent(): ReactElement {
     const curveControlPoint = useRoadEditorStore(
         (state) => state.curveControlPoint,
     );
+    const angleAssist = useRoadEditorStore((state) => state.angleAssist);
     const sourceProfileId = useRoadEditorStore(
         (state) => state.sourceProfileId,
     );
@@ -124,6 +127,12 @@ function SceneContent(): ReactElement {
     );
     const smoothContinuation = useRoadEditorStore(
         (state) => state.smoothContinuation,
+    );
+    const laneGraphResult = useRoadEditorStore(
+        (state) => state.laneGraphResult,
+    );
+    const laneDebugVisible = useRoadEditorStore(
+        (state) => state.laneDebugVisible,
     );
     const snapTarget = useRoadEditorStore((state) => state.snapTarget);
     const setSnapTarget = useRoadEditorStore((state) => state.setSnapTarget);
@@ -505,6 +514,13 @@ function SceneContent(): ReactElement {
             <directionalLight intensity={1.5} position={[8, 14, 6]} />
             <CompiledPavement compiledGeometry={compiledGeometry} />
             <RoadExteriorBorders compiledGeometry={compiledGeometry} />
+            {laneGraphResult.status === 'valid' && (
+                <LaneDebugOverlay
+                    graph={laneGraphResult.graph}
+                    unavailableSegmentIds={unavailableSegmentIds}
+                    visible={laneDebugVisible}
+                />
+            )}
             <RoadLaneMarkings
                 network={network}
                 compiledGeometry={compiledGeometry}
@@ -547,6 +563,7 @@ function SceneContent(): ReactElement {
                 curve={curveDraft}
                 enabled={smoothContinuation}
             />
+            <AnglePreviewCue assistance={angleAssist} />
             {activeTool === 'road' &&
                 snapToRoadEndpoints &&
                 snapTarget !== undefined && (
@@ -1093,6 +1110,177 @@ function TangentPreviewCue({
             <lineBasicMaterial color={sceneColors.routeHover} />
         </lineSegments>
     );
+}
+
+function AnglePreviewCue({
+    assistance,
+}: {
+    readonly assistance?: RoadAngleAssistance;
+}): ReactElement | null {
+    const geometry = useMemo(() => {
+        if (assistance === undefined) {
+            return undefined;
+        }
+        return createAnglePreviewGeometry(assistance);
+    }, [assistance]);
+
+    useEffect(() => () => geometry?.dispose(), [geometry]);
+
+    if (geometry === undefined || assistance === undefined) {
+        return null;
+    }
+    return (
+        <>
+            <lineSegments
+                name="road-editor-angle-assist"
+                geometry={geometry}
+                position-y={ROAD_PREVIEW_HEIGHT + 0.05}
+                raycast={ignoreRaycast}
+            >
+                <lineBasicMaterial color={sceneColors.routeHover} />
+            </lineSegments>
+            <AngleAssistPoint
+                name="road-editor-angle-assist-anchor"
+                position={assistance.anchor}
+            />
+            <AngleAssistPoint
+                name="road-editor-angle-assist-target"
+                position={assistance.position}
+            />
+        </>
+    );
+}
+
+function AngleAssistPoint({
+    name,
+    position,
+}: {
+    readonly name: string;
+    readonly position: { readonly x: number; readonly z: number };
+}): ReactElement {
+    return (
+        <mesh
+            name={name}
+            position={[position.x, ROAD_PREVIEW_HEIGHT + 0.05, position.z]}
+            raycast={ignoreRaycast}
+        >
+            <sphereGeometry args={[0.1, 10, 10]} />
+            <meshBasicMaterial color={sceneColors.routeHover} />
+        </mesh>
+    );
+}
+
+function createAnglePreviewGeometry(
+    assistance: RoadAngleAssistance,
+): THREE.BufferGeometry {
+    const positions: number[] = [];
+    const tangentLength = 1.2;
+    appendLine(
+        positions,
+        assistance.anchor,
+        addDirection(assistance.anchor, assistance.tangent, tangentLength),
+    );
+    if (!samePoint(assistance.anchor, assistance.pivot)) {
+        appendLine(positions, assistance.anchor, assistance.pivot);
+    }
+    appendLine(positions, assistance.pivot, assistance.pointer);
+    appendLine(
+        positions,
+        assistance.pivot,
+        addDirection(
+            assistance.pivot,
+            assistance.currentTangent,
+            tangentLength,
+        ),
+    );
+    appendLine(positions, assistance.pivot, assistance.position);
+
+    const currentAngle = Math.atan2(
+        assistance.currentTangent.z,
+        assistance.currentTangent.x,
+    );
+    const angleDelta = shortestAngleDelta(currentAngle, assistance.angle);
+    const radius = Math.min(
+        1.2,
+        Math.max(
+            0.45,
+            distanceBetween(assistance.pivot, assistance.position) * 0.25,
+        ),
+    );
+    const arcPoints = 8;
+    for (let index = 1; index <= arcPoints; index += 1) {
+        const previousAngle =
+            currentAngle + (angleDelta * (index - 1)) / arcPoints;
+        const nextAngle = currentAngle + (angleDelta * index) / arcPoints;
+        appendLine(
+            positions,
+            addDirection(
+                assistance.pivot,
+                directionFromAngle(previousAngle),
+                radius,
+            ),
+            addDirection(
+                assistance.pivot,
+                directionFromAngle(nextAngle),
+                radius,
+            ),
+        );
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute(
+        'position',
+        new THREE.Float32BufferAttribute(positions, 3),
+    );
+    return geometry;
+}
+
+function appendLine(
+    positions: number[],
+    start: { readonly x: number; readonly z: number },
+    end: { readonly x: number; readonly z: number },
+): void {
+    positions.push(start.x, 0, start.z, end.x, 0, end.z);
+}
+
+function addDirection(
+    origin: { readonly x: number; readonly z: number },
+    direction: { readonly x: number; readonly z: number },
+    length: number,
+): { readonly x: number; readonly z: number } {
+    return {
+        x: origin.x + direction.x * length,
+        z: origin.z + direction.z * length,
+    };
+}
+
+function directionFromAngle(angle: number): {
+    readonly x: number;
+    readonly z: number;
+} {
+    return { x: Math.cos(angle), z: Math.sin(angle) };
+}
+
+function shortestAngleDelta(first: number, second: number): number {
+    const difference = (second - first) % (2 * Math.PI);
+    return difference > Math.PI
+        ? difference - 2 * Math.PI
+        : difference < -Math.PI
+          ? difference + 2 * Math.PI
+          : difference;
+}
+
+function distanceBetween(
+    first: { readonly x: number; readonly z: number },
+    second: { readonly x: number; readonly z: number },
+): number {
+    return Math.hypot(first.x - second.x, first.z - second.z);
+}
+
+function samePoint(
+    first: { readonly x: number; readonly z: number },
+    second: { readonly x: number; readonly z: number },
+): boolean {
+    return distanceBetween(first, second) <= 1e-6;
 }
 
 function ignoreRaycast(

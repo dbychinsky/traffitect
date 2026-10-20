@@ -69,6 +69,25 @@ Use the same shared geometry/snap decisions to render construction preview and c
 
 Preserve current native pointer ownership, stationary RMB cancellation vs drag, pointercancel/blur behavior, tool switching, Reset, markers and ground click routing contracts.
 
+### Curve Magnetic Snapping Follow-up
+
+- Curve endpoints use the shared M5.2a screen-space endpoint and centerline
+  projection path. Endpoint snaps reuse source nodes, while interior snaps use
+  the existing atomic split transaction and ordinary visual crossings remain
+  disconnected.
+- Curve angle assistance uses the attached road tangent as its frame for 0, 90,
+  180, and 270 degree correction. During control-point selection it evaluates
+  the cubic start tangent. During endpoint selection it evaluates the cubic
+  endpoint tangent rather than the endpoint chord. The confirmed snap point is
+  never moved. The preview exposes the attachment point, raw pointer ray,
+  current tangent, corrected ray, and angle arc through a non-raycastable cue.
+- Smooth continuation updates an active Curve preview immediately when its
+  toggle changes. New handles can align to a snapped interior tangent, while
+  self-intersecting automatic corrections fall back to the unsmoothed curve.
+- Magnetic snapping can be disabled during construction. The store keeps the
+  raw pointer position and immediately rebuilds the free preview without stale
+  snap or angle assistance.
+
 ## 7. Source graph, closure and history invariants
 
 M5.2b should be a rendering/editor-assistance stage, not a rewrite of M5.2a topology. Preserve stable IDs, atomic source splits, De Casteljau, deterministic router, cubic arc length, user waypoints, closure inheritance, Upgrade/Edit, road deletion and route-state normalization after Undo/Redo. A visual mesh rework must not affect graph reachability, length or selection unexpectedly. Ensure geometry-dependent caches invalidate after edits and Undo/Redo.
@@ -103,6 +122,12 @@ Start dev server and use Chromium with genuine Canvas pointer events, with test-
 - H: routing through joined network, closures, snap on/off and RMB cancellation.
 
 At each scenario capture before preview, after commit and close-up at useful camera scale. Inspect asphalt, both borders, dashes and route overlay for cracks, slivers, caps and z-fighting; assert source graph/route behavior for relevant cases. Record **PASS/FAIL** per scenario with screenshots/artifact paths and browser console errors. Avoid claiming that only verifying buttons or unit tests is full browser acceptance.
+
+The Curve angular assistance follow-up uses real Canvas checks for Straight
+reference behavior, Curve control-point and endpoint tangent correction,
+preview/commit continuity, Magnetic snapping OFF during an active preview,
+Smooth continuation toggling, and committed source graph invariants.
+Screenshots are stored under `artifacts/`.
 
 ## 10. Verification, documentation and delivery
 

@@ -2,6 +2,7 @@ import { compileRoadGeometry } from '#/geometry/roadGeometryCompiler';
 import {
     calculateCenterlineLength,
     evaluateCenterline,
+    hasCenterlineSelfIntersection,
     resolveCenterlineGeometry,
     tangentOfCenterline,
 } from '#/geometry/roadCenterlineGeometry';
@@ -30,6 +31,22 @@ export interface ConstructionEndpoint {
         readonly segmentId: string;
         readonly parameter: number;
     };
+}
+
+/** Identifies which Curve construction point produced an angular cue. */
+export type RoadAngleAssistanceStage =
+    'straight' | 'curve-control' | 'curve-end';
+
+/** Describes the tangent and cardinal direction used by construction assistance. */
+export interface RoadAngleAssistance {
+    readonly anchor: WorldPoint;
+    readonly pivot: WorldPoint;
+    readonly pointer: WorldPoint;
+    readonly position: WorldPoint;
+    readonly tangent: WorldPoint;
+    readonly currentTangent: WorldPoint;
+    readonly angle: number;
+    readonly stage: RoadAngleAssistanceStage;
 }
 
 export type ReplacedRoadSegments = Readonly<
@@ -119,15 +136,15 @@ export function snapConstructionEndpoint(
         : { position: node.position, nodeId: node.id };
 }
 
-/** Aligns a free endpoint to a nearby straight or right-angle continuation. */
-export function applyRoadAngleAssistance(
+/** Calculates a tangent-relative cardinal endpoint correction when available. */
+export function getRoadAngleAssistance(
     network: RoadNetwork,
     anchor: ConstructionEndpoint,
     point: WorldPoint,
-): WorldPoint {
+): RoadAngleAssistance | undefined {
     const tangents = resolveAnchorTangents(network, anchor);
     if (tangents.length === 0) {
-        return point;
+        return undefined;
     }
     const delta = {
         x: point.x - anchor.position.x,
@@ -135,32 +152,88 @@ export function applyRoadAngleAssistance(
     };
     const length = Math.hypot(delta.x, delta.z);
     if (length <= POSITION_EPSILON) {
-        return point;
+        return undefined;
     }
-    const pointerAngle = Math.atan2(delta.z, delta.x);
-    const candidates = tangents.flatMap((tangent) => {
-        const baseAngle = Math.atan2(tangent.z, tangent.x);
-        return [0, Math.PI / 2, Math.PI, (3 * Math.PI) / 2].map(
-            (offset) => baseAngle + offset,
-        );
-    });
-    const nearest = candidates
-        .map((angle) => ({
-            angle,
-            difference: angularDistance(pointerAngle, angle),
-        }))
-        .sort((first, second) => first.difference - second.difference)[0];
-    if (
-        nearest === undefined ||
-        nearest.difference >
-            (ROAD_ANGLE_ASSIST_TOLERANCE_DEGREES * Math.PI) / 180
-    ) {
-        return point;
+    const currentTangent = normalizeDirection(delta);
+    if (currentTangent === undefined) {
+        return undefined;
+    }
+    const nearest = findNearestCardinalAngle(tangents, currentTangent);
+    if (nearest === undefined) {
+        return undefined;
     }
     return {
-        x: anchor.position.x + Math.cos(nearest.angle) * length,
-        z: anchor.position.z + Math.sin(nearest.angle) * length,
+        anchor: anchor.position,
+        pivot: anchor.position,
+        pointer: point,
+        position: {
+            x: anchor.position.x + Math.cos(nearest.angle) * length,
+            z: anchor.position.z + Math.sin(nearest.angle) * length,
+        },
+        tangent: nearest.tangent,
+        currentTangent,
+        angle: nearest.angle,
+        stage: 'straight',
     };
+}
+
+/** Calculates angular assistance from the actual editable tangent of a Curve. */
+export function getRoadCurveAngleAssistance(
+    network: RoadNetwork,
+    anchor: ConstructionEndpoint,
+    controlPoint: WorldPoint,
+    endPoint: WorldPoint,
+    stage: Exclude<RoadAngleAssistanceStage, 'straight'>,
+): RoadAngleAssistance | undefined {
+    const tangents = resolveAnchorTangents(network, anchor);
+    if (tangents.length === 0) {
+        return undefined;
+    }
+    const curve = createCurveFromControlPoint(
+        anchor.position,
+        controlPoint,
+        endPoint,
+    );
+    const parameter = stage === 'curve-control' ? 0 : 1;
+    const currentTangent = tangentOfCenterline(
+        { kind: 'cubic-bezier', curve },
+        parameter,
+    );
+    if (currentTangent === undefined) {
+        return undefined;
+    }
+    const nearest = findNearestCardinalAngle(tangents, currentTangent);
+    if (nearest === undefined) {
+        return undefined;
+    }
+    const pivot = stage === 'curve-control' ? anchor.position : controlPoint;
+    const point = stage === 'curve-control' ? controlPoint : endPoint;
+    const length = distanceBetween(pivot, point);
+    if (length <= POSITION_EPSILON) {
+        return undefined;
+    }
+    return {
+        anchor: anchor.position,
+        pivot,
+        pointer: point,
+        position: {
+            x: pivot.x + Math.cos(nearest.angle) * length,
+            z: pivot.z + Math.sin(nearest.angle) * length,
+        },
+        tangent: nearest.tangent,
+        currentTangent,
+        angle: nearest.angle,
+        stage,
+    };
+}
+
+/** Aligns a free endpoint to a nearby straight or right-angle continuation. */
+export function applyRoadAngleAssistance(
+    network: RoadNetwork,
+    anchor: ConstructionEndpoint,
+    point: WorldPoint,
+): WorldPoint {
+    return getRoadAngleAssistance(network, anchor, point)?.position ?? point;
 }
 
 /** Aligns one new cubic handle with an existing endpoint continuation tangent. */
@@ -170,15 +243,24 @@ export function applyRoadTangentAssistance(
     endpoint: ConstructionEndpoint,
     side: 'start' | 'end',
 ): CubicBezierCurve {
-    if (endpoint.nodeId === undefined || endpoint.join !== undefined) {
+    if (endpoint.nodeId === undefined && endpoint.join === undefined) {
         return curve;
     }
-    const connectedSegments = Object.values(network.segments).filter(
-        (segment) =>
-            segment.startNodeId === endpoint.nodeId ||
-            segment.endNodeId === endpoint.nodeId,
-    );
-    if (connectedSegments.length === 0 || connectedSegments.length > 2) {
+    const connectedSegments =
+        endpoint.join === undefined
+            ? Object.values(network.segments).filter(
+                  (segment) =>
+                      segment.startNodeId === endpoint.nodeId ||
+                      segment.endNodeId === endpoint.nodeId,
+              )
+            : [network.segments[endpoint.join.segmentId]].filter(
+                  (segment): segment is RoadNetwork['segments'][string] =>
+                      segment !== undefined,
+              );
+    if (
+        connectedSegments.length === 0 ||
+        (endpoint.join === undefined && connectedSegments.length > 2)
+    ) {
         return curve;
     }
     const currentTangent = tangentOfCenterline(
@@ -190,7 +272,7 @@ export function applyRoadTangentAssistance(
     }
     const continuationTangent = chooseContinuationTangent(
         network,
-        endpoint.nodeId,
+        endpoint,
         currentTangent,
     );
     if (continuationTangent === undefined) {
@@ -242,7 +324,18 @@ export function createRoadCubicCurve(
         start,
         'start',
     );
-    return applyRoadTangentAssistance(network, startSmoothed, end, 'end');
+    const smoothed = applyRoadTangentAssistance(
+        network,
+        startSmoothed,
+        end,
+        'end',
+    );
+    return hasCenterlineSelfIntersection({
+        kind: 'cubic-bezier',
+        curve: smoothed,
+    })
+        ? curve
+        : smoothed;
 }
 
 /** Compiles one candidate road and returns an atomic publish decision. */
@@ -589,13 +682,10 @@ function resolveAnchorTangents(
 
 function chooseContinuationTangent(
     network: RoadNetwork,
-    nodeId: string,
+    anchor: ConstructionEndpoint,
     currentTangent: WorldPoint,
 ): WorldPoint | undefined {
-    const candidates = resolveAnchorTangents(network, {
-        nodeId,
-        position: { x: 0, z: 0 },
-    });
+    const candidates = resolveAnchorTangents(network, anchor);
     return candidates
         .flatMap((tangent) => [tangent, { x: -tangent.x, z: -tangent.z }])
         .map((tangent) => ({
@@ -608,6 +698,56 @@ function chooseContinuationTangent(
 function angularDistance(first: number, second: number): number {
     const difference = Math.abs(first - second) % (2 * Math.PI);
     return Math.min(difference, 2 * Math.PI - difference);
+}
+
+function findNearestCardinalAngle(
+    tangents: readonly WorldPoint[],
+    currentTangent: WorldPoint,
+):
+    | {
+          readonly angle: number;
+          readonly tangent: WorldPoint;
+      }
+    | undefined {
+    const currentAngle = Math.atan2(currentTangent.z, currentTangent.x);
+    const nearest = tangents
+        .flatMap((tangent) => {
+            const baseAngle = Math.atan2(tangent.z, tangent.x);
+            return [0, Math.PI / 2, Math.PI, (3 * Math.PI) / 2].map(
+                (offset) => ({
+                    angle: normalizeAngle(baseAngle + offset),
+                    tangent,
+                }),
+            );
+        })
+        .map((candidate) => ({
+            ...candidate,
+            difference: angularDistance(currentAngle, candidate.angle),
+        }))
+        .sort(
+            (first, second) =>
+                first.difference - second.difference ||
+                first.angle - second.angle,
+        )[0];
+    return nearest === undefined || nearest.difference > angleToleranceRadians()
+        ? undefined
+        : nearest;
+}
+
+function angleToleranceRadians(): number {
+    return (ROAD_ANGLE_ASSIST_TOLERANCE_DEGREES * Math.PI) / 180;
+}
+
+function normalizeDirection(point: WorldPoint): WorldPoint | undefined {
+    const length = Math.hypot(point.x, point.z);
+    return length <= POSITION_EPSILON
+        ? undefined
+        : { x: point.x / length, z: point.z / length };
+}
+
+function normalizeAngle(angle: number): number {
+    const normalized = angle % (2 * Math.PI);
+    return normalized < 0 ? normalized + 2 * Math.PI : normalized;
 }
 
 function ensureNode(

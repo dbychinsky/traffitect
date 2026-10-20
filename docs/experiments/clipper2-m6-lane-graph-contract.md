@@ -1,12 +1,12 @@
 # Traffitect — M6: Directed Lane Graph Foundation
 
 **Branch:** `experiment/clipper2`  
-**Status:** specification / not implemented  
+**Status:** implementation complete with automated and browser verification
 **Prerequisite:** accepted M5–M5.2b source road topology, seamless geometry, progressive route UX, closures, history and R3F pointer contracts.
 
 ## 1. Purpose and non-goals
 
-Turn the accepted source `RoadNetwork` into a **pure, derived, directed lane graph** for future traffic simulation. In M5 routing is intentionally bidirectional at *road-node* level; **do not replace or silently change M5 routes**. M6 builds lane-specific directed connectivity and a testable route query alongside M5.
+Turn the accepted source `RoadNetwork` into a **pure, derived, directed lane graph** for future traffic simulation. In M5 routing is intentionally bidirectional at _road-node_ level; **do not replace or silently change M5 routes**. M6 builds lane-specific directed connectivity and a testable route query alongside M5.
 
 The MVP assumes **right-hand traffic**, configurable by an explicit model option for possible future left-hand traffic. No cars, steering/animation, traffic demand, signals, traffic-light phases, lane-changing simulation, dynamic congestion, backend or persistence in M6.
 
@@ -29,7 +29,7 @@ Select a deterministic ID scheme based on persistent source IDs + direction + la
 
 ## 4. Directed lanes: right-hand operation
 
-For **bidirectional** roads generate two travel lanes, one for each direction, with lateral offset from the source centerline onto the correct right-hand side of the *direction of travel*. Handle both geometric segment orientation orders without swapping physical sides incorrectly; document frame/world axes and sign convention.
+For **bidirectional** roads generate two travel lanes, one for each direction, with lateral offset from the source centerline onto the correct right-hand side of the _direction of travel_. Handle both geometric segment orientation orders without swapping physical sides incorrectly; document frame/world axes and sign convention.
 
 For cubic roads use smooth tangent/normal evaluation, sample by **arc length** where relevant, and avoid constant-t offset errors at high curvature. Detect and report nonphysical offset results (cusps, flips, tight-radius self-overlap) rather than silently inserting invalid lanes. Avoid tiny zero-length lanes after splits. Distances must be nonnegative, finite and physically meaningful; choose/document a consistent policy for lane-centerline lengths vs source centerline lengths.
 
@@ -39,7 +39,7 @@ M6 may derive lane count from an **explicit, validated road configuration** only
 
 At each **real connected source graph node**, connect incoming lanes to admissible outgoing lanes. Do not create connectors at mere visual crossings (M5.2a boundary).
 
-For a baseline two-way intersection support straight, left and right movements if geometrically/topologically possible, including degree-2 continuation and explicit T/X junctions. Forbid instant reversal back on the same physical segment by default (U-turns off) unless an explicit future policy enables them. Forbid connections into an outgoing lane that travels *toward* the junction instead of away from it. Use source-node incidence, not approximate visual proximity.
+For a baseline two-way intersection support straight, left and right movements if geometrically/topologically possible, including degree-2 continuation and explicit T/X junctions. Forbid instant reversal back on the same physical segment by default (U-turns off) unless an explicit future policy enables them. Forbid connections into an outgoing lane that travels _toward_ the junction instead of away from it. Use source-node incidence, not approximate visual proximity.
 
 Compute tangent headings near junction, classify turn direction with a documented coordinate convention and angular tolerances, and handle near-collinear/ambiguous cases deterministically. Make all transitions deterministic and keep connector geometry inside a valid junction footprint where feasible. If smooth transition path generation is unsupported for a junction type, emit a typed diagnostic and avoid misleading visuals instead of a fictitious straight connector.
 
@@ -108,3 +108,42 @@ Do **not** implement M7 flows/signals, M8 simulation, M9 vehicles/analytics, bac
 Final report must include model/ID choices, touched files, RED→GREEN evidence, full validation totals, Playwright A–G results and artifacts, limitations, performance risks, and concise manual verification steps.
 
 **M6 acceptance:** a deterministic read-only directed lane graph correctly represents right-hand travel and valid moves at explicit source junctions, updates with graph edits and closures, and supports directed lane pathfinding without regressing M5 or road construction.
+
+## 12. Implementation Evidence
+
+- `src/routing/laneGraph.ts` derives two stable lanes per accepted two-way
+  source segment using IDs of the form `${segmentId}:${direction}:0`.
+- `src/routing/laneRouter.ts` provides deterministic directed shortest paths,
+  closure filtering, typed unreachable and invalid-endpoint outcomes, and
+  stable tie-breaking.
+- Lane derivation uses sampled straight and cubic centerlines, right-hand
+  lateral offsets, nonnegative finite lengths, and source-node incidence only.
+- `roadEditorStore.ts` rebuilds the derived graph after accepted topology
+  changes, closures, history restoration, reset, and initialization. M5
+  `roadRouter.ts` remains the source-graph route implementation.
+- `LaneDebugOverlay.tsx` renders non-raycastable lane centerlines, direction
+  arrowheads, closed lanes, and junction transitions. It is controlled by the
+  `Lane debug overlay` diagnostic toggle.
+- Regression coverage includes straight/reversed/cubic lanes, source-order
+  determinism, T/X junctions, unconnected crossings, turn classification,
+  closures, directed routing, store rebuilds, history/reset, and UI toggling.
+- Full Vitest passed with 34 files and 242 tests. Typecheck, lint, production
+  build, and `git diff --check` passed. The build retains the existing Vite
+  large-chunk warning.
+- Chromium Canvas acceptance passed for straight and reverse orientation,
+  cubic lanes, a cubic T-junction, connected T/X junctions, unconnected
+  crossings, M5 route success, road closure with no-route result, Undo/Redo,
+  and Reset. The only browser warning was the existing Three.js `THREE.Clock`
+  deprecation.
+- Representative screenshots are stored under the untracked `artifacts/`
+  directory, including `m6-a-straight-reverse-orientation.png`,
+  `m6-a-cubic-curve.png`, `m6-c-cubic-t-junction.png`, `m6-b-t-junction.png`,
+  `m6-b-x-junction-connected.png`, and
+  `m6-b-crossing-unsnapped-final.png`.
+
+### M6 Limitations
+
+- The browser evidence covers the current editor baseline and does not add a
+  separate lane-route UI; M5 Route remains the visible source-node route tool.
+- Roundabouts, grade separation, signals, lane changing, traffic demand,
+  simulation, persistence, and backend integration remain out of scope.

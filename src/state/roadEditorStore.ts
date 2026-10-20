@@ -1,12 +1,14 @@
 import { create } from 'zustand';
 import {
-    applyRoadAngleAssistance,
     createRoadDeletionCandidate,
     createRoadProfileCandidate,
     createRoadCubicCurve,
+    getRoadAngleAssistance,
+    getRoadCurveAngleAssistance,
     snapConstructionEndpoint,
     transactRoadConstruction,
     type ConstructionEndpoint,
+    type RoadAngleAssistance,
     type ReplacedRoadSegments,
 } from '#/editor/roadEditorTransaction';
 import { createEditorProfiles } from '#/editor/roadProfileCatalog';
@@ -39,6 +41,11 @@ import {
     pruneUnavailableSegmentIds,
     type RouteResult,
 } from '#/routing/roadRouter';
+import {
+    deriveLaneGraph,
+    type LaneGraphBuildResult,
+    type LaneGraphDiagnostic,
+} from '#/routing/laneGraph';
 import {
     createEmptyRouteNodeSelection,
     extendRouteNodeSelection,
@@ -100,6 +107,8 @@ export interface RoadEditorState {
     readonly upgradeProfileId: string;
     readonly network: RoadNetwork;
     readonly compiledGeometry?: CompiledRoadGeometry;
+    readonly laneGraphResult: LaneGraphBuildResult;
+    readonly laneDebugVisible: boolean;
     readonly unavailableSegmentIds: readonly string[];
     readonly routeSelection: RouteNodeSelection;
     readonly routeResult?: RouteResult;
@@ -108,7 +117,10 @@ export interface RoadEditorState {
     readonly routeConstructionStatus: RouteConstructionStatus;
     readonly constructionStart?: ConstructionEndpoint;
     readonly previewEnd?: WorldPoint;
+    readonly previewPointer?: WorldPoint;
+    readonly angleAssist?: RoadAngleAssistance;
     readonly curveControlPoint?: WorldPoint;
+    readonly curveControlPointer?: WorldPoint;
     readonly curveDraft?: CubicBezierCurve;
     readonly selectedSegmentId?: string;
     readonly upgradeTargetSegmentId?: string;
@@ -123,6 +135,7 @@ export interface RoadEditorState {
     readonly selectTool: (tool: RoadEditorTool) => void;
     readonly setSnapToRoadEndpoints: (enabled: boolean) => void;
     readonly setSmoothContinuation: (enabled: boolean) => void;
+    readonly setLaneDebugVisible: (visible: boolean) => void;
     readonly setSnapTarget: (target: RoadSnapTarget | undefined) => void;
     readonly selectSourceProfile: (profileId: string) => void;
     readonly selectSourceGeometry: (kind: RoadConstructionGeometryKind) => void;
@@ -171,6 +184,11 @@ export function createEmptyRoadNetwork(): RoadNetwork {
     };
 }
 
+/** Creates the empty derived lane graph for a clean editor state. */
+export function createEmptyLaneGraphResult(): LaneGraphBuildResult {
+    return deriveLaneGraph(createEmptyRoadNetwork());
+}
+
 /** Creates the empty region lifecycle state before authored data is loaded. */
 export function createEmptyRegionState(): RegionInitializationState {
     return {
@@ -192,6 +210,8 @@ export const useRoadEditorStore = create<RoadEditorState>()((set, get) => ({
     upgradeProfileId: 'wide',
     network: createEmptyRoadNetwork(),
     unavailableSegmentIds: [],
+    laneGraphResult: createEmptyLaneGraphResult(),
+    laneDebugVisible: false,
     routeSelection: createEmptyRouteNodeSelection(),
     routeInteractionMode: 'select',
     routeConstructionStatus: 'selecting',
@@ -215,17 +235,42 @@ export const useRoadEditorStore = create<RoadEditorState>()((set, get) => ({
             activeTool,
             constructionStart: undefined,
             previewEnd: undefined,
+            previewPointer: undefined,
             curveControlPoint: undefined,
+            curveControlPointer: undefined,
             curveDraft: undefined,
+            angleAssist: undefined,
             selectedSegmentId: undefined,
             upgradeTargetSegmentId: undefined,
             snapTarget: undefined,
             ...routeState,
         });
     },
-    setSnapToRoadEndpoints: (enabled) =>
-        set({ snapToRoadEndpoints: enabled, snapTarget: undefined }),
-    setSmoothContinuation: (smoothContinuation) => set({ smoothContinuation }),
+    setSnapToRoadEndpoints: (enabled) => {
+        const state = get();
+        set({
+            snapToRoadEndpoints: enabled,
+            snapTarget: undefined,
+            angleAssist: undefined,
+        });
+        if (
+            state.constructionStart !== undefined &&
+            state.previewPointer !== undefined
+        ) {
+            get().updatePreview(state.previewPointer);
+        }
+    },
+    setSmoothContinuation: (smoothContinuation) => {
+        const state = get();
+        set({ smoothContinuation });
+        if (
+            state.constructionStart !== undefined &&
+            state.previewPointer !== undefined
+        ) {
+            get().updatePreview(state.previewPointer);
+        }
+    },
+    setLaneDebugVisible: (laneDebugVisible) => set({ laneDebugVisible }),
     setSnapTarget: (snapTarget) => set({ snapTarget }),
     selectSourceProfile: (sourceProfileId) => set({ sourceProfileId }),
     selectSourceGeometry: (sourceGeometryKind) =>
@@ -234,8 +279,11 @@ export const useRoadEditorStore = create<RoadEditorState>()((set, get) => ({
             snapTarget: undefined,
             constructionStart: undefined,
             previewEnd: undefined,
+            previewPointer: undefined,
             curveControlPoint: undefined,
+            curveControlPointer: undefined,
             curveDraft: undefined,
+            angleAssist: undefined,
         }),
     selectUpgradeProfile: (upgradeProfileId) => set({ upgradeProfileId }),
     setUpgradeTarget: (upgradeTargetSegmentId) =>
@@ -250,6 +298,7 @@ export const useRoadEditorStore = create<RoadEditorState>()((set, get) => ({
             : sortIds([...state.unavailableSegmentIds, segmentId]);
         set({
             unavailableSegmentIds,
+            laneGraphResult: deriveLaneGraph(state.network),
             routeExtensionFailure: undefined,
             routeResult: calculateEditorRoute(
                 state.network,
@@ -330,11 +379,14 @@ export const useRoadEditorStore = create<RoadEditorState>()((set, get) => ({
             state,
             point,
             snappedEndpoint,
-        );
+        ).endpoint;
         set({
             constructionStart: start,
             previewEnd: start.position,
+            previewPointer: start.position,
+            angleAssist: undefined,
             curveControlPoint: undefined,
+            curveControlPointer: undefined,
             curveDraft: undefined,
             selectedSegmentId: undefined,
             lastAttempt: undefined,
@@ -346,60 +398,114 @@ export const useRoadEditorStore = create<RoadEditorState>()((set, get) => ({
         if (state.constructionStart === undefined) {
             return;
         }
-        const shouldSnapEnd =
-            state.sourceGeometryKind === 'straight' ||
-            state.curveControlPoint !== undefined;
-        const previewEndpoint = shouldSnapEnd
-            ? resolveConstructionEndpoint(state, point, snappedEndpoint, true)
-            : { position: point };
-        const previewPoint = previewEndpoint.position;
-        if (
-            state.sourceGeometryKind === 'cubic-bezier' &&
-            state.curveControlPoint !== undefined
-        ) {
+        if (state.sourceGeometryKind === 'cubic-bezier') {
+            if (state.curveControlPoint === undefined) {
+                const control = resolveCurveControlPoint(state, point);
+                set({
+                    previewEnd: control.position,
+                    previewPointer: point,
+                    angleAssist: control.angleAssist,
+                    curveDraft: createRoadCubicCurve(
+                        state.network,
+                        state.constructionStart,
+                        control.position,
+                        { position: control.position },
+                        state.smoothContinuation,
+                    ),
+                });
+                return;
+            }
+            const rawControlPoint =
+                state.curveControlPointer ?? state.curveControlPoint;
+            const control = resolveCurveControlPoint(state, rawControlPoint);
+            const endpoint = resolveConstructionEndpoint(
+                state,
+                point,
+                snappedEndpoint,
+            );
+            const resolvedPreview = resolveCurveEndPoint(
+                state,
+                control.position,
+                endpoint.endpoint,
+            );
             set({
-                previewEnd: previewPoint,
+                previewEnd: resolvedPreview.endpoint.position,
+                previewPointer: point,
+                angleAssist: resolvedPreview.angleAssist,
                 curveDraft: createRoadCubicCurve(
                     state.network,
                     state.constructionStart,
-                    state.curveControlPoint,
-                    previewEndpoint,
+                    control.position,
+                    resolvedPreview.endpoint,
                     state.smoothContinuation,
                 ),
             });
             return;
         }
-        set({ previewEnd: previewPoint });
+        const resolvedPreview = resolveConstructionEndpoint(
+            state,
+            point,
+            snappedEndpoint,
+            true,
+        );
+        set({
+            previewEnd: resolvedPreview.endpoint.position,
+            previewPointer: point,
+            angleAssist: resolvedPreview.angleAssist,
+        });
     },
     commitConstruction: (point, snappedEndpoint) => {
         const state = get();
         if (state.constructionStart === undefined) {
             return;
         }
-        const shouldSnapEnd =
-            state.sourceGeometryKind === 'straight' ||
-            state.curveControlPoint !== undefined;
-        const commitEndpoint = shouldSnapEnd
-            ? resolveConstructionEndpoint(state, point, snappedEndpoint, true)
-            : { position: point };
-        const commitPoint = commitEndpoint.position;
         if (
             state.sourceGeometryKind === 'cubic-bezier' &&
             state.curveControlPoint === undefined
         ) {
+            const control = resolveCurveControlPoint(state, point);
             set({
-                previewEnd: commitPoint,
-                curveControlPoint: commitPoint,
+                previewEnd: control.position,
+                previewPointer: point,
+                curveControlPoint: control.position,
+                curveControlPointer: point,
+                angleAssist: control.angleAssist,
                 curveDraft: createRoadCubicCurve(
                     state.network,
                     state.constructionStart,
-                    commitPoint,
-                    { position: commitPoint },
+                    control.position,
+                    { position: control.position },
                     state.smoothContinuation,
                 ),
             });
             return;
         }
+        const resolvedCommit =
+            state.sourceGeometryKind === 'cubic-bezier'
+                ? resolveCurveEndPoint(
+                      state,
+                      resolveCurveControlPoint(
+                          state,
+                          state.curveControlPointer ?? state.curveControlPoint!,
+                      ).position,
+                      resolveConstructionEndpoint(state, point, snappedEndpoint)
+                          .endpoint,
+                  )
+                : resolveConstructionEndpoint(
+                      state,
+                      point,
+                      snappedEndpoint,
+                      true,
+                  );
+        const commitEndpoint = resolvedCommit.endpoint;
+        const commitPoint = commitEndpoint.position;
+        const controlPoint =
+            state.sourceGeometryKind === 'cubic-bezier'
+                ? resolveCurveControlPoint(
+                      state,
+                      state.curveControlPointer ?? state.curveControlPoint!,
+                  ).position
+                : undefined;
         const constructionGeometry =
             state.sourceGeometryKind === 'cubic-bezier' &&
             state.curveControlPoint !== undefined
@@ -407,7 +513,7 @@ export const useRoadEditorStore = create<RoadEditorState>()((set, get) => ({
                       const curve = createRoadCubicCurve(
                           state.network,
                           state.constructionStart!,
-                          state.curveControlPoint!,
+                          controlPoint!,
                           commitEndpoint,
                           state.smoothContinuation,
                       );
@@ -435,6 +541,8 @@ export const useRoadEditorStore = create<RoadEditorState>()((set, get) => ({
                 },
                 lastRejectedCandidate: result.candidate,
                 previewEnd: commitPoint,
+                previewPointer: point,
+                angleAssist: resolvedCommit.angleAssist,
             });
             return;
         }
@@ -452,8 +560,11 @@ export const useRoadEditorStore = create<RoadEditorState>()((set, get) => ({
             {
                 constructionStart: undefined,
                 previewEnd: undefined,
+                previewPointer: undefined,
                 curveControlPoint: undefined,
+                curveControlPointer: undefined,
                 curveDraft: undefined,
+                angleAssist: undefined,
             },
             result.replacedSegments,
         );
@@ -480,8 +591,11 @@ export const useRoadEditorStore = create<RoadEditorState>()((set, get) => ({
             snapTarget: undefined,
             constructionStart: undefined,
             previewEnd: undefined,
+            previewPointer: undefined,
             curveControlPoint: undefined,
+            curveControlPointer: undefined,
             curveDraft: undefined,
+            angleAssist: undefined,
             lastAttempt: undefined,
             lastRejectedCandidate: undefined,
         }),
@@ -494,6 +608,8 @@ export const useRoadEditorStore = create<RoadEditorState>()((set, get) => ({
             smoothContinuation: false,
             network: createEmptyRoadNetwork(),
             compiledGeometry: undefined,
+            laneGraphResult: createEmptyLaneGraphResult(),
+            laneDebugVisible: false,
             unavailableSegmentIds: [],
             routeSelection: createEmptyRouteNodeSelection(),
             routeResult: undefined,
@@ -503,7 +619,10 @@ export const useRoadEditorStore = create<RoadEditorState>()((set, get) => ({
             snapTarget: undefined,
             constructionStart: undefined,
             previewEnd: undefined,
+            previewPointer: undefined,
+            angleAssist: undefined,
             curveControlPoint: undefined,
+            curveControlPointer: undefined,
             curveDraft: undefined,
             selectedSegmentId: undefined,
             upgradeTargetSegmentId: undefined,
@@ -524,9 +643,12 @@ function resolveConstructionEndpoint(
     point: WorldPoint,
     snappedEndpoint: ConstructionEndpoint | undefined,
     assistAngle: boolean = false,
-): ConstructionEndpoint {
+): {
+    readonly endpoint: ConstructionEndpoint;
+    readonly angleAssist?: RoadAngleAssistance;
+} {
     if (!state.snapToRoadEndpoints) {
-        return { position: point };
+        return { endpoint: { position: point } };
     }
     const resolved =
         snappedEndpoint ?? snapConstructionEndpoint(state.network, point);
@@ -535,14 +657,75 @@ function resolveConstructionEndpoint(
         resolved.nodeId !== undefined ||
         resolved.join !== undefined
     ) {
-        return resolved;
+        return { endpoint: resolved };
+    }
+    const angleAssist = getRoadAngleAssistance(
+        state.network,
+        state.constructionStart ?? { position: point },
+        point,
+    );
+    if (angleAssist === undefined) {
+        return { endpoint: resolved };
     }
     return {
-        position: applyRoadAngleAssistance(
-            state.network,
-            state.constructionStart ?? { position: point },
-            point,
-        ),
+        endpoint: { position: angleAssist.position },
+        angleAssist,
+    };
+}
+
+function resolveCurveControlPoint(
+    state: RoadEditorState,
+    point: WorldPoint,
+): {
+    readonly position: WorldPoint;
+    readonly angleAssist?: RoadAngleAssistance;
+} {
+    if (
+        !state.snapToRoadEndpoints ||
+        state.smoothContinuation ||
+        state.constructionStart === undefined
+    ) {
+        return { position: point };
+    }
+    const angleAssist = getRoadCurveAngleAssistance(
+        state.network,
+        state.constructionStart,
+        point,
+        point,
+        'curve-control',
+    );
+    return {
+        position: angleAssist?.position ?? point,
+        angleAssist,
+    };
+}
+
+function resolveCurveEndPoint(
+    state: RoadEditorState,
+    controlPoint: WorldPoint,
+    endpoint: ConstructionEndpoint,
+): {
+    readonly endpoint: ConstructionEndpoint;
+    readonly angleAssist?: RoadAngleAssistance;
+} {
+    if (
+        !state.snapToRoadEndpoints ||
+        state.constructionStart === undefined ||
+        endpoint.nodeId !== undefined ||
+        endpoint.join !== undefined
+    ) {
+        return { endpoint };
+    }
+    const angleAssist = getRoadCurveAngleAssistance(
+        state.network,
+        state.constructionStart,
+        controlPoint,
+        endpoint.position,
+        'curve-end',
+    );
+    return {
+        endpoint: { position: angleAssist?.position ?? endpoint.position },
+        angleAssist,
     };
 }
 
@@ -653,6 +836,7 @@ function initializeRegion(
     set({
         network: regionNetwork.network,
         compiledGeometry: compilation.value,
+        laneGraphResult: deriveLaneGraph(regionNetwork.network),
         snapTarget: undefined,
         unavailableSegmentIds: [],
         routeSelection: createEmptyRouteNodeSelection(),
@@ -662,6 +846,9 @@ function initializeRegion(
         routeConstructionStatus: 'selecting',
         constructionStart: undefined,
         previewEnd: undefined,
+        previewPointer: undefined,
+        angleAssist: undefined,
+        curveControlPointer: undefined,
         selectedSegmentId: undefined,
         upgradeTargetSegmentId: undefined,
         past: [],
@@ -716,8 +903,11 @@ function publishAcceptedEdit(
             RoadEditorState,
             | 'constructionStart'
             | 'previewEnd'
+            | 'previewPointer'
             | 'selectedSegmentId'
+            | 'angleAssist'
             | 'curveControlPoint'
+            | 'curveControlPointer'
             | 'curveDraft'
         >
     >,
@@ -744,6 +934,7 @@ function publishAcceptedEdit(
     set({
         network: candidate,
         compiledGeometry,
+        laneGraphResult: deriveLaneGraph(candidate),
         snapTarget: undefined,
         unavailableSegmentIds,
         ...routeState,
@@ -827,11 +1018,15 @@ function restoreHistory(
     set({
         network: restoredNetwork,
         compiledGeometry: compilation.value,
+        laneGraphResult: deriveLaneGraph(restoredNetwork),
         snapTarget: undefined,
         unavailableSegmentIds,
         ...routeState,
         constructionStart: undefined,
         previewEnd: undefined,
+        previewPointer: undefined,
+        angleAssist: undefined,
+        curveControlPointer: undefined,
         selectedSegmentId,
         past: nextPast,
         future: nextFuture,
@@ -866,8 +1061,17 @@ export function getRoadEditorSnapshot(): RoadEditorTestSnapshot {
                       junctionCount: state.compiledGeometry.junctions.length,
                   },
         acceptedNetwork: state.network,
+        laneGraphStatus: state.laneGraphResult.status,
+        laneCount: Object.keys(state.laneGraphResult.graph.lanes).length,
+        laneConnectionCount: state.laneGraphResult.graph.connections.length,
+        laneGraphDiagnostics: state.laneGraphResult.diagnostics,
+        laneDebugVisible: state.laneDebugVisible,
         constructionStart: state.constructionStart,
         previewEnd: state.previewEnd,
+        previewPointer: state.previewPointer,
+        angleAssist: state.angleAssist,
+        curveControlPoint: state.curveControlPoint,
+        curveDraft: state.curveDraft,
         selectedSegmentId: state.selectedSegmentId,
         upgradeTargetSegmentId: state.upgradeTargetSegmentId,
         region: state.region,
@@ -913,8 +1117,17 @@ export interface RoadEditorTestSnapshot {
               readonly junctionCount: number;
           };
     readonly acceptedNetwork: RoadNetwork;
+    readonly laneGraphStatus: LaneGraphBuildResult['status'];
+    readonly laneCount: number;
+    readonly laneConnectionCount: number;
+    readonly laneGraphDiagnostics: readonly LaneGraphDiagnostic[];
+    readonly laneDebugVisible: boolean;
     readonly constructionStart?: ConstructionEndpoint;
     readonly previewEnd?: WorldPoint;
+    readonly previewPointer?: WorldPoint;
+    readonly angleAssist?: RoadAngleAssistance;
+    readonly curveControlPoint?: WorldPoint;
+    readonly curveDraft?: CubicBezierCurve;
     readonly selectedSegmentId?: string;
     readonly upgradeTargetSegmentId?: string;
     readonly region: RegionInitializationState;

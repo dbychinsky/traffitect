@@ -1366,14 +1366,28 @@ and M5.2b remained out of scope.
 - Selected cubic roads use their flattened source centerline for the selection
   overlay, and the Build panel exposes a `Smooth continuation` toggle with a
   tangent preview cue.
+- Curve endpoints use the shared M5.2a screen-space endpoint and interior snap
+  path. Interior Curve joins create the same atomic source split as Straight
+  joins, while ordinary visual crossings remain disconnected.
+- Curve angle assistance uses existing road tangents as the frame for cardinal
+  correction and never moves a confirmed graph target. The control stage uses
+  the cubic start tangent, and the endpoint stage uses the cubic endpoint
+  tangent rather than the endpoint chord. The preview shows the attachment
+  point, raw pointer direction, current tangent, corrected direction, and
+  angle arc through the same non-raycastable cue used by Straight.
+- Smooth continuation updates live Curve previews, aligns handles at eligible
+  endpoint and interior continuations, and rejects automatic self-intersecting
+  corrections by retaining the unsmoothed curve.
+- Magnetic snapping OFF immediately restores the free Curve preview from the
+  raw pointer position instead of leaving stale snap or angle assistance.
 
 ### M5.2b Verification
 
 - RED regressions were added for cubic tangent assistance, degree-three corner
   preservation, split marking phase, exterior boundary derivation, preview and
   commit geometry agreement, and the smooth-continuation UI toggle.
-- Targeted M5.2b tests passed: 5 test files and 87 tests.
-- Full Vitest passed: 32 test files and 228 tests. Typecheck, lint, and
+- Targeted M5.2b angular-assistance tests passed: 3 test files and 79 tests.
+- Full Vitest passed: 34 test files and 259 tests. Typecheck, lint, and
   production build passed.
 - Repository-wide Prettier check still reports pre-existing formatting drift in
   unrelated files; only touched files were formatted.
@@ -1387,11 +1401,65 @@ and M5.2b remained out of scope.
   Preview/commit comparison and close-up visual review found no gaps, internal
   border seams, z-fighting, marking discontinuities, or false route joins.
   Artifacts are in `artifacts/`.
+- Real Canvas angular-assistance acceptance passed Straight reference behavior,
+  Curve control-point and endpoint tangent capture from intentionally offset
+  pointers, corrected geometry, preview/commit equality, Magnetic snapping OFF,
+  Smooth continuation ON/OFF, and confirmed source-node immutability. The
+  committed endpoint tangent measured `-48.5763` degrees in the reference
+  scenario. Representative screenshots are in `artifacts/`.
 
 ### M5.2b Scope Boundary
 
 This stage does not change the source routing model, add lane simulation,
 vehicles, traffic lights, or introduce a second physical asphalt pipeline.
+
+## M6: Directed Lane Graph Foundation
+
+**Status:** Implementation complete with automated and Canvas verification.
+
+### Implemented Behavior
+
+- `src/routing/laneGraph.ts` derives a pure directed graph from the accepted
+  `RoadNetwork`; M5 source routing remains a separate bidirectional system.
+- The current baseline creates one lane per travel direction for each accepted
+  two-way source segment. Lane IDs are stable `${segmentId}:${direction}:0`
+  values and do not depend on render order or transient junction meshes.
+- Straight and cubic source centerlines produce sampled lane centerlines with
+  right-hand offsets, finite nonnegative lengths, and reverse-direction
+  geometry that preserves physical side conventions.
+- Lane connections are created only at shared source nodes. Straight, left,
+  right, U-turn-disabled, and ambiguous movement policies are deterministic;
+  visual crossings without a source connection remain disconnected.
+- `src/routing/laneRouter.ts` provides deterministic directed shortest paths,
+  typed invalid/unreachable outcomes, closure filtering, and stable tie breaks.
+- The store rebuilds the derived graph after accepted construction, source
+  topology changes, closure changes, Undo/Redo, Reset, and initialization.
+- `LaneDebugOverlay.tsx` and the Road panel's `Lane debug overlay` toggle show
+  non-raycastable lane centerlines, direction arrows, closed lanes, and
+  junction transitions without changing source geometry or M5 Route behavior.
+
+### M6 Verification
+
+- RED-to-GREEN regression coverage was added for straight/reversed/cubic lanes,
+  right-hand offsets, deterministic IDs and source-order output, T/X junctions,
+  turn classification, unconnected crossings, closures, directed routing,
+  history/reset rebuilds, and UI state.
+- Full Vitest passed: 34 test files and 242 tests.
+- `npm run typecheck`, `npm run lint`, `npm run build`, and `git diff --check`
+  passed. The existing Vite large-chunk warning remains.
+- Real Chromium Canvas acceptance passed for straight and reverse orientation,
+  cubic roads, a cubic T-junction, connected T/X junctions, an unconnected
+  crossing, M5 Route success, Close roads with a no-route result, Undo/Redo,
+  and Reset. The only browser warning was the existing Three.js `THREE.Clock`
+  deprecation.
+- Representative M6 screenshots are under the untracked `artifacts/`
+  directory. The application emitted zero console errors during acceptance.
+
+### M6 Scope Boundary
+
+This stage does not add a lane-route UI, multi-lane profile configuration,
+one-way roads, lane changing, traffic lights, roundabouts, grade separation,
+traffic demand, simulation, vehicles, persistence, or backend integration.
 
 ## Default Editor Startup
 

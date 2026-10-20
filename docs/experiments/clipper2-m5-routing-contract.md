@@ -125,5 +125,7 @@ marking lineage and carry cumulative arc-length phase offsets. Markings use
 those offsets for visual dash continuity only. They do not create graph edges,
 change route costs, or alter the canonical compiled pavement union.
 
-M5 does not add lane direction, lane graphs, traffic demand, signals, vehicles,
-or persistence.
+M5 does not add traffic demand, signals, vehicles, or persistence. M6 adds a
+separate pure directed lane graph and lane route query derived from the same
+accepted `RoadNetwork`; it does not replace M5's bidirectional source-router
+behavior or change the visible M5 Route tool.
