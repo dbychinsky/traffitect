@@ -19,6 +19,7 @@ import {
 } from '#/editor/roadEndpointSnapping';
 import {
     nodeSelectionTolerance,
+    pickRouteNode,
     pickRoadNode,
     pickRoadSegment,
     selectionTolerance,
@@ -31,6 +32,8 @@ import {
 } from '#/scene/compiledPavementGeometry';
 import { RoadLaneMarkings } from '#/scene/RoadLaneMarkings';
 import { LaneDebugOverlay } from '#/scene/LaneDebugOverlay';
+import { TrafficFlowOverlay } from '#/scene/TrafficFlowOverlay';
+import { TrafficSignalOverlay } from '#/scene/TrafficSignalOverlay';
 import { ROAD_EDITOR_MOUSE_BUTTONS } from '#/scene/roadEditorCameraControls';
 import {
     hasExceededRightClickDragThreshold,
@@ -154,11 +157,30 @@ function SceneContent(): ReactElement {
     const routeConstructionStatus = useRoadEditorStore(
         (state) => state.routeConstructionStatus,
     );
+    const trafficFlowAssignment = useRoadEditorStore(
+        (state) => state.trafficFlowAssignment,
+    );
+    const trafficFlowVisible = useRoadEditorStore(
+        (state) => state.trafficFlowVisible,
+    );
+    const trafficSignalsVisible = useRoadEditorStore(
+        (state) => state.trafficSignalsVisible,
+    );
+    const selectedTrafficJunctionId = useRoadEditorStore(
+        (state) => state.selectedTrafficJunctionId,
+    );
+    const trafficInspectionTimeSeconds = useRoadEditorStore(
+        (state) => state.trafficInspectionTimeSeconds,
+    );
+    const signalPlans = useRoadEditorStore((state) => state.signalPlans);
     const selectRouteNode = useRoadEditorStore(
         (state) => state.selectRouteNode,
     );
     const finishRouteConstruction = useRoadEditorStore(
         (state) => state.finishRouteConstruction,
+    );
+    const selectTrafficJunction = useRoadEditorStore(
+        (state) => state.selectTrafficJunction,
     );
     const setSegmentAvailability = useRoadEditorStore(
         (state) => state.setSegmentAvailability,
@@ -301,7 +323,21 @@ function SceneContent(): ReactElement {
             handleRouteGroundClick(event, point);
             return;
         }
+        if (activeTool === 'traffic') {
+            const nodeHit = pickRoadNode(
+                network,
+                point,
+                nodeSelectionTolerance(
+                    camera.position.distanceTo(intersectionPoint),
+                ),
+            );
+            selectTrafficJunction(nodeHit?.nodeId);
+            return;
+        }
         if (activeTool === 'road') {
+            if (snapTarget?.kind === 'invalid') {
+                return;
+            }
             if (previewStart === undefined) {
                 beginConstruction(point, constructionSnapTarget);
                 return;
@@ -348,10 +384,11 @@ function SceneContent(): ReactElement {
             }
             return;
         }
-        const nodeHit = pickRoadNode(
+        const nodeHit = pickRouteNode(
             network,
             point,
             nodeSelectionTolerance(distance),
+            selectionTolerance(distance),
         );
         if (nodeHit !== undefined) {
             selectRouteNode(nodeHit.nodeId);
@@ -396,8 +433,10 @@ function SceneContent(): ReactElement {
                 }
                 const snapTarget = findSnapTarget(event);
                 setSnapTarget(snapTarget);
-                const constructionSnapTarget =
-                    snapTarget?.kind === 'invalid' ? undefined : snapTarget;
+                if (snapTarget?.kind === 'invalid') {
+                    return;
+                }
+                const constructionSnapTarget = snapTarget;
                 beginConstruction(
                     { x: intersectionPoint.x, z: intersectionPoint.z },
                     constructionSnapTarget,
@@ -449,12 +488,13 @@ function SceneContent(): ReactElement {
         }
         const snapTarget = findSnapTarget(event);
         setSnapTarget(snapTarget);
-        const constructionSnapTarget =
-            snapTarget?.kind === 'invalid' ? undefined : snapTarget;
         if (activeTool === 'road' && previewStart !== undefined) {
+            if (snapTarget?.kind === 'invalid') {
+                return;
+            }
             updatePreview(
                 { x: intersectionPoint.x, z: intersectionPoint.z },
-                constructionSnapTarget,
+                snapTarget,
             );
             return;
         }
@@ -478,10 +518,11 @@ function SceneContent(): ReactElement {
                     : {
                           selection: routeSelection,
                           mode: 'select',
-                          nodeId: pickRoadNode(
+                          nodeId: pickRouteNode(
                               network,
                               worldPoint,
                               nodeSelectionTolerance(distance),
+                              selectionTolerance(distance),
                           )?.nodeId,
                       };
             setRouteHover((previous) =>
@@ -521,6 +562,23 @@ function SceneContent(): ReactElement {
                     visible={laneDebugVisible}
                 />
             )}
+            {laneGraphResult.status === 'valid' && (
+                <TrafficFlowOverlay
+                    graph={laneGraphResult.graph}
+                    assignment={trafficFlowAssignment}
+                    unavailableSegmentIds={unavailableSegmentIds}
+                    visible={trafficFlowVisible}
+                />
+            )}
+            {laneGraphResult.status === 'valid' && (
+                <TrafficSignalOverlay
+                    graph={laneGraphResult.graph}
+                    plan={signalPlans[selectedTrafficJunctionId ?? '']}
+                    junctionNodeId={selectedTrafficJunctionId}
+                    timeSeconds={trafficInspectionTimeSeconds}
+                    visible={trafficSignalsVisible}
+                />
+            )}
             <RoadLaneMarkings
                 network={network}
                 compiledGeometry={compiledGeometry}
@@ -553,17 +611,23 @@ function SceneContent(): ReactElement {
                         : sceneColors.selection
                 }
             />
-            <PreviewRoad
-                start={previewStart}
-                end={previewEnd}
-                curve={curveDraft}
-                width={network.profiles[sourceProfileId]?.width ?? 0}
-            />
-            <TangentPreviewCue
-                curve={curveDraft}
-                enabled={smoothContinuation}
-            />
-            <AnglePreviewCue assistance={angleAssist} />
+            {snapTarget?.kind !== 'invalid' && (
+                <PreviewRoad
+                    start={previewStart}
+                    end={previewEnd}
+                    curve={curveDraft}
+                    width={network.profiles[sourceProfileId]?.width ?? 0}
+                />
+            )}
+            {snapTarget?.kind !== 'invalid' && (
+                <TangentPreviewCue
+                    curve={curveDraft}
+                    enabled={smoothContinuation}
+                />
+            )}
+            {snapTarget?.kind !== 'invalid' && (
+                <AnglePreviewCue assistance={angleAssist} />
+            )}
             {activeTool === 'road' &&
                 snapToRoadEndpoints &&
                 snapTarget !== undefined && (

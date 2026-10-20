@@ -14,6 +14,23 @@ export interface RoadNodeSelectionHit {
     readonly distance: number;
 }
 
+/** Selects a source node directly or through the nearest endpoint of a road hit. */
+export function pickRouteNode(
+    network: RoadNetwork,
+    point: WorldPoint,
+    nodeTolerance: number,
+    segmentTolerance: number,
+): RoadNodeSelectionHit | undefined {
+    const nodeHit = pickRoadNode(network, point, nodeTolerance);
+    if (nodeHit !== undefined) {
+        return nodeHit;
+    }
+    const segmentHit = pickRoadSegment(network, point, segmentTolerance);
+    return segmentHit === undefined
+        ? undefined
+        : pickNearestRoadEndpoint(network, segmentHit.segmentId, point);
+}
+
 /** Selects the nearest source node using a stable ID tie-break. */
 export function pickRoadNode(
     network: RoadNetwork,
@@ -30,6 +47,29 @@ export function pickRoadNode(
         }))
         .filter((hit) => hit.distance <= tolerance)
         .sort(compareNodeHits)[0];
+}
+
+/** Selects the nearest endpoint of a source segment after a road hit. */
+export function pickNearestRoadEndpoint(
+    network: RoadNetwork,
+    segmentId: string,
+    point: WorldPoint,
+): RoadNodeSelectionHit | undefined {
+    const segment = network.segments[segmentId];
+    if (segment === undefined) {
+        return undefined;
+    }
+    const endpointHits = [segment.startNodeId, segment.endNodeId]
+        .map((nodeId) => network.nodes[nodeId])
+        .filter((node): node is NonNullable<typeof node> => node !== undefined)
+        .map((node) => ({
+            nodeId: node.id,
+            distance: Math.hypot(
+                node.position.x - point.x,
+                node.position.z - point.z,
+            ),
+        }));
+    return endpointHits.sort(compareNodeHits)[0];
 }
 
 /** Converts camera distance to a comfortable world-space node hit tolerance. */

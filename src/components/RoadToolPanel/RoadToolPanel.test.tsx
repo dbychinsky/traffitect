@@ -15,6 +15,20 @@ describe('RoadToolPanel', () => {
             'aria-pressed',
             'true',
         );
+        expect(screen.getByRole('button', { name: 'Routes' })).toHaveAttribute(
+            'aria-pressed',
+            'false',
+        );
+        expect(screen.getByRole('button', { name: 'Traffic' })).toHaveAttribute(
+            'aria-pressed',
+            'false',
+        );
+        expect(
+            screen.getByRole('button', { name: 'Edit roads' }),
+        ).toBeInTheDocument();
+        expect(
+            screen.getByRole('button', { name: 'Upgrade roads' }),
+        ).toBeInTheDocument();
         expect(
             screen.getByRole('combobox', { name: 'Road profile' }),
         ).toHaveValue('local');
@@ -25,11 +39,11 @@ describe('RoadToolPanel', () => {
             screen.getByRole('checkbox', { name: 'Magnetic snapping' }),
         ).toBeChecked();
         expect(
-            screen.getByRole('checkbox', { name: 'Smooth continuation' }),
-        ).not.toBeChecked();
+            screen.queryByRole('checkbox', { name: 'Smooth continuation' }),
+        ).not.toBeInTheDocument();
         expect(
-            screen.getByRole('checkbox', { name: 'Lane debug overlay' }),
-        ).not.toBeChecked();
+            screen.queryByRole('checkbox', { name: 'Lane debug overlay' }),
+        ).not.toBeVisible();
 
         fireEvent.change(
             screen.getByRole('combobox', { name: 'Road profile' }),
@@ -56,6 +70,7 @@ describe('RoadToolPanel', () => {
         );
         expect(useRoadEditorStore.getState().smoothContinuation).toBe(true);
 
+        fireEvent.click(screen.getByText('Diagnostics'));
         fireEvent.click(
             screen.getByRole('checkbox', { name: 'Lane debug overlay' }),
         );
@@ -74,7 +89,11 @@ describe('RoadToolPanel', () => {
 
         render(<RoadToolPanel />);
 
-        expect(screen.getByText('segment-1')).toBeInTheDocument();
+        expect(screen.getByText('Selected road')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Build' })).toHaveAttribute(
+            'aria-pressed',
+            'true',
+        );
         expect(screen.getByText('Local road / 2 m')).toBeInTheDocument();
         expect(
             screen.queryByRole('combobox', { name: 'Road profile' }),
@@ -88,7 +107,9 @@ describe('RoadToolPanel', () => {
         render(<RoadToolPanel />);
 
         act(() => {
-            fireEvent.click(screen.getByRole('button', { name: 'Upgrade' }));
+            fireEvent.click(
+                screen.getByRole('button', { name: 'Upgrade roads' }),
+            );
         });
 
         expect(
@@ -96,20 +117,75 @@ describe('RoadToolPanel', () => {
         ).toHaveValue('wide');
     });
 
+    it('inspects deterministic M7 demand and signal phases', () => {
+        const editor = useRoadEditorStore.getState();
+        editor.beginConstruction({ x: 0, z: 0 });
+        editor.commitConstruction({ x: 10, z: 0 });
+        editor.beginConstruction({ x: 10, z: 0 });
+        editor.commitConstruction({ x: 20, z: 0 });
+        editor.selectTool('traffic');
+
+        render(<RoadToolPanel />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Add sample OD' }));
+        expect(
+            screen.getByRole('spinbutton', { name: 'Traffic demand rate' }),
+        ).toHaveValue(600);
+        expect(screen.getByText(/Assigned 600 veh\/h/)).toBeInTheDocument();
+        fireEvent.click(
+            screen.getByRole('checkbox', { name: 'Requested flow overlay' }),
+        );
+        fireEvent.click(
+            screen.getByRole('checkbox', { name: 'Signal overlay' }),
+        );
+        expect(useRoadEditorStore.getState().trafficFlowVisible).toBe(true);
+        expect(useRoadEditorStore.getState().trafficSignalsVisible).toBe(true);
+        fireEvent.change(
+            screen.getByRole('combobox', { name: 'Traffic junction' }),
+            {
+                target: { value: 'node-2' },
+            },
+        );
+        fireEvent.change(
+            screen.getByRole('spinbutton', { name: 'Inspection time seconds' }),
+            {
+                target: { value: '10' },
+            },
+        );
+        expect(useRoadEditorStore.getState().selectedTrafficJunctionId).toBe(
+            'node-2',
+        );
+        expect(useRoadEditorStore.getState().trafficInspectionTimeSeconds).toBe(
+            10,
+        );
+    });
+
     it('resets the editor to its initial state', () => {
         const editor = useRoadEditorStore.getState();
-        editor.selectTool('route');
+        editor.selectTool('road');
         editor.selectSourceProfile('wide');
-        editor.selectSourceGeometry('cubic-bezier');
+        editor.selectSourceGeometry('straight');
         editor.setSnapToRoadEndpoints(false);
         editor.beginConstruction({ x: 0, z: 0 });
         editor.commitConstruction({ x: 10, z: 0 });
+        editor.selectTool('route');
 
         render(<RoadToolPanel />);
 
         act(() => {
             fireEvent.click(
                 screen.getByRole('button', { name: 'Reset editor' }),
+            );
+        });
+
+        expect(
+            screen.getByRole('button', { name: 'Confirm reset' }),
+        ).toBeInTheDocument();
+        expect(useRoadEditorStore.getState().network.segments).not.toEqual({});
+
+        act(() => {
+            fireEvent.click(
+                screen.getByRole('button', { name: 'Confirm reset' }),
             );
         });
 
@@ -132,11 +208,11 @@ describe('RoadToolPanel', () => {
             screen.getByRole('checkbox', { name: 'Magnetic snapping' }),
         ).toBeChecked();
         expect(
-            screen.getByRole('checkbox', { name: 'Smooth continuation' }),
-        ).not.toBeChecked();
+            screen.queryByRole('checkbox', { name: 'Smooth continuation' }),
+        ).not.toBeInTheDocument();
         expect(
-            screen.getByRole('checkbox', { name: 'Lane debug overlay' }),
-        ).not.toBeChecked();
+            screen.queryByRole('checkbox', { name: 'Lane debug overlay' }),
+        ).not.toBeVisible();
     });
 
     it('uses progressive map-first route construction', () => {
@@ -229,7 +305,9 @@ describe('RoadToolPanel', () => {
 
         expect(screen.getByText('Route found')).toBeInTheDocument();
         expect(screen.getByText('Distance: 10.00 m')).toBeInTheDocument();
-        expect(screen.getByText('No route available.')).toBeInTheDocument();
+        expect(
+            screen.getByText('These roads are not connected.'),
+        ).toBeInTheDocument();
         expect(
             screen.getByText(
                 'No route available for the new segment. Select another node.',
@@ -243,6 +321,28 @@ describe('RoadToolPanel', () => {
             screen.queryByText('No route available.'),
         ).not.toBeInTheDocument();
         expect(screen.getByText('User points: 3')).toBeInTheDocument();
+    });
+
+    it('explains that a visual crossing is not an explicit connection', () => {
+        const editor = useRoadEditorStore.getState();
+        editor.setSnapToRoadEndpoints(false);
+        editor.beginConstruction({ x: -10, z: -10 });
+        editor.commitConstruction({ x: 10, z: 10 });
+        editor.beginConstruction({ x: -10, z: 10 });
+        editor.commitConstruction({ x: 10, z: -10 });
+        editor.selectTool('route');
+
+        render(<RoadToolPanel />);
+        act(() => {
+            editor.selectRouteNode('node-1');
+            editor.selectRouteNode('node-3');
+        });
+
+        expect(
+            screen.getByText(
+                'The visual crossing is not a connection. Roads join only at explicit snapped endpoints.',
+            ),
+        ).toBeInTheDocument();
     });
 
     it('exposes a separate close-roads route submode', () => {
@@ -266,14 +366,57 @@ describe('RoadToolPanel', () => {
         );
     });
 
-    it('keeps history controls out of the panel', () => {
+    it('exposes persistent history controls in the panel', () => {
         render(<RoadToolPanel />);
 
         expect(
-            screen.queryByRole('button', { name: 'Undo last road edit' }),
-        ).not.toBeInTheDocument();
+            screen.getByRole('button', { name: 'Undo last road edit' }),
+        ).toBeDisabled();
         expect(
-            screen.queryByRole('button', { name: 'Redo last road edit' }),
-        ).not.toBeInTheDocument();
+            screen.getByRole('button', { name: 'Redo last road edit' }),
+        ).toBeDisabled();
+    });
+
+    it('maps internal editing tools to the Build task', () => {
+        render(<RoadToolPanel />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Edit roads' }));
+        expect(useRoadEditorStore.getState().activeTool).toBe('select');
+        expect(screen.getByRole('button', { name: 'Build' })).toHaveAttribute(
+            'aria-pressed',
+            'true',
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: 'Upgrade roads' }));
+        expect(useRoadEditorStore.getState().activeTool).toBe('upgrade');
+        expect(screen.getByRole('button', { name: 'Build' })).toHaveAttribute(
+            'aria-pressed',
+            'true',
+        );
+    });
+
+    it('switches primary tasks through the existing editor tools', () => {
+        render(<RoadToolPanel />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Routes' }));
+        expect(useRoadEditorStore.getState().activeTool).toBe('route');
+        expect(screen.getByRole('button', { name: 'Routes' })).toHaveAttribute(
+            'aria-pressed',
+            'true',
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: 'Traffic' }));
+        expect(useRoadEditorStore.getState().activeTool).toBe('traffic');
+        expect(screen.getByRole('button', { name: 'Traffic' })).toHaveAttribute(
+            'aria-pressed',
+            'true',
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: 'Build' }));
+        expect(useRoadEditorStore.getState().activeTool).toBe('road');
+        expect(screen.getByRole('button', { name: 'Build' })).toHaveAttribute(
+            'aria-pressed',
+            'true',
+        );
     });
 });

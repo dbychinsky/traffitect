@@ -1458,8 +1458,182 @@ vehicles, traffic lights, or introduce a second physical asphalt pipeline.
 ### M6 Scope Boundary
 
 This stage does not add a lane-route UI, multi-lane profile configuration,
-one-way roads, lane changing, traffic lights, roundabouts, grade separation,
-traffic demand, simulation, vehicles, persistence, or backend integration.
+one-way roads, lane changing, traffic simulation, vehicles, persistence, or
+backend integration. M7 consumes the graph through a separate pure demand and
+signal layer.
+
+## M7: Traffic Flows & Junction Signals
+
+**Status:** Implementation complete with automated verification and Canvas
+acceptance.
+
+### Implemented Behavior
+
+- `src/traffic/trafficFlows.ts` accepts serializable origin-destination demand
+  with stable M6 node or lane endpoints and rates in vehicles per hour.
+- Demand assignment uses the existing directed M6 router, deterministic demand
+  ordering, typed assigned/invalid/zero/unreachable/closed outcomes, and
+  requested flow aggregation per lane, connector, and source junction.
+- Requested demand is explicitly separate from permitted service. M7 does not
+  claim throughput, queues, delays, congestion, or moving vehicles.
+- `src/traffic/junctionSignals.ts` validates stable junction, phase, and M6
+  connector IDs, positive bounded durations, cycle totals, clearance phases,
+  exact half-open boundaries, modular negative time, and uncontrolled junctions.
+- M6 connectors do not carry proven transition geometry, so M7 uses a
+  conservative exclusive conflict policy. A phase with multiple distinct
+  movements is rejected instead of inferring safety from turn labels.
+- `RoadEditorStore` derives flow and signal state from the current accepted M6
+  graph. Closures, topology edits, Delete, Upgrade, Undo/Redo and Reset rebuild
+  assignments and remove stale junction plans without changing M5/M6 source
+  ownership.
+- Traffic inspection exposes a deterministic sample OD, manual inspection time,
+  requested flow arrows, source-junction selection, and permitted/blocked signal
+  movement overlays. These overlays are non-raycastable and do not render cars.
+
+### M7 Verification
+
+- RED regressions covered demand conservation, input permutation determinism,
+  invalid and closed demand, connected junction movement flow, conservative
+  conflicts, clearance phases, time boundaries, cycle wrapping and
+  uncontrolled state.
+- Store and panel regression coverage verifies recomputation across closures,
+  Undo/Redo and Reset, sample demand, traffic selection and overlay toggles.
+- Targeted M7 tests: 3 suites and 75 tests.
+- Full Vitest passed: 36 test files and 274 tests after M7.1 UX coverage.
+- `npm run typecheck`, `npm run lint`, `npm run build`, targeted Prettier, and
+  `git diff --check` passed. Repository-wide Prettier still reports unrelated
+  pre-existing formatting drift outside the touched M7 files. The existing
+  Three.js deprecation and Vite large-chunk warnings remain non-blocking.
+- Real Chromium Canvas acceptance passed for M7 scenarios A-G: straight and
+  cubic flow assignment, T and four-arm junction signal inspection, exclusive
+  signal phases and clearance boundaries, unsnapped crossing separation,
+  close/open recovery, Delete/Upgrade/Reset, Undo/Redo, Curve, Route, Lane
+  Debug, RMB cancellation, Escape cancellation, and zero application console
+  errors. The browser emitted one known Three.js warning.
+- Representative artifacts are under the untracked `artifacts/` directory,
+  including `m7-a-flow-signal-chain.png`,
+  `m7-b-signal-phase-boundary.png`,
+  `m7-c-x-junction-exclusive-signal.png`, and
+  `m7-g-regression-curve-route.png`.
+
+### M7 Scope Boundary
+
+M7 does not add time-stepped simulation, moving vehicles, queues, actual
+throughput, waiting-time or congestion metrics, adaptive signals, pedestrian
+phases, emergency preemption, lane changes, persistence, backend integration or
+M9 analytics. Conservative exclusivity is not a claim of full traffic
+engineering accuracy.
+
+## M7.1: Editor UX Redesign
+
+**Status:** Implemented in the local working tree; no commit, merge, or push.
+
+### Audit And Information Architecture
+
+The previous panel exposed Build, Upgrade, Edit, Route, Traffic, Lane Debug,
+snapping, closure, and traffic controls at one priority level. The redesign
+uses three primary tasks and maps them to the existing editor tools:
+
+| Existing control          | Proposed presentation                                                   | State owner                                    |
+| ------------------------- | ----------------------------------------------------------------------- | ---------------------------------------------- |
+| Build / Edit / Upgrade    | Build task with contextual Build, Edit roads, and Upgrade roads actions | `RoadEditorState.activeTool`                   |
+| Route and Close roads     | Routes task with route selection and closure submodes                   | `routeSelection`, `routeInteractionMode`       |
+| Traffic / Signals         | Traffic task with demand overview and signal details disclosure         | M7 fields in `RoadEditorState`                 |
+| Lane Debug and source IDs | Diagnostics disclosure                                                  | `laneDebugVisible`, selected source IDs        |
+| Reset editor              | Secondary action with confirmation                                      | existing `reset` action                        |
+| Undo / Redo and shortcuts | Persistent compact toolbar                                              | existing history actions and keyboard contract |
+
+Build remains the default task. Smooth continuation is visible only for Curve,
+and technical lane/source details are not part of the default player flow.
+
+### Implemented Behavior
+
+- Primary navigation exposes only Build, Routes, and Traffic with selected-state
+  semantics.
+- Existing Select and Upgrade tools remain separate internally while appearing
+  as Build contextual actions.
+- Route failures distinguish disconnected source roads from a closure only when
+  a counterfactual route over the same graph proves the closure cause.
+- Unsnapped visual crossings explain that pavement overlap is not an explicit
+  connection; endpoint snapping remains authoritative.
+- Traffic demand and signal inspection use progressive disclosure and retain the
+  M7 boundary: requested demand, permitted movements, and manual phase time only.
+- Traffic junction selection is cleared when leaving the Traffic task.
+- Lane Debug and source IDs are behind Diagnostics. Reset requires confirmation.
+- Desktop and narrow layouts keep task labels visible and allow the panel to
+  scroll within the viewport.
+
+### M7.1 Verification
+
+- Focused component and store tests cover task navigation, contextual actions,
+  progressive controls, reset confirmation, route explanations, history buttons,
+  and Traffic selection cleanup.
+- Real Chromium Canvas acceptance passed A-G and H keyboard/narrow viewport
+  checks. H contrast is covered by the existing token-based dark theme and
+  visible focus borders; no automated contrast scanner was added.
+- Screenshots are under the untracked `artifacts/` directory:
+  `m7-1-build-mode.png`, `m7-1-routes-mode.png`,
+  `m7-1-traffic-mode.png`, and `m7-1-mobile-keyboard.png`.
+- A fresh browser reload produced zero application console errors. One known
+  `THREE.Clock` deprecation warning remains.
+
+### M7.1 Scope Boundary
+
+This UX stage does not add automatic intersections, vehicles, simulation,
+congestion metrics, persistence, backend integration, or new road/routing/lane
+graph/signal algorithms. M7.2 and M8/M9 remain incomplete.
+
+## M7.2a: Geometry Consistency & Junction Edge Alignment
+
+**Status:** Implemented in the local working tree; no commit, merge, or push.
+
+### Implemented Behavior
+
+- `src/geometry/roadCorridorGeometry.ts` is the shared pure corridor policy for
+  centerline samples, exact tangents, and finite-width left/right offsets.
+- Cubic endpoint offsets use analytic Bezier tangents instead of secants from
+  flattened points.
+- Curve preview and committed cubic corridors use the same sampling accuracy and
+  offset policy.
+- Canonical Clipper2 union and exterior-border extraction remain authoritative;
+  no renderer-only asphalt patch or topology inference was added.
+- Equal-width degree-2 continuations can preserve tangent-aligned edges when
+  smooth continuation is enabled. Sharp corners and degree-3/4 branches remain
+  unsmoothed unless explicitly authored.
+- Mixed-width joins intentionally use the union boundary and do not claim a
+  continuous outer edge or implicit taper.
+- Invalid near-endpoint snaps no longer begin, update, or commit construction as
+  free endpoints. The invalid marker remains visible without an accepted preview.
+
+### M7.2a Verification
+
+- RED regression reproduced the cubic endpoint offset mismatch before the shared
+  helper was implemented.
+- GREEN coverage verifies exact cubic endpoint offsets, shared preview/compiled
+  samples, smooth cubic exterior boundaries, and existing source graph behavior.
+- Full Vitest passes: 38 test files and 279 tests.
+- `npm run typecheck`, `npm run lint`, `npm run build`, targeted Prettier, and
+  `git diff --check` pass. Build retains the existing Vite large-chunk warning.
+- Real Chromium Canvas acceptance passed Straight->Curve, Curve->Straight,
+  Curve->Curve, an intentional sharp corner, an acute mixed-width join, and an
+  invalid near-endpoint snap. Preview and committed states were captured for
+  each construction family. The browser reported zero application errors and
+  one existing `THREE.Clock` deprecation warning.
+- M7.2a artifacts are under the untracked `artifacts/` directory, including
+  `m7-2a-straight-curve-preview.png`, `m7-2a-straight-curve-committed.png`,
+  `m7-2a-curve-curve-preview-2.png`, `m7-2a-curve-curve-committed.png`,
+  `m7-2a-curve-straight-preview.png`,
+  `m7-2a-curve-straight-committed.png`,
+  `m7-2a-sharp-corner-preview.png`,
+  `m7-2a-sharp-corner-committed.png`,
+  `m7-2a-mixed-width-acute-preview.png`,
+  `m7-2a-mixed-width-acute-committed.png`, and `m7-2a-invalid-snap.png`.
+
+### M7.2a Scope Boundary
+
+This stage does not add automatic geometric intersections, implicit topology,
+vehicles, traffic simulation, M8/M9 analytics, persistence, backend integration,
+or changes to the legacy worktree.
 
 ## Planned M7.2: Automatic At-Grade Junctions & Connection Geometry
 

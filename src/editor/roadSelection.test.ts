@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { RoadNetwork } from '#/geometry/roadGeometryTypes';
 import {
     nodeSelectionTolerance,
+    pickRouteNode,
     pickRoadNode,
     pickRoadSegment,
     selectionTolerance,
@@ -57,6 +58,15 @@ describe('road selection', () => {
         expect(pickRoadSegment(crossingNetwork, { x: 0, z: 0 }, 0.5)).toEqual({
             segmentId: 'horizontal',
             distance: 0,
+        });
+    });
+
+    it('maps a road hit to its nearest source endpoint', () => {
+        expect(
+            pickRouteNode(crossingNetwork, { x: 5, z: 0 }, 0.6, 0.5),
+        ).toEqual({
+            nodeId: 'east',
+            distance: 5,
         });
     });
 

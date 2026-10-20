@@ -124,6 +124,74 @@ describe('useRoadEditorStore', () => {
         expect(getRoadEditorSnapshot().laneCount).toBe(0);
     });
 
+    it('rebuilds requested flow and signal plans across closure, undo and reset', () => {
+        const editor = useRoadEditorStore.getState();
+        editor.beginConstruction({ x: 0, z: 0 });
+        editor.commitConstruction({ x: 10, z: 0 });
+        editor.beginConstruction({ x: 10, z: 0 });
+        editor.commitConstruction({ x: 20, z: 0 });
+        editor.addSampleTrafficDemand();
+
+        const assigned = getRoadEditorSnapshot();
+        expect(assigned.trafficDemands).toHaveLength(1);
+        expect(assigned.trafficFlowAssignment.assignedVehiclesPerHour).toBe(
+            600,
+        );
+        expect(Object.keys(assigned.signalPlans)).toEqual(['node-2']);
+
+        editor.selectTrafficJunction('node-2');
+        editor.setTrafficInspectionTime(10);
+        editor.setTrafficFlowVisible(true);
+        editor.setTrafficSignalsVisible(true);
+        editor.setSegmentAvailability('segment-2', false);
+
+        const closed = getRoadEditorSnapshot();
+        expect(closed.trafficFlowAssignment.outcomes[0]).toMatchObject({
+            kind: 'closed',
+        });
+        expect(closed.selectedTrafficJunctionId).toBe('node-2');
+        expect(closed.trafficFlowVisible).toBe(true);
+        expect(closed.trafficSignalsVisible).toBe(true);
+
+        editor.setSegmentAvailability('segment-2', true);
+        expect(
+            getRoadEditorSnapshot().trafficFlowAssignment
+                .assignedVehiclesPerHour,
+        ).toBe(600);
+
+        editor.undo();
+        expect(getRoadEditorSnapshot().trafficFlowAssignment.outcomes).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({ kind: 'invalid-endpoint' }),
+            ]),
+        );
+        expect(getRoadEditorSnapshot().signalPlans).toEqual({});
+        editor.reset();
+        expect(getRoadEditorSnapshot()).toMatchObject({
+            trafficDemands: [],
+            signalPlans: {},
+            selectedTrafficJunctionId: undefined,
+            trafficFlowVisible: false,
+            trafficSignalsVisible: false,
+        });
+    });
+
+    it('clears traffic inspection selection when leaving the Traffic task', () => {
+        const editor = useRoadEditorStore.getState();
+        editor.beginConstruction({ x: 0, z: 0 });
+        editor.commitConstruction({ x: 10, z: 0 });
+        editor.beginConstruction({ x: 10, z: 0 });
+        editor.commitConstruction({ x: 20, z: 0 });
+        editor.selectTool('traffic');
+        editor.selectTrafficJunction('node-2');
+
+        editor.selectTool('road');
+
+        expect(useRoadEditorStore.getState().selectedTrafficJunctionId).toBe(
+            undefined,
+        );
+    });
+
     it('keeps a curve control click unsnapped while allowing endpoint reuse', () => {
         const editor = useRoadEditorStore.getState();
         editor.selectSourceGeometry('cubic-bezier');

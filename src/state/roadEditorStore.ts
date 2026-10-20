@@ -47,12 +47,28 @@ import {
     type LaneGraphDiagnostic,
 } from '#/routing/laneGraph';
 import {
+    getSignalStateAtTime,
+    type JunctionSignalPlan,
+    type SignalControllerState,
+    type SignalPlanDiagnostic,
+} from '#/traffic/junctionSignals';
+import {
+    createSampleTrafficDemand,
+    type TrafficDemand,
+    type TrafficFlowAssignment,
+} from '#/traffic/trafficFlows';
+import {
+    deriveTrafficState,
+    type TrafficDerivedState,
+} from '#/traffic/trafficState';
+import {
     createEmptyRouteNodeSelection,
     extendRouteNodeSelection,
     type RouteNodeSelection,
 } from '#/routing/routeSelection';
 
-export type RoadEditorTool = 'select' | 'road' | 'upgrade' | 'route';
+export type RoadEditorTool =
+    'select' | 'road' | 'upgrade' | 'route' | 'traffic';
 export type RouteInteractionMode = 'select' | 'close';
 export type RouteConstructionStatus = 'selecting' | 'completed';
 export type RoadConstructionGeometryKind = 'straight' | 'cubic-bezier';
@@ -109,6 +125,16 @@ export interface RoadEditorState {
     readonly compiledGeometry?: CompiledRoadGeometry;
     readonly laneGraphResult: LaneGraphBuildResult;
     readonly laneDebugVisible: boolean;
+    readonly trafficDemands: readonly TrafficDemand[];
+    readonly trafficFlowAssignment: TrafficFlowAssignment;
+    readonly signalPlans: Readonly<Record<string, JunctionSignalPlan>>;
+    readonly signalPlanDiagnostics: Readonly<
+        Record<string, readonly SignalPlanDiagnostic[]>
+    >;
+    readonly selectedTrafficJunctionId?: string;
+    readonly trafficInspectionTimeSeconds: number;
+    readonly trafficFlowVisible: boolean;
+    readonly trafficSignalsVisible: boolean;
     readonly unavailableSegmentIds: readonly string[];
     readonly routeSelection: RouteNodeSelection;
     readonly routeResult?: RouteResult;
@@ -136,6 +162,14 @@ export interface RoadEditorState {
     readonly setSnapToRoadEndpoints: (enabled: boolean) => void;
     readonly setSmoothContinuation: (enabled: boolean) => void;
     readonly setLaneDebugVisible: (visible: boolean) => void;
+    readonly selectTrafficJunction: (
+        junctionNodeId: string | undefined,
+    ) => void;
+    readonly setTrafficInspectionTime: (timeSeconds: number) => void;
+    readonly setTrafficFlowVisible: (visible: boolean) => void;
+    readonly setTrafficSignalsVisible: (visible: boolean) => void;
+    readonly addSampleTrafficDemand: () => void;
+    readonly setTrafficDemandRate: (demandId: string, rate: number) => void;
     readonly setSnapTarget: (target: RoadSnapTarget | undefined) => void;
     readonly selectSourceProfile: (profileId: string) => void;
     readonly selectSourceGeometry: (kind: RoadConstructionGeometryKind) => void;
@@ -189,6 +223,11 @@ export function createEmptyLaneGraphResult(): LaneGraphBuildResult {
     return deriveLaneGraph(createEmptyRoadNetwork());
 }
 
+/** Creates the empty M7 state used before the first accepted source edit. */
+export function createEmptyTrafficState(): TrafficDerivedState {
+    return deriveTrafficState(createEmptyLaneGraphResult(), [], [], {});
+}
+
 /** Creates the empty region lifecycle state before authored data is loaded. */
 export function createEmptyRegionState(): RegionInitializationState {
     return {
@@ -201,6 +240,7 @@ export function createEmptyRegionState(): RegionInitializationState {
 }
 
 export const useRoadEditorStore = create<RoadEditorState>()((set, get) => ({
+    ...createEmptyTrafficState(),
     activeTool: 'road',
     sourceProfileId: 'local',
     sourceGeometryKind: 'straight',
@@ -212,6 +252,11 @@ export const useRoadEditorStore = create<RoadEditorState>()((set, get) => ({
     unavailableSegmentIds: [],
     laneGraphResult: createEmptyLaneGraphResult(),
     laneDebugVisible: false,
+    trafficDemands: [],
+    selectedTrafficJunctionId: undefined,
+    trafficInspectionTimeSeconds: 0,
+    trafficFlowVisible: false,
+    trafficSignalsVisible: false,
     routeSelection: createEmptyRouteNodeSelection(),
     routeInteractionMode: 'select',
     routeConstructionStatus: 'selecting',
@@ -231,6 +276,10 @@ export const useRoadEditorStore = create<RoadEditorState>()((set, get) => ({
                       routeConstructionStatus: 'selecting' as const,
                   }
                 : {};
+        const trafficInspectionState =
+            state.activeTool === 'traffic' && activeTool !== 'traffic'
+                ? { selectedTrafficJunctionId: undefined }
+                : {};
         set({
             activeTool,
             constructionStart: undefined,
@@ -244,6 +293,7 @@ export const useRoadEditorStore = create<RoadEditorState>()((set, get) => ({
             upgradeTargetSegmentId: undefined,
             snapTarget: undefined,
             ...routeState,
+            ...trafficInspectionState,
         });
     },
     setSnapToRoadEndpoints: (enabled) => {
@@ -271,6 +321,51 @@ export const useRoadEditorStore = create<RoadEditorState>()((set, get) => ({
         }
     },
     setLaneDebugVisible: (laneDebugVisible) => set({ laneDebugVisible }),
+    selectTrafficJunction: (selectedTrafficJunctionId) => {
+        const state = get();
+        if (
+            selectedTrafficJunctionId !== undefined &&
+            !hasTrafficJunction(
+                state.laneGraphResult,
+                selectedTrafficJunctionId,
+            )
+        ) {
+            return;
+        }
+        set({ selectedTrafficJunctionId });
+    },
+    setTrafficInspectionTime: (trafficInspectionTimeSeconds) =>
+        set({ trafficInspectionTimeSeconds }),
+    setTrafficFlowVisible: (trafficFlowVisible) => set({ trafficFlowVisible }),
+    setTrafficSignalsVisible: (trafficSignalsVisible) =>
+        set({ trafficSignalsVisible }),
+    addSampleTrafficDemand: () => {
+        const state = get();
+        const sample = createSampleTrafficDemand(state.laneGraphResult.graph);
+        if (sample === undefined) {
+            return;
+        }
+        const trafficDemands = [
+            ...state.trafficDemands.filter((demand) => demand.id !== sample.id),
+            sample,
+        ].sort(compareTrafficDemands);
+        set({
+            trafficDemands,
+            ...rebuildTrafficState(state, trafficDemands),
+        });
+    },
+    setTrafficDemandRate: (demandId, rateVehiclesPerHour) => {
+        const state = get();
+        const trafficDemands = state.trafficDemands.map((demand) =>
+            demand.id === demandId
+                ? { ...demand, rateVehiclesPerHour }
+                : demand,
+        );
+        set({
+            trafficDemands,
+            ...rebuildTrafficState(state, trafficDemands),
+        });
+    },
     setSnapTarget: (snapTarget) => set({ snapTarget }),
     selectSourceProfile: (sourceProfileId) => set({ sourceProfileId }),
     selectSourceGeometry: (sourceGeometryKind) =>
@@ -296,9 +391,16 @@ export const useRoadEditorStore = create<RoadEditorState>()((set, get) => ({
         const unavailableSegmentIds = available
             ? state.unavailableSegmentIds.filter((id) => id !== segmentId)
             : sortIds([...state.unavailableSegmentIds, segmentId]);
+        const laneGraphResult = deriveLaneGraph(state.network);
         set({
             unavailableSegmentIds,
-            laneGraphResult: deriveLaneGraph(state.network),
+            laneGraphResult,
+            ...rebuildTrafficState(
+                state,
+                state.trafficDemands,
+                laneGraphResult,
+                unavailableSegmentIds,
+            ),
             routeExtensionFailure: undefined,
             routeResult: calculateEditorRoute(
                 state.network,
@@ -610,6 +712,12 @@ export const useRoadEditorStore = create<RoadEditorState>()((set, get) => ({
             compiledGeometry: undefined,
             laneGraphResult: createEmptyLaneGraphResult(),
             laneDebugVisible: false,
+            trafficDemands: [],
+            ...createEmptyTrafficState(),
+            selectedTrafficJunctionId: undefined,
+            trafficInspectionTimeSeconds: 0,
+            trafficFlowVisible: false,
+            trafficSignalsVisible: false,
             unavailableSegmentIds: [],
             routeSelection: createEmptyRouteNodeSelection(),
             routeResult: undefined,
@@ -833,10 +941,19 @@ function initializeRegion(
         });
         return;
     }
+    const laneGraphResult = deriveLaneGraph(regionNetwork.network);
+    const trafficState = rebuildTrafficState(
+        state,
+        state.trafficDemands,
+        laneGraphResult,
+        [],
+        {},
+    );
     set({
         network: regionNetwork.network,
         compiledGeometry: compilation.value,
-        laneGraphResult: deriveLaneGraph(regionNetwork.network),
+        laneGraphResult,
+        ...trafficState,
         snapTarget: undefined,
         unavailableSegmentIds: [],
         routeSelection: createEmptyRouteNodeSelection(),
@@ -931,10 +1048,17 @@ function publishAcceptedEdit(
         state.routeConstructionStatus,
         unavailableSegmentIds,
     );
+    const laneGraphResult = deriveLaneGraph(candidate);
     set({
         network: candidate,
         compiledGeometry,
-        laneGraphResult: deriveLaneGraph(candidate),
+        laneGraphResult,
+        ...rebuildTrafficState(
+            state,
+            state.trafficDemands,
+            laneGraphResult,
+            unavailableSegmentIds,
+        ),
         snapTarget: undefined,
         unavailableSegmentIds,
         ...routeState,
@@ -1014,11 +1138,18 @@ function restoreHistory(
         state.routeConstructionStatus,
         unavailableSegmentIds,
     );
+    const laneGraphResult = deriveLaneGraph(restoredNetwork);
 
     set({
         network: restoredNetwork,
         compiledGeometry: compilation.value,
-        laneGraphResult: deriveLaneGraph(restoredNetwork),
+        laneGraphResult,
+        ...rebuildTrafficState(
+            state,
+            state.trafficDemands,
+            laneGraphResult,
+            unavailableSegmentIds,
+        ),
         snapTarget: undefined,
         unavailableSegmentIds,
         ...routeState,
@@ -1039,6 +1170,16 @@ function restoreHistory(
 
 export function getRoadEditorSnapshot(): RoadEditorTestSnapshot {
     const state = useRoadEditorStore.getState();
+    const selectedSignalPlan =
+        state.selectedTrafficJunctionId === undefined
+            ? undefined
+            : state.signalPlans[state.selectedTrafficJunctionId];
+    const selectedMovementIds = state.laneGraphResult.graph.connections
+        .filter(
+            (connection) =>
+                connection.junctionNodeId === state.selectedTrafficJunctionId,
+        )
+        .map((connection) => connection.id);
     return {
         tool: state.activeTool,
         sourceProfileId: state.sourceProfileId,
@@ -1063,9 +1204,26 @@ export function getRoadEditorSnapshot(): RoadEditorTestSnapshot {
         acceptedNetwork: state.network,
         laneGraphStatus: state.laneGraphResult.status,
         laneCount: Object.keys(state.laneGraphResult.graph.lanes).length,
+        laneIds: Object.keys(state.laneGraphResult.graph.lanes).sort(),
         laneConnectionCount: state.laneGraphResult.graph.connections.length,
+        laneConnectionIds: state.laneGraphResult.graph.connections
+            .map((connection) => connection.id)
+            .sort(),
         laneGraphDiagnostics: state.laneGraphResult.diagnostics,
         laneDebugVisible: state.laneDebugVisible,
+        trafficDemands: state.trafficDemands,
+        trafficFlowAssignment: state.trafficFlowAssignment,
+        signalPlans: state.signalPlans,
+        signalPlanDiagnostics: state.signalPlanDiagnostics,
+        selectedTrafficJunctionId: state.selectedTrafficJunctionId,
+        trafficInspectionTimeSeconds: state.trafficInspectionTimeSeconds,
+        trafficFlowVisible: state.trafficFlowVisible,
+        trafficSignalsVisible: state.trafficSignalsVisible,
+        trafficSignalState: getSignalStateAtTime(
+            selectedSignalPlan,
+            state.trafficInspectionTimeSeconds,
+            selectedMovementIds,
+        ),
         constructionStart: state.constructionStart,
         previewEnd: state.previewEnd,
         previewPointer: state.previewPointer,
@@ -1119,9 +1277,22 @@ export interface RoadEditorTestSnapshot {
     readonly acceptedNetwork: RoadNetwork;
     readonly laneGraphStatus: LaneGraphBuildResult['status'];
     readonly laneCount: number;
+    readonly laneIds: readonly string[];
     readonly laneConnectionCount: number;
+    readonly laneConnectionIds: readonly string[];
     readonly laneGraphDiagnostics: readonly LaneGraphDiagnostic[];
     readonly laneDebugVisible: boolean;
+    readonly trafficDemands: readonly TrafficDemand[];
+    readonly trafficFlowAssignment: TrafficFlowAssignment;
+    readonly signalPlans: Readonly<Record<string, JunctionSignalPlan>>;
+    readonly signalPlanDiagnostics: Readonly<
+        Record<string, readonly SignalPlanDiagnostic[]>
+    >;
+    readonly selectedTrafficJunctionId?: string;
+    readonly trafficInspectionTimeSeconds: number;
+    readonly trafficFlowVisible: boolean;
+    readonly trafficSignalsVisible: boolean;
+    readonly trafficSignalState: SignalControllerState;
     readonly constructionStart?: ConstructionEndpoint;
     readonly previewEnd?: WorldPoint;
     readonly previewPointer?: WorldPoint;
@@ -1308,4 +1479,47 @@ function sortIds(ids: readonly string[]): readonly string[] {
     return [...new Set(ids)].sort((first, second) =>
         first.localeCompare(second),
     );
+}
+
+function rebuildTrafficState(
+    state: RoadEditorState,
+    trafficDemands: readonly TrafficDemand[] = state.trafficDemands,
+    laneGraphResult: LaneGraphBuildResult = state.laneGraphResult,
+    unavailableSegmentIds: readonly string[] = state.unavailableSegmentIds,
+    previousSignalPlans: Readonly<
+        Record<string, JunctionSignalPlan>
+    > = state.signalPlans,
+): TrafficDerivedState & { readonly selectedTrafficJunctionId?: string } {
+    const derived = deriveTrafficState(
+        laneGraphResult,
+        trafficDemands,
+        unavailableSegmentIds,
+        previousSignalPlans,
+    );
+    const selectedTrafficJunctionId = hasTrafficJunction(
+        laneGraphResult,
+        state.selectedTrafficJunctionId,
+    )
+        ? state.selectedTrafficJunctionId
+        : undefined;
+    return { ...derived, selectedTrafficJunctionId };
+}
+
+function hasTrafficJunction(
+    laneGraphResult: LaneGraphBuildResult,
+    junctionNodeId: string | undefined,
+): boolean {
+    return (
+        junctionNodeId !== undefined &&
+        laneGraphResult.graph.connections.some(
+            (connection) => connection.junctionNodeId === junctionNodeId,
+        )
+    );
+}
+
+function compareTrafficDemands(
+    first: TrafficDemand,
+    second: TrafficDemand,
+): number {
+    return first.id.localeCompare(second.id);
 }

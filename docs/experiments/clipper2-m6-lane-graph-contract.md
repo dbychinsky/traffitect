@@ -8,7 +8,7 @@
 
 Turn the accepted source `RoadNetwork` into a **pure, derived, directed lane graph** for future traffic simulation. In M5 routing is intentionally bidirectional at _road-node_ level; **do not replace or silently change M5 routes**. M6 builds lane-specific directed connectivity and a testable route query alongside M5.
 
-The MVP assumes **right-hand traffic**, configurable by an explicit model option for possible future left-hand traffic. No cars, steering/animation, traffic demand, signals, traffic-light phases, lane-changing simulation, dynamic congestion, backend or persistence in M6.
+The MVP assumes **right-hand traffic**, configurable by an explicit model option for possible future left-hand traffic. M7 may consume this graph for deterministic requested demand and conservative signal permissions. Cars, steering/animation, lane-changing simulation, dynamic congestion, backend or persistence remain outside M6.
 
 Provide understandable visual diagnostics in the editor rather than a complex traffic management UI.
 
@@ -103,7 +103,7 @@ Run full Vitest, targeted M6 suite, typecheck, lint, production build, targeted 
 
 ## 11. Scope guardrails and delivery
 
-Do **not** implement M7 flows/signals, M8 simulation, M9 vehicles/analytics, backend or persistent saves. Do not refactor Clipper2 junction meshes or tangent snapping without a demonstrated regression. Keep legacy worktree untouched. No commit/push/merge of implementation without user permission.
+M6 does not implement M7 flows/signals, M8 simulation, M9 vehicles/analytics, backend or persistent saves. Do not refactor Clipper2 junction meshes or tangent snapping without a demonstrated regression. Keep legacy worktree untouched. No commit/push/merge of implementation without user permission.
 
 Final report must include model/ID choices, touched files, RED→GREEN evidence, full validation totals, Playwright A–G results and artifacts, limitations, performance risks, and concise manual verification steps.
 
