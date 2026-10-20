@@ -1461,6 +1461,18 @@ This stage does not add a lane-route UI, multi-lane profile configuration,
 one-way roads, lane changing, traffic lights, roundabouts, grade separation,
 traffic demand, simulation, vehicles, persistence, or backend integration.
 
+## Planned M7.2: Automatic At-Grade Junctions & Connection Geometry
+
+**Status:** planned, not implemented; requires explicit contract and acceptance before M8.
+
+- Today a visual crossing of pavement/centerlines **does not imply source-graph connectivity**. M5 source routing and M6 directed lane routing read explicit source nodes/connections, not asphalt polygons. Existing `No route available` on unsnapped crossings is expected under the present contract.
+- For the planned **at-grade** Build UX, crossing or joining compatible roads at the same physical level should create a real junction automatically, subject to geometric validation; update the canonical source graph with atomic centerline splitting, stable IDs, closures, lane connectors, flow/signal invalidation, routing and Undo/Redo. Do not merely overlay an asphalt patch or create router-only edges.
+- Preserve a distinct graph-centerline junction node for connectivity and a derived visible pavement-edge/trim/join geometry for the actual road footprint. Do not move a source junction to the road edge to hide angular artifacts. Validate both road widths, intersection angle and cubic tangents; preview must match commit.
+- **Vertical separation is future work, not supported by this planar stage:** bridges, tunnels, and grade-separated crossings must not auto-connect. Before introducing them, define an explicit elevation/level model and intersection classification rather than relying on 2D polygon overlap. Until then M7.2 must document a clear supported same-level scope and reject/avoid misleading unsupported configurations.
+- M5/M6 routing algorithms need not be rewritten solely for this feature: they consume the corrected topology. Rebuild derived lanes, route/flow/signal states on topology mutation and eliminate stale references.
+- Regression-first tests and genuine Playwright Canvas acceptance must cover straight/curve at-grade X and T joins, explicit snap, nonjoined/unsupported crossings, geometry boundaries, closures, Delete, Upgrade, Undo/Redo, routes and signals.
+- M7.1 is the player UX redesign; M7.2 is a **separate topology/geometry stage**. M8 simulation begins only once the playable road network is consistent.
+
 ## Default Editor Startup
 
 The editor now starts with an empty accepted source network and a clean ground
