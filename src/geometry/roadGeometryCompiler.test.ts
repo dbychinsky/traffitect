@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
     areaTwice,
+    SNAP_GRID,
     symmetricDifference,
     union,
 } from '#/geometry/clipper2Adapter';
@@ -77,6 +78,38 @@ describe('Phase 1 road geometry compiler', () => {
         expect(areaTwice(geometry.produced)).toBe(
             areaTwice(geometry.partitioned),
         );
+    });
+
+    it('uses the exact cubic endpoint tangent for the corridor offset', () => {
+        const geometry = compileValid(
+            network(
+                [
+                    {
+                        ...segment('curve-a', 'a', 'b'),
+                        geometry: {
+                            kind: 'cubic-bezier',
+                            startControl: { x: 4, z: 0 },
+                            endControl: { x: 0, z: 4 },
+                        },
+                    },
+                ],
+                [node('a', 0, 0), node('b', 4, 4)],
+            ),
+        );
+
+        const corridor = geometry.segments[0]?.corridor.outer ?? [];
+        const startOffsets = corridor
+            .map((point) => ({
+                x: point.x * SNAP_GRID,
+                z: point.z * SNAP_GRID,
+            }))
+            .filter((point) => Math.abs(point.x) < 0.00001);
+
+        expect(startOffsets).toHaveLength(2);
+        expect(startOffsets.map((point) => point.z)).toEqual([
+            expect.closeTo(-1, 6),
+            expect.closeTo(1, 6),
+        ]);
     });
 
     it('creates parameterized pieces for a straight crossing a cubic', () => {

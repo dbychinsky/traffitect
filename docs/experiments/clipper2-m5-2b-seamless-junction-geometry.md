@@ -54,6 +54,25 @@ Provide a deterministic, geometry-aware construction of visible asphalt at nodes
 
 Avoid a "paint over with bigger opaque square" fix. A junction patch is acceptable only if it comes from a principled footprint union with correct edge/border/marking rules and deterministic tests.
 
+### M7.2a Geometry Consistency Policy
+
+The editor uses one pure corridor sampling policy for cubic preview and compiled
+pavement. Each sample retains its source parameter, exact cubic tangent, and
+left/right width offsets. Cubic endpoints use the analytic endpoint tangent;
+they do not use a secant between flattened samples.
+
+At a degree-2 continuation with equal widths, G0 plus an explicitly enabled G1
+continuation is required for a tangent-aligned outer edge. A sharp corner is a
+valid intentional result when smooth continuation is disabled. Degree-3/4
+junctions are not automatically smoothed.
+
+Road widths remain source profile properties. When connected roads have
+different widths, the canonical Clipper2 union defines the visible transition
+boundary. M7.2a does not promise continuous outer edges and does not add an
+implicit taper or automatic intersection patch. A future taper policy must be
+introduced as explicit source or junction geometry rather than inferred from
+rendered overlap.
+
 ## 5. Borders, dashed lines and markings
 
 - Suppress/internalize border edges where roads meet; show only external road boundaries and intended intersection edges.

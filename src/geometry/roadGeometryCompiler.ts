@@ -7,19 +7,19 @@ import {
     type IntegerPolygon,
     type IntegerRegion,
 } from '#/geometry/clipper2Adapter';
+import { validateCubicBezier } from '#/geometry/cubicBezier';
 import {
-    DEFAULT_CURVE_FLATTENING_ERROR,
-    DEFAULT_CURVE_SUBDIVISION_DEPTH,
-    validateCubicBezier,
-} from '#/geometry/cubicBezier';
-import {
-    flattenCenterline,
     hasCenterlineOverlap,
     hasCenterlineSelfIntersection,
     intersectCenterlines,
     resolveCenterlineGeometry,
     type CenterlineGeometry,
 } from '#/geometry/roadCenterlineGeometry';
+import {
+    createRoadCorridorSamples,
+    hasPositiveCorridorLength,
+    ROAD_CORRIDOR_GEOMETRY_OPTIONS,
+} from '#/geometry/roadCorridorGeometry';
 import { triangulateRegion } from '#/geometry/roadGeometryTriangulation';
 import type {
     CompiledJunction,
@@ -37,10 +37,7 @@ import type {
 
 const SNAP_GRID = 1e-5;
 const INTERSECTION_EPSILON = 1e-9;
-const CURVE_GEOMETRY_OPTIONS = {
-    flatteningError: DEFAULT_CURVE_FLATTENING_ERROR,
-    maxSubdivisionDepth: DEFAULT_CURVE_SUBDIVISION_DEPTH,
-} as const;
+const CURVE_GEOMETRY_OPTIONS = ROAD_CORRIDOR_GEOMETRY_OPTIONS;
 
 interface SegmentInput {
     readonly segment: RoadSegment;
@@ -708,12 +705,26 @@ function createCorridor(
 ):
     | { readonly ok: true; readonly value: IntegerPolygon }
     | { readonly ok: false; readonly diagnostic: GeometryDiagnostic } {
-    if (input.geometry.kind === 'cubic-bezier') {
-        return createCurvedCorridor(input, frame);
+    const samplesResult = createRoadCorridorSamples(
+        input.geometry,
+        input.width,
+        CURVE_GEOMETRY_OPTIONS,
+    );
+    if (samplesResult.status === 'rejected') {
+        return {
+            ok: false,
+            diagnostic: diagnostic(
+                samplesResult.reason === 'invalid-width'
+                    ? 'INVALID_PROFILE'
+                    : 'DEGENERATE_CORRIDOR',
+                samplesResult.reason === 'invalid-width'
+                    ? `Segment '${input.segment.id}' has an invalid width.`
+                    : `Segment '${input.segment.id}' has an unusable corridor tangent.`,
+                { segmentIds: [input.segment.id] },
+            ),
+        };
     }
-    const direction = vector(input.start, input.end);
-    const length = Math.hypot(direction.x, direction.z);
-    if (length <= INTERSECTION_EPSILON) {
+    if (!hasPositiveCorridorLength(samplesResult.samples)) {
         return {
             ok: false,
             diagnostic: diagnostic(
@@ -723,16 +734,17 @@ function createCorridor(
             ),
         };
     }
-    const normal = {
-        x: ((-direction.z / length) * input.width) / 2,
-        z: ((direction.x / length) * input.width) / 2,
-    };
-    const corners = [
-        add(input.start, { x: -normal.x, z: -normal.z }),
-        add(input.end, { x: -normal.x, z: -normal.z }),
-        add(input.end, normal),
-        add(input.start, normal),
-    ];
+    const first = samplesResult.samples[0]!;
+    const last = samplesResult.samples.at(-1)!;
+    const corners =
+        input.geometry.kind === 'cubic-bezier'
+            ? [
+                  ...samplesResult.samples.map((sample) => sample.left),
+                  ...samplesResult.samples
+                      .map((sample) => sample.right)
+                      .reverse(),
+              ]
+            : [first.right, last.right, last.left, first.left];
     const latticeCorners: IntegerPoint[] = [];
     for (const corner of corners) {
         const point = toLatticePoint(corner, frame);
@@ -751,68 +763,10 @@ function createCorridor(
             ),
         };
     }
-    return { ok: true, value: { outer: latticeCorners } };
-}
-
-function createCurvedCorridor(
-    input: SegmentInput,
-    frame: LatticeFrame,
-):
-    | { readonly ok: true; readonly value: IntegerPolygon }
-    | { readonly ok: false; readonly diagnostic: GeometryDiagnostic } {
-    const samples = flattenCenterline(input.geometry, CURVE_GEOMETRY_OPTIONS);
-    const halfWidth = input.width / 2;
-    const left: IntegerPoint[] = [];
-    const right: IntegerPoint[] = [];
-    for (let index = 0; index < samples.length; index += 1) {
-        const tangent = sampleTangent(samples, index);
-        if (tangent === undefined) {
-            return {
-                ok: false,
-                diagnostic: diagnostic(
-                    'DEGENERATE_CORRIDOR',
-                    `Segment '${input.segment.id}' has an unusable cubic tangent.`,
-                    { segmentIds: [input.segment.id] },
-                ),
-            };
-        }
-        const normal = { x: -tangent.z, z: tangent.x };
-        const sample = samples[index]!.position;
-        const leftPoint = toLatticePoint(
-            {
-                x: sample.x + normal.x * halfWidth,
-                z: sample.z + normal.z * halfWidth,
-            },
-            frame,
-        );
-        const rightPoint = toLatticePoint(
-            {
-                x: sample.x - normal.x * halfWidth,
-                z: sample.z - normal.z * halfWidth,
-            },
-            frame,
-        );
-        if (!leftPoint.ok) {
-            return { ok: false, diagnostic: leftPoint.diagnostic };
-        }
-        if (!rightPoint.ok) {
-            return { ok: false, diagnostic: rightPoint.diagnostic };
-        }
-        left.push(leftPoint.value);
-        right.push(rightPoint.value);
+    const polygon: IntegerPolygon = { outer: latticeCorners };
+    if (input.geometry.kind !== 'cubic-bezier') {
+        return { ok: true, value: polygon };
     }
-    const outer = [...left, ...right.reverse()];
-    if (signedAreaTwice(outer) === 0n) {
-        return {
-            ok: false,
-            diagnostic: diagnostic(
-                'DEGENERATE_CORRIDOR',
-                `Segment '${input.segment.id}' collapses after cubic lattice conversion.`,
-                { segmentIds: [input.segment.id] },
-            ),
-        };
-    }
-    const polygon: IntegerPolygon = { outer };
     const normalized = union([polygon]);
     if (!normalized.ok) {
         return {
@@ -834,19 +788,6 @@ function createCurvedCorridor(
         };
     }
     return { ok: true, value: normalized.value.components[0]! };
-}
-
-function sampleTangent(
-    samples: readonly { readonly position: WorldPoint }[],
-    index: number,
-): WorldPoint | undefined {
-    const previous = samples[Math.max(0, index - 1)]!.position;
-    const next = samples[Math.min(samples.length - 1, index + 1)]!.position;
-    const direction = vector(previous, next);
-    const length = Math.hypot(direction.x, direction.z);
-    return length <= INTERSECTION_EPSILON
-        ? undefined
-        : { x: direction.x / length, z: direction.z / length };
 }
 
 function createRequiredCorridors(
@@ -1145,10 +1086,6 @@ function isFinitePoint(point: WorldPoint): boolean {
 
 function vector(first: WorldPoint, second: WorldPoint): WorldPoint {
     return { x: second.x - first.x, z: second.z - first.z };
-}
-
-function add(first: WorldPoint, second: WorldPoint): WorldPoint {
-    return { x: first.x + second.x, z: first.z + second.z };
 }
 
 function interpolate(
