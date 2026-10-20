@@ -1,7 +1,7 @@
 # Traffitect — M7: Traffic Flows & Junction Signals Contract
 
 **Target branch:** `experiment/clipper2`  
-**Status:** implementation complete; Canvas acceptance complete  
+**Status:** implementation complete; Canvas acceptance complete
 **Prerequisites:** M5 deterministic source routing, M5.2a/b source-junction topology and geometry, M6 pure directed lane graph and lane routing.
 
 ## 1. Objective and boundaries
