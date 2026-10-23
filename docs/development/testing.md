@@ -10,8 +10,7 @@
 - ESLint checks source code quality.
 - Prettier checks repository formatting.
 
-Playwright is planned for later browser-level user scenarios. It is not
-installed or configured in the current prototype.
+Playwright covers explicitly requested browser-level scenarios when installed and configured. See [`e2e-testing.md`](./e2e-testing.md) for scope, diagnostic rules, and visual review limitations. Smoke and Full E2E suites are manual, never part of pre-commit, pre-push, build, or CI. Do not assume Playwright or specific E2E scripts exist on the current branch.
 
 ## Commands
 
@@ -48,6 +47,14 @@ behavior belongs to browser-level coverage. A future E2E test should verify that
 the scene loads and that camera controls respond to user input.
 
 ## Testing Rules
+
+- Run unit tests and relevant static checks for the changed logic.
+- Run Smoke or Full Playwright suites only on explicit developer request; do not wire them into Git hooks, builds, or CI.
+- Test each new game stage's domain behavior, not only UI presentation or graph topology.
+- Reproduce a reported defect before changing implementation, and preserve a failing regression test when feasible.
+- Never change gameplay, routing, or geometry solely to satisfy an incorrect test assumption.
+- Automated test success does not establish visual correctness of 3D geometry or movement; review actual rendered results.
+- For significant 3D changes, check real canvas interactions and visually inspect relevant screenshots or recordings.
 
 - Add a unit test for new simulation or domain logic.
 - Add a regression test for every bug fix.
