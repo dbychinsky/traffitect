@@ -1,7 +1,7 @@
 # Traffitect
 
-Traffitect is a browser-based 3D city-building game focused on road design and
-traffic management.
+Traffitect is a browser-based 3D game focused on road engineering and
+traffic simulation.
 
 The current milestone is a minimal technical prototype. It provides a 3D scene,
 top-down camera controls, a ground plane, and the initial application setup.
@@ -72,5 +72,9 @@ src/
   test/         Vitest setup.
 ```
 
-See [the architecture overview](docs/architecture/overview.md) and [the testing
-guide](docs/development/testing.md) for more details.
+See the [game design concept](docs/game-design/concept.md),
+[architecture overview](docs/architecture/overview.md), and
+[testing guide](docs/development/testing.md) for more details.
+
+New road systems and implementation experiments belong in separate development
+branches; `main` remains the minimal baseline.

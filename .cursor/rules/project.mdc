@@ -1,0 +1,6 @@
+---
+description: Follow the canonical Traffitect agent instructions
+alwaysApply: true
+---
+
+Follow `AGENTS.md` as the single source of project rules. Do not duplicate or override instructions here.

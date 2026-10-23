@@ -4,9 +4,9 @@
 
 ## Project
 
-Traffitect is a browser-based 3D city-building and traffic simulation game. Its main mechanic is designing transportation infrastructure and observing real traffic simulation.
+Traffitect is a browser-based 3D road engineering and traffic simulation game. Its central mechanic is designing road infrastructure and observing how vehicles use the network. See [the game design concept](docs/game-design/concept.md).
 
-The current milestone is a technical prototype with approximately 500 simultaneously active vehicles. Future features, including accounts, cloud saves, full city development, and road works, must not be implemented without a separate request.
+The current implementation is a minimal browser 3D prototype. Approximately 500 simultaneously active vehicles is a long-term technical target, not an implemented capability. Future features, including accounts, cloud saves, full city development, and road works, must not be implemented without a separate request.
 
 ## Language Policy
 
@@ -192,7 +192,7 @@ Documentation rules:
 
 Traffitect does not use a Pull Request workflow. Do not create PRs, PR templates, PR policies, release labels, or PR gates.
 
-- The main branch is `main`.
+- The main branch is `main` and should remain a clean, stable starting point. New game systems and architecture experiments belong in separate development branches.
 - Sequential work may use the current working branch.
 - Use separate `git worktree` directories for parallel agent work.
 - Do not create branches or worktrees without a need.
