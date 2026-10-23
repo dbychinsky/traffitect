@@ -26,10 +26,12 @@ The current milestone is a technical prototype with approximately 500 simultaneo
 - Zustand for UI state.
 - Web Workers for simulation.
 - Vitest for unit and integration tests.
-- Playwright for E2E tests at later stages, when corresponding user scenarios exist.
+- Playwright for manually selected E2E tests when relevant browser scenarios exist.
 - Node.js, PostgreSQL, authentication, and cloud saves are planned backend technologies, not current scope.
 
 Check the existing stack before adding a dependency. Do not assume planned technologies are already installed. Do not add libraries without technical justification and approval for significant changes.
+
+Testing policy is documented in [`docs/development/testing.md`](docs/development/testing.md) and [`docs/development/e2e-testing.md`](docs/development/e2e-testing.md). Unit tests and relevant static checks remain part of normal development. Playwright Smoke and Full suites run only on explicit developer request and must not be added to pre-commit, pre-push, build, or CI workflows. Each new game stage requires tests for its domain behavior. Automated tests do not replace visual review of 3D road geometry and vehicle movement.
 
 ## Architecture
 
