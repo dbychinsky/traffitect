@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react';
 import { BrandHeader } from '#/components/BrandHeader';
+import { RoadToolbar } from '#/components/RoadToolbar';
 import { CityScene } from '#/scene/CityScene';
 import styles from './App.module.css';
 
@@ -10,6 +11,7 @@ export default function App(): ReactElement {
                 <CityScene />
             </main>
             <BrandHeader />
+            <RoadToolbar />
         </div>
     );
 }

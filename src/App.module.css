@@ -8,3 +8,10 @@
     position: absolute;
     inset: 0;
 }
+
+.app :global(.road-toolbar) {
+    position: absolute;
+    bottom: var(--space-5);
+    left: var(--space-5);
+    z-index: 1;
+}

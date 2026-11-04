@@ -1,0 +1,97 @@
+.root {
+    width: min(20rem, calc(100vw - 2 * var(--space-5)));
+    padding: var(--space-4);
+    border: 1px solid var(--color-panel-border);
+    border-radius: var(--radius-panel);
+    background: var(--color-panel-surface);
+    box-shadow: var(--shadow-panel);
+    backdrop-filter: blur(12px);
+}
+
+.heading {
+    display: grid;
+    gap: var(--space-2);
+}
+
+.title,
+.status,
+.help {
+    margin: 0;
+}
+
+.title {
+    color: var(--color-text-primary);
+    font-size: 1rem;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.status,
+.help {
+    color: var(--color-text-muted);
+    font-size: 0.8125rem;
+    line-height: 1.4;
+}
+
+.primaryButton,
+.secondaryButton {
+    width: 100%;
+    border: 1px solid var(--color-panel-border);
+    border-radius: var(--radius-panel);
+    color: var(--color-text-primary);
+    cursor: pointer;
+}
+
+.primaryButton {
+    margin-top: var(--space-4);
+    padding: var(--space-2) var(--space-4);
+    background: var(--color-scene-background);
+}
+
+.primaryButton[aria-pressed='true'] {
+    border-color: var(--color-text-primary);
+}
+
+.snapControl {
+    display: flex;
+    gap: var(--space-2);
+    align-items: center;
+    margin-top: var(--space-4);
+    color: var(--color-text-primary);
+    cursor: pointer;
+    font-size: 0.875rem;
+}
+
+.snapControl input {
+    accent-color: var(--color-text-primary);
+}
+
+.actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-2);
+    margin-top: var(--space-4);
+}
+
+.secondaryButton {
+    padding: var(--space-2);
+    background: transparent;
+    font-size: 0.8125rem;
+}
+
+.secondaryButton:disabled,
+.snapControl:has(input:disabled) {
+    cursor: not-allowed;
+    opacity: 0.5;
+}
+
+.help {
+    margin-top: var(--space-4);
+}
+
+.primaryButton:focus-visible,
+.secondaryButton:focus-visible,
+.snapControl input:focus-visible {
+    outline: 2px solid var(--color-text-primary);
+    outline-offset: 2px;
+}

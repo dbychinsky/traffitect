@@ -1,10 +1,15 @@
 import { OrbitControls } from '@react-three/drei';
 import { Canvas } from '@react-three/fiber';
 import { useEffect, type ReactElement } from 'react';
+import { RoadEditorInput } from '#/scene/roads/RoadEditorInput';
+import { RoadNetwork } from '#/scene/roads/RoadNetwork';
 import { sceneColors } from '#/shared/theme/colors';
+import { useRoadEditorStore } from '#/state/roadEditorStore';
 import { useViewStore } from '#/state/viewStore';
 
 function SceneContent(): ReactElement {
+    const isRoadToolActive = useRoadEditorStore((state) => state.isRoadToolActive);
+
     useEffect(() => {
         useViewStore.getState().markSceneReady();
     }, []);
@@ -21,7 +26,10 @@ function SceneContent(): ReactElement {
                     roughness={0.9}
                 />
             </mesh>
+            <RoadNetwork />
+            <RoadEditorInput />
             <OrbitControls
+                enabled={!isRoadToolActive}
                 makeDefault
                 enableDamping
                 maxDistance={35}

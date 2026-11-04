@@ -3,10 +3,10 @@
 Traffitect is a browser-based 3D game focused on road engineering and
 traffic simulation.
 
-The current milestone is a minimal technical prototype. It provides a 3D scene,
-top-down camera controls, a ground plane, and the initial application setup.
-Road construction, vehicles, routing, and traffic simulation are planned for
-later stages.
+The current milestone is an initial technical prototype. It provides a 3D
+scene, top-down camera controls, a ground plane, and visual road construction
+with optional 90 degree angle snap. Road network connectivity, vehicles,
+routing, and traffic simulation are planned for later stages.
 
 ## Stack
 
@@ -65,7 +65,8 @@ repository.
 ```text
 src/
   components/   Shared UI components.
-  scene/        React Three Fiber scene components.
+   roads/        Pure road editor model and visual path geometry.
+   scene/        React Three Fiber scene components and road rendering.
   shared/       Shared theme values and utilities.
   state/        Minimal Zustand stores.
   styles/       Global reset, base styles, and design tokens.
