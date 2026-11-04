@@ -8,6 +8,10 @@ const INPUT_SURFACE_ELEVATION: number = 0.01;
 
 export function RoadEditorInput(): ReactElement {
     const isRoadToolActive = useRoadEditorStore((state) => state.isRoadToolActive);
+    const activateRoadTool = useRoadEditorStore((state) => state.activateRoadTool);
+    const finishRoadWithoutPreviewSection = useRoadEditorStore(
+        (state) => state.finishRoadWithoutPreviewSection,
+    );
     const placeRoadPoint = useRoadEditorStore((state) => state.placeRoadPoint);
     const updateRoadPreview = useRoadEditorStore(
         (state) => state.updateRoadPreview,
@@ -22,12 +26,22 @@ export function RoadEditorInput(): ReactElement {
     }
 
     function onClick(event: ThreeEvent<MouseEvent>): void {
+        event.stopPropagation();
+
         if (!isRoadToolActive) {
+            activateRoadTool();
+        }
+
+        placeRoadPoint(toRoadPoint(event));
+    }
+
+    function onPointerDown(event: ThreeEvent<PointerEvent>): void {
+        if (event.button !== 2 || !isRoadToolActive) {
             return;
         }
 
         event.stopPropagation();
-        placeRoadPoint(toRoadPoint(event));
+        finishRoadWithoutPreviewSection();
     }
 
     return (
@@ -36,6 +50,7 @@ export function RoadEditorInput(): ReactElement {
             rotation-x={-Math.PI / 2}
             onPointerMove={onPointerMove}
             onClick={onClick}
+            onPointerDown={onPointerDown}
         >
             <planeGeometry args={[INPUT_SURFACE_SIZE, INPUT_SURFACE_SIZE]} />
             <meshBasicMaterial transparent opacity={0} />

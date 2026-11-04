@@ -78,8 +78,8 @@ export function RoadToolbar(): ReactElement {
                 </button>
             </div>
             <p className={styles.help}>
-                R selects the tool. Click to place points. Enter finishes. Escape
-                cancels.
+                Left click starts and extends. Right click confirms placed
+                sections and discards the preview. Enter finishes. Escape cancels.
             </p>
         </section>
     );
@@ -123,7 +123,7 @@ function getToolStatus(
     isAngleSnapEnabled: boolean,
 ): string {
     if (!isRoadToolActive) {
-        return 'Select Build road to begin';
+        return 'Click the terrain or select Build road';
     }
 
     if (draftPointCount === 0) {

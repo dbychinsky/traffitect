@@ -46,26 +46,6 @@ export function canAppendRoadPoint(
     return calculateRoadPointDistance(previousPoint, nextPoint) >= MINIMUM_ROAD_SEGMENT_LENGTH;
 }
 
-export function resolveRoadDraftPoints(
-    draft: RoadDraft | null,
-): readonly RoadPoint[] | null {
-    if (draft === null || draft.points.length < 2) {
-        return null;
-    }
-
-    if (draft.previewPoint === null) {
-        return draft.points;
-    }
-
-    const lastPoint: RoadPoint = draft.points.at(-1)!;
-
-    if (!canAppendRoadPoint(lastPoint, draft.previewPoint)) {
-        return draft.points;
-    }
-
-    return [...draft.points, draft.previewPoint];
-}
-
 function snapPointToRoadDirection(
     previousPoint: RoadPoint,
     currentPoint: RoadPoint,

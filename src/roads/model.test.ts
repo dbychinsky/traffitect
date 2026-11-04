@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
     canAppendRoadPoint,
-    resolveRoadDraftPoints,
     resolveRoadPreview,
-    type RoadDraft,
     type RoadPoint,
 } from './model';
 
@@ -45,32 +43,5 @@ describe('resolveRoadPreview', () => {
 describe('canAppendRoadPoint', () => {
     it('rejects segments shorter than the minimum road length', () => {
         expect(canAppendRoadPoint({ x: 0, z: 0 }, { x: 0.1, z: 0 })).toBe(false);
-    });
-});
-
-describe('resolveRoadDraftPoints', () => {
-    const draftPoints: readonly RoadPoint[] = [
-        { x: 0, z: 0 },
-        { x: 5, z: 0 },
-    ];
-
-    it('keeps placed points visible when there is no preview point', () => {
-        const draft: RoadDraft = {
-            points: draftPoints,
-            previewPoint: null,
-            isPreviewAngleSnapped: false,
-        };
-
-        expect(resolveRoadDraftPoints(draft)).toEqual(draftPoints);
-    });
-
-    it('does not append a zero-length preview segment', () => {
-        const draft: RoadDraft = {
-            points: draftPoints,
-            previewPoint: draftPoints[1],
-            isPreviewAngleSnapped: false,
-        };
-
-        expect(resolveRoadDraftPoints(draft)).toEqual(draftPoints);
     });
 });

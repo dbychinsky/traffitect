@@ -18,6 +18,7 @@ interface RoadEditorState {
     updateRoadPreview: (pointerPoint: RoadPoint) => void;
     placeRoadPoint: (pointerPoint: RoadPoint) => void;
     finishRoad: () => void;
+    finishRoadWithoutPreviewSection: () => void;
     cancelRoad: () => void;
 }
 
@@ -97,6 +98,24 @@ export const useRoadEditorStore = create<RoadEditorState>()((set) => ({
             return {
                 roads: [...state.roads, completedRoad],
                 draft: null,
+            };
+        }),
+    finishRoadWithoutPreviewSection: () =>
+        set((state) => {
+            if (state.draft === null || state.draft.points.length < 2) {
+                return state;
+            }
+
+            const roadNumber: number = state.roads.length + 1;
+            const completedRoad: Road = {
+                id: `road-${roadNumber}`,
+                points: state.draft.points,
+            };
+
+            return {
+                roads: [...state.roads, completedRoad],
+                draft: null,
+                isRoadToolActive: false,
             };
         }),
     cancelRoad: () => set({ draft: null }),

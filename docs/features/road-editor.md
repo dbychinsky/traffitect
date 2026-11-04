@@ -11,10 +11,13 @@ simulation.
 
 ## Controls
 
-1. Select **Build road** or press `R`.
-2. Click the terrain to place a start point.
-3. Click additional points to extend the road.
-4. Select **Finish road** or press `Enter` to retain a road with at least two
+1. Click the terrain with the left mouse button to start a road, or select
+   **Build road** or press `R`.
+2. Click additional points with the left mouse button to extend the road.
+3. Click the terrain with the right mouse button to confirm placed sections and
+   discard only the current preview section.
+4. Select **Finish road** or press `Enter` to retain every section of a road
+   with at least two points.
    points.
 5. Select **Cancel draft** or press `Escape` to discard the road currently
    being edited.
@@ -36,8 +39,11 @@ The first segment remains freeform so that a road can start at any direction.
 
 ## Construction States
 
-A road in the current draft is a transparent blueprint with an opaque centre
-line that shows its planned route.
+Only the current, unconfirmed section is a transparent blueprint with an opaque
+centre line.
+
+Each left click confirms the current section and renders it as an opaque black
+road before starting the next blueprint section.
 
 Select **Finish road** or press `Enter` to confirm construction.
 

@@ -2,7 +2,6 @@ import { useMemo, type ReactElement } from 'react';
 import { BufferGeometry, DoubleSide, Float32BufferAttribute } from 'three';
 import { createRoundedRoadPath, ROAD_WIDTH } from '#/roads/roadGeometry';
 import {
-    resolveRoadDraftPoints,
     type Road,
     type RoadDraft,
     type RoadPoint,
@@ -20,6 +19,7 @@ const ROAD_BLUEPRINT_MARKING_OPACITY: number = 0.9;
 export function RoadNetwork(): ReactElement {
     const draft = useRoadEditorStore((state) => state.draft);
     const roads = useRoadEditorStore((state) => state.roads);
+    const confirmedDraftRoad = createConfirmedDraftRoad(draft);
     const previewRoad = createPreviewRoad(draft);
     const draftStartPoint = getDraftStartPoint(draft);
 
@@ -28,6 +28,9 @@ export function RoadNetwork(): ReactElement {
             {roads.map((road) => (
                 <RoadSurface key={road.id} mode="built" points={road.points} />
             ))}
+            {confirmedDraftRoad === null ? null : (
+                <RoadSurface mode="built" points={confirmedDraftRoad.points} />
+            )}
             {previewRoad === null ? null : (
                 <RoadSurface
                     mode="blueprint"
@@ -146,20 +149,35 @@ function RoadEndCaps({ color, mode, points }: RoadEndCapsProps): ReactElement {
 }
 
 function createPreviewRoad(draft: RoadDraft | null): Road | null {
-    const draftPoints: readonly RoadPoint[] | null = resolveRoadDraftPoints(draft);
+    if (draft === null || draft.previewPoint === null) {
+        return null;
+    }
 
-    if (draftPoints === null) {
+    const lastPoint: RoadPoint = draft.points.at(-1)!;
+
+    return {
+        id: 'road-preview',
+        points: [lastPoint, draft.previewPoint],
+    };
+}
+
+function createConfirmedDraftRoad(draft: RoadDraft | null): Road | null {
+    if (draft === null || draft.points.length < 2) {
         return null;
     }
 
     return {
-        id: 'road-preview',
-        points: draftPoints,
+        id: 'road-draft-confirmed',
+        points: draft.points,
     };
 }
 
 function getDraftStartPoint(draft: RoadDraft | null): RoadPoint | null {
-    if (draft === null || draft.points.length !== 1) {
+    if (
+        draft === null ||
+        draft.points.length !== 1 ||
+        draft.previewPoint !== null
+    ) {
         return null;
     }
 
