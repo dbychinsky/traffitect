@@ -14,6 +14,7 @@ export interface Road {
 export interface RoadDraft {
     readonly points: readonly RoadPoint[];
     readonly startNodeId: RoadNodeId | null;
+    readonly previewNodeId: RoadNodeId | null;
     readonly previewPoint: RoadPoint | null;
     readonly isPreviewAngleSnapped: boolean;
 }

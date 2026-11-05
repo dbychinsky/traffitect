@@ -18,7 +18,13 @@ interface RightClickState {
     moved: boolean;
 }
 
-export function RoadEditorInput(): ReactElement {
+interface RoadEditorInputProps {
+    readonly useVariableCorners?: boolean;
+}
+
+export function RoadEditorInput({
+    useVariableCorners = false,
+}: RoadEditorInputProps): ReactElement {
     const isRoadToolActive = useRoadEditorStore(
         (state) => state.isRoadToolActive,
     );
@@ -137,7 +143,7 @@ export function RoadEditorInput(): ReactElement {
         );
         const previewPoint: RoadPoint = nearestNode?.point ?? pointerPoint;
 
-        updateRoadPreview(previewPoint);
+        updateRoadPreview(previewPoint, nearestNode?.id ?? null);
     }
 
     function onClick(event: ThreeEvent<MouseEvent>): void {
@@ -159,7 +165,7 @@ export function RoadEditorInput(): ReactElement {
         const startPoint: RoadPoint = nearestNode?.point ?? pointerPoint;
 
         setHoveredRoadNodeId(null);
-        placeRoadPoint(startPoint, nearestNode?.id ?? null);
+        placeRoadPoint(startPoint, nearestNode?.id ?? null, useVariableCorners);
     }
 
     return (

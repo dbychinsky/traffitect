@@ -9,6 +9,7 @@ import { createRoundedRoadPath, ROAD_WIDTH } from '#/roads/roadGeometry';
 import { type Road, type RoadDraft, type RoadPoint } from '#/roads/model';
 import { sceneColors } from '#/shared/theme/colors';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
+import { VariableCornerRoadNetwork } from './VariableCornerRoadNetwork';
 
 const ROAD_ELEVATION: number = 0.04;
 const ROAD_MARKING_ELEVATION: number = 0.01;
@@ -17,7 +18,17 @@ const END_CAP_SEGMENTS: number = 24;
 const ROAD_BLUEPRINT_OPACITY: number = 0.48;
 const ROAD_BLUEPRINT_MARKING_OPACITY: number = 0.9;
 
-export function RoadNetwork(): ReactElement {
+interface RoadNetworkProps {
+    readonly useVariableCorners?: boolean;
+}
+
+export function RoadNetwork({
+    useVariableCorners = false,
+}: RoadNetworkProps): ReactElement {
+    const selectedRoadShape = useRoadEditorStore(
+        (state) => state.selectedRoadShape,
+    );
+
     const draft = useRoadEditorStore((state) => state.draft);
     const isRoadToolActive = useRoadEditorStore(
         (state) => state.isRoadToolActive,
@@ -27,6 +38,11 @@ export function RoadNetwork(): ReactElement {
     const hoveredRoadNodeId = useRoadEditorStore(
         (state) => state.hoveredRoadNodeId,
     );
+
+    if (useVariableCorners && selectedRoadShape === 'straight') {
+        return <VariableCornerRoadNetwork />;
+    }
+
     const confirmedDraftRoad = createConfirmedDraftRoad(draft);
     const previewRoad = createPreviewRoad(draft);
     const draftStartPoint = getDraftStartPoint(draft);
