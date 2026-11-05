@@ -15,8 +15,9 @@ simulation.
    The curved and one-way icons are placeholders for future road types.
 2. Click the terrain with the left mouse button to start a road, or press `R`.
 3. Click additional points with the left mouse button to extend the road.
-4. Click the terrain with the right mouse button to confirm placed sections and
-   discard only the current preview section.
+4. Click the terrain with the right mouse button without moving to confirm
+   placed sections and discard only the current preview section. A right-button
+   drag pans the camera instead.
 5. Press `Enter` to retain every section of a road with at least two points.
 6. Press `Escape` to discard the road currently
    being edited.

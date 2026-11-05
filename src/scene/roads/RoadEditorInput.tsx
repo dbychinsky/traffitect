@@ -1,14 +1,25 @@
-import type { ReactElement } from 'react';
+import { useEffect, useRef, type ReactElement } from 'react';
 import type { ThreeEvent } from '@react-three/fiber';
 import type { RoadPoint } from '#/roads/model';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 
 const INPUT_SURFACE_SIZE: number = 40;
 const INPUT_SURFACE_ELEVATION: number = 0.01;
+const RIGHT_CLICK_MOVEMENT_THRESHOLD: number = 4;
+
+interface RightClickState {
+    readonly startX: number;
+    readonly startY: number;
+    moved: boolean;
+}
 
 export function RoadEditorInput(): ReactElement {
-    const isRoadToolActive = useRoadEditorStore((state) => state.isRoadToolActive);
-    const activateRoadTool = useRoadEditorStore((state) => state.activateRoadTool);
+    const isRoadToolActive = useRoadEditorStore(
+        (state) => state.isRoadToolActive,
+    );
+    const activateRoadTool = useRoadEditorStore(
+        (state) => state.activateRoadTool,
+    );
     const finishRoadWithoutPreviewSection = useRoadEditorStore(
         (state) => state.finishRoadWithoutPreviewSection,
     );
@@ -16,9 +27,80 @@ export function RoadEditorInput(): ReactElement {
     const updateRoadPreview = useRoadEditorStore(
         (state) => state.updateRoadPreview,
     );
+    const rightClickState = useRef<RightClickState | null>(null);
+
+    useEffect(() => {
+        const onPointerDown = (event: PointerEvent): void => {
+            if (
+                event.button !== 2 ||
+                !(event.target instanceof HTMLCanvasElement)
+            ) {
+                return;
+            }
+
+            rightClickState.current = {
+                startX: event.clientX,
+                startY: event.clientY,
+                moved: false,
+            };
+        };
+        const onPointerMove = (event: PointerEvent): void => {
+            const activeRightClick = rightClickState.current;
+
+            if (activeRightClick === null) {
+                return;
+            }
+
+            const movementX: number = event.clientX - activeRightClick.startX;
+            const movementY: number = event.clientY - activeRightClick.startY;
+
+            if (
+                movementX * movementX + movementY * movementY >
+                RIGHT_CLICK_MOVEMENT_THRESHOLD ** 2
+            ) {
+                activeRightClick.moved = true;
+            }
+        };
+        const onPointerUp = (event: PointerEvent): void => {
+            if (event.button !== 2) {
+                return;
+            }
+
+            const rightClick = rightClickState.current;
+            rightClickState.current = null;
+
+            if (
+                isRoadToolActive &&
+                rightClick !== null &&
+                !rightClick.moved &&
+                event.target instanceof HTMLCanvasElement
+            ) {
+                finishRoadWithoutPreviewSection();
+            }
+        };
+        const onPointerCancel = (): void => {
+            rightClickState.current = null;
+        };
+
+        window.addEventListener('pointerdown', onPointerDown);
+        window.addEventListener('pointermove', onPointerMove);
+        window.addEventListener('pointerup', onPointerUp);
+        window.addEventListener('pointercancel', onPointerCancel);
+
+        return () => {
+            window.removeEventListener('pointerdown', onPointerDown);
+            window.removeEventListener('pointermove', onPointerMove);
+            window.removeEventListener('pointerup', onPointerUp);
+            window.removeEventListener('pointercancel', onPointerCancel);
+        };
+    }, [finishRoadWithoutPreviewSection, isRoadToolActive]);
 
     function onPointerMove(event: ThreeEvent<PointerEvent>): void {
         if (!isRoadToolActive) {
+            return;
+        }
+
+        if (event.buttons > 1) {
             return;
         }
 
@@ -35,22 +117,12 @@ export function RoadEditorInput(): ReactElement {
         placeRoadPoint(toRoadPoint(event));
     }
 
-    function onPointerDown(event: ThreeEvent<PointerEvent>): void {
-        if (event.button !== 2 || !isRoadToolActive) {
-            return;
-        }
-
-        event.stopPropagation();
-        finishRoadWithoutPreviewSection();
-    }
-
     return (
         <mesh
             position-y={INPUT_SURFACE_ELEVATION}
             rotation-x={-Math.PI / 2}
             onPointerMove={onPointerMove}
             onClick={onClick}
-            onPointerDown={onPointerDown}
         >
             <planeGeometry args={[INPUT_SURFACE_SIZE, INPUT_SURFACE_SIZE]} />
             <meshBasicMaterial transparent opacity={0} />

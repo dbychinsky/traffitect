@@ -68,15 +68,16 @@ describe('useRoadEditorStore', () => {
         expect(useRoadEditorStore.getState().isRoadToolActive).toBe(false);
     });
 
-    it('keeps an incomplete draft active when no section can be confirmed', () => {
+    it('cancels the first preview section when no road is built yet', () => {
         const roadEditor = useRoadEditorStore.getState();
 
         roadEditor.activateRoadTool();
         roadEditor.placeRoadPoint({ x: 0, z: 0 });
+        roadEditor.updateRoadPreview({ x: 5, z: 0 });
         roadEditor.finishRoadWithoutPreviewSection();
 
         expect(useRoadEditorStore.getState().roads).toEqual([]);
-        expect(useRoadEditorStore.getState().draft).not.toBeNull();
-        expect(useRoadEditorStore.getState().isRoadToolActive).toBe(true);
+        expect(useRoadEditorStore.getState().draft).toBeNull();
+        expect(useRoadEditorStore.getState().isRoadToolActive).toBe(false);
     });
 });

@@ -116,7 +116,7 @@ export const useRoadEditorStore = create<RoadEditorState>()((set) => ({
     finishRoadWithoutPreviewSection: () =>
         set((state) => {
             if (state.draft === null || state.draft.points.length < 2) {
-                return state;
+                return { draft: null, isRoadToolActive: false };
             }
 
             const roadNumber: number = state.roads.length + 1;
