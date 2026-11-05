@@ -4,10 +4,9 @@
 
 The initial road editor is implemented in the browser prototype.
 
-It creates visual road segments only.
+It creates straight road segments and records their endpoint connectivity.
 
-It does not create a road network, lanes, intersections, routes, or traffic
-simulation.
+It does not create lanes, intersections, routes, or traffic simulation.
 
 ## Controls
 
@@ -51,6 +50,15 @@ black road. The draft is then cleared so the next left click starts a new road.
 
 The confirmed road becomes an opaque black surface.
 
+## Road Connectivity
+
+Each committed straight road creates a segment with two stable endpoint nodes.
+Starting a road near an existing endpoint reuses that node ID. Clicking another
+existing endpoint reuses both nodes and creates a connected segment.
+
+Roads that only cross visually in their middle remain disconnected. Invalid
+zero-length and duplicate segments do not change the network.
+
 ## Rendering
 
 Committed road points are transformed into a rounded visual path.
@@ -61,4 +69,4 @@ editor state.
 The current surface is a visual prototype with a centre marking and rounded end
 caps.
 
-It does not validate overlaps, join roads, or construct an intersection.
+It does not split mid-segment crossings or construct intersection geometry.

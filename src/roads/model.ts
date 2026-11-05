@@ -3,6 +3,9 @@ export interface RoadPoint {
     readonly z: number;
 }
 
+export type RoadNodeId = string;
+export type RoadSegmentId = string;
+
 export interface Road {
     readonly id: string;
     readonly points: readonly RoadPoint[];
@@ -10,6 +13,7 @@ export interface Road {
 
 export interface RoadDraft {
     readonly points: readonly RoadPoint[];
+    readonly startNodeId: RoadNodeId | null;
     readonly previewPoint: RoadPoint | null;
     readonly isPreviewAngleSnapped: boolean;
 }
@@ -21,8 +25,6 @@ export interface RoadPreview {
 
 export const ROAD_SNAP_INCREMENT_RADIANS: number = Math.PI / 2;
 export const ROAD_SNAP_THRESHOLD_RADIANS: number = Math.PI / 18;
-export const ROAD_ENDPOINT_SNAP_DISTANCE: number = 0.65;
-
 const MINIMUM_ROAD_SEGMENT_LENGTH: number = 0.2;
 
 export function resolveRoadPreview(
@@ -52,36 +54,6 @@ export function canAppendRoadPoint(
         calculateRoadPointDistance(previousPoint, nextPoint) >=
         MINIMUM_ROAD_SEGMENT_LENGTH
     );
-}
-
-export function findNearestRoadEndpoint(
-    roads: readonly Road[],
-    pointerPoint: RoadPoint,
-    maxDistance: number = ROAD_ENDPOINT_SNAP_DISTANCE,
-): RoadPoint | null {
-    let nearestEndpoint: RoadPoint | null = null;
-    let nearestDistance: number = maxDistance;
-
-    for (const road of roads) {
-        const endpoints: readonly RoadPoint[] = [
-            road.points[0],
-            road.points.at(-1)!,
-        ];
-
-        for (const endpoint of endpoints) {
-            const distance: number = calculateRoadPointDistance(
-                endpoint,
-                pointerPoint,
-            );
-
-            if (distance <= nearestDistance) {
-                nearestEndpoint = endpoint;
-                nearestDistance = distance;
-            }
-        }
-    }
-
-    return nearestEndpoint;
 }
 
 function snapPointToRoadDirection(

@@ -1,5 +1,10 @@
 import { useMemo, type ReactElement } from 'react';
 import { BufferGeometry, DoubleSide, Float32BufferAttribute } from 'three';
+import {
+    getRoadNode,
+    resolveRoadSegmentPoints,
+    type RoadNode,
+} from '#/roads/network';
 import { createRoundedRoadPath, ROAD_WIDTH } from '#/roads/roadGeometry';
 import { type Road, type RoadDraft, type RoadPoint } from '#/roads/model';
 import { sceneColors } from '#/shared/theme/colors';
@@ -17,9 +22,10 @@ export function RoadNetwork(): ReactElement {
     const isRoadToolActive = useRoadEditorStore(
         (state) => state.isRoadToolActive,
     );
-    const roads = useRoadEditorStore((state) => state.roads);
-    const hoveredRoadEndpoint = useRoadEditorStore(
-        (state) => state.hoveredRoadEndpoint,
+    const network = useRoadEditorStore((state) => state.network);
+    const legacyRoads = useRoadEditorStore((state) => state.roads);
+    const hoveredRoadNodeId = useRoadEditorStore(
+        (state) => state.hoveredRoadNodeId,
     );
     const confirmedDraftRoad = createConfirmedDraftRoad(draft);
     const previewRoad = createPreviewRoad(draft);
@@ -27,9 +33,23 @@ export function RoadNetwork(): ReactElement {
 
     return (
         <group>
-            {roads.map((road) => (
+            {legacyRoads.map((road) => (
                 <RoadSurface key={road.id} mode="built" points={road.points} />
             ))}
+            {network.segments.map((segment) => {
+                const segmentPoints = resolveRoadSegmentPoints(
+                    network,
+                    segment,
+                );
+
+                return segmentPoints === null ? null : (
+                    <RoadSurface
+                        key={segment.id}
+                        mode="built"
+                        points={segmentPoints}
+                    />
+                );
+            })}
             {confirmedDraftRoad === null ? null : (
                 <RoadSurface mode="built" points={confirmedDraftRoad.points} />
             )}
@@ -47,11 +67,15 @@ export function RoadNetwork(): ReactElement {
             {draftStartPoint === null ? null : (
                 <RoadDraftStartMarker point={draftStartPoint} />
             )}
-            {!isRoadToolActive ||
-            hoveredRoadEndpoint === null ||
-            draft !== null ? null : (
-                <RoadEndpointHoverMarker point={hoveredRoadEndpoint} />
-            )}
+            <EndpointHoverMarker
+                draft={draft}
+                isRoadToolActive={isRoadToolActive}
+                node={
+                    hoveredRoadNodeId === null
+                        ? null
+                        : getRoadNode(network, hoveredRoadNodeId)
+                }
+            />
         </group>
     );
 }
@@ -222,15 +246,27 @@ function RoadDraftStartMarker({
     );
 }
 
-function RoadEndpointHoverMarker({
-    point,
-}: RoadDraftStartMarkerProps): ReactElement {
+interface EndpointHoverMarkerProps {
+    readonly draft: RoadDraft | null;
+    readonly isRoadToolActive: boolean;
+    readonly node: RoadNode | null;
+}
+
+function EndpointHoverMarker({
+    draft,
+    isRoadToolActive,
+    node,
+}: EndpointHoverMarkerProps): ReactElement | null {
+    if (!isRoadToolActive || draft !== null || node === null) {
+        return null;
+    }
+
     return (
         <mesh
             position={[
-                point.x,
+                node.point.x,
                 ROAD_ELEVATION + ROAD_MARKING_ELEVATION,
-                point.z,
+                node.point.z,
             ]}
             rotation-x={-Math.PI / 2}
         >

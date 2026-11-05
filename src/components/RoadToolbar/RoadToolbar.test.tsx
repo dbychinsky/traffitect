@@ -1,17 +1,20 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { createRoadNetwork } from '#/roads/network';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 import { RoadToolbar } from './RoadToolbar';
 
 describe('RoadToolbar', () => {
     beforeEach(() => {
         useRoadEditorStore.setState({
+            network: createRoadNetwork(),
             roads: [],
             draft: null,
             isRoadToolActive: false,
             isAngleSnapEnabled: true,
             selectedRoadShape: 'straight',
             selectedRoadDirection: 'two-way',
+            hoveredRoadNodeId: null,
         });
     });
 
