@@ -13,17 +13,19 @@ simulation.
 
 1. Select the straight road icon and the two-way icon in the road tools panel.
    The curved and one-way icons are placeholders for future road types.
-2. Click the terrain with the left mouse button to start a road, or press `R`.
-3. Click additional points with the left mouse button to extend the road.
-4. Click the terrain with the right mouse button without moving to confirm
-   placed sections and discard only the current preview section. A right-button
-   drag pans the camera instead.
-5. Press `Enter` to retain every section of a road with at least two points.
-6. Press `Escape` to discard the road currently
-   being edited.
+2. Click the terrain with the left mouse button to set the start point, or press
+   `R` and then click.
+3. Move the mouse to preview the straight road.
+4. Click the left mouse button again to commit one road segment immediately.
+5. Move near a committed road endpoint to show the endpoint snap indicator, then
+   click it to continue from the exact stored endpoint.
+6. Click the right mouse button without moving while drawing to cancel only the
+   unfinished road. A short right click while idle exits the active tool; a
+   right-button drag pans the camera.
+7. Press `Escape` to cancel a draft, or deactivate the tool while idle.
 
-While the tool is active, orbit camera controls are disabled to reserve primary
-pointer input for road construction.
+The straight road tool remains selected and active after each committed segment,
+but the editor returns to an idle state instead of continuing automatically.
 
 ## Angle Snap
 
@@ -42,10 +44,10 @@ The first segment remains freeform so that a road can start at any direction.
 Only the current, unconfirmed section is a transparent blueprint with an opaque
 centre line.
 
-Each left click confirms the current section and renders it as an opaque black
-road before starting the next blueprint section.
+The second left click confirms the current preview and renders it as an opaque
+black road. The draft is then cleared so the next left click starts a new road.
 
-Select **Finish road** or press `Enter` to confirm construction.
+`Enter` is not required for straight road construction.
 
 The confirmed road becomes an opaque black surface.
 

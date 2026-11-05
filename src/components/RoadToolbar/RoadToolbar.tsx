@@ -1,24 +1,39 @@
 import { useEffect, type ReactElement } from 'react';
-import { useRoadEditorStore } from '#/state/roadEditorStore';
+import { useRoadEditorStore, type RoadShape } from '#/state/roadEditorStore';
 import styles from './RoadToolbar.module.css';
 
 export function RoadToolbar(): ReactElement {
-    const activateRoadTool = useRoadEditorStore((state) => state.activateRoadTool);
+    const activateRoadTool = useRoadEditorStore(
+        (state) => state.activateRoadTool,
+    );
     const cancelRoad = useRoadEditorStore((state) => state.cancelRoad);
+    const deactivateRoadTool = useRoadEditorStore(
+        (state) => state.deactivateRoadTool,
+    );
+    const draft = useRoadEditorStore((state) => state.draft);
     const finishRoad = useRoadEditorStore((state) => state.finishRoad);
-    const isRoadToolActive = useRoadEditorStore((state) => state.isRoadToolActive);
+    const isRoadToolActive = useRoadEditorStore(
+        (state) => state.isRoadToolActive,
+    );
     const selectedRoadDirection = useRoadEditorStore(
         (state) => state.selectedRoadDirection,
     );
-    const selectedRoadShape = useRoadEditorStore((state) => state.selectedRoadShape);
+    const selectedRoadShape = useRoadEditorStore(
+        (state) => state.selectedRoadShape,
+    );
     const selectRoadDirection = useRoadEditorStore(
         (state) => state.selectRoadDirection,
     );
-    const selectRoadShape = useRoadEditorStore((state) => state.selectRoadShape);
+    const selectRoadShape = useRoadEditorStore(
+        (state) => state.selectRoadShape,
+    );
 
     useRoadKeyboardControls(
         isRoadToolActive,
+        draft !== null,
+        selectedRoadShape,
         activateRoadTool,
+        deactivateRoadTool,
         finishRoad,
         cancelRoad,
     );
@@ -140,7 +155,10 @@ function RoadIcon({ kind }: { readonly kind: RoadIconKind }): ReactElement {
 
 function useRoadKeyboardControls(
     isRoadToolActive: boolean,
+    hasDraft: boolean,
+    selectedRoadShape: RoadShape,
     activateRoadTool: () => void,
+    deactivateRoadTool: () => void,
     finishRoad: () => void,
     cancelRoad: () => void,
 ): void {
@@ -155,17 +173,29 @@ function useRoadKeyboardControls(
                 return;
             }
 
-            if (event.key === 'Enter') {
+            if (event.key === 'Enter' && selectedRoadShape !== 'straight') {
                 finishRoad();
             }
 
             if (event.key === 'Escape') {
-                cancelRoad();
+                if (hasDraft) {
+                    cancelRoad();
+                } else {
+                    deactivateRoadTool();
+                }
             }
         };
 
         window.addEventListener('keydown', onKeyDown);
 
         return () => window.removeEventListener('keydown', onKeyDown);
-    }, [activateRoadTool, cancelRoad, finishRoad, isRoadToolActive]);
+    }, [
+        activateRoadTool,
+        cancelRoad,
+        deactivateRoadTool,
+        finishRoad,
+        hasDraft,
+        isRoadToolActive,
+        selectedRoadShape,
+    ]);
 }

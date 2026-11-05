@@ -1,6 +1,10 @@
 import { useEffect, useRef, type ReactElement } from 'react';
 import type { ThreeEvent } from '@react-three/fiber';
-import type { RoadPoint } from '#/roads/model';
+import {
+    findNearestRoadEndpoint,
+    ROAD_ENDPOINT_SNAP_DISTANCE,
+    type RoadPoint,
+} from '#/roads/model';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 
 const INPUT_SURFACE_SIZE: number = 40;
@@ -17,6 +21,11 @@ export function RoadEditorInput(): ReactElement {
     const isRoadToolActive = useRoadEditorStore(
         (state) => state.isRoadToolActive,
     );
+    const draft = useRoadEditorStore((state) => state.draft);
+    const roads = useRoadEditorStore((state) => state.roads);
+    const selectedRoadShape = useRoadEditorStore(
+        (state) => state.selectedRoadShape,
+    );
     const activateRoadTool = useRoadEditorStore(
         (state) => state.activateRoadTool,
     );
@@ -26,6 +35,9 @@ export function RoadEditorInput(): ReactElement {
     const placeRoadPoint = useRoadEditorStore((state) => state.placeRoadPoint);
     const updateRoadPreview = useRoadEditorStore(
         (state) => state.updateRoadPreview,
+    );
+    const setHoveredRoadEndpoint = useRoadEditorStore(
+        (state) => state.setHoveredRoadEndpoint,
     );
     const rightClickState = useRef<RightClickState | null>(null);
 
@@ -104,7 +116,21 @@ export function RoadEditorInput(): ReactElement {
             return;
         }
 
-        updateRoadPreview(toRoadPoint(event));
+        const pointerPoint: RoadPoint = toRoadPoint(event);
+
+        if (draft === null && selectedRoadShape === 'straight') {
+            setHoveredRoadEndpoint(
+                findNearestRoadEndpoint(
+                    roads,
+                    pointerPoint,
+                    ROAD_ENDPOINT_SNAP_DISTANCE,
+                ),
+            );
+            return;
+        }
+
+        setHoveredRoadEndpoint(null);
+        updateRoadPreview(pointerPoint);
     }
 
     function onClick(event: ThreeEvent<MouseEvent>): void {
@@ -114,7 +140,18 @@ export function RoadEditorInput(): ReactElement {
             activateRoadTool();
         }
 
-        placeRoadPoint(toRoadPoint(event));
+        const pointerPoint: RoadPoint = toRoadPoint(event);
+        const startPoint: RoadPoint =
+            draft === null && selectedRoadShape === 'straight'
+                ? (findNearestRoadEndpoint(
+                      roads,
+                      pointerPoint,
+                      ROAD_ENDPOINT_SNAP_DISTANCE,
+                  ) ?? pointerPoint)
+                : pointerPoint;
+
+        setHoveredRoadEndpoint(null);
+        placeRoadPoint(startPoint);
     }
 
     return (

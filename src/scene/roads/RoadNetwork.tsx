@@ -1,11 +1,7 @@
 import { useMemo, type ReactElement } from 'react';
 import { BufferGeometry, DoubleSide, Float32BufferAttribute } from 'three';
 import { createRoundedRoadPath, ROAD_WIDTH } from '#/roads/roadGeometry';
-import {
-    type Road,
-    type RoadDraft,
-    type RoadPoint,
-} from '#/roads/model';
+import { type Road, type RoadDraft, type RoadPoint } from '#/roads/model';
 import { sceneColors } from '#/shared/theme/colors';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 
@@ -18,7 +14,13 @@ const ROAD_BLUEPRINT_MARKING_OPACITY: number = 0.9;
 
 export function RoadNetwork(): ReactElement {
     const draft = useRoadEditorStore((state) => state.draft);
+    const isRoadToolActive = useRoadEditorStore(
+        (state) => state.isRoadToolActive,
+    );
     const roads = useRoadEditorStore((state) => state.roads);
+    const hoveredRoadEndpoint = useRoadEditorStore(
+        (state) => state.hoveredRoadEndpoint,
+    );
     const confirmedDraftRoad = createConfirmedDraftRoad(draft);
     const previewRoad = createPreviewRoad(draft);
     const draftStartPoint = getDraftStartPoint(draft);
@@ -45,6 +47,11 @@ export function RoadNetwork(): ReactElement {
             {draftStartPoint === null ? null : (
                 <RoadDraftStartMarker point={draftStartPoint} />
             )}
+            {!isRoadToolActive ||
+            hoveredRoadEndpoint === null ||
+            draft !== null ? null : (
+                <RoadEndpointHoverMarker point={hoveredRoadEndpoint} />
+            )}
         </group>
     );
 }
@@ -60,9 +67,13 @@ function RoadSurface({
     mode,
     points,
 }: RoadSurfaceProps): ReactElement {
-    const roundedPoints = useMemo(() => createRoundedRoadPath(points), [points]);
+    const roundedPoints = useMemo(
+        () => createRoundedRoadPath(points),
+        [points],
+    );
     const geometry = useMemo(
-        () => createRoadStripGeometry(roundedPoints, ROAD_WIDTH, ROAD_ELEVATION),
+        () =>
+            createRoadStripGeometry(roundedPoints, ROAD_WIDTH, ROAD_ELEVATION),
         [roundedPoints],
     );
     const markingGeometry = useMemo(
@@ -94,7 +105,9 @@ function RoadSurface({
                 <meshBasicMaterial
                     color={sceneColors.roadMarking}
                     opacity={
-                        mode === 'blueprint' ? ROAD_BLUEPRINT_MARKING_OPACITY : 1
+                        mode === 'blueprint'
+                            ? ROAD_BLUEPRINT_MARKING_OPACITY
+                            : 1
                     }
                     side={DoubleSide}
                     transparent={mode === 'blueprint'}
@@ -188,14 +201,48 @@ interface RoadDraftStartMarkerProps {
     readonly point: RoadPoint;
 }
 
-function RoadDraftStartMarker({ point }: RoadDraftStartMarkerProps): ReactElement {
+function RoadDraftStartMarker({
+    point,
+}: RoadDraftStartMarkerProps): ReactElement {
     return (
         <mesh
-            position={[point.x, ROAD_ELEVATION + ROAD_MARKING_ELEVATION, point.z]}
+            position={[
+                point.x,
+                ROAD_ELEVATION + ROAD_MARKING_ELEVATION,
+                point.z,
+            ]}
             rotation-x={-Math.PI / 2}
         >
             <ringGeometry args={[0.16, ROAD_WIDTH / 2, END_CAP_SEGMENTS]} />
-            <meshBasicMaterial color={sceneColors.roadPreview} side={DoubleSide} />
+            <meshBasicMaterial
+                color={sceneColors.roadPreview}
+                side={DoubleSide}
+            />
+        </mesh>
+    );
+}
+
+function RoadEndpointHoverMarker({
+    point,
+}: RoadDraftStartMarkerProps): ReactElement {
+    return (
+        <mesh
+            position={[
+                point.x,
+                ROAD_ELEVATION + ROAD_MARKING_ELEVATION,
+                point.z,
+            ]}
+            rotation-x={-Math.PI / 2}
+        >
+            <ringGeometry
+                args={[ROAD_WIDTH * 0.45, ROAD_WIDTH * 0.65, END_CAP_SEGMENTS]}
+            />
+            <meshBasicMaterial
+                color={sceneColors.roadAngleSnap}
+                opacity={0.9}
+                side={DoubleSide}
+                transparent
+            />
         </mesh>
     );
 }
@@ -229,13 +276,24 @@ function createRoadStripGeometry(
         );
     });
 
-    for (let pointIndex: number = 0; pointIndex < points.length - 1; pointIndex += 1) {
+    for (
+        let pointIndex: number = 0;
+        pointIndex < points.length - 1;
+        pointIndex += 1
+    ) {
         const leftCurrent: number = pointIndex * 2;
         const rightCurrent: number = leftCurrent + 1;
         const leftNext: number = leftCurrent + 2;
         const rightNext: number = leftCurrent + 3;
 
-        indices.push(leftCurrent, rightCurrent, leftNext, rightCurrent, rightNext, leftNext);
+        indices.push(
+            leftCurrent,
+            rightCurrent,
+            leftNext,
+            rightCurrent,
+            rightNext,
+            leftNext,
+        );
     }
 
     geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
@@ -250,7 +308,8 @@ function calculatePathDirection(
     pointIndex: number,
 ): RoadPoint {
     const previousPoint: RoadPoint = points[Math.max(0, pointIndex - 1)];
-    const nextPoint: RoadPoint = points[Math.min(points.length - 1, pointIndex + 1)];
+    const nextPoint: RoadPoint =
+        points[Math.min(points.length - 1, pointIndex + 1)];
     const distance: number = Math.hypot(
         nextPoint.x - previousPoint.x,
         nextPoint.z - previousPoint.z,
