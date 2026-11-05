@@ -1,97 +1,86 @@
 .root {
-    width: min(20rem, calc(100vw - 2 * var(--space-5)));
+    display: grid;
+    gap: var(--space-4);
+    width: min(18rem, calc(100vw - 2 * var(--space-5)));
     padding: var(--space-4);
     border: 1px solid var(--color-panel-border);
     border-radius: var(--radius-panel);
     background: var(--color-panel-surface);
     box-shadow: var(--shadow-panel);
     backdrop-filter: blur(12px);
+    pointer-events: auto;
 }
 
-.heading {
+.title,
+.groupTitle {
+    margin: 0;
+    color: var(--color-text-primary);
+    text-transform: uppercase;
+}
+
+.title {
+    font-size: 1rem;
+    letter-spacing: 0.04em;
+}
+
+.group {
     display: grid;
     gap: var(--space-2);
 }
 
-.title,
-.status,
-.help {
-    margin: 0;
-}
-
-.title {
-    color: var(--color-text-primary);
-    font-size: 1rem;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-}
-
-.status,
-.help {
+.groupTitle {
     color: var(--color-text-muted);
-    font-size: 0.8125rem;
-    line-height: 1.4;
+    font-size: 0.6875rem;
+    letter-spacing: 0.08em;
 }
 
-.primaryButton,
-.secondaryButton {
-    width: 100%;
+.options {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: var(--space-2);
+}
+
+.option {
+    display: grid;
+    min-height: 4rem;
+    place-items: center;
     border: 1px solid var(--color-panel-border);
     border-radius: var(--radius-panel);
     color: var(--color-text-primary);
     cursor: pointer;
+    background: rgb(23 35 45 / 78%);
+    transition:
+        background-color 120ms ease,
+        border-color 120ms ease,
+        opacity 120ms ease;
 }
 
-.primaryButton {
-    margin-top: var(--space-4);
-    padding: var(--space-2) var(--space-4);
-    background: var(--color-scene-background);
+.option:hover:not(:disabled) {
+    border-color: var(--color-road-tool-accent);
+    background: rgb(67 137 174 / 36%);
 }
 
-.primaryButton[aria-pressed='true'] {
-    border-color: var(--color-text-primary);
+.option[aria-pressed='true'] {
+    border-color: var(--color-road-tool-accent);
+    background: rgb(67 137 174 / 58%);
 }
 
-.snapControl {
-    display: flex;
-    gap: var(--space-2);
-    align-items: center;
-    margin-top: var(--space-4);
-    color: var(--color-text-primary);
-    cursor: pointer;
-    font-size: 0.875rem;
-}
-
-.snapControl input {
-    accent-color: var(--color-text-primary);
-}
-
-.actions {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: var(--space-2);
-    margin-top: var(--space-4);
-}
-
-.secondaryButton {
-    padding: var(--space-2);
-    background: transparent;
-    font-size: 0.8125rem;
-}
-
-.secondaryButton:disabled,
-.snapControl:has(input:disabled) {
+.option:disabled {
     cursor: not-allowed;
-    opacity: 0.5;
+    opacity: 0.34;
 }
 
-.help {
-    margin-top: var(--space-4);
+.icon {
+    width: 2.75rem;
+    height: 2.75rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 2.5;
 }
 
-.primaryButton:focus-visible,
-.secondaryButton:focus-visible,
-.snapControl input:focus-visible {
+.option:focus-visible {
     outline: 2px solid var(--color-text-primary);
     outline-offset: 2px;
 }

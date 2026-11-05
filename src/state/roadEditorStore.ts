@@ -7,14 +7,21 @@ import {
     type RoadPoint,
 } from '#/roads/model';
 
+export type RoadShape = 'straight' | 'curved';
+export type RoadDirection = 'one-way' | 'two-way';
+
 interface RoadEditorState {
     readonly roads: readonly Road[];
     readonly draft: RoadDraft | null;
     readonly isRoadToolActive: boolean;
     readonly isAngleSnapEnabled: boolean;
+    readonly selectedRoadShape: RoadShape;
+    readonly selectedRoadDirection: RoadDirection;
     activateRoadTool: () => void;
     deactivateRoadTool: () => void;
     setAngleSnapEnabled: (isEnabled: boolean) => void;
+    selectRoadShape: (shape: RoadShape) => void;
+    selectRoadDirection: (direction: RoadDirection) => void;
     updateRoadPreview: (pointerPoint: RoadPoint) => void;
     placeRoadPoint: (pointerPoint: RoadPoint) => void;
     finishRoad: () => void;
@@ -27,11 +34,17 @@ export const useRoadEditorStore = create<RoadEditorState>()((set) => ({
     draft: null,
     isRoadToolActive: false,
     isAngleSnapEnabled: true,
+    selectedRoadShape: 'straight',
+    selectedRoadDirection: 'two-way',
     activateRoadTool: () => set({ isRoadToolActive: true }),
     deactivateRoadTool: () =>
         set({ draft: null, isRoadToolActive: false }),
     setAngleSnapEnabled: (isEnabled: boolean) =>
         set({ isAngleSnapEnabled: isEnabled }),
+    selectRoadShape: (shape: RoadShape) =>
+        set({ selectedRoadShape: shape, isRoadToolActive: true }),
+    selectRoadDirection: (direction: RoadDirection) =>
+        set({ selectedRoadDirection: direction, isRoadToolActive: true }),
     updateRoadPreview: (pointerPoint: RoadPoint) =>
         set((state) => {
             if (state.draft === null) {

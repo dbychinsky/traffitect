@@ -5,16 +5,16 @@ import styles from './RoadToolbar.module.css';
 export function RoadToolbar(): ReactElement {
     const activateRoadTool = useRoadEditorStore((state) => state.activateRoadTool);
     const cancelRoad = useRoadEditorStore((state) => state.cancelRoad);
-    const deactivateRoadTool = useRoadEditorStore((state) => state.deactivateRoadTool);
-    const draft = useRoadEditorStore((state) => state.draft);
     const finishRoad = useRoadEditorStore((state) => state.finishRoad);
-    const isAngleSnapEnabled = useRoadEditorStore(
-        (state) => state.isAngleSnapEnabled,
-    );
     const isRoadToolActive = useRoadEditorStore((state) => state.isRoadToolActive);
-    const setAngleSnapEnabled = useRoadEditorStore(
-        (state) => state.setAngleSnapEnabled,
+    const selectedRoadDirection = useRoadEditorStore(
+        (state) => state.selectedRoadDirection,
     );
+    const selectedRoadShape = useRoadEditorStore((state) => state.selectedRoadShape);
+    const selectRoadDirection = useRoadEditorStore(
+        (state) => state.selectRoadDirection,
+    );
+    const selectRoadShape = useRoadEditorStore((state) => state.selectRoadShape);
 
     useRoadKeyboardControls(
         isRoadToolActive,
@@ -23,65 +23,118 @@ export function RoadToolbar(): ReactElement {
         cancelRoad,
     );
 
-    const draftPointCount: number = draft?.points.length ?? 0;
-    const canFinishRoad: boolean = draftPointCount >= 2;
-    const toolStatus: string = getToolStatus(
-        isRoadToolActive,
-        draftPointCount,
-        isAngleSnapEnabled,
-    );
-
     return (
         <section
             aria-label="Road construction tools"
             className={`${styles.root} road-toolbar`}
         >
-            <div className={styles.heading}>
-                <h2 className={styles.title}>Road tools</h2>
-                <p className={styles.status} role="status">
-                    {toolStatus}
-                </p>
+            <h2 className={styles.title}>Road tools</h2>
+            <div className={styles.group}>
+                <h3 className={styles.groupTitle}>Road shape</h3>
+                <div className={styles.options}>
+                    <RoadOptionButton
+                        active={selectedRoadShape === 'straight'}
+                        ariaLabel="Straight road"
+                        icon="straight"
+                        onClick={() => selectRoadShape('straight')}
+                    />
+                    <RoadOptionButton
+                        ariaLabel="Curved road (coming soon)"
+                        disabled
+                        icon="curved"
+                    />
+                </div>
             </div>
-            <button
-                aria-pressed={isRoadToolActive}
-                className={styles.primaryButton}
-                type="button"
-                onClick={isRoadToolActive ? deactivateRoadTool : activateRoadTool}
-            >
-                {isRoadToolActive ? 'Stop road tool' : 'Build road'}
-            </button>
-            <label className={styles.snapControl}>
-                <input
-                    checked={isAngleSnapEnabled}
-                    disabled={!isRoadToolActive}
-                    type="checkbox"
-                    onChange={(event) => setAngleSnapEnabled(event.target.checked)}
-                />
-                <span>90° angle snap</span>
-            </label>
-            <div className={styles.actions}>
-                <button
-                    className={styles.secondaryButton}
-                    disabled={!canFinishRoad}
-                    type="button"
-                    onClick={finishRoad}
-                >
-                    Finish road
-                </button>
-                <button
-                    className={styles.secondaryButton}
-                    disabled={draft === null}
-                    type="button"
-                    onClick={cancelRoad}
-                >
-                    Cancel draft
-                </button>
+            <div className={styles.group}>
+                <h3 className={styles.groupTitle}>Narrow two-lane road</h3>
+                <div className={styles.options}>
+                    <RoadOptionButton
+                        ariaLabel="One-way road (coming soon)"
+                        disabled
+                        icon="one-way"
+                    />
+                    <RoadOptionButton
+                        active={selectedRoadDirection === 'two-way'}
+                        ariaLabel="Two-way road"
+                        icon="two-way"
+                        onClick={() => selectRoadDirection('two-way')}
+                    />
+                </div>
             </div>
-            <p className={styles.help}>
-                Left click starts and extends. Right click confirms placed
-                sections and discards the preview. Enter finishes. Escape cancels.
-            </p>
         </section>
+    );
+}
+
+interface RoadOptionButtonProps {
+    readonly active?: boolean;
+    readonly ariaLabel: string;
+    readonly disabled?: boolean;
+    readonly icon: RoadIconKind;
+    readonly onClick?: () => void;
+}
+
+function RoadOptionButton({
+    active = false,
+    ariaLabel,
+    disabled = false,
+    icon,
+    onClick,
+}: RoadOptionButtonProps): ReactElement {
+    return (
+        <button
+            aria-label={ariaLabel}
+            aria-pressed={active}
+            className={styles.option}
+            disabled={disabled}
+            title={ariaLabel}
+            type="button"
+            onClick={onClick}
+        >
+            <RoadIcon kind={icon} />
+        </button>
+    );
+}
+
+type RoadIconKind = 'straight' | 'curved' | 'one-way' | 'two-way';
+
+function RoadIcon({ kind }: { readonly kind: RoadIconKind }): ReactElement {
+    if (kind === 'curved') {
+        return (
+            <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
+                <path d="M8 39C8 20 17 9 39 9" />
+                <path d="M8 29C8 16 15 9 29 9" />
+                <path d="m35 5 5 4-5 5" />
+            </svg>
+        );
+    }
+
+    if (kind === 'one-way') {
+        return (
+            <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
+                <path d="M8 17h32" />
+                <path d="M8 31h32" />
+                <path d="m32 12 6 5-6 5" />
+            </svg>
+        );
+    }
+
+    if (kind === 'two-way') {
+        return (
+            <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
+                <path d="M8 17h32" />
+                <path d="M8 31h32" />
+                <path d="m16 12-6 5 6 5" />
+                <path d="m32 26 6 5-6 5" />
+            </svg>
+        );
+    }
+
+    return (
+        <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
+            <path d="M8 17h32" />
+            <path d="M8 31h32" />
+            <path d="M12 24h24" strokeDasharray="4 4" />
+        </svg>
     );
 }
 
@@ -115,26 +168,4 @@ function useRoadKeyboardControls(
 
         return () => window.removeEventListener('keydown', onKeyDown);
     }, [activateRoadTool, cancelRoad, finishRoad, isRoadToolActive]);
-}
-
-function getToolStatus(
-    isRoadToolActive: boolean,
-    draftPointCount: number,
-    isAngleSnapEnabled: boolean,
-): string {
-    if (!isRoadToolActive) {
-        return 'Click the terrain or select Build road';
-    }
-
-    if (draftPointCount === 0) {
-        return 'Click the terrain to place a road start';
-    }
-
-    if (draftPointCount === 1) {
-        return isAngleSnapEnabled
-            ? 'Place the next point. 90° snap is ready.'
-            : 'Place the next point.';
-    }
-
-    return 'Add a point, or finish the road.';
 }

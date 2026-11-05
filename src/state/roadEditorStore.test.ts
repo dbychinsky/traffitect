@@ -8,6 +8,8 @@ describe('useRoadEditorStore', () => {
             draft: null,
             isRoadToolActive: false,
             isAngleSnapEnabled: true,
+            selectedRoadShape: 'straight',
+            selectedRoadDirection: 'two-way',
         });
     });
 
@@ -29,6 +31,17 @@ describe('useRoadEditorStore', () => {
             },
         ]);
         expect(useRoadEditorStore.getState().draft).toBeNull();
+    });
+
+    it('selects the supported straight two-way road tool', () => {
+        const roadEditor = useRoadEditorStore.getState();
+
+        roadEditor.selectRoadShape('straight');
+        roadEditor.selectRoadDirection('two-way');
+
+        expect(useRoadEditorStore.getState().selectedRoadShape).toBe('straight');
+        expect(useRoadEditorStore.getState().selectedRoadDirection).toBe('two-way');
+        expect(useRoadEditorStore.getState().isRoadToolActive).toBe(true);
     });
 
     it('confirms every placed section while discarding the preview section', () => {

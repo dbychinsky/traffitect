@@ -11,15 +11,14 @@ simulation.
 
 ## Controls
 
-1. Click the terrain with the left mouse button to start a road, or select
-   **Build road** or press `R`.
-2. Click additional points with the left mouse button to extend the road.
-3. Click the terrain with the right mouse button to confirm placed sections and
+1. Select the straight road icon and the two-way icon in the road tools panel.
+   The curved and one-way icons are placeholders for future road types.
+2. Click the terrain with the left mouse button to start a road, or press `R`.
+3. Click additional points with the left mouse button to extend the road.
+4. Click the terrain with the right mouse button to confirm placed sections and
    discard only the current preview section.
-4. Select **Finish road** or press `Enter` to retain every section of a road
-   with at least two points.
-   points.
-5. Select **Cancel draft** or press `Escape` to discard the road currently
+5. Press `Enter` to retain every section of a road with at least two points.
+6. Press `Escape` to discard the road currently
    being edited.
 
 While the tool is active, orbit camera controls are disabled to reserve primary
@@ -27,7 +26,7 @@ pointer input for road construction.
 
 ## Angle Snap
 
-The **90 degree angle snap** checkbox is enabled by default.
+90 degree angle snapping is enabled by default.
 
 For every segment after the first, the preview snaps to the nearest direction
 that is parallel or perpendicular to the preceding segment when the pointer is
