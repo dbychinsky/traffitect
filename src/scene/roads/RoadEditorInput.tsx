@@ -18,13 +18,7 @@ interface RightClickState {
     moved: boolean;
 }
 
-interface RoadEditorInputProps {
-    readonly useVariableCorners?: boolean;
-}
-
-export function RoadEditorInput({
-    useVariableCorners = false,
-}: RoadEditorInputProps): ReactElement {
+export function RoadEditorInput(): ReactElement {
     const isRoadToolActive = useRoadEditorStore(
         (state) => state.isRoadToolActive,
     );
@@ -123,11 +117,7 @@ export function RoadEditorInput({
             return;
         }
 
-        const pointerPoint: RoadPoint | null = toRoadPoint(event);
-
-        if (pointerPoint === null) {
-            return;
-        }
+        const pointerPoint: RoadPoint = toRoadPoint(event);
 
         if (draft === null && selectedRoadShape === 'straight') {
             const nearestNode: RoadNode | null = findNearestRoadNode(
@@ -147,7 +137,7 @@ export function RoadEditorInput({
         );
         const previewPoint: RoadPoint = nearestNode?.point ?? pointerPoint;
 
-        updateRoadPreview(previewPoint, nearestNode?.id ?? null);
+        updateRoadPreview(previewPoint);
     }
 
     function onClick(event: ThreeEvent<MouseEvent>): void {
@@ -157,11 +147,7 @@ export function RoadEditorInput({
             activateRoadTool();
         }
 
-        const pointerPoint: RoadPoint | null = toRoadPoint(event);
-
-        if (pointerPoint === null) {
-            return;
-        }
+        const pointerPoint: RoadPoint = toRoadPoint(event);
         const nearestNode: RoadNode | null =
             selectedRoadShape === 'straight'
                 ? findNearestRoadNode(
@@ -173,7 +159,7 @@ export function RoadEditorInput({
         const startPoint: RoadPoint = nearestNode?.point ?? pointerPoint;
 
         setHoveredRoadNodeId(null);
-        placeRoadPoint(startPoint, nearestNode?.id ?? null, useVariableCorners);
+        placeRoadPoint(startPoint, nearestNode?.id ?? null);
     }
 
     return (
@@ -189,10 +175,6 @@ export function RoadEditorInput({
     );
 }
 
-function toRoadPoint(
-    event: ThreeEvent<MouseEvent | PointerEvent>,
-): RoadPoint | null {
-    const point: RoadPoint = { x: event.point.x, z: event.point.z };
-
-    return Number.isFinite(point.x) && Number.isFinite(point.z) ? point : null;
+function toRoadPoint(event: ThreeEvent<MouseEvent | PointerEvent>): RoadPoint {
+    return { x: event.point.x, z: event.point.z };
 }

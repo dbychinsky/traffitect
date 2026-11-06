@@ -4,7 +4,6 @@ import {
     createRoadNetwork,
     type RoadNetwork,
 } from '#/roads/network';
-import { isStableVariableRoadNetworkGeometryValid } from '#/experiments/road-geometry/networkGeometry';
 import {
     canAppendRoadPoint,
     resolveRoadPreview,
@@ -32,14 +31,10 @@ interface RoadEditorState {
     selectRoadShape: (shape: RoadShape) => void;
     selectRoadDirection: (direction: RoadDirection) => void;
     setHoveredRoadNodeId: (nodeId: RoadNodeId | null) => void;
-    updateRoadPreview: (
-        pointerPoint: RoadPoint,
-        nodeId?: RoadNodeId | null,
-    ) => void;
+    updateRoadPreview: (pointerPoint: RoadPoint) => void;
     placeRoadPoint: (
         pointerPoint: RoadPoint,
         nodeId?: RoadNodeId | null,
-        shouldValidateVariableCorners?: boolean,
     ) => void;
     finishRoad: () => void;
     finishRoadWithoutPreviewSection: () => void;
@@ -74,10 +69,7 @@ export const useRoadEditorStore = create<RoadEditorState>()((set) => ({
                 ? state
                 : { hoveredRoadNodeId: nodeId },
         ),
-    updateRoadPreview: (
-        pointerPoint: RoadPoint,
-        nodeId: RoadNodeId | null = null,
-    ) =>
+    updateRoadPreview: (pointerPoint: RoadPoint) =>
         set((state) => {
             if (state.draft === null) {
                 return state;
@@ -92,7 +84,6 @@ export const useRoadEditorStore = create<RoadEditorState>()((set) => ({
             return {
                 draft: {
                     ...state.draft,
-                    previewNodeId: nodeId,
                     previewPoint: preview.point,
                     isPreviewAngleSnapped: preview.isAngleSnapped,
                 },
@@ -101,7 +92,6 @@ export const useRoadEditorStore = create<RoadEditorState>()((set) => ({
     placeRoadPoint: (
         pointerPoint: RoadPoint,
         nodeId: RoadNodeId | null = null,
-        shouldValidateVariableCorners: boolean = false,
     ) =>
         set((state) => {
             if (state.draft === null) {
@@ -109,7 +99,6 @@ export const useRoadEditorStore = create<RoadEditorState>()((set) => ({
                     draft: {
                         points: [pointerPoint],
                         startNodeId: nodeId,
-                        previewNodeId: null,
                         previewPoint: null,
                         isPreviewAngleSnapped: false,
                     },
@@ -141,13 +130,6 @@ export const useRoadEditorStore = create<RoadEditorState>()((set) => ({
                     return state;
                 }
 
-                if (
-                    shouldValidateVariableCorners &&
-                    !isStableVariableRoadNetworkGeometryValid(result.network)
-                ) {
-                    return state;
-                }
-
                 return {
                     network: result.network,
                     draft: null,
@@ -160,7 +142,6 @@ export const useRoadEditorStore = create<RoadEditorState>()((set) => ({
                 draft: {
                     ...state.draft,
                     points: [...state.draft.points, preview.point],
-                    previewNodeId: null,
                     previewPoint: null,
                     isPreviewAngleSnapped: false,
                 },

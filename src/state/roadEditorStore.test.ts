@@ -25,7 +25,6 @@ describe('useRoadEditorStore', () => {
         expect(useRoadEditorStore.getState().draft).toEqual({
             points: [{ x: 0, z: 0 }],
             startNodeId: null,
-            previewNodeId: null,
             previewPoint: null,
             isPreviewAngleSnapped: false,
         });
@@ -90,21 +89,6 @@ describe('useRoadEditorStore', () => {
         expect(
             useRoadEditorStore.getState().network.segments[1].startNodeId,
         ).toBe(endpointNodeId);
-    });
-
-    it('blocks an invalid variable-curvature corner before network mutation', () => {
-        const roadEditor = useRoadEditorStore.getState();
-
-        roadEditor.activateRoadTool();
-        roadEditor.placeRoadPoint({ x: 0, z: 0 });
-        roadEditor.placeRoadPoint({ x: 4, z: 0 }, null, true);
-        const endpointNodeId =
-            useRoadEditorStore.getState().network.nodes[1].id;
-        roadEditor.placeRoadPoint({ x: 4, z: 0 }, endpointNodeId);
-        roadEditor.placeRoadPoint({ x: 0.93, z: 2.35 }, null, true);
-
-        expect(useRoadEditorStore.getState().network.segments).toHaveLength(1);
-        expect(useRoadEditorStore.getState().draft).not.toBeNull();
     });
 
     it('cancels only the unfinished straight draft on a short right click', () => {

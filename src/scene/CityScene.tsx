@@ -6,11 +6,7 @@ import { RoadNetwork } from '#/scene/roads/RoadNetwork';
 import { sceneColors } from '#/shared/theme/colors';
 import { useViewStore } from '#/state/viewStore';
 
-interface SceneContentProps {
-    readonly useVariableCorners: boolean;
-}
-
-function SceneContent({ useVariableCorners }: SceneContentProps): ReactElement {
+function SceneContent(): ReactElement {
     useEffect(() => {
         useViewStore.getState().markSceneReady();
     }, []);
@@ -27,25 +23,19 @@ function SceneContent({ useVariableCorners }: SceneContentProps): ReactElement {
                     roughness={0.9}
                 />
             </mesh>
-            <RoadNetwork useVariableCorners={useVariableCorners} />
-            <RoadEditorInput useVariableCorners={useVariableCorners} />
+            <RoadNetwork />
+            <RoadEditorInput />
             <MapCameraControls />
         </>
     );
 }
 
-interface CitySceneProps {
-    readonly useVariableCorners?: boolean;
-}
-
-export function CityScene({
-    useVariableCorners = false,
-}: CitySceneProps): ReactElement {
+export function CityScene(): ReactElement {
     return (
         <Canvas
             camera={{ far: 100, fov: 45, near: 0.1, position: [12, 10, 12] }}
         >
-            <SceneContent useVariableCorners={useVariableCorners} />
+            <SceneContent />
         </Canvas>
     );
 }
