@@ -3,6 +3,7 @@ import { BrandHeader } from '#/components/BrandHeader';
 import { RoadToolbar } from '#/components/RoadToolbar';
 import { RoadGeometryExperiment } from '#/experiments/road-geometry';
 import { CityScene } from '#/scene/CityScene';
+import { VariableCornerPreviewStatus } from '#/scene/roads/VariableCornerPreviewStatus';
 import styles from './App.module.css';
 
 export default function App(): ReactElement {
@@ -24,6 +25,7 @@ export default function App(): ReactElement {
             </main>
             <BrandHeader />
             <RoadToolbar />
+            {useVariableCorners ? <VariableCornerPreviewStatus /> : null}
         </div>
     );
 }

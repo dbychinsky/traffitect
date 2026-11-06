@@ -8,6 +8,7 @@ import {
     createVariableRoadPreviewNetwork,
     isVariableRoadNetworkGeometryValid,
     resolveVariableRoadNetworkGeometry,
+    resolveVariableRoadPreview,
 } from './networkGeometry';
 
 describe('variable road network geometry', () => {
@@ -146,5 +147,72 @@ describe('variable road network geometry', () => {
         expect(isVariableRoadNetworkGeometryValid(secondRoad.network)).toBe(
             false,
         );
+    });
+
+    it('keeps the candidate network and reports the geometric rejection reason', () => {
+        const firstRoad = addRoadSegment(
+            createRoadNetwork(),
+            null,
+            { x: 0, z: 0 },
+            null,
+            { x: 4, z: 0 },
+        );
+
+        expect(firstRoad.success).toBe(true);
+
+        if (!firstRoad.success) {
+            return;
+        }
+
+        const preview = resolveVariableRoadPreview(firstRoad.network, {
+            points: [{ x: 4, z: 0 }],
+            startNodeId: firstRoad.segment.endNodeId,
+            previewNodeId: null,
+            previewPoint: { x: 0.93, z: 2.35 },
+            isPreviewAngleSnapped: false,
+        });
+
+        expect(preview.candidateNetwork?.segments).toHaveLength(2);
+        expect(preview.rejection?.reason).toBe('boundary-intersection');
+    });
+
+    it('reports an invalid topology rejection without a candidate network', () => {
+        const firstRoad = addRoadSegment(
+            createRoadNetwork(),
+            null,
+            { x: 0, z: 0 },
+            null,
+            { x: 12, z: 0 },
+        );
+
+        expect(firstRoad.success).toBe(true);
+
+        if (!firstRoad.success) {
+            return;
+        }
+
+        const preview = resolveVariableRoadPreview(firstRoad.network, {
+            points: [{ x: 12, z: 0 }],
+            startNodeId: firstRoad.segment.endNodeId,
+            previewNodeId: firstRoad.segment.startNodeId,
+            previewPoint: { x: 0, z: 0 },
+            isPreviewAngleSnapped: false,
+        });
+
+        expect(preview.candidateNetwork).toBeNull();
+        expect(preview.rejection?.reason).toBe('invalid-topology');
+    });
+
+    it('rejects non-finite preview coordinates before rendering geometry', () => {
+        const preview = resolveVariableRoadPreview(createRoadNetwork(), {
+            points: [{ x: 0, z: 0 }],
+            startNodeId: null,
+            previewNodeId: null,
+            previewPoint: { x: Number.NaN, z: 4 },
+            isPreviewAngleSnapped: false,
+        });
+
+        expect(preview.candidateNetwork).toBeNull();
+        expect(preview.rejection?.reason).toBe('invalid-topology');
     });
 });

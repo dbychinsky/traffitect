@@ -6,6 +6,7 @@ import {
     type RoadGeometryResult,
     type ValidRoadGeometry,
 } from './geometry';
+import type { RoadPoint } from '#/roads/model';
 import {
     createRoadGeometryFixturePoints,
     ROAD_GEOMETRY_FIXTURES,
@@ -131,6 +132,41 @@ describe('variable-curvature road geometry', () => {
             'insufficient-segment-length',
             'boundary-intersection',
         ]).toContain(result.reason);
+    });
+
+    it('rejects non-finite points before generating centerline samples', () => {
+        const result = buildVariableCurvatureGeometry([
+            { x: 0, z: 0 },
+            { x: Number.NaN, z: 4 },
+        ]);
+
+        expect(result).toMatchObject({
+            status: 'invalid',
+            reason: 'non-finite-point',
+        });
+    });
+
+    it('keeps a 140-degree transition invalid until both segments support it', () => {
+        const angle: number = (140 * Math.PI) / 180;
+        const createPoints = (segmentLength: number): readonly RoadPoint[] => [
+            { x: 0, z: 0 },
+            { x: segmentLength, z: 0 },
+            {
+                x: segmentLength + Math.cos(angle) * segmentLength,
+                z: Math.sin(angle) * segmentLength,
+            },
+        ];
+        const shortResult: RoadGeometryResult = buildVariableCurvatureGeometry(
+            createPoints(5),
+        );
+        const supportedResult: RoadGeometryResult =
+            buildVariableCurvatureGeometry(createPoints(6));
+
+        expect(shortResult).toMatchObject({
+            status: 'invalid',
+            reason: 'boundary-intersection',
+        });
+        expect(supportedResult.status).toBe('valid');
     });
 
     it('handles two consecutive turns with one validated chain', () => {

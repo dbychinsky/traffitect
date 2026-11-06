@@ -16,6 +16,7 @@ export type RoadGeometryModel = 'variable-curvature' | 'circular-reference';
 
 export type RoadGeometryInvalidReason =
     | 'insufficient-points'
+    | 'non-finite-point'
     | 'unsupported-turn'
     | 'insufficient-segment-length'
     | 'boundary-intersection'
@@ -132,6 +133,10 @@ function buildRoadGeometry(
             'insufficient-points',
             emptyMetrics,
         );
+    }
+
+    if (points.some((point) => !isFiniteRoadPoint(point))) {
+        return createInvalidGeometry(model, 'non-finite-point', emptyMetrics);
     }
 
     const chainPlan: ChainPlan | RoadGeometryInvalidReason = createChainPlan(
@@ -983,6 +988,10 @@ function createEmptyMetrics(): RoadGeometryMetrics {
         minimumSegmentLength: 0,
         transitionLengths: [],
     };
+}
+
+function isFiniteRoadPoint(point: RoadPoint): boolean {
+    return Number.isFinite(point.x) && Number.isFinite(point.z);
 }
 
 function createInvalidGeometry(

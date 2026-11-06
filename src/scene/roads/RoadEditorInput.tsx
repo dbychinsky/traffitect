@@ -123,7 +123,11 @@ export function RoadEditorInput({
             return;
         }
 
-        const pointerPoint: RoadPoint = toRoadPoint(event);
+        const pointerPoint: RoadPoint | null = toRoadPoint(event);
+
+        if (pointerPoint === null) {
+            return;
+        }
 
         if (draft === null && selectedRoadShape === 'straight') {
             const nearestNode: RoadNode | null = findNearestRoadNode(
@@ -153,7 +157,11 @@ export function RoadEditorInput({
             activateRoadTool();
         }
 
-        const pointerPoint: RoadPoint = toRoadPoint(event);
+        const pointerPoint: RoadPoint | null = toRoadPoint(event);
+
+        if (pointerPoint === null) {
+            return;
+        }
         const nearestNode: RoadNode | null =
             selectedRoadShape === 'straight'
                 ? findNearestRoadNode(
@@ -181,6 +189,10 @@ export function RoadEditorInput({
     );
 }
 
-function toRoadPoint(event: ThreeEvent<MouseEvent | PointerEvent>): RoadPoint {
-    return { x: event.point.x, z: event.point.z };
+function toRoadPoint(
+    event: ThreeEvent<MouseEvent | PointerEvent>,
+): RoadPoint | null {
+    const point: RoadPoint = { x: event.point.x, z: event.point.z };
+
+    return Number.isFinite(point.x) && Number.isFinite(point.z) ? point : null;
 }

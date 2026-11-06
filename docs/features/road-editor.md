@@ -70,3 +70,22 @@ The current surface is a visual prototype with a centre marking and rounded end
 caps.
 
 It does not split mid-segment crossings or construct intersection geometry.
+
+## Experimental Variable-Curvature Corners
+
+The experimental editor is available with `?roadCorners=variable`.
+It keeps the same two-click straight-road workflow and endpoint node snapping,
+but resolves connected degree-two chains with the M3.2 variable-curvature
+centerline.
+
+Preview and commit use the same temporary-network resolver.
+When the proposed geometry is invalid, committed roads remain visible and the
+proposed segment is shown as a red invalid preview.
+The experimental status message identifies insufficient segment length,
+excessive curvature, pavement boundary intersection, or invalid topology.
+Invalid geometry cannot be committed.
+
+The comparison view remains available separately with
+`?roadGeometryExperiment`.
+This mode is not production behavior and has not received final visual
+acceptance.

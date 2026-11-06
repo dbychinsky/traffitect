@@ -1,8 +1,8 @@
 import { useMemo, type ReactElement } from 'react';
 import { BufferGeometry, DoubleSide, Float32BufferAttribute } from 'three';
 import {
-    createVariableRoadPreviewNetwork,
     resolveVariableRoadNetworkGeometry,
+    resolveVariableRoadPreview,
     type VariableRoadGeometryItem,
 } from '#/experiments/road-geometry/networkGeometry';
 import {
@@ -36,29 +36,33 @@ export function VariableCornerRoadNetwork(): ReactElement {
         [network],
     );
     const previewNetwork = useMemo(
-        () => createVariableRoadPreviewNetwork(network, draft),
+        () => resolveVariableRoadPreview(network, draft),
         [network, draft],
-    );
-    const previewGeometry = useMemo(
-        () =>
-            previewNetwork === null
-                ? null
-                : resolveVariableRoadNetworkGeometry(previewNetwork),
-        [previewNetwork],
     );
     const hasPreview = draft !== null && draft.previewPoint !== null;
     const canRenderPreview =
         hasPreview &&
-        previewGeometry !== null &&
-        previewGeometry.invalidItems.length === 0;
-    const geometry = canRenderPreview ? previewGeometry : committedGeometry;
-    const invalidPreviewPoint =
-        hasPreview && !canRenderPreview ? draft.previewPoint : null;
+        previewNetwork.geometry !== null &&
+        previewNetwork.rejection === null;
+    const geometry = canRenderPreview
+        ? previewNetwork.geometry
+        : committedGeometry;
+    const invalidPreview =
+        hasPreview && previewNetwork.rejection !== null && draft !== null
+            ? {
+                  rejection: previewNetwork.rejection,
+                  startPoint: draft.points.at(-1)!,
+              }
+            : null;
     const startPoint: RoadPoint | null = draftStartPoint(draft);
     const hoveredNode =
         hoveredRoadNodeId === null
             ? null
             : getRoadNode(network, hoveredRoadNodeId);
+    const previewNode =
+        draft === null || draft.previewNodeId === null
+            ? null
+            : getRoadNode(network, draft.previewNodeId);
 
     return (
         <group>
@@ -78,8 +82,18 @@ export function VariableCornerRoadNetwork(): ReactElement {
             {startPoint === null ? null : (
                 <DraftStartMarker point={startPoint} />
             )}
-            {invalidPreviewPoint === null ? null : (
-                <InvalidGeometryMarker point={invalidPreviewPoint} />
+            {invalidPreview === null ? null : (
+                <InvalidPreviewSegment
+                    endPoint={invalidPreview.rejection.point}
+                    startPoint={invalidPreview.startPoint}
+                />
+            )}
+            {invalidPreview === null ||
+            !isFiniteRoadPoint(invalidPreview.rejection.point) ? null : (
+                <InvalidGeometryMarker point={invalidPreview.rejection.point} />
+            )}
+            {previewNode === null ? null : (
+                <EndpointHoverMarker point={previewNode.point} />
             )}
             {!isRoadToolActive ||
             draft !== null ||
@@ -209,7 +223,40 @@ function InvalidGeometryMarker({ point }: MarkerProps): ReactElement {
             <ringGeometry
                 args={[INVALID_MARKER_RADIUS * 0.75, INVALID_MARKER_RADIUS, 4]}
             />
-            <meshBasicMaterial color="#d15d5d" side={DoubleSide} />
+            <meshBasicMaterial
+                color={sceneColors.roadInvalid}
+                side={DoubleSide}
+            />
+        </mesh>
+    );
+}
+
+interface InvalidPreviewSegmentProps {
+    readonly endPoint: RoadPoint;
+    readonly startPoint: RoadPoint;
+}
+
+function InvalidPreviewSegment({
+    endPoint,
+    startPoint,
+}: InvalidPreviewSegmentProps): ReactElement | null {
+    const geometry: BufferGeometry | null = useMemo(
+        () => createStraightPreviewGeometry(startPoint, endPoint),
+        [endPoint, startPoint],
+    );
+
+    if (geometry === null) {
+        return null;
+    }
+
+    return (
+        <mesh geometry={geometry} position-y={ROAD_ELEVATION}>
+            <meshBasicMaterial
+                color={sceneColors.roadInvalid}
+                opacity={0.58}
+                side={DoubleSide}
+                transparent
+            />
         </mesh>
     );
 }
@@ -262,4 +309,55 @@ function createRibbonGeometry(boundaries: RoadBoundaryPair): BufferGeometry {
     geometry.computeVertexNormals();
 
     return geometry;
+}
+
+function createStraightPreviewGeometry(
+    startPoint: RoadPoint,
+    endPoint: RoadPoint,
+): BufferGeometry | null {
+    const distance: number = Math.hypot(
+        endPoint.x - startPoint.x,
+        endPoint.z - startPoint.z,
+    );
+
+    if (distance === 0 || !Number.isFinite(distance)) {
+        return null;
+    }
+
+    if (!isFiniteRoadPoint(startPoint) || !isFiniteRoadPoint(endPoint)) {
+        return null;
+    }
+
+    const normal: RoadPoint = {
+        x: -(endPoint.z - startPoint.z) / distance,
+        z: (endPoint.x - startPoint.x) / distance,
+    };
+    const halfWidth: number = EXPERIMENT_ROAD_WIDTH / 2;
+
+    return createRibbonGeometry({
+        left: [
+            {
+                x: startPoint.x + normal.x * halfWidth,
+                z: startPoint.z + normal.z * halfWidth,
+            },
+            {
+                x: endPoint.x + normal.x * halfWidth,
+                z: endPoint.z + normal.z * halfWidth,
+            },
+        ],
+        right: [
+            {
+                x: startPoint.x - normal.x * halfWidth,
+                z: startPoint.z - normal.z * halfWidth,
+            },
+            {
+                x: endPoint.x - normal.x * halfWidth,
+                z: endPoint.z - normal.z * halfWidth,
+            },
+        ],
+    });
+}
+
+function isFiniteRoadPoint(point: RoadPoint): boolean {
+    return Number.isFinite(point.x) && Number.isFinite(point.z);
 }

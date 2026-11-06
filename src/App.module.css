@@ -15,3 +15,10 @@
     left: var(--space-5);
     z-index: 10;
 }
+
+.app :global(.variable-corner-preview-status) {
+    position: absolute;
+    right: var(--space-5);
+    bottom: var(--space-5);
+    z-index: 10;
+}

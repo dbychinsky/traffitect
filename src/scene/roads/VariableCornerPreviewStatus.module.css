@@ -1,0 +1,21 @@
+.root {
+    display: grid;
+    gap: var(--space-1);
+    max-width: min(24rem, calc(100vw - 2 * var(--space-5)));
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid rgb(225 107 107 / 72%);
+    border-radius: var(--radius-panel);
+    color: var(--color-text-primary);
+    background: rgb(36 28 33 / 94%);
+    box-shadow: var(--shadow-panel);
+    font-size: 0.8125rem;
+    line-height: 1.35;
+    pointer-events: none;
+}
+
+.root strong {
+    color: #f18b8b;
+    font-size: 0.75rem;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}

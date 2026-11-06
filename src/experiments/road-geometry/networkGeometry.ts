@@ -3,9 +3,10 @@ import {
     getRoadNode,
     type RoadNetwork,
     type RoadNode,
+    type RoadNetworkError,
     type RoadSegment,
 } from '#/roads/network';
-import type { RoadDraft, RoadNodeId } from '#/roads/model';
+import type { RoadDraft, RoadNodeId, RoadPoint } from '#/roads/model';
 import {
     buildVariableCurvatureGeometry,
     type RoadGeometryInvalidReason,
@@ -29,6 +30,24 @@ export interface VariableRoadGeometryItem {
 export interface InvalidVariableRoadGeometry {
     readonly chain: VariableRoadChain;
     readonly reason: RoadGeometryInvalidReason;
+}
+
+/** Describes why the experimental road preview cannot be committed. */
+export type VariableRoadRejectionReason =
+    RoadGeometryInvalidReason | 'invalid-topology';
+
+/** Describes an invalid preview and the point where the proposal ends. */
+export interface VariableRoadPreviewRejection {
+    readonly reason: VariableRoadRejectionReason;
+    readonly point: RoadPoint;
+    readonly networkError?: RoadNetworkError;
+}
+
+/** Contains the candidate network, geometry and rejection state for a draft. */
+export interface VariableRoadPreviewResolution {
+    readonly candidateNetwork: RoadNetwork | null;
+    readonly geometry: VariableRoadNetworkGeometry | null;
+    readonly rejection: VariableRoadPreviewRejection | null;
 }
 
 export interface VariableRoadNetworkGeometry {
@@ -72,14 +91,14 @@ export function isVariableRoadNetworkGeometryValid(
 }
 
 /**
- * Builds an immutable preview network without changing the committed network.
+ * Resolves the current draft through the same network and geometry path used by commit.
  */
-export function createVariableRoadPreviewNetwork(
+export function resolveVariableRoadPreview(
     network: RoadNetwork,
     draft: RoadDraft | null,
-): RoadNetwork | null {
+): VariableRoadPreviewResolution {
     if (draft === null || draft.previewPoint === null) {
-        return null;
+        return { candidateNetwork: null, geometry: null, rejection: null };
     }
 
     const result = addRoadSegment(
@@ -90,7 +109,44 @@ export function createVariableRoadPreviewNetwork(
         draft.previewPoint,
     );
 
-    return result.success ? result.network : null;
+    if (!result.success) {
+        return {
+            candidateNetwork: null,
+            geometry: null,
+            rejection: {
+                reason: 'invalid-topology',
+                point: draft.previewPoint,
+                networkError: result.error,
+            },
+        };
+    }
+
+    const geometry: VariableRoadNetworkGeometry =
+        resolveVariableRoadNetworkGeometry(result.network);
+    const invalidItem: InvalidVariableRoadGeometry | undefined =
+        geometry.invalidItems[0];
+
+    return {
+        candidateNetwork: result.network,
+        geometry,
+        rejection:
+            invalidItem === undefined
+                ? null
+                : {
+                      reason: invalidItem.reason,
+                      point: draft.previewPoint,
+                  },
+    };
+}
+
+/**
+ * Builds an immutable preview network without changing the committed network.
+ */
+export function createVariableRoadPreviewNetwork(
+    network: RoadNetwork,
+    draft: RoadDraft | null,
+): RoadNetwork | null {
+    return resolveVariableRoadPreview(network, draft).candidateNetwork;
 }
 
 function createVariableRoadChains(
