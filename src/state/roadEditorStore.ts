@@ -4,7 +4,7 @@ import {
     createRoadNetwork,
     type RoadNetwork,
 } from '#/roads/network';
-import { isVariableRoadNetworkGeometryValid } from '#/experiments/road-geometry/networkGeometry';
+import { isStableVariableRoadNetworkGeometryValid } from '#/experiments/road-geometry/networkGeometry';
 import {
     canAppendRoadPoint,
     resolveRoadPreview,
@@ -143,7 +143,7 @@ export const useRoadEditorStore = create<RoadEditorState>()((set) => ({
 
                 if (
                     shouldValidateVariableCorners &&
-                    !isVariableRoadNetworkGeometryValid(result.network)
+                    !isStableVariableRoadNetworkGeometryValid(result.network)
                 ) {
                     return state;
                 }

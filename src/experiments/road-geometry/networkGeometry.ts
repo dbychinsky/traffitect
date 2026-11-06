@@ -8,8 +8,13 @@ import {
 } from '#/roads/network';
 import type { RoadDraft, RoadNodeId, RoadPoint } from '#/roads/model';
 import {
+    buildStraightRoadSurfaceGeometry,
+    buildVariableCurvatureConnectionGeometry,
     buildVariableCurvatureGeometry,
+    type RoadConnectionGeometryInput,
     type RoadGeometryInvalidReason,
+    type RoadSurfaceGeometry,
+    type RoadTransitionSummary,
     type ValidRoadGeometry,
 } from './geometry';
 
@@ -47,12 +52,63 @@ export interface VariableRoadPreviewRejection {
 export interface VariableRoadPreviewResolution {
     readonly candidateNetwork: RoadNetwork | null;
     readonly geometry: VariableRoadNetworkGeometry | null;
+    readonly stableGeometry: StableVariableRoadNetworkGeometry | null;
     readonly rejection: VariableRoadPreviewRejection | null;
 }
 
 export interface VariableRoadNetworkGeometry {
     readonly items: readonly VariableRoadGeometryItem[];
     readonly invalidItems: readonly InvalidVariableRoadGeometry[];
+}
+
+export interface VariableRoadSurface {
+    readonly id: string;
+    readonly kind: 'segment' | 'transition';
+    readonly segmentId: string | null;
+    readonly connectionNodeId: RoadNodeId | null;
+    readonly geometry: RoadSurfaceGeometry;
+    readonly hasStartCap: boolean;
+    readonly hasEndCap: boolean;
+}
+
+export interface VariableRoadConnectionPlanBase {
+    readonly id: string;
+    readonly sharedNodeId: RoadNodeId;
+    readonly incomingSegmentId: string;
+    readonly outgoingSegmentId: string;
+    readonly incomingDirection: RoadPoint;
+    readonly outgoingDirection: RoadPoint;
+    readonly localClearance: {
+        readonly incoming: number;
+        readonly outgoing: number;
+    };
+    readonly affectedSegmentIds: readonly [string, string];
+}
+
+export interface ValidVariableRoadConnectionPlan extends VariableRoadConnectionPlanBase {
+    readonly status: 'valid';
+    readonly transition: RoadTransitionSummary;
+}
+
+export interface InvalidVariableRoadConnectionPlan extends VariableRoadConnectionPlanBase {
+    readonly status: 'invalid';
+    readonly transition: null;
+    readonly reason: RoadGeometryInvalidReason;
+}
+
+export type VariableRoadConnectionPlan =
+    ValidVariableRoadConnectionPlan | InvalidVariableRoadConnectionPlan;
+
+export interface StableVariableRoadNetworkGeometry {
+    readonly surfaces: readonly VariableRoadSurface[];
+    readonly connections: readonly ValidVariableRoadConnectionPlan[];
+    readonly invalidConnections: readonly InvalidVariableRoadConnectionPlan[];
+}
+
+interface MutableStableVariableRoadNetworkGeometry {
+    readonly surfaces: VariableRoadSurface[];
+    readonly connections: ValidVariableRoadConnectionPlan[];
+    readonly invalidConnections: InvalidVariableRoadConnectionPlan[];
 }
 
 /**
@@ -91,6 +147,37 @@ export function isVariableRoadNetworkGeometryValid(
 }
 
 /**
+ * Resolves committed road surfaces without rebuilding an entire connected chain.
+ */
+export function resolveStableVariableRoadNetworkGeometry(
+    network: RoadNetwork,
+): StableVariableRoadNetworkGeometry {
+    const stableGeometry: MutableStableVariableRoadNetworkGeometry = {
+        surfaces: [],
+        connections: [],
+        invalidConnections: [],
+    };
+
+    for (const chain of createVariableRoadChains(network)) {
+        resolveStableChain(chain, stableGeometry);
+    }
+
+    return stableGeometry;
+}
+
+/**
+ * Returns whether every local committed connection can be rendered safely.
+ */
+export function isStableVariableRoadNetworkGeometryValid(
+    network: RoadNetwork,
+): boolean {
+    return (
+        resolveStableVariableRoadNetworkGeometry(network).invalidConnections
+            .length === 0
+    );
+}
+
+/**
  * Resolves the current draft through the same network and geometry path used by commit.
  */
 export function resolveVariableRoadPreview(
@@ -98,7 +185,12 @@ export function resolveVariableRoadPreview(
     draft: RoadDraft | null,
 ): VariableRoadPreviewResolution {
     if (draft === null || draft.previewPoint === null) {
-        return { candidateNetwork: null, geometry: null, rejection: null };
+        return {
+            candidateNetwork: null,
+            geometry: null,
+            stableGeometry: null,
+            rejection: null,
+        };
     }
 
     const result = addRoadSegment(
@@ -113,6 +205,7 @@ export function resolveVariableRoadPreview(
         return {
             candidateNetwork: null,
             geometry: null,
+            stableGeometry: null,
             rejection: {
                 reason: 'invalid-topology',
                 point: draft.previewPoint,
@@ -123,17 +216,22 @@ export function resolveVariableRoadPreview(
 
     const geometry: VariableRoadNetworkGeometry =
         resolveVariableRoadNetworkGeometry(result.network);
+    const stableGeometry: StableVariableRoadNetworkGeometry =
+        resolveStableVariableRoadNetworkGeometry(result.network);
     const invalidItem: InvalidVariableRoadGeometry | undefined =
         geometry.invalidItems[0];
+    const invalidConnection: InvalidVariableRoadConnectionPlan | undefined =
+        stableGeometry.invalidConnections[0];
 
     return {
         candidateNetwork: result.network,
         geometry,
+        stableGeometry,
         rejection:
-            invalidItem === undefined
+            invalidConnection === undefined && invalidItem === undefined
                 ? null
                 : {
-                      reason: invalidItem.reason,
+                      reason: invalidConnection?.reason ?? invalidItem!.reason,
                       point: draft.previewPoint,
                   },
     };
@@ -147,6 +245,154 @@ export function createVariableRoadPreviewNetwork(
     draft: RoadDraft | null,
 ): RoadNetwork | null {
     return resolveVariableRoadPreview(network, draft).candidateNetwork;
+}
+
+function resolveStableChain(
+    chain: VariableRoadChain,
+    stableGeometry: MutableStableVariableRoadNetworkGeometry,
+): void {
+    const transitions: Map<number, RoadTransitionSummary> = new Map();
+    let previousTransitionEnd: RoadPoint | null = null;
+
+    for (
+        let cornerIndex: number = 1;
+        cornerIndex < chain.points.length - 1;
+        cornerIndex += 1
+    ) {
+        const previousPoint: RoadPoint = chain.points[cornerIndex - 1];
+        const cornerPoint: RoadPoint = chain.points[cornerIndex];
+        const nextPoint: RoadPoint = chain.points[cornerIndex + 1];
+        const incomingClearance: number = calculateDistance(
+            previousTransitionEnd ?? previousPoint,
+            cornerPoint,
+        );
+        const outgoingClearance: number = calculateDistance(
+            cornerPoint,
+            nextPoint,
+        );
+        const connectionInput: RoadConnectionGeometryInput = {
+            previousPoint,
+            cornerPoint,
+            nextPoint,
+            incomingClearance,
+            outgoingClearance,
+        };
+        const connectionGeometry =
+            buildVariableCurvatureConnectionGeometry(connectionInput);
+        const planBase: VariableRoadConnectionPlanBase = {
+            id: `connection:${chain.segmentIds[cornerIndex - 1]}:${chain.segmentIds[cornerIndex]}`,
+            sharedNodeId: chain.nodeIds[cornerIndex],
+            incomingSegmentId: chain.segmentIds[cornerIndex - 1],
+            outgoingSegmentId: chain.segmentIds[cornerIndex],
+            incomingDirection: directionBetween(previousPoint, cornerPoint),
+            outgoingDirection: directionBetween(cornerPoint, nextPoint),
+            localClearance: {
+                incoming: incomingClearance,
+                outgoing: outgoingClearance,
+            },
+            affectedSegmentIds: [
+                chain.segmentIds[cornerIndex - 1],
+                chain.segmentIds[cornerIndex],
+            ],
+        };
+
+        if (connectionGeometry.status !== 'valid') {
+            stableGeometry.invalidConnections.push({
+                ...planBase,
+                status: 'invalid',
+                transition: null,
+                reason: connectionGeometry.reason,
+            });
+            previousTransitionEnd = cornerPoint;
+            continue;
+        }
+
+        const transition: RoadTransitionSummary | undefined =
+            connectionGeometry.transitions[0];
+
+        if (transition === undefined) {
+            previousTransitionEnd = cornerPoint;
+            continue;
+        }
+
+        transitions.set(cornerIndex, transition);
+        stableGeometry.connections.push({
+            ...planBase,
+            status: 'valid',
+            transition: {
+                ...transition,
+                cornerIndex,
+            },
+        });
+        previousTransitionEnd = transition.endPoint;
+    }
+
+    for (
+        let segmentIndex: number = 0;
+        segmentIndex < chain.segmentIds.length;
+        segmentIndex += 1
+    ) {
+        const startTransition: RoadTransitionSummary | undefined =
+            transitions.get(segmentIndex);
+        const endTransition: RoadTransitionSummary | undefined =
+            transitions.get(segmentIndex + 1);
+        const surfaceGeometry = buildStraightRoadSurfaceGeometry(
+            startTransition?.endPoint ?? chain.points[segmentIndex],
+            endTransition?.startPoint ?? chain.points[segmentIndex + 1],
+        );
+
+        if (surfaceGeometry !== null) {
+            stableGeometry.surfaces.push({
+                id: `segment:${chain.segmentIds[segmentIndex]}`,
+                kind: 'segment',
+                segmentId: chain.segmentIds[segmentIndex],
+                connectionNodeId: null,
+                geometry: surfaceGeometry,
+                hasStartCap: segmentIndex === 0 && chain.hasStartCap,
+                hasEndCap:
+                    segmentIndex === chain.segmentIds.length - 1 &&
+                    chain.hasEndCap,
+            });
+        }
+    }
+
+    for (const [cornerIndex, transition] of transitions) {
+        const incomingSegmentId: string = chain.segmentIds[cornerIndex - 1];
+        const outgoingSegmentId: string = chain.segmentIds[cornerIndex];
+        stableGeometry.surfaces.push({
+            id: `transition:${incomingSegmentId}:${outgoingSegmentId}`,
+            kind: 'transition',
+            segmentId: null,
+            connectionNodeId: chain.nodeIds[cornerIndex],
+            geometry: {
+                centerline: transition.centerline,
+                pavement: transition.pavement,
+                marking: transition.marking,
+            },
+            hasStartCap: false,
+            hasEndCap: false,
+        });
+    }
+}
+
+function directionBetween(
+    startPoint: RoadPoint,
+    endPoint: RoadPoint,
+): RoadPoint {
+    const distance: number = calculateDistance(startPoint, endPoint);
+
+    if (distance === 0) {
+        return { x: 0, z: 0 };
+    }
+
+    return {
+        x: (endPoint.x - startPoint.x) / distance,
+        z: (endPoint.z - startPoint.z) / distance,
+    };
+}
+
+function calculateDistance(first: RoadPoint, second: RoadPoint): number {
+    return Math.hypot(second.x - first.x, second.z - first.z);
 }
 
 function createVariableRoadChains(

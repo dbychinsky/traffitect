@@ -41,12 +41,30 @@ export interface RoadCenterlineSample {
 }
 
 export interface RoadTransitionSummary {
+    readonly cornerIndex: number;
     readonly startPoint: RoadPoint;
     readonly endPoint: RoadPoint;
     readonly startTangent: RoadPoint;
     readonly endTangent: RoadPoint;
+    readonly centerline: readonly RoadCenterlineSample[];
+    readonly pavement: RoadBoundaryPair;
+    readonly marking: RoadBoundaryPair;
     readonly length: number;
     readonly maximumCurvature: number;
+}
+
+export interface RoadSurfaceGeometry {
+    readonly centerline: readonly RoadCenterlineSample[];
+    readonly pavement: RoadBoundaryPair;
+    readonly marking: RoadBoundaryPair;
+}
+
+export interface RoadConnectionGeometryInput {
+    readonly previousPoint: RoadPoint;
+    readonly cornerPoint: RoadPoint;
+    readonly nextPoint: RoadPoint;
+    readonly incomingClearance?: number;
+    readonly outgoingClearance?: number;
 }
 
 export interface ValidRoadGeometry {
@@ -121,6 +139,86 @@ export function buildCircularReferenceGeometry(
     return buildRoadGeometry(points, 'circular-reference');
 }
 
+/**
+ * Builds straight pavement and marking surfaces between two finite endpoints.
+ */
+export function buildStraightRoadSurfaceGeometry(
+    startPoint: RoadPoint,
+    endPoint: RoadPoint,
+): RoadSurfaceGeometry | null {
+    const distance: number = calculateDistance(startPoint, endPoint);
+
+    if (
+        !isFiniteRoadPoint(startPoint) ||
+        !isFiniteRoadPoint(endPoint) ||
+        distance <= GEOMETRY_EPSILON
+    ) {
+        return null;
+    }
+
+    const tangent: RoadPoint = {
+        x: (endPoint.x - startPoint.x) / distance,
+        z: (endPoint.z - startPoint.z) / distance,
+    };
+    const centerline: readonly RoadCenterlineSample[] = [
+        { point: startPoint, tangent },
+        { point: endPoint, tangent },
+    ];
+
+    return {
+        centerline,
+        pavement: buildBoundaries(centerline, EXPERIMENT_ROAD_WIDTH),
+        marking: buildBoundaries(centerline, EXPERIMENT_MARKING_WIDTH),
+    };
+}
+
+/**
+ * Builds one local variable-curvature connection with optional clearance limits.
+ * The supplied directions remain unchanged when a clearance is shortened.
+ */
+export function buildVariableCurvatureConnectionGeometry(
+    input: RoadConnectionGeometryInput,
+): RoadGeometryResult {
+    const incomingDirection: RoadPoint = normalizeDirection(
+        input.previousPoint,
+        input.cornerPoint,
+    );
+    const outgoingDirection: RoadPoint = normalizeDirection(
+        input.cornerPoint,
+        input.nextPoint,
+    );
+    const incomingDistance: number = calculateDistance(
+        input.previousPoint,
+        input.cornerPoint,
+    );
+    const outgoingDistance: number = calculateDistance(
+        input.cornerPoint,
+        input.nextPoint,
+    );
+    const incomingClearance: number = Math.min(
+        incomingDistance,
+        input.incomingClearance ?? incomingDistance,
+    );
+    const outgoingClearance: number = Math.min(
+        outgoingDistance,
+        input.outgoingClearance ?? outgoingDistance,
+    );
+    const previousPoint: RoadPoint = {
+        x: input.cornerPoint.x - incomingDirection.x * incomingClearance,
+        z: input.cornerPoint.z - incomingDirection.z * incomingClearance,
+    };
+    const nextPoint: RoadPoint = {
+        x: input.cornerPoint.x + outgoingDirection.x * outgoingClearance,
+        z: input.cornerPoint.z + outgoingDirection.z * outgoingClearance,
+    };
+
+    return buildVariableCurvatureGeometry([
+        previousPoint,
+        input.cornerPoint,
+        nextPoint,
+    ]);
+}
+
 function buildRoadGeometry(
     points: readonly RoadPoint[],
     model: RoadGeometryModel,
@@ -176,20 +274,30 @@ function buildRoadGeometry(
         centerline,
         pavement,
         marking,
-        transitions: chainPlan.transitions
-            .filter(
-                (transition): transition is TransitionPlan =>
-                    transition !== null,
-            )
-            .filter((transition) => transition.length > 0)
-            .map((transition) => ({
-                startPoint: transition.startPoint,
-                endPoint: transition.endPoint,
-                startTangent: transition.samples[0].tangent,
-                endTangent: transition.samples.at(-1)!.tangent,
-                length: transition.length,
-                maximumCurvature: transition.maximumCurvature,
-            })),
+        transitions: chainPlan.transitions.flatMap((transition, cornerIndex) =>
+            transition === null || transition.length <= 0
+                ? []
+                : [
+                      {
+                          cornerIndex,
+                          startPoint: transition.startPoint,
+                          endPoint: transition.endPoint,
+                          startTangent: transition.samples[0].tangent,
+                          endTangent: transition.samples.at(-1)!.tangent,
+                          centerline: transition.samples,
+                          pavement: buildBoundaries(
+                              transition.samples,
+                              EXPERIMENT_ROAD_WIDTH,
+                          ),
+                          marking: buildBoundaries(
+                              transition.samples,
+                              EXPERIMENT_MARKING_WIDTH,
+                          ),
+                          length: transition.length,
+                          maximumCurvature: transition.maximumCurvature,
+                      },
+                  ],
+        ),
         metrics,
     };
 }
