@@ -4,7 +4,8 @@
 
 The initial road editor is implemented in the browser prototype.
 
-It creates straight road segments and three-point curved roads.
+It creates two-lane and four-lane straight road segments and three-point curved
+roads.
 
 Straight road segments record their connectivity.
 
@@ -15,9 +16,8 @@ simulation.
 
 ## Controls
 
-1. Select the straight or curved road icon and the two-way icon in the road
-   tools panel.
-   The one-way icon is a placeholder for a future road type.
+1. Select a straight or curved icon from the narrow two-lane or wide four-lane
+   road group in the road tools panel.
 2. Click the terrain with the left mouse button to set the start point, or press
    `R` and then click.
 3. Move the mouse to preview the next road section.
@@ -67,6 +67,8 @@ The confirmed road becomes an opaque textured surface.
 ## Road Connectivity
 
 Each committed straight road creates a segment with two stable endpoint nodes.
+Each segment keeps its selected two-lane or four-lane profile when it is split
+at a connection or intersection.
 Starting a road near an existing endpoint reuses that node ID. Clicking another
 existing endpoint reuses both nodes and creates a connected segment.
 
@@ -86,12 +88,18 @@ Two-segment corners use a constant-radius curved surface and marking.
 T- and X-intersections use one junction polygon between trimmed sections, so
 road surfaces do not stack at intersections.
 
+Four-lane roads are twice as wide as two-lane roads and render a solid centre
+line between opposing directions plus one dashed divider for each direction.
+Mixed-width straight roads retain their own widths at connections and
+intersections.
+
 Committed road surfaces use a deterministic repeating asphalt texture.
 The centre marking is dashed and stops before a junction.
 Dead ends retain rounded caps.
 
 Curved road points are transformed into a smooth quadratic visual path without
-altering the input points stored in the editor state.
+altering the input points stored in the editor state. Curved roads also retain
+their selected road profile.
 
 ## Limitations
 
@@ -99,6 +107,6 @@ Only straight roads participate in network intersections.
 Curved roads currently remain separate multi-point roads and do not split the
 transport network at crossings. Their endpoints can be used as construction
 snap points, but they are not transport-network nodes.
-Intersections currently use one road width and do not include turn lanes,
-crosswalks, stop lines, or traffic-light geometry.
+Intersections do not include turn lanes, crosswalks, stop lines, or traffic
+light geometry.
 Road crossings at different elevations are not supported.

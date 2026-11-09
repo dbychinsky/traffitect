@@ -33,6 +33,7 @@ describe('road network', () => {
                 id: 'segment-1',
                 startNodeId: 'node-1',
                 endNodeId: 'node-2',
+                profile: 'two-lane',
             },
         ]);
     });
@@ -219,6 +220,40 @@ describe('road network', () => {
         ).toHaveLength(5);
     });
 
+    it('preserves road profiles when an intersection splits a segment', () => {
+        const wideRoad = expectInsertionSuccess(
+            insertRoadSegment(
+                createRoadNetwork(),
+                null,
+                { x: -5, z: 0 },
+                null,
+                { x: 5, z: 0 },
+                'four-lane',
+            ),
+        );
+        const intersection = expectInsertionSuccess(
+            insertRoadSegment(
+                wideRoad.network,
+                null,
+                { x: 0, z: -5 },
+                null,
+                { x: 0, z: 5 },
+                'two-lane',
+            ),
+        );
+
+        expect(
+            intersection.network.segments.filter(
+                (segment) => segment.profile === 'four-lane',
+            ),
+        ).toHaveLength(2);
+        expect(intersection.segments).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({ profile: 'two-lane' }),
+            ]),
+        );
+    });
+
     it('splits a road when a new road ends in its middle', () => {
         const horizontalRoad = expectSuccess(
             addRoadSegment(createRoadNetwork(), null, { x: -5, z: 0 }, null, {
@@ -253,6 +288,23 @@ describe('road network', () => {
 
         expect(
             findNearestRoadConnection(road.network, { x: 5, z: 0.3 }),
+        ).toEqual({ point: { x: 5, z: 0 }, nodeId: null });
+    });
+
+    it('finds a connection from the paved surface of a four-lane road', () => {
+        const road = expectSuccess(
+            addRoadSegment(
+                createRoadNetwork(),
+                null,
+                FIRST_POINT,
+                null,
+                SECOND_POINT,
+                'four-lane',
+            ),
+        );
+
+        expect(
+            findNearestRoadConnection(road.network, { x: 5, z: 1.1 }),
         ).toEqual({ point: { x: 5, z: 0 }, nodeId: null });
     });
 

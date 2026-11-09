@@ -5,14 +5,24 @@ export interface RoadPoint {
 
 export type RoadNodeId = string;
 export type RoadSegmentId = string;
+export type RoadProfile = 'two-lane' | 'four-lane';
+
+export const TWO_LANE_ROAD_WIDTH: number = 1.25;
+export const FOUR_LANE_ROAD_WIDTH: number = 2.5;
+
+export function getRoadWidth(profile: RoadProfile): number {
+    return profile === 'four-lane' ? FOUR_LANE_ROAD_WIDTH : TWO_LANE_ROAD_WIDTH;
+}
 
 export interface Road {
     readonly id: string;
     readonly points: readonly RoadPoint[];
+    readonly profile: RoadProfile;
 }
 
 export interface RoadDraft {
     readonly points: readonly RoadPoint[];
+    readonly profile: RoadProfile;
     readonly startNodeId: RoadNodeId | null;
     readonly previewPoint: RoadPoint | null;
     readonly isPreviewAngleSnapped: boolean;

@@ -1,5 +1,6 @@
 import { useEffect, type ReactElement } from 'react';
 import { useRoadEditorStore, type RoadShape } from '#/state/roadEditorStore';
+import type { RoadProfile } from '#/roads/model';
 import styles from './RoadToolbar.module.css';
 
 export function RoadToolbar(): ReactElement {
@@ -15,18 +16,13 @@ export function RoadToolbar(): ReactElement {
     const isRoadToolActive = useRoadEditorStore(
         (state) => state.isRoadToolActive,
     );
-    const selectedRoadDirection = useRoadEditorStore(
-        (state) => state.selectedRoadDirection,
+    const selectedRoadProfile = useRoadEditorStore(
+        (state) => state.selectedRoadProfile,
     );
     const selectedRoadShape = useRoadEditorStore(
         (state) => state.selectedRoadShape,
     );
-    const selectRoadDirection = useRoadEditorStore(
-        (state) => state.selectRoadDirection,
-    );
-    const selectRoadShape = useRoadEditorStore(
-        (state) => state.selectRoadShape,
-    );
+    const selectRoadTool = useRoadEditorStore((state) => state.selectRoadTool);
 
     useRoadKeyboardControls(
         isRoadToolActive,
@@ -45,35 +41,56 @@ export function RoadToolbar(): ReactElement {
         >
             <h2 className={styles.title}>Road tools</h2>
             <div className={styles.group}>
-                <h3 className={styles.groupTitle}>Road shape</h3>
+                <h3 className={styles.groupTitle}>Narrow two-lane road</h3>
                 <div className={styles.options}>
                     <RoadOptionButton
-                        active={selectedRoadShape === 'straight'}
-                        ariaLabel="Straight road"
+                        active={isRoadToolSelected(
+                            selectedRoadProfile,
+                            selectedRoadShape,
+                            'two-lane',
+                            'straight',
+                        )}
+                        ariaLabel="Straight two-lane road"
                         icon="straight"
-                        onClick={() => selectRoadShape('straight')}
+                        onClick={() => selectRoadTool('two-lane', 'straight')}
                     />
                     <RoadOptionButton
-                        active={selectedRoadShape === 'curved'}
-                        ariaLabel="Curved road"
+                        active={isRoadToolSelected(
+                            selectedRoadProfile,
+                            selectedRoadShape,
+                            'two-lane',
+                            'curved',
+                        )}
+                        ariaLabel="Curved two-lane road"
                         icon="curved"
-                        onClick={() => selectRoadShape('curved')}
+                        onClick={() => selectRoadTool('two-lane', 'curved')}
                     />
                 </div>
             </div>
             <div className={styles.group}>
-                <h3 className={styles.groupTitle}>Narrow two-lane road</h3>
+                <h3 className={styles.groupTitle}>Wide four-lane road</h3>
                 <div className={styles.options}>
                     <RoadOptionButton
-                        ariaLabel="One-way road (coming soon)"
-                        disabled
-                        icon="one-way"
+                        active={isRoadToolSelected(
+                            selectedRoadProfile,
+                            selectedRoadShape,
+                            'four-lane',
+                            'straight',
+                        )}
+                        ariaLabel="Straight four-lane road"
+                        icon="straight-four"
+                        onClick={() => selectRoadTool('four-lane', 'straight')}
                     />
                     <RoadOptionButton
-                        active={selectedRoadDirection === 'two-way'}
-                        ariaLabel="Two-way road"
-                        icon="two-way"
-                        onClick={() => selectRoadDirection('two-way')}
+                        active={isRoadToolSelected(
+                            selectedRoadProfile,
+                            selectedRoadShape,
+                            'four-lane',
+                            'curved',
+                        )}
+                        ariaLabel="Curved four-lane road"
+                        icon="curved-four"
+                        onClick={() => selectRoadTool('four-lane', 'curved')}
                     />
                 </div>
             </div>
@@ -111,36 +128,32 @@ function RoadOptionButton({
     );
 }
 
-type RoadIconKind = 'straight' | 'curved' | 'one-way' | 'two-way';
+type RoadIconKind = 'straight' | 'curved' | 'straight-four' | 'curved-four';
 
 function RoadIcon({ kind }: { readonly kind: RoadIconKind }): ReactElement {
-    if (kind === 'curved') {
+    if (kind === 'curved' || kind === 'curved-four') {
         return (
             <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
+                {kind === 'curved-four' ? (
+                    <path d="M8 34C8 18 17 9 34 9" />
+                ) : null}
                 <path d="M8 39C8 20 17 9 39 9" />
                 <path d="M8 29C8 16 15 9 29 9" />
-                <path d="m35 5 5 4-5 5" />
+                {kind === 'curved-four' ? (
+                    <path d="M8 24C9 15 14 9 24 9" />
+                ) : null}
             </svg>
         );
     }
 
-    if (kind === 'one-way') {
+    if (kind === 'straight-four') {
         return (
             <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
-                <path d="M8 17h32" />
-                <path d="M8 31h32" />
-                <path d="m32 12 6 5-6 5" />
-            </svg>
-        );
-    }
-
-    if (kind === 'two-way') {
-        return (
-            <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
-                <path d="M8 17h32" />
-                <path d="M8 31h32" />
-                <path d="m16 12-6 5 6 5" />
-                <path d="m32 26 6 5-6 5" />
+                <path d="M8 10h32" />
+                <path d="M8 38h32" />
+                <path d="M8 19h32" strokeDasharray="4 4" />
+                <path d="M8 29h32" strokeDasharray="4 4" />
+                <path d="M8 24h32" strokeDasharray="4 4" />
             </svg>
         );
     }
@@ -152,6 +165,15 @@ function RoadIcon({ kind }: { readonly kind: RoadIconKind }): ReactElement {
             <path d="M12 24h24" strokeDasharray="4 4" />
         </svg>
     );
+}
+
+function isRoadToolSelected(
+    selectedProfile: RoadProfile,
+    selectedShape: RoadShape,
+    profile: RoadProfile,
+    shape: RoadShape,
+): boolean {
+    return selectedProfile === profile && selectedShape === shape;
 }
 
 function useRoadKeyboardControls(

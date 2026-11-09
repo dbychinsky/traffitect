@@ -11,7 +11,7 @@ describe('useRoadEditorStore', () => {
             isRoadToolActive: false,
             isAngleSnapEnabled: true,
             selectedRoadShape: 'straight',
-            selectedRoadDirection: 'two-way',
+            selectedRoadProfile: 'two-lane',
             hoveredRoadConnection: null,
         });
     });
@@ -24,6 +24,7 @@ describe('useRoadEditorStore', () => {
 
         expect(useRoadEditorStore.getState().draft).toEqual({
             points: [{ x: 0, z: 0 }],
+            profile: 'two-lane',
             startNodeId: null,
             previewPoint: null,
             isPreviewAngleSnapped: false,
@@ -179,6 +180,31 @@ describe('useRoadEditorStore', () => {
         ]);
         expect(useRoadEditorStore.getState().draft).toBeNull();
         expect(useRoadEditorStore.getState().isRoadToolActive).toBe(true);
+    });
+
+    it('stores the selected four-lane profile in straight network segments', () => {
+        const roadEditor = useRoadEditorStore.getState();
+
+        roadEditor.selectRoadTool('four-lane', 'straight');
+        roadEditor.placeRoadPoint({ x: 0, z: 0 });
+        roadEditor.placeRoadPoint({ x: 5, z: 0 });
+
+        expect(useRoadEditorStore.getState().network.segments[0].profile).toBe(
+            'four-lane',
+        );
+    });
+
+    it('stores the selected four-lane profile in curved roads', () => {
+        const roadEditor = useRoadEditorStore.getState();
+
+        roadEditor.selectRoadTool('four-lane', 'curved');
+        roadEditor.placeRoadPoint({ x: 0, z: 0 });
+        roadEditor.placeRoadPoint({ x: 5, z: 0 });
+        roadEditor.placeRoadPoint({ x: 5, z: 5 });
+
+        expect(useRoadEditorStore.getState().roads[0].profile).toBe(
+            'four-lane',
+        );
     });
 
     it('keeps a draft when selecting the active road shape again', () => {

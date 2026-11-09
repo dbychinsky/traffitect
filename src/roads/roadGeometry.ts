@@ -1,4 +1,11 @@
-import type { Road, RoadPoint } from './model';
+import {
+    FOUR_LANE_ROAD_WIDTH,
+    getRoadWidth,
+    TWO_LANE_ROAD_WIDTH,
+    type Road,
+    type RoadPoint,
+    type RoadProfile,
+} from './model';
 import {
     getRoadNode,
     resolveRoadSegmentPoints,
@@ -7,11 +14,13 @@ import {
     type RoadSegment,
 } from './network';
 
-export const ROAD_WIDTH: number = 1.25;
+export const ROAD_WIDTH: number = TWO_LANE_ROAD_WIDTH;
+export { FOUR_LANE_ROAD_WIDTH, getRoadWidth, TWO_LANE_ROAD_WIDTH };
 
 /** A visible road section trimmed to meet intersection geometry. */
 export interface RoadRenderSection {
     readonly id: string;
+    readonly profile: RoadProfile;
     readonly startPoint: RoadPoint;
     readonly endPoint: RoadPoint;
     readonly hasStartCap: boolean;
@@ -23,6 +32,7 @@ export interface RoadRenderSection {
 /** Paved polygon or curved path that joins roads at one network node. */
 export interface RoadJunctionPolygon {
     readonly nodeId: string;
+    readonly profile: RoadProfile;
     readonly points: readonly RoadPoint[];
     readonly pathPoints: readonly RoadPoint[] | null;
 }
@@ -60,17 +70,14 @@ interface CurvedRoadJoin {
 /**
  * Creates non-overlapping section and junction boundaries for a road network.
  */
-export function createRoadRenderLayout(
-    network: RoadNetwork,
-    width: number = ROAD_WIDTH,
-): RoadRenderLayout {
+export function createRoadRenderLayout(network: RoadNetwork): RoadRenderLayout {
     const nodeDegrees: ReadonlyMap<string, number> =
         calculateNodeDegrees(network);
     const sections: readonly RoadRenderSection[] = network.segments.flatMap(
-        (segment) => createRenderSection(network, segment, nodeDegrees, width),
+        (segment) => createRenderSection(network, segment, nodeDegrees),
     );
     const junctions: readonly RoadJunctionPolygon[] = network.nodes.flatMap(
-        (node) => createJunctionPolygon(network, node, nodeDegrees, width),
+        (node) => createJunctionPolygon(network, node, nodeDegrees),
     );
 
     return { sections, junctions };
@@ -242,7 +249,6 @@ function createRenderSection(
     network: RoadNetwork,
     segment: RoadSegment,
     nodeDegrees: ReadonlyMap<string, number>,
-    width: number,
 ): readonly RoadRenderSection[] {
     const points: readonly [RoadPoint, RoadPoint] | null =
         resolveRoadSegmentPoints(network, segment);
@@ -252,6 +258,7 @@ function createRenderSection(
     }
 
     const segmentLength: number = calculateDistance(points[0], points[1]);
+    const width: number = getRoadWidth(segment.profile);
     const startDegree: number = nodeDegrees.get(segment.startNodeId) ?? 0;
     const endDegree: number = nodeDegrees.get(segment.endNodeId) ?? 0;
     const startTrim: number = calculateJunctionTrim(
@@ -272,6 +279,7 @@ function createRenderSection(
     return [
         {
             id: segment.id,
+            profile: segment.profile,
             startPoint: movePointToward(points[0], points[1], startTrim),
             endPoint: movePointToward(points[1], points[0], endTrim),
             hasStartCap: startDegree <= 1,
@@ -308,7 +316,6 @@ function createJunctionPolygon(
     network: RoadNetwork,
     node: RoadNode,
     nodeDegrees: ReadonlyMap<string, number>,
-    width: number,
 ): readonly RoadJunctionPolygon[] {
     const nodeDegree: number = nodeDegrees.get(node.id) ?? 0;
 
@@ -321,19 +328,20 @@ function createJunctionPolygon(
 
         return join === null
             ? []
-            : [{ nodeId: node.id, points: [], pathPoints: join.pathPoints }];
+            : [
+                  {
+                      nodeId: node.id,
+                      profile: resolveJunctionProfile(network, node.id),
+                      points: [],
+                      pathPoints: join.pathPoints,
+                  },
+              ];
     }
 
     const boundaryPoints: RoadPoint[] = [];
 
     for (const segment of network.segments) {
-        appendSegmentBoundaryPoints(
-            boundaryPoints,
-            network,
-            node,
-            segment,
-            width,
-        );
+        appendSegmentBoundaryPoints(boundaryPoints, network, node, segment);
     }
 
     const points: readonly RoadPoint[] = sortAndDeduplicateBoundaryPoints(
@@ -342,8 +350,28 @@ function createJunctionPolygon(
     );
 
     return points.length >= 3
-        ? [{ nodeId: node.id, points, pathPoints: null }]
+        ? [
+              {
+                  nodeId: node.id,
+                  profile: resolveJunctionProfile(network, node.id),
+                  points,
+                  pathPoints: null,
+              },
+          ]
         : [];
+}
+
+function resolveJunctionProfile(
+    network: RoadNetwork,
+    nodeId: string,
+): RoadProfile {
+    return network.segments.some(
+        (segment) =>
+            (segment.startNodeId === nodeId || segment.endNodeId === nodeId) &&
+            segment.profile === 'four-lane',
+    )
+        ? 'four-lane'
+        : 'two-lane';
 }
 
 function createCurvedRoadJoin(
@@ -525,7 +553,6 @@ function appendSegmentBoundaryPoints(
     network: RoadNetwork,
     node: RoadNode,
     segment: RoadSegment,
-    width: number,
 ): void {
     const oppositeNodeId: string | null = getOppositeNodeId(segment, node.id);
 
@@ -543,6 +570,7 @@ function appendSegmentBoundaryPoints(
         node.point,
         oppositeNode.point,
     );
+    const width: number = getRoadWidth(segment.profile);
     const trim: number = Math.min(
         width / 2,
         calculateDistance(node.point, oppositeNode.point) * 0.4,

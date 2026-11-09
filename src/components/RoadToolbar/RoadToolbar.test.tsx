@@ -13,7 +13,7 @@ describe('RoadToolbar', () => {
             isRoadToolActive: false,
             isAngleSnapEnabled: true,
             selectedRoadShape: 'straight',
-            selectedRoadDirection: 'two-way',
+            selectedRoadProfile: 'two-lane',
             hoveredRoadConnection: null,
         });
     });
@@ -22,17 +22,14 @@ describe('RoadToolbar', () => {
         render(<RoadToolbar />);
 
         expect(
-            screen.getByRole('button', { name: 'Straight road' }),
+            screen.getByRole('button', { name: 'Straight two-lane road' }),
         ).toHaveAttribute('aria-pressed', 'true');
         expect(
-            screen.getByRole('button', { name: 'Two-way road' }),
-        ).toHaveAttribute('aria-pressed', 'true');
-        expect(
-            screen.getByRole('button', { name: 'Curved road' }),
+            screen.getByRole('button', { name: 'Curved two-lane road' }),
         ).toHaveAttribute('aria-pressed', 'false');
         expect(
-            screen.getByRole('button', { name: 'One-way road (coming soon)' }),
-        ).toBeDisabled();
+            screen.getByRole('button', { name: 'Straight four-lane road' }),
+        ).toHaveAttribute('aria-pressed', 'false');
         expect(
             screen.queryByRole('button', { name: 'Build road' }),
         ).not.toBeInTheDocument();
@@ -42,11 +39,26 @@ describe('RoadToolbar', () => {
     it('activates curved road construction', () => {
         render(<RoadToolbar />);
 
-        fireEvent.click(screen.getByRole('button', { name: 'Curved road' }));
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Curved two-lane road' }),
+        );
 
         expect(
-            screen.getByRole('button', { name: 'Curved road' }),
+            screen.getByRole('button', { name: 'Curved two-lane road' }),
         ).toHaveAttribute('aria-pressed', 'true');
+        expect(useRoadEditorStore.getState().selectedRoadShape).toBe('curved');
+    });
+
+    it('selects the four-lane curved road tool', () => {
+        render(<RoadToolbar />);
+
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Curved four-lane road' }),
+        );
+
+        expect(useRoadEditorStore.getState().selectedRoadProfile).toBe(
+            'four-lane',
+        );
         expect(useRoadEditorStore.getState().selectedRoadShape).toBe('curved');
     });
 

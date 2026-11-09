@@ -6,6 +6,7 @@ import {
     createRoadRenderLayout,
     createRoundedRoadPath,
     findNearestRoadEndpoint,
+    FOUR_LANE_ROAD_WIDTH,
     ROAD_WIDTH,
 } from './roadGeometry';
 import {
@@ -79,6 +80,7 @@ describe('findNearestRoadEndpoint', () => {
                 [
                     {
                         id: 'road-1',
+                        profile: 'two-lane',
                         points: [
                             { x: 0, z: 0 },
                             { x: 5, z: 0 },
@@ -161,6 +163,45 @@ describe('createRoadRenderLayout', () => {
                 (section) => section.hasStartCap !== section.hasEndCap,
             ),
         ).toBe(true);
+    });
+
+    it('uses each segment profile for a mixed-width X intersection', () => {
+        const wideRoad = expectInsertionSuccess(
+            insertRoadSegment(
+                createRoadNetwork(),
+                null,
+                { x: -5, z: 0 },
+                null,
+                { x: 5, z: 0 },
+                'four-lane',
+            ),
+        );
+        const intersection = expectInsertionSuccess(
+            insertRoadSegment(
+                wideRoad.network,
+                null,
+                { x: 0, z: -5 },
+                null,
+                { x: 0, z: 5 },
+                'two-lane',
+            ),
+        );
+        const layout = createRoadRenderLayout(intersection.network);
+
+        expect(
+            layout.sections.filter(
+                (section) => section.profile === 'four-lane',
+            ),
+        ).toHaveLength(2);
+        expect(layout.junctions[0].profile).toBe('four-lane');
+        expect(layout.junctions[0].points).toEqual(
+            expect.arrayContaining([
+                {
+                    x: FOUR_LANE_ROAD_WIDTH / 2,
+                    z: FOUR_LANE_ROAD_WIDTH / 2,
+                },
+            ]),
+        );
     });
 });
 

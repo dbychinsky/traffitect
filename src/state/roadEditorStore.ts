@@ -12,10 +12,10 @@ import {
     type RoadDraft,
     type RoadNodeId,
     type RoadPoint,
+    type RoadProfile,
 } from '#/roads/model';
 
 export type RoadShape = 'straight' | 'curved';
-export type RoadDirection = 'one-way' | 'two-way';
 
 interface RoadEditorState {
     readonly network: RoadNetwork;
@@ -24,13 +24,13 @@ interface RoadEditorState {
     readonly isRoadToolActive: boolean;
     readonly isAngleSnapEnabled: boolean;
     readonly selectedRoadShape: RoadShape;
-    readonly selectedRoadDirection: RoadDirection;
+    readonly selectedRoadProfile: RoadProfile;
     readonly hoveredRoadConnection: RoadConnection | null;
     activateRoadTool: () => void;
     deactivateRoadTool: () => void;
     setAngleSnapEnabled: (isEnabled: boolean) => void;
     selectRoadShape: (shape: RoadShape) => void;
-    selectRoadDirection: (direction: RoadDirection) => void;
+    selectRoadTool: (profile: RoadProfile, shape: RoadShape) => void;
     setHoveredRoadConnection: (connection: RoadConnection | null) => void;
     updateRoadPreview: (pointerPoint: RoadPoint) => void;
     placeRoadPoint: (
@@ -49,7 +49,7 @@ export const useRoadEditorStore = create<RoadEditorState>()((set) => ({
     isRoadToolActive: false,
     isAngleSnapEnabled: true,
     selectedRoadShape: 'straight',
-    selectedRoadDirection: 'two-way',
+    selectedRoadProfile: 'two-lane',
     hoveredRoadConnection: null,
     activateRoadTool: () => set({ isRoadToolActive: true }),
     deactivateRoadTool: () =>
@@ -71,8 +71,19 @@ export const useRoadEditorStore = create<RoadEditorState>()((set) => ({
                       hoveredRoadConnection: null,
                   },
         ),
-    selectRoadDirection: (direction: RoadDirection) =>
-        set({ selectedRoadDirection: direction, isRoadToolActive: true }),
+    selectRoadTool: (profile: RoadProfile, shape: RoadShape) =>
+        set((state) =>
+            state.selectedRoadProfile === profile &&
+            state.selectedRoadShape === shape
+                ? { isRoadToolActive: true }
+                : {
+                      selectedRoadProfile: profile,
+                      selectedRoadShape: shape,
+                      draft: null,
+                      isRoadToolActive: true,
+                      hoveredRoadConnection: null,
+                  },
+        ),
     setHoveredRoadConnection: (connection: RoadConnection | null) =>
         set((state) =>
             areRoadConnectionsEqual(state.hoveredRoadConnection, connection)
@@ -108,6 +119,7 @@ export const useRoadEditorStore = create<RoadEditorState>()((set) => ({
                 return {
                     draft: {
                         points: [pointerPoint],
+                        profile: state.selectedRoadProfile,
                         startNodeId: nodeId,
                         previewPoint: null,
                         isPreviewAngleSnapped: false,
@@ -134,6 +146,7 @@ export const useRoadEditorStore = create<RoadEditorState>()((set) => ({
                     previousPoint,
                     nodeId,
                     preview.point,
+                    state.draft.profile,
                 );
 
                 if (!result.success) {
@@ -163,6 +176,7 @@ export const useRoadEditorStore = create<RoadEditorState>()((set) => ({
             const completedRoad: Road = {
                 id: `road-${roadNumber}`,
                 points: [...state.draft.points, preview.point],
+                profile: state.draft.profile,
             };
 
             return {
@@ -186,6 +200,7 @@ export const useRoadEditorStore = create<RoadEditorState>()((set) => ({
             const completedRoad: Road = {
                 id: `road-${roadNumber}`,
                 points: state.draft.points,
+                profile: state.draft.profile,
             };
 
             return {

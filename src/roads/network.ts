@@ -1,7 +1,9 @@
 import {
     canAppendRoadPoint,
+    getRoadWidth,
     type RoadNodeId,
     type RoadPoint,
+    type RoadProfile,
     type RoadSegmentId,
 } from './model';
 
@@ -14,6 +16,7 @@ export interface RoadSegment {
     readonly id: RoadSegmentId;
     readonly startNodeId: RoadNodeId;
     readonly endNodeId: RoadNodeId;
+    readonly profile: RoadProfile;
 }
 
 export interface RoadNetwork {
@@ -73,6 +76,7 @@ export function addRoadSegment(
     startPoint: RoadPoint,
     endNodeId: RoadNodeId | null,
     endPoint: RoadPoint,
+    profile: RoadProfile = 'two-lane',
 ): AddRoadSegmentResult {
     const reservedNodeIds: Set<RoadNodeId> = new Set();
     const startNode = resolveNode(
@@ -117,6 +121,7 @@ export function addRoadSegment(
         ),
         startNodeId: startNode.node.id,
         endNodeId: endNode.node.id,
+        profile,
     };
     const nodes: readonly RoadNode[] = appendNewNodes(
         network.nodes,
@@ -145,6 +150,7 @@ export function insertRoadSegment(
     startPoint: RoadPoint,
     endNodeId: RoadNodeId | null,
     endPoint: RoadPoint,
+    profile: RoadProfile = 'two-lane',
 ): InsertRoadSegmentResult {
     const validationError: RoadNetworkError | null = validateRoadInsertion(
         network,
@@ -177,6 +183,7 @@ export function insertRoadSegment(
         endNodeId,
         endPoint,
         resolvedCrossings,
+        profile,
     );
 
     return {
@@ -223,7 +230,7 @@ export function findNearestRoadConnection(
     }
 
     let nearestConnection: RoadConnection | null = null;
-    let nearestDistance: number = maxDistance;
+    let nearestDistance: number = Number.POSITIVE_INFINITY;
 
     for (const segment of network.segments) {
         const points: readonly [RoadPoint, RoadPoint] | null =
@@ -243,7 +250,10 @@ export function findNearestRoadConnection(
             projectedPoint,
         );
 
-        if (distance < nearestDistance) {
+        const segmentSnapDistance: number =
+            maxDistance + getRoadWidth(segment.profile) / 2;
+
+        if (distance < nearestDistance && distance <= segmentSnapDistance) {
             nearestConnection = { point: projectedPoint, nodeId: null };
             nearestDistance = distance;
         }
@@ -633,6 +643,7 @@ function replaceSegmentWithPieces(
         insertion,
         points,
         segment.id,
+        segment.profile,
     );
 
     insertion.segments.splice(segmentIndex, 1, ...pieces);
@@ -645,6 +656,7 @@ function appendInsertedSegments(
     endNodeId: RoadNodeId | null,
     endPoint: RoadPoint,
     crossings: readonly ResolvedCrossing[],
+    profile: RoadProfile,
 ): readonly RoadSegment[] {
     const startNode: RoadNode = resolveInsertionEndpoint(
         insertion,
@@ -669,6 +681,7 @@ function appendInsertedSegments(
         insertion,
         points,
         firstSegmentId,
+        profile,
     );
 
     insertion.segments.push(...segments);
@@ -737,6 +750,7 @@ function createSegmentPieces(
     insertion: MutableRoadInsertion,
     points: readonly SegmentPoint[],
     firstSegmentId: RoadSegmentId,
+    profile: RoadProfile,
 ): readonly RoadSegment[] {
     const pieces: RoadSegment[] = [];
 
@@ -748,6 +762,7 @@ function createSegmentPieces(
                     : createNextSegmentId(insertion, pieces),
             startNodeId: points[index].nodeId,
             endNodeId: points[index + 1].nodeId,
+            profile,
         });
     }
 
