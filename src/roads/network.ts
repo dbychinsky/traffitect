@@ -59,6 +59,7 @@ export type InsertRoadSegmentResult =
       };
 
 export const ROAD_ENDPOINT_SNAP_DISTANCE: number = 0.65;
+export const ROAD_NODE_SNAP_DISTANCE: number = 0.85;
 
 const GEOMETRY_EPSILON: number = 0.000001;
 
@@ -214,16 +215,15 @@ export function findNearestRoadConnection(
     const nearestNode: RoadNode | null = findNearestRoadNode(
         network,
         pointerPoint,
-        maxDistance,
+        Math.max(maxDistance, ROAD_NODE_SNAP_DISTANCE),
     );
-    let nearestConnection: RoadConnection | null =
-        nearestNode === null
-            ? null
-            : { point: nearestNode.point, nodeId: nearestNode.id };
-    let nearestDistance: number =
-        nearestNode === null
-            ? maxDistance
-            : calculateDistance(nearestNode.point, pointerPoint);
+
+    if (nearestNode !== null) {
+        return { point: nearestNode.point, nodeId: nearestNode.id };
+    }
+
+    let nearestConnection: RoadConnection | null = null;
+    let nearestDistance: number = maxDistance;
 
     for (const segment of network.segments) {
         const points: readonly [RoadPoint, RoadPoint] | null =

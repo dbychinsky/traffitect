@@ -1,4 +1,5 @@
 import { useMemo, type ReactElement } from 'react';
+import { Html } from '@react-three/drei';
 import {
     BufferGeometry,
     DataTexture,
@@ -10,6 +11,7 @@ import {
     SRGBColorSpace,
 } from 'three';
 import {
+    calculateRoadPathLength,
     createRoadRenderLayout,
     createRoundedRoadPath,
     ROAD_WIDTH,
@@ -21,6 +23,7 @@ import type { RoadConnection } from '#/roads/network';
 import { type Road, type RoadDraft, type RoadPoint } from '#/roads/model';
 import { sceneColors } from '#/shared/theme/colors';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
+import styles from './RoadNetwork.module.css';
 
 const ROAD_ELEVATION: number = 0.04;
 const ROAD_MARKING_ELEVATION: number = 0.012;
@@ -83,15 +86,18 @@ export function RoadNetwork(): ReactElement {
                 />
             )}
             {previewRoad === null ? null : (
-                <RoadPathSurface
-                    mode="blueprint"
-                    points={previewRoad.points}
-                    color={
-                        draft?.isPreviewAngleSnapped
-                            ? sceneColors.roadAngleSnap
-                            : sceneColors.roadPreview
-                    }
-                />
+                <>
+                    <RoadPathSurface
+                        mode="blueprint"
+                        points={previewRoad.points}
+                        color={
+                            draft?.isPreviewAngleSnapped
+                                ? sceneColors.roadAngleSnap
+                                : sceneColors.roadPreview
+                        }
+                    />
+                    <RoadLengthIndicator points={previewRoad.points} />
+                </>
             )}
             {draftStartPoint === null ? null : (
                 <RoadDraftStartMarker point={draftStartPoint} />
@@ -377,6 +383,42 @@ function createPreviewRoad(draft: RoadDraft | null): Road | null {
     };
 }
 
+interface RoadLengthIndicatorProps {
+    readonly points: readonly RoadPoint[];
+}
+
+function RoadLengthIndicator({
+    points,
+}: RoadLengthIndicatorProps): ReactElement | null {
+    const renderPoints: readonly RoadPoint[] = useMemo(
+        () => createRoundedRoadPath(points),
+        [points],
+    );
+
+    if (renderPoints.length < 2) {
+        return null;
+    }
+
+    const labelPoint: RoadPoint =
+        renderPoints[Math.floor(renderPoints.length / 2)];
+    const length: number = calculateRoadPathLength(renderPoints);
+
+    return (
+        <Html
+            center
+            className={styles.guideLabel}
+            pointerEvents="none"
+            position={[labelPoint.x, ROAD_ELEVATION + 0.16, labelPoint.z]}
+        >
+            <div className={`${styles.guidePanel} ${styles.lengthPanel}`}>
+                <strong className={styles.lengthValue}>
+                    {length.toFixed(1)} m
+                </strong>
+            </div>
+        </Html>
+    );
+}
+
 function createConfirmedDraftRoad(draft: RoadDraft | null): Road | null {
     if (draft === null || draft.points.length < 2) {
         return null;
@@ -441,6 +483,7 @@ function RoadConnectionMarker({
         connection.nodeId === null
             ? sceneColors.roadConnectionMidpoint
             : sceneColors.roadConnection;
+    const markerOpacity: number = connection.nodeId === null ? 0.72 : 1;
 
     return (
         <mesh
@@ -452,11 +495,11 @@ function RoadConnectionMarker({
             rotation-x={-Math.PI / 2}
         >
             <ringGeometry
-                args={[ROAD_WIDTH * 0.45, ROAD_WIDTH * 0.65, END_CAP_SEGMENTS]}
+                args={[ROAD_WIDTH * 0.42, ROAD_WIDTH * 0.5, END_CAP_SEGMENTS]}
             />
             <meshBasicMaterial
                 color={markerColor}
-                opacity={0.9}
+                opacity={markerOpacity}
                 side={DoubleSide}
                 transparent
             />
@@ -584,7 +627,7 @@ function createDashedPathMarkingGeometry(
     const positions: number[] = [];
     const textureCoordinates: number[] = [];
     const indices: number[] = [];
-    const pathLength: number = calculatePathLength(points);
+    const pathLength: number = calculateRoadPathLength(points);
     const markingEnd: number = Math.max(startInset, pathLength - endInset);
 
     for (
@@ -609,16 +652,6 @@ function createDashedPathMarkingGeometry(
     setGeometryAttributes(geometry, positions, textureCoordinates, indices);
 
     return geometry;
-}
-
-function calculatePathLength(points: readonly RoadPoint[]): number {
-    let length: number = 0;
-
-    for (let index: number = 0; index < points.length - 1; index += 1) {
-        length += calculateDistance(points[index], points[index + 1]);
-    }
-
-    return length;
 }
 
 function appendPathMarking(

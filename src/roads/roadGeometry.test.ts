@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+    calculateRoadPathLength,
     createRoadRenderLayout,
     createRoundedRoadPath,
     ROAD_WIDTH,
@@ -24,6 +25,18 @@ describe('createRoundedRoadPath', () => {
         expect(path[1]).toEqual({ x: 8, z: 0 });
         expect(path.at(-2)!.x).toBeCloseTo(10);
         expect(path.at(-2)!.z).toBeCloseTo(2);
+    });
+});
+
+describe('calculateRoadPathLength', () => {
+    it('sums path sections in scene metres', () => {
+        expect(
+            calculateRoadPathLength([
+                { x: 0, z: 0 },
+                { x: 3, z: 4 },
+                { x: 3, z: 8 },
+            ]),
+        ).toBeCloseTo(9);
     });
 });
 

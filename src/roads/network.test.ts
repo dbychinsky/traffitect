@@ -256,6 +256,25 @@ describe('road network', () => {
         ).toEqual({ point: { x: 5, z: 0 }, nodeId: null });
     });
 
+    it('prioritizes a nearby endpoint over a projected midpoint', () => {
+        const road = expectSuccess(
+            addRoadSegment(
+                createRoadNetwork(),
+                null,
+                FIRST_POINT,
+                null,
+                SECOND_POINT,
+            ),
+        );
+
+        expect(
+            findNearestRoadConnection(road.network, { x: 0.8, z: 0 }),
+        ).toEqual({
+            point: FIRST_POINT,
+            nodeId: road.network.nodes[0].id,
+        });
+    });
+
     it('rejects zero-length segments without changing the network', () => {
         const network = createRoadNetwork();
         const result = addRoadSegment(

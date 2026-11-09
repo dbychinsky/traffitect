@@ -95,6 +95,17 @@ export function createRoundedRoadPath(
     return roundedPoints;
 }
 
+/** Returns the length of a road path in scene metres. */
+export function calculateRoadPathLength(points: readonly RoadPoint[]): number {
+    let length: number = 0;
+
+    for (let index: number = 0; index < points.length - 1; index += 1) {
+        length += calculateDistance(points[index], points[index + 1]);
+    }
+
+    return length;
+}
+
 function calculateNodeDegrees(
     network: RoadNetwork,
 ): ReadonlyMap<string, number> {
