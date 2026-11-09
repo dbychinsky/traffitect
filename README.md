@@ -5,8 +5,9 @@ traffic simulation.
 
 The current milestone is an initial technical prototype. It provides a 3D
 scene, top-down camera controls, a ground plane, and visual road construction
-with optional 90 degree angle snap. Road network connectivity, vehicles,
-routing, and traffic simulation are planned for later stages.
+with optional 90 degree angle snap and local pavement connections. Road network
+connectivity, vehicles, routing, and traffic simulation are planned for later
+stages.
 
 ## Stack
 

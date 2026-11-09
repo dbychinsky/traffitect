@@ -91,6 +91,46 @@ describe('useRoadEditorStore', () => {
         ).toBe(endpointNodeId);
     });
 
+    it('commits a short angled continuation as a straight segment', () => {
+        const roadEditor = useRoadEditorStore.getState();
+
+        roadEditor.activateRoadTool();
+        roadEditor.placeRoadPoint({ x: 0, z: 0 });
+        roadEditor.placeRoadPoint({ x: 4, z: 0 });
+        const endpointNodeId =
+            useRoadEditorStore.getState().network.nodes[1].id;
+        roadEditor.placeRoadPoint({ x: 4, z: 0 }, endpointNodeId);
+        roadEditor.placeRoadPoint({ x: 0.93, z: 2.35 });
+
+        expect(useRoadEditorStore.getState().network.segments).toHaveLength(2);
+        expect(useRoadEditorStore.getState().draft).toBeNull();
+    });
+
+    it('keeps three consecutive angled roads as direct network segments', () => {
+        const roadEditor = useRoadEditorStore.getState();
+
+        roadEditor.activateRoadTool();
+        roadEditor.placeRoadPoint({ x: 0, z: 0 });
+        roadEditor.placeRoadPoint({ x: 10, z: 0 });
+        const firstEndNodeId =
+            useRoadEditorStore.getState().network.nodes[1].id;
+        roadEditor.placeRoadPoint({ x: 10, z: 0 }, firstEndNodeId);
+        roadEditor.placeRoadPoint({ x: 10, z: 10 });
+        const secondEndNodeId =
+            useRoadEditorStore.getState().network.nodes[2].id;
+        roadEditor.placeRoadPoint({ x: 10, z: 10 }, secondEndNodeId);
+        roadEditor.placeRoadPoint({ x: 0, z: 10 });
+
+        const network = useRoadEditorStore.getState().network;
+
+        expect(network.segments).toHaveLength(3);
+        expect(network.nodes.map((node) => node.point)).toEqual([
+            { x: 0, z: 0 },
+            { x: 10, z: 0 },
+            { x: 10, z: 10 },
+            { x: 0, z: 10 },
+        ]);
+    });
     it('cancels only the unfinished straight draft on a short right click', () => {
         const roadEditor = useRoadEditorStore.getState();
 

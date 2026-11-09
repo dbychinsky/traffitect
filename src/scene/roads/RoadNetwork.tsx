@@ -3,9 +3,14 @@ import { BufferGeometry, DoubleSide, Float32BufferAttribute } from 'three';
 import {
     getRoadNode,
     resolveRoadSegmentPoints,
+    type RoadNetwork as RoadNetworkModel,
     type RoadNode,
 } from '#/roads/network';
-import { createRoundedRoadPath, ROAD_WIDTH } from '#/roads/roadGeometry';
+import {
+    createRoadNodeConnectionPath,
+    createRoundedRoadPath,
+    ROAD_WIDTH,
+} from '#/roads/roadGeometry';
 import { type Road, type RoadDraft, type RoadPoint } from '#/roads/model';
 import { sceneColors } from '#/shared/theme/colors';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
@@ -47,6 +52,22 @@ export function RoadNetwork(): ReactElement {
                         key={segment.id}
                         mode="built"
                         points={segmentPoints}
+                        showEndCap={
+                            getNodeDegree(network, segment.endNodeId) === 1
+                        }
+                        showStartCap={
+                            getNodeDegree(network, segment.startNodeId) === 1
+                        }
+                    />
+                );
+            })}
+            {network.nodes.map((node) => {
+                const connectionPath = createNodeConnectionPath(network, node);
+
+                return connectionPath === null ? null : (
+                    <RoadNodeConnectionSurface
+                        key={`connection-${node.id}`}
+                        points={connectionPath}
                     />
                 );
             })}
@@ -84,12 +105,16 @@ interface RoadSurfaceProps {
     readonly color?: string;
     readonly mode: 'blueprint' | 'built';
     readonly points: readonly RoadPoint[];
+    readonly showEndCap?: boolean;
+    readonly showStartCap?: boolean;
 }
 
 function RoadSurface({
     color = sceneColors.road,
     mode,
     points,
+    showEndCap = true,
+    showStartCap = true,
 }: RoadSurfaceProps): ReactElement {
     const roundedPoints = useMemo(
         () => createRoundedRoadPath(points),
@@ -137,7 +162,13 @@ function RoadSurface({
                     transparent={mode === 'blueprint'}
                 />
             </mesh>
-            <RoadEndCaps color={color} mode={mode} points={roundedPoints} />
+            <RoadEndCaps
+                color={color}
+                mode={mode}
+                points={roundedPoints}
+                showEndCap={showEndCap}
+                showStartCap={showStartCap}
+            />
         </group>
     );
 }
@@ -146,42 +177,81 @@ interface RoadEndCapsProps {
     readonly color: string;
     readonly mode: 'blueprint' | 'built';
     readonly points: readonly RoadPoint[];
+    readonly showEndCap: boolean;
+    readonly showStartCap: boolean;
 }
 
-function RoadEndCaps({ color, mode, points }: RoadEndCapsProps): ReactElement {
+function RoadEndCaps({
+    color,
+    mode,
+    points,
+    showEndCap,
+    showStartCap,
+}: RoadEndCapsProps): ReactElement {
     const firstPoint: RoadPoint = points[0];
     const lastPoint: RoadPoint = points.at(-1)!;
     const radius: number = ROAD_WIDTH / 2;
 
     return (
         <>
-            <mesh
-                position={[firstPoint.x, ROAD_ELEVATION, firstPoint.z]}
-                rotation-x={-Math.PI / 2}
-            >
-                <circleGeometry args={[radius, END_CAP_SEGMENTS]} />
-                <meshStandardMaterial
-                    color={color}
-                    opacity={mode === 'blueprint' ? ROAD_BLUEPRINT_OPACITY : 1}
-                    roughness={0.75}
-                    side={DoubleSide}
-                    transparent={mode === 'blueprint'}
-                />
-            </mesh>
-            <mesh
-                position={[lastPoint.x, ROAD_ELEVATION, lastPoint.z]}
-                rotation-x={-Math.PI / 2}
-            >
-                <circleGeometry args={[radius, END_CAP_SEGMENTS]} />
-                <meshStandardMaterial
-                    color={color}
-                    opacity={mode === 'blueprint' ? ROAD_BLUEPRINT_OPACITY : 1}
-                    roughness={0.75}
-                    side={DoubleSide}
-                    transparent={mode === 'blueprint'}
-                />
-            </mesh>
+            {showStartCap ? (
+                <mesh
+                    position={[firstPoint.x, ROAD_ELEVATION, firstPoint.z]}
+                    rotation-x={-Math.PI / 2}
+                >
+                    <circleGeometry args={[radius, END_CAP_SEGMENTS]} />
+                    <meshStandardMaterial
+                        color={color}
+                        opacity={
+                            mode === 'blueprint' ? ROAD_BLUEPRINT_OPACITY : 1
+                        }
+                        roughness={0.75}
+                        side={DoubleSide}
+                        transparent={mode === 'blueprint'}
+                    />
+                </mesh>
+            ) : null}
+            {showEndCap ? (
+                <mesh
+                    position={[lastPoint.x, ROAD_ELEVATION, lastPoint.z]}
+                    rotation-x={-Math.PI / 2}
+                >
+                    <circleGeometry args={[radius, END_CAP_SEGMENTS]} />
+                    <meshStandardMaterial
+                        color={color}
+                        opacity={
+                            mode === 'blueprint' ? ROAD_BLUEPRINT_OPACITY : 1
+                        }
+                        roughness={0.75}
+                        side={DoubleSide}
+                        transparent={mode === 'blueprint'}
+                    />
+                </mesh>
+            ) : null}
         </>
+    );
+}
+
+interface RoadNodeConnectionSurfaceProps {
+    readonly points: readonly RoadPoint[];
+}
+
+function RoadNodeConnectionSurface({
+    points,
+}: RoadNodeConnectionSurfaceProps): ReactElement {
+    const geometry = useMemo(
+        () => createRoadNodePolygonGeometry(points, ROAD_ELEVATION),
+        [points],
+    );
+
+    return (
+        <mesh geometry={geometry} receiveShadow>
+            <meshStandardMaterial
+                color={sceneColors.road}
+                roughness={0.75}
+                side={DoubleSide}
+            />
+        </mesh>
     );
 }
 
@@ -207,6 +277,47 @@ function createConfirmedDraftRoad(draft: RoadDraft | null): Road | null {
         id: 'road-draft-confirmed',
         points: draft.points,
     };
+}
+
+function createNodeConnectionPath(
+    network: RoadNetworkModel,
+    node: RoadNode,
+): readonly RoadPoint[] | null {
+    const connectedSegments = network.segments.filter(
+        (segment) =>
+            segment.startNodeId === node.id || segment.endNodeId === node.id,
+    );
+
+    if (connectedSegments.length !== 2) {
+        return null;
+    }
+
+    const endpointPoints: RoadPoint[] = connectedSegments.flatMap((segment) => {
+        const endpointNodeId =
+            segment.startNodeId === node.id
+                ? segment.endNodeId
+                : segment.startNodeId;
+        const endpointNode = getRoadNode(network, endpointNodeId);
+
+        return endpointNode === null ? [] : [endpointNode.point];
+    });
+
+    if (endpointPoints.length !== 2) {
+        return null;
+    }
+
+    return createRoadNodeConnectionPath(
+        node.point,
+        endpointPoints[0],
+        endpointPoints[1],
+    );
+}
+
+function getNodeDegree(network: RoadNetworkModel, nodeId: string): number {
+    return network.segments.filter(
+        (segment) =>
+            segment.startNodeId === nodeId || segment.endNodeId === nodeId,
+    ).length;
 }
 
 function getDraftStartPoint(draft: RoadDraft | null): RoadPoint | null {
@@ -330,6 +441,33 @@ function createRoadStripGeometry(
             rightNext,
             leftNext,
         );
+    }
+
+    geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+
+    return geometry;
+}
+
+function createRoadNodePolygonGeometry(
+    points: readonly RoadPoint[],
+    elevation: number,
+): BufferGeometry {
+    const geometry: BufferGeometry = new BufferGeometry();
+    const positions: number[] = points.flatMap((point) => [
+        point.x,
+        elevation,
+        point.z,
+    ]);
+    const indices: number[] = [];
+
+    for (
+        let pointIndex: number = 1;
+        pointIndex < points.length - 1;
+        pointIndex += 1
+    ) {
+        indices.push(0, pointIndex, pointIndex + 1);
     }
 
     geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));

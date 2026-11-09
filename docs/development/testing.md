@@ -42,7 +42,8 @@ The current tests cover:
 - `BrandHeader` rendering its project name and initial scene status.
 - `useViewStore` transitioning the scene status to `ready`.
 - Road editor angle snap and minimum segment validation.
-- Rounded visual paths for 90 degree road corners.
+- Straight centerlines and local pavement connections at shared road nodes.
+- 90 degree, 140 degree, and consecutive straight-segment geometry.
 - `useRoadEditorStore` retaining a completed road and clearing its draft.
 
 The R3F canvas is not rendered by the current DOM tests because WebGL scene

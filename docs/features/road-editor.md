@@ -61,10 +61,13 @@ zero-length and duplicate segments do not change the network.
 
 ## Rendering
 
-Committed road points are transformed into a rounded visual path.
+Straight road segments remain represented and rendered between their stored
+endpoint nodes.
 
-This rounds visible corners without altering the input points stored in the
-editor state.
+When two straight segments share an endpoint, the renderer adds only a local
+pavement connector at that node.
+The connector changes neither the stored node positions nor the segment
+centerlines.
 
 The current surface is a visual prototype with a centre marking and rounded end
 caps.
