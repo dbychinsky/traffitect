@@ -4,7 +4,9 @@
 
 The initial road editor is implemented in the browser prototype.
 
-It creates straight road segments and records their connectivity.
+It creates straight road segments and three-point curved roads.
+
+Straight road segments record their connectivity.
 
 It creates connected T- and X-intersections for roads at terrain level.
 
@@ -13,12 +15,13 @@ simulation.
 
 ## Controls
 
-1. Select the straight road icon and the two-way icon in the road tools panel.
-   The curved and one-way icons are placeholders for future road types.
+1. Select the straight or curved road icon and the two-way icon in the road
+   tools panel.
+   The one-way icon is a placeholder for a future road type.
 2. Click the terrain with the left mouse button to set the start point, or press
    `R` and then click.
-3. Move the mouse to preview the straight road.
-4. Click the left mouse button again to commit one road segment immediately.
+3. Move the mouse to preview the next road section.
+4. For a straight road, click the left mouse button again to commit the segment.
 5. Move near a committed road endpoint or surface to show the connection snap
    indicator, then click it to start a segment from the resolved point.
    The indicator is bright green over the middle of a road and darker green
@@ -30,6 +33,11 @@ simulation.
 
 The straight road tool remains selected and active after each committed segment.
 The editor returns to an idle state, and the next click starts a new segment.
+
+The curved road tool uses three clicks for one road: the first sets the start,
+the second sets the control point, and the third sets the end and commits the
+road. During the final preview, a thin white dashed trajectory and a numeric
+turn angle are shown. Curved roads do not display circular guides.
 
 ## Angle Snap
 
@@ -48,11 +56,11 @@ The first segment remains freeform so that a road can start at any direction.
 Only the current, unconfirmed section is a transparent blueprint with an opaque
 centre line.
 
-The second left click confirms the current preview and renders it as an opaque
-asphalt road. The draft is then cleared so the next left click starts a new
-road.
+The second left click confirms a straight-road preview and renders it as an
+opaque asphalt road. The draft is then cleared so the next left click starts a
+new road.
 
-`Enter` is not required for straight road construction.
+`Enter` is not required for road construction.
 
 The confirmed road becomes an opaque textured surface.
 
@@ -82,15 +90,15 @@ Committed road surfaces use a deterministic repeating asphalt texture.
 The centre marking is dashed and stops before a junction.
 Dead ends retain rounded caps.
 
-Legacy multi-point road points are transformed into a rounded visual path.
-
-This rounds visible corners without altering the input points stored in the
-editor state.
+Curved road points are transformed into a smooth quadratic visual path without
+altering the input points stored in the editor state.
 
 ## Limitations
 
 Only straight roads participate in network intersections.
-The curved road tool remains unavailable.
+Curved roads currently remain separate multi-point roads and do not split the
+transport network at crossings. Their endpoints can be used as construction
+snap points, but they are not transport-network nodes.
 Intersections currently use one road width and do not include turn lanes,
 crosswalks, stop lines, or traffic-light geometry.
 Road crossings at different elevations are not supported.

@@ -150,20 +150,61 @@ describe('useRoadEditorStore', () => {
         expect(useRoadEditorStore.getState().isRoadToolActive).toBe(true);
     });
 
-    it('preserves the legacy non-straight editor path', () => {
-        useRoadEditorStore.setState({ selectedRoadShape: 'curved' });
+    it('uses the second click as the curved road control point', () => {
         const roadEditor = useRoadEditorStore.getState();
 
-        roadEditor.activateRoadTool();
+        roadEditor.selectRoadShape('curved');
+        roadEditor.placeRoadPoint({ x: 0, z: 0 });
+        roadEditor.placeRoadPoint({ x: 5, z: 0 });
+
+        expect(useRoadEditorStore.getState().roads).toEqual([]);
+        expect(useRoadEditorStore.getState().draft?.points).toEqual([
+            { x: 0, z: 0 },
+            { x: 5, z: 0 },
+        ]);
+    });
+
+    it('commits a curved road on the third click', () => {
+        const roadEditor = useRoadEditorStore.getState();
+
+        roadEditor.selectRoadShape('curved');
         roadEditor.placeRoadPoint({ x: 0, z: 0 });
         roadEditor.placeRoadPoint({ x: 5, z: 0 });
         roadEditor.placeRoadPoint({ x: 5, z: 5 });
-        roadEditor.finishRoad();
 
         expect(useRoadEditorStore.getState().roads[0].points).toEqual([
             { x: 0, z: 0 },
             { x: 5, z: 0 },
             { x: 5, z: 5 },
         ]);
+        expect(useRoadEditorStore.getState().draft).toBeNull();
+        expect(useRoadEditorStore.getState().isRoadToolActive).toBe(true);
+    });
+
+    it('keeps a draft when selecting the active road shape again', () => {
+        const roadEditor = useRoadEditorStore.getState();
+
+        roadEditor.selectRoadShape('curved');
+        roadEditor.placeRoadPoint({ x: 0, z: 0 });
+        roadEditor.placeRoadPoint({ x: 5, z: 0 });
+        roadEditor.selectRoadShape('curved');
+
+        expect(useRoadEditorStore.getState().draft?.points).toEqual([
+            { x: 0, z: 0 },
+            { x: 5, z: 0 },
+        ]);
+    });
+
+    it('cancels a draft when changing the road shape', () => {
+        const roadEditor = useRoadEditorStore.getState();
+
+        roadEditor.selectRoadShape('curved');
+        roadEditor.placeRoadPoint({ x: 0, z: 0 });
+        roadEditor.selectRoadShape('straight');
+
+        expect(useRoadEditorStore.getState().draft).toBeNull();
+        expect(useRoadEditorStore.getState().selectedRoadShape).toBe(
+            'straight',
+        );
     });
 });

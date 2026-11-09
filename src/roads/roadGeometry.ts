@@ -1,4 +1,4 @@
-import type { RoadPoint } from './model';
+import type { Road, RoadPoint } from './model';
 import {
     getRoadNode,
     resolveRoadSegmentPoints,
@@ -31,6 +31,14 @@ export interface RoadJunctionPolygon {
 export interface RoadRenderLayout {
     readonly sections: readonly RoadRenderSection[];
     readonly junctions: readonly RoadJunctionPolygon[];
+}
+
+/** Construction data for the final point of a curved road. */
+export interface RoadCurveGuide {
+    readonly startPoint: RoadPoint;
+    readonly controlPoint: RoadPoint;
+    readonly targetPoint: RoadPoint;
+    readonly angleDegrees: number;
 }
 
 const MAXIMUM_CORNER_RADIUS: number = 2;
@@ -104,6 +112,111 @@ export function calculateRoadPathLength(points: readonly RoadPoint[]): number {
     }
 
     return length;
+}
+
+/** Finds the closest endpoint among separately stored curved roads. */
+export function findNearestRoadEndpoint(
+    roads: readonly Road[],
+    pointerPoint: RoadPoint,
+    maxDistance: number,
+): RoadPoint | null {
+    let nearestPoint: RoadPoint | null = null;
+    let nearestDistance: number = maxDistance;
+
+    for (const road of roads) {
+        if (road.points.length === 0) {
+            continue;
+        }
+
+        const endpoints: readonly RoadPoint[] = [
+            road.points[0],
+            road.points.at(-1)!,
+        ];
+
+        for (const endpoint of endpoints) {
+            const distance: number = calculateDistance(endpoint, pointerPoint);
+
+            if (distance <= nearestDistance) {
+                nearestPoint = endpoint;
+                nearestDistance = distance;
+            }
+        }
+    }
+
+    return nearestPoint;
+}
+
+/** Creates a smooth quadratic path through a curved-road control point. */
+export function createCurvedRoadPath(
+    points: readonly RoadPoint[],
+): readonly RoadPoint[] {
+    if (points.length !== 3) {
+        return createRoundedRoadPath(points);
+    }
+
+    const CURVE_PATH_SUBDIVISIONS: number = 16;
+    const [startPoint, controlPoint, endPoint] = points;
+
+    return Array.from({ length: CURVE_PATH_SUBDIVISIONS + 1 }, (_, index) => {
+        const progress: number = index / CURVE_PATH_SUBDIVISIONS;
+        const inverseProgress: number = 1 - progress;
+
+        return {
+            x:
+                inverseProgress ** 2 * startPoint.x +
+                2 * inverseProgress * progress * controlPoint.x +
+                progress ** 2 * endPoint.x,
+            z:
+                inverseProgress ** 2 * startPoint.z +
+                2 * inverseProgress * progress * controlPoint.z +
+                progress ** 2 * endPoint.z,
+        };
+    });
+}
+
+/** Calculates the guide trajectory and turn angle for a curved road endpoint. */
+export function createRoadCurveGuide(
+    points: readonly RoadPoint[],
+    targetPoint: RoadPoint,
+): RoadCurveGuide | null {
+    if (points.length !== 2) {
+        return null;
+    }
+
+    const [startPoint, controlPoint] = points;
+
+    if (
+        calculateDistance(startPoint, controlPoint) <= POINT_EQUALITY_EPSILON ||
+        calculateDistance(controlPoint, targetPoint) <= POINT_EQUALITY_EPSILON
+    ) {
+        return null;
+    }
+
+    const incomingDirection: RoadPoint = calculateUnitDirection(
+        startPoint,
+        controlPoint,
+    );
+    const outgoingDirection: RoadPoint = calculateUnitDirection(
+        controlPoint,
+        targetPoint,
+    );
+    const angle: number = Math.acos(
+        Math.max(
+            -1,
+            Math.min(
+                1,
+                incomingDirection.x * outgoingDirection.x +
+                    incomingDirection.z * outgoingDirection.z,
+            ),
+        ),
+    );
+
+    return {
+        startPoint,
+        controlPoint,
+        targetPoint,
+        angleDegrees: Math.round((angle * 180) / Math.PI),
+    };
 }
 
 function calculateNodeDegrees(

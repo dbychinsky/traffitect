@@ -54,9 +54,10 @@ export function RoadToolbar(): ReactElement {
                         onClick={() => selectRoadShape('straight')}
                     />
                     <RoadOptionButton
-                        ariaLabel="Curved road (coming soon)"
-                        disabled
+                        active={selectedRoadShape === 'curved'}
+                        ariaLabel="Curved road"
                         icon="curved"
+                        onClick={() => selectRoadShape('curved')}
                     />
                 </div>
             </div>

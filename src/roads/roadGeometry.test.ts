@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
     calculateRoadPathLength,
+    createCurvedRoadPath,
+    createRoadCurveGuide,
     createRoadRenderLayout,
     createRoundedRoadPath,
+    findNearestRoadEndpoint,
     ROAD_WIDTH,
 } from './roadGeometry';
 import {
@@ -37,6 +40,56 @@ describe('calculateRoadPathLength', () => {
                 { x: 3, z: 8 },
             ]),
         ).toBeCloseTo(9);
+    });
+});
+
+describe('createCurvedRoadPath', () => {
+    it('creates a smooth path through the control point', () => {
+        const path = createCurvedRoadPath([
+            { x: 0, z: 0 },
+            { x: 10, z: 0 },
+            { x: 10, z: 10 },
+        ]);
+
+        expect(path).toHaveLength(17);
+        expect(path[0]).toEqual({ x: 0, z: 0 });
+        expect(path.at(-1)).toEqual({ x: 10, z: 10 });
+        expect(path[8]).toEqual({ x: 7.5, z: 2.5 });
+    });
+});
+
+describe('createRoadCurveGuide', () => {
+    it('reports the angle between the control trajectory and endpoint', () => {
+        const guide = createRoadCurveGuide(
+            [
+                { x: 0, z: 0 },
+                { x: 5, z: 0 },
+            ],
+            { x: 5, z: 5 },
+        );
+
+        expect(guide?.angleDegrees).toBe(90);
+    });
+});
+
+describe('findNearestRoadEndpoint', () => {
+    it('returns the closest endpoint of a curved road within the snap distance', () => {
+        expect(
+            findNearestRoadEndpoint(
+                [
+                    {
+                        id: 'road-1',
+                        points: [
+                            { x: 0, z: 0 },
+                            { x: 5, z: 0 },
+                            { x: 5, z: 5 },
+                        ],
+                    },
+                ],
+                { x: 5.3, z: 5 },
+                0.5,
+            ),
+        ).toEqual({ x: 5, z: 5 });
     });
 });
 

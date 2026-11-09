@@ -4,8 +4,10 @@ import {
     findNearestRoadConnection,
     ROAD_ENDPOINT_SNAP_DISTANCE,
     type RoadConnection,
+    type RoadNetwork,
 } from '#/roads/network';
-import type { RoadPoint } from '#/roads/model';
+import { findNearestRoadEndpoint } from '#/roads/roadGeometry';
+import type { Road, RoadPoint } from '#/roads/model';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 
 const INPUT_SURFACE_SIZE: number = 40;
@@ -24,6 +26,7 @@ export function RoadEditorInput(): ReactElement {
     );
     const draft = useRoadEditorStore((state) => state.draft);
     const network = useRoadEditorStore((state) => state.network);
+    const roads: readonly Road[] = useRoadEditorStore((state) => state.roads);
     const selectedRoadShape = useRoadEditorStore(
         (state) => state.selectedRoadShape,
     );
@@ -119,12 +122,13 @@ export function RoadEditorInput(): ReactElement {
 
         const pointerPoint: RoadPoint = toRoadPoint(event);
 
-        if (draft === null && selectedRoadShape === 'straight') {
+        if (draft === null) {
             const nearestConnection: RoadConnection | null =
-                findNearestRoadConnection(
+                findNearestConstructionConnection(
                     network,
+                    roads,
                     pointerPoint,
-                    ROAD_ENDPOINT_SNAP_DISTANCE,
+                    selectedRoadShape === 'straight',
                 );
             setHoveredRoadConnection(nearestConnection);
             return;
@@ -132,10 +136,11 @@ export function RoadEditorInput(): ReactElement {
 
         setHoveredRoadConnection(null);
         const nearestConnection: RoadConnection | null =
-            findNearestRoadConnection(
+            findNearestConstructionConnection(
                 network,
+                roads,
                 pointerPoint,
-                ROAD_ENDPOINT_SNAP_DISTANCE,
+                selectedRoadShape === 'straight',
             );
         const previewPoint: RoadPoint =
             nearestConnection?.point ?? pointerPoint;
@@ -152,13 +157,12 @@ export function RoadEditorInput(): ReactElement {
 
         const pointerPoint: RoadPoint = toRoadPoint(event);
         const nearestConnection: RoadConnection | null =
-            selectedRoadShape === 'straight'
-                ? findNearestRoadConnection(
-                      network,
-                      pointerPoint,
-                      ROAD_ENDPOINT_SNAP_DISTANCE,
-                  )
-                : null;
+            findNearestConstructionConnection(
+                network,
+                roads,
+                pointerPoint,
+                selectedRoadShape === 'straight',
+            );
         const startPoint: RoadPoint = nearestConnection?.point ?? pointerPoint;
 
         setHoveredRoadConnection(null);
@@ -180,4 +184,41 @@ export function RoadEditorInput(): ReactElement {
 
 function toRoadPoint(event: ThreeEvent<MouseEvent | PointerEvent>): RoadPoint {
     return { x: event.point.x, z: event.point.z };
+}
+
+function findNearestConstructionConnection(
+    network: RoadNetwork,
+    curvedRoads: readonly Road[],
+    pointerPoint: RoadPoint,
+    canConnectToNetwork: boolean,
+): RoadConnection | null {
+    const networkConnection: RoadConnection | null = canConnectToNetwork
+        ? findNearestRoadConnection(
+              network,
+              pointerPoint,
+              ROAD_ENDPOINT_SNAP_DISTANCE,
+          )
+        : null;
+    const curvedEndpoint: RoadPoint | null = findNearestRoadEndpoint(
+        curvedRoads,
+        pointerPoint,
+        ROAD_ENDPOINT_SNAP_DISTANCE,
+    );
+
+    if (curvedEndpoint === null) {
+        return networkConnection;
+    }
+
+    if (networkConnection === null) {
+        return { point: curvedEndpoint, nodeId: null };
+    }
+
+    return calculateDistance(pointerPoint, curvedEndpoint) <=
+        calculateDistance(pointerPoint, networkConnection.point)
+        ? { point: curvedEndpoint, nodeId: null }
+        : networkConnection;
+}
+
+function calculateDistance(from: RoadPoint, to: RoadPoint): number {
+    return Math.hypot(to.x - from.x, to.z - from.z);
 }

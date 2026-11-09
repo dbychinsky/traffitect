@@ -18,7 +18,7 @@ describe('RoadToolbar', () => {
         });
     });
 
-    it('shows only the supported road choices and placeholders', () => {
+    it('shows the supported road choices and one placeholder', () => {
         render(<RoadToolbar />);
 
         expect(
@@ -28,8 +28,8 @@ describe('RoadToolbar', () => {
             screen.getByRole('button', { name: 'Two-way road' }),
         ).toHaveAttribute('aria-pressed', 'true');
         expect(
-            screen.getByRole('button', { name: 'Curved road (coming soon)' }),
-        ).toBeDisabled();
+            screen.getByRole('button', { name: 'Curved road' }),
+        ).toHaveAttribute('aria-pressed', 'false');
         expect(
             screen.getByRole('button', { name: 'One-way road (coming soon)' }),
         ).toBeDisabled();
@@ -37,6 +37,17 @@ describe('RoadToolbar', () => {
             screen.queryByRole('button', { name: 'Build road' }),
         ).not.toBeInTheDocument();
         expect(screen.queryByText('90° angle snap')).not.toBeInTheDocument();
+    });
+
+    it('activates curved road construction', () => {
+        render(<RoadToolbar />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Curved road' }));
+
+        expect(
+            screen.getByRole('button', { name: 'Curved road' }),
+        ).toHaveAttribute('aria-pressed', 'true');
+        expect(useRoadEditorStore.getState().selectedRoadShape).toBe('curved');
     });
 
     it('uses Escape to cancel a draft and then deactivate while idle', () => {

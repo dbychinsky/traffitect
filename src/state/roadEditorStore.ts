@@ -61,7 +61,16 @@ export const useRoadEditorStore = create<RoadEditorState>()((set) => ({
     setAngleSnapEnabled: (isEnabled: boolean) =>
         set({ isAngleSnapEnabled: isEnabled }),
     selectRoadShape: (shape: RoadShape) =>
-        set({ selectedRoadShape: shape, isRoadToolActive: true }),
+        set((state) =>
+            state.selectedRoadShape === shape
+                ? { isRoadToolActive: true }
+                : {
+                      selectedRoadShape: shape,
+                      draft: null,
+                      isRoadToolActive: true,
+                      hoveredRoadConnection: null,
+                  },
+        ),
     selectRoadDirection: (direction: RoadDirection) =>
         set({ selectedRoadDirection: direction, isRoadToolActive: true }),
     setHoveredRoadConnection: (connection: RoadConnection | null) =>
@@ -139,13 +148,28 @@ export const useRoadEditorStore = create<RoadEditorState>()((set) => ({
                 };
             }
 
+            if (state.draft.points.length === 1) {
+                return {
+                    draft: {
+                        ...state.draft,
+                        points: [...state.draft.points, preview.point],
+                        previewPoint: null,
+                        isPreviewAngleSnapped: false,
+                    },
+                };
+            }
+
+            const roadNumber: number = state.roads.length + 1;
+            const completedRoad: Road = {
+                id: `road-${roadNumber}`,
+                points: [...state.draft.points, preview.point],
+            };
+
             return {
-                draft: {
-                    ...state.draft,
-                    points: [...state.draft.points, preview.point],
-                    previewPoint: null,
-                    isPreviewAngleSnapped: false,
-                },
+                roads: [...state.roads, completedRoad],
+                draft: null,
+                isRoadToolActive: true,
+                hoveredRoadConnection: null,
             };
         }),
     finishRoad: () =>
@@ -153,7 +177,7 @@ export const useRoadEditorStore = create<RoadEditorState>()((set) => ({
             if (
                 state.selectedRoadShape === 'straight' ||
                 state.draft === null ||
-                state.draft.points.length < 2
+                state.draft.points.length < 3
             ) {
                 return state;
             }
@@ -182,7 +206,7 @@ export const useRoadEditorStore = create<RoadEditorState>()((set) => ({
                 };
             }
 
-            if (state.draft === null || state.draft.points.length < 2) {
+            if (state.draft === null) {
                 return {
                     draft: null,
                     isRoadToolActive: false,
@@ -190,16 +214,9 @@ export const useRoadEditorStore = create<RoadEditorState>()((set) => ({
                 };
             }
 
-            const roadNumber: number = state.roads.length + 1;
-            const completedRoad: Road = {
-                id: `road-${roadNumber}`,
-                points: state.draft.points,
-            };
-
             return {
-                roads: [...state.roads, completedRoad],
                 draft: null,
-                isRoadToolActive: false,
+                isRoadToolActive: true,
                 hoveredRoadConnection: null,
             };
         }),

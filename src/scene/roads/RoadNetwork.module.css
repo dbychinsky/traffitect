@@ -41,3 +41,13 @@
 .lengthValue {
     font-size: 13px;
 }
+
+.anglePanel {
+    align-items: center;
+    min-width: 48px;
+}
+
+.angleValue {
+    color: var(--color-road-trajectory, #f4f7f8);
+    font-size: 13px;
+}

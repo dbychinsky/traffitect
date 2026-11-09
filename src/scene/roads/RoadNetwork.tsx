@@ -12,9 +12,13 @@ import {
 } from 'three';
 import {
     calculateRoadPathLength,
+    createCurvedRoadPath,
+    createRoadCurveGuide,
     createRoadRenderLayout,
     createRoundedRoadPath,
+    findNearestRoadEndpoint,
     ROAD_WIDTH,
+    type RoadCurveGuide,
     type RoadJunctionPolygon,
     type RoadRenderLayout,
     type RoadRenderSection,
@@ -33,6 +37,11 @@ const ROAD_MARKING_GAP_LENGTH: number = 0.42;
 const ROAD_MARKING_JUNCTION_INSET: number = 0.18;
 const ROAD_MARKING_JOIN_SEGMENTS: number = 8;
 const END_CAP_SEGMENTS: number = 24;
+const TRAJECTORY_DASH_LENGTH: number = 0.48;
+const TRAJECTORY_GAP_LENGTH: number = 0.3;
+const TRAJECTORY_WIDTH: number = 0.035;
+const TRAJECTORY_ELEVATION: number = ROAD_ELEVATION + 0.025;
+const ROAD_ENDPOINT_EQUALITY_DISTANCE: number = 0.000001;
 const ROAD_BLUEPRINT_OPACITY: number = 0.48;
 const ROAD_BLUEPRINT_MARKING_OPACITY: number = 0.9;
 const ASPHALT_TEXTURE_SIZE: number = 64;
@@ -59,9 +68,21 @@ export function RoadNetwork(): ReactElement {
         () => createRoadRenderLayout(network),
         [network],
     );
-    const confirmedDraftRoad: Road | null =
-        selectedRoadShape === 'curved' ? createConfirmedDraftRoad(draft) : null;
-    const previewRoad: Road | null = createPreviewRoad(draft);
+    const isCurvedDraft: boolean =
+        selectedRoadShape === 'curved' && draft !== null;
+    const confirmedDraftRoad: Road | null = isCurvedDraft
+        ? createConfirmedDraftRoad(draft)
+        : null;
+    const previewRoad: Road | null = createPreviewRoad(
+        draft,
+        selectedRoadShape,
+    );
+    const curveGuide: RoadCurveGuide | null =
+        draft !== null &&
+        selectedRoadShape === 'curved' &&
+        draft.previewPoint !== null
+            ? createRoadCurveGuide(draft.points, draft.previewPoint)
+            : null;
     const draftStartPoint: RoadPoint | null = getDraftStartPoint(draft);
 
     return (
@@ -69,6 +90,7 @@ export function RoadNetwork(): ReactElement {
             {legacyRoads.map((road) => (
                 <RoadPathSurface
                     key={road.id}
+                    isCurved
                     mode="built"
                     points={road.points}
                 />
@@ -81,7 +103,8 @@ export function RoadNetwork(): ReactElement {
             ))}
             {confirmedDraftRoad === null ? null : (
                 <RoadPathSurface
-                    mode="built"
+                    isCurved
+                    mode="blueprint"
                     points={confirmedDraftRoad.points}
                 />
             )}
@@ -89,6 +112,7 @@ export function RoadNetwork(): ReactElement {
                 <>
                     <RoadPathSurface
                         mode="blueprint"
+                        isCurved={selectedRoadShape === 'curved'}
                         points={previewRoad.points}
                         color={
                             draft?.isPreviewAngleSnapped
@@ -96,8 +120,14 @@ export function RoadNetwork(): ReactElement {
                                 : sceneColors.roadPreview
                         }
                     />
-                    <RoadLengthIndicator points={previewRoad.points} />
+                    <RoadLengthIndicator
+                        isCurved={selectedRoadShape === 'curved'}
+                        points={previewRoad.points}
+                    />
                 </>
+            )}
+            {curveGuide === null ? null : (
+                <CurvedRoadTrajectory guide={curveGuide} />
             )}
             {draftStartPoint === null ? null : (
                 <RoadDraftStartMarker point={draftStartPoint} />
@@ -106,6 +136,7 @@ export function RoadNetwork(): ReactElement {
                 connection={hoveredRoadConnection}
                 draft={draft}
                 isRoadToolActive={isRoadToolActive}
+                legacyRoads={legacyRoads}
             />
         </group>
     );
@@ -223,32 +254,38 @@ function AsphaltMaterial({
 
 interface RoadPathSurfaceProps {
     readonly color?: string;
+    readonly isCurved?: boolean;
     readonly mode: 'blueprint' | 'built';
     readonly points: readonly RoadPoint[];
 }
 
 function RoadPathSurface({
     color = sceneColors.road,
+    isCurved = false,
     mode,
     points,
 }: RoadPathSurfaceProps): ReactElement {
-    const roundedPoints: readonly RoadPoint[] = useMemo(
-        () => createRoundedRoadPath(points),
-        [points],
+    const renderPoints: readonly RoadPoint[] = useMemo(
+        () =>
+            isCurved
+                ? createCurvedRoadPath(points)
+                : createRoundedRoadPath(points),
+        [isCurved, points],
     );
     const geometry: BufferGeometry = useMemo(
-        () =>
-            createRoadStripGeometry(roundedPoints, ROAD_WIDTH, ROAD_ELEVATION),
-        [roundedPoints],
+        () => createRoadStripGeometry(renderPoints, ROAD_WIDTH, ROAD_ELEVATION),
+        [renderPoints],
     );
     const markingGeometry: BufferGeometry = useMemo(
         () =>
-            createRoadStripGeometry(
-                roundedPoints,
-                ROAD_MARKING_WIDTH,
-                ROAD_ELEVATION + ROAD_MARKING_ELEVATION,
-            ),
-        [roundedPoints],
+            mode === 'built'
+                ? createDashedPathMarkingGeometry(renderPoints, 0, 0)
+                : createRoadStripGeometry(
+                      renderPoints,
+                      ROAD_MARKING_WIDTH,
+                      ROAD_ELEVATION + ROAD_MARKING_ELEVATION,
+                  ),
+        [mode, renderPoints],
     );
 
     if (points.length < 2) {
@@ -282,7 +319,7 @@ function RoadPathSurface({
             <LegacyRoadEndCaps
                 color={color}
                 mode={mode}
-                points={roundedPoints}
+                points={renderPoints}
             />
         </group>
     );
@@ -372,27 +409,38 @@ function LegacyRoadEndCap({
     );
 }
 
-function createPreviewRoad(draft: RoadDraft | null): Road | null {
+function createPreviewRoad(
+    draft: RoadDraft | null,
+    selectedRoadShape: 'straight' | 'curved',
+): Road | null {
     if (draft === null || draft.previewPoint === null) {
         return null;
     }
 
     return {
         id: 'road-preview',
-        points: [draft.points.at(-1)!, draft.previewPoint],
+        points:
+            selectedRoadShape === 'curved'
+                ? [...draft.points, draft.previewPoint]
+                : [draft.points.at(-1)!, draft.previewPoint],
     };
 }
 
 interface RoadLengthIndicatorProps {
+    readonly isCurved: boolean;
     readonly points: readonly RoadPoint[];
 }
 
 function RoadLengthIndicator({
+    isCurved,
     points,
 }: RoadLengthIndicatorProps): ReactElement | null {
     const renderPoints: readonly RoadPoint[] = useMemo(
-        () => createRoundedRoadPath(points),
-        [points],
+        () =>
+            isCurved
+                ? createCurvedRoadPath(points)
+                : createRoundedRoadPath(points),
+        [isCurved, points],
     );
 
     if (renderPoints.length < 2) {
@@ -417,6 +465,52 @@ function RoadLengthIndicator({
             </div>
         </Html>
     );
+}
+
+interface CurvedRoadTrajectoryProps {
+    readonly guide: RoadCurveGuide;
+}
+
+function CurvedRoadTrajectory({
+    guide,
+}: CurvedRoadTrajectoryProps): ReactElement {
+    const trajectoryGeometry: BufferGeometry = useMemo(
+        () =>
+            createDashedTrajectoryGeometry([
+                guide.startPoint,
+                guide.controlPoint,
+                guide.targetPoint,
+            ]),
+        [guide],
+    );
+    const labelPoint: RoadPoint = calculateCurveGuideLabelPoint(guide);
+
+    return (
+        <>
+            <mesh geometry={trajectoryGeometry}>
+                <meshBasicMaterial color={sceneColors.roadTrajectory} />
+            </mesh>
+            <Html
+                center
+                className={styles.guideLabel}
+                pointerEvents="none"
+                position={[labelPoint.x, ROAD_ELEVATION + 0.16, labelPoint.z]}
+            >
+                <div className={`${styles.guidePanel} ${styles.anglePanel}`}>
+                    <strong className={styles.angleValue}>
+                        {guide.angleDegrees}°
+                    </strong>
+                </div>
+            </Html>
+        </>
+    );
+}
+
+function calculateCurveGuideLabelPoint(guide: RoadCurveGuide): RoadPoint {
+    return {
+        x: (guide.controlPoint.x + guide.targetPoint.x) / 2,
+        z: (guide.controlPoint.z + guide.targetPoint.z) / 2,
+    };
 }
 
 function createConfirmedDraftRoad(draft: RoadDraft | null): Road | null {
@@ -468,22 +562,31 @@ interface RoadConnectionMarkerProps {
     readonly connection: RoadConnection | null;
     readonly draft: RoadDraft | null;
     readonly isRoadToolActive: boolean;
+    readonly legacyRoads: readonly Road[];
 }
 
 function RoadConnectionMarker({
     connection,
     draft,
     isRoadToolActive,
+    legacyRoads,
 }: RoadConnectionMarkerProps): ReactElement | null {
     if (!isRoadToolActive || draft !== null || connection === null) {
         return null;
     }
 
-    const markerColor: string =
-        connection.nodeId === null
-            ? sceneColors.roadConnectionMidpoint
-            : sceneColors.roadConnection;
-    const markerOpacity: number = connection.nodeId === null ? 0.72 : 1;
+    const isCurvedRoadEndpoint: boolean =
+        findNearestRoadEndpoint(
+            legacyRoads,
+            connection.point,
+            ROAD_ENDPOINT_EQUALITY_DISTANCE,
+        ) !== null;
+    const isEndpoint: boolean =
+        connection.nodeId !== null || isCurvedRoadEndpoint;
+    const markerColor: string = !isEndpoint
+        ? sceneColors.roadConnectionMidpoint
+        : sceneColors.roadConnection;
+    const markerOpacity: number = isEndpoint ? 1 : 0.72;
 
     return (
         <mesh
@@ -654,6 +757,60 @@ function createDashedPathMarkingGeometry(
     return geometry;
 }
 
+function createDashedTrajectoryGeometry(
+    points: readonly RoadPoint[],
+): BufferGeometry {
+    const geometry = new BufferGeometry();
+    const positions: number[] = [];
+    const textureCoordinates: number[] = [];
+    const indices: number[] = [];
+
+    for (let index: number = 0; index < points.length - 1; index += 1) {
+        appendDashedTrajectorySegment(
+            positions,
+            textureCoordinates,
+            indices,
+            points[index],
+            points[index + 1],
+        );
+    }
+
+    setGeometryAttributes(geometry, positions, textureCoordinates, indices);
+
+    return geometry;
+}
+
+function appendDashedTrajectorySegment(
+    positions: number[],
+    textureCoordinates: number[],
+    indices: number[],
+    startPoint: RoadPoint,
+    endPoint: RoadPoint,
+): void {
+    const direction: RoadPoint = calculateUnitDirection(startPoint, endPoint);
+    const length: number = calculateDistance(startPoint, endPoint);
+
+    for (
+        let dashStart: number = 0;
+        dashStart < length;
+        dashStart += TRAJECTORY_DASH_LENGTH + TRAJECTORY_GAP_LENGTH
+    ) {
+        appendMarkingQuad(
+            positions,
+            textureCoordinates,
+            indices,
+            movePoint(startPoint, direction, dashStart),
+            movePoint(
+                startPoint,
+                direction,
+                Math.min(dashStart + TRAJECTORY_DASH_LENGTH, length),
+            ),
+            TRAJECTORY_WIDTH,
+            TRAJECTORY_ELEVATION,
+        );
+    }
+}
+
 function appendPathMarking(
     positions: number[],
     textureCoordinates: number[],
@@ -759,12 +916,13 @@ function appendMarkingQuad(
     indices: number[],
     startPoint: RoadPoint,
     endPoint: RoadPoint,
+    width: number = ROAD_MARKING_WIDTH,
+    elevation: number = ROAD_ELEVATION + ROAD_MARKING_ELEVATION,
 ): void {
     const firstVertexIndex: number = positions.length / 3;
     const direction: RoadPoint = calculateUnitDirection(startPoint, endPoint);
     const normal: RoadPoint = { x: -direction.z, z: direction.x };
-    const halfWidth: number = ROAD_MARKING_WIDTH / 2;
-    const elevation: number = ROAD_ELEVATION + ROAD_MARKING_ELEVATION;
+    const halfWidth: number = width / 2;
 
     appendVertex(
         positions,
