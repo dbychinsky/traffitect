@@ -14,7 +14,7 @@ describe('RoadToolbar', () => {
             isAngleSnapEnabled: true,
             selectedRoadShape: 'straight',
             selectedRoadDirection: 'two-way',
-            hoveredRoadNodeId: null,
+            hoveredRoadConnection: null,
         });
     });
 

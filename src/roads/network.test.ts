@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
     addRoadSegment,
     createRoadNetwork,
+    findNearestRoadConnection,
     findNearestRoadNode,
     getConnectedNodeIds,
+    insertRoadSegment,
     resolveRoadSegmentPoints,
     type AddRoadSegmentResult,
+    type InsertRoadSegmentResult,
 } from './network';
 import type { RoadPoint } from './model';
 
@@ -188,6 +191,71 @@ describe('road network', () => {
         ).toHaveLength(2);
     });
 
+    it('splits both roads into a connected X intersection', () => {
+        const horizontalRoad = expectSuccess(
+            addRoadSegment(createRoadNetwork(), null, { x: -5, z: 0 }, null, {
+                x: 5,
+                z: 0,
+            }),
+        );
+        const intersection = expectInsertionSuccess(
+            insertRoadSegment(
+                horizontalRoad.network,
+                null,
+                { x: 0, z: -5 },
+                null,
+                { x: 0, z: 5 },
+            ),
+        );
+
+        expect(intersection.network.nodes).toHaveLength(5);
+        expect(intersection.network.segments).toHaveLength(4);
+        expect(intersection.network.segments[0].id).toBe('segment-1');
+        expect(
+            getConnectedNodeIds(
+                intersection.network,
+                horizontalRoad.segment.startNodeId,
+            ),
+        ).toHaveLength(5);
+    });
+
+    it('splits a road when a new road ends in its middle', () => {
+        const horizontalRoad = expectSuccess(
+            addRoadSegment(createRoadNetwork(), null, { x: -5, z: 0 }, null, {
+                x: 5,
+                z: 0,
+            }),
+        );
+        const intersection = expectInsertionSuccess(
+            insertRoadSegment(
+                horizontalRoad.network,
+                null,
+                { x: 0, z: -5 },
+                null,
+                { x: 0, z: 0 },
+            ),
+        );
+
+        expect(intersection.network.nodes).toHaveLength(4);
+        expect(intersection.network.segments).toHaveLength(3);
+    });
+
+    it('finds a projected connection in the middle of a road', () => {
+        const road = expectSuccess(
+            addRoadSegment(
+                createRoadNetwork(),
+                null,
+                FIRST_POINT,
+                null,
+                SECOND_POINT,
+            ),
+        );
+
+        expect(
+            findNearestRoadConnection(road.network, { x: 5, z: 0.3 }),
+        ).toEqual({ point: { x: 5, z: 0 }, nodeId: null });
+    });
+
     it('rejects zero-length segments without changing the network', () => {
         const network = createRoadNetwork();
         const result = addRoadSegment(
@@ -274,6 +342,20 @@ function expectSuccess(
     if (!result.success) {
         throw new Error(
             `Expected a successful network operation, got ${result.error}`,
+        );
+    }
+
+    return result;
+}
+
+function expectInsertionSuccess(
+    result: InsertRoadSegmentResult,
+): Extract<InsertRoadSegmentResult, { readonly success: true }> {
+    expect(result.success).toBe(true);
+
+    if (!result.success) {
+        throw new Error(
+            `Expected a successful network insertion, got ${result.error}`,
         );
     }
 

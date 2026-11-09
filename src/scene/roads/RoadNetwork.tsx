@@ -1,60 +1,89 @@
 import { useMemo, type ReactElement } from 'react';
-import { BufferGeometry, DoubleSide, Float32BufferAttribute } from 'three';
 import {
-    getRoadNode,
-    resolveRoadSegmentPoints,
-    type RoadNode,
-} from '#/roads/network';
-import { createRoundedRoadPath, ROAD_WIDTH } from '#/roads/roadGeometry';
+    BufferGeometry,
+    DataTexture,
+    DoubleSide,
+    Float32BufferAttribute,
+    LinearFilter,
+    RepeatWrapping,
+    RGBAFormat,
+    SRGBColorSpace,
+} from 'three';
+import {
+    createRoadRenderLayout,
+    createRoundedRoadPath,
+    ROAD_WIDTH,
+    type RoadJunctionPolygon,
+    type RoadRenderLayout,
+    type RoadRenderSection,
+} from '#/roads/roadGeometry';
+import type { RoadConnection } from '#/roads/network';
 import { type Road, type RoadDraft, type RoadPoint } from '#/roads/model';
 import { sceneColors } from '#/shared/theme/colors';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 
 const ROAD_ELEVATION: number = 0.04;
-const ROAD_MARKING_ELEVATION: number = 0.01;
-const ROAD_MARKING_WIDTH: number = 0.08;
+const ROAD_MARKING_ELEVATION: number = 0.012;
+const ROAD_MARKING_WIDTH: number = 0.07;
+const ROAD_MARKING_DASH_LENGTH: number = 0.6;
+const ROAD_MARKING_GAP_LENGTH: number = 0.42;
+const ROAD_MARKING_JUNCTION_INSET: number = 0.18;
+const ROAD_MARKING_JOIN_SEGMENTS: number = 8;
 const END_CAP_SEGMENTS: number = 24;
 const ROAD_BLUEPRINT_OPACITY: number = 0.48;
 const ROAD_BLUEPRINT_MARKING_OPACITY: number = 0.9;
+const ASPHALT_TEXTURE_SIZE: number = 64;
+const ASPHALT_TEXTURE_SCALE: number = 1.6;
+const asphaltTexture: DataTexture = createAsphaltTexture();
 
+/** Renders committed roads, intersections, and the active construction draft. */
 export function RoadNetwork(): ReactElement {
-    const draft = useRoadEditorStore((state) => state.draft);
-    const isRoadToolActive = useRoadEditorStore(
+    const draft: RoadDraft | null = useRoadEditorStore((state) => state.draft);
+    const isRoadToolActive: boolean = useRoadEditorStore(
         (state) => state.isRoadToolActive,
     );
     const network = useRoadEditorStore((state) => state.network);
-    const legacyRoads = useRoadEditorStore((state) => state.roads);
-    const hoveredRoadNodeId = useRoadEditorStore(
-        (state) => state.hoveredRoadNodeId,
+    const selectedRoadShape = useRoadEditorStore(
+        (state) => state.selectedRoadShape,
     );
-    const confirmedDraftRoad = createConfirmedDraftRoad(draft);
-    const previewRoad = createPreviewRoad(draft);
-    const draftStartPoint = getDraftStartPoint(draft);
+    const legacyRoads: readonly Road[] = useRoadEditorStore(
+        (state) => state.roads,
+    );
+    const hoveredRoadConnection = useRoadEditorStore(
+        (state) => state.hoveredRoadConnection,
+    );
+    const layout: RoadRenderLayout = useMemo(
+        () => createRoadRenderLayout(network),
+        [network],
+    );
+    const confirmedDraftRoad: Road | null =
+        selectedRoadShape === 'curved' ? createConfirmedDraftRoad(draft) : null;
+    const previewRoad: Road | null = createPreviewRoad(draft);
+    const draftStartPoint: RoadPoint | null = getDraftStartPoint(draft);
 
     return (
         <group>
             {legacyRoads.map((road) => (
-                <RoadSurface key={road.id} mode="built" points={road.points} />
+                <RoadPathSurface
+                    key={road.id}
+                    mode="built"
+                    points={road.points}
+                />
             ))}
-            {network.segments.map((segment) => {
-                const segmentPoints = resolveRoadSegmentPoints(
-                    network,
-                    segment,
-                );
-
-                return segmentPoints === null ? null : (
-                    <RoadSurface
-                        key={segment.id}
-                        mode="built"
-                        points={segmentPoints}
-                    />
-                );
-            })}
+            {layout.sections.map((section) => (
+                <CommittedRoadSection key={section.id} section={section} />
+            ))}
+            {layout.junctions.map((junction) => (
+                <RoadJunction key={junction.nodeId} junction={junction} />
+            ))}
             {confirmedDraftRoad === null ? null : (
-                <RoadSurface mode="built" points={confirmedDraftRoad.points} />
+                <RoadPathSurface
+                    mode="built"
+                    points={confirmedDraftRoad.points}
+                />
             )}
             {previewRoad === null ? null : (
-                <RoadSurface
+                <RoadPathSurface
                     mode="blueprint"
                     points={previewRoad.points}
                     color={
@@ -67,40 +96,146 @@ export function RoadNetwork(): ReactElement {
             {draftStartPoint === null ? null : (
                 <RoadDraftStartMarker point={draftStartPoint} />
             )}
-            <EndpointHoverMarker
+            <RoadConnectionMarker
+                connection={hoveredRoadConnection}
                 draft={draft}
                 isRoadToolActive={isRoadToolActive}
-                node={
-                    hoveredRoadNodeId === null
-                        ? null
-                        : getRoadNode(network, hoveredRoadNodeId)
-                }
             />
         </group>
     );
 }
 
-interface RoadSurfaceProps {
+interface CommittedRoadSectionProps {
+    readonly section: RoadRenderSection;
+}
+
+function CommittedRoadSection({
+    section,
+}: CommittedRoadSectionProps): ReactElement {
+    const geometry: BufferGeometry = useMemo(
+        () =>
+            createRoadStripGeometry(
+                [section.startPoint, section.endPoint],
+                ROAD_WIDTH,
+                ROAD_ELEVATION,
+            ),
+        [section],
+    );
+    const markingGeometry: BufferGeometry = useMemo(
+        () => createSectionMarkingGeometry(section),
+        [section],
+    );
+
+    return (
+        <group>
+            <mesh geometry={geometry} receiveShadow>
+                <AsphaltMaterial />
+            </mesh>
+            <mesh geometry={markingGeometry}>
+                <meshBasicMaterial
+                    color={sceneColors.roadMarking}
+                    side={DoubleSide}
+                />
+            </mesh>
+            <RoadSectionCaps section={section} />
+        </group>
+    );
+}
+
+interface RoadJunctionProps {
+    readonly junction: RoadJunctionPolygon;
+}
+
+function RoadJunction({ junction }: RoadJunctionProps): ReactElement {
+    const isCurvedJoin: boolean = junction.pathPoints !== null;
+    const geometry: BufferGeometry = useMemo(
+        () =>
+            junction.pathPoints === null
+                ? createPolygonGeometry(junction.points, ROAD_ELEVATION)
+                : createRoadStripGeometry(
+                      junction.pathPoints,
+                      ROAD_WIDTH,
+                      ROAD_ELEVATION,
+                  ),
+        [junction],
+    );
+    const markingGeometry: BufferGeometry | null = useMemo(
+        () =>
+            junction.pathPoints === null
+                ? null
+                : createDashedPathMarkingGeometry(junction.pathPoints, 0, 0),
+        [junction],
+    );
+
+    return (
+        <group>
+            <mesh
+                geometry={geometry}
+                receiveShadow
+                renderOrder={isCurvedJoin ? 1 : 0}
+            >
+                <AsphaltMaterial
+                    disableDepthWrite={isCurvedJoin}
+                    usePolygonOffset={isCurvedJoin}
+                />
+            </mesh>
+            {markingGeometry === null ? null : (
+                <mesh geometry={markingGeometry} renderOrder={2}>
+                    <meshBasicMaterial
+                        color={sceneColors.roadMarking}
+                        depthTest={false}
+                        side={DoubleSide}
+                    />
+                </mesh>
+            )}
+        </group>
+    );
+}
+
+interface AsphaltMaterialProps {
+    readonly disableDepthWrite?: boolean;
+    readonly usePolygonOffset?: boolean;
+}
+
+function AsphaltMaterial({
+    disableDepthWrite = false,
+    usePolygonOffset = false,
+}: AsphaltMaterialProps): ReactElement {
+    return (
+        <meshStandardMaterial
+            color={sceneColors.road}
+            map={asphaltTexture}
+            roughness={0.94}
+            side={DoubleSide}
+            polygonOffset={usePolygonOffset}
+            polygonOffsetFactor={usePolygonOffset ? -1 : 0}
+            polygonOffsetUnits={usePolygonOffset ? -1 : 0}
+            depthWrite={!disableDepthWrite}
+        />
+    );
+}
+
+interface RoadPathSurfaceProps {
     readonly color?: string;
     readonly mode: 'blueprint' | 'built';
     readonly points: readonly RoadPoint[];
 }
 
-function RoadSurface({
+function RoadPathSurface({
     color = sceneColors.road,
     mode,
     points,
-}: RoadSurfaceProps): ReactElement {
-    const roundedPoints = useMemo(
+}: RoadPathSurfaceProps): ReactElement {
+    const roundedPoints: readonly RoadPoint[] = useMemo(
         () => createRoundedRoadPath(points),
         [points],
     );
-    const geometry = useMemo(
+    const geometry: BufferGeometry = useMemo(
         () =>
             createRoadStripGeometry(roundedPoints, ROAD_WIDTH, ROAD_ELEVATION),
         [roundedPoints],
     );
-    const markingGeometry = useMemo(
+    const markingGeometry: BufferGeometry = useMemo(
         () =>
             createRoadStripGeometry(
                 roundedPoints,
@@ -119,8 +254,9 @@ function RoadSurface({
             <mesh geometry={geometry} receiveShadow>
                 <meshStandardMaterial
                     color={color}
+                    map={mode === 'built' ? asphaltTexture : null}
                     opacity={mode === 'blueprint' ? ROAD_BLUEPRINT_OPACITY : 1}
-                    roughness={0.75}
+                    roughness={0.94}
                     side={DoubleSide}
                     transparent={mode === 'blueprint'}
                 />
@@ -137,51 +273,96 @@ function RoadSurface({
                     transparent={mode === 'blueprint'}
                 />
             </mesh>
-            <RoadEndCaps color={color} mode={mode} points={roundedPoints} />
+            <LegacyRoadEndCaps
+                color={color}
+                mode={mode}
+                points={roundedPoints}
+            />
         </group>
     );
 }
 
-interface RoadEndCapsProps {
+interface RoadSectionCapsProps {
+    readonly section: RoadRenderSection;
+}
+
+function RoadSectionCaps({ section }: RoadSectionCapsProps): ReactElement {
+    return (
+        <>
+            {section.hasStartCap ? (
+                <BuiltRoadEndCap point={section.startPoint} />
+            ) : null}
+            {section.hasEndCap ? (
+                <BuiltRoadEndCap point={section.endPoint} />
+            ) : null}
+        </>
+    );
+}
+
+interface BuiltRoadEndCapProps {
+    readonly point: RoadPoint;
+}
+
+function BuiltRoadEndCap({ point }: BuiltRoadEndCapProps): ReactElement {
+    return (
+        <mesh
+            position={[point.x, ROAD_ELEVATION, point.z]}
+            rotation-x={-Math.PI / 2}
+        >
+            <circleGeometry args={[ROAD_WIDTH / 2, END_CAP_SEGMENTS]} />
+            <AsphaltMaterial />
+        </mesh>
+    );
+}
+
+interface LegacyRoadEndCapsProps {
     readonly color: string;
     readonly mode: 'blueprint' | 'built';
     readonly points: readonly RoadPoint[];
 }
 
-function RoadEndCaps({ color, mode, points }: RoadEndCapsProps): ReactElement {
+function LegacyRoadEndCaps({
+    color,
+    mode,
+    points,
+}: LegacyRoadEndCapsProps): ReactElement {
     const firstPoint: RoadPoint = points[0];
     const lastPoint: RoadPoint = points.at(-1)!;
-    const radius: number = ROAD_WIDTH / 2;
 
     return (
         <>
-            <mesh
-                position={[firstPoint.x, ROAD_ELEVATION, firstPoint.z]}
-                rotation-x={-Math.PI / 2}
-            >
-                <circleGeometry args={[radius, END_CAP_SEGMENTS]} />
-                <meshStandardMaterial
-                    color={color}
-                    opacity={mode === 'blueprint' ? ROAD_BLUEPRINT_OPACITY : 1}
-                    roughness={0.75}
-                    side={DoubleSide}
-                    transparent={mode === 'blueprint'}
-                />
-            </mesh>
-            <mesh
-                position={[lastPoint.x, ROAD_ELEVATION, lastPoint.z]}
-                rotation-x={-Math.PI / 2}
-            >
-                <circleGeometry args={[radius, END_CAP_SEGMENTS]} />
-                <meshStandardMaterial
-                    color={color}
-                    opacity={mode === 'blueprint' ? ROAD_BLUEPRINT_OPACITY : 1}
-                    roughness={0.75}
-                    side={DoubleSide}
-                    transparent={mode === 'blueprint'}
-                />
-            </mesh>
+            <LegacyRoadEndCap color={color} mode={mode} point={firstPoint} />
+            <LegacyRoadEndCap color={color} mode={mode} point={lastPoint} />
         </>
+    );
+}
+
+interface LegacyRoadEndCapProps {
+    readonly color: string;
+    readonly mode: 'blueprint' | 'built';
+    readonly point: RoadPoint;
+}
+
+function LegacyRoadEndCap({
+    color,
+    mode,
+    point,
+}: LegacyRoadEndCapProps): ReactElement {
+    return (
+        <mesh
+            position={[point.x, ROAD_ELEVATION, point.z]}
+            rotation-x={-Math.PI / 2}
+        >
+            <circleGeometry args={[ROAD_WIDTH / 2, END_CAP_SEGMENTS]} />
+            <meshStandardMaterial
+                color={color}
+                map={mode === 'built' ? asphaltTexture : null}
+                opacity={mode === 'blueprint' ? ROAD_BLUEPRINT_OPACITY : 1}
+                roughness={0.94}
+                side={DoubleSide}
+                transparent={mode === 'blueprint'}
+            />
+        </mesh>
     );
 }
 
@@ -190,11 +371,9 @@ function createPreviewRoad(draft: RoadDraft | null): Road | null {
         return null;
     }
 
-    const lastPoint: RoadPoint = draft.points.at(-1)!;
-
     return {
         id: 'road-preview',
-        points: [lastPoint, draft.previewPoint],
+        points: [draft.points.at(-1)!, draft.previewPoint],
     };
 }
 
@@ -203,10 +382,7 @@ function createConfirmedDraftRoad(draft: RoadDraft | null): Road | null {
         return null;
     }
 
-    return {
-        id: 'road-draft-confirmed',
-        points: draft.points,
-    };
+    return { id: 'road-draft-confirmed', points: draft.points };
 }
 
 function getDraftStartPoint(draft: RoadDraft | null): RoadPoint | null {
@@ -246,27 +422,32 @@ function RoadDraftStartMarker({
     );
 }
 
-interface EndpointHoverMarkerProps {
+interface RoadConnectionMarkerProps {
+    readonly connection: RoadConnection | null;
     readonly draft: RoadDraft | null;
     readonly isRoadToolActive: boolean;
-    readonly node: RoadNode | null;
 }
 
-function EndpointHoverMarker({
+function RoadConnectionMarker({
+    connection,
     draft,
     isRoadToolActive,
-    node,
-}: EndpointHoverMarkerProps): ReactElement | null {
-    if (!isRoadToolActive || draft !== null || node === null) {
+}: RoadConnectionMarkerProps): ReactElement | null {
+    if (!isRoadToolActive || draft !== null || connection === null) {
         return null;
     }
+
+    const markerColor: string =
+        connection.nodeId === null
+            ? sceneColors.roadConnectionMidpoint
+            : sceneColors.roadConnection;
 
     return (
         <mesh
             position={[
-                node.point.x,
+                connection.point.x,
                 ROAD_ELEVATION + ROAD_MARKING_ELEVATION,
-                node.point.z,
+                connection.point.z,
             ]}
             rotation-x={-Math.PI / 2}
         >
@@ -274,7 +455,7 @@ function EndpointHoverMarker({
                 args={[ROAD_WIDTH * 0.45, ROAD_WIDTH * 0.65, END_CAP_SEGMENTS]}
             />
             <meshBasicMaterial
-                color={sceneColors.roadAngleSnap}
+                color={markerColor}
                 opacity={0.9}
                 side={DoubleSide}
                 transparent
@@ -294,27 +475,47 @@ function createRoadStripGeometry(
         return geometry;
     }
 
-    const halfWidth: number = width / 2;
     const positions: number[] = [];
+    const textureCoordinates: number[] = [];
     const indices: number[] = [];
 
+    appendRoadStripVertices(
+        positions,
+        textureCoordinates,
+        points,
+        width,
+        elevation,
+    );
+    appendRoadStripIndices(indices, points.length);
+    setGeometryAttributes(geometry, positions, textureCoordinates, indices);
+
+    return geometry;
+}
+
+function appendRoadStripVertices(
+    positions: number[],
+    textureCoordinates: number[],
+    points: readonly RoadPoint[],
+    width: number,
+    elevation: number,
+): void {
+    const halfWidth: number = width / 2;
+
     points.forEach((point, pointIndex) => {
-        const direction = calculatePathDirection(points, pointIndex);
+        const direction: RoadPoint = calculatePathDirection(points, pointIndex);
         const normal: RoadPoint = { x: -direction.z, z: direction.x };
+        const leftPoint: RoadPoint = offsetPoint(point, normal, halfWidth);
+        const rightPoint: RoadPoint = offsetPoint(point, normal, -halfWidth);
 
-        positions.push(
-            point.x + normal.x * halfWidth,
-            elevation,
-            point.z + normal.z * halfWidth,
-            point.x - normal.x * halfWidth,
-            elevation,
-            point.z - normal.z * halfWidth,
-        );
+        appendVertex(positions, textureCoordinates, leftPoint, elevation);
+        appendVertex(positions, textureCoordinates, rightPoint, elevation);
     });
+}
 
+function appendRoadStripIndices(indices: number[], pointCount: number): void {
     for (
         let pointIndex: number = 0;
-        pointIndex < points.length - 1;
+        pointIndex < pointCount - 1;
         pointIndex += 1
     ) {
         const leftCurrent: number = pointIndex * 2;
@@ -331,12 +532,267 @@ function createRoadStripGeometry(
             leftNext,
         );
     }
+}
 
-    geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
-    geometry.setIndex(indices);
-    geometry.computeVertexNormals();
+function createPolygonGeometry(
+    points: readonly RoadPoint[],
+    elevation: number,
+): BufferGeometry {
+    const geometry = new BufferGeometry();
+    const centrePoint: RoadPoint = calculatePolygonCentre(points);
+    const positions: number[] = [];
+    const textureCoordinates: number[] = [];
+    const indices: number[] = [];
+
+    appendVertex(positions, textureCoordinates, centrePoint, elevation);
+    points.forEach((point) =>
+        appendVertex(positions, textureCoordinates, point, elevation),
+    );
+
+    for (let index: number = 0; index < points.length; index += 1) {
+        indices.push(0, index + 1, ((index + 1) % points.length) + 1);
+    }
+
+    setGeometryAttributes(geometry, positions, textureCoordinates, indices);
 
     return geometry;
+}
+
+function createSectionMarkingGeometry(
+    section: RoadRenderSection,
+): BufferGeometry {
+    const startInset: number = section.hasStartJunction
+        ? ROAD_MARKING_JUNCTION_INSET
+        : 0;
+    const endInset: number = section.hasEndJunction
+        ? ROAD_MARKING_JUNCTION_INSET
+        : 0;
+
+    return createDashedPathMarkingGeometry(
+        [section.startPoint, section.endPoint],
+        startInset,
+        endInset,
+    );
+}
+
+function createDashedPathMarkingGeometry(
+    points: readonly RoadPoint[],
+    startInset: number,
+    endInset: number,
+): BufferGeometry {
+    const geometry = new BufferGeometry();
+    const positions: number[] = [];
+    const textureCoordinates: number[] = [];
+    const indices: number[] = [];
+    const pathLength: number = calculatePathLength(points);
+    const markingEnd: number = Math.max(startInset, pathLength - endInset);
+
+    for (
+        let dashStart: number = startInset;
+        dashStart < markingEnd;
+        dashStart += ROAD_MARKING_DASH_LENGTH + ROAD_MARKING_GAP_LENGTH
+    ) {
+        const dashEnd: number = Math.min(
+            dashStart + ROAD_MARKING_DASH_LENGTH,
+            markingEnd,
+        );
+        appendPathMarking(
+            positions,
+            textureCoordinates,
+            indices,
+            points,
+            dashStart,
+            dashEnd,
+        );
+    }
+
+    setGeometryAttributes(geometry, positions, textureCoordinates, indices);
+
+    return geometry;
+}
+
+function calculatePathLength(points: readonly RoadPoint[]): number {
+    let length: number = 0;
+
+    for (let index: number = 0; index < points.length - 1; index += 1) {
+        length += calculateDistance(points[index], points[index + 1]);
+    }
+
+    return length;
+}
+
+function appendPathMarking(
+    positions: number[],
+    textureCoordinates: number[],
+    indices: number[],
+    points: readonly RoadPoint[],
+    markingStart: number,
+    markingEnd: number,
+): void {
+    let segmentStartDistance: number = 0;
+
+    for (let index: number = 0; index < points.length - 1; index += 1) {
+        const segmentLength: number = calculateDistance(
+            points[index],
+            points[index + 1],
+        );
+        const segmentEndDistance: number = segmentStartDistance + segmentLength;
+        const overlapStart: number = Math.max(
+            markingStart,
+            segmentStartDistance,
+        );
+        const overlapEnd: number = Math.min(markingEnd, segmentEndDistance);
+
+        if (overlapStart < overlapEnd) {
+            const direction: RoadPoint = calculateUnitDirection(
+                points[index],
+                points[index + 1],
+            );
+            appendMarkingQuad(
+                positions,
+                textureCoordinates,
+                indices,
+                movePoint(
+                    points[index],
+                    direction,
+                    overlapStart - segmentStartDistance,
+                ),
+                movePoint(
+                    points[index],
+                    direction,
+                    overlapEnd - segmentStartDistance,
+                ),
+            );
+        }
+
+        if (
+            markingStart < segmentEndDistance &&
+            segmentEndDistance < markingEnd
+        ) {
+            appendMarkingJoin(
+                positions,
+                textureCoordinates,
+                indices,
+                points[index + 1],
+            );
+        }
+
+        segmentStartDistance = segmentEndDistance;
+    }
+}
+
+function appendMarkingJoin(
+    positions: number[],
+    textureCoordinates: number[],
+    indices: number[],
+    centrePoint: RoadPoint,
+): void {
+    const centreVertexIndex: number = positions.length / 3;
+    const elevation: number = ROAD_ELEVATION + ROAD_MARKING_ELEVATION;
+
+    appendVertex(positions, textureCoordinates, centrePoint, elevation);
+
+    for (
+        let index: number = 0;
+        index < ROAD_MARKING_JOIN_SEGMENTS;
+        index += 1
+    ) {
+        const angle: number =
+            (index / ROAD_MARKING_JOIN_SEGMENTS) * Math.PI * 2;
+        const point: RoadPoint = {
+            x: centrePoint.x + Math.cos(angle) * (ROAD_MARKING_WIDTH / 2),
+            z: centrePoint.z + Math.sin(angle) * (ROAD_MARKING_WIDTH / 2),
+        };
+
+        appendVertex(positions, textureCoordinates, point, elevation);
+    }
+
+    for (
+        let index: number = 0;
+        index < ROAD_MARKING_JOIN_SEGMENTS;
+        index += 1
+    ) {
+        indices.push(
+            centreVertexIndex,
+            centreVertexIndex + index + 1,
+            centreVertexIndex + ((index + 1) % ROAD_MARKING_JOIN_SEGMENTS) + 1,
+        );
+    }
+}
+
+function appendMarkingQuad(
+    positions: number[],
+    textureCoordinates: number[],
+    indices: number[],
+    startPoint: RoadPoint,
+    endPoint: RoadPoint,
+): void {
+    const firstVertexIndex: number = positions.length / 3;
+    const direction: RoadPoint = calculateUnitDirection(startPoint, endPoint);
+    const normal: RoadPoint = { x: -direction.z, z: direction.x };
+    const halfWidth: number = ROAD_MARKING_WIDTH / 2;
+    const elevation: number = ROAD_ELEVATION + ROAD_MARKING_ELEVATION;
+
+    appendVertex(
+        positions,
+        textureCoordinates,
+        offsetPoint(startPoint, normal, halfWidth),
+        elevation,
+    );
+    appendVertex(
+        positions,
+        textureCoordinates,
+        offsetPoint(startPoint, normal, -halfWidth),
+        elevation,
+    );
+    appendVertex(
+        positions,
+        textureCoordinates,
+        offsetPoint(endPoint, normal, halfWidth),
+        elevation,
+    );
+    appendVertex(
+        positions,
+        textureCoordinates,
+        offsetPoint(endPoint, normal, -halfWidth),
+        elevation,
+    );
+    indices.push(
+        firstVertexIndex,
+        firstVertexIndex + 1,
+        firstVertexIndex + 2,
+        firstVertexIndex + 1,
+        firstVertexIndex + 3,
+        firstVertexIndex + 2,
+    );
+}
+
+function appendVertex(
+    positions: number[],
+    textureCoordinates: number[],
+    point: RoadPoint,
+    elevation: number,
+): void {
+    positions.push(point.x, elevation, point.z);
+    textureCoordinates.push(
+        point.x / ASPHALT_TEXTURE_SCALE,
+        point.z / ASPHALT_TEXTURE_SCALE,
+    );
+}
+
+function setGeometryAttributes(
+    geometry: BufferGeometry,
+    positions: readonly number[],
+    textureCoordinates: readonly number[],
+    indices: number[],
+): void {
+    geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+    geometry.setAttribute(
+        'uv',
+        new Float32BufferAttribute(textureCoordinates, 2),
+    );
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
 }
 
 function calculatePathDirection(
@@ -346,13 +802,91 @@ function calculatePathDirection(
     const previousPoint: RoadPoint = points[Math.max(0, pointIndex - 1)];
     const nextPoint: RoadPoint =
         points[Math.min(points.length - 1, pointIndex + 1)];
-    const distance: number = Math.hypot(
-        nextPoint.x - previousPoint.x,
-        nextPoint.z - previousPoint.z,
+
+    return calculateUnitDirection(previousPoint, nextPoint);
+}
+
+function calculateUnitDirection(from: RoadPoint, to: RoadPoint): RoadPoint {
+    const distance: number = calculateDistance(from, to);
+
+    return { x: (to.x - from.x) / distance, z: (to.z - from.z) / distance };
+}
+
+function calculateDistance(from: RoadPoint, to: RoadPoint): number {
+    return Math.hypot(to.x - from.x, to.z - from.z);
+}
+
+function movePoint(
+    point: RoadPoint,
+    direction: RoadPoint,
+    distance: number,
+): RoadPoint {
+    return {
+        x: point.x + direction.x * distance,
+        z: point.z + direction.z * distance,
+    };
+}
+
+function offsetPoint(
+    point: RoadPoint,
+    direction: RoadPoint,
+    distance: number,
+): RoadPoint {
+    return movePoint(point, direction, distance);
+}
+
+function calculatePolygonCentre(points: readonly RoadPoint[]): RoadPoint {
+    const coordinateSum: RoadPoint = points.reduce(
+        (sum, point) => ({ x: sum.x + point.x, z: sum.z + point.z }),
+        { x: 0, z: 0 },
     );
 
     return {
-        x: (nextPoint.x - previousPoint.x) / distance,
-        z: (nextPoint.z - previousPoint.z) / distance,
+        x: coordinateSum.x / points.length,
+        z: coordinateSum.z / points.length,
     };
+}
+
+function createAsphaltTexture(): DataTexture {
+    const pixelCount: number = ASPHALT_TEXTURE_SIZE * ASPHALT_TEXTURE_SIZE;
+    const pixels: Uint8Array = new Uint8Array(pixelCount * 4);
+
+    for (let pixelIndex: number = 0; pixelIndex < pixelCount; pixelIndex += 1) {
+        const noise: number = calculateAsphaltNoise(pixelIndex);
+        const offset: number = pixelIndex * 4;
+
+        pixels[offset] = noise;
+        pixels[offset + 1] = noise;
+        pixels[offset + 2] = noise;
+        pixels[offset + 3] = 255;
+    }
+
+    const texture = new DataTexture(
+        pixels,
+        ASPHALT_TEXTURE_SIZE,
+        ASPHALT_TEXTURE_SIZE,
+        RGBAFormat,
+    );
+    texture.colorSpace = SRGBColorSpace;
+    texture.magFilter = LinearFilter;
+    texture.minFilter = LinearFilter;
+    texture.wrapS = RepeatWrapping;
+    texture.wrapT = RepeatWrapping;
+    texture.needsUpdate = true;
+
+    return texture;
+}
+
+function calculateAsphaltNoise(pixelIndex: number): number {
+    const x: number = pixelIndex % ASPHALT_TEXTURE_SIZE;
+    const y: number = Math.floor(pixelIndex / ASPHALT_TEXTURE_SIZE);
+    const positionHash: number =
+        Math.imul(x + 1, 374_761_393) + Math.imul(y + 1, 668_265_263);
+    const mixedHash: number = Math.imul(
+        positionHash ^ (positionHash >>> 13),
+        1_274_126_177,
+    );
+    const hash: number = mixedHash ^ (mixedHash >>> 16);
+
+    return (hash & 31) === 0 ? 118 : 158 + ((hash >>> 16) % 72);
 }

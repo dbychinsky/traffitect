@@ -12,7 +12,7 @@ describe('useRoadEditorStore', () => {
             isAngleSnapEnabled: true,
             selectedRoadShape: 'straight',
             selectedRoadDirection: 'two-way',
-            hoveredRoadNodeId: null,
+            hoveredRoadConnection: null,
         });
     });
 
@@ -60,7 +60,7 @@ describe('useRoadEditorStore', () => {
         expect(useRoadEditorStore.getState().isRoadToolActive).toBe(true);
     });
 
-    it('starts a new draft on the third click instead of extending the road', () => {
+    it('starts a new one-segment draft on the third click', () => {
         const roadEditor = useRoadEditorStore.getState();
 
         roadEditor.activateRoadTool();
@@ -89,6 +89,20 @@ describe('useRoadEditorStore', () => {
         expect(
             useRoadEditorStore.getState().network.segments[1].startNodeId,
         ).toBe(endpointNodeId);
+    });
+
+    it('creates a connected intersection when a new road crosses a segment', () => {
+        const roadEditor = useRoadEditorStore.getState();
+
+        roadEditor.activateRoadTool();
+        roadEditor.placeRoadPoint({ x: -5, z: 0 });
+        roadEditor.placeRoadPoint({ x: 5, z: 0 });
+        roadEditor.finishRoadWithoutPreviewSection();
+        roadEditor.placeRoadPoint({ x: 0, z: -5 });
+        roadEditor.placeRoadPoint({ x: 0, z: 5 });
+
+        expect(useRoadEditorStore.getState().network.nodes).toHaveLength(5);
+        expect(useRoadEditorStore.getState().network.segments).toHaveLength(4);
     });
 
     it('cancels only the unfinished straight draft on a short right click', () => {

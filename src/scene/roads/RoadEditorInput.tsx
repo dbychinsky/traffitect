@@ -1,9 +1,9 @@
 import { useEffect, useRef, type ReactElement } from 'react';
 import type { ThreeEvent } from '@react-three/fiber';
 import {
-    findNearestRoadNode,
+    findNearestRoadConnection,
     ROAD_ENDPOINT_SNAP_DISTANCE,
-    type RoadNode,
+    type RoadConnection,
 } from '#/roads/network';
 import type { RoadPoint } from '#/roads/model';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
@@ -37,8 +37,8 @@ export function RoadEditorInput(): ReactElement {
     const updateRoadPreview = useRoadEditorStore(
         (state) => state.updateRoadPreview,
     );
-    const setHoveredRoadNodeId = useRoadEditorStore(
-        (state) => state.setHoveredRoadNodeId,
+    const setHoveredRoadConnection = useRoadEditorStore(
+        (state) => state.setHoveredRoadConnection,
     );
     const rightClickState = useRef<RightClickState | null>(null);
 
@@ -120,22 +120,25 @@ export function RoadEditorInput(): ReactElement {
         const pointerPoint: RoadPoint = toRoadPoint(event);
 
         if (draft === null && selectedRoadShape === 'straight') {
-            const nearestNode: RoadNode | null = findNearestRoadNode(
+            const nearestConnection: RoadConnection | null =
+                findNearestRoadConnection(
+                    network,
+                    pointerPoint,
+                    ROAD_ENDPOINT_SNAP_DISTANCE,
+                );
+            setHoveredRoadConnection(nearestConnection);
+            return;
+        }
+
+        setHoveredRoadConnection(null);
+        const nearestConnection: RoadConnection | null =
+            findNearestRoadConnection(
                 network,
                 pointerPoint,
                 ROAD_ENDPOINT_SNAP_DISTANCE,
             );
-            setHoveredRoadNodeId(nearestNode?.id ?? null);
-            return;
-        }
-
-        setHoveredRoadNodeId(null);
-        const nearestNode: RoadNode | null = findNearestRoadNode(
-            network,
-            pointerPoint,
-            ROAD_ENDPOINT_SNAP_DISTANCE,
-        );
-        const previewPoint: RoadPoint = nearestNode?.point ?? pointerPoint;
+        const previewPoint: RoadPoint =
+            nearestConnection?.point ?? pointerPoint;
 
         updateRoadPreview(previewPoint);
     }
@@ -148,18 +151,18 @@ export function RoadEditorInput(): ReactElement {
         }
 
         const pointerPoint: RoadPoint = toRoadPoint(event);
-        const nearestNode: RoadNode | null =
+        const nearestConnection: RoadConnection | null =
             selectedRoadShape === 'straight'
-                ? findNearestRoadNode(
+                ? findNearestRoadConnection(
                       network,
                       pointerPoint,
                       ROAD_ENDPOINT_SNAP_DISTANCE,
                   )
                 : null;
-        const startPoint: RoadPoint = nearestNode?.point ?? pointerPoint;
+        const startPoint: RoadPoint = nearestConnection?.point ?? pointerPoint;
 
-        setHoveredRoadNodeId(null);
-        placeRoadPoint(startPoint, nearestNode?.id ?? null);
+        setHoveredRoadConnection(null);
+        placeRoadPoint(startPoint, nearestConnection?.nodeId ?? null);
     }
 
     return (
