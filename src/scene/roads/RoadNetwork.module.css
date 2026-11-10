@@ -7,16 +7,16 @@
     display: flex;
     flex-direction: column;
     gap: 3px;
-    min-width: 92px;
-    padding: 6px 8px;
-    border: 1px solid rgba(255, 255, 255, 0.18);
-    border-radius: 4px;
-    background: rgba(10, 18, 24, 0.9);
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
     color: #f4f7f8;
     font-family: sans-serif;
     font-size: 11px;
     line-height: 1.2;
     white-space: nowrap;
+    text-shadow: 0 1px 3px rgb(0 0 0 / 90%);
 }
 
 .guideMode {
@@ -35,7 +35,6 @@
 
 .lengthPanel {
     align-items: center;
-    min-width: 64px;
 }
 
 .lengthValue {
@@ -44,7 +43,6 @@
 
 .anglePanel {
     align-items: center;
-    min-width: 48px;
 }
 
 .angleValue {

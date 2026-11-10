@@ -33,7 +33,7 @@ function SceneContent(): ReactElement {
 export function CityScene(): ReactElement {
     return (
         <Canvas
-            camera={{ far: 100, fov: 45, near: 0.1, position: [12, 10, 12] }}
+            camera={{ far: 100, fov: 45, near: 0.1, position: [16, 40, 24] }}
         >
             <SceneContent />
         </Canvas>

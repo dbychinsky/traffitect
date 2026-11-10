@@ -53,8 +53,9 @@ The first segment remains freeform so that a road can start at any direction.
 
 ## Construction States
 
-Only the current, unconfirmed section is a transparent blueprint with an opaque
-centre line.
+Only the current, unconfirmed section is a transparent blueprint. Straight
+road previews retain their centre line; curved previews use the white dashed
+construction trajectory instead.
 
 The second left click confirms a straight-road preview and renders it as an
 opaque asphalt road. The draft is then cleared so the next left click starts a

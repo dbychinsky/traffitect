@@ -42,10 +42,14 @@ const ROAD_MARKING_GAP_LENGTH: number = 0.42;
 const ROAD_MARKING_JUNCTION_INSET: number = 0.18;
 const ROAD_MARKING_JOIN_SEGMENTS: number = 8;
 const END_CAP_SEGMENTS: number = 24;
-const TRAJECTORY_DASH_LENGTH: number = 0.48;
-const TRAJECTORY_GAP_LENGTH: number = 0.3;
-const TRAJECTORY_WIDTH: number = 0.035;
-const TRAJECTORY_ELEVATION: number = ROAD_ELEVATION + 0.025;
+const TRAJECTORY_DASH_LENGTH: number = 0.32;
+const TRAJECTORY_GAP_LENGTH: number = 0.42;
+const TRAJECTORY_WIDTH: number = 0.06;
+const TRAJECTORY_ELEVATION: number = ROAD_ELEVATION + 0.08;
+const GUIDE_LABEL_ELEVATION: number = ROAD_ELEVATION + 0.16;
+const GUIDE_LABEL_GROUND_OFFSET: RoadPoint = { x: -2, z: -2 };
+const ANGLE_LABEL_GROUND_OFFSET: RoadPoint = { x: 0, z: 0 };
+const ROAD_LENGTH_LABEL_PROGRESS: number = 1;
 const ROAD_ENDPOINT_EQUALITY_DISTANCE: number = 0.000001;
 const ROAD_BLUEPRINT_OPACITY: number = 0.48;
 const ROAD_BLUEPRINT_MARKING_OPACITY: number = 0.9;
@@ -311,8 +315,10 @@ function RoadPathSurface({
         () =>
             mode === 'built'
                 ? [createRoadMarkingGeometry(renderPoints, profile, 0, 0)]
-                : createRoadPreviewMarkingGeometries(renderPoints, profile),
-        [mode, profile, renderPoints],
+                : isCurved
+                  ? []
+                  : createRoadPreviewMarkingGeometries(renderPoints, profile),
+        [isCurved, mode, profile, renderPoints],
     );
 
     if (points.length < 2) {
@@ -506,8 +512,10 @@ function RoadLengthIndicator({
         return null;
     }
 
-    const labelPoint: RoadPoint =
-        renderPoints[Math.floor(renderPoints.length / 2)];
+    const labelPoint: RoadPoint = getPointAtPathProgress(
+        renderPoints,
+        ROAD_LENGTH_LABEL_PROGRESS,
+    );
     const length: number = calculateRoadPathLength(renderPoints);
 
     return (
@@ -515,7 +523,10 @@ function RoadLengthIndicator({
             center
             className={styles.guideLabel}
             pointerEvents="none"
-            position={[labelPoint.x, ROAD_ELEVATION + 0.16, labelPoint.z]}
+            position={toGuideLabelPosition(
+                labelPoint,
+                GUIDE_LABEL_GROUND_OFFSET,
+            )}
         >
             <div className={`${styles.guidePanel} ${styles.lengthPanel}`}>
                 <strong className={styles.lengthValue}>
@@ -524,6 +535,36 @@ function RoadLengthIndicator({
             </div>
         </Html>
     );
+}
+
+function getPointAtPathProgress(
+    points: readonly RoadPoint[],
+    progress: number,
+): RoadPoint {
+    const targetDistance: number = calculateRoadPathLength(points) * progress;
+    let travelledDistance: number = 0;
+
+    for (let index: number = 0; index < points.length - 1; index += 1) {
+        const startPoint: RoadPoint = points[index];
+        const endPoint: RoadPoint = points[index + 1];
+        const segmentDistance: number = calculateDistance(startPoint, endPoint);
+
+        if (travelledDistance + segmentDistance >= targetDistance) {
+            const segmentProgress: number =
+                segmentDistance === 0
+                    ? 0
+                    : (targetDistance - travelledDistance) / segmentDistance;
+
+            return {
+                x: startPoint.x + (endPoint.x - startPoint.x) * segmentProgress,
+                z: startPoint.z + (endPoint.z - startPoint.z) * segmentProgress,
+            };
+        }
+
+        travelledDistance += segmentDistance;
+    }
+
+    return points.at(-1)!;
 }
 
 interface CurvedRoadTrajectoryProps {
@@ -546,14 +587,22 @@ function CurvedRoadTrajectory({
 
     return (
         <>
-            <mesh geometry={trajectoryGeometry}>
-                <meshBasicMaterial color={sceneColors.roadTrajectory} />
+            <mesh geometry={trajectoryGeometry} renderOrder={4}>
+                <meshBasicMaterial
+                    color="#ffffff"
+                    depthTest={false}
+                    side={DoubleSide}
+                    toneMapped={false}
+                />
             </mesh>
             <Html
                 center
                 className={styles.guideLabel}
                 pointerEvents="none"
-                position={[labelPoint.x, ROAD_ELEVATION + 0.16, labelPoint.z]}
+                position={toGuideLabelPosition(
+                    labelPoint,
+                    ANGLE_LABEL_GROUND_OFFSET,
+                )}
             >
                 <div className={`${styles.guidePanel} ${styles.anglePanel}`}>
                     <strong className={styles.angleValue}>
@@ -567,9 +616,20 @@ function CurvedRoadTrajectory({
 
 function calculateCurveGuideLabelPoint(guide: RoadCurveGuide): RoadPoint {
     return {
-        x: (guide.controlPoint.x + guide.targetPoint.x) / 2,
-        z: (guide.controlPoint.z + guide.targetPoint.z) / 2,
+        x: guide.controlPoint.x,
+        z: guide.controlPoint.z,
     };
+}
+
+function toGuideLabelPosition(
+    point: RoadPoint,
+    groundOffset: RoadPoint,
+): [number, number, number] {
+    return [
+        point.x + groundOffset.x,
+        GUIDE_LABEL_ELEVATION,
+        point.z + groundOffset.z,
+    ];
 }
 
 function createConfirmedDraftRoad(draft: RoadDraft | null): Road | null {
