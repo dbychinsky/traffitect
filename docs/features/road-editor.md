@@ -88,6 +88,8 @@ Connected straight segments are trimmed at shared nodes.
 Two-segment corners use a constant-radius curved surface and marking.
 T- and X-intersections use one junction polygon between trimmed sections, so
 road surfaces do not stack at intersections.
+The multiway junction contour uses the outer hull of all trimmed approach
+boundaries, so narrower approaches remain connected to a wider road surface.
 
 Four-lane roads are twice as wide as two-lane roads and render a double solid
 centre line between opposing directions plus one dashed divider for each

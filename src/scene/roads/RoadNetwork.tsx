@@ -18,6 +18,7 @@ import {
     createRoundedRoadPath,
     findNearestRoadEndpoint,
     getRoadWidth,
+    triangulateRoadPolygon,
     type RoadCurveGuide,
     type RoadJunctionPolygon,
     type RoadRenderLayout,
@@ -865,19 +866,13 @@ function createPolygonGeometry(
     elevation: number,
 ): BufferGeometry {
     const geometry = new BufferGeometry();
-    const centrePoint: RoadPoint = calculatePolygonCentre(points);
     const positions: number[] = [];
     const textureCoordinates: number[] = [];
-    const indices: number[] = [];
+    const indices: number[] = [...triangulateRoadPolygon(points)];
 
-    appendVertex(positions, textureCoordinates, centrePoint, elevation);
     points.forEach((point) =>
         appendVertex(positions, textureCoordinates, point, elevation),
     );
-
-    for (let index: number = 0; index < points.length; index += 1) {
-        indices.push(0, index + 1, ((index + 1) % points.length) + 1);
-    }
 
     setGeometryAttributes(geometry, positions, textureCoordinates, indices);
 
@@ -1461,18 +1456,6 @@ function offsetPoint(
     distance: number,
 ): RoadPoint {
     return movePoint(point, direction, distance);
-}
-
-function calculatePolygonCentre(points: readonly RoadPoint[]): RoadPoint {
-    const coordinateSum: RoadPoint = points.reduce(
-        (sum, point) => ({ x: sum.x + point.x, z: sum.z + point.z }),
-        { x: 0, z: 0 },
-    );
-
-    return {
-        x: coordinateSum.x / points.length,
-        z: coordinateSum.z / points.length,
-    };
 }
 
 function createAsphaltTexture(): DataTexture {

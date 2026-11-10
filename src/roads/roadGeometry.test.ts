@@ -8,6 +8,7 @@ import {
     findNearestRoadEndpoint,
     FOUR_LANE_ROAD_WIDTH,
     ROAD_WIDTH,
+    triangulateRoadPolygon,
 } from './roadGeometry';
 import {
     createRoadNetwork,
@@ -41,6 +42,23 @@ describe('calculateRoadPathLength', () => {
                 { x: 3, z: 8 },
             ]),
         ).toBeCloseTo(9);
+    });
+});
+
+describe('triangulateRoadPolygon', () => {
+    it('triangulates a concave road-surface contour without a centre fan', () => {
+        const indices: readonly number[] = triangulateRoadPolygon([
+            { x: 0, z: 0 },
+            { x: 3, z: 0 },
+            { x: 3, z: 1 },
+            { x: 1, z: 1 },
+            { x: 1, z: 3 },
+            { x: 0, z: 3 },
+        ]);
+
+        expect(indices).toHaveLength(12);
+        expect(indices.every((index) => index >= 0 && index < 6)).toBe(true);
+        expect(new Set(indices)).toEqual(new Set([0, 1, 2, 3, 4, 5]));
     });
 });
 
@@ -286,6 +304,43 @@ describe('createRoadRenderLayout', () => {
                 },
             ]),
         );
+    });
+
+    it('creates a finite shared contour for a reversed mixed-width T intersection', () => {
+        const wideRoad = expectInsertionSuccess(
+            insertRoadSegment(
+                createRoadNetwork(),
+                null,
+                { x: 5, z: 0 },
+                null,
+                { x: -5, z: 0 },
+                'four-lane',
+            ),
+        );
+        const intersection = expectInsertionSuccess(
+            insertRoadSegment(
+                wideRoad.network,
+                null,
+                { x: 0, z: 0 },
+                null,
+                { x: 0, z: 5 },
+                'two-lane',
+            ),
+        );
+        const layout = createRoadRenderLayout(intersection.network);
+
+        expect(layout.junctions).toHaveLength(1);
+        expect(layout.junctions[0].points).toEqual([
+            { x: -1.25, z: -1.25 },
+            { x: 1.25, z: -1.25 },
+            { x: 1.25, z: 1.25 },
+            { x: -1.25, z: 1.25 },
+        ]);
+        expect(
+            layout.junctions[0].points.every(
+                (point) => Number.isFinite(point.x) && Number.isFinite(point.z),
+            ),
+        ).toBe(true);
     });
 });
 

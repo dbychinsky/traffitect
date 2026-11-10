@@ -127,6 +127,32 @@ export function calculateRoadPathLength(points: readonly RoadPoint[]): number {
     return length;
 }
 
+/** Triangulates a simple road-surface contour without adding a centre vertex. */
+export function triangulateRoadPolygon(
+    points: readonly RoadPoint[],
+): readonly number[] {
+    const vertexIndices: number[] = points.map((_, index) => index);
+    const indices: number[] = [];
+    const winding: number = Math.sign(calculatePolygonSignedArea(points));
+
+    while (vertexIndices.length > 3) {
+        const earIndex: number = findEarIndex(points, vertexIndices, winding);
+
+        if (earIndex === -1) {
+            return [];
+        }
+
+        appendEarTriangle(indices, vertexIndices, earIndex);
+        vertexIndices.splice(earIndex, 1);
+    }
+
+    if (vertexIndices.length === 3) {
+        indices.push(vertexIndices[0], vertexIndices[1], vertexIndices[2]);
+    }
+
+    return indices;
+}
+
 /** Finds the closest endpoint among separately stored curved roads. */
 export function findNearestRoadEndpoint(
     roads: readonly Road[],
@@ -249,6 +275,148 @@ function calculateNodeDegrees(
     }
 
     return nodeDegrees;
+}
+
+function findEarIndex(
+    points: readonly RoadPoint[],
+    vertexIndices: readonly number[],
+    winding: number,
+): number {
+    for (
+        let vertexIndex: number = 0;
+        vertexIndex < vertexIndices.length;
+        vertexIndex += 1
+    ) {
+        if (isEar(points, vertexIndices, vertexIndex, winding)) {
+            return vertexIndex;
+        }
+    }
+
+    return -1;
+}
+
+function isEar(
+    points: readonly RoadPoint[],
+    vertexIndices: readonly number[],
+    vertexIndex: number,
+    winding: number,
+): boolean {
+    const triangleVertexIndices: readonly [number, number, number] =
+        getEarTriangleVertexIndices(vertexIndices, vertexIndex);
+    const trianglePoints: readonly [RoadPoint, RoadPoint, RoadPoint] = [
+        points[triangleVertexIndices[0]],
+        points[triangleVertexIndices[1]],
+        points[triangleVertexIndices[2]],
+    ];
+
+    return (
+        isConvexTriangle(trianglePoints, winding) &&
+        !containsOtherPolygonVertex(
+            points,
+            vertexIndices,
+            triangleVertexIndices,
+        )
+    );
+}
+
+function getEarTriangleVertexIndices(
+    vertexIndices: readonly number[],
+    vertexIndex: number,
+): readonly [number, number, number] {
+    const previousIndex: number =
+        vertexIndices[
+            (vertexIndex - 1 + vertexIndices.length) % vertexIndices.length
+        ];
+    const currentIndex: number = vertexIndices[vertexIndex];
+    const nextIndex: number =
+        vertexIndices[(vertexIndex + 1) % vertexIndices.length];
+
+    return [previousIndex, currentIndex, nextIndex];
+}
+
+function isConvexTriangle(
+    points: readonly [RoadPoint, RoadPoint, RoadPoint],
+    winding: number,
+): boolean {
+    const firstEdge: RoadPoint = subtractPoints(points[1], points[0]);
+    const secondEdge: RoadPoint = subtractPoints(points[2], points[1]);
+
+    return (
+        crossProduct(firstEdge, secondEdge) * winding > POINT_EQUALITY_EPSILON
+    );
+}
+
+function containsOtherPolygonVertex(
+    points: readonly RoadPoint[],
+    vertexIndices: readonly number[],
+    triangleVertexIndices: readonly [number, number, number],
+): boolean {
+    return vertexIndices.some(
+        (vertexIndex) =>
+            !triangleVertexIndices.includes(vertexIndex) &&
+            isPointInsideTriangle(
+                points[vertexIndex],
+                points[triangleVertexIndices[0]],
+                points[triangleVertexIndices[1]],
+                points[triangleVertexIndices[2]],
+            ),
+    );
+}
+
+function isPointInsideTriangle(
+    point: RoadPoint,
+    firstVertex: RoadPoint,
+    secondVertex: RoadPoint,
+    thirdVertex: RoadPoint,
+): boolean {
+    const firstSide: number = crossProduct(
+        subtractPoints(secondVertex, firstVertex),
+        subtractPoints(point, firstVertex),
+    );
+    const secondSide: number = crossProduct(
+        subtractPoints(thirdVertex, secondVertex),
+        subtractPoints(point, secondVertex),
+    );
+    const thirdSide: number = crossProduct(
+        subtractPoints(firstVertex, thirdVertex),
+        subtractPoints(point, thirdVertex),
+    );
+
+    return (
+        (firstSide >= -POINT_EQUALITY_EPSILON &&
+            secondSide >= -POINT_EQUALITY_EPSILON &&
+            thirdSide >= -POINT_EQUALITY_EPSILON) ||
+        (firstSide <= POINT_EQUALITY_EPSILON &&
+            secondSide <= POINT_EQUALITY_EPSILON &&
+            thirdSide <= POINT_EQUALITY_EPSILON)
+    );
+}
+
+function appendEarTriangle(
+    indices: number[],
+    vertexIndices: readonly number[],
+    vertexIndex: number,
+): void {
+    indices.push(...getEarTriangleVertexIndices(vertexIndices, vertexIndex));
+}
+
+function calculatePolygonSignedArea(points: readonly RoadPoint[]): number {
+    return points.reduce((area: number, point: RoadPoint, index: number) => {
+        const nextPoint: RoadPoint = points[(index + 1) % points.length];
+
+        return area + point.x * nextPoint.z - nextPoint.x * point.z;
+    }, 0);
+}
+
+function subtractPoints(minuend: RoadPoint, subtrahend: RoadPoint): RoadPoint {
+    return {
+        x: minuend.x - subtrahend.x,
+        z: minuend.z - subtrahend.z,
+    };
+}
+
+function crossProduct(first: RoadPoint, second: RoadPoint): number {
+    return first.x * second.z - first.z * second.x;
 }
 
 function createRenderSection(
@@ -377,10 +545,7 @@ function createJunctionPolygon(
         appendSegmentBoundaryPoints(boundaryPoints, network, node, segment);
     }
 
-    const points: readonly RoadPoint[] = sortAndDeduplicateBoundaryPoints(
-        boundaryPoints,
-        node.point,
-    );
+    const points: readonly RoadPoint[] = createJunctionContour(boundaryPoints);
 
     return points.length >= 3
         ? [
@@ -682,19 +847,66 @@ function getOppositeNodeId(
     return segment.endNodeId === nodeId ? segment.startNodeId : null;
 }
 
-function sortAndDeduplicateBoundaryPoints(
+function createJunctionContour(
+    boundaryPoints: readonly RoadPoint[],
+): readonly RoadPoint[] {
+    const sortedPoints: readonly RoadPoint[] =
+        sortAndDeduplicatePoints(boundaryPoints);
+
+    if (sortedPoints.length < 3) {
+        return sortedPoints;
+    }
+
+    const lowerHull: RoadPoint[] = createConvexHullHalf(sortedPoints);
+    const upperHull: RoadPoint[] = createConvexHullHalf(
+        [...sortedPoints].reverse(),
+    );
+
+    return [...lowerHull.slice(0, -1), ...upperHull.slice(0, -1)];
+}
+
+function sortAndDeduplicatePoints(
     points: readonly RoadPoint[],
-    centrePoint: RoadPoint,
 ): readonly RoadPoint[] {
     const sortedPoints: readonly RoadPoint[] = [...points].sort(
         (firstPoint, secondPoint) =>
-            calculateAngle(centrePoint, firstPoint) -
-            calculateAngle(centrePoint, secondPoint),
+            firstPoint.x === secondPoint.x
+                ? firstPoint.z - secondPoint.z
+                : firstPoint.x - secondPoint.x,
     );
 
     return sortedPoints.filter(
         (point, index) =>
             index === 0 || !arePointsEqual(point, sortedPoints[index - 1]),
+    );
+}
+
+function createConvexHullHalf(points: readonly RoadPoint[]): RoadPoint[] {
+    const hull: RoadPoint[] = [];
+
+    for (const point of points) {
+        while (
+            hull.length >= 2 &&
+            calculateHullTurn(hull.at(-2)!, hull.at(-1)!, point) <=
+                POINT_EQUALITY_EPSILON
+        ) {
+            hull.pop();
+        }
+
+        hull.push(point);
+    }
+
+    return hull;
+}
+
+function calculateHullTurn(
+    startPoint: RoadPoint,
+    middlePoint: RoadPoint,
+    endPoint: RoadPoint,
+): number {
+    return crossProduct(
+        subtractPoints(middlePoint, startPoint),
+        subtractPoints(endPoint, middlePoint),
     );
 }
 
