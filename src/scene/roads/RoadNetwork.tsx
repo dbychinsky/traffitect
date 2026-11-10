@@ -36,9 +36,10 @@ import styles from './RoadNetwork.module.css';
 
 const ROAD_ELEVATION: number = 0.04;
 const ROAD_MARKING_ELEVATION: number = 0.012;
-const ROAD_MARKING_WIDTH: number = 0.07;
-const ROAD_MARKING_DASH_LENGTH: number = 0.6;
-const ROAD_MARKING_GAP_LENGTH: number = 0.42;
+const ROAD_MARKING_WIDTH: number = 0.035;
+const ROAD_MARKING_DASH_LENGTH: number = 0.38;
+const ROAD_MARKING_GAP_LENGTH: number = 0.32;
+const ROAD_MARKING_DOUBLE_LINE_GAP: number = 0.11;
 const ROAD_MARKING_JUNCTION_INSET: number = 0.18;
 const ROAD_MARKING_JOIN_SEGMENTS: number = 8;
 const END_CAP_SEGMENTS: number = 24;
@@ -790,10 +791,16 @@ function appendRoadStripVertices(
             smoothStep(pathProgresses[pointIndex]),
         );
         const halfWidth: number = width / 2;
-        const direction: RoadPoint = calculatePathDirection(points, pointIndex);
-        const normal: RoadPoint = { x: -direction.z, z: direction.x };
-        const leftPoint: RoadPoint = offsetPoint(point, normal, halfWidth);
-        const rightPoint: RoadPoint = offsetPoint(point, normal, -halfWidth);
+        const leftPoint: RoadPoint = calculatePathOffsetPoint(
+            points,
+            pointIndex,
+            halfWidth,
+        );
+        const rightPoint: RoadPoint = calculatePathOffsetPoint(
+            points,
+            pointIndex,
+            -halfWidth,
+        );
 
         appendVertex(positions, textureCoordinates, leftPoint, elevation);
         appendVertex(positions, textureCoordinates, rightPoint, elevation);
@@ -880,12 +887,14 @@ function createPolygonGeometry(
 function createSectionMarkingGeometry(
     section: RoadRenderSection,
 ): BufferGeometry {
-    const startInset: number = section.hasStartJunction
-        ? ROAD_MARKING_JUNCTION_INSET
-        : 0;
-    const endInset: number = section.hasEndJunction
-        ? ROAD_MARKING_JUNCTION_INSET
-        : 0;
+    const startInset: number =
+        section.hasStartJunction && !section.hasStartCurvedJunction
+            ? ROAD_MARKING_JUNCTION_INSET
+            : 0;
+    const endInset: number =
+        section.hasEndJunction && !section.hasEndCurvedJunction
+            ? ROAD_MARKING_JUNCTION_INSET
+            : 0;
 
     return createRoadMarkingGeometry(
         [section.startPoint, section.endPoint],
@@ -927,14 +936,24 @@ function createRoadTransitionMarkingGeometry(
     const indices: number[] = [];
     const wideAtStart: boolean = startProfile === 'four-lane';
 
-    appendPathMarking(
-        positions,
-        textureCoordinates,
-        indices,
-        points,
-        0,
-        calculateRoadPathLength(points),
-    );
+    const centerLineOffsets: readonly number[] =
+        startProfile === 'four-lane' || endProfile === 'four-lane'
+            ? [
+                  -ROAD_MARKING_DOUBLE_LINE_GAP / 2,
+                  ROAD_MARKING_DOUBLE_LINE_GAP / 2,
+              ]
+            : [0];
+
+    for (const offset of centerLineOffsets) {
+        appendPathMarking(
+            positions,
+            textureCoordinates,
+            indices,
+            offsetRoadPath(points, offset),
+            0,
+            calculateRoadPathLength(points),
+        );
+    }
 
     for (const side of [-1, 1] as const) {
         const dividerPath: readonly RoadPoint[] = createTransitionDividerPath(
@@ -1033,7 +1052,10 @@ function getRoadMarkingLayout(profile: RoadProfile): RoadMarkingLayout {
     return profile === 'four-lane'
         ? {
               dashedOffsets: [-roadWidth / 4, roadWidth / 4],
-              solidOffsets: [0],
+              solidOffsets: [
+                  -ROAD_MARKING_DOUBLE_LINE_GAP / 2,
+                  ROAD_MARKING_DOUBLE_LINE_GAP / 2,
+              ],
           }
         : { dashedOffsets: [0], solidOffsets: [] };
 }
@@ -1097,11 +1119,9 @@ function offsetRoadPath(
         return points;
     }
 
-    return points.map((point, index) => {
-        const direction: RoadPoint = calculatePathDirection(points, index);
-
-        return offsetPoint(point, { x: -direction.z, z: direction.x }, offset);
-    });
+    return points.map((_, index) =>
+        calculatePathOffsetPoint(points, index, offset),
+    );
 }
 
 function createDashedTrajectoryGeometry(
@@ -1342,6 +1362,76 @@ function calculatePathDirection(
         points[Math.min(points.length - 1, pointIndex + 1)];
 
     return calculateUnitDirection(previousPoint, nextPoint);
+}
+
+function calculatePathOffsetPoint(
+    points: readonly RoadPoint[],
+    pointIndex: number,
+    offset: number,
+): RoadPoint {
+    const point: RoadPoint = points[pointIndex];
+    const incomingStart: RoadPoint =
+        points[pointIndex === 0 ? 0 : pointIndex - 1];
+    const incomingEnd: RoadPoint = points[pointIndex === 0 ? 1 : pointIndex];
+    const incomingDirection: RoadPoint = calculateUnitDirection(
+        incomingStart,
+        incomingEnd,
+    );
+    const outgoingStart: RoadPoint =
+        points[pointIndex === points.length - 1 ? pointIndex - 1 : pointIndex];
+    const outgoingEnd: RoadPoint =
+        points[pointIndex === points.length - 1 ? pointIndex : pointIndex + 1];
+    const outgoingDirection: RoadPoint = calculateUnitDirection(
+        outgoingStart,
+        outgoingEnd,
+    );
+    const incomingNormal: RoadPoint = {
+        x: -incomingDirection.z,
+        z: incomingDirection.x,
+    };
+    const outgoingNormal: RoadPoint = {
+        x: -outgoingDirection.z,
+        z: outgoingDirection.x,
+    };
+    const incomingPoint: RoadPoint = offsetPoint(point, incomingNormal, offset);
+    const outgoingPoint: RoadPoint = offsetPoint(point, outgoingNormal, offset);
+    const directionCrossProduct: number = calculateCrossProduct(
+        incomingDirection,
+        outgoingDirection,
+    );
+
+    if (Math.abs(directionCrossProduct) <= 0.000001) {
+        const normal: RoadPoint = {
+            x: incomingNormal.x + outgoingNormal.x,
+            z: incomingNormal.z + outgoingNormal.z,
+        };
+        const normalLength: number = Math.hypot(normal.x, normal.z);
+
+        return offsetPoint(
+            point,
+            normalLength <= 0.000001
+                ? incomingNormal
+                : {
+                      x: normal.x / normalLength,
+                      z: normal.z / normalLength,
+                  },
+            offset,
+        );
+    }
+
+    const pointDifference: RoadPoint = {
+        x: outgoingPoint.x - incomingPoint.x,
+        z: outgoingPoint.z - incomingPoint.z,
+    };
+    const intersectionProgress: number =
+        calculateCrossProduct(pointDifference, outgoingDirection) /
+        directionCrossProduct;
+
+    return movePoint(incomingPoint, incomingDirection, intersectionProgress);
+}
+
+function calculateCrossProduct(first: RoadPoint, second: RoadPoint): number {
+    return first.x * second.z - first.z * second.x;
 }
 
 function calculateUnitDirection(from: RoadPoint, to: RoadPoint): RoadPoint {

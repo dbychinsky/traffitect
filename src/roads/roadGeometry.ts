@@ -27,6 +27,8 @@ export interface RoadRenderSection {
     readonly hasEndCap: boolean;
     readonly hasStartJunction: boolean;
     readonly hasEndJunction: boolean;
+    readonly hasStartCurvedJunction: boolean;
+    readonly hasEndCurvedJunction: boolean;
 }
 
 /** Paved polygon or curved path that joins roads at one network node. */
@@ -56,7 +58,7 @@ const MAXIMUM_CORNER_RADIUS: number = 2;
 const CURVE_SUBDIVISIONS: number = 8;
 const COLLINEAR_DIRECTION_DOT_PRODUCT: number = 0.999;
 const POINT_EQUALITY_EPSILON: number = 0.000001;
-const CURVE_JOIN_OVERLAP: number = 0.03;
+const CURVE_JOIN_OVERLAP: number = 0.12;
 const ROAD_PROFILE_TRANSITION_DISTANCE: number = 3;
 
 interface IncidentRoad {
@@ -265,6 +267,16 @@ function createRenderSection(
     const width: number = getRoadWidth(segment.profile);
     const startDegree: number = nodeDegrees.get(segment.startNodeId) ?? 0;
     const endDegree: number = nodeDegrees.get(segment.endNodeId) ?? 0;
+    const hasStartCurvedJunction: boolean = isCurvedJunction(
+        network,
+        segment.startNodeId,
+        startDegree,
+    );
+    const hasEndCurvedJunction: boolean = isCurvedJunction(
+        network,
+        segment.endNodeId,
+        endDegree,
+    );
     const startTrim: number = calculateJunctionTrim(
         network,
         segment.startNodeId,
@@ -290,8 +302,24 @@ function createRenderSection(
             hasEndCap: endDegree <= 1,
             hasStartJunction: startDegree > 1,
             hasEndJunction: endDegree > 1,
+            hasStartCurvedJunction,
+            hasEndCurvedJunction,
         },
     ];
+}
+
+function isCurvedJunction(
+    network: RoadNetwork,
+    nodeId: string,
+    nodeDegree: number,
+): boolean {
+    if (nodeDegree !== 2) {
+        return false;
+    }
+
+    const node: RoadNode | null = getRoadNode(network, nodeId);
+
+    return node !== null && createRoadJoin(network, node) !== null;
 }
 
 function calculateJunctionTrim(

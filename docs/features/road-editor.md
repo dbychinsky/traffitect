@@ -89,8 +89,9 @@ Two-segment corners use a constant-radius curved surface and marking.
 T- and X-intersections use one junction polygon between trimmed sections, so
 road surfaces do not stack at intersections.
 
-Four-lane roads are twice as wide as two-lane roads and render a solid centre
-line between opposing directions plus one dashed divider for each direction.
+Four-lane roads are twice as wide as two-lane roads and render a double solid
+centre line between opposing directions plus one dashed divider for each
+direction.
 Mixed-width straight roads retain their own widths at connections and
 intersections.
 

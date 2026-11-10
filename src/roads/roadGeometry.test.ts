@@ -121,14 +121,20 @@ describe('createRoadRenderLayout', () => {
         expect(layout.junctions).toHaveLength(1);
         expect(layout.junctions[0].points).toEqual([]);
         expect(layout.junctions[0].pathPoints).toHaveLength(11);
-        expect(layout.junctions[0].pathPoints?.[0].x).toBeCloseTo(-2.03);
+        expect(layout.junctions[0].pathPoints?.[0].x).toBeCloseTo(-2.12);
         expect(layout.junctions[0].pathPoints?.[0].z).toBeCloseTo(0);
         expect(layout.junctions[0].pathPoints?.at(-1)?.x).toBeCloseTo(0);
-        expect(layout.junctions[0].pathPoints?.at(-1)?.z).toBeCloseTo(2.03);
+        expect(layout.junctions[0].pathPoints?.at(-1)?.z).toBeCloseTo(2.12);
         expect(layout.junctions[0].pathProfiles).toEqual([
             'two-lane',
             'two-lane',
         ]);
+        expect(layout.sections).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({ hasEndCurvedJunction: true }),
+                expect.objectContaining({ hasStartCurvedJunction: true }),
+            ]),
+        );
     });
 
     it('creates a centred width transition for collinear road profiles', () => {
@@ -161,9 +167,9 @@ describe('createRoadRenderLayout', () => {
             'four-lane',
         ]);
         expect(layout.junctions[0].pathPoints).toEqual([
-            { x: -3.03, z: 0 },
+            { x: -3.12, z: 0 },
             { x: 0, z: 0 },
-            { x: 3.03, z: 0 },
+            { x: 3.12, z: 0 },
         ]);
         expect(layout.sections[0].endPoint).toEqual({ x: -3, z: 0 });
         expect(layout.sections[1].startPoint).toEqual({ x: 3, z: 0 });
@@ -199,10 +205,10 @@ describe('createRoadRenderLayout', () => {
             'four-lane',
         ]);
         expect(layout.junctions[0].pathPoints).toHaveLength(11);
-        expect(layout.junctions[0].pathPoints?.[0].x).toBeCloseTo(-2.914);
+        expect(layout.junctions[0].pathPoints?.[0].x).toBeCloseTo(-3.004);
         expect(layout.junctions[0].pathPoints?.[0].z).toBeCloseTo(0);
-        expect(layout.junctions[0].pathPoints?.at(-1)?.x).toBeCloseTo(2.425);
-        expect(layout.junctions[0].pathPoints?.at(-1)?.z).toBeCloseTo(1.617);
+        expect(layout.junctions[0].pathPoints?.at(-1)?.x).toBeCloseTo(2.5);
+        expect(layout.junctions[0].pathPoints?.at(-1)?.z).toBeCloseTo(1.667);
     });
 
     it('creates one shared polygon and trimmed sections for an X intersection', () => {
