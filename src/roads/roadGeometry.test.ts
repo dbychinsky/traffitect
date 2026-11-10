@@ -125,6 +125,84 @@ describe('createRoadRenderLayout', () => {
         expect(layout.junctions[0].pathPoints?.[0].z).toBeCloseTo(0);
         expect(layout.junctions[0].pathPoints?.at(-1)?.x).toBeCloseTo(0);
         expect(layout.junctions[0].pathPoints?.at(-1)?.z).toBeCloseTo(2.03);
+        expect(layout.junctions[0].pathProfiles).toEqual([
+            'two-lane',
+            'two-lane',
+        ]);
+    });
+
+    it('creates a centred width transition for collinear road profiles', () => {
+        const narrowRoad = expectInsertionSuccess(
+            insertRoadSegment(
+                createRoadNetwork(),
+                null,
+                { x: -8, z: 0 },
+                null,
+                { x: 0, z: 0 },
+                'two-lane',
+            ),
+        );
+        const connectionNodeId: string = narrowRoad.network.nodes[1].id;
+        const connectedRoad = expectInsertionSuccess(
+            insertRoadSegment(
+                narrowRoad.network,
+                connectionNodeId,
+                { x: 0, z: 0 },
+                null,
+                { x: 8, z: 0 },
+                'four-lane',
+            ),
+        );
+        const layout = createRoadRenderLayout(connectedRoad.network);
+
+        expect(layout.junctions).toHaveLength(1);
+        expect(layout.junctions[0].pathProfiles).toEqual([
+            'two-lane',
+            'four-lane',
+        ]);
+        expect(layout.junctions[0].pathPoints).toEqual([
+            { x: -3.03, z: 0 },
+            { x: 0, z: 0 },
+            { x: 3.03, z: 0 },
+        ]);
+        expect(layout.sections[0].endPoint).toEqual({ x: -3, z: 0 });
+        expect(layout.sections[1].startPoint).toEqual({ x: 3, z: 0 });
+    });
+
+    it('creates a width transition along an angled connection', () => {
+        const narrowRoad = expectInsertionSuccess(
+            insertRoadSegment(
+                createRoadNetwork(),
+                null,
+                { x: -8, z: 0 },
+                null,
+                { x: 0, z: 0 },
+                'two-lane',
+            ),
+        );
+        const connectionNodeId: string = narrowRoad.network.nodes[1].id;
+        const connectedRoad = expectInsertionSuccess(
+            insertRoadSegment(
+                narrowRoad.network,
+                connectionNodeId,
+                { x: 0, z: 0 },
+                null,
+                { x: 6, z: 4 },
+                'four-lane',
+            ),
+        );
+        const layout = createRoadRenderLayout(connectedRoad.network);
+
+        expect(layout.junctions).toHaveLength(1);
+        expect(layout.junctions[0].pathProfiles).toEqual([
+            'two-lane',
+            'four-lane',
+        ]);
+        expect(layout.junctions[0].pathPoints).toHaveLength(11);
+        expect(layout.junctions[0].pathPoints?.[0].x).toBeCloseTo(-2.914);
+        expect(layout.junctions[0].pathPoints?.[0].z).toBeCloseTo(0);
+        expect(layout.junctions[0].pathPoints?.at(-1)?.x).toBeCloseTo(2.425);
+        expect(layout.junctions[0].pathPoints?.at(-1)?.z).toBeCloseTo(1.617);
     });
 
     it('creates one shared polygon and trimmed sections for an X intersection', () => {

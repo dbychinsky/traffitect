@@ -35,6 +35,7 @@ export interface RoadJunctionPolygon {
     readonly profile: RoadProfile;
     readonly points: readonly RoadPoint[];
     readonly pathPoints: readonly RoadPoint[] | null;
+    readonly pathProfiles: readonly [RoadProfile, RoadProfile] | null;
 }
 
 /** Geometry-independent data used to render a connected road network. */
@@ -56,14 +57,17 @@ const CURVE_SUBDIVISIONS: number = 8;
 const COLLINEAR_DIRECTION_DOT_PRODUCT: number = 0.999;
 const POINT_EQUALITY_EPSILON: number = 0.000001;
 const CURVE_JOIN_OVERLAP: number = 0.03;
+const ROAD_PROFILE_TRANSITION_DISTANCE: number = 3;
 
 interface IncidentRoad {
     readonly direction: RoadPoint;
     readonly length: number;
+    readonly profile: RoadProfile;
 }
 
-interface CurvedRoadJoin {
+interface RoadJoin {
     readonly pathPoints: readonly RoadPoint[];
+    readonly pathProfiles: readonly [RoadProfile, RoadProfile];
     readonly tangentDistance: number;
 }
 
@@ -306,8 +310,8 @@ function calculateJunctionTrim(
     }
 
     const node: RoadNode | null = getRoadNode(network, nodeId);
-    const join: CurvedRoadJoin | null =
-        node === null ? null : createCurvedRoadJoin(network, node);
+    const join: RoadJoin | null =
+        node === null ? null : createRoadJoin(network, node);
 
     return join?.tangentDistance ?? 0;
 }
@@ -324,7 +328,7 @@ function createJunctionPolygon(
     }
 
     if (nodeDegree === 2) {
-        const join: CurvedRoadJoin | null = createCurvedRoadJoin(network, node);
+        const join: RoadJoin | null = createRoadJoin(network, node);
 
         return join === null
             ? []
@@ -334,6 +338,7 @@ function createJunctionPolygon(
                       profile: resolveJunctionProfile(network, node.id),
                       points: [],
                       pathPoints: join.pathPoints,
+                      pathProfiles: join.pathProfiles,
                   },
               ];
     }
@@ -356,6 +361,7 @@ function createJunctionPolygon(
                   profile: resolveJunctionProfile(network, node.id),
                   points,
                   pathPoints: null,
+                  pathProfiles: null,
               },
           ]
         : [];
@@ -374,10 +380,7 @@ function resolveJunctionProfile(
         : 'two-lane';
 }
 
-function createCurvedRoadJoin(
-    network: RoadNetwork,
-    node: RoadNode,
-): CurvedRoadJoin | null {
+function createRoadJoin(network: RoadNetwork, node: RoadNode): RoadJoin | null {
     const incidentRoads: readonly IncidentRoad[] = getIncidentRoads(
         network,
         node,
@@ -392,25 +395,55 @@ function createCurvedRoadJoin(
         incidentRoads[1].direction,
     );
 
-    if (
-        angle <= POINT_EQUALITY_EPSILON ||
-        Math.abs(Math.PI - angle) <= POINT_EQUALITY_EPSILON
-    ) {
+    if (angle <= POINT_EQUALITY_EPSILON) {
         return null;
     }
 
     const maximumTangentDistance: number =
         Math.min(incidentRoads[0].length, incidentRoads[1].length) * 0.4;
+    const hasProfileTransition: boolean =
+        incidentRoads[0].profile !== incidentRoads[1].profile;
+    const pathProfiles: readonly [RoadProfile, RoadProfile] = [
+        incidentRoads[0].profile,
+        incidentRoads[1].profile,
+    ];
+
+    if (Math.abs(Math.PI - angle) <= POINT_EQUALITY_EPSILON) {
+        if (!hasProfileTransition) {
+            return null;
+        }
+
+        const tangentDistance: number = Math.min(
+            ROAD_PROFILE_TRANSITION_DISTANCE,
+            maximumTangentDistance,
+        );
+
+        return {
+            tangentDistance,
+            pathProfiles,
+            pathPoints: createStraightTransitionPath(
+                node.point,
+                incidentRoads[0].direction,
+                incidentRoads[1].direction,
+                tangentDistance,
+            ),
+        };
+    }
+
     const desiredTangentDistance: number =
         MAXIMUM_CORNER_RADIUS / Math.tan(angle / 2);
     const tangentDistance: number = Math.min(
-        desiredTangentDistance,
+        Math.max(
+            desiredTangentDistance,
+            hasProfileTransition ? ROAD_PROFILE_TRANSITION_DISTANCE : 0,
+        ),
         maximumTangentDistance,
     );
     const radius: number = tangentDistance * Math.tan(angle / 2);
 
     return {
         tangentDistance,
+        pathProfiles,
         pathPoints: createArcPath(
             node.point,
             incidentRoads[0].direction,
@@ -444,9 +477,31 @@ function getIncidentRoads(
                           oppositeNode.point,
                       ),
                       length: calculateDistance(node.point, oppositeNode.point),
+                      profile: segment.profile,
                   },
               ];
     });
+}
+
+function createStraightTransitionPath(
+    nodePoint: RoadPoint,
+    firstDirection: RoadPoint,
+    secondDirection: RoadPoint,
+    tangentDistance: number,
+): readonly RoadPoint[] {
+    return [
+        movePoint(
+            nodePoint,
+            firstDirection,
+            tangentDistance + CURVE_JOIN_OVERLAP,
+        ),
+        nodePoint,
+        movePoint(
+            nodePoint,
+            secondDirection,
+            tangentDistance + CURVE_JOIN_OVERLAP,
+        ),
+    ];
 }
 
 function calculateDirectionAngle(

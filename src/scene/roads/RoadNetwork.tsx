@@ -200,28 +200,32 @@ interface RoadJunctionProps {
 
 function RoadJunction({ junction }: RoadJunctionProps): ReactElement {
     const isCurvedJoin: boolean = junction.pathPoints !== null;
+    const pathStartProfile: RoadProfile =
+        junction.pathProfiles?.[0] ?? junction.profile;
+    const pathEndProfile: RoadProfile =
+        junction.pathProfiles?.[1] ?? junction.profile;
     const geometry: BufferGeometry = useMemo(
         () =>
             junction.pathPoints === null
                 ? createPolygonGeometry(junction.points, ROAD_ELEVATION)
                 : createRoadStripGeometry(
                       junction.pathPoints,
-                      getRoadWidth(junction.profile),
+                      getRoadWidth(pathStartProfile),
                       ROAD_ELEVATION,
+                      getRoadWidth(pathEndProfile),
                   ),
-        [junction],
+        [junction, pathEndProfile, pathStartProfile],
     );
     const markingGeometry: BufferGeometry | null = useMemo(
         () =>
             junction.pathPoints === null
                 ? null
-                : createRoadMarkingGeometry(
+                : createRoadTransitionMarkingGeometry(
                       junction.pathPoints,
-                      junction.profile,
-                      0,
-                      0,
+                      pathStartProfile,
+                      pathEndProfile,
                   ),
-        [junction],
+        [junction, pathEndProfile, pathStartProfile],
     );
 
     return (
@@ -681,8 +685,9 @@ function RoadConnectionMarker({
 
 function createRoadStripGeometry(
     points: readonly RoadPoint[],
-    width: number,
+    startWidth: number,
     elevation: number,
+    endWidth: number = startWidth,
 ): BufferGeometry {
     const geometry = new BufferGeometry();
 
@@ -698,7 +703,8 @@ function createRoadStripGeometry(
         positions,
         textureCoordinates,
         points,
-        width,
+        startWidth,
+        endWidth,
         elevation,
     );
     appendRoadStripIndices(indices, points.length);
@@ -711,12 +717,19 @@ function appendRoadStripVertices(
     positions: number[],
     textureCoordinates: number[],
     points: readonly RoadPoint[],
-    width: number,
+    startWidth: number,
+    endWidth: number,
     elevation: number,
 ): void {
-    const halfWidth: number = width / 2;
+    const pathProgresses: readonly number[] = calculatePathProgresses(points);
 
     points.forEach((point, pointIndex) => {
+        const width: number = interpolateNumber(
+            startWidth,
+            endWidth,
+            smoothStep(pathProgresses[pointIndex]),
+        );
+        const halfWidth: number = width / 2;
         const direction: RoadPoint = calculatePathDirection(points, pointIndex);
         const normal: RoadPoint = { x: -direction.z, z: direction.x };
         const leftPoint: RoadPoint = offsetPoint(point, normal, halfWidth);
@@ -725,6 +738,37 @@ function appendRoadStripVertices(
         appendVertex(positions, textureCoordinates, leftPoint, elevation);
         appendVertex(positions, textureCoordinates, rightPoint, elevation);
     });
+}
+
+function calculatePathProgresses(
+    points: readonly RoadPoint[],
+): readonly number[] {
+    const distances: number[] = [0];
+
+    for (let index: number = 1; index < points.length; index += 1) {
+        distances.push(
+            distances[index - 1] +
+                calculateDistance(points[index - 1], points[index]),
+        );
+    }
+
+    const pathLength: number = distances.at(-1) ?? 0;
+
+    return pathLength === 0
+        ? distances.map(() => 0)
+        : distances.map((distance) => distance / pathLength);
+}
+
+function interpolateNumber(
+    start: number,
+    end: number,
+    progress: number,
+): number {
+    return start + (end - start) * progress;
+}
+
+function smoothStep(progress: number): number {
+    return progress * progress * (3 - 2 * progress);
 }
 
 function appendRoadStripIndices(indices: number[], pointCount: number): void {
@@ -806,6 +850,100 @@ function createRoadMarkingGeometry(
         markingLayout.dashedOffsets,
         markingLayout.solidOffsets,
     );
+}
+
+function createRoadTransitionMarkingGeometry(
+    points: readonly RoadPoint[],
+    startProfile: RoadProfile,
+    endProfile: RoadProfile,
+): BufferGeometry {
+    if (startProfile === endProfile) {
+        return createRoadMarkingGeometry(points, startProfile, 0, 0);
+    }
+
+    const geometry = new BufferGeometry();
+    const positions: number[] = [];
+    const textureCoordinates: number[] = [];
+    const indices: number[] = [];
+    const wideAtStart: boolean = startProfile === 'four-lane';
+
+    appendPathMarking(
+        positions,
+        textureCoordinates,
+        indices,
+        points,
+        0,
+        calculateRoadPathLength(points),
+    );
+
+    for (const side of [-1, 1] as const) {
+        const dividerPath: readonly RoadPoint[] = createTransitionDividerPath(
+            points,
+            wideAtStart,
+            side,
+        );
+        const dividerLength: number = calculateRoadPathLength(dividerPath);
+        const markingStart: number = wideAtStart ? 0 : dividerLength * 0.42;
+        const markingEnd: number = wideAtStart
+            ? dividerLength * 0.58
+            : dividerLength;
+
+        appendDashedMarkingRange(
+            positions,
+            textureCoordinates,
+            indices,
+            dividerPath,
+            markingStart,
+            markingEnd,
+        );
+    }
+
+    setGeometryAttributes(geometry, positions, textureCoordinates, indices);
+
+    return geometry;
+}
+
+function createTransitionDividerPath(
+    points: readonly RoadPoint[],
+    wideAtStart: boolean,
+    side: -1 | 1,
+): readonly RoadPoint[] {
+    const progresses: readonly number[] = calculatePathProgresses(points);
+    const dividerOffset: number = getRoadWidth('four-lane') / 4;
+
+    return points.map((point, index) => {
+        const direction: RoadPoint = calculatePathDirection(points, index);
+        const wideProgress: number = wideAtStart
+            ? 1 - progresses[index]
+            : progresses[index];
+        const offset: number = dividerOffset * smoothStep(wideProgress) * side;
+
+        return offsetPoint(point, { x: -direction.z, z: direction.x }, offset);
+    });
+}
+
+function appendDashedMarkingRange(
+    positions: number[],
+    textureCoordinates: number[],
+    indices: number[],
+    points: readonly RoadPoint[],
+    markingStart: number,
+    markingEnd: number,
+): void {
+    for (
+        let dashStart: number = markingStart;
+        dashStart < markingEnd;
+        dashStart += ROAD_MARKING_DASH_LENGTH + ROAD_MARKING_GAP_LENGTH
+    ) {
+        appendPathMarking(
+            positions,
+            textureCoordinates,
+            indices,
+            points,
+            dashStart,
+            Math.min(dashStart + ROAD_MARKING_DASH_LENGTH, markingEnd),
+        );
+    }
 }
 
 function createRoadPreviewMarkingGeometries(

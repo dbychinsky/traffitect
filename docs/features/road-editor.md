@@ -93,6 +93,12 @@ line between opposing directions plus one dashed divider for each direction.
 Mixed-width straight roads retain their own widths at connections and
 intersections.
 
+A degree-two connection between a two-lane and four-lane straight road uses a
+centred variable-width transition. Collinear connections taper along the common
+centre line. Angled connections combine the width transition with the rounded
+centre path, so both road edges meet their segment widths without overlapping.
+The four-lane dividers merge into the centre marking inside the transition.
+
 Committed road surfaces use a deterministic repeating asphalt texture.
 The centre marking is dashed and stops before a junction.
 Dead ends retain rounded caps.
