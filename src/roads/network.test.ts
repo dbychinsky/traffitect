@@ -5,9 +5,11 @@ import {
     createRoadNetwork,
     findNearestRoadConnection,
     findNearestRoadNode,
+    findNearestRoadSegment,
     getConnectedNodeIds,
     insertCurvedRoadSegment,
     insertRoadSegment,
+    removeRoadSection,
     resolveRoadSegmentPoints,
     type AddRoadSegmentResult,
     type InsertCurvedRoadSegmentResult,
@@ -932,6 +934,168 @@ describe('road network', () => {
 
         expect(intersection.network.nodes).toHaveLength(4);
         expect(intersection.network.segments).toHaveLength(3);
+    });
+
+    it('removes four metres toward the nearest node and keeps the remainder', () => {
+        const road = expectSuccess(
+            addRoadSegment(
+                createRoadNetwork(),
+                null,
+                FIRST_POINT,
+                null,
+                SECOND_POINT,
+            ),
+        );
+        const hit = findNearestRoadSegment(road.network, { x: 5, z: 0 });
+
+        expect(hit).not.toBeNull();
+        const result = removeRoadSection(
+            road.network,
+            road.segment.id,
+            hit!.point,
+        );
+
+        expect(result.success).toBe(true);
+        if (!result.success) {
+            return;
+        }
+
+        expect(result.removedLength).toBeCloseTo(4, 6);
+        expect(result.network.segments).toHaveLength(1);
+        expect(result.network.nodes.map((node) => node.point)).toEqual(
+            expect.arrayContaining([
+                { x: 5, z: 0 },
+                { x: 10, z: 0 },
+            ]),
+        );
+    });
+
+    it('removes only the available length when the nearest node is closer than four metres', () => {
+        const road = expectSuccess(
+            addRoadSegment(
+                createRoadNetwork(),
+                null,
+                FIRST_POINT,
+                null,
+                SECOND_POINT,
+            ),
+        );
+        const result = removeRoadSection(road.network, road.segment.id, {
+            x: 2,
+            z: 0,
+        });
+
+        expect(result.success).toBe(true);
+        if (!result.success) {
+            return;
+        }
+
+        expect(result.removedLength).toBeCloseTo(2, 6);
+        expect(result.network.nodes.map((node) => node.point)).toEqual(
+            expect.arrayContaining([
+                { x: 2, z: 0 },
+                { x: 10, z: 0 },
+            ]),
+        );
+    });
+
+    it.each([
+        {
+            name: 'straight',
+            create: () =>
+                expectSuccess(
+                    addRoadSegment(
+                        createRoadNetwork(),
+                        null,
+                        FIRST_POINT,
+                        null,
+                        { x: 4, z: 0 },
+                    ),
+                ),
+        },
+        {
+            name: 'curved',
+            create: () =>
+                expectSuccess(
+                    addCurvedRoadSegment(
+                        createRoadNetwork(),
+                        null,
+                        FIRST_POINT,
+                        { x: 1.5, z: 0.8 },
+                        null,
+                        { x: 3, z: 0 },
+                    ),
+                ),
+        },
+    ])(
+        'removes the whole $name segment when it is at most four metres',
+        ({ create }) => {
+            const road = create();
+            const result = removeRoadSection(road.network, road.segment.id, {
+                x: 1.5,
+                z: 0,
+            });
+
+            expect(result.success).toBe(true);
+            if (!result.success) {
+                return;
+            }
+
+            expect(result.removedLength).toBeLessThanOrEqual(4);
+            expect(result.network.segments).toEqual([]);
+            expect(result.network.nodes).toEqual([]);
+        },
+    );
+
+    it('removes a section from a curved road by its path length', () => {
+        const road = expectSuccess(
+            addCurvedRoadSegment(
+                createRoadNetwork(),
+                null,
+                FIRST_POINT,
+                { x: 5, z: 5 },
+                null,
+                SECOND_POINT,
+            ),
+        );
+        const hit = findNearestRoadSegment(road.network, { x: 5, z: 2.5 });
+
+        expect(hit).not.toBeNull();
+        const result = removeRoadSection(
+            road.network,
+            road.segment.id,
+            hit!.point,
+        );
+
+        expect(result.success).toBe(true);
+        if (!result.success) {
+            return;
+        }
+
+        expect(result.removedLength).toBeCloseTo(4, 1);
+        expect(result.network.segments[0].controlPoint).toBeDefined();
+    });
+
+    it('never removes more than six metres when a larger length is requested', () => {
+        const road = expectSuccess(
+            addRoadSegment(createRoadNetwork(), null, FIRST_POINT, null, {
+                x: 20,
+                z: 0,
+            }),
+        );
+        const result = removeRoadSection(
+            road.network,
+            road.segment.id,
+            { x: 10, z: 0 },
+            20,
+        );
+
+        expect(result.success).toBe(true);
+        if (!result.success) {
+            return;
+        }
+
+        expect(result.removedLength).toBeCloseTo(6, 6);
     });
 
     it('finds a projected connection in the middle of a road', () => {

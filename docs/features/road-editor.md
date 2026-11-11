@@ -11,6 +11,10 @@ Straight and curved road segments record their connectivity.
 
 It creates connected T- and X-intersections for roads at terrain level.
 
+The road editing tools include removal of four metres from a road toward the
+nearest node.
+The network operation has a hard six-metre safety limit.
+
 It does not create lanes, grade-separated crossings, routes, or traffic
 simulation.
 
@@ -30,9 +34,17 @@ simulation.
    unfinished road. A short right click while idle exits the active tool; a
    right-button drag pans the camera.
 7. Press `Escape` to cancel a draft, or deactivate the tool while idle.
+8. Select "Remove road section", move over a road, and click to remove four
+   metres toward the nearest node.
 
 The straight road tool remains selected and active after each committed segment.
 The editor returns to an idle state, and the next click starts a new segment.
+
+The removal tool remains active after each removal.
+If the nearest node is less than four metres away, only the available section
+is removed.
+If the selected segment is four metres or shorter, the whole segment is
+removed.
 
 The curved road tool uses three clicks for one road: the first sets the start,
 the second sets the control point, and the third sets the end and commits the
@@ -96,6 +108,9 @@ roads previously split at intersections and roads drawn in reverse.
 Endpoint-only contacts and distinct curved paths between shared nodes remain
 allowed.
 Invalid zero-length and duplicate segments do not change the network.
+
+Removal keeps the remaining road segment, its profile, and its curve shape.
+An unused endpoint node is removed from the network after the operation.
 
 ## Rendering
 

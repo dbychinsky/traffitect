@@ -7,5 +7,6 @@ export const sceneColors = {
     roadConnectionMidpoint: '#a0ddb0',
     roadMarking: '#f4f7f8',
     roadPreview: '#79b9df',
+    roadRemoval: '#ef6b73',
     roadTrajectory: '#f4f7f8',
 } as const;

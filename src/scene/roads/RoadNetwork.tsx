@@ -24,7 +24,7 @@ import {
     type RoadRenderLayout,
     type RoadRenderSection,
 } from '#/roads/roadGeometry';
-import type { RoadConnection } from '#/roads/network';
+import type { RoadConnection, RoadSegmentHit } from '#/roads/network';
 import {
     type Road,
     type RoadDraft,
@@ -64,6 +64,9 @@ export function RoadNetwork(): ReactElement {
     const isRoadToolActive: boolean = useRoadEditorStore(
         (state) => state.isRoadToolActive,
     );
+    const isRoadRemovalToolActive: boolean = useRoadEditorStore(
+        (state) => state.isRoadRemovalToolActive,
+    );
     const network = useRoadEditorStore((state) => state.network);
     const selectedRoadShape = useRoadEditorStore(
         (state) => state.selectedRoadShape,
@@ -73,6 +76,9 @@ export function RoadNetwork(): ReactElement {
     );
     const hoveredRoadConnection = useRoadEditorStore(
         (state) => state.hoveredRoadConnection,
+    );
+    const hoveredRoadSegment: RoadSegmentHit | null = useRoadEditorStore(
+        (state) => state.hoveredRoadSegment,
     );
     const layout: RoadRenderLayout = useMemo(
         () => createRoadRenderLayout(network),
@@ -132,6 +138,9 @@ export function RoadNetwork(): ReactElement {
                 isRoadToolActive={isRoadToolActive}
                 profile={selectedRoadProfile}
             />
+            {isRoadRemovalToolActive && hoveredRoadSegment !== null ? (
+                <RoadRemovalMarker hit={hoveredRoadSegment} />
+            ) : null}
         </group>
     );
 }
@@ -653,6 +662,26 @@ interface RoadConnectionMarkerProps {
     readonly draft: RoadDraft | null;
     readonly isRoadToolActive: boolean;
     readonly profile: RoadProfile;
+}
+
+interface RoadRemovalMarkerProps {
+    readonly hit: RoadSegmentHit;
+}
+
+function RoadRemovalMarker({ hit }: RoadRemovalMarkerProps): ReactElement {
+    return (
+        <mesh
+            position={[
+                hit.point.x,
+                ROAD_ELEVATION + ROAD_MARKING_ELEVATION,
+                hit.point.z,
+            ]}
+            rotation-x={-Math.PI / 2}
+        >
+            <ringGeometry args={[0.16, 0.28, END_CAP_SEGMENTS]} />
+            <meshBasicMaterial color={sceneColors.roadRemoval} />
+        </mesh>
+    );
 }
 
 function RoadConnectionMarker({

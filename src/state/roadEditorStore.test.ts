@@ -8,10 +8,12 @@ describe('useRoadEditorStore', () => {
             network: createRoadNetwork(),
             draft: null,
             isRoadToolActive: false,
+            isRoadRemovalToolActive: false,
             isAngleSnapEnabled: true,
             selectedRoadShape: 'straight',
             selectedRoadProfile: 'two-lane',
             hoveredRoadConnection: null,
+            hoveredRoadSegment: null,
         });
     });
 
@@ -205,6 +207,26 @@ describe('useRoadEditorStore', () => {
         expect(useRoadEditorStore.getState().network.segments[0].profile).toBe(
             'four-lane',
         );
+    });
+
+    it('removes a road section while keeping the removal tool active', () => {
+        const roadEditor = useRoadEditorStore.getState();
+
+        roadEditor.activateRoadTool();
+        roadEditor.placeRoadPoint({ x: 0, z: 0 });
+        roadEditor.placeRoadPoint({ x: 10, z: 0 });
+        roadEditor.selectRoadRemovalTool();
+        roadEditor.removeRoadAtPoint({ x: 2, z: 0 });
+
+        const state = useRoadEditorStore.getState();
+        expect(state.network.nodes.map((node) => node.point)).toEqual(
+            expect.arrayContaining([
+                { x: 2, z: 0 },
+                { x: 10, z: 0 },
+            ]),
+        );
+        expect(state.network.segments).toHaveLength(1);
+        expect(state.isRoadRemovalToolActive).toBe(true);
     });
 
     it('keeps a draft when selecting the active road shape again', () => {

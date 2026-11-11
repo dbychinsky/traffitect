@@ -16,16 +16,22 @@ export function RoadToolbar(): ReactElement {
     const isRoadToolActive = useRoadEditorStore(
         (state) => state.isRoadToolActive,
     );
+    const isRoadRemovalToolActive = useRoadEditorStore(
+        (state) => state.isRoadRemovalToolActive,
+    );
     const selectedRoadProfile = useRoadEditorStore(
         (state) => state.selectedRoadProfile,
     );
     const selectedRoadShape = useRoadEditorStore(
         (state) => state.selectedRoadShape,
     );
+    const selectRoadRemovalTool = useRoadEditorStore(
+        (state) => state.selectRoadRemovalTool,
+    );
     const selectRoadTool = useRoadEditorStore((state) => state.selectRoadTool);
 
     useRoadKeyboardControls(
-        isRoadToolActive,
+        isRoadToolActive || isRoadRemovalToolActive,
         draft !== null,
         selectedRoadShape,
         activateRoadTool,
@@ -94,6 +100,17 @@ export function RoadToolbar(): ReactElement {
                     />
                 </div>
             </div>
+            <div className={styles.group}>
+                <h3 className={styles.groupTitle}>Road editing</h3>
+                <div className={styles.options}>
+                    <RoadOptionButton
+                        active={isRoadRemovalToolActive}
+                        ariaLabel="Remove road section"
+                        icon="remove"
+                        onClick={selectRoadRemovalTool}
+                    />
+                </div>
+            </div>
         </section>
     );
 }
@@ -128,9 +145,24 @@ function RoadOptionButton({
     );
 }
 
-type RoadIconKind = 'straight' | 'curved' | 'straight-four' | 'curved-four';
+type RoadIconKind =
+    'straight' | 'curved' | 'straight-four' | 'curved-four' | 'remove';
 
 function RoadIcon({ kind }: { readonly kind: RoadIconKind }): ReactElement {
+    if (kind === 'remove') {
+        return (
+            <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
+                <path d="M8 34h28" />
+                <path d="M12 38h22" />
+                <path d="M14 31V18h11l6 7v6" />
+                <path d="M25 18h6l7 7-4 3h-7" />
+                <path d="M38 25l4 2-4 7h-6" />
+                <path d="M16 34a3 3 0 1 0 6 0" />
+                <path d="M28 34a3 3 0 1 0 6 0" />
+            </svg>
+        );
+    }
+
     if (kind === 'curved' || kind === 'curved-four') {
         return (
             <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
@@ -177,7 +209,7 @@ function isRoadToolSelected(
 }
 
 function useRoadKeyboardControls(
-    isRoadToolActive: boolean,
+    isToolActive: boolean,
     hasDraft: boolean,
     selectedRoadShape: RoadShape,
     activateRoadTool: () => void,
@@ -192,7 +224,7 @@ function useRoadKeyboardControls(
                 return;
             }
 
-            if (!isRoadToolActive) {
+            if (!isToolActive) {
                 return;
             }
 
@@ -218,7 +250,7 @@ function useRoadKeyboardControls(
         deactivateRoadTool,
         finishRoad,
         hasDraft,
-        isRoadToolActive,
+        isToolActive,
         selectedRoadShape,
     ]);
 }

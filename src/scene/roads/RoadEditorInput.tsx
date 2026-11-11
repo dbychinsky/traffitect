@@ -2,7 +2,9 @@ import { useEffect, useRef, type ReactElement } from 'react';
 import type { ThreeEvent } from '@react-three/fiber';
 import {
     findNearestRoadConnection,
+    findNearestRoadSegment,
     type RoadConnection,
+    type RoadSegmentHit,
 } from '#/roads/network';
 import type { RoadPoint } from '#/roads/model';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
@@ -21,6 +23,9 @@ export function RoadEditorInput(): ReactElement {
     const isRoadToolActive = useRoadEditorStore(
         (state) => state.isRoadToolActive,
     );
+    const isRoadRemovalToolActive = useRoadEditorStore(
+        (state) => state.isRoadRemovalToolActive,
+    );
     const draft = useRoadEditorStore((state) => state.draft);
     const network = useRoadEditorStore((state) => state.network);
     const activateRoadTool = useRoadEditorStore(
@@ -30,11 +35,17 @@ export function RoadEditorInput(): ReactElement {
         (state) => state.finishRoadWithoutPreviewSection,
     );
     const placeRoadPoint = useRoadEditorStore((state) => state.placeRoadPoint);
+    const removeRoadAtPoint = useRoadEditorStore(
+        (state) => state.removeRoadAtPoint,
+    );
     const updateRoadPreview = useRoadEditorStore(
         (state) => state.updateRoadPreview,
     );
     const setHoveredRoadConnection = useRoadEditorStore(
         (state) => state.setHoveredRoadConnection,
+    );
+    const setHoveredRoadSegment = useRoadEditorStore(
+        (state) => state.setHoveredRoadSegment,
     );
     const rightClickState = useRef<RightClickState | null>(null);
 
@@ -105,6 +116,15 @@ export function RoadEditorInput(): ReactElement {
     }, [finishRoadWithoutPreviewSection, isRoadToolActive]);
 
     function onPointerMove(event: ThreeEvent<PointerEvent>): void {
+        const pointerPoint: RoadPoint = toRoadPoint(event);
+
+        if (isRoadRemovalToolActive) {
+            const nearestSegment: RoadSegmentHit | null =
+                findNearestRoadSegment(network, pointerPoint);
+            setHoveredRoadSegment(nearestSegment);
+            return;
+        }
+
         if (!isRoadToolActive) {
             return;
         }
@@ -112,8 +132,6 @@ export function RoadEditorInput(): ReactElement {
         if (event.buttons > 1) {
             return;
         }
-
-        const pointerPoint: RoadPoint = toRoadPoint(event);
 
         if (draft === null) {
             const nearestConnection: RoadConnection | null =
@@ -129,11 +147,16 @@ export function RoadEditorInput(): ReactElement {
     function onClick(event: ThreeEvent<MouseEvent>): void {
         event.stopPropagation();
 
+        const pointerPoint: RoadPoint = toRoadPoint(event);
+
+        if (isRoadRemovalToolActive) {
+            removeRoadAtPoint(pointerPoint);
+            return;
+        }
+
         if (!isRoadToolActive) {
             activateRoadTool();
         }
-
-        const pointerPoint: RoadPoint = toRoadPoint(event);
 
         setHoveredRoadConnection(null);
         placeRoadPoint(pointerPoint);

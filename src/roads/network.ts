@@ -36,6 +36,25 @@ export interface RoadConnection {
     readonly nodeId: RoadNodeId | null;
 }
 
+/** Describes the closest point of a network segment to a scene pointer. */
+export interface RoadSegmentHit {
+    readonly segmentId: RoadSegmentId;
+    readonly point: RoadPoint;
+    readonly progress: number;
+    readonly distance: number;
+}
+
+export type RemoveRoadSectionResult =
+    | {
+          readonly success: true;
+          readonly network: RoadNetwork;
+          readonly removedLength: number;
+      }
+    | {
+          readonly success: false;
+          readonly error: 'invalid-segment' | 'zero-length-removal';
+      };
+
 export type RoadNetworkError =
     'duplicate-segment' | 'invalid-node' | 'zero-length-segment';
 
@@ -67,8 +86,11 @@ export type InsertCurvedRoadSegmentResult = InsertRoadSegmentResult;
 
 export const ROAD_ENDPOINT_SNAP_DISTANCE: number = 0.65;
 export const ROAD_NODE_SNAP_DISTANCE: number = 0.85;
+export const DEFAULT_ROAD_DELETION_LENGTH: number = 4;
+export const MAX_ROAD_DELETION_LENGTH: number = 6;
 
 const GEOMETRY_EPSILON: number = 0.000001;
+const CURVE_LENGTH_SUBDIVISIONS: number = 32;
 
 export function createRoadNetwork(): RoadNetwork {
     return { nodes: [], segments: [] };
@@ -794,6 +816,274 @@ export function resolveRoadSegmentPoints(
     return [startNode.point, endNode.point];
 }
 
+function projectPointOntoRoadSegment(
+    segment: RoadSegment,
+    points: readonly [RoadPoint, RoadPoint],
+    pointerPoint: RoadPoint,
+): { readonly point: RoadPoint; readonly progress: number } {
+    if (segment.controlPoint === undefined) {
+        const point: RoadPoint = projectPointOntoSegment(
+            pointerPoint,
+            points[0],
+            points[1],
+        );
+        const direction: RoadPoint = subtractPoints(points[1], points[0]);
+        const progress: number = clampProgress(
+            dotProduct(subtractPoints(point, points[0]), direction) /
+                dotProduct(direction, direction),
+        );
+
+        return { point, progress };
+    }
+
+    return projectPointOntoCurve(
+        {
+            startPoint: points[0],
+            controlPoint: segment.controlPoint,
+            endPoint: points[1],
+        },
+        pointerPoint,
+    );
+}
+
+function calculateRoadSegmentPathLength(
+    segment: RoadSegment,
+    points: readonly [RoadPoint, RoadPoint],
+): number {
+    if (segment.controlPoint === undefined) {
+        return calculateDistance(points[0], points[1]);
+    }
+
+    return calculateQuadraticCurveLength({
+        startPoint: points[0],
+        controlPoint: segment.controlPoint,
+        endPoint: points[1],
+    });
+}
+
+function calculateRoadDistanceAtProgress(
+    segment: RoadSegment,
+    points: readonly [RoadPoint, RoadPoint],
+    progress: number,
+): number {
+    if (segment.controlPoint === undefined) {
+        return calculateDistance(points[0], points[1]) * progress;
+    }
+
+    return calculateQuadraticCurveLength(
+        {
+            startPoint: points[0],
+            controlPoint: segment.controlPoint,
+            endPoint: points[1],
+        },
+        progress,
+    );
+}
+
+function getRoadProgressAtDistance(
+    segment: RoadSegment,
+    points: readonly [RoadPoint, RoadPoint],
+    distance: number,
+): number {
+    const pathLength: number = calculateRoadSegmentPathLength(segment, points);
+    const targetDistance: number = Math.max(0, Math.min(pathLength, distance));
+
+    if (segment.controlPoint === undefined || targetDistance === 0) {
+        return pathLength === 0 ? 0 : targetDistance / pathLength;
+    }
+
+    const curve: QuadraticCurve = {
+        startPoint: points[0],
+        controlPoint: segment.controlPoint,
+        endPoint: points[1],
+    };
+    let previousPoint: RoadPoint = getQuadraticCurvePoint(curve, 0);
+    let travelledDistance: number = 0;
+
+    for (
+        let index: number = 1;
+        index <= CURVE_LENGTH_SUBDIVISIONS;
+        index += 1
+    ) {
+        const progress: number = index / CURVE_LENGTH_SUBDIVISIONS;
+        const currentPoint: RoadPoint = getQuadraticCurvePoint(curve, progress);
+        const sectionLength: number = calculateDistance(
+            previousPoint,
+            currentPoint,
+        );
+
+        if (travelledDistance + sectionLength >= targetDistance) {
+            const sectionProgress: number =
+                sectionLength === 0
+                    ? 0
+                    : (targetDistance - travelledDistance) / sectionLength;
+            return (index - 1 + sectionProgress) / CURVE_LENGTH_SUBDIVISIONS;
+        }
+
+        travelledDistance += sectionLength;
+        previousPoint = currentPoint;
+    }
+
+    return 1;
+}
+
+function getRetainedRoadRange(
+    clickProgress: number,
+    boundaryProgress: number,
+    removeTowardStart: boolean,
+): readonly [number, number] {
+    if (removeTowardStart) {
+        return clickProgress >= 1 - GEOMETRY_EPSILON
+            ? [0, boundaryProgress]
+            : [clickProgress, 1];
+    }
+
+    return clickProgress <= GEOMETRY_EPSILON
+        ? [boundaryProgress, 1]
+        : [0, clickProgress];
+}
+
+function createRetainedRoadSegment(
+    insertion: MutableRoadInsertion,
+    segment: RoadSegment,
+    points: readonly [RoadPoint, RoadPoint],
+    startProgress: number,
+    endProgress: number,
+): RoadSegment | null {
+    if (endProgress - startProgress <= GEOMETRY_EPSILON) {
+        return null;
+    }
+
+    const startPoint: RoadPoint = getRoadSegmentPointAtProgress(
+        segment,
+        points,
+        startProgress,
+    );
+    const endPoint: RoadPoint = getRoadSegmentPointAtProgress(
+        segment,
+        points,
+        endProgress,
+    );
+    const startNode: RoadNode = resolveProgressNode(
+        insertion,
+        segment.startNodeId,
+        startPoint,
+        startProgress,
+    );
+    const endNode: RoadNode = resolveProgressNode(
+        insertion,
+        segment.endNodeId,
+        endPoint,
+        endProgress,
+    );
+    const retainedCurve: QuadraticCurve | null =
+        segment.controlPoint === undefined
+            ? null
+            : getQuadraticCurveSubcurve(
+                  {
+                      startPoint: points[0],
+                      controlPoint: segment.controlPoint,
+                      endPoint: points[1],
+                  },
+                  startProgress,
+                  endProgress,
+              );
+
+    return {
+        id: segment.id,
+        startNodeId: startNode.id,
+        endNodeId: endNode.id,
+        profile: segment.profile,
+        ...(retainedCurve === null
+            ? {}
+            : { controlPoint: retainedCurve.controlPoint }),
+    };
+}
+
+function resolveProgressNode(
+    insertion: MutableRoadInsertion,
+    endpointNodeId: RoadNodeId,
+    point: RoadPoint,
+    progress: number,
+): RoadNode {
+    if (progress <= GEOMETRY_EPSILON) {
+        return getRoadNode(insertion, endpointNodeId)!;
+    }
+
+    if (progress >= 1 - GEOMETRY_EPSILON) {
+        return getRoadNode(insertion, endpointNodeId)!;
+    }
+
+    return getOrCreateNode(insertion, point);
+}
+
+function getRoadSegmentPointAtProgress(
+    segment: RoadSegment,
+    points: readonly [RoadPoint, RoadPoint],
+    progress: number,
+): RoadPoint {
+    return segment.controlPoint === undefined
+        ? interpolatePoint(points[0], points[1], progress)
+        : getQuadraticCurvePoint(
+              {
+                  startPoint: points[0],
+                  controlPoint: segment.controlPoint,
+                  endPoint: points[1],
+              },
+              progress,
+          );
+}
+
+function calculateQuadraticCurveLength(
+    curve: QuadraticCurve,
+    endProgress: number = 1,
+): number {
+    let length: number = 0;
+    let previousPoint: RoadPoint = getQuadraticCurvePoint(curve, 0);
+    const endIndex: number = Math.ceil(endProgress * CURVE_LENGTH_SUBDIVISIONS);
+
+    for (let index: number = 1; index <= endIndex; index += 1) {
+        const progress: number = Math.min(
+            endProgress,
+            index / CURVE_LENGTH_SUBDIVISIONS,
+        );
+        const currentPoint: RoadPoint = getQuadraticCurvePoint(curve, progress);
+        length += calculateDistance(previousPoint, currentPoint);
+        previousPoint = currentPoint;
+    }
+
+    return length;
+}
+
+function getQuadraticCurveSubcurve(
+    curve: QuadraticCurve,
+    startProgress: number,
+    endProgress: number,
+): QuadraticCurve {
+    const [beforeEnd] = splitQuadraticCurveAt(curve, endProgress);
+
+    if (startProgress <= GEOMETRY_EPSILON) {
+        return beforeEnd;
+    }
+
+    const relativeStart: number = startProgress / endProgress;
+    return splitQuadraticCurveAt(beforeEnd, relativeStart)[1];
+}
+
+function pruneOrphanNodes(insertion: MutableRoadInsertion): void {
+    const connectedNodeIds: Set<RoadNodeId> = new Set(
+        insertion.segments.flatMap((segment) => [
+            segment.startNodeId,
+            segment.endNodeId,
+        ]),
+    );
+    insertion.nodes.splice(
+        0,
+        insertion.nodes.length,
+        ...insertion.nodes.filter((node) => connectedNodeIds.has(node.id)),
+    );
+}
+
 export function getConnectedNodeIds(
     network: RoadNetwork,
     nodeId: RoadNodeId,
@@ -825,6 +1115,160 @@ export function getConnectedNodeIds(
     }
 
     return [...connectedNodeIds];
+}
+
+/** Finds the nearest paved segment and its parametric position. */
+export function findNearestRoadSegment(
+    network: RoadNetwork,
+    pointerPoint: RoadPoint,
+    maxDistance: number = ROAD_ENDPOINT_SNAP_DISTANCE,
+): RoadSegmentHit | null {
+    let nearestHit: RoadSegmentHit | null = null;
+
+    for (const segment of network.segments) {
+        const points: readonly [RoadPoint, RoadPoint] | null =
+            resolveRoadSegmentPoints(network, segment);
+
+        if (points === null) {
+            continue;
+        }
+
+        const projection = projectPointOntoRoadSegment(
+            segment,
+            points,
+            pointerPoint,
+        );
+        const distance: number = calculateDistance(
+            pointerPoint,
+            projection.point,
+        );
+        const segmentSnapDistance: number =
+            maxDistance + getRoadWidth(segment.profile) / 2;
+
+        if (
+            distance <= segmentSnapDistance &&
+            (nearestHit === null || distance < nearestHit.distance)
+        ) {
+            nearestHit = {
+                segmentId: segment.id,
+                point: projection.point,
+                progress: projection.progress,
+                distance,
+            };
+        }
+    }
+
+    return nearestHit;
+}
+
+/** Removes a fixed-length section from a segment toward its nearest node. */
+export function removeRoadSection(
+    network: RoadNetwork,
+    segmentId: RoadSegmentId,
+    pointerPoint: RoadPoint,
+    requestedLength: number = DEFAULT_ROAD_DELETION_LENGTH,
+): RemoveRoadSectionResult {
+    const segment: RoadSegment | undefined = network.segments.find(
+        (item) => item.id === segmentId,
+    );
+    const points: readonly [RoadPoint, RoadPoint] | null =
+        segment === undefined
+            ? null
+            : resolveRoadSegmentPoints(network, segment);
+
+    if (segment === undefined || points === null) {
+        return { success: false, error: 'invalid-segment' };
+    }
+
+    const projection = projectPointOntoRoadSegment(
+        segment,
+        points,
+        pointerPoint,
+    );
+    const pathLength: number = calculateRoadSegmentPathLength(segment, points);
+    const deletionLimit: number = Math.min(
+        Math.max(0, requestedLength),
+        MAX_ROAD_DELETION_LENGTH,
+    );
+
+    if (pathLength <= deletionLimit + GEOMETRY_EPSILON) {
+        const insertion: MutableRoadInsertion =
+            createMutableRoadInsertion(network);
+        removeSegmentFromInsertion(insertion, segmentId);
+        pruneOrphanNodes(insertion);
+
+        return {
+            success: true,
+            network: { nodes: insertion.nodes, segments: insertion.segments },
+            removedLength: pathLength,
+        };
+    }
+
+    const clickDistance: number = calculateRoadDistanceAtProgress(
+        segment,
+        points,
+        projection.progress,
+    );
+    const distanceToStart: number = clickDistance;
+    const distanceToEnd: number = pathLength - clickDistance;
+    const removeTowardStart: boolean =
+        projection.progress >= 1 - GEOMETRY_EPSILON ||
+        (projection.progress > GEOMETRY_EPSILON &&
+            distanceToStart <= distanceToEnd);
+    const availableLength: number = removeTowardStart
+        ? distanceToStart
+        : distanceToEnd;
+    const removalLength: number = Math.min(deletionLimit, availableLength);
+
+    if (removalLength <= GEOMETRY_EPSILON) {
+        return { success: false, error: 'zero-length-removal' };
+    }
+
+    const boundaryDistance: number = removeTowardStart
+        ? clickDistance - removalLength
+        : clickDistance + removalLength;
+    const boundaryProgress: number = getRoadProgressAtDistance(
+        segment,
+        points,
+        boundaryDistance,
+    );
+    const retainedRange = getRetainedRoadRange(
+        projection.progress,
+        boundaryProgress,
+        removeTowardStart,
+    );
+    const insertion: MutableRoadInsertion = createMutableRoadInsertion(network);
+    const replacement: RoadSegment | null = createRetainedRoadSegment(
+        insertion,
+        segment,
+        points,
+        retainedRange[0],
+        retainedRange[1],
+    );
+    removeSegmentFromInsertion(insertion, segmentId, replacement);
+    pruneOrphanNodes(insertion);
+
+    return {
+        success: true,
+        network: { nodes: insertion.nodes, segments: insertion.segments },
+        removedLength: removalLength,
+    };
+}
+
+function removeSegmentFromInsertion(
+    insertion: MutableRoadInsertion,
+    segmentId: RoadSegmentId,
+    replacement: RoadSegment | null = null,
+): void {
+    const segmentIndex: number = insertion.segments.findIndex(
+        (item) => item.id === segmentId,
+    );
+
+    insertion.segments.splice(
+        segmentIndex,
+        1,
+        ...(replacement === null ? [] : [replacement]),
+    );
 }
 
 interface SegmentCrossing {

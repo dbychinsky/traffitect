@@ -10,10 +10,12 @@ describe('RoadToolbar', () => {
             network: createRoadNetwork(),
             draft: null,
             isRoadToolActive: false,
+            isRoadRemovalToolActive: false,
             isAngleSnapEnabled: true,
             selectedRoadShape: 'straight',
             selectedRoadProfile: 'two-lane',
             hoveredRoadConnection: null,
+            hoveredRoadSegment: null,
         });
     });
 
@@ -46,6 +48,22 @@ describe('RoadToolbar', () => {
             screen.getByRole('button', { name: 'Curved two-lane road' }),
         ).toHaveAttribute('aria-pressed', 'true');
         expect(useRoadEditorStore.getState().selectedRoadShape).toBe('curved');
+    });
+
+    it('activates road section removal', () => {
+        render(<RoadToolbar />);
+
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Remove road section' }),
+        );
+
+        expect(
+            screen.getByRole('button', { name: 'Remove road section' }),
+        ).toHaveAttribute('aria-pressed', 'true');
+        expect(useRoadEditorStore.getState().isRoadRemovalToolActive).toBe(
+            true,
+        );
+        expect(useRoadEditorStore.getState().isRoadToolActive).toBe(false);
     });
 
     it('selects the four-lane curved road tool', () => {
