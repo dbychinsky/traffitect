@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 import {
     createRoadNetwork,
+    findNearestRoadConnection,
+    insertCurvedRoadSegment,
     insertRoadSegment,
     type RoadConnection,
     type RoadNetwork,
@@ -8,7 +10,6 @@ import {
 import {
     canAppendRoadPoint,
     resolveRoadPreview,
-    type Road,
     type RoadDraft,
     type RoadNodeId,
     type RoadPoint,
@@ -19,7 +20,6 @@ export type RoadShape = 'straight' | 'curved';
 
 interface RoadEditorState {
     readonly network: RoadNetwork;
-    readonly roads: readonly Road[];
     readonly draft: RoadDraft | null;
     readonly isRoadToolActive: boolean;
     readonly isAngleSnapEnabled: boolean;
@@ -44,7 +44,6 @@ interface RoadEditorState {
 
 export const useRoadEditorStore = create<RoadEditorState>()((set) => ({
     network: createRoadNetwork(),
-    roads: [],
     draft: null,
     isRoadToolActive: false,
     isAngleSnapEnabled: true,
@@ -96,11 +95,7 @@ export const useRoadEditorStore = create<RoadEditorState>()((set) => ({
                 return state;
             }
 
-            const preview = resolveRoadPreview(
-                state.draft.points,
-                pointerPoint,
-                state.isAngleSnapEnabled,
-            );
+            const preview = resolveConstructionPoint(state, pointerPoint);
 
             return {
                 draft: {
@@ -115,12 +110,15 @@ export const useRoadEditorStore = create<RoadEditorState>()((set) => ({
         nodeId: RoadNodeId | null = null,
     ) =>
         set((state) => {
+            const preview = resolveConstructionPoint(state, pointerPoint);
+            const connectionNodeId: RoadNodeId | null =
+                preview.nodeId ?? nodeId;
             if (state.draft === null) {
                 return {
                     draft: {
-                        points: [pointerPoint],
+                        points: [preview.point],
                         profile: state.selectedRoadProfile,
-                        startNodeId: nodeId,
+                        startNodeId: connectionNodeId,
                         previewPoint: null,
                         isPreviewAngleSnapped: false,
                     },
@@ -128,11 +126,6 @@ export const useRoadEditorStore = create<RoadEditorState>()((set) => ({
                 };
             }
 
-            const preview = resolveRoadPreview(
-                state.draft.points,
-                pointerPoint,
-                state.isAngleSnapEnabled,
-            );
             const previousPoint: RoadPoint = state.draft.points.at(-1)!;
 
             if (!canAppendRoadPoint(previousPoint, preview.point)) {
@@ -144,7 +137,7 @@ export const useRoadEditorStore = create<RoadEditorState>()((set) => ({
                     state.network,
                     state.draft.startNodeId,
                     previousPoint,
-                    nodeId,
+                    connectionNodeId,
                     preview.point,
                     state.draft.profile,
                 );
@@ -172,15 +165,22 @@ export const useRoadEditorStore = create<RoadEditorState>()((set) => ({
                 };
             }
 
-            const roadNumber: number = state.roads.length + 1;
-            const completedRoad: Road = {
-                id: `road-${roadNumber}`,
-                points: [...state.draft.points, preview.point],
-                profile: state.draft.profile,
-            };
+            const result = insertCurvedRoadSegment(
+                state.network,
+                state.draft.startNodeId,
+                state.draft.points[0],
+                state.draft.points[1],
+                connectionNodeId,
+                preview.point,
+                state.draft.profile,
+            );
+
+            if (!result.success) {
+                return state;
+            }
 
             return {
-                roads: [...state.roads, completedRoad],
+                network: result.network,
                 draft: null,
                 isRoadToolActive: true,
                 hoveredRoadConnection: null,
@@ -196,15 +196,7 @@ export const useRoadEditorStore = create<RoadEditorState>()((set) => ({
                 return state;
             }
 
-            const roadNumber: number = state.roads.length + 1;
-            const completedRoad: Road = {
-                id: `road-${roadNumber}`,
-                points: state.draft.points,
-                profile: state.draft.profile,
-            };
-
             return {
-                roads: [...state.roads, completedRoad],
                 draft: null,
             };
         }),
@@ -237,6 +229,32 @@ export const useRoadEditorStore = create<RoadEditorState>()((set) => ({
         }),
     cancelRoad: () => set({ draft: null, hoveredRoadConnection: null }),
 }));
+
+/** Resolves connection snapping before angle snapping for preview and commit. */
+function resolveConstructionPoint(
+    state: RoadEditorState,
+    pointerPoint: RoadPoint,
+): {
+    readonly point: RoadPoint;
+    readonly nodeId: RoadNodeId | null;
+    readonly isAngleSnapped: boolean;
+} {
+    const isControlPoint: boolean =
+        state.selectedRoadShape === 'curved' &&
+        state.draft?.points.length === 1;
+    const connection: RoadConnection | null = isControlPoint
+        ? null
+        : findNearestRoadConnection(state.network, pointerPoint);
+    if (connection !== null) {
+        return { ...connection, isAngleSnapped: false };
+    }
+    const preview = resolveRoadPreview(
+        state.draft?.points ?? [],
+        pointerPoint,
+        state.isAngleSnapEnabled,
+    );
+    return { ...preview, nodeId: null };
+}
 
 function areRoadConnectionsEqual(
     firstConnection: RoadConnection | null,

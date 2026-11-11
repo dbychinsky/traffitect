@@ -6,7 +6,6 @@ describe('useRoadEditorStore', () => {
     beforeEach(() => {
         useRoadEditorStore.setState({
             network: createRoadNetwork(),
-            roads: [],
             draft: null,
             isRoadToolActive: false,
             isAngleSnapEnabled: true,
@@ -158,7 +157,7 @@ describe('useRoadEditorStore', () => {
         roadEditor.placeRoadPoint({ x: 0, z: 0 });
         roadEditor.placeRoadPoint({ x: 5, z: 0 });
 
-        expect(useRoadEditorStore.getState().roads).toEqual([]);
+        expect(useRoadEditorStore.getState().network.segments).toEqual([]);
         expect(useRoadEditorStore.getState().draft?.points).toEqual([
             { x: 0, z: 0 },
             { x: 5, z: 0 },
@@ -173,11 +172,12 @@ describe('useRoadEditorStore', () => {
         roadEditor.placeRoadPoint({ x: 5, z: 0 });
         roadEditor.placeRoadPoint({ x: 5, z: 5 });
 
-        expect(useRoadEditorStore.getState().roads[0].points).toEqual([
-            { x: 0, z: 0 },
-            { x: 5, z: 0 },
-            { x: 5, z: 5 },
-        ]);
+        expect(useRoadEditorStore.getState().network.segments[0]).toEqual(
+            expect.objectContaining({
+                controlPoint: { x: 5, z: 0 },
+                profile: 'two-lane',
+            }),
+        );
         expect(useRoadEditorStore.getState().draft).toBeNull();
         expect(useRoadEditorStore.getState().isRoadToolActive).toBe(true);
     });
@@ -202,7 +202,7 @@ describe('useRoadEditorStore', () => {
         roadEditor.placeRoadPoint({ x: 5, z: 0 });
         roadEditor.placeRoadPoint({ x: 5, z: 5 });
 
-        expect(useRoadEditorStore.getState().roads[0].profile).toBe(
+        expect(useRoadEditorStore.getState().network.segments[0].profile).toBe(
             'four-lane',
         );
     });
@@ -220,6 +220,45 @@ describe('useRoadEditorStore', () => {
             { x: 5, z: 0 },
         ]);
     });
+
+    it.each(['endpoint', 'midpoint'] as const)(
+        'preserves a snapped curve %s instead of moving it to the angle grid',
+        (connectionKind) => {
+            const editor = useRoadEditorStore.getState();
+            editor.placeRoadPoint({ x: 5, z: 5.4 });
+            editor.placeRoadPoint({ x: 15, z: 5.4 });
+            const target = {
+                x: connectionKind === 'endpoint' ? 5 : 10,
+                z: 5.4,
+            };
+            const nodeId =
+                connectionKind === 'endpoint'
+                    ? useRoadEditorStore.getState().network.nodes[0].id
+                    : null;
+            editor.selectRoadShape('curved');
+            editor.placeRoadPoint({ x: target.x - 5, z: 0 });
+            editor.placeRoadPoint({ x: target.x - 5, z: 5 });
+            editor.updateRoadPreview(target);
+            expect(useRoadEditorStore.getState().draft?.previewPoint).toEqual(
+                target,
+            );
+            editor.placeRoadPoint(target, nodeId);
+            const state = useRoadEditorStore.getState();
+            expect(state.draft).toBeNull();
+            const junction = state.network.nodes.find(
+                (node) =>
+                    node.point.x === target.x && node.point.z === target.z,
+            );
+            expect(junction).toBeDefined();
+            expect(
+                state.network.segments.filter(
+                    (segment) =>
+                        segment.startNodeId === junction?.id ||
+                        segment.endNodeId === junction?.id,
+                ),
+            ).toHaveLength(connectionKind === 'endpoint' ? 2 : 3);
+        },
+    );
 
     it('cancels a draft when changing the road shape', () => {
         const roadEditor = useRoadEditorStore.getState();

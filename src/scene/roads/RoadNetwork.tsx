@@ -12,11 +12,11 @@ import {
 } from 'three';
 import {
     calculateRoadPathLength,
+    calculatePathOffsetPoint,
     createCurvedRoadPath,
     createRoadCurveGuide,
     createRoadRenderLayout,
     createRoundedRoadPath,
-    findNearestRoadEndpoint,
     getRoadWidth,
     triangulateRoadPolygon,
     type RoadCurveGuide,
@@ -52,7 +52,6 @@ const GUIDE_LABEL_ELEVATION: number = ROAD_ELEVATION + 0.16;
 const GUIDE_LABEL_GROUND_OFFSET: RoadPoint = { x: -2, z: -2 };
 const ANGLE_LABEL_GROUND_OFFSET: RoadPoint = { x: 0, z: 0 };
 const ROAD_LENGTH_LABEL_PROGRESS: number = 1;
-const ROAD_ENDPOINT_EQUALITY_DISTANCE: number = 0.000001;
 const ROAD_BLUEPRINT_OPACITY: number = 0.48;
 const ROAD_BLUEPRINT_MARKING_OPACITY: number = 0.9;
 const ASPHALT_TEXTURE_SIZE: number = 64;
@@ -72,9 +71,6 @@ export function RoadNetwork(): ReactElement {
     const selectedRoadProfile = useRoadEditorStore(
         (state) => state.selectedRoadProfile,
     );
-    const legacyRoads: readonly Road[] = useRoadEditorStore(
-        (state) => state.roads,
-    );
     const hoveredRoadConnection = useRoadEditorStore(
         (state) => state.hoveredRoadConnection,
     );
@@ -82,11 +78,6 @@ export function RoadNetwork(): ReactElement {
         () => createRoadRenderLayout(network),
         [network],
     );
-    const isCurvedDraft: boolean =
-        selectedRoadShape === 'curved' && draft !== null;
-    const confirmedDraftRoad: Road | null = isCurvedDraft
-        ? createConfirmedDraftRoad(draft)
-        : null;
     const previewRoad: Road | null = createPreviewRoad(
         draft,
         selectedRoadShape,
@@ -101,29 +92,12 @@ export function RoadNetwork(): ReactElement {
 
     return (
         <group>
-            {legacyRoads.map((road) => (
-                <RoadPathSurface
-                    key={road.id}
-                    isCurved
-                    mode="built"
-                    points={road.points}
-                    profile={road.profile}
-                />
-            ))}
             {layout.sections.map((section) => (
                 <CommittedRoadSection key={section.id} section={section} />
             ))}
             {layout.junctions.map((junction) => (
                 <RoadJunction key={junction.nodeId} junction={junction} />
             ))}
-            {confirmedDraftRoad === null ? null : (
-                <RoadPathSurface
-                    isCurved
-                    mode="blueprint"
-                    points={confirmedDraftRoad.points}
-                    profile={confirmedDraftRoad.profile}
-                />
-            )}
             {previewRoad === null ? null : (
                 <>
                     <RoadPathSurface
@@ -156,7 +130,6 @@ export function RoadNetwork(): ReactElement {
                 connection={hoveredRoadConnection}
                 draft={draft}
                 isRoadToolActive={isRoadToolActive}
-                legacyRoads={legacyRoads}
                 profile={selectedRoadProfile}
             />
         </group>
@@ -173,7 +146,7 @@ function CommittedRoadSection({
     const geometry: BufferGeometry = useMemo(
         () =>
             createRoadStripGeometry(
-                [section.startPoint, section.endPoint],
+                section.pathPoints,
                 getRoadWidth(section.profile),
                 ROAD_ELEVATION,
             ),
@@ -634,18 +607,6 @@ function toGuideLabelPosition(
     ];
 }
 
-function createConfirmedDraftRoad(draft: RoadDraft | null): Road | null {
-    if (draft === null || draft.points.length < 2) {
-        return null;
-    }
-
-    return {
-        id: 'road-draft-confirmed',
-        points: draft.points,
-        profile: draft.profile,
-    };
-}
-
 function getDraftStartPoint(draft: RoadDraft | null): RoadPoint | null {
     if (
         draft === null ||
@@ -691,7 +652,6 @@ interface RoadConnectionMarkerProps {
     readonly connection: RoadConnection | null;
     readonly draft: RoadDraft | null;
     readonly isRoadToolActive: boolean;
-    readonly legacyRoads: readonly Road[];
     readonly profile: RoadProfile;
 }
 
@@ -699,21 +659,13 @@ function RoadConnectionMarker({
     connection,
     draft,
     isRoadToolActive,
-    legacyRoads,
     profile,
 }: RoadConnectionMarkerProps): ReactElement | null {
     if (!isRoadToolActive || draft !== null || connection === null) {
         return null;
     }
 
-    const isCurvedRoadEndpoint: boolean =
-        findNearestRoadEndpoint(
-            legacyRoads,
-            connection.point,
-            ROAD_ENDPOINT_EQUALITY_DISTANCE,
-        ) !== null;
-    const isEndpoint: boolean =
-        connection.nodeId !== null || isCurvedRoadEndpoint;
+    const isEndpoint: boolean = connection.nodeId !== null;
     const markerColor: string = !isEndpoint
         ? sceneColors.roadConnectionMidpoint
         : sceneColors.roadConnection;
@@ -892,7 +844,7 @@ function createSectionMarkingGeometry(
             : 0;
 
     return createRoadMarkingGeometry(
-        [section.startPoint, section.endPoint],
+        section.pathPoints,
         section.profile,
         startInset,
         endInset,
@@ -1357,76 +1309,6 @@ function calculatePathDirection(
         points[Math.min(points.length - 1, pointIndex + 1)];
 
     return calculateUnitDirection(previousPoint, nextPoint);
-}
-
-function calculatePathOffsetPoint(
-    points: readonly RoadPoint[],
-    pointIndex: number,
-    offset: number,
-): RoadPoint {
-    const point: RoadPoint = points[pointIndex];
-    const incomingStart: RoadPoint =
-        points[pointIndex === 0 ? 0 : pointIndex - 1];
-    const incomingEnd: RoadPoint = points[pointIndex === 0 ? 1 : pointIndex];
-    const incomingDirection: RoadPoint = calculateUnitDirection(
-        incomingStart,
-        incomingEnd,
-    );
-    const outgoingStart: RoadPoint =
-        points[pointIndex === points.length - 1 ? pointIndex - 1 : pointIndex];
-    const outgoingEnd: RoadPoint =
-        points[pointIndex === points.length - 1 ? pointIndex : pointIndex + 1];
-    const outgoingDirection: RoadPoint = calculateUnitDirection(
-        outgoingStart,
-        outgoingEnd,
-    );
-    const incomingNormal: RoadPoint = {
-        x: -incomingDirection.z,
-        z: incomingDirection.x,
-    };
-    const outgoingNormal: RoadPoint = {
-        x: -outgoingDirection.z,
-        z: outgoingDirection.x,
-    };
-    const incomingPoint: RoadPoint = offsetPoint(point, incomingNormal, offset);
-    const outgoingPoint: RoadPoint = offsetPoint(point, outgoingNormal, offset);
-    const directionCrossProduct: number = calculateCrossProduct(
-        incomingDirection,
-        outgoingDirection,
-    );
-
-    if (Math.abs(directionCrossProduct) <= 0.000001) {
-        const normal: RoadPoint = {
-            x: incomingNormal.x + outgoingNormal.x,
-            z: incomingNormal.z + outgoingNormal.z,
-        };
-        const normalLength: number = Math.hypot(normal.x, normal.z);
-
-        return offsetPoint(
-            point,
-            normalLength <= 0.000001
-                ? incomingNormal
-                : {
-                      x: normal.x / normalLength,
-                      z: normal.z / normalLength,
-                  },
-            offset,
-        );
-    }
-
-    const pointDifference: RoadPoint = {
-        x: outgoingPoint.x - incomingPoint.x,
-        z: outgoingPoint.z - incomingPoint.z,
-    };
-    const intersectionProgress: number =
-        calculateCrossProduct(pointDifference, outgoingDirection) /
-        directionCrossProduct;
-
-    return movePoint(incomingPoint, incomingDirection, intersectionProgress);
-}
-
-function calculateCrossProduct(first: RoadPoint, second: RoadPoint): number {
-    return first.x * second.z - first.z * second.x;
 }
 
 function calculateUnitDirection(from: RoadPoint, to: RoadPoint): RoadPoint {

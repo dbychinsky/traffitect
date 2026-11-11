@@ -1,20 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import {
     calculateRoadPathLength,
+    calculatePathOffsetPoint,
     createCurvedRoadPath,
     createRoadCurveGuide,
     createRoadRenderLayout,
     createRoundedRoadPath,
-    findNearestRoadEndpoint,
     FOUR_LANE_ROAD_WIDTH,
     ROAD_WIDTH,
     triangulateRoadPolygon,
 } from './roadGeometry';
 import {
+    addCurvedRoadSegment,
     createRoadNetwork,
     insertRoadSegment,
+    type AddRoadSegmentResult,
     type InsertRoadSegmentResult,
+    type RoadNetwork,
 } from './network';
+import { getRoadWidth, type RoadPoint, type RoadProfile } from './model';
 
 describe('createRoundedRoadPath', () => {
     it('replaces a 90-degree corner with a rounded path', () => {
@@ -91,29 +95,146 @@ describe('createRoadCurveGuide', () => {
     });
 });
 
-describe('findNearestRoadEndpoint', () => {
-    it('returns the closest endpoint of a curved road within the snap distance', () => {
-        expect(
-            findNearestRoadEndpoint(
-                [
+describe('createRoadRenderLayout', () => {
+    it.each(['two-lane', 'four-lane'] as const)(
+        'matches both edges of a %s curve connector to the retained road sections',
+        (profile) => {
+            const network: RoadNetwork = {
+                nodes: [
+                    { id: 'a', point: { x: -8, z: 0 } },
+                    { id: 'j', point: { x: 0, z: 0 } },
+                    { id: 'b', point: { x: 6, z: 6 } },
+                ],
+                segments: [
                     {
-                        id: 'road-1',
-                        profile: 'two-lane',
-                        points: [
-                            { x: 0, z: 0 },
-                            { x: 5, z: 0 },
-                            { x: 5, z: 5 },
-                        ],
+                        id: 's',
+                        startNodeId: 'a',
+                        endNodeId: 'j',
+                        profile: 'four-lane',
+                    },
+                    {
+                        id: 'c',
+                        startNodeId: 'j',
+                        endNodeId: 'b',
+                        profile,
+                        controlPoint: { x: 0, z: 4 },
                     },
                 ],
-                { x: 5.3, z: 5 },
-                0.5,
-            ),
-        ).toEqual({ x: 5, z: 5 });
-    });
-});
+            };
+            for (const reversed of [false, true]) {
+                const layout = createRoadRenderLayout(
+                    reversed
+                        ? {
+                              ...network,
+                              segments: network.segments.map((s) => ({
+                                  ...s,
+                                  startNodeId: s.endNodeId,
+                                  endNodeId: s.startNodeId,
+                              })),
+                          }
+                        : network,
+                );
+                const connector = layout.junctions[0].pathPoints!;
+                for (let index = 0; index < 2; index += 1) {
+                    const section = layout.sections[index];
+                    const sectionIndex =
+                        (index === 0) !== reversed
+                            ? section.pathPoints.length - 1
+                            : 0;
+                    const joinIndex = index === 0 ? 0 : connector.length - 1;
+                    expect(connector[joinIndex].x).toBeCloseTo(
+                        section.pathPoints[sectionIndex].x,
+                        8,
+                    );
+                    expect(connector[joinIndex].z).toBeCloseTo(
+                        section.pathPoints[sectionIndex].z,
+                        8,
+                    );
+                    const halfWidth = getRoadWidth(section.profile) / 2;
+                    const roadEdges = [-halfWidth, halfWidth].map((offset) =>
+                        calculatePathOffsetPoint(
+                            section.pathPoints,
+                            sectionIndex,
+                            offset,
+                        ),
+                    );
+                    for (const offset of [-halfWidth, halfWidth]) {
+                        const edge = calculatePathOffsetPoint(
+                            connector,
+                            joinIndex,
+                            offset,
+                        );
+                        expect(
+                            Math.min(
+                                ...roadEdges.map((p) =>
+                                    Math.hypot(p.x - edge.x, p.z - edge.z),
+                                ),
+                            ),
+                        ).toBeLessThan(1e-8);
+                    }
+                }
+            }
+        },
+    );
 
-describe('createRoadRenderLayout', () => {
+    it('covers actual trimmed curve boundaries at closely spaced mixed-width junctions', () => {
+        const network: RoadNetwork = {
+            nodes: [
+                { id: 'a', point: { x: 0, z: 0 } },
+                { id: 'b', point: { x: 1.6, z: 0 } },
+                { id: 'n', point: { x: 0, z: 5 } },
+                { id: 's', point: { x: 0, z: -5 } },
+                { id: 'e', point: { x: 5, z: 5 } },
+                { id: 'w', point: { x: 5, z: -5 } },
+            ],
+            segments: [
+                {
+                    id: 'curve',
+                    startNodeId: 'a',
+                    endNodeId: 'b',
+                    profile: 'four-lane',
+                    controlPoint: { x: 0.8, z: 1.5 },
+                },
+                ...(['n', 's', 'e', 'w'] as const).map((id) => ({
+                    id,
+                    startNodeId: id,
+                    endNodeId: id === 'n' || id === 's' ? 'a' : 'b',
+                    profile: 'two-lane' as RoadProfile,
+                })),
+            ],
+        };
+        const layout = createRoadRenderLayout(network);
+        for (const junction of layout.junctions) {
+            for (const segment of network.segments) {
+                if (
+                    segment.startNodeId !== junction.nodeId &&
+                    segment.endNodeId !== junction.nodeId
+                ) {
+                    continue;
+                }
+                const section = layout.sections.find(
+                    (s) => s.id === segment.id,
+                )!;
+                const index =
+                    segment.startNodeId === junction.nodeId
+                        ? 0
+                        : section.pathPoints.length - 1;
+                for (const offset of [
+                    -getRoadWidth(segment.profile) / 2,
+                    getRoadWidth(segment.profile) / 2,
+                ]) {
+                    const edge = calculatePathOffsetPoint(
+                        section.pathPoints,
+                        index,
+                        offset,
+                    );
+                    expect(isInsideConvexContour(edge, junction.points)).toBe(
+                        true,
+                    );
+                }
+            }
+        }
+    });
     it('creates a smooth path without a triangular edge for a road corner', () => {
         const firstRoad = expectInsertionSuccess(
             insertRoadSegment(
@@ -191,6 +312,41 @@ describe('createRoadRenderLayout', () => {
         ]);
         expect(layout.sections[0].endPoint).toEqual({ x: -3, z: 0 });
         expect(layout.sections[1].startPoint).toEqual({ x: 3, z: 0 });
+    });
+
+    it('joins a curved road to a straight road through a shared endpoint node', () => {
+        const straightRoad = expectInsertionSuccess(
+            insertRoadSegment(
+                createRoadNetwork(),
+                null,
+                { x: -5, z: 0 },
+                null,
+                { x: 0, z: 0 },
+                'four-lane',
+            ),
+        );
+        const connectionNodeId: string = straightRoad.network.nodes[1].id;
+        const curvedRoad = expectAddSuccess(
+            addCurvedRoadSegment(
+                straightRoad.network,
+                connectionNodeId,
+                { x: 0, z: 0 },
+                { x: 0, z: 3 },
+                null,
+                { x: 5, z: 3 },
+                'two-lane',
+            ),
+        );
+        const layout = createRoadRenderLayout(curvedRoad.network);
+
+        expect(layout.junctions).toHaveLength(1);
+        expect(layout.junctions[0].pathProfiles).toEqual([
+            'four-lane',
+            'two-lane',
+        ]);
+        expect(
+            layout.sections.some((section) => section.pathPoints.length > 2),
+        ).toBe(true);
     });
 
     it('creates a width transition along an angled connection', () => {
@@ -344,9 +500,57 @@ describe('createRoadRenderLayout', () => {
     });
 });
 
+describe('calculatePathOffsetPoint', () => {
+    it('bounds the miter at a near reversal and keeps repeated points finite', () => {
+        for (const points of [
+            [
+                { x: 0, z: 0 },
+                { x: 1, z: 0 },
+                { x: 0, z: 0.001 },
+            ],
+            [
+                { x: 1, z: 0 },
+                { x: 1, z: 0 },
+                { x: 1, z: 0 },
+            ],
+        ]) {
+            const offset = calculatePathOffsetPoint(points, 1, 1.25);
+            expect(Math.hypot(offset.x - 1, offset.z)).toBeLessThanOrEqual(
+                2.5 + 1e-8,
+            );
+        }
+    });
+});
+
+function isInsideConvexContour(
+    point: RoadPoint,
+    contour: readonly RoadPoint[],
+): boolean {
+    return contour.every((start, index) => {
+        const end = contour[(index + 1) % contour.length];
+        return (
+            (end.x - start.x) * (point.z - start.z) -
+                (end.z - start.z) * (point.x - start.x) >=
+            -1e-8
+        );
+    });
+}
+
 function expectInsertionSuccess(
     result: InsertRoadSegmentResult,
 ): Extract<InsertRoadSegmentResult, { readonly success: true }> {
+    expect(result.success).toBe(true);
+
+    if (!result.success) {
+        throw new Error(`Expected successful insertion, got ${result.error}`);
+    }
+
+    return result;
+}
+
+function expectAddSuccess(
+    result: AddRoadSegmentResult,
+): Extract<AddRoadSegmentResult, { readonly success: true }> {
     expect(result.success).toBe(true);
 
     if (!result.success) {

@@ -7,7 +7,7 @@ The initial road editor is implemented in the browser prototype.
 It creates two-lane and four-lane straight road segments and three-point curved
 roads.
 
-Straight road segments record their connectivity.
+Straight and curved road segments record their connectivity.
 
 It creates connected T- and X-intersections for roads at terrain level.
 
@@ -51,6 +51,11 @@ A snapped preview is rendered in a darker blue.
 
 The first segment remains freeform so that a road can start at any direction.
 
+Connection snapping takes priority over angle snapping for road endpoints.
+Preview and placement use the same resolved point, so angle snapping cannot
+move a connection away from its shared node.
+The curve control point remains independent of road connection snapping.
+
 ## Construction States
 
 Only the current, unconfirmed section is a transparent blueprint. Straight
@@ -67,7 +72,7 @@ The confirmed road becomes an opaque textured surface.
 
 ## Road Connectivity
 
-Each committed straight road creates a segment with two stable endpoint nodes.
+Each committed road creates segments with stable endpoint nodes.
 Each segment keeps its selected two-lane or four-lane profile when it is split
 at a connection or intersection.
 Starting a road near an existing endpoint reuses that node ID. Clicking another
@@ -77,24 +82,39 @@ A connection to the middle of a segment splits that segment at a new shared
 node.
 Crossing straight roads are split automatically and form a connected
 intersection.
+Straight/curve crossings work in either construction order, including two
+crossings with the same road and tangent contacts.
+Curves are split with De Casteljau subdivision to preserve their exact shape.
+Connection snapping projects onto the actual curve rather than its chord.
+Straight and curved road endpoints can connect to the middle of a curved road.
 The first piece of a split segment keeps the original segment ID.
 
 Overlapping collinear roads are rejected to prevent duplicate surfaces.
+This includes curves whose control point lies on their endpoint line.
+Overlapping intervals of the same quadratic curve are also rejected, including
+roads previously split at intersections and roads drawn in reverse.
+Endpoint-only contacts and distinct curved paths between shared nodes remain
+allowed.
 Invalid zero-length and duplicate segments do not change the network.
 
 ## Rendering
 
-Connected straight segments are trimmed at shared nodes.
-Two-segment corners use a constant-radius curved surface and marking.
+Connected road segments are trimmed at shared nodes.
+Two-segment straight-road corners use a constant-radius curved surface and
+marking.
+Connections involving a curve use a cubic transition aligned with the actual
+trimmed section endpoints and directions.
 T- and X-intersections use one junction polygon between trimmed sections, so
 road surfaces do not stack at intersections.
 The multiway junction contour uses the outer hull of all trimmed approach
 boundaries, so narrower approaches remain connected to a wider road surface.
+Trim distances are limited symmetrically on short sections.
+Sharp path offsets use a bounded miter to prevent long spikes.
 
 Four-lane roads are twice as wide as two-lane roads and render a double solid
 centre line between opposing directions plus one dashed divider for each
 direction.
-Mixed-width straight roads retain their own widths at connections and
+Mixed-width roads retain their own widths at connections and
 intersections.
 
 A degree-two connection between a two-lane and four-lane straight road uses a
@@ -110,13 +130,15 @@ Dead ends retain rounded caps.
 Curved road points are transformed into a smooth quadratic visual path without
 altering the input points stored in the editor state. Curved roads also retain
 their selected road profile.
+Curved roads are network segments with a quadratic control point. Their
+endpoints can reuse road nodes or split a straight or curved segment.
+They render with the same mixed-width junction surfaces.
 
 ## Limitations
 
-Only straight roads participate in network intersections.
-Curved roads currently remain separate multi-point roads and do not split the
-transport network at crossings. Their endpoints can be used as construction
-snap points, but they are not transport-network nodes.
+Interior curve-to-curve crossings are not supported; endpoint connections are
+supported.
+A curved road chord is never treated as a road crossing.
 Intersections do not include turn lanes, crosswalks, stop lines, or traffic
 light geometry.
 Road crossings at different elevations are not supported.

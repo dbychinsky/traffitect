@@ -2,12 +2,9 @@ import { useEffect, useRef, type ReactElement } from 'react';
 import type { ThreeEvent } from '@react-three/fiber';
 import {
     findNearestRoadConnection,
-    ROAD_ENDPOINT_SNAP_DISTANCE,
     type RoadConnection,
-    type RoadNetwork,
 } from '#/roads/network';
-import { findNearestRoadEndpoint } from '#/roads/roadGeometry';
-import type { Road, RoadPoint } from '#/roads/model';
+import type { RoadPoint } from '#/roads/model';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 
 const INPUT_SURFACE_SIZE: number = 40;
@@ -26,10 +23,6 @@ export function RoadEditorInput(): ReactElement {
     );
     const draft = useRoadEditorStore((state) => state.draft);
     const network = useRoadEditorStore((state) => state.network);
-    const roads: readonly Road[] = useRoadEditorStore((state) => state.roads);
-    const selectedRoadShape = useRoadEditorStore(
-        (state) => state.selectedRoadShape,
-    );
     const activateRoadTool = useRoadEditorStore(
         (state) => state.activateRoadTool,
     );
@@ -124,28 +117,13 @@ export function RoadEditorInput(): ReactElement {
 
         if (draft === null) {
             const nearestConnection: RoadConnection | null =
-                findNearestConstructionConnection(
-                    network,
-                    roads,
-                    pointerPoint,
-                    selectedRoadShape === 'straight',
-                );
+                findNearestRoadConnection(network, pointerPoint);
             setHoveredRoadConnection(nearestConnection);
             return;
         }
 
         setHoveredRoadConnection(null);
-        const nearestConnection: RoadConnection | null =
-            findNearestConstructionConnection(
-                network,
-                roads,
-                pointerPoint,
-                selectedRoadShape === 'straight',
-            );
-        const previewPoint: RoadPoint =
-            nearestConnection?.point ?? pointerPoint;
-
-        updateRoadPreview(previewPoint);
+        updateRoadPreview(pointerPoint);
     }
 
     function onClick(event: ThreeEvent<MouseEvent>): void {
@@ -156,17 +134,9 @@ export function RoadEditorInput(): ReactElement {
         }
 
         const pointerPoint: RoadPoint = toRoadPoint(event);
-        const nearestConnection: RoadConnection | null =
-            findNearestConstructionConnection(
-                network,
-                roads,
-                pointerPoint,
-                selectedRoadShape === 'straight',
-            );
-        const startPoint: RoadPoint = nearestConnection?.point ?? pointerPoint;
 
         setHoveredRoadConnection(null);
-        placeRoadPoint(startPoint, nearestConnection?.nodeId ?? null);
+        placeRoadPoint(pointerPoint);
     }
 
     return (
@@ -184,41 +154,4 @@ export function RoadEditorInput(): ReactElement {
 
 function toRoadPoint(event: ThreeEvent<MouseEvent | PointerEvent>): RoadPoint {
     return { x: event.point.x, z: event.point.z };
-}
-
-function findNearestConstructionConnection(
-    network: RoadNetwork,
-    curvedRoads: readonly Road[],
-    pointerPoint: RoadPoint,
-    canConnectToNetwork: boolean,
-): RoadConnection | null {
-    const networkConnection: RoadConnection | null = canConnectToNetwork
-        ? findNearestRoadConnection(
-              network,
-              pointerPoint,
-              ROAD_ENDPOINT_SNAP_DISTANCE,
-          )
-        : null;
-    const curvedEndpoint: RoadPoint | null = findNearestRoadEndpoint(
-        curvedRoads,
-        pointerPoint,
-        ROAD_ENDPOINT_SNAP_DISTANCE,
-    );
-
-    if (curvedEndpoint === null) {
-        return networkConnection;
-    }
-
-    if (networkConnection === null) {
-        return { point: curvedEndpoint, nodeId: null };
-    }
-
-    return calculateDistance(pointerPoint, curvedEndpoint) <=
-        calculateDistance(pointerPoint, networkConnection.point)
-        ? { point: curvedEndpoint, nodeId: null }
-        : networkConnection;
-}
-
-function calculateDistance(from: RoadPoint, to: RoadPoint): number {
-    return Math.hypot(to.x - from.x, to.z - from.z);
 }

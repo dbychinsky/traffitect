@@ -17,6 +17,7 @@ export interface RoadSegment {
     readonly startNodeId: RoadNodeId;
     readonly endNodeId: RoadNodeId;
     readonly profile: RoadProfile;
+    readonly controlPoint?: RoadPoint;
 }
 
 export interface RoadNetwork {
@@ -61,6 +62,9 @@ export type InsertRoadSegmentResult =
           readonly error: RoadNetworkError;
       };
 
+/** A curved insertion uses the same atomic result contract as a straight one. */
+export type InsertCurvedRoadSegmentResult = InsertRoadSegmentResult;
+
 export const ROAD_ENDPOINT_SNAP_DISTANCE: number = 0.65;
 export const ROAD_NODE_SNAP_DISTANCE: number = 0.85;
 
@@ -77,6 +81,94 @@ export function addRoadSegment(
     endNodeId: RoadNodeId | null,
     endPoint: RoadPoint,
     profile: RoadProfile = 'two-lane',
+): AddRoadSegmentResult {
+    return addRoadSegmentWithControlPoint(
+        network,
+        startNodeId,
+        startPoint,
+        endNodeId,
+        endPoint,
+        profile,
+    );
+}
+
+/** Adds a curved road segment whose endpoints can share existing network nodes. */
+export function addCurvedRoadSegment(
+    network: RoadNetwork,
+    startNodeId: RoadNodeId | null,
+    startPoint: RoadPoint,
+    controlPoint: RoadPoint,
+    endNodeId: RoadNodeId | null,
+    endPoint: RoadPoint,
+    profile: RoadProfile = 'two-lane',
+): AddRoadSegmentResult {
+    return addRoadSegmentWithControlPoint(
+        network,
+        startNodeId,
+        startPoint,
+        endNodeId,
+        endPoint,
+        profile,
+        controlPoint,
+    );
+}
+
+/**
+ * Inserts a curved road with shared endpoints and exact straight crossings.
+ */
+export function insertCurvedRoadSegment(
+    network: RoadNetwork,
+    startNodeId: RoadNodeId | null,
+    startPoint: RoadPoint,
+    controlPoint: RoadPoint,
+    endNodeId: RoadNodeId | null,
+    endPoint: RoadPoint,
+    profile: RoadProfile = 'two-lane',
+): InsertCurvedRoadSegmentResult {
+    if (
+        !isValidNodeReference(network, startNodeId, startPoint) ||
+        !isValidNodeReference(network, endNodeId, endPoint)
+    ) {
+        return { success: false, error: 'invalid-node' };
+    }
+    if (!canAppendRoadPoint(startPoint, endPoint)) {
+        return { success: false, error: 'zero-length-segment' };
+    }
+    const curve: QuadraticCurve = { startPoint, controlPoint, endPoint };
+    if (hasCurvedRoadOverlap(network, curve)) {
+        return { success: false, error: 'duplicate-segment' };
+    }
+    const insertion: MutableRoadInsertion = createMutableRoadInsertion(network);
+    const crossings: readonly ResolvedCrossing[] = resolveCrossingNodes(
+        insertion,
+        collectCurvedCrossings(network, curve),
+    );
+    splitCrossedSegments(insertion, crossings);
+    const segments: readonly RoadSegment[] = appendInsertedSegments(
+        insertion,
+        startNodeId,
+        startPoint,
+        endNodeId,
+        endPoint,
+        crossings,
+        profile,
+        curve,
+    );
+    return {
+        success: true,
+        network: { nodes: insertion.nodes, segments: insertion.segments },
+        segments,
+    };
+}
+
+function addRoadSegmentWithControlPoint(
+    network: RoadNetwork,
+    startNodeId: RoadNodeId | null,
+    startPoint: RoadPoint,
+    endNodeId: RoadNodeId | null,
+    endPoint: RoadPoint,
+    profile: RoadProfile,
+    controlPoint?: RoadPoint,
 ): AddRoadSegmentResult {
     const reservedNodeIds: Set<RoadNodeId> = new Set();
     const startNode = resolveNode(
@@ -122,6 +214,7 @@ export function addRoadSegment(
         startNodeId: startNode.node.id,
         endNodeId: endNode.node.id,
         profile,
+        ...(controlPoint === undefined ? {} : { controlPoint }),
     };
     const nodes: readonly RoadNode[] = appendNewNodes(
         network.nodes,
@@ -193,6 +286,415 @@ export function insertRoadSegment(
     };
 }
 
+function collectCurvedCrossings(
+    network: RoadNetwork,
+    curve: QuadraticCurve,
+): readonly SegmentCrossing[] {
+    return network.segments.flatMap((segment) => {
+        const points = resolveRoadSegmentPoints(network, segment);
+        if (points === null) {
+            return [];
+        }
+        if (segment.controlPoint !== undefined) {
+            return findCurveEndpointCrossings(
+                curve,
+                {
+                    startPoint: points[0],
+                    controlPoint: segment.controlPoint,
+                    endPoint: points[1],
+                },
+                segment.id,
+            );
+        }
+        return findQuadraticLineCrossings(curve, points[0], points[1]).map(
+            (crossing) => ({
+                point: crossing.point,
+                candidateProgress: crossing.progress,
+                segmentId: segment.id,
+                segmentProgress: calculatePointProgressOnSegment(
+                    crossing.point,
+                    points[0],
+                    points[1],
+                )!,
+            }),
+        );
+    });
+}
+
+function hasCurvedRoadOverlap(
+    network: RoadNetwork,
+    curve: QuadraticCurve,
+): boolean {
+    const lineExtent: readonly [RoadPoint, RoadPoint] | null =
+        getCollinearCurveExtent(curve);
+
+    if (lineExtent !== null) {
+        return hasCollinearRoadOverlap(network, lineExtent[0], lineExtent[1]);
+    }
+
+    return network.segments.some((segment) => {
+        const points: readonly [RoadPoint, RoadPoint] | null =
+            resolveRoadSegmentPoints(network, segment);
+        return (
+            points !== null &&
+            segment.controlPoint !== undefined &&
+            hasQuadraticCurveOverlap(
+                curve,
+                {
+                    startPoint: points[0],
+                    controlPoint: segment.controlPoint,
+                    endPoint: points[1],
+                },
+                segment.id,
+            )
+        );
+    });
+}
+
+function hasQuadraticCurveOverlap(
+    candidate: QuadraticCurve,
+    existing: QuadraticCurve,
+    segmentId: RoadSegmentId,
+): boolean {
+    const boundaries: readonly SegmentCrossing[] = [
+        ...findCurveEndpointCrossings(candidate, existing, segmentId),
+    ].sort(
+        (first, second) => first.candidateProgress - second.candidateProgress,
+    );
+    const start: SegmentCrossing | undefined = boundaries[0];
+    const end: SegmentCrossing | undefined = boundaries.at(-1);
+
+    if (
+        start === undefined ||
+        end === undefined ||
+        arePointsEqual(start.point, end.point)
+    ) {
+        return false;
+    }
+
+    // Shared endpoints and a shared parametric midpoint define the same quadratic interval.
+    return arePointsEqual(
+        getQuadraticCurvePoint(
+            candidate,
+            (start.candidateProgress + end.candidateProgress) / 2,
+        ),
+        getQuadraticCurvePoint(
+            existing,
+            (start.segmentProgress + end.segmentProgress) / 2,
+        ),
+    );
+}
+
+function getCollinearCurveExtent(
+    curve: QuadraticCurve,
+): readonly [RoadPoint, RoadPoint] | null {
+    const direction: RoadPoint = subtractPoints(
+        curve.endPoint,
+        curve.startPoint,
+    );
+    const controlOffset: RoadPoint = subtractPoints(
+        curve.controlPoint,
+        curve.startPoint,
+    );
+    const lengthSquared: number = dotProduct(direction, direction);
+
+    if (lengthSquared === 0) {
+        return [curve.startPoint, getQuadraticCurvePoint(curve, 0.5)];
+    }
+
+    if (
+        Math.abs(crossProduct(direction, controlOffset)) >
+        GEOMETRY_EPSILON * Math.sqrt(lengthSquared)
+    ) {
+        return null;
+    }
+
+    const controlProgress: number =
+        dotProduct(controlOffset, direction) / lengthSquared;
+
+    if (controlProgress >= 0 && controlProgress <= 1) {
+        return [curve.startPoint, curve.endPoint];
+    }
+
+    const turningPoint: RoadPoint = getQuadraticCurvePoint(
+        curve,
+        controlProgress / (2 * controlProgress - 1),
+    );
+
+    return controlProgress < 0
+        ? [turningPoint, curve.endPoint]
+        : [curve.startPoint, turningPoint];
+}
+
+function findQuadraticLineCrossings(
+    curve: QuadraticCurve,
+    lineStart: RoadPoint,
+    lineEnd: RoadPoint,
+): readonly CurveStraightCrossing[] {
+    const lineDirection: RoadPoint = subtractPoints(lineEnd, lineStart);
+    const quadratic: RoadPoint = {
+        x: curve.startPoint.x - 2 * curve.controlPoint.x + curve.endPoint.x,
+        z: curve.startPoint.z - 2 * curve.controlPoint.z + curve.endPoint.z,
+    };
+    const linear: RoadPoint = {
+        x: 2 * (curve.controlPoint.x - curve.startPoint.x),
+        z: 2 * (curve.controlPoint.z - curve.startPoint.z),
+    };
+    const constant: RoadPoint = subtractPoints(curve.startPoint, lineStart);
+    const roots: readonly number[] = solveQuadraticEquation(
+        crossProduct(quadratic, lineDirection),
+        crossProduct(linear, lineDirection),
+        crossProduct(constant, lineDirection),
+    );
+
+    return deduplicateCurveCrossings(
+        roots.flatMap((root) => {
+            if (!isProgressOnSegment(root)) {
+                return [];
+            }
+            const progress: number = clampProgress(root);
+            const point: RoadPoint = getQuadraticCurvePoint(curve, progress);
+            const lineProgress: number =
+                dotProduct(subtractPoints(point, lineStart), lineDirection) /
+                dotProduct(lineDirection, lineDirection);
+
+            return lineProgress >= -GEOMETRY_EPSILON &&
+                lineProgress <= 1 + GEOMETRY_EPSILON
+                ? [{ point, progress }]
+                : [];
+        }),
+    );
+}
+
+function solveQuadraticEquation(
+    quadratic: number,
+    linear: number,
+    constant: number,
+): readonly number[] {
+    if (Math.abs(quadratic) <= GEOMETRY_EPSILON) {
+        return Math.abs(linear) <= GEOMETRY_EPSILON ? [] : [-constant / linear];
+    }
+
+    const discriminant: number = linear * linear - 4 * quadratic * constant;
+
+    if (discriminant < -GEOMETRY_EPSILON) {
+        return [];
+    }
+
+    const root: number = Math.sqrt(Math.max(0, discriminant));
+
+    return [
+        (-linear - root) / (2 * quadratic),
+        (-linear + root) / (2 * quadratic),
+    ];
+}
+
+function deduplicateCurveCrossings(
+    crossings: readonly CurveStraightCrossing[],
+): readonly CurveStraightCrossing[] {
+    const sortedCrossings: readonly CurveStraightCrossing[] = [
+        ...crossings,
+    ].sort((first, second) => first.progress - second.progress);
+
+    return sortedCrossings.filter(
+        (crossing, index) =>
+            index === 0 ||
+            Math.abs(crossing.progress - sortedCrossings[index - 1].progress) >
+                GEOMETRY_EPSILON,
+    );
+}
+
+function splitQuadraticCurve(
+    curve: QuadraticCurve,
+    progresses: readonly number[],
+): readonly QuadraticCurve[] {
+    const curves: QuadraticCurve[] = [];
+    let remainingCurve: QuadraticCurve = curve;
+    let previousProgress: number = 0;
+
+    for (const progress of progresses) {
+        const relativeProgress: number =
+            (progress - previousProgress) / (1 - previousProgress);
+        const [firstCurve, secondCurve] = splitQuadraticCurveAt(
+            remainingCurve,
+            relativeProgress,
+        );
+
+        curves.push(firstCurve);
+        remainingCurve = secondCurve;
+        previousProgress = progress;
+    }
+
+    curves.push(remainingCurve);
+
+    return curves;
+}
+
+function splitQuadraticCurveAt(
+    curve: QuadraticCurve,
+    progress: number,
+): readonly [QuadraticCurve, QuadraticCurve] {
+    const startControlPoint: RoadPoint = interpolatePoint(
+        curve.startPoint,
+        curve.controlPoint,
+        progress,
+    );
+    const controlEndPoint: RoadPoint = interpolatePoint(
+        curve.controlPoint,
+        curve.endPoint,
+        progress,
+    );
+    const splitPoint: RoadPoint = interpolatePoint(
+        startControlPoint,
+        controlEndPoint,
+        progress,
+    );
+
+    return [
+        {
+            startPoint: curve.startPoint,
+            controlPoint: startControlPoint,
+            endPoint: splitPoint,
+        },
+        {
+            startPoint: splitPoint,
+            controlPoint: controlEndPoint,
+            endPoint: curve.endPoint,
+        },
+    ];
+}
+
+function getQuadraticCurvePoint(
+    curve: QuadraticCurve,
+    progress: number,
+): RoadPoint {
+    const inverseProgress: number = 1 - progress;
+
+    return {
+        x:
+            inverseProgress ** 2 * curve.startPoint.x +
+            2 * inverseProgress * progress * curve.controlPoint.x +
+            progress ** 2 * curve.endPoint.x,
+        z:
+            inverseProgress ** 2 * curve.startPoint.z +
+            2 * inverseProgress * progress * curve.controlPoint.z +
+            progress ** 2 * curve.endPoint.z,
+    };
+}
+
+function projectPointOntoCurve(
+    curve: QuadraticCurve,
+    point: RoadPoint,
+): CurveStraightCrossing {
+    const a: RoadPoint = {
+        x: curve.startPoint.x - 2 * curve.controlPoint.x + curve.endPoint.x,
+        z: curve.startPoint.z - 2 * curve.controlPoint.z + curve.endPoint.z,
+    };
+    const b: RoadPoint = {
+        x: 2 * (curve.controlPoint.x - curve.startPoint.x),
+        z: 2 * (curve.controlPoint.z - curve.startPoint.z),
+    };
+    const c: RoadPoint = subtractPoints(curve.startPoint, point);
+    const coefficients: readonly [number, number, number, number] = [
+        2 * dotProduct(a, a),
+        3 * dotProduct(a, b),
+        dotProduct(b, b) + 2 * dotProduct(a, c),
+        dotProduct(b, c),
+    ];
+    const candidates: readonly number[] = [
+        0,
+        ...findUnitCubicRoots(coefficients),
+        1,
+    ];
+    return candidates
+        .map((progress) => ({
+            progress,
+            point: getQuadraticCurvePoint(curve, progress),
+        }))
+        .reduce((nearest, candidate) =>
+            calculateDistance(candidate.point, point) <
+            calculateDistance(nearest.point, point)
+                ? candidate
+                : nearest,
+        );
+}
+
+function findUnitCubicRoots(
+    coefficients: readonly [number, number, number, number],
+): readonly number[] {
+    const [a, b, c, d] = coefficients;
+    if (Math.abs(a) <= GEOMETRY_EPSILON) {
+        return solveQuadraticEquation(b, c, d)
+            .filter(isProgressOnSegment)
+            .map(clampProgress);
+    }
+    const boundaries: number[] = [
+        0,
+        ...solveQuadraticEquation(3 * a, 2 * b, c)
+            .filter((t) => t > 0 && t < 1)
+            .sort((x, y) => x - y),
+        1,
+    ];
+    const value = (t: number): number => ((a * t + b) * t + c) * t + d;
+    const roots: number[] = boundaries.filter(
+        (t) => Math.abs(value(t)) < GEOMETRY_EPSILON,
+    );
+    for (let index: number = 1; index < boundaries.length; index += 1) {
+        let low: number = boundaries[index - 1];
+        let high: number = boundaries[index];
+        if (value(low) * value(high) >= 0) {
+            continue;
+        }
+        for (let iteration: number = 0; iteration < 48; iteration += 1) {
+            const middle: number = (low + high) / 2;
+            if (value(low) * value(middle) <= 0) {
+                high = middle;
+            } else {
+                low = middle;
+            }
+        }
+        roots.push((low + high) / 2);
+    }
+    return roots;
+}
+
+function findCurveEndpointCrossings(
+    candidate: QuadraticCurve,
+    existing: QuadraticCurve,
+    segmentId: RoadSegmentId,
+): readonly SegmentCrossing[] {
+    const crossings: SegmentCrossing[] = [];
+    for (const progress of [0, 1]) {
+        const point: RoadPoint = getQuadraticCurvePoint(candidate, progress);
+        const projected = projectPointOntoCurve(existing, point);
+        if (arePointsEqual(point, projected.point)) {
+            crossings.push({
+                point,
+                candidateProgress: progress,
+                segmentId,
+                segmentProgress: projected.progress,
+            });
+        }
+        const existingPoint: RoadPoint = getQuadraticCurvePoint(
+            existing,
+            progress,
+        );
+        const projectedCandidate = projectPointOntoCurve(
+            candidate,
+            existingPoint,
+        );
+        if (arePointsEqual(existingPoint, projectedCandidate.point)) {
+            crossings.push({
+                point: existingPoint,
+                candidateProgress: projectedCandidate.progress,
+                segmentId,
+                segmentProgress: progress,
+            });
+        }
+    }
+    return crossings;
+}
+
 export function findNearestRoadNode(
     network: RoadNetwork,
     pointerPoint: RoadPoint,
@@ -240,11 +742,17 @@ export function findNearestRoadConnection(
             continue;
         }
 
-        const projectedPoint: RoadPoint = projectPointOntoSegment(
-            pointerPoint,
-            points[0],
-            points[1],
-        );
+        const projectedPoint: RoadPoint =
+            segment.controlPoint === undefined
+                ? projectPointOntoSegment(pointerPoint, points[0], points[1])
+                : projectPointOntoCurve(
+                      {
+                          startPoint: points[0],
+                          controlPoint: segment.controlPoint,
+                          endPoint: points[1],
+                      },
+                      pointerPoint,
+                  ).point;
         const distance: number = calculateDistance(
             pointerPoint,
             projectedPoint,
@@ -335,6 +843,17 @@ interface MutableRoadInsertion {
     segments: RoadSegment[];
 }
 
+interface CurveStraightCrossing {
+    readonly point: RoadPoint;
+    readonly progress: number;
+}
+
+interface QuadraticCurve {
+    readonly startPoint: RoadPoint;
+    readonly controlPoint: RoadPoint;
+    readonly endPoint: RoadPoint;
+}
+
 interface SegmentPoint {
     readonly nodeId: RoadNodeId;
     readonly progress: number;
@@ -385,14 +904,22 @@ function hasCollinearRoadOverlap(
     return network.segments.some((segment) => {
         const points: readonly [RoadPoint, RoadPoint] | null =
             resolveRoadSegmentPoints(network, segment);
+        const lineExtent: readonly [RoadPoint, RoadPoint] | null =
+            points === null || segment.controlPoint === undefined
+                ? points
+                : getCollinearCurveExtent({
+                      startPoint: points[0],
+                      controlPoint: segment.controlPoint,
+                      endPoint: points[1],
+                  });
 
         return (
-            points !== null &&
+            lineExtent !== null &&
             calculateCollinearOverlap(
                 startPoint,
                 endPoint,
-                points[0],
-                points[1],
+                lineExtent[0],
+                lineExtent[1],
             ) > GEOMETRY_EPSILON
         );
     });
@@ -446,6 +973,29 @@ function collectSegmentCrossings(
             resolveRoadSegmentPoints(network, segment);
 
         if (points === null) {
+            continue;
+        }
+
+        if (segment.controlPoint !== undefined) {
+            const curve: QuadraticCurve = {
+                startPoint: points[0],
+                controlPoint: segment.controlPoint,
+                endPoint: points[1],
+            };
+            crossings.push(
+                ...findQuadraticLineCrossings(curve, startPoint, endPoint).map(
+                    (crossing) => ({
+                        point: crossing.point,
+                        segmentId: segment.id,
+                        segmentProgress: crossing.progress,
+                        candidateProgress: calculatePointProgressOnSegment(
+                            crossing.point,
+                            startPoint,
+                            endPoint,
+                        )!,
+                    }),
+                ),
+            );
             continue;
         }
 
@@ -644,6 +1194,14 @@ function replaceSegmentWithPieces(
         points,
         segment.id,
         segment.profile,
+        segment.controlPoint === undefined
+            ? undefined
+            : {
+                  startPoint: getRoadNode(insertion, segment.startNodeId)!
+                      .point,
+                  controlPoint: segment.controlPoint,
+                  endPoint: getRoadNode(insertion, segment.endNodeId)!.point,
+              },
     );
 
     insertion.segments.splice(segmentIndex, 1, ...pieces);
@@ -657,6 +1215,7 @@ function appendInsertedSegments(
     endPoint: RoadPoint,
     crossings: readonly ResolvedCrossing[],
     profile: RoadProfile,
+    curve?: QuadraticCurve,
 ): readonly RoadSegment[] {
     const startNode: RoadNode = resolveInsertionEndpoint(
         insertion,
@@ -682,6 +1241,7 @@ function appendInsertedSegments(
         points,
         firstSegmentId,
         profile,
+        curve,
     );
 
     insertion.segments.push(...segments);
@@ -751,8 +1311,16 @@ function createSegmentPieces(
     points: readonly SegmentPoint[],
     firstSegmentId: RoadSegmentId,
     profile: RoadProfile,
+    curve?: QuadraticCurve,
 ): readonly RoadSegment[] {
     const pieces: RoadSegment[] = [];
+    const curves: readonly QuadraticCurve[] =
+        curve === undefined
+            ? []
+            : splitQuadraticCurve(
+                  curve,
+                  points.slice(1, -1).map((point) => point.progress),
+              );
 
     for (let index: number = 0; index < points.length - 1; index += 1) {
         pieces.push({
@@ -763,6 +1331,9 @@ function createSegmentPieces(
             startNodeId: points[index].nodeId,
             endNodeId: points[index + 1].nodeId,
             profile,
+            ...(curve === undefined
+                ? {}
+                : { controlPoint: curves[index].controlPoint }),
         });
     }
 

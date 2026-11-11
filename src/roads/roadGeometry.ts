@@ -2,7 +2,6 @@ import {
     FOUR_LANE_ROAD_WIDTH,
     getRoadWidth,
     TWO_LANE_ROAD_WIDTH,
-    type Road,
     type RoadPoint,
     type RoadProfile,
 } from './model';
@@ -21,6 +20,7 @@ export { FOUR_LANE_ROAD_WIDTH, getRoadWidth, TWO_LANE_ROAD_WIDTH };
 export interface RoadRenderSection {
     readonly id: string;
     readonly profile: RoadProfile;
+    readonly pathPoints: readonly RoadPoint[];
     readonly startPoint: RoadPoint;
     readonly endPoint: RoadPoint;
     readonly hasStartCap: boolean;
@@ -62,8 +62,10 @@ const CURVE_JOIN_OVERLAP: number = 0.12;
 const ROAD_PROFILE_TRANSITION_DISTANCE: number = 3;
 
 interface IncidentRoad {
+    readonly isCurve: boolean;
     readonly direction: RoadPoint;
     readonly length: number;
+    readonly pathPoints: readonly RoadPoint[];
     readonly profile: RoadProfile;
 }
 
@@ -83,7 +85,7 @@ export function createRoadRenderLayout(network: RoadNetwork): RoadRenderLayout {
         (segment) => createRenderSection(network, segment, nodeDegrees),
     );
     const junctions: readonly RoadJunctionPolygon[] = network.nodes.flatMap(
-        (node) => createJunctionPolygon(network, node, nodeDegrees),
+        (node) => createJunctionPolygon(network, node, nodeDegrees, sections),
     );
 
     return { sections, junctions };
@@ -127,6 +129,47 @@ export function calculateRoadPathLength(points: readonly RoadPoint[]): number {
     return length;
 }
 
+/** Computes a bounded strip offset, including sharp and degenerate corners. */
+export function calculatePathOffsetPoint(
+    points: readonly RoadPoint[],
+    pointIndex: number,
+    offset: number,
+): RoadPoint {
+    const point: RoadPoint = points[pointIndex];
+    const previous: RoadPoint = points[Math.max(0, pointIndex - 1)];
+    const next: RoadPoint = points[Math.min(points.length - 1, pointIndex + 1)];
+    const incoming: RoadPoint = subtractPoints(point, previous);
+    const outgoing: RoadPoint = subtractPoints(next, point);
+    const incomingLength: number = Math.hypot(incoming.x, incoming.z);
+    const outgoingLength: number = Math.hypot(outgoing.x, outgoing.z);
+    if (
+        incomingLength <= POINT_EQUALITY_EPSILON &&
+        outgoingLength <= POINT_EQUALITY_EPSILON
+    ) {
+        return point;
+    }
+    const first: RoadPoint =
+        incomingLength <= POINT_EQUALITY_EPSILON
+            ? normalizePoint(outgoing)
+            : normalizePoint(incoming);
+    const second: RoadPoint =
+        outgoingLength <= POINT_EQUALITY_EPSILON
+            ? first
+            : normalizePoint(outgoing);
+    const sum: RoadPoint = { x: -first.z - second.z, z: first.x + second.x };
+    if (Math.hypot(sum.x, sum.z) <= POINT_EQUALITY_EPSILON) {
+        return offsetPoint(point, { x: -first.z, z: first.x }, offset);
+    }
+    const normal: RoadPoint = normalizePoint(sum);
+    const projection: number = normal.x * -first.z + normal.z * first.x;
+    const miterLimit: number = 2;
+    return offsetPoint(
+        point,
+        normal,
+        offset * Math.min(miterLimit, 1 / projection),
+    );
+}
+
 /** Triangulates a simple road-surface contour without adding a centre vertex. */
 export function triangulateRoadPolygon(
     points: readonly RoadPoint[],
@@ -151,38 +194,6 @@ export function triangulateRoadPolygon(
     }
 
     return indices;
-}
-
-/** Finds the closest endpoint among separately stored curved roads. */
-export function findNearestRoadEndpoint(
-    roads: readonly Road[],
-    pointerPoint: RoadPoint,
-    maxDistance: number,
-): RoadPoint | null {
-    let nearestPoint: RoadPoint | null = null;
-    let nearestDistance: number = maxDistance;
-
-    for (const road of roads) {
-        if (road.points.length === 0) {
-            continue;
-        }
-
-        const endpoints: readonly RoadPoint[] = [
-            road.points[0],
-            road.points.at(-1)!,
-        ];
-
-        for (const endpoint of endpoints) {
-            const distance: number = calculateDistance(endpoint, pointerPoint);
-
-            if (distance <= nearestDistance) {
-                nearestPoint = endpoint;
-                nearestDistance = distance;
-            }
-        }
-    }
-
-    return nearestPoint;
 }
 
 /** Creates a smooth quadratic path through a curved-road control point. */
@@ -431,7 +442,8 @@ function createRenderSection(
         return [];
     }
 
-    const segmentLength: number = calculateDistance(points[0], points[1]);
+    const pathPoints: readonly RoadPoint[] = createSegmentPath(points, segment);
+    const segmentLength: number = calculateRoadPathLength(pathPoints);
     const width: number = getRoadWidth(segment.profile);
     const startDegree: number = nodeDegrees.get(segment.startNodeId) ?? 0;
     const endDegree: number = nodeDegrees.get(segment.endNodeId) ?? 0;
@@ -457,15 +469,19 @@ function createRenderSection(
         segment.endNodeId,
         endDegree,
         width,
-        segmentLength - startTrim,
+        segmentLength,
     );
 
     return [
         {
             id: segment.id,
             profile: segment.profile,
-            startPoint: movePointToward(points[0], points[1], startTrim),
-            endPoint: movePointToward(points[1], points[0], endTrim),
+            pathPoints: trimRoadPath(pathPoints, startTrim, endTrim),
+            startPoint: getPointAtPathDistance(pathPoints, startTrim),
+            endPoint: getPointAtPathDistance(
+                pathPoints,
+                segmentLength - endTrim,
+            ),
             hasStartCap: startDegree <= 1,
             hasEndCap: endDegree <= 1,
             hasStartJunction: startDegree > 1,
@@ -474,6 +490,76 @@ function createRenderSection(
             hasEndCurvedJunction,
         },
     ];
+}
+
+function createSegmentPath(
+    points: readonly [RoadPoint, RoadPoint],
+    segment: RoadSegment,
+): readonly RoadPoint[] {
+    return segment.controlPoint === undefined
+        ? points
+        : createCurvedRoadPath([points[0], segment.controlPoint, points[1]]);
+}
+
+function trimRoadPath(
+    points: readonly RoadPoint[],
+    startTrim: number,
+    endTrim: number,
+): readonly RoadPoint[] {
+    const pathLength: number = calculateRoadPathLength(points);
+    const endDistance: number = Math.max(startTrim, pathLength - endTrim);
+    const trimmedPoints: RoadPoint[] = [
+        getPointAtPathDistance(points, startTrim),
+    ];
+    let travelledDistance: number = 0;
+
+    for (let index: number = 1; index < points.length - 1; index += 1) {
+        travelledDistance += calculateDistance(
+            points[index - 1],
+            points[index],
+        );
+
+        if (
+            travelledDistance > startTrim + POINT_EQUALITY_EPSILON &&
+            travelledDistance < endDistance - POINT_EQUALITY_EPSILON
+        ) {
+            trimmedPoints.push(points[index]);
+        }
+    }
+
+    trimmedPoints.push(getPointAtPathDistance(points, endDistance));
+
+    return trimmedPoints;
+}
+
+function getPointAtPathDistance(
+    points: readonly RoadPoint[],
+    targetDistance: number,
+): RoadPoint {
+    let travelledDistance: number = 0;
+
+    for (let index: number = 0; index < points.length - 1; index += 1) {
+        const startPoint: RoadPoint = points[index];
+        const endPoint: RoadPoint = points[index + 1];
+        const segmentLength: number = calculateDistance(startPoint, endPoint);
+        const segmentEndDistance: number = travelledDistance + segmentLength;
+
+        if (targetDistance <= segmentEndDistance) {
+            const segmentProgress: number =
+                segmentLength === 0
+                    ? 0
+                    : (targetDistance - travelledDistance) / segmentLength;
+
+            return {
+                x: startPoint.x + (endPoint.x - startPoint.x) * segmentProgress,
+                z: startPoint.z + (endPoint.z - startPoint.z) * segmentProgress,
+            };
+        }
+
+        travelledDistance = segmentEndDistance;
+    }
+
+    return points.at(-1)!;
 }
 
 function isCurvedJunction(
@@ -516,6 +602,7 @@ function createJunctionPolygon(
     network: RoadNetwork,
     node: RoadNode,
     nodeDegrees: ReadonlyMap<string, number>,
+    sections: readonly RoadRenderSection[],
 ): readonly RoadJunctionPolygon[] {
     const nodeDegree: number = nodeDegrees.get(node.id) ?? 0;
 
@@ -542,7 +629,16 @@ function createJunctionPolygon(
     const boundaryPoints: RoadPoint[] = [];
 
     for (const segment of network.segments) {
-        appendSegmentBoundaryPoints(boundaryPoints, network, node, segment);
+        if (getOppositeNodeId(segment, node.id) === null) {
+            continue;
+        }
+
+        const section: RoadRenderSection | undefined = sections.find(
+            (item) => item.id === segment.id,
+        );
+        if (section !== undefined) {
+            appendSegmentBoundaryPoints(boundaryPoints, node, segment, section);
+        }
     }
 
     const points: readonly RoadPoint[] = createJunctionContour(boundaryPoints);
@@ -601,6 +697,26 @@ function createRoadJoin(network: RoadNetwork, node: RoadNode): RoadJoin | null {
         incidentRoads[1].profile,
     ];
 
+    if (incidentRoads.some((road) => road.isCurve)) {
+        const tangentDistance: number = Math.min(
+            maximumTangentDistance,
+            Math.max(
+                getRoadWidth(pathProfiles[0]),
+                getRoadWidth(pathProfiles[1]),
+                MAXIMUM_CORNER_RADIUS / Math.tan(angle / 2),
+            ),
+        );
+        return {
+            tangentDistance,
+            pathProfiles,
+            pathPoints: createCurveConnector(
+                incidentRoads[0],
+                incidentRoads[1],
+                tangentDistance,
+            ),
+        };
+    }
+
     if (Math.abs(Math.PI - angle) <= POINT_EQUALITY_EPSILON) {
         if (!hasProfileTransition) {
             return null;
@@ -616,9 +732,8 @@ function createRoadJoin(network: RoadNetwork, node: RoadNode): RoadJoin | null {
             pathProfiles,
             pathPoints: createStraightTransitionPath(
                 node.point,
-                incidentRoads[0].direction,
-                incidentRoads[1].direction,
-                tangentDistance,
+                getIncidentRoadJoinPoint(incidentRoads[0], tangentDistance),
+                getIncidentRoadJoinPoint(incidentRoads[1], tangentDistance),
             ),
         };
     }
@@ -643,6 +758,8 @@ function createRoadJoin(network: RoadNetwork, node: RoadNode): RoadJoin | null {
             incidentRoads[1].direction,
             tangentDistance,
             radius,
+            getIncidentRoadJoinPoint(incidentRoads[0], tangentDistance),
+            getIncidentRoadJoinPoint(incidentRoads[1], tangentDistance),
         ),
     };
 }
@@ -652,49 +769,132 @@ function getIncidentRoads(
     node: RoadNode,
 ): readonly IncidentRoad[] {
     return network.segments.flatMap((segment) => {
-        const oppositeNodeId: string | null = getOppositeNodeId(
+        const incidentRoad: IncidentRoad | null = createIncidentRoad(
+            network,
+            node,
             segment,
-            node.id,
         );
-        const oppositeNode: RoadNode | null =
-            oppositeNodeId === null
-                ? null
-                : getRoadNode(network, oppositeNodeId);
 
-        return oppositeNode === null
-            ? []
-            : [
-                  {
-                      direction: calculateUnitDirection(
-                          node.point,
-                          oppositeNode.point,
-                      ),
-                      length: calculateDistance(node.point, oppositeNode.point),
-                      profile: segment.profile,
-                  },
-              ];
+        return incidentRoad === null ? [] : [incidentRoad];
     });
+}
+
+function createIncidentRoad(
+    network: RoadNetwork,
+    node: RoadNode,
+    segment: RoadSegment,
+): IncidentRoad | null {
+    if (getOppositeNodeId(segment, node.id) === null) {
+        return null;
+    }
+
+    const segmentPoints: readonly [RoadPoint, RoadPoint] | null =
+        resolveRoadSegmentPoints(network, segment);
+
+    if (segmentPoints === null) {
+        return null;
+    }
+
+    const segmentPathPoints: readonly RoadPoint[] = createSegmentPath(
+        segmentPoints,
+        segment,
+    );
+    const startsAtNode: boolean = segment.startNodeId === node.id;
+    const pathPoints: readonly RoadPoint[] = startsAtNode
+        ? segmentPathPoints
+        : [...segmentPathPoints].reverse();
+    const direction: RoadPoint = calculateUnitDirection(
+        pathPoints[0],
+        segment.controlPoint !== undefined &&
+            calculateDistance(pathPoints[0], segment.controlPoint) >
+                POINT_EQUALITY_EPSILON
+            ? segment.controlPoint
+            : pathPoints[1],
+    );
+
+    return {
+        isCurve: segment.controlPoint !== undefined,
+        direction,
+        length: calculateRoadPathLength(pathPoints),
+        pathPoints,
+        profile: segment.profile,
+    };
+}
+
+function createCurveConnector(
+    first: IncidentRoad,
+    second: IncidentRoad,
+    trim: number,
+): readonly RoadPoint[] {
+    const firstPath: readonly RoadPoint[] = trimRoadPath(
+        first.pathPoints,
+        trim,
+        0,
+    );
+    const secondPath: readonly RoadPoint[] = trimRoadPath(
+        second.pathPoints,
+        trim,
+        0,
+    );
+    const start: RoadPoint = firstPath[0];
+    const end: RoadPoint = secondPath[0];
+    const firstDirection: RoadPoint = calculateUnitDirection(
+        start,
+        firstPath[1],
+    );
+    const secondDirection: RoadPoint = calculateUnitDirection(
+        end,
+        secondPath[1],
+    );
+    const collar: number = Math.min(0.05, calculateDistance(start, end) / 10);
+    const innerStart: RoadPoint = movePoint(start, firstDirection, -collar);
+    const innerEnd: RoadPoint = movePoint(end, secondDirection, -collar);
+    const handle: number = calculateDistance(innerStart, innerEnd) / 3;
+    const firstControl: RoadPoint = movePoint(
+        innerStart,
+        firstDirection,
+        -handle,
+    );
+    const secondControl: RoadPoint = movePoint(
+        innerEnd,
+        secondDirection,
+        -handle,
+    );
+    const bridge: RoadPoint[] = Array.from({ length: 25 }, (_, index) => {
+        const t: number = index / 24;
+        const u: number = 1 - t;
+        return {
+            x:
+                u ** 3 * innerStart.x +
+                3 * u ** 2 * t * firstControl.x +
+                3 * u * t ** 2 * secondControl.x +
+                t ** 3 * innerEnd.x,
+            z:
+                u ** 3 * innerStart.z +
+                3 * u ** 2 * t * firstControl.z +
+                3 * u * t ** 2 * secondControl.z +
+                t ** 3 * innerEnd.z,
+        };
+    });
+    return [start, ...bridge, end];
+}
+
+function getIncidentRoadJoinPoint(
+    incidentRoad: IncidentRoad,
+    tangentDistance: number,
+): RoadPoint {
+    return getPointAtPathDistance(
+        incidentRoad.pathPoints,
+        tangentDistance + CURVE_JOIN_OVERLAP,
+    );
 }
 
 function createStraightTransitionPath(
     nodePoint: RoadPoint,
-    firstDirection: RoadPoint,
-    secondDirection: RoadPoint,
-    tangentDistance: number,
+    firstJoinPoint: RoadPoint,
+    secondJoinPoint: RoadPoint,
 ): readonly RoadPoint[] {
-    return [
-        movePoint(
-            nodePoint,
-            firstDirection,
-            tangentDistance + CURVE_JOIN_OVERLAP,
-        ),
-        nodePoint,
-        movePoint(
-            nodePoint,
-            secondDirection,
-            tangentDistance + CURVE_JOIN_OVERLAP,
-        ),
-    ];
+    return [firstJoinPoint, nodePoint, secondJoinPoint];
 }
 
 function calculateDirectionAngle(
@@ -714,6 +914,8 @@ function createArcPath(
     secondDirection: RoadPoint,
     tangentDistance: number,
     radius: number,
+    firstJoinPoint: RoadPoint,
+    secondJoinPoint: RoadPoint,
 ): readonly RoadPoint[] {
     const bisector: RoadPoint = normalizePoint({
         x: firstDirection.x + secondDirection.x,
@@ -747,11 +949,7 @@ function createArcPath(
         radius,
     );
 
-    return [
-        movePoint(firstTangentPoint, firstDirection, CURVE_JOIN_OVERLAP),
-        ...arcPoints,
-        movePoint(secondTangentPoint, secondDirection, CURVE_JOIN_OVERLAP),
-    ];
+    return [firstJoinPoint, ...arcPoints, secondJoinPoint];
 }
 
 function createArcPoints(
@@ -798,37 +996,23 @@ function normalizeAngle(angle: number): number {
 
 function appendSegmentBoundaryPoints(
     boundaryPoints: RoadPoint[],
-    network: RoadNetwork,
     node: RoadNode,
     segment: RoadSegment,
+    section: RoadRenderSection,
 ): void {
-    const oppositeNodeId: string | null = getOppositeNodeId(segment, node.id);
-
-    if (oppositeNodeId === null) {
+    if (getOppositeNodeId(segment, node.id) === null) {
         return;
     }
-
-    const oppositeNode: RoadNode | null = getRoadNode(network, oppositeNodeId);
-
-    if (oppositeNode === null) {
-        return;
-    }
-
-    const direction: RoadPoint = calculateUnitDirection(
-        node.point,
-        oppositeNode.point,
-    );
+    const path: readonly RoadPoint[] = section.pathPoints;
+    const isStart: boolean = segment.startNodeId === node.id;
+    const centrePoint: RoadPoint = isStart ? path[0] : path.at(-1)!;
+    const neighbor: RoadPoint = isStart ? path[1] : path.at(-2)!;
+    const direction: RoadPoint = calculateUnitDirection(centrePoint, neighbor);
     const width: number = getRoadWidth(segment.profile);
-    const trim: number = Math.min(
-        width / 2,
-        calculateDistance(node.point, oppositeNode.point) * 0.4,
-    );
-    const centrePoint: RoadPoint = movePointToward(
-        node.point,
-        oppositeNode.point,
-        trim,
-    );
-    const normal: RoadPoint = { x: -direction.z, z: direction.x };
+    const normal: RoadPoint = {
+        x: -direction.z,
+        z: direction.x,
+    };
 
     boundaryPoints.push(
         offsetPoint(centrePoint, normal, width / 2),
@@ -912,19 +1096,6 @@ function calculateHullTurn(
 
 function calculateAngle(centrePoint: RoadPoint, point: RoadPoint): number {
     return Math.atan2(point.z - centrePoint.z, point.x - centrePoint.x);
-}
-
-function movePointToward(
-    point: RoadPoint,
-    targetPoint: RoadPoint,
-    distance: number,
-): RoadPoint {
-    const direction: RoadPoint = calculateUnitDirection(point, targetPoint);
-
-    return {
-        x: point.x + direction.x * distance,
-        z: point.z + direction.z * distance,
-    };
 }
 
 function offsetPoint(

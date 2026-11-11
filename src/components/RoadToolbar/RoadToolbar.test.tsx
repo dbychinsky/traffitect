@@ -8,7 +8,6 @@ describe('RoadToolbar', () => {
     beforeEach(() => {
         useRoadEditorStore.setState({
             network: createRoadNetwork(),
-            roads: [],
             draft: null,
             isRoadToolActive: false,
             isAngleSnapEnabled: true,
@@ -87,7 +86,7 @@ describe('RoadToolbar', () => {
         render(<RoadToolbar />);
         fireEvent.keyDown(window, { key: 'Enter' });
 
-        expect(useRoadEditorStore.getState().roads).toEqual([]);
+        expect(useRoadEditorStore.getState().network.segments).toEqual([]);
         expect(useRoadEditorStore.getState().draft).not.toBeNull();
     });
 });
