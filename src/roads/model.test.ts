@@ -5,6 +5,7 @@ import {
     getRoadWidth,
     getRoadProfileWithDirection,
     isOneWayRoadProfile,
+    ONE_WAY_ONE_LANE_ROAD_WIDTH,
     resolveRoadPreview,
     TWO_LANE_ROAD_WIDTH,
     type RoadPoint,
@@ -12,12 +13,20 @@ import {
 
 describe('one-way road profiles', () => {
     it('keeps the width of the corresponding two-way road', () => {
-        expect(getRoadWidth('one-way-two-lane')).toBe(TWO_LANE_ROAD_WIDTH);
         expect(getRoadWidth('one-way-four-lane')).toBe(FOUR_LANE_ROAD_WIDTH);
+        expect(getRoadWidth('one-way-two-lane')).toBe(TWO_LANE_ROAD_WIDTH);
+    });
+
+    it('makes a one-lane one-way road half as wide as a two-lane road', () => {
+        expect(getRoadWidth('one-way-one-lane')).toBe(
+            ONE_WAY_ONE_LANE_ROAD_WIDTH,
+        );
+        expect(ONE_WAY_ONE_LANE_ROAD_WIDTH).toBe(TWO_LANE_ROAD_WIDTH / 2);
     });
 
     it('identifies only one-way profiles as directional', () => {
         expect(isOneWayRoadProfile('one-way-two-lane')).toBe(true);
+        expect(isOneWayRoadProfile('one-way-one-lane')).toBe(true);
         expect(isOneWayRoadProfile('one-way-four-lane')).toBe(true);
         expect(isOneWayRoadProfile('two-lane')).toBe(false);
         expect(isOneWayRoadProfile('four-lane')).toBe(false);

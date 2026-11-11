@@ -6,19 +6,32 @@ export interface RoadPoint {
 export type RoadNodeId = string;
 export type RoadSegmentId = string;
 export type RoadProfile =
-    'two-lane' | 'four-lane' | 'one-way-two-lane' | 'one-way-four-lane';
+    | 'two-lane'
+    | 'four-lane'
+    | 'one-way-one-lane'
+    | 'one-way-two-lane'
+    | 'one-way-four-lane';
 
 export const TWO_LANE_ROAD_WIDTH: number = 1.25;
 export const FOUR_LANE_ROAD_WIDTH: number = 2.5;
+export const ONE_WAY_ONE_LANE_ROAD_WIDTH: number = TWO_LANE_ROAD_WIDTH / 2;
 
 export function getRoadWidth(profile: RoadProfile): number {
+    if (profile === 'one-way-one-lane') {
+        return ONE_WAY_ONE_LANE_ROAD_WIDTH;
+    }
+
     return isWideRoadProfile(profile)
         ? FOUR_LANE_ROAD_WIDTH
         : TWO_LANE_ROAD_WIDTH;
 }
 
 export function isOneWayRoadProfile(profile: RoadProfile): boolean {
-    return profile === 'one-way-two-lane' || profile === 'one-way-four-lane';
+    return (
+        profile === 'one-way-one-lane' ||
+        profile === 'one-way-two-lane' ||
+        profile === 'one-way-four-lane'
+    );
 }
 
 export function isWideRoadProfile(profile: RoadProfile): boolean {
@@ -31,6 +44,10 @@ export function getRoadProfileWithDirection(
 ): RoadProfile {
     if (isWideRoadProfile(profile)) {
         return isOneWay ? 'one-way-four-lane' : 'four-lane';
+    }
+
+    if (profile === 'one-way-two-lane') {
+        return isOneWay ? profile : 'two-lane';
     }
 
     return isOneWay ? 'one-way-two-lane' : 'two-lane';

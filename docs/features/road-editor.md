@@ -4,11 +4,12 @@
 
 The initial road editor is implemented in the browser prototype.
 
-It creates two-lane, four-lane, narrow one-way, and wide one-way straight road
-segments and three-point curved roads for each profile.
+It creates two-lane, four-lane, one-lane one-way, and wide one-way straight
+road segments and three-point curved roads for each profile.
 
-One-way roads preserve the width of their two-way counterpart. Their travel
-direction follows each segment from its start node to its end node.
+The one-lane one-way road is half as wide as the two-lane road. Wide one-way
+roads preserve the four-lane width. Their travel direction follows each segment
+from its start node to its end node.
 
 Straight and curved road segments record their connectivity.
 
@@ -23,24 +24,28 @@ simulation.
 
 ## Controls
 
-1. Select a straight or curved icon from the narrow two-lane or wide four-lane
-   road group in the road tools panel.
-2. Enable "One-way traffic" to make the selected road profile one-way.
-3. Click the terrain with the left mouse button to set the start point, or press
+1. Select a straight or curved icon from the Road Type section in the road
+   tools panel.
+2. Select the one-lane road type to build a one-way road at half the width of
+   the narrow two-lane road.
+3. Use the "Two-way road" and "One-way road" buttons in Settings to switch
+   two-lane and four-lane roads between directions. This does not change their
+   lane count.
+4. Click the terrain with the left mouse button to set the start point, or press
    `R` and then click.
-4. Move the mouse to preview the next road section.
-5. For a straight road, click the left mouse button again to commit the segment.
-6. Move near a committed road endpoint or surface to show the connection snap
+5. Move the mouse to preview the next road section.
+6. For a straight road, click the left mouse button again to commit the segment.
+7. Move near a committed road endpoint or surface to show the connection snap
    indicator, then click it to start a segment from the resolved point.
    The indicator is bright green over the middle of a road and darker green
    over an endpoint.
-7. Click the right mouse button without moving while drawing to cancel only the
+8. Click the right mouse button without moving while drawing to cancel only the
    unfinished road. A short right click while idle exits the active tool; a
    right-button drag pans the camera.
-8. Press `Escape` to cancel a draft, or deactivate the tool while idle.
-9. Select "Remove road section", move over a road, and click to remove four
-   metres toward the nearest node.
-10. Use the left and right buttons in the History group, or press `Ctrl+Z` to
+9. Press `Escape` to cancel a draft, or deactivate the tool while idle.
+10. Select "Remove road section", move over a road, and click to remove four
+    metres toward the nearest node.
+11. Use the left and right buttons in the History section, or press `Ctrl+Z` to
     undo the latest committed road construction or removal and `Ctrl+Y` to redo
     an undone action.
 
@@ -68,9 +73,9 @@ turn angle are shown. Curved roads do not display circular guides.
 
 90 degree angle snapping is enabled by default.
 
-The road direction magnet is also enabled by default. Use the magnet button in
-the road toolbar to disable or enable it without changing 90 degree angle
-snapping.
+The road direction magnet is also enabled by default. Use the snapping switch
+in the Settings section to disable or enable it without changing 90 degree
+angle snapping.
 
 For every segment after the first, the preview snaps to the nearest direction
 that is parallel or perpendicular to the preceding segment when the pointer is
@@ -161,8 +166,10 @@ Sharp path offsets use a bounded miter to prevent long spikes.
 Four-lane roads are twice as wide as two-lane roads and render a double solid
 centre line between opposing directions plus one dashed divider for each
 direction.
-One-way roads use the corresponding width, omit the opposing-direction centre
-line, and show arrows from the segment start node toward its end node.
+One-lane one-way roads are half as wide as two-lane roads and have no lane
+divider. Wide one-way roads use the four-lane width without the opposing-
+direction centre line. All one-way roads show arrows from the segment start
+node toward its end node.
 Mixed-width roads retain their own widths at connections and
 intersections.
 

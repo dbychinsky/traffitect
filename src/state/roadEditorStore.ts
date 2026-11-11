@@ -170,11 +170,7 @@ export const useRoadEditorStore = create<RoadEditorState>()((set) => ({
         ),
     selectRoadTool: (profile: RoadProfile, shape: RoadShape) =>
         set((state) => {
-            const selectedProfile: RoadProfile = getRoadProfileWithDirection(
-                profile,
-                isOneWayRoadProfile(state.selectedRoadProfile) ||
-                    isOneWayRoadProfile(profile),
-            );
+            const selectedProfile: RoadProfile = profile;
 
             return selectedProfile === state.selectedRoadProfile &&
                 state.selectedRoadShape === shape
@@ -238,17 +234,21 @@ export const useRoadEditorStore = create<RoadEditorState>()((set) => ({
                 : state;
         }),
     toggleOneWayRoad: () =>
-        set((state) => ({
-            selectedRoadProfile: getRoadProfileWithDirection(
-                state.selectedRoadProfile,
-                !isOneWayRoadProfile(state.selectedRoadProfile),
-            ),
-            draft: null,
-            isRoadToolActive: true,
-            isRoadRemovalToolActive: false,
-            hoveredRoadConnection: null,
-            hoveredRoadSegment: null,
-        })),
+        set((state) =>
+            state.selectedRoadProfile === 'one-way-one-lane'
+                ? state
+                : {
+                      selectedRoadProfile: getRoadProfileWithDirection(
+                          state.selectedRoadProfile,
+                          !isOneWayRoadProfile(state.selectedRoadProfile),
+                      ),
+                      draft: null,
+                      isRoadToolActive: true,
+                      isRoadRemovalToolActive: false,
+                      hoveredRoadConnection: null,
+                      hoveredRoadSegment: null,
+                  },
+        ),
     updateRoadPreview: (pointerPoint: RoadPoint) =>
         set((state) => {
             if (state.draft === null) {

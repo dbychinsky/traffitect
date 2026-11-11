@@ -65,9 +65,31 @@ export function RoadToolbar(): ReactElement {
             className={`${styles.root} road-toolbar`}
         >
             <h2 className={styles.title}>Road tools</h2>
-            <div className={styles.group}>
-                <h3 className={styles.groupTitle}>Narrow two-lane road</h3>
-                <div className={styles.options}>
+            <div className={`${styles.group} ${styles.roadTypeGroup}`}>
+                <ToolbarSectionHeader icon="road-type" title="Road type" />
+                <div className={styles.roadTypeOptions}>
+                    <RoadOptionButton
+                        active={
+                            selectedRoadProfile === 'one-way-one-lane' &&
+                            selectedRoadShape === 'straight'
+                        }
+                        ariaLabel="Straight one-lane road"
+                        icon="one-way"
+                        onClick={() =>
+                            selectRoadTool('one-way-one-lane', 'straight')
+                        }
+                    />
+                    <RoadOptionButton
+                        active={
+                            selectedRoadProfile === 'one-way-one-lane' &&
+                            selectedRoadShape === 'curved'
+                        }
+                        ariaLabel="Curved one-lane road"
+                        icon="curved"
+                        onClick={() =>
+                            selectRoadTool('one-way-one-lane', 'curved')
+                        }
+                    />
                     <RoadOptionButton
                         active={isRoadToolSelected(
                             selectedRoadProfile,
@@ -90,11 +112,6 @@ export function RoadToolbar(): ReactElement {
                         icon="curved"
                         onClick={() => selectRoadTool('two-lane', 'curved')}
                     />
-                </div>
-            </div>
-            <div className={styles.group}>
-                <h3 className={styles.groupTitle}>Wide four-lane road</h3>
-                <div className={styles.options}>
                     <RoadOptionButton
                         active={isRoadToolSelected(
                             selectedRoadProfile,
@@ -120,51 +137,44 @@ export function RoadToolbar(): ReactElement {
                 </div>
             </div>
             <div className={styles.group}>
-                <h3 className={styles.groupTitle}>Traffic direction</h3>
-                <div className={styles.options}>
+                <ToolbarSectionHeader icon="settings" title="Settings" />
+                <div className={styles.directionOptions}>
+                    <RoadOptionButton
+                        active={!isOneWayRoadProfile(selectedRoadProfile)}
+                        ariaLabel="Two-way road"
+                        icon="two-way"
+                        onClick={() => {
+                            if (isOneWayRoadProfile(selectedRoadProfile)) {
+                                toggleOneWayRoad();
+                            }
+                        }}
+                    />
                     <RoadOptionButton
                         active={isOneWayRoadProfile(selectedRoadProfile)}
-                        ariaLabel={
-                            isOneWayRoadProfile(selectedRoadProfile)
-                                ? 'Disable one-way traffic'
-                                : 'Enable one-way traffic'
-                        }
-                        icon="one-way"
+                        ariaLabel="One-way road"
+                        disabled={selectedRoadProfile === 'one-way-one-lane'}
+                        icon="arrow-right"
                         onClick={toggleOneWayRoad}
                     />
                 </div>
+                <SnappingControl
+                    enabled={isRoadMagnetEnabled}
+                    onToggle={() => setRoadMagnetEnabled(!isRoadMagnetEnabled)}
+                />
             </div>
             <div className={styles.group}>
-                <h3 className={styles.groupTitle}>Snapping</h3>
-                <div className={styles.options}>
-                    <RoadOptionButton
-                        active={isRoadMagnetEnabled}
-                        ariaLabel={
-                            isRoadMagnetEnabled
-                                ? 'Disable road magnet'
-                                : 'Enable road magnet'
-                        }
-                        icon="magnet"
-                        onClick={() =>
-                            setRoadMagnetEnabled(!isRoadMagnetEnabled)
-                        }
-                    />
-                </div>
+                <ToolbarSectionHeader icon="editing" title="Editing" />
+                <RoadOptionButton
+                    active={isRoadRemovalToolActive}
+                    ariaLabel="Remove road section"
+                    icon="remove"
+                    wide
+                    onClick={selectRoadRemovalTool}
+                />
             </div>
             <div className={styles.group}>
-                <h3 className={styles.groupTitle}>Road editing</h3>
-                <div className={styles.options}>
-                    <RoadOptionButton
-                        active={isRoadRemovalToolActive}
-                        ariaLabel="Remove road section"
-                        icon="remove"
-                        onClick={selectRoadRemovalTool}
-                    />
-                </div>
-            </div>
-            <div className={styles.group}>
-                <h3 className={styles.groupTitle}>History</h3>
-                <div className={styles.options}>
+                <ToolbarSectionHeader icon="history" title="History" />
+                <div className={styles.historyOptions}>
                     <RoadOptionButton
                         ariaLabel="Undo last road action"
                         disabled={!canUndo}
@@ -185,12 +195,60 @@ export function RoadToolbar(): ReactElement {
     );
 }
 
+interface ToolbarSectionHeaderProps {
+    readonly icon: RoadIconKind;
+    readonly title: string;
+}
+
+function ToolbarSectionHeader({
+    icon,
+    title,
+}: ToolbarSectionHeaderProps): ReactElement {
+    return (
+        <h3 className={styles.sectionHeader}>
+            <RoadIcon kind={icon} />
+            <span>{title}</span>
+        </h3>
+    );
+}
+
+interface SnappingControlProps {
+    readonly enabled: boolean;
+    readonly onToggle: () => void;
+}
+
+function SnappingControl({
+    enabled,
+    onToggle,
+}: SnappingControlProps): ReactElement {
+    const label: string = enabled
+        ? 'Disable road magnet'
+        : 'Enable road magnet';
+
+    return (
+        <button
+            aria-label={label}
+            aria-pressed={enabled}
+            className={styles.snappingControl}
+            title={label}
+            type="button"
+            onClick={onToggle}
+        >
+            <RoadIcon kind="magnet" />
+            <span className={styles.switchTrack} aria-hidden="true">
+                <span className={styles.switchThumb} />
+            </span>
+        </button>
+    );
+}
+
 interface RoadOptionButtonProps {
     readonly active?: boolean;
     readonly ariaLabel: string;
     readonly disabled?: boolean;
     readonly icon: RoadIconKind;
     readonly isToggle?: boolean;
+    readonly wide?: boolean;
     readonly onClick?: () => void;
 }
 
@@ -200,13 +258,16 @@ function RoadOptionButton({
     disabled = false,
     icon,
     isToggle = true,
+    wide = false,
     onClick,
 }: RoadOptionButtonProps): ReactElement {
     return (
         <button
             aria-label={ariaLabel}
             aria-pressed={isToggle ? active : undefined}
-            className={styles.option}
+            className={
+                wide ? `${styles.option} ${styles.wideOption}` : styles.option
+            }
             disabled={disabled}
             title={ariaLabel}
             type="button"
@@ -220,15 +281,29 @@ function RoadOptionButton({
 type RoadIconKind =
     | 'arrow-left'
     | 'arrow-right'
+    | 'editing'
     | 'straight'
     | 'curved'
     | 'straight-four'
     | 'curved-four'
+    | 'history'
     | 'one-way'
     | 'magnet'
-    | 'remove';
+    | 'remove'
+    | 'road-type'
+    | 'settings'
+    | 'two-way';
 
 function RoadIcon({ kind }: { readonly kind: RoadIconKind }): ReactElement {
+    if (
+        kind === 'road-type' ||
+        kind === 'settings' ||
+        kind === 'editing' ||
+        kind === 'history'
+    ) {
+        return <SectionIcon kind={kind} />;
+    }
+
     if (kind === 'arrow-left' || kind === 'arrow-right') {
         const arrowPath: string =
             kind === 'arrow-left'
@@ -262,6 +337,14 @@ function RoadIcon({ kind }: { readonly kind: RoadIconKind }): ReactElement {
                 <path d="M38 25l4 2-4 7h-6" />
                 <path d="M16 34a3 3 0 1 0 6 0" />
                 <path d="M28 34a3 3 0 1 0 6 0" />
+            </svg>
+        );
+    }
+
+    if (kind === 'two-way') {
+        return (
+            <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
+                <path d="M8 24h32M15 17l-7 7 7 7M33 17l7 7-7 7" />
             </svg>
         );
     }
@@ -311,6 +394,61 @@ function RoadIcon({ kind }: { readonly kind: RoadIconKind }): ReactElement {
     );
 }
 
+function SectionIcon({
+    kind,
+}: {
+    readonly kind: 'road-type' | 'settings' | 'editing' | 'history';
+}): ReactElement {
+    if (kind === 'road-type') {
+        return (
+            <svg
+                aria-hidden="true"
+                className={styles.headerIcon}
+                viewBox="0 0 48 48"
+            >
+                <path d="M12 39 19 9M36 39 29 9M20 24h8M22 17h4M18 31h12" />
+            </svg>
+        );
+    }
+
+    if (kind === 'settings') {
+        return (
+            <svg
+                aria-hidden="true"
+                className={styles.headerIcon}
+                viewBox="0 0 48 48"
+            >
+                <path d="m24 8 3 4 5-1 2 5 5 2-1 5 4 3-4 4 1 5-5 2-2 5-5-1-3 4-3-4-5 1-2-5-5-2 1-5-4-4 4-3-1-5 5-2 2-5 5 1 3-4Z" />
+                <circle cx="24" cy="24" r="6" />
+            </svg>
+        );
+    }
+
+    if (kind === 'editing') {
+        return (
+            <svg
+                aria-hidden="true"
+                className={styles.headerIcon}
+                viewBox="0 0 48 48"
+            >
+                <path d="M10 38 14 26 32 8a5 5 0 0 1 7 7L21 33 10 38Z" />
+                <path d="m27 13 8 8M14 26l8 8" />
+            </svg>
+        );
+    }
+
+    return (
+        <svg
+            aria-hidden="true"
+            className={styles.headerIcon}
+            viewBox="0 0 48 48"
+        >
+            <path d="M11 24a13 13 0 1 0 5-10" />
+            <path d="M11 9v7h7M24 16v9l6 3" />
+        </svg>
+    );
+}
+
 function isRoadToolSelected(
     selectedProfile: RoadProfile,
     selectedShape: RoadShape,
@@ -318,9 +456,20 @@ function isRoadToolSelected(
     shape: RoadShape,
 ): boolean {
     return (
-        getRoadProfileWithDirection(selectedProfile, false) === profile &&
+        isSameRoadProfileFamily(selectedProfile, profile) &&
         selectedShape === shape
     );
+}
+
+function isSameRoadProfileFamily(
+    selectedProfile: RoadProfile,
+    profile: RoadProfile,
+): boolean {
+    if (selectedProfile === 'one-way-one-lane') {
+        return profile === 'one-way-one-lane';
+    }
+
+    return getRoadProfileWithDirection(selectedProfile, false) === profile;
 }
 
 function useRoadKeyboardControls(

@@ -22,9 +22,24 @@ describe('RoadToolbar', () => {
         });
     });
 
-    it('shows the supported road choices and one placeholder', () => {
+    it('shows the reference sections and supported road choices', () => {
         render(<RoadToolbar />);
 
+        expect(
+            screen.getByRole('heading', { name: 'Road tools' }),
+        ).toBeInTheDocument();
+        expect(
+            screen.getByRole('heading', { name: 'Road type' }),
+        ).toBeInTheDocument();
+        expect(
+            screen.getByRole('heading', { name: 'Settings' }),
+        ).toBeInTheDocument();
+        expect(
+            screen.getByRole('heading', { name: 'Editing' }),
+        ).toBeInTheDocument();
+        expect(
+            screen.getByRole('heading', { name: 'History' }),
+        ).toBeInTheDocument();
         expect(
             screen.getByRole('button', { name: 'Straight two-lane road' }),
         ).toHaveAttribute('aria-pressed', 'true');
@@ -35,7 +50,10 @@ describe('RoadToolbar', () => {
             screen.getByRole('button', { name: 'Straight four-lane road' }),
         ).toHaveAttribute('aria-pressed', 'false');
         expect(
-            screen.getByRole('button', { name: 'Enable one-way traffic' }),
+            screen.getByRole('button', { name: 'Straight one-lane road' }),
+        ).toHaveAttribute('aria-pressed', 'false');
+        expect(
+            screen.getByRole('button', { name: 'One-way road' }),
         ).toHaveAttribute('aria-pressed', 'false');
         expect(
             screen.queryByRole('button', { name: 'Build road' }),
@@ -113,26 +131,57 @@ describe('RoadToolbar', () => {
         expect(useRoadEditorStore.getState().selectedRoadShape).toBe('curved');
     });
 
-    it('toggles one-way traffic for the selected road profile', () => {
+    it('selects the additional one-way road type', () => {
         render(<RoadToolbar />);
 
         fireEvent.click(
-            screen.getByRole('button', { name: 'Enable one-way traffic' }),
+            screen.getByRole('button', { name: 'Straight one-lane road' }),
         );
+
+        expect(useRoadEditorStore.getState().selectedRoadProfile).toBe(
+            'one-way-one-lane',
+        );
+        expect(
+            screen.getByRole('button', { name: 'Straight one-lane road' }),
+        ).toHaveAttribute('aria-pressed', 'true');
+        expect(
+            screen.getByRole('button', { name: 'Straight two-lane road' }),
+        ).toHaveAttribute('aria-pressed', 'false');
+        expect(
+            screen.getByRole('button', { name: 'One-way road' }),
+        ).toBeDisabled();
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Straight two-lane road' }),
+        );
+
+        expect(useRoadEditorStore.getState().selectedRoadProfile).toBe(
+            'two-lane',
+        );
+    });
+
+    it('toggles direction without changing the selected lane count', () => {
+        render(<RoadToolbar />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'One-way road' }));
 
         expect(useRoadEditorStore.getState().selectedRoadProfile).toBe(
             'one-way-two-lane',
         );
         expect(
-            screen.getByRole('button', { name: 'Disable one-way traffic' }),
-        ).toHaveAttribute('aria-pressed', 'true');
-        expect(
             screen.getByRole('button', { name: 'Straight two-lane road' }),
         ).toHaveAttribute('aria-pressed', 'true');
+        expect(
+            screen.getByRole('button', { name: 'One-way road' }),
+        ).toHaveAttribute('aria-pressed', 'true');
 
-        fireEvent.click(
-            screen.getByRole('button', { name: 'Disable one-way traffic' }),
+        fireEvent.click(screen.getByRole('button', { name: 'One-way road' }));
+
+        expect(useRoadEditorStore.getState().selectedRoadProfile).toBe(
+            'two-lane',
         );
+
+        fireEvent.click(screen.getByRole('button', { name: 'One-way road' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Two-way road' }));
 
         expect(useRoadEditorStore.getState().selectedRoadProfile).toBe(
             'two-lane',

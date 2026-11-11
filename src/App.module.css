@@ -12,6 +12,8 @@
 .app :global(.road-toolbar) {
     position: absolute;
     bottom: var(--space-5);
-    left: var(--space-5);
+    left: var(--space-2);
+    right: auto;
     z-index: 10;
+    transform: none;
 }

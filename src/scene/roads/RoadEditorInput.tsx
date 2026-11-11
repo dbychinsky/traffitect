@@ -8,8 +8,8 @@ import {
 } from '#/roads/network';
 import type { RoadPoint } from '#/roads/model';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
+import { SCENE_SURFACE_SIZE } from '#/scene/sceneConstants';
 
-const INPUT_SURFACE_SIZE: number = 40;
 const INPUT_SURFACE_ELEVATION: number = 0.01;
 const RIGHT_CLICK_MOVEMENT_THRESHOLD: number = 4;
 
@@ -169,7 +169,7 @@ export function RoadEditorInput(): ReactElement {
             onPointerMove={onPointerMove}
             onClick={onClick}
         >
-            <planeGeometry args={[INPUT_SURFACE_SIZE, INPUT_SURFACE_SIZE]} />
+            <planeGeometry args={[SCENE_SURFACE_SIZE, SCENE_SURFACE_SIZE]} />
             <meshBasicMaterial transparent opacity={0} />
         </mesh>
     );

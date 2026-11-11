@@ -4,6 +4,7 @@ import {
     type CameraControls as CameraControlsApi,
 } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
+import { Box3, Vector3 } from 'three';
 import { useEffect, useMemo, useRef, type ReactElement } from 'react';
 import {
     approachValue,
@@ -11,6 +12,10 @@ import {
     getCameraMoveSpeed,
     type CameraMovementKey,
 } from './cameraMovement';
+import {
+    SCENE_CAMERA_BOUNDARY_MARGIN,
+    SCENE_SURFACE_SIZE,
+} from '#/scene/sceneConstants';
 
 const MAX_FRAME_DELTA: number = 0.05;
 const MOVEMENT_RESPONSE_TIME: number = 0.12;
@@ -33,6 +38,15 @@ interface CameraVelocity {
 
 export function MapCameraControls(): ReactElement {
     const controlsRef = useRef<CameraControlsApi>(null);
+    const cameraBoundary = useMemo(() => {
+        const boundaryHalfSize: number =
+            SCENE_SURFACE_SIZE / 2 - SCENE_CAMERA_BOUNDARY_MARGIN;
+
+        return new Box3(
+            new Vector3(-boundaryHalfSize, -1, -boundaryHalfSize),
+            new Vector3(boundaryHalfSize, 1, boundaryHalfSize),
+        );
+    }, []);
     const pressedKeys = useRef<Set<CameraMovementKey>>(new Set());
     const velocity = useRef<CameraVelocity>({ horizontal: 0, forward: 0 });
     const mouseButtons = useMemo(
@@ -73,6 +87,10 @@ export function MapCameraControls(): ReactElement {
             window.removeEventListener('blur', onWindowBlur);
         };
     }, []);
+
+    useEffect(() => {
+        controlsRef.current?.setBoundary(cameraBoundary);
+    }, [cameraBoundary]);
 
     useFrame((_, delta) => {
         const controls = controlsRef.current;
@@ -118,9 +136,10 @@ export function MapCameraControls(): ReactElement {
             ref={controlsRef}
             makeDefault
             maxDistance={90}
-            maxPolarAngle={Math.PI / 2 - 0.05}
+            maxPolarAngle={0.95}
+            boundaryFriction={0.15}
             minDistance={4}
-            minPolarAngle={0.12}
+            minPolarAngle={0.35}
             mouseButtons={mouseButtons}
             smoothTime={0.16}
             truckSpeed={1}

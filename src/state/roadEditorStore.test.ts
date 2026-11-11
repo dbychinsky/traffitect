@@ -425,26 +425,29 @@ describe('useRoadEditorStore', () => {
         );
     });
 
-    it('toggles one-way mode without changing the selected road shape', () => {
+    it('keeps the one-lane road one-way', () => {
         const roadEditor = useRoadEditorStore.getState();
 
         roadEditor.selectRoadTool('four-lane', 'curved');
+        roadEditor.selectRoadTool('one-way-one-lane', 'straight');
         roadEditor.toggleOneWayRoad();
 
         expect(useRoadEditorStore.getState().selectedRoadProfile).toBe(
-            'one-way-four-lane',
+            'one-way-one-lane',
         );
-        expect(useRoadEditorStore.getState().selectedRoadShape).toBe('curved');
+        expect(useRoadEditorStore.getState().selectedRoadShape).toBe(
+            'straight',
+        );
     });
 
-    it('keeps one-way mode when changing the base road profile', () => {
+    it('toggles direction without changing a two-lane road profile', () => {
         const roadEditor = useRoadEditorStore.getState();
 
+        roadEditor.selectRoadTool('two-lane', 'straight');
         roadEditor.toggleOneWayRoad();
-        roadEditor.selectRoadTool('four-lane', 'straight');
 
         expect(useRoadEditorStore.getState().selectedRoadProfile).toBe(
-            'one-way-four-lane',
+            'one-way-two-lane',
         );
     });
 

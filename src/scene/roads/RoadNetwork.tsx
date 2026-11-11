@@ -1136,6 +1136,10 @@ function createRoadDirectionalArrowGeometries(
 function getDirectionalArrowOffsets(profile: RoadProfile): readonly number[] {
     const width: number = getRoadWidth(profile);
 
+    if (profile === 'one-way-one-lane') {
+        return [0];
+    }
+
     return profile === 'one-way-four-lane'
         ? [-0.375 * width, -0.125 * width, 0.125 * width, 0.375 * width]
         : [-0.25 * width, 0.25 * width];
@@ -1280,6 +1284,10 @@ interface RoadMarkingLayout {
 
 function getRoadMarkingLayout(profile: RoadProfile): RoadMarkingLayout {
     const roadWidth: number = getRoadWidth(profile);
+
+    if (profile === 'one-way-one-lane') {
+        return { dashedOffsets: [], solidOffsets: [] };
+    }
 
     return profile === 'four-lane' || profile === 'one-way-four-lane'
         ? {

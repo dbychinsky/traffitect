@@ -99,6 +99,7 @@ describe('createRoadRenderLayout', () => {
     it.each([
         'two-lane',
         'four-lane',
+        'one-way-one-lane',
         'one-way-two-lane',
         'one-way-four-lane',
     ] as const)(
