@@ -14,6 +14,8 @@ import {
 } from '#/roads/network';
 import {
     canAppendRoadPoint,
+    getRoadProfileWithDirection,
+    isOneWayRoadProfile,
     ROAD_MAGNET_RELEASE_THRESHOLD_RADIANS,
     ROAD_SNAP_THRESHOLD_RADIANS,
     resolveRoadPreview,
@@ -27,6 +29,8 @@ export type RoadShape = 'straight' | 'curved';
 
 interface RoadEditorState {
     readonly network: RoadNetwork;
+    readonly undoStack: readonly RoadNetwork[];
+    readonly redoStack: readonly RoadNetwork[];
     readonly draft: RoadDraft | null;
     readonly isRoadToolActive: boolean;
     readonly isRoadRemovalToolActive: boolean;
@@ -39,10 +43,13 @@ interface RoadEditorState {
     activateRoadTool: () => void;
     selectRoadRemovalTool: () => void;
     deactivateRoadTool: () => void;
+    undo: () => void;
+    redo: () => void;
     setRoadMagnetEnabled: (isEnabled: boolean) => void;
     setAngleSnapEnabled: (isEnabled: boolean) => void;
     selectRoadShape: (shape: RoadShape) => void;
     selectRoadTool: (profile: RoadProfile, shape: RoadShape) => void;
+    toggleOneWayRoad: () => void;
     setHoveredRoadConnection: (connection: RoadConnection | null) => void;
     setHoveredRoadSegment: (segment: RoadSegmentHit | null) => void;
     removeRoadAtPoint: (pointerPoint: RoadPoint) => void;
@@ -58,6 +65,8 @@ interface RoadEditorState {
 
 export const useRoadEditorStore = create<RoadEditorState>()((set) => ({
     network: createRoadNetwork(),
+    undoStack: [],
+    redoStack: [],
     draft: null,
     isRoadToolActive: false,
     isRoadRemovalToolActive: false,
@@ -88,6 +97,41 @@ export const useRoadEditorStore = create<RoadEditorState>()((set) => ({
             isRoadRemovalToolActive: false,
             hoveredRoadConnection: null,
             hoveredRoadSegment: null,
+        }),
+    undo: () =>
+        set((state) => {
+            const previousNetwork: RoadNetwork | undefined =
+                state.undoStack.at(-1);
+
+            if (previousNetwork === undefined) {
+                return state;
+            }
+
+            return {
+                network: previousNetwork,
+                undoStack: state.undoStack.slice(0, -1),
+                redoStack: [...state.redoStack, state.network],
+                draft: null,
+                hoveredRoadConnection: null,
+                hoveredRoadSegment: null,
+            };
+        }),
+    redo: () =>
+        set((state) => {
+            const nextNetwork: RoadNetwork | undefined = state.redoStack.at(-1);
+
+            if (nextNetwork === undefined) {
+                return state;
+            }
+
+            return {
+                network: nextNetwork,
+                undoStack: [...state.undoStack, state.network],
+                redoStack: state.redoStack.slice(0, -1),
+                draft: null,
+                hoveredRoadConnection: null,
+                hoveredRoadSegment: null,
+            };
         }),
     setRoadMagnetEnabled: (isEnabled: boolean) =>
         set((state) => ({
@@ -125,24 +169,30 @@ export const useRoadEditorStore = create<RoadEditorState>()((set) => ({
                   },
         ),
     selectRoadTool: (profile: RoadProfile, shape: RoadShape) =>
-        set((state) =>
-            state.selectedRoadProfile === profile &&
-            state.selectedRoadShape === shape
+        set((state) => {
+            const selectedProfile: RoadProfile = getRoadProfileWithDirection(
+                profile,
+                isOneWayRoadProfile(state.selectedRoadProfile) ||
+                    isOneWayRoadProfile(profile),
+            );
+
+            return selectedProfile === state.selectedRoadProfile &&
+                state.selectedRoadShape === shape
                 ? {
                       isRoadToolActive: true,
                       isRoadRemovalToolActive: false,
                       hoveredRoadSegment: null,
                   }
                 : {
-                      selectedRoadProfile: profile,
+                      selectedRoadProfile: selectedProfile,
                       selectedRoadShape: shape,
                       draft: null,
                       isRoadToolActive: true,
                       isRoadRemovalToolActive: false,
                       hoveredRoadConnection: null,
                       hoveredRoadSegment: null,
-                  },
-        ),
+                  };
+        }),
     setHoveredRoadConnection: (connection: RoadConnection | null) =>
         set((state) =>
             areRoadConnectionsEqual(state.hoveredRoadConnection, connection)
@@ -181,10 +231,24 @@ export const useRoadEditorStore = create<RoadEditorState>()((set) => ({
             return result.success
                 ? {
                       network: result.network,
+                      undoStack: [...state.undoStack, state.network],
+                      redoStack: [],
                       hoveredRoadSegment: null,
                   }
                 : state;
         }),
+    toggleOneWayRoad: () =>
+        set((state) => ({
+            selectedRoadProfile: getRoadProfileWithDirection(
+                state.selectedRoadProfile,
+                !isOneWayRoadProfile(state.selectedRoadProfile),
+            ),
+            draft: null,
+            isRoadToolActive: true,
+            isRoadRemovalToolActive: false,
+            hoveredRoadConnection: null,
+            hoveredRoadSegment: null,
+        })),
     updateRoadPreview: (pointerPoint: RoadPoint) =>
         set((state) => {
             if (state.draft === null) {
@@ -246,6 +310,8 @@ export const useRoadEditorStore = create<RoadEditorState>()((set) => ({
 
                 return {
                     network: result.network,
+                    undoStack: [...state.undoStack, state.network],
+                    redoStack: [],
                     draft: null,
                     isRoadToolActive: true,
                     hoveredRoadConnection: null,
@@ -281,6 +347,8 @@ export const useRoadEditorStore = create<RoadEditorState>()((set) => ({
 
             return {
                 network: result.network,
+                undoStack: [...state.undoStack, state.network],
+                redoStack: [],
                 draft: null,
                 isRoadToolActive: true,
                 hoveredRoadConnection: null,

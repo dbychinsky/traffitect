@@ -5,13 +5,35 @@ export interface RoadPoint {
 
 export type RoadNodeId = string;
 export type RoadSegmentId = string;
-export type RoadProfile = 'two-lane' | 'four-lane';
+export type RoadProfile =
+    'two-lane' | 'four-lane' | 'one-way-two-lane' | 'one-way-four-lane';
 
 export const TWO_LANE_ROAD_WIDTH: number = 1.25;
 export const FOUR_LANE_ROAD_WIDTH: number = 2.5;
 
 export function getRoadWidth(profile: RoadProfile): number {
-    return profile === 'four-lane' ? FOUR_LANE_ROAD_WIDTH : TWO_LANE_ROAD_WIDTH;
+    return isWideRoadProfile(profile)
+        ? FOUR_LANE_ROAD_WIDTH
+        : TWO_LANE_ROAD_WIDTH;
+}
+
+export function isOneWayRoadProfile(profile: RoadProfile): boolean {
+    return profile === 'one-way-two-lane' || profile === 'one-way-four-lane';
+}
+
+export function isWideRoadProfile(profile: RoadProfile): boolean {
+    return profile === 'four-lane' || profile === 'one-way-four-lane';
+}
+
+export function getRoadProfileWithDirection(
+    profile: RoadProfile,
+    isOneWay: boolean,
+): RoadProfile {
+    if (isWideRoadProfile(profile)) {
+        return isOneWay ? 'one-way-four-lane' : 'four-lane';
+    }
+
+    return isOneWay ? 'one-way-two-lane' : 'two-lane';
 }
 
 export interface Road {

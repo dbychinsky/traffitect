@@ -1,6 +1,7 @@
 import {
     FOUR_LANE_ROAD_WIDTH,
     getRoadWidth,
+    isWideRoadProfile,
     TWO_LANE_ROAD_WIDTH,
     type RoadPoint,
     type RoadProfile,
@@ -663,7 +664,7 @@ function resolveJunctionProfile(
     return network.segments.some(
         (segment) =>
             (segment.startNodeId === nodeId || segment.endNodeId === nodeId) &&
-            segment.profile === 'four-lane',
+            isWideRoadProfile(segment.profile),
     )
         ? 'four-lane'
         : 'two-lane';

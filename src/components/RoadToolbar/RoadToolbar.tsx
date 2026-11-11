@@ -1,6 +1,10 @@
 import { useEffect, type ReactElement } from 'react';
 import { useRoadEditorStore, type RoadShape } from '#/state/roadEditorStore';
-import type { RoadProfile } from '#/roads/model';
+import {
+    getRoadProfileWithDirection,
+    isOneWayRoadProfile,
+    type RoadProfile,
+} from '#/roads/model';
 import styles from './RoadToolbar.module.css';
 
 export function RoadToolbar(): ReactElement {
@@ -19,6 +23,9 @@ export function RoadToolbar(): ReactElement {
     const isRoadRemovalToolActive = useRoadEditorStore(
         (state) => state.isRoadRemovalToolActive,
     );
+    const canRedo = useRoadEditorStore((state) => state.redoStack.length > 0);
+    const redo = useRoadEditorStore((state) => state.redo);
+    const canUndo = useRoadEditorStore((state) => state.undoStack.length > 0);
     const isRoadMagnetEnabled = useRoadEditorStore(
         (state) => state.isRoadMagnetEnabled,
     );
@@ -28,6 +35,9 @@ export function RoadToolbar(): ReactElement {
     const selectedRoadShape = useRoadEditorStore(
         (state) => state.selectedRoadShape,
     );
+    const toggleOneWayRoad = useRoadEditorStore(
+        (state) => state.toggleOneWayRoad,
+    );
     const selectRoadRemovalTool = useRoadEditorStore(
         (state) => state.selectRoadRemovalTool,
     );
@@ -35,6 +45,7 @@ export function RoadToolbar(): ReactElement {
     const setRoadMagnetEnabled = useRoadEditorStore(
         (state) => state.setRoadMagnetEnabled,
     );
+    const undo = useRoadEditorStore((state) => state.undo);
 
     useRoadKeyboardControls(
         isRoadToolActive || isRoadRemovalToolActive,
@@ -44,6 +55,8 @@ export function RoadToolbar(): ReactElement {
         deactivateRoadTool,
         finishRoad,
         cancelRoad,
+        undo,
+        redo,
     );
 
     return (
@@ -107,6 +120,21 @@ export function RoadToolbar(): ReactElement {
                 </div>
             </div>
             <div className={styles.group}>
+                <h3 className={styles.groupTitle}>Traffic direction</h3>
+                <div className={styles.options}>
+                    <RoadOptionButton
+                        active={isOneWayRoadProfile(selectedRoadProfile)}
+                        ariaLabel={
+                            isOneWayRoadProfile(selectedRoadProfile)
+                                ? 'Disable one-way traffic'
+                                : 'Enable one-way traffic'
+                        }
+                        icon="one-way"
+                        onClick={toggleOneWayRoad}
+                    />
+                </div>
+            </div>
+            <div className={styles.group}>
                 <h3 className={styles.groupTitle}>Snapping</h3>
                 <div className={styles.options}>
                     <RoadOptionButton
@@ -134,6 +162,25 @@ export function RoadToolbar(): ReactElement {
                     />
                 </div>
             </div>
+            <div className={styles.group}>
+                <h3 className={styles.groupTitle}>History</h3>
+                <div className={styles.options}>
+                    <RoadOptionButton
+                        ariaLabel="Undo last road action"
+                        disabled={!canUndo}
+                        icon="arrow-left"
+                        isToggle={false}
+                        onClick={undo}
+                    />
+                    <RoadOptionButton
+                        ariaLabel="Redo last road action"
+                        disabled={!canRedo}
+                        icon="arrow-right"
+                        isToggle={false}
+                        onClick={redo}
+                    />
+                </div>
+            </div>
         </section>
     );
 }
@@ -143,6 +190,7 @@ interface RoadOptionButtonProps {
     readonly ariaLabel: string;
     readonly disabled?: boolean;
     readonly icon: RoadIconKind;
+    readonly isToggle?: boolean;
     readonly onClick?: () => void;
 }
 
@@ -151,12 +199,13 @@ function RoadOptionButton({
     ariaLabel,
     disabled = false,
     icon,
+    isToggle = true,
     onClick,
 }: RoadOptionButtonProps): ReactElement {
     return (
         <button
             aria-label={ariaLabel}
-            aria-pressed={active}
+            aria-pressed={isToggle ? active : undefined}
             className={styles.option}
             disabled={disabled}
             title={ariaLabel}
@@ -169,14 +218,31 @@ function RoadOptionButton({
 }
 
 type RoadIconKind =
+    | 'arrow-left'
+    | 'arrow-right'
     | 'straight'
     | 'curved'
     | 'straight-four'
     | 'curved-four'
+    | 'one-way'
     | 'magnet'
     | 'remove';
 
 function RoadIcon({ kind }: { readonly kind: RoadIconKind }): ReactElement {
+    if (kind === 'arrow-left' || kind === 'arrow-right') {
+        const arrowPath: string =
+            kind === 'arrow-left'
+                ? 'M20 14l-10 10 10 10'
+                : 'M28 14l10 10-10 10';
+
+        return (
+            <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
+                <path d="M10 24h28" />
+                <path d={arrowPath} />
+            </svg>
+        );
+    }
+
     if (kind === 'magnet') {
         return (
             <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
@@ -201,16 +267,14 @@ function RoadIcon({ kind }: { readonly kind: RoadIconKind }): ReactElement {
     }
 
     if (kind === 'curved' || kind === 'curved-four') {
+        const isWide: boolean = kind === 'curved-four';
+
         return (
             <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
-                {kind === 'curved-four' ? (
-                    <path d="M8 34C8 18 17 9 34 9" />
-                ) : null}
+                {isWide ? <path d="M8 34C8 18 17 9 34 9" /> : null}
                 <path d="M8 39C8 20 17 9 39 9" />
                 <path d="M8 29C8 16 15 9 29 9" />
-                {kind === 'curved-four' ? (
-                    <path d="M8 24C9 15 14 9 24 9" />
-                ) : null}
+                {isWide ? <path d="M8 24C9 15 14 9 24 9" /> : null}
             </svg>
         );
     }
@@ -223,6 +287,17 @@ function RoadIcon({ kind }: { readonly kind: RoadIconKind }): ReactElement {
                 <path d="M8 19h32" strokeDasharray="4 4" />
                 <path d="M8 29h32" strokeDasharray="4 4" />
                 <path d="M8 24h32" strokeDasharray="4 4" />
+            </svg>
+        );
+    }
+
+    if (kind === 'one-way') {
+        return (
+            <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
+                <path d="M8 17h32" />
+                <path d="M8 31h32" />
+                <path d="M14 24h20" />
+                <path d="M27 17l7 7-7 7" />
             </svg>
         );
     }
@@ -242,7 +317,10 @@ function isRoadToolSelected(
     profile: RoadProfile,
     shape: RoadShape,
 ): boolean {
-    return selectedProfile === profile && selectedShape === shape;
+    return (
+        getRoadProfileWithDirection(selectedProfile, false) === profile &&
+        selectedShape === shape
+    );
 }
 
 function useRoadKeyboardControls(
@@ -253,9 +331,23 @@ function useRoadKeyboardControls(
     deactivateRoadTool: () => void,
     finishRoad: () => void,
     cancelRoad: () => void,
+    undo: () => void,
+    redo: () => void,
 ): void {
     useEffect(() => {
         const onKeyDown = (event: KeyboardEvent): void => {
+            if (event.ctrlKey && event.key.toLowerCase() === 'z') {
+                event.preventDefault();
+                undo();
+                return;
+            }
+
+            if (event.ctrlKey && event.key.toLowerCase() === 'y') {
+                event.preventDefault();
+                redo();
+                return;
+            }
+
             if (event.key.toLowerCase() === 'r') {
                 activateRoadTool();
                 return;
@@ -288,6 +380,8 @@ function useRoadKeyboardControls(
         finishRoad,
         hasDraft,
         isToolActive,
+        redo,
         selectedRoadShape,
+        undo,
     ]);
 }

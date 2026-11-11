@@ -26,6 +26,8 @@ import {
 } from '#/roads/roadGeometry';
 import type { RoadConnection, RoadSegmentHit } from '#/roads/network';
 import {
+    isOneWayRoadProfile,
+    isWideRoadProfile,
     type Road,
     type RoadDraft,
     type RoadPoint,
@@ -43,6 +45,12 @@ const ROAD_MARKING_GAP_LENGTH: number = 0.32;
 const ROAD_MARKING_DOUBLE_LINE_GAP: number = 0.11;
 const ROAD_MARKING_JUNCTION_INSET: number = 0.18;
 const ROAD_MARKING_JOIN_SEGMENTS: number = 8;
+const ROAD_DIRECTION_ARROW_LENGTH: number = 0.72;
+const ROAD_DIRECTION_ARROW_HEAD_LENGTH: number = 0.28;
+const ROAD_DIRECTION_ARROW_WIDTH: number = 0.18;
+const ROAD_DIRECTION_ARROW_SHAFT_WIDTH: number = 0.055;
+const ROAD_DIRECTION_ARROW_PROGRESS: number = 0.5;
+const ROAD_DIRECTION_ARROW_MINIMUM_PATH_LENGTH: number = 1.2;
 const END_CAP_SEGMENTS: number = 24;
 const TRAJECTORY_DASH_LENGTH: number = 0.32;
 const TRAJECTORY_GAP_LENGTH: number = 0.42;
@@ -175,6 +183,14 @@ function CommittedRoadSection({
         () => createSectionMarkingGeometry(section),
         [section],
     );
+    const directionalArrowGeometries: readonly BufferGeometry[] = useMemo(
+        () =>
+            createRoadDirectionalArrowGeometries(
+                section.pathPoints,
+                section.profile,
+            ),
+        [section],
+    );
 
     return (
         <group>
@@ -187,6 +203,14 @@ function CommittedRoadSection({
                     side={DoubleSide}
                 />
             </mesh>
+            {directionalArrowGeometries.map((arrowGeometry, index) => (
+                <mesh key={index} geometry={arrowGeometry}>
+                    <meshBasicMaterial
+                        color={sceneColors.roadMarking}
+                        side={DoubleSide}
+                    />
+                </mesh>
+            ))}
             <RoadSectionCaps section={section} />
         </group>
     );
@@ -314,6 +338,10 @@ function RoadPathSurface({
                   : createRoadPreviewMarkingGeometries(renderPoints, profile),
         [isCurved, mode, profile, renderPoints],
     );
+    const directionalArrowGeometries: readonly BufferGeometry[] = useMemo(
+        () => createRoadDirectionalArrowGeometries(renderPoints, profile),
+        [profile, renderPoints],
+    );
 
     if (points.length < 2) {
         return <></>;
@@ -333,6 +361,20 @@ function RoadPathSurface({
             </mesh>
             {markingGeometries.map((markingGeometry, index) => (
                 <mesh key={index} geometry={markingGeometry}>
+                    <meshBasicMaterial
+                        color={sceneColors.roadMarking}
+                        opacity={
+                            mode === 'blueprint'
+                                ? ROAD_BLUEPRINT_MARKING_OPACITY
+                                : 1
+                        }
+                        side={DoubleSide}
+                        transparent={mode === 'blueprint'}
+                    />
+                </mesh>
+            ))}
+            {directionalArrowGeometries.map((arrowGeometry, index) => (
+                <mesh key={`arrow-${index}`} geometry={arrowGeometry}>
                     <meshBasicMaterial
                         color={sceneColors.roadMarking}
                         opacity={
@@ -967,10 +1009,10 @@ function createRoadTransitionMarkingGeometry(
     const positions: number[] = [];
     const textureCoordinates: number[] = [];
     const indices: number[] = [];
-    const wideAtStart: boolean = startProfile === 'four-lane';
+    const wideAtStart: boolean = isWideRoadProfile(startProfile);
 
     const centerLineOffsets: readonly number[] =
-        startProfile === 'four-lane' || endProfile === 'four-lane'
+        isWideRoadProfile(startProfile) || isWideRoadProfile(endProfile)
             ? [
                   -ROAD_MARKING_DOUBLE_LINE_GAP / 2,
                   ROAD_MARKING_DOUBLE_LINE_GAP / 2,
@@ -1074,6 +1116,163 @@ function createRoadPreviewMarkingGeometries(
     );
 }
 
+function createRoadDirectionalArrowGeometries(
+    points: readonly RoadPoint[],
+    profile: RoadProfile,
+): readonly BufferGeometry[] {
+    if (
+        !isOneWayRoadProfile(profile) ||
+        calculateRoadPathLength(points) <
+            ROAD_DIRECTION_ARROW_MINIMUM_PATH_LENGTH
+    ) {
+        return [];
+    }
+
+    return getDirectionalArrowOffsets(profile).map((offset) =>
+        createDirectionalArrowGeometry(points, offset),
+    );
+}
+
+function getDirectionalArrowOffsets(profile: RoadProfile): readonly number[] {
+    const width: number = getRoadWidth(profile);
+
+    return profile === 'one-way-four-lane'
+        ? [-0.375 * width, -0.125 * width, 0.125 * width, 0.375 * width]
+        : [-0.25 * width, 0.25 * width];
+}
+
+function createDirectionalArrowGeometry(
+    points: readonly RoadPoint[],
+    laneOffset: number,
+): BufferGeometry {
+    const geometry = new BufferGeometry();
+    const positions: number[] = [];
+    const textureCoordinates: number[] = [];
+    const indices: number[] = [];
+    const pose: RoadPathPose = getRoadPathPose(
+        points,
+        ROAD_DIRECTION_ARROW_PROGRESS,
+    );
+    const centrePoint: RoadPoint = offsetPoint(
+        pose.point,
+        { x: -pose.direction.z, z: pose.direction.x },
+        laneOffset,
+    );
+
+    appendDirectionalArrow(
+        positions,
+        textureCoordinates,
+        indices,
+        centrePoint,
+        pose.direction,
+    );
+    setGeometryAttributes(geometry, positions, textureCoordinates, indices);
+
+    return geometry;
+}
+
+interface RoadPathPose {
+    readonly point: RoadPoint;
+    readonly direction: RoadPoint;
+}
+
+function getRoadPathPose(
+    points: readonly RoadPoint[],
+    progress: number,
+): RoadPathPose {
+    const pathLength: number = calculateRoadPathLength(points);
+    const targetDistance: number = pathLength * progress;
+    let travelledDistance: number = 0;
+
+    for (let index: number = 0; index < points.length - 1; index += 1) {
+        const startPoint: RoadPoint = points[index];
+        const endPoint: RoadPoint = points[index + 1];
+        const segmentLength: number = calculateDistance(startPoint, endPoint);
+
+        if (travelledDistance + segmentLength >= targetDistance) {
+            const segmentProgress: number =
+                segmentLength === 0
+                    ? 0
+                    : (targetDistance - travelledDistance) / segmentLength;
+
+            return {
+                point: {
+                    x:
+                        startPoint.x +
+                        (endPoint.x - startPoint.x) * segmentProgress,
+                    z:
+                        startPoint.z +
+                        (endPoint.z - startPoint.z) * segmentProgress,
+                },
+                direction: calculateUnitDirection(startPoint, endPoint),
+            };
+        }
+
+        travelledDistance += segmentLength;
+    }
+
+    const endPoint: RoadPoint = points.at(-1)!;
+    return {
+        point: endPoint,
+        direction: calculateUnitDirection(points.at(-2)!, endPoint),
+    };
+}
+
+function appendDirectionalArrow(
+    positions: number[],
+    textureCoordinates: number[],
+    indices: number[],
+    centrePoint: RoadPoint,
+    direction: RoadPoint,
+): void {
+    const normal: RoadPoint = { x: -direction.z, z: direction.x };
+    const shaftStart: RoadPoint = movePoint(
+        centrePoint,
+        direction,
+        -ROAD_DIRECTION_ARROW_LENGTH / 2,
+    );
+    const headBase: RoadPoint = movePoint(
+        centrePoint,
+        direction,
+        ROAD_DIRECTION_ARROW_LENGTH / 2 - ROAD_DIRECTION_ARROW_HEAD_LENGTH,
+    );
+    const tip: RoadPoint = movePoint(
+        centrePoint,
+        direction,
+        ROAD_DIRECTION_ARROW_LENGTH / 2,
+    );
+
+    appendMarkingQuad(
+        positions,
+        textureCoordinates,
+        indices,
+        shaftStart,
+        headBase,
+        ROAD_DIRECTION_ARROW_SHAFT_WIDTH,
+    );
+
+    const firstVertexIndex: number = positions.length / 3;
+    appendVertex(
+        positions,
+        textureCoordinates,
+        tip,
+        ROAD_ELEVATION + ROAD_MARKING_ELEVATION,
+    );
+    appendVertex(
+        positions,
+        textureCoordinates,
+        offsetPoint(headBase, normal, ROAD_DIRECTION_ARROW_WIDTH / 2),
+        ROAD_ELEVATION + ROAD_MARKING_ELEVATION,
+    );
+    appendVertex(
+        positions,
+        textureCoordinates,
+        offsetPoint(headBase, normal, -ROAD_DIRECTION_ARROW_WIDTH / 2),
+        ROAD_ELEVATION + ROAD_MARKING_ELEVATION,
+    );
+    indices.push(firstVertexIndex, firstVertexIndex + 1, firstVertexIndex + 2);
+}
+
 interface RoadMarkingLayout {
     readonly dashedOffsets: readonly number[];
     readonly solidOffsets: readonly number[];
@@ -1082,13 +1281,19 @@ interface RoadMarkingLayout {
 function getRoadMarkingLayout(profile: RoadProfile): RoadMarkingLayout {
     const roadWidth: number = getRoadWidth(profile);
 
-    return profile === 'four-lane'
+    return profile === 'four-lane' || profile === 'one-way-four-lane'
         ? {
-              dashedOffsets: [-roadWidth / 4, roadWidth / 4],
-              solidOffsets: [
-                  -ROAD_MARKING_DOUBLE_LINE_GAP / 2,
-                  ROAD_MARKING_DOUBLE_LINE_GAP / 2,
-              ],
+              dashedOffsets:
+                  profile === 'one-way-four-lane'
+                      ? [-roadWidth / 4, 0, roadWidth / 4]
+                      : [-roadWidth / 4, roadWidth / 4],
+              solidOffsets:
+                  profile === 'one-way-four-lane'
+                      ? []
+                      : [
+                            -ROAD_MARKING_DOUBLE_LINE_GAP / 2,
+                            ROAD_MARKING_DOUBLE_LINE_GAP / 2,
+                        ],
           }
         : { dashedOffsets: [0], solidOffsets: [] };
 }

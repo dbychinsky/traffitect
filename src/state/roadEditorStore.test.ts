@@ -6,6 +6,8 @@ describe('useRoadEditorStore', () => {
     beforeEach(() => {
         useRoadEditorStore.setState({
             network: createRoadNetwork(),
+            undoStack: [],
+            redoStack: [],
             draft: null,
             isRoadToolActive: false,
             isRoadRemovalToolActive: false,
@@ -51,6 +53,77 @@ describe('useRoadEditorStore', () => {
                 .getState()
                 .network.nodes.map((node) => node.point),
         ).toEqual([{ x: 0, z: 0 }, previewPoint]);
+    });
+
+    it('undoes and redoes committed road actions in order', () => {
+        const roadEditor = useRoadEditorStore.getState();
+
+        roadEditor.activateRoadTool();
+        roadEditor.placeRoadPoint({ x: 0, z: 0 });
+        roadEditor.placeRoadPoint({ x: 5, z: 0 });
+        roadEditor.placeRoadPoint({ x: 5, z: 0 });
+        roadEditor.placeRoadPoint({ x: 10, z: 0 });
+        roadEditor.placeRoadPoint({ x: 10, z: 0 });
+        roadEditor.placeRoadPoint({ x: 15, z: 0 });
+
+        const networkAfterThreeRoads = useRoadEditorStore.getState().network;
+        expect(networkAfterThreeRoads.segments).toHaveLength(3);
+
+        roadEditor.undo();
+        expect(useRoadEditorStore.getState().network.segments).toHaveLength(2);
+        roadEditor.undo();
+        expect(useRoadEditorStore.getState().network.segments).toHaveLength(1);
+
+        roadEditor.redo();
+        expect(useRoadEditorStore.getState().network.segments).toHaveLength(2);
+        roadEditor.redo();
+        expect(useRoadEditorStore.getState().network).toEqual(
+            networkAfterThreeRoads,
+        );
+    });
+
+    it('undoes and redoes road removal with its connections', () => {
+        const roadEditor = useRoadEditorStore.getState();
+
+        roadEditor.activateRoadTool();
+        roadEditor.placeRoadPoint({ x: 0, z: 0 });
+        roadEditor.placeRoadPoint({ x: 10, z: 0 });
+        roadEditor.placeRoadPoint({ x: 10, z: 0 });
+        roadEditor.placeRoadPoint({ x: 20, z: 0 });
+
+        const networkBeforeRemoval = useRoadEditorStore.getState().network;
+        roadEditor.selectRoadRemovalTool();
+        roadEditor.removeRoadAtPoint({ x: 12, z: 0 });
+        const networkAfterRemoval = useRoadEditorStore.getState().network;
+
+        roadEditor.undo();
+        expect(useRoadEditorStore.getState().network).toEqual(
+            networkBeforeRemoval,
+        );
+        roadEditor.redo();
+        expect(useRoadEditorStore.getState().network).toEqual(
+            networkAfterRemoval,
+        );
+    });
+
+    it('clears redo history after a new road action', () => {
+        const roadEditor = useRoadEditorStore.getState();
+
+        roadEditor.activateRoadTool();
+        roadEditor.placeRoadPoint({ x: 0, z: 0 });
+        roadEditor.placeRoadPoint({ x: 5, z: 0 });
+        roadEditor.undo();
+        roadEditor.placeRoadPoint({ x: 10, z: 0 });
+        roadEditor.placeRoadPoint({ x: 15, z: 0 });
+        roadEditor.redo();
+
+        expect(useRoadEditorStore.getState().network.segments).toHaveLength(1);
+        expect(useRoadEditorStore.getState().network.nodes).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({ point: { x: 10, z: 0 } }),
+                expect.objectContaining({ point: { x: 15, z: 0 } }),
+            ]),
+        );
     });
 
     it('snaps a straight road parallel to a nearby road', () => {
@@ -333,6 +406,45 @@ describe('useRoadEditorStore', () => {
 
         expect(useRoadEditorStore.getState().network.segments[0].profile).toBe(
             'four-lane',
+        );
+    });
+
+    it('stores a selected one-way profile with start-to-end direction', () => {
+        const roadEditor = useRoadEditorStore.getState();
+
+        roadEditor.selectRoadTool('one-way-four-lane', 'straight');
+        roadEditor.placeRoadPoint({ x: 0, z: 0 });
+        roadEditor.placeRoadPoint({ x: 5, z: 0 });
+
+        expect(useRoadEditorStore.getState().network.segments[0]).toEqual(
+            expect.objectContaining({
+                startNodeId: 'node-1',
+                endNodeId: 'node-2',
+                profile: 'one-way-four-lane',
+            }),
+        );
+    });
+
+    it('toggles one-way mode without changing the selected road shape', () => {
+        const roadEditor = useRoadEditorStore.getState();
+
+        roadEditor.selectRoadTool('four-lane', 'curved');
+        roadEditor.toggleOneWayRoad();
+
+        expect(useRoadEditorStore.getState().selectedRoadProfile).toBe(
+            'one-way-four-lane',
+        );
+        expect(useRoadEditorStore.getState().selectedRoadShape).toBe('curved');
+    });
+
+    it('keeps one-way mode when changing the base road profile', () => {
+        const roadEditor = useRoadEditorStore.getState();
+
+        roadEditor.toggleOneWayRoad();
+        roadEditor.selectRoadTool('four-lane', 'straight');
+
+        expect(useRoadEditorStore.getState().selectedRoadProfile).toBe(
+            'one-way-four-lane',
         );
     });
 

@@ -1,9 +1,43 @@
 import { describe, expect, it } from 'vitest';
 import {
     canAppendRoadPoint,
+    FOUR_LANE_ROAD_WIDTH,
+    getRoadWidth,
+    getRoadProfileWithDirection,
+    isOneWayRoadProfile,
     resolveRoadPreview,
+    TWO_LANE_ROAD_WIDTH,
     type RoadPoint,
 } from './model';
+
+describe('one-way road profiles', () => {
+    it('keeps the width of the corresponding two-way road', () => {
+        expect(getRoadWidth('one-way-two-lane')).toBe(TWO_LANE_ROAD_WIDTH);
+        expect(getRoadWidth('one-way-four-lane')).toBe(FOUR_LANE_ROAD_WIDTH);
+    });
+
+    it('identifies only one-way profiles as directional', () => {
+        expect(isOneWayRoadProfile('one-way-two-lane')).toBe(true);
+        expect(isOneWayRoadProfile('one-way-four-lane')).toBe(true);
+        expect(isOneWayRoadProfile('two-lane')).toBe(false);
+        expect(isOneWayRoadProfile('four-lane')).toBe(false);
+    });
+
+    it('toggles direction without changing the road width', () => {
+        expect(getRoadProfileWithDirection('two-lane', true)).toBe(
+            'one-way-two-lane',
+        );
+        expect(getRoadProfileWithDirection('one-way-two-lane', false)).toBe(
+            'two-lane',
+        );
+        expect(getRoadProfileWithDirection('four-lane', true)).toBe(
+            'one-way-four-lane',
+        );
+        expect(getRoadProfileWithDirection('one-way-four-lane', false)).toBe(
+            'four-lane',
+        );
+    });
+});
 
 describe('resolveRoadPreview', () => {
     const firstPoint: RoadPoint = { x: 0, z: 0 };

@@ -44,6 +44,26 @@ describe('road network', () => {
         ]);
     });
 
+    it('stores one-way direction from the start node to the end node', () => {
+        const result = expectSuccess(
+            addRoadSegment(
+                createRoadNetwork(),
+                null,
+                FIRST_POINT,
+                null,
+                SECOND_POINT,
+                'one-way-two-lane',
+            ),
+        );
+
+        expect(result.segment).toEqual({
+            id: 'segment-1',
+            startNodeId: 'node-1',
+            endNodeId: 'node-2',
+            profile: 'one-way-two-lane',
+        });
+    });
+
     it('reuses an existing endpoint node when continuing a road', () => {
         const firstRoad = expectSuccess(
             addRoadSegment(

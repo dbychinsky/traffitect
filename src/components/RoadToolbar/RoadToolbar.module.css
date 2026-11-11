@@ -63,6 +63,7 @@
 .option[aria-pressed='true'] {
     border-color: var(--color-road-tool-accent);
     background: rgb(67 137 174 / 58%);
+    box-shadow: 0 0 0.75rem rgb(67 137 174 / 32%);
 }
 
 .option:disabled {

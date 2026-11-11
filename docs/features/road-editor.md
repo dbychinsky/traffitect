@@ -4,8 +4,11 @@
 
 The initial road editor is implemented in the browser prototype.
 
-It creates two-lane and four-lane straight road segments and three-point curved
-roads.
+It creates two-lane, four-lane, narrow one-way, and wide one-way straight road
+segments and three-point curved roads for each profile.
+
+One-way roads preserve the width of their two-way counterpart. Their travel
+direction follows each segment from its start node to its end node.
 
 Straight and curved road segments record their connectivity.
 
@@ -22,20 +25,24 @@ simulation.
 
 1. Select a straight or curved icon from the narrow two-lane or wide four-lane
    road group in the road tools panel.
-2. Click the terrain with the left mouse button to set the start point, or press
+2. Enable "One-way traffic" to make the selected road profile one-way.
+3. Click the terrain with the left mouse button to set the start point, or press
    `R` and then click.
-3. Move the mouse to preview the next road section.
-4. For a straight road, click the left mouse button again to commit the segment.
-5. Move near a committed road endpoint or surface to show the connection snap
+4. Move the mouse to preview the next road section.
+5. For a straight road, click the left mouse button again to commit the segment.
+6. Move near a committed road endpoint or surface to show the connection snap
    indicator, then click it to start a segment from the resolved point.
    The indicator is bright green over the middle of a road and darker green
    over an endpoint.
-6. Click the right mouse button without moving while drawing to cancel only the
+7. Click the right mouse button without moving while drawing to cancel only the
    unfinished road. A short right click while idle exits the active tool; a
    right-button drag pans the camera.
-7. Press `Escape` to cancel a draft, or deactivate the tool while idle.
-8. Select "Remove road section", move over a road, and click to remove four
+8. Press `Escape` to cancel a draft, or deactivate the tool while idle.
+9. Select "Remove road section", move over a road, and click to remove four
    metres toward the nearest node.
+10. Use the left and right buttons in the History group, or press `Ctrl+Z` to
+    undo the latest committed road construction or removal and `Ctrl+Y` to redo
+    an undone action.
 
 The straight road tool remains selected and active after each committed segment.
 The editor returns to an idle state, and the next click starts a new segment.
@@ -45,6 +52,12 @@ If the nearest node is less than four metres away, only the available section
 is removed.
 If the selected segment is four metres or shorter, the whole segment is
 removed.
+
+## Undo and Redo
+
+Undo and redo operate on committed road actions. Undo restores the previous
+road network snapshot, including its nodes and connections. A new road action
+after undo clears the redo history.
 
 The curved road tool uses three clicks for one road: the first sets the start,
 the second sets the control point, and the third sets the end and commits the
@@ -104,8 +117,8 @@ The confirmed road becomes an opaque textured surface.
 ## Road Connectivity
 
 Each committed road creates segments with stable endpoint nodes.
-Each segment keeps its selected two-lane or four-lane profile when it is split
-at a connection or intersection.
+Each segment keeps its selected road profile when it is split at a connection
+or intersection.
 Starting a road near an existing endpoint reuses that node ID. Clicking another
 existing endpoint reuses both nodes and creates a connected segment.
 
@@ -148,6 +161,8 @@ Sharp path offsets use a bounded miter to prevent long spikes.
 Four-lane roads are twice as wide as two-lane roads and render a double solid
 centre line between opposing directions plus one dashed divider for each
 direction.
+One-way roads use the corresponding width, omit the opposing-direction centre
+line, and show arrows from the segment start node toward its end node.
 Mixed-width roads retain their own widths at connections and
 intersections.
 

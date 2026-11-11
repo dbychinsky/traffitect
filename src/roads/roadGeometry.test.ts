@@ -96,7 +96,12 @@ describe('createRoadCurveGuide', () => {
 });
 
 describe('createRoadRenderLayout', () => {
-    it.each(['two-lane', 'four-lane'] as const)(
+    it.each([
+        'two-lane',
+        'four-lane',
+        'one-way-two-lane',
+        'one-way-four-lane',
+    ] as const)(
         'matches both edges of a %s curve connector to the retained road sections',
         (profile) => {
             const network: RoadNetwork = {
