@@ -3,6 +3,11 @@ import { useEffect, type ReactElement } from 'react';
 import { MapCameraControls } from '#/scene/camera/MapCameraControls';
 import { RoadEditorInput } from '#/scene/roads/RoadEditorInput';
 import { RoadNetwork } from '#/scene/roads/RoadNetwork';
+import {
+    CAMERA_FAR_CLIP,
+    CAMERA_FIELD_OF_VIEW,
+    CAMERA_INITIAL_POSITION,
+} from '#/scene/camera/cameraConstants';
 import { SCENE_VISUAL_SURFACE_SIZE } from '#/scene/sceneConstants';
 import { sceneColors } from '#/shared/theme/colors';
 import { useViewStore } from '#/state/viewStore';
@@ -36,7 +41,12 @@ function SceneContent(): ReactElement {
 export function CityScene(): ReactElement {
     return (
         <Canvas
-            camera={{ far: 400, fov: 45, near: 0.1, position: [16, 40, 24] }}
+            camera={{
+                far: CAMERA_FAR_CLIP,
+                fov: CAMERA_FIELD_OF_VIEW,
+                near: 0.1,
+                position: CAMERA_INITIAL_POSITION,
+            }}
         >
             <SceneContent />
         </Canvas>

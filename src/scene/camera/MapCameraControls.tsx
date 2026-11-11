@@ -7,18 +7,24 @@ import { useFrame } from '@react-three/fiber';
 import { Box3, Vector3 } from 'three';
 import { useEffect, useMemo, useRef, type ReactElement } from 'react';
 import {
+    CAMERA_BOUNDARY_FRICTION,
+    CAMERA_BOUNDARY_MARGIN,
+    CAMERA_MAX_DISTANCE,
+    CAMERA_MAX_FRAME_DELTA,
+    CAMERA_MAX_POLAR_ANGLE,
+    CAMERA_MIN_DISTANCE,
+    CAMERA_MIN_POLAR_ANGLE,
+    CAMERA_MOVEMENT_RESPONSE_TIME,
+    CAMERA_SMOOTH_TIME,
+    CAMERA_TRUCK_SPEED,
+} from './cameraConstants';
+import {
     approachValue,
     getCameraMovement,
     getCameraMoveSpeed,
     type CameraMovementKey,
 } from './cameraMovement';
-import {
-    SCENE_CAMERA_BOUNDARY_MARGIN,
-    SCENE_SURFACE_SIZE,
-} from '#/scene/sceneConstants';
-
-const MAX_FRAME_DELTA: number = 0.05;
-const MOVEMENT_RESPONSE_TIME: number = 0.12;
+import { SCENE_SURFACE_SIZE } from '#/scene/sceneConstants';
 
 const CAMERA_KEYS: ReadonlySet<CameraMovementKey> = new Set([
     'KeyW',
@@ -40,7 +46,7 @@ export function MapCameraControls(): ReactElement {
     const controlsRef = useRef<CameraControlsApi>(null);
     const cameraBoundary = useMemo(() => {
         const boundaryHalfSize: number =
-            SCENE_SURFACE_SIZE / 2 - SCENE_CAMERA_BOUNDARY_MARGIN;
+            SCENE_SURFACE_SIZE / 2 - CAMERA_BOUNDARY_MARGIN;
 
         return new Box3(
             new Vector3(-boundaryHalfSize, -1, -boundaryHalfSize),
@@ -104,7 +110,8 @@ export function MapCameraControls(): ReactElement {
         const response =
             1 -
             Math.exp(
-                -Math.min(delta, MAX_FRAME_DELTA) / MOVEMENT_RESPONSE_TIME,
+                -Math.min(delta, CAMERA_MAX_FRAME_DELTA) /
+                    CAMERA_MOVEMENT_RESPONSE_TIME,
             );
         const targetHorizontal = movement.horizontal * speed;
         const targetForward = movement.forward * speed;
@@ -120,7 +127,7 @@ export function MapCameraControls(): ReactElement {
             Math.abs(targetForward - velocity.current.forward) * response,
         );
 
-        const frameDelta: number = Math.min(delta, MAX_FRAME_DELTA);
+        const frameDelta: number = Math.min(delta, CAMERA_MAX_FRAME_DELTA);
 
         if (Math.abs(velocity.current.horizontal) > 0.001) {
             controls.truck(velocity.current.horizontal * frameDelta, 0, false);
@@ -135,14 +142,14 @@ export function MapCameraControls(): ReactElement {
         <CameraControls
             ref={controlsRef}
             makeDefault
-            maxDistance={90}
-            maxPolarAngle={0.95}
-            boundaryFriction={0.15}
-            minDistance={4}
-            minPolarAngle={0.35}
+            maxDistance={CAMERA_MAX_DISTANCE}
+            maxPolarAngle={CAMERA_MAX_POLAR_ANGLE}
+            boundaryFriction={CAMERA_BOUNDARY_FRICTION}
+            minDistance={CAMERA_MIN_DISTANCE}
+            minPolarAngle={CAMERA_MIN_POLAR_ANGLE}
             mouseButtons={mouseButtons}
-            smoothTime={0.16}
-            truckSpeed={1}
+            smoothTime={CAMERA_SMOOTH_TIME}
+            truckSpeed={CAMERA_TRUCK_SPEED}
         />
     );
 }

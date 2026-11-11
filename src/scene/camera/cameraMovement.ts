@@ -1,3 +1,9 @@
+import {
+    CAMERA_MAX_MOVE_SPEED,
+    CAMERA_MIN_MOVE_SPEED,
+    CAMERA_MOVE_SPEED_FACTOR,
+} from './cameraConstants';
+
 export type CameraMovementKey =
     | 'KeyW'
     | 'KeyS'
@@ -12,10 +18,6 @@ export interface CameraMovementInput {
     readonly horizontal: number;
     readonly forward: number;
 }
-
-const MAX_CAMERA_MOVE_SPEED: number = 12;
-const MIN_CAMERA_MOVE_SPEED: number = 2.5;
-const CAMERA_MOVE_SPEED_FACTOR: number = 0.35;
 
 export function getCameraMovement(
     pressedKeys: ReadonlySet<CameraMovementKey>,
@@ -32,8 +34,8 @@ export function getCameraMovement(
 
 export function getCameraMoveSpeed(distance: number): number {
     return Math.min(
-        MAX_CAMERA_MOVE_SPEED,
-        Math.max(MIN_CAMERA_MOVE_SPEED, distance * CAMERA_MOVE_SPEED_FACTOR),
+        CAMERA_MAX_MOVE_SPEED,
+        Math.max(CAMERA_MIN_MOVE_SPEED, distance * CAMERA_MOVE_SPEED_FACTOR),
     );
 }
 
