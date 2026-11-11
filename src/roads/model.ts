@@ -26,34 +26,43 @@ export interface RoadDraft {
     readonly startNodeId: RoadNodeId | null;
     readonly previewPoint: RoadPoint | null;
     readonly isPreviewAngleSnapped: boolean;
+    readonly magnetAngle?: number;
+    readonly magnetPoint?: RoadPoint;
+    readonly magnetReferenceAngle?: number;
 }
 
 export interface RoadPreview {
     readonly point: RoadPoint;
     readonly isAngleSnapped: boolean;
+    readonly snappedAngle?: number;
 }
 
 export const ROAD_SNAP_INCREMENT_RADIANS: number = Math.PI / 2;
 export const ROAD_SNAP_THRESHOLD_RADIANS: number = Math.PI / 18;
+export const ROAD_MAGNET_RELEASE_THRESHOLD_RADIANS: number = Math.PI / 12;
 const MINIMUM_ROAD_SEGMENT_LENGTH: number = 0.2;
 
 export function resolveRoadPreview(
     committedPoints: readonly RoadPoint[],
     pointerPoint: RoadPoint,
     isAngleSnapEnabled: boolean,
+    referenceAngles: readonly number[] = [],
+    lockedAngle?: number,
 ): RoadPreview {
-    const previousPoint: RoadPoint | undefined = committedPoints.at(-2);
     const currentPoint: RoadPoint | undefined = committedPoints.at(-1);
+    const previousPoint: RoadPoint | undefined = committedPoints.at(-2);
 
-    if (
-        !isAngleSnapEnabled ||
-        previousPoint === undefined ||
-        currentPoint === undefined
-    ) {
+    if (!isAngleSnapEnabled || currentPoint === undefined) {
         return { point: pointerPoint, isAngleSnapped: false };
     }
 
-    return snapPointToRoadDirection(previousPoint, currentPoint, pointerPoint);
+    return snapPointToRoadDirection(
+        previousPoint,
+        currentPoint,
+        pointerPoint,
+        referenceAngles,
+        lockedAngle,
+    );
 }
 
 export function canAppendRoadPoint(
@@ -67,11 +76,12 @@ export function canAppendRoadPoint(
 }
 
 function snapPointToRoadDirection(
-    previousPoint: RoadPoint,
+    previousPoint: RoadPoint | undefined,
     currentPoint: RoadPoint,
     pointerPoint: RoadPoint,
+    referenceAngles: readonly number[],
+    lockedAngle?: number,
 ): RoadPreview {
-    const baseAngle: number = calculateRoadAngle(previousPoint, currentPoint);
     const pointerAngle: number = calculateRoadAngle(currentPoint, pointerPoint);
     const pointerDistance: number = calculateRoadPointDistance(
         currentPoint,
@@ -82,22 +92,73 @@ function snapPointToRoadDirection(
         return { point: pointerPoint, isAngleSnapped: false };
     }
 
-    const snappedAngle: number = findNearestSnappedAngle(
-        baseAngle,
+    if (lockedAngle !== undefined) {
+        return createSnappedPreview(currentPoint, pointerDistance, lockedAngle);
+    }
+
+    const candidateAngles: number[] = [];
+
+    if (previousPoint !== undefined) {
+        const baseAngle: number = calculateRoadAngle(
+            previousPoint,
+            currentPoint,
+        );
+        candidateAngles.push(findNearestSnappedAngle(baseAngle, pointerAngle));
+    }
+
+    for (const referenceAngle of referenceAngles) {
+        candidateAngles.push(referenceAngle, referenceAngle + Math.PI);
+    }
+
+    const snappedAngle: number | null = findNearestCandidateAngle(
         pointerAngle,
+        candidateAngles,
     );
 
-    if (!isWithinSnapThreshold(pointerAngle, snappedAngle)) {
+    if (
+        snappedAngle === null ||
+        !isWithinSnapThreshold(pointerAngle, snappedAngle)
+    ) {
         return { point: pointerPoint, isAngleSnapped: false };
     }
 
+    return {
+        ...createSnappedPreview(currentPoint, pointerDistance, snappedAngle),
+        snappedAngle,
+        isAngleSnapped: true,
+    };
+}
+
+function createSnappedPreview(
+    currentPoint: RoadPoint,
+    pointerDistance: number,
+    snappedAngle: number,
+): RoadPreview {
     return {
         point: {
             x: currentPoint.x + Math.cos(snappedAngle) * pointerDistance,
             z: currentPoint.z + Math.sin(snappedAngle) * pointerDistance,
         },
         isAngleSnapped: true,
+        snappedAngle,
     };
+}
+
+function findNearestCandidateAngle(
+    pointerAngle: number,
+    candidateAngles: readonly number[],
+): number | null {
+    return candidateAngles.reduce<number | null>((nearest, candidate) => {
+        if (
+            nearest === null ||
+            Math.abs(normalizeAngle(pointerAngle - candidate)) <
+                Math.abs(normalizeAngle(pointerAngle - nearest))
+        ) {
+            return candidate;
+        }
+
+        return nearest;
+    }, null);
 }
 
 function calculateRoadAngle(from: RoadPoint, to: RoadPoint): number {

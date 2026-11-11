@@ -49,6 +49,8 @@ const TRAJECTORY_GAP_LENGTH: number = 0.42;
 const TRAJECTORY_WIDTH: number = 0.06;
 const TRAJECTORY_ELEVATION: number = ROAD_ELEVATION + 0.08;
 const GUIDE_LABEL_ELEVATION: number = ROAD_ELEVATION + 0.16;
+const MAGNET_MARKER_ELEVATION: number = ROAD_ELEVATION + 0.28;
+const MAGNET_MARKER_OFFSET: number = 0.42;
 const GUIDE_LABEL_GROUND_OFFSET: RoadPoint = { x: -2, z: -2 };
 const ANGLE_LABEL_GROUND_OFFSET: RoadPoint = { x: 0, z: 0 };
 const ROAD_LENGTH_LABEL_PROGRESS: number = 1;
@@ -138,6 +140,14 @@ export function RoadNetwork(): ReactElement {
                 isRoadToolActive={isRoadToolActive}
                 profile={selectedRoadProfile}
             />
+            {draft?.magnetAngle !== undefined &&
+            draft.magnetPoint !== undefined ? (
+                <RoadMagnetMarker
+                    angle={draft.magnetAngle}
+                    point={draft.magnetPoint}
+                    profile={selectedRoadProfile}
+                />
+            ) : null}
             {isRoadRemovalToolActive && hoveredRoadSegment !== null ? (
                 <RoadRemovalMarker hit={hoveredRoadSegment} />
             ) : null}
@@ -723,6 +733,53 @@ function RoadConnectionMarker({
                 transparent
             />
         </mesh>
+    );
+}
+
+interface RoadMagnetMarkerProps {
+    readonly angle: number;
+    readonly point: RoadPoint;
+    readonly profile: RoadProfile;
+}
+
+function RoadMagnetMarker({
+    angle,
+    point,
+    profile,
+}: RoadMagnetMarkerProps): ReactElement {
+    const markerPoint: RoadPoint = {
+        x:
+            point.x -
+            Math.sin(angle) *
+                (getRoadWidth(profile) / 2 + MAGNET_MARKER_OFFSET),
+        z:
+            point.z +
+            Math.cos(angle) *
+                (getRoadWidth(profile) / 2 + MAGNET_MARKER_OFFSET),
+    };
+
+    return (
+        <Html
+            center
+            className={styles.magnetMarker}
+            pointerEvents="none"
+            position={[markerPoint.x, MAGNET_MARKER_ELEVATION, markerPoint.z]}
+        >
+            <svg
+                aria-label="Road direction magnet"
+                role="img"
+                viewBox="0 0 24 24"
+            >
+                <path
+                    d="M6 3v8a6 6 0 0 0 12 0V3h-4v8a2 2 0 0 1-4 0V3H6Z"
+                    fill={sceneColors.roadMagnet}
+                />
+                <path
+                    d="M6 3h4v4H6zM14 3h4v4h-4z"
+                    fill={sceneColors.roadMagnet}
+                />
+            </svg>
+        </Html>
     );
 }
 

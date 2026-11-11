@@ -19,6 +19,9 @@ export function RoadToolbar(): ReactElement {
     const isRoadRemovalToolActive = useRoadEditorStore(
         (state) => state.isRoadRemovalToolActive,
     );
+    const isRoadMagnetEnabled = useRoadEditorStore(
+        (state) => state.isRoadMagnetEnabled,
+    );
     const selectedRoadProfile = useRoadEditorStore(
         (state) => state.selectedRoadProfile,
     );
@@ -29,6 +32,9 @@ export function RoadToolbar(): ReactElement {
         (state) => state.selectRoadRemovalTool,
     );
     const selectRoadTool = useRoadEditorStore((state) => state.selectRoadTool);
+    const setRoadMagnetEnabled = useRoadEditorStore(
+        (state) => state.setRoadMagnetEnabled,
+    );
 
     useRoadKeyboardControls(
         isRoadToolActive || isRoadRemovalToolActive,
@@ -101,6 +107,23 @@ export function RoadToolbar(): ReactElement {
                 </div>
             </div>
             <div className={styles.group}>
+                <h3 className={styles.groupTitle}>Snapping</h3>
+                <div className={styles.options}>
+                    <RoadOptionButton
+                        active={isRoadMagnetEnabled}
+                        ariaLabel={
+                            isRoadMagnetEnabled
+                                ? 'Disable road magnet'
+                                : 'Enable road magnet'
+                        }
+                        icon="magnet"
+                        onClick={() =>
+                            setRoadMagnetEnabled(!isRoadMagnetEnabled)
+                        }
+                    />
+                </div>
+            </div>
+            <div className={styles.group}>
                 <h3 className={styles.groupTitle}>Road editing</h3>
                 <div className={styles.options}>
                     <RoadOptionButton
@@ -146,9 +169,23 @@ function RoadOptionButton({
 }
 
 type RoadIconKind =
-    'straight' | 'curved' | 'straight-four' | 'curved-four' | 'remove';
+    | 'straight'
+    | 'curved'
+    | 'straight-four'
+    | 'curved-four'
+    | 'magnet'
+    | 'remove';
 
 function RoadIcon({ kind }: { readonly kind: RoadIconKind }): ReactElement {
+    if (kind === 'magnet') {
+        return (
+            <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
+                <path d="M14 12v13a10 10 0 0 0 20 0V12" />
+                <path d="M10 12h8M30 12h8" />
+            </svg>
+        );
+    }
+
     if (kind === 'remove') {
         return (
             <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">

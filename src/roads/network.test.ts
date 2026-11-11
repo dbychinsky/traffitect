@@ -4,6 +4,7 @@ import {
     addRoadSegment,
     createRoadNetwork,
     findNearestRoadConnection,
+    findNearestRoadDirection,
     findNearestRoadNode,
     findNearestRoadSegment,
     getConnectedNodeIds,
@@ -1112,6 +1113,22 @@ describe('road network', () => {
         expect(
             findNearestRoadConnection(road.network, { x: 5, z: 0.3 }),
         ).toEqual({ point: { x: 5, z: 0 }, nodeId: null });
+    });
+
+    it('finds the direction of the nearest nearby road', () => {
+        const road = expectSuccess(
+            addRoadSegment(createRoadNetwork(), null, { x: 0, z: 0 }, null, {
+                x: 10,
+                z: 10,
+            }),
+        );
+
+        expect(
+            findNearestRoadDirection(road.network, { x: 5, z: 2 }),
+        ).toBeCloseTo(Math.PI / 4);
+        expect(findNearestRoadDirection(road.network, { x: 5, z: 20 })).toBe(
+            null,
+        );
     });
 
     it('finds a connection from the paved surface of a four-lane road', () => {

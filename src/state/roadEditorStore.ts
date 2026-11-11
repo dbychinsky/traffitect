@@ -2,16 +2,20 @@ import { create } from 'zustand';
 import {
     createRoadNetwork,
     findNearestRoadConnection,
+    findNearestRoadDirection,
     findNearestRoadSegment,
     insertCurvedRoadSegment,
     insertRoadSegment,
     removeRoadSection,
+    ROAD_DIRECTION_SNAP_DISTANCE,
     type RoadConnection,
     type RoadNetwork,
     type RoadSegmentHit,
 } from '#/roads/network';
 import {
     canAppendRoadPoint,
+    ROAD_MAGNET_RELEASE_THRESHOLD_RADIANS,
+    ROAD_SNAP_THRESHOLD_RADIANS,
     resolveRoadPreview,
     type RoadDraft,
     type RoadNodeId,
@@ -26,6 +30,7 @@ interface RoadEditorState {
     readonly draft: RoadDraft | null;
     readonly isRoadToolActive: boolean;
     readonly isRoadRemovalToolActive: boolean;
+    readonly isRoadMagnetEnabled: boolean;
     readonly isAngleSnapEnabled: boolean;
     readonly selectedRoadShape: RoadShape;
     readonly selectedRoadProfile: RoadProfile;
@@ -34,6 +39,7 @@ interface RoadEditorState {
     activateRoadTool: () => void;
     selectRoadRemovalTool: () => void;
     deactivateRoadTool: () => void;
+    setRoadMagnetEnabled: (isEnabled: boolean) => void;
     setAngleSnapEnabled: (isEnabled: boolean) => void;
     selectRoadShape: (shape: RoadShape) => void;
     selectRoadTool: (profile: RoadProfile, shape: RoadShape) => void;
@@ -55,6 +61,7 @@ export const useRoadEditorStore = create<RoadEditorState>()((set) => ({
     draft: null,
     isRoadToolActive: false,
     isRoadRemovalToolActive: false,
+    isRoadMagnetEnabled: true,
     isAngleSnapEnabled: true,
     selectedRoadShape: 'straight',
     selectedRoadProfile: 'two-lane',
@@ -82,6 +89,22 @@ export const useRoadEditorStore = create<RoadEditorState>()((set) => ({
             hoveredRoadConnection: null,
             hoveredRoadSegment: null,
         }),
+    setRoadMagnetEnabled: (isEnabled: boolean) =>
+        set((state) => ({
+            isRoadMagnetEnabled: isEnabled,
+            draft:
+                !isEnabled &&
+                (state.draft?.magnetAngle !== undefined ||
+                    state.draft?.magnetReferenceAngle !== undefined)
+                    ? {
+                          ...state.draft,
+                          magnetAngle: undefined,
+                          magnetPoint: undefined,
+                          magnetReferenceAngle: undefined,
+                          isPreviewAngleSnapped: false,
+                      }
+                    : state.draft,
+        })),
     setAngleSnapEnabled: (isEnabled: boolean) =>
         set({ isAngleSnapEnabled: isEnabled }),
     selectRoadShape: (shape: RoadShape) =>
@@ -175,6 +198,7 @@ export const useRoadEditorStore = create<RoadEditorState>()((set) => ({
                     ...state.draft,
                     previewPoint: preview.point,
                     isPreviewAngleSnapped: preview.isAngleSnapped,
+                    ...getMagnetDraftFields(preview),
                 },
             };
         }),
@@ -236,6 +260,7 @@ export const useRoadEditorStore = create<RoadEditorState>()((set) => ({
                         points: [...state.draft.points, preview.point],
                         previewPoint: null,
                         isPreviewAngleSnapped: false,
+                        ...getMagnetDraftFields(preview),
                     },
                 };
             }
@@ -326,22 +351,223 @@ function resolveConstructionPoint(
     readonly point: RoadPoint;
     readonly nodeId: RoadNodeId | null;
     readonly isAngleSnapped: boolean;
+    readonly magnetAngle: number | null;
+    readonly magnetPoint: RoadPoint | null;
+    readonly magnetReferenceAngle: number | null;
 } {
     const isControlPoint: boolean =
         state.selectedRoadShape === 'curved' &&
         state.draft?.points.length === 1;
+    const isCurvedFinalPoint: boolean =
+        state.selectedRoadShape === 'curved' &&
+        (state.draft?.points.length ?? 0) >= 2;
+    const isMagnetControlPhase: boolean =
+        state.selectedRoadShape === 'straight' || isControlPoint;
+    const storedMagnetAngle: number | undefined = state.isRoadMagnetEnabled
+        ? state.draft?.magnetAngle
+        : undefined;
+    const lockedMagnetAngle: number | undefined = isMagnetControlPhase
+        ? storedMagnetAngle
+        : undefined;
+    const magnetReferenceAngle: number | undefined = state.isRoadMagnetEnabled
+        ? (state.draft?.magnetReferenceAngle ?? storedMagnetAngle)
+        : undefined;
+    const isMagnetReleased: boolean =
+        isMagnetControlPhase &&
+        lockedMagnetAngle !== undefined &&
+        isPointerOutsideMagnetReleaseAngle(state, pointerPoint);
+    const activeLockedMagnetAngle: number | undefined = isMagnetReleased
+        ? undefined
+        : lockedMagnetAngle;
+    const curvedRoadReference: RoadReference | null =
+        findCurvedRoadReference(state);
+    const activeMagnetReferenceAngle: number | undefined =
+        magnetReferenceAngle ?? curvedRoadReference?.angle;
     const connection: RoadConnection | null = isControlPoint
         ? null
         : findNearestRoadConnection(state.network, pointerPoint);
-    if (connection !== null) {
-        return { ...connection, isAngleSnapped: false };
+
+    if (isControlPoint) {
+        const preview = resolveRoadPreview(
+            state.draft?.points ?? [],
+            pointerPoint,
+            state.isAngleSnapEnabled,
+            activeMagnetReferenceAngle === undefined
+                ? []
+                : [activeMagnetReferenceAngle],
+            activeLockedMagnetAngle,
+        );
+        const isMagnetSnapped: boolean =
+            activeMagnetReferenceAngle !== undefined &&
+            preview.snappedAngle !== undefined &&
+            areParallelAngles(preview.snappedAngle, activeMagnetReferenceAngle);
+
+        return {
+            ...preview,
+            nodeId: null,
+            magnetAngle:
+                activeLockedMagnetAngle ??
+                (isMagnetSnapped ? (activeMagnetReferenceAngle ?? null) : null),
+            magnetPoint:
+                state.draft?.magnetPoint ?? curvedRoadReference?.point ?? null,
+            magnetReferenceAngle:
+                activeMagnetReferenceAngle ??
+                (isMagnetSnapped ? (preview.snappedAngle ?? null) : null),
+        };
     }
+
+    if (connection !== null) {
+        return {
+            ...connection,
+            isAngleSnapped: false,
+            magnetAngle: isCurvedFinalPoint
+                ? (storedMagnetAngle ?? null)
+                : (activeLockedMagnetAngle ?? null),
+            magnetPoint: state.draft?.magnetPoint ?? null,
+            magnetReferenceAngle: activeMagnetReferenceAngle ?? null,
+        };
+    }
+
+    const nearestMagnetSegment: RoadSegmentHit | null =
+        isRoadMagnetEligible(state) &&
+        state.isRoadMagnetEnabled &&
+        activeLockedMagnetAngle === undefined
+            ? findNearestRoadSegment(
+                  state.network,
+                  pointerPoint,
+                  ROAD_DIRECTION_SNAP_DISTANCE,
+              )
+            : null;
+    const nearestMagnetAngle: number | null =
+        activeLockedMagnetAngle ??
+        (state.selectedRoadShape === 'straight'
+            ? activeMagnetReferenceAngle
+            : null) ??
+        (nearestMagnetSegment === null
+            ? null
+            : findNearestRoadDirection(state.network, pointerPoint));
     const preview = resolveRoadPreview(
         state.draft?.points ?? [],
         pointerPoint,
         state.isAngleSnapEnabled,
+        nearestMagnetAngle === null ? [] : [nearestMagnetAngle],
+        activeLockedMagnetAngle,
     );
-    return { ...preview, nodeId: null };
+
+    const isMagnetSnapped: boolean =
+        nearestMagnetAngle !== null &&
+        preview.snappedAngle !== undefined &&
+        areParallelAngles(preview.snappedAngle, nearestMagnetAngle);
+
+    return {
+        ...preview,
+        nodeId: null,
+        magnetAngle: isCurvedFinalPoint
+            ? (storedMagnetAngle ??
+              (isMagnetSnapped ? nearestMagnetAngle : null))
+            : (activeLockedMagnetAngle ??
+              (isMagnetSnapped ? nearestMagnetAngle : null)),
+        magnetPoint:
+            state.draft?.magnetPoint ??
+            (isMagnetSnapped ? nearestMagnetSegment?.point : null) ??
+            null,
+        magnetReferenceAngle:
+            activeMagnetReferenceAngle ??
+            (isMagnetSnapped ? nearestMagnetAngle : null),
+    };
+}
+
+interface RoadReference {
+    readonly angle: number;
+    readonly point: RoadPoint;
+}
+
+function findCurvedRoadReference(state: RoadEditorState): RoadReference | null {
+    if (
+        !state.isRoadMagnetEnabled ||
+        state.selectedRoadShape !== 'curved' ||
+        state.draft?.points.length !== 1
+    ) {
+        return null;
+    }
+
+    const startPoint: RoadPoint = state.draft.points[0];
+    const hit: RoadSegmentHit | null = findNearestRoadSegment(
+        state.network,
+        startPoint,
+        ROAD_DIRECTION_SNAP_DISTANCE,
+    );
+    const angle: number | null = findNearestRoadDirection(
+        state.network,
+        startPoint,
+        ROAD_DIRECTION_SNAP_DISTANCE,
+    );
+
+    return hit === null || angle === null ? null : { angle, point: hit.point };
+}
+
+function isRoadMagnetEligible(state: RoadEditorState): boolean {
+    return (
+        state.selectedRoadShape === 'straight' ||
+        (state.selectedRoadShape === 'curved' &&
+            (state.draft?.points.length ?? 0) >= 2)
+    );
+}
+
+function isPointerOutsideMagnetReleaseAngle(
+    state: RoadEditorState,
+    pointerPoint: RoadPoint,
+): boolean {
+    const startPoint: RoadPoint | undefined = state.draft?.points.at(-1);
+    const lockedMagnetAngle: number | undefined = state.draft?.magnetAngle;
+
+    if (startPoint === undefined || lockedMagnetAngle === undefined) {
+        return false;
+    }
+
+    const pointerAngle: number = Math.atan2(
+        pointerPoint.z - startPoint.z,
+        pointerPoint.x - startPoint.x,
+    );
+
+    return !areParallelAngles(
+        pointerAngle,
+        lockedMagnetAngle,
+        ROAD_MAGNET_RELEASE_THRESHOLD_RADIANS,
+    );
+}
+
+function getMagnetDraftFields(
+    preview: ReturnType<typeof resolveConstructionPoint>,
+): {
+    readonly magnetAngle?: number;
+    readonly magnetPoint?: RoadPoint;
+    readonly magnetReferenceAngle?: number;
+} {
+    return {
+        magnetAngle: preview.magnetAngle ?? undefined,
+        magnetPoint: preview.magnetPoint ?? undefined,
+        magnetReferenceAngle: preview.magnetReferenceAngle ?? undefined,
+    };
+}
+
+function areParallelAngles(
+    firstAngle: number,
+    secondAngle: number,
+    threshold: number = ROAD_SNAP_THRESHOLD_RADIANS,
+): boolean {
+    const difference: number = Math.abs(
+        Math.atan2(
+            Math.sin(firstAngle - secondAngle),
+            Math.cos(firstAngle - secondAngle),
+        ),
+    );
+    const parallelDifference: number = Math.min(
+        difference,
+        Math.abs(Math.PI - difference),
+    );
+
+    return parallelDifference <= threshold;
 }
 
 function areRoadConnectionsEqual(

@@ -11,6 +11,7 @@ describe('RoadToolbar', () => {
             draft: null,
             isRoadToolActive: false,
             isRoadRemovalToolActive: false,
+            isRoadMagnetEnabled: true,
             isAngleSnapEnabled: true,
             selectedRoadShape: 'straight',
             selectedRoadProfile: 'two-lane',
@@ -35,6 +36,28 @@ describe('RoadToolbar', () => {
             screen.queryByRole('button', { name: 'Build road' }),
         ).not.toBeInTheDocument();
         expect(screen.queryByText('90° angle snap')).not.toBeInTheDocument();
+        expect(
+            screen.getByRole('button', { name: 'Disable road magnet' }),
+        ).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    it('toggles the road magnet off and on', () => {
+        render(<RoadToolbar />);
+
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Disable road magnet' }),
+        );
+
+        expect(useRoadEditorStore.getState().isRoadMagnetEnabled).toBe(false);
+        expect(
+            screen.getByRole('button', { name: 'Enable road magnet' }),
+        ).toHaveAttribute('aria-pressed', 'false');
+
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Enable road magnet' }),
+        );
+
+        expect(useRoadEditorStore.getState().isRoadMagnetEnabled).toBe(true);
     });
 
     it('activates curved road construction', () => {

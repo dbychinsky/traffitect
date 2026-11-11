@@ -9,6 +9,7 @@ describe('useRoadEditorStore', () => {
             draft: null,
             isRoadToolActive: false,
             isRoadRemovalToolActive: false,
+            isRoadMagnetEnabled: true,
             isAngleSnapEnabled: true,
             selectedRoadShape: 'straight',
             selectedRoadProfile: 'two-lane',
@@ -50,6 +51,132 @@ describe('useRoadEditorStore', () => {
                 .getState()
                 .network.nodes.map((node) => node.point),
         ).toEqual([{ x: 0, z: 0 }, previewPoint]);
+    });
+
+    it('snaps a straight road parallel to a nearby road', () => {
+        const roadEditor = useRoadEditorStore.getState();
+
+        roadEditor.activateRoadTool();
+        roadEditor.placeRoadPoint({ x: 0, z: 0 });
+        roadEditor.placeRoadPoint({ x: 10, z: 0 });
+        roadEditor.placeRoadPoint({ x: 0, z: 2 });
+        roadEditor.updateRoadPreview({ x: 10, z: 2.5 });
+
+        expect(
+            useRoadEditorStore.getState().draft?.previewPoint?.z,
+        ).toBeCloseTo(2);
+        expect(useRoadEditorStore.getState().draft?.magnetAngle).toBeCloseTo(0);
+        expect(useRoadEditorStore.getState().draft?.magnetPoint).toEqual({
+            x: 10,
+            z: 0,
+        });
+    });
+
+    it('does not use the road magnet when it is disabled', () => {
+        const roadEditor = useRoadEditorStore.getState();
+
+        roadEditor.setRoadMagnetEnabled(false);
+        roadEditor.activateRoadTool();
+        roadEditor.placeRoadPoint({ x: 0, z: 0 });
+        roadEditor.placeRoadPoint({ x: 10, z: 0 });
+        roadEditor.placeRoadPoint({ x: 0, z: 2 });
+        roadEditor.updateRoadPreview({ x: 10, z: 2.5 });
+
+        expect(useRoadEditorStore.getState().draft?.previewPoint).toEqual({
+            x: 10,
+            z: 2.5,
+        });
+        expect(
+            useRoadEditorStore.getState().draft?.magnetAngle,
+        ).toBeUndefined();
+    });
+
+    it('snaps a curved road endpoint parallel to a nearby road', () => {
+        const roadEditor = useRoadEditorStore.getState();
+
+        roadEditor.placeRoadPoint({ x: 0, z: 0 });
+        roadEditor.placeRoadPoint({ x: 10, z: 0 });
+        roadEditor.selectRoadShape('curved');
+        roadEditor.placeRoadPoint({ x: 0, z: 2 });
+        roadEditor.placeRoadPoint({ x: 5, z: 3 });
+        roadEditor.updateRoadPreview({ x: 10, z: 2.5 });
+
+        expect(
+            useRoadEditorStore.getState().draft?.previewPoint?.z,
+        ).toBeCloseTo(3);
+        expect(useRoadEditorStore.getState().draft?.magnetAngle).toBeCloseTo(0);
+    });
+
+    it('uses a curved road start as the magnet reference for a distant endpoint', () => {
+        const roadEditor = useRoadEditorStore.getState();
+
+        roadEditor.placeRoadPoint({ x: 0, z: 0 });
+        roadEditor.placeRoadPoint({ x: 10, z: 0 });
+        roadEditor.selectRoadShape('curved');
+        roadEditor.placeRoadPoint({ x: 10, z: 0 });
+        roadEditor.placeRoadPoint({ x: 13, z: 0.4 });
+        roadEditor.updateRoadPreview({ x: 18, z: 3 });
+
+        expect(useRoadEditorStore.getState().draft?.points[1].z).toBeCloseTo(0);
+        expect(useRoadEditorStore.getState().draft?.previewPoint).toEqual({
+            x: 18,
+            z: 3,
+        });
+        expect(useRoadEditorStore.getState().draft?.magnetAngle).toBeCloseTo(0);
+    });
+
+    it('keeps a magnetic direction after the pointer leaves the nearby road', () => {
+        const roadEditor = useRoadEditorStore.getState();
+
+        roadEditor.activateRoadTool();
+        roadEditor.placeRoadPoint({ x: 0, z: 0 });
+        roadEditor.placeRoadPoint({ x: 10, z: 0 });
+        roadEditor.placeRoadPoint({ x: 0, z: 2 });
+        roadEditor.updateRoadPreview({ x: 10, z: 2.5 });
+        roadEditor.updateRoadPreview({ x: 30, z: 2 });
+
+        expect(useRoadEditorStore.getState().draft?.previewPoint).toEqual({
+            x: 30,
+            z: 2,
+        });
+        expect(useRoadEditorStore.getState().draft?.magnetPoint).toEqual({
+            x: 10,
+            z: 0,
+        });
+    });
+
+    it('releases the magnetic direction after a deliberate angle change', () => {
+        const roadEditor = useRoadEditorStore.getState();
+
+        roadEditor.activateRoadTool();
+        roadEditor.placeRoadPoint({ x: 0, z: 0 });
+        roadEditor.placeRoadPoint({ x: 10, z: 0 });
+        roadEditor.placeRoadPoint({ x: 0, z: 2 });
+        roadEditor.updateRoadPreview({ x: 10, z: 2.5 });
+        roadEditor.updateRoadPreview({ x: 10, z: 6 });
+
+        expect(useRoadEditorStore.getState().draft?.previewPoint).toEqual({
+            x: 10,
+            z: 6,
+        });
+        expect(
+            useRoadEditorStore.getState().draft?.magnetAngle,
+        ).toBeUndefined();
+        expect(useRoadEditorStore.getState().draft?.magnetPoint).toEqual({
+            x: 10,
+            z: 0,
+        });
+        expect(
+            useRoadEditorStore.getState().draft?.magnetReferenceAngle,
+        ).toBeCloseTo(0);
+
+        roadEditor.updateRoadPreview({ x: 30, z: 2 });
+
+        expect(useRoadEditorStore.getState().draft?.previewPoint).toEqual({
+            x: 30,
+            z: 2,
+        });
+        expect(useRoadEditorStore.getState().draft?.magnetAngle).toBeCloseTo(0);
     });
 
     it('keeps the straight tool active after committing a road', () => {

@@ -38,6 +38,31 @@ describe('resolveRoadPreview', () => {
 
         expect(preview).toEqual({ point: pointerPoint, isAngleSnapped: false });
     });
+
+    it('snaps a new segment parallel to a nearby reference direction', () => {
+        const preview = resolveRoadPreview(
+            [firstPoint],
+            { x: 10, z: 1 },
+            true,
+            [0],
+        );
+
+        expect(preview.isAngleSnapped).toBe(true);
+        expect(preview.point.z).toBeCloseTo(0);
+        expect(preview.point.x).toBeCloseTo(10.0499, 3);
+    });
+
+    it('does not use a reference direction outside the snap threshold', () => {
+        const pointerPoint: RoadPoint = { x: 10, z: 3 };
+        const preview = resolveRoadPreview(
+            [firstPoint],
+            pointerPoint,
+            true,
+            [0],
+        );
+
+        expect(preview).toEqual({ point: pointerPoint, isAngleSnapped: false });
+    });
 });
 
 describe('canAppendRoadPoint', () => {

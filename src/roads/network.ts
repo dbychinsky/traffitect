@@ -86,6 +86,7 @@ export type InsertCurvedRoadSegmentResult = InsertRoadSegmentResult;
 
 export const ROAD_ENDPOINT_SNAP_DISTANCE: number = 0.65;
 export const ROAD_NODE_SNAP_DISTANCE: number = 0.85;
+export const ROAD_DIRECTION_SNAP_DISTANCE: number = 2;
 export const DEFAULT_ROAD_DELETION_LENGTH: number = 4;
 export const MAX_ROAD_DELETION_LENGTH: number = 6;
 
@@ -846,6 +847,33 @@ function projectPointOntoRoadSegment(
     );
 }
 
+function getRoadSegmentDirection(
+    segment: RoadSegment,
+    points: readonly [RoadPoint, RoadPoint],
+    progress: number,
+): RoadPoint {
+    if (segment.controlPoint === undefined) {
+        return normalizeRoadPoint(subtractPoints(points[1], points[0]));
+    }
+
+    const firstTangent: RoadPoint = subtractPoints(
+        segment.controlPoint,
+        points[0],
+    );
+    const secondTangent: RoadPoint = subtractPoints(
+        points[1],
+        segment.controlPoint,
+    );
+    const tangent: RoadPoint = {
+        x: (1 - progress) * firstTangent.x + progress * secondTangent.x,
+        z: (1 - progress) * firstTangent.z + progress * secondTangent.z,
+    };
+
+    return Math.hypot(tangent.x, tangent.z) <= GEOMETRY_EPSILON
+        ? normalizeRoadPoint(subtractPoints(points[1], points[0]))
+        : normalizeRoadPoint(tangent);
+}
+
 function calculateRoadSegmentPathLength(
     segment: RoadSegment,
     points: readonly [RoadPoint, RoadPoint],
@@ -1159,6 +1187,43 @@ export function findNearestRoadSegment(
     }
 
     return nearestHit;
+}
+
+/** Finds the direction of the nearest nearby road for parallel construction. */
+export function findNearestRoadDirection(
+    network: RoadNetwork,
+    pointerPoint: RoadPoint,
+    maxDistance: number = ROAD_DIRECTION_SNAP_DISTANCE,
+): number | null {
+    const hit: RoadSegmentHit | null = findNearestRoadSegment(
+        network,
+        pointerPoint,
+        maxDistance,
+    );
+
+    if (hit === null) {
+        return null;
+    }
+
+    const segment: RoadSegment | undefined = network.segments.find(
+        (item) => item.id === hit.segmentId,
+    );
+    const points: readonly [RoadPoint, RoadPoint] | null =
+        segment === undefined
+            ? null
+            : resolveRoadSegmentPoints(network, segment);
+
+    if (segment === undefined || points === null) {
+        return null;
+    }
+
+    const direction: RoadPoint = getRoadSegmentDirection(
+        segment,
+        points,
+        hit.progress,
+    );
+
+    return Math.atan2(direction.z, direction.x);
 }
 
 /** Removes a fixed-length section from a segment toward its nearest node. */
@@ -1976,6 +2041,14 @@ function interpolatePoint(
 
 function dotProduct(firstPoint: RoadPoint, secondPoint: RoadPoint): number {
     return firstPoint.x * secondPoint.x + firstPoint.z * secondPoint.z;
+}
+
+function normalizeRoadPoint(point: RoadPoint): RoadPoint {
+    const length: number = Math.hypot(point.x, point.z);
+
+    return length <= GEOMETRY_EPSILON
+        ? { x: 1, z: 0 }
+        : { x: point.x / length, z: point.z / length };
 }
 
 function crossProduct(firstPoint: RoadPoint, secondPoint: RoadPoint): number {

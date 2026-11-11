@@ -55,6 +55,10 @@ turn angle are shown. Curved roads do not display circular guides.
 
 90 degree angle snapping is enabled by default.
 
+The road direction magnet is also enabled by default. Use the magnet button in
+the road toolbar to disable or enable it without changing 90 degree angle
+snapping.
+
 For every segment after the first, the preview snaps to the nearest direction
 that is parallel or perpendicular to the preceding segment when the pointer is
 within ten degrees of that direction.
@@ -62,6 +66,21 @@ within ten degrees of that direction.
 A snapped preview is rendered in a darker blue.
 
 The first segment remains freeform so that a road can start at any direction.
+For curved roads that continue from an existing road, the magnet aligns the
+control point with the existing tangent to create a smooth initial transition.
+The final endpoint remains free to shape the curve.
+If a curved road starts near an existing road, its direction is retained as the
+magnet reference even when the final endpoint is farther away.
+
+When drawing a straight road near an existing road, the endpoint magnet snaps
+the new road parallel to the nearby road within the same ten-degree threshold.
+The magnet activates within two metres of the reference road. It changes
+direction only and does not change the distance between roads. After it
+activates, a small magnet marker remains beside the reference road and the
+parallel direction remains locked until the current road is completed or
+cancelled. If the pointer direction deviates by more than fifteen degrees,
+the magnet is released early so the road can continue at an angle. It can
+activate again when the pointer returns to the stored parallel direction.
 
 Connection snapping takes priority over angle snapping for road endpoints.
 Preview and placement use the same resolved point, so angle snapping cannot
