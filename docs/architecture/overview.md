@@ -5,9 +5,11 @@
 The current implementation is a browser prototype. It renders a 3D scene with
 a ground plane, lighting, and map camera controls. It includes a straight road
 editor with two-click construction, endpoint snapping, a minimal explicit road
-network, a deterministic data-only lane graph, single-vehicle routing, and a
-fixed-step vehicle simulation. It does not contain traffic generation, multiple
-vehicles, traffic lights, collision avoidance, or persistence.
+network, a deterministic data-only lane graph, vehicle routing, and a fixed-step
+vehicle simulation for a five- or ten-vehicle demo fleet. It includes basic
+same-path car following, but does not contain traffic generation, lane changes,
+traffic lights, intersection priorities, cross-traffic collision avoidance, or
+persistence.
 
 ## Application Flow
 
@@ -87,8 +89,12 @@ per-frame object positions, road data, or vehicle data.
 
 ### Vehicle Movement
 
-- `src/traffic/vehicles/vehicleSimulation.ts` runs one vehicle independently
-  of React and Three.js with a deterministic fixed simulation step.
+- `src/traffic/vehicles/vehicleSimulation.ts` runs multiple vehicles
+  independently of React and Three.js through one deterministic fixed-step
+  update. It resolves leaders along the remaining directed route, applies
+  smooth acceleration and braking, applies deterministic follower reaction
+  delays, applies small deterministic spacing variations above the minimum
+  gap, enforces vehicle-length-aware gaps, and rejects unsafe spawns.
 - The simulation samples lane centerlines and LaneGraph junction trajectories
   by arc length, so a vehicle uses its actual directed lane and keeps a stable
   world-space speed on straight and curved paths.
@@ -104,17 +110,19 @@ per-frame object positions, road data, or vehicle data.
   for tangent reversals and self-intersections. A connector that cannot be
   generated safely is returned as an explicit trajectory issue instead of
   being traversed by a vehicle.
-- `src/scene/vehicles/VehicleSystem.tsx` advances the simulation through R3F's
-  frame loop and interpolates the two latest fixed states for rendering.
-  It does not store vehicle positions in React or Zustand state.
+- `src/scene/vehicles/VehicleSystem.tsx` advances the shared simulation through
+  R3F's frame loop and interpolates each vehicle between its two latest fixed
+  states for rendering. It does not store vehicle positions in React or
+  Zustand state. It renders up to ten stable vehicle slots and handles the
+  development-only leader stop/resume commands.
 - `src/traffic/vehicles/vehiclePath.ts` interpolates neighboring polyline
   tangents while sampling by distance, avoiding heading jumps at curve samples
   and path transitions.
 - `src/state/vehicleRoutingStore.ts` keeps selected endpoints and a calculated
   route, but never per-frame vehicle data. `RoadEditorInput` selects a lane
   position only while the compact route control is in selection mode.
-- Road network changes reset the vehicle and invalidate its calculated route.
-  The endpoints remain available so the user can calculate a new route.
+- Road network changes reset the vehicle fleet and invalidate its calculated
+  route. The endpoints remain available so the user can calculate a new route.
 
 ### Shared UI
 

@@ -18,6 +18,8 @@ describe('RouteControls', () => {
     beforeEach(() => {
         useVehicleDemoStore.setState({
             command: { id: 0, type: 'none' },
+            fleetSize: 5,
+            leaderStopped: false,
             status: 'idle',
         });
         useVehicleRoutingStore.setState({
@@ -39,7 +41,7 @@ describe('RouteControls', () => {
             'Select start point',
         );
         expect(
-            screen.getByRole('button', { name: 'Start vehicle' }),
+            screen.getByRole('button', { name: 'Start vehicles' }),
         ).toBeDisabled();
         expect(
             screen.queryByRole('button', { name: 'Calculate route' }),
@@ -77,6 +79,17 @@ describe('RouteControls', () => {
         ).toHaveTextContent('Selected');
     });
 
+    it('selects a supported fleet size before spawning', () => {
+        render(<RouteControls />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Ten vehicles' }));
+
+        expect(useVehicleDemoStore.getState().fleetSize).toBe(10);
+        expect(
+            screen.getByRole('button', { name: 'Ten vehicles' }),
+        ).toHaveAttribute('aria-pressed', 'true');
+    });
+
     it('enables start only after an automatic legal route is available', () => {
         useVehicleRoutingStore.setState({
             destination,
@@ -89,9 +102,9 @@ describe('RouteControls', () => {
 
         expect(screen.getByRole('status')).toHaveTextContent('Route ready');
         expect(
-            screen.getByRole('button', { name: 'Start vehicle' }),
+            screen.getByRole('button', { name: 'Start vehicles' }),
         ).toBeEnabled();
-        fireEvent.click(screen.getByRole('button', { name: 'Start vehicle' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Start vehicles' }));
 
         expect(useVehicleDemoStore.getState().command.type).toBe('spawn');
     });
@@ -132,5 +145,37 @@ describe('RouteControls', () => {
 
         fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
         expect(useVehicleDemoStore.getState().command.type).toBe('reset');
+    });
+
+    it('provides development-only leader stop and resume commands', () => {
+        useVehicleRoutingStore.setState({
+            destination,
+            route,
+            selectionMode: 'none',
+            start,
+            status: 'ready',
+        });
+        useVehicleDemoStore.setState({
+            command: { id: 0, type: 'none' },
+            leaderStopped: false,
+            status: 'running',
+        });
+        render(<RouteControls />);
+
+        if (!import.meta.env.DEV) {
+            expect(
+                screen.queryByRole('button', { name: 'Stop leader' }),
+            ).toBeNull();
+            return;
+        }
+
+        fireEvent.click(screen.getByRole('button', { name: 'Stop leader' }));
+        expect(useVehicleDemoStore.getState().command.type).toBe('stop-leader');
+
+        act(() => useVehicleDemoStore.setState({ leaderStopped: true }));
+        fireEvent.click(screen.getByRole('button', { name: 'Start leader' }));
+        expect(useVehicleDemoStore.getState().command.type).toBe(
+            'resume-leader',
+        );
     });
 });

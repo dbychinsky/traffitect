@@ -7,7 +7,7 @@ import type {
 /** Identifies the endpoint currently selected from the road scene. */
 export type RouteSelectionMode = 'destination' | 'none' | 'start';
 
-/** Describes the current UI state of the single vehicle route. */
+/** Describes the current UI state of the selected fleet route. */
 export type VehicleRoutingStatus =
     | 'idle'
     | 'invalid'

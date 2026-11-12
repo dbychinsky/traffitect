@@ -14,14 +14,19 @@ export interface VehiclePathLocation {
     readonly kind: VehiclePathKind;
 }
 
-/** Describes the lifecycle state of the single demo vehicle. */
+/** Describes the lifecycle state of one simulated vehicle. */
 export type VehicleMovementState =
     'running' | 'paused' | 'completed' | 'unavailable';
 
 /** Contains the movement state that rendering reads from the simulation. */
 export interface Vehicle {
+    readonly comfortableBrakingDeceleration: number;
+    readonly desiredSpeed: number;
     readonly headingRadians: number;
     readonly id: VehicleId;
+    readonly length: number;
+    readonly maximumAcceleration: number;
+    readonly minimumFollowingGap: number;
     readonly movementState: VehicleMovementState;
     readonly path: VehiclePathLocation | null;
     readonly position: RoadPoint | null;

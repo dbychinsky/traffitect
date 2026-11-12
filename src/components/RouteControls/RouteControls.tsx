@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react';
 import {
     useVehicleDemoStore,
+    type VehicleFleetSize,
     type VehicleDemoStatus,
 } from '#/state/vehicleDemoStore';
 import {
@@ -10,7 +11,7 @@ import {
 } from '#/state/vehicleRoutingStore';
 import styles from './RouteControls.module.css';
 
-/** Renders compact controls for selecting and calculating the single vehicle route. */
+/** Renders compact controls for selecting and running the vehicle fleet route. */
 export function RouteControls(): ReactElement {
     const destination = useVehicleRoutingStore((state) => state.destination);
     const selectionMode = useVehicleRoutingStore(
@@ -23,17 +24,24 @@ export function RouteControls(): ReactElement {
     const route = useVehicleRoutingStore((state) => state.route);
     const status = useVehicleRoutingStore((state) => state.status);
     const requestCommand = useVehicleDemoStore((state) => state.requestCommand);
+    const fleetSize = useVehicleDemoStore((state) => state.fleetSize);
+    const leaderStopped = useVehicleDemoStore((state) => state.leaderStopped);
+    const setFleetSize = useVehicleDemoStore((state) => state.setFleetSize);
     const vehicleStatus = useVehicleDemoStore((state) => state.status);
+    const isDevelopment: boolean = import.meta.env.DEV;
     const canStart: boolean =
         route !== null &&
         vehicleStatus !== 'running' &&
-        vehicleStatus !== 'paused';
-    const canPause: boolean = vehicleStatus === 'running';
+        vehicleStatus !== 'paused' &&
+        vehicleStatus !== 'spawn-blocked';
+    const canPause: boolean =
+        vehicleStatus === 'running' || vehicleStatus === 'spawn-blocked';
     const canResume: boolean = vehicleStatus === 'paused';
     const showActiveControls: boolean =
         vehicleStatus === 'running' ||
         vehicleStatus === 'paused' ||
-        vehicleStatus === 'completed';
+        vehicleStatus === 'completed' ||
+        vehicleStatus === 'spawn-blocked';
 
     return (
         <section
@@ -48,8 +56,14 @@ export function RouteControls(): ReactElement {
                     start !== null,
                     destination !== null,
                     vehicleStatus,
+                    leaderStopped,
                 )}
             </p>
+            <FleetSizeControl
+                disabled={showActiveControls}
+                fleetSize={fleetSize}
+                onChange={setFleetSize}
+            />
             <div className={styles.selections}>
                 <button
                     aria-label={
@@ -91,7 +105,7 @@ export function RouteControls(): ReactElement {
                     type="button"
                     onClick={() => requestCommand('spawn')}
                 >
-                    Start vehicle
+                    Start vehicles
                 </button>
                 {showActiveControls ? (
                     <>
@@ -112,8 +126,87 @@ export function RouteControls(): ReactElement {
                         </button>
                     </>
                 ) : null}
+                {isDevelopment && showActiveControls ? (
+                    <LeaderControls
+                        canResume={
+                            leaderStopped &&
+                            (vehicleStatus === 'running' ||
+                                vehicleStatus === 'spawn-blocked')
+                        }
+                        canStop={
+                            !leaderStopped &&
+                            (vehicleStatus === 'running' ||
+                                vehicleStatus === 'spawn-blocked')
+                        }
+                        onResume={() => requestCommand('resume-leader')}
+                        onStop={() => requestCommand('stop-leader')}
+                    />
+                ) : null}
             </div>
         </section>
+    );
+}
+
+interface LeaderControlsProps {
+    readonly canResume: boolean;
+    readonly canStop: boolean;
+    readonly onResume: () => void;
+    readonly onStop: () => void;
+}
+
+function LeaderControls({
+    canResume,
+    canStop,
+    onResume,
+    onStop,
+}: LeaderControlsProps): ReactElement {
+    return (
+        <div className={styles.leaderControls} aria-label="Leader controls">
+            <button disabled={!canStop} type="button" onClick={onStop}>
+                Stop leader
+            </button>
+            <button disabled={!canResume} type="button" onClick={onResume}>
+                Start leader
+            </button>
+        </div>
+    );
+}
+
+interface FleetSizeControlProps {
+    readonly disabled: boolean;
+    readonly fleetSize: VehicleFleetSize;
+    readonly onChange: (fleetSize: VehicleFleetSize) => void;
+}
+
+function FleetSizeControl({
+    disabled,
+    fleetSize,
+    onChange,
+}: FleetSizeControlProps): ReactElement {
+    return (
+        <div className={styles.fleetSize} aria-label="Vehicle count">
+            <span className={styles.selectionLabel}>Vehicles</span>
+            <div className={styles.fleetSizeOptions}>
+                <button
+                    aria-label="Five vehicles"
+                    aria-pressed={fleetSize === 5}
+                    disabled={disabled}
+                    type="button"
+                    onClick={() => onChange(5)}
+                >
+                    5
+                </button>
+                <button
+                    aria-label="Ten vehicles"
+                    aria-pressed={fleetSize === 10}
+                    disabled={disabled}
+                    type="button"
+                    onClick={() => onChange(10)}
+                >
+                    10
+                </button>
+            </div>
+        </div>
     );
 }
 
@@ -130,13 +223,22 @@ function getStatusLabel(
     hasStart: boolean,
     hasDestination: boolean,
     vehicleStatus: VehicleDemoStatus,
+    leaderStopped: boolean,
 ): string {
+    if (leaderStopped && vehicleStatus === 'running') {
+        return 'Leader stopped';
+    }
+
     if (vehicleStatus === 'running') {
-        return 'Vehicle moving';
+        return 'Vehicles moving';
     }
 
     if (vehicleStatus === 'paused') {
         return 'Paused';
+    }
+
+    if (vehicleStatus === 'spawn-blocked') {
+        return 'Some vehicles could not spawn';
     }
 
     if (vehicleStatus === 'completed') {
@@ -167,7 +269,7 @@ function getStatusLabel(
         case 'ready':
             return 'Route ready';
         case 'running':
-            return 'Vehicle moving';
+            return 'Vehicles moving';
         case 'selecting-destination':
             return 'Select destination point';
         case 'selecting-start':
