@@ -73,7 +73,15 @@ per-frame object positions, road data, or vehicle data.
   Non-constructible paths are reported as explicit trajectory issues.
 - `src/scene/lanes/LaneOverlay.tsx` renders the current lane graph as a
   development-only, read-only overlay.
-  It shows lane centerlines, direction arrows, and actual generated trajectories.
+- `src/traffic/lanes/laneInspection.ts` selects the closest lane from the
+  actual centerline geometry and resolves its graph-backed outgoing data.
+- With the overlay enabled, hovering a lane highlights its direction, dims
+  other lane centerlines, highlights destination lanes, and shows only the
+  selected lane's generated junction trajectories.
+  Without a hovered lane, all centerlines and direction arrows remain visible
+  while junction trajectories stay hidden.
+- The overlay uses a transparent pointer-move surface and does not stop click
+  propagation, so road construction and camera controls remain available.
 
 ### Shared UI
 

@@ -1,12 +1,20 @@
-import { useMemo, type ReactElement } from 'react';
+import { useMemo, useState, type ReactElement } from 'react';
+import type { ThreeEvent } from '@react-three/fiber';
 import { BufferGeometry, DoubleSide, Float32BufferAttribute } from 'three';
 import type { RoadPoint } from '#/roads/model';
+import { SCENE_SURFACE_SIZE } from '#/scene/sceneConstants';
 import {
     buildLaneGraph,
+    type LaneId,
     type Lane,
     type LaneConnectionTrajectory,
     type LaneGraph,
 } from '#/traffic/lanes/laneGraph';
+import {
+    createLaneInspectionSelection,
+    findClosestLane,
+    type LaneInspectionSelection,
+} from '#/traffic/lanes/laneInspection';
 import { sceneColors } from '#/shared/theme/colors';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 
@@ -15,51 +23,167 @@ const LANE_CONNECTOR_ELEVATION: number = 0.115;
 const LANE_DIRECTION_ELEVATION: number = 0.13;
 const LANE_DIRECTION_ARROW_LENGTH: number = 0.55;
 const LANE_DIRECTION_ARROW_WIDTH: number = 0.28;
+const LANE_HOVER_SURFACE_ELEVATION: number = 0.2;
+const DIMMED_LANE_OPACITY: number = 0.22;
 
 /** Renders read-only lane centerlines and physical lane connection paths. */
 export function LaneOverlay(): ReactElement {
     const network = useRoadEditorStore((state) => state.network);
+    const [hoveredLaneId, setHoveredLaneId] = useState<LaneId | null>(null);
     const laneGraph: LaneGraph = useMemo(
         () => buildLaneGraph(network),
         [network],
     );
+    const activeHoveredLaneId: LaneId | null =
+        hoveredLaneId !== null &&
+        laneGraph.lanes.some((lane) => lane.id === hoveredLaneId)
+            ? hoveredLaneId
+            : null;
+    const inspection: LaneInspectionSelection = useMemo(
+        () => createLaneInspectionSelection(laneGraph, activeHoveredLaneId),
+        [activeHoveredLaneId, laneGraph],
+    );
+    const destinationLaneIds: ReadonlySet<LaneId> = useMemo(
+        () => new Set(inspection.destinationLaneIds),
+        [inspection.destinationLaneIds],
+    );
+    const outgoingTrajectoryIds: ReadonlySet<string> = useMemo(
+        () => new Set(inspection.outgoingTrajectoryIds),
+        [inspection.outgoingTrajectoryIds],
+    );
+
+    function onPointerMove(event: ThreeEvent<PointerEvent>): void {
+        const nextHoveredLaneId: LaneId | null = findClosestLane(
+            laneGraph.lanes,
+            { x: event.point.x, z: event.point.z },
+        );
+
+        setHoveredLaneId((currentHoveredLaneId) =>
+            currentHoveredLaneId === nextHoveredLaneId
+                ? currentHoveredLaneId
+                : nextHoveredLaneId,
+        );
+    }
 
     return (
-        <group raycast={ignoreRaycast}>
-            {laneGraph.lanes.map((lane: Lane) => (
-                <LanePathLine
-                    key={lane.id}
-                    color={sceneColors.laneCenterline}
-                    elevation={LANE_CENTERLINE_ELEVATION}
-                    points={lane.centerline}
+        <>
+            <mesh
+                position-y={LANE_HOVER_SURFACE_ELEVATION}
+                rotation-x={-Math.PI / 2}
+                onPointerLeave={() => setHoveredLaneId(null)}
+                onPointerMove={onPointerMove}
+            >
+                <planeGeometry
+                    args={[SCENE_SURFACE_SIZE, SCENE_SURFACE_SIZE]}
                 />
-            ))}
-            {laneGraph.lanes.map((lane: Lane) => (
-                <LaneDirectionArrow key={lane.id} lane={lane} />
-            ))}
-            {laneGraph.trajectories.map(
-                (trajectory: LaneConnectionTrajectory) => (
-                    <LanePathLine
-                        key={trajectory.connectionId}
-                        color={sceneColors.laneConnector}
-                        elevation={LANE_CONNECTOR_ELEVATION}
-                        points={trajectory.points}
-                    />
-                ),
-            )}
-        </group>
+                <meshBasicMaterial depthWrite={false} transparent opacity={0} />
+            </mesh>
+            <group raycast={ignoreRaycast}>
+                {laneGraph.lanes.map((lane: Lane) => {
+                    const visualState: LaneVisualState = getLaneVisualState(
+                        lane.id,
+                        inspection.hoveredLaneId,
+                        destinationLaneIds,
+                    );
+                    const visualStyle: LaneVisualStyle =
+                        getLaneVisualStyle(visualState);
+
+                    return (
+                        <LanePathLine
+                            key={lane.id}
+                            color={visualStyle.color}
+                            elevation={LANE_CENTERLINE_ELEVATION}
+                            opacity={visualStyle.opacity}
+                            points={lane.centerline}
+                        />
+                    );
+                })}
+                {laneGraph.lanes.map((lane: Lane) => {
+                    const visualState: LaneVisualState = getLaneVisualState(
+                        lane.id,
+                        inspection.hoveredLaneId,
+                        destinationLaneIds,
+                    );
+                    const visualStyle: LaneVisualStyle =
+                        getLaneVisualStyle(visualState);
+
+                    return (
+                        <LaneDirectionArrow
+                            key={lane.id}
+                            color={visualStyle.color}
+                            lane={lane}
+                            opacity={visualStyle.opacity}
+                        />
+                    );
+                })}
+                {laneGraph.trajectories
+                    .filter((trajectory) =>
+                        outgoingTrajectoryIds.has(trajectory.connectionId),
+                    )
+                    .map((trajectory: LaneConnectionTrajectory) => (
+                        <LanePathLine
+                            key={trajectory.connectionId}
+                            color={sceneColors.laneConnector}
+                            elevation={LANE_CONNECTOR_ELEVATION}
+                            opacity={1}
+                            points={trajectory.points}
+                        />
+                    ))}
+            </group>
+        </>
     );
+}
+
+type LaneVisualState = 'default' | 'dimmed' | 'hovered' | 'destination';
+
+interface LaneVisualStyle {
+    readonly color: string;
+    readonly opacity: number;
+}
+
+function getLaneVisualState(
+    laneId: LaneId,
+    hoveredLaneId: LaneId | null,
+    destinationLaneIds: ReadonlySet<LaneId>,
+): LaneVisualState {
+    if (hoveredLaneId === null) {
+        return 'default';
+    }
+
+    if (laneId === hoveredLaneId) {
+        return 'hovered';
+    }
+
+    return destinationLaneIds.has(laneId) ? 'destination' : 'dimmed';
+}
+
+function getLaneVisualStyle(state: LaneVisualState): LaneVisualStyle {
+    switch (state) {
+        case 'hovered':
+            return { color: sceneColors.laneHover, opacity: 1 };
+        case 'destination':
+            return { color: sceneColors.laneDestination, opacity: 1 };
+        case 'dimmed':
+            return {
+                color: sceneColors.laneCenterline,
+                opacity: DIMMED_LANE_OPACITY,
+            };
+        case 'default':
+            return { color: sceneColors.laneCenterline, opacity: 1 };
+    }
 }
 
 interface LanePathLineProps {
     readonly color: string;
     readonly elevation: number;
+    readonly opacity: number;
     readonly points: readonly RoadPoint[];
 }
 
 function LanePathLine({
     color,
     elevation,
+    opacity,
     points,
 }: LanePathLineProps): ReactElement | null {
     const geometry: BufferGeometry | null = useMemo(
@@ -73,17 +197,25 @@ function LanePathLine({
 
     return (
         <lineSegments geometry={geometry}>
-            <lineBasicMaterial color={color} />
+            <lineBasicMaterial
+                color={color}
+                opacity={opacity}
+                transparent={opacity < 1}
+            />
         </lineSegments>
     );
 }
 
 interface LaneDirectionArrowProps {
+    readonly color: string;
     readonly lane: Lane;
+    readonly opacity: number;
 }
 
 function LaneDirectionArrow({
+    color,
     lane,
+    opacity,
 }: LaneDirectionArrowProps): ReactElement | null {
     const geometry: BufferGeometry | null = useMemo(
         () => createArrowGeometry(lane.centerline),
@@ -97,8 +229,14 @@ function LaneDirectionArrow({
     return (
         <mesh geometry={geometry}>
             <meshBasicMaterial
-                color={sceneColors.laneDirection}
+                color={
+                    color === sceneColors.laneCenterline
+                        ? sceneColors.laneDirection
+                        : color
+                }
+                opacity={opacity}
                 side={DoubleSide}
+                transparent={opacity < 1}
             />
         </mesh>
     );

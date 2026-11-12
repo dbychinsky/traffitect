@@ -51,8 +51,8 @@ describe('buildLaneGraph', () => {
         const forwardLanes: readonly Lane[] = getLanes(graph, 'forward');
         const backwardLanes: readonly Lane[] = getLanes(graph, 'backward');
 
-        expect(forwardLanes.map(getStartZ)).toEqual([-0.9375, -0.3125]);
-        expect(backwardLanes.map(getStartZ)).toEqual([0.9375, 0.3125]);
+        expect(forwardLanes.map(getStartZ)).toEqual([0.9375, 0.3125]);
+        expect(backwardLanes.map(getStartZ)).toEqual([-0.9375, -0.3125]);
     });
 
     it('orients forward and backward lanes between the correct nodes', () => {
@@ -78,7 +78,7 @@ describe('buildLaneGraph', () => {
         );
 
         expect(graph.lanes.map(getStartZ)).toEqual([
-            -0.9375, -0.3125, 0.3125, 0.9375,
+            0.9375, 0.3125, -0.3125, -0.9375,
         ]);
         expect(graph.lanes.every(hasStraightHorizontalCenterline)).toBe(true);
     });

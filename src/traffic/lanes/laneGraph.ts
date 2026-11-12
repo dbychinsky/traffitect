@@ -271,11 +271,13 @@ function calculateLaneOffset(
     laneWidth: number,
     totalLaneCount: number,
 ): number {
+    // In the XZ plane, the positive path normal is the vehicle's right side.
     const rightmostOffset: number =
-        -getRoadHalfWidth(totalLaneCount, laneWidth) + laneWidth / 2;
-    const forwardOffset: number = rightmostOffset + laneIndex * laneWidth;
+        getRoadHalfWidth(totalLaneCount, laneWidth) - laneWidth / 2;
+    const rightRelativeOffset: number =
+        rightmostOffset - laneIndex * laneWidth;
 
-    return direction === 'forward' ? forwardOffset : -forwardOffset;
+    return direction === 'forward' ? rightRelativeOffset : -rightRelativeOffset;
 }
 
 function getRoadHalfWidth(totalLaneCount: number, laneWidth: number): number {
