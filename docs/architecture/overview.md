@@ -5,8 +5,9 @@
 The current implementation is a browser prototype. It renders a 3D scene with
 a ground plane, lighting, and map camera controls. It includes a straight road
 editor with two-click construction, endpoint snapping, a minimal explicit road
-network, and a deterministic data-only lane graph. It does not contain routing,
-vehicles, or traffic simulation.
+network, a deterministic data-only lane graph, single-vehicle routing, and a
+fixed-step vehicle simulation. It does not contain traffic generation, multiple
+vehicles, traffic lights, collision avoidance, or persistence.
 
 ## Application Flow
 
@@ -91,9 +92,14 @@ per-frame object positions, road data, or vehicle data.
 - The simulation samples lane centerlines and LaneGraph junction trajectories
   by arc length, so a vehicle uses its actual directed lane and keeps a stable
   world-space speed on straight and curved paths.
-- `src/traffic/vehicles/demoRoute.ts` builds a deterministic route from
-  existing permitted connections and excludes unresolved trajectory issues.
-  It prefers the longest available chain of valid junction connections.
+- `src/traffic/routing/routeFinder.ts` is a pure deterministic Dijkstra search.
+  It uses only directed lanes and connections with resolved physical
+  trajectories, minimizes geometric travel distance, and uses a stable route
+  key to break equal-cost ties.
+- Route endpoints are `RoutingLanePosition` values that contain a directed lane
+  ID and arc-length distance. `src/traffic/vehicles/routePaths.ts` resolves
+  these endpoint sections together with complete junction trajectories before
+  they are passed to the simulation.
 - `src/traffic/lanes/laneTrajectories.ts` validates sampled cubic connectors
   for tangent reversals and self-intersections. A connector that cannot be
   generated safely is returned as an explicit trajectory issue instead of
@@ -104,9 +110,11 @@ per-frame object positions, road data, or vehicle data.
 - `src/traffic/vehicles/vehiclePath.ts` interpolates neighboring polyline
   tangents while sampling by distance, avoiding heading jumps at curve samples
   and path transitions.
-- `src/state/vehicleDemoStore.ts` keeps development control commands and
-  status only. Road network changes reset the active demo vehicle so it cannot
-  continue along stale lane or connection IDs.
+- `src/state/vehicleRoutingStore.ts` keeps selected endpoints and a calculated
+  route, but never per-frame vehicle data. `RoadEditorInput` selects a lane
+  position only while the compact route control is in selection mode.
+- Road network changes reset the vehicle and invalidate its calculated route.
+  The endpoints remain available so the user can calculate a new route.
 
 ### Shared UI
 
@@ -117,8 +125,9 @@ per-frame object positions, road data, or vehicle data.
 
 - `src/state/viewStore.ts` contains the typed Zustand store for scene readiness.
 - `src/state/roadEditorStore.ts` owns the draft state and the road network.
-- No stores exist for lane graph data, vehicles, routing, or simulation.
-  The lane graph is rebuilt from the current `RoadNetwork` when required.
+- `vehicleRoutingStore` contains route UI state only; it does not own LaneGraph
+  data or simulation state. The lane graph is rebuilt from the current
+  `RoadNetwork` when required.
 
 ### Shared Values
 
@@ -127,6 +136,5 @@ per-frame object positions, road data, or vehicle data.
 
 ## Planned Boundaries
 
-Future routing, traffic simulation, worker communication, and persistence must
-be added as separate modules.
+Future worker communication and persistence must be added as separate modules.
 Traffic simulation must remain independent from React and Three.js.

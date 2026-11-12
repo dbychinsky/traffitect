@@ -17,6 +17,8 @@ import {
 } from '#/traffic/lanes/laneInspection';
 import { sceneColors } from '#/shared/theme/colors';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
+import { useVehicleRoutingStore } from '#/state/vehicleRoutingStore';
+import { ScenePathLine } from './ScenePathLine';
 
 const LANE_CENTERLINE_ELEVATION: number = 0.1;
 const LANE_CONNECTOR_ELEVATION: number = 0.115;
@@ -29,6 +31,9 @@ const DIMMED_LANE_OPACITY: number = 0.22;
 /** Renders read-only lane centerlines and physical lane connection paths. */
 export function LaneOverlay(): ReactElement {
     const network = useRoadEditorStore((state) => state.network);
+    const selectionMode = useVehicleRoutingStore(
+        (state) => state.selectionMode,
+    );
     const [hoveredLaneId, setHoveredLaneId] = useState<LaneId | null>(null);
     const laneGraph: LaneGraph = useMemo(
         () => buildLaneGraph(network),
@@ -69,6 +74,7 @@ export function LaneOverlay(): ReactElement {
         <>
             <mesh
                 position-y={LANE_HOVER_SURFACE_ELEVATION}
+                raycast={selectionMode === 'none' ? undefined : ignoreRaycast}
                 rotation-x={-Math.PI / 2}
                 onPointerLeave={() => setHoveredLaneId(null)}
                 onPointerMove={onPointerMove}
@@ -89,7 +95,7 @@ export function LaneOverlay(): ReactElement {
                         getLaneVisualStyle(visualState);
 
                     return (
-                        <LanePathLine
+                        <ScenePathLine
                             key={lane.id}
                             color={visualStyle.color}
                             elevation={LANE_CENTERLINE_ELEVATION}
@@ -121,7 +127,7 @@ export function LaneOverlay(): ReactElement {
                         outgoingTrajectoryIds.has(trajectory.connectionId),
                     )
                     .map((trajectory: LaneConnectionTrajectory) => (
-                        <LanePathLine
+                        <ScenePathLine
                             key={trajectory.connectionId}
                             color={sceneColors.laneConnector}
                             elevation={LANE_CONNECTOR_ELEVATION}
@@ -173,39 +179,6 @@ function getLaneVisualStyle(state: LaneVisualState): LaneVisualStyle {
     }
 }
 
-interface LanePathLineProps {
-    readonly color: string;
-    readonly elevation: number;
-    readonly opacity: number;
-    readonly points: readonly RoadPoint[];
-}
-
-function LanePathLine({
-    color,
-    elevation,
-    opacity,
-    points,
-}: LanePathLineProps): ReactElement | null {
-    const geometry: BufferGeometry | null = useMemo(
-        () => createLineGeometry(points, elevation),
-        [elevation, points],
-    );
-
-    if (geometry === null) {
-        return null;
-    }
-
-    return (
-        <lineSegments geometry={geometry}>
-            <lineBasicMaterial
-                color={color}
-                opacity={opacity}
-                transparent={opacity < 1}
-            />
-        </lineSegments>
-    );
-}
-
 interface LaneDirectionArrowProps {
     readonly color: string;
     readonly lane: Lane;
@@ -239,47 +212,6 @@ function LaneDirectionArrow({
                 transparent={opacity < 1}
             />
         </mesh>
-    );
-}
-
-function createLineGeometry(
-    points: readonly RoadPoint[],
-    elevation: number,
-): BufferGeometry | null {
-    if (points.length < 2) {
-        return null;
-    }
-
-    const positions: number[] = [];
-
-    for (let index: number = 1; index < points.length; index += 1) {
-        appendLineSegmentPositions(
-            positions,
-            points[index - 1],
-            points[index],
-            elevation,
-        );
-    }
-
-    const geometry: BufferGeometry = new BufferGeometry();
-    geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
-
-    return geometry;
-}
-
-function appendLineSegmentPositions(
-    positions: number[],
-    startPoint: RoadPoint,
-    endPoint: RoadPoint,
-    elevation: number,
-): void {
-    positions.push(
-        startPoint.x,
-        elevation,
-        startPoint.z,
-        endPoint.x,
-        elevation,
-        endPoint.z,
     );
 }
 

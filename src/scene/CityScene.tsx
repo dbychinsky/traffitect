@@ -4,6 +4,7 @@ import { MapCameraControls } from '#/scene/camera/MapCameraControls';
 import { LaneOverlay } from '#/scene/lanes/LaneOverlay';
 import { RoadEditorInput } from '#/scene/roads/RoadEditorInput';
 import { RoadNetwork } from '#/scene/roads/RoadNetwork';
+import { RouteOverlay } from '#/scene/routing/RouteOverlay';
 import { VehicleSystem } from '#/scene/vehicles/VehicleSystem';
 import {
     CAMERA_FAR_CLIP,
@@ -40,7 +41,8 @@ function SceneContent({
                 <meshBasicMaterial color={sceneColors.ground} />
             </mesh>
             <RoadNetwork />
-            {import.meta.env.DEV ? <VehicleSystem /> : null}
+            <RouteOverlay />
+            <VehicleSystem />
             {import.meta.env.DEV && isLaneOverlayVisible ? (
                 <LaneOverlay />
             ) : null}

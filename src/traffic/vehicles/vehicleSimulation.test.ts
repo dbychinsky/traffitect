@@ -6,6 +6,7 @@ import {
     type LaneConnection,
     type LaneGraph,
 } from '#/traffic/lanes/laneGraph';
+import { findShortestRoute } from '#/traffic/routing/routeFinder';
 import { createDemoVehicleRoute } from './demoRoute';
 import type { VehicleRoute } from './vehicleModel';
 import { VehicleSimulation } from './vehicleSimulation';
@@ -237,6 +238,64 @@ describe('VehicleSimulation', () => {
         expect(sawTargetLane).toBe(true);
     });
 
+    it('keeps a calculated partial route smooth through a junction', () => {
+        const graph = createTurnGraph();
+        const result = findShortestRoute(
+            graph,
+            { distance: 1, laneId: 'west-road:forward:0' },
+            { distance: 5, laneId: 'north-road:forward:0' },
+        );
+
+        expect(result.success).toBe(true);
+
+        if (!result.success) {
+            return;
+        }
+
+        const simulation = new VehicleSimulation(
+            graph,
+            {
+                destination: result.route.destination,
+                start: result.route.start,
+                steps: result.route.steps,
+            },
+            { fixedStepSeconds: 0.02, speed: 2 },
+        );
+
+        simulation.spawn('vehicle-1');
+        let previousPosition = simulation.getVehicle()?.position;
+        let previousHeading = simulation.getVehicle()?.headingRadians ?? 0;
+
+        for (let step: number = 0; step < 360; step += 1) {
+            simulation.advance(0.02);
+            const vehicle = simulation.getVehicle();
+
+            if (vehicle?.position === null || vehicle?.position === undefined) {
+                continue;
+            }
+
+            expect(
+                Math.hypot(
+                    vehicle.position.x -
+                        (previousPosition?.x ?? vehicle.position.x),
+                    vehicle.position.z -
+                        (previousPosition?.z ?? vehicle.position.z),
+                ),
+            ).toBeLessThanOrEqual(0.041);
+            expect(
+                Math.abs(
+                    Math.atan2(
+                        Math.sin(vehicle.headingRadians - previousHeading),
+                        Math.cos(vehicle.headingRadians - previousHeading),
+                    ),
+                ),
+            ).toBeLessThan(0.1);
+
+            previousPosition = vehicle.position;
+            previousHeading = vehicle.headingRadians;
+        }
+    });
+
     it('turns continuously from a straight lane onto a curved lane', () => {
         const graph: LaneGraph = buildLaneGraph(
             createNetwork([
@@ -340,6 +399,31 @@ describe('VehicleSimulation', () => {
         expect(simulation.getVehicle()?.movementState).toBe('completed');
         expect(simulation.getVehicle()?.position?.x).toBeCloseTo(10);
         expect(simulation.getVehicle()?.headingRadians).toBeCloseTo(0);
+    });
+
+    it('spawns and stops precisely at selected positions inside a lane', () => {
+        const simulation = createSimulation(
+            createStraightGraph(),
+            {
+                destination: { distance: 8, laneId: 'road:forward:0' },
+                start: { distance: 2, laneId: 'road:forward:0' },
+                steps: [{ id: 'road:forward:0', kind: 'lane' }],
+            },
+            20,
+        );
+
+        expect(simulation.spawn('vehicle-1')?.position).toEqual({
+            x: -8,
+            z: 0.3125,
+        });
+
+        simulation.advance(1);
+
+        expect(simulation.getVehicle()?.movementState).toBe('completed');
+        expect(simulation.getVehicle()?.position).toEqual({
+            x: -2,
+            z: 0.3125,
+        });
     });
 
     it('does not create a route through a connection with trajectory issues', () => {

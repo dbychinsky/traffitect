@@ -25,7 +25,7 @@
     z-index: 10;
 }
 
-.app :global(.vehicle-controls) {
+.app :global(.route-controls) {
     position: absolute;
     right: var(--space-4);
     top: calc(var(--space-4) + 3.5rem);

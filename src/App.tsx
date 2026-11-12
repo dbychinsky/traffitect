@@ -2,7 +2,7 @@ import { useState, type ReactElement } from 'react';
 import { BrandHeader } from '#/components/BrandHeader';
 import { LaneOverlayToggle } from '#/components/LaneOverlayToggle';
 import { RoadToolbar } from '#/components/RoadToolbar';
-import { VehicleControls } from '#/components/VehicleControls';
+import { RouteControls } from '#/components/RouteControls';
 import { CityScene } from '#/scene/CityScene';
 import styles from './App.module.css';
 
@@ -16,6 +16,7 @@ export default function App(): ReactElement {
             </main>
             <BrandHeader />
             <RoadToolbar />
+            <RouteControls />
             {import.meta.env.DEV ? (
                 <>
                     <LaneOverlayToggle
@@ -24,7 +25,6 @@ export default function App(): ReactElement {
                             setLaneOverlayVisible(!isLaneOverlayVisible)
                         }
                     />
-                    <VehicleControls />
                 </>
             ) : null}
         </div>

@@ -1,23 +1,12 @@
-import type { RoadPoint } from '#/roads/model';
-import type {
-    Lane,
-    LaneConnection,
-    LaneConnectionId,
-    LaneGraph,
-    LaneId,
-} from '#/traffic/lanes/laneGraph';
+import type { LaneGraph } from '#/traffic/lanes/laneGraph';
 import type {
     Vehicle,
     VehicleId,
     VehicleMovementState,
     VehicleRoute,
-    VehicleRouteStep,
 } from './vehicleModel';
-import {
-    createVehiclePathMetrics,
-    sampleVehiclePath,
-    type VehiclePathMetrics,
-} from './vehiclePath';
+import { resolveVehicleRoutePaths, type VehicleRoutePath } from './routePaths';
+import { sampleVehiclePath } from './vehiclePath';
 
 const DEFAULT_FIXED_STEP_SECONDS: number = 1 / 60;
 const DEFAULT_VEHICLE_SPEED: number = 2;
@@ -48,7 +37,7 @@ export class VehicleSimulation {
         this.fixedStepSeconds =
             options.fixedStepSeconds ?? DEFAULT_FIXED_STEP_SECONDS;
         this.speed = options.speed ?? DEFAULT_VEHICLE_SPEED;
-        this.routePaths = createVehicleRoutePaths(graph, route);
+        this.routePaths = resolveVehicleRoutePaths(graph, route);
         this.route = this.routePaths.length === 0 ? null : route;
     }
 
@@ -170,7 +159,9 @@ export class VehicleSimulation {
     /** Reports whether the current route remains valid for an updated lane graph. */
     isRouteValid(graph: LaneGraph): boolean {
         return (
-            this.route !== null && canCreateVehicleRoutePaths(graph, this.route)
+            this.route !== null &&
+            resolveVehicleRoutePaths(graph, this.route).length ===
+                this.route.steps.length
         );
     }
 
@@ -260,127 +251,6 @@ export class VehicleSimulation {
             speed,
         });
     }
-}
-
-interface VehicleRoutePath {
-    readonly metrics: VehiclePathMetrics;
-    readonly step: VehicleRouteStep;
-}
-
-function createVehicleRoutePaths(
-    graph: LaneGraph,
-    route: VehicleRoute,
-): readonly VehicleRoutePath[] {
-    const laneById: ReadonlyMap<LaneId, Lane> = new Map(
-        graph.lanes.map((lane) => [lane.id, lane]),
-    );
-    const connectionById: ReadonlyMap<LaneConnectionId, LaneConnection> =
-        new Map(
-            graph.connections.map((connection) => [connection.id, connection]),
-        );
-    const trajectoryPointsByConnectionId: ReadonlyMap<
-        LaneConnectionId,
-        readonly RoadPoint[]
-    > = new Map(
-        graph.trajectories.map((trajectory) => [
-            trajectory.connectionId,
-            trajectory.points,
-        ]),
-    );
-    const issueIds: ReadonlySet<LaneConnectionId> = new Set(
-        graph.trajectoryIssues.map((issue) => issue.connectionId),
-    );
-    const paths: VehicleRoutePath[] = [];
-
-    for (let index: number = 0; index < route.steps.length; index += 1) {
-        const path: VehicleRoutePath | null = createRoutePath(
-            route.steps[index],
-            route.steps[index - 1],
-            route.steps[index + 1],
-            laneById,
-            connectionById,
-            trajectoryPointsByConnectionId,
-            issueIds,
-        );
-
-        if (path === null) {
-            return [];
-        }
-
-        paths.push(path);
-    }
-
-    return Object.freeze(paths);
-}
-
-function canCreateVehicleRoutePaths(
-    graph: LaneGraph,
-    route: VehicleRoute,
-): boolean {
-    return createVehicleRoutePaths(graph, route).length === route.steps.length;
-}
-
-function createRoutePath(
-    step: VehicleRouteStep,
-    previousStep: VehicleRouteStep | undefined,
-    nextStep: VehicleRouteStep | undefined,
-    laneById: ReadonlyMap<LaneId, Lane>,
-    connectionById: ReadonlyMap<LaneConnectionId, LaneConnection>,
-    trajectoryPointsByConnectionId: ReadonlyMap<
-        LaneConnectionId,
-        readonly RoadPoint[]
-    >,
-    issueIds: ReadonlySet<LaneConnectionId>,
-): VehicleRoutePath | null {
-    const points: readonly RoadPoint[] | null =
-        step.kind === 'lane'
-            ? getLanePathPoints(step, laneById)
-            : getConnectionPathPoints(
-                  step,
-                  connectionById,
-                  trajectoryPointsByConnectionId,
-                  issueIds,
-                  previousStep,
-                  nextStep,
-              );
-    const metrics: VehiclePathMetrics | null =
-        points === null ? null : createVehiclePathMetrics(points);
-
-    return metrics === null ? null : Object.freeze({ metrics, step });
-}
-
-function getLanePathPoints(
-    step: VehicleRouteStep,
-    laneById: ReadonlyMap<LaneId, Lane>,
-): readonly RoadPoint[] | null {
-    return laneById.get(step.id)?.centerline ?? null;
-}
-
-function getConnectionPathPoints(
-    step: VehicleRouteStep,
-    connectionById: ReadonlyMap<LaneConnectionId, LaneConnection>,
-    trajectoryPointsByConnectionId: ReadonlyMap<
-        LaneConnectionId,
-        readonly RoadPoint[]
-    >,
-    issueIds: ReadonlySet<LaneConnectionId>,
-    previousStep: VehicleRouteStep | undefined,
-    nextStep: VehicleRouteStep | undefined,
-): readonly RoadPoint[] | null {
-    const connection: LaneConnection | undefined = connectionById.get(step.id);
-
-    if (
-        connection === undefined ||
-        issueIds.has(connection.id) ||
-        previousStep?.kind !== 'lane' ||
-        previousStep.id !== connection.sourceLaneId ||
-        nextStep?.kind !== 'lane' ||
-        nextStep.id !== connection.targetLaneId
-    ) {
-        return null;
-    }
-
-    return trajectoryPointsByConnectionId.get(connection.id) ?? null;
 }
 
 function createVehicleOnPath(

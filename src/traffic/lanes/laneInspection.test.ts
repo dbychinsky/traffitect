@@ -5,6 +5,7 @@ import { buildLaneGraph, type LaneGraph } from './laneGraph';
 import {
     createLaneInspectionSelection,
     findClosestLane,
+    findClosestLanePosition,
 } from './laneInspection';
 
 const NODES = [
@@ -55,6 +56,18 @@ describe('lane inspection', () => {
                 z: centerlinePoint.z,
             }),
         ).toBe(curvedLane.id);
+    });
+
+    it('projects a routing endpoint onto a directed lane centerline', () => {
+        const graph: LaneGraph = buildLaneGraph(
+            createNetwork([createSegment('road', 'west', 'east')]),
+        );
+
+        expect(findClosestLanePosition(graph.lanes, { x: 0, z: 0.3 })).toEqual({
+            distance: 10,
+            laneId: 'road:forward:0',
+            point: { x: 0, z: 0.3125 },
+        });
     });
 
     it('returns only the hovered lane outgoing connections and destinations', () => {

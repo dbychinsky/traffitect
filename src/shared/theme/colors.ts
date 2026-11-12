@@ -15,6 +15,9 @@ export const sceneColors = {
     laneDirection: '#dfff91',
     laneHover: '#6edbff',
     laneDestination: '#8cff9b',
+    routeDestination: '#f4b25b',
+    routePath: '#8be3ff',
+    routeStart: '#8cff9b',
     vehicleBody: '#e85d3f',
     vehicleFront: '#ffe08a',
 } as const;

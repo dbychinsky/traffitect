@@ -1,5 +1,6 @@
 import type { RoadPoint } from '#/roads/model';
 import type { LaneConnectionId, LaneId } from '#/traffic/lanes/laneGraph';
+import type { RoutingLanePosition } from '#/traffic/routing/model';
 
 /** Identifies one simulated vehicle. */
 export type VehicleId = string;
@@ -36,5 +37,7 @@ export interface VehicleRouteStep {
 
 /** Defines an ordered route that vehicle movement can traverse. */
 export interface VehicleRoute {
+    readonly destination?: RoutingLanePosition;
+    readonly start?: RoutingLanePosition;
     readonly steps: readonly VehicleRouteStep[];
 }

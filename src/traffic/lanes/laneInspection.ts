@@ -2,6 +2,7 @@ import type { RoadPoint } from '#/roads/model';
 import type { Lane, LaneConnectionId, LaneGraph, LaneId } from './laneGraph';
 
 const LANE_HOVER_DISTANCE_RATIO: number = 0.45;
+const LANE_SELECTION_DISTANCE_RATIO: number = 0.5;
 const DISTANCE_TIE_EPSILON: number = 0.000001;
 
 /** Describes the graph data selected by the current lane hover. */
@@ -10,6 +11,13 @@ export interface LaneInspectionSelection {
     readonly destinationLaneIds: readonly LaneId[];
     readonly outgoingConnectionIds: readonly LaneConnectionId[];
     readonly outgoingTrajectoryIds: readonly LaneConnectionId[];
+}
+
+/** Describes a selected point measured along a directed lane centerline. */
+export interface LanePositionSelection {
+    readonly distance: number;
+    readonly laneId: LaneId;
+    readonly point: RoadPoint;
 }
 
 /** Finds the closest lane centerline within its selectable width. */
@@ -43,6 +51,50 @@ export function findClosestLane(
     }
 
     return closestLane?.id ?? null;
+}
+
+/** Finds the closest selectable directed lane position on the road surface. */
+export function findClosestLanePosition(
+    lanes: readonly Lane[],
+    pointerPoint: RoadPoint,
+): LanePositionSelection | null {
+    let closestSelection: LanePositionSelection | null = null;
+    let closestDistanceSquared: number = Number.POSITIVE_INFINITY;
+
+    for (const lane of lanes) {
+        const projection: LanePathProjection | null = projectPointOntoLane(
+            lane,
+            pointerPoint,
+        );
+
+        if (
+            projection === null ||
+            projection.distanceSquared >
+                (lane.width * LANE_SELECTION_DISTANCE_RATIO) ** 2
+        ) {
+            continue;
+        }
+
+        if (
+            projection.distanceSquared <
+                closestDistanceSquared - DISTANCE_TIE_EPSILON ||
+            (isDistanceTie(
+                projection.distanceSquared,
+                closestDistanceSquared,
+            ) &&
+                (closestSelection === null ||
+                    lane.id.localeCompare(closestSelection.laneId) < 0))
+        ) {
+            closestDistanceSquared = projection.distanceSquared;
+            closestSelection = Object.freeze({
+                distance: projection.distance,
+                laneId: lane.id,
+                point: projection.point,
+            });
+        }
+    }
+
+    return closestSelection;
 }
 
 /** Resolves outgoing graph data for one hovered source lane. */
@@ -109,6 +161,93 @@ function calculateLaneDistanceSquared(
     return closestDistanceSquared;
 }
 
+interface LanePathProjection {
+    readonly distance: number;
+    readonly distanceSquared: number;
+    readonly point: RoadPoint;
+}
+
+function projectPointOntoLane(
+    lane: Lane,
+    pointerPoint: RoadPoint,
+): LanePathProjection | null {
+    let pathDistance: number = 0;
+    let closestProjection: LanePathProjection | null = null;
+
+    for (let index: number = 1; index < lane.centerline.length; index += 1) {
+        const startPoint: RoadPoint = lane.centerline[index - 1];
+        const endPoint: RoadPoint = lane.centerline[index];
+        const projection: SegmentProjection = projectPointOntoSegment(
+            startPoint,
+            endPoint,
+            pointerPoint,
+        );
+
+        if (
+            closestProjection === null ||
+            projection.distanceSquared < closestProjection.distanceSquared
+        ) {
+            closestProjection = {
+                distance: pathDistance + projection.distance,
+                distanceSquared: projection.distanceSquared,
+                point: projection.point,
+            };
+        }
+
+        pathDistance += calculateDistance(startPoint, endPoint);
+    }
+
+    return closestProjection;
+}
+
+interface SegmentProjection {
+    readonly distance: number;
+    readonly distanceSquared: number;
+    readonly point: RoadPoint;
+}
+
+function projectPointOntoSegment(
+    startPoint: RoadPoint,
+    endPoint: RoadPoint,
+    pointerPoint: RoadPoint,
+): SegmentProjection {
+    const segmentX: number = endPoint.x - startPoint.x;
+    const segmentZ: number = endPoint.z - startPoint.z;
+    const segmentLength: number = Math.hypot(segmentX, segmentZ);
+    const segmentLengthSquared: number = segmentLength ** 2;
+
+    if (segmentLengthSquared === 0) {
+        return {
+            distance: 0,
+            distanceSquared: calculatePointDistanceSquared(
+                startPoint,
+                pointerPoint,
+            ),
+            point: startPoint,
+        };
+    }
+
+    const progress: number = Math.max(
+        0,
+        Math.min(
+            1,
+            ((pointerPoint.x - startPoint.x) * segmentX +
+                (pointerPoint.z - startPoint.z) * segmentZ) /
+                segmentLengthSquared,
+        ),
+    );
+    const point: RoadPoint = {
+        x: startPoint.x + segmentX * progress,
+        z: startPoint.z + segmentZ * progress,
+    };
+
+    return {
+        distance: segmentLength * progress,
+        distanceSquared: calculatePointDistanceSquared(point, pointerPoint),
+        point,
+    };
+}
+
 function calculateSegmentDistanceSquared(
     start: RoadPoint,
     end: RoadPoint,
@@ -148,6 +287,10 @@ function calculatePointDistanceSquared(
     const deltaZ: number = first.z - second.z;
 
     return deltaX * deltaX + deltaZ * deltaZ;
+}
+
+function calculateDistance(first: RoadPoint, second: RoadPoint): number {
+    return Math.hypot(second.x - first.x, second.z - first.z);
 }
 
 function isDistanceTie(first: number, second: number): boolean {

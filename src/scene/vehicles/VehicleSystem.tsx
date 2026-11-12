@@ -9,7 +9,7 @@ import {
 import type { Group } from 'three';
 import { sceneColors } from '#/shared/theme/colors';
 import { buildLaneGraph, type LaneGraph } from '#/traffic/lanes/laneGraph';
-import { createDemoVehicleRoute } from '#/traffic/vehicles/demoRoute';
+import { findShortestRoute } from '#/traffic/routing/routeFinder';
 import type { Vehicle } from '#/traffic/vehicles/vehicleModel';
 import { VehicleSimulation } from '#/traffic/vehicles/vehicleSimulation';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
@@ -17,14 +17,18 @@ import {
     useVehicleDemoStore,
     type VehicleDemoCommand,
 } from '#/state/vehicleDemoStore';
+import { useVehicleRoutingStore } from '#/state/vehicleRoutingStore';
 
 const DEMO_VEHICLE_ID: string = 'demo-vehicle';
+const MAX_RENDER_FRAME_DELTA_SECONDS: number = 0.05;
 const VEHICLE_ELEVATION: number = 0.16;
 
-/** Runs and renders the single development vehicle without React frame state. */
+/** Runs and renders the single routed vehicle without React frame state. */
 export function VehicleSystem(): ReactElement {
     const network = useRoadEditorStore((state) => state.network);
     const command = useVehicleDemoStore((state) => state.command);
+    const destination = useVehicleRoutingStore((state) => state.destination);
+    const start = useVehicleRoutingStore((state) => state.start);
     const simulationRef = useRef<VehicleSimulation | null>(null);
     const vehicleGroupRef = useRef<Group>(null);
     const previousNetworkRef = useRef(network);
@@ -39,10 +43,22 @@ export function VehicleSystem(): ReactElement {
     }, [laneGraph]);
 
     useEffect(() => {
+        if (start === null || destination === null) {
+            return;
+        }
+
+        simulationRef.current?.reset();
+        simulationRef.current = null;
+        useVehicleDemoStore.getState().setStatus('idle');
+        calculateRoute(laneGraphRef.current);
+    }, [destination, start]);
+
+    useEffect(() => {
         if (previousNetworkRef.current !== network) {
             simulationRef.current?.reset();
             previousNetworkRef.current = network;
             useVehicleDemoStore.getState().setStatus('idle');
+            useVehicleRoutingStore.getState().invalidateRoute();
         }
     }, [network]);
 
@@ -62,7 +78,7 @@ export function VehicleSystem(): ReactElement {
             return;
         }
 
-        simulation.advance(delta);
+        simulation.advance(Math.min(delta, MAX_RENDER_FRAME_DELTA_SECONDS));
         updateVehicleMesh(group, simulation.getInterpolatedVehicle());
         updateCompletedStatus(simulation.getVehicle());
     });
@@ -103,10 +119,18 @@ function applyVehicleCommand(
         case 'resume':
             simulationRef.current?.resume();
             useVehicleDemoStore.getState().setStatus('running');
+            useVehicleRoutingStore.getState().setStatus('running');
             return;
         case 'reset':
             simulationRef.current?.reset();
             useVehicleDemoStore.getState().setStatus('idle');
+            useVehicleRoutingStore
+                .getState()
+                .setStatus(
+                    useVehicleRoutingStore.getState().route === null
+                        ? 'idle'
+                        : 'ready',
+                );
             return;
         case 'none':
             return;
@@ -117,11 +141,12 @@ function spawnVehicle(
     graph: LaneGraph,
     simulationRef: MutableRefObject<VehicleSimulation | null>,
 ): void {
-    const route = createDemoVehicleRoute(graph);
+    const route = useVehicleRoutingStore.getState().route;
 
     if (route === null) {
         simulationRef.current = null;
         useVehicleDemoStore.getState().setStatus('unavailable');
+        useVehicleRoutingStore.getState().setStatus('unavailable');
         return;
     }
 
@@ -131,6 +156,22 @@ function spawnVehicle(
     useVehicleDemoStore
         .getState()
         .setStatus(vehicle === null ? 'unavailable' : 'running');
+    useVehicleRoutingStore
+        .getState()
+        .setStatus(vehicle === null ? 'unavailable' : 'running');
+}
+
+function calculateRoute(graph: LaneGraph): void {
+    const routing = useVehicleRoutingStore.getState();
+
+    if (routing.start === null || routing.destination === null) {
+        routing.setRoute(null);
+        return;
+    }
+
+    const result = findShortestRoute(graph, routing.start, routing.destination);
+
+    routing.setRoute(result.success ? result.route : null);
 }
 
 function updateVehicleMesh(group: Group, vehicle: Vehicle | null): void {
@@ -158,6 +199,7 @@ function updateCompletedStatus(vehicle: Vehicle | null): void {
         useVehicleDemoStore.getState().status !== 'completed'
     ) {
         useVehicleDemoStore.getState().setStatus('completed');
+        useVehicleRoutingStore.getState().setStatus('idle');
     }
 }
 
