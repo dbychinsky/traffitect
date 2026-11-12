@@ -636,6 +636,35 @@ describe('VehicleSimulation', () => {
         });
     });
 
+    it('traverses a coincident straight connection without stopping the simulation', () => {
+        const graph: LaneGraph = buildLaneGraph(
+            createNetwork([
+                createSegment('west-road', 'west', 'center'),
+                createSegment('east-road', 'center', 'east'),
+            ]),
+        );
+        const connection: LaneConnection = findConnection(
+            graph,
+            'west-road:forward:0',
+            'east-road:forward:0',
+        );
+        const route: VehicleRoute = createRoute(
+            'west-road:forward:0',
+            connection.id,
+            'east-road:forward:0',
+        );
+        const simulation = createSimulation(graph, route, 2);
+
+        simulation.spawn('vehicle-1');
+        simulation.advance(6);
+
+        expect(simulation.getVehicle()?.path).toEqual({
+            id: 'east-road:forward:0',
+            kind: 'lane',
+        });
+        expect(simulation.getVehicle()?.speed).toBeGreaterThan(0);
+    });
+
     it('keeps position and heading continuous across a valid path transition', () => {
         const graph: LaneGraph = createTurnGraph();
         const connection: LaneConnection = findConnection(

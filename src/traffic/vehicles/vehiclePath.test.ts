@@ -47,4 +47,17 @@ describe('vehicle path sampling', () => {
             z: 0,
         });
     });
+
+    it('samples a coincident one-point connection without throwing', () => {
+        const metrics = createVehiclePathMetrics([{ x: 4, z: -2 }]);
+
+        if (metrics === null) {
+            throw new Error('Expected path metrics');
+        }
+
+        expect(sampleVehiclePath(metrics, 0)).toEqual({
+            headingRadians: 0,
+            position: { x: 4, z: -2 },
+        });
+    });
 });

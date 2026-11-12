@@ -87,6 +87,45 @@ per-frame object positions, road data, or vehicle data.
 - The overlay uses a transparent pointer-move surface and does not stop click
   propagation, so road construction and camera controls remain available.
 
+### Intersection Conflict Detection
+
+- `src/traffic/intersections/intersectionConflicts.ts` derives a deterministic
+  immutable conflict graph from the existing `LaneGraph` connections and
+  trajectories.
+- It analyzes short incoming and outgoing lane sections together with each
+  connection trajectory inside a fixed 2.5-unit junction context.
+- Segment intersections identify crossing movements.
+  Lane-width clearance identifies shared-space conflicts when centerlines are
+  close without intersecting.
+  Connections with the same destination lane are classified as merging.
+- Same-source diverging movements and parallel lanes on the same road segment
+  are not treated as intersection conflicts.
+  Shared endpoints are ignored unless the occupied sections overlap elsewhere.
+- Missing lanes, missing trajectories, trajectory issues, and degenerate paths
+  are returned as unresolved movements rather than being classified as safe.
+- This module performs no priority resolution, braking, reservation, traffic
+  light, or simulation work.
+
+### Intersection Priority Rules
+
+- `src/traffic/intersections/intersectionPriority.ts` resolves priorities only
+  for conflict pairs already produced by `intersectionConflicts.ts`.
+- It reads the terminal tangent of each source lane centerline, which is the
+  actual directed vehicle approach toward the junction.
+  Connection IDs, road construction order, and screen orientation do not affect
+  the result.
+- For equal-priority approaches, the movement with conflicting traffic on its
+  right yields.
+  Left turns yield to opposing straight and right movements.
+- Merging, same-direction, opposing, invalid, missing, and angularly ambiguous
+  cases remain explicit `unresolved` decisions when the available lane data
+  cannot establish a legal priority.
+- Pairwise yield edges are analyzed for directed cycles and exposed in the
+  priority result.
+  Cycle detection does not schedule vehicles or resolve deadlocks.
+- The module does not stop vehicles, apply braking, reserve intersection space,
+  or implement signs, lights, or main-road priority.
+
 ### Vehicle Movement
 
 - `src/traffic/vehicles/vehicleSimulation.ts` runs multiple vehicles

@@ -134,7 +134,11 @@ function findSegmentDirection(
         }
     }
 
-    for (let index: number = startIndex - 1; index >= 0; index -= 1) {
+    for (
+        let index: number = Math.min(startIndex - 1, path.points.length - 2);
+        index >= 0;
+        index -= 1
+    ) {
         const direction: RoadPoint | null = getNormalizedDirection(
             path.points[index],
             path.points[index + 1],
