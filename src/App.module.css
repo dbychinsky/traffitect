@@ -17,3 +17,10 @@
     z-index: 10;
     transform: none;
 }
+
+.app :global(.lane-overlay-toggle) {
+    position: absolute;
+    right: var(--space-4);
+    top: var(--space-4);
+    z-index: 10;
+}

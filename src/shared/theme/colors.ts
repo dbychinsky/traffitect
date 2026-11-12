@@ -10,4 +10,7 @@ export const sceneColors = {
     roadPreview: '#79b9df',
     roadRemoval: '#ef6b73',
     roadTrajectory: '#f4f7f8',
+    laneCenterline: '#59e7ca',
+    laneConnector: '#ffca6a',
+    laneDirection: '#dfff91',
 } as const;

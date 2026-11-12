@@ -4,9 +4,9 @@
 
 The current implementation is a browser prototype. It renders a 3D scene with
 a ground plane, lighting, and map camera controls. It includes a straight road
-editor with two-click construction, endpoint snapping, and a minimal explicit
-road network. It does not contain lanes, routing, vehicles, or traffic
-simulation.
+editor with two-click construction, endpoint snapping, a minimal explicit road
+network, and a deterministic data-only lane graph. It does not contain routing,
+vehicles, or traffic simulation.
 
 ## Application Flow
 
@@ -48,6 +48,33 @@ per-frame object positions, road data, or vehicle data.
   connectivity, and atomic network mutations.
 - `src/roads/roadGeometry.ts` creates a rounded visual path from stored points.
 
+### Lane Graph
+
+- `src/traffic/lanes/laneGraph.ts` builds immutable directed lane data from a
+  `RoadNetwork` snapshot.
+- `src/traffic/lanes/laneConnectivity.ts` resolves immutable permitted lane
+  connections through shared road nodes.
+- `src/traffic/lanes/laneTrajectories.ts` creates immutable physical connection
+  paths with cubic Bezier curves that match lane endpoint tangents.
+- It reuses the road network and pure road geometry utilities without depending
+  on React, Three.js, Zustand, or rendering components.
+- Lane centerlines follow straight and curved road segments, and lane direction
+  determines their node and point ordering.
+- Each connection uses the incoming lane end tangent and outgoing lane start
+  tangent to classify a straight, left, or right movement.
+- The mapping follows right-hand traffic: straight movements preserve the
+  right-relative lane index, capped by the available target lanes.
+  Right turns use source and target lane index `0`.
+  Left turns use the leftmost source lane and its capped target lane index.
+- U-turns and lanes that enter a road against its travel direction are excluded.
+- The graph contains logical node transitions only.
+  It also includes local physical paths for each constructible connection.
+  Coincident straight endpoints need no geometric bridge.
+  Non-constructible paths are reported as explicit trajectory issues.
+- `src/scene/lanes/LaneOverlay.tsx` renders the current lane graph as a
+  development-only, read-only overlay.
+  It shows lane centerlines, direction arrows, and actual generated trajectories.
+
 ### Shared UI
 
 - `src/components/BrandHeader/` contains the reusable project header.
@@ -57,8 +84,8 @@ per-frame object positions, road data, or vehicle data.
 
 - `src/state/viewStore.ts` contains the typed Zustand store for scene readiness.
 - `src/state/roadEditorStore.ts` owns the draft state and the road network.
-- No stores exist yet for lanes, vehicles, routing, or simulation beyond the
-  minimal road segment connectivity model.
+- No stores exist for lane graph data, vehicles, routing, or simulation.
+  The lane graph is rebuilt from the current `RoadNetwork` when required.
 
 ### Shared Values
 
@@ -67,7 +94,6 @@ per-frame object positions, road data, or vehicle data.
 
 ## Planned Boundaries
 
-Future lane graph, routing, traffic simulation, worker communication, and
-persistence must be added as separate modules. Traffic simulation must remain
-independent from React and Three.js. These systems are planned and are not
-implemented by the current prototype.
+Future routing, traffic simulation, worker communication, and persistence must
+be added as separate modules.
+Traffic simulation must remain independent from React and Three.js.
