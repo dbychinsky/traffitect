@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { RoadPoint, RoadProfile } from '#/roads/model';
 import {
+    calculatePathOffsetPoint,
+    createRoadRenderLayout,
+} from '#/roads/roadGeometry';
+import {
     addCurvedRoadSegment,
     addRoadSegment,
     createRoadNetwork,
@@ -100,6 +104,60 @@ describe('buildLaneGraph', () => {
         expect(graph.lanes.every(hasFiniteContinuousCenterline)).toBe(true);
         expect(graph.lanes.map((lane: Lane) => lane.centerline)).toEqual(
             buildLaneGraph(network).lanes.map((lane: Lane) => lane.centerline),
+        );
+    });
+
+    it('keeps lane endpoints on the rendered boundaries of curved junctions', () => {
+        const network: RoadNetwork = {
+            nodes: [
+                { id: 'a', point: { x: -8, z: 0 } },
+                { id: 'j', point: { x: 0, z: 0 } },
+                { id: 'b', point: { x: 6, z: -2 } },
+            ],
+            segments: [
+                {
+                    id: 'straight',
+                    startNodeId: 'a',
+                    endNodeId: 'j',
+                    profile: 'two-lane',
+                },
+                {
+                    id: 'curve',
+                    startNodeId: 'j',
+                    endNodeId: 'b',
+                    profile: 'two-lane',
+                    controlPoint: { x: 3, z: -1 },
+                },
+            ],
+        };
+        const graph: LaneGraph = buildLaneGraph(network);
+        const layout = createRoadRenderLayout(network);
+        const curveSection = layout.sections.find(
+            (section) => section.id === 'curve',
+        )!;
+        const straightSection = layout.sections.find(
+            (section) => section.id === 'straight',
+        )!;
+        const lane: Lane = graph.lanes.find(
+            (candidate) => candidate.id === 'curve:backward:0',
+        )!;
+        const straightLane: Lane = graph.lanes.find(
+            (candidate) => candidate.id === 'straight:forward:0',
+        )!;
+        const expectedEndpoint = calculatePathOffsetPoint(
+            curveSection.pathPoints,
+            0,
+            -LANE_WIDTH / 2,
+        );
+        const expectedStraightEndpoint = calculatePathOffsetPoint(
+            straightSection.pathPoints,
+            straightSection.pathPoints.length - 1,
+            LANE_WIDTH / 2,
+        );
+
+        expect(lane.centerline.at(-1)).toEqual(expectedEndpoint);
+        expect(straightLane.centerline.at(-1)).toEqual(
+            expectedStraightEndpoint,
         );
     });
 

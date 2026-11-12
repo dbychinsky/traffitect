@@ -9,6 +9,8 @@ import {
     calculatePathOffsetPoint,
     calculateRoadPathLength,
     createCurvedRoadPath,
+    createRoadRenderLayout,
+    type RoadRenderSection,
 } from '#/roads/roadGeometry';
 import {
     resolveRoadSegmentPoints,
@@ -55,7 +57,10 @@ export interface LaneConnectionTrajectory {
 export interface LaneConnectionTrajectoryIssue {
     readonly connectionId: LaneConnectionId;
     readonly reason:
-        'coincident-turn-endpoints' | 'invalid-lane-tangent' | 'missing-lane';
+        | 'coincident-turn-endpoints'
+        | 'invalid-lane-tangent'
+        | 'invalid-trajectory'
+        | 'missing-lane';
 }
 
 /** Represents one physical directed traffic lane. */
@@ -96,9 +101,28 @@ export function buildLaneGraph(network: RoadNetwork): LaneGraph {
     const segments: readonly RoadSegment[] = [...network.segments].sort(
         compareRoadSegments,
     );
+    const renderLayout = createRoadRenderLayout(network);
+    const renderSectionsById: ReadonlyMap<string, RoadRenderSection> = new Map(
+        renderLayout.sections.map((section) => [section.id, section]),
+    );
+    const curvedJunctionNodeIds: ReadonlySet<RoadNodeId> = new Set(
+        renderLayout.junctions
+            .filter(
+                (junction) =>
+                    junction.pathPoints !== null &&
+                    junction.pathPoints.length > 3,
+            )
+            .map((junction) => junction.nodeId),
+    );
 
     for (const segment of segments) {
-        appendSegmentLanes(lanes, network, segment);
+        appendSegmentLanes(
+            lanes,
+            network,
+            segment,
+            renderSectionsById.get(segment.id),
+            curvedJunctionNodeIds,
+        );
     }
 
     const connectivity = resolveLaneConnectivity(lanes);
@@ -119,15 +143,24 @@ function appendSegmentLanes(
     lanes: Lane[],
     network: RoadNetwork,
     segment: RoadSegment,
+    renderSection: RoadRenderSection | undefined,
+    curvedJunctionNodeIds: ReadonlySet<RoadNodeId>,
 ): void {
-    const centerPath: readonly RoadPoint[] | null = createSegmentCenterPath(
+    const fullCenterPath: readonly RoadPoint[] | null = createSegmentCenterPath(
         network,
         segment,
     );
 
-    if (centerPath === null) {
+    if (fullCenterPath === null) {
         return;
     }
+
+    const centerPath: readonly RoadPoint[] =
+        renderSection !== undefined &&
+        (curvedJunctionNodeIds.has(segment.startNodeId) ||
+            curvedJunctionNodeIds.has(segment.endNodeId))
+            ? renderSection.pathPoints
+            : fullCenterPath;
 
     const layout: LaneLayout = getLaneLayout(segment.profile);
     const totalLaneCount: number =
@@ -142,6 +175,7 @@ function appendSegmentLanes(
         layout.forwardLaneCount,
         laneWidth,
         totalLaneCount,
+        fullCenterPath,
     );
     appendDirectionalLanes(
         lanes,
@@ -151,6 +185,7 @@ function appendSegmentLanes(
         layout.backwardLaneCount,
         laneWidth,
         totalLaneCount,
+        fullCenterPath,
     );
 }
 
@@ -185,6 +220,7 @@ function appendDirectionalLanes(
     laneCount: number,
     laneWidth: number,
     totalLaneCount: number,
+    fullCenterPath: readonly RoadPoint[],
 ): void {
     for (let index: number = 0; index < laneCount; index += 1) {
         const offset: number = calculateLaneOffset(
@@ -197,6 +233,7 @@ function appendDirectionalLanes(
             centerPath,
             offset,
             direction,
+            fullCenterPath,
         );
 
         if (isValidCenterPath(centerline)) {
@@ -211,13 +248,169 @@ function createLaneCenterline(
     centerPath: readonly RoadPoint[],
     offset: number,
     direction: LaneDirection,
+    fullCenterPath: readonly RoadPoint[],
 ): readonly RoadPoint[] {
     const offsetPath: readonly RoadPoint[] = centerPath.map(
         (_, pointIndex: number) =>
             calculatePathOffsetPoint(centerPath, pointIndex, offset),
     );
+    const tangentStablePath: readonly RoadPoint[] =
+        stabilizeTrimmedPathTangents(offsetPath, centerPath, fullCenterPath);
 
-    return direction === 'forward' ? offsetPath : [...offsetPath].reverse();
+    return direction === 'forward'
+        ? tangentStablePath
+        : [...tangentStablePath].reverse();
+}
+
+const TANGENT_TRANSITION_SUBDIVISIONS: number = 4;
+const TANGENT_TRANSITION_PATH_POINT_COUNT: number = 2;
+
+function stabilizeTrimmedPathTangents(
+    offsetPath: readonly RoadPoint[],
+    centerPath: readonly RoadPoint[],
+    fullCenterPath: readonly RoadPoint[],
+): readonly RoadPoint[] {
+    if (
+        offsetPath.length < 2 ||
+        centerPath.length < 2 ||
+        fullCenterPath.length < 2 ||
+        (arePointsEqual(centerPath[0], fullCenterPath[0]) &&
+            arePointsEqual(centerPath.at(-1)!, fullCenterPath.at(-1)!))
+    ) {
+        return offsetPath;
+    }
+
+    const firstTangent: RoadPoint | null = normalizeDifference(
+        fullCenterPath[1],
+        fullCenterPath[0],
+    );
+    const lastIndex: number = offsetPath.length - 1;
+    const lastTangent: RoadPoint | null = normalizeDifference(
+        fullCenterPath.at(-1)!,
+        fullCenterPath.at(-2)!,
+    );
+
+    if (offsetPath.length <= TANGENT_TRANSITION_PATH_POINT_COUNT * 2) {
+        return offsetPath;
+    }
+
+    const startTransitionEndIndex: number = TANGENT_TRANSITION_PATH_POINT_COUNT;
+    const endTransitionStartIndex: number =
+        lastIndex - TANGENT_TRANSITION_PATH_POINT_COUNT;
+    const startTransitionEndTangent: RoadPoint | null = normalizeDifference(
+        offsetPath[startTransitionEndIndex + 1],
+        offsetPath[startTransitionEndIndex],
+    );
+    const endTransitionStartTangent: RoadPoint | null = normalizeDifference(
+        offsetPath[endTransitionStartIndex],
+        offsetPath[endTransitionStartIndex - 1],
+    );
+
+    return [
+        offsetPath[0],
+        ...createTangentTransitionSamples(
+            offsetPath[0],
+            offsetPath[startTransitionEndIndex],
+            firstTangent,
+            startTransitionEndTangent,
+        ),
+        ...offsetPath.slice(startTransitionEndIndex, endTransitionStartIndex),
+        ...createTangentTransitionSamples(
+            offsetPath[endTransitionStartIndex],
+            offsetPath[lastIndex],
+            endTransitionStartTangent,
+            lastTangent,
+        ),
+        offsetPath[lastIndex],
+    ];
+}
+
+function createTangentTransitionSamples(
+    startPoint: RoadPoint,
+    endPoint: RoadPoint,
+    startTangent: RoadPoint | null,
+    endTangent: RoadPoint | null,
+): readonly RoadPoint[] {
+    if (startTangent === null || endTangent === null) {
+        return [];
+    }
+
+    const handleLength: number = calculateDistance(startPoint, endPoint) / 3;
+    const firstControlPoint: RoadPoint = movePointAlongDirection(
+        startPoint,
+        startTangent,
+        handleLength,
+    );
+    const secondControlPoint: RoadPoint = movePointAlongDirection(
+        endPoint,
+        endTangent,
+        -handleLength,
+    );
+
+    return Array.from(
+        { length: TANGENT_TRANSITION_SUBDIVISIONS - 1 },
+        (_, index: number) =>
+            calculateCubicBezierPoint(
+                startPoint,
+                firstControlPoint,
+                secondControlPoint,
+                endPoint,
+                (index + 1) / TANGENT_TRANSITION_SUBDIVISIONS,
+            ),
+    );
+}
+
+function calculateCubicBezierPoint(
+    startPoint: RoadPoint,
+    firstControlPoint: RoadPoint,
+    secondControlPoint: RoadPoint,
+    endPoint: RoadPoint,
+    progress: number,
+): RoadPoint {
+    const inverseProgress: number = 1 - progress;
+
+    return {
+        x:
+            inverseProgress ** 3 * startPoint.x +
+            3 * inverseProgress ** 2 * progress * firstControlPoint.x +
+            3 * inverseProgress * progress ** 2 * secondControlPoint.x +
+            progress ** 3 * endPoint.x,
+        z:
+            inverseProgress ** 3 * startPoint.z +
+            3 * inverseProgress ** 2 * progress * firstControlPoint.z +
+            3 * inverseProgress * progress ** 2 * secondControlPoint.z +
+            progress ** 3 * endPoint.z,
+    };
+}
+
+function normalizeDifference(from: RoadPoint, to: RoadPoint): RoadPoint | null {
+    const x: number = from.x - to.x;
+    const z: number = from.z - to.z;
+    const length: number = Math.hypot(x, z);
+
+    return length === 0 ? null : { x: x / length, z: z / length };
+}
+
+function movePointAlongDirection(
+    point: RoadPoint,
+    direction: RoadPoint,
+    distance: number,
+): RoadPoint {
+    return {
+        x: point.x + direction.x * distance,
+        z: point.z + direction.z * distance,
+    };
+}
+
+function arePointsEqual(first: RoadPoint, second: RoadPoint): boolean {
+    return (
+        Math.abs(first.x - second.x) <= 0.000001 &&
+        Math.abs(first.z - second.z) <= 0.000001
+    );
+}
+
+function calculateDistance(first: RoadPoint, second: RoadPoint): number {
+    return Math.hypot(second.x - first.x, second.z - first.z);
 }
 
 function createLane(
@@ -274,8 +467,7 @@ function calculateLaneOffset(
     // In the XZ plane, the positive path normal is the vehicle's right side.
     const rightmostOffset: number =
         getRoadHalfWidth(totalLaneCount, laneWidth) - laneWidth / 2;
-    const rightRelativeOffset: number =
-        rightmostOffset - laneIndex * laneWidth;
+    const rightRelativeOffset: number = rightmostOffset - laneIndex * laneWidth;
 
     return direction === 'forward' ? rightRelativeOffset : -rightRelativeOffset;
 }

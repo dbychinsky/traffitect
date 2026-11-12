@@ -1,0 +1,50 @@
+import { describe, expect, it } from 'vitest';
+import { createVehiclePathMetrics, sampleVehiclePath } from './vehiclePath';
+
+describe('vehicle path sampling', () => {
+    it('keeps heading continuous at a sampled polyline vertex', () => {
+        const metrics = createVehiclePathMetrics([
+            { x: 0, z: 0 },
+            { x: 2, z: 0 },
+            { x: 2, z: 2 },
+        ]);
+
+        if (metrics === null) {
+            throw new Error('Expected path metrics');
+        }
+
+        const beforeVertex = sampleVehiclePath(metrics, 1.999);
+        const atVertex = sampleVehiclePath(metrics, 2);
+        const afterVertex = sampleVehiclePath(metrics, 2.001);
+
+        expect(atVertex.position).toEqual({ x: 2, z: 0 });
+        expect(atVertex.headingRadians).toBeCloseTo(Math.PI / 2);
+        expect(beforeVertex.headingRadians).toBeCloseTo(Math.PI / 2);
+        expect(afterVertex.headingRadians).toBeCloseTo(Math.PI / 2);
+    });
+
+    it('progresses by world distance on a curved sampled path', () => {
+        const metrics = createVehiclePathMetrics([
+            { x: 0, z: 0 },
+            { x: 1, z: 0 },
+            { x: 1.5, z: 0.5 },
+            { x: 1.5, z: 1.5 },
+        ]);
+
+        if (metrics === null) {
+            throw new Error('Expected path metrics');
+        }
+
+        const firstDistance = 0.5;
+        const secondDistance = 1;
+
+        expect(sampleVehiclePath(metrics, firstDistance).position).toEqual({
+            x: 0.5,
+            z: 0,
+        });
+        expect(sampleVehiclePath(metrics, secondDistance).position).toEqual({
+            x: 1,
+            z: 0,
+        });
+    });
+});

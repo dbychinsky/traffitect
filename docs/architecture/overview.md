@@ -59,7 +59,8 @@ per-frame object positions, road data, or vehicle data.
 - It reuses the road network and pure road geometry utilities without depending
   on React, Three.js, Zustand, or rendering components.
 - Lane centerlines follow straight and curved road segments, and lane direction
-  determines their node and point ordering.
+  determines their node and point ordering. At curved junctions, their
+  endpoints use the same trimmed boundaries as the rendered asphalt geometry.
 - Each connection uses the incoming lane end tangent and outgoing lane start
   tangent to classify a straight, left, or right movement.
 - The mapping follows right-hand traffic: straight movements preserve the
@@ -82,6 +83,30 @@ per-frame object positions, road data, or vehicle data.
   while junction trajectories stay hidden.
 - The overlay uses a transparent pointer-move surface and does not stop click
   propagation, so road construction and camera controls remain available.
+
+### Vehicle Movement
+
+- `src/traffic/vehicles/vehicleSimulation.ts` runs one vehicle independently
+  of React and Three.js with a deterministic fixed simulation step.
+- The simulation samples lane centerlines and LaneGraph junction trajectories
+  by arc length, so a vehicle uses its actual directed lane and keeps a stable
+  world-space speed on straight and curved paths.
+- `src/traffic/vehicles/demoRoute.ts` builds a deterministic route from
+  existing permitted connections and excludes unresolved trajectory issues.
+  It prefers the longest available chain of valid junction connections.
+- `src/traffic/lanes/laneTrajectories.ts` validates sampled cubic connectors
+  for tangent reversals and self-intersections. A connector that cannot be
+  generated safely is returned as an explicit trajectory issue instead of
+  being traversed by a vehicle.
+- `src/scene/vehicles/VehicleSystem.tsx` advances the simulation through R3F's
+  frame loop and interpolates the two latest fixed states for rendering.
+  It does not store vehicle positions in React or Zustand state.
+- `src/traffic/vehicles/vehiclePath.ts` interpolates neighboring polyline
+  tangents while sampling by distance, avoiding heading jumps at curve samples
+  and path transitions.
+- `src/state/vehicleDemoStore.ts` keeps development control commands and
+  status only. Road network changes reset the active demo vehicle so it cannot
+  continue along stale lane or connection IDs.
 
 ### Shared UI
 

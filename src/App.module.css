@@ -24,3 +24,10 @@
     top: var(--space-4);
     z-index: 10;
 }
+
+.app :global(.vehicle-controls) {
+    position: absolute;
+    right: var(--space-4);
+    top: calc(var(--space-4) + 3.5rem);
+    z-index: 10;
+}

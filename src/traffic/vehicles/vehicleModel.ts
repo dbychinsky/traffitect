@@ -1,0 +1,40 @@
+import type { RoadPoint } from '#/roads/model';
+import type { LaneConnectionId, LaneId } from '#/traffic/lanes/laneGraph';
+
+/** Identifies one simulated vehicle. */
+export type VehicleId = string;
+
+/** Identifies whether a vehicle travels along a lane or a junction connection. */
+export type VehiclePathKind = 'lane' | 'connection';
+
+/** Describes the active directed graph element used by a vehicle. */
+export interface VehiclePathLocation {
+    readonly id: LaneId | LaneConnectionId;
+    readonly kind: VehiclePathKind;
+}
+
+/** Describes the lifecycle state of the single demo vehicle. */
+export type VehicleMovementState =
+    'running' | 'paused' | 'completed' | 'unavailable';
+
+/** Contains the movement state that rendering reads from the simulation. */
+export interface Vehicle {
+    readonly headingRadians: number;
+    readonly id: VehicleId;
+    readonly movementState: VehicleMovementState;
+    readonly path: VehiclePathLocation | null;
+    readonly position: RoadPoint | null;
+    readonly progress: number;
+    readonly speed: number;
+}
+
+/** Represents one lane or connection element in a resolved vehicle route. */
+export interface VehicleRouteStep {
+    readonly id: LaneId | LaneConnectionId;
+    readonly kind: VehiclePathKind;
+}
+
+/** Defines an ordered route that vehicle movement can traverse. */
+export interface VehicleRoute {
+    readonly steps: readonly VehicleRouteStep[];
+}

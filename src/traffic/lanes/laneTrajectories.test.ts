@@ -44,7 +44,7 @@ describe('lane connection trajectories', () => {
         expectTrajectoryEndpointsMatchLanes(graph, trajectory);
     });
 
-    it('creates tangent-continuous right and left trajectories at an X-intersection', () => {
+    it('creates a safe right trajectory and rejects a looping left trajectory at an X-intersection', () => {
         const graph: LaneGraph = buildLaneGraph(
             createNetwork([
                 createSegment('west-road', 'west', 'center'),
@@ -58,21 +58,22 @@ describe('lane connection trajectories', () => {
             'west-road:forward:0',
             'south-road:forward:0',
         );
-        const leftTrajectory: LaneConnectionTrajectory = findTrajectory(
+        const leftConnection: LaneConnection = findConnection(
             graph,
             'west-road:forward:0',
             'north-road:forward:0',
         );
 
         expect(rightTrajectory.points.length).toBeGreaterThan(2);
-        expect(leftTrajectory.points.length).toBeGreaterThan(2);
         expectTrajectoryEndpointsMatchLanes(graph, rightTrajectory);
-        expectTrajectoryEndpointsMatchLanes(graph, leftTrajectory);
         expectTrajectoryTangentContinuity(graph, rightTrajectory);
-        expectTrajectoryTangentContinuity(graph, leftTrajectory);
+        expect(graph.trajectoryIssues).toContainEqual({
+            connectionId: leftConnection.id,
+            reason: 'invalid-trajectory',
+        });
     });
 
-    it('creates valid trajectories for T-intersection movements', () => {
+    it('rejects unsafe T-intersection movements while keeping valid connectors', () => {
         const graph: LaneGraph = buildLaneGraph(
             createNetwork([
                 createSegment('west-road', 'west', 'center'),
@@ -81,8 +82,13 @@ describe('lane connection trajectories', () => {
             ]),
         );
 
-        expect(graph.trajectories.length).toBe(graph.connections.length);
-        expect(graph.trajectoryIssues).toEqual([]);
+        expect(graph.trajectories.length).toBe(4);
+        expect(graph.trajectoryIssues).toHaveLength(2);
+        expect(
+            graph.trajectoryIssues.every(
+                (issue) => issue.reason === 'invalid-trajectory',
+            ),
+        ).toBe(true);
         expectAllTrajectoryEndpointsMatchLanes(graph);
     });
 
@@ -99,7 +105,8 @@ describe('lane connection trajectories', () => {
             ]),
         );
 
-        expect(graph.trajectories).toHaveLength(2);
+        expect(graph.trajectories).toHaveLength(1);
+        expect(graph.trajectoryIssues).toHaveLength(1);
         expectAllTrajectoriesEnterOutgoingLanes(graph);
     });
 
@@ -120,7 +127,7 @@ describe('lane connection trajectories', () => {
         expectAllTrajectoriesEnterOutgoingLanes(graph);
     });
 
-    it('creates smooth mixed-width trajectories without changing target direction', () => {
+    it('rejects unsafe mixed-width connectors without changing target direction', () => {
         const graph: LaneGraph = buildLaneGraph(
             createNetwork([
                 createSegment(
@@ -144,8 +151,13 @@ describe('lane connection trajectories', () => {
             ]),
         );
 
-        expect(graph.trajectories).toHaveLength(5);
-        expect(graph.trajectoryIssues).toEqual([]);
+        expect(graph.trajectories).toHaveLength(1);
+        expect(graph.trajectoryIssues).toHaveLength(4);
+        expect(
+            graph.trajectoryIssues.every(
+                (issue) => issue.reason === 'invalid-trajectory',
+            ),
+        ).toBe(true);
         expectAllTrajectoryEndpointsMatchLanes(graph);
         expectAllTrajectoriesEnterOutgoingLanes(graph);
     });
@@ -210,7 +222,7 @@ describe('lane connection trajectories', () => {
         expect(graph.trajectoryIssues).toEqual([]);
     });
 
-    it('handles short segments and acute angles without invalid points', () => {
+    it('reports unsafe short acute connectors instead of generating invalid points', () => {
         const network: RoadNetwork = {
             nodes: [
                 { id: 'west', point: { x: -0.3, z: 0 } },
@@ -224,8 +236,9 @@ describe('lane connection trajectories', () => {
         };
         const graph: LaneGraph = buildLaneGraph(network);
 
-        expect(graph.trajectoryIssues).toEqual([]);
-        expect(graph.trajectories).toHaveLength(2);
+        expect(graph.trajectoryIssues).toHaveLength(1);
+        expect(graph.trajectoryIssues[0].reason).toBe('invalid-trajectory');
+        expect(graph.trajectories).toHaveLength(1);
         expect(
             graph.trajectories[0].points.every(
                 (point: RoadPoint) =>
@@ -293,6 +306,111 @@ describe('lane connection trajectories', () => {
                 reason: 'coincident-turn-endpoints',
             },
         ]);
+    });
+
+    it('rejects a near-coincident straight connector with a backward excursion', () => {
+        const sourceLane: Lane = createTestLane(
+            'source-lane',
+            'source-segment',
+            'source-node',
+            'center',
+            [
+                { x: -10, z: 0.24 },
+                { x: 0, z: 0.24 },
+            ],
+        );
+        const targetLane: Lane = createTestLane(
+            'target-lane',
+            'target-segment',
+            'center',
+            'target-node',
+            [
+                { x: -0.02, z: 0.22 },
+                { x: 10, z: 0.22 },
+            ],
+        );
+        const connection: LaneConnection = {
+            id: 'near-coincident-straight',
+            sourceLaneId: sourceLane.id,
+            targetLaneId: targetLane.id,
+            nodeId: 'center',
+            movement: 'straight',
+        };
+
+        const result = resolveLaneConnectionTrajectories(
+            [sourceLane, targetLane],
+            [connection],
+        );
+
+        expect(result.trajectories).toEqual([]);
+        expect(result.issues).toEqual([
+            {
+                connectionId: connection.id,
+                reason: 'invalid-trajectory',
+            },
+        ]);
+    });
+
+    it('rejects a nearly reversing connector instead of creating a cusp', () => {
+        const sourceLane: Lane = createTestLane(
+            'source-lane',
+            'source-segment',
+            'source-node',
+            'center',
+            [
+                { x: -10, z: 0 },
+                { x: 0, z: 0 },
+            ],
+        );
+        const targetLane: Lane = createTestLane(
+            'target-lane',
+            'target-segment',
+            'center',
+            'target-node',
+            [
+                { x: 0.2, z: 0 },
+                { x: -10, z: 0 },
+            ],
+        );
+        const connection: LaneConnection = {
+            id: 'nearly-reversing',
+            sourceLaneId: sourceLane.id,
+            targetLaneId: targetLane.id,
+            nodeId: 'center',
+            movement: 'left',
+        };
+
+        const result = resolveLaneConnectionTrajectories(
+            [sourceLane, targetLane],
+            [connection],
+        );
+
+        expect(result.trajectories).toEqual([]);
+        expect(result.issues).toEqual([
+            {
+                connectionId: connection.id,
+                reason: 'invalid-trajectory',
+            },
+        ]);
+    });
+
+    it('keeps every accepted connector free of self-intersections and tangent reversals', () => {
+        const graph: LaneGraph = buildLaneGraph(
+            createNetwork([
+                createSegment('west-road', 'west', 'center'),
+                createSegment('south-road', 'center', 'south'),
+                createSegment('east-road', 'center', 'east'),
+            ]),
+        );
+
+        for (const trajectory of graph.trajectories) {
+            if (trajectory.points.length === 1) {
+                continue;
+            }
+
+            expect(hasNoSelfIntersection(trajectory.points)).toBe(true);
+            expect(hasNoTangentReversal(trajectory.points)).toBe(true);
+        }
     });
 });
 
@@ -482,4 +600,98 @@ function getPathTangent(from: RoadPoint, to: RoadPoint): RoadPoint {
 
 function dotProduct(first: RoadPoint, second: RoadPoint): number {
     return first.x * second.x + first.z * second.z;
+}
+
+function hasNoSelfIntersection(points: readonly RoadPoint[]): boolean {
+    for (
+        let firstIndex: number = 0;
+        firstIndex < points.length - 1;
+        firstIndex += 1
+    ) {
+        for (
+            let secondIndex: number = firstIndex + 2;
+            secondIndex < points.length - 1;
+            secondIndex += 1
+        ) {
+            if (
+                doSegmentsIntersect(
+                    points[firstIndex],
+                    points[firstIndex + 1],
+                    points[secondIndex],
+                    points[secondIndex + 1],
+                )
+            ) {
+                return false;
+            }
+        }
+    }
+
+    return true;
+}
+
+function hasNoTangentReversal(points: readonly RoadPoint[]): boolean {
+    for (let index: number = 1; index < points.length - 1; index += 1) {
+        const previous: RoadPoint = getPathTangent(
+            points[index - 1],
+            points[index],
+        );
+        const next: RoadPoint = getPathTangent(
+            points[index],
+            points[index + 1],
+        );
+
+        if (dotProduct(previous, next) <= 0) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+function doSegmentsIntersect(
+    firstStart: RoadPoint,
+    firstEnd: RoadPoint,
+    secondStart: RoadPoint,
+    secondEnd: RoadPoint,
+): boolean {
+    const first: number = orientation(firstStart, firstEnd, secondStart);
+    const second: number = orientation(firstStart, firstEnd, secondEnd);
+    const third: number = orientation(secondStart, secondEnd, firstStart);
+    const fourth: number = orientation(secondStart, secondEnd, firstEnd);
+
+    return (
+        ((first > 0 && second < 0) || (first < 0 && second > 0)) &&
+        ((third > 0 && fourth < 0) || (third < 0 && fourth > 0))
+    );
+}
+
+function orientation(
+    first: RoadPoint,
+    second: RoadPoint,
+    third: RoadPoint,
+): number {
+    return (
+        (second.x - first.x) * (third.z - first.z) -
+        (second.z - first.z) * (third.x - first.x)
+    );
+}
+
+function findConnection(
+    graph: LaneGraph,
+    sourceLaneId: string,
+    targetLaneId: string,
+): LaneConnection {
+    const connection: LaneConnection | undefined = graph.connections.find(
+        (candidate) =>
+            candidate.sourceLaneId === sourceLaneId &&
+            candidate.targetLaneId === targetLaneId,
+    );
+
+    if (connection === undefined) {
+        throw new Error(
+            `Expected connection from ${sourceLaneId} to ${targetLaneId}`,
+        );
+    }
+
+    return connection;
 }
