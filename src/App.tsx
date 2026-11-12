@@ -15,8 +15,10 @@ export default function App(): ReactElement {
                 <CityScene isLaneOverlayVisible={isLaneOverlayVisible} />
             </main>
             <BrandHeader />
-            <RoadToolbar />
-            <RouteControls />
+            <div className={styles.leftControls}>
+                <RouteControls />
+                <RoadToolbar />
+            </div>
             {import.meta.env.DEV ? (
                 <>
                     <LaneOverlayToggle

@@ -9,25 +9,27 @@
     inset: 0;
 }
 
-.app :global(.road-toolbar) {
+.leftControls {
     position: absolute;
     bottom: var(--space-5);
     left: var(--space-2);
-    right: auto;
     z-index: 10;
-    transform: none;
+    display: grid;
+    gap: var(--space-2);
+    width: min(190px, calc(100vw - 1rem));
+    max-height: calc(100dvh - 1rem);
+    overflow-y: auto;
+}
+
+.leftControls :global(.road-toolbar),
+.leftControls :global(.route-controls) {
+    position: static;
+    width: 100%;
 }
 
 .app :global(.lane-overlay-toggle) {
     position: absolute;
     right: var(--space-4);
     top: var(--space-4);
-    z-index: 10;
-}
-
-.app :global(.route-controls) {
-    position: absolute;
-    right: var(--space-4);
-    top: calc(var(--space-4) + 3.5rem);
     z-index: 10;
 }
