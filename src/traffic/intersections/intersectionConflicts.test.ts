@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RoadPoint, RoadProfile } from '#/roads/model';
 import type { RoadNetwork, RoadNode, RoadSegment } from '#/roads/network';
+import { calculateRoadPathLength } from '#/roads/roadGeometry';
 import {
     buildLaneGraph,
     type Lane,
@@ -60,7 +61,7 @@ describe('intersection conflict detection', () => {
                 'center:north-road:backward:0:south-road:forward:0:straight',
             ],
             [
-                'center:east-road:backward:0:north-road:forward:0:right',
+                'center:east-road:backward:0:north-road:forward:0:left',
                 'center:west-road:forward:0:east-road:forward:0:straight',
             ],
         ];
@@ -403,7 +404,7 @@ describe('intersection conflict detection', () => {
         );
     });
 
-    it('applies lane-width clearance and ignores shared endpoints', () => {
+    it('applies lane-width clearance and detects crossings at shared vertices', () => {
         const wideGraph: LaneGraph = createManualGraph([
             createManualMovement(
                 'clearance-wide-a',
@@ -425,15 +426,15 @@ describe('intersection conflict detection', () => {
                 'clearance-wide-b',
                 'left',
                 [
-                    { x: -3, z: 0.6 },
-                    { x: 0, z: 0.6 },
+                    { x: -3, z: 0.5 },
+                    { x: 0, z: 0.5 },
                 ],
                 [
                     { x: 1, z: 1 },
                     { x: 3, z: 1 },
                 ],
                 [
-                    { x: 0, z: 0.6 },
+                    { x: 0, z: 0.5 },
                     { x: 1, z: 1 },
                 ],
             ),
@@ -507,7 +508,102 @@ describe('intersection conflict detection', () => {
 
         expect(buildIntersectionConflicts(wideGraph).conflicts).toHaveLength(1);
         expect(buildIntersectionConflicts(narrowGraph).conflicts).toEqual([]);
-        expect(buildIntersectionConflicts(endpointGraph).conflicts).toEqual([]);
+        // Both paths pass through (0, 0) exactly at a polyline vertex.
+        expect(
+            buildIntersectionConflicts(endpointGraph).conflicts.map(
+                (conflict) => conflict.type,
+            ),
+        ).toEqual(['crossing']);
+    });
+
+    it('keeps path intervals within the actual movement path length', () => {
+        const graph: LaneGraph = buildLaneGraph(
+            createNetwork([
+                createSegment('west-road', 'west', 'center'),
+                createSegment('east-road', 'center', 'east'),
+                createSegment('north-road', 'center', 'north'),
+                createSegment('south-road', 'center', 'south'),
+            ]),
+        );
+        const result: IntersectionConflictGraph =
+            buildIntersectionConflicts(graph);
+        const maximumLengthById: ReadonlyMap<string, number> = new Map(
+            graph.trajectories.map((trajectory) => [
+                trajectory.connectionId,
+                JUNCTION_CONTEXT_PATH_LENGTH +
+                    calculateRoadPathLength(trajectory.points),
+            ]),
+        );
+
+        expect(result.conflicts.length).toBeGreaterThan(0);
+
+        for (const conflict of result.conflicts) {
+            expect(conflict.firstPathInterval.end).toBeLessThanOrEqual(
+                (maximumLengthById.get(conflict.firstConnectionId) ?? 0) +
+                    0.000001,
+            );
+            expect(conflict.secondPathInterval.end).toBeLessThanOrEqual(
+                (maximumLengthById.get(conflict.secondConnectionId) ?? 0) +
+                    0.000001,
+            );
+        }
+    });
+
+    it('does not report adjacent parallel lanes on consecutive roads', () => {
+        const graph: LaneGraph = buildLaneGraph(
+            createNetwork([
+                createSegment('west-road', 'west', 'center', 'four-lane'),
+                createSegment('east-road', 'center', 'east', 'four-lane'),
+            ]),
+        );
+
+        expect(graph.connections).toHaveLength(4);
+        expect(buildIntersectionConflicts(graph).conflicts).toEqual([]);
+    });
+
+    it('detects overlapping approaches from different nearly parallel roads', () => {
+        const graph: LaneGraph = createManualGraph([
+            createManualMovement(
+                'parallel-a',
+                'straight',
+                [
+                    { x: -3, z: 0 },
+                    { x: 0, z: 0 },
+                ],
+                [
+                    { x: 0, z: -2 },
+                    { x: 3, z: -2 },
+                ],
+                [
+                    { x: 0, z: 0 },
+                    { x: 0, z: -2 },
+                ],
+            ),
+            // The approaches meet at about 11 degrees and overlap upstream,
+            // while the trajectories separate before reaching the other path.
+            createManualMovement(
+                'parallel-b',
+                'straight',
+                [
+                    { x: -3, z: 0.3 },
+                    { x: 0, z: 0.9 },
+                ],
+                [
+                    { x: 0, z: 2.9 },
+                    { x: 3, z: 2.9 },
+                ],
+                [
+                    { x: 0, z: 0.9 },
+                    { x: 0, z: 2.9 },
+                ],
+            ),
+        ]);
+
+        expect(
+            buildIntersectionConflicts(graph).conflicts.map(
+                (conflict) => conflict.type,
+            ),
+        ).toEqual(['shared-space']);
     });
 
     it('rebuilds cleanly for an empty road snapshot', () => {
@@ -524,6 +620,9 @@ describe('intersection conflict detection', () => {
         ).toEqual({ conflicts: [], unresolvedMovements: [] });
     });
 });
+
+/** Approach and departure context lengths around each junction trajectory. */
+const JUNCTION_CONTEXT_PATH_LENGTH: number = 5;
 
 function findConflict(
     result: IntersectionConflictGraph,

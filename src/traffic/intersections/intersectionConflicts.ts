@@ -1,4 +1,5 @@
 import type { RoadNodeId, RoadPoint } from '#/roads/model';
+import { calculateRoadPathLength } from '#/roads/roadGeometry';
 import type {
     Lane,
     LaneConnection,
@@ -6,6 +7,7 @@ import type {
     LaneConnectionTrajectory,
     LaneGraph,
 } from '#/traffic/lanes/laneGraph';
+import { createPathSection } from '#/traffic/vehicles/vehiclePath';
 
 /** Classifies how two permitted movements can occupy the same junction space. */
 export type IntersectionConflictType = 'crossing' | 'merging' | 'shared-space';
@@ -67,6 +69,11 @@ interface SegmentIntersection {
     readonly secondProgress: number;
 }
 
+interface ContactRays {
+    readonly backward: RoadPoint;
+    readonly forward: RoadPoint;
+}
+
 interface GeometryConflict {
     readonly firstSegment: MovementPathSegment;
     readonly secondSegment: MovementPathSegment;
@@ -76,7 +83,11 @@ interface GeometryConflict {
 const JUNCTION_CONTEXT_LENGTH: number = 2.5;
 const GEOMETRY_EPSILON: number = 0.000001;
 const SEGMENT_ENDPOINT_EPSILON: number = 0.000001;
+const ANGLE_EPSILON: number = 0.000001;
+/** Lane strips must overlap by more than this margin to share space. */
 const CONFLICT_CLEARANCE_EPSILON: number = 0.05;
+/** Segments within about 14.5 degrees are treated as parallel lanes. */
+const PARALLEL_SEGMENT_SINE: number = 0.25;
 
 /** Builds immutable, symmetric movement conflicts for every valid junction. */
 export function buildIntersectionConflicts(
@@ -290,30 +301,32 @@ function createMovementPathSegments(
     let pathDistance: number = 0;
     let previousPoint: RoadPoint | null = null;
 
+    // The groups form one continuous polyline. A segment that bridges two
+    // groups belongs to the later group and is usually zero-length.
     for (const group of pathGroups) {
-        for (let index: number = 1; index < group.points.length; index += 1) {
-            const start: RoadPoint = previousPoint ?? group.points[index - 1];
-            const end: RoadPoint = group.points[index];
-            const length: number = calculateDistance(start, end);
+        for (const point of group.points) {
+            if (previousPoint === null) {
+                previousPoint = point;
+                continue;
+            }
+
+            const length: number = calculateDistance(previousPoint, point);
 
             if (length <= GEOMETRY_EPSILON) {
                 continue;
             }
 
             segments.push({
-                end,
+                end: point,
                 endDistance: pathDistance + length,
                 roadSegmentId: group.roadSegmentId,
                 section: group.section,
-                start,
+                start: previousPoint,
                 startDistance: pathDistance,
                 width: group.width,
             });
             pathDistance += length;
-        }
-
-        if (group.points.length > 0) {
-            previousPoint = group.points.at(-1) ?? previousPoint;
+            previousPoint = point;
         }
     }
 
@@ -324,38 +337,15 @@ function takePathSection(
     points: readonly RoadPoint[],
     fromStart: boolean,
 ): readonly RoadPoint[] {
-    const totalLength: number = calculatePolylineLength(points);
+    const totalLength: number = calculateRoadPathLength(points);
     const startDistance: number = fromStart
         ? 0
         : Math.max(totalLength - JUNCTION_CONTEXT_LENGTH, 0);
     const endDistance: number = fromStart
         ? Math.min(totalLength, JUNCTION_CONTEXT_LENGTH)
         : totalLength;
-    const sectionPoints: RoadPoint[] = [samplePolyline(points, startDistance)];
-    let accumulatedDistance: number = 0;
 
-    for (let index: number = 1; index < points.length; index += 1) {
-        const segmentLength: number = calculateDistance(
-            points[index - 1],
-            points[index],
-        );
-        const nextDistance: number = accumulatedDistance + segmentLength;
-
-        if (
-            nextDistance > startDistance + GEOMETRY_EPSILON &&
-            nextDistance < endDistance - GEOMETRY_EPSILON
-        ) {
-            sectionPoints.push(points[index]);
-        }
-
-        accumulatedDistance = nextDistance;
-    }
-
-    if (endDistance > startDistance + GEOMETRY_EPSILON) {
-        sectionPoints.push(samplePolyline(points, endDistance));
-    }
-
-    return Object.freeze(removeConsecutiveDuplicatePoints(sectionPoints));
+    return createPathSection(points, startDistance, endDistance) ?? [];
 }
 
 function detectConflict(
@@ -363,30 +353,47 @@ function detectConflict(
     first: MovementPath,
     second: MovementPath,
 ): IntersectionConflict | null {
+    if (haveSameSourceLane(first, second)) {
+        return null;
+    }
+
     const geometryConflicts: GeometryConflict[] = [];
 
-    for (const firstSegment of first.segments) {
-        for (const secondSegment of second.segments) {
-            if (shouldSkipSegmentPair(first, second)) {
-                continue;
-            }
-
+    for (
+        let firstIndex: number = 0;
+        firstIndex < first.segments.length;
+        firstIndex += 1
+    ) {
+        for (
+            let secondIndex: number = 0;
+            secondIndex < second.segments.length;
+            secondIndex += 1
+        ) {
+            const firstSegment: MovementPathSegment =
+                first.segments[firstIndex];
+            const secondSegment: MovementPathSegment =
+                second.segments[secondIndex];
             const intersection: SegmentIntersection | null =
                 findSegmentIntersection(firstSegment, secondSegment);
 
-            if (intersection !== null && isInteriorIntersection(intersection)) {
+            // Any contact between non-parallel segments, including one at a
+            // polyline vertex, puts both movements on the same point.
+            if (intersection !== null) {
                 geometryConflicts.push({
                     firstSegment,
                     secondSegment,
-                    type: 'crossing',
+                    type: classifyContact(
+                        first.segments,
+                        firstIndex,
+                        second.segments,
+                        secondIndex,
+                        intersection,
+                    ),
                 });
                 continue;
             }
 
-            if (
-                intersection === null &&
-                areSegmentsInSharedSpace(firstSegment, secondSegment)
-            ) {
+            if (areSegmentsInSharedSpace(firstSegment, secondSegment)) {
                 geometryConflicts.push({
                     firstSegment,
                     secondSegment,
@@ -425,7 +432,7 @@ function detectConflict(
     });
 }
 
-function shouldSkipSegmentPair(
+function haveSameSourceLane(
     first: MovementPath,
     second: MovementPath,
 ): boolean {
@@ -492,20 +499,111 @@ function findSegmentIntersection(
         : null;
 }
 
-function isInteriorIntersection(intersection: SegmentIntersection): boolean {
-    return (
-        intersection.firstProgress > SEGMENT_ENDPOINT_EPSILON &&
-        intersection.firstProgress < 1 - SEGMENT_ENDPOINT_EPSILON &&
-        intersection.secondProgress > SEGMENT_ENDPOINT_EPSILON &&
-        intersection.secondProgress < 1 - SEGMENT_ENDPOINT_EPSILON
+/**
+ * Classifies a segment contact as a crossing when the second path passes from
+ * one side of the first path to the other, and as shared space when it only
+ * touches the first path.
+ */
+function classifyContact(
+    firstSegments: readonly MovementPathSegment[],
+    firstIndex: number,
+    secondSegments: readonly MovementPathSegment[],
+    secondIndex: number,
+    intersection: SegmentIntersection,
+): IntersectionConflictType {
+    const firstRays: ContactRays | null = getContactRays(
+        firstSegments,
+        firstIndex,
+        intersection.firstProgress,
     );
+    const secondRays: ContactRays | null = getContactRays(
+        secondSegments,
+        secondIndex,
+        intersection.secondProgress,
+    );
+
+    if (firstRays === null || secondRays === null) {
+        return 'shared-space';
+    }
+
+    const backwardSide: number = getContactSide(firstRays, secondRays.backward);
+    const forwardSide: number = getContactSide(firstRays, secondRays.forward);
+
+    return backwardSide !== 0 &&
+        forwardSide !== 0 &&
+        backwardSide !== forwardSide
+        ? 'crossing'
+        : 'shared-space';
+}
+
+/**
+ * Returns the directions from a contact point back along the path and forward
+ * along it. A contact at a segment endpoint uses the adjacent segment, and a
+ * contact at the first or last path point has no crossing directions.
+ */
+function getContactRays(
+    segments: readonly MovementPathSegment[],
+    index: number,
+    progress: number,
+): ContactRays | null {
+    const segment: MovementPathSegment = segments[index];
+    const point: RoadPoint = add(
+        segment.start,
+        scale(subtract(segment.end, segment.start), progress),
+    );
+    const previousPoint: RoadPoint | undefined =
+        progress <= SEGMENT_ENDPOINT_EPSILON
+            ? segments[index - 1]?.start
+            : segment.start;
+    const nextPoint: RoadPoint | undefined =
+        progress >= 1 - SEGMENT_ENDPOINT_EPSILON
+            ? segments[index + 1]?.end
+            : segment.end;
+
+    return previousPoint === undefined || nextPoint === undefined
+        ? null
+        : {
+              backward: subtract(previousPoint, point),
+              forward: subtract(nextPoint, point),
+          };
+}
+
+/**
+ * Returns which of the two angular regions formed by the first path's rays
+ * contains the direction, or 0 when the direction runs along the first path.
+ */
+function getContactSide(rays: ContactRays, direction: RoadPoint): number {
+    const pathAngle: number = getCounterClockwiseAngle(
+        rays.forward,
+        rays.backward,
+    );
+    const directionAngle: number = getCounterClockwiseAngle(
+        rays.forward,
+        direction,
+    );
+
+    if (
+        directionAngle <= ANGLE_EPSILON ||
+        directionAngle >= Math.PI * 2 - ANGLE_EPSILON ||
+        Math.abs(directionAngle - pathAngle) <= ANGLE_EPSILON
+    ) {
+        return 0;
+    }
+
+    return directionAngle < pathAngle ? 1 : -1;
+}
+
+function getCounterClockwiseAngle(from: RoadPoint, to: RoadPoint): number {
+    const angle: number = Math.atan2(cross(from, to), dot(from, to));
+
+    return angle < 0 ? angle + Math.PI * 2 : angle;
 }
 
 function areSegmentsInSharedSpace(
     first: MovementPathSegment,
     second: MovementPathSegment,
 ): boolean {
-    if (areParallelSegmentsInSameSection(first, second)) {
+    if (areParallelLanesOnSameRoadSegment(first, second)) {
         return false;
     }
 
@@ -515,11 +613,14 @@ function areSegmentsInSharedSpace(
         second.start,
         second.end,
     );
+    // Adjacent lanes are exactly one lane width apart and only touch at their
+    // edges, so the lane strips must actually overlap to share space.
     const clearance: number =
-        (first.width + second.width) / 2 + CONFLICT_CLEARANCE_EPSILON;
+        (first.width + second.width) / 2 - CONFLICT_CLEARANCE_EPSILON;
 
     if (
-        calculateDistance(closestPoints.first, closestPoints.second) > clearance
+        calculateDistance(closestPoints.first, closestPoints.second) >=
+        clearance
     ) {
         return false;
     }
@@ -527,17 +628,14 @@ function areSegmentsInSharedSpace(
     return !closestPoints.isEndpointOnly;
 }
 
-function areParallelSegmentsInSameSection(
+function areParallelLanesOnSameRoadSegment(
     first: MovementPathSegment,
     second: MovementPathSegment,
 ): boolean {
-    const sameRoadSegment: boolean =
-        first.roadSegmentId !== undefined &&
-        first.roadSegmentId === second.roadSegmentId;
-    const sameNonTrajectorySection: boolean =
-        first.section === second.section && first.section !== 'trajectory';
-
-    if (!sameNonTrajectorySection && !sameRoadSegment) {
+    if (
+        first.roadSegmentId === undefined ||
+        first.roadSegmentId !== second.roadSegmentId
+    ) {
         return false;
     }
 
@@ -553,7 +651,7 @@ function areParallelSegmentsInSameSection(
         firstLength > GEOMETRY_EPSILON &&
         secondLength > GEOMETRY_EPSILON &&
         Math.abs(cross(firstDirection, secondDirection)) <=
-            firstLength * secondLength * 0.25
+            firstLength * secondLength * PARALLEL_SEGMENT_SINE
     );
 }
 
@@ -570,14 +668,21 @@ function findClosestSegmentPoints(
     secondEnd: RoadPoint,
 ): SegmentClosestPoints {
     const candidates: readonly SegmentClosestCandidate[] = [
-        projectPointToSegment(firstStart, secondStart, secondEnd, 0, true),
-        projectPointToSegment(firstEnd, secondStart, secondEnd, 1, true),
-        projectPointToSegment(secondStart, firstStart, firstEnd, 0, false),
-        projectPointToSegment(secondEnd, firstStart, firstEnd, 1, false),
+        projectPointToSegment(firstStart, secondStart, secondEnd, true),
+        projectPointToSegment(firstEnd, secondStart, secondEnd, true),
+        projectPointToSegment(secondStart, firstStart, firstEnd, false),
+        projectPointToSegment(secondEnd, firstStart, firstEnd, false),
     ];
+    // On equal distances, an interior contact wins over an endpoint-only
+    // contact, so collinear overlaps behind a shared endpoint are kept.
     const closest: SegmentClosestCandidate = candidates.reduce(
         (current, candidate) =>
-            candidate.distance < current.distance ? candidate : current,
+            candidate.distance < current.distance - GEOMETRY_EPSILON ||
+            (candidate.distance <= current.distance + GEOMETRY_EPSILON &&
+                current.isEndpointOnly &&
+                !candidate.isEndpointOnly)
+                ? candidate
+                : current,
     );
 
     return {
@@ -594,11 +699,11 @@ interface SegmentClosestCandidate {
     readonly second: RoadPoint;
 }
 
+/** Projects an endpoint of one segment onto the other segment. */
 function projectPointToSegment(
     point: RoadPoint,
     segmentStart: RoadPoint,
     segmentEnd: RoadPoint,
-    endpointProgress: number,
     pointBelongsToFirstSegment: boolean,
 ): SegmentClosestCandidate {
     const direction: RoadPoint = subtract(segmentEnd, segmentStart);
@@ -618,17 +723,14 @@ function projectPointToSegment(
         segmentStart,
         scale(direction, projection),
     );
-    const isEndpointContact: boolean =
-        calculateDistance(point, projectedPoint) <= GEOMETRY_EPSILON;
+    const distance: number = calculateDistance(point, projectedPoint);
     const isEndpointOnly: boolean =
-        isEndpointContact &&
-        (endpointProgress <= SEGMENT_ENDPOINT_EPSILON ||
-            endpointProgress >= 1 - SEGMENT_ENDPOINT_EPSILON) &&
+        distance <= GEOMETRY_EPSILON &&
         (projection <= SEGMENT_ENDPOINT_EPSILON ||
             projection >= 1 - SEGMENT_ENDPOINT_EPSILON);
 
     return {
-        distance: calculateDistance(point, projectedPoint),
+        distance,
         first: pointBelongsToFirstSegment ? point : projectedPoint,
         isEndpointOnly,
         second: pointBelongsToFirstSegment ? projectedPoint : point,
@@ -641,7 +743,7 @@ function isValidPolyline(points: readonly RoadPoint[]): boolean {
         points.every(
             (point) => Number.isFinite(point.x) && Number.isFinite(point.z),
         ) &&
-        calculatePolylineLength(points) > GEOMETRY_EPSILON
+        calculateRoadPathLength(points) > GEOMETRY_EPSILON
     );
 }
 
@@ -651,55 +753,6 @@ function isValidTrajectory(trajectory: LaneConnectionTrajectory): boolean {
         trajectory.points.every(
             (point) => Number.isFinite(point.x) && Number.isFinite(point.z),
         )
-    );
-}
-
-function samplePolyline(
-    points: readonly RoadPoint[],
-    distance: number,
-): RoadPoint {
-    const clampedDistance: number = Math.max(
-        0,
-        Math.min(distance, calculatePolylineLength(points)),
-    );
-    let accumulatedDistance: number = 0;
-
-    for (let index: number = 1; index < points.length; index += 1) {
-        const start: RoadPoint = points[index - 1];
-        const end: RoadPoint = points[index];
-        const segmentLength: number = calculateDistance(start, end);
-
-        if (accumulatedDistance + segmentLength >= clampedDistance) {
-            const progress: number =
-                segmentLength <= GEOMETRY_EPSILON
-                    ? 0
-                    : (clampedDistance - accumulatedDistance) / segmentLength;
-            return add(start, scale(subtract(end, start), progress));
-        }
-
-        accumulatedDistance += segmentLength;
-    }
-
-    return points.at(-1) ?? { x: 0, z: 0 };
-}
-
-function calculatePolylineLength(points: readonly RoadPoint[]): number {
-    let length: number = 0;
-
-    for (let index: number = 1; index < points.length; index += 1) {
-        length += calculateDistance(points[index - 1], points[index]);
-    }
-
-    return length;
-}
-
-function removeConsecutiveDuplicatePoints(
-    points: readonly RoadPoint[],
-): RoadPoint[] {
-    return points.filter(
-        (point, index) =>
-            index === 0 ||
-            calculateDistance(point, points[index - 1]) > GEOMETRY_EPSILON,
     );
 }
 

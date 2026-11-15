@@ -61,24 +61,24 @@ describe('directed lane connectivity', () => {
         expectConnection(
             graph,
             'west-road:forward:0',
-            'south-road:forward:0',
+            'north-road:forward:0',
             'right',
         );
         expectConnection(
             graph,
             'west-road:forward:1',
-            'north-road:forward:1',
+            'south-road:forward:1',
             'left',
         );
         expectConnectionToBeAbsent(
             graph,
             'west-road:forward:1',
-            'south-road:forward:1',
+            'north-road:forward:1',
         );
         expectConnectionToBeAbsent(
             graph,
             'west-road:forward:0',
-            'north-road:forward:0',
+            'south-road:forward:0',
         );
     });
 
@@ -160,13 +160,13 @@ describe('directed lane connectivity', () => {
             graph,
             'west-road:forward:0',
             'north-road:forward:0',
-            'left',
+            'right',
         );
         expectConnection(
             graph,
             'east-road:backward:0',
             'north-road:forward:0',
-            'right',
+            'left',
         );
     });
 
@@ -286,14 +286,14 @@ describe('directed lane connectivity', () => {
         );
         expectConnection(
             graph,
-            'west-road:forward:3',
-            'north-road:forward:1',
-            'left',
+            'west-road:forward:0',
+            'north-road:forward:0',
+            'right',
         );
         expectConnectionToBeAbsent(
             graph,
-            'west-road:forward:0',
-            'north-road:forward:0',
+            'west-road:forward:3',
+            'north-road:forward:1',
         );
     });
 
@@ -334,7 +334,7 @@ describe('directed lane connectivity', () => {
             graph,
             'west-curve:forward:0',
             'north-curve:forward:0',
-            'left',
+            'right',
         );
     });
 

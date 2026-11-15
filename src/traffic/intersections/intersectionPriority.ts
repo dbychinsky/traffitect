@@ -5,6 +5,10 @@ import type {
     LaneConnectionId,
     LaneGraph,
 } from '#/traffic/lanes/laneGraph';
+import {
+    getLaneEndTangent,
+    type LaneTangent,
+} from '#/traffic/lanes/laneTangents';
 import type {
     IntersectionConflict,
     IntersectionConflictGraph,
@@ -38,7 +42,12 @@ export interface IntersectionPriorityDecisionEntry {
     readonly secondConnectionId: LaneConnectionId;
 }
 
-/** Exposes a directed cycle in pairwise yield relationships. */
+/**
+ * Exposes one representative directed cycle for each group of movements whose
+ * pairwise yield relationships wait on each other.
+ *
+ * Each yielding movement is followed by the movement it yields to.
+ */
 export interface IntersectionPriorityCycle {
     readonly connectionIds: readonly LaneConnectionId[];
     readonly nodeId: RoadNodeId;
@@ -52,16 +61,20 @@ export interface IntersectionPriorityGraph {
 }
 
 interface ApproachDirections {
-    readonly first: UnitDirection;
-    readonly second: UnitDirection;
+    readonly first: LaneTangent;
+    readonly second: LaneTangent;
 }
 
-interface UnitDirection {
-    readonly x: number;
-    readonly z: number;
+type YieldAdjacency = ReadonlyMap<
+    LaneConnectionId,
+    ReadonlySet<LaneConnectionId>
+>;
+
+interface ComponentSearchState {
+    readonly index: number;
+    lowLink: number;
 }
 
-const GEOMETRY_EPSILON: number = 0.000001;
 const SIDE_ANGLE_TOLERANCE: number = Math.PI / 6;
 const SAME_DIRECTION_ANGLE_TOLERANCE: number = Math.PI / 9;
 const SAME_DIRECTION_DOT_THRESHOLD: number = Math.cos(
@@ -269,16 +282,19 @@ function resolvePriorityToTheRight(
     conflict: IntersectionConflict,
     approachDirections: ApproachDirections,
 ): IntersectionPriorityDecisionEntry {
+    // The vehicle's right side is the positive XZ normal (-z, x), as in the
+    // lane offsets of laneGraph.ts. Traffic approaching from the first
+    // vehicle's right travels toward its left, which gives a negative cross.
     const directionCross: number = crossProduct(
         approachDirections.first,
         approachDirections.second,
     );
 
-    if (directionCross > SIDE_CROSS_THRESHOLD) {
+    if (directionCross < -SIDE_CROSS_THRESHOLD) {
         return createDecision(conflict, 'first-yields', 'priority-to-right');
     }
 
-    if (directionCross < -SIDE_CROSS_THRESHOLD) {
+    if (directionCross > SIDE_CROSS_THRESHOLD) {
         return createDecision(conflict, 'second-yields', 'priority-to-right');
     }
 
@@ -290,47 +306,20 @@ function resolveApproachDirections(
     secondConnection: LaneConnection,
     lanesById: ReadonlyMap<string, Lane>,
 ): ApproachDirections | null {
-    const firstDirection: UnitDirection | null = resolveLaneEndTangent(
-        lanesById.get(firstConnection.sourceLaneId),
+    const firstLane: Lane | undefined = lanesById.get(
+        firstConnection.sourceLaneId,
     );
-    const secondDirection: UnitDirection | null = resolveLaneEndTangent(
-        lanesById.get(secondConnection.sourceLaneId),
+    const secondLane: Lane | undefined = lanesById.get(
+        secondConnection.sourceLaneId,
     );
+    const firstDirection: LaneTangent | null =
+        firstLane === undefined ? null : getLaneEndTangent(firstLane);
+    const secondDirection: LaneTangent | null =
+        secondLane === undefined ? null : getLaneEndTangent(secondLane);
 
     return firstDirection === null || secondDirection === null
         ? null
         : { first: firstDirection, second: secondDirection };
-}
-
-function resolveLaneEndTangent(lane: Lane | undefined): UnitDirection | null {
-    if (lane === undefined) {
-        return null;
-    }
-
-    for (
-        let index: number = lane.centerline.length - 1;
-        index > 0;
-        index -= 1
-    ) {
-        const direction: UnitDirection = {
-            x: lane.centerline[index].x - lane.centerline[index - 1].x,
-            z: lane.centerline[index].z - lane.centerline[index - 1].z,
-        };
-        const length: number = Math.hypot(direction.x, direction.z);
-
-        if (
-            length > GEOMETRY_EPSILON &&
-            Number.isFinite(direction.x) &&
-            Number.isFinite(direction.z)
-        ) {
-            return {
-                x: direction.x / length,
-                z: direction.z / length,
-            };
-        }
-    }
-
-    return null;
 }
 
 function areOpposingDirections(directions: ApproachDirections): boolean {
@@ -434,10 +423,17 @@ function createYieldAdjacency(
     return adjacencyByNode;
 }
 
+/**
+ * Reports one shortest cycle per strongly connected yield component.
+ *
+ * Enumerating every simple cycle grows exponentially with the number of yield
+ * edges, so components are found in linear time and each one is represented
+ * by a shortest cycle through its smallest connection ID.
+ */
 function appendNodeCycles(
     cycles: IntersectionPriorityCycle[],
     nodeId: RoadNodeId,
-    adjacency: ReadonlyMap<LaneConnectionId, ReadonlySet<LaneConnectionId>>,
+    adjacency: YieldAdjacency,
 ): void {
     const connectionIds: readonly LaneConnectionId[] = [
         ...new Set([
@@ -446,58 +442,148 @@ function appendNodeCycles(
         ]),
     ].sort(compareIds);
 
-    for (const startConnectionId of connectionIds) {
-        findCyclesFrom(
-            cycles,
+    for (const component of findStronglyConnectedComponents(
+        connectionIds,
+        adjacency,
+    )) {
+        if (component.length < 2) {
+            continue;
+        }
+
+        cycles.push({
+            connectionIds: findShortestCycle(component, adjacency),
             nodeId,
-            adjacency,
-            startConnectionId,
-            startConnectionId,
-            [startConnectionId],
-            new Set([startConnectionId]),
-        );
+        });
     }
 }
 
-function findCyclesFrom(
-    cycles: IntersectionPriorityCycle[],
-    nodeId: RoadNodeId,
-    adjacency: ReadonlyMap<LaneConnectionId, ReadonlySet<LaneConnectionId>>,
-    startConnectionId: LaneConnectionId,
-    currentConnectionId: LaneConnectionId,
-    path: readonly LaneConnectionId[],
-    visited: ReadonlySet<LaneConnectionId>,
-): void {
-    const nextConnectionIds: readonly LaneConnectionId[] = [
-        ...(adjacency.get(currentConnectionId) ?? []),
-    ].sort(compareIds);
+function findStronglyConnectedComponents(
+    connectionIds: readonly LaneConnectionId[],
+    adjacency: YieldAdjacency,
+): readonly (readonly LaneConnectionId[])[] {
+    const states: Map<LaneConnectionId, ComponentSearchState> = new Map();
+    const stack: LaneConnectionId[] = [];
+    const stackMembers: Set<LaneConnectionId> = new Set();
+    const components: LaneConnectionId[][] = [];
 
-    for (const nextConnectionId of nextConnectionIds) {
-        if (nextConnectionId === startConnectionId && path.length > 1) {
-            cycles.push({
-                connectionIds: path,
-                nodeId,
-            });
-            continue;
-        }
+    const visit = (connectionId: LaneConnectionId): ComponentSearchState => {
+        const state: ComponentSearchState = {
+            index: states.size,
+            lowLink: states.size,
+        };
+        states.set(connectionId, state);
+        stack.push(connectionId);
+        stackMembers.add(connectionId);
 
-        if (
-            visited.has(nextConnectionId) ||
-            nextConnectionId.localeCompare(startConnectionId) < 0
-        ) {
-            continue;
-        }
-
-        findCyclesFrom(
-            cycles,
-            nodeId,
+        for (const nextConnectionId of getSortedSuccessors(
             adjacency,
-            startConnectionId,
-            nextConnectionId,
-            [...path, nextConnectionId],
-            new Set([...visited, nextConnectionId]),
-        );
+            connectionId,
+        )) {
+            const nextState: ComponentSearchState | undefined =
+                states.get(nextConnectionId);
+
+            if (nextState === undefined) {
+                state.lowLink = Math.min(
+                    state.lowLink,
+                    visit(nextConnectionId).lowLink,
+                );
+            } else if (stackMembers.has(nextConnectionId)) {
+                state.lowLink = Math.min(state.lowLink, nextState.index);
+            }
+        }
+
+        if (state.lowLink === state.index) {
+            const component: LaneConnectionId[] = [];
+            let memberId: LaneConnectionId | undefined;
+
+            do {
+                memberId = stack.pop();
+
+                if (memberId !== undefined) {
+                    stackMembers.delete(memberId);
+                    component.push(memberId);
+                }
+            } while (memberId !== undefined && memberId !== connectionId);
+
+            components.push(component.sort(compareIds));
+        }
+
+        return state;
+    };
+
+    for (const connectionId of connectionIds) {
+        if (!states.has(connectionId)) {
+            visit(connectionId);
+        }
     }
+
+    return components;
+}
+
+function findShortestCycle(
+    component: readonly LaneConnectionId[],
+    adjacency: YieldAdjacency,
+): readonly LaneConnectionId[] {
+    const startConnectionId: LaneConnectionId = component[0];
+    const members: ReadonlySet<LaneConnectionId> = new Set(component);
+    const predecessors: Map<LaneConnectionId, LaneConnectionId> = new Map();
+    const queue: LaneConnectionId[] = [startConnectionId];
+
+    for (
+        let queueIndex: number = 0;
+        queueIndex < queue.length;
+        queueIndex += 1
+    ) {
+        const connectionId: LaneConnectionId = queue[queueIndex];
+
+        for (const nextConnectionId of getSortedSuccessors(
+            adjacency,
+            connectionId,
+        )) {
+            if (nextConnectionId === startConnectionId) {
+                return reconstructCycle(
+                    predecessors,
+                    startConnectionId,
+                    connectionId,
+                );
+            }
+
+            if (
+                members.has(nextConnectionId) &&
+                !predecessors.has(nextConnectionId)
+            ) {
+                predecessors.set(nextConnectionId, connectionId);
+                queue.push(nextConnectionId);
+            }
+        }
+    }
+
+    // A strongly connected component always contains a cycle through each member.
+    return component;
+}
+
+function reconstructCycle(
+    predecessors: ReadonlyMap<LaneConnectionId, LaneConnectionId>,
+    startConnectionId: LaneConnectionId,
+    lastConnectionId: LaneConnectionId,
+): readonly LaneConnectionId[] {
+    const cycle: LaneConnectionId[] = [];
+    let connectionId: LaneConnectionId | undefined = lastConnectionId;
+
+    while (connectionId !== undefined && connectionId !== startConnectionId) {
+        cycle.push(connectionId);
+        connectionId = predecessors.get(connectionId);
+    }
+
+    cycle.push(startConnectionId);
+    return cycle.reverse();
+}
+
+function getSortedSuccessors(
+    adjacency: YieldAdjacency,
+    connectionId: LaneConnectionId,
+): readonly LaneConnectionId[] {
+    return [...(adjacency.get(connectionId) ?? [])].sort(compareIds);
 }
 
 function compareConflicts(
@@ -543,10 +629,10 @@ function compareIds(first: string, second: string): number {
     return first.localeCompare(second);
 }
 
-function dotProduct(first: UnitDirection, second: UnitDirection): number {
+function dotProduct(first: LaneTangent, second: LaneTangent): number {
     return first.x * second.x + first.z * second.z;
 }
 
-function crossProduct(first: UnitDirection, second: UnitDirection): number {
+function crossProduct(first: LaneTangent, second: LaneTangent): number {
     return first.x * second.z - first.z * second.x;
 }

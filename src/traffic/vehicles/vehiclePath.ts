@@ -2,6 +2,8 @@ import type { RoadPoint } from '#/roads/model';
 
 /** Stores arc-length data for sampling one physical vehicle path. */
 export interface VehiclePathMetrics {
+    /** Unit heading used when the path has no segment with a usable direction. */
+    readonly fallbackDirection: RoadPoint;
     readonly length: number;
     readonly points: readonly RoadPoint[];
     readonly segmentEndDistances: readonly number[];
@@ -13,9 +15,18 @@ export interface VehiclePathSample {
     readonly position: RoadPoint;
 }
 
-/** Precomputes arc-length metrics for a lane or connection centerline. */
+const DEFAULT_FALLBACK_DIRECTION: RoadPoint = Object.freeze({ x: 1, z: 0 });
+
+/**
+ * Precomputes arc-length metrics for a lane or connection centerline.
+ *
+ * Zero-length paths, such as coincident straight connections, sample their
+ * heading from `fallbackDirection`, which should describe the travel direction
+ * of the surrounding route.
+ */
 export function createVehiclePathMetrics(
     points: readonly RoadPoint[],
+    fallbackDirection?: RoadPoint,
 ): VehiclePathMetrics | null {
     if (points.length === 0) {
         return null;
@@ -30,6 +41,7 @@ export function createVehiclePathMetrics(
     }
 
     return Object.freeze({
+        fallbackDirection: normalizeFallbackDirection(fallbackDirection),
         length,
         points: Object.freeze(
             points.map((point) => Object.freeze({ ...point })),
@@ -67,6 +79,59 @@ export function sampleVehiclePath(
     });
 }
 
+/**
+ * Returns the polyline section between two arc-length distances.
+ *
+ * Returns null when the distances are outside the path or reversed.
+ */
+export function createPathSection(
+    points: readonly RoadPoint[],
+    startDistance: number,
+    endDistance: number,
+): readonly RoadPoint[] | null {
+    const metrics: VehiclePathMetrics | null = createVehiclePathMetrics(points);
+
+    if (
+        metrics === null ||
+        startDistance < 0 ||
+        endDistance < startDistance ||
+        endDistance > metrics.length
+    ) {
+        return null;
+    }
+
+    const sectionPoints: RoadPoint[] = [
+        sampleVehiclePath(metrics, startDistance).position,
+    ];
+
+    for (let index: number = 1; index < points.length - 1; index += 1) {
+        const distance: number = metrics.segmentEndDistances[index];
+
+        if (distance > startDistance && distance < endDistance) {
+            sectionPoints.push(points[index]);
+        }
+    }
+
+    if (endDistance > startDistance) {
+        sectionPoints.push(sampleVehiclePath(metrics, endDistance).position);
+    }
+
+    return Object.freeze(sectionPoints);
+}
+
+function normalizeFallbackDirection(
+    direction: RoadPoint | undefined,
+): RoadPoint {
+    const normalized: RoadPoint | null =
+        direction === undefined
+            ? null
+            : getNormalizedDirection({ x: 0, z: 0 }, direction);
+
+    return normalized === null
+        ? DEFAULT_FALLBACK_DIRECTION
+        : Object.freeze(normalized);
+}
+
 function findSegmentIndex(path: VehiclePathMetrics, distance: number): number {
     if (path.points.length < 2) {
         return 0;
@@ -100,7 +165,7 @@ function getPathDirection(
     );
 
     if (currentDirection === null) {
-        return nextDirection ?? { x: 1, z: 0 };
+        return nextDirection ?? path.fallbackDirection;
     }
 
     if (nextDirection === null) {
@@ -166,7 +231,9 @@ function getNormalizedDirection(
     const z: number = end.z - start.z;
     const length: number = Math.hypot(x, z);
 
-    return length === 0 ? null : { x: x / length, z: z / length };
+    return length === 0 || !Number.isFinite(length)
+        ? null
+        : { x: x / length, z: z / length };
 }
 
 function calculateDistance(first: RoadPoint, second: RoadPoint): number {

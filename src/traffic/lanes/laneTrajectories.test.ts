@@ -151,8 +151,10 @@ describe('lane connection trajectories', () => {
             ]),
         );
 
-        expect(graph.trajectories).toHaveLength(1);
-        expect(graph.trajectoryIssues).toHaveLength(4);
+        // The untrimmed junction leaves no room for the four straight
+        // narrowing connectors or the right turn from the rightmost lane.
+        expect(graph.trajectories).toHaveLength(0);
+        expect(graph.trajectoryIssues).toHaveLength(5);
         expect(
             graph.trajectoryIssues.every(
                 (issue) => issue.reason === 'invalid-trajectory',

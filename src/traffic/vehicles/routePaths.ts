@@ -6,8 +6,10 @@ import type {
     LaneGraph,
     LaneId,
 } from '#/traffic/lanes/laneGraph';
+import { getLaneEndTangent } from '#/traffic/lanes/laneTangents';
 import type { VehicleRoute, VehicleRouteStep } from './vehicleModel';
 import {
+    createPathSection,
     createVehiclePathMetrics,
     sampleVehiclePath,
     type VehiclePathMetrics,
@@ -17,6 +19,12 @@ import {
 export interface VehicleRoutePath {
     readonly metrics: VehiclePathMetrics;
     readonly step: VehicleRouteStep;
+}
+
+interface RoutePathGeometry {
+    /** Travel direction used when the physical path has zero length. */
+    readonly fallbackDirection: RoadPoint | undefined;
+    readonly points: readonly RoadPoint[];
 }
 
 /** Resolves a vehicle route into the exact physical paths used for movement. */
@@ -77,31 +85,39 @@ function createRoutePath(
     issueIds: ReadonlySet<LaneConnectionId>,
 ): VehicleRoutePath | null {
     const step: VehicleRouteStep = route.steps[stepIndex];
-    const points: readonly RoadPoint[] | null =
+    const geometry: RoutePathGeometry | null =
         step.kind === 'lane'
-            ? getLanePathPoints(route, step, stepIndex, laneById)
-            : getConnectionPathPoints(
+            ? getLanePathGeometry(route, step, stepIndex, laneById)
+            : getConnectionPathGeometry(
                   route.steps,
                   stepIndex,
+                  laneById,
                   connectionById,
                   trajectoryPointsByConnectionId,
                   issueIds,
               );
     const metrics: VehiclePathMetrics | null =
-        points === null ? null : createVehiclePathMetrics(points);
+        geometry === null
+            ? null
+            : createVehiclePathMetrics(
+                  geometry.points,
+                  geometry.fallbackDirection,
+              );
 
     return metrics === null ? null : Object.freeze({ metrics, step });
 }
 
-function getLanePathPoints(
+function getLanePathGeometry(
     route: VehicleRoute,
     step: VehicleRouteStep,
     stepIndex: number,
     laneById: ReadonlyMap<LaneId, Lane>,
-): readonly RoadPoint[] | null {
+): RoutePathGeometry | null {
     const lane: Lane | undefined = laneById.get(step.id);
+    const laneMetrics: VehiclePathMetrics | null =
+        lane === undefined ? null : createVehiclePathMetrics(lane.centerline);
 
-    if (lane === undefined) {
+    if (lane === undefined || laneMetrics === null) {
         return null;
     }
 
@@ -113,21 +129,42 @@ function getLanePathPoints(
         stepIndex === route.steps.length - 1 &&
         route.destination?.laneId === lane.id
             ? route.destination.distance
-            : calculatePathLength(lane.centerline);
+            : laneMetrics.length;
+    const points: readonly RoadPoint[] | null = createPathSection(
+        lane.centerline,
+        startDistance,
+        endDistance,
+    );
 
-    return createPathSection(lane.centerline, startDistance, endDistance);
+    if (points === null) {
+        return null;
+    }
+
+    const headingRadians: number = sampleVehiclePath(
+        laneMetrics,
+        startDistance,
+    ).headingRadians;
+
+    return {
+        fallbackDirection: {
+            x: Math.cos(headingRadians),
+            z: Math.sin(headingRadians),
+        },
+        points,
+    };
 }
 
-function getConnectionPathPoints(
+function getConnectionPathGeometry(
     steps: readonly VehicleRouteStep[],
     stepIndex: number,
+    laneById: ReadonlyMap<LaneId, Lane>,
     connectionById: ReadonlyMap<LaneConnectionId, LaneConnection>,
     trajectoryPointsByConnectionId: ReadonlyMap<
         LaneConnectionId,
         readonly RoadPoint[]
     >,
     issueIds: ReadonlySet<LaneConnectionId>,
-): readonly RoadPoint[] | null {
+): RoutePathGeometry | null {
     const step: VehicleRouteStep = steps[stepIndex];
     const connection: LaneConnection | undefined = connectionById.get(step.id);
     const previousStep: VehicleRouteStep | undefined = steps[stepIndex - 1];
@@ -144,53 +181,17 @@ function getConnectionPathPoints(
         return null;
     }
 
-    return trajectoryPointsByConnectionId.get(connection.id) ?? null;
-}
+    const points: readonly RoadPoint[] | undefined =
+        trajectoryPointsByConnectionId.get(connection.id);
+    const sourceLane: Lane | undefined = laneById.get(connection.sourceLaneId);
 
-function createPathSection(
-    points: readonly RoadPoint[],
-    startDistance: number,
-    endDistance: number,
-): readonly RoadPoint[] | null {
-    const metrics: VehiclePathMetrics | null = createVehiclePathMetrics(points);
-
-    if (
-        metrics === null ||
-        startDistance < 0 ||
-        endDistance < startDistance ||
-        endDistance > metrics.length
-    ) {
-        return null;
-    }
-
-    const sectionPoints: RoadPoint[] = [
-        sampleVehiclePath(metrics, startDistance).position,
-    ];
-
-    for (let index: number = 1; index < points.length - 1; index += 1) {
-        const distance: number = metrics.segmentEndDistances[index];
-
-        if (distance > startDistance && distance < endDistance) {
-            sectionPoints.push(points[index]);
-        }
-    }
-
-    if (endDistance > startDistance) {
-        sectionPoints.push(sampleVehiclePath(metrics, endDistance).position);
-    }
-
-    return Object.freeze(sectionPoints);
-}
-
-function calculatePathLength(points: readonly RoadPoint[]): number {
-    let length: number = 0;
-
-    for (let index: number = 1; index < points.length; index += 1) {
-        length += Math.hypot(
-            points[index].x - points[index - 1].x,
-            points[index].z - points[index - 1].z,
-        );
-    }
-
-    return length;
+    return points === undefined
+        ? null
+        : {
+              fallbackDirection:
+                  sourceLane === undefined
+                      ? undefined
+                      : (getLaneEndTangent(sourceLane) ?? undefined),
+              points,
+          };
 }

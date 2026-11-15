@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { createVehiclePathMetrics, sampleVehiclePath } from './vehiclePath';
+import {
+    createPathSection,
+    createVehiclePathMetrics,
+    sampleVehiclePath,
+} from './vehiclePath';
 
 describe('vehicle path sampling', () => {
     it('keeps heading continuous at a sampled polyline vertex', () => {
@@ -59,5 +63,36 @@ describe('vehicle path sampling', () => {
             headingRadians: 0,
             position: { x: 4, z: -2 },
         });
+    });
+
+    it('uses the fallback direction for zero-length paths', () => {
+        const metrics = createVehiclePathMetrics([{ x: 4, z: -2 }], {
+            x: -3,
+            z: 0,
+        });
+
+        if (metrics === null) {
+            throw new Error('Expected path metrics');
+        }
+
+        expect(sampleVehiclePath(metrics, 0).headingRadians).toBeCloseTo(
+            Math.PI,
+        );
+    });
+
+    it('creates a polyline section between arc-length distances', () => {
+        const points = [
+            { x: 0, z: 0 },
+            { x: 2, z: 0 },
+            { x: 2, z: 2 },
+        ];
+
+        expect(createPathSection(points, 1, 3)).toEqual([
+            { x: 1, z: 0 },
+            { x: 2, z: 0 },
+            { x: 2, z: 1 },
+        ]);
+        expect(createPathSection(points, 3, 1)).toBeNull();
+        expect(createPathSection(points, 0, 5)).toBeNull();
     });
 });

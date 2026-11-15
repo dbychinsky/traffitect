@@ -21,15 +21,18 @@ import {
 
 const CENTER: RoadPoint = { x: 0, z: 0 };
 
+// In the XZ plane, +z is on the right of a vehicle travelling toward +x,
+// matching the lane offsets in laneGraph.ts. A movement travelling toward -z
+// therefore approaches a +x movement from its right.
 describe('intersection priority rules', () => {
     it('gives priority to traffic from the right at X and T intersections', () => {
         const xGraph: LaneGraph = createAngleGraph([
             createMovement('first', 'straight', 0),
-            createMovement('second', 'straight', Math.PI / 2),
+            createMovement('second', 'straight', -Math.PI / 2),
         ]);
         const tGraph: LaneGraph = createAngleGraph([
             createMovement('first', 'straight', 0),
-            createMovement('second', 'right', Math.PI / 2),
+            createMovement('second', 'right', -Math.PI / 2),
         ]);
 
         expect(resolveSingleDecision(xGraph).decision).toBe('first-yields');
@@ -43,14 +46,14 @@ describe('intersection priority rules', () => {
         for (const rotation of rotations) {
             const graph: LaneGraph = createAngleGraph([
                 createMovement('first', 'straight', rotation),
-                createMovement('second', 'straight', rotation + Math.PI / 2),
+                createMovement('second', 'straight', rotation - Math.PI / 2),
             ]);
 
             expect(resolveSingleDecision(graph).decision).toBe('first-yields');
         }
 
         const reversedGraph: LaneGraph = createAngleGraph([
-            createMovement('second', 'straight', Math.PI / 2),
+            createMovement('second', 'straight', -Math.PI / 2),
             createMovement('first', 'straight', 0),
         ]);
 
@@ -108,7 +111,7 @@ describe('intersection priority rules', () => {
     it('respects directed one-way movement sets and mixed lane widths', () => {
         const graph: LaneGraph = createAngleGraph([
             createMovement('one-way', 'straight', 0, 0.4),
-            createMovement('two-way', 'straight', Math.PI / 2, 1.25),
+            createMovement('two-way', 'straight', -Math.PI / 2, 1.25),
         ]);
         const result: IntersectionPriorityGraph = buildIntersectionPriorities(
             graph,
@@ -130,7 +133,7 @@ describe('intersection priority rules', () => {
         for (const [firstId, secondId] of scenarios) {
             const graph: LaneGraph = createAngleGraph([
                 createMovement(firstId, 'straight', 0),
-                createMovement(secondId, 'straight', Math.PI / 2),
+                createMovement(secondId, 'straight', -Math.PI / 2),
             ]);
             const result: IntersectionPriorityGraph =
                 buildIntersectionPriorities(
@@ -168,21 +171,21 @@ describe('intersection priority rules', () => {
         expect(
             resolveSingleDecisionWithIds(curvedGraph, 'curved', 'other')
                 .decision,
-        ).toBe('second-yields');
+        ).toBe('first-yields');
         expect(
             resolveSingleDecisionWithIds(
                 acuteGraph,
                 'acute-first',
                 'acute-second',
             ).decision,
-        ).toBe('first-yields');
+        ).toBe('second-yields');
         expect(
             resolveSingleDecisionWithIds(
                 obtuseGraph,
                 'obtuse-first',
                 'obtuse-second',
             ).decision,
-        ).toBe('first-yields');
+        ).toBe('second-yields');
     });
 
     it('leaves ambiguous approach angles unresolved', () => {
@@ -308,8 +311,60 @@ describe('intersection priority rules', () => {
             ),
         ).toBe(true);
         expect(result.cycles).toEqual([
-            { connectionIds: ['a', 'b', 'c'], nodeId: 'center' },
+            { connectionIds: ['a', 'c', 'b'], nodeId: 'center' },
         ]);
+    });
+
+    it('reports one cycle per cyclic group in dense yield graphs', () => {
+        // Each approach yields to the next approach on its right, so every
+        // choice of one movement per approach forms a separate simple cycle.
+        const approachAngles: readonly number[] = [
+            0,
+            -Math.PI / 2,
+            Math.PI,
+            Math.PI / 2,
+        ];
+        const movementsPerApproach: number = 8;
+        const movementIds: readonly (readonly string[])[] = approachAngles.map(
+            (_, approachIndex) =>
+                Array.from(
+                    { length: movementsPerApproach },
+                    (_unused, movementIndex) =>
+                        `approach-${approachIndex}:movement-${movementIndex}`,
+                ),
+        );
+        const graph: LaneGraph = createAngleGraph(
+            movementIds.flatMap((ids, approachIndex) =>
+                ids.map((id) =>
+                    createMovement(
+                        id,
+                        'straight',
+                        approachAngles[approachIndex],
+                    ),
+                ),
+            ),
+        );
+        const conflicts: IntersectionConflict[] = movementIds.flatMap(
+            (ids, approachIndex) =>
+                ids.flatMap((id) =>
+                    movementIds[
+                        (approachIndex + 1) % approachAngles.length
+                    ].map((rightId) => createConflict(id, rightId)),
+                ),
+        );
+
+        const result: IntersectionPriorityGraph = buildIntersectionPriorities(
+            graph,
+            { conflicts, unresolvedMovements: [] },
+        );
+
+        expect(
+            result.decisions.every(
+                (decision) => decision.reason === 'priority-to-right',
+            ),
+        ).toBe(true);
+        expect(result.cycles).toHaveLength(1);
+        expect(result.cycles[0].connectionIds).toHaveLength(4);
     });
 
     it('is deterministic, immutable, and does not mutate LaneGraph or conflicts', () => {
@@ -390,11 +445,28 @@ describe('intersection priority rules', () => {
         );
 
         expect(result.decisions.length).toBe(conflictGraph.conflicts.length);
+        const leftTurnId: string =
+            'center:west-road:forward:0:south-road:backward:0:left';
+        const oncomingStraightId: string =
+            'center:east-road:backward:0:west-road:backward:0:straight';
+        const northboundId: string =
+            'center:south-road:forward:0:north-road:forward:0:straight';
+        const eastboundId: string =
+            'center:west-road:forward:0:east-road:forward:0:straight';
+
         expect(
-            result.decisions.some(
-                (decision) => decision.reason === 'priority-to-right',
-            ),
-        ).toBe(true);
+            findYieldingConnection(result, leftTurnId, oncomingStraightId),
+        ).toEqual({
+            connectionId: leftTurnId,
+            reason: 'left-turn-yields-to-oncoming-straight',
+        });
+        // Eastbound traffic approaches from the northbound vehicle's right.
+        expect(
+            findYieldingConnection(result, northboundId, eastboundId),
+        ).toEqual({
+            connectionId: northboundId,
+            reason: 'priority-to-right',
+        });
     });
 });
 
@@ -554,6 +626,34 @@ function findDecision(
     return result.decisions.find(
         (decision) => decision.firstConnectionId === firstConnectionId,
     );
+}
+
+/** Returns the yielding connection of an unordered conflict pair. */
+function findYieldingConnection(
+    result: IntersectionPriorityGraph,
+    firstConnectionId: string,
+    secondConnectionId: string,
+): { readonly connectionId: string; readonly reason: string } | undefined {
+    const entry: IntersectionPriorityDecisionEntry | undefined =
+        result.decisions.find(
+            (decision) =>
+                (decision.firstConnectionId === firstConnectionId &&
+                    decision.secondConnectionId === secondConnectionId) ||
+                (decision.firstConnectionId === secondConnectionId &&
+                    decision.secondConnectionId === firstConnectionId),
+        );
+
+    if (entry === undefined || entry.decision === 'unresolved') {
+        return undefined;
+    }
+
+    return {
+        connectionId:
+            entry.decision === 'first-yields'
+                ? entry.firstConnectionId
+                : entry.secondConnectionId,
+        reason: entry.reason,
+    };
 }
 
 function createCrossNetwork(): RoadNetwork {

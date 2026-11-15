@@ -6,16 +6,16 @@ import type {
     LaneConnectionTrajectoryIssue,
     LaneId,
 } from './laneGraph';
+import {
+    getLaneEndTangent,
+    getLaneStartTangent,
+    type LaneTangent,
+} from './laneTangents';
 
 /** Contains physical trajectories and explicit construction issues. */
 export interface ResolvedLaneConnectionTrajectories {
     readonly trajectories: readonly LaneConnectionTrajectory[];
     readonly issues: readonly LaneConnectionTrajectoryIssue[];
-}
-
-interface LaneTangent {
-    readonly x: number;
-    readonly z: number;
 }
 
 const COINCIDENT_POINT_EPSILON: number = 0.000001;
@@ -427,31 +427,6 @@ function dotProduct(first: LaneTangent, second: LaneTangent): number {
 
 function normalizeAngle(angle: number): number {
     return Math.atan2(Math.sin(angle), Math.cos(angle));
-}
-
-function getLaneEndTangent(lane: Lane): LaneTangent | null {
-    return getLaneTangent(lane.centerline.at(-2), lane.centerline.at(-1));
-}
-
-function getLaneStartTangent(lane: Lane): LaneTangent | null {
-    return getLaneTangent(lane.centerline[0], lane.centerline[1]);
-}
-
-function getLaneTangent(
-    from: RoadPoint | undefined,
-    to: RoadPoint | undefined,
-): LaneTangent | null {
-    if (from === undefined || to === undefined) {
-        return null;
-    }
-
-    const x: number = to.x - from.x;
-    const z: number = to.z - from.z;
-    const length: number = Math.hypot(x, z);
-
-    return length <= COINCIDENT_POINT_EPSILON
-        ? null
-        : { x: x / length, z: z / length };
 }
 
 function offsetPoint(

@@ -131,7 +131,8 @@ describe('findShortestRoute', () => {
         ]);
         const result = findShortestRoute(
             graph,
-            { distance: 0, laneId: 'wide:forward:0' },
+            // The north turn is a left turn, which uses the leftmost lane.
+            { distance: 0, laneId: 'wide:forward:3' },
             { distance: 5, laneId: 'narrow:forward:0' },
         );
 

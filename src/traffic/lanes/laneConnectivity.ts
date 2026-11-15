@@ -5,6 +5,11 @@ import type {
     LaneId,
     LaneMovementType,
 } from './laneGraph';
+import {
+    getLaneEndTangent,
+    getLaneStartTangent,
+    type LaneTangent,
+} from './laneTangents';
 
 /** Contains lanes enriched with their permitted transitions. */
 export interface ResolvedLaneConnectivity {
@@ -200,35 +205,9 @@ function classifyLaneMovement(
         return null;
     }
 
-    return signedAngle > 0 ? 'left' : 'right';
-}
-
-interface LaneTangent {
-    readonly x: number;
-    readonly z: number;
-}
-
-function getLaneEndTangent(lane: Lane): LaneTangent | null {
-    return getLaneTangent(lane.centerline.at(-2), lane.centerline.at(-1));
-}
-
-function getLaneStartTangent(lane: Lane): LaneTangent | null {
-    return getLaneTangent(lane.centerline[0], lane.centerline[1]);
-}
-
-function getLaneTangent(
-    from: LaneTangent | undefined,
-    to: LaneTangent | undefined,
-): LaneTangent | null {
-    if (from === undefined || to === undefined) {
-        return null;
-    }
-
-    const x: number = to.x - from.x;
-    const z: number = to.z - from.z;
-    const length: number = Math.hypot(x, z);
-
-    return length === 0 ? null : { x: x / length, z: z / length };
+    // The positive XZ cross product points to the vehicle's right side, which
+    // matches the lane offset convention in laneGraph.ts.
+    return signedAngle > 0 ? 'right' : 'left';
 }
 
 function isCompatibleSourceLane(
