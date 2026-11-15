@@ -66,6 +66,10 @@ per-frame object positions, road data, or vehicle data.
   endpoints use the same trimmed boundaries as the rendered asphalt geometry.
 - Each connection uses the incoming lane end tangent and outgoing lane start
   tangent to classify a straight, left, or right movement.
+  The vehicle's right side is the positive XZ normal `(-z, x)` of its travel
+  direction, which is also the side used for lane placement.
+  `src/traffic/lanes/laneTangents.ts` provides the shared lane endpoint
+  tangents for connectivity, trajectories, and priority rules.
 - The mapping follows right-hand traffic: straight movements preserve the
   right-relative lane index, capped by the available target lanes.
   Right turns use source and target lane index `0`.
@@ -75,6 +79,9 @@ per-frame object positions, road data, or vehicle data.
   It also includes local physical paths for each constructible connection.
   Coincident straight endpoints need no geometric bridge.
   Non-constructible paths are reported as explicit trajectory issues.
+- Junctions with more than two roads do not trim lane endpoints yet, so
+  short turns whose target lane starts behind the source lane end are reported
+  as `invalid-trajectory` issues.
 - `src/scene/lanes/LaneOverlay.tsx` renders the current lane graph as a
   development-only, read-only overlay.
 - `src/traffic/lanes/laneInspection.ts` selects the closest lane from the
@@ -94,13 +101,20 @@ per-frame object positions, road data, or vehicle data.
   trajectories.
 - It analyzes short incoming and outgoing lane sections together with each
   connection trajectory inside a fixed 2.5-unit junction context.
-- Segment intersections identify crossing movements.
-  Lane-width clearance identifies shared-space conflicts when centerlines are
-  close without intersecting.
+- The approach, trajectory, and departure form one continuous polyline per
+  movement, and path intervals are distances along that polyline.
+- Any contact between non-parallel path segments is a conflict. It is a
+  crossing when one path passes to the other side of the other path, including
+  at a shared polyline vertex, and shared space when the paths only touch.
+- Lane-width clearance identifies shared-space conflicts when lane strips
+  overlap: the centerlines are closer than the mean lane width minus a 0.05
+  tolerance. Adjacent lanes, which are exactly one lane width apart, do not
+  conflict.
   Connections with the same destination lane are classified as merging.
-- Same-source diverging movements and parallel lanes on the same road segment
-  are not treated as intersection conflicts.
-  Shared endpoints are ignored unless the occupied sections overlap elsewhere.
+- Same-source diverging movements and nearly parallel lane sections on the
+  same road segment are not treated as intersection conflicts. Nearly parallel
+  sections on different roads still use the clearance check.
+  Collinear segments that only touch end to end do not share space.
 - Missing lanes, missing trajectories, trajectory issues, and degenerate paths
   are returned as unresolved movements rather than being classified as safe.
 - This module performs no priority resolution, braking, reservation, traffic
@@ -115,13 +129,15 @@ per-frame object positions, road data, or vehicle data.
   Connection IDs, road construction order, and screen orientation do not affect
   the result.
 - For equal-priority approaches, the movement with conflicting traffic on its
-  right yields.
+  right yields. The right side uses the same `(-z, x)` convention as lane
+  placement and movement classification.
   Left turns yield to opposing straight and right movements.
 - Merging, same-direction, opposing, invalid, missing, and angularly ambiguous
   cases remain explicit `unresolved` decisions when the available lane data
   cannot establish a legal priority.
-- Pairwise yield edges are analyzed for directed cycles and exposed in the
-  priority result.
+- Pairwise yield edges are grouped into strongly connected components.
+  Each cyclic component is exposed as one shortest cycle through its smallest
+  connection ID, so dense junctions do not enumerate every simple cycle.
   Cycle detection does not schedule vehicles or resolve deadlocks.
 - The module does not stop vehicles, apply braking, reserve intersection space,
   or implement signs, lights, or main-road priority.
@@ -137,6 +153,8 @@ per-frame object positions, road data, or vehicle data.
 - The simulation samples lane centerlines and LaneGraph junction trajectories
   by arc length, so a vehicle uses its actual directed lane and keeps a stable
   world-space speed on straight and curved paths.
+  Zero-length paths, such as coincident straight connections, keep the heading
+  of the surrounding lane instead of a fixed default.
 - `src/traffic/routing/routeFinder.ts` is a pure deterministic Dijkstra search.
   It uses only directed lanes and connections with resolved physical
   trajectories, minimizes geometric travel distance, and uses a stable route
