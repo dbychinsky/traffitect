@@ -44,19 +44,19 @@ describe('vehicleSpawning', () => {
         expect(simulation.getVehicle('b-1-1')?.progress).toBeGreaterThan(0);
     });
 
-    it('spawns up to ten vehicles across both route slots', () => {
+    it('spawns independent fleets without a shared vehicle limit', () => {
         const graph: LaneGraph = createCrossingGraph();
         const simulation = new VehicleSimulation(graph);
         const requests: readonly VehicleRouteSpawnRequest[] = [
-            createRequest('a', 'east-west-road:forward:0', 5),
-            createRequest('b', 'south-north-road:forward:0', 5),
+            createRequest('a', 'east-west-road:forward:0', 6),
+            createRequest('b', 'south-north-road:forward:0', 6),
         ];
 
         const result = spawnVehicleRoutes(simulation, requests, 2);
 
         expect(result.blockedCount).toBe(0);
-        expect(result.vehicles).toHaveLength(10);
-        expect(simulation.getVehicles()).toHaveLength(10);
+        expect(result.vehicles).toHaveLength(12);
+        expect(simulation.getVehicles()).toHaveLength(12);
     });
 
     it('reports safe-spawn blocking without dropping already spawned vehicles', () => {

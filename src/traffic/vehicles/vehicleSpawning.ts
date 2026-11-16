@@ -8,8 +8,8 @@ import type { Vehicle, VehicleRoute } from './vehicleModel';
 import { resolveVehicleRoutePaths } from './routePaths';
 import { VehicleSimulation } from './vehicleSimulation';
 
-/** Limits the total number of active vehicles in the browser demonstration. */
-export const MAX_DEMO_VEHICLE_COUNT: number = 10;
+/** Limits the number of vehicles selectable for one route slot. */
+export const MAX_ROUTE_VEHICLE_COUNT: number = 10;
 const DEMO_VEHICLE_SPAWN_SPACING: number = 1.45;
 const DEMO_VEHICLE_SPAWN_VARIATION: number = 0.12;
 
@@ -58,22 +58,12 @@ export function spawnVehicleRoutes(
     simulation: VehicleSimulation,
     requests: readonly VehicleRouteSpawnRequest[],
     batchId: number,
-    maximumVehicleCount: number = MAX_DEMO_VEHICLE_COUNT,
 ): VehicleBatchSpawnResult {
     const vehicles: Vehicle[] = [];
     let blockedCount: number = 0;
-    let availableSlots: number = Math.max(
-        maximumVehicleCount - simulation.getVehicles().length,
-        0,
-    );
 
     for (const request of requests) {
         for (let index: number = 0; index < request.count; index += 1) {
-            if (availableSlots === 0) {
-                blockedCount += 1;
-                continue;
-            }
-
             const vehicle: Vehicle | null = simulation.spawn(
                 `${request.slot}-${batchId}-${index + 1}`,
                 request.route,
@@ -86,7 +76,6 @@ export function spawnVehicleRoutes(
             }
 
             vehicles.push(vehicle);
-            availableSlots -= 1;
         }
     }
 

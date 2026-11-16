@@ -22,11 +22,12 @@ import {
 import { buildLaneGraph, type LaneGraph } from '#/traffic/lanes/laneGraph';
 import { findShortestRoute } from '#/traffic/routing/routeFinder';
 import type { Vehicle } from '#/traffic/vehicles/vehicleModel';
+import { AutomaticTrafficGenerator } from '#/traffic/vehicles/automaticTrafficGenerator';
 import { VehicleSimulation } from '#/traffic/vehicles/vehicleSimulation';
 import {
     areVehicleRoutesValid,
     createVehicleRouteSnapshot,
-    MAX_DEMO_VEHICLE_COUNT,
+    MAX_ROUTE_VEHICLE_COUNT,
     spawnVehicleRoutes,
     type VehicleRouteSpawnRequest,
 } from '#/traffic/vehicles/vehicleSpawning';
@@ -35,7 +36,7 @@ const MAX_RENDER_FRAME_DELTA_SECONDS: number = 0.05;
 const VEHICLE_ELEVATION: number = 0.16;
 const ROUTE_SLOT_IDS: readonly RouteSlotId[] = ['a', 'b'];
 const VEHICLE_SLOT_INDICES: readonly number[] = Array.from(
-    { length: MAX_DEMO_VEHICLE_COUNT },
+    { length: MAX_ROUTE_VEHICLE_COUNT * ROUTE_SLOT_IDS.length },
     (_, index) => index,
 );
 
@@ -48,6 +49,8 @@ export function VehicleSystem(): ReactElement {
     const vehicleGroupsRef = useRef<Array<Group | null>>([]);
     const previousNetworkRef = useRef(network);
     const spawnBatchIdRef = useRef(0);
+    const automaticTrafficGeneratorRef =
+        useRef<AutomaticTrafficGenerator | null>(null);
     const laneGraph: LaneGraph = useMemo(
         () => buildLaneGraph(network),
         [network],
@@ -73,12 +76,21 @@ export function VehicleSystem(): ReactElement {
     useEffect(() => {
         if (previousNetworkRef.current !== network) {
             simulationRef.current?.reset();
+            automaticTrafficGeneratorRef.current =
+                new AutomaticTrafficGenerator(laneGraph);
             previousNetworkRef.current = network;
             useVehicleDemoStore.getState().setLeaderStopped(false);
-            useVehicleDemoStore.getState().setStatus('idle');
+            useVehicleDemoStore.getState().setActiveVehicleCount(0);
+            useVehicleDemoStore
+                .getState()
+                .setStatus(
+                    useVehicleDemoStore.getState().automaticTrafficEnabled
+                        ? 'running'
+                        : 'idle',
+                );
             useVehicleRoutingStore.getState().invalidateRoute();
         }
-    }, [network]);
+    }, [laneGraph, network]);
 
     useEffect(() => {
         if (command.type === 'none') {
@@ -91,6 +103,7 @@ export function VehicleSystem(): ReactElement {
             laneGraphRef.current,
             simulationRef,
             spawnBatchIdRef,
+            automaticTrafficGeneratorRef,
         );
     }, [command]);
 
@@ -103,11 +116,18 @@ export function VehicleSystem(): ReactElement {
         }
 
         simulation.advance(Math.min(delta, MAX_RENDER_FRAME_DELTA_SECONDS));
+        advanceAutomaticTraffic(
+            Math.min(delta, MAX_RENDER_FRAME_DELTA_SECONDS),
+            simulation,
+            automaticTrafficGeneratorRef,
+            laneGraphRef.current,
+        );
         updateVehicleMeshes(
             vehicleGroupsRef.current,
             simulation.getInterpolatedVehicles(),
         );
         updateCompletedStatus(simulation);
+        syncActiveVehicleCount(simulation);
     });
 
     return (
@@ -146,6 +166,7 @@ function applyVehicleCommand(
     graph: LaneGraph,
     simulationRef: MutableRefObject<VehicleSimulation | null>,
     spawnBatchIdRef: MutableRefObject<number>,
+    automaticTrafficGeneratorRef: MutableRefObject<AutomaticTrafficGenerator | null>,
 ): void {
     switch (command) {
         case 'spawn':
@@ -183,12 +204,62 @@ function applyVehicleCommand(
             return;
         case 'reset':
             simulationRef.current?.reset();
+            automaticTrafficGeneratorRef.current?.reset();
             useVehicleDemoStore.getState().setLeaderStopped(false);
-            useVehicleDemoStore.getState().setStatus('idle');
+            useVehicleDemoStore.getState().setActiveVehicleCount(0);
+            useVehicleDemoStore
+                .getState()
+                .setStatus(
+                    useVehicleDemoStore.getState().automaticTrafficEnabled
+                        ? 'running'
+                        : 'idle',
+                );
             setConfiguredRouteStatuses('ready');
+            return;
+        case 'start-automatic':
+            simulationRef.current ??= new VehicleSimulation(graph);
+            automaticTrafficGeneratorRef.current =
+                new AutomaticTrafficGenerator(graph);
+            useVehicleDemoStore.getState().setAutomaticTrafficEnabled(true);
+            useVehicleDemoStore.getState().setStatus('running');
+            return;
+        case 'stop-automatic':
+            useVehicleDemoStore.getState().setAutomaticTrafficEnabled(false);
+            useVehicleDemoStore
+                .getState()
+                .setStatus(
+                    simulationRef.current?.getVehicles().length === 0
+                        ? 'idle'
+                        : 'running',
+                );
             return;
         case 'none':
             return;
+    }
+}
+
+function advanceAutomaticTraffic(
+    elapsedSeconds: number,
+    simulation: VehicleSimulation,
+    generatorRef: MutableRefObject<AutomaticTrafficGenerator | null>,
+    graph: LaneGraph,
+): void {
+    const demoState = useVehicleDemoStore.getState();
+
+    if (!demoState.automaticTrafficEnabled || demoState.status === 'paused') {
+        return;
+    }
+
+    generatorRef.current ??= new AutomaticTrafficGenerator(graph);
+    generatorRef.current.advance(elapsedSeconds, simulation);
+}
+
+function syncActiveVehicleCount(simulation: VehicleSimulation): void {
+    const activeVehicleCount: number = simulation.getVehicles().length;
+    const demoState = useVehicleDemoStore.getState();
+
+    if (demoState.activeVehicleCount !== activeVehicleCount) {
+        demoState.setActiveVehicleCount(activeVehicleCount);
     }
 }
 
@@ -240,7 +311,6 @@ function spawnVehicleRoutesForSlots(
         simulation,
         requests,
         spawnBatchIdRef.current,
-        MAX_DEMO_VEHICLE_COUNT,
     );
     spawnBatchIdRef.current += 1;
     simulationRef.current = simulation;
@@ -329,6 +399,10 @@ function updateVehicleMesh(group: Group, vehicle: Vehicle | null): void {
 }
 
 function updateCompletedStatus(simulation: VehicleSimulation): void {
+    if (useVehicleDemoStore.getState().automaticTrafficEnabled) {
+        return;
+    }
+
     if (
         simulation.getVehicles().length === 0 &&
         simulation.getCompletedVehicleCount() > 0 &&

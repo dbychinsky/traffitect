@@ -1,8 +1,10 @@
 import type { ChangeEvent, ReactElement } from 'react';
 import {
     useVehicleDemoStore,
+    type VehicleDemoCommand,
     type VehicleDemoStatus,
     type VehicleRouteCount,
+    type VehicleTrafficMode,
 } from '#/state/vehicleDemoStore';
 import {
     useVehicleRoutingStore,
@@ -11,7 +13,8 @@ import {
     type VehicleRouteSlot,
     type VehicleRoutingStatus,
 } from '#/state/vehicleRoutingStore';
-import { MAX_DEMO_VEHICLE_COUNT } from '#/traffic/vehicles/vehicleSpawning';
+import { MAXIMUM_AUTOMATIC_VEHICLE_COUNT } from '#/traffic/vehicles/automaticTrafficGenerator';
+import { MAX_ROUTE_VEHICLE_COUNT } from '#/traffic/vehicles/vehicleSpawning';
 import styles from './RouteControls.module.css';
 
 const ROUTE_SLOT_IDS: readonly RouteSlotId[] = ['a', 'b'];
@@ -31,17 +34,22 @@ export function RouteControls(): ReactElement {
     const slots = useVehicleRoutingStore((state) => state.slots);
     const requestCommand = useVehicleDemoStore((state) => state.requestCommand);
     const requestSpawn = useVehicleDemoStore((state) => state.requestSpawn);
+    const activeVehicleCount = useVehicleDemoStore(
+        (state) => state.activeVehicleCount,
+    );
+    const automaticTrafficEnabled = useVehicleDemoStore(
+        (state) => state.automaticTrafficEnabled,
+    );
     const routeCounts = useVehicleDemoStore((state) => state.routeCounts);
     const setRouteCount = useVehicleDemoStore((state) => state.setRouteCount);
+    const setTrafficMode = useVehicleDemoStore((state) => state.setTrafficMode);
+    const trafficMode = useVehicleDemoStore((state) => state.trafficMode);
     const leaderStopped = useVehicleDemoStore((state) => state.leaderStopped);
     const vehicleStatus = useVehicleDemoStore((state) => state.status);
     const isDevelopment: boolean = import.meta.env.DEV;
     const activeRoute: VehicleRouteSlot = slots[activeSlot];
-    const requestedVehicleCount: number = routeCounts.a + routeCounts.b;
     const canStartBoth: boolean =
-        slots.a.route !== null &&
-        slots.b.route !== null &&
-        requestedVehicleCount <= MAX_DEMO_VEHICLE_COUNT;
+        slots.a.route !== null && slots.b.route !== null;
     const canPause: boolean =
         vehicleStatus === 'running' || vehicleStatus === 'spawn-blocked';
     const canResume: boolean = vehicleStatus === 'paused';
@@ -50,31 +58,6 @@ export function RouteControls(): ReactElement {
         vehicleStatus === 'paused' ||
         vehicleStatus === 'completed' ||
         vehicleStatus === 'spawn-blocked';
-
-    function selectEndpoint(
-        slot: RouteSlotId,
-        endpoint: Exclude<RouteSelectionMode, 'none'>,
-    ): void {
-        const isSameSelection: boolean =
-            activeSlot === slot && selectionMode === endpoint;
-        setActiveSlot(slot);
-        setSelectionMode(isSameSelection ? 'none' : endpoint);
-    }
-
-    function selectSlot(slot: RouteSlotId): void {
-        setActiveSlot(slot);
-    }
-
-    function changeRouteCount(
-        slot: RouteSlotId,
-        event: ChangeEvent<HTMLSelectElement>,
-    ): void {
-        const count: number = Number(event.target.value);
-
-        if (isVehicleRouteCount(count)) {
-            setRouteCount(slot, count);
-        }
-    }
 
     return (
         <section
@@ -91,15 +74,148 @@ export function RouteControls(): ReactElement {
                     vehicleStatus,
                     leaderStopped,
                     activeSlot,
+                    trafficMode,
+                    automaticTrafficEnabled,
                 )}
             </p>
+            <div className={styles.slotTabs} aria-label="Traffic mode">
+                <TrafficModeButton
+                    isActive={trafficMode === 'manual'}
+                    mode="manual"
+                    onSelect={setTrafficMode}
+                />
+                <TrafficModeButton
+                    isActive={trafficMode === 'automatic'}
+                    mode="automatic"
+                    onSelect={setTrafficMode}
+                />
+            </div>
+            {trafficMode === 'manual' ? (
+                <ManualRouteControls
+                    activeSlot={activeSlot}
+                    canPause={canPause}
+                    canResume={canResume}
+                    canStartBoth={canStartBoth}
+                    isDevelopment={isDevelopment}
+                    leaderStopped={leaderStopped}
+                    requestCommand={requestCommand}
+                    requestSpawn={requestSpawn}
+                    routeCounts={routeCounts}
+                    selectionMode={selectionMode}
+                    setRouteCount={setRouteCount}
+                    setActiveSlot={setActiveSlot}
+                    setSelectionMode={setSelectionMode}
+                    showActiveControls={showActiveControls}
+                    slots={slots}
+                    vehicleStatus={vehicleStatus}
+                />
+            ) : (
+                <AutomaticTrafficControls
+                    activeVehicleCount={activeVehicleCount}
+                    isGenerating={automaticTrafficEnabled}
+                    onReset={() => requestCommand('reset')}
+                    onStart={() => requestCommand('start-automatic')}
+                    onStop={() => requestCommand('stop-automatic')}
+                />
+            )}
+        </section>
+    );
+}
+
+interface TrafficModeButtonProps {
+    readonly isActive: boolean;
+    readonly mode: VehicleTrafficMode;
+    readonly onSelect: (mode: VehicleTrafficMode) => void;
+}
+
+function TrafficModeButton({
+    isActive,
+    mode,
+    onSelect,
+}: TrafficModeButtonProps): ReactElement {
+    return (
+        <button
+            aria-pressed={isActive}
+            type="button"
+            onClick={() => onSelect(mode)}
+        >
+            {mode === 'manual' ? 'Manual routes' : 'Automatic traffic'}
+        </button>
+    );
+}
+
+interface ManualRouteControlsProps {
+    readonly activeSlot: RouteSlotId;
+    readonly canPause: boolean;
+    readonly canResume: boolean;
+    readonly canStartBoth: boolean;
+    readonly isDevelopment: boolean;
+    readonly leaderStopped: boolean;
+    readonly requestCommand: (
+        command: Exclude<VehicleDemoCommand, 'none'>,
+    ) => void;
+    readonly requestSpawn: (routeSlots: readonly RouteSlotId[]) => void;
+    readonly routeCounts: Readonly<Record<RouteSlotId, VehicleRouteCount>>;
+    readonly selectionMode: RouteSelectionMode;
+    readonly setActiveSlot: (slot: RouteSlotId) => void;
+    readonly setRouteCount: (
+        slot: RouteSlotId,
+        count: VehicleRouteCount,
+    ) => void;
+    readonly setSelectionMode: (selectionMode: RouteSelectionMode) => void;
+    readonly showActiveControls: boolean;
+    readonly slots: Readonly<Record<RouteSlotId, VehicleRouteSlot>>;
+    readonly vehicleStatus: VehicleDemoStatus;
+}
+
+function ManualRouteControls({
+    activeSlot,
+    canPause,
+    canResume,
+    canStartBoth,
+    isDevelopment,
+    leaderStopped,
+    requestCommand,
+    requestSpawn,
+    routeCounts,
+    selectionMode,
+    setActiveSlot,
+    setRouteCount,
+    setSelectionMode,
+    showActiveControls,
+    slots,
+    vehicleStatus,
+}: ManualRouteControlsProps): ReactElement {
+    function selectEndpoint(
+        slot: RouteSlotId,
+        endpoint: Exclude<RouteSelectionMode, 'none'>,
+    ): void {
+        const isSameSelection: boolean =
+            activeSlot === slot && selectionMode === endpoint;
+        setActiveSlot(slot);
+        setSelectionMode(isSameSelection ? 'none' : endpoint);
+    }
+
+    function changeRouteCount(
+        slot: RouteSlotId,
+        event: ChangeEvent<HTMLSelectElement>,
+    ): void {
+        const count: number = Number(event.target.value);
+
+        if (isVehicleRouteCount(count)) {
+            setRouteCount(slot, count);
+        }
+    }
+
+    return (
+        <>
             <div className={styles.slotTabs} aria-label="Route slots">
                 {ROUTE_SLOT_IDS.map((slot) => (
                     <button
                         key={slot}
                         aria-pressed={activeSlot === slot}
                         type="button"
-                        onClick={() => selectSlot(slot)}
+                        onClick={() => setActiveSlot(slot)}
                     >
                         Route {slot.toUpperCase()}
                     </button>
@@ -121,11 +237,6 @@ export function RouteControls(): ReactElement {
                     />
                 ))}
             </div>
-            {requestedVehicleCount > MAX_DEMO_VEHICLE_COUNT ? (
-                <p className={styles.feedback}>
-                    Route counts exceed the global 10-vehicle limit.
-                </p>
-            ) : null}
             <div className={styles.actions}>
                 <button
                     className={styles.primary}
@@ -181,7 +292,49 @@ export function RouteControls(): ReactElement {
                     />
                 ) : null}
             </div>
-        </section>
+        </>
+    );
+}
+
+interface AutomaticTrafficControlsProps {
+    readonly activeVehicleCount: number;
+    readonly isGenerating: boolean;
+    readonly onReset: () => void;
+    readonly onStart: () => void;
+    readonly onStop: () => void;
+}
+
+function AutomaticTrafficControls({
+    activeVehicleCount,
+    isGenerating,
+    onReset,
+    onStart,
+    onStop,
+}: AutomaticTrafficControlsProps): ReactElement {
+    return (
+        <div className={styles.automaticControls}>
+            <p className={styles.automaticSummary}>
+                Active vehicles: {activeVehicleCount} /{' '}
+                {MAXIMUM_AUTOMATIC_VEHICLE_COUNT}
+            </p>
+            <p className={styles.automaticSummary}>Spawn interval: 2 seconds</p>
+            <div className={styles.actions}>
+                <button
+                    className={styles.primary}
+                    disabled={isGenerating}
+                    type="button"
+                    onClick={onStart}
+                >
+                    Start traffic
+                </button>
+                <button disabled={!isGenerating} type="button" onClick={onStop}>
+                    Stop spawning
+                </button>
+                <button type="button" onClick={onReset}>
+                    Reset vehicles
+                </button>
+            </div>
+        </div>
     );
 }
 
@@ -241,7 +394,7 @@ function RouteSlotControl({
                     onChange={onCountChange}
                 >
                     {Array.from(
-                        { length: MAX_DEMO_VEHICLE_COUNT },
+                        { length: MAX_ROUTE_VEHICLE_COUNT },
                         (_, index) => index + 1,
                     ).map((value) => (
                         <option key={value} value={value}>
@@ -283,7 +436,11 @@ function LeaderControls({
 }
 
 function isVehicleRouteCount(value: number): value is VehicleRouteCount {
-    return Number.isInteger(value) && value >= 1 && value <= 10;
+    return (
+        Number.isInteger(value) &&
+        value >= 1 &&
+        value <= MAX_ROUTE_VEHICLE_COUNT
+    );
 }
 
 function getRouteStatusLabel(status: VehicleRoutingStatus): string {
@@ -313,7 +470,17 @@ function getStatusLabel(
     vehicleStatus: VehicleDemoStatus,
     leaderStopped: boolean,
     activeSlot: RouteSlotId,
+    trafficMode: VehicleTrafficMode,
+    automaticTrafficEnabled: boolean,
 ): string {
+    if (trafficMode === 'automatic') {
+        return vehicleStatus === 'paused'
+            ? 'Automatic traffic paused'
+            : automaticTrafficEnabled
+              ? 'Automatic traffic generating'
+              : 'Automatic traffic stopped';
+    }
+
     if (leaderStopped && vehicleStatus === 'running') {
         return 'Leader stopped';
     }

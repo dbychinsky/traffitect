@@ -9,7 +9,12 @@ export type VehicleDemoCommand =
     | 'resume'
     | 'resume-leader'
     | 'spawn'
+    | 'start-automatic'
+    | 'stop-automatic'
     | 'stop-leader';
+
+/** Identifies the compact route panel view. */
+export type VehicleTrafficMode = 'automatic' | 'manual';
 
 /** Selects the number of vehicles requested for one route slot. */
 export type VehicleRouteCount = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
@@ -30,23 +35,32 @@ interface VehicleDemoCommandRequest {
 }
 
 interface VehicleDemoState {
+    readonly activeVehicleCount: number;
+    readonly automaticTrafficEnabled: boolean;
     readonly command: VehicleDemoCommandRequest;
     readonly leaderStopped: boolean;
     readonly routeCounts: Readonly<Record<RouteSlotId, VehicleRouteCount>>;
     readonly status: VehicleDemoStatus;
+    readonly trafficMode: VehicleTrafficMode;
     requestSpawn: (routeSlots: readonly RouteSlotId[]) => void;
     requestCommand: (command: Exclude<VehicleDemoCommand, 'none'>) => void;
+    setActiveVehicleCount: (activeVehicleCount: number) => void;
+    setAutomaticTrafficEnabled: (automaticTrafficEnabled: boolean) => void;
     setLeaderStopped: (leaderStopped: boolean) => void;
     setRouteCount: (slot: RouteSlotId, count: VehicleRouteCount) => void;
     setStatus: (status: VehicleDemoStatus) => void;
+    setTrafficMode: (trafficMode: VehicleTrafficMode) => void;
 }
 
 /** Holds fleet control commands without storing per-frame vehicle state. */
 export const useVehicleDemoStore = create<VehicleDemoState>()((set) => ({
+    activeVehicleCount: 0,
+    automaticTrafficEnabled: false,
     command: { id: 0, routeSlots: [], type: 'none' },
     leaderStopped: false,
     routeCounts: { a: 1, b: 1 },
     status: 'idle',
+    trafficMode: 'manual',
     requestSpawn: (routeSlots) =>
         set((state) => ({
             command: {
@@ -59,10 +73,14 @@ export const useVehicleDemoStore = create<VehicleDemoState>()((set) => ({
         set((state) => ({
             command: { id: state.command.id + 1, routeSlots: [], type },
         })),
+    setActiveVehicleCount: (activeVehicleCount) => set({ activeVehicleCount }),
+    setAutomaticTrafficEnabled: (automaticTrafficEnabled) =>
+        set({ automaticTrafficEnabled }),
     setLeaderStopped: (leaderStopped) => set({ leaderStopped }),
     setRouteCount: (slot, count) =>
         set((state) => ({
             routeCounts: { ...state.routeCounts, [slot]: count },
         })),
     setStatus: (status) => set({ status }),
+    setTrafficMode: (trafficMode) => set({ trafficMode }),
 }));

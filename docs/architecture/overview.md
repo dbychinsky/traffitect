@@ -156,7 +156,9 @@ per-frame object positions, road data, or vehicle data.
   conflict and priority graphs for the LaneGraph. It controls approaches to
   conflicting connections through the shared fixed-step simulation, while
   preserving independent non-conflicting movements and deterministic fallback
-  ordering for unresolved pairs.
+  ordering for unresolved pairs. Runtime yield cycles are broken by granting one
+  non-occupied approach at a time, preventing multi-vehicle deadlock without
+  allowing conflicting approaches to enter together.
 - The simulation samples lane centerlines and LaneGraph junction trajectories
   by arc length, so a vehicle uses its actual directed lane and keeps a stable
   world-space speed on straight and curved paths.
@@ -177,7 +179,7 @@ per-frame object positions, road data, or vehicle data.
 - `src/scene/vehicles/VehicleSystem.tsx` advances the shared simulation through
   R3F's frame loop and interpolates each vehicle between its two latest fixed
   states for rendering. It does not store vehicle positions in React or
-  Zustand state. It renders up to ten stable vehicle slots and handles the
+  Zustand state. It renders up to twenty stable vehicle slots and handles the
   development-only leader stop/resume commands.
 - `src/traffic/vehicles/vehiclePath.ts` interpolates neighboring polyline
   tangents while sampling by distance, avoiding heading jumps at curve samples
@@ -188,7 +190,13 @@ per-frame object positions, road data, or vehicle data.
   control is in selection mode.
 - `src/traffic/vehicles/vehicleSpawning.ts` creates immutable route snapshots
   and adds requested slot fleets to one simulation before its next fixed step.
-  It enforces the global ten-vehicle limit and reports safe-spawn blocking.
+  It applies the per-route selection limit and reports safe-spawn blocking.
+- `src/traffic/vehicles/automaticTrafficGenerator.ts` is a pure traffic
+  generation domain service. It owns a seeded pseudo-random route selection
+  sequence and a fixed simulation-time spawn schedule, then delegates legal
+  routing and safe spawning to the existing route finder and VehicleSimulation.
+  `VehicleSystem` owns its lifecycle and rebuilds it with the LaneGraph after a
+  road network change.
 - Road network changes reset the vehicle fleet and invalidate both calculated
   routes. The endpoints remain available so each route can be calculated again.
 

@@ -66,3 +66,21 @@ the scene loads and that camera controls respond to user input.
   Web Workers are introduced.
 - Use browser-level tests for critical UI flows once those flows exist.
 - Do not use Playwright as the primary performance benchmark.
+
+## Intersection Stress Measurements
+
+`src/traffic/vehicles/vehicleStress.test.ts` contains deterministic bounded
+scenarios for X and T intersections, consecutive junctions, queues, mixed
+fleets, directed road profiles, and curved acute approaches.
+
+The test harness records active and waiting vehicles, connection occupancy,
+reservation wait duration, maximum queue length, minimum observed following
+gap, completed vehicles, and fixed-step update duration.
+
+These measurements are test diagnostics, not a runtime debug panel or a browser
+performance benchmark. Browser FPS and visual movement remain manual checks.
+
+`src/traffic/vehicles/automaticTrafficGenerator.test.ts` covers seeded route
+selection, valid directed routes, one-way restrictions, invalid trajectories,
+safe spawning, fixed-time intervals, active fleet limits, lifecycle cleanup,
+and lane graph rebuilds after road edits.

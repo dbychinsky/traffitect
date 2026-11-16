@@ -23,10 +23,13 @@ const route: CalculatedRoute = {
 describe('RouteControls', () => {
     beforeEach(() => {
         useVehicleDemoStore.setState({
+            activeVehicleCount: 0,
+            automaticTrafficEnabled: false,
             command: { id: 0, routeSlots: [], type: 'none' },
             leaderStopped: false,
             routeCounts: { a: 1, b: 1 },
             status: 'idle',
+            trafficMode: 'manual',
         });
         useVehicleRoutingStore.setState({
             activeSlot: 'a',
@@ -167,6 +170,42 @@ describe('RouteControls', () => {
         expect(useVehicleDemoStore.getState().command.type).toBe('resume');
 
         fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
+        expect(useVehicleDemoStore.getState().command.type).toBe('reset');
+    });
+
+    it('starts and stops automatic traffic without replacing manual routes', () => {
+        useVehicleRoutingStore.setState({
+            slots: {
+                a: createReadySlot(start, destination),
+                b: createEmptySlot(),
+            },
+        });
+        useVehicleDemoStore.setState({ activeVehicleCount: 3 });
+        render(<RouteControls />);
+
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Automatic traffic' }),
+        );
+
+        expect(screen.getByText('Active vehicles: 3 / 10')).toBeInTheDocument();
+        expect(
+            screen.getByRole('button', { name: 'Start traffic' }),
+        ).toBeEnabled();
+        fireEvent.click(screen.getByRole('button', { name: 'Start traffic' }));
+        expect(useVehicleDemoStore.getState().command.type).toBe(
+            'start-automatic',
+        );
+        expect(useVehicleRoutingStore.getState().slots.a.route).toEqual(route);
+
+        act(() =>
+            useVehicleDemoStore.setState({ automaticTrafficEnabled: true }),
+        );
+        fireEvent.click(screen.getByRole('button', { name: 'Stop spawning' }));
+        expect(useVehicleDemoStore.getState().command.type).toBe(
+            'stop-automatic',
+        );
+
+        fireEvent.click(screen.getByRole('button', { name: 'Reset vehicles' }));
         expect(useVehicleDemoStore.getState().command.type).toBe('reset');
     });
 });

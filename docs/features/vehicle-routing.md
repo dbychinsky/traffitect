@@ -3,7 +3,7 @@
 ## Status
 
 The browser prototype supports two independently configured directed routes and
-up to ten active vehicles in one shared fleet. Each vehicle has a stable ID,
+up to ten selectable vehicles per route slot. Each vehicle has a stable ID,
 an immutable route snapshot, independent route progress, position, heading,
 speed, and movement state. The compact controls provide Route A and Route B
 slots, each with its own endpoints and vehicle count.
@@ -15,9 +15,10 @@ compact column near its route start using a base interval of `1.45` world units
 and a small deterministic variation. A short route can therefore block part of
 a requested fleet through the normal safe-spawn check.
 
-The simulation API also accepts a different route for each vehicle. Traffic
-generation, lane changes, traffic lights, priority, and collision avoidance
-are not implemented.
+The simulation API also accepts a different route for each vehicle. Automatic
+traffic can gradually add up to ten active vehicles to the shared simulation.
+Lane changes and traffic lights are not implemented. Intersection priority and
+vehicle collision avoidance are handled by the simulation runtime.
 
 ## Controls
 
@@ -30,10 +31,17 @@ are not implemented.
 
 While the vehicles are moving, the same panel provides **Pause**, **Resume**,
 and **Reset**. These actions apply to the complete fleet. Reset keeps both
-selected routes and the road network intact. Route counts share a global limit
-of ten active vehicles. A spawn that cannot fit the requested fleet reports
-that some vehicles were blocked and preserves the vehicles that were already
-spawned.
+selected routes and the road network intact. Route counts are independent, so
+both slots can request their own fleets in the same spawn tick. A spawn that
+cannot fit the requested fleet reports that some vehicles were blocked and
+preserves the vehicles that were already spawned.
+
+The panel has a compact **Automatic traffic** mode. **Start traffic** enables a
+seeded generator which attempts one safe spawn every two seconds of simulation
+time. **Stop spawning** prevents future attempts without removing vehicles that
+are already travelling. **Reset vehicles** clears the shared fleet and resets
+the generator seed and schedule. The active count includes the shared
+simulation fleet and automatic spawning stops at ten active vehicles.
 
 In development builds, the panel also provides **Stop leader** and **Start
 leader**. These controls affect only the leading active vehicle on the shared
@@ -55,6 +63,14 @@ traverses only permitted directed connections with resolved trajectories, and
 returns an explicit unavailable result for disconnected or otherwise
 unreachable endpoints. Equal-cost routes use deterministic ID-based ordering.
 
+The automatic generator samples directed lane starts and lane-end destinations
+with a seeded pseudo-random sequence. It accepts only route-finder results with
+resolved connections and a minimum useful distance, and keeps recent route keys
+to prefer alternatives when they are available. It uses bounded attempts, so a
+disconnected or unusable network does not stall the simulation. The generator
+does not create lanes or connections and always preserves right-hand lane
+direction supplied by the LaneGraph.
+
 Each vehicle traverses its ordered lane and junction paths at a fixed
 simulation step and stops at its route destination. The simulation advances all
 vehicles through one shared deterministic fixed-step update. Route lines show
@@ -66,8 +82,10 @@ existing conflict and priority graphs for the current LaneGraph. The yielding
 vehicle brakes to a stop line before its connection and resumes after the
 conflicting vehicle has left the connection. Right-hand and left-turn priority
 rules are used when resolved. Unresolved conflict pairs use stable connection
-ID ordering so one movement proceeds without a permanent deadlock. Movements
-without a conflict can enter simultaneously.
+ID ordering so one movement proceeds without a permanent deadlock. If several
+pairwise yield decisions form a runtime cycle, the coordinator grants one
+deterministic approach and makes its conflicting approaches yield for that
+step. Movements without a conflict can enter simultaneously.
 
 Vehicles use a deterministic longitudinal car-following model. The leader is
 searched along the remaining directed route, including lane connectors and
@@ -89,5 +107,6 @@ simulation parameters and are not traffic-light or intersection-priority rules.
 
 When the road network changes through construction, removal, splitting, Undo,
 or Redo, both route calculations are invalidated and the vehicle simulation is
-reset. The selected endpoints remain visible to the routing controls, but each
-route must be calculated again against the new LaneGraph.
+reset. The automatic generator is rebuilt from the updated LaneGraph before it
+attempts another spawn. The selected endpoints remain visible to the routing
+controls, but each route must be calculated again against the new LaneGraph.
