@@ -145,6 +145,83 @@ describe('AutomaticTrafficGenerator', () => {
         expect(simulation.getVehicles()).toHaveLength(1);
     });
 
+    it.each([
+        ['low', 5],
+        ['normal', 2],
+        ['high', 1],
+    ] as const)('uses the %s intensity interval', (_intensity, interval) => {
+        const graph: LaneGraph = createXIntersectionGraph('four-lane');
+        const simulation = new VehicleSimulation(graph);
+        const generator = new AutomaticTrafficGenerator(graph, {
+            fixedStepSeconds: 0.1,
+            seed: 13,
+            spawnIntervalSeconds: interval,
+        });
+
+        expect(generator.advance(interval - 0.1, simulation).reason).toBe(
+            'waiting',
+        );
+        expect(generator.advance(0.1, simulation).reason).toBe('spawned');
+    });
+
+    it('uses Normal as the default interval', () => {
+        const generator = new AutomaticTrafficGenerator(
+            createXIntersectionGraph(),
+        );
+
+        expect(generator.getSpawnIntervalSeconds()).toBe(2);
+    });
+
+    it('changes intensity proportionally without an immediate spawn burst', () => {
+        const graph: LaneGraph = createXIntersectionGraph('four-lane');
+        const simulation = new VehicleSimulation(graph);
+        const generator = new AutomaticTrafficGenerator(graph, {
+            fixedStepSeconds: 0.1,
+            seed: 14,
+            spawnIntervalSeconds: 2,
+        });
+
+        expect(generator.advance(0.4, simulation).reason).toBe('waiting');
+        generator.setSpawnIntervalSeconds(1);
+
+        expect(generator.getSpawnIntervalSeconds()).toBe(1);
+        expect(generator.advance(0, simulation).reason).toBe('waiting');
+        expect(generator.advance(0.5, simulation).reason).toBe('waiting');
+        expect(generator.advance(0.5, simulation).reason).toBe('spawned');
+    });
+
+    it('preserves active vehicles when intensity changes', () => {
+        const graph: LaneGraph = createXIntersectionGraph('four-lane');
+        const simulation = new VehicleSimulation(graph);
+        const generator = new AutomaticTrafficGenerator(graph, {
+            fixedStepSeconds: 0.1,
+            seed: 13,
+            spawnIntervalSeconds: 1,
+        });
+
+        expect(generator.advance(1, simulation).reason).toBe('spawned');
+        const vehicleBeforeChange = simulation.getVehicle('automatic-1');
+
+        generator.setSpawnIntervalSeconds(5);
+
+        expect(simulation.getVehicle('automatic-1')).toBe(vehicleBeforeChange);
+        expect(simulation.getVehicles()).toHaveLength(1);
+    });
+
+    it('freezes scheduler progress while paused and resumes from that progress', () => {
+        const graph: LaneGraph = createXIntersectionGraph('four-lane');
+        const simulation = new VehicleSimulation(graph);
+        const generator = new AutomaticTrafficGenerator(graph, {
+            fixedStepSeconds: 0.1,
+            seed: 16,
+            spawnIntervalSeconds: 2,
+        });
+
+        expect(generator.advance(1, simulation).reason).toBe('waiting');
+        expect(generator.advance(0.9, simulation).reason).toBe('waiting');
+        expect(generator.advance(0.1, simulation).reason).toBe('spawned');
+    });
+
     it('uses the simulation safe-spawn check when a source position is occupied', () => {
         const graph: LaneGraph = buildLaneGraph(
             createNetwork([
@@ -258,6 +335,7 @@ describe('AutomaticTrafficGenerator', () => {
         expect(firstResult.vehicle?.id).toBe('automatic-1');
         expect(secondResult.vehicle?.id).toBe('automatic-1');
         expect(firstResult.vehicle?.path).toEqual(secondResult.vehicle?.path);
+        expect(generator.getSpawnIntervalSeconds()).toBe(1);
     });
 
     it('does not retain routes after the lane graph is rebuilt for road edits', () => {

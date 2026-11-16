@@ -195,8 +195,14 @@ per-frame object positions, road data, or vehicle data.
   generation domain service. It owns a seeded pseudo-random route selection
   sequence and a fixed simulation-time spawn schedule, then delegates legal
   routing and safe spawning to the existing route finder and VehicleSimulation.
-  `VehicleSystem` owns its lifecycle and rebuilds it with the LaneGraph after a
-  road network change.
+  Its runtime interval configuration preserves proportional scheduler progress
+  without replacing the generator or resetting active vehicles. `VehicleSystem`
+  owns its lifecycle and rebuilds it with the LaneGraph after a road network
+  change.
+- `src/state/vehicleDemoStore.ts` stores the typed automatic traffic intensity
+  preference and its Low, Normal, and High interval definitions. It does not
+  store per-frame vehicle data. `VehicleSystem` applies the preference to the
+  domain generator while the fixed-step frame loop remains the only scheduler.
 - Road network changes reset the vehicle fleet and invalidate both calculated
   routes. The endpoints remain available so each route can be calculated again.
 

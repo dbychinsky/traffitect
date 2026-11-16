@@ -37,11 +37,17 @@ cannot fit the requested fleet reports that some vehicles were blocked and
 preserves the vehicles that were already spawned.
 
 The panel has a compact **Automatic traffic** mode. **Start traffic** enables a
-seeded generator which attempts one safe spawn every two seconds of simulation
-time. **Stop spawning** prevents future attempts without removing vehicles that
-are already travelling. **Reset vehicles** clears the shared fleet and resets
-the generator seed and schedule. The active count includes the shared
-simulation fleet and automatic spawning stops at ten active vehicles.
+seeded generator with three simulation-time intensity presets: **Low** attempts
+one safe spawn every five seconds, **Normal** every two seconds, and **High**
+every one second. Normal is selected by default. Changing the intensity keeps
+the proportional progress of the current scheduler interval, so it does not
+reset vehicles, IDs, route history, or the seeded random sequence. **Stop
+spawning** prevents future attempts without removing vehicles that are already
+travelling. **Pause** freezes both movement and the automatic spawn scheduler;
+**Resume** continues both from their current state. **Reset vehicles** clears
+the shared fleet and resets the generator seed and schedule without changing
+the selected intensity. The active count includes the shared simulation fleet
+and automatic spawning stops at ten active vehicles.
 
 In development builds, the panel also provides **Stop leader** and **Start
 leader**. These controls affect only the leading active vehicle on the shared

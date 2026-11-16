@@ -16,6 +16,21 @@ export type VehicleDemoCommand =
 /** Identifies the compact route panel view. */
 export type VehicleTrafficMode = 'automatic' | 'manual';
 
+/** Selects the simulation-time interval used by automatic traffic generation. */
+export type TrafficIntensity = 'high' | 'low' | 'normal';
+
+/** Defines the automatic spawn interval for each traffic intensity preference. */
+export const TRAFFIC_INTENSITY_INTERVAL_SECONDS: Readonly<
+    Record<TrafficIntensity, number>
+> = Object.freeze({
+    high: 1,
+    low: 5,
+    normal: 2,
+});
+
+/** Selects the default automatic traffic intensity. */
+export const DEFAULT_TRAFFIC_INTENSITY: TrafficIntensity = 'normal';
+
 /** Selects the number of vehicles requested for one route slot. */
 export type VehicleRouteCount = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
 
@@ -41,6 +56,7 @@ interface VehicleDemoState {
     readonly leaderStopped: boolean;
     readonly routeCounts: Readonly<Record<RouteSlotId, VehicleRouteCount>>;
     readonly status: VehicleDemoStatus;
+    readonly trafficIntensity: TrafficIntensity;
     readonly trafficMode: VehicleTrafficMode;
     requestSpawn: (routeSlots: readonly RouteSlotId[]) => void;
     requestCommand: (command: Exclude<VehicleDemoCommand, 'none'>) => void;
@@ -49,6 +65,7 @@ interface VehicleDemoState {
     setLeaderStopped: (leaderStopped: boolean) => void;
     setRouteCount: (slot: RouteSlotId, count: VehicleRouteCount) => void;
     setStatus: (status: VehicleDemoStatus) => void;
+    setTrafficIntensity: (trafficIntensity: TrafficIntensity) => void;
     setTrafficMode: (trafficMode: VehicleTrafficMode) => void;
 }
 
@@ -60,6 +77,7 @@ export const useVehicleDemoStore = create<VehicleDemoState>()((set) => ({
     leaderStopped: false,
     routeCounts: { a: 1, b: 1 },
     status: 'idle',
+    trafficIntensity: DEFAULT_TRAFFIC_INTENSITY,
     trafficMode: 'manual',
     requestSpawn: (routeSlots) =>
         set((state) => ({
@@ -82,5 +100,6 @@ export const useVehicleDemoStore = create<VehicleDemoState>()((set) => ({
             routeCounts: { ...state.routeCounts, [slot]: count },
         })),
     setStatus: (status) => set({ status }),
+    setTrafficIntensity: (trafficIntensity) => set({ trafficIntensity }),
     setTrafficMode: (trafficMode) => set({ trafficMode }),
 }));

@@ -59,7 +59,7 @@ export class AutomaticTrafficGenerator {
     private readonly fixedStepSeconds: number;
     private readonly recentRouteKeys: string[] = [];
     private readonly seed: number;
-    private readonly spawnIntervalSeconds: number;
+    private spawnIntervalSeconds: number;
     private readonly laneEndpoints: readonly LaneEndpoint[];
 
     constructor(
@@ -152,6 +152,36 @@ export class AutomaticTrafficGenerator {
         }
 
         return fallbackRoute;
+    }
+
+    /** Returns the current simulation-time interval between spawn attempts. */
+    getSpawnIntervalSeconds(): number {
+        return this.spawnIntervalSeconds;
+    }
+
+    /**
+     * Changes the spawn interval while preserving proportional scheduler progress.
+     *
+     * The seeded route sequence, vehicle IDs, recent routes, and active vehicles
+     * remain untouched. A partially elapsed interval is mapped to the same
+     * fraction of the new interval, preventing an interval change from creating
+     * an additional spawn attempt by itself.
+     */
+    setSpawnIntervalSeconds(spawnIntervalSeconds: number): void {
+        const nextIntervalSeconds: number = Math.max(
+            Number.EPSILON,
+            spawnIntervalSeconds,
+        );
+        const progress: number = Math.min(
+            1,
+            Math.max(
+                0,
+                this.elapsedSinceSpawnSeconds / this.spawnIntervalSeconds,
+            ),
+        );
+
+        this.spawnIntervalSeconds = nextIntervalSeconds;
+        this.elapsedSinceSpawnSeconds = progress * nextIntervalSeconds;
     }
 
     /** Restores the configured seed and clears scheduling and route history. */

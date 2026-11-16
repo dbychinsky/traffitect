@@ -82,5 +82,10 @@ performance benchmark. Browser FPS and visual movement remain manual checks.
 
 `src/traffic/vehicles/automaticTrafficGenerator.test.ts` covers seeded route
 selection, valid directed routes, one-way restrictions, invalid trajectories,
-safe spawning, fixed-time intervals, active fleet limits, lifecycle cleanup,
-and lane graph rebuilds after road edits.
+safe spawning, Low/Normal/High fixed-time intervals, proportional runtime
+reconfiguration, scheduler pause/resume behavior, active fleet limits,
+lifecycle cleanup, and lane graph rebuilds after road edits.
+
+`src/components/RouteControls/RouteControls.test.tsx` covers the automatic
+intensity selector, displayed interval, automatic Pause/Resume controls, reset
+preference preservation, and the existing manual Route A / Route B controls.

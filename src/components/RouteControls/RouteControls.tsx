@@ -1,9 +1,11 @@
 import type { ChangeEvent, ReactElement } from 'react';
 import {
     useVehicleDemoStore,
+    TRAFFIC_INTENSITY_INTERVAL_SECONDS,
     type VehicleDemoCommand,
     type VehicleDemoStatus,
     type VehicleRouteCount,
+    type TrafficIntensity,
     type VehicleTrafficMode,
 } from '#/state/vehicleDemoStore';
 import {
@@ -39,6 +41,12 @@ export function RouteControls(): ReactElement {
     );
     const automaticTrafficEnabled = useVehicleDemoStore(
         (state) => state.automaticTrafficEnabled,
+    );
+    const setTrafficIntensity = useVehicleDemoStore(
+        (state) => state.setTrafficIntensity,
+    );
+    const trafficIntensity = useVehicleDemoStore(
+        (state) => state.trafficIntensity,
     );
     const routeCounts = useVehicleDemoStore((state) => state.routeCounts);
     const setRouteCount = useVehicleDemoStore((state) => state.setRouteCount);
@@ -112,10 +120,17 @@ export function RouteControls(): ReactElement {
             ) : (
                 <AutomaticTrafficControls
                     activeVehicleCount={activeVehicleCount}
+                    canPause={canPause}
+                    canResume={canResume}
                     isGenerating={automaticTrafficEnabled}
+                    trafficIntensity={trafficIntensity}
                     onReset={() => requestCommand('reset')}
+                    onPauseResume={() =>
+                        requestCommand(canPause ? 'pause' : 'resume')
+                    }
                     onStart={() => requestCommand('start-automatic')}
                     onStop={() => requestCommand('stop-automatic')}
+                    onIntensityChange={setTrafficIntensity}
                 />
             )}
         </section>
@@ -298,26 +313,59 @@ function ManualRouteControls({
 
 interface AutomaticTrafficControlsProps {
     readonly activeVehicleCount: number;
+    readonly canPause: boolean;
+    readonly canResume: boolean;
     readonly isGenerating: boolean;
+    readonly trafficIntensity: TrafficIntensity;
     readonly onReset: () => void;
+    readonly onPauseResume: () => void;
     readonly onStart: () => void;
     readonly onStop: () => void;
+    readonly onIntensityChange: (intensity: TrafficIntensity) => void;
 }
 
 function AutomaticTrafficControls({
     activeVehicleCount,
+    canPause,
+    canResume,
     isGenerating,
+    trafficIntensity,
     onReset,
+    onPauseResume,
     onStart,
     onStop,
+    onIntensityChange,
 }: AutomaticTrafficControlsProps): ReactElement {
+    const intervalSeconds: number =
+        TRAFFIC_INTENSITY_INTERVAL_SECONDS[trafficIntensity];
+
     return (
         <div className={styles.automaticControls}>
             <p className={styles.automaticSummary}>
                 Active vehicles: {activeVehicleCount} /{' '}
                 {MAXIMUM_AUTOMATIC_VEHICLE_COUNT}
             </p>
-            <p className={styles.automaticSummary}>Spawn interval: 2 seconds</p>
+            <label className={styles.intensity}>
+                <span className={styles.selectionLabel}>Intensity</span>
+                <select
+                    aria-label="Traffic intensity"
+                    value={trafficIntensity}
+                    onChange={(event) => {
+                        const nextIntensity: string = event.target.value;
+
+                        if (isTrafficIntensity(nextIntensity)) {
+                            onIntensityChange(nextIntensity);
+                        }
+                    }}
+                >
+                    <option value="low">Low</option>
+                    <option value="normal">Normal</option>
+                    <option value="high">High</option>
+                </select>
+            </label>
+            <p className={styles.automaticSummary}>
+                Spawn interval: {intervalSeconds} seconds
+            </p>
             <div className={styles.actions}>
                 <button
                     className={styles.primary}
@@ -330,6 +378,11 @@ function AutomaticTrafficControls({
                 <button disabled={!isGenerating} type="button" onClick={onStop}>
                     Stop spawning
                 </button>
+                {canPause || canResume ? (
+                    <button type="button" onClick={onPauseResume}>
+                        {canPause ? 'Pause' : 'Resume'}
+                    </button>
+                ) : null}
                 <button type="button" onClick={onReset}>
                     Reset vehicles
                 </button>
@@ -441,6 +494,10 @@ function isVehicleRouteCount(value: number): value is VehicleRouteCount {
         value >= 1 &&
         value <= MAX_ROUTE_VEHICLE_COUNT
     );
+}
+
+function isTrafficIntensity(value: string): value is TrafficIntensity {
+    return value === 'low' || value === 'normal' || value === 'high';
 }
 
 function getRouteStatusLabel(status: VehicleRoutingStatus): string {

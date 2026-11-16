@@ -29,6 +29,7 @@ describe('RouteControls', () => {
             leaderStopped: false,
             routeCounts: { a: 1, b: 1 },
             status: 'idle',
+            trafficIntensity: 'normal',
             trafficMode: 'manual',
         });
         useVehicleRoutingStore.setState({
@@ -207,6 +208,46 @@ describe('RouteControls', () => {
 
         fireEvent.click(screen.getByRole('button', { name: 'Reset vehicles' }));
         expect(useVehicleDemoStore.getState().command.type).toBe('reset');
+    });
+
+    it('changes automatic intensity and exposes pause and resume controls', () => {
+        useVehicleDemoStore.setState({
+            automaticTrafficEnabled: true,
+            status: 'running',
+            trafficMode: 'automatic',
+        });
+        render(<RouteControls />);
+
+        const intensity = screen.getByRole('combobox', {
+            name: 'Traffic intensity',
+        });
+
+        expect(intensity).toHaveValue('normal');
+        expect(
+            screen.getByText('Spawn interval: 2 seconds'),
+        ).toBeInTheDocument();
+        expect(
+            screen.getByRole('button', { name: 'Pause' }),
+        ).toBeInTheDocument();
+
+        fireEvent.change(intensity, { target: { value: 'low' } });
+        expect(useVehicleDemoStore.getState().trafficIntensity).toBe('low');
+        expect(
+            screen.getByText('Spawn interval: 5 seconds'),
+        ).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+        expect(useVehicleDemoStore.getState().command.type).toBe('pause');
+
+        act(() => useVehicleDemoStore.setState({ status: 'paused' }));
+        expect(
+            screen.getByRole('button', { name: 'Resume' }),
+        ).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
+        expect(useVehicleDemoStore.getState().command.type).toBe('resume');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Reset vehicles' }));
+        expect(useVehicleDemoStore.getState().trafficIntensity).toBe('low');
     });
 });
 

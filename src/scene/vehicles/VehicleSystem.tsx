@@ -10,8 +10,10 @@ import type { Group } from 'three';
 import { sceneColors } from '#/shared/theme/colors';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 import {
+    TRAFFIC_INTENSITY_INTERVAL_SECONDS,
     useVehicleDemoStore,
     type VehicleDemoCommand,
+    type TrafficIntensity,
 } from '#/state/vehicleDemoStore';
 import {
     useVehicleRoutingStore,
@@ -44,6 +46,9 @@ const VEHICLE_SLOT_INDICES: readonly number[] = Array.from(
 export function VehicleSystem(): ReactElement {
     const network = useRoadEditorStore((state) => state.network);
     const command = useVehicleDemoStore((state) => state.command);
+    const trafficIntensity = useVehicleDemoStore(
+        (state) => state.trafficIntensity,
+    );
     const routeSlots = useVehicleRoutingStore((state) => state.slots);
     const simulationRef = useRef<VehicleSimulation | null>(null);
     const vehicleGroupsRef = useRef<Array<Group | null>>([]);
@@ -77,7 +82,7 @@ export function VehicleSystem(): ReactElement {
         if (previousNetworkRef.current !== network) {
             simulationRef.current?.reset();
             automaticTrafficGeneratorRef.current =
-                new AutomaticTrafficGenerator(laneGraph);
+                createAutomaticTrafficGenerator(laneGraph);
             previousNetworkRef.current = network;
             useVehicleDemoStore.getState().setLeaderStopped(false);
             useVehicleDemoStore.getState().setActiveVehicleCount(0);
@@ -91,6 +96,12 @@ export function VehicleSystem(): ReactElement {
             useVehicleRoutingStore.getState().invalidateRoute();
         }
     }, [laneGraph, network]);
+
+    useEffect(() => {
+        automaticTrafficGeneratorRef.current?.setSpawnIntervalSeconds(
+            getAutomaticTrafficIntervalSeconds(trafficIntensity),
+        );
+    }, [trafficIntensity]);
 
     useEffect(() => {
         if (command.type === 'none') {
@@ -218,24 +229,47 @@ function applyVehicleCommand(
             return;
         case 'start-automatic':
             simulationRef.current ??= new VehicleSimulation(graph);
-            automaticTrafficGeneratorRef.current =
-                new AutomaticTrafficGenerator(graph);
+            automaticTrafficGeneratorRef.current ??=
+                createAutomaticTrafficGenerator(graph);
+            automaticTrafficGeneratorRef.current.setSpawnIntervalSeconds(
+                getAutomaticTrafficIntervalSeconds(
+                    useVehicleDemoStore.getState().trafficIntensity,
+                ),
+            );
             useVehicleDemoStore.getState().setAutomaticTrafficEnabled(true);
             useVehicleDemoStore.getState().setStatus('running');
             return;
         case 'stop-automatic':
             useVehicleDemoStore.getState().setAutomaticTrafficEnabled(false);
-            useVehicleDemoStore
-                .getState()
-                .setStatus(
-                    simulationRef.current?.getVehicles().length === 0
-                        ? 'idle'
-                        : 'running',
-                );
+            if (useVehicleDemoStore.getState().status !== 'paused') {
+                useVehicleDemoStore
+                    .getState()
+                    .setStatus(
+                        simulationRef.current?.getVehicles().length === 0
+                            ? 'idle'
+                            : 'running',
+                    );
+            }
             return;
         case 'none':
             return;
     }
+}
+
+function createAutomaticTrafficGenerator(
+    graph: LaneGraph,
+): AutomaticTrafficGenerator {
+    return new AutomaticTrafficGenerator(graph, {
+        spawnIntervalSeconds: getAutomaticTrafficIntervalSeconds(
+            useVehicleDemoStore.getState().trafficIntensity,
+        ),
+    });
+}
+
+function getAutomaticTrafficIntervalSeconds(
+    intensity: TrafficIntensity,
+): number {
+    return TRAFFIC_INTENSITY_INTERVAL_SECONDS[intensity];
 }
 
 function advanceAutomaticTraffic(
@@ -250,7 +284,7 @@ function advanceAutomaticTraffic(
         return;
     }
 
-    generatorRef.current ??= new AutomaticTrafficGenerator(graph);
+    generatorRef.current ??= createAutomaticTrafficGenerator(graph);
     generatorRef.current.advance(elapsedSeconds, simulation);
 }
 
