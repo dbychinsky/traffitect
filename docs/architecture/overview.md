@@ -6,8 +6,10 @@ The current implementation is a browser prototype. It renders a 3D scene with
 a ground plane, lighting, and map camera controls. It includes a straight road
 editor with two-click construction, endpoint snapping, a minimal explicit road
 network, a deterministic data-only lane graph, vehicle routing, and a fixed-step
-vehicle simulation for a five- or ten-vehicle demo fleet. It includes basic
-same-path car following, but does not contain traffic generation, lane changes,
+vehicle simulation for two route slots and a ten-vehicle demo fleet. It
+includes
+basic same-path car following, but does not contain traffic generation, lane
+changes,
 traffic lights, intersection priorities, cross-traffic collision avoidance, or
 persistence.
 
@@ -150,6 +152,11 @@ per-frame object positions, road data, or vehicle data.
   smooth acceleration and braking, applies deterministic follower reaction
   delays, applies small deterministic spacing variations above the minimum
   gap, enforces vehicle-length-aware gaps, and rejects unsafe spawns.
+- `src/traffic/vehicles/junctionCoordinator.ts` builds the existing intersection
+  conflict and priority graphs for the LaneGraph. It controls approaches to
+  conflicting connections through the shared fixed-step simulation, while
+  preserving independent non-conflicting movements and deterministic fallback
+  ordering for unresolved pairs.
 - The simulation samples lane centerlines and LaneGraph junction trajectories
   by arc length, so a vehicle uses its actual directed lane and keeps a stable
   world-space speed on straight and curved paths.
@@ -175,11 +182,15 @@ per-frame object positions, road data, or vehicle data.
 - `src/traffic/vehicles/vehiclePath.ts` interpolates neighboring polyline
   tangents while sampling by distance, avoiding heading jumps at curve samples
   and path transitions.
-- `src/state/vehicleRoutingStore.ts` keeps selected endpoints and a calculated
-  route, but never per-frame vehicle data. `RoadEditorInput` selects a lane
-  position only while the compact route control is in selection mode.
-- Road network changes reset the vehicle fleet and invalidate its calculated
-  route. The endpoints remain available so the user can calculate a new route.
+- `src/state/vehicleRoutingStore.ts` keeps two independent endpoint selections
+  and calculated routes, but never per-frame vehicle data. `RoadEditorInput`
+  selects a lane position for the active route slot only while the compact route
+  control is in selection mode.
+- `src/traffic/vehicles/vehicleSpawning.ts` creates immutable route snapshots
+  and adds requested slot fleets to one simulation before its next fixed step.
+  It enforces the global ten-vehicle limit and reports safe-spawn blocking.
+- Road network changes reset the vehicle fleet and invalidate both calculated
+  routes. The endpoints remain available so each route can be calculated again.
 
 ### Shared UI
 

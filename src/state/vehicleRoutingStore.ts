@@ -7,7 +7,18 @@ import type {
 /** Identifies the endpoint currently selected from the road scene. */
 export type RouteSelectionMode = 'destination' | 'none' | 'start';
 
-/** Describes the current UI state of the selected fleet route. */
+/** Identifies one independently configured vehicle route. */
+export type RouteSlotId = 'a' | 'b';
+
+/** Stores the selected points and calculated route for one route slot. */
+export interface VehicleRouteSlot {
+    readonly destination: RoutingLanePosition | null;
+    readonly route: CalculatedRoute | null;
+    readonly start: RoutingLanePosition | null;
+    readonly status: VehicleRoutingStatus;
+}
+
+/** Describes the lifecycle of one configured vehicle route. */
 export type VehicleRoutingStatus =
     | 'idle'
     | 'invalid'
@@ -18,62 +29,133 @@ export type VehicleRoutingStatus =
     | 'unavailable';
 
 interface VehicleRoutingState {
-    readonly destination: RoutingLanePosition | null;
+    readonly activeSlot: RouteSlotId;
+    readonly slots: Readonly<Record<RouteSlotId, VehicleRouteSlot>>;
     invalidateRoute: () => void;
-    readonly route: CalculatedRoute | null;
     readonly selectionMode: RouteSelectionMode;
-    readonly start: RoutingLanePosition | null;
-    readonly status: VehicleRoutingStatus;
     clearRoute: () => void;
     setDestination: (destination: RoutingLanePosition) => void;
     setRoute: (route: CalculatedRoute | null) => void;
+    setRouteForSlot: (slot: RouteSlotId, route: CalculatedRoute | null) => void;
+    setActiveSlot: (slot: RouteSlotId) => void;
     setSelectionMode: (selectionMode: RouteSelectionMode) => void;
     setStart: (start: RoutingLanePosition) => void;
     setStatus: (status: VehicleRoutingStatus) => void;
+    setStatusForSlot: (slot: RouteSlotId, status: VehicleRoutingStatus) => void;
 }
 
 /** Holds selected route endpoints and route lifecycle state without frame data. */
 export const useVehicleRoutingStore = create<VehicleRoutingState>()((set) => ({
-    destination: null,
+    activeSlot: 'a',
+    slots: {
+        a: createEmptyRouteSlot(),
+        b: createEmptyRouteSlot(),
+    },
     invalidateRoute: () =>
-        set({ route: null, selectionMode: 'none', status: 'invalid' }),
-    route: null,
+        set((state) => ({
+            selectionMode: 'none',
+            slots: invalidateRouteSlots(state.slots),
+        })),
     selectionMode: 'none',
-    start: null,
-    status: 'idle',
     clearRoute: () =>
-        set({
-            destination: null,
-            route: null,
+        set((state) => ({
             selectionMode: 'none',
-            start: null,
-            status: 'idle',
-        }),
+            slots: updateRouteSlot(state.slots, state.activeSlot, () =>
+                createEmptyRouteSlot(),
+            ),
+        })),
     setDestination: (destination) =>
-        set({
-            destination,
-            route: null,
+        set((state) => ({
             selectionMode: 'none',
-            status: 'idle',
-        }),
+            slots: updateRouteSlot(state.slots, state.activeSlot, (slot) => ({
+                ...slot,
+                destination,
+                route: null,
+                status: 'idle',
+            })),
+        })),
     setRoute: (route) =>
-        set({ route, status: route === null ? 'unavailable' : 'ready' }),
+        set((state) => ({
+            slots: updateRouteSlot(state.slots, state.activeSlot, (slot) => ({
+                ...slot,
+                route,
+                status: route === null ? 'unavailable' : 'ready',
+            })),
+        })),
+    setRouteForSlot: (slotId, route) =>
+        set((state) => ({
+            slots: updateRouteSlot(state.slots, slotId, (slot) => ({
+                ...slot,
+                route,
+                status: route === null ? 'unavailable' : 'ready',
+            })),
+        })),
+    setActiveSlot: (activeSlot) => set({ activeSlot, selectionMode: 'none' }),
     setSelectionMode: (selectionMode) =>
-        set({
+        set((state) => ({
             selectionMode,
-            status:
-                selectionMode === 'none'
-                    ? 'idle'
-                    : selectionMode === 'start'
-                      ? 'selecting-start'
-                      : 'selecting-destination',
-        }),
+            slots: updateRouteSlot(state.slots, state.activeSlot, (slot) => ({
+                ...slot,
+                status:
+                    selectionMode === 'none'
+                        ? 'idle'
+                        : selectionMode === 'start'
+                          ? 'selecting-start'
+                          : 'selecting-destination',
+            })),
+        })),
     setStart: (start) =>
-        set({
-            route: null,
+        set((state) => ({
             selectionMode: 'none',
-            start,
-            status: 'idle',
-        }),
-    setStatus: (status) => set({ status }),
+            slots: updateRouteSlot(state.slots, state.activeSlot, (slot) => ({
+                ...slot,
+                route: null,
+                start,
+                status: 'idle',
+            })),
+        })),
+    setStatus: (status) =>
+        set((state) => ({
+            slots: updateRouteSlot(state.slots, state.activeSlot, (slot) => ({
+                ...slot,
+                status,
+            })),
+        })),
+    setStatusForSlot: (slotId, status) =>
+        set((state) => ({
+            slots: updateRouteSlot(state.slots, slotId, (slot) => ({
+                ...slot,
+                status,
+            })),
+        })),
 }));
+
+function createEmptyRouteSlot(): VehicleRouteSlot {
+    return {
+        destination: null,
+        route: null,
+        start: null,
+        status: 'idle',
+    };
+}
+
+function invalidateRouteSlots(
+    slots: Readonly<Record<RouteSlotId, VehicleRouteSlot>>,
+): Readonly<Record<RouteSlotId, VehicleRouteSlot>> {
+    return {
+        a: invalidateRouteSlot(slots.a),
+        b: invalidateRouteSlot(slots.b),
+    };
+}
+
+function invalidateRouteSlot(slot: VehicleRouteSlot): VehicleRouteSlot {
+    return { ...slot, route: null, status: 'invalid' };
+}
+
+function updateRouteSlot(
+    slots: Readonly<Record<RouteSlotId, VehicleRouteSlot>>,
+    slotId: RouteSlotId,
+    update: (slot: VehicleRouteSlot) => VehicleRouteSlot,
+): Readonly<Record<RouteSlotId, VehicleRouteSlot>> {
+    return { ...slots, [slotId]: update(slots[slotId]) };
+}

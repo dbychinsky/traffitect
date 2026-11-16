@@ -6,6 +6,10 @@ import type {
     VehicleRoute,
 } from './vehicleModel';
 import { resolveVehicleRoutePaths, type VehicleRoutePath } from './routePaths';
+import {
+    JunctionCoordinator,
+    type JunctionVehicleState,
+} from './junctionCoordinator';
 import { sampleVehiclePath } from './vehiclePath';
 
 const DEFAULT_FIXED_STEP_SECONDS: number = 1 / 60;
@@ -18,6 +22,7 @@ const DEFAULT_MINIMUM_REACTION_DELAY_SECONDS: number = 0.4;
 const DEFAULT_MAXIMUM_REACTION_DELAY_SECONDS: number = 1.1;
 const MAX_FOLLOWING_GAP_VARIATION: number = 0.24;
 const DISTANCE_EPSILON: number = 0.000001;
+const JUNCTION_STOP_LINE_DISTANCE: number = 0.3;
 
 /** Configures deterministic movement for a vehicle simulation instance. */
 export interface VehicleSimulationOptions {
@@ -46,6 +51,7 @@ export class VehicleSimulation {
     private readonly completedVehicles: Map<VehicleId, Vehicle> = new Map();
     private readonly vehicles: Map<VehicleId, VehicleRuntime> = new Map();
     private readonly graph: LaneGraph;
+    private readonly junctionCoordinator: JunctionCoordinator;
     private stoppedLeaderId: VehicleId | null = null;
 
     constructor(
@@ -76,6 +82,7 @@ export class VehicleSimulation {
         this.vehicleLength = options.vehicleLength ?? DEFAULT_VEHICLE_LENGTH;
         this.defaultRoute = route;
         this.graph = graph;
+        this.junctionCoordinator = new JunctionCoordinator(graph);
     }
 
     /** Creates or replaces one vehicle on a validated route. */
@@ -397,6 +404,8 @@ export class VehicleSimulation {
     private advanceFixedStepForVehicles(): void {
         const plans: Map<VehicleId, VehicleStepPlan> = new Map();
         const visitingVehicleIds: Set<VehicleId> = new Set();
+        const junctionStopDistances: ReadonlyMap<VehicleId, number> =
+            this.createJunctionStopDistances();
 
         for (const runtime of this.vehicles.values()) {
             if (runtime.currentVehicle.movementState !== 'running') {
@@ -409,6 +418,7 @@ export class VehicleSimulation {
                 this.fixedStepSeconds,
                 plans,
                 visitingVehicleIds,
+                junctionStopDistances,
             );
         }
 
@@ -443,6 +453,50 @@ export class VehicleSimulation {
         for (const vehicleId of completedVehicleIds) {
             this.vehicles.delete(vehicleId);
         }
+    }
+
+    private createJunctionStopDistances(): ReadonlyMap<VehicleId, number> {
+        const junctionVehicles: JunctionVehicleState[] = [];
+
+        for (const runtime of this.vehicles.values()) {
+            const state: JunctionVehicleState | null =
+                createJunctionVehicleState(runtime);
+
+            if (state !== null) {
+                junctionVehicles.push(state);
+            }
+        }
+
+        const yieldingVehicleIds: ReadonlySet<string> =
+            this.junctionCoordinator.getYieldingVehicleIds(junctionVehicles);
+        const stopDistances: Map<VehicleId, number> = new Map();
+
+        for (const runtime of this.vehicles.values()) {
+            const vehicle: Vehicle = runtime.currentVehicle;
+
+            if (!yieldingVehicleIds.has(vehicle.id)) {
+                continue;
+            }
+
+            const currentPath: VehicleRoutePath | undefined =
+                runtime.routePaths[runtime.routeStepIndex];
+
+            if (currentPath?.step.kind !== 'lane') {
+                continue;
+            }
+
+            stopDistances.set(
+                vehicle.id,
+                Math.max(
+                    currentPath.metrics.length -
+                        vehicle.progress -
+                        JUNCTION_STOP_LINE_DISTANCE,
+                    0,
+                ),
+            );
+        }
+
+        return stopDistances;
     }
 
     private advanceVehicleByDistance(
@@ -742,6 +796,38 @@ function getVehicleRouteDistance(runtime: VehicleRuntime): number {
     return routeDistance;
 }
 
+function createJunctionVehicleState(
+    runtime: VehicleRuntime,
+): JunctionVehicleState | null {
+    const vehicle: Vehicle = runtime.currentVehicle;
+    const currentPath: VehicleRoutePath | undefined =
+        runtime.routePaths[runtime.routeStepIndex];
+
+    if (currentPath?.step.kind === 'connection') {
+        return {
+            connectionId: currentPath.step.id,
+            id: vehicle.id,
+            isInConnection: true,
+        };
+    }
+
+    if (vehicle.movementState !== 'running') {
+        return null;
+    }
+
+    const nextPath: VehicleRoutePath | undefined =
+        runtime.routePaths[runtime.routeStepIndex + 1];
+
+    return currentPath?.step.kind === 'lane' &&
+        nextPath?.step.kind === 'connection'
+        ? {
+              connectionId: nextPath.step.id,
+              id: vehicle.id,
+              isInConnection: false,
+          }
+        : null;
+}
+
 function calculateReactionDelay(
     vehicleId: VehicleId,
     minimumDelaySeconds: number,
@@ -813,6 +899,7 @@ function calculateVehicleStepPlan(
     fixedStepSeconds: number,
     plans: Map<VehicleId, VehicleStepPlan>,
     visitingVehicleIds: Set<VehicleId>,
+    junctionStopDistances: ReadonlyMap<VehicleId, number>,
 ): VehicleStepPlan {
     const vehicleId: VehicleId = runtime.currentVehicle.id;
     const existingPlan: VehicleStepPlan | undefined = plans.get(vehicleId);
@@ -834,9 +921,13 @@ function calculateVehicleStepPlan(
         runtime,
         fixedStepSeconds,
     );
+    const junctionTargetSpeed: number = calculateJunctionTargetSpeed(
+        runtime.currentVehicle,
+        junctionStopDistances.get(vehicleId),
+    );
     const nextSpeed: number = calculateNextSpeed(
         runtime.currentVehicle,
-        targetSpeed,
+        Math.min(targetSpeed, junctionTargetSpeed),
         fixedStepSeconds,
     );
     const requestedDistance: number = calculateTravelDistance(
@@ -844,7 +935,7 @@ function calculateVehicleStepPlan(
         nextSpeed,
         fixedStepSeconds,
     );
-    const plan: VehicleStepPlan = createSafeStepPlan(
+    const followingPlan: VehicleStepPlan = createSafeStepPlan(
         runtime,
         leader,
         requestedDistance,
@@ -853,7 +944,20 @@ function calculateVehicleStepPlan(
         vehicles,
         plans,
         visitingVehicleIds,
+        junctionStopDistances,
     );
+    const junctionStopDistance: number | undefined =
+        junctionStopDistances.get(vehicleId);
+    const plan: VehicleStepPlan =
+        junctionStopDistance === undefined
+            ? followingPlan
+            : limitVehicleStepToDistance(
+                  runtime.currentVehicle,
+                  followingPlan.travelDistance,
+                  followingPlan.nextSpeed,
+                  junctionStopDistance,
+                  fixedStepSeconds,
+              );
 
     visitingVehicleIds.delete(vehicleId);
     plans.set(vehicleId, plan);
@@ -869,6 +973,7 @@ function createSafeStepPlan(
     vehicles: ReadonlyMap<VehicleId, VehicleRuntime>,
     plans: Map<VehicleId, VehicleStepPlan>,
     visitingVehicleIds: Set<VehicleId>,
+    junctionStopDistances: ReadonlyMap<VehicleId, number>,
 ): VehicleStepPlan {
     if (leader === null) {
         return { nextSpeed, travelDistance: requestedDistance };
@@ -882,6 +987,7 @@ function createSafeStepPlan(
                   fixedStepSeconds,
                   plans,
                   visitingVehicleIds,
+                  junctionStopDistances,
               )
             : { nextSpeed: 0, travelDistance: 0 };
     const availableDistance: number = Math.max(
@@ -1006,6 +1112,30 @@ function calculateTargetSpeed(
     return Math.min(
         vehicle.desiredSpeed,
         Math.sqrt(Math.max(safeSpeedSquared, 0)),
+    );
+}
+
+function calculateJunctionTargetSpeed(
+    vehicle: Vehicle,
+    stopDistance: number | undefined,
+): number {
+    if (stopDistance === undefined) {
+        return vehicle.desiredSpeed;
+    }
+
+    const brakingDistance: number = Math.max(
+        stopDistance - getPreferredFollowingGap(vehicle),
+        0,
+    );
+
+    return Math.min(
+        vehicle.desiredSpeed,
+        Math.sqrt(
+            Math.max(
+                2 * vehicle.comfortableBrakingDeceleration * brakingDistance,
+                0,
+            ),
+        ),
     );
 }
 

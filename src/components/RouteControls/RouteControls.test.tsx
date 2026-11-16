@@ -1,8 +1,14 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { CalculatedRoute } from '#/traffic/routing/model';
+import type {
+    CalculatedRoute,
+    RoutingLanePosition,
+} from '#/traffic/routing/model';
 import { useVehicleDemoStore } from '#/state/vehicleDemoStore';
-import { useVehicleRoutingStore } from '#/state/vehicleRoutingStore';
+import {
+    useVehicleRoutingStore,
+    type VehicleRouteSlot,
+} from '#/state/vehicleRoutingStore';
 import { RouteControls } from './RouteControls';
 
 const start = { distance: 2, laneId: 'road:forward:0' } as const;
@@ -17,123 +23,140 @@ const route: CalculatedRoute = {
 describe('RouteControls', () => {
     beforeEach(() => {
         useVehicleDemoStore.setState({
-            command: { id: 0, type: 'none' },
-            fleetSize: 5,
+            command: { id: 0, routeSlots: [], type: 'none' },
             leaderStopped: false,
+            routeCounts: { a: 1, b: 1 },
             status: 'idle',
         });
         useVehicleRoutingStore.setState({
-            destination: null,
-            route: null,
+            activeSlot: 'a',
             selectionMode: 'none',
-            start: null,
-            status: 'idle',
+            slots: {
+                a: createEmptySlot(),
+                b: createEmptySlot(),
+            },
         });
     });
 
-    it('shows one compact panel with start as the initial step', () => {
+    it('shows two compact route slots with one vehicle by default', () => {
         render(<RouteControls />);
 
         expect(
-            screen.getByRole('heading', { name: 'Vehicle route' }),
+            screen.getByRole('heading', { name: 'Vehicle routes' }),
         ).toBeInTheDocument();
-        expect(screen.getByRole('status')).toHaveTextContent(
-            'Select start point',
-        );
         expect(
-            screen.getByRole('button', { name: 'Start vehicles' }),
+            screen.getByRole('combobox', { name: 'Route A vehicle count' }),
+        ).toHaveValue('1');
+        expect(
+            screen.getByRole('combobox', { name: 'Route B vehicle count' }),
+        ).toHaveValue('1');
+        expect(
+            screen.getByRole('button', { name: 'Start both routes' }),
         ).toBeDisabled();
-        expect(
-            screen.queryByRole('button', { name: 'Calculate route' }),
-        ).toBeNull();
-        expect(
-            screen.queryByRole('button', { name: 'Start route' }),
-        ).toBeNull();
     });
 
-    it('activates start and destination selection and reflects selected points', () => {
+    it('keeps Canvas selection state independent for Route A and Route B', () => {
         render(<RouteControls />);
 
-        fireEvent.click(screen.getByRole('button', { name: 'Select start' }));
-        expect(useVehicleRoutingStore.getState().selectionMode).toBe('start');
-        expect(screen.getByRole('status')).toHaveTextContent(
-            'Select start point',
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Route A start selection' }),
         );
+        expect(useVehicleRoutingStore.getState().activeSlot).toBe('a');
+        expect(useVehicleRoutingStore.getState().selectionMode).toBe('start');
 
         act(() => useVehicleRoutingStore.getState().setStart(start));
+        fireEvent.click(screen.getByRole('button', { name: 'Route B' }));
         fireEvent.click(
-            screen.getByRole('button', { name: 'Select destination' }),
+            screen.getByRole('button', { name: 'Route B start selection' }),
         );
-        expect(useVehicleRoutingStore.getState().selectionMode).toBe(
-            'destination',
-        );
+        act(() => useVehicleRoutingStore.getState().setStart(destination));
 
-        act(() =>
-            useVehicleRoutingStore.getState().setDestination(destination),
+        expect(useVehicleRoutingStore.getState().slots.a.start).toEqual(start);
+        expect(useVehicleRoutingStore.getState().slots.b.start).toEqual(
+            destination,
         );
-        expect(
-            screen.getByRole('button', { name: 'Change start' }),
-        ).toHaveTextContent('Selected');
-        expect(
-            screen.getByRole('button', { name: 'Change destination' }),
-        ).toHaveTextContent('Selected');
     });
 
-    it('selects a supported fleet size before spawning', () => {
+    it('changes only the selected route count', () => {
         render(<RouteControls />);
 
-        fireEvent.click(screen.getByRole('button', { name: 'Ten vehicles' }));
+        fireEvent.change(
+            screen.getByRole('combobox', { name: 'Route A vehicle count' }),
+            { target: { value: '5' } },
+        );
 
-        expect(useVehicleDemoStore.getState().fleetSize).toBe(10);
-        expect(
-            screen.getByRole('button', { name: 'Ten vehicles' }),
-        ).toHaveAttribute('aria-pressed', 'true');
+        expect(useVehicleDemoStore.getState().routeCounts).toEqual({
+            a: 5,
+            b: 1,
+        });
     });
 
-    it('enables start only after an automatic legal route is available', () => {
+    it('enables the simultaneous action only when both routes are ready', () => {
         useVehicleRoutingStore.setState({
-            destination,
-            route,
-            selectionMode: 'none',
-            start,
-            status: 'ready',
+            slots: {
+                a: createReadySlot(start, destination),
+                b: createReadySlot(destination, start),
+            },
         });
         render(<RouteControls />);
 
-        expect(screen.getByRole('status')).toHaveTextContent('Route ready');
         expect(
-            screen.getByRole('button', { name: 'Start vehicles' }),
+            screen.getByRole('button', { name: 'Start both routes' }),
         ).toBeEnabled();
-        fireEvent.click(screen.getByRole('button', { name: 'Start vehicles' }));
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Start both routes' }),
+        );
 
-        expect(useVehicleDemoStore.getState().command.type).toBe('spawn');
+        expect(useVehicleDemoStore.getState().command).toMatchObject({
+            routeSlots: ['a', 'b'],
+            type: 'spawn',
+        });
     });
 
-    it('shows no legal route only after both points are selected', () => {
+    it('preserves individual route launch', () => {
         useVehicleRoutingStore.setState({
-            destination,
-            route: null,
-            selectionMode: 'none',
-            start,
-            status: 'unavailable',
+            slots: {
+                a: createReadySlot(start, destination),
+                b: createEmptySlot(),
+            },
         });
         render(<RouteControls />);
 
-        expect(screen.getByRole('status')).toHaveTextContent('No legal route');
+        fireEvent.click(screen.getByRole('button', { name: 'Start Route A' }));
+
+        expect(useVehicleDemoStore.getState().command).toMatchObject({
+            routeSlots: ['a'],
+            type: 'spawn',
+        });
     });
 
-    it('provides pause, resume and reset for the active vehicle', () => {
+    it('shows explicit invalid route feedback', () => {
         useVehicleRoutingStore.setState({
-            destination,
-            route,
-            selectionMode: 'none',
-            start,
-            status: 'ready',
+            slots: {
+                a: {
+                    ...createReadySlot(start, destination),
+                    route: null,
+                    status: 'unavailable',
+                },
+                b: createEmptySlot(),
+            },
         });
-        useVehicleDemoStore.setState({
-            command: { id: 0, type: 'none' },
-            status: 'running',
+        render(<RouteControls />);
+
+        expect(screen.getByText('No legal route')).toBeInTheDocument();
+        expect(
+            screen.getByRole('button', { name: 'Start Route A' }),
+        ).toBeDisabled();
+    });
+
+    it('provides pause, resume and reset for the active simulation', () => {
+        useVehicleRoutingStore.setState({
+            slots: {
+                a: createReadySlot(start, destination),
+                b: createEmptySlot(),
+            },
         });
+        useVehicleDemoStore.setState({ status: 'running' });
         render(<RouteControls />);
 
         fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
@@ -146,36 +169,25 @@ describe('RouteControls', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
         expect(useVehicleDemoStore.getState().command.type).toBe('reset');
     });
-
-    it('provides development-only leader stop and resume commands', () => {
-        useVehicleRoutingStore.setState({
-            destination,
-            route,
-            selectionMode: 'none',
-            start,
-            status: 'ready',
-        });
-        useVehicleDemoStore.setState({
-            command: { id: 0, type: 'none' },
-            leaderStopped: false,
-            status: 'running',
-        });
-        render(<RouteControls />);
-
-        if (!import.meta.env.DEV) {
-            expect(
-                screen.queryByRole('button', { name: 'Stop leader' }),
-            ).toBeNull();
-            return;
-        }
-
-        fireEvent.click(screen.getByRole('button', { name: 'Stop leader' }));
-        expect(useVehicleDemoStore.getState().command.type).toBe('stop-leader');
-
-        act(() => useVehicleDemoStore.setState({ leaderStopped: true }));
-        fireEvent.click(screen.getByRole('button', { name: 'Start leader' }));
-        expect(useVehicleDemoStore.getState().command.type).toBe(
-            'resume-leader',
-        );
-    });
 });
+
+function createEmptySlot(): VehicleRouteSlot {
+    return {
+        destination: null,
+        route: null,
+        start: null,
+        status: 'idle',
+    };
+}
+
+function createReadySlot(
+    routeStart: RoutingLanePosition,
+    routeDestination: RoutingLanePosition,
+): VehicleRouteSlot {
+    return {
+        destination: routeDestination,
+        route,
+        start: routeStart,
+        status: 'ready',
+    };
+}

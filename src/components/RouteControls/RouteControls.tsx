@@ -1,39 +1,47 @@
-import type { ReactElement } from 'react';
+import type { ChangeEvent, ReactElement } from 'react';
 import {
     useVehicleDemoStore,
-    type VehicleFleetSize,
     type VehicleDemoStatus,
+    type VehicleRouteCount,
 } from '#/state/vehicleDemoStore';
 import {
     useVehicleRoutingStore,
     type RouteSelectionMode,
+    type RouteSlotId,
+    type VehicleRouteSlot,
     type VehicleRoutingStatus,
 } from '#/state/vehicleRoutingStore';
+import { MAX_DEMO_VEHICLE_COUNT } from '#/traffic/vehicles/vehicleSpawning';
 import styles from './RouteControls.module.css';
 
-/** Renders compact controls for selecting and running the vehicle fleet route. */
+const ROUTE_SLOT_IDS: readonly RouteSlotId[] = ['a', 'b'];
+
+/** Renders compact controls for configuring and running two vehicle routes. */
 export function RouteControls(): ReactElement {
-    const destination = useVehicleRoutingStore((state) => state.destination);
+    const activeSlot = useVehicleRoutingStore((state) => state.activeSlot);
     const selectionMode = useVehicleRoutingStore(
         (state) => state.selectionMode,
+    );
+    const setActiveSlot = useVehicleRoutingStore(
+        (state) => state.setActiveSlot,
     );
     const setSelectionMode = useVehicleRoutingStore(
         (state) => state.setSelectionMode,
     );
-    const start = useVehicleRoutingStore((state) => state.start);
-    const route = useVehicleRoutingStore((state) => state.route);
-    const status = useVehicleRoutingStore((state) => state.status);
+    const slots = useVehicleRoutingStore((state) => state.slots);
     const requestCommand = useVehicleDemoStore((state) => state.requestCommand);
-    const fleetSize = useVehicleDemoStore((state) => state.fleetSize);
+    const requestSpawn = useVehicleDemoStore((state) => state.requestSpawn);
+    const routeCounts = useVehicleDemoStore((state) => state.routeCounts);
+    const setRouteCount = useVehicleDemoStore((state) => state.setRouteCount);
     const leaderStopped = useVehicleDemoStore((state) => state.leaderStopped);
-    const setFleetSize = useVehicleDemoStore((state) => state.setFleetSize);
     const vehicleStatus = useVehicleDemoStore((state) => state.status);
     const isDevelopment: boolean = import.meta.env.DEV;
-    const canStart: boolean =
-        route !== null &&
-        vehicleStatus !== 'running' &&
-        vehicleStatus !== 'paused' &&
-        vehicleStatus !== 'spawn-blocked';
+    const activeRoute: VehicleRouteSlot = slots[activeSlot];
+    const requestedVehicleCount: number = routeCounts.a + routeCounts.b;
+    const canStartBoth: boolean =
+        slots.a.route !== null &&
+        slots.b.route !== null &&
+        requestedVehicleCount <= MAX_DEMO_VEHICLE_COUNT;
     const canPause: boolean =
         vehicleStatus === 'running' || vehicleStatus === 'spawn-blocked';
     const canResume: boolean = vehicleStatus === 'paused';
@@ -43,70 +51,100 @@ export function RouteControls(): ReactElement {
         vehicleStatus === 'completed' ||
         vehicleStatus === 'spawn-blocked';
 
+    function selectEndpoint(
+        slot: RouteSlotId,
+        endpoint: Exclude<RouteSelectionMode, 'none'>,
+    ): void {
+        const isSameSelection: boolean =
+            activeSlot === slot && selectionMode === endpoint;
+        setActiveSlot(slot);
+        setSelectionMode(isSameSelection ? 'none' : endpoint);
+    }
+
+    function selectSlot(slot: RouteSlotId): void {
+        setActiveSlot(slot);
+    }
+
+    function changeRouteCount(
+        slot: RouteSlotId,
+        event: ChangeEvent<HTMLSelectElement>,
+    ): void {
+        const count: number = Number(event.target.value);
+
+        if (isVehicleRouteCount(count)) {
+            setRouteCount(slot, count);
+        }
+    }
+
     return (
         <section
             aria-label="Vehicle route controls"
             className={`${styles.root} route-controls`}
         >
-            <h2 className={styles.title}>Vehicle route</h2>
+            <h2 className={styles.title}>Vehicle routes</h2>
             <p className={styles.status} role="status">
                 {getStatusLabel(
-                    status,
+                    activeRoute.status,
                     selectionMode,
-                    start !== null,
-                    destination !== null,
+                    activeRoute.start !== null,
+                    activeRoute.destination !== null,
                     vehicleStatus,
                     leaderStopped,
+                    activeSlot,
                 )}
             </p>
-            <FleetSizeControl
-                disabled={showActiveControls}
-                fleetSize={fleetSize}
-                onChange={setFleetSize}
-            />
-            <div className={styles.selections}>
-                <button
-                    aria-label={
-                        start === null ? 'Select start' : 'Change start'
-                    }
-                    aria-pressed={selectionMode === 'start'}
-                    type="button"
-                    onClick={() =>
-                        setSelectionMode(getNextMode(selectionMode, 'start'))
-                    }
-                >
-                    <span className={styles.selectionLabel}>Start</span>
-                    <span>{start === null ? 'Select point' : 'Selected'}</span>
-                </button>
-                <button
-                    aria-label={
-                        destination === null
-                            ? 'Select destination'
-                            : 'Change destination'
-                    }
-                    aria-pressed={selectionMode === 'destination'}
-                    type="button"
-                    onClick={() =>
-                        setSelectionMode(
-                            getNextMode(selectionMode, 'destination'),
-                        )
-                    }
-                >
-                    <span className={styles.selectionLabel}>Destination</span>
-                    <span>
-                        {destination === null ? 'Select point' : 'Selected'}
-                    </span>
-                </button>
+            <div className={styles.slotTabs} aria-label="Route slots">
+                {ROUTE_SLOT_IDS.map((slot) => (
+                    <button
+                        key={slot}
+                        aria-pressed={activeSlot === slot}
+                        type="button"
+                        onClick={() => selectSlot(slot)}
+                    >
+                        Route {slot.toUpperCase()}
+                    </button>
+                ))}
             </div>
+            <div className={styles.slots}>
+                {ROUTE_SLOT_IDS.map((slot) => (
+                    <RouteSlotControl
+                        key={slot}
+                        count={routeCounts[slot]}
+                        isActive={activeSlot === slot}
+                        selectionMode={selectionMode}
+                        slot={slots[slot]}
+                        slotId={slot}
+                        onCountChange={(event) => changeRouteCount(slot, event)}
+                        onSelectEndpoint={(endpoint) =>
+                            selectEndpoint(slot, endpoint)
+                        }
+                    />
+                ))}
+            </div>
+            {requestedVehicleCount > MAX_DEMO_VEHICLE_COUNT ? (
+                <p className={styles.feedback}>
+                    Route counts exceed the global 10-vehicle limit.
+                </p>
+            ) : null}
             <div className={styles.actions}>
                 <button
-                    disabled={!canStart}
                     className={styles.primary}
+                    disabled={!canStartBoth}
                     type="button"
-                    onClick={() => requestCommand('spawn')}
+                    onClick={() => requestSpawn(ROUTE_SLOT_IDS)}
                 >
-                    Start vehicles
+                    Start both routes
                 </button>
+                {ROUTE_SLOT_IDS.map((slot) => (
+                    <button
+                        key={slot}
+                        disabled={slots[slot].route === null}
+                        type="button"
+                        onClick={() => requestSpawn([slot])}
+                    >
+                        Start Route {slot.toUpperCase()}
+                    </button>
+                ))}
                 {showActiveControls ? (
                     <>
                         <button
@@ -147,6 +185,78 @@ export function RouteControls(): ReactElement {
     );
 }
 
+interface RouteSlotControlProps {
+    readonly count: VehicleRouteCount;
+    readonly isActive: boolean;
+    readonly onCountChange: (event: ChangeEvent<HTMLSelectElement>) => void;
+    readonly onSelectEndpoint: (
+        endpoint: Exclude<RouteSelectionMode, 'none'>,
+    ) => void;
+    readonly selectionMode: RouteSelectionMode;
+    readonly slot: VehicleRouteSlot;
+    readonly slotId: RouteSlotId;
+}
+
+function RouteSlotControl({
+    count,
+    isActive,
+    onCountChange,
+    onSelectEndpoint,
+    selectionMode,
+    slot,
+    slotId,
+}: RouteSlotControlProps): ReactElement {
+    const label: string = `Route ${slotId.toUpperCase()}`;
+
+    return (
+        <fieldset
+            className={`${styles.slot} ${isActive ? styles.activeSlot : ''}`}
+        >
+            <legend>{label}</legend>
+            <button
+                aria-label={`${label} start ${slot.start === null ? 'selection' : 'change'}`}
+                aria-pressed={isActive && selectionMode === 'start'}
+                type="button"
+                onClick={() => onSelectEndpoint('start')}
+            >
+                <span className={styles.selectionLabel}>Start</span>
+                <span>{slot.start === null ? 'Select point' : 'Selected'}</span>
+            </button>
+            <button
+                aria-label={`${label} destination ${slot.destination === null ? 'selection' : 'change'}`}
+                aria-pressed={isActive && selectionMode === 'destination'}
+                type="button"
+                onClick={() => onSelectEndpoint('destination')}
+            >
+                <span className={styles.selectionLabel}>Destination</span>
+                <span>
+                    {slot.destination === null ? 'Select point' : 'Selected'}
+                </span>
+            </button>
+            <label className={styles.count}>
+                <span className={styles.selectionLabel}>Vehicles</span>
+                <select
+                    aria-label={`${label} vehicle count`}
+                    value={count}
+                    onChange={onCountChange}
+                >
+                    {Array.from(
+                        { length: MAX_DEMO_VEHICLE_COUNT },
+                        (_, index) => index + 1,
+                    ).map((value) => (
+                        <option key={value} value={value}>
+                            {value}
+                        </option>
+                    ))}
+                </select>
+            </label>
+            <span className={styles.slotStatus}>
+                {getRouteStatusLabel(slot.status)}
+            </span>
+        </fieldset>
+    );
+}
+
 interface LeaderControlsProps {
     readonly canResume: boolean;
     readonly canStop: boolean;
@@ -172,49 +282,27 @@ function LeaderControls({
     );
 }
 
-interface FleetSizeControlProps {
-    readonly disabled: boolean;
-    readonly fleetSize: VehicleFleetSize;
-    readonly onChange: (fleetSize: VehicleFleetSize) => void;
+function isVehicleRouteCount(value: number): value is VehicleRouteCount {
+    return Number.isInteger(value) && value >= 1 && value <= 10;
 }
 
-function FleetSizeControl({
-    disabled,
-    fleetSize,
-    onChange,
-}: FleetSizeControlProps): ReactElement {
-    return (
-        <div className={styles.fleetSize} aria-label="Vehicle count">
-            <span className={styles.selectionLabel}>Vehicles</span>
-            <div className={styles.fleetSizeOptions}>
-                <button
-                    aria-label="Five vehicles"
-                    aria-pressed={fleetSize === 5}
-                    disabled={disabled}
-                    type="button"
-                    onClick={() => onChange(5)}
-                >
-                    5
-                </button>
-                <button
-                    aria-label="Ten vehicles"
-                    aria-pressed={fleetSize === 10}
-                    disabled={disabled}
-                    type="button"
-                    onClick={() => onChange(10)}
-                >
-                    10
-                </button>
-            </div>
-        </div>
-    );
-}
-
-function getNextMode(
-    currentMode: RouteSelectionMode,
-    requestedMode: Exclude<RouteSelectionMode, 'none'>,
-): RouteSelectionMode {
-    return currentMode === requestedMode ? 'none' : requestedMode;
+function getRouteStatusLabel(status: VehicleRoutingStatus): string {
+    switch (status) {
+        case 'idle':
+            return 'Choose both points';
+        case 'invalid':
+            return 'Invalidated by road changes';
+        case 'ready':
+            return 'Ready';
+        case 'running':
+            return 'Running';
+        case 'selecting-destination':
+            return 'Select destination';
+        case 'selecting-start':
+            return 'Select start';
+        case 'unavailable':
+            return 'No legal route';
+    }
 }
 
 function getStatusLabel(
@@ -224,6 +312,7 @@ function getStatusLabel(
     hasDestination: boolean,
     vehicleStatus: VehicleDemoStatus,
     leaderStopped: boolean,
+    activeSlot: RouteSlotId,
 ): string {
     if (leaderStopped && vehicleStatus === 'running') {
         return 'Leader stopped';
@@ -246,35 +335,35 @@ function getStatusLabel(
     }
 
     if (selectionMode === 'start') {
-        return 'Select start point';
+        return `Route ${activeSlot.toUpperCase()}: select start point`;
     }
 
     if (selectionMode === 'destination') {
-        return 'Select destination';
+        return `Route ${activeSlot.toUpperCase()}: select destination point`;
     }
 
     if (!hasStart) {
-        return 'Select start point';
+        return `Route ${activeSlot.toUpperCase()}: select start point`;
     }
 
     if (!hasDestination) {
-        return 'Select destination';
+        return `Route ${activeSlot.toUpperCase()}: select destination point`;
     }
 
     switch (status) {
         case 'idle':
-            return 'Select destination';
+            return `Route ${activeSlot.toUpperCase()}: calculating route`;
         case 'invalid':
-            return 'Route invalidated by road changes';
+            return `Route ${activeSlot.toUpperCase()}: invalidated by road changes`;
         case 'ready':
-            return 'Route ready';
+            return `Route ${activeSlot.toUpperCase()}: ready`;
         case 'running':
             return 'Vehicles moving';
         case 'selecting-destination':
-            return 'Select destination point';
+            return `Route ${activeSlot.toUpperCase()}: select destination point`;
         case 'selecting-start':
-            return 'Select start point';
+            return `Route ${activeSlot.toUpperCase()}: select start point`;
         case 'unavailable':
-            return 'No legal route';
+            return `Route ${activeSlot.toUpperCase()}: no legal route`;
     }
 }

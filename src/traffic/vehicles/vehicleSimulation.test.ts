@@ -6,6 +6,10 @@ import {
     type LaneConnection,
     type LaneGraph,
 } from '#/traffic/lanes/laneGraph';
+import {
+    buildIntersectionConflicts,
+    buildIntersectionPriorities,
+} from '#/traffic/intersections';
 import { findShortestRoute } from '#/traffic/routing/routeFinder';
 import { createDemoVehicleRoute } from './demoRoute';
 import type { VehicleRoute } from './vehicleModel';
@@ -83,6 +87,94 @@ describe('VehicleSimulation', () => {
         expect(simulation.getVehicle('vehicle-2')?.position?.z).toBeGreaterThan(
             -10,
         );
+    });
+
+    it('makes the lower-priority X-junction vehicle yield and resume', () => {
+        const graph: LaneGraph = createXIntersectionGraph();
+        const westToEast: VehicleRoute = createCrossingRoute(
+            graph,
+            'west-road:forward:0',
+            'east-road:forward:0',
+        );
+        const southToNorth: VehicleRoute = createCrossingRoute(
+            graph,
+            'south-road:forward:0',
+            'north-road:forward:0',
+        );
+        const simulation = new VehicleSimulation(graph, null, {
+            fixedStepSeconds: 0.05,
+            speed: 2,
+        });
+        const priorities = buildIntersectionPriorities(
+            graph,
+            buildIntersectionConflicts(graph),
+        );
+        const yieldingVehicleId: string = getYieldingVehicleId(
+            priorities,
+            westToEast,
+            southToNorth,
+        );
+
+        const prioritizedVehicleId: string =
+            yieldingVehicleId === 'west-east' ? 'south-north' : 'west-east';
+        const prioritizedRoute: VehicleRoute =
+            prioritizedVehicleId === 'west-east' ? westToEast : southToNorth;
+        const yieldingRoute: VehicleRoute =
+            yieldingVehicleId === 'west-east' ? westToEast : southToNorth;
+
+        simulation.spawn(prioritizedVehicleId, prioritizedRoute, 5, 0.5, 0.5);
+        simulation.spawn(yieldingVehicleId, yieldingRoute);
+        advanceSimulation(simulation, 5.5, 0.05);
+
+        const yieldingVehicle = simulation.getVehicle(yieldingVehicleId);
+
+        expect(yieldingVehicle?.path?.kind).toBe('lane');
+        expect(yieldingVehicle?.speed).toBeLessThan(0.1);
+        advanceSimulation(simulation, 8, 0.05);
+
+        expect(simulation.getVehicle(yieldingVehicleId)?.speed).toBeGreaterThan(
+            0,
+        );
+    });
+
+    it('never occupies conflicting X-junction connections simultaneously', () => {
+        const graph: LaneGraph = createXIntersectionGraph();
+        const conflict = buildIntersectionConflicts(graph).conflicts.find(
+            (entry) => entry.type === 'crossing',
+        );
+
+        if (conflict === undefined) {
+            throw new Error('Expected a crossing conflict in the X junction.');
+        }
+
+        const firstRoute: VehicleRoute = createRouteFromConnection(
+            graph,
+            conflict.firstConnectionId,
+        );
+        const secondRoute: VehicleRoute = createRouteFromConnection(
+            graph,
+            conflict.secondConnectionId,
+        );
+        const simulation = new VehicleSimulation(graph, null, {
+            fixedStepSeconds: 0.02,
+            speed: 2,
+        });
+
+        simulation.spawn('first', firstRoute);
+        simulation.spawn('second', secondRoute);
+
+        for (let step: number = 0; step < 700; step += 1) {
+            simulation.advance(0.02);
+            const connectionVehicleCount: number = simulation
+                .getVehicles()
+                .filter(
+                    (vehicle) =>
+                        vehicle.path?.id === conflict.firstConnectionId ||
+                        vehicle.path?.id === conflict.secondConnectionId,
+                ).length;
+
+            expect(connectionVehicleCount).toBeLessThanOrEqual(1);
+        }
     });
 
     it('keeps vehicles with different destinations independent', () => {
@@ -1030,6 +1122,79 @@ function createTurnGraph(): LaneGraph {
             createSegment('north-road', 'center', 'north'),
         ]),
     );
+}
+
+function createXIntersectionGraph(): LaneGraph {
+    return buildLaneGraph(
+        createNetwork([
+            createSegment('west-road', 'west', 'center'),
+            createSegment('east-road', 'center', 'east'),
+            createSegment('south-road', 'south', 'center'),
+            createSegment('north-road', 'center', 'north'),
+        ]),
+    );
+}
+
+function createCrossingRoute(
+    graph: LaneGraph,
+    sourceLaneId: string,
+    targetLaneId: string,
+): VehicleRoute {
+    const connection: LaneConnection = findConnection(
+        graph,
+        sourceLaneId,
+        targetLaneId,
+    );
+
+    return createRoute(sourceLaneId, connection.id, targetLaneId);
+}
+
+function createRouteFromConnection(
+    graph: LaneGraph,
+    connectionId: string,
+): VehicleRoute {
+    const connection: LaneConnection | undefined = graph.connections.find(
+        (candidate) => candidate.id === connectionId,
+    );
+
+    if (connection === undefined) {
+        throw new Error(`Expected connection ${connectionId}.`);
+    }
+
+    return createRoute(
+        connection.sourceLaneId,
+        connection.id,
+        connection.targetLaneId,
+    );
+}
+
+function getYieldingVehicleId(
+    priorities: ReturnType<typeof buildIntersectionPriorities>,
+    westToEast: VehicleRoute,
+    southToNorth: VehicleRoute,
+): string {
+    const westConnectionId: string = westToEast.steps[1].id;
+    const southConnectionId: string = southToNorth.steps[1].id;
+    const decision = priorities.decisions.find(
+        (entry) =>
+            (entry.firstConnectionId === westConnectionId &&
+                entry.secondConnectionId === southConnectionId) ||
+            (entry.firstConnectionId === southConnectionId &&
+                entry.secondConnectionId === westConnectionId),
+    );
+
+    if (decision === undefined || decision.decision === 'unresolved') {
+        throw new Error('Expected a resolved crossing priority decision.');
+    }
+
+    const yieldingConnectionId: string =
+        decision.decision === 'first-yields'
+            ? decision.firstConnectionId
+            : decision.secondConnectionId;
+
+    return yieldingConnectionId === westConnectionId
+        ? 'west-east'
+        : 'south-north';
 }
 
 function createNetwork(segments: readonly RoadSegment[]): RoadNetwork {
