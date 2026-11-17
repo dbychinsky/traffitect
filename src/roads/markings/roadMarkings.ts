@@ -12,18 +12,12 @@ import {
     type RoadPoint,
     type RoadProfile,
 } from '../model';
-
-/** Defines the rendered width of every painted road line in scene metres. */
-export const ROAD_MARKING_WIDTH: number = 0.035;
-
-/** Defines the painted length of one lane-divider dash in scene metres. */
-export const ROAD_MARKING_DASH_LENGTH: number = 0.38;
-
-/** Defines the unpainted distance after one lane-divider dash in scene metres. */
-export const ROAD_MARKING_GAP_LENGTH: number = 0.32;
-
-/** Defines the distance between lines in a double-solid divider in scene metres. */
-export const ROAD_MARKING_DOUBLE_LINE_GAP: number = 0.11;
+import {
+    DEFAULT_ROAD_MARKING_STANDARD,
+    ROAD_MARKING_STANDARDS,
+    type RoadMarkingStandard,
+    type RoadMarkingStandardId,
+} from './roadMarkingStandards';
 
 /** Defines the inset for ordinary junction-facing section markings in scene metres. */
 export const ROAD_MARKING_JUNCTION_INSET: number = 0.18;
@@ -42,7 +36,16 @@ export type RoadMarkingRole =
     | 'lane-divider'
     | 'opposing-direction-divider'
     | 'profile-transition'
+    | 'road-edge'
     | 'directional-guidance';
+
+/** Identifies a standard road-marking paint colour. */
+export type RoadMarkingColor = 'white' | 'yellow';
+
+/** Selects the road-marking standard used by the domain generator. */
+export interface BuildRoadMarkingsOptions {
+    readonly standardId?: RoadMarkingStandardId;
+}
 
 /** Describes the usable distance range of one sampled painted path. */
 export interface RoadMarkingPath {
@@ -51,8 +54,15 @@ export interface RoadMarkingPath {
     readonly startDistance: number;
 }
 
+/** Describes one painted interval in a dashed road marking path. */
+export interface RoadMarkingDashRange {
+    readonly endDistance: number;
+    readonly startDistance: number;
+}
+
 /** Describes one solid painted line. */
 export interface SolidRoadLineMarking {
+    readonly color: RoadMarkingColor;
     readonly id: string;
     readonly kind: 'solid-line';
     readonly parent: RoadMarkingParent;
@@ -63,6 +73,7 @@ export interface SolidRoadLineMarking {
 
 /** Describes one distance-based dashed painted line. */
 export interface DashedRoadLineMarking {
+    readonly color: RoadMarkingColor;
     readonly dashLength: number;
     readonly gapLength: number;
     readonly id: string;
@@ -75,6 +86,7 @@ export interface DashedRoadLineMarking {
 
 /** Describes an opposing-direction divider formed by two parallel solid lines. */
 export interface DoubleSolidRoadLineMarking {
+    readonly color: RoadMarkingColor;
     readonly id: string;
     readonly kind: 'double-solid-line';
     readonly lineGap: number;
@@ -86,6 +98,7 @@ export interface DoubleSolidRoadLineMarking {
 
 /** Describes the local pose and dimensions of one one-way directional arrow. */
 export interface DirectionalArrowRoadMarking {
+    readonly color: 'white';
     readonly direction: RoadPoint;
     readonly headLength: number;
     readonly id: string;
@@ -108,6 +121,7 @@ export type RoadMarking =
 /** Contains the stable ordered road markings derived from a road render layout. */
 export interface RoadMarkingLayout {
     readonly markings: readonly RoadMarking[];
+    readonly standard: RoadMarkingStandard;
 }
 
 interface ProfileMarkingSpecification {
@@ -127,13 +141,18 @@ const DIRECTION_ARROW_PROGRESS: number = 0.5;
 const DIRECTION_ARROW_SHAFT_WIDTH: number = 0.055;
 const DIRECTION_ARROW_WIDTH: number = 0.18;
 const MINIMUM_PATH_LENGTH: number = 0.000001;
+const ROAD_EDGE_SIDES: readonly [-1, 1] = [-1, 1];
 
 /**
  * Builds immutable road-marking descriptions from rendered road geometry.
  *
  * The builder does not create rendering resources or modify the supplied layout.
  */
-export function buildRoadMarkings(layout: RoadRenderLayout): RoadMarkingLayout {
+export function buildRoadMarkings(
+    layout: RoadRenderLayout,
+    options: BuildRoadMarkingsOptions = {},
+): RoadMarkingLayout {
+    const standard: RoadMarkingStandard = resolveRoadMarkingStandard(options);
     const markings: RoadMarking[] = [];
     const sections: readonly RoadRenderSection[] = [...layout.sections].sort(
         compareSections,
@@ -143,18 +162,77 @@ export function buildRoadMarkings(layout: RoadRenderLayout): RoadMarkingLayout {
     ].sort(compareJunctions);
 
     for (const section of sections) {
-        markings.push(...buildSectionMarkings(section));
+        markings.push(...buildSectionMarkings(section, standard));
     }
 
     for (const junction of junctions) {
-        markings.push(...buildJunctionMarkings(junction));
+        markings.push(...buildJunctionMarkings(junction, standard));
     }
 
-    return Object.freeze({ markings: Object.freeze(markings) });
+    return Object.freeze({ markings: Object.freeze(markings), standard });
+}
+
+/**
+ * Calculates full-length dash intervals for a painted path.
+ *
+ * A short path receives one bounded dash, while longer paths omit a terminal
+ * fragment instead of rendering a visually noisy leftover dash.
+ */
+export function getRoadMarkingDashRanges(
+    path: RoadMarkingPath,
+    dashLength: number,
+    gapLength: number,
+): readonly RoadMarkingDashRange[] {
+    const pathLength: number = path.endDistance - path.startDistance;
+
+    if (
+        pathLength <= MINIMUM_PATH_LENGTH ||
+        dashLength <= MINIMUM_PATH_LENGTH ||
+        gapLength < 0
+    ) {
+        return Object.freeze([]);
+    }
+
+    if (pathLength <= dashLength) {
+        return Object.freeze([
+            Object.freeze({
+                endDistance: path.endDistance,
+                startDistance: path.startDistance,
+            }),
+        ]);
+    }
+
+    const dashRanges: RoadMarkingDashRange[] = [];
+    const lastDashStart: number = path.endDistance - dashLength;
+
+    for (
+        let startDistance: number = path.startDistance;
+        startDistance <= lastDashStart + MINIMUM_PATH_LENGTH;
+        startDistance += dashLength + gapLength
+    ) {
+        dashRanges.push(
+            Object.freeze({
+                endDistance: startDistance + dashLength,
+                startDistance,
+            }),
+        );
+    }
+
+    return Object.freeze(dashRanges);
+}
+
+function resolveRoadMarkingStandard(
+    options: BuildRoadMarkingsOptions,
+): RoadMarkingStandard {
+    const standardId: RoadMarkingStandardId =
+        options.standardId ?? DEFAULT_ROAD_MARKING_STANDARD.id;
+
+    return ROAD_MARKING_STANDARDS[standardId];
 }
 
 function buildSectionMarkings(
     section: RoadRenderSection,
+    standard: RoadMarkingStandard,
 ): readonly RoadMarking[] {
     const parent: RoadMarkingParent = Object.freeze({
         type: 'section',
@@ -170,6 +248,7 @@ function buildSectionMarkings(
         startInset,
         endInset,
         'section',
+        standard,
     );
     const arrows: readonly RoadMarking[] = buildDirectionalArrowMarkings(
         parent,
@@ -183,6 +262,7 @@ function buildSectionMarkings(
 
 function buildJunctionMarkings(
     junction: RoadJunctionPolygon,
+    standard: RoadMarkingStandard,
 ): readonly RoadMarking[] {
     if (junction.pathPoints === null || junction.pathProfiles === null) {
         return [];
@@ -203,6 +283,7 @@ function buildJunctionMarkings(
               0,
               0,
               'junction',
+              standard,
           )
         : buildProfileTransitionMarkings(
               parent,
@@ -210,6 +291,7 @@ function buildJunctionMarkings(
               junction.pathPoints,
               startProfile,
               endProfile,
+              standard,
           );
 }
 
@@ -221,6 +303,7 @@ function buildProfileLineMarkings(
     startInset: number,
     endInset: number,
     idPrefix: 'junction' | 'section',
+    standard: RoadMarkingStandard,
 ): readonly RoadMarking[] {
     const path: readonly RoadPoint[] | null = normalizeRoadPath(points);
 
@@ -239,8 +322,19 @@ function buildProfileLineMarkings(
     }
 
     const specification: ProfileMarkingSpecification =
-        getProfileMarkingSpecification(profile);
-    const markings: DashedRoadLineMarking[] = [];
+        getProfileMarkingSpecification(profile, standard);
+    const markings: RoadMarking[] = [
+        ...buildRoadEdgeMarkings(
+            parent,
+            parentId,
+            path,
+            profile,
+            markingPath.startDistance,
+            markingPath.endDistance,
+            idPrefix,
+            standard,
+        ),
+    ];
 
     for (const [index, divider] of specification.dashedDividers.entries()) {
         const marking: DashedRoadLineMarking | null = createDashedLineMarking(
@@ -250,6 +344,8 @@ function buildProfileLineMarkings(
             markingPath.startDistance,
             markingPath.endDistance,
             divider.role,
+            getDividerColor(divider.role),
+            standard,
         );
 
         if (marking !== null) {
@@ -268,6 +364,8 @@ function buildProfileLineMarkings(
                   markingPath.startDistance,
                   markingPath.endDistance,
                   'opposing-direction-divider',
+                  'yellow',
+                  standard,
               );
 
     return doubleSolid === null ? markings : [...markings, doubleSolid];
@@ -279,6 +377,7 @@ function buildProfileTransitionMarkings(
     points: readonly RoadPoint[],
     startProfile: RoadProfile,
     endProfile: RoadProfile,
+    standard: RoadMarkingStandard,
 ): readonly RoadMarking[] {
     const path: readonly RoadPoint[] | null = normalizeRoadPath(points);
 
@@ -296,28 +395,44 @@ function buildProfileTransitionMarkings(
         return [];
     }
 
+    const edgeMarkings: readonly SolidRoadLineMarking[] =
+        buildProfileTransitionEdgeMarkings(
+            parent,
+            junctionId,
+            path,
+            startProfile,
+            endProfile,
+            fullPath.endDistance,
+            standard,
+        );
     const centreMarking: RoadMarking | null =
-        isWideRoadProfile(startProfile) || isWideRoadProfile(endProfile)
-            ? createDoubleSolidLineMarking(
-                  `junction:${junctionId}:profile-transition:centre`,
-                  parent,
-                  path,
-                  [
-                      -ROAD_MARKING_DOUBLE_LINE_GAP / 2,
-                      ROAD_MARKING_DOUBLE_LINE_GAP / 2,
-                  ],
-                  0,
-                  fullPath.endDistance,
-                  'profile-transition',
-              )
-            : createSolidLineMarking(
-                  `junction:${junctionId}:profile-transition:centre`,
-                  parent,
-                  path,
-                  0,
-                  fullPath.endDistance,
-                  'profile-transition',
-              );
+        isOneWayRoadProfile(startProfile) && isOneWayRoadProfile(endProfile)
+            ? null
+            : isWideRoadProfile(startProfile) || isWideRoadProfile(endProfile)
+              ? createDoubleSolidLineMarking(
+                    `junction:${junctionId}:profile-transition:centre`,
+                    parent,
+                    path,
+                    [
+                        -standard.doubleSolidLineGap / 2,
+                        standard.doubleSolidLineGap / 2,
+                    ],
+                    0,
+                    fullPath.endDistance,
+                    'profile-transition',
+                    'yellow',
+                    standard,
+                )
+              : createSolidLineMarking(
+                    `junction:${junctionId}:profile-transition:centre`,
+                    parent,
+                    path,
+                    0,
+                    fullPath.endDistance,
+                    'profile-transition',
+                    'yellow',
+                    standard,
+                );
     const wideAtStart: boolean = isWideRoadProfile(startProfile);
     const dividerMarkings: DashedRoadLineMarking[] = [];
 
@@ -341,6 +456,8 @@ function buildProfileTransitionMarkings(
             startDistance,
             endDistance,
             'profile-transition',
+            'white',
+            standard,
         );
 
         if (marking !== null) {
@@ -349,8 +466,142 @@ function buildProfileTransitionMarkings(
     }
 
     return centreMarking === null
-        ? dividerMarkings
-        : [centreMarking, ...dividerMarkings];
+        ? [...edgeMarkings, ...dividerMarkings]
+        : [...edgeMarkings, centreMarking, ...dividerMarkings];
+}
+
+function buildRoadEdgeMarkings(
+    parent: RoadMarkingParent,
+    parentId: string,
+    path: readonly RoadPoint[],
+    profile: RoadProfile,
+    startDistance: number,
+    endDistance: number,
+    idPrefix: 'junction' | 'section',
+    standard: RoadMarkingStandard,
+): readonly SolidRoadLineMarking[] {
+    const edgeOffset: number = getRoadWidth(profile) / 2 - standard.edgeInset;
+
+    return ROAD_EDGE_SIDES.flatMap((side: -1 | 1, index: number) => {
+        const marking: SolidRoadLineMarking | null = createSolidLineMarking(
+            `${idPrefix}:${parentId}:road-edge:${index}`,
+            parent,
+            offsetRoadPath(path, edgeOffset * side),
+            startDistance,
+            endDistance,
+            'road-edge',
+            getRoadEdgeColor(profile, side),
+            standard,
+        );
+
+        return marking === null ? [] : [marking];
+    });
+}
+
+function buildProfileTransitionEdgeMarkings(
+    parent: RoadMarkingParent,
+    junctionId: string,
+    path: readonly RoadPoint[],
+    startProfile: RoadProfile,
+    endProfile: RoadProfile,
+    endDistance: number,
+    standard: RoadMarkingStandard,
+): readonly SolidRoadLineMarking[] {
+    return ROAD_EDGE_SIDES.flatMap((side: -1 | 1, index: number) => {
+        const edgePath: readonly RoadPoint[] | null = createTransitionEdgePath(
+            path,
+            startProfile,
+            endProfile,
+            side,
+            standard,
+        );
+        if (edgePath === null) {
+            return [];
+        }
+
+        return createTransitionRoadEdgeMarkings(
+            parent,
+            junctionId,
+            edgePath,
+            startProfile,
+            endProfile,
+            side,
+            index,
+            endDistance,
+            standard,
+        );
+    });
+}
+
+function createTransitionRoadEdgeMarkings(
+    parent: RoadMarkingParent,
+    junctionId: string,
+    edgePath: readonly RoadPoint[],
+    startProfile: RoadProfile,
+    endProfile: RoadProfile,
+    side: -1 | 1,
+    index: number,
+    endDistance: number,
+    standard: RoadMarkingStandard,
+): readonly SolidRoadLineMarking[] {
+    const startColor: RoadMarkingColor = getRoadEdgeColor(startProfile, side);
+    const endColor: RoadMarkingColor = getRoadEdgeColor(endProfile, side);
+
+    if (startColor === endColor) {
+        const marking: SolidRoadLineMarking | null = createSolidLineMarking(
+            `junction:${junctionId}:road-edge:${index}`,
+            parent,
+            edgePath,
+            0,
+            endDistance,
+            'road-edge',
+            startColor,
+            standard,
+        );
+
+        return marking === null ? [] : [marking];
+    }
+
+    const transitionDistance: number = endDistance / 2;
+    const startMarking: SolidRoadLineMarking | null = createSolidLineMarking(
+        `junction:${junctionId}:road-edge:${index}:start`,
+        parent,
+        edgePath,
+        0,
+        transitionDistance,
+        'road-edge',
+        startColor,
+        standard,
+    );
+    const endMarking: SolidRoadLineMarking | null = createSolidLineMarking(
+        `junction:${junctionId}:road-edge:${index}:end`,
+        parent,
+        edgePath,
+        transitionDistance,
+        endDistance,
+        'road-edge',
+        endColor,
+        standard,
+    );
+
+    return [startMarking, endMarking].filter(
+        (
+            marking: SolidRoadLineMarking | null,
+        ): marking is SolidRoadLineMarking => marking !== null,
+    );
+}
+
+function getRoadEdgeColor(
+    profile: RoadProfile,
+    side: -1 | 1,
+): RoadMarkingColor {
+    return isOneWayRoadProfile(profile) && side === 1 ? 'yellow' : 'white';
+}
+
+function getDividerColor(
+    role: RoadDividerSpecification['role'],
+): RoadMarkingColor {
+    return role === 'opposing-direction-divider' ? 'yellow' : 'white';
 }
 
 function buildDirectionalArrowMarkings(
@@ -400,6 +651,8 @@ function createDashedLineMarking(
     startDistance: number,
     endDistance: number,
     role: RoadMarkingRole,
+    color: RoadMarkingColor,
+    standard: RoadMarkingStandard,
 ): DashedRoadLineMarking | null {
     const path: RoadMarkingPath | null = createMarkingPath(
         points,
@@ -410,14 +663,15 @@ function createDashedLineMarking(
     return path === null
         ? null
         : Object.freeze({
+              color,
               id,
               kind: 'dashed-line',
               parent,
               path,
               role,
-              width: ROAD_MARKING_WIDTH,
-              dashLength: ROAD_MARKING_DASH_LENGTH,
-              gapLength: ROAD_MARKING_GAP_LENGTH,
+              width: standard.lineWidth,
+              dashLength: standard.dashLength,
+              gapLength: standard.dashGap,
           });
 }
 
@@ -428,6 +682,8 @@ function createSolidLineMarking(
     startDistance: number,
     endDistance: number,
     role: RoadMarkingRole,
+    color: RoadMarkingColor,
+    standard: RoadMarkingStandard,
 ): SolidRoadLineMarking | null {
     const path: RoadMarkingPath | null = createMarkingPath(
         points,
@@ -438,12 +694,13 @@ function createSolidLineMarking(
     return path === null
         ? null
         : Object.freeze({
+              color,
               id,
               kind: 'solid-line',
               parent,
               path,
               role,
-              width: ROAD_MARKING_WIDTH,
+              width: standard.lineWidth,
           });
 }
 
@@ -455,6 +712,8 @@ function createDoubleSolidLineMarking(
     startDistance: number,
     endDistance: number,
     role: RoadMarkingRole,
+    color: RoadMarkingColor,
+    standard: RoadMarkingStandard,
 ): DoubleSolidRoadLineMarking | null {
     const firstPath: RoadMarkingPath | null = createMarkingPath(
         offsetRoadPath(points, offsets[0]),
@@ -474,13 +733,14 @@ function createDoubleSolidLineMarking(
     const paths: [RoadMarkingPath, RoadMarkingPath] = [firstPath, secondPath];
 
     return Object.freeze({
+        color,
         id,
         kind: 'double-solid-line',
         lineGap: Math.abs(offsets[1] - offsets[0]),
         parent,
         paths: Object.freeze(paths),
         role,
-        width: ROAD_MARKING_WIDTH,
+        width: standard.lineWidth,
     });
 }
 
@@ -491,6 +751,7 @@ function createDirectionalArrowMarking(
     direction: RoadPoint,
 ): DirectionalArrowRoadMarking {
     return Object.freeze({
+        color: 'white',
         direction: freezePoint(direction),
         headLength: DIRECTION_ARROW_HEAD_LENGTH,
         id,
@@ -568,8 +829,36 @@ function createTransitionDividerPath(
     return normalizeRoadPath(dividerPoints);
 }
 
+function createTransitionEdgePath(
+    points: readonly RoadPoint[],
+    startProfile: RoadProfile,
+    endProfile: RoadProfile,
+    side: -1 | 1,
+    standard: RoadMarkingStandard,
+): readonly RoadPoint[] | null {
+    const progresses: readonly number[] = calculatePathProgresses(points);
+    const startOffset: number =
+        getRoadWidth(startProfile) / 2 - standard.edgeInset;
+    const endOffset: number = getRoadWidth(endProfile) / 2 - standard.edgeInset;
+    const edgePoints: readonly RoadPoint[] = points.map(
+        (_: RoadPoint, index: number) =>
+            calculatePathOffsetPoint(
+                points,
+                index,
+                interpolateNumber(
+                    startOffset,
+                    endOffset,
+                    smoothStep(progresses[index]),
+                ) * side,
+            ),
+    );
+
+    return normalizeRoadPath(edgePoints);
+}
+
 function getProfileMarkingSpecification(
     profile: RoadProfile,
+    standard: RoadMarkingStandard,
 ): ProfileMarkingSpecification {
     const roadWidth: number = getRoadWidth(profile);
 
@@ -584,8 +873,8 @@ function getProfileMarkingSpecification(
                 { offset: roadWidth / 4, role: 'lane-divider' },
             ],
             doubleSolidOffsets: [
-                -ROAD_MARKING_DOUBLE_LINE_GAP / 2,
-                ROAD_MARKING_DOUBLE_LINE_GAP / 2,
+                -standard.doubleSolidLineGap / 2,
+                standard.doubleSolidLineGap / 2,
             ],
         };
     }
@@ -786,6 +1075,14 @@ function normalizeDirection(
 
 function smoothStep(progress: number): number {
     return progress * progress * (3 - 2 * progress);
+}
+
+function interpolateNumber(
+    start: number,
+    end: number,
+    progress: number,
+): number {
+    return start + (end - start) * progress;
 }
 
 function offsetPoint(

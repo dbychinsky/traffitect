@@ -17,30 +17,44 @@ import {
     type RoadRenderLayout,
     type RoadRenderSection,
 } from '../roadGeometry';
-import type { RoadPoint, RoadProfile } from '../model';
+import { getRoadWidth, type RoadPoint, type RoadProfile } from '../model';
 import {
     buildRoadMarkings,
-    ROAD_MARKING_DASH_LENGTH,
-    ROAD_MARKING_DOUBLE_LINE_GAP,
-    ROAD_MARKING_GAP_LENGTH,
     ROAD_MARKING_JUNCTION_INSET,
+    getRoadMarkingDashRanges,
     type DashedRoadLineMarking,
     type DoubleSolidRoadLineMarking,
     type RoadMarking,
     type RoadMarkingLayout,
+    type SolidRoadLineMarking,
 } from './roadMarkings';
+import { DEFAULT_ROAD_MARKING_STANDARD } from './roadMarkingStandards';
 
 describe('buildRoadMarkings', () => {
+    it('uses the US standard by default and accepts its explicit ID', () => {
+        const layout: RoadRenderLayout = createLayout([
+            createSection('road', 'two-lane'),
+        ]);
+
+        expect(buildRoadMarkings(layout).standard).toBe(
+            DEFAULT_ROAD_MARKING_STANDARD,
+        );
+        expect(buildRoadMarkings(layout, { standardId: 'US' }).standard).toBe(
+            DEFAULT_ROAD_MARKING_STANDARD,
+        );
+    });
+
     it.each([
-        ['two-lane', 1, 0, 0],
-        ['four-lane', 2, 1, 0],
-        ['one-way-one-lane', 0, 0, 1],
-        ['one-way-two-lane', 1, 0, 2],
-        ['one-way-four-lane', 3, 0, 4],
+        ['two-lane', 2, 1, 0, 0],
+        ['four-lane', 2, 2, 1, 0],
+        ['one-way-one-lane', 2, 0, 0, 1],
+        ['one-way-two-lane', 2, 1, 0, 2],
+        ['one-way-four-lane', 2, 3, 0, 4],
     ] as const)(
         'preserves %s rendering semantics',
         (
             profile: RoadProfile,
+            expectedSolidLineCount: number,
             expectedDashedLineCount: number,
             expectedDoubleSolidLineCount: number,
             expectedArrowCount: number,
@@ -49,6 +63,9 @@ describe('buildRoadMarkings', () => {
                 createLayout([createSection('road', profile)]),
             );
 
+            expect(findMarkings(markings, 'solid-line')).toHaveLength(
+                expectedSolidLineCount,
+            );
             expect(findMarkings(markings, 'dashed-line')).toHaveLength(
                 expectedDashedLineCount,
             );
@@ -58,6 +75,131 @@ describe('buildRoadMarkings', () => {
             expect(findMarkings(markings, 'directional-arrow')).toHaveLength(
                 expectedArrowCount,
             );
+        },
+    );
+
+    it('uses yellow opposing-direction markings and white same-direction dividers', () => {
+        const markings: RoadMarkingLayout = buildRoadMarkings(
+            createLayout([
+                createSection('two-way', 'two-lane'),
+                createSection('four-way', 'four-lane'),
+            ]),
+        );
+        const twoWayDivider: DashedRoadLineMarking = findDashedMarking(
+            markings,
+            'section:two-way:lane-divider:0',
+        );
+        const fourWayDividers: readonly DashedRoadLineMarking[] = findMarkings(
+            markings,
+            'dashed-line',
+        ).filter(
+            (marking: DashedRoadLineMarking) =>
+                marking.parent.id === 'four-way',
+        );
+        const fourWayCentre: DoubleSolidRoadLineMarking = findMarkings(
+            markings,
+            'double-solid-line',
+        ).find(
+            (marking: DoubleSolidRoadLineMarking) =>
+                marking.parent.id === 'four-way',
+        )!;
+
+        expect(twoWayDivider.color).toBe('yellow');
+        expect(
+            fourWayDividers.every((marking) => marking.color === 'white'),
+        ).toBe(true);
+        expect(fourWayCentre.color).toBe('yellow');
+    });
+
+    it.each([
+        'one-way-one-lane',
+        'one-way-two-lane',
+        'one-way-four-lane',
+    ] as const)(
+        'uses a white right edge and yellow left edge for %s',
+        (profile) => {
+            const edgeMarkings: readonly SolidRoadLineMarking[] = findMarkings(
+                buildRoadMarkings(
+                    createLayout([createSection('road', profile)]),
+                ),
+                'solid-line',
+            );
+
+            expect(edgeMarkings.map((marking) => marking.color)).toEqual([
+                'white',
+                'yellow',
+            ]);
+            expect(
+                edgeMarkings.map((marking) => marking.path.points[0].z),
+            ).toEqual(
+                expect.arrayContaining([
+                    -getRoadWidth(profile) / 2 +
+                        DEFAULT_ROAD_MARKING_STANDARD.edgeInset,
+                    getRoadWidth(profile) / 2 -
+                        DEFAULT_ROAD_MARKING_STANDARD.edgeInset,
+                ]),
+            );
+        },
+    );
+
+    it('keeps the yellow edge on the travel-direction left when a one-way path reverses', () => {
+        const edgeMarkings: readonly SolidRoadLineMarking[] = findMarkings(
+            buildRoadMarkings(
+                createLayout([
+                    createSection('reverse', 'one-way-two-lane', [
+                        { x: 10, z: 0 },
+                        { x: 0, z: 0 },
+                    ]),
+                ]),
+            ),
+            'solid-line',
+        );
+        const yellowEdge: SolidRoadLineMarking | undefined = edgeMarkings.find(
+            (marking: SolidRoadLineMarking) => marking.color === 'yellow',
+        );
+        const whiteEdge: SolidRoadLineMarking | undefined = edgeMarkings.find(
+            (marking: SolidRoadLineMarking) => marking.color === 'white',
+        );
+
+        expect(yellowEdge?.path.points[0].z).toBeLessThan(0);
+        expect(whiteEdge?.path.points[0].z).toBeGreaterThan(0);
+    });
+
+    it.each([
+        'two-lane',
+        'four-lane',
+        'one-way-one-lane',
+        'one-way-two-lane',
+        'one-way-four-lane',
+    ] as const)(
+        'insets two road edges within the %s asphalt boundary',
+        (profile) => {
+            const markings: RoadMarkingLayout = buildRoadMarkings(
+                createLayout([createSection('road', profile)]),
+            );
+            const edgeMarkings: readonly SolidRoadLineMarking[] = findMarkings(
+                markings,
+                'solid-line',
+            ).filter(
+                (marking: SolidRoadLineMarking) => marking.role === 'road-edge',
+            );
+            const halfRoadWidth: number = getRoadWidth(profile) / 2;
+            const expectedOffset: number =
+                halfRoadWidth - DEFAULT_ROAD_MARKING_STANDARD.edgeInset;
+
+            expect(edgeMarkings).toHaveLength(2);
+            expect(
+                edgeMarkings.map(
+                    (marking: SolidRoadLineMarking) => marking.path.points[0].z,
+                ),
+            ).toEqual([-expectedOffset, expectedOffset]);
+            expect(
+                edgeMarkings.every(
+                    (marking: SolidRoadLineMarking) =>
+                        Math.abs(marking.path.points[0].z) + marking.width / 2 <
+                        halfRoadWidth,
+                ),
+            ).toBe(true);
         },
     );
 
@@ -96,9 +238,11 @@ describe('buildRoadMarkings', () => {
         const firstPoint: RoadPoint = marking.paths[0].points[0];
         const secondPoint: RoadPoint = marking.paths[1].points[0];
 
-        expect(marking.lineGap).toBe(ROAD_MARKING_DOUBLE_LINE_GAP);
+        expect(marking.lineGap).toBe(
+            DEFAULT_ROAD_MARKING_STANDARD.doubleSolidLineGap,
+        );
         expect(Math.abs(secondPoint.z - firstPoint.z)).toBeCloseTo(
-            ROAD_MARKING_DOUBLE_LINE_GAP,
+            DEFAULT_ROAD_MARKING_STANDARD.doubleSolidLineGap,
         );
     });
 
@@ -115,10 +259,42 @@ describe('buildRoadMarkings', () => {
             'section:short:lane-divider:0',
         );
 
-        expect(marking.dashLength).toBe(ROAD_MARKING_DASH_LENGTH);
-        expect(marking.gapLength).toBe(ROAD_MARKING_GAP_LENGTH);
+        expect(marking.dashLength).toBe(
+            DEFAULT_ROAD_MARKING_STANDARD.dashLength,
+        );
+        expect(marking.gapLength).toBe(DEFAULT_ROAD_MARKING_STANDARD.dashGap);
         expect(marking.path.startDistance).toBe(0);
         expect(marking.path.endDistance).toBeCloseTo(0.2);
+    });
+
+    it('uses complete, evenly spaced dashes without a terminal fragment', () => {
+        const dashRanges = getRoadMarkingDashRanges(
+            {
+                endDistance: 4.2,
+                points: [
+                    { x: 0, z: 0 },
+                    { x: 4.2, z: 0 },
+                ],
+                startDistance: 0,
+            },
+            DEFAULT_ROAD_MARKING_STANDARD.dashLength,
+            DEFAULT_ROAD_MARKING_STANDARD.dashGap,
+        );
+
+        expect(dashRanges).toEqual([
+            { endDistance: 0.5, startDistance: 0 },
+            { endDistance: 2.5, startDistance: 2 },
+        ]);
+        expect(
+            dashRanges.every(
+                (dashRange) =>
+                    Math.abs(
+                        dashRange.endDistance -
+                            dashRange.startDistance -
+                            DEFAULT_ROAD_MARKING_STANDARD.dashLength,
+                    ) < 0.000001,
+            ),
+        ).toBe(true);
     });
 
     it.each([
@@ -164,6 +340,51 @@ describe('buildRoadMarkings', () => {
             expect(hasSelfIntersection(marking.path.points)).toBe(false);
         },
     );
+
+    it('keeps curved edge paths inside the sampled road boundaries', () => {
+        const path: readonly RoadPoint[] = createCurvedRoadPath([
+            { x: 0, z: 0 },
+            { x: 2, z: 5 },
+            { x: 8, z: 4 },
+        ]);
+        const edgeMarkings: readonly SolidRoadLineMarking[] = findMarkings(
+            buildRoadMarkings(
+                createLayout([
+                    createSection('curve', 'one-way-four-lane', path),
+                ]),
+            ),
+            'solid-line',
+        );
+        const edgeOffset: number =
+            getRoadWidth('one-way-four-lane') / 2 -
+            DEFAULT_ROAD_MARKING_STANDARD.edgeInset;
+
+        expect(edgeMarkings).toHaveLength(2);
+
+        for (const [index, marking] of edgeMarkings.entries()) {
+            const side: -1 | 1 = index === 0 ? -1 : 1;
+
+            marking.path.points.forEach(
+                (point: RoadPoint, pointIndex: number) => {
+                    expect(point.x).toBeCloseTo(
+                        calculatePathOffsetPoint(
+                            path,
+                            pointIndex,
+                            edgeOffset * side,
+                        ).x,
+                    );
+                    expect(point.z).toBeCloseTo(
+                        calculatePathOffsetPoint(
+                            path,
+                            pointIndex,
+                            edgeOffset * side,
+                        ).z,
+                    );
+                },
+            );
+            expect(hasSelfIntersection(marking.path.points)).toBe(false);
+        }
+    });
 
     it('reverses directional arrow orientation with its road path', () => {
         const markings: RoadMarkingLayout = buildRoadMarkings(
@@ -263,6 +484,118 @@ describe('buildRoadMarkings', () => {
                     marking.parent.type === 'junction' &&
                     marking.role === 'profile-transition',
             ),
+        ).toBe(true);
+    });
+
+    it.each([
+        ['one-way-one-lane', 'one-way-four-lane'],
+        ['one-way-four-lane', 'one-way-two-lane'],
+    ] as const)(
+        'does not add an opposing-direction divider to %s → %s',
+        (startProfile: RoadProfile, endProfile: RoadProfile) => {
+            const layout: RoadMarkingLayout = buildRoadMarkings(
+                createRoadRenderLayout(
+                    createProfileTransitionNetwork(startProfile, endProfile),
+                ),
+            );
+
+            expect(
+                findMarkings(layout, 'double-solid-line').filter(
+                    (marking: DoubleSolidRoadLineMarking) =>
+                        marking.parent.type === 'junction' &&
+                        marking.role === 'profile-transition',
+                ),
+            ).toEqual([]);
+        },
+    );
+
+    it('tapers two road-edge markings through a profile transition', () => {
+        const markings: RoadMarkingLayout = buildRoadMarkings(
+            createRoadRenderLayout(createProfileTransitionNetwork()),
+        );
+        const edgeMarkings: readonly SolidRoadLineMarking[] = findMarkings(
+            markings,
+            'solid-line',
+        ).filter(
+            (marking: SolidRoadLineMarking) =>
+                marking.parent.type === 'junction' &&
+                marking.role === 'road-edge',
+        );
+
+        expect(edgeMarkings).toHaveLength(2);
+        expect(
+            edgeMarkings.map((marking: SolidRoadLineMarking) =>
+                Math.abs(marking.path.points[0].z),
+            ),
+        ).toEqual([
+            getRoadWidth('two-lane') / 2 -
+                DEFAULT_ROAD_MARKING_STANDARD.edgeInset,
+            getRoadWidth('two-lane') / 2 -
+                DEFAULT_ROAD_MARKING_STANDARD.edgeInset,
+        ]);
+        expect(
+            edgeMarkings.map((marking: SolidRoadLineMarking) =>
+                Math.abs(marking.path.points.at(-1)!.z),
+            ),
+        ).toEqual([
+            getRoadWidth('four-lane') / 2 -
+                DEFAULT_ROAD_MARKING_STANDARD.edgeInset,
+            getRoadWidth('four-lane') / 2 -
+                DEFAULT_ROAD_MARKING_STANDARD.edgeInset,
+        ]);
+    });
+
+    it('keeps one-way transition edges yellow on the left and white on the right', () => {
+        const markings: RoadMarkingLayout = buildRoadMarkings(
+            createRoadRenderLayout(
+                createProfileTransitionNetwork(
+                    'one-way-one-lane',
+                    'one-way-four-lane',
+                ),
+            ),
+        );
+        const edgeMarkings: readonly SolidRoadLineMarking[] = findMarkings(
+            markings,
+            'solid-line',
+        ).filter(
+            (marking: SolidRoadLineMarking) =>
+                marking.parent.type === 'junction' &&
+                marking.role === 'road-edge',
+        );
+
+        expect(edgeMarkings.map((marking) => marking.color)).toEqual([
+            'white',
+            'yellow',
+        ]);
+    });
+
+    it('uses white edges and yellow centre markings through a two-way transition', () => {
+        const markings: RoadMarkingLayout = buildRoadMarkings(
+            createRoadRenderLayout(createProfileTransitionNetwork()),
+        );
+        const transitionMarkings: readonly RoadMarking[] =
+            markings.markings.filter(
+                (marking: RoadMarking) => marking.parent.type === 'junction',
+            );
+
+        expect(
+            transitionMarkings
+                .filter((marking: RoadMarking) => marking.role === 'road-edge')
+                .map((marking: RoadMarking) => marking.color),
+        ).toEqual(['white', 'white']);
+        expect(
+            transitionMarkings.find(
+                (marking: RoadMarking) =>
+                    marking.kind === 'double-solid-line' &&
+                    marking.role === 'profile-transition',
+            )?.color,
+        ).toBe('yellow');
+        expect(
+            transitionMarkings
+                .filter(
+                    (marking: RoadMarking) => marking.kind === 'dashed-line',
+                )
+                .every((marking: RoadMarking) => marking.color === 'white'),
         ).toBe(true);
     });
 
@@ -459,7 +792,10 @@ function createCurvedTwoRoadNetwork(): RoadNetwork {
     ).network;
 }
 
-function createProfileTransitionNetwork(): RoadNetwork {
+function createProfileTransitionNetwork(
+    startProfile: RoadProfile = 'two-lane',
+    endProfile: RoadProfile = 'four-lane',
+): RoadNetwork {
     const narrowRoad = expectAddSuccess(
         addRoadSegment(
             createRoadNetwork(),
@@ -467,7 +803,7 @@ function createProfileTransitionNetwork(): RoadNetwork {
             { x: -8, z: 0 },
             null,
             { x: 0, z: 0 },
-            'two-lane',
+            startProfile,
         ),
     );
 
@@ -478,7 +814,7 @@ function createProfileTransitionNetwork(): RoadNetwork {
             { x: 0, z: 0 },
             null,
             { x: 8, z: 0 },
-            'four-lane',
+            endProfile,
         ),
     ).network;
 }

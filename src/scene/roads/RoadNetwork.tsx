@@ -26,11 +26,14 @@ import {
 } from '#/roads/roadGeometry';
 import {
     buildRoadMarkings,
+    getRoadMarkingDashRanges,
+    type RoadMarkingColor,
     type DirectionalArrowRoadMarking,
     type RoadMarking,
     type RoadMarkingLayout,
     type RoadMarkingPath,
 } from '#/roads/markings/roadMarkings';
+import type { RoadMarkingStandard } from '#/roads/markings/roadMarkingStandards';
 import type { RoadConnection, RoadSegmentHit } from '#/roads/network';
 import {
     type Road,
@@ -62,6 +65,7 @@ const ASPHALT_TEXTURE_SIZE: number = 64;
 const ASPHALT_TEXTURE_SCALE: number = 1.6;
 const asphaltTexture: DataTexture = createAsphaltTexture();
 const EMPTY_ROAD_MARKINGS: readonly RoadMarking[] = Object.freeze([]);
+const ROAD_MARKING_COLORS: readonly RoadMarkingColor[] = ['white', 'yellow'];
 
 /** Renders committed roads, intersections, and the active construction draft. */
 export function RoadNetwork(): ReactElement {
@@ -120,6 +124,7 @@ export function RoadNetwork(): ReactElement {
                         EMPTY_ROAD_MARKINGS
                     }
                     section={section}
+                    standard={markingLayout.standard}
                 />
             ))}
             {layout.junctions.map((junction) => (
@@ -130,6 +135,7 @@ export function RoadNetwork(): ReactElement {
                         markingsByParentId.get(`junction:${junction.nodeId}`) ??
                         EMPTY_ROAD_MARKINGS
                     }
+                    standard={markingLayout.standard}
                 />
             ))}
             {previewRoad === null ? null : (
@@ -200,11 +206,13 @@ function createRoadMarkingsByParentId(
 interface CommittedRoadSectionProps {
     readonly markings: readonly RoadMarking[];
     readonly section: RoadRenderSection;
+    readonly standard: RoadMarkingStandard;
 }
 
 function CommittedRoadSection({
     markings,
     section,
+    standard,
 }: CommittedRoadSectionProps): ReactElement {
     const geometry: BufferGeometry = useMemo(
         () =>
@@ -215,8 +223,8 @@ function CommittedRoadSection({
             ),
         [section],
     );
-    const markingGeometry: BufferGeometry = useMemo(
-        () => createRoadMarkingGeometry(markings),
+    const markingGeometries: readonly RoadMarkingGeometry[] = useMemo(
+        () => createRoadMarkingGeometries(markings),
         [markings],
     );
 
@@ -225,12 +233,10 @@ function CommittedRoadSection({
             <mesh geometry={geometry} receiveShadow>
                 <AsphaltMaterial />
             </mesh>
-            <mesh geometry={markingGeometry}>
-                <meshBasicMaterial
-                    color={sceneColors.roadMarking}
-                    side={DoubleSide}
-                />
-            </mesh>
+            <RoadMarkingMeshes
+                markingGeometries={markingGeometries}
+                standard={standard}
+            />
             <RoadSectionCaps section={section} />
         </group>
     );
@@ -239,9 +245,14 @@ function CommittedRoadSection({
 interface RoadJunctionProps {
     readonly junction: RoadJunctionPolygon;
     readonly markings: readonly RoadMarking[];
+    readonly standard: RoadMarkingStandard;
 }
 
-function RoadJunction({ junction, markings }: RoadJunctionProps): ReactElement {
+function RoadJunction({
+    junction,
+    markings,
+    standard,
+}: RoadJunctionProps): ReactElement {
     const isCurvedJoin: boolean = junction.pathPoints !== null;
     const pathStartProfile: RoadProfile =
         junction.pathProfiles?.[0] ?? junction.profile;
@@ -259,11 +270,11 @@ function RoadJunction({ junction, markings }: RoadJunctionProps): ReactElement {
                   ),
         [junction, pathEndProfile, pathStartProfile],
     );
-    const markingGeometry: BufferGeometry | null = useMemo(
+    const markingGeometries: readonly RoadMarkingGeometry[] = useMemo(
         () =>
             junction.pathPoints === null
-                ? null
-                : createRoadMarkingGeometry(markings),
+                ? []
+                : createRoadMarkingGeometries(markings),
         [junction.pathPoints, markings],
     );
 
@@ -279,16 +290,56 @@ function RoadJunction({ junction, markings }: RoadJunctionProps): ReactElement {
                     usePolygonOffset={isCurvedJoin}
                 />
             </mesh>
-            {markingGeometry === null ? null : (
-                <mesh geometry={markingGeometry} renderOrder={2}>
+            <RoadMarkingMeshes
+                depthTest={false}
+                markingGeometries={markingGeometries}
+                renderOrder={2}
+                standard={standard}
+            />
+        </group>
+    );
+}
+
+interface RoadMarkingGeometry {
+    readonly color: RoadMarkingColor;
+    readonly geometry: BufferGeometry;
+}
+
+interface RoadMarkingMeshesProps {
+    readonly depthTest?: boolean;
+    readonly markingGeometries: readonly RoadMarkingGeometry[];
+    readonly opacity?: number;
+    readonly renderOrder?: number;
+    readonly standard: RoadMarkingStandard;
+    readonly transparent?: boolean;
+}
+
+function RoadMarkingMeshes({
+    depthTest = true,
+    markingGeometries,
+    opacity = 1,
+    renderOrder,
+    standard,
+    transparent = false,
+}: RoadMarkingMeshesProps): ReactElement {
+    return (
+        <>
+            {markingGeometries.map((markingGeometry: RoadMarkingGeometry) => (
+                <mesh
+                    key={markingGeometry.color}
+                    geometry={markingGeometry.geometry}
+                    renderOrder={renderOrder}
+                >
                     <meshBasicMaterial
-                        color={sceneColors.roadMarking}
-                        depthTest={false}
+                        color={standard[markingGeometry.color]}
+                        depthTest={depthTest}
+                        opacity={opacity}
                         side={DoubleSide}
+                        transparent={transparent}
                     />
                 </mesh>
-            )}
-        </group>
+            ))}
+        </>
     );
 }
 
@@ -346,13 +397,13 @@ function RoadPathSurface({
             ),
         [profile, renderPoints],
     );
-    const markingGeometry: BufferGeometry = useMemo(
-        () =>
-            createRoadMarkingGeometry(
-                getPreviewRoadMarkings(renderPoints, profile, mode, isCurved),
-                mode === 'blueprint',
-            ),
-        [isCurved, mode, profile, renderPoints],
+    const markingLayout: RoadMarkingLayout = useMemo(
+        () => getPreviewRoadMarkingLayout(renderPoints, profile),
+        [profile, renderPoints],
+    );
+    const markingGeometries: readonly RoadMarkingGeometry[] = useMemo(
+        () => createRoadMarkingGeometries(markingLayout.markings),
+        [markingLayout],
     );
 
     if (points.length < 2) {
@@ -371,18 +422,14 @@ function RoadPathSurface({
                     transparent={mode === 'blueprint'}
                 />
             </mesh>
-            <mesh geometry={markingGeometry}>
-                <meshBasicMaterial
-                    color={sceneColors.roadMarking}
-                    opacity={
-                        mode === 'blueprint'
-                            ? ROAD_BLUEPRINT_MARKING_OPACITY
-                            : 1
-                    }
-                    side={DoubleSide}
-                    transparent={mode === 'blueprint'}
-                />
-            </mesh>
+            <RoadMarkingMeshes
+                markingGeometries={markingGeometries}
+                opacity={
+                    mode === 'blueprint' ? ROAD_BLUEPRINT_MARKING_OPACITY : 1
+                }
+                standard={markingLayout.standard}
+                transparent={mode === 'blueprint'}
+            />
             <LegacyRoadEndCaps
                 color={color}
                 mode={mode}
@@ -955,14 +1002,12 @@ function createPolygonGeometry(
     return geometry;
 }
 
-function getPreviewRoadMarkings(
+function getPreviewRoadMarkingLayout(
     points: readonly RoadPoint[],
     profile: RoadProfile,
-    mode: 'blueprint' | 'built',
-    isCurved: boolean,
-): readonly RoadMarking[] {
+): RoadMarkingLayout {
     if (points.length < 2) {
-        return [];
+        return buildRoadMarkings({ junctions: [], sections: [] });
     }
 
     const layout: RoadMarkingLayout = buildRoadMarkings({
@@ -984,16 +1029,25 @@ function getPreviewRoadMarkings(
         ],
     });
 
-    return mode === 'blueprint' && isCurved
-        ? layout.markings.filter(
-              (marking: RoadMarking) => marking.kind === 'directional-arrow',
-          )
-        : layout.markings;
+    return layout;
+}
+
+function createRoadMarkingGeometries(
+    markings: readonly RoadMarking[],
+): readonly RoadMarkingGeometry[] {
+    return ROAD_MARKING_COLORS.flatMap((color: RoadMarkingColor) => {
+        const colorMarkings: readonly RoadMarking[] = markings.filter(
+            (marking: RoadMarking) => marking.color === color,
+        );
+
+        return colorMarkings.length === 0
+            ? []
+            : [{ color, geometry: createRoadMarkingGeometry(colorMarkings) }];
+    });
 }
 
 function createRoadMarkingGeometry(
     markings: readonly RoadMarking[],
-    renderDashedLinesAsSolid: boolean = false,
 ): BufferGeometry {
     const geometry: BufferGeometry = new BufferGeometry();
     const positions: number[] = [];
@@ -1001,13 +1055,7 @@ function createRoadMarkingGeometry(
     const indices: number[] = [];
 
     for (const marking of markings) {
-        appendRoadMarking(
-            positions,
-            textureCoordinates,
-            indices,
-            marking,
-            renderDashedLinesAsSolid,
-        );
+        appendRoadMarking(positions, textureCoordinates, indices, marking);
     }
 
     setGeometryAttributes(geometry, positions, textureCoordinates, indices);
@@ -1020,7 +1068,6 @@ function appendRoadMarking(
     textureCoordinates: number[],
     indices: number[],
     marking: RoadMarking,
-    renderDashedLinesAsSolid: boolean,
 ): void {
     if (marking.kind === 'solid-line') {
         appendMarkingPath(
@@ -1039,7 +1086,6 @@ function appendRoadMarking(
             textureCoordinates,
             indices,
             marking,
-            renderDashedLinesAsSolid,
         );
         return;
     }
@@ -1065,31 +1111,19 @@ function appendDashedMarkingPath(
     textureCoordinates: number[],
     indices: number[],
     marking: Extract<RoadMarking, { readonly kind: 'dashed-line' }>,
-    renderDashedLinesAsSolid: boolean,
 ): void {
-    if (renderDashedLinesAsSolid) {
-        appendMarkingPath(
-            positions,
-            textureCoordinates,
-            indices,
-            marking.path,
-            marking.width,
-        );
-        return;
-    }
-
-    for (
-        let dashStart: number = marking.path.startDistance;
-        dashStart < marking.path.endDistance;
-        dashStart += marking.dashLength + marking.gapLength
-    ) {
+    for (const dashRange of getRoadMarkingDashRanges(
+        marking.path,
+        marking.dashLength,
+        marking.gapLength,
+    )) {
         appendPathMarking(
             positions,
             textureCoordinates,
             indices,
             marking.path.points,
-            dashStart,
-            Math.min(dashStart + marking.dashLength, marking.path.endDistance),
+            dashRange.startDistance,
+            dashRange.endDistance,
             marking.width,
         );
     }

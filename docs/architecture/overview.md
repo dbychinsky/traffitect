@@ -56,8 +56,13 @@ per-frame object positions, road data, or vehicle data.
 - `src/roads/roadGeometry.ts` creates a rounded visual path from stored points.
 - `src/roads/markings/roadMarkings.ts` derives immutable, ordered road-marking
   layouts from `RoadRenderLayout` sections and curved-junction paths.
+  `src/roads/markings/roadMarkingStandards.ts` owns the typed country-standard
+  registry; the US standard is the current default.
+  To add a country, register one immutable `RoadMarkingStandard` there and use
+  its `RoadMarkingStandardId` when calling `buildRoadMarkings`.
   The model contains solid, dashed, double-solid, transition, and one-way arrow
-  descriptions without React, Three.js, Zustand, or WebGL dependencies.
+  descriptions, including semantic white/yellow paint colours, without React,
+  Three.js, Zustand, or WebGL dependencies.
   `RoadNetwork` is the rendering adapter: it converts that model to mesh
   geometry while road geometry remains the single source of truth.
   Marking paths use the same sampled centre paths, offsets, and junction trims

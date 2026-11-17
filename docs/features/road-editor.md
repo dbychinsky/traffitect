@@ -173,15 +173,24 @@ direction centre line. All one-way roads show arrows from the segment start
 node toward its end node.
 Mixed-width roads retain their own widths at connections and
 intersections.
+All road profiles render two solid edge lines inset from the asphalt boundary.
+Dashed lane dividers use standard-defined, evenly spaced dashes and omit
+terminal fragments on long rendered paths.
+The default US road-marking standard renders white edges and same-direction
+dividers, plus yellow opposing-direction centre lines and one-way left edges.
 
 A degree-two connection between a two-lane and four-lane straight road uses a
 centred variable-width transition. Collinear connections taper along the common
 centre line. Angled connections combine the width transition with the rounded
 centre path, so both road edges meet their segment widths without overlapping.
 The four-lane dividers merge into the centre marking inside the transition.
+Transitions between two one-way profiles do not add an opposing-direction
+centre marking.
 
 Committed road surfaces use a deterministic repeating asphalt texture.
 The centre marking is dashed and stops before a junction.
+Construction previews use the same road-marking layout as committed roads with
+a translucent material.
 Dead ends retain rounded caps.
 
 Curved road points are transformed into a smooth quadratic visual path without
