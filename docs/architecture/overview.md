@@ -4,9 +4,14 @@
 
 The current implementation is a browser prototype. It renders a 3D scene with
 a ground plane, lighting, and map camera controls. It includes a straight road
-editor with two-click construction, endpoint snapping, and a minimal explicit
-road network. It does not contain lanes, routing, vehicles, or traffic
-simulation.
+editor with two-click construction, endpoint snapping, a minimal explicit road
+network, a deterministic data-only lane graph, vehicle routing, and a fixed-step
+vehicle simulation for two route slots and a ten-vehicle demo fleet. It
+includes
+basic same-path car following, but does not contain traffic generation, lane
+changes,
+traffic lights, intersection priorities, cross-traffic collision avoidance, or
+persistence.
 
 ## Application Flow
 
@@ -48,6 +53,166 @@ per-frame object positions, road data, or vehicle data.
   connectivity, and atomic network mutations.
 - `src/roads/roadGeometry.ts` creates a rounded visual path from stored points.
 
+### Lane Graph
+
+- `src/traffic/lanes/laneGraph.ts` builds immutable directed lane data from a
+  `RoadNetwork` snapshot.
+- `src/traffic/lanes/laneConnectivity.ts` resolves immutable permitted lane
+  connections through shared road nodes.
+- `src/traffic/lanes/laneTrajectories.ts` creates immutable physical connection
+  paths with cubic Bezier curves that match lane endpoint tangents.
+- It reuses the road network and pure road geometry utilities without depending
+  on React, Three.js, Zustand, or rendering components.
+- Lane centerlines follow straight and curved road segments, and lane direction
+  determines their node and point ordering. At curved junctions, their
+  endpoints use the same trimmed boundaries as the rendered asphalt geometry.
+- Each connection uses the incoming lane end tangent and outgoing lane start
+  tangent to classify a straight, left, or right movement.
+  The vehicle's right side is the positive XZ normal `(-z, x)` of its travel
+  direction, which is also the side used for lane placement.
+  `src/traffic/lanes/laneTangents.ts` provides the shared lane endpoint
+  tangents for connectivity, trajectories, and priority rules.
+- The mapping follows right-hand traffic: straight movements preserve the
+  right-relative lane index, capped by the available target lanes.
+  Right turns use source and target lane index `0`.
+  Left turns use the leftmost source lane and its capped target lane index.
+- U-turns and lanes that enter a road against its travel direction are excluded.
+- The graph contains logical node transitions only.
+  It also includes local physical paths for each constructible connection.
+  Coincident straight endpoints need no geometric bridge.
+  Non-constructible paths are reported as explicit trajectory issues.
+- Junctions with more than two roads do not trim lane endpoints yet, so
+  short turns whose target lane starts behind the source lane end are reported
+  as `invalid-trajectory` issues.
+- `src/scene/lanes/LaneOverlay.tsx` renders the current lane graph as a
+  development-only, read-only overlay.
+- `src/traffic/lanes/laneInspection.ts` selects the closest lane from the
+  actual centerline geometry and resolves its graph-backed outgoing data.
+- With the overlay enabled, hovering a lane highlights its direction, dims
+  other lane centerlines, highlights destination lanes, and shows only the
+  selected lane's generated junction trajectories.
+  Without a hovered lane, all centerlines and direction arrows remain visible
+  while junction trajectories stay hidden.
+- The overlay uses a transparent pointer-move surface and does not stop click
+  propagation, so road construction and camera controls remain available.
+
+### Intersection Conflict Detection
+
+- `src/traffic/intersections/intersectionConflicts.ts` derives a deterministic
+  immutable conflict graph from the existing `LaneGraph` connections and
+  trajectories.
+- It analyzes short incoming and outgoing lane sections together with each
+  connection trajectory inside a fixed 2.5-unit junction context.
+- The approach, trajectory, and departure form one continuous polyline per
+  movement, and path intervals are distances along that polyline.
+- Any contact between non-parallel path segments is a conflict. It is a
+  crossing when one path passes to the other side of the other path, including
+  at a shared polyline vertex, and shared space when the paths only touch.
+- Lane-width clearance identifies shared-space conflicts when lane strips
+  overlap: the centerlines are closer than the mean lane width minus a 0.05
+  tolerance. Adjacent lanes, which are exactly one lane width apart, do not
+  conflict.
+  Connections with the same destination lane are classified as merging.
+- Same-source diverging movements and nearly parallel lane sections on the
+  same road segment are not treated as intersection conflicts. Nearly parallel
+  sections on different roads still use the clearance check.
+  Collinear segments that only touch end to end do not share space.
+- Missing lanes, missing trajectories, trajectory issues, and degenerate paths
+  are returned as unresolved movements rather than being classified as safe.
+- This module performs no priority resolution, braking, reservation, traffic
+  light, or simulation work.
+
+### Intersection Priority Rules
+
+- `src/traffic/intersections/intersectionPriority.ts` resolves priorities only
+  for conflict pairs already produced by `intersectionConflicts.ts`.
+- It reads the terminal tangent of each source lane centerline, which is the
+  actual directed vehicle approach toward the junction.
+  Connection IDs, road construction order, and screen orientation do not affect
+  the result.
+- For equal-priority approaches, the movement with conflicting traffic on its
+  right yields. The right side uses the same `(-z, x)` convention as lane
+  placement and movement classification.
+  Left turns yield to opposing straight and right movements.
+- Merging, same-direction, opposing, invalid, missing, and angularly ambiguous
+  cases remain explicit `unresolved` decisions when the available lane data
+  cannot establish a legal priority.
+- Pairwise yield edges are grouped into strongly connected components.
+  Each cyclic component is exposed as one shortest cycle through its smallest
+  connection ID, so dense junctions do not enumerate every simple cycle.
+  Cycle detection does not schedule vehicles or resolve deadlocks.
+- The module does not stop vehicles, apply braking, reserve intersection space,
+  or implement signs, lights, or main-road priority.
+
+### Vehicle Movement
+
+- `src/traffic/vehicles/vehicleSimulation.ts` runs multiple vehicles
+  independently of React and Three.js through one deterministic fixed-step
+  update. It resolves leaders along the remaining directed route, applies
+  smooth acceleration and braking, applies deterministic follower reaction
+  delays, applies small deterministic spacing variations above the minimum
+  gap, enforces vehicle-length-aware gaps, and rejects unsafe spawns.
+- `src/traffic/vehicles/junctionCoordinator.ts` builds the existing intersection
+  conflict and priority graphs for the LaneGraph. It controls approaches to
+  conflicting connections through the shared fixed-step simulation, while
+  preserving independent non-conflicting movements and deterministic fallback
+  ordering for unresolved pairs. Runtime yield cycles are broken by granting one
+  non-occupied approach at a time, preventing multi-vehicle deadlock without
+  allowing conflicting approaches to enter together.
+- The simulation samples lane centerlines and LaneGraph junction trajectories
+  by arc length, so a vehicle uses its actual directed lane and keeps a stable
+  world-space speed on straight and curved paths.
+  Zero-length paths, such as coincident straight connections, keep the heading
+  of the surrounding lane instead of a fixed default.
+- `src/traffic/routing/routeFinder.ts` is a pure deterministic Dijkstra search.
+  It uses only directed lanes and connections with resolved physical
+  trajectories, minimizes geometric travel distance, and uses a stable route
+  key to break equal-cost ties.
+- Route endpoints are `RoutingLanePosition` values that contain a directed lane
+  ID and arc-length distance. `src/traffic/vehicles/routePaths.ts` resolves
+  these endpoint sections together with complete junction trajectories before
+  they are passed to the simulation.
+- `src/traffic/lanes/laneTrajectories.ts` validates sampled cubic connectors
+  for tangent reversals and self-intersections. A connector that cannot be
+  generated safely is returned as an explicit trajectory issue instead of
+  being traversed by a vehicle.
+- `src/scene/vehicles/VehicleSystem.tsx` advances the shared simulation through
+  R3F's frame loop and interpolates each vehicle between its two latest fixed
+  states for rendering. It does not store vehicle positions in React or
+  Zustand state. It renders up to twenty stable vehicle slots and handles the
+  development-only leader stop/resume commands.
+- `src/performance/vehiclePerformanceMetrics.ts` provides a dev-only bounded
+  measurement harness for complete React Three Fiber render loops, VehicleSystem,
+  simulation, generator, mesh, draw-call, and triangle samples. It records
+  renderer statistics after rendering so they belong to the same sample as its
+  VehicleSystem state. Its post-VehicleSystem duration is an upper bound for
+  rendering and later callbacks, not a GPU timing. It is controlled from the
+  browser without a visible panel and does not update React or Zustand state.
+- `src/traffic/vehicles/vehiclePath.ts` interpolates neighboring polyline
+  tangents while sampling by distance, avoiding heading jumps at curve samples
+  and path transitions.
+- `src/state/vehicleRoutingStore.ts` keeps two independent endpoint selections
+  and calculated routes, but never per-frame vehicle data. `RoadEditorInput`
+  selects a lane position for the active route slot only while the compact route
+  control is in selection mode.
+- `src/traffic/vehicles/vehicleSpawning.ts` creates immutable route snapshots
+  and adds requested slot fleets to one simulation before its next fixed step.
+  It applies the per-route selection limit and reports safe-spawn blocking.
+- `src/traffic/vehicles/automaticTrafficGenerator.ts` is a pure traffic
+  generation domain service. It owns a seeded pseudo-random route selection
+  sequence and a fixed simulation-time spawn schedule, then delegates legal
+  routing and safe spawning to the existing route finder and VehicleSimulation.
+  Its runtime interval configuration preserves proportional scheduler progress
+  without replacing the generator or resetting active vehicles. `VehicleSystem`
+  owns its lifecycle and rebuilds it with the LaneGraph after a road network
+  change.
+- `src/state/vehicleDemoStore.ts` stores the typed automatic traffic intensity
+  preference and its Low, Normal, and High interval definitions. It does not
+  store per-frame vehicle data. `VehicleSystem` applies the preference to the
+  domain generator while the fixed-step frame loop remains the only scheduler.
+- Road network changes reset the vehicle fleet and invalidate both calculated
+  routes. The endpoints remain available so each route can be calculated again.
+
 ### Shared UI
 
 - `src/components/BrandHeader/` contains the reusable project header.
@@ -57,8 +222,9 @@ per-frame object positions, road data, or vehicle data.
 
 - `src/state/viewStore.ts` contains the typed Zustand store for scene readiness.
 - `src/state/roadEditorStore.ts` owns the draft state and the road network.
-- No stores exist yet for lanes, vehicles, routing, or simulation beyond the
-  minimal road segment connectivity model.
+- `vehicleRoutingStore` contains route UI state only; it does not own LaneGraph
+  data or simulation state. The lane graph is rebuilt from the current
+  `RoadNetwork` when required.
 
 ### Shared Values
 
@@ -67,7 +233,5 @@ per-frame object positions, road data, or vehicle data.
 
 ## Planned Boundaries
 
-Future lane graph, routing, traffic simulation, worker communication, and
-persistence must be added as separate modules. Traffic simulation must remain
-independent from React and Three.js. These systems are planned and are not
-implemented by the current prototype.
+Future worker communication and persistence must be added as separate modules.
+Traffic simulation must remain independent from React and Three.js.

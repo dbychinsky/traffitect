@@ -1201,10 +1201,14 @@ export function findNearestRoadDirection(
         maxDistance,
     );
 
-    if (hit === null) {
-        return null;
-    }
+    return hit === null ? null : findRoadDirectionAtHit(network, hit);
+}
 
+/** Returns the local tangent for an already selected road projection. */
+export function findRoadDirectionAtHit(
+    network: RoadNetwork,
+    hit: RoadSegmentHit,
+): number | null {
     const segment: RoadSegment | undefined = network.segments.find(
         (item) => item.id === hit.segmentId,
     );

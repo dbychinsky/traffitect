@@ -1,0 +1,1275 @@
+import { describe, expect, it } from 'vitest';
+import type { RoadPoint, RoadProfile } from '#/roads/model';
+import type { RoadNetwork, RoadSegment } from '#/roads/network';
+import {
+    buildLaneGraph,
+    type LaneConnection,
+    type LaneGraph,
+} from '#/traffic/lanes/laneGraph';
+import {
+    buildIntersectionConflicts,
+    buildIntersectionPriorities,
+} from '#/traffic/intersections';
+import { findShortestRoute } from '#/traffic/routing/routeFinder';
+import { createDemoVehicleRoute } from './demoRoute';
+import type { VehicleRoute } from './vehicleModel';
+import { VehicleSimulation } from './vehicleSimulation';
+
+const NODES = [
+    { id: 'west', point: { x: -10, z: 0 } },
+    { id: 'center', point: { x: 0, z: 0 } },
+    { id: 'east', point: { x: 10, z: 0 } },
+    { id: 'north', point: { x: 0, z: 10 } },
+    { id: 'south', point: { x: 0, z: -10 } },
+    { id: 'far-east', point: { x: 20, z: 0 } },
+    { id: 'far-north', point: { x: -10, z: 10 } },
+] as const;
+
+describe('VehicleSimulation', () => {
+    it('spawns on the first directed lane of a valid route', () => {
+        const graph: LaneGraph = createStraightGraph();
+        const simulation = createSimulation(
+            graph,
+            createLaneRoute('road:forward:0'),
+        );
+
+        const vehicle = simulation.spawn('vehicle-1');
+
+        expect(vehicle?.path).toEqual({ id: 'road:forward:0', kind: 'lane' });
+        expect(vehicle?.position).toEqual({ x: -10, z: 0.3125 });
+        expect(vehicle?.movementState).toBe('running');
+    });
+
+    it('advances only in fixed simulation steps', () => {
+        const simulation = createSimulation(
+            createStraightGraph(),
+            createLaneRoute('road:forward:0'),
+            2,
+        );
+
+        simulation.spawn('vehicle-1');
+        simulation.advance(0.09);
+        expect(simulation.getVehicle()?.position?.x).toBe(-10);
+
+        simulation.advance(0.01);
+        expect(simulation.getVehicle()?.position?.x).toBeCloseTo(-9.8);
+    });
+
+    it('updates independently moving vehicles on different routes', () => {
+        const graph: LaneGraph = buildLaneGraph(
+            createNetwork([
+                createSegment('east-west-road', 'west', 'east'),
+                createSegment('south-north-road', 'south', 'north'),
+            ]),
+        );
+        const firstRoute: VehicleRoute = createLaneRoute(
+            'east-west-road:forward:0',
+        );
+        const secondRoute: VehicleRoute = createLaneRoute(
+            'south-north-road:forward:0',
+        );
+        const simulation = new VehicleSimulation(graph, firstRoute, {
+            fixedStepSeconds: 0.1,
+            speed: 2,
+        });
+
+        expect(simulation.spawn('vehicle-1')).not.toBeNull();
+        expect(simulation.spawn('vehicle-2', secondRoute)).not.toBeNull();
+        simulation.advance(0.1);
+
+        expect(simulation.getVehicles().map((vehicle) => vehicle.id)).toEqual([
+            'vehicle-1',
+            'vehicle-2',
+        ]);
+        expect(simulation.getVehicle('vehicle-1')?.position?.x).toBeCloseTo(
+            -9.8,
+        );
+        expect(simulation.getVehicle('vehicle-2')?.position?.z).toBeGreaterThan(
+            -10,
+        );
+    });
+
+    it('makes the lower-priority X-junction vehicle yield and resume', () => {
+        const graph: LaneGraph = createXIntersectionGraph();
+        const westToEast: VehicleRoute = createCrossingRoute(
+            graph,
+            'west-road:forward:0',
+            'east-road:forward:0',
+        );
+        const southToNorth: VehicleRoute = createCrossingRoute(
+            graph,
+            'south-road:forward:0',
+            'north-road:forward:0',
+        );
+        const simulation = new VehicleSimulation(graph, null, {
+            fixedStepSeconds: 0.05,
+            speed: 2,
+        });
+        const priorities = buildIntersectionPriorities(
+            graph,
+            buildIntersectionConflicts(graph),
+        );
+        const yieldingVehicleId: string = getYieldingVehicleId(
+            priorities,
+            westToEast,
+            southToNorth,
+        );
+
+        const prioritizedVehicleId: string =
+            yieldingVehicleId === 'west-east' ? 'south-north' : 'west-east';
+        const prioritizedRoute: VehicleRoute =
+            prioritizedVehicleId === 'west-east' ? westToEast : southToNorth;
+        const yieldingRoute: VehicleRoute =
+            yieldingVehicleId === 'west-east' ? westToEast : southToNorth;
+
+        simulation.spawn(prioritizedVehicleId, prioritizedRoute, 5, 0.5, 0.5);
+        simulation.spawn(yieldingVehicleId, yieldingRoute);
+        advanceSimulation(simulation, 5.5, 0.05);
+
+        const yieldingVehicle = simulation.getVehicle(yieldingVehicleId);
+
+        expect(yieldingVehicle?.path?.kind).toBe('lane');
+        expect(yieldingVehicle?.speed).toBeLessThan(0.1);
+        advanceSimulation(simulation, 8, 0.05);
+
+        expect(simulation.getVehicle(yieldingVehicleId)?.speed).toBeGreaterThan(
+            0,
+        );
+    });
+
+    it('never occupies conflicting X-junction connections simultaneously', () => {
+        const graph: LaneGraph = createXIntersectionGraph();
+        const conflict = buildIntersectionConflicts(graph).conflicts.find(
+            (entry) => entry.type === 'crossing',
+        );
+
+        if (conflict === undefined) {
+            throw new Error('Expected a crossing conflict in the X junction.');
+        }
+
+        const firstRoute: VehicleRoute = createRouteFromConnection(
+            graph,
+            conflict.firstConnectionId,
+        );
+        const secondRoute: VehicleRoute = createRouteFromConnection(
+            graph,
+            conflict.secondConnectionId,
+        );
+        const simulation = new VehicleSimulation(graph, null, {
+            fixedStepSeconds: 0.02,
+            speed: 2,
+        });
+
+        simulation.spawn('first', firstRoute);
+        simulation.spawn('second', secondRoute);
+
+        for (let step: number = 0; step < 700; step += 1) {
+            simulation.advance(0.02);
+            const connectionVehicleCount: number = simulation
+                .getVehicles()
+                .filter(
+                    (vehicle) =>
+                        vehicle.path?.id === conflict.firstConnectionId ||
+                        vehicle.path?.id === conflict.secondConnectionId,
+                ).length;
+
+            expect(connectionVehicleCount).toBeLessThanOrEqual(1);
+        }
+    });
+
+    it('keeps vehicles with different destinations independent', () => {
+        const graph: LaneGraph = buildLaneGraph(
+            createNetwork([
+                createSegment('east-west-road', 'west', 'east'),
+                createSegment('south-north-road', 'south', 'north'),
+            ]),
+        );
+        const firstRoute: VehicleRoute = createPartialLaneRoute(
+            'east-west-road:forward:0',
+            6,
+        );
+        const secondRoute: VehicleRoute = createPartialLaneRoute(
+            'south-north-road:forward:0',
+            12,
+        );
+        const simulation = createSimulation(graph, firstRoute, 2);
+
+        simulation.spawn('vehicle-1', firstRoute);
+        simulation.spawn('vehicle-2', secondRoute);
+        advanceSimulation(simulation, 0.1);
+
+        expect(simulation.getVehicles()).toHaveLength(2);
+        expect(simulation.getVehicle('vehicle-1')?.progress).toBeLessThan(6);
+        expect(simulation.getVehicle('vehicle-2')?.progress).toBeLessThan(12);
+    });
+
+    it('brakes smoothly and stops behind a stationary leader', () => {
+        const route: VehicleRoute = createLaneRoute('road:forward:0');
+        const simulation = createSimulation(createStraightGraph(), route, 2);
+
+        simulation.spawn('leader', route, 10, 0, 0);
+        simulation.spawn('follower', route, 0, 2, 2);
+        advanceSimulation(simulation, 6);
+
+        const follower = simulation.getVehicle('follower');
+
+        expect(follower?.speed).toBeLessThan(0.1);
+        expect(
+            getNetFollowingGap(simulation, 'follower', 'leader'),
+        ).toBeGreaterThanOrEqual(0.399);
+    });
+
+    it('forms a stable queue of three vehicles without overlap', () => {
+        const route: VehicleRoute = createLaneRoute('road:forward:0');
+        const simulation = createSimulation(createStraightGraph(), route, 2);
+
+        simulation.spawn('leader', route, 12, 0, 0);
+        simulation.spawn('middle', route, 6, 2, 2);
+        simulation.spawn('rear', route, 0, 2, 2);
+        let minimumFollowingGap: number = Number.POSITIVE_INFINITY;
+
+        for (let step: number = 0; step < 150; step += 1) {
+            simulation.advance(0.1);
+            minimumFollowingGap = Math.min(
+                minimumFollowingGap,
+                getNetFollowingGap(simulation, 'middle', 'leader'),
+                getNetFollowingGap(simulation, 'rear', 'middle'),
+            );
+        }
+
+        expect(simulation.getVehicles()).toHaveLength(3);
+        expect(
+            getNetFollowingGap(simulation, 'middle', 'leader'),
+        ).toBeGreaterThanOrEqual(0.399);
+        expect(
+            getNetFollowingGap(simulation, 'rear', 'middle'),
+        ).toBeGreaterThanOrEqual(0.399);
+        expect(minimumFollowingGap).toBeGreaterThanOrEqual(0.399);
+        expect(simulation.getVehicle('middle')?.speed).toBeLessThan(0.1);
+        expect(simulation.getVehicle('rear')?.speed).toBeLessThan(0.1);
+    });
+
+    it('stops and resumes the leader of a deterministic five-vehicle queue', () => {
+        const route: VehicleRoute = createLaneRoute('road:forward:0');
+        const simulation = createSimulation(
+            createStraightGraph(),
+            route,
+            2,
+            0.02,
+        );
+        const vehicleIds: readonly string[] = [
+            'leader',
+            'vehicle-2',
+            'vehicle-3',
+            'vehicle-4',
+            'vehicle-5',
+        ];
+        const initialDistances: readonly number[] = [15, 12, 9, 6, 3];
+
+        for (let index: number = 0; index < vehicleIds.length; index += 1) {
+            expect(
+                simulation.spawn(
+                    vehicleIds[index],
+                    route,
+                    initialDistances[index],
+                    2,
+                    2,
+                ),
+            ).not.toBeNull();
+        }
+
+        advanceSimulation(simulation, 0.5, 0.02);
+        expect(simulation.stopLeadingVehicle()).toBe('leader');
+        simulation.advance(0.02);
+        const firstBrakingSpeed: number =
+            simulation.getVehicle('leader')?.speed ?? 0;
+
+        expect(firstBrakingSpeed).toBeGreaterThan(0);
+        expect(firstBrakingSpeed).toBeLessThan(2);
+
+        let minimumFollowingGap: number = Number.POSITIVE_INFINITY;
+        for (let step: number = 0; step < 299; step += 1) {
+            simulation.advance(0.02);
+            for (let index: number = 1; index < vehicleIds.length; index += 1) {
+                minimumFollowingGap = Math.min(
+                    minimumFollowingGap,
+                    getNetFollowingGap(
+                        simulation,
+                        vehicleIds[index],
+                        vehicleIds[index - 1],
+                    ),
+                );
+            }
+        }
+
+        expect(simulation.getVehicle('leader')?.desiredSpeed).toBe(0);
+        expect(simulation.getVehicle('leader')?.speed).toBeLessThan(0.1);
+        expect(minimumFollowingGap).toBeGreaterThanOrEqual(0.399);
+        for (const vehicleId of vehicleIds.slice(1)) {
+            expect(simulation.getVehicle(vehicleId)?.speed).toBeLessThan(0.1);
+        }
+        const finalFollowingGaps: number[] = vehicleIds
+            .slice(1)
+            .map((vehicleId, index) =>
+                getNetFollowingGap(simulation, vehicleId, vehicleIds[index]),
+            );
+
+        expect(
+            Math.max(...finalFollowingGaps) - Math.min(...finalFollowingGaps),
+        ).toBeGreaterThan(0.01);
+
+        const queuedFollowerSpeed: number =
+            simulation.getVehicle('vehicle-2')?.speed ?? 0;
+        expect(simulation.resumeLeadingVehicle()).toBe('leader');
+        expect(simulation.getVehicle('leader')?.desiredSpeed).toBe(2);
+        simulation.advance(2.5);
+
+        expect(simulation.getVehicle('leader')?.speed).toBeGreaterThan(0);
+        expect(simulation.getVehicle('vehicle-2')?.speed).toBeGreaterThan(
+            queuedFollowerSpeed,
+        );
+        for (const vehicleId of vehicleIds.slice(1)) {
+            expect(
+                simulation.getVehicle(vehicleId)?.speed,
+            ).toBeGreaterThanOrEqual(0);
+        }
+    });
+
+    it('starts queued followers in order after their reaction delays', () => {
+        const route: VehicleRoute = createLaneRoute('road:forward:0');
+        const simulation = new VehicleSimulation(createStraightGraph(), route, {
+            fixedStepSeconds: 0.02,
+            maximumReactionDelaySeconds: 0.1,
+            minimumReactionDelaySeconds: 0.1,
+            speed: 2,
+        });
+        const vehicleIds: readonly string[] = [
+            'leader',
+            'vehicle-2',
+            'vehicle-3',
+        ];
+
+        simulation.spawn('leader', route, 10, 2, 2);
+        simulation.spawn('vehicle-2', route, 7, 2, 2);
+        simulation.spawn('vehicle-3', route, 4, 2, 2);
+        advanceSimulation(simulation, 3, 0.02);
+        expect(simulation.stopLeadingVehicle()).toBe('leader');
+        advanceSimulation(simulation, 3, 0.02);
+        expect(simulation.resumeLeadingVehicle()).toBe('leader');
+
+        const firstMovingStep: Array<number | null> = vehicleIds.map(
+            () => null,
+        );
+        for (let step: number = 0; step < 100; step += 1) {
+            simulation.advance(0.02);
+            for (let index: number = 0; index < vehicleIds.length; index += 1) {
+                if (
+                    firstMovingStep[index] === null &&
+                    (simulation.getVehicle(vehicleIds[index])?.speed ?? 0) >
+                        0.01
+                ) {
+                    firstMovingStep[index] = step;
+                }
+            }
+        }
+
+        expect(firstMovingStep[0]).not.toBeNull();
+        expect(firstMovingStep[1]).not.toBeNull();
+        expect(firstMovingStep[2]).not.toBeNull();
+        expect(firstMovingStep[0]).toBeLessThan(firstMovingStep[1] ?? 0);
+        expect(firstMovingStep[1]).toBeLessThan(firstMovingStep[2] ?? 0);
+    });
+
+    it('supports a ten-vehicle fleet with stable IDs and safe spacing', () => {
+        const route: VehicleRoute = createLaneRoute('road:forward:0');
+        const simulation = createSimulation(createStraightGraph(), route, 2);
+
+        for (let index: number = 0; index < 10; index += 1) {
+            expect(
+                simulation.spawn(
+                    `vehicle-${index + 1}`,
+                    route,
+                    (20 * index) / 10,
+                ),
+            ).not.toBeNull();
+        }
+
+        expect(simulation.getVehicles()).toHaveLength(10);
+        expect(simulation.getVehicles().map((vehicle) => vehicle.id)).toEqual(
+            Array.from({ length: 10 }, (_, index) => `vehicle-${index + 1}`),
+        );
+    });
+
+    it('slows a vehicle when it approaches a slower vehicle', () => {
+        const route: VehicleRoute = createLaneRoute('road:forward:0');
+        const simulation = createSimulation(createStraightGraph(), route, 2);
+
+        simulation.spawn('leader', route, 10, 0.5, 0.5);
+        simulation.spawn('follower', route, 0, 2, 2);
+        advanceSimulation(simulation, 8);
+
+        expect(simulation.getVehicle('follower')?.speed).toBeLessThan(2);
+        expect(simulation.getVehicle('follower')?.speed).toBeGreaterThan(0);
+    });
+
+    it('accelerates after a stationary leader starts moving', () => {
+        const route: VehicleRoute = createLaneRoute('road:forward:0');
+        const simulation = createSimulation(createStraightGraph(), route, 2);
+
+        simulation.spawn('leader', route, 8, 0, 0);
+        simulation.spawn('follower', route, 0, 2, 2);
+        advanceSimulation(simulation, 5);
+        const stoppedSpeed: number =
+            simulation.getVehicle('follower')?.speed ?? 0;
+
+        simulation.setVehicleDesiredSpeed('leader', 2);
+        advanceSimulation(simulation, 2);
+
+        expect(stoppedSpeed).toBeLessThan(0.1);
+        expect(simulation.getVehicle('follower')?.speed).toBeGreaterThan(
+            stoppedSpeed,
+        );
+    });
+
+    it('does not overlap vehicles during a large closing-speed approach', () => {
+        const route: VehicleRoute = createLaneRoute('road:forward:0');
+        const simulation = createSimulation(createStraightGraph(), route, 0.02);
+
+        simulation.spawn('leader', route, 3, 0, 0);
+        simulation.spawn('follower', route, 0, 2, 2);
+        advanceSimulation(simulation, 3);
+
+        expect(
+            getNetFollowingGap(simulation, 'follower', 'leader'),
+        ).toBeGreaterThanOrEqual(0.399);
+        expect(simulation.getVehicle('follower')?.speed).toBeGreaterThanOrEqual(
+            0,
+        );
+    });
+
+    it('rejects a spawn inside an occupied starting position', () => {
+        const route: VehicleRoute = createLaneRoute('road:forward:0');
+        const simulation = createSimulation(createStraightGraph(), route);
+
+        expect(simulation.spawn('vehicle-1', route, 0)).not.toBeNull();
+        expect(simulation.spawn('vehicle-2', route, 0.5)).toBeNull();
+        expect(simulation.getVehicles()).toHaveLength(1);
+        expect(simulation.getVehicle('vehicle-1')).not.toBeNull();
+    });
+
+    it('removes arrived vehicles from the active fleet', () => {
+        const route: VehicleRoute = createLaneRoute('road:forward:0');
+        const simulation = createSimulation(createStraightGraph(), route, 20);
+
+        simulation.spawn('vehicle-1', route, 0, 20, 20);
+        simulation.advance(1.1);
+
+        expect(simulation.getVehicles()).toHaveLength(0);
+        expect(simulation.getCompletedVehicleCount()).toBe(1);
+        expect(simulation.getVehicle('vehicle-1')?.movementState).toBe(
+            'completed',
+        );
+    });
+
+    it('produces deterministic queue states for equal fixed-step inputs', () => {
+        const route: VehicleRoute = createLaneRoute('road:forward:0');
+        const firstSimulation = createSimulation(
+            createStraightGraph(),
+            route,
+            2,
+        );
+        const secondSimulation = createSimulation(
+            createStraightGraph(),
+            route,
+            2,
+        );
+
+        for (const simulation of [firstSimulation, secondSimulation]) {
+            simulation.spawn('leader', route, 12, 0, 0);
+            simulation.spawn('middle', route, 6, 2, 2);
+            simulation.spawn('rear', route, 0, 2, 2);
+            advanceSimulation(simulation, 5);
+        }
+
+        expect(firstSimulation.getVehicles()).toEqual(
+            secondSimulation.getVehicles(),
+        );
+    });
+
+    it('keeps every vehicle speed finite and non-negative in a queue', () => {
+        const route: VehicleRoute = createLaneRoute('road:forward:0');
+        const simulation = createSimulation(createStraightGraph(), route, 4);
+
+        simulation.spawn('leader', route, 14, 0, 0);
+        simulation.spawn('middle', route, 7, 4, 4);
+        simulation.spawn('rear', route, 0, 4, 4);
+        advanceSimulation(simulation, 8);
+
+        for (const vehicle of simulation.getVehicles()) {
+            expect(Number.isFinite(vehicle.speed)).toBe(true);
+            expect(vehicle.speed).toBeGreaterThanOrEqual(0);
+        }
+    });
+
+    it('maintains arc-length speed on a curved lane', () => {
+        const graph = buildLaneGraph(
+            createNetwork([
+                createSegment('curve', 'west', 'east', 'two-lane', {
+                    x: 0,
+                    z: 6,
+                }),
+            ]),
+        );
+        const simulation = createSimulation(
+            graph,
+            createLaneRoute('curve:forward:0'),
+            2,
+        );
+
+        simulation.spawn('vehicle-1');
+        simulation.advance(0.1);
+        const firstProgress: number | undefined =
+            simulation.getVehicle()?.progress;
+        simulation.advance(0.1);
+        const secondProgress: number | undefined =
+            simulation.getVehicle()?.progress;
+
+        expect(firstProgress).toBeCloseTo(0.2);
+        expect(secondProgress).toBeCloseTo(0.4);
+    });
+
+    it('maintains following distance on a curved lane', () => {
+        const graph = buildLaneGraph(
+            createNetwork([
+                createSegment('curve', 'west', 'east', 'two-lane', {
+                    x: 0,
+                    z: 6,
+                }),
+            ]),
+        );
+        const route: VehicleRoute = createLaneRoute('curve:forward:0');
+        const simulation = createSimulation(graph, route, 2);
+
+        simulation.spawn('leader', route, 10, 0, 0);
+        simulation.spawn('follower', route, 0, 2, 2);
+        advanceSimulation(simulation, 6);
+
+        expect(simulation.getVehicle('follower')?.path).toEqual({
+            id: 'curve:forward:0',
+            kind: 'lane',
+        });
+        expect(
+            simulation.getFollowingGap('follower', 'leader'),
+        ).toBeGreaterThanOrEqual(0.399);
+    });
+
+    it('calculates position and heading from the lane tangent', () => {
+        const simulation = createSimulation(
+            createStraightGraph(),
+            createLaneRoute('road:forward:0'),
+        );
+
+        simulation.spawn('vehicle-1');
+
+        expect(simulation.getVehicle()?.headingRadians).toBeCloseTo(0);
+        expect(simulation.getVehicle()?.position?.z).toBeCloseTo(0.3125);
+    });
+
+    it('transitions from a lane to its actual junction trajectory', () => {
+        const graph: LaneGraph = createTurnGraph();
+        const connection: LaneConnection = findConnection(
+            graph,
+            'north-road:backward:0',
+            'west-road:backward:0',
+        );
+        const simulation = createSimulation(
+            graph,
+            createRoute(
+                'north-road:backward:0',
+                connection.id,
+                'west-road:backward:0',
+            ),
+        );
+
+        simulation.spawn('vehicle-1');
+        simulation.advance(5.1);
+
+        expect(simulation.getVehicle()?.path).toEqual({
+            id: connection.id,
+            kind: 'connection',
+        });
+        expect(
+            Math.abs(simulation.getVehicle()?.headingRadians ?? 0),
+        ).toBeGreaterThan(0.1);
+    });
+
+    it('continues from a junction trajectory onto its destination lane', () => {
+        const graph: LaneGraph = createTurnGraph();
+        const connection: LaneConnection = findConnection(
+            graph,
+            'north-road:backward:0',
+            'west-road:backward:0',
+        );
+        const simulation = createSimulation(
+            graph,
+            createRoute(
+                'north-road:backward:0',
+                connection.id,
+                'west-road:backward:0',
+            ),
+        );
+
+        simulation.spawn('vehicle-1');
+        simulation.advance(6);
+
+        expect(simulation.getVehicle()?.path).toEqual({
+            id: 'west-road:backward:0',
+            kind: 'lane',
+        });
+        expect(simulation.getVehicle()?.position?.x).toBeLessThan(0);
+    });
+
+    it('keeps following distance across a lane-to-junction transition', () => {
+        const graph: LaneGraph = createTurnGraph();
+        const connection: LaneConnection = findConnection(
+            graph,
+            'west-road:forward:0',
+            'north-road:forward:0',
+        );
+        const route: VehicleRoute = createRoute(
+            'west-road:forward:0',
+            connection.id,
+            'north-road:forward:0',
+        );
+        const simulation = createSimulation(graph, route, 2);
+
+        simulation.spawn('leader', route, 12, 0, 0);
+        simulation.spawn('follower', route, 0, 2, 2);
+        advanceSimulation(simulation, 3);
+
+        expect(
+            simulation.getFollowingGap('follower', 'leader'),
+        ).toBeGreaterThanOrEqual(0.399);
+        expect(simulation.getVehicle('leader')?.path?.kind).toBe('lane');
+    });
+
+    it('keeps following distance across consecutive junctions', () => {
+        const graph: LaneGraph = buildLaneGraph(
+            createNetwork([
+                createSegment('north-road', 'center', 'north'),
+                createSegment('west-road', 'west', 'center'),
+                createSegment('north-west-road', 'west', 'far-north'),
+            ]),
+        );
+        const firstConnection: LaneConnection = findConnection(
+            graph,
+            'north-road:backward:0',
+            'west-road:backward:0',
+        );
+        const secondConnection: LaneConnection = findConnection(
+            graph,
+            'west-road:backward:0',
+            'north-west-road:forward:0',
+        );
+        const route: VehicleRoute = createRoute(
+            'north-road:backward:0',
+            firstConnection.id,
+            'west-road:backward:0',
+            secondConnection.id,
+            'north-west-road:forward:0',
+        );
+        const simulation = createSimulation(graph, route, 2);
+
+        simulation.spawn('leader', route, 20, 0, 0);
+        simulation.spawn('follower', route, 0, 2, 2);
+        advanceSimulation(simulation, 5);
+
+        expect(
+            simulation.getFollowingGap('follower', 'leader'),
+        ).toBeGreaterThanOrEqual(0.399);
+    });
+
+    it('traverses two consecutive valid junction connections', () => {
+        const graph: LaneGraph = buildLaneGraph(
+            createNetwork([
+                createSegment('north-road', 'center', 'north'),
+                createSegment('west-road', 'west', 'center'),
+                createSegment('north-west-road', 'west', 'far-north'),
+            ]),
+        );
+        const firstConnection: LaneConnection = findConnection(
+            graph,
+            'north-road:backward:0',
+            'west-road:backward:0',
+        );
+        const secondConnection: LaneConnection = findConnection(
+            graph,
+            'west-road:backward:0',
+            'north-west-road:forward:0',
+        );
+        const simulation = createSimulation(
+            graph,
+            createRoute(
+                'north-road:backward:0',
+                firstConnection.id,
+                'west-road:backward:0',
+                secondConnection.id,
+                'north-west-road:forward:0',
+            ),
+            20,
+        );
+
+        simulation.spawn('vehicle-1');
+        simulation.advance(1.6);
+
+        expect(simulation.getVehicle()?.path).toEqual({
+            id: 'north-west-road:forward:0',
+            kind: 'lane',
+        });
+    });
+
+    it('traverses a coincident straight connection without stopping the simulation', () => {
+        const graph: LaneGraph = buildLaneGraph(
+            createNetwork([
+                createSegment('west-road', 'west', 'center'),
+                createSegment('east-road', 'center', 'east'),
+            ]),
+        );
+        const connection: LaneConnection = findConnection(
+            graph,
+            'west-road:forward:0',
+            'east-road:forward:0',
+        );
+        const route: VehicleRoute = createRoute(
+            'west-road:forward:0',
+            connection.id,
+            'east-road:forward:0',
+        );
+        const simulation = createSimulation(graph, route, 2);
+
+        simulation.spawn('vehicle-1');
+        simulation.advance(6);
+
+        expect(simulation.getVehicle()?.path).toEqual({
+            id: 'east-road:forward:0',
+            kind: 'lane',
+        });
+        expect(simulation.getVehicle()?.speed).toBeGreaterThan(0);
+    });
+
+    it('keeps position and heading continuous across a valid path transition', () => {
+        const graph: LaneGraph = createTurnGraph();
+        const connection: LaneConnection = findConnection(
+            graph,
+            'north-road:backward:0',
+            'west-road:backward:0',
+        );
+        const simulation = new VehicleSimulation(
+            graph,
+            createRoute(
+                'north-road:backward:0',
+                connection.id,
+                'west-road:backward:0',
+            ),
+            { fixedStepSeconds: 0.02, speed: 2 },
+        );
+
+        simulation.spawn('vehicle-1');
+        let previousPosition = simulation.getVehicle()?.position;
+        let previousHeading = simulation.getVehicle()?.headingRadians ?? 0;
+        let sawConnection = false;
+        let sawTargetLane = false;
+
+        for (let step: number = 0; step < 360; step += 1) {
+            simulation.advance(0.02);
+            const vehicle = simulation.getVehicle();
+
+            if (vehicle?.position !== null && vehicle?.position !== undefined) {
+                const positionDelta = Math.hypot(
+                    vehicle.position.x -
+                        (previousPosition?.x ?? vehicle.position.x),
+                    vehicle.position.z -
+                        (previousPosition?.z ?? vehicle.position.z),
+                );
+                const headingDelta = Math.abs(
+                    Math.atan2(
+                        Math.sin(vehicle.headingRadians - previousHeading),
+                        Math.cos(vehicle.headingRadians - previousHeading),
+                    ),
+                );
+
+                expect(positionDelta).toBeLessThanOrEqual(0.041);
+                expect(headingDelta).toBeLessThan(0.5);
+                previousPosition = vehicle.position;
+                previousHeading = vehicle.headingRadians;
+            }
+
+            sawConnection ||= vehicle?.path?.id === connection.id;
+            sawTargetLane ||= vehicle?.path?.id === 'west-road:backward:0';
+        }
+
+        expect(sawConnection).toBe(true);
+        expect(sawTargetLane).toBe(true);
+    });
+
+    it('keeps a calculated partial route smooth through a junction', () => {
+        const graph = createTurnGraph();
+        const result = findShortestRoute(
+            graph,
+            { distance: 1, laneId: 'west-road:forward:0' },
+            { distance: 5, laneId: 'north-road:forward:0' },
+        );
+
+        expect(result.success).toBe(true);
+
+        if (!result.success) {
+            return;
+        }
+
+        const simulation = new VehicleSimulation(
+            graph,
+            {
+                destination: result.route.destination,
+                start: result.route.start,
+                steps: result.route.steps,
+            },
+            { fixedStepSeconds: 0.02, speed: 2 },
+        );
+
+        simulation.spawn('vehicle-1');
+        let previousPosition = simulation.getVehicle()?.position;
+        let previousHeading = simulation.getVehicle()?.headingRadians ?? 0;
+
+        for (let step: number = 0; step < 360; step += 1) {
+            simulation.advance(0.02);
+            const vehicle = simulation.getVehicle();
+
+            if (vehicle?.position === null || vehicle?.position === undefined) {
+                continue;
+            }
+
+            expect(
+                Math.hypot(
+                    vehicle.position.x -
+                        (previousPosition?.x ?? vehicle.position.x),
+                    vehicle.position.z -
+                        (previousPosition?.z ?? vehicle.position.z),
+                ),
+            ).toBeLessThanOrEqual(0.041);
+            expect(
+                Math.abs(
+                    Math.atan2(
+                        Math.sin(vehicle.headingRadians - previousHeading),
+                        Math.cos(vehicle.headingRadians - previousHeading),
+                    ),
+                ),
+            ).toBeLessThan(0.1);
+
+            previousPosition = vehicle.position;
+            previousHeading = vehicle.headingRadians;
+        }
+    });
+
+    it('turns continuously from a straight lane onto a curved lane', () => {
+        const graph: LaneGraph = buildLaneGraph(
+            createNetwork([
+                createSegment('west-road', 'west', 'center'),
+                createSegment('north-curve', 'center', 'north', 'two-lane', {
+                    x: 2,
+                    z: 2,
+                }),
+            ]),
+        );
+        const connection: LaneConnection = findConnection(
+            graph,
+            'west-road:forward:0',
+            'north-curve:forward:0',
+        );
+        const simulation = new VehicleSimulation(
+            graph,
+            createRoute(
+                'west-road:forward:0',
+                connection.id,
+                'north-curve:forward:0',
+            ),
+            { fixedStepSeconds: 0.02, speed: 2 },
+        );
+
+        simulation.spawn('vehicle-1');
+        let previousHeading: number =
+            simulation.getVehicle()?.headingRadians ?? 0;
+        let sawCurvedLane: boolean = false;
+
+        for (let step: number = 0; step < 600; step += 1) {
+            simulation.advance(0.02);
+            const vehicle = simulation.getVehicle();
+            const heading: number = vehicle?.headingRadians ?? previousHeading;
+            const headingDelta: number = Math.abs(
+                Math.atan2(
+                    Math.sin(heading - previousHeading),
+                    Math.cos(heading - previousHeading),
+                ),
+            );
+
+            expect(headingDelta).toBeLessThan(0.1);
+            previousHeading = heading;
+            sawCurvedLane ||= vehicle?.path?.id === 'north-curve:forward:0';
+        }
+
+        expect(sawCurvedLane).toBe(true);
+    });
+
+    it('keeps one-way routes on their directed lanes', () => {
+        const graph: LaneGraph = buildLaneGraph(
+            createNetwork([
+                createSegment('one-way', 'west', 'east', 'one-way-two-lane'),
+            ]),
+        );
+        const simulation = createSimulation(
+            graph,
+            createLaneRoute('one-way:forward:0'),
+        );
+
+        simulation.spawn('vehicle-1');
+        simulation.advance(0.1);
+
+        expect(simulation.getVehicle()?.position?.x).toBeGreaterThan(-10);
+        expect(
+            graph.lanes.some((lane) => lane.id === 'one-way:backward:0'),
+        ).toBe(false);
+    });
+
+    it('uses the right side of two-way roads and rejects wrong-way route steps', () => {
+        const graph: LaneGraph = createStraightGraph();
+        const forwardLane = graph.lanes.find(
+            (lane) => lane.id === 'road:forward:0',
+        );
+        const backwardLane = graph.lanes.find(
+            (lane) => lane.id === 'road:backward:0',
+        );
+        const invalidSimulation = createSimulation(
+            graph,
+            createLaneRoute('road:missing:0'),
+        );
+
+        expect(forwardLane?.centerline[0].z).toBeGreaterThan(0);
+        expect(backwardLane?.centerline[0].z).toBeLessThan(0);
+        expect(invalidSimulation.spawn('vehicle-1')).toBeNull();
+        expect(invalidSimulation.getVehicle()?.movementState).toBe(
+            'unavailable',
+        );
+    });
+
+    it('completes safely at a dead end without changing direction', () => {
+        const simulation = createSimulation(
+            createStraightGraph(),
+            createLaneRoute('road:forward:0'),
+            20,
+        );
+
+        simulation.spawn('vehicle-1');
+        simulation.advance(2);
+
+        expect(simulation.getVehicle()?.movementState).toBe('completed');
+        expect(simulation.getVehicle()?.position?.x).toBeCloseTo(10);
+        expect(simulation.getVehicle()?.headingRadians).toBeCloseTo(0);
+    });
+
+    it('spawns and stops precisely at selected positions inside a lane', () => {
+        const simulation = createSimulation(
+            createStraightGraph(),
+            {
+                destination: { distance: 8, laneId: 'road:forward:0' },
+                start: { distance: 2, laneId: 'road:forward:0' },
+                steps: [{ id: 'road:forward:0', kind: 'lane' }],
+            },
+            20,
+        );
+
+        expect(simulation.spawn('vehicle-1')?.position).toEqual({
+            x: -8,
+            z: 0.3125,
+        });
+
+        simulation.advance(1);
+
+        expect(simulation.getVehicle()?.movementState).toBe('completed');
+        expect(simulation.getVehicle()?.position).toEqual({
+            x: -2,
+            z: 0.3125,
+        });
+    });
+
+    it('does not create a route through a connection with trajectory issues', () => {
+        const graph: LaneGraph = createTurnGraph();
+        const connection: LaneConnection = findConnection(
+            graph,
+            'west-road:forward:0',
+            'north-road:forward:0',
+        );
+        const invalidGraph: LaneGraph = {
+            ...graph,
+            trajectories: graph.trajectories.filter(
+                (trajectory) => trajectory.connectionId !== connection.id,
+            ),
+            trajectoryIssues: [
+                ...graph.trajectoryIssues,
+                { connectionId: connection.id, reason: 'invalid-lane-tangent' },
+            ],
+        };
+
+        expect(createDemoVehicleRoute(invalidGraph)?.steps).not.toContainEqual({
+            id: connection.id,
+            kind: 'connection',
+        });
+        expect(
+            createSimulation(
+                invalidGraph,
+                createRoute(
+                    'west-road:forward:0',
+                    connection.id,
+                    'north-road:forward:0',
+                ),
+            ).spawn('vehicle-1'),
+        ).toBeNull();
+    });
+
+    it('pauses, resumes, and resets deterministically', () => {
+        const simulation = createSimulation(
+            createStraightGraph(),
+            createLaneRoute('road:forward:0'),
+        );
+
+        simulation.spawn('vehicle-1');
+        simulation.pause();
+        simulation.advance(1);
+        expect(simulation.getVehicle()?.position?.x).toBe(-10);
+
+        simulation.resume();
+        simulation.advance(0.1);
+        expect(simulation.getVehicle()?.position?.x).toBeGreaterThan(-10);
+
+        simulation.reset();
+        expect(simulation.getVehicle()).toBeNull();
+    });
+
+    it('reports an active route as invalid after a road network change', () => {
+        const graph: LaneGraph = createStraightGraph();
+        const simulation = createSimulation(
+            graph,
+            createLaneRoute('road:forward:0'),
+        );
+
+        simulation.spawn('vehicle-1');
+
+        expect(simulation.isRouteValid(buildLaneGraph(createNetwork([])))).toBe(
+            false,
+        );
+
+        simulation.reset();
+        expect(simulation.getVehicle()).toBeNull();
+    });
+});
+
+function createSimulation(
+    graph: LaneGraph,
+    route: VehicleRoute,
+    speed: number = 2,
+    fixedStepSeconds: number = 0.1,
+): VehicleSimulation {
+    return new VehicleSimulation(graph, route, {
+        fixedStepSeconds,
+        speed,
+    });
+}
+
+function advanceSimulation(
+    simulation: VehicleSimulation,
+    seconds: number,
+    stepSeconds: number = 0.1,
+): void {
+    const stepCount: number = Math.ceil(seconds / stepSeconds);
+
+    for (let step: number = 0; step < stepCount; step += 1) {
+        simulation.advance(stepSeconds);
+    }
+}
+
+function getNetFollowingGap(
+    simulation: VehicleSimulation,
+    followerId: string,
+    leaderId: string,
+): number {
+    const gap: number | null = simulation.getFollowingGap(followerId, leaderId);
+
+    if (gap === null) {
+        throw new Error(`Expected ${leaderId} to lead ${followerId}`);
+    }
+
+    return gap;
+}
+
+function createStraightGraph(): LaneGraph {
+    return buildLaneGraph(
+        createNetwork([createSegment('road', 'west', 'east')]),
+    );
+}
+
+function createTurnGraph(): LaneGraph {
+    return buildLaneGraph(
+        createNetwork([
+            createSegment('west-road', 'west', 'center'),
+            createSegment('north-road', 'center', 'north'),
+        ]),
+    );
+}
+
+function createXIntersectionGraph(): LaneGraph {
+    return buildLaneGraph(
+        createNetwork([
+            createSegment('west-road', 'west', 'center'),
+            createSegment('east-road', 'center', 'east'),
+            createSegment('south-road', 'south', 'center'),
+            createSegment('north-road', 'center', 'north'),
+        ]),
+    );
+}
+
+function createCrossingRoute(
+    graph: LaneGraph,
+    sourceLaneId: string,
+    targetLaneId: string,
+): VehicleRoute {
+    const connection: LaneConnection = findConnection(
+        graph,
+        sourceLaneId,
+        targetLaneId,
+    );
+
+    return createRoute(sourceLaneId, connection.id, targetLaneId);
+}
+
+function createRouteFromConnection(
+    graph: LaneGraph,
+    connectionId: string,
+): VehicleRoute {
+    const connection: LaneConnection | undefined = graph.connections.find(
+        (candidate) => candidate.id === connectionId,
+    );
+
+    if (connection === undefined) {
+        throw new Error(`Expected connection ${connectionId}.`);
+    }
+
+    return createRoute(
+        connection.sourceLaneId,
+        connection.id,
+        connection.targetLaneId,
+    );
+}
+
+function getYieldingVehicleId(
+    priorities: ReturnType<typeof buildIntersectionPriorities>,
+    westToEast: VehicleRoute,
+    southToNorth: VehicleRoute,
+): string {
+    const westConnectionId: string = westToEast.steps[1].id;
+    const southConnectionId: string = southToNorth.steps[1].id;
+    const decision = priorities.decisions.find(
+        (entry) =>
+            (entry.firstConnectionId === westConnectionId &&
+                entry.secondConnectionId === southConnectionId) ||
+            (entry.firstConnectionId === southConnectionId &&
+                entry.secondConnectionId === westConnectionId),
+    );
+
+    if (decision === undefined || decision.decision === 'unresolved') {
+        throw new Error('Expected a resolved crossing priority decision.');
+    }
+
+    const yieldingConnectionId: string =
+        decision.decision === 'first-yields'
+            ? decision.firstConnectionId
+            : decision.secondConnectionId;
+
+    return yieldingConnectionId === westConnectionId
+        ? 'west-east'
+        : 'south-north';
+}
+
+function createNetwork(segments: readonly RoadSegment[]): RoadNetwork {
+    return { nodes: NODES, segments };
+}
+
+function createSegment(
+    id: string,
+    startNodeId: string,
+    endNodeId: string,
+    profile: RoadProfile = 'two-lane',
+    controlPoint?: RoadPoint,
+): RoadSegment {
+    return {
+        id,
+        startNodeId,
+        endNodeId,
+        profile,
+        ...(controlPoint === undefined ? {} : { controlPoint }),
+    };
+}
+
+function createLaneRoute(laneId: string): VehicleRoute {
+    return { steps: [{ id: laneId, kind: 'lane' }] };
+}
+
+function createPartialLaneRoute(
+    laneId: string,
+    destinationDistance: number,
+): VehicleRoute {
+    return {
+        destination: { distance: destinationDistance, laneId },
+        start: { distance: 0, laneId },
+        steps: [{ id: laneId, kind: 'lane' }],
+    };
+}
+
+function createRoute(
+    sourceLaneId: string,
+    connectionId: string,
+    targetLaneId: string,
+    nextConnectionId?: string,
+    nextTargetLaneId?: string,
+): VehicleRoute {
+    return {
+        steps: [
+            { id: sourceLaneId, kind: 'lane' },
+            { id: connectionId, kind: 'connection' },
+            { id: targetLaneId, kind: 'lane' },
+            ...(nextConnectionId === undefined || nextTargetLaneId === undefined
+                ? []
+                : [
+                      { id: nextConnectionId, kind: 'connection' as const },
+                      { id: nextTargetLaneId, kind: 'lane' as const },
+                  ]),
+        ],
+    };
+}
+
+function findConnection(
+    graph: LaneGraph,
+    sourceLaneId: string,
+    targetLaneId: string,
+): LaneConnection {
+    const connection: LaneConnection | undefined = graph.connections.find(
+        (candidate) =>
+            candidate.sourceLaneId === sourceLaneId &&
+            candidate.targetLaneId === targetLaneId,
+    );
+
+    if (connection === undefined) {
+        throw new Error(
+            `Expected connection from ${sourceLaneId} to ${targetLaneId}`,
+        );
+    }
+
+    return connection;
+}

@@ -7,6 +7,7 @@ import {
     findNearestRoadDirection,
     findNearestRoadNode,
     findNearestRoadSegment,
+    findRoadDirectionAtHit,
     getConnectedNodeIds,
     insertCurvedRoadSegment,
     insertRoadSegment,
@@ -1148,6 +1149,26 @@ describe('road network', () => {
         ).toBeCloseTo(Math.PI / 4);
         expect(findNearestRoadDirection(road.network, { x: 5, z: 20 })).toBe(
             null,
+        );
+    });
+
+    it('uses the tangent at the selected point of a curved road', () => {
+        const road = expectSuccess(
+            addCurvedRoadSegment(
+                createRoadNetwork(),
+                null,
+                { x: 0, z: 0 },
+                { x: 5, z: 10 },
+                null,
+                { x: 10, z: 0 },
+            ),
+        );
+        const hit = findNearestRoadSegment(road.network, { x: 5, z: 5.2 });
+
+        expect(hit).not.toBeNull();
+        expect(findRoadDirectionAtHit(road.network, hit!)).toBeCloseTo(0);
+        expect(findNearestRoadDirection(road.network, { x: 5, z: 5.2 })).toBe(
+            findRoadDirectionAtHit(road.network, hit!),
         );
     });
 

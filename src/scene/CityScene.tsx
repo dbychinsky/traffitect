@@ -1,8 +1,11 @@
 import { Canvas } from '@react-three/fiber';
 import { useEffect, type ReactElement } from 'react';
 import { MapCameraControls } from '#/scene/camera/MapCameraControls';
+import { LaneOverlay } from '#/scene/lanes/LaneOverlay';
 import { RoadEditorInput } from '#/scene/roads/RoadEditorInput';
 import { RoadNetwork } from '#/scene/roads/RoadNetwork';
+import { RouteOverlay } from '#/scene/routing/RouteOverlay';
+import { VehicleSystem } from '#/scene/vehicles/VehicleSystem';
 import {
     CAMERA_FAR_CLIP,
     CAMERA_FIELD_OF_VIEW,
@@ -12,7 +15,13 @@ import { SCENE_VISUAL_SURFACE_SIZE } from '#/scene/sceneConstants';
 import { sceneColors } from '#/shared/theme/colors';
 import { useViewStore } from '#/state/viewStore';
 
-function SceneContent(): ReactElement {
+interface SceneContentProps {
+    readonly isLaneOverlayVisible: boolean;
+}
+
+function SceneContent({
+    isLaneOverlayVisible,
+}: SceneContentProps): ReactElement {
     useEffect(() => {
         useViewStore.getState().markSceneReady();
     }, []);
@@ -32,13 +41,24 @@ function SceneContent(): ReactElement {
                 <meshBasicMaterial color={sceneColors.ground} />
             </mesh>
             <RoadNetwork />
+            <RouteOverlay />
+            <VehicleSystem />
+            {import.meta.env.DEV && isLaneOverlayVisible ? (
+                <LaneOverlay />
+            ) : null}
             <RoadEditorInput />
             <MapCameraControls />
         </>
     );
 }
 
-export function CityScene(): ReactElement {
+interface CitySceneProps {
+    readonly isLaneOverlayVisible: boolean;
+}
+
+export function CityScene({
+    isLaneOverlayVisible,
+}: CitySceneProps): ReactElement {
     return (
         <Canvas
             camera={{
@@ -48,7 +68,7 @@ export function CityScene(): ReactElement {
                 position: CAMERA_INITIAL_POSITION,
             }}
         >
-            <SceneContent />
+            <SceneContent isLaneOverlayVisible={isLaneOverlayVisible} />
         </Canvas>
     );
 }

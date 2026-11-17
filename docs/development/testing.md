@@ -66,3 +66,64 @@ the scene loads and that camera controls respond to user input.
   Web Workers are introduced.
 - Use browser-level tests for critical UI flows once those flows exist.
 - Do not use Playwright as the primary performance benchmark.
+
+## Intersection Stress Measurements
+
+`src/traffic/vehicles/vehicleStress.test.ts` contains deterministic bounded
+scenarios for X and T intersections, consecutive junctions, queues, mixed
+fleets, directed road profiles, and curved acute approaches.
+
+The test harness records active and waiting vehicles, connection occupancy,
+reservation wait duration, maximum queue length, minimum observed following
+gap, completed vehicles, and fixed-step update duration.
+
+These measurements are test diagnostics, not a runtime debug panel or a browser
+performance benchmark. Browser FPS and visual movement remain manual checks.
+
+`src/traffic/vehicles/automaticTrafficGenerator.test.ts` covers seeded route
+selection, valid directed routes, one-way restrictions, invalid trajectories,
+safe spawning, Low/Normal/High fixed-time intervals, proportional runtime
+reconfiguration, scheduler pause/resume behavior, active fleet limits,
+lifecycle cleanup, and lane graph rebuilds after road edits.
+
+`src/components/RouteControls/RouteControls.test.tsx` covers the automatic
+intensity selector, displayed interval, automatic Pause/Resume controls, reset
+preference preservation, and the existing manual Route A / Route B controls.
+
+## Performance Baseline
+
+M6.7.1 measurements use the Playwright MCP browser in an isolated context with
+the same `1264 x 521` viewport, device pixel ratio `1`, initial camera, road
+network, and disabled Lane Overlay. The reported browser cadence is measured
+with `requestAnimationFrame` after a three-second warm-up and a twenty-second
+sample. WebGL reports ANGLE on Direct3D11 with an NVIDIA GeForce GT 730.
+
+The following results were recorded in a fresh isolated browser context. The
+manual ten-vehicle X/T scenario begins recording immediately before spawning a
+fleet on a route that traverses both intersections, so its active range confirms
+that all ten vehicles occur within the measured twenty-second window.
+
+| Scenario                    | Average FPS | Frame median / p95 / p99 (ms) | Long frames >50 ms | Active range | Render loop p95 (ms) | VehicleSystem / simulation p95 (ms) |
+| --------------------------- | ----------: | ----------------------------: | -----------------: | -----------: | -------------------: | ----------------------------------: |
+| 0 vehicles                  |        60.0 |            16.7 / 17.4 / 17.5 |                  0 |            0 |                  0.5 |                           0.0 / 0.0 |
+| 5 vehicles                  |        60.0 |            16.7 / 17.4 / 17.5 |                  0 |          0–5 |                  0.8 |                           0.2 / 0.2 |
+| 10 vehicles crossing X/T    |        60.0 |            16.7 / 17.4 / 17.6 |                  0 |         0–10 |                  0.9 |                           0.2 / 0.2 |
+| 10-vehicle automatic target |        60.0 |            16.7 / 17.4 / 17.5 |                  0 |         7–10 |                  1.0 |                           0.3 / 0.2 |
+
+The instrumented VehicleSystem timings were substantially below the full
+browser frame time. In the automatic scenario the average simulation update was
+`0.140 ms`, generator update `0.004 ms`, and mesh update `0.018 ms`; the maximum
+observed values were `0.6 ms`, `0.4 ms`, and `0.2 ms`. The complete R3F render
+loop had an average duration of `0.707 ms` and a p95 of `1.0 ms`. The duration
+after VehicleSystem had an average of `0.509 ms` and a p95 of `0.7 ms`; it is an
+upper bound for rendering and later callbacks, not a GPU timing. Post-render
+statistics grew from 21 draw calls and 348 triangles at the empty baseline to a
+median of 41 draw calls and 588 triangles at the automatic ten-vehicle target.
+
+These measurements do not establish a GPU or compositor bottleneck. The
+complete measured R3F render loop and JavaScript vehicle work remained small
+relative to the browser cadence, so the current evidence points away from
+VehicleSimulation as the primary cause. A Chrome Performance trace or an
+equivalent browser profiler is required before changing rendering architecture
+or adding worker, ECS, or instancing infrastructure. See
+`src/performance/vehiclePerformanceMetrics.ts` for the dev-only browser harness.

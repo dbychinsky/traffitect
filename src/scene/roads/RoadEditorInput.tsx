@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactElement } from 'react';
+import { useEffect, useMemo, useRef, type ReactElement } from 'react';
 import type { ThreeEvent } from '@react-three/fiber';
 import {
     findNearestRoadConnection,
@@ -9,6 +9,9 @@ import {
 import type { RoadPoint } from '#/roads/model';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 import { SCENE_SURFACE_SIZE } from '#/scene/sceneConstants';
+import { buildLaneGraph, type LaneGraph } from '#/traffic/lanes/laneGraph';
+import { findClosestLanePosition } from '#/traffic/lanes/laneInspection';
+import { useVehicleRoutingStore } from '#/state/vehicleRoutingStore';
 
 const INPUT_SURFACE_ELEVATION: number = 0.01;
 const RIGHT_CLICK_MOVEMENT_THRESHOLD: number = 4;
@@ -47,7 +50,18 @@ export function RoadEditorInput(): ReactElement {
     const setHoveredRoadSegment = useRoadEditorStore(
         (state) => state.setHoveredRoadSegment,
     );
+    const selectionMode = useVehicleRoutingStore(
+        (state) => state.selectionMode,
+    );
+    const setDestination = useVehicleRoutingStore(
+        (state) => state.setDestination,
+    );
+    const setStart = useVehicleRoutingStore((state) => state.setStart);
     const rightClickState = useRef<RightClickState | null>(null);
+    const laneGraph: LaneGraph = useMemo(
+        () => buildLaneGraph(network),
+        [network],
+    );
 
     useEffect(() => {
         const onPointerDown = (event: PointerEvent): void => {
@@ -118,6 +132,10 @@ export function RoadEditorInput(): ReactElement {
     function onPointerMove(event: ThreeEvent<PointerEvent>): void {
         const pointerPoint: RoadPoint = toRoadPoint(event);
 
+        if (selectionMode !== 'none') {
+            return;
+        }
+
         if (isRoadRemovalToolActive) {
             const nearestSegment: RoadSegmentHit | null =
                 findNearestRoadSegment(network, pointerPoint);
@@ -149,6 +167,11 @@ export function RoadEditorInput(): ReactElement {
 
         const pointerPoint: RoadPoint = toRoadPoint(event);
 
+        if (selectionMode !== 'none') {
+            selectRoutingPosition(pointerPoint);
+            return;
+        }
+
         if (isRoadRemovalToolActive) {
             removeRoadAtPoint(pointerPoint);
             return;
@@ -160,6 +183,26 @@ export function RoadEditorInput(): ReactElement {
 
         setHoveredRoadConnection(null);
         placeRoadPoint(pointerPoint);
+    }
+
+    function selectRoutingPosition(pointerPoint: RoadPoint): void {
+        const position = findClosestLanePosition(laneGraph.lanes, pointerPoint);
+
+        if (position === null) {
+            return;
+        }
+
+        const routingPosition = {
+            distance: position.distance,
+            laneId: position.laneId,
+        };
+
+        if (selectionMode === 'start') {
+            setStart(routingPosition);
+            return;
+        }
+
+        setDestination(routingPosition);
     }
 
     return (

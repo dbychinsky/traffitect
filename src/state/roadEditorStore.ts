@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import {
     createRoadNetwork,
     findNearestRoadConnection,
-    findNearestRoadDirection,
+    findRoadDirectionAtHit,
     findNearestRoadSegment,
     insertCurvedRoadSegment,
     insertRoadSegment,
@@ -513,7 +513,7 @@ function resolveConstructionPoint(
             : null) ??
         (nearestMagnetSegment === null
             ? null
-            : findNearestRoadDirection(state.network, pointerPoint));
+            : findRoadDirectionAtHit(state.network, nearestMagnetSegment));
     const preview = resolveRoadPreview(
         state.draft?.points ?? [],
         pointerPoint,
@@ -565,11 +565,8 @@ function findCurvedRoadReference(state: RoadEditorState): RoadReference | null {
         startPoint,
         ROAD_DIRECTION_SNAP_DISTANCE,
     );
-    const angle: number | null = findNearestRoadDirection(
-        state.network,
-        startPoint,
-        ROAD_DIRECTION_SNAP_DISTANCE,
-    );
+    const angle: number | null =
+        hit === null ? null : findRoadDirectionAtHit(state.network, hit);
 
     return hit === null || angle === null ? null : { angle, point: hit.point };
 }

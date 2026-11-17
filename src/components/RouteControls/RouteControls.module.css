@@ -1,0 +1,235 @@
+.root {
+    display: grid;
+    gap: var(--space-2);
+    width: min(240px, calc(100vw - 1rem));
+    padding: var(--space-2);
+    border: 1px solid var(--color-panel-border);
+    border-radius: var(--radius-panel);
+    background: var(--color-panel-surface);
+    box-shadow: var(--shadow-panel);
+}
+
+.title {
+    margin: 0;
+    color: var(--color-text-primary);
+    font-size: 0.8rem;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.status {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: 0.75rem;
+}
+
+.slotTabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-1);
+}
+
+.slotTabs button,
+.slot button,
+.actions button,
+.count select {
+    min-width: 0;
+    border: 1px solid var(--color-panel-border);
+    border-radius: 0.4rem;
+    background: rgb(18 33 45 / 72%);
+    color: var(--color-text-primary);
+    cursor: pointer;
+    font: inherit;
+    font-size: 0.7rem;
+    padding: 0.35rem 0.4rem;
+}
+
+.slotTabs button:hover:not(:disabled),
+.slotTabs button[aria-pressed='true'],
+.slot button:hover:not(:disabled),
+.slot button[aria-pressed='true'] {
+    border-color: var(--color-road-tool-accent);
+    background: rgb(67 137 174 / 36%);
+}
+
+.slotTabs button:focus-visible,
+.slot button:focus-visible,
+.count select:focus-visible,
+.intensity select:focus-visible,
+.actions button:focus-visible,
+.leaderControls button:focus-visible {
+    outline: 2px solid var(--color-road-tool-accent);
+    outline-offset: 2px;
+}
+
+.slots {
+    display: grid;
+    gap: var(--space-1);
+}
+
+.automaticControls {
+    display: grid;
+    gap: var(--space-1);
+}
+
+.automaticSummary {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: 0.7rem;
+}
+
+.intensity {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    font-size: 0.7rem;
+}
+
+.intensity select {
+    min-width: 0;
+    border: 1px solid var(--color-panel-border);
+    border-radius: 0.4rem;
+    background: rgb(18 33 45 / 72%);
+    color: var(--color-text-primary);
+    cursor: pointer;
+    font: inherit;
+    font-size: 0.7rem;
+    padding: 0.2rem 0.3rem;
+}
+
+.slot {
+    display: grid;
+    gap: var(--space-1);
+    min-width: 0;
+    margin: 0;
+    padding: var(--space-1);
+    border: 1px solid var(--color-panel-border);
+    border-radius: 0.4rem;
+}
+
+.activeSlot {
+    border-color: var(--color-road-tool-accent);
+}
+
+.slot legend {
+    padding: 0 var(--space-1);
+    color: var(--color-text-primary);
+    font-size: 0.7rem;
+    font-weight: 600;
+}
+
+.slotStatus {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: 0.65rem;
+}
+
+.feedback {
+    margin: 0;
+    color: var(--color-road-tool-accent);
+    font-size: 0.65rem;
+}
+
+.slot button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    text-align: left;
+}
+
+.count {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    font-size: 0.7rem;
+}
+
+.count select {
+    padding: 0.2rem 0.3rem;
+}
+
+.leaderControls {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-1);
+}
+
+.leaderControls button {
+    min-width: 0;
+    border: 1px solid var(--color-panel-border);
+    border-radius: 0.4rem;
+    background: rgb(18 33 45 / 72%);
+    color: var(--color-text-primary);
+    cursor: pointer;
+    font: inherit;
+    font-size: 0.65rem;
+    padding: 0.3rem 0.25rem;
+}
+
+.leaderControls button:hover:not(:disabled) {
+    border-color: var(--color-road-tool-accent);
+    background: rgb(67 137 174 / 36%);
+}
+
+.leaderControls button:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+}
+
+.leaderControls button:focus-visible {
+    outline: 2px solid var(--color-road-tool-accent);
+    outline-offset: 2px;
+}
+
+.selectionLabel {
+    color: var(--color-text-muted);
+}
+
+.actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-1);
+}
+
+.actions button:first-child {
+    grid-column: 1 / -1;
+}
+
+.actions button {
+    min-width: 0;
+    border: 1px solid var(--color-panel-border);
+    border-radius: 0.4rem;
+    background: rgb(18 33 45 / 72%);
+    color: var(--color-text-primary);
+    cursor: pointer;
+    font: inherit;
+    font-size: 0.7rem;
+    padding: 0.35rem 0.2rem;
+}
+
+.actions button:hover:not(:disabled),
+.actions button[aria-pressed='true'] {
+    border-color: var(--color-road-tool-accent);
+    background: rgb(67 137 174 / 36%);
+}
+
+.actions button:focus-visible {
+    outline: 2px solid var(--color-road-tool-accent);
+    outline-offset: 2px;
+}
+
+.primary {
+    border-color: var(--color-road-tool-accent);
+}
+
+.actions button:disabled,
+.slotTabs button:disabled,
+.slot button:disabled,
+.count select:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+}

@@ -19,8 +19,9 @@ The road editing tools include removal of four metres from a road toward the
 nearest node.
 The network operation has a hard six-metre safety limit.
 
-It does not create lanes, grade-separated crossings, routes, or traffic
-simulation.
+It does not create grade-separated crossings. The derived lane graph, vehicle
+routing, and traffic simulation are documented separately and do not mutate the
+road network.
 
 ## Controls
 
