@@ -2,6 +2,12 @@ import type { RoadPoint } from '#/roads/model';
 import type { LaneConnectionId, LaneId } from '#/traffic/lanes/laneGraph';
 import type { RoutingLanePosition } from '#/traffic/routing/model';
 
+/** Defines the rendered and collision-checked default vehicle length. */
+export const DEFAULT_VEHICLE_LENGTH: number = 0.48;
+
+/** Defines the rendered and collision-checked default vehicle width. */
+export const DEFAULT_VEHICLE_WIDTH: number = 0.28;
+
 /** Identifies one simulated vehicle. */
 export type VehicleId = string;
 
@@ -25,6 +31,7 @@ export interface Vehicle {
     readonly headingRadians: number;
     readonly id: VehicleId;
     readonly length: number;
+    readonly width: number;
     readonly maximumAcceleration: number;
     readonly minimumFollowingGap: number;
     readonly movementState: VehicleMovementState;

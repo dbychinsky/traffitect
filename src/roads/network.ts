@@ -92,6 +92,7 @@ export const MAX_ROAD_DELETION_LENGTH: number = 6;
 
 const GEOMETRY_EPSILON: number = 0.000001;
 const CURVE_LENGTH_SUBDIVISIONS: number = 32;
+const CROSSING_NODE_MERGE_DISTANCE: number = ROAD_NODE_SNAP_DISTANCE;
 
 export function createRoadNetwork(): RoadNetwork {
     return { nodes: [], segments: [] };
@@ -1663,7 +1664,7 @@ function resolveCrossingNodeId(
         return segment.endNodeId;
     }
 
-    return getOrCreateNode(insertion, crossing.point).id;
+    return getOrCreateCrossingNode(insertion, crossing.point).id;
 }
 
 function splitCrossedSegments(
@@ -1804,6 +1805,19 @@ function getOrCreateNode(
     return node;
 }
 
+function getOrCreateCrossingNode(
+    insertion: MutableRoadInsertion,
+    point: RoadPoint,
+): RoadNode {
+    const nearbyNode: RoadNode | undefined = insertion.nodes.find(
+        (node) =>
+            calculateDistance(node.point, point) <=
+            CROSSING_NODE_MERGE_DISTANCE,
+    );
+
+    return nearbyNode ?? getOrCreateNode(insertion, point);
+}
+
 function deduplicateSegmentPoints(
     points: readonly SegmentPoint[],
 ): readonly SegmentPoint[] {
@@ -1814,8 +1828,9 @@ function deduplicateSegmentPoints(
     return sortedPoints.filter(
         (point, index) =>
             index === 0 ||
-            Math.abs(point.progress - sortedPoints[index - 1].progress) >
-                GEOMETRY_EPSILON,
+            (point.nodeId !== sortedPoints[index - 1].nodeId &&
+                Math.abs(point.progress - sortedPoints[index - 1].progress) >
+                    GEOMETRY_EPSILON),
     );
 }
 

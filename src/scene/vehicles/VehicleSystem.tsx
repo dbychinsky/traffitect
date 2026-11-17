@@ -27,7 +27,11 @@ import {
 } from '#/state/vehicleRoutingStore';
 import { buildLaneGraph, type LaneGraph } from '#/traffic/lanes/laneGraph';
 import { findShortestRoute } from '#/traffic/routing/routeFinder';
-import type { Vehicle } from '#/traffic/vehicles/vehicleModel';
+import {
+    DEFAULT_VEHICLE_LENGTH,
+    DEFAULT_VEHICLE_WIDTH,
+    type Vehicle,
+} from '#/traffic/vehicles/vehicleModel';
 import { AutomaticTrafficGenerator } from '#/traffic/vehicles/automaticTrafficGenerator';
 import { VehicleSimulation } from '#/traffic/vehicles/vehicleSimulation';
 import {
@@ -250,7 +254,13 @@ export function VehicleSystem(): ReactElement {
                     visible={false}
                 >
                     <mesh position={[0, 0, 0]} raycast={ignoreRaycast}>
-                        <boxGeometry args={[0.48, 0.18, 0.28]} />
+                        <boxGeometry
+                            args={[
+                                DEFAULT_VEHICLE_LENGTH,
+                                0.18,
+                                DEFAULT_VEHICLE_WIDTH,
+                            ]}
+                        />
                         <meshStandardMaterial
                             color={sceneColors.vehicleBody}
                             roughness={0.65}

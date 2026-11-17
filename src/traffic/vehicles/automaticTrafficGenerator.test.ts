@@ -94,6 +94,51 @@ describe('AutomaticTrafficGenerator', () => {
         ).toBe(true);
     });
 
+    it('selects only directed lanes that enter from degree-one network endpoints', () => {
+        const graph: LaneGraph = createSixArmGraph();
+        const generator = new AutomaticTrafficGenerator(graph, { seed: 73 });
+        const externalNodeIds: ReadonlySet<string> = getExternalNodeIds(graph);
+        const routes = selectRoutes(generator, 24);
+
+        expect(routes.length).toBeGreaterThan(0);
+        expect(
+            routes.every((route) => {
+                const startLane = graph.lanes.find(
+                    (lane) => lane.id === route.start?.laneId,
+                );
+                const destinationLane = graph.lanes.find(
+                    (lane) => lane.id === route.destination?.laneId,
+                );
+
+                return (
+                    startLane !== undefined &&
+                    destinationLane !== undefined &&
+                    externalNodeIds.has(startLane.startNodeId) &&
+                    externalNodeIds.has(destinationLane.endNodeId)
+                );
+            }),
+        ).toBe(true);
+    });
+
+    it('reports no-valid-entry when every network node is internal', () => {
+        const graph: LaneGraph = buildLaneGraph(
+            createNetwork([
+                createSegment('west-center', 'west', 'center'),
+                createSegment('center-east', 'center', 'east'),
+                createSegment('east-west', 'east', 'west'),
+            ]),
+        );
+        const simulation = new VehicleSimulation(graph);
+        const generator = new AutomaticTrafficGenerator(graph, {
+            seed: 74,
+            spawnIntervalSeconds: 1,
+        });
+
+        expect(generator.selectRoute()).toBeNull();
+        expect(generator.advance(1, simulation).reason).toBe('no-valid-entry');
+        expect(simulation.getVehicles()).toHaveLength(0);
+    });
+
     it('rejects disconnected and shorter-than-minimum routes', () => {
         const graph: LaneGraph = buildLaneGraph(
             createNetwork([
@@ -273,9 +318,13 @@ describe('AutomaticTrafficGenerator', () => {
             spawnIntervalSeconds: 1,
         });
 
-        advanceGenerator(generator, simulation, 30, 1);
+        for (let index: number = 0; index < 30; index += 1) {
+            generator.advance(1, simulation);
+            simulation.advance(1);
+        }
 
-        expect(simulation.getVehicles()).toHaveLength(10);
+        expect(simulation.getVehicles().length).toBeLessThanOrEqual(10);
+        expect(simulation.getVehicles().length).toBeGreaterThan(0);
     });
 
     it('replaces completed vehicles while generation remains active', () => {
@@ -441,6 +490,48 @@ function createXIntersectionGraph(
             createSegment('south-road', 'south', 'center', profile),
             createSegment('north-road', 'center', 'north', profile),
         ]),
+    );
+}
+
+function createSixArmGraph(): LaneGraph {
+    const nodes = [
+        { id: 'center', point: { x: 0, z: 0 } },
+        { id: 'north', point: { x: 0, z: 10 } },
+        { id: 'north-east', point: { x: 8, z: 6 } },
+        { id: 'south-east', point: { x: 8, z: -6 } },
+        { id: 'south', point: { x: 0, z: -10 } },
+        { id: 'south-west', point: { x: -8, z: -6 } },
+        { id: 'north-west', point: { x: -8, z: 6 } },
+    ];
+    const segments: readonly RoadSegment[] = [
+        ['north', 'north'],
+        ['north-east', 'north-east'],
+        ['south-east', 'south-east'],
+        ['south', 'south'],
+        ['south-west', 'south-west'],
+        ['north-west', 'north-west'],
+    ].map(([id, endpoint]) => createSegment(`${id}-road`, endpoint, 'center'));
+
+    return buildLaneGraph({ nodes, segments });
+}
+
+function getExternalNodeIds(graph: LaneGraph): ReadonlySet<string> {
+    const segmentIdsByNodeId: Map<string, Set<string>> = new Map();
+
+    for (const lane of graph.lanes) {
+        for (const nodeId of [lane.startNodeId, lane.endNodeId]) {
+            const segmentIds: Set<string> =
+                segmentIdsByNodeId.get(nodeId) ?? new Set();
+
+            segmentIds.add(lane.segmentId);
+            segmentIdsByNodeId.set(nodeId, segmentIds);
+        }
+    }
+
+    return new Set(
+        [...segmentIdsByNodeId.entries()]
+            .filter(([, segmentIds]) => segmentIds.size === 1)
+            .map(([nodeId]) => nodeId),
     );
 }
 

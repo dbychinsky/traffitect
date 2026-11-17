@@ -5,12 +5,11 @@
 The current implementation is a browser prototype. It renders a 3D scene with
 a ground plane, lighting, and map camera controls. It includes a straight road
 editor with two-click construction, endpoint snapping, a minimal explicit road
-network, a deterministic data-only lane graph, vehicle routing, and a fixed-step
-vehicle simulation for two route slots and a ten-vehicle demo fleet. It
-includes
-basic same-path car following, but does not contain traffic generation, lane
-changes,
-traffic lights, intersection priorities, cross-traffic collision avoidance, or
+network, a deterministic data-only lane graph, vehicle routing, a fixed-step
+vehicle simulation for two route slots, and a seeded automatic traffic
+generator with a ten-vehicle demo fleet. It includes same-path car following,
+intersection priorities, junction yielding, and world-space physical
+vehicle-overlap checks. It does not contain lane changes, traffic lights, or
 persistence.
 
 ## Application Flow
@@ -50,7 +49,10 @@ per-frame object positions, road data, or vehicle data.
 - `src/scene/roads/RoadNetwork.tsx` renders committed and preview road surfaces.
 - `src/roads/model.ts` contains pure road-point and angle-snap logic.
 - `src/roads/network.ts` contains pure road nodes, segments, endpoint lookup,
-  connectivity, and atomic network mutations.
+  connectivity, and atomic network mutations. Geometric crossing nodes within
+  the existing road-node snap distance are normalized to one logical node, and
+  duplicate same-node segment pieces are removed so a visually continuous
+  crossing cannot create zero-capacity intermediate lanes.
 - `src/roads/roadGeometry.ts` creates a rounded visual path from stored points.
 - `src/roads/markings/roadMarkings.ts` derives immutable, ordered road-marking
   layouts from `RoadRenderLayout` sections and curved-junction paths.
@@ -160,13 +162,30 @@ per-frame object positions, road data, or vehicle data.
   smooth acceleration and braking, applies deterministic follower reaction
   delays, applies small deterministic spacing variations above the minimum
   gap, enforces vehicle-length-aware gaps, and rejects unsafe spawns.
+  Vehicle bodies use oriented world-space rectangles with the configured
+  vehicle length and width. Fixed-step motion is sampled for collision-aware
+  travel-distance limiting, while junction admission prevents a vehicle from
+  entering a junction when its receiving lane cannot accept the full body.
+  The protected stop-line offset keeps waiting bodies outside the conflict
+  area, and the physical resolver remains authoritative for every movement.
+  `src/traffic/vehicles/vehicleCollisionAudit.ts` provides deterministic
+  fixed-step and interpolation-snapshot audits that count only positive-area
+  footprint penetration.
 - `src/traffic/vehicles/junctionCoordinator.ts` builds the existing intersection
   conflict and priority graphs for the LaneGraph. It controls approaches to
   conflicting connections through the shared fixed-step simulation, while
   preserving independent non-conflicting movements and deterministic fallback
-  ordering for unresolved pairs. Runtime yield cycles are broken by granting one
-  non-occupied approach at a time, preventing multi-vehicle deadlock without
-  allowing conflicting approaches to enter together.
+  ordering for unresolved pairs. It considers only the front vehicle on each
+  approach lane, holds a safe grant until that vehicle enters, and tracks
+  bounded waiting time for deterministic fairness.
+  Runtime yield cycles are broken by granting one safe approach at a time.
+  Independent approaches may receive concurrent grants, while a receiving-lane
+  reservation is held until its vehicle enters the connection.
+  Blocked receiving lanes remain ineligible.
+- Keep Clear admission checks the complete vehicle length, the receiving-lane
+  leader gap, and receiving-lane reservations held by committed or granted
+  connection movements. A denied approach brakes before the protected stop line
+  and is reconsidered after downstream capacity changes.
 - The simulation samples lane centerlines and LaneGraph junction trajectories
   by arc length, so a vehicle uses its actual directed lane and keeps a stable
   world-space speed on straight and curved paths.
@@ -210,6 +229,8 @@ per-frame object positions, road data, or vehicle data.
   generation domain service. It owns a seeded pseudo-random route selection
   sequence and a fixed simulation-time spawn schedule, then delegates legal
   routing and safe spawning to the existing route finder and VehicleSimulation.
+  Automatic entries and exits are selected only from lanes whose corresponding
+  road endpoints have degree one by unique segment ID.
   Its runtime interval configuration preserves proportional scheduler progress
   without replacing the generator or resetting active vehicles. `VehicleSystem`
   owns its lifecycle and rebuilds it with the LaneGraph after a road network

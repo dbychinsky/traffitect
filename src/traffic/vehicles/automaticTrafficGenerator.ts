@@ -26,6 +26,7 @@ export interface AutomaticTrafficGenerationResult {
     readonly attempted: boolean;
     readonly reason:
         | 'maximum-active-vehicles'
+        | 'no-valid-entry'
         | 'no-valid-route'
         | 'spawn-blocked'
         | 'spawned'
@@ -60,7 +61,8 @@ export class AutomaticTrafficGenerator {
     private readonly recentRouteKeys: string[] = [];
     private readonly seed: number;
     private spawnIntervalSeconds: number;
-    private readonly laneEndpoints: readonly LaneEndpoint[];
+    private readonly entryLanes: readonly LaneEndpoint[];
+    private readonly exitLanes: readonly LaneEndpoint[];
 
     constructor(
         private readonly graph: LaneGraph,
@@ -89,7 +91,15 @@ export class AutomaticTrafficGenerator {
             Number.EPSILON,
             options.spawnIntervalSeconds ?? DEFAULT_SPAWN_INTERVAL_SECONDS,
         );
-        this.laneEndpoints = createLaneEndpoints(graph.lanes);
+        const externalNodeIds: ReadonlySet<string> = createExternalNodeIds(
+            graph.lanes,
+        );
+        this.entryLanes = createLaneEndpoints(
+            graph.lanes.filter((lane) => externalNodeIds.has(lane.startNodeId)),
+        );
+        this.exitLanes = createLaneEndpoints(
+            graph.lanes.filter((lane) => externalNodeIds.has(lane.endNodeId)),
+        );
     }
 
     /** Advances the spawn scheduler using simulation elapsed time. */
@@ -200,6 +210,10 @@ export class AutomaticTrafficGenerator {
             return createGenerationResult('maximum-active-vehicles');
         }
 
+        if (this.entryLanes.length === 0 || this.exitLanes.length === 0) {
+            return createGenerationResult('no-valid-entry');
+        }
+
         const route: CalculatedRoute | null = this.selectRoute();
 
         if (route === null) {
@@ -220,7 +234,7 @@ export class AutomaticTrafficGenerator {
     }
 
     private selectRouteAttempt(): CalculatedRoute | null {
-        if (this.laneEndpoints.length < 2) {
+        if (this.entryLanes.length === 0 || this.exitLanes.length === 0) {
             return null;
         }
 
@@ -236,13 +250,13 @@ export class AutomaticTrafficGenerator {
     }
 
     private selectStartPosition(): RoutingLanePosition {
-        const endpoint: LaneEndpoint = this.selectLaneEndpoint();
+        const endpoint: LaneEndpoint = this.selectLaneEndpoint(this.entryLanes);
 
         return Object.freeze({ distance: 0, laneId: endpoint.laneId });
     }
 
     private selectDestinationPosition(): RoutingLanePosition {
-        const endpoint: LaneEndpoint = this.selectLaneEndpoint();
+        const endpoint: LaneEndpoint = this.selectLaneEndpoint(this.exitLanes);
 
         return Object.freeze({
             distance: endpoint.length,
@@ -250,12 +264,14 @@ export class AutomaticTrafficGenerator {
         });
     }
 
-    private selectLaneEndpoint(): LaneEndpoint {
+    private selectLaneEndpoint(
+        endpoints: readonly LaneEndpoint[],
+    ): LaneEndpoint {
         const index: number = Math.floor(
-            this.nextRandomUnit() * this.laneEndpoints.length,
+            this.nextRandomUnit() * endpoints.length,
         );
 
-        return this.laneEndpoints[index];
+        return endpoints[index];
     }
 
     private nextRandomUnit(): number {
@@ -278,6 +294,26 @@ export class AutomaticTrafficGenerator {
 interface LaneEndpoint {
     readonly laneId: LaneId;
     readonly length: number;
+}
+
+function createExternalNodeIds(lanes: readonly Lane[]): ReadonlySet<string> {
+    const segmentIdsByNodeId: Map<string, Set<string>> = new Map();
+
+    for (const lane of lanes) {
+        for (const nodeId of [lane.startNodeId, lane.endNodeId]) {
+            const segmentIds: Set<string> =
+                segmentIdsByNodeId.get(nodeId) ?? new Set<string>();
+
+            segmentIds.add(lane.segmentId);
+            segmentIdsByNodeId.set(nodeId, segmentIds);
+        }
+    }
+
+    return new Set(
+        [...segmentIdsByNodeId.entries()]
+            .filter(([, segmentIds]) => segmentIds.size === 1)
+            .map(([nodeId]) => nodeId),
+    );
 }
 
 function createLaneEndpoints(lanes: readonly Lane[]): readonly LaneEndpoint[] {

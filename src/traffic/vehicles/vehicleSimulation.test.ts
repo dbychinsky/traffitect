@@ -1053,6 +1053,31 @@ describe('VehicleSimulation', () => {
         expect(simulation.getVehicle()).toBeNull();
     });
 
+    it('interpolates vehicle transforms without changing fixed-step state', () => {
+        const simulation = createSimulation(
+            createStraightGraph(),
+            createLaneRoute('road:forward:0'),
+            2,
+            0.1,
+        );
+
+        simulation.spawn('vehicle-1');
+        simulation.advance(0.1);
+        simulation.advance(0.05);
+
+        const previous = simulation.getInterpolatedVehiclesAt(0)[0];
+        const midpoint = simulation.getInterpolatedVehiclesAt(0.5)[0];
+        const current = simulation.getInterpolatedVehiclesAt(1)[0];
+
+        expect(simulation.getInterpolationProgress()).toBeCloseTo(0.5);
+        expect(previous.position?.x).toBeLessThan(midpoint.position?.x ?? 0);
+        expect(midpoint.position?.x).toBeLessThan(current.position?.x ?? 0);
+        expect(previous.headingRadians).toBe(current.headingRadians);
+        expect(simulation.getVehicle('vehicle-1')?.position?.x).toBe(
+            current.position?.x,
+        );
+    });
+
     it('reports an active route as invalid after a road network change', () => {
         const graph: LaneGraph = createStraightGraph();
         const simulation = createSimulation(

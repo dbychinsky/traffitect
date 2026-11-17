@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { RoadNetwork, RoadSegment } from '#/roads/network';
+import {
+    createRoadNetwork,
+    insertRoadSegment,
+    type RoadNetwork,
+    type RoadSegment,
+} from '#/roads/network';
 import type { RoadPoint, RoadProfile } from '#/roads/model';
 import {
     buildLaneGraph,
@@ -13,7 +18,16 @@ import {
     spawnVehicleRoutes,
     type VehicleRouteSpawnRequest,
 } from './vehicleSpawning';
+import {
+    areVehicleFootprintsOverlapping,
+    createVehicleFootprint,
+} from './vehicleFootprint';
+import {
+    auditVehicleCollisionStep,
+    createVehicleCollisionAudit,
+} from './vehicleCollisionAudit';
 import { VehicleSimulation } from './vehicleSimulation';
+import { AutomaticTrafficGenerator } from './automaticTrafficGenerator';
 
 const NODES = [
     { id: 'west', point: { x: -10, z: 0 } },
@@ -26,6 +40,209 @@ const NODES = [
 ] as const;
 
 describe('vehicle intersection stress scenarios', () => {
+    it('keeps six-arm high-intensity automatic traffic physically separated', () => {
+        const graph: LaneGraph = createSixArmGraph();
+        const simulation = new VehicleSimulation(graph, null, {
+            fixedStepSeconds: 0.02,
+            speed: 2,
+        });
+        const generator = new AutomaticTrafficGenerator(graph, {
+            fixedStepSeconds: 0.02,
+            maximumActiveVehicleCount: 10,
+            seed: 0x4d595df4,
+            spawnIntervalSeconds: 1,
+        });
+        const externalNodeIds: ReadonlySet<string> = getExternalNodeIds(graph);
+        let fixedStepAudit = createVehicleCollisionAudit();
+        let interpolationAudit = createVehicleCollisionAudit();
+        let pathTransitionCount: number = 0;
+        let connectionSnapshotCount: number = 0;
+        let spawnedCount: number = 0;
+        const previousPaths: Map<string, string | null> = new Map();
+
+        for (let step: number = 0; step < 3000; step += 1) {
+            const result = generator.advance(0.02, simulation);
+
+            if (result.vehicle !== null) {
+                spawnedCount += 1;
+                const lane = graph.lanes.find(
+                    (candidate) => candidate.id === result.vehicle?.path?.id,
+                );
+
+                expect(result.vehicle.path?.kind).toBe('lane');
+                expect(lane).toBeDefined();
+                expect(externalNodeIds.has(lane?.startNodeId ?? '')).toBe(true);
+            }
+
+            simulation.advance(0.02);
+            const vehicles = simulation.getVehicles();
+            fixedStepAudit = auditVehicleCollisionStep(
+                fixedStepAudit,
+                vehicles,
+                step,
+            );
+
+            for (const progress of [0, 0.25, 0.5, 0.75, 1]) {
+                interpolationAudit = auditVehicleCollisionStep(
+                    interpolationAudit,
+                    simulation.getInterpolatedVehiclesAt(progress),
+                    step,
+                );
+            }
+
+            for (const vehicle of vehicles) {
+                if (vehicle.path?.kind === 'connection') {
+                    connectionSnapshotCount += 1;
+                }
+
+                const pathKey: string | null = vehicle.path
+                    ? `${vehicle.path.kind}:${vehicle.path.id}`
+                    : null;
+                const previousPath: string | null | undefined =
+                    previousPaths.get(vehicle.id);
+
+                if (previousPath !== undefined && previousPath !== pathKey) {
+                    pathTransitionCount += 1;
+                }
+
+                previousPaths.set(vehicle.id, pathKey);
+            }
+
+            expect(vehicles.length).toBeLessThanOrEqual(10);
+        }
+
+        expect(spawnedCount).toBeGreaterThan(0);
+        expect(simulation.getCompletedVehicleCount()).toBeGreaterThanOrEqual(
+            10,
+        );
+        expect(pathTransitionCount).toBeGreaterThan(0);
+        expect(connectionSnapshotCount).toBeGreaterThan(0);
+        expect(
+            simulation.getJunctionMetrics().totalJunctionAdmissions,
+        ).toBeGreaterThan(0);
+        expect(
+            simulation.getJunctionMetrics().successfulJunctionExits,
+        ).toBeGreaterThan(0);
+        expect(
+            simulation.getJunctionMetrics().blockedExitAdmissionDenials,
+        ).toBeGreaterThan(0);
+        expect(fixedStepAudit.physicalOverlapCount).toBe(0);
+        expect(interpolationAudit.physicalOverlapCount).toBe(0);
+        expect(fixedStepAudit.stepsInspected).toBe(3000);
+        expect(interpolationAudit.stepsInspected).toBe(15000);
+        expect(fixedStepAudit.pairChecks).toBeGreaterThan(0);
+        expect(interpolationAudit.pairChecks).toBeGreaterThan(0);
+    }, 30_000);
+
+    it('maintains six-arm liveness while receiving capacity exists', () => {
+        const graph: LaneGraph = createSixArmGraph();
+        const simulation = new VehicleSimulation(graph, null, {
+            fixedStepSeconds: 0.02,
+            speed: 2,
+        });
+        const generator = new AutomaticTrafficGenerator(graph, {
+            fixedStepSeconds: 0.02,
+            maximumActiveVehicleCount: 10,
+            seed: 0x4d595df4,
+            spawnIntervalSeconds: 1,
+        });
+
+        const metrics: SixArmLivenessMetrics = measureSixArmLiveness(
+            simulation,
+            generator,
+            graph,
+            180,
+            0.02,
+        );
+
+        expect(metrics.spawnedVehicleCount).toBeGreaterThan(80);
+        expect(metrics.completedVehicleCount).toBeGreaterThan(80);
+        expect(
+            metrics.rolling10SecondCompletions
+                .slice(1)
+                .every((count) => count > 0),
+        ).toBe(true);
+        expect(metrics.maximumZeroProgressWindowSeconds).toBeLessThan(20);
+        expect(metrics.stoppedVehicleCountAtEnd).toBeLessThan(10);
+        expect(metrics.fixedStepAudit.physicalOverlapCount).toBe(0);
+        expect(metrics.interpolationAudit.physicalOverlapCount).toBe(0);
+    }, 30_000);
+
+    it('keeps the editor-built three-road crossing live', () => {
+        const network: RoadNetwork = createCanvasThreeRoadNetwork();
+        const graph: LaneGraph = buildLaneGraph(network);
+
+        expect(network.nodes).toHaveLength(7);
+        expect(network.segments).toHaveLength(6);
+        expect(graph.connections).toHaveLength(30);
+        expect(graph.trajectoryIssues).toHaveLength(13);
+        const simulation = new VehicleSimulation(graph, null, {
+            fixedStepSeconds: 1 / 60,
+            speed: 2,
+        });
+        const generator = new AutomaticTrafficGenerator(graph, {
+            fixedStepSeconds: 1 / 60,
+            maximumActiveVehicleCount: 10,
+            seed: 0x4d595df4,
+            spawnIntervalSeconds: 1,
+        });
+        let spawnedVehicleCount: number = 0;
+
+        for (let step: number = 0; step < 2400; step += 1) {
+            const result = generator.advance(1 / 60, simulation);
+
+            if (result.vehicle !== null) {
+                spawnedVehicleCount += 1;
+            }
+
+            simulation.advance(1 / 60);
+        }
+
+        expect(spawnedVehicleCount).toBeGreaterThan(8);
+        expect(simulation.getCompletedVehicleCount()).toBeGreaterThan(0);
+        expect(
+            simulation.getJunctionMetrics().successfulJunctionExits,
+        ).toBeGreaterThan(0);
+    }, 30_000);
+
+    it('keeps a junction approach behind a blocked receiving lane', () => {
+        const graph: LaneGraph = createXIntersectionGraph();
+        const approachRoute: VehicleRoute = createCrossingRoute(
+            graph,
+            'west-road:forward:0',
+            'east-road:forward:0',
+        );
+        const receivingLaneRoute: VehicleRoute = createLaneRoute(
+            'east-road:forward:0',
+        );
+        const simulation = createSimulation(graph);
+
+        expect(
+            simulation.spawn(
+                'receiving-blocker',
+                receivingLaneRoute,
+                0.8,
+                0,
+                0,
+            ),
+        ).not.toBeNull();
+        expect(simulation.spawn('approaching', approachRoute)).not.toBeNull();
+
+        simulation.advance(4);
+
+        const waitingVehicle = simulation.getVehicle('approaching');
+        expect(waitingVehicle?.path?.kind).toBe('lane');
+        expect(waitingVehicle?.progress).toBeLessThan(9);
+        expect(
+            simulation.getJunctionMetrics().blockedExitAdmissionDenials,
+        ).toBeGreaterThan(0);
+
+        simulation.setVehicleDesiredSpeed('receiving-blocker', 2);
+        simulation.advance(20);
+
+        expect(simulation.getCompletedVehicleCount()).toBe(2);
+    });
+
     it('does not deadlock four simultaneous X-intersection movements', () => {
         const graph: LaneGraph = buildLaneGraph(
             createNetwork([
@@ -71,6 +288,17 @@ describe('vehicle intersection stress scenarios', () => {
         }
 
         expect(simulation.getCompletedVehicleCount()).toBe(4);
+        for (let index: number = 0; index < routes.length; index += 1) {
+            expect(
+                simulation.getVehicle(`vehicle-${index}`)?.movementState,
+            ).toBe('completed');
+        }
+        expect(
+            simulation.getJunctionMetrics().totalJunctionAdmissions,
+        ).toBeGreaterThanOrEqual(4);
+        expect(
+            simulation.getJunctionMetrics().successfulJunctionExits,
+        ).toBeGreaterThanOrEqual(4);
     });
 
     it('keeps two conflicting X-intersection routes safe and progressing', () => {
@@ -422,6 +650,92 @@ interface StressMetrics {
     readonly minimumObservedGap: number;
 }
 
+interface SixArmLivenessMetrics {
+    readonly completedVehicleCount: number;
+    readonly fixedStepAudit: ReturnType<typeof createVehicleCollisionAudit>;
+    readonly interpolationAudit: ReturnType<typeof createVehicleCollisionAudit>;
+    readonly maximumZeroProgressWindowSeconds: number;
+    readonly rolling10SecondCompletions: readonly number[];
+    readonly spawnedVehicleCount: number;
+    readonly stoppedVehicleCountAtEnd: number;
+}
+
+function measureSixArmLiveness(
+    simulation: VehicleSimulation,
+    generator: AutomaticTrafficGenerator,
+    graph: LaneGraph,
+    seconds: number,
+    fixedStepSeconds: number,
+): SixArmLivenessMetrics {
+    let fixedStepAudit = createVehicleCollisionAudit();
+    let interpolationAudit = createVehicleCollisionAudit();
+    let spawnedVehicleCount: number = 0;
+    let completedVehicleCount: number = 0;
+    let maximumZeroProgressWindowSeconds: number = 0;
+    let zeroProgressWindowSeconds: number = 0;
+    let previousWindowCompletedCount: number = 0;
+    const rolling10SecondCompletions: number[] = [];
+    const stepCount: number = Math.ceil(seconds / fixedStepSeconds);
+    const stepsPerWindow: number = Math.ceil(10 / fixedStepSeconds);
+
+    for (let step: number = 0; step < stepCount; step += 1) {
+        const result = generator.advance(fixedStepSeconds, simulation);
+
+        if (result.vehicle !== null) {
+            spawnedVehicleCount += 1;
+        }
+
+        simulation.advance(fixedStepSeconds);
+        fixedStepAudit = auditVehicleCollisionStep(
+            fixedStepAudit,
+            simulation.getVehicles(),
+            step,
+        );
+
+        for (const progress of [0, 0.25, 0.5, 0.75, 1]) {
+            interpolationAudit = auditVehicleCollisionStep(
+                interpolationAudit,
+                simulation.getInterpolatedVehiclesAt(progress),
+                step,
+            );
+        }
+
+        const nextCompletedVehicleCount: number =
+            simulation.getCompletedVehicleCount();
+
+        if (nextCompletedVehicleCount === completedVehicleCount) {
+            zeroProgressWindowSeconds += fixedStepSeconds;
+        } else {
+            zeroProgressWindowSeconds = 0;
+            completedVehicleCount = nextCompletedVehicleCount;
+        }
+
+        maximumZeroProgressWindowSeconds = Math.max(
+            maximumZeroProgressWindowSeconds,
+            zeroProgressWindowSeconds,
+        );
+
+        if ((step + 1) % stepsPerWindow === 0) {
+            rolling10SecondCompletions.push(
+                nextCompletedVehicleCount - previousWindowCompletedCount,
+            );
+            previousWindowCompletedCount = nextCompletedVehicleCount;
+        }
+    }
+
+    return {
+        completedVehicleCount: simulation.getCompletedVehicleCount(),
+        fixedStepAudit,
+        interpolationAudit,
+        maximumZeroProgressWindowSeconds,
+        rolling10SecondCompletions,
+        spawnedVehicleCount,
+        stoppedVehicleCountAtEnd: simulation
+            .getVehicles()
+            .filter((vehicle) => vehicle.speed <= 0.01).length,
+    };
+}
+
 function measureSimulation(
     simulation: VehicleSimulation,
     graph: LaneGraph,
@@ -454,6 +768,7 @@ function measureSimulation(
     for (let step: number = 0; step < stepCount; step += 1) {
         const startTime: number = performance.now();
         simulation.advance(fixedStepSeconds);
+        assertNoPhysicalVehicleOverlap(simulation.getVehicles(), step);
         maximumUpdateDurationMilliseconds = Math.max(
             maximumUpdateDurationMilliseconds,
             performance.now() - startTime,
@@ -496,7 +811,7 @@ function measureSimulation(
                 vehicle.speed <= 0.01 &&
                 currentPath?.step.kind === 'lane' &&
                 nextPath?.step.kind === 'connection' &&
-                currentPath.metrics.length - vehicle.progress <= 0.8;
+                currentPath.metrics.length - vehicle.progress <= 3;
 
             if (isWaitingForReservation) {
                 const duration: number =
@@ -637,6 +952,125 @@ function createXIntersectionGraph(): LaneGraph {
         ]),
     );
 }
+
+function createSixArmGraph(): LaneGraph {
+    const nodes = [
+        { id: 'center', point: { x: 0, z: 0 } },
+        { id: 'north', point: { x: 0, z: 10 } },
+        { id: 'north-east', point: { x: 8, z: 6 } },
+        { id: 'south-east', point: { x: 8, z: -6 } },
+        { id: 'south', point: { x: 0, z: -10 } },
+        { id: 'south-west', point: { x: -8, z: -6 } },
+        { id: 'north-west', point: { x: -8, z: 6 } },
+    ];
+    const segments: readonly RoadSegment[] = [
+        ['north', 'north'],
+        ['north-east', 'north-east'],
+        ['south-east', 'south-east'],
+        ['south', 'south'],
+        ['south-west', 'south-west'],
+        ['north-west', 'north-west'],
+    ].map(([id, endpoint]) => createSegment(`${id}-road`, endpoint, 'center'));
+
+    return buildLaneGraph({ nodes, segments });
+}
+
+function createCanvasThreeRoadNetwork(): RoadNetwork {
+    const roads: readonly [RoadPoint, RoadPoint][] = [
+        [
+            { x: -13.82320852772396, z: -8.60237225081707 },
+            { x: 21.409316170968708, z: -1.078209608952939 },
+        ],
+        [
+            { x: -5.329135567580742, z: -26.291176540248607 },
+            { x: 13.832791546091073, z: 9.182570548312595 },
+        ],
+        [
+            { x: 1.9479160584316748, z: 11.896057132738541 },
+            { x: 12.487184130761843, z: -26.142634023140587 },
+        ],
+    ];
+    let network: RoadNetwork = createRoadNetwork();
+
+    for (const [startPoint, endPoint] of roads) {
+        const result = insertRoadSegment(
+            network,
+            null,
+            startPoint,
+            null,
+            endPoint,
+            'two-lane',
+        );
+
+        if (!result.success) {
+            throw new Error(
+                `Failed to build Canvas road fixture: ${result.error}`,
+            );
+        }
+
+        network = result.network;
+    }
+
+    return network;
+}
+
+function getExternalNodeIds(graph: LaneGraph): ReadonlySet<string> {
+    const segmentIdsByNodeId: Map<string, Set<string>> = new Map();
+
+    for (const lane of graph.lanes) {
+        for (const nodeId of [lane.startNodeId, lane.endNodeId]) {
+            const segmentIds: Set<string> =
+                segmentIdsByNodeId.get(nodeId) ?? new Set();
+
+            segmentIds.add(lane.segmentId);
+            segmentIdsByNodeId.set(nodeId, segmentIds);
+        }
+    }
+
+    return new Set(
+        [...segmentIdsByNodeId.entries()]
+            .filter(([, segmentIds]) => segmentIds.size === 1)
+            .map(([nodeId]) => nodeId),
+    );
+}
+
+function assertNoPhysicalVehicleOverlap(
+    vehicles: readonly VehicleLike[],
+    step: number,
+): void {
+    for (
+        let firstIndex: number = 0;
+        firstIndex < vehicles.length;
+        firstIndex += 1
+    ) {
+        const firstFootprint = createVehicleFootprint(vehicles[firstIndex]);
+
+        if (firstFootprint === null) {
+            continue;
+        }
+
+        for (
+            let secondIndex: number = firstIndex + 1;
+            secondIndex < vehicles.length;
+            secondIndex += 1
+        ) {
+            const secondFootprint = createVehicleFootprint(
+                vehicles[secondIndex],
+            );
+
+            if (
+                secondFootprint !== null &&
+                areVehicleFootprintsOverlapping(firstFootprint, secondFootprint)
+            ) {
+                throw new Error(
+                    `Physical vehicle overlap at step ${step}: ${vehicles[firstIndex].id} and ${vehicles[secondIndex].id}.`,
+                );
+            }
+        }
+    }
+}
+
+type VehicleLike = Parameters<typeof createVehicleFootprint>[0];
 
 function createLaneRoute(laneId: string): VehicleRoute {
     return { steps: [{ id: laneId, kind: 'lane' }] };

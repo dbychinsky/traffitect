@@ -1,28 +1,45 @@
 import type { LaneGraph } from '#/traffic/lanes/laneGraph';
-import type {
-    Vehicle,
-    VehicleId,
-    VehicleMovementState,
-    VehicleRoute,
+import {
+    DEFAULT_VEHICLE_LENGTH,
+    DEFAULT_VEHICLE_WIDTH,
+    type Vehicle,
+    type VehicleId,
+    type VehicleMovementState,
+    type VehicleRoute,
 } from './vehicleModel';
 import { resolveVehicleRoutePaths, type VehicleRoutePath } from './routePaths';
 import {
     JunctionCoordinator,
+    type JunctionAdmissionDecision,
     type JunctionVehicleState,
 } from './junctionCoordinator';
 import { sampleVehiclePath } from './vehiclePath';
+import {
+    areVehicleFootprintsOverlapping,
+    areVehicleMotionsOverlapping,
+    createVehicleFootprint,
+    type VehicleFootprint,
+} from './vehicleFootprint';
 
 const DEFAULT_FIXED_STEP_SECONDS: number = 1 / 60;
 const DEFAULT_VEHICLE_SPEED: number = 2;
 const DEFAULT_COMFORTABLE_BRAKING_DECELERATION: number = 3.5;
 const DEFAULT_MAXIMUM_ACCELERATION: number = 1.2;
 const DEFAULT_MINIMUM_FOLLOWING_GAP: number = 0.4;
-const DEFAULT_VEHICLE_LENGTH: number = 0.48;
 const DEFAULT_MINIMUM_REACTION_DELAY_SECONDS: number = 0.4;
 const DEFAULT_MAXIMUM_REACTION_DELAY_SECONDS: number = 1.1;
 const MAX_FOLLOWING_GAP_VARIATION: number = 0.24;
 const DISTANCE_EPSILON: number = 0.000001;
-const JUNCTION_STOP_LINE_DISTANCE: number = 0.3;
+const JUNCTION_STOP_LINE_DISTANCE: number = 1.5;
+
+/** Reports junction admission and clearance events collected by the simulation. */
+export interface JunctionSimulationMetrics {
+    readonly blockedExitAdmissionDenials: number;
+    readonly deadlockBreakResolutions: number;
+    readonly priorityCycleResolutions: number;
+    readonly successfulJunctionExits: number;
+    readonly totalJunctionAdmissions: number;
+}
 
 /** Configures deterministic movement for a vehicle simulation instance. */
 export interface VehicleSimulationOptions {
@@ -34,6 +51,7 @@ export interface VehicleSimulationOptions {
     readonly fixedStepSeconds?: number;
     readonly speed?: number;
     readonly vehicleLength?: number;
+    readonly vehicleWidth?: number;
 }
 
 /** Runs multiple vehicles over immutable routes using shared fixed steps. */
@@ -47,11 +65,21 @@ export class VehicleSimulation {
     private readonly maximumReactionDelaySeconds: number;
     private readonly speed: number;
     private readonly vehicleLength: number;
+    private readonly vehicleWidth: number;
     private readonly defaultRoute: VehicleRoute | null;
     private readonly completedVehicles: Map<VehicleId, Vehicle> = new Map();
     private readonly vehicles: Map<VehicleId, VehicleRuntime> = new Map();
     private readonly graph: LaneGraph;
     private readonly junctionCoordinator: JunctionCoordinator;
+    private blockedExitAdmissionDenials: number = 0;
+    private deadlockBreakResolutions: number = 0;
+    private priorityCycleResolutions: number = 0;
+    private successfulJunctionExits: number = 0;
+    private totalJunctionAdmissions: number = 0;
+    private readonly physicalCollisionBlockerIdsByVehicle: Map<
+        VehicleId,
+        ReadonlySet<VehicleId>
+    > = new Map();
     private stoppedLeaderId: VehicleId | null = null;
 
     constructor(
@@ -80,6 +108,7 @@ export class VehicleSimulation {
             this.minimumReactionDelaySeconds,
         );
         this.vehicleLength = options.vehicleLength ?? DEFAULT_VEHICLE_LENGTH;
+        this.vehicleWidth = options.vehicleWidth ?? DEFAULT_VEHICLE_WIDTH;
         this.defaultRoute = route;
         this.graph = graph;
         this.junctionCoordinator = new JunctionCoordinator(graph);
@@ -213,15 +242,34 @@ export class VehicleSimulation {
         if (vehicleId === undefined) {
             this.vehicles.clear();
             this.completedVehicles.clear();
+            this.junctionCoordinator.reset();
+            this.blockedExitAdmissionDenials = 0;
+            this.deadlockBreakResolutions = 0;
+            this.priorityCycleResolutions = 0;
+            this.successfulJunctionExits = 0;
+            this.totalJunctionAdmissions = 0;
+            this.physicalCollisionBlockerIdsByVehicle.clear();
             this.stoppedLeaderId = null;
             return;
         }
 
         this.vehicles.delete(vehicleId);
         this.completedVehicles.delete(vehicleId);
+        this.physicalCollisionBlockerIdsByVehicle.delete(vehicleId);
         if (this.stoppedLeaderId === vehicleId) {
             this.stoppedLeaderId = null;
         }
+    }
+
+    /** Returns junction throughput counters since the last complete reset. */
+    getJunctionMetrics(): JunctionSimulationMetrics {
+        return Object.freeze({
+            blockedExitAdmissionDenials: this.blockedExitAdmissionDenials,
+            deadlockBreakResolutions: this.deadlockBreakResolutions,
+            priorityCycleResolutions: this.priorityCycleResolutions,
+            successfulJunctionExits: this.successfulJunctionExits,
+            totalJunctionAdmissions: this.totalJunctionAdmissions,
+        });
     }
 
     /** Returns the latest deterministic state for one vehicle or the first vehicle. */
@@ -280,14 +328,27 @@ export class VehicleSimulation {
 
     /** Returns render states interpolated between the two latest fixed steps. */
     getInterpolatedVehicles(): readonly Vehicle[] {
-        const progress: number =
-            this.accumulatedSeconds / this.fixedStepSeconds;
+        return this.getInterpolatedVehiclesAt(
+            this.accumulatedSeconds / this.fixedStepSeconds,
+        );
+    }
+
+    /** Returns render states at a selected fraction between the latest fixed steps. */
+    getInterpolatedVehiclesAt(progress: number): readonly Vehicle[] {
+        const normalizedProgress: number = Math.min(1, Math.max(0, progress));
 
         return Object.freeze(
             [...this.vehicles.values()]
-                .map((runtime) => interpolateVehicle(runtime, progress))
+                .map((runtime) =>
+                    interpolateVehicle(runtime, normalizedProgress),
+                )
                 .filter((vehicle) => vehicle.movementState !== 'unavailable'),
         );
+    }
+
+    /** Returns the current fixed-step progress used by rendering interpolation. */
+    getInterpolationProgress(): number {
+        return this.accumulatedSeconds / this.fixedStepSeconds;
     }
 
     /** Reports whether one route or the complete fleet remains valid. */
@@ -329,6 +390,7 @@ export class VehicleSimulation {
                 this.minimumReactionDelaySeconds,
                 this.maximumReactionDelaySeconds,
             ),
+            width: this.vehicleWidth,
         };
     }
 
@@ -366,6 +428,22 @@ export class VehicleSimulation {
         for (const candidate of this.vehicles.values()) {
             if (candidate.currentVehicle.id === vehicleId) {
                 continue;
+            }
+
+            const runtimeFootprint: VehicleFootprint | null =
+                createVehicleFootprint(runtime.currentVehicle);
+            const candidateFootprint: VehicleFootprint | null =
+                createVehicleFootprint(candidate.currentVehicle);
+
+            if (
+                runtimeFootprint !== null &&
+                candidateFootprint !== null &&
+                areVehicleFootprintsOverlapping(
+                    runtimeFootprint,
+                    candidateFootprint,
+                )
+            ) {
+                return false;
             }
 
             const distanceToCandidate: number | null =
@@ -422,6 +500,8 @@ export class VehicleSimulation {
             );
         }
 
+        this.resolvePhysicalVehicleCollisions(plans);
+
         const completedVehicleIds: VehicleId[] = [];
 
         for (const runtime of this.vehicles.values()) {
@@ -433,6 +513,7 @@ export class VehicleSimulation {
                 continue;
             }
 
+            this.recordJunctionProgress(runtime, plan.travelDistance);
             runtime.previousVehicle = runtime.currentVehicle;
             runtime.currentVehicle = this.advanceVehicleByDistance(
                 runtime,
@@ -467,14 +548,26 @@ export class VehicleSimulation {
             }
         }
 
-        const yieldingVehicleIds: ReadonlySet<string> =
-            this.junctionCoordinator.getYieldingVehicleIds(junctionVehicles);
+        const blockedConnectionIds: ReadonlySet<string> =
+            this.createBlockedConnectionIds();
+        const admission: JunctionAdmissionDecision =
+            this.junctionCoordinator.getAdmissionDecision(
+                junctionVehicles,
+                blockedConnectionIds,
+            );
+        this.priorityCycleResolutions += admission.priorityCycleResolutions;
+        this.deadlockBreakResolutions += admission.deadlockBreakResolutions;
+        this.blockedExitAdmissionDenials += junctionVehicles.filter(
+            (vehicle) =>
+                !vehicle.isInConnection &&
+                blockedConnectionIds.has(vehicle.connectionId),
+        ).length;
         const stopDistances: Map<VehicleId, number> = new Map();
 
         for (const runtime of this.vehicles.values()) {
             const vehicle: Vehicle = runtime.currentVehicle;
 
-            if (!yieldingVehicleIds.has(vehicle.id)) {
+            if (!admission.yieldingVehicleIds.has(vehicle.id)) {
                 continue;
             }
 
@@ -497,6 +590,116 @@ export class VehicleSimulation {
         }
 
         return stopDistances;
+    }
+
+    private createBlockedConnectionIds(): ReadonlySet<string> {
+        const blockedConnectionIds: Set<string> = new Set();
+
+        for (const runtime of this.vehicles.values()) {
+            const targetLaneId: string | null =
+                getApproachingTargetLaneId(runtime);
+
+            if (
+                targetLaneId !== null &&
+                !hasReceivingLaneCapacity(runtime, targetLaneId, this.vehicles)
+            ) {
+                const nextPath: VehicleRoutePath | undefined =
+                    runtime.routePaths[runtime.routeStepIndex + 1];
+
+                if (nextPath?.step.kind === 'connection') {
+                    blockedConnectionIds.add(nextPath.step.id);
+                }
+            }
+        }
+
+        return blockedConnectionIds;
+    }
+
+    private recordJunctionProgress(
+        runtime: VehicleRuntime,
+        travelDistance: number,
+    ): void {
+        if (travelDistance <= DISTANCE_EPSILON) {
+            return;
+        }
+
+        let pathIndex: number = runtime.routeStepIndex;
+        let remainingDistance: number = travelDistance;
+        let pathProgress: number = runtime.currentVehicle.progress;
+
+        while (pathIndex < runtime.routePaths.length) {
+            const currentPath: VehicleRoutePath = runtime.routePaths[pathIndex];
+            const nextPath: VehicleRoutePath | undefined =
+                runtime.routePaths[pathIndex + 1];
+            const distanceToEnd: number = Math.max(
+                currentPath.metrics.length - pathProgress,
+                0,
+            );
+
+            if (
+                nextPath === undefined ||
+                (distanceToEnd > DISTANCE_EPSILON &&
+                    remainingDistance < distanceToEnd - DISTANCE_EPSILON)
+            ) {
+                break;
+            }
+
+            if (
+                currentPath.step.kind === 'lane' &&
+                nextPath.step.kind === 'connection'
+            ) {
+                this.totalJunctionAdmissions += 1;
+            }
+
+            if (
+                currentPath.step.kind === 'connection' &&
+                nextPath.step.kind === 'lane'
+            ) {
+                this.successfulJunctionExits += 1;
+            }
+
+            remainingDistance = Math.max(remainingDistance - distanceToEnd, 0);
+            pathIndex += 1;
+            pathProgress = 0;
+        }
+    }
+
+    private resolvePhysicalVehicleCollisions(
+        plans: Map<VehicleId, VehicleStepPlan>,
+    ): void {
+        this.physicalCollisionBlockerIdsByVehicle.clear();
+        const orderedRuntimes: readonly VehicleRuntime[] = [
+            ...this.vehicles.values(),
+        ].sort(compareVehicleRuntimes);
+        const resolvedPlans: Map<VehicleId, VehicleStepPlan> = new Map();
+
+        for (const runtime of orderedRuntimes) {
+            const originalPlan: VehicleStepPlan | undefined = plans.get(
+                runtime.currentVehicle.id,
+            );
+
+            if (originalPlan === undefined) {
+                continue;
+            }
+
+            const resolution: PhysicalStepPlanResolution =
+                findSafePhysicalStepPlan(
+                    runtime,
+                    originalPlan,
+                    orderedRuntimes,
+                    resolvedPlans,
+                    this.fixedStepSeconds,
+                );
+            this.physicalCollisionBlockerIdsByVehicle.set(
+                runtime.currentVehicle.id,
+                resolution.blockerIds,
+            );
+            resolvedPlans.set(runtime.currentVehicle.id, resolution.plan);
+        }
+
+        for (const [vehicleId, plan] of resolvedPlans) {
+            plans.set(vehicleId, plan);
+        }
     }
 
     private advanceVehicleByDistance(
@@ -627,6 +830,7 @@ interface VehicleDynamics {
     readonly minimumFollowingGap: number;
     readonly normalDesiredSpeed: number;
     readonly reactionDelaySeconds: number;
+    readonly width: number;
 }
 
 interface VehicleLeader {
@@ -637,6 +841,11 @@ interface VehicleLeader {
 interface VehicleStepPlan {
     readonly nextSpeed: number;
     readonly travelDistance: number;
+}
+
+interface PhysicalStepPlanResolution {
+    readonly blockerIds: ReadonlySet<VehicleId>;
+    readonly plan: VehicleStepPlan;
 }
 
 function createVehicleOnPath(
@@ -662,6 +871,7 @@ function createVehicleOnPath(
         position: sample.position,
         progress: Math.min(progress, path.metrics.length),
         speed,
+        width: dynamics.width,
     });
 }
 
@@ -804,10 +1014,17 @@ function createJunctionVehicleState(
         runtime.routePaths[runtime.routeStepIndex];
 
     if (currentPath?.step.kind === 'connection') {
+        const receivingPath: VehicleRoutePath | undefined =
+            runtime.routePaths[runtime.routeStepIndex + 1];
+
         return {
             connectionId: currentPath.step.id,
             id: vehicle.id,
             isInConnection: true,
+            receivingLaneId:
+                receivingPath?.step.kind === 'lane'
+                    ? receivingPath.step.id
+                    : undefined,
         };
     }
 
@@ -817,15 +1034,108 @@ function createJunctionVehicleState(
 
     const nextPath: VehicleRoutePath | undefined =
         runtime.routePaths[runtime.routeStepIndex + 1];
+    const receivingPath: VehicleRoutePath | undefined =
+        runtime.routePaths[runtime.routeStepIndex + 2];
 
     return currentPath?.step.kind === 'lane' &&
         nextPath?.step.kind === 'connection'
         ? {
+              approachDistance: Math.max(
+                  currentPath.metrics.length - vehicle.progress,
+                  0,
+              ),
+              approachLaneId: currentPath.step.id,
               connectionId: nextPath.step.id,
               id: vehicle.id,
               isInConnection: false,
+              receivingLaneId:
+                  receivingPath?.step.kind === 'lane'
+                      ? receivingPath.step.id
+                      : undefined,
           }
         : null;
+}
+
+function getApproachingTargetLaneId(runtime: VehicleRuntime): string | null {
+    const currentPath: VehicleRoutePath | undefined =
+        runtime.routePaths[runtime.routeStepIndex];
+    const connectionPath: VehicleRoutePath | undefined =
+        runtime.routePaths[runtime.routeStepIndex + 1];
+    const targetPath: VehicleRoutePath | undefined =
+        runtime.routePaths[runtime.routeStepIndex + 2];
+
+    return currentPath?.step.kind === 'lane' &&
+        connectionPath?.step.kind === 'connection' &&
+        targetPath?.step.kind === 'lane'
+        ? targetPath.step.id
+        : null;
+}
+
+function hasReceivingLaneCapacity(
+    approachingRuntime: VehicleRuntime,
+    targetLaneId: string,
+    vehicles: ReadonlyMap<VehicleId, VehicleRuntime>,
+): boolean {
+    const targetPath: VehicleRoutePath | undefined =
+        approachingRuntime.routePaths[approachingRuntime.routeStepIndex + 2];
+
+    if (targetPath === undefined || targetPath.step.kind !== 'lane') {
+        return false;
+    }
+
+    const approachingVehicle: Vehicle = approachingRuntime.currentVehicle;
+    const minimumEntryClearance: number =
+        approachingVehicle.length / 2 +
+        getPreferredFollowingGap(approachingVehicle);
+    let nearestLaneVehicle: VehicleRuntime | null = null;
+    let nearestLaneProgress: number = Number.POSITIVE_INFINITY;
+
+    for (const candidateRuntime of vehicles.values()) {
+        if (candidateRuntime.currentVehicle.id === approachingVehicle.id) {
+            continue;
+        }
+
+        if (isCommittedToReceivingLane(candidateRuntime, targetLaneId)) {
+            return false;
+        }
+
+        if (
+            candidateRuntime.currentVehicle.path?.kind === 'lane' &&
+            candidateRuntime.currentVehicle.path.id === targetLaneId &&
+            candidateRuntime.currentVehicle.progress < nearestLaneProgress
+        ) {
+            nearestLaneVehicle = candidateRuntime;
+            nearestLaneProgress = candidateRuntime.currentVehicle.progress;
+        }
+    }
+
+    if (nearestLaneVehicle === null) {
+        return targetPath.metrics.length >= minimumEntryClearance;
+    }
+
+    return (
+        nearestLaneProgress >=
+        Math.max(
+            minimumEntryClearance,
+            getRequiredVehicleCenterDistance(
+                approachingVehicle,
+                nearestLaneVehicle.currentVehicle,
+            ),
+        )
+    );
+}
+
+function isCommittedToReceivingLane(
+    runtime: VehicleRuntime,
+    targetLaneId: string,
+): boolean {
+    if (runtime.currentVehicle.path?.kind !== 'connection') {
+        return false;
+    }
+
+    return (
+        runtime.routePaths[runtime.routeStepIndex + 1]?.step.id === targetLaneId
+    );
 }
 
 function calculateReactionDelay(
@@ -1204,6 +1514,186 @@ function getRequiredVehicleCenterDistance(
     );
 }
 
+function findSafePhysicalStepPlan(
+    runtime: VehicleRuntime,
+    originalPlan: VehicleStepPlan,
+    orderedRuntimes: readonly VehicleRuntime[],
+    resolvedPlans: ReadonlyMap<VehicleId, VehicleStepPlan>,
+    fixedStepSeconds: number,
+): PhysicalStepPlanResolution {
+    const blockerIds: Set<VehicleId> = new Set();
+
+    if (originalPlan.travelDistance <= DISTANCE_EPSILON) {
+        return { blockerIds, plan: originalPlan };
+    }
+
+    const hasCollision = (travelDistance: number): boolean => {
+        const candidateMotion: readonly VehicleFootprint[] =
+            createVehicleMotionSamples(
+                runtime,
+                travelDistance,
+                originalPlan.nextSpeed,
+            );
+
+        for (const otherRuntime of orderedRuntimes) {
+            if (otherRuntime.currentVehicle.id === runtime.currentVehicle.id) {
+                continue;
+            }
+
+            const otherPlan: VehicleStepPlan =
+                resolvedPlans.get(otherRuntime.currentVehicle.id) ??
+                createStationaryStepPlan();
+            const otherMotion: readonly VehicleFootprint[] =
+                createVehicleMotionSamples(
+                    otherRuntime,
+                    otherPlan.travelDistance,
+                    otherPlan.nextSpeed,
+                );
+
+            if (areVehicleMotionsOverlapping(candidateMotion, otherMotion)) {
+                blockerIds.add(otherRuntime.currentVehicle.id);
+                return true;
+            }
+        }
+
+        return false;
+    };
+
+    if (!hasCollision(originalPlan.travelDistance)) {
+        return { blockerIds, plan: originalPlan };
+    }
+
+    if (hasCollision(0)) {
+        return { blockerIds, plan: createStationaryStepPlan() };
+    }
+
+    let safeDistance: number = 0;
+    let unsafeDistance: number = originalPlan.travelDistance;
+
+    for (let iteration: number = 0; iteration < 16; iteration += 1) {
+        const candidateDistance: number = (safeDistance + unsafeDistance) / 2;
+
+        if (hasCollision(candidateDistance)) {
+            unsafeDistance = candidateDistance;
+        } else {
+            safeDistance = candidateDistance;
+        }
+    }
+
+    return {
+        blockerIds,
+        plan: limitVehicleStepToDistance(
+            runtime.currentVehicle,
+            originalPlan.travelDistance,
+            originalPlan.nextSpeed,
+            safeDistance,
+            fixedStepSeconds,
+        ),
+    };
+}
+
+function createVehicleMotionSamples(
+    runtime: VehicleRuntime,
+    travelDistance: number,
+    nextSpeed: number,
+): readonly VehicleFootprint[] {
+    const sampleCount: number = Math.max(
+        1,
+        Math.ceil(
+            travelDistance /
+                Math.max(runtime.currentVehicle.length * 0.2, 0.05),
+        ),
+    );
+    const footprints: VehicleFootprint[] = [];
+
+    for (let index: number = 0; index <= sampleCount; index += 1) {
+        const vehicle: Vehicle = previewVehicleAfterDistance(
+            runtime,
+            (travelDistance * index) / sampleCount,
+            nextSpeed,
+        );
+        const footprint: VehicleFootprint | null =
+            createVehicleFootprint(vehicle);
+
+        if (footprint !== null) {
+            footprints.push(footprint);
+        }
+    }
+
+    return footprints;
+}
+
+function previewVehicleAfterDistance(
+    runtime: VehicleRuntime,
+    distance: number,
+    nextSpeed: number,
+): Vehicle {
+    let remainingDistance: number = distance;
+    let pathIndex: number = runtime.routeStepIndex;
+    let nextVehicle: Vehicle = runtime.currentVehicle;
+
+    while (remainingDistance > DISTANCE_EPSILON) {
+        const currentPath: VehicleRoutePath | undefined =
+            runtime.routePaths[pathIndex];
+
+        if (currentPath === undefined) {
+            return completeVehicle(nextVehicle);
+        }
+
+        const distanceToPathEnd: number = Math.max(
+            currentPath.metrics.length - nextVehicle.progress,
+            0,
+        );
+
+        if (distanceToPathEnd <= DISTANCE_EPSILON) {
+            pathIndex += 1;
+            const nextPath: VehicleRoutePath | undefined =
+                runtime.routePaths[pathIndex];
+
+            if (nextPath === undefined) {
+                return completeVehicle(nextVehicle);
+            }
+
+            nextVehicle = createVehicleOnPath(
+                nextVehicle.id,
+                nextPath,
+                0,
+                'running',
+                nextSpeed,
+                runtime.dynamics,
+            );
+            continue;
+        }
+
+        const travelledDistance: number = Math.min(
+            remainingDistance,
+            distanceToPathEnd,
+        );
+        nextVehicle = createVehicleOnPath(
+            nextVehicle.id,
+            currentPath,
+            nextVehicle.progress + travelledDistance,
+            'running',
+            nextSpeed,
+            runtime.dynamics,
+        );
+        remainingDistance -= travelledDistance;
+    }
+
+    return updateVehicleSpeed(nextVehicle, nextSpeed);
+}
+
+function createStationaryStepPlan(): VehicleStepPlan {
+    return { nextSpeed: 0, travelDistance: 0 };
+}
+
+function compareVehicleRuntimes(
+    first: VehicleRuntime,
+    second: VehicleRuntime,
+): number {
+    return first.currentVehicle.id.localeCompare(second.currentVehicle.id);
+}
+
 function interpolateVehicle(
     runtime: VehicleRuntime,
     interpolationProgress: number,
@@ -1246,6 +1736,7 @@ function createUnavailableVehicle(vehicleId: VehicleId): Vehicle {
         headingRadians: 0,
         id: vehicleId,
         length: 0,
+        width: 0,
         maximumAcceleration: 0,
         minimumFollowingGap: 0,
         movementState: 'unavailable',
