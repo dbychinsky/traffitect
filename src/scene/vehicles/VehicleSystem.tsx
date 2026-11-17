@@ -8,6 +8,10 @@ import {
 } from 'react';
 import type { Group } from 'three';
 import { sceneColors } from '#/shared/theme/colors';
+import {
+    vehiclePerformanceMetrics,
+    type VehiclePerformanceControls,
+} from '#/performance/vehiclePerformanceMetrics';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 import {
     TRAFFIC_INTENSITY_INTERVAL_SECONDS,
@@ -104,6 +108,27 @@ export function VehicleSystem(): ReactElement {
     }, [trafficIntensity]);
 
     useEffect(() => {
+        if (!import.meta.env.DEV) {
+            return;
+        }
+
+        const controls: VehiclePerformanceControls = {
+            reset: () => vehiclePerformanceMetrics.reset(),
+            snapshot: () => vehiclePerformanceMetrics.snapshot(),
+            start: () => vehiclePerformanceMetrics.start(),
+            stop: () => vehiclePerformanceMetrics.stop(),
+        };
+        window.__traffitectPerformance = controls;
+
+        return () => {
+            if (window.__traffitectPerformance === controls) {
+                delete window.__traffitectPerformance;
+            }
+            vehiclePerformanceMetrics.reset();
+        };
+    }, []);
+
+    useEffect(() => {
         if (command.type === 'none') {
             return;
         }
@@ -118,27 +143,80 @@ export function VehicleSystem(): ReactElement {
         );
     }, [command]);
 
-    useFrame((_, delta) => {
+    useFrame((state, delta) => {
+        const isMeasuring: boolean = vehiclePerformanceMetrics.isEnabled();
+        const frameStartMilliseconds: number = isMeasuring
+            ? performance.now()
+            : 0;
         const simulation: VehicleSimulation | null = simulationRef.current;
+        let simulationMilliseconds: number = 0;
+        let generatorMilliseconds: number = 0;
+        let activeVehicleCount: number = 0;
+        let completedVehicleCount: number = 0;
 
         if (simulation === null) {
+            const meshStartMilliseconds: number = isMeasuring
+                ? performance.now()
+                : 0;
             updateVehicleMeshes(vehicleGroupsRef.current, []);
+            const emptyMeshMilliseconds: number = isMeasuring
+                ? performance.now() - meshStartMilliseconds
+                : 0;
+            recordVehiclePerformanceFrame(
+                state,
+                isMeasuring,
+                frameStartMilliseconds,
+                simulationMilliseconds,
+                generatorMilliseconds,
+                emptyMeshMilliseconds,
+                activeVehicleCount,
+                completedVehicleCount,
+            );
             return;
         }
 
+        const simulationStartMilliseconds: number = isMeasuring
+            ? performance.now()
+            : 0;
         simulation.advance(Math.min(delta, MAX_RENDER_FRAME_DELTA_SECONDS));
+        simulationMilliseconds = isMeasuring
+            ? performance.now() - simulationStartMilliseconds
+            : 0;
+        const generatorStartMilliseconds: number = isMeasuring
+            ? performance.now()
+            : 0;
         advanceAutomaticTraffic(
             Math.min(delta, MAX_RENDER_FRAME_DELTA_SECONDS),
             simulation,
             automaticTrafficGeneratorRef,
             laneGraphRef.current,
         );
+        generatorMilliseconds = isMeasuring
+            ? performance.now() - generatorStartMilliseconds
+            : 0;
+        const meshStartMilliseconds: number = isMeasuring
+            ? performance.now()
+            : 0;
         updateVehicleMeshes(
             vehicleGroupsRef.current,
             simulation.getInterpolatedVehicles(),
         );
+        const meshMilliseconds: number = isMeasuring
+            ? performance.now() - meshStartMilliseconds
+            : 0;
         updateCompletedStatus(simulation);
-        syncActiveVehicleCount(simulation);
+        activeVehicleCount = syncActiveVehicleCount(simulation);
+        completedVehicleCount = simulation.getCompletedVehicleCount();
+        recordVehiclePerformanceFrame(
+            state,
+            isMeasuring,
+            frameStartMilliseconds,
+            simulationMilliseconds,
+            generatorMilliseconds,
+            meshMilliseconds,
+            activeVehicleCount,
+            completedVehicleCount,
+        );
     });
 
     return (
@@ -288,13 +366,52 @@ function advanceAutomaticTraffic(
     generatorRef.current.advance(elapsedSeconds, simulation);
 }
 
-function syncActiveVehicleCount(simulation: VehicleSimulation): void {
+interface VehiclePerformanceRendererState {
+    readonly gl: {
+        readonly info: {
+            readonly render: {
+                readonly calls: number;
+                readonly triangles: number;
+            };
+        };
+    };
+}
+
+function recordVehiclePerformanceFrame(
+    state: VehiclePerformanceRendererState,
+    isMeasuring: boolean,
+    frameStartMilliseconds: number,
+    simulationMilliseconds: number,
+    generatorMilliseconds: number,
+    meshMilliseconds: number,
+    activeVehicleCount: number,
+    completedVehicleCount: number,
+): void {
+    if (!isMeasuring) {
+        return;
+    }
+
+    vehiclePerformanceMetrics.record(
+        performance.now() - frameStartMilliseconds,
+        simulationMilliseconds,
+        generatorMilliseconds,
+        meshMilliseconds,
+        activeVehicleCount,
+        completedVehicleCount,
+        state.gl.info.render.calls,
+        state.gl.info.render.triangles,
+    );
+}
+
+function syncActiveVehicleCount(simulation: VehicleSimulation): number {
     const activeVehicleCount: number = simulation.getVehicles().length;
     const demoState = useVehicleDemoStore.getState();
 
     if (demoState.activeVehicleCount !== activeVehicleCount) {
         demoState.setActiveVehicleCount(activeVehicleCount);
     }
+
+    return activeVehicleCount;
 }
 
 function spawnVehicleRoutesForSlots(

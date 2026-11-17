@@ -181,6 +181,10 @@ per-frame object positions, road data, or vehicle data.
   states for rendering. It does not store vehicle positions in React or
   Zustand state. It renders up to twenty stable vehicle slots and handles the
   development-only leader stop/resume commands.
+- `src/performance/vehiclePerformanceMetrics.ts` provides a dev-only bounded
+  measurement harness for VehicleSystem frame, simulation, generator, mesh,
+  draw-call, and triangle samples. It is controlled from the browser without a
+  visible panel and does not update React or Zustand state.
 - `src/traffic/vehicles/vehiclePath.ts` interpolates neighboring polyline
   tangents while sampling by distance, avoiding heading jumps at curve samples
   and path transitions.

@@ -89,3 +89,38 @@ lifecycle cleanup, and lane graph rebuilds after road edits.
 `src/components/RouteControls/RouteControls.test.tsx` covers the automatic
 intensity selector, displayed interval, automatic Pause/Resume controls, reset
 preference preservation, and the existing manual Route A / Route B controls.
+
+## Performance Baseline
+
+M6.7.1 measurements use the Playwright MCP browser in an isolated context with
+the same `1264 x 521` viewport, device pixel ratio `1`, initial camera, road
+network, and disabled Lane Overlay. The reported browser cadence is measured
+with `requestAnimationFrame` after a three-second warm-up and a twenty-second
+sample. WebGL reports ANGLE on Direct3D11 with an NVIDIA GeForce GT 730.
+
+The following results were recorded on the reference development environment.
+The `10 vehicles crossing X/T` scenario initially spawned ten requested manual
+vehicles but safe-spawn and completion reduced the observed active range during
+the sample. The automatic scenario reached the ten-vehicle active limit.
+
+| Scenario                    | Average FPS | Frame median / p95 / p99 (ms) | Long frames >50 ms | Active range | VehicleSystem / simulation p95 (ms) |
+| --------------------------- | ----------: | ----------------------------: | -----------------: | -----------: | ----------------------------------: |
+| 0 vehicles                  |        31.0 |            31.3 / 31.7 / 62.5 |                 20 |            0 |                           0.1 / 0.0 |
+| 5 vehicles                  |        31.3 |            31.3 / 31.7 / 62.6 |                 14 |          0–5 |                           0.1 / 0.1 |
+| 10 vehicles crossing X/T    |        30.8 |            31.3 / 31.7 / 62.7 |                 25 |          0–5 |                           0.2 / 0.2 |
+| 10-vehicle automatic target |        31.0 |            31.3 / 31.8 / 62.6 |                 20 |         0–10 |                           0.3 / 0.3 |
+
+The instrumented VehicleSystem timings were substantially below the full
+browser frame time. In the automatic scenario the average simulation update was
+`0.180 ms`, generator update `0.004 ms`, and mesh update `0.011 ms`; the maximum
+observed values were `0.4 ms`, `0.3 ms`, and `0.1 ms`. Renderer statistics grew
+from 21 draw calls and 414 triangles at the empty baseline to a median of 50
+draw calls and 1,006 triangles at the automatic ten-vehicle target.
+
+These measurements do not establish a GPU or compositor bottleneck. The
+Playwright browser produced regular long-frame spikes while JavaScript vehicle
+work remained small, so the current evidence points away from VehicleSimulation
+as the primary cause. A Chrome Performance trace or an equivalent browser
+profiler is required before changing rendering architecture or adding worker,
+ECS, or instancing infrastructure. See
+`src/performance/vehiclePerformanceMetrics.ts` for the dev-only browser harness.
