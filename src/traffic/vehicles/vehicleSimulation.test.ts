@@ -38,6 +38,93 @@ describe('VehicleSimulation', () => {
         expect(vehicle?.path).toEqual({ id: 'road:forward:0', kind: 'lane' });
         expect(vehicle?.position).toEqual({ x: -10, z: 0.3125 });
         expect(vehicle?.movementState).toBe('running');
+        expect(vehicle?.vehicleTypeId).toBe('hatchback');
+        expect(vehicle?.length).toBe(0.7);
+        expect(vehicle?.width).toBe(0.31);
+    });
+
+    it('preserves selected vehicle types and dimensions through movement', () => {
+        const graph: LaneGraph = buildLaneGraph(
+            createNetwork([
+                createSegment('east-west-road', 'west', 'east'),
+                createSegment('south-north-road', 'south', 'north'),
+            ]),
+        );
+        const simulation = new VehicleSimulation(graph, null, {
+            fixedStepSeconds: 0.1,
+            speed: 2,
+        });
+        const hatchback = simulation.spawn(
+            'hatchback',
+            createLaneRoute('east-west-road:forward:0'),
+        );
+        const sedan = simulation.spawn(
+            'sedan',
+            createLaneRoute('south-north-road:forward:0'),
+            0,
+            2,
+            2,
+            'sedan',
+        );
+
+        expect(hatchback?.vehicleTypeId).toBe('hatchback');
+        expect(hatchback?.length).toBe(0.7);
+        expect(hatchback?.width).toBe(0.31);
+        expect(sedan?.vehicleTypeId).toBe('sedan');
+        expect(sedan?.length).toBe(0.82);
+        expect(sedan?.width).toBe(0.33);
+
+        simulation.advance(0.1);
+
+        expect(simulation.getVehicle('hatchback')?.vehicleTypeId).toBe(
+            'hatchback',
+        );
+        expect(simulation.getVehicle('sedan')?.vehicleTypeId).toBe('sedan');
+        expect(
+            simulation
+                .getInterpolatedVehiclesAt(0.5)
+                .every((vehicle) => vehicle.vehicleTypeId !== undefined),
+        ).toBe(true);
+    });
+
+    it('gives an explicit simulation default type precedence over legacy sizes', () => {
+        const simulation = new VehicleSimulation(
+            createStraightGraph(),
+            createLaneRoute('road:forward:0'),
+            {
+                defaultVehicleTypeId: 'sedan',
+                vehicleLength: 0.48,
+                vehicleWidth: 0.28,
+            },
+        );
+
+        const vehicle = simulation.spawn('vehicle-1');
+
+        expect(vehicle?.vehicleTypeId).toBe('sedan');
+        expect(vehicle?.length).toBe(0.82);
+        expect(vehicle?.width).toBe(0.33);
+    });
+
+    it('preserves vehicle type identity across pause, resume and reset', () => {
+        const simulation = createSimulation(
+            createStraightGraph(),
+            createLaneRoute('road:forward:0'),
+        );
+
+        expect(
+            simulation.spawn('sedan', undefined, 0, 2, 2, 'sedan'),
+        ).not.toBeNull();
+        simulation.advance(0.1);
+        simulation.pause();
+        expect(simulation.getVehicle('sedan')?.vehicleTypeId).toBe('sedan');
+        simulation.resume();
+        simulation.advance(0.1);
+        expect(simulation.getVehicle('sedan')?.vehicleTypeId).toBe('sedan');
+
+        simulation.reset();
+
+        expect(simulation.getVehicle('sedan')).toBeNull();
+        expect(simulation.getCompletedVehicleCount()).toBe(0);
     });
 
     it('advances only in fixed simulation steps', () => {

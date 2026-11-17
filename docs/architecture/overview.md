@@ -173,6 +173,9 @@ per-frame object positions, road data, or vehicle data.
   entering a junction when its receiving lane cannot accept the full body.
   The protected stop-line offset keeps waiting bodies outside the conflict
   area, and the physical resolver remains authoritative for every movement.
+  A vehicle remains part of its occupied junction movement through the
+  physical exit transition envelope, so a longer body cannot overlap a new
+  approach immediately after entering its receiving lane.
   `src/traffic/vehicles/vehicleCollisionAudit.ts` provides deterministic
   fixed-step and interpolation-snapshot audits that count only positive-area
   footprint penetration.
@@ -213,6 +216,11 @@ per-frame object positions, road data, or vehicle data.
   states for rendering. It does not store vehicle positions in React or
   Zustand state. It renders up to twenty stable vehicle slots and handles the
   development-only leader stop/resume commands.
+- `src/scene/vehicles/models/vehicleModelFactory.ts` creates the static low-poly
+  Hatchback and Sedan sub-models used by every pooled slot. The factory reads
+  length, width, and height from `VehicleTypeDefinition`, shares geometries and
+  materials across slots, and exposes imperative visibility switching by the
+  registered `vehicleTypeId`.
 - `src/performance/vehiclePerformanceMetrics.ts` provides a dev-only bounded
   measurement harness for complete React Three Fiber render loops, VehicleSystem,
   simulation, generator, mesh, draw-call, and triangle samples. It records
@@ -232,8 +240,12 @@ per-frame object positions, road data, or vehicle data.
   It applies the per-route selection limit and reports safe-spawn blocking.
 - `src/traffic/vehicles/automaticTrafficGenerator.ts` is a pure traffic
   generation domain service. It owns a seeded pseudo-random route selection
-  sequence and a fixed simulation-time spawn schedule, then delegates legal
-  routing and safe spawning to the existing route finder and VehicleSimulation.
+  sequence, a deterministic 50/50 Hatchback/Sedan selection, and a fixed
+  simulation-time spawn schedule, then delegates legal routing and safe spawning
+  to the existing route finder and VehicleSimulation. If an automatically
+  selected type cannot fit at the selected entry, the generator tries the other
+  registered type once with the same route and vehicle ID; it never forces an
+  unsafe spawn. An explicit `vehicleTypeId` remains a compatibility override.
   Automatic entries and exits are selected only from lanes whose corresponding
   road endpoints have degree one by unique segment ID.
   Its runtime interval configuration preserves proportional scheduler progress
@@ -246,6 +258,31 @@ per-frame object positions, road data, or vehicle data.
   domain generator while the fixed-step frame loop remains the only scheduler.
 - Road network changes reset the vehicle fleet and invalidate both calculated
   routes. The endpoints remain available so each route can be calculated again.
+
+### Vehicle Types
+
+- `src/traffic/vehicles/vehicleTypes.ts` owns the immutable registry of vehicle
+  definitions used by the simulation.
+- `VehicleTypeId` is the typed identifier for a registered type, and
+  `VehicleTypeDefinition` contains its display name, category, and physical
+  length, width, and height.
+- Hatchback is the deterministic default type with dimensions
+  `0.70 x 0.31 x 0.19`.
+- Sedan is registered with dimensions `0.82 x 0.33 x 0.18`.
+- `VehicleSimulation` resolves the selected definition once at spawn time and
+  stores the stable `vehicleTypeId`, length, and width on every `Vehicle`.
+  Collision, following, safe spawning, receiving-lane capacity, junction
+  admission, and interpolation use those per-vehicle values.
+- To add a future type, extend `VehicleTypeId` and add one frozen definition to
+  `VEHICLE_TYPES`. Add no simulation subclass and do not change road, lane
+  graph, routing, or rendering systems for the registration itself.
+- Route fleet and automatic-generator requests may select a type explicitly.
+  Callers without a selection use Hatchback. Legacy simulation-wide length and
+  width options remain a documented compatibility fallback only when no type is
+  selected.
+- Manual route commands continue to use the default Hatchback and have no type
+  selector. A future manual type selector should pass `vehicleTypeId` through
+  the existing route-spawn request rather than infer a type in the renderer.
 
 ### Shared UI
 

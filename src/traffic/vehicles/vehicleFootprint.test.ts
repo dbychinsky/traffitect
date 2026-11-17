@@ -29,6 +29,16 @@ describe('vehicle footprint geometry', () => {
         expect(areVehicleFootprintsOverlapping(first, second)).toBe(false);
     });
 
+    it('uses each body length when checking mixed vehicle footprints', () => {
+        const hatchback: VehicleFootprint = createFootprint(0, 0, 0, 0.7, 0.31);
+        const sedan: VehicleFootprint = createFootprint(0.75, 0, 0, 0.82, 0.33);
+
+        expect(areVehicleFootprintsOverlapping(hatchback, sedan)).toBe(true);
+        expect(
+            getVehicleFootprintPenetrationDepth(hatchback, sedan),
+        ).toBeGreaterThan(0);
+    });
+
     it('keeps adjacent independent lanes physically separate', () => {
         const first: VehicleFootprint = createFootprint(0, 0, 0);
         const second: VehicleFootprint = createFootprint(0, 0.625, 0);
@@ -85,11 +95,13 @@ function createFootprint(
     x: number,
     z: number,
     headingRadians: number,
+    length: number = 0.48,
+    width: number = 0.28,
 ): VehicleFootprint {
     return {
         headingRadians,
-        length: 0.48,
+        length,
         position: { x, z },
-        width: 0.28,
+        width,
     };
 }

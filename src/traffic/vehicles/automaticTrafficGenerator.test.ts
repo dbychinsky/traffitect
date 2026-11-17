@@ -190,6 +190,59 @@ describe('AutomaticTrafficGenerator', () => {
         expect(simulation.getVehicles()).toHaveLength(1);
     });
 
+    it('applies an explicit automatic vehicle type to spawned traffic', () => {
+        const graph: LaneGraph = createXIntersectionGraph();
+        const simulation = new VehicleSimulation(graph);
+        const generator = new AutomaticTrafficGenerator(graph, {
+            seed: 13,
+            spawnIntervalSeconds: 1,
+            vehicleTypeId: 'sedan',
+        });
+
+        const result = generator.advance(1, simulation);
+
+        expect(result.reason).toBe('spawned');
+        expect(result.vehicle?.vehicleTypeId).toBe('sedan');
+        expect(result.vehicle?.length).toBe(0.82);
+        expect(result.vehicle?.width).toBe(0.33);
+    });
+
+    it('generates a deterministic mixed vehicle sequence from one seed', () => {
+        const firstGraph: LaneGraph = createXIntersectionGraph('four-lane');
+        const secondGraph: LaneGraph = createXIntersectionGraph('four-lane');
+        const firstSimulation = new VehicleSimulation(firstGraph);
+        const secondSimulation = new VehicleSimulation(secondGraph);
+        const firstGenerator = new AutomaticTrafficGenerator(firstGraph, {
+            seed: 101,
+            spawnIntervalSeconds: 1,
+        });
+        const secondGenerator = new AutomaticTrafficGenerator(secondGraph, {
+            seed: 101,
+            spawnIntervalSeconds: 1,
+        });
+        const firstTypes: string[] = [];
+        const secondTypes: string[] = [];
+
+        for (let index: number = 0; index < 60; index += 1) {
+            const firstResult = firstGenerator.advance(1, firstSimulation);
+            const secondResult = secondGenerator.advance(1, secondSimulation);
+
+            if (firstResult.vehicle !== null) {
+                firstTypes.push(firstResult.vehicle.vehicleTypeId);
+            }
+            if (secondResult.vehicle !== null) {
+                secondTypes.push(secondResult.vehicle.vehicleTypeId);
+            }
+
+            firstSimulation.advance(1);
+            secondSimulation.advance(1);
+        }
+
+        expect(firstTypes).toEqual(secondTypes);
+        expect(firstTypes.length).toBeGreaterThan(20);
+        expect(new Set(firstTypes)).toEqual(new Set(['hatchback', 'sedan']));
+    });
+
     it.each([
         ['low', 5],
         ['normal', 2],

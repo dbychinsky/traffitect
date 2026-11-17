@@ -6,6 +6,7 @@ import type {
 } from '#/traffic/routing/model';
 import { createVehicleRouteSnapshot } from './vehicleSpawning';
 import type { Vehicle } from './vehicleModel';
+import type { VehicleTypeId } from './vehicleTypes';
 import { VehicleSimulation } from './vehicleSimulation';
 
 /** Limits automatic traffic to the current prototype fleet size. */
@@ -19,6 +20,7 @@ export interface AutomaticTrafficGeneratorOptions {
     readonly minimumRouteDistance?: number;
     readonly seed?: number;
     readonly spawnIntervalSeconds?: number;
+    readonly vehicleTypeId?: VehicleTypeId;
 }
 
 /** Reports one scheduled automatic traffic spawn attempt. */
@@ -63,6 +65,7 @@ export class AutomaticTrafficGenerator {
     private spawnIntervalSeconds: number;
     private readonly entryLanes: readonly LaneEndpoint[];
     private readonly exitLanes: readonly LaneEndpoint[];
+    private readonly vehicleTypeId: VehicleTypeId | undefined;
 
     constructor(
         private readonly graph: LaneGraph,
@@ -91,6 +94,7 @@ export class AutomaticTrafficGenerator {
             Number.EPSILON,
             options.spawnIntervalSeconds ?? DEFAULT_SPAWN_INTERVAL_SECONDS,
         );
+        this.vehicleTypeId = options.vehicleTypeId;
         const externalNodeIds: ReadonlySet<string> = createExternalNodeIds(
             graph.lanes,
         );
@@ -220,17 +224,51 @@ export class AutomaticTrafficGenerator {
             return createGenerationResult('no-valid-route');
         }
 
+        const vehicleTypeId: VehicleTypeId =
+            this.vehicleTypeId ?? this.selectAutomaticVehicleType();
         const vehicle: Vehicle | null = simulation.spawn(
             `automatic-${this.nextVehicleSequence}`,
             createVehicleRouteSnapshot(route),
+            0,
+            undefined,
+            undefined,
+            vehicleTypeId,
         );
 
         if (vehicle === null) {
-            return createGenerationResult('spawn-blocked');
+            if (this.vehicleTypeId !== undefined) {
+                return createGenerationResult('spawn-blocked');
+            }
+
+            const fallbackVehicleTypeId: VehicleTypeId =
+                getAlternateVehicleTypeId(vehicleTypeId);
+            const fallbackVehicle: Vehicle | null = simulation.spawn(
+                `automatic-${this.nextVehicleSequence}`,
+                createVehicleRouteSnapshot(route),
+                0,
+                undefined,
+                undefined,
+                fallbackVehicleTypeId,
+            );
+
+            if (fallbackVehicle === null) {
+                return createGenerationResult('spawn-blocked');
+            }
+
+            this.nextVehicleSequence += 1;
+            return {
+                attempted: true,
+                reason: 'spawned',
+                vehicle: fallbackVehicle,
+            };
         }
 
         this.nextVehicleSequence += 1;
         return { attempted: true, reason: 'spawned', vehicle };
+    }
+
+    private selectAutomaticVehicleType(): VehicleTypeId {
+        return this.nextRandomUnit() < 0.5 ? 'hatchback' : 'sedan';
     }
 
     private selectRouteAttempt(): CalculatedRoute | null {
@@ -289,6 +327,12 @@ export class AutomaticTrafficGenerator {
             this.recentRouteKeys.shift();
         }
     }
+}
+
+function getAlternateVehicleTypeId(
+    vehicleTypeId: VehicleTypeId,
+): VehicleTypeId {
+    return vehicleTypeId === 'hatchback' ? 'sedan' : 'hatchback';
 }
 
 interface LaneEndpoint {

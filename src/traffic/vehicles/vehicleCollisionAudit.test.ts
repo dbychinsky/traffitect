@@ -50,6 +50,7 @@ function createVehicle(id: string, x: number, z: number): Vehicle {
         position: { x, z },
         progress: 0,
         speed: 2,
+        vehicleTypeId: 'hatchback',
         width: 0.28,
     };
 }

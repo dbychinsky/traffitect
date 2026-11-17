@@ -6,8 +6,6 @@ import {
     type MutableRefObject,
     type ReactElement,
 } from 'react';
-import type { Group } from 'three';
-import { sceneColors } from '#/shared/theme/colors';
 import {
     vehiclePerformanceMetrics,
     type VehiclePerformanceControls,
@@ -27,11 +25,7 @@ import {
 } from '#/state/vehicleRoutingStore';
 import { buildLaneGraph, type LaneGraph } from '#/traffic/lanes/laneGraph';
 import { findShortestRoute } from '#/traffic/routing/routeFinder';
-import {
-    DEFAULT_VEHICLE_LENGTH,
-    DEFAULT_VEHICLE_WIDTH,
-    type Vehicle,
-} from '#/traffic/vehicles/vehicleModel';
+import type { Vehicle } from '#/traffic/vehicles/vehicleModel';
 import { AutomaticTrafficGenerator } from '#/traffic/vehicles/automaticTrafficGenerator';
 import { VehicleSimulation } from '#/traffic/vehicles/vehicleSimulation';
 import {
@@ -41,6 +35,13 @@ import {
     spawnVehicleRoutes,
     type VehicleRouteSpawnRequest,
 } from '#/traffic/vehicles/vehicleSpawning';
+import {
+    createVehicleModelPool,
+    hideVehicleModel,
+    setVehicleModelType,
+    type VehicleModelPool,
+    type VehicleModelSlot,
+} from './models/vehicleModelFactory';
 
 const MAX_RENDER_FRAME_DELTA_SECONDS: number = 0.05;
 const VEHICLE_ELEVATION: number = 0.16;
@@ -59,7 +60,10 @@ export function VehicleSystem(): ReactElement {
     );
     const routeSlots = useVehicleRoutingStore((state) => state.slots);
     const simulationRef = useRef<VehicleSimulation | null>(null);
-    const vehicleGroupsRef = useRef<Array<Group | null>>([]);
+    const vehicleModelPool: VehicleModelPool = useMemo(
+        () => createVehicleModelPool(VEHICLE_SLOT_INDICES.length),
+        [],
+    );
     const rendererInfoRef = useRef<
         VehiclePerformanceRendererState['gl']['info']['render'] | null
     >(null);
@@ -184,7 +188,7 @@ export function VehicleSystem(): ReactElement {
             const meshStartMilliseconds: number = isMeasuring
                 ? performance.now()
                 : 0;
-            updateVehicleMeshes(vehicleGroupsRef.current, []);
+            updateVehicleMeshes(vehicleModelPool.slots, []);
             const emptyMeshMilliseconds: number = isMeasuring
                 ? performance.now() - meshStartMilliseconds
                 : 0;
@@ -223,7 +227,7 @@ export function VehicleSystem(): ReactElement {
             ? performance.now()
             : 0;
         updateVehicleMeshes(
-            vehicleGroupsRef.current,
+            vehicleModelPool.slots,
             simulation.getInterpolatedVehicles(),
         );
         const meshMilliseconds: number = isMeasuring
@@ -245,35 +249,12 @@ export function VehicleSystem(): ReactElement {
 
     return (
         <group>
-            {VEHICLE_SLOT_INDICES.map((slotIndex) => (
-                <group
-                    key={slotIndex}
-                    ref={(group) =>
-                        assignVehicleGroup(vehicleGroupsRef, slotIndex, group)
-                    }
-                    visible={false}
-                >
-                    <mesh position={[0, 0, 0]} raycast={ignoreRaycast}>
-                        <boxGeometry
-                            args={[
-                                DEFAULT_VEHICLE_LENGTH,
-                                0.18,
-                                DEFAULT_VEHICLE_WIDTH,
-                            ]}
-                        />
-                        <meshStandardMaterial
-                            color={sceneColors.vehicleBody}
-                            roughness={0.65}
-                        />
-                    </mesh>
-                    <mesh position={[0.16, 0.04, 0]} raycast={ignoreRaycast}>
-                        <boxGeometry args={[0.12, 0.1, 0.2]} />
-                        <meshStandardMaterial
-                            color={sceneColors.vehicleFront}
-                            roughness={0.5}
-                        />
-                    </mesh>
-                </group>
+            {vehicleModelPool.slots.map((slot: VehicleModelSlot) => (
+                <primitive
+                    key={slot.group.uuid}
+                    object={slot.group}
+                    dispose={null}
+                />
             ))}
         </group>
     );
@@ -546,37 +527,34 @@ function setConfiguredRouteStatuses(status: VehicleRoutingStatus): void {
 }
 
 function updateVehicleMeshes(
-    groups: readonly (Group | null)[],
+    slots: readonly VehicleModelSlot[],
     vehicles: readonly Vehicle[],
 ): void {
-    for (let index: number = 0; index < groups.length; index += 1) {
-        const group: Group | null = groups[index];
-
-        if (group === null) {
-            continue;
-        }
-
-        updateVehicleMesh(group, vehicles[index] ?? null);
+    for (let index: number = 0; index < slots.length; index += 1) {
+        updateVehicleMesh(slots[index], vehicles[index] ?? null);
     }
 }
 
-function updateVehicleMesh(group: Group, vehicle: Vehicle | null): void {
+function updateVehicleMesh(
+    slot: VehicleModelSlot,
+    vehicle: Vehicle | null,
+): void {
     if (
         vehicle === null ||
         vehicle.position === null ||
         vehicle.movementState === 'unavailable'
     ) {
-        group.visible = false;
+        hideVehicleModel(slot);
         return;
     }
 
-    group.visible = true;
-    group.position.set(
+    setVehicleModelType(slot, vehicle.vehicleTypeId);
+    slot.group.position.set(
         vehicle.position.x,
         VEHICLE_ELEVATION,
         vehicle.position.z,
     );
-    group.rotation.y = -vehicle.headingRadians;
+    slot.group.rotation.y = -vehicle.headingRadians;
 }
 
 function updateCompletedStatus(simulation: VehicleSimulation): void {
@@ -593,13 +571,3 @@ function updateCompletedStatus(simulation: VehicleSimulation): void {
         setConfiguredRouteStatuses('ready');
     }
 }
-
-function assignVehicleGroup(
-    groupsRef: MutableRefObject<Array<Group | null>>,
-    index: number,
-    group: Group | null,
-): void {
-    groupsRef.current[index] = group;
-}
-
-function ignoreRaycast(): void {}

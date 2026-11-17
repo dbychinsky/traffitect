@@ -44,6 +44,38 @@ describe('vehicleSpawning', () => {
         expect(simulation.getVehicle('b-1-1')?.progress).toBeGreaterThan(0);
     });
 
+    it('passes the requested type to every vehicle in a route fleet', () => {
+        const graph: LaneGraph = createCrossingGraph();
+        const simulation = new VehicleSimulation(graph);
+        const result = spawnVehicleRoutes(
+            simulation,
+            [
+                {
+                    count: 2,
+                    route: {
+                        steps: [
+                            { id: 'east-west-road:forward:0', kind: 'lane' },
+                        ],
+                    },
+                    slot: 'a',
+                    vehicleTypeId: 'sedan',
+                },
+            ],
+            4,
+        );
+
+        expect(result.blockedCount).toBe(0);
+        expect(result.vehicles).toHaveLength(2);
+        expect(
+            result.vehicles.every(
+                (vehicle) => vehicle.vehicleTypeId === 'sedan',
+            ),
+        ).toBe(true);
+        expect(
+            result.vehicles.every((vehicle) => vehicle.length === 0.82),
+        ).toBe(true);
+    });
+
     it('spawns independent fleets without a shared vehicle limit', () => {
         const graph: LaneGraph = createCrossingGraph();
         const simulation = new VehicleSimulation(graph);

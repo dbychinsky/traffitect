@@ -1,11 +1,12 @@
 import type { RoadPoint } from '#/roads/model';
 import type { LaneConnectionId, LaneId } from '#/traffic/lanes/laneGraph';
 import type { RoutingLanePosition } from '#/traffic/routing/model';
+import type { VehicleTypeId } from './vehicleTypes';
 
-/** Defines the rendered and collision-checked default vehicle length. */
+/** Defines the legacy compatibility length for callers without a vehicle type. */
 export const DEFAULT_VEHICLE_LENGTH: number = 0.48;
 
-/** Defines the rendered and collision-checked default vehicle width. */
+/** Defines the legacy compatibility width for callers without a vehicle type. */
 export const DEFAULT_VEHICLE_WIDTH: number = 0.28;
 
 /** Identifies one simulated vehicle. */
@@ -39,6 +40,7 @@ export interface Vehicle {
     readonly position: RoadPoint | null;
     readonly progress: number;
     readonly speed: number;
+    readonly vehicleTypeId: VehicleTypeId;
 }
 
 /** Represents one lane or connection element in a resolved vehicle route. */

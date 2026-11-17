@@ -7,6 +7,12 @@ import {
     type VehicleMovementState,
     type VehicleRoute,
 } from './vehicleModel';
+import {
+    DEFAULT_VEHICLE_TYPE_ID,
+    getVehicleTypeDefinition,
+    type VehicleTypeDefinition,
+    type VehicleTypeId,
+} from './vehicleTypes';
 import { resolveVehicleRoutePaths, type VehicleRoutePath } from './routePaths';
 import {
     JunctionCoordinator,
@@ -31,6 +37,8 @@ const DEFAULT_MAXIMUM_REACTION_DELAY_SECONDS: number = 1.1;
 const MAX_FOLLOWING_GAP_VARIATION: number = 0.24;
 const DISTANCE_EPSILON: number = 0.000001;
 const JUNCTION_STOP_LINE_DISTANCE: number = 1.5;
+/** Keeps a vehicle's physical tail in the junction transition envelope. */
+const JUNCTION_EXIT_CLEARANCE_FRACTION: number = 1 / 3;
 
 /** Reports junction admission and clearance events collected by the simulation. */
 export interface JunctionSimulationMetrics {
@@ -50,7 +58,11 @@ export interface VehicleSimulationOptions {
     readonly maximumReactionDelaySeconds?: number;
     readonly fixedStepSeconds?: number;
     readonly speed?: number;
+    /** Selects the type used by legacy spawns without an explicit type. */
+    readonly defaultVehicleTypeId?: VehicleTypeId;
+    /** Compatibility length used only by legacy spawns without an explicit type. */
     readonly vehicleLength?: number;
+    /** Compatibility width used only by legacy spawns without an explicit type. */
     readonly vehicleWidth?: number;
 }
 
@@ -64,8 +76,8 @@ export class VehicleSimulation {
     private readonly minimumReactionDelaySeconds: number;
     private readonly maximumReactionDelaySeconds: number;
     private readonly speed: number;
-    private readonly vehicleLength: number;
-    private readonly vehicleWidth: number;
+    private readonly defaultVehicleTypeId: VehicleTypeId;
+    private readonly legacyVehicleDimensions: VehicleDimensions | null;
     private readonly defaultRoute: VehicleRoute | null;
     private readonly completedVehicles: Map<VehicleId, Vehicle> = new Map();
     private readonly vehicles: Map<VehicleId, VehicleRuntime> = new Map();
@@ -107,8 +119,12 @@ export class VehicleSimulation {
                 DEFAULT_MAXIMUM_REACTION_DELAY_SECONDS,
             this.minimumReactionDelaySeconds,
         );
-        this.vehicleLength = options.vehicleLength ?? DEFAULT_VEHICLE_LENGTH;
-        this.vehicleWidth = options.vehicleWidth ?? DEFAULT_VEHICLE_WIDTH;
+        this.defaultVehicleTypeId =
+            options.defaultVehicleTypeId ?? DEFAULT_VEHICLE_TYPE_ID;
+        this.legacyVehicleDimensions =
+            options.defaultVehicleTypeId === undefined
+                ? createLegacyVehicleDimensions(options)
+                : null;
         this.defaultRoute = route;
         this.graph = graph;
         this.junctionCoordinator = new JunctionCoordinator(graph);
@@ -121,6 +137,7 @@ export class VehicleSimulation {
         initialDistance: number = 0,
         initialSpeed: number = this.speed,
         desiredSpeed: number = this.speed,
+        vehicleTypeId?: VehicleTypeId,
     ): Vehicle | null {
         const routePaths: readonly VehicleRoutePath[] =
             route === undefined
@@ -130,9 +147,10 @@ export class VehicleSimulation {
             vehicleId,
             route,
             routePaths,
-            this.createVehicleDynamics(vehicleId, desiredSpeed),
+            this.createVehicleDynamics(vehicleId, desiredSpeed, vehicleTypeId),
             initialDistance,
             initialSpeed,
+            vehicleTypeId ?? this.defaultVehicleTypeId,
         );
 
         if (runtime.currentVehicle.movementState === 'unavailable') {
@@ -375,13 +393,19 @@ export class VehicleSimulation {
     private createVehicleDynamics(
         vehicleId: VehicleId,
         desiredSpeed: number,
+        vehicleTypeId?: VehicleTypeId,
     ): VehicleDynamics {
         const normalDesiredSpeed: number = Math.max(desiredSpeed, 0);
+        const dimensions: VehicleDimensions =
+            vehicleTypeId === undefined
+                ? (this.legacyVehicleDimensions ??
+                  getVehicleTypeDimensions(this.defaultVehicleTypeId))
+                : getVehicleTypeDimensions(vehicleTypeId);
 
         return {
             comfortableBrakingDeceleration: this.comfortableBrakingDeceleration,
             desiredSpeed: normalDesiredSpeed,
-            length: this.vehicleLength,
+            length: dimensions.length,
             maximumAcceleration: this.maximumAcceleration,
             minimumFollowingGap: this.minimumFollowingGap,
             normalDesiredSpeed,
@@ -390,7 +414,7 @@ export class VehicleSimulation {
                 this.minimumReactionDelaySeconds,
                 this.maximumReactionDelaySeconds,
             ),
-            width: this.vehicleWidth,
+            width: dimensions.width,
         };
     }
 
@@ -754,6 +778,7 @@ export class VehicleSimulation {
                 'running',
                 nextSpeed,
                 runtime.dynamics,
+                nextVehicle.vehicleTypeId,
             );
             remainingDistance -= travelledDistance;
         }
@@ -779,6 +804,7 @@ export class VehicleSimulation {
                   'running',
                   nextSpeed,
                   runtime.dynamics,
+                  vehicle.vehicleTypeId,
               );
     }
 
@@ -833,6 +859,36 @@ interface VehicleDynamics {
     readonly width: number;
 }
 
+interface VehicleDimensions {
+    readonly length: number;
+    readonly width: number;
+}
+
+function getVehicleTypeDimensions(
+    vehicleTypeId: VehicleTypeId,
+): VehicleDimensions {
+    const definition: VehicleTypeDefinition =
+        getVehicleTypeDefinition(vehicleTypeId);
+
+    return { length: definition.length, width: definition.width };
+}
+
+function createLegacyVehicleDimensions(
+    options: VehicleSimulationOptions,
+): VehicleDimensions | null {
+    if (
+        options.vehicleLength === undefined &&
+        options.vehicleWidth === undefined
+    ) {
+        return null;
+    }
+
+    return {
+        length: options.vehicleLength ?? DEFAULT_VEHICLE_LENGTH,
+        width: options.vehicleWidth ?? DEFAULT_VEHICLE_WIDTH,
+    };
+}
+
 interface VehicleLeader {
     readonly distance: number;
     readonly runtime: VehicleRuntime;
@@ -855,6 +911,7 @@ function createVehicleOnPath(
     movementState: VehicleMovementState,
     speed: number,
     dynamics: VehicleDynamics,
+    vehicleTypeId: VehicleTypeId,
 ): Vehicle {
     const sample = sampleVehiclePath(path.metrics, progress);
 
@@ -871,6 +928,7 @@ function createVehicleOnPath(
         position: sample.position,
         progress: Math.min(progress, path.metrics.length),
         speed,
+        vehicleTypeId,
         width: dynamics.width,
     });
 }
@@ -904,9 +962,14 @@ function createVehicleRuntime(
     dynamics: VehicleDynamics,
     initialDistance: number,
     initialSpeed: number,
+    vehicleTypeId: VehicleTypeId,
 ): VehicleRuntime {
     if (route === undefined || routePaths.length === 0) {
-        const unavailableVehicle: Vehicle = createUnavailableVehicle(vehicleId);
+        const unavailableVehicle: Vehicle = createUnavailableVehicle(
+            vehicleId,
+            vehicleTypeId,
+            dynamics,
+        );
 
         return {
             currentVehicle: unavailableVehicle,
@@ -930,6 +993,7 @@ function createVehicleRuntime(
         'running',
         clampInitialSpeed(initialSpeed, dynamics.desiredSpeed),
         dynamics,
+        vehicleTypeId,
     );
 
     return {
@@ -1012,6 +1076,21 @@ function createJunctionVehicleState(
     const vehicle: Vehicle = runtime.currentVehicle;
     const currentPath: VehicleRoutePath | undefined =
         runtime.routePaths[runtime.routeStepIndex];
+    const previousPath: VehicleRoutePath | undefined =
+        runtime.routePaths[runtime.routeStepIndex - 1];
+
+    if (
+        currentPath?.step.kind === 'lane' &&
+        previousPath?.step.kind === 'connection' &&
+        vehicle.progress < vehicle.length * JUNCTION_EXIT_CLEARANCE_FRACTION
+    ) {
+        return {
+            connectionId: previousPath.step.id,
+            id: vehicle.id,
+            isInConnection: true,
+            receivingLaneId: currentPath.step.id,
+        };
+    }
 
     if (currentPath?.step.kind === 'connection') {
         const receivingPath: VehicleRoutePath | undefined =
@@ -1661,6 +1740,7 @@ function previewVehicleAfterDistance(
                 'running',
                 nextSpeed,
                 runtime.dynamics,
+                nextVehicle.vehicleTypeId,
             );
             continue;
         }
@@ -1676,6 +1756,7 @@ function previewVehicleAfterDistance(
             'running',
             nextSpeed,
             runtime.dynamics,
+            nextVehicle.vehicleTypeId,
         );
         remainingDistance -= travelledDistance;
     }
@@ -1729,21 +1810,26 @@ function interpolateVehicle(
     });
 }
 
-function createUnavailableVehicle(vehicleId: VehicleId): Vehicle {
+function createUnavailableVehicle(
+    vehicleId: VehicleId,
+    vehicleTypeId: VehicleTypeId,
+    dynamics: VehicleDynamics,
+): Vehicle {
     return Object.freeze({
-        comfortableBrakingDeceleration: 0,
+        comfortableBrakingDeceleration: dynamics.comfortableBrakingDeceleration,
         desiredSpeed: 0,
         headingRadians: 0,
         id: vehicleId,
-        length: 0,
-        width: 0,
-        maximumAcceleration: 0,
-        minimumFollowingGap: 0,
+        length: dynamics.length,
+        width: dynamics.width,
+        maximumAcceleration: dynamics.maximumAcceleration,
+        minimumFollowingGap: dynamics.minimumFollowingGap,
         movementState: 'unavailable',
         path: null,
         position: null,
         progress: 0,
         speed: 0,
+        vehicleTypeId,
     });
 }
 

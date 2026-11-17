@@ -49,6 +49,15 @@ the shared fleet and resets the generator seed and schedule without changing
 the selected intensity. The active count includes the shared simulation fleet
 and automatic spawning stops at ten active vehicles.
 
+Automatic traffic uses the seeded generator to select Hatchback and Sedan with a
+50/50 threshold. The selected type is passed to the simulation before safe-spawn
+validation, so route legality, collision checks, following gaps, and receiving
+lane capacity use the matching physical dimensions. If the selected type cannot
+fit safely at the entry, the other registered type is tried once; a blocked
+attempt is never forced. The same seed, network, and settings reproduce both the
+route sequence and vehicle-type sequence. Manual route commands retain the
+default Hatchback because manual type selection is not implemented yet.
+
 In development builds, the panel also provides **Stop leader** and **Start
 leader**. These controls affect only the leading active vehicle on the shared
 route. Stop leader changes its target speed to zero so the existing braking and
@@ -76,6 +85,11 @@ to prefer alternatives when they are available. It uses bounded attempts, so a
 disconnected or unusable network does not stall the simulation. The generator
 does not create lanes or connections and always preserves right-hand lane
 direction supplied by the LaneGraph.
+The Hatchback model is `0.70 x 0.31 x 0.19`, and the Sedan model is `0.82 x
+0.33 x 0.18` in the renderer's X, Z, and Y axes respectively. Both low-poly
+silhouettes remain inside their registered XZ footprints. Vehicle rendering
+selects the model only from `vehicleTypeId` and updates pooled Three.js objects
+imperatively, without per-frame React state.
 
 Each vehicle traverses its ordered lane and junction paths at a fixed
 simulation step and stops at its route destination. The simulation advances all
