@@ -1,15 +1,18 @@
-const MAXIMUM_SAMPLES: number = 8192;
+/** Limits one development measurement session to a bounded memory footprint. */
+export const MAXIMUM_VEHICLE_PERFORMANCE_SAMPLES: number = 8192;
 
-/** Contains one measured VehicleSystem frame without per-frame object allocation. */
+/** Contains one complete rendered frame without per-frame object allocation. */
 export interface VehiclePerformanceSample {
     readonly activeVehicleCount: number;
     readonly completedVehicleCount: number;
     readonly drawCalls: number;
-    readonly frameMilliseconds: number;
+    readonly renderLoopMilliseconds: number;
     readonly generatorMilliseconds: number;
     readonly meshMilliseconds: number;
+    readonly postVehicleSystemMilliseconds: number;
     readonly simulationMilliseconds: number;
     readonly triangles: number;
+    readonly vehicleSystemMilliseconds: number;
 }
 
 /** Contains the samples collected by the dev-only performance harness. */
@@ -36,32 +39,45 @@ declare global {
 /** Stores bounded VehicleSystem timings without updating React or Zustand state. */
 export class VehiclePerformanceMetrics {
     private readonly activeVehicleCounts: Uint16Array = new Uint16Array(
-        MAXIMUM_SAMPLES,
+        MAXIMUM_VEHICLE_PERFORMANCE_SAMPLES,
     );
+    private activeVehicleCountForCurrentFrame: number = 0;
     private readonly completedVehicleCounts: Uint32Array = new Uint32Array(
-        MAXIMUM_SAMPLES,
+        MAXIMUM_VEHICLE_PERFORMANCE_SAMPLES,
     );
+    private completedVehicleCountForCurrentFrame: number = 0;
     private readonly drawCallCounts: Uint32Array = new Uint32Array(
-        MAXIMUM_SAMPLES,
+        MAXIMUM_VEHICLE_PERFORMANCE_SAMPLES,
     );
     private enabled: boolean = false;
-    private readonly frameMilliseconds: Float64Array = new Float64Array(
-        MAXIMUM_SAMPLES,
+    private readonly renderLoopMilliseconds: Float64Array = new Float64Array(
+        MAXIMUM_VEHICLE_PERFORMANCE_SAMPLES,
     );
     private readonly generatorMilliseconds: Float64Array = new Float64Array(
-        MAXIMUM_SAMPLES,
+        MAXIMUM_VEHICLE_PERFORMANCE_SAMPLES,
     );
+    private generatorMillisecondsForCurrentFrame: number = 0;
     private readonly meshMilliseconds: Float64Array = new Float64Array(
-        MAXIMUM_SAMPLES,
+        MAXIMUM_VEHICLE_PERFORMANCE_SAMPLES,
     );
+    private meshMillisecondsForCurrentFrame: number = 0;
+    private readonly postVehicleSystemMilliseconds: Float64Array =
+        new Float64Array(MAXIMUM_VEHICLE_PERFORMANCE_SAMPLES);
     private nextIndex: number = 0;
+    private hasVehicleSystemSample: boolean = false;
+    private renderLoopStartMilliseconds: number = 0;
     private sampleCount: number = 0;
     private readonly simulationMilliseconds: Float64Array = new Float64Array(
-        MAXIMUM_SAMPLES,
+        MAXIMUM_VEHICLE_PERFORMANCE_SAMPLES,
     );
+    private simulationMillisecondsForCurrentFrame: number = 0;
     private readonly triangleCounts: Uint32Array = new Uint32Array(
-        MAXIMUM_SAMPLES,
+        MAXIMUM_VEHICLE_PERFORMANCE_SAMPLES,
     );
+    private vehicleSystemMilliseconds: number = 0;
+    private readonly vehicleSystemMillisecondsBySample: Float64Array =
+        new Float64Array(MAXIMUM_VEHICLE_PERFORMANCE_SAMPLES);
+    private vehicleSystemEndMilliseconds: number = 0;
 
     /** Starts a new measurement session and clears earlier samples. */
     start(): void {
@@ -77,7 +93,9 @@ export class VehiclePerformanceMetrics {
     /** Clears samples and disables recording. */
     reset(): void {
         this.enabled = false;
+        this.hasVehicleSystemSample = false;
         this.nextIndex = 0;
+        this.renderLoopStartMilliseconds = 0;
         this.sampleCount = 0;
     }
 
@@ -86,51 +104,102 @@ export class VehiclePerformanceMetrics {
         return this.enabled;
     }
 
-    /** Records one frame using primitive arguments to avoid measurement allocations. */
-    record(
-        frameMilliseconds: number,
+    /** Marks the start of a complete React Three Fiber render loop. */
+    beginRenderLoop(renderLoopStartMilliseconds: number): void {
+        if (!this.enabled) {
+            return;
+        }
+
+        this.hasVehicleSystemSample = false;
+        this.renderLoopStartMilliseconds = renderLoopStartMilliseconds;
+    }
+
+    /** Records the VehicleSystem part of the current render loop. */
+    recordVehicleSystem(
+        vehicleSystemEndMilliseconds: number,
+        vehicleSystemMilliseconds: number,
         simulationMilliseconds: number,
         generatorMilliseconds: number,
         meshMilliseconds: number,
         activeVehicleCount: number,
         completedVehicleCount: number,
-        drawCalls: number,
-        triangles: number,
     ): void {
         if (!this.enabled) {
             return;
         }
 
+        this.vehicleSystemMilliseconds = vehicleSystemMilliseconds;
+        this.vehicleSystemEndMilliseconds = vehicleSystemEndMilliseconds;
+        this.simulationMillisecondsForCurrentFrame = simulationMilliseconds;
+        this.generatorMillisecondsForCurrentFrame = generatorMilliseconds;
+        this.meshMillisecondsForCurrentFrame = meshMilliseconds;
+        this.activeVehicleCountForCurrentFrame = activeVehicleCount;
+        this.completedVehicleCountForCurrentFrame = completedVehicleCount;
+        this.hasVehicleSystemSample = true;
+    }
+
+    /** Completes the current render loop with post-render renderer statistics. */
+    completeRenderLoop(
+        renderLoopEndMilliseconds: number,
+        drawCalls: number,
+        triangles: number,
+    ): void {
+        if (!this.enabled || !this.hasVehicleSystemSample) {
+            return;
+        }
+
         const index: number = this.nextIndex;
-        this.frameMilliseconds[index] = frameMilliseconds;
-        this.simulationMilliseconds[index] = simulationMilliseconds;
-        this.generatorMilliseconds[index] = generatorMilliseconds;
-        this.meshMilliseconds[index] = meshMilliseconds;
-        this.activeVehicleCounts[index] = activeVehicleCount;
-        this.completedVehicleCounts[index] = completedVehicleCount;
+        this.renderLoopMilliseconds[index] =
+            renderLoopEndMilliseconds - this.renderLoopStartMilliseconds;
+        this.vehicleSystemMillisecondsBySample[index] =
+            this.vehicleSystemMilliseconds;
+        this.simulationMilliseconds[index] =
+            this.simulationMillisecondsForCurrentFrame;
+        this.generatorMilliseconds[index] =
+            this.generatorMillisecondsForCurrentFrame;
+        this.meshMilliseconds[index] = this.meshMillisecondsForCurrentFrame;
+        this.postVehicleSystemMilliseconds[index] = Math.max(
+            0,
+            renderLoopEndMilliseconds - this.vehicleSystemEndMilliseconds,
+        );
+        this.activeVehicleCounts[index] =
+            this.activeVehicleCountForCurrentFrame;
+        this.completedVehicleCounts[index] =
+            this.completedVehicleCountForCurrentFrame;
         this.drawCallCounts[index] = drawCalls;
         this.triangleCounts[index] = triangles;
-        this.nextIndex = (index + 1) % MAXIMUM_SAMPLES;
-        this.sampleCount = Math.min(this.sampleCount + 1, MAXIMUM_SAMPLES);
+        this.nextIndex = (index + 1) % MAXIMUM_VEHICLE_PERFORMANCE_SAMPLES;
+        this.sampleCount = Math.min(
+            this.sampleCount + 1,
+            MAXIMUM_VEHICLE_PERFORMANCE_SAMPLES,
+        );
+        this.hasVehicleSystemSample = false;
     }
 
     /** Copies the current bounded session into browser-readable sample objects. */
     snapshot(): VehiclePerformanceSnapshot {
         const samples: VehiclePerformanceSample[] = [];
         const firstIndex: number =
-            this.sampleCount < MAXIMUM_SAMPLES ? 0 : this.nextIndex;
+            this.sampleCount < MAXIMUM_VEHICLE_PERFORMANCE_SAMPLES
+                ? 0
+                : this.nextIndex;
 
         for (let offset: number = 0; offset < this.sampleCount; offset += 1) {
-            const index: number = (firstIndex + offset) % MAXIMUM_SAMPLES;
+            const index: number =
+                (firstIndex + offset) % MAXIMUM_VEHICLE_PERFORMANCE_SAMPLES;
             samples.push({
                 activeVehicleCount: this.activeVehicleCounts[index],
                 completedVehicleCount: this.completedVehicleCounts[index],
                 drawCalls: this.drawCallCounts[index],
-                frameMilliseconds: this.frameMilliseconds[index],
+                renderLoopMilliseconds: this.renderLoopMilliseconds[index],
                 generatorMilliseconds: this.generatorMilliseconds[index],
                 meshMilliseconds: this.meshMilliseconds[index],
+                postVehicleSystemMilliseconds:
+                    this.postVehicleSystemMilliseconds[index],
                 simulationMilliseconds: this.simulationMilliseconds[index],
                 triangles: this.triangleCounts[index],
+                vehicleSystemMilliseconds:
+                    this.vehicleSystemMillisecondsBySample[index],
             });
         }
 

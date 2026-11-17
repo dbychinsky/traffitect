@@ -182,9 +182,12 @@ per-frame object positions, road data, or vehicle data.
   Zustand state. It renders up to twenty stable vehicle slots and handles the
   development-only leader stop/resume commands.
 - `src/performance/vehiclePerformanceMetrics.ts` provides a dev-only bounded
-  measurement harness for VehicleSystem frame, simulation, generator, mesh,
-  draw-call, and triangle samples. It is controlled from the browser without a
-  visible panel and does not update React or Zustand state.
+  measurement harness for complete React Three Fiber render loops, VehicleSystem,
+  simulation, generator, mesh, draw-call, and triangle samples. It records
+  renderer statistics after rendering so they belong to the same sample as its
+  VehicleSystem state. Its post-VehicleSystem duration is an upper bound for
+  rendering and later callbacks, not a GPU timing. It is controlled from the
+  browser without a visible panel and does not update React or Zustand state.
 - `src/traffic/vehicles/vehiclePath.ts` interpolates neighboring polyline
   tangents while sampling by distance, avoiding heading jumps at curve samples
   and path transitions.

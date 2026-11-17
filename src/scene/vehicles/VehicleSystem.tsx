@@ -1,4 +1,4 @@
-import { useFrame } from '@react-three/fiber';
+import { addAfterEffect, addEffect, useFrame } from '@react-three/fiber';
 import {
     useEffect,
     useMemo,
@@ -56,6 +56,9 @@ export function VehicleSystem(): ReactElement {
     const routeSlots = useVehicleRoutingStore((state) => state.slots);
     const simulationRef = useRef<VehicleSimulation | null>(null);
     const vehicleGroupsRef = useRef<Array<Group | null>>([]);
+    const rendererInfoRef = useRef<
+        VehiclePerformanceRendererState['gl']['info']['render'] | null
+    >(null);
     const previousNetworkRef = useRef(network);
     const spawnBatchIdRef = useRef(0);
     const automaticTrafficGeneratorRef =
@@ -118,9 +121,27 @@ export function VehicleSystem(): ReactElement {
             start: () => vehiclePerformanceMetrics.start(),
             stop: () => vehiclePerformanceMetrics.stop(),
         };
+        const removeRenderLoopStart = addEffect(() => {
+            vehiclePerformanceMetrics.beginRenderLoop(performance.now());
+        });
+        const removeRenderLoopEnd = addAfterEffect(() => {
+            const rendererInfo = rendererInfoRef.current;
+
+            if (rendererInfo === null) {
+                return;
+            }
+
+            vehiclePerformanceMetrics.completeRenderLoop(
+                performance.now(),
+                rendererInfo.calls,
+                rendererInfo.triangles,
+            );
+        });
         window.__traffitectPerformance = controls;
 
         return () => {
+            removeRenderLoopStart();
+            removeRenderLoopEnd();
             if (window.__traffitectPerformance === controls) {
                 delete window.__traffitectPerformance;
             }
@@ -144,8 +165,9 @@ export function VehicleSystem(): ReactElement {
     }, [command]);
 
     useFrame((state, delta) => {
+        rendererInfoRef.current = state.gl.info.render;
         const isMeasuring: boolean = vehiclePerformanceMetrics.isEnabled();
-        const frameStartMilliseconds: number = isMeasuring
+        const vehicleSystemStartMilliseconds: number = isMeasuring
             ? performance.now()
             : 0;
         const simulation: VehicleSimulation | null = simulationRef.current;
@@ -162,10 +184,9 @@ export function VehicleSystem(): ReactElement {
             const emptyMeshMilliseconds: number = isMeasuring
                 ? performance.now() - meshStartMilliseconds
                 : 0;
-            recordVehiclePerformanceFrame(
-                state,
+            recordVehicleSystemPerformanceFrame(
                 isMeasuring,
-                frameStartMilliseconds,
+                vehicleSystemStartMilliseconds,
                 simulationMilliseconds,
                 generatorMilliseconds,
                 emptyMeshMilliseconds,
@@ -207,10 +228,9 @@ export function VehicleSystem(): ReactElement {
         updateCompletedStatus(simulation);
         activeVehicleCount = syncActiveVehicleCount(simulation);
         completedVehicleCount = simulation.getCompletedVehicleCount();
-        recordVehiclePerformanceFrame(
-            state,
+        recordVehicleSystemPerformanceFrame(
             isMeasuring,
-            frameStartMilliseconds,
+            vehicleSystemStartMilliseconds,
             simulationMilliseconds,
             generatorMilliseconds,
             meshMilliseconds,
@@ -377,10 +397,9 @@ interface VehiclePerformanceRendererState {
     };
 }
 
-function recordVehiclePerformanceFrame(
-    state: VehiclePerformanceRendererState,
+function recordVehicleSystemPerformanceFrame(
     isMeasuring: boolean,
-    frameStartMilliseconds: number,
+    vehicleSystemStartMilliseconds: number,
     simulationMilliseconds: number,
     generatorMilliseconds: number,
     meshMilliseconds: number,
@@ -391,15 +410,16 @@ function recordVehiclePerformanceFrame(
         return;
     }
 
-    vehiclePerformanceMetrics.record(
-        performance.now() - frameStartMilliseconds,
+    const vehicleSystemEndMilliseconds: number = performance.now();
+
+    vehiclePerformanceMetrics.recordVehicleSystem(
+        vehicleSystemEndMilliseconds,
+        vehicleSystemEndMilliseconds - vehicleSystemStartMilliseconds,
         simulationMilliseconds,
         generatorMilliseconds,
         meshMilliseconds,
         activeVehicleCount,
         completedVehicleCount,
-        state.gl.info.render.calls,
-        state.gl.info.render.triangles,
     );
 }
 
