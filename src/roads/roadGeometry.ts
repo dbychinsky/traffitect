@@ -171,6 +171,35 @@ export function calculatePathOffsetPoint(
     );
 }
 
+/** Checks whether a vehicle footprint stays within the rendered pavement. */
+export function isVehiclePathWithinPavement(
+    layout: RoadRenderLayout,
+    pathPoints: readonly RoadPoint[],
+    vehicleLength: number,
+    vehicleWidth: number,
+): boolean {
+    if (pathPoints.length < 2 || vehicleLength <= 0 || vehicleWidth <= 0) {
+        return false;
+    }
+
+    const sampledPath: readonly RoadPoint[] = samplePath(pathPoints);
+
+    return sampledPath.every((point: RoadPoint, index: number) => {
+        const tangent: RoadPoint | null = getPathTangent(sampledPath, index);
+
+        return (
+            tangent !== null &&
+            areVehicleCornersOnPavement(
+                layout,
+                point,
+                tangent,
+                vehicleLength,
+                vehicleWidth,
+            )
+        );
+    });
+}
+
 /** Triangulates a simple road-surface contour without adding a centre vertex. */
 export function triangulateRoadPolygon(
     points: readonly RoadPoint[],
@@ -1189,6 +1218,206 @@ function calculateUnitDirection(from: RoadPoint, to: RoadPoint): RoadPoint {
 
 function calculateDistance(from: RoadPoint, to: RoadPoint): number {
     return Math.hypot(to.x - from.x, to.z - from.z);
+}
+
+const VEHICLE_PATH_SAMPLE_DISTANCE: number = 0.1;
+
+function samplePath(points: readonly RoadPoint[]): readonly RoadPoint[] {
+    const sampledPoints: RoadPoint[] = [];
+
+    for (let index: number = 1; index < points.length; index += 1) {
+        const startPoint: RoadPoint = points[index - 1];
+        const endPoint: RoadPoint = points[index];
+        const segmentLength: number = calculateDistance(startPoint, endPoint);
+        const sampleCount: number = Math.max(
+            1,
+            Math.ceil(segmentLength / VEHICLE_PATH_SAMPLE_DISTANCE),
+        );
+
+        for (
+            let sampleIndex: number = 0;
+            sampleIndex < sampleCount;
+            sampleIndex += 1
+        ) {
+            const progress: number = sampleIndex / sampleCount;
+            sampledPoints.push({
+                x: startPoint.x + (endPoint.x - startPoint.x) * progress,
+                z: startPoint.z + (endPoint.z - startPoint.z) * progress,
+            });
+        }
+    }
+
+    sampledPoints.push(points.at(-1)!);
+    return sampledPoints;
+}
+
+function getPathTangent(
+    points: readonly RoadPoint[],
+    pointIndex: number,
+): RoadPoint | null {
+    const previousPoint: RoadPoint = points[Math.max(0, pointIndex - 1)];
+    const nextPoint: RoadPoint =
+        points[Math.min(points.length - 1, pointIndex + 1)];
+    const length: number = calculateDistance(previousPoint, nextPoint);
+
+    return length <= POINT_EQUALITY_EPSILON
+        ? null
+        : {
+              x: (nextPoint.x - previousPoint.x) / length,
+              z: (nextPoint.z - previousPoint.z) / length,
+          };
+}
+
+function areVehicleCornersOnPavement(
+    layout: RoadRenderLayout,
+    centre: RoadPoint,
+    tangent: RoadPoint,
+    vehicleLength: number,
+    vehicleWidth: number,
+): boolean {
+    const normal: RoadPoint = { x: -tangent.z, z: tangent.x };
+    const halfLength: number = vehicleLength / 2;
+    const halfWidth: number = vehicleWidth / 2;
+
+    return [-halfLength, halfLength].every((longitudinalOffset: number) =>
+        [-halfWidth, halfWidth].every((lateralOffset: number) =>
+            isPointOnRenderedPavement(layout, {
+                x:
+                    centre.x +
+                    tangent.x * longitudinalOffset +
+                    normal.x * lateralOffset,
+                z:
+                    centre.z +
+                    tangent.z * longitudinalOffset +
+                    normal.z * lateralOffset,
+            }),
+        ),
+    );
+}
+
+function isPointOnRenderedPavement(
+    layout: RoadRenderLayout,
+    point: RoadPoint,
+): boolean {
+    return (
+        layout.sections.some((section) =>
+            isPointOnRoadStrip(
+                point,
+                section.pathPoints,
+                getRoadWidth(section.profile),
+                getRoadWidth(section.profile),
+            ),
+        ) ||
+        layout.junctions.some((junction) =>
+            junction.pathPoints === null
+                ? isPointInsidePolygon(point, junction.points)
+                : junction.pathProfiles === null
+                  ? false
+                  : isPointOnRoadStrip(
+                        point,
+                        junction.pathPoints,
+                        getRoadWidth(junction.pathProfiles[0]),
+                        getRoadWidth(junction.pathProfiles[1]),
+                    ),
+        )
+    );
+}
+
+function isPointOnRoadStrip(
+    point: RoadPoint,
+    pathPoints: readonly RoadPoint[],
+    startWidth: number,
+    endWidth: number,
+): boolean {
+    const progresses: readonly number[] = calculatePathProgresses(pathPoints);
+
+    for (let index: number = 1; index < pathPoints.length; index += 1) {
+        const startHalfWidth: number =
+            interpolateRoadWidth(startWidth, endWidth, progresses[index - 1]) /
+            2;
+        const endHalfWidth: number =
+            interpolateRoadWidth(startWidth, endWidth, progresses[index]) / 2;
+        const startLeft: RoadPoint = calculatePathOffsetPoint(
+            pathPoints,
+            index - 1,
+            startHalfWidth,
+        );
+        const startRight: RoadPoint = calculatePathOffsetPoint(
+            pathPoints,
+            index - 1,
+            -startHalfWidth,
+        );
+        const endLeft: RoadPoint = calculatePathOffsetPoint(
+            pathPoints,
+            index,
+            endHalfWidth,
+        );
+        const endRight: RoadPoint = calculatePathOffsetPoint(
+            pathPoints,
+            index,
+            -endHalfWidth,
+        );
+
+        if (
+            isPointInsideTriangle(point, startLeft, startRight, endLeft) ||
+            isPointInsideTriangle(point, startRight, endRight, endLeft)
+        ) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+function calculatePathProgresses(
+    points: readonly RoadPoint[],
+): readonly number[] {
+    const distances: number[] = [0];
+
+    for (let index: number = 1; index < points.length; index += 1) {
+        distances.push(
+            distances[index - 1] +
+                calculateDistance(points[index - 1], points[index]),
+        );
+    }
+
+    const pathLength: number = distances.at(-1) ?? 0;
+
+    return pathLength <= POINT_EQUALITY_EPSILON
+        ? distances.map(() => 0)
+        : distances.map((distance: number) => distance / pathLength);
+}
+
+function interpolateRoadWidth(
+    startWidth: number,
+    endWidth: number,
+    progress: number,
+): number {
+    const smoothedProgress: number = progress * progress * (3 - 2 * progress);
+
+    return startWidth + (endWidth - startWidth) * smoothedProgress;
+}
+
+function isPointInsidePolygon(
+    point: RoadPoint,
+    polygon: readonly RoadPoint[],
+): boolean {
+    const indices: readonly number[] = triangulateRoadPolygon(polygon);
+
+    for (let index: number = 0; index < indices.length; index += 3) {
+        if (
+            isPointInsideTriangle(
+                point,
+                polygon[indices[index]],
+                polygon[indices[index + 1]],
+                polygon[indices[index + 2]],
+            )
+        ) {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 function isCollinear(

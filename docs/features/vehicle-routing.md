@@ -85,6 +85,16 @@ to prefer alternatives when they are available. It uses bounded attempts, so a
 disconnected or unusable network does not stall the simulation. The generator
 does not create lanes or connections and always preserves right-hand lane
 direction supplied by the LaneGraph.
+
+Curved lane connections are checked against the rendered pavement before they
+become routable. The check samples the connector and tests the four corners of
+the largest registered vehicle footprint at each sample. The current Sedan
+dimensions are the limiting case, while Hatchback dimensions are also covered
+by the same geometry contract. A curved movement that leaves an acute-junction
+gap is excluded from the LaneGraph and reports
+`unsafe-vehicle-footprint`; the road topology and asphalt surface are not
+expanded to hide the invalid movement.
+
 The Hatchback model is `0.70 x 0.31 x 0.19`, and the Sedan model is `0.82 x
 0.33 x 0.18` in the renderer's X, Z, and Y axes respectively. Both low-poly
 silhouettes remain inside their registered XZ footprints. Vehicle rendering
@@ -105,7 +115,10 @@ rules are used when resolved. Unresolved conflict pairs use stable connection
 ID ordering so one movement proceeds without a permanent deadlock. If several
 pairwise yield decisions form a runtime cycle, the coordinator grants one
 deterministic approach and makes its conflicting approaches yield for that
-step. Movements without a conflict can enter simultaneously.
+step. Movements without a conflict can enter simultaneously. A vehicle on a
+connection, or immediately after it on its receiving lane, does not reserve
+that lane as a foreign movement for its following vehicle. Physical collision
+resolution and longitudinal following still enforce the required spacing.
 
 Vehicles use a deterministic longitudinal car-following model. The leader is
 searched along the remaining directed route, including lane connectors and

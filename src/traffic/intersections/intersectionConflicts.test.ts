@@ -205,6 +205,53 @@ describe('intersection conflict detection', () => {
         ).toBeGreaterThan(0);
     });
 
+    it('does not treat a continuous curved degree-two node as a conflict', () => {
+        const graphScenarios: readonly LaneGraph[] = [
+            buildLaneGraph({
+                nodes: [
+                    { id: 'west', point: { x: -10, z: 0 } },
+                    { id: 'bend-one', point: { x: 0, z: 0 } },
+                    { id: 'bend-two', point: { x: 10, z: 3 } },
+                    { id: 'east', point: { x: 20, z: 3 } },
+                ],
+                segments: [
+                    createSegment('west-bend', 'west', 'bend-one', 'two-lane', {
+                        x: -5,
+                        z: -2,
+                    }),
+                    createSegment(
+                        'middle-bend',
+                        'bend-one',
+                        'bend-two',
+                        'two-lane',
+                        { x: 5, z: 2 },
+                    ),
+                    createSegment('bend-east', 'bend-two', 'east', 'two-lane', {
+                        x: 15,
+                        z: 4,
+                    }),
+                ],
+            }),
+            buildLaneGraph({
+                nodes: [
+                    { id: 'west', point: { x: -10, z: 0 } },
+                    { id: 'corner', point: { x: 0, z: 0 } },
+                    { id: 'north', point: { x: 0, z: 10 } },
+                ],
+                segments: [
+                    createSegment('west-corner', 'west', 'corner'),
+                    createSegment('corner-north', 'corner', 'north'),
+                ],
+            }),
+        ];
+
+        expect(
+            graphScenarios.map(
+                (graph) => buildIntersectionConflicts(graph).conflicts,
+            ),
+        ).toEqual([[], []]);
+    });
+
     it('returns deterministic symmetric pairs without duplicates or input mutation', () => {
         const graph: LaneGraph = buildLaneGraph(
             createNetwork([

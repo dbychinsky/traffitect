@@ -844,6 +844,44 @@ describe('VehicleSimulation', () => {
         expect(simulation.getVehicle()?.speed).toBeGreaterThan(0);
     });
 
+    it('does not yield to a vehicle already on the same continuation movement', () => {
+        const graph: LaneGraph = buildLaneGraph(
+            createNetwork([
+                createSegment('west-road', 'west', 'center'),
+                createSegment('east-road', 'center', 'east'),
+            ]),
+        );
+        const connection: LaneConnection = findConnection(
+            graph,
+            'west-road:forward:0',
+            'east-road:forward:0',
+        );
+        const route: VehicleRoute = createRoute(
+            'west-road:forward:0',
+            connection.id,
+            'east-road:forward:0',
+        );
+        const simulation = new VehicleSimulation(graph, route, {
+            fixedStepSeconds: 0.02,
+            speed: 2,
+        });
+
+        simulation.spawn('leader', route, 10.1, 2, 2, 'hatchback');
+        simulation.spawn('follower', route, 8, 2, 2, 'sedan');
+        simulation.advance(0.3);
+
+        const follower = simulation.getVehicle('follower');
+        expect(follower?.path).toEqual({
+            id: 'west-road:forward:0',
+            kind: 'lane',
+        });
+        expect(follower?.speed).toBeGreaterThan(1.9);
+        expect(follower?.progress).toBeGreaterThan(8.5);
+        expect(
+            simulation.getJunctionMetrics().blockedExitAdmissionDenials,
+        ).toBe(0);
+    });
+
     it('keeps position and heading continuous across a valid path transition', () => {
         const graph: LaneGraph = createTurnGraph();
         const connection: LaneConnection = findConnection(

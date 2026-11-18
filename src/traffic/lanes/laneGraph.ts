@@ -10,6 +10,7 @@ import {
     calculateRoadPathLength,
     createCurvedRoadPath,
     createRoadRenderLayout,
+    isVehiclePathWithinPavement,
     type RoadRenderSection,
 } from '#/roads/roadGeometry';
 import {
@@ -19,6 +20,7 @@ import {
 } from '#/roads/network';
 import { resolveLaneConnectivity } from './laneConnectivity';
 import { resolveLaneConnectionTrajectories } from './laneTrajectories';
+import { VEHICLE_TYPES } from '../vehicles/vehicleTypes';
 
 /** Identifies one directed traffic lane in a road segment. */
 export type LaneId = string;
@@ -60,7 +62,8 @@ export interface LaneConnectionTrajectoryIssue {
         | 'coincident-turn-endpoints'
         | 'invalid-lane-tangent'
         | 'invalid-trajectory'
-        | 'missing-lane';
+        | 'missing-lane'
+        | 'unsafe-vehicle-footprint';
 }
 
 /** Represents one physical directed traffic lane. */
@@ -90,6 +93,12 @@ interface LaneLayout {
 }
 
 const MINIMUM_PATH_LENGTH: number = 0.000001;
+const MAXIMUM_VEHICLE_LENGTH: number = Math.max(
+    ...Object.values(VEHICLE_TYPES).map((vehicleType) => vehicleType.length),
+);
+const MAXIMUM_VEHICLE_WIDTH: number = Math.max(
+    ...Object.values(VEHICLE_TYPES).map((vehicleType) => vehicleType.width),
+);
 
 /**
  * Builds immutable physical lanes for the current road network.
@@ -126,17 +135,94 @@ export function buildLaneGraph(network: RoadNetwork): LaneGraph {
     }
 
     const connectivity = resolveLaneConnectivity(lanes);
-    const trajectories = resolveLaneConnectionTrajectories(
+    const resolvedTrajectories = resolveLaneConnectionTrajectories(
         connectivity.lanes,
         connectivity.connections,
     );
+    const lanesById: ReadonlyMap<LaneId, Lane> = new Map(
+        connectivity.lanes.map((lane) => [lane.id, lane]),
+    );
+    const segmentsById: ReadonlyMap<RoadSegmentId, RoadSegment> = new Map(
+        segments.map((segment) => [segment.id, segment]),
+    );
+    const safeTrajectories = resolvedTrajectories.trajectories.filter(
+        (trajectory) =>
+            isTrajectoryVehicleFootprintSafe(
+                trajectory,
+                connectivity.connections,
+                lanesById,
+                segmentsById,
+                renderLayout,
+            ),
+    );
+    const unsafeTrajectoryIssues: readonly LaneConnectionTrajectoryIssue[] =
+        resolvedTrajectories.trajectories
+            .filter((trajectory) => !safeTrajectories.includes(trajectory))
+            .map((trajectory) =>
+                Object.freeze({
+                    connectionId: trajectory.connectionId,
+                    reason: 'unsafe-vehicle-footprint' as const,
+                }),
+            );
 
     return Object.freeze({
         lanes: connectivity.lanes,
         connections: connectivity.connections,
-        trajectories: trajectories.trajectories,
-        trajectoryIssues: trajectories.issues,
+        trajectories: Object.freeze(safeTrajectories),
+        trajectoryIssues: Object.freeze([
+            ...resolvedTrajectories.issues,
+            ...unsafeTrajectoryIssues,
+        ]),
     });
+}
+
+function isTrajectoryVehicleFootprintSafe(
+    trajectory: LaneConnectionTrajectory,
+    connections: readonly LaneConnection[],
+    lanesById: ReadonlyMap<LaneId, Lane>,
+    segmentsById: ReadonlyMap<RoadSegmentId, RoadSegment>,
+    renderLayout: ReturnType<typeof createRoadRenderLayout>,
+): boolean {
+    if (trajectory.points.length < 2) {
+        return true;
+    }
+
+    const connection: LaneConnection | undefined = connections.find(
+        (candidate) => candidate.id === trajectory.connectionId,
+    );
+    const sourceLane: Lane | undefined =
+        connection === undefined
+            ? undefined
+            : lanesById.get(connection.sourceLaneId);
+    const targetLane: Lane | undefined =
+        connection === undefined
+            ? undefined
+            : lanesById.get(connection.targetLaneId);
+
+    if (sourceLane === undefined || targetLane === undefined) {
+        return false;
+    }
+
+    const sourceSegment: RoadSegment | undefined = segmentsById.get(
+        sourceLane.segmentId,
+    );
+    const targetSegment: RoadSegment | undefined = segmentsById.get(
+        targetLane.segmentId,
+    );
+
+    if (
+        sourceSegment?.controlPoint === undefined &&
+        targetSegment?.controlPoint === undefined
+    ) {
+        return true;
+    }
+
+    return isVehiclePathWithinPavement(
+        renderLayout,
+        trajectory.points,
+        MAXIMUM_VEHICLE_LENGTH,
+        MAXIMUM_VEHICLE_WIDTH,
+    );
 }
 
 function appendSegmentLanes(

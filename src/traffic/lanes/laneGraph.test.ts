@@ -3,6 +3,7 @@ import type { RoadPoint, RoadProfile } from '#/roads/model';
 import {
     calculatePathOffsetPoint,
     createRoadRenderLayout,
+    isVehiclePathWithinPavement,
 } from '#/roads/roadGeometry';
 import {
     addCurvedRoadSegment,
@@ -18,6 +19,8 @@ import {
 } from '#/roads/network';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 import { buildLaneGraph, type Lane, type LaneGraph } from './laneGraph';
+import { resolveLaneConnectionTrajectories } from './laneTrajectories';
+import { VEHICLE_TYPES } from '../vehicles/vehicleTypes';
 
 const START_POINT: RoadPoint = { x: 0, z: 0 };
 const END_POINT: RoadPoint = { x: 10, z: 0 };
@@ -159,6 +162,76 @@ describe('buildLaneGraph', () => {
         expect(straightLane.centerline.at(-1)).toEqual(
             expectedStraightEndpoint,
         );
+    });
+
+    it('rejects an acute curved connector that cannot contain a sedan footprint', () => {
+        const network: RoadNetwork = {
+            nodes: [
+                { id: 'west', point: { x: -10, z: 0 } },
+                { id: 'center', point: { x: 0, z: 0 } },
+                { id: 'east', point: { x: 10, z: 0 } },
+                { id: 'branch', point: { x: 0, z: 10 } },
+            ],
+            segments: [
+                {
+                    id: 'west-road',
+                    startNodeId: 'west',
+                    endNodeId: 'center',
+                    profile: 'four-lane',
+                },
+                {
+                    id: 'east-road',
+                    startNodeId: 'center',
+                    endNodeId: 'east',
+                    profile: 'four-lane',
+                },
+                {
+                    id: 'branch-road',
+                    startNodeId: 'center',
+                    endNodeId: 'branch',
+                    profile: 'two-lane',
+                    controlPoint: { x: 0, z: 4 },
+                },
+            ],
+        };
+        const graph: LaneGraph = buildLaneGraph(network);
+        const connectionId: string =
+            'center:branch-road:backward:0:west-road:backward:0:left';
+        const rawTrajectories = resolveLaneConnectionTrajectories(
+            graph.lanes,
+            graph.connections,
+        );
+        const trajectory = rawTrajectories.trajectories.find(
+            (candidate) => candidate.connectionId === connectionId,
+        );
+        const layout = createRoadRenderLayout(network);
+
+        expect(trajectory).toBeDefined();
+        expect(
+            isVehiclePathWithinPavement(
+                layout,
+                trajectory!.points,
+                VEHICLE_TYPES.hatchback.length,
+                VEHICLE_TYPES.hatchback.width,
+            ),
+        ).toBe(true);
+        expect(
+            isVehiclePathWithinPavement(
+                layout,
+                trajectory!.points,
+                VEHICLE_TYPES.sedan.length,
+                VEHICLE_TYPES.sedan.width,
+            ),
+        ).toBe(false);
+        expect(graph.trajectoryIssues).toContainEqual({
+            connectionId,
+            reason: 'unsafe-vehicle-footprint',
+        });
+        expect(
+            graph.trajectories.some(
+                (candidate) => candidate.connectionId === connectionId,
+            ),
+        ).toBe(false);
     });
 
     it('uses stable lane IDs regardless of road segment input order', () => {

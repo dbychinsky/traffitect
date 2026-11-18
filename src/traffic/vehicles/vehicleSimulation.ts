@@ -1163,6 +1163,8 @@ function hasReceivingLaneCapacity(
     }
 
     const approachingVehicle: Vehicle = approachingRuntime.currentVehicle;
+    const approachingConnectionId: string | null =
+        getApproachingConnectionId(approachingRuntime);
     const minimumEntryClearance: number =
         approachingVehicle.length / 2 +
         getPreferredFollowingGap(approachingVehicle);
@@ -1174,7 +1176,17 @@ function hasReceivingLaneCapacity(
             continue;
         }
 
-        if (isCommittedToReceivingLane(candidateRuntime, targetLaneId)) {
+        const candidateMovementConnectionId: string | null =
+            getReceivingLaneMovementConnectionId(
+                candidateRuntime,
+                targetLaneId,
+            );
+
+        if (candidateMovementConnectionId === approachingConnectionId) {
+            continue;
+        }
+
+        if (candidateMovementConnectionId !== null) {
             return false;
         }
 
@@ -1204,17 +1216,35 @@ function hasReceivingLaneCapacity(
     );
 }
 
-function isCommittedToReceivingLane(
+function getApproachingConnectionId(runtime: VehicleRuntime): string | null {
+    const connectionPath: VehicleRoutePath | undefined =
+        runtime.routePaths[runtime.routeStepIndex + 1];
+
+    return connectionPath?.step.kind === 'connection'
+        ? connectionPath.step.id
+        : null;
+}
+
+function getReceivingLaneMovementConnectionId(
     runtime: VehicleRuntime,
     targetLaneId: string,
-): boolean {
-    if (runtime.currentVehicle.path?.kind !== 'connection') {
-        return false;
+): string | null {
+    const currentPath: VehicleRoutePath | undefined =
+        runtime.routePaths[runtime.routeStepIndex];
+
+    if (
+        currentPath?.step.kind === 'connection' &&
+        runtime.routePaths[runtime.routeStepIndex + 1]?.step.id === targetLaneId
+    ) {
+        return currentPath.step.id;
     }
 
-    return (
-        runtime.routePaths[runtime.routeStepIndex + 1]?.step.id === targetLaneId
-    );
+    return currentPath?.step.kind === 'lane' &&
+        currentPath.step.id === targetLaneId &&
+        runtime.routePaths[runtime.routeStepIndex - 1]?.step.kind ===
+            'connection'
+        ? runtime.routePaths[runtime.routeStepIndex - 1].step.id
+        : null;
 }
 
 function calculateReactionDelay(
