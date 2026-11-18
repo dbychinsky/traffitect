@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createRoadNetwork } from '#/roads/network';
+import { createRoadNetwork, insertRoadSegment } from '#/roads/network';
 import { useRoadEditorStore } from './roadEditorStore';
 
 describe('useRoadEditorStore', () => {
@@ -162,6 +162,9 @@ describe('useRoadEditorStore', () => {
         expect(
             useRoadEditorStore.getState().draft?.magnetAngle,
         ).toBeUndefined();
+        expect(
+            useRoadEditorStore.getState().draft?.magnetProfile,
+        ).toBeUndefined();
     });
 
     it('snaps a curved road endpoint parallel to a nearby road', () => {
@@ -177,7 +180,145 @@ describe('useRoadEditorStore', () => {
         expect(
             useRoadEditorStore.getState().draft?.previewPoint?.z,
         ).toBeCloseTo(3);
-        expect(useRoadEditorStore.getState().draft?.magnetAngle).toBeCloseTo(0);
+        expect(
+            useRoadEditorStore.getState().draft?.magnetAngle,
+        ).toBeUndefined();
+    });
+
+    it('uses the reference road profile for the magnet marker position', () => {
+        const roadResult = insertRoadSegment(
+            createRoadNetwork(),
+            null,
+            { x: 0, z: 0 },
+            null,
+            { x: 10, z: 0 },
+            'four-lane',
+        );
+        if (!roadResult.success) {
+            throw new Error('Failed to create magnet profile fixture.');
+        }
+
+        useRoadEditorStore.setState({
+            network: roadResult.network,
+            selectedRoadShape: 'curved',
+            selectedRoadProfile: 'two-lane',
+        });
+        const roadEditor = useRoadEditorStore.getState();
+
+        roadEditor.activateRoadTool();
+        roadEditor.placeRoadPoint({ x: 0, z: 1.5 });
+        roadEditor.updateRoadPreview({ x: 5, z: 1.6 });
+
+        expect(useRoadEditorStore.getState().draft?.magnetProfile).toBe(
+            'four-lane',
+        );
+    });
+
+    it('uses the curved control point road before the start-road fallback', () => {
+        const sourceRoad = insertRoadSegment(
+            createRoadNetwork(),
+            null,
+            { x: -10, z: 0 },
+            null,
+            { x: 10, z: 0 },
+            'two-lane',
+        );
+        const networkResult = insertRoadSegment(
+            sourceRoad.success ? sourceRoad.network : createRoadNetwork(),
+            null,
+            { x: 0, z: 5 },
+            null,
+            { x: 0, z: 15 },
+            'one-way-one-lane',
+        );
+        if (!networkResult.success) {
+            throw new Error('Failed to create curved magnet fixture.');
+        }
+
+        useRoadEditorStore.setState({
+            network: networkResult.network,
+            selectedRoadShape: 'curved',
+            selectedRoadProfile: 'two-lane',
+        });
+        const roadEditor = useRoadEditorStore.getState();
+
+        roadEditor.activateRoadTool();
+        roadEditor.placeRoadPoint({ x: 0, z: 1.5 });
+        roadEditor.updateRoadPreview({ x: 0.4, z: 6 });
+
+        expect(useRoadEditorStore.getState().draft?.magnetAngle).toBeCloseTo(
+            Math.PI / 2,
+        );
+        expect(useRoadEditorStore.getState().draft?.magnetProfile).toBe(
+            'one-way-one-lane',
+        );
+        expect(useRoadEditorStore.getState().draft?.magnetSide).toBe('right');
+    });
+
+    it('keeps a curve control point in the opposite magnetic direction', () => {
+        const referenceRoad = insertRoadSegment(
+            createRoadNetwork(),
+            null,
+            { x: 0, z: 0 },
+            null,
+            { x: 10, z: 0 },
+            'one-way-two-lane',
+        );
+        if (!referenceRoad.success) {
+            throw new Error('Failed to create one-way curve magnet fixture.');
+        }
+
+        useRoadEditorStore.setState({
+            network: referenceRoad.network,
+            selectedRoadShape: 'curved',
+        });
+        const roadEditor = useRoadEditorStore.getState();
+
+        roadEditor.activateRoadTool();
+        roadEditor.placeRoadPoint({ x: 5, z: 0 });
+        roadEditor.updateRoadPreview({ x: 2, z: 0 });
+        roadEditor.updateRoadPreview({ x: 1, z: 0 });
+
+        expect(
+            useRoadEditorStore.getState().draft?.previewPoint?.x,
+        ).toBeCloseTo(1);
+        expect(
+            useRoadEditorStore.getState().draft?.previewPoint?.z,
+        ).toBeCloseTo(0);
+        expect(useRoadEditorStore.getState().draft?.magnetAngle).toBeCloseTo(
+            Math.PI,
+        );
+    });
+
+    it('keeps a curve control point in either two-way reference direction', () => {
+        const referenceRoad = insertRoadSegment(
+            createRoadNetwork(),
+            null,
+            { x: 0, z: 0 },
+            null,
+            { x: 10, z: 0 },
+            'two-lane',
+        );
+        if (!referenceRoad.success) {
+            throw new Error('Failed to create two-way curve magnet fixture.');
+        }
+
+        useRoadEditorStore.setState({
+            network: referenceRoad.network,
+            selectedRoadShape: 'curved',
+        });
+        const roadEditor = useRoadEditorStore.getState();
+
+        roadEditor.activateRoadTool();
+        roadEditor.placeRoadPoint({ x: 5, z: 0 });
+        roadEditor.updateRoadPreview({ x: 2, z: 0 });
+
+        expect(
+            useRoadEditorStore.getState().draft?.previewPoint?.x,
+        ).toBeCloseTo(2);
+        expect(
+            useRoadEditorStore.getState().draft?.previewPoint?.z,
+        ).toBeCloseTo(0);
     });
 
     it('uses a curved road start as the magnet reference for a distant endpoint', () => {
@@ -195,7 +336,68 @@ describe('useRoadEditorStore', () => {
             x: 18,
             z: 3,
         });
-        expect(useRoadEditorStore.getState().draft?.magnetAngle).toBeCloseTo(0);
+        expect(
+            useRoadEditorStore.getState().draft?.magnetAngle,
+        ).toBeUndefined();
+    });
+
+    it('does not reuse the curved start magnet for a different final approach', () => {
+        const sourceRoad = insertRoadSegment(
+            createRoadNetwork(),
+            null,
+            { x: 0, z: 0 },
+            null,
+            { x: 10, z: 0 },
+            'two-lane',
+        );
+        const networkResult = insertRoadSegment(
+            sourceRoad.success ? sourceRoad.network : createRoadNetwork(),
+            null,
+            { x: 8, z: 14 },
+            null,
+            { x: 9.736481776669303, z: 23.84807753012208 },
+            'one-way-one-lane',
+        );
+        if (!networkResult.success) {
+            throw new Error('Failed to create magnet regression fixture.');
+        }
+
+        useRoadEditorStore.setState({
+            network: networkResult.network,
+            selectedRoadShape: 'curved',
+            selectedRoadProfile: 'two-lane',
+        });
+        const roadEditor = useRoadEditorStore.getState();
+
+        roadEditor.activateRoadTool();
+        roadEditor.placeRoadPoint({ x: 0, z: 2 });
+        roadEditor.updateRoadPreview({ x: 5, z: 2.4 });
+        roadEditor.placeRoadPoint({ x: 5, z: 2.4 });
+        const controlPoint = useRoadEditorStore.getState().draft?.points.at(-1);
+        expect(controlPoint).toBeDefined();
+        if (controlPoint === undefined) {
+            return;
+        }
+        const finalPointer = { x: 6.59, z: 15.26 };
+        const finalDistance = Math.hypot(
+            finalPointer.x - controlPoint.x,
+            finalPointer.z - controlPoint.z,
+        );
+        roadEditor.updateRoadPreview(finalPointer);
+
+        expect(
+            useRoadEditorStore.getState().draft?.previewPoint?.x,
+        ).toBeCloseTo(
+            controlPoint.x + Math.cos((80 * Math.PI) / 180) * finalDistance,
+        );
+        expect(
+            useRoadEditorStore.getState().draft?.previewPoint?.z,
+        ).toBeCloseTo(
+            controlPoint.z + Math.sin((80 * Math.PI) / 180) * finalDistance,
+        );
+        expect(
+            useRoadEditorStore.getState().draft?.magnetAngle,
+        ).toBeUndefined();
     });
 
     it('keeps a magnetic direction after the pointer leaves the nearby road', () => {

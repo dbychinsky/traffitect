@@ -3,6 +3,8 @@ import type { RoadPoint, RoadProfile } from '#/roads/model';
 import {
     calculatePathOffsetPoint,
     createRoadRenderLayout,
+    findFirstVehiclePavementViolation,
+    getRoadWidth,
     isVehiclePathWithinPavement,
 } from '#/roads/roadGeometry';
 import {
@@ -17,6 +19,7 @@ import {
     type InsertRoadSegmentResult,
     type RoadNetwork,
 } from '#/roads/network';
+import { ACUTE_EDITOR_JUNCTION_NETWORK } from '#/roads/acuteJunction.fixture';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 import { buildLaneGraph, type Lane, type LaneGraph } from './laneGraph';
 import { resolveLaneConnectionTrajectories } from './laneTrajectories';
@@ -164,39 +167,32 @@ describe('buildLaneGraph', () => {
         );
     });
 
-    it('rejects an acute curved connector that cannot contain a sedan footprint', () => {
+    it('retains a conservative rejection when no sedan-safe path exists', () => {
         const network: RoadNetwork = {
             nodes: [
                 { id: 'west', point: { x: -10, z: 0 } },
                 { id: 'center', point: { x: 0, z: 0 } },
-                { id: 'east', point: { x: 10, z: 0 } },
-                { id: 'branch', point: { x: 0, z: 10 } },
+                { id: 'east', point: { x: 0.1, z: -2.8 } },
             ],
             segments: [
                 {
                     id: 'west-road',
                     startNodeId: 'west',
                     endNodeId: 'center',
-                    profile: 'four-lane',
-                },
-                {
-                    id: 'east-road',
-                    startNodeId: 'center',
-                    endNodeId: 'east',
-                    profile: 'four-lane',
+                    profile: 'two-lane',
                 },
                 {
                     id: 'branch-road',
                     startNodeId: 'center',
-                    endNodeId: 'branch',
+                    endNodeId: 'east',
                     profile: 'two-lane',
-                    controlPoint: { x: 0, z: 4 },
+                    controlPoint: { x: -1.2, z: 3 },
                 },
             ],
         };
         const graph: LaneGraph = buildLaneGraph(network);
         const connectionId: string =
-            'center:branch-road:backward:0:west-road:backward:0:left';
+            'center:west-road:forward:0:branch-road:forward:0:right';
         const rawTrajectories = resolveLaneConnectionTrajectories(
             graph.lanes,
             graph.connections,
@@ -207,14 +203,6 @@ describe('buildLaneGraph', () => {
         const layout = createRoadRenderLayout(network);
 
         expect(trajectory).toBeDefined();
-        expect(
-            isVehiclePathWithinPavement(
-                layout,
-                trajectory!.points,
-                VEHICLE_TYPES.hatchback.length,
-                VEHICLE_TYPES.hatchback.width,
-            ),
-        ).toBe(true);
         expect(
             isVehiclePathWithinPavement(
                 layout,
@@ -232,6 +220,189 @@ describe('buildLaneGraph', () => {
                 (candidate) => candidate.connectionId === connectionId,
             ),
         ).toBe(false);
+    });
+
+    it('rejects a straight multi-road connector that leaves junction pavement', () => {
+        const network: RoadNetwork = {
+            nodes: [
+                { id: 'center', point: { x: 0, z: 0 } },
+                { id: 'east', point: { x: 1, z: 0 } },
+                { id: 'north-east', point: { x: 0.7071, z: 0.7071 } },
+                { id: 'west', point: { x: -1, z: 0 } },
+            ],
+            segments: [
+                {
+                    id: 'east-road',
+                    startNodeId: 'east',
+                    endNodeId: 'center',
+                    profile: 'two-lane',
+                },
+                {
+                    id: 'north-east-road',
+                    startNodeId: 'north-east',
+                    endNodeId: 'center',
+                    profile: 'two-lane',
+                },
+                {
+                    id: 'west-road',
+                    startNodeId: 'west',
+                    endNodeId: 'center',
+                    profile: 'two-lane',
+                },
+            ],
+        };
+        const graph: LaneGraph = buildLaneGraph(network);
+        const connectionId: string =
+            'center:east-road:forward:0:north-east-road:backward:0:left';
+        const rawTrajectories = resolveLaneConnectionTrajectories(
+            graph.lanes,
+            graph.connections,
+        );
+        const rawTrajectory = rawTrajectories.trajectories.find(
+            (trajectory) => trajectory.connectionId === connectionId,
+        );
+        const layout = createRoadRenderLayout(network);
+
+        expect(rawTrajectory).toBeDefined();
+        expect(
+            isVehiclePathWithinPavement(
+                layout,
+                rawTrajectory!.points,
+                VEHICLE_TYPES.sedan.length,
+                VEHICLE_TYPES.sedan.width,
+            ),
+        ).toBe(false);
+        expect(graph.trajectoryIssues).toContainEqual({
+            connectionId,
+            reason: 'unsafe-vehicle-footprint',
+        });
+        expect(
+            graph.trajectories.some(
+                (trajectory) => trajectory.connectionId === connectionId,
+            ),
+        ).toBe(false);
+    });
+
+    it('recovers sedan turns in the editor acute junction fixture', () => {
+        const graph: LaneGraph = buildLaneGraph(ACUTE_EDITOR_JUNCTION_NETWORK);
+        const rawTrajectories = resolveLaneConnectionTrajectories(
+            graph.lanes,
+            graph.connections,
+        );
+        const layout = createRoadRenderLayout(ACUTE_EDITOR_JUNCTION_NETWORK);
+        const recoveredConnectionIds: readonly string[] = [
+            'node-3:segment-3:backward:0:segment-2:forward:0:left',
+            'node-5:segment-5:backward:0:segment-4:forward:0:left',
+            'node-7:segment-7:backward:0:segment-6:forward:0:left',
+        ];
+
+        expect(graph.lanes).toHaveLength(22);
+        expect(graph.connections).toHaveLength(24);
+        expect(rawTrajectories.trajectories).toHaveLength(24);
+        expect(graph.trajectories).toHaveLength(24);
+        expect(graph.trajectoryIssues).toEqual([]);
+
+        for (const connectionId of recoveredConnectionIds) {
+            const trajectory = graph.trajectories.find(
+                (candidate) => candidate.connectionId === connectionId,
+            )!;
+
+            expect(
+                isVehiclePathWithinPavement(
+                    layout,
+                    trajectory.points,
+                    VEHICLE_TYPES.hatchback.length,
+                    VEHICLE_TYPES.hatchback.width,
+                ),
+            ).toBe(true);
+            expect(
+                isVehiclePathWithinPavement(
+                    layout,
+                    trajectory.points,
+                    VEHICLE_TYPES.sedan.length,
+                    VEHICLE_TYPES.sedan.width,
+                ),
+            ).toBe(true);
+        }
+
+        expect(
+            graph.trajectories.every((trajectory) =>
+                isVehiclePathWithinPavement(
+                    layout,
+                    trajectory.points,
+                    VEHICLE_TYPES.sedan.length,
+                    VEHICLE_TYPES.sedan.width,
+                ),
+            ),
+        ).toBe(true);
+    });
+
+    it('aligns every junction lane endpoint with its trimmed road section', () => {
+        const graph: LaneGraph = buildLaneGraph(ACUTE_EDITOR_JUNCTION_NETWORK);
+        const layout = createRoadRenderLayout(ACUTE_EDITOR_JUNCTION_NETWORK);
+
+        for (const lane of graph.lanes) {
+            const section = layout.sections.find(
+                (candidate) => candidate.id === lane.segmentId,
+            )!;
+            const endpointAtStart =
+                lane.direction === 'forward'
+                    ? lane.centerline[0]
+                    : lane.centerline.at(-1)!;
+            const endpointAtEnd =
+                lane.direction === 'forward'
+                    ? lane.centerline.at(-1)!
+                    : lane.centerline[0];
+            const profile = ACUTE_EDITOR_JUNCTION_NETWORK.segments.find(
+                (segment) => segment.id === lane.segmentId,
+            )!.profile;
+            const totalLaneCount = Math.round(
+                getRoadWidth(profile) / lane.width,
+            );
+            const rightmostOffset = getRoadWidth(profile) / 2 - lane.width / 2;
+            const offset =
+                lane.direction === 'forward'
+                    ? rightmostOffset - lane.index * lane.width
+                    : -(rightmostOffset - lane.index * lane.width);
+
+            if (section.hasStartJunction) {
+                expect(endpointAtStart).toEqual(
+                    calculatePathOffsetPoint(section.pathPoints, 0, offset),
+                );
+            }
+
+            if (section.hasEndJunction) {
+                expect(endpointAtEnd).toEqual(
+                    calculatePathOffsetPoint(
+                        section.pathPoints,
+                        section.pathPoints.length - 1,
+                        offset,
+                    ),
+                );
+            }
+
+            expect(totalLaneCount).toBeGreaterThan(0);
+        }
+    });
+
+    it('keeps every optimized editor trajectory inside Sedan pavement', () => {
+        const graph: LaneGraph = buildLaneGraph(ACUTE_EDITOR_JUNCTION_NETWORK);
+        const layout = createRoadRenderLayout(ACUTE_EDITOR_JUNCTION_NETWORK);
+
+        for (const trajectory of graph.trajectories) {
+            if (trajectory.points.length < 2) {
+                continue;
+            }
+
+            expect(
+                findFirstVehiclePavementViolation(
+                    layout,
+                    trajectory.points,
+                    VEHICLE_TYPES.sedan.length,
+                    VEHICLE_TYPES.sedan.width,
+                ),
+            ).toBeNull();
+        }
     });
 
     it('uses stable lane IDs regardless of road segment input order', () => {

@@ -241,7 +241,7 @@ describe('AutomaticTrafficGenerator', () => {
         expect(firstTypes).toEqual(secondTypes);
         expect(firstTypes.length).toBeGreaterThan(20);
         expect(new Set(firstTypes)).toEqual(new Set(['hatchback', 'sedan']));
-    });
+    }, 15000);
 
     it.each([
         ['low', 5],

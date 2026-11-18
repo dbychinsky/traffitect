@@ -53,7 +53,19 @@ per-frame object positions, road data, or vehicle data.
   the existing road-node snap distance are normalized to one logical node, and
   duplicate same-node segment pieces are removed so a visually continuous
   crossing cannot create zero-capacity intermediate lanes.
-- `src/roads/roadGeometry.ts` creates a rounded visual path from stored points.
+- `src/roads/roadGeometry.ts` creates rounded visual paths and the shared
+  `RoadRenderLayout` from stored road points.
+  At nodes with three or more roads, it orders incident road-edge rays by
+  angle, derives each section trim from adjacent edge intersections, and builds
+  the junction contour from the same trimmed edge endpoints.
+  Parallel, reflex, or length-limited approaches use a bounded bevel instead
+  of an unbounded miter.
+  A convex-hull fallback is retained only when the ordered contour cannot be
+  validated, so malformed input does not create a missing pavement surface.
+  The resulting contour must be simple and triangulate into non-degenerate
+  triangles before it is rendered.
+  This keeps section asphalt, junction asphalt, and road markings on one
+  geometric boundary model.
 - `src/roads/markings/roadMarkings.ts` derives immutable, ordered road-marking
   layouts from `RoadRenderLayout` sections and curved-junction paths.
   `src/roads/markings/roadMarkingStandards.ts` owns the typed country-standard
@@ -96,9 +108,20 @@ per-frame object positions, road data, or vehicle data.
   It also includes local physical paths for each constructible connection.
   Coincident straight endpoints need no geometric bridge.
   Non-constructible paths are reported as explicit trajectory issues.
-- Junctions with more than two roads do not trim lane endpoints yet, so
-  short turns whose target lane starts behind the source lane end are reported
-  as `invalid-trajectory` issues.
+- Lane endpoints at every rendered junction use the corresponding trimmed
+  `RoadRenderSection.pathPoints`, including multi-road junctions and curved
+  sections. This keeps lane centerlines, asphalt, markings, and connector
+  endpoints on the same boundary model.
+- Connections touching curved sections use a bounded deterministic cubic-Bezier
+  candidate search with independent entry and exit handle factors during lane
+  graph compilation. Candidates are checked against the largest supported
+  vehicle footprint when curved pavement is involved, and the first natural
+  candidate in the stable bounded search order that satisfies the pavement
+  constraint is selected.
+- A movement remains unavailable with an explicit `unsafe-vehicle-footprint`
+  issue when no candidate proves safe for the supported Sedan dimensions.
+  Vehicle-specific routing remains outside the current graph contract and is
+  deferred to a future milestone.
 - `src/scene/lanes/LaneOverlay.tsx` renders the current lane graph as a
   development-only, read-only overlay.
 - `src/traffic/lanes/laneInspection.ts` selects the closest lane from the

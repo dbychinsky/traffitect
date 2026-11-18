@@ -12,6 +12,9 @@ export type RoadProfile =
     | 'one-way-two-lane'
     | 'one-way-four-lane';
 
+/** Identifies the side of a reference road nearest the construction pointer. */
+export type RoadMagnetSide = 'left' | 'right';
+
 export const TWO_LANE_ROAD_WIDTH: number = 1.25;
 export const FOUR_LANE_ROAD_WIDTH: number = 2.5;
 export const ONE_WAY_ONE_LANE_ROAD_WIDTH: number = TWO_LANE_ROAD_WIDTH / 2;
@@ -67,7 +70,9 @@ export interface RoadDraft {
     readonly isPreviewAngleSnapped: boolean;
     readonly magnetAngle?: number;
     readonly magnetPoint?: RoadPoint;
+    readonly magnetProfile?: RoadProfile;
     readonly magnetReferenceAngle?: number;
+    readonly magnetSide?: RoadMagnetSide;
 }
 
 export interface RoadPreview {
@@ -132,7 +137,10 @@ function snapPointToRoadDirection(
     }
 
     if (lockedAngle !== undefined) {
-        return createSnappedPreview(currentPoint, pointerDistance, lockedAngle);
+        return {
+            ...createSnappedPreview(currentPoint, pointerDistance, lockedAngle),
+            snappedAngle: lockedAngle,
+        };
     }
 
     const candidateAngles: number[] = [];

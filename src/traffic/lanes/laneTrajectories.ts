@@ -1,7 +1,12 @@
 import type { RoadPoint } from '#/roads/model';
+import {
+    isVehiclePathWithinPavement,
+    type RoadRenderLayout,
+} from '#/roads/roadGeometry';
 import type {
     Lane,
     LaneConnection,
+    LaneConnectionId,
     LaneConnectionTrajectory,
     LaneConnectionTrajectoryIssue,
     LaneId,
@@ -18,12 +23,22 @@ export interface ResolvedLaneConnectionTrajectories {
     readonly issues: readonly LaneConnectionTrajectoryIssue[];
 }
 
+/** Defines optional compile-time constraints for connector candidate search. */
+export interface LaneTrajectoryResolutionOptions {
+    readonly connectionIdsToOptimize?: ReadonlySet<LaneConnectionId>;
+    readonly pavement?: RoadRenderLayout;
+    readonly vehicleLength?: number;
+    readonly vehicleWidth?: number;
+}
+
 const COINCIDENT_POINT_EPSILON: number = 0.000001;
 const CURVE_HANDLE_FACTOR: number = 1 / 3;
 const CURVE_MAX_HANDLE_LENGTH: number = 2;
 const CURVE_SUBDIVISIONS: number = 24;
-const CURVE_HANDLE_REDUCTION_FACTOR: number = 0.5;
-const CURVE_HANDLE_ATTEMPTS: number = 6;
+const CURVE_HANDLE_FACTORS: readonly number[] = [1, 0.5, 0.25, 0.125, 0.0625];
+const LEGACY_HANDLE_FACTORS: readonly number[] = [
+    1, 0.5, 0.25, 0.125, 0.0625, 0.03125,
+];
 const TRAJECTORY_TANGENT_DOT_PRODUCT: number = 0.96;
 const TRAJECTORY_TANGENT_ANGLE_TOLERANCE: number = 0.15;
 const MAXIMUM_SAFE_TURN_ANGLE: number = (Math.PI * 5) / 6;
@@ -37,6 +52,7 @@ const STRAIGHT_TANGENT_DOT_PRODUCT: number = Math.cos(Math.PI / 6);
 export function resolveLaneConnectionTrajectories(
     lanes: readonly Lane[],
     connections: readonly LaneConnection[],
+    options: LaneTrajectoryResolutionOptions = {},
 ): ResolvedLaneConnectionTrajectories {
     const lanesById: ReadonlyMap<LaneId, Lane> = new Map(
         lanes.map((lane: Lane) => [lane.id, lane]),
@@ -45,7 +61,13 @@ export function resolveLaneConnectionTrajectories(
     const issues: LaneConnectionTrajectoryIssue[] = [];
 
     for (const connection of [...connections].sort(compareConnections)) {
-        appendConnectionTrajectory(trajectories, issues, lanesById, connection);
+        appendConnectionTrajectory(
+            trajectories,
+            issues,
+            lanesById,
+            connection,
+            options,
+        );
     }
 
     return Object.freeze({
@@ -59,6 +81,7 @@ function appendConnectionTrajectory(
     issues: LaneConnectionTrajectoryIssue[],
     lanesById: ReadonlyMap<LaneId, Lane>,
     connection: LaneConnection,
+    options: LaneTrajectoryResolutionOptions,
 ): void {
     const sourceLane: Lane | undefined = lanesById.get(connection.sourceLaneId);
     const targetLane: Lane | undefined = lanesById.get(connection.targetLaneId);
@@ -69,7 +92,7 @@ function appendConnectionTrajectory(
     }
 
     const result: LaneConnectionTrajectory | LaneConnectionTrajectoryIssue =
-        createConnectionTrajectory(connection, sourceLane, targetLane);
+        createConnectionTrajectory(connection, sourceLane, targetLane, options);
 
     if ('points' in result) {
         trajectories.push(result);
@@ -82,6 +105,7 @@ function createConnectionTrajectory(
     connection: LaneConnection,
     sourceLane: Lane,
     targetLane: Lane,
+    options: LaneTrajectoryResolutionOptions,
 ): LaneConnectionTrajectory | LaneConnectionTrajectoryIssue {
     const startPoint: RoadPoint | undefined = sourceLane.centerline.at(-1);
     const endPoint: RoadPoint | undefined = targetLane.centerline[0];
@@ -103,6 +127,7 @@ function createConnectionTrajectory(
         endPoint,
         sourceTangent,
         targetTangent,
+        options,
     );
 }
 
@@ -112,6 +137,7 @@ function createTrajectoryFromEndpoints(
     endPoint: RoadPoint,
     sourceTangent: LaneTangent,
     targetTangent: LaneTangent,
+    options: LaneTrajectoryResolutionOptions,
 ): LaneConnectionTrajectory | LaneConnectionTrajectoryIssue {
     const distance: number = calculateDistance(startPoint, endPoint);
 
@@ -129,26 +155,105 @@ function createTrajectoryFromEndpoints(
         CURVE_MAX_HANDLE_LENGTH,
     );
 
-    for (
-        let attempt: number = 0;
-        attempt < CURVE_HANDLE_ATTEMPTS;
-        attempt += 1
-    ) {
-        const handleLength: number =
-            baseHandleLength * CURVE_HANDLE_REDUCTION_FACTOR ** attempt;
+    const candidates: readonly LaneConnectionTrajectory[] =
+        createTrajectoryCandidates(
+            connection,
+            startPoint,
+            endPoint,
+            sourceTangent,
+            targetTangent,
+            baseHandleLength,
+            options.connectionIdsToOptimize?.has(connection.id) === true,
+        );
+    const selectedCandidate: LaneConnectionTrajectory | undefined =
+        selectTrajectoryCandidate(candidates, options);
+
+    if (selectedCandidate !== undefined) {
+        return selectedCandidate;
+    }
+
+    return createTrajectoryIssue(connection, 'invalid-trajectory');
+}
+
+function createTrajectoryCandidates(
+    connection: LaneConnection,
+    startPoint: RoadPoint,
+    endPoint: RoadPoint,
+    sourceTangent: LaneTangent,
+    targetTangent: LaneTangent,
+    baseHandleLength: number,
+    optimizeForPavement: boolean,
+): readonly LaneConnectionTrajectory[] {
+    const candidates: LaneConnectionTrajectory[] = [];
+    const handleFactorPairs: readonly (readonly [number, number])[] =
+        optimizeForPavement
+            ? CURVE_HANDLE_FACTORS.flatMap((startFactor) =>
+                  CURVE_HANDLE_FACTORS.map(
+                      (endFactor) => [startFactor, endFactor] as const,
+                  ),
+              )
+            : LEGACY_HANDLE_FACTORS.map((factor) => [factor, factor] as const);
+
+    for (const [startFactor, endFactor] of handleFactorPairs) {
         const points: readonly RoadPoint[] = sampleCubicBezier(
             startPoint,
-            offsetPoint(startPoint, sourceTangent, handleLength),
-            offsetPoint(endPoint, targetTangent, -handleLength),
+            offsetPoint(
+                startPoint,
+                sourceTangent,
+                baseHandleLength * startFactor,
+            ),
+            offsetPoint(endPoint, targetTangent, -baseHandleLength * endFactor),
             endPoint,
         );
 
         if (isValidTrajectory(points, sourceTangent, targetTangent)) {
-            return createTrajectory(connection, points);
+            candidates.push(createTrajectory(connection, points));
         }
     }
 
-    return createTrajectoryIssue(connection, 'invalid-trajectory');
+    return candidates;
+}
+
+function isCandidateWithinPavement(
+    options: LaneTrajectoryResolutionOptions,
+    connectionId: LaneConnectionId,
+    points: readonly RoadPoint[],
+): boolean {
+    if (
+        options.pavement === undefined ||
+        options.vehicleLength === undefined ||
+        options.vehicleWidth === undefined ||
+        (options.connectionIdsToOptimize !== undefined &&
+            !options.connectionIdsToOptimize.has(connectionId))
+    ) {
+        return true;
+    }
+
+    return isVehiclePathWithinPavement(
+        options.pavement,
+        points,
+        options.vehicleLength,
+        options.vehicleWidth,
+    );
+}
+
+function selectTrajectoryCandidate(
+    candidates: readonly LaneConnectionTrajectory[],
+    options: LaneTrajectoryResolutionOptions,
+): LaneConnectionTrajectory | undefined {
+    if (options.pavement === undefined) {
+        return candidates[0];
+    }
+
+    return (
+        candidates.find((candidate) =>
+            isCandidateWithinPavement(
+                options,
+                candidate.connectionId,
+                candidate.points,
+            ),
+        ) ?? candidates[0]
+    );
 }
 
 function createCoincidentTrajectory(

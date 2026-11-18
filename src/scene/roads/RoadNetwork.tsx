@@ -38,6 +38,7 @@ import type { RoadConnection, RoadSegmentHit } from '#/roads/network';
 import {
     type Road,
     type RoadDraft,
+    type RoadMagnetSide,
     type RoadPoint,
     type RoadProfile,
 } from '#/roads/model';
@@ -177,7 +178,8 @@ export function RoadNetwork(): ReactElement {
                 <RoadMagnetMarker
                     angle={draft.magnetAngle}
                     point={draft.magnetPoint}
-                    profile={selectedRoadProfile}
+                    profile={draft.magnetProfile ?? selectedRoadProfile}
+                    side={draft.magnetSide}
                 />
             ) : null}
             {isRoadRemovalToolActive && hoveredRoadSegment !== null ? (
@@ -825,22 +827,21 @@ interface RoadMagnetMarkerProps {
     readonly angle: number;
     readonly point: RoadPoint;
     readonly profile: RoadProfile;
+    readonly side?: RoadMagnetSide;
 }
 
 function RoadMagnetMarker({
     angle,
     point,
     profile,
+    side = 'left',
 }: RoadMagnetMarkerProps): ReactElement {
+    const lateralOffset: number =
+        (side === 'left' ? 1 : -1) *
+        (getRoadWidth(profile) / 2 + MAGNET_MARKER_OFFSET);
     const markerPoint: RoadPoint = {
-        x:
-            point.x -
-            Math.sin(angle) *
-                (getRoadWidth(profile) / 2 + MAGNET_MARKER_OFFSET),
-        z:
-            point.z +
-            Math.cos(angle) *
-                (getRoadWidth(profile) / 2 + MAGNET_MARKER_OFFSET),
+        x: point.x - Math.sin(angle) * lateralOffset,
+        z: point.z + Math.cos(angle) * lateralOffset,
     };
 
     return (

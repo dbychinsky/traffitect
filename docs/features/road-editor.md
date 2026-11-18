@@ -87,9 +87,21 @@ A snapped preview is rendered in a darker blue.
 The first segment remains freeform so that a road can start at any direction.
 For curved roads that continue from an existing road, the magnet aligns the
 control point with the existing tangent to create a smooth initial transition.
+During control-point editing, the nearest road under the control point is used
+as the reference when available.
+The start-road reference is used as a fallback when the control point is not
+near another road.
+The cursor selects either parallel tangent of the reference segment, including
+when the curve starts directly on its surface. The selected tangent remains
+locked while the control point is edited.
 The final endpoint remains free to shape the curve.
 If a curved road starts near an existing road, its direction is retained as the
 magnet reference even when the final endpoint is farther away.
+This reference controls the initial tangent only and does not force the final
+endpoint to reuse the start-road direction.
+The magnet marker is shown while choosing the control point and is hidden after
+the control point is confirmed. It is rendered on the side of the reference
+road where the pointer is located.
 
 When drawing a straight road near an existing road, the endpoint magnet snaps
 the new road parallel to the nearby road within the same ten-degree threshold.

@@ -114,44 +114,46 @@ export function buildLaneGraph(network: RoadNetwork): LaneGraph {
     const renderSectionsById: ReadonlyMap<string, RoadRenderSection> = new Map(
         renderLayout.sections.map((section) => [section.id, section]),
     );
-    const curvedJunctionNodeIds: ReadonlySet<RoadNodeId> = new Set(
-        renderLayout.junctions
-            .filter(
-                (junction) =>
-                    junction.pathPoints !== null &&
-                    junction.pathPoints.length > 3,
-            )
-            .map((junction) => junction.nodeId),
-    );
-
     for (const segment of segments) {
         appendSegmentLanes(
             lanes,
             network,
             segment,
             renderSectionsById.get(segment.id),
-            curvedJunctionNodeIds,
         );
     }
 
     const connectivity = resolveLaneConnectivity(lanes);
+    const segmentsById: ReadonlyMap<RoadSegmentId, RoadSegment> = new Map(
+        segments.map((segment) => [segment.id, segment]),
+    );
+    const multiRoadJunctionNodeIds: ReadonlySet<RoadNodeId> = new Set(
+        renderLayout.junctions
+            .filter((junction) => junction.pathPoints === null)
+            .map((junction) => junction.nodeId),
+    );
+    const connectionIdsToOptimize: ReadonlySet<LaneConnectionId> =
+        createVehicleAwareConnectionIds(
+            connectivity.connections,
+            connectivity.lanes,
+            segmentsById,
+            multiRoadJunctionNodeIds,
+        );
     const resolvedTrajectories = resolveLaneConnectionTrajectories(
         connectivity.lanes,
         connectivity.connections,
-    );
-    const lanesById: ReadonlyMap<LaneId, Lane> = new Map(
-        connectivity.lanes.map((lane) => [lane.id, lane]),
-    );
-    const segmentsById: ReadonlyMap<RoadSegmentId, RoadSegment> = new Map(
-        segments.map((segment) => [segment.id, segment]),
+        {
+            connectionIdsToOptimize,
+            pavement: renderLayout,
+            vehicleLength: MAXIMUM_VEHICLE_LENGTH,
+            vehicleWidth: MAXIMUM_VEHICLE_WIDTH,
+        },
     );
     const safeTrajectories = resolvedTrajectories.trajectories.filter(
         (trajectory) =>
             isTrajectoryVehicleFootprintSafe(
                 trajectory,
-                connectivity.connections,
-                lanesById,
-                segmentsById,
+                connectionIdsToOptimize,
                 renderLayout,
             ),
     );
@@ -176,43 +178,53 @@ export function buildLaneGraph(network: RoadNetwork): LaneGraph {
     });
 }
 
+function createVehicleAwareConnectionIds(
+    connections: readonly LaneConnection[],
+    lanes: readonly Lane[],
+    segmentsById: ReadonlyMap<RoadSegmentId, RoadSegment>,
+    multiRoadJunctionNodeIds: ReadonlySet<RoadNodeId>,
+): ReadonlySet<LaneConnectionId> {
+    const lanesById: ReadonlyMap<LaneId, Lane> = new Map(
+        lanes.map((lane) => [lane.id, lane]),
+    );
+    const connectionIds: Set<LaneConnectionId> = new Set();
+
+    for (const connection of connections) {
+        const sourceLane: Lane | undefined = lanesById.get(
+            connection.sourceLaneId,
+        );
+        const targetLane: Lane | undefined = lanesById.get(
+            connection.targetLaneId,
+        );
+        const sourceSegment: RoadSegment | undefined =
+            sourceLane === undefined
+                ? undefined
+                : segmentsById.get(sourceLane.segmentId);
+        const targetSegment: RoadSegment | undefined =
+            targetLane === undefined
+                ? undefined
+                : segmentsById.get(targetLane.segmentId);
+
+        if (
+            multiRoadJunctionNodeIds.has(connection.nodeId) ||
+            sourceSegment?.controlPoint !== undefined ||
+            targetSegment?.controlPoint !== undefined
+        ) {
+            connectionIds.add(connection.id);
+        }
+    }
+
+    return connectionIds;
+}
+
 function isTrajectoryVehicleFootprintSafe(
     trajectory: LaneConnectionTrajectory,
-    connections: readonly LaneConnection[],
-    lanesById: ReadonlyMap<LaneId, Lane>,
-    segmentsById: ReadonlyMap<RoadSegmentId, RoadSegment>,
+    vehicleAwareConnectionIds: ReadonlySet<LaneConnectionId>,
     renderLayout: ReturnType<typeof createRoadRenderLayout>,
 ): boolean {
-    if (trajectory.points.length < 2) {
-        return true;
-    }
-
-    const connection: LaneConnection | undefined = connections.find(
-        (candidate) => candidate.id === trajectory.connectionId,
-    );
-    const sourceLane: Lane | undefined =
-        connection === undefined
-            ? undefined
-            : lanesById.get(connection.sourceLaneId);
-    const targetLane: Lane | undefined =
-        connection === undefined
-            ? undefined
-            : lanesById.get(connection.targetLaneId);
-
-    if (sourceLane === undefined || targetLane === undefined) {
-        return false;
-    }
-
-    const sourceSegment: RoadSegment | undefined = segmentsById.get(
-        sourceLane.segmentId,
-    );
-    const targetSegment: RoadSegment | undefined = segmentsById.get(
-        targetLane.segmentId,
-    );
-
     if (
-        sourceSegment?.controlPoint === undefined &&
-        targetSegment?.controlPoint === undefined
+        trajectory.points.length < 2 ||
+        !vehicleAwareConnectionIds.has(trajectory.connectionId)
     ) {
         return true;
     }
@@ -230,7 +242,6 @@ function appendSegmentLanes(
     network: RoadNetwork,
     segment: RoadSegment,
     renderSection: RoadRenderSection | undefined,
-    curvedJunctionNodeIds: ReadonlySet<RoadNodeId>,
 ): void {
     const fullCenterPath: readonly RoadPoint[] | null = createSegmentCenterPath(
         network,
@@ -243,8 +254,7 @@ function appendSegmentLanes(
 
     const centerPath: readonly RoadPoint[] =
         renderSection !== undefined &&
-        (curvedJunctionNodeIds.has(segment.startNodeId) ||
-            curvedJunctionNodeIds.has(segment.endNodeId))
+        (renderSection.hasStartJunction || renderSection.hasEndJunction)
             ? renderSection.pathPoints
             : fullCenterPath;
 

@@ -10,6 +10,7 @@ import {
     ROAD_WIDTH,
     triangulateRoadPolygon,
 } from './roadGeometry';
+import { ACUTE_EDITOR_JUNCTION_NETWORK } from './acuteJunction.fixture';
 import {
     addCurvedRoadSegment,
     createRoadNetwork,
@@ -234,9 +235,7 @@ describe('createRoadRenderLayout', () => {
                         index,
                         offset,
                     );
-                    expect(isInsideConvexContour(edge, junction.points)).toBe(
-                        true,
-                    );
+                    expect(isInsidePolygon(edge, junction.points)).toBe(true);
                 }
             }
         }
@@ -492,17 +491,28 @@ describe('createRoadRenderLayout', () => {
         const layout = createRoadRenderLayout(intersection.network);
 
         expect(layout.junctions).toHaveLength(1);
-        expect(layout.junctions[0].points).toEqual([
-            { x: -1.25, z: -1.25 },
-            { x: 1.25, z: -1.25 },
-            { x: 1.25, z: 1.25 },
-            { x: -1.25, z: 1.25 },
-        ]);
-        expect(
-            layout.junctions[0].points.every(
-                (point) => Number.isFinite(point.x) && Number.isFinite(point.z),
-            ),
-        ).toBe(true);
+        expect(isValidContour(layout.junctions[0].points)).toBe(true);
+        expectSectionBoundariesMeetJunction(layout, intersection.network);
+    });
+
+    it('creates deterministic, non-degenerate contours for the editor acute junction', () => {
+        const firstLayout = createRoadRenderLayout(
+            ACUTE_EDITOR_JUNCTION_NETWORK,
+        );
+        const secondLayout = createRoadRenderLayout(
+            ACUTE_EDITOR_JUNCTION_NETWORK,
+        );
+
+        expect(secondLayout).toEqual(firstLayout);
+        expect(firstLayout.junctions).toHaveLength(3);
+        for (const junction of firstLayout.junctions) {
+            expect(isValidContour(junction.points)).toBe(true);
+            expect(isConvexContour(junction.points)).toBe(true);
+        }
+        expectSectionBoundariesMeetJunction(
+            firstLayout,
+            ACUTE_EDITOR_JUNCTION_NETWORK,
+        );
     });
 });
 
@@ -528,18 +538,215 @@ describe('calculatePathOffsetPoint', () => {
     });
 });
 
-function isInsideConvexContour(
+function isInsidePolygon(
     point: RoadPoint,
     contour: readonly RoadPoint[],
 ): boolean {
-    return contour.every((start, index) => {
-        const end = contour[(index + 1) % contour.length];
-        return (
-            (end.x - start.x) * (point.z - start.z) -
-                (end.z - start.z) * (point.x - start.x) >=
-            -1e-8
+    const triangleIndices: readonly number[] = triangulateRoadPolygon(contour);
+
+    return triangleIndices.some((_, index) => {
+        if (index % 3 !== 0) {
+            return false;
+        }
+
+        return isInsideTriangle(
+            point,
+            contour[triangleIndices[index]],
+            contour[triangleIndices[index + 1]],
+            contour[triangleIndices[index + 2]],
         );
     });
+}
+
+function isValidContour(points: readonly RoadPoint[]): boolean {
+    const triangleIndices: readonly number[] = triangulateRoadPolygon(points);
+
+    return (
+        points.length >= 3 &&
+        points.every(
+            (point) => Number.isFinite(point.x) && Number.isFinite(point.z),
+        ) &&
+        !hasSelfIntersection(points) &&
+        triangleIndices.length === (points.length - 2) * 3 &&
+        triangleIndices.every((_, index) => {
+            if (index % 3 !== 0) {
+                return true;
+            }
+
+            return (
+                Math.abs(
+                    triangleCrossProduct(
+                        points[triangleIndices[index]],
+                        points[triangleIndices[index + 1]],
+                        points[triangleIndices[index + 2]],
+                    ),
+                ) > 1e-8
+            );
+        })
+    );
+}
+
+function isConvexContour(points: readonly RoadPoint[]): boolean {
+    const winding = Math.sign(calculateSignedArea(points));
+
+    return points.every((point, index) => {
+        const previous = points[(index - 1 + points.length) % points.length];
+        const next = points[(index + 1) % points.length];
+        return triangleCrossProduct(previous, point, next) * winding > 1e-8;
+    });
+}
+
+function calculateSignedArea(points: readonly RoadPoint[]): number {
+    return points.reduce((area, point, index) => {
+        const next = points[(index + 1) % points.length];
+        return area + point.x * next.z - next.x * point.z;
+    }, 0);
+}
+
+function hasSelfIntersection(points: readonly RoadPoint[]): boolean {
+    for (let firstIndex = 0; firstIndex < points.length; firstIndex += 1) {
+        const firstNextIndex = (firstIndex + 1) % points.length;
+
+        for (
+            let secondIndex = firstIndex + 1;
+            secondIndex < points.length;
+            secondIndex += 1
+        ) {
+            const secondNextIndex = (secondIndex + 1) % points.length;
+
+            if (
+                firstNextIndex === secondIndex ||
+                secondNextIndex === firstIndex
+            ) {
+                continue;
+            }
+
+            if (
+                doLineSegmentsIntersect(
+                    points[firstIndex],
+                    points[firstNextIndex],
+                    points[secondIndex],
+                    points[secondNextIndex],
+                )
+            ) {
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
+function doLineSegmentsIntersect(
+    firstStart: RoadPoint,
+    firstEnd: RoadPoint,
+    secondStart: RoadPoint,
+    secondEnd: RoadPoint,
+): boolean {
+    const firstDirection: RoadPoint = {
+        x: firstEnd.x - firstStart.x,
+        z: firstEnd.z - firstStart.z,
+    };
+    const secondDirection: RoadPoint = {
+        x: secondEnd.x - secondStart.x,
+        z: secondEnd.z - secondStart.z,
+    };
+    const denominator =
+        firstDirection.x * secondDirection.z -
+        firstDirection.z * secondDirection.x;
+
+    if (Math.abs(denominator) <= 1e-8) {
+        return false;
+    }
+
+    const offset: RoadPoint = {
+        x: secondStart.x - firstStart.x,
+        z: secondStart.z - firstStart.z,
+    };
+    const firstProgress =
+        (offset.x * secondDirection.z - offset.z * secondDirection.x) /
+        denominator;
+    const secondProgress =
+        (offset.x * firstDirection.z - offset.z * firstDirection.x) /
+        denominator;
+
+    return (
+        firstProgress > 1e-8 &&
+        firstProgress < 1 - 1e-8 &&
+        secondProgress > 1e-8 &&
+        secondProgress < 1 - 1e-8
+    );
+}
+
+function expectSectionBoundariesMeetJunction(
+    layout: ReturnType<typeof createRoadRenderLayout>,
+    network: RoadNetwork,
+): void {
+    for (const junction of layout.junctions) {
+        for (const segment of network.segments) {
+            if (
+                segment.startNodeId !== junction.nodeId &&
+                segment.endNodeId !== junction.nodeId
+            ) {
+                continue;
+            }
+
+            const section = layout.sections.find(
+                (candidate) => candidate.id === segment.id,
+            )!;
+            const endpointIndex =
+                segment.startNodeId === junction.nodeId
+                    ? 0
+                    : section.pathPoints.length - 1;
+
+            for (const offset of [
+                -getRoadWidth(segment.profile) / 2,
+                getRoadWidth(segment.profile) / 2,
+            ]) {
+                expect(
+                    isInsidePolygon(
+                        calculatePathOffsetPoint(
+                            section.pathPoints,
+                            endpointIndex,
+                            offset,
+                        ),
+                        junction.points,
+                    ),
+                ).toBe(true);
+            }
+        }
+    }
+}
+
+function isInsideTriangle(
+    point: RoadPoint,
+    first: RoadPoint,
+    second: RoadPoint,
+    third: RoadPoint,
+): boolean {
+    const firstCrossProduct = triangleCrossProduct(point, first, second);
+    const secondCrossProduct = triangleCrossProduct(point, second, third);
+    const thirdCrossProduct = triangleCrossProduct(point, third, first);
+
+    return (
+        (firstCrossProduct >= -1e-8 &&
+            secondCrossProduct >= -1e-8 &&
+            thirdCrossProduct >= -1e-8) ||
+        (firstCrossProduct <= 1e-8 &&
+            secondCrossProduct <= 1e-8 &&
+            thirdCrossProduct <= 1e-8)
+    );
+}
+
+function triangleCrossProduct(
+    origin: RoadPoint,
+    first: RoadPoint,
+    second: RoadPoint,
+): number {
+    return (
+        (first.x - origin.x) * (second.z - origin.z) -
+        (first.z - origin.z) * (second.x - origin.x)
+    );
 }
 
 function expectInsertionSuccess(

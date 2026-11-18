@@ -44,7 +44,7 @@ describe('lane connection trajectories', () => {
         expectTrajectoryEndpointsMatchLanes(graph, trajectory);
     });
 
-    it('creates a safe right trajectory and rejects a looping left trajectory at an X-intersection', () => {
+    it('creates tangent-continuous right and left trajectories at an X-intersection', () => {
         const graph: LaneGraph = buildLaneGraph(
             createNetwork([
                 createSegment('west-road', 'west', 'center'),
@@ -63,17 +63,21 @@ describe('lane connection trajectories', () => {
             'west-road:forward:0',
             'north-road:forward:0',
         );
+        const leftTrajectory: LaneConnectionTrajectory = findTrajectory(
+            graph,
+            leftConnection.sourceLaneId,
+            leftConnection.targetLaneId,
+        );
 
         expect(rightTrajectory.points.length).toBeGreaterThan(2);
         expectTrajectoryEndpointsMatchLanes(graph, rightTrajectory);
         expectTrajectoryTangentContinuity(graph, rightTrajectory);
-        expect(graph.trajectoryIssues).toContainEqual({
-            connectionId: leftConnection.id,
-            reason: 'invalid-trajectory',
-        });
+        expectTrajectoryEndpointsMatchLanes(graph, leftTrajectory);
+        expectTrajectoryTangentContinuity(graph, leftTrajectory);
+        expect(graph.trajectoryIssues).toEqual([]);
     });
 
-    it('rejects unsafe T-intersection movements while keeping valid connectors', () => {
+    it('constructs all legal T-intersection connectors from trimmed endpoints', () => {
         const graph: LaneGraph = buildLaneGraph(
             createNetwork([
                 createSegment('west-road', 'west', 'center'),
@@ -82,13 +86,8 @@ describe('lane connection trajectories', () => {
             ]),
         );
 
-        expect(graph.trajectories.length).toBe(4);
-        expect(graph.trajectoryIssues).toHaveLength(2);
-        expect(
-            graph.trajectoryIssues.every(
-                (issue) => issue.reason === 'invalid-trajectory',
-            ),
-        ).toBe(true);
+        expect(graph.trajectories.length).toBe(6);
+        expect(graph.trajectoryIssues).toEqual([]);
         expectAllTrajectoryEndpointsMatchLanes(graph);
     });
 
@@ -105,8 +104,8 @@ describe('lane connection trajectories', () => {
             ]),
         );
 
-        expect(graph.trajectories).toHaveLength(1);
-        expect(graph.trajectoryIssues).toHaveLength(1);
+        expect(graph.trajectories).toHaveLength(2);
+        expect(graph.trajectoryIssues).toEqual([]);
         expectAllTrajectoriesEnterOutgoingLanes(graph);
     });
 
@@ -151,10 +150,9 @@ describe('lane connection trajectories', () => {
             ]),
         );
 
-        // The untrimmed junction leaves no room for the four straight
-        // narrowing connectors or the right turn from the rightmost lane.
-        expect(graph.trajectories).toHaveLength(0);
-        expect(graph.trajectoryIssues).toHaveLength(5);
+        // Narrowing remains physically constrained even after endpoint alignment.
+        expect(graph.trajectories).toHaveLength(1);
+        expect(graph.trajectoryIssues).toHaveLength(4);
         expect(
             graph.trajectoryIssues.every(
                 (issue) => issue.reason === 'invalid-trajectory',

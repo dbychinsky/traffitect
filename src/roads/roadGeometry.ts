@@ -55,6 +55,13 @@ export interface RoadCurveGuide {
     readonly angleDegrees: number;
 }
 
+/** Identifies the first sampled vehicle corner that leaves rendered pavement. */
+export interface VehiclePavementViolation {
+    readonly corner: RoadPoint;
+    readonly pathDistance: number;
+    readonly sampleIndex: number;
+}
+
 const MAXIMUM_CORNER_RADIUS: number = 2;
 const CURVE_SUBDIVISIONS: number = 8;
 const COLLINEAR_DIRECTION_DOT_PRODUCT: number = 0.999;
@@ -63,6 +70,7 @@ const CURVE_JOIN_OVERLAP: number = 0.12;
 const ROAD_PROFILE_TRANSITION_DISTANCE: number = 3;
 
 interface IncidentRoad {
+    readonly segmentId: string;
     readonly isCurve: boolean;
     readonly direction: RoadPoint;
     readonly length: number;
@@ -76,17 +84,44 @@ interface RoadJoin {
     readonly tangentDistance: number;
 }
 
+interface MultiRoadJunction {
+    readonly points: readonly RoadPoint[];
+    readonly trimsBySegmentId: ReadonlyMap<string, number>;
+}
+
+interface RoadEdgeIntersection {
+    readonly firstDistance: number;
+    readonly secondDistance: number;
+}
+
+const MINIMUM_JUNCTION_TRIM: number = 0.001;
+const LINE_INTERSECTION_EPSILON: number = 0.0001;
+
 /**
  * Creates non-overlapping section and junction boundaries for a road network.
  */
 export function createRoadRenderLayout(network: RoadNetwork): RoadRenderLayout {
     const nodeDegrees: ReadonlyMap<string, number> =
         calculateNodeDegrees(network);
+    const multiRoadJunctions: ReadonlyMap<string, MultiRoadJunction> =
+        createMultiRoadJunctions(network, nodeDegrees);
     const sections: readonly RoadRenderSection[] = network.segments.flatMap(
-        (segment) => createRenderSection(network, segment, nodeDegrees),
+        (segment) =>
+            createRenderSection(
+                network,
+                segment,
+                nodeDegrees,
+                multiRoadJunctions,
+            ),
     );
     const junctions: readonly RoadJunctionPolygon[] = network.nodes.flatMap(
-        (node) => createJunctionPolygon(network, node, nodeDegrees, sections),
+        (node) =>
+            createJunctionPolygon(
+                network,
+                node,
+                nodeDegrees,
+                multiRoadJunctions,
+            ),
     );
 
     return { sections, junctions };
@@ -182,22 +217,70 @@ export function isVehiclePathWithinPavement(
         return false;
     }
 
-    const sampledPath: readonly RoadPoint[] = samplePath(pathPoints);
+    return (
+        findFirstVehiclePavementViolation(
+            layout,
+            pathPoints,
+            vehicleLength,
+            vehicleWidth,
+        ) === null
+    );
+}
 
-    return sampledPath.every((point: RoadPoint, index: number) => {
+/** Returns the first sampled footprint corner outside rendered pavement. */
+export function findFirstVehiclePavementViolation(
+    layout: RoadRenderLayout,
+    pathPoints: readonly RoadPoint[],
+    vehicleLength: number,
+    vehicleWidth: number,
+): VehiclePavementViolation | null {
+    if (pathPoints.length < 2 || vehicleLength <= 0 || vehicleWidth <= 0) {
+        return {
+            corner: pathPoints[0] ?? { x: Number.NaN, z: Number.NaN },
+            pathDistance: 0,
+            sampleIndex: 0,
+        };
+    }
+
+    const sampledPath: readonly RoadPoint[] = samplePath(pathPoints);
+    let pathDistance: number = 0;
+
+    for (let index: number = 0; index < sampledPath.length; index += 1) {
         const tangent: RoadPoint | null = getPathTangent(sampledPath, index);
 
-        return (
-            tangent !== null &&
-            areVehicleCornersOnPavement(
-                layout,
-                point,
-                tangent,
-                vehicleLength,
-                vehicleWidth,
-            )
+        if (tangent === null) {
+            return {
+                corner: sampledPath[index],
+                pathDistance,
+                sampleIndex: index,
+            };
+        }
+
+        const outsideCorner: RoadPoint | null = findOutsideVehicleCorner(
+            layout,
+            sampledPath[index],
+            tangent,
+            vehicleLength,
+            vehicleWidth,
         );
-    });
+
+        if (outsideCorner !== null) {
+            return {
+                corner: outsideCorner,
+                pathDistance,
+                sampleIndex: index,
+            };
+        }
+
+        if (index < sampledPath.length - 1) {
+            pathDistance += calculateDistance(
+                sampledPath[index],
+                sampledPath[index + 1],
+            );
+        }
+    }
+
+    return null;
 }
 
 /** Triangulates a simple road-surface contour without adding a centre vertex. */
@@ -316,6 +399,442 @@ function calculateNodeDegrees(
     }
 
     return nodeDegrees;
+}
+
+function createMultiRoadJunctions(
+    network: RoadNetwork,
+    nodeDegrees: ReadonlyMap<string, number>,
+): ReadonlyMap<string, MultiRoadJunction> {
+    const junctions: Map<string, MultiRoadJunction> = new Map();
+
+    for (const node of network.nodes) {
+        if ((nodeDegrees.get(node.id) ?? 0) <= 2) {
+            continue;
+        }
+
+        const junction: MultiRoadJunction | null = createMultiRoadJunction(
+            network,
+            node,
+        );
+        if (junction !== null) {
+            junctions.set(node.id, junction);
+        }
+    }
+
+    return junctions;
+}
+
+function createMultiRoadJunction(
+    network: RoadNetwork,
+    node: RoadNode,
+): MultiRoadJunction | null {
+    const roads: readonly IncidentRoad[] = [
+        ...getIncidentRoads(network, node),
+    ].sort(compareIncidentRoadAngles);
+    const trimsBySegmentId: Map<string, number> = createJunctionTrims(roads);
+    const boundaryPoints: readonly RoadPoint[] = roads.flatMap((road) =>
+        createRoadBoundaryEndpoints(road, trimsBySegmentId),
+    );
+    const contour: readonly RoadPoint[] = createValidJunctionContour(
+        node.point,
+        boundaryPoints,
+    );
+
+    return contour.length < 3
+        ? null
+        : {
+              points: contour,
+              trimsBySegmentId,
+          };
+}
+
+function compareIncidentRoadAngles(
+    first: IncidentRoad,
+    second: IncidentRoad,
+): number {
+    return (
+        calculateAngle({ x: 0, z: 0 }, first.direction) -
+        calculateAngle({ x: 0, z: 0 }, second.direction)
+    );
+}
+
+function createJunctionTrims(
+    roads: readonly IncidentRoad[],
+): Map<string, number> {
+    const trimsBySegmentId: Map<string, number> = new Map(
+        roads.map((road) => [
+            road.segmentId,
+            calculateMinimumJunctionTrim(
+                getRoadWidth(road.profile),
+                road.length,
+            ),
+        ]),
+    );
+
+    for (let index: number = 0; index < roads.length; index += 1) {
+        const firstRoad: IncidentRoad = roads[index];
+        const secondRoad: IncidentRoad = roads[(index + 1) % roads.length];
+        const intersection: RoadEdgeIntersection | null =
+            calculateAdjacentRoadEdgeIntersection(firstRoad, secondRoad);
+
+        if (intersection !== null) {
+            updateJunctionTrim(
+                trimsBySegmentId,
+                firstRoad,
+                intersection.firstDistance,
+            );
+            updateJunctionTrim(
+                trimsBySegmentId,
+                secondRoad,
+                intersection.secondDistance,
+            );
+        }
+    }
+
+    return trimsBySegmentId;
+}
+
+function calculateMinimumJunctionTrim(
+    width: number,
+    availableLength: number,
+): number {
+    return Math.min(
+        Math.max(MINIMUM_JUNCTION_TRIM, width / 2),
+        availableLength * 0.4,
+    );
+}
+
+function calculateAdjacentRoadEdgeIntersection(
+    firstRoad: IncidentRoad,
+    secondRoad: IncidentRoad,
+): RoadEdgeIntersection | null {
+    const firstNormal: RoadPoint = createLeftNormal(firstRoad.direction);
+    const secondNormal: RoadPoint = createLeftNormal(secondRoad.direction);
+    const firstEdge: RoadPoint = offsetPoint(
+        firstRoad.pathPoints[0],
+        firstNormal,
+        getRoadWidth(firstRoad.profile) / 2,
+    );
+    const secondEdge: RoadPoint = offsetPoint(
+        secondRoad.pathPoints[0],
+        secondNormal,
+        -getRoadWidth(secondRoad.profile) / 2,
+    );
+
+    return calculateForwardLineIntersection(
+        firstEdge,
+        firstRoad.direction,
+        secondEdge,
+        secondRoad.direction,
+    );
+}
+
+function calculateForwardLineIntersection(
+    firstPoint: RoadPoint,
+    firstDirection: RoadPoint,
+    secondPoint: RoadPoint,
+    secondDirection: RoadPoint,
+): RoadEdgeIntersection | null {
+    const denominator: number = crossProduct(firstDirection, secondDirection);
+
+    if (Math.abs(denominator) <= LINE_INTERSECTION_EPSILON) {
+        return null;
+    }
+
+    const offset: RoadPoint = subtractPoints(secondPoint, firstPoint);
+    const firstDistance: number =
+        crossProduct(offset, secondDirection) / denominator;
+    const secondDistance: number =
+        crossProduct(offset, firstDirection) / denominator;
+
+    return firstDistance >= -POINT_EQUALITY_EPSILON &&
+        secondDistance >= -POINT_EQUALITY_EPSILON
+        ? {
+              firstDistance: Math.max(0, firstDistance),
+              secondDistance: Math.max(0, secondDistance),
+          }
+        : null;
+}
+
+function updateJunctionTrim(
+    trimsBySegmentId: Map<string, number>,
+    road: IncidentRoad,
+    requestedTrim: number,
+): void {
+    const maximumTrim: number = road.length * 0.4;
+    const currentTrim: number =
+        trimsBySegmentId.get(road.segmentId) ?? maximumTrim;
+    const boundedTrim: number = Math.min(maximumTrim, requestedTrim);
+
+    trimsBySegmentId.set(road.segmentId, Math.max(currentTrim, boundedTrim));
+}
+
+function createRoadBoundaryEndpoints(
+    road: IncidentRoad,
+    trimsBySegmentId: ReadonlyMap<string, number>,
+): readonly [RoadPoint, RoadPoint] {
+    const trim: number = trimsBySegmentId.get(road.segmentId) ?? 0;
+    const centrePoint: RoadPoint = getPointAtPathDistance(
+        road.pathPoints,
+        trim,
+    );
+    const direction: RoadPoint = getPathDirectionAtDistance(
+        road.pathPoints,
+        trim,
+    );
+    const normal: RoadPoint = createLeftNormal(direction);
+    const halfWidth: number = getRoadWidth(road.profile) / 2;
+
+    return [
+        offsetPoint(centrePoint, normal, -halfWidth),
+        offsetPoint(centrePoint, normal, halfWidth),
+    ];
+}
+
+function getPathDirectionAtDistance(
+    points: readonly RoadPoint[],
+    targetDistance: number,
+): RoadPoint {
+    let travelledDistance: number = 0;
+
+    for (let index: number = 0; index < points.length - 1; index += 1) {
+        const startPoint: RoadPoint = points[index];
+        const endPoint: RoadPoint = points[index + 1];
+        const segmentLength: number = calculateDistance(startPoint, endPoint);
+
+        if (targetDistance <= travelledDistance + segmentLength) {
+            return calculateUnitDirection(startPoint, endPoint);
+        }
+
+        travelledDistance += segmentLength;
+    }
+
+    return calculateUnitDirection(points.at(-2)!, points.at(-1)!);
+}
+
+function createLeftNormal(direction: RoadPoint): RoadPoint {
+    return { x: -direction.z, z: direction.x };
+}
+
+function createValidJunctionContour(
+    nodePoint: RoadPoint,
+    boundaryPoints: readonly RoadPoint[],
+): readonly RoadPoint[] {
+    const convexFallback: readonly RoadPoint[] =
+        createConvexFallbackContour(boundaryPoints);
+
+    if (isValidJunctionContour(convexFallback)) {
+        return convexFallback;
+    }
+
+    const orderedPoints: readonly RoadPoint[] =
+        deduplicateAdjacentPoints(boundaryPoints);
+
+    if (isValidJunctionContour(orderedPoints)) {
+        return orderedPoints;
+    }
+
+    const fallbackPoints: readonly RoadPoint[] = sortPointsAroundNode(
+        nodePoint,
+        boundaryPoints,
+    );
+
+    if (isValidJunctionContour(fallbackPoints)) {
+        return fallbackPoints;
+    }
+
+    return [];
+}
+
+function deduplicateAdjacentPoints(
+    points: readonly RoadPoint[],
+): readonly RoadPoint[] {
+    const deduplicatedPoints: RoadPoint[] = [];
+
+    for (const point of points) {
+        if (
+            deduplicatedPoints.length === 0 ||
+            !arePointsEqual(point, deduplicatedPoints.at(-1)!)
+        ) {
+            deduplicatedPoints.push(point);
+        }
+    }
+
+    if (
+        deduplicatedPoints.length > 1 &&
+        arePointsEqual(deduplicatedPoints[0], deduplicatedPoints.at(-1)!)
+    ) {
+        deduplicatedPoints.pop();
+    }
+
+    return deduplicatedPoints;
+}
+
+function sortPointsAroundNode(
+    nodePoint: RoadPoint,
+    points: readonly RoadPoint[],
+): readonly RoadPoint[] {
+    const sortedPoints: readonly RoadPoint[] = [...points].sort(
+        (firstPoint, secondPoint) =>
+            calculateAngle(nodePoint, firstPoint) -
+            calculateAngle(nodePoint, secondPoint),
+    );
+
+    return deduplicateAdjacentPoints(sortedPoints);
+}
+
+function createConvexFallbackContour(
+    boundaryPoints: readonly RoadPoint[],
+): readonly RoadPoint[] {
+    const sortedPoints: readonly RoadPoint[] = [...boundaryPoints]
+        .sort((firstPoint, secondPoint) =>
+            firstPoint.x === secondPoint.x
+                ? firstPoint.z - secondPoint.z
+                : firstPoint.x - secondPoint.x,
+        )
+        .filter(
+            (point, index, points) =>
+                index === 0 || !arePointsEqual(point, points[index - 1]),
+        );
+
+    if (sortedPoints.length < 3) {
+        return sortedPoints;
+    }
+
+    const lowerHull: RoadPoint[] = createConvexHullHalf(sortedPoints);
+    const upperHull: RoadPoint[] = createConvexHullHalf(
+        [...sortedPoints].reverse(),
+    );
+
+    return [...lowerHull.slice(0, -1), ...upperHull.slice(0, -1)];
+}
+
+function createConvexHullHalf(points: readonly RoadPoint[]): RoadPoint[] {
+    const hull: RoadPoint[] = [];
+
+    for (const point of points) {
+        while (
+            hull.length >= 2 &&
+            crossProduct(
+                subtractPoints(hull.at(-1)!, hull.at(-2)!),
+                subtractPoints(point, hull.at(-1)!),
+            ) <= POINT_EQUALITY_EPSILON
+        ) {
+            hull.pop();
+        }
+
+        hull.push(point);
+    }
+
+    return hull;
+}
+
+function isValidJunctionContour(points: readonly RoadPoint[]): boolean {
+    if (
+        points.length < 3 ||
+        Math.abs(calculatePolygonSignedArea(points)) <= POINT_EQUALITY_EPSILON
+    ) {
+        return false;
+    }
+
+    return (
+        !hasContourSelfIntersection(points) &&
+        hasOnlyNonDegenerateTriangles(points)
+    );
+}
+
+function hasContourSelfIntersection(points: readonly RoadPoint[]): boolean {
+    for (
+        let firstIndex: number = 0;
+        firstIndex < points.length;
+        firstIndex += 1
+    ) {
+        const firstNextIndex: number = (firstIndex + 1) % points.length;
+
+        for (
+            let secondIndex: number = firstIndex + 1;
+            secondIndex < points.length;
+            secondIndex += 1
+        ) {
+            const secondNextIndex: number = (secondIndex + 1) % points.length;
+
+            if (
+                firstIndex === secondIndex ||
+                firstNextIndex === secondIndex ||
+                secondNextIndex === firstIndex
+            ) {
+                continue;
+            }
+
+            if (
+                doLineSegmentsIntersect(
+                    points[firstIndex],
+                    points[firstNextIndex],
+                    points[secondIndex],
+                    points[secondNextIndex],
+                )
+            ) {
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
+function doLineSegmentsIntersect(
+    firstStart: RoadPoint,
+    firstEnd: RoadPoint,
+    secondStart: RoadPoint,
+    secondEnd: RoadPoint,
+): boolean {
+    const firstDirection: RoadPoint = subtractPoints(firstEnd, firstStart);
+    const secondDirection: RoadPoint = subtractPoints(secondEnd, secondStart);
+    const denominator: number = crossProduct(firstDirection, secondDirection);
+
+    if (Math.abs(denominator) <= LINE_INTERSECTION_EPSILON) {
+        return false;
+    }
+
+    const offset: RoadPoint = subtractPoints(secondStart, firstStart);
+    const firstProgress: number =
+        crossProduct(offset, secondDirection) / denominator;
+    const secondProgress: number =
+        crossProduct(offset, firstDirection) / denominator;
+
+    return (
+        firstProgress > POINT_EQUALITY_EPSILON &&
+        firstProgress < 1 - POINT_EQUALITY_EPSILON &&
+        secondProgress > POINT_EQUALITY_EPSILON &&
+        secondProgress < 1 - POINT_EQUALITY_EPSILON
+    );
+}
+
+function hasOnlyNonDegenerateTriangles(points: readonly RoadPoint[]): boolean {
+    const indices: readonly number[] = triangulateRoadPolygon(points);
+
+    if (indices.length !== (points.length - 2) * 3) {
+        return false;
+    }
+
+    for (let index: number = 0; index < indices.length; index += 3) {
+        const firstPoint: RoadPoint = points[indices[index]];
+        const secondPoint: RoadPoint = points[indices[index + 1]];
+        const thirdPoint: RoadPoint = points[indices[index + 2]];
+
+        if (
+            Math.abs(
+                crossProduct(
+                    subtractPoints(secondPoint, firstPoint),
+                    subtractPoints(thirdPoint, firstPoint),
+                ),
+            ) <= POINT_EQUALITY_EPSILON
+        ) {
+            return false;
+        }
+    }
+
+    return true;
 }
 
 function findEarIndex(
@@ -464,6 +983,7 @@ function createRenderSection(
     network: RoadNetwork,
     segment: RoadSegment,
     nodeDegrees: ReadonlyMap<string, number>,
+    multiRoadJunctions: ReadonlyMap<string, MultiRoadJunction>,
 ): readonly RoadRenderSection[] {
     const points: readonly [RoadPoint, RoadPoint] | null =
         resolveRoadSegmentPoints(network, segment);
@@ -491,15 +1011,19 @@ function createRenderSection(
         network,
         segment.startNodeId,
         startDegree,
+        segment.id,
         width,
         segmentLength,
+        multiRoadJunctions,
     );
     const endTrim: number = calculateJunctionTrim(
         network,
         segment.endNodeId,
         endDegree,
+        segment.id,
         width,
         segmentLength,
+        multiRoadJunctions,
     );
 
     return [
@@ -610,15 +1134,23 @@ function calculateJunctionTrim(
     network: RoadNetwork,
     nodeId: string,
     nodeDegree: number,
+    segmentId: string,
     width: number,
     availableLength: number,
+    multiRoadJunctions: ReadonlyMap<string, MultiRoadJunction>,
 ): number {
     if (nodeDegree <= 1) {
         return 0;
     }
 
     if (nodeDegree > 2) {
-        return Math.min(width / 2, availableLength * 0.4);
+        const junction: MultiRoadJunction | undefined =
+            multiRoadJunctions.get(nodeId);
+
+        return (
+            junction?.trimsBySegmentId.get(segmentId) ??
+            calculateMinimumJunctionTrim(width, availableLength)
+        );
     }
 
     const node: RoadNode | null = getRoadNode(network, nodeId);
@@ -632,7 +1164,7 @@ function createJunctionPolygon(
     network: RoadNetwork,
     node: RoadNode,
     nodeDegrees: ReadonlyMap<string, number>,
-    sections: readonly RoadRenderSection[],
+    multiRoadJunctions: ReadonlyMap<string, MultiRoadJunction>,
 ): readonly RoadJunctionPolygon[] {
     const nodeDegree: number = nodeDegrees.get(node.id) ?? 0;
 
@@ -656,22 +1188,8 @@ function createJunctionPolygon(
               ];
     }
 
-    const boundaryPoints: RoadPoint[] = [];
-
-    for (const segment of network.segments) {
-        if (getOppositeNodeId(segment, node.id) === null) {
-            continue;
-        }
-
-        const section: RoadRenderSection | undefined = sections.find(
-            (item) => item.id === segment.id,
-        );
-        if (section !== undefined) {
-            appendSegmentBoundaryPoints(boundaryPoints, node, segment, section);
-        }
-    }
-
-    const points: readonly RoadPoint[] = createJunctionContour(boundaryPoints);
+    const points: readonly RoadPoint[] =
+        multiRoadJunctions.get(node.id)?.points ?? [];
 
     return points.length >= 3
         ? [
@@ -843,6 +1361,7 @@ function createIncidentRoad(
     );
 
     return {
+        segmentId: segment.id,
         isCurve: segment.controlPoint !== undefined,
         direction,
         length: calculateRoadPathLength(pathPoints),
@@ -1024,32 +1543,6 @@ function normalizeAngle(angle: number): number {
     return Math.atan2(Math.sin(angle), Math.cos(angle));
 }
 
-function appendSegmentBoundaryPoints(
-    boundaryPoints: RoadPoint[],
-    node: RoadNode,
-    segment: RoadSegment,
-    section: RoadRenderSection,
-): void {
-    if (getOppositeNodeId(segment, node.id) === null) {
-        return;
-    }
-    const path: readonly RoadPoint[] = section.pathPoints;
-    const isStart: boolean = segment.startNodeId === node.id;
-    const centrePoint: RoadPoint = isStart ? path[0] : path.at(-1)!;
-    const neighbor: RoadPoint = isStart ? path[1] : path.at(-2)!;
-    const direction: RoadPoint = calculateUnitDirection(centrePoint, neighbor);
-    const width: number = getRoadWidth(segment.profile);
-    const normal: RoadPoint = {
-        x: -direction.z,
-        z: direction.x,
-    };
-
-    boundaryPoints.push(
-        offsetPoint(centrePoint, normal, width / 2),
-        offsetPoint(centrePoint, normal, -width / 2),
-    );
-}
-
 function getOppositeNodeId(
     segment: RoadSegment,
     nodeId: string,
@@ -1059,69 +1552,6 @@ function getOppositeNodeId(
     }
 
     return segment.endNodeId === nodeId ? segment.startNodeId : null;
-}
-
-function createJunctionContour(
-    boundaryPoints: readonly RoadPoint[],
-): readonly RoadPoint[] {
-    const sortedPoints: readonly RoadPoint[] =
-        sortAndDeduplicatePoints(boundaryPoints);
-
-    if (sortedPoints.length < 3) {
-        return sortedPoints;
-    }
-
-    const lowerHull: RoadPoint[] = createConvexHullHalf(sortedPoints);
-    const upperHull: RoadPoint[] = createConvexHullHalf(
-        [...sortedPoints].reverse(),
-    );
-
-    return [...lowerHull.slice(0, -1), ...upperHull.slice(0, -1)];
-}
-
-function sortAndDeduplicatePoints(
-    points: readonly RoadPoint[],
-): readonly RoadPoint[] {
-    const sortedPoints: readonly RoadPoint[] = [...points].sort(
-        (firstPoint, secondPoint) =>
-            firstPoint.x === secondPoint.x
-                ? firstPoint.z - secondPoint.z
-                : firstPoint.x - secondPoint.x,
-    );
-
-    return sortedPoints.filter(
-        (point, index) =>
-            index === 0 || !arePointsEqual(point, sortedPoints[index - 1]),
-    );
-}
-
-function createConvexHullHalf(points: readonly RoadPoint[]): RoadPoint[] {
-    const hull: RoadPoint[] = [];
-
-    for (const point of points) {
-        while (
-            hull.length >= 2 &&
-            calculateHullTurn(hull.at(-2)!, hull.at(-1)!, point) <=
-                POINT_EQUALITY_EPSILON
-        ) {
-            hull.pop();
-        }
-
-        hull.push(point);
-    }
-
-    return hull;
-}
-
-function calculateHullTurn(
-    startPoint: RoadPoint,
-    middlePoint: RoadPoint,
-    endPoint: RoadPoint,
-): number {
-    return crossProduct(
-        subtractPoints(middlePoint, startPoint),
-        subtractPoints(endPoint, middlePoint),
-    );
 }
 
 function calculateAngle(centrePoint: RoadPoint, point: RoadPoint): number {
@@ -1268,20 +1698,20 @@ function getPathTangent(
           };
 }
 
-function areVehicleCornersOnPavement(
+function findOutsideVehicleCorner(
     layout: RoadRenderLayout,
     centre: RoadPoint,
     tangent: RoadPoint,
     vehicleLength: number,
     vehicleWidth: number,
-): boolean {
+): RoadPoint | null {
     const normal: RoadPoint = { x: -tangent.z, z: tangent.x };
     const halfLength: number = vehicleLength / 2;
     const halfWidth: number = vehicleWidth / 2;
 
-    return [-halfLength, halfLength].every((longitudinalOffset: number) =>
-        [-halfWidth, halfWidth].every((lateralOffset: number) =>
-            isPointOnRenderedPavement(layout, {
+    for (const longitudinalOffset of [-halfLength, halfLength]) {
+        for (const lateralOffset of [-halfWidth, halfWidth]) {
+            const corner: RoadPoint = {
                 x:
                     centre.x +
                     tangent.x * longitudinalOffset +
@@ -1290,9 +1720,15 @@ function areVehicleCornersOnPavement(
                     centre.z +
                     tangent.z * longitudinalOffset +
                     normal.z * lateralOffset,
-            }),
-        ),
-    );
+            };
+
+            if (!isPointOnRenderedPavement(layout, corner)) {
+                return corner;
+            }
+        }
+    }
+
+    return null;
 }
 
 function isPointOnRenderedPavement(

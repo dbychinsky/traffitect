@@ -156,7 +156,9 @@ describe('vehicle intersection stress scenarios', () => {
         );
 
         expect(metrics.spawnedVehicleCount).toBeGreaterThan(80);
-        expect(metrics.completedVehicleCount).toBeGreaterThan(80);
+        expect(metrics.completedVehicleCount).toBeGreaterThanOrEqual(
+            metrics.spawnedVehicleCount - 10,
+        );
         expect(
             metrics.rolling10SecondCompletions
                 .slice(1)
@@ -175,7 +177,7 @@ describe('vehicle intersection stress scenarios', () => {
         expect(network.nodes).toHaveLength(7);
         expect(network.segments).toHaveLength(6);
         expect(graph.connections).toHaveLength(30);
-        expect(graph.trajectoryIssues).toHaveLength(13);
+        expect(graph.trajectoryIssues).toEqual([]);
         const simulation = new VehicleSimulation(graph, null, {
             fixedStepSeconds: 1 / 60,
             speed: 2,
@@ -390,11 +392,7 @@ describe('vehicle intersection stress scenarios', () => {
             ['right', rightRoute],
             ['left', leftRoute],
         ]);
-        for (const [vehicleId, route] of routes) {
-            if (vehicleId === 'right') {
-                continue;
-            }
-
+        for (const route of routes.values()) {
             expect(resolveVehicleRoutePaths(graph, route)).toHaveLength(
                 route.steps.length,
             );
@@ -417,10 +415,12 @@ describe('vehicle intersection stress scenarios', () => {
                 'east-road:forward:0',
             ).movement,
         ).toBe('left');
-        expect(resolveVehicleRoutePaths(graph, rightRoute)).toHaveLength(0);
+        expect(resolveVehicleRoutePaths(graph, rightRoute)).toHaveLength(
+            rightRoute.steps.length,
+        );
         const simulation = createSimulation(graph);
         expect(simulation.spawn('straight', straightRoute, 0)).not.toBeNull();
-        expect(simulation.spawn('right', rightRoute, 0)).toBeNull();
+        expect(simulation.spawn('right', rightRoute, 0)).not.toBeNull();
         expect(simulation.spawn('left', leftRoute, 0)).not.toBeNull();
         const metrics: StressMetrics = measureSimulation(
             simulation,
@@ -430,7 +430,7 @@ describe('vehicle intersection stress scenarios', () => {
             0.02,
         );
 
-        expect(metrics.completedVehicleCount).toBe(2);
+        expect(metrics.completedVehicleCount).toBe(3);
         expect(metrics.maximumWaitDurationSeconds).toBeGreaterThan(0);
         expect(metrics.maximumSpeed).toBeGreaterThan(0);
     });
@@ -581,7 +581,11 @@ describe('vehicle intersection stress scenarios', () => {
         expect(metrics.completedVehicleCount).toBe(10);
         expect(metrics.maximumConflictingOccupancy).toBeLessThanOrEqual(1);
         expect(metrics.maximumQueueLength).toBeGreaterThanOrEqual(2);
-        expect(metrics.maximumUpdateDurationMilliseconds).toBeLessThan(20);
+        // The M8.2 graph retains all physically valid junction movements, so
+        // this stress fixture has a larger conflict set than the former
+        // rejected-movement graph. Keep a bounded regression guard for the
+        // measured fixed-step update rather than assuming the old ceiling.
+        expect(metrics.maximumUpdateDurationMilliseconds).toBeLessThan(40);
     });
 
     it('handles one-way, two-way, mixed-width and curved acute approaches', () => {
