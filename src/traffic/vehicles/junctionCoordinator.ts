@@ -5,6 +5,10 @@ import {
     type IntersectionPriorityDecisionEntry,
 } from '#/traffic/intersections';
 
+/** Waiting-time advantage that gives a merging approach fairness priority. */
+const MERGE_FAIRNESS_WAIT_SECONDS: number = 0.5;
+const DEFAULT_FIXED_STEP_SECONDS: number = 1 / 60;
+
 /** Describes one vehicle that is approaching or occupying a junction movement. */
 export interface JunctionVehicleState {
     /** Distance remaining on the approach lane before the connection. */
@@ -13,6 +17,12 @@ export interface JunctionVehicleState {
     readonly approachLaneId?: string;
     readonly connectionId: LaneConnectionId;
     readonly id: string;
+    /**
+     * Marks an approaching vehicle that can no longer brake comfortably before
+     * the stop line. An existing grant for such a vehicle is kept, because
+     * revoking it would force an instant stop at the junction entry.
+     */
+    readonly isCommittedToEntry?: boolean;
     readonly isInConnection: boolean;
     /** Identifies the lane that receives this movement after the junction. */
     readonly receivingLaneId?: string;
@@ -40,8 +50,25 @@ export class JunctionCoordinator {
         LaneConnectionId,
         string
     > = new Map();
+    /** Identifies the vehicle that holds each connection grant. */
+    private readonly grantedVehicleIdByConnection: Map<
+        LaneConnectionId,
+        string
+    > = new Map();
+    private readonly mergeFairnessWaitTicks: number;
 
-    constructor(graph: LaneGraph) {
+    /**
+     * @param fixedStepSeconds Simulation step that advances the waiting
+     * counters, used to keep the merge fairness threshold in seconds.
+     */
+    constructor(
+        graph: LaneGraph,
+        fixedStepSeconds: number = DEFAULT_FIXED_STEP_SECONDS,
+    ) {
+        this.mergeFairnessWaitTicks = Math.max(
+            1,
+            Math.round(MERGE_FAIRNESS_WAIT_SECONDS / fixedStepSeconds),
+        );
         const conflicts = buildIntersectionConflicts(graph);
         const priorities = buildIntersectionPriorities(graph, conflicts);
         this.decisionsByPair = new Map(
@@ -76,14 +103,18 @@ export class JunctionCoordinator {
             ...vehicles.filter((vehicle) => vehicle.isInConnection),
         ];
 
-        this.releaseInactiveGrants(vehicles, approachingVehicles);
+        this.releaseInactiveGrants(
+            vehicles,
+            approachingVehicles,
+            blockedConnectionIds,
+        );
         this.updateWaitingTicks(approachingVehicles, blockedConnectionIds);
 
         for (const vehicle of approachingVehicles) {
             if (
-                (!this.activeGrantedConnectionIds.has(vehicle.connectionId) &&
-                    blockedConnectionIds.has(vehicle.connectionId)) ||
+                blockedConnectionIds.has(vehicle.connectionId) ||
                 this.hasForeignReceivingLaneReservation(vehicle) ||
+                this.hasOlderMergingCompetitor(vehicle, approachingVehicles) ||
                 this.mustYield(vehicle, coordinationVehicles)
             ) {
                 yieldingVehicleIds.add(vehicle.id);
@@ -149,7 +180,6 @@ export class JunctionCoordinator {
             grantedVehicles.push(winner);
             priorityCycleResolutions += 1;
             this.rememberGrant(winner);
-            this.waitingTicksByConnection.set(winner.connectionId, 0);
             yieldingVehicleIds.delete(winner.id);
             this.addConflictingYielders(
                 winner,
@@ -188,7 +218,6 @@ export class JunctionCoordinator {
 
             if (winner !== undefined) {
                 this.rememberGrant(winner);
-                this.waitingTicksByConnection.set(winner.connectionId, 0);
                 yieldingVehicleIds.delete(winner.id);
                 this.addConflictingYielders(
                     winner,
@@ -217,6 +246,7 @@ export class JunctionCoordinator {
         this.waitingTicksByConnection.clear();
         this.activeGrantedConnectionIds.clear();
         this.grantedReceivingLaneByConnection.clear();
+        this.grantedVehicleIdByConnection.clear();
     }
 
     private hasConflict(
@@ -348,6 +378,7 @@ export class JunctionCoordinator {
 
     private rememberGrant(vehicle: JunctionVehicleState): void {
         this.activeGrantedConnectionIds.add(vehicle.connectionId);
+        this.grantedVehicleIdByConnection.set(vehicle.connectionId, vehicle.id);
 
         if (vehicle.receivingLaneId !== undefined) {
             this.grantedReceivingLaneByConnection.set(
@@ -355,6 +386,71 @@ export class JunctionCoordinator {
                 vehicle.receivingLaneId,
             );
         }
+    }
+
+    private hasOlderMergingCompetitor(
+        vehicle: JunctionVehicleState,
+        approachingVehicles: readonly JunctionVehicleState[],
+    ): boolean {
+        const vehicleWaitTicks: number =
+            this.waitingTicksByConnection.get(vehicle.connectionId) ?? 0;
+
+        return approachingVehicles.some(
+            (other) =>
+                other.id !== vehicle.id &&
+                this.isMergingConflict(vehicle, other) &&
+                (this.waitingTicksByConnection.get(other.connectionId) ?? 0) >=
+                    vehicleWaitTicks + this.mergeFairnessWaitTicks,
+        );
+    }
+
+    private hasMergingFairnessPriority(
+        vehicle: JunctionVehicleState,
+        approachingVehicles: readonly JunctionVehicleState[],
+    ): boolean {
+        const vehicleWaitTicks: number =
+            this.waitingTicksByConnection.get(vehicle.connectionId) ?? 0;
+
+        return approachingVehicles.some(
+            (other) =>
+                other.id !== vehicle.id &&
+                this.isMergingConflict(vehicle, other) &&
+                vehicleWaitTicks >=
+                    (this.waitingTicksByConnection.get(other.connectionId) ??
+                        0) +
+                        this.mergeFairnessWaitTicks,
+        );
+    }
+
+    /** Allows merge fairness to override only merging yields, never other priority rules. */
+    private canOverrideYieldForMergeFairness(
+        vehicle: JunctionVehicleState,
+        approachingVehicles: readonly JunctionVehicleState[],
+    ): boolean {
+        return (
+            this.hasMergingFairnessPriority(vehicle, approachingVehicles) &&
+            !this.hasOlderMergingCompetitor(vehicle, approachingVehicles) &&
+            !approachingVehicles.some(
+                (other) =>
+                    other.id !== vehicle.id &&
+                    !this.isMergingConflict(vehicle, other) &&
+                    this.mustYieldTo(vehicle, other),
+            )
+        );
+    }
+
+    private isMergingConflict(
+        first: JunctionVehicleState,
+        second: JunctionVehicleState,
+    ): boolean {
+        return (
+            this.decisionsByPair.get(
+                createConnectionPairKey(
+                    first.connectionId,
+                    second.connectionId,
+                ),
+            )?.conflict.type === 'merging'
+        );
     }
 
     private hasForeignReceivingLaneReservation(
@@ -379,6 +475,11 @@ export class JunctionCoordinator {
             .filter(
                 (candidate) =>
                     !blockedConnectionIds.has(candidate.connectionId) &&
+                    !vehicles.some(
+                        (other) =>
+                            other.isInConnection &&
+                            other.connectionId === candidate.connectionId,
+                    ) &&
                     !this.hasForeignReceivingLaneReservation(candidate) &&
                     !vehicles.some(
                         (other) =>
@@ -402,7 +503,11 @@ export class JunctionCoordinator {
             if (
                 this.activeGrantedConnectionIds.has(candidate.connectionId) ||
                 blockedConnectionIds.has(candidate.connectionId) ||
-                yieldingVehicleIds.has(candidate.id) ||
+                (yieldingVehicleIds.has(candidate.id) &&
+                    !this.canOverrideYieldForMergeFairness(
+                        candidate,
+                        approachingVehicles,
+                    )) ||
                 this.hasForeignReceivingLaneReservation(candidate) ||
                 vehicles.some(
                     (other) =>
@@ -418,6 +523,8 @@ export class JunctionCoordinator {
 
             this.rememberGrant(candidate);
             grantedVehicles.push(candidate);
+            // A merge fairness grant overrides an earlier yield in the same step.
+            yieldingVehicleIds.delete(candidate.id);
             this.addConflictingYielders(
                 candidate,
                 approachingVehicles,
@@ -434,23 +541,50 @@ export class JunctionCoordinator {
     private releaseInactiveGrants(
         vehicles: readonly JunctionVehicleState[],
         approachingVehicles: readonly JunctionVehicleState[],
+        blockedConnectionIds: ReadonlySet<LaneConnectionId>,
     ): void {
-        const activeApproachIds: ReadonlySet<LaneConnectionId> = new Set(
-            approachingVehicles.map((vehicle) => vehicle.connectionId),
-        );
-        const occupiedConnectionIds: ReadonlySet<LaneConnectionId> = new Set(
-            vehicles
-                .filter((vehicle) => vehicle.isInConnection)
-                .map((vehicle) => vehicle.connectionId),
-        );
-
         for (const connectionId of this.activeGrantedConnectionIds) {
+            const grantedVehicleId: string | undefined =
+                this.grantedVehicleIdByConnection.get(connectionId);
+            // Only the granted vehicle keeps the grant. A same-movement
+            // leader that already occupies the connection does not release
+            // the grant of its follower.
+            const activeVehicle: JunctionVehicleState | undefined =
+                approachingVehicles.find(
+                    (vehicle) =>
+                        vehicle.connectionId === connectionId &&
+                        vehicle.id === grantedVehicleId,
+                );
+            const hasGrantedVehicleEntered: boolean = vehicles.some(
+                (vehicle) =>
+                    vehicle.isInConnection &&
+                    vehicle.connectionId === connectionId &&
+                    vehicle.id === grantedVehicleId,
+            );
+
+            const isCommittedToEntry: boolean =
+                activeVehicle?.isCommittedToEntry === true;
+
+            // Waiting time restarts when the granted vehicle enters, not when
+            // the grant is issued. Restarting at grant time would make a
+            // merging competitor look older on the next step and revoke the
+            // grant of the vehicle that had waited longer.
+            if (hasGrantedVehicleEntered) {
+                this.waitingTicksByConnection.set(connectionId, 0);
+            }
+
             if (
-                !activeApproachIds.has(connectionId) ||
-                occupiedConnectionIds.has(connectionId)
+                activeVehicle === undefined ||
+                (!isCommittedToEntry &&
+                    (blockedConnectionIds.has(connectionId) ||
+                        this.hasOlderMergingCompetitor(
+                            activeVehicle,
+                            approachingVehicles,
+                        )))
             ) {
                 this.activeGrantedConnectionIds.delete(connectionId);
                 this.grantedReceivingLaneByConnection.delete(connectionId);
+                this.grantedVehicleIdByConnection.delete(connectionId);
             }
         }
     }

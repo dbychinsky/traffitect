@@ -147,9 +147,9 @@ export function RoadNetwork(): ReactElement {
                         points={previewRoad.points}
                         profile={previewRoad.profile}
                         color={
-                            draft?.isPreviewAngleSnapped
-                                ? sceneColors.roadAngleSnap
-                                : sceneColors.roadPreview
+                            draft?.previewValidation?.isValid === false
+                                ? sceneColors.roadPreviewInvalid
+                                : sceneColors.roadPreviewValid
                         }
                     />
                     <RoadLengthIndicator
@@ -747,7 +747,7 @@ function RoadDraftStartMarker({
                 args={[0.16, getRoadWidth(profile) / 2, END_CAP_SEGMENTS]}
             />
             <meshBasicMaterial
-                color={sceneColors.roadPreview}
+                color={sceneColors.roadPreviewValid}
                 side={DoubleSide}
             />
         </mesh>

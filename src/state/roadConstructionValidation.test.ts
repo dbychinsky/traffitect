@@ -1,0 +1,278 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+    createRoadNetwork,
+    insertRoadSegment,
+    type RoadNetwork,
+} from '#/roads/network';
+import type { RoadPreviewValidation } from '#/roads/model';
+import {
+    createMemoizedRoadConstructionValidator,
+    validateRoadConstruction,
+    type RoadConstructionCandidate,
+} from './roadConstructionValidation';
+
+describe('validateRoadConstruction', () => {
+    it('accepts a curved connection between two different roads', () => {
+        const network: RoadNetwork = createTwoRoadNetwork();
+
+        expect(
+            validateRoadConstruction(network, {
+                controlPoint: { x: -3, z: 3 },
+                endNodeId: null,
+                endPoint: { x: 0, z: 5 },
+                profile: 'two-lane',
+                startNodeId: null,
+                startPoint: { x: -5, z: 0 },
+            }),
+        ).toEqual({ isValid: true });
+    });
+
+    it('accepts a one-way straight ramp between two different roads', () => {
+        const network: RoadNetwork = createTwoRoadNetwork();
+
+        expect(
+            validateRoadConstruction(network, {
+                endNodeId: null,
+                endPoint: { x: 0, z: 5 },
+                profile: 'one-way-one-lane',
+                startNodeId: null,
+                startPoint: { x: 5, z: 0 },
+            }),
+        ).toEqual({ isValid: true });
+    });
+
+    it('rejects a curved connection to the same road segment', () => {
+        const networkResult = insertRoadSegment(
+            createRoadNetwork(),
+            null,
+            { x: -10, z: 0 },
+            null,
+            { x: 10, z: 0 },
+        );
+
+        if (!networkResult.success) {
+            throw new Error('Failed to create validation fixture.');
+        }
+
+        expect(
+            validateRoadConstruction(networkResult.network, {
+                controlPoint: { x: 0, z: 8 },
+                endNodeId: null,
+                endPoint: { x: 5, z: 0 },
+                profile: 'two-lane',
+                startNodeId: null,
+                startPoint: { x: -5, z: 0 },
+            }),
+        ).toEqual({ isValid: false, reason: 'same-road-segment' });
+    });
+
+    it('rejects a curve from a shared node back to one of its segments', () => {
+        const network: RoadNetwork = createJoinedRoadNetwork();
+        const sharedNode = network.nodes.find(
+            (node) => node.point.x === 0 && node.point.z === 0,
+        );
+
+        if (sharedNode === undefined) {
+            throw new Error('Failed to find the shared node fixture.');
+        }
+
+        for (const endPoint of [
+            { x: -5, z: 0 },
+            { x: 5, z: 0 },
+        ]) {
+            expect(
+                validateRoadConstruction(network, {
+                    controlPoint: { x: endPoint.x / 2, z: 6 },
+                    endNodeId: null,
+                    endPoint,
+                    profile: 'two-lane',
+                    startNodeId: sharedNode.id,
+                    startPoint: sharedNode.point,
+                }),
+            ).toEqual({ isValid: false, reason: 'same-road-segment' });
+        }
+    });
+
+    it('accepts a curve from a shared node to a different road', () => {
+        const joinedNetwork: RoadNetwork = createJoinedRoadNetwork();
+        const separateRoad = insertRoadSegment(
+            joinedNetwork,
+            null,
+            { x: -10, z: 12 },
+            null,
+            { x: 10, z: 12 },
+        );
+
+        if (!separateRoad.success) {
+            throw new Error('Failed to create separate road fixture.');
+        }
+
+        const sharedNode = separateRoad.network.nodes.find(
+            (node) => node.point.x === 0 && node.point.z === 0,
+        );
+
+        if (sharedNode === undefined) {
+            throw new Error('Failed to find the shared node fixture.');
+        }
+
+        expect(
+            validateRoadConstruction(separateRoad.network, {
+                controlPoint: { x: 4, z: 6 },
+                endNodeId: null,
+                endPoint: { x: 5, z: 12 },
+                profile: 'two-lane',
+                startNodeId: sharedNode.id,
+                startPoint: sharedNode.point,
+            }),
+        ).toEqual({ isValid: true });
+    });
+
+    it('rejects a one-way curve with no reachable lane route', () => {
+        const firstRoad = insertRoadSegment(
+            createRoadNetwork(),
+            null,
+            { x: 10, z: 0 },
+            null,
+            { x: 20, z: 0 },
+            'one-way-one-lane',
+        );
+        if (!firstRoad.success) {
+            throw new Error('Failed to create first route fixture.');
+        }
+
+        const secondRoad = insertRoadSegment(
+            firstRoad.network,
+            null,
+            { x: 0, z: -10 },
+            null,
+            { x: 0, z: 5 },
+            'one-way-one-lane',
+        );
+        if (!secondRoad.success) {
+            throw new Error('Failed to create second route fixture.');
+        }
+
+        expect(
+            validateRoadConstruction(secondRoad.network, {
+                controlPoint: { x: 5, z: 5 },
+                endNodeId: null,
+                endPoint: { x: 0, z: 5 },
+                profile: 'one-way-one-lane',
+                startNodeId: null,
+                startPoint: { x: 10, z: 0 },
+            }),
+        ).toEqual({ isValid: false, reason: 'invalid-route' });
+    });
+});
+
+describe('createMemoizedRoadConstructionValidator', () => {
+    const candidate: RoadConstructionCandidate = {
+        controlPoint: { x: 0, z: 4 },
+        endNodeId: null,
+        endPoint: { x: 5, z: 0 },
+        profile: 'two-lane',
+        startNodeId: null,
+        startPoint: { x: -5, z: 0 },
+    };
+
+    it('reuses the result for the same network and an equal candidate', () => {
+        const validate = vi.fn((): RoadPreviewValidation => ({
+            isValid: true,
+        }));
+        const memoizedValidate =
+            createMemoizedRoadConstructionValidator(validate);
+        const network: RoadNetwork = createRoadNetwork();
+
+        const firstResult = memoizedValidate(network, candidate);
+        const secondResult = memoizedValidate(network, {
+            ...candidate,
+            controlPoint: { x: 0, z: 4 },
+            endPoint: { x: 5, z: 0 },
+        });
+
+        expect(secondResult).toBe(firstResult);
+        expect(validate).toHaveBeenCalledTimes(1);
+    });
+
+    it('validates again when the network or candidate changes', () => {
+        const validate = vi.fn((): RoadPreviewValidation => ({
+            isValid: true,
+        }));
+        const memoizedValidate =
+            createMemoizedRoadConstructionValidator(validate);
+        const network: RoadNetwork = createRoadNetwork();
+
+        memoizedValidate(network, candidate);
+        memoizedValidate(network, { ...candidate, endPoint: { x: 5, z: 1 } });
+        memoizedValidate(network, { ...candidate, endNodeId: 'node-1' });
+        memoizedValidate(network, { ...candidate, profile: 'four-lane' });
+        memoizedValidate(network, {
+            endNodeId: candidate.endNodeId,
+            endPoint: candidate.endPoint,
+            profile: candidate.profile,
+            startNodeId: candidate.startNodeId,
+            startPoint: candidate.startPoint,
+        });
+        memoizedValidate(createRoadNetwork(), candidate);
+
+        expect(validate).toHaveBeenCalledTimes(6);
+    });
+});
+
+/** Creates two collinear segments that share a node at the origin. */
+function createJoinedRoadNetwork(): RoadNetwork {
+    const westRoad = insertRoadSegment(
+        createRoadNetwork(),
+        null,
+        { x: -10, z: 0 },
+        null,
+        { x: 0, z: 0 },
+    );
+
+    if (!westRoad.success) {
+        throw new Error('Failed to create west road fixture.');
+    }
+
+    const sharedNodeId = westRoad.segments[0]?.endNodeId ?? null;
+    const eastRoad = insertRoadSegment(
+        westRoad.network,
+        sharedNodeId,
+        { x: 0, z: 0 },
+        null,
+        { x: 10, z: 0 },
+    );
+
+    if (!eastRoad.success || eastRoad.network.segments.length !== 2) {
+        throw new Error('Failed to create east road fixture.');
+    }
+
+    return eastRoad.network;
+}
+
+function createTwoRoadNetwork(): RoadNetwork {
+    const horizontalRoad = insertRoadSegment(
+        createRoadNetwork(),
+        null,
+        { x: -10, z: 0 },
+        null,
+        { x: 10, z: 0 },
+    );
+
+    if (!horizontalRoad.success) {
+        throw new Error('Failed to create horizontal road fixture.');
+    }
+
+    const verticalRoad = insertRoadSegment(
+        horizontalRoad.network,
+        null,
+        { x: 0, z: -10 },
+        null,
+        { x: 0, z: 10 },
+    );
+
+    if (!verticalRoad.success) {
+        throw new Error('Failed to create vertical road fixture.');
+    }
+
+    return verticalRoad.network;
+}

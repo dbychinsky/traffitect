@@ -188,7 +188,7 @@ describe('RouteControls', () => {
             screen.getByRole('button', { name: 'Automatic traffic' }),
         );
 
-        expect(screen.getByText('Active vehicles: 3 / 10')).toBeInTheDocument();
+        expect(screen.getByText('Active vehicles: 3 / 20')).toBeInTheDocument();
         expect(
             screen.getByRole('button', { name: 'Start traffic' }),
         ).toBeEnabled();

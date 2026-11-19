@@ -16,7 +16,7 @@ and a small deterministic variation. A short route can therefore block part of
 a requested fleet through the normal safe-spawn check.
 
 The simulation API also accepts a different route for each vehicle. Automatic
-traffic can gradually add up to ten active vehicles to the shared simulation.
+traffic can gradually add up to twenty active vehicles to the shared simulation.
 Lane changes and traffic lights are not implemented. Intersection priority and
 vehicle collision avoidance are handled by the simulation runtime.
 
@@ -47,7 +47,7 @@ travelling. **Pause** freezes both movement and the automatic spawn scheduler;
 **Resume** continues both from their current state. **Reset vehicles** clears
 the shared fleet and resets the generator seed and schedule without changing
 the selected intensity. The active count includes the shared simulation fleet
-and automatic spawning stops at ten active vehicles.
+and automatic spawning stops at twenty active vehicles.
 
 Automatic traffic uses the seeded generator to select Hatchback and Sedan with a
 50/50 threshold. The selected type is passed to the simulation before safe-spawn
@@ -117,8 +117,24 @@ pairwise yield decisions form a runtime cycle, the coordinator grants one
 deterministic approach and makes its conflicting approaches yield for that
 step. Movements without a conflict can enter simultaneously. A vehicle on a
 connection, or immediately after it on its receiving lane, does not reserve
-that lane as a foreign movement for its following vehicle. Physical collision
-resolution and longitudinal following still enforce the required spacing.
+that lane as a foreign movement for its following vehicle. Receiving-lane
+capacity counts queued same-movement vehicles so a short continuation cannot be
+filled beyond the available clearance. Moving same-movement vehicles do not
+block their follower, so a free-flowing platoon passes without braking, but a
+stopped one near the lane entry does, so the follower waits before the
+junction instead of stopping inside it. A granted
+vehicle that can no longer brake comfortably before the stop line keeps its
+grant when its receiving lane becomes blocked or an older merging competitor
+appears; it enters the junction instead of stopping instantly at its entry.
+Merging approaches receive a bounded
+waiting-time priority: an approach that has waited 0.5 s of simulation time
+longer than its merging competitor overrides the merging yield, independent of
+the fixed step length. An occupied connection is not selected as a
+deadlock-break candidate. Only approaching vehicles within 3.5 m of the
+junction, or within their comfortable braking distance of the stop line when
+faster, take part in admission, and a yielding vehicle stops 0.5 m before the
+connection. Physical collision resolution and longitudinal
+following still enforce the required spacing.
 
 Vehicles use a deterministic longitudinal car-following model. The leader is
 searched along the remaining directed route, including lane connectors and

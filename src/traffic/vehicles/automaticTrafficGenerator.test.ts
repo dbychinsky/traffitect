@@ -346,6 +346,39 @@ describe('AutomaticTrafficGenerator', () => {
         expect(generator.advance(1, simulation).reason).toBe('spawn-blocked');
     });
 
+    it('retries another route when the first selected entry is occupied', () => {
+        const graph: LaneGraph = createXIntersectionGraph();
+        const options = {
+            minimumRouteDistance: 1,
+            seed: 2,
+            spawnIntervalSeconds: 1,
+        } as const;
+        const firstRoute = new AutomaticTrafficGenerator(
+            graph,
+            options,
+        ).selectRoute();
+
+        if (firstRoute === null) {
+            throw new Error('Failed to select the first route fixture.');
+        }
+
+        const blockedLaneId: string = firstRoute.steps[0].id;
+        const simulation = new VehicleSimulation(graph);
+        expect(
+            simulation.spawn('entry-blocker', createLaneRoute(blockedLaneId)),
+        ).not.toBeNull();
+
+        const generator = new AutomaticTrafficGenerator(graph, options);
+        const result: AutomaticTrafficGenerationResult = generator.advance(
+            1,
+            simulation,
+        );
+
+        expect(result.reason).toBe('spawned');
+        expect(result.vehicle?.path?.id).toBeDefined();
+        expect(result.vehicle?.path?.id).not.toBe(blockedLaneId);
+    });
+
     it('enforces the maximum active vehicle count across automatic attempts', () => {
         const graph: LaneGraph = createXIntersectionGraph();
         const simulation = new VehicleSimulation(graph);
@@ -363,7 +396,7 @@ describe('AutomaticTrafficGenerator', () => {
         );
     });
 
-    it('uses ten vehicles as the default automatic fleet limit', () => {
+    it('uses twenty vehicles as the default automatic fleet limit', () => {
         const graph: LaneGraph = createXIntersectionGraph('four-lane');
         const simulation = new VehicleSimulation(graph);
         const generator = new AutomaticTrafficGenerator(graph, {
@@ -376,7 +409,7 @@ describe('AutomaticTrafficGenerator', () => {
             simulation.advance(1);
         }
 
-        expect(simulation.getVehicles().length).toBeLessThanOrEqual(10);
+        expect(simulation.getVehicles().length).toBeLessThanOrEqual(20);
         expect(simulation.getVehicles().length).toBeGreaterThan(0);
     });
 

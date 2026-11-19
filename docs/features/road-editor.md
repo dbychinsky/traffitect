@@ -82,7 +82,8 @@ For every segment after the first, the preview snaps to the nearest direction
 that is parallel or perpendicular to the preceding segment when the pointer is
 within ten degrees of that direction.
 
-A snapped preview is rendered in a darker blue.
+An allowed preview is rendered in green. A preview that cannot be inserted or
+routed is rendered in red.
 
 The first segment remains freeform so that a road can start at any direction.
 For curved roads that continue from an existing road, the magnet aligns the
@@ -123,6 +124,26 @@ The curve control point remains independent of road connection snapping.
 Only the current, unconfirmed section is a transparent blueprint. Straight
 road previews retain their centre line; curved previews use the white dashed
 construction trajectory instead.
+
+Before a preview can be committed, the editor inserts it into a candidate road
+network and builds the lane graph. The preview is allowed only when the new
+lane graph has at least one usable lane-level route entering or leaving every
+inserted lane that touches the existing network. Optional turn movements with
+no usable trajectory do not invalidate a different usable route.
+
+Curves whose start and end points lie on the same road segment are rejected.
+They would create an unsupported loop or U-turn in the current lane model. An
+endpoint on a node counts as lying on every segment of that node.
+Invalid previews are shown in red and clicking the endpoint does not change
+the committed network.
+
+Preview validation rebuilds the lane graph for the candidate network, so the
+editor reuses the last result while the network and the snapped candidate
+endpoints are unchanged. Hovering a node or confirming the previewed point does
+not validate again. While the pointer moves, the preview follows every move but
+validation runs at most once per 100 ms; between runs the preview keeps the
+previous result, and a trailing run validates the latest position after the
+pointer stops. Placing a point always validates the final candidate.
 
 The second left click confirms a straight-road preview and renders it as an
 opaque asphalt road. The draft is then cleared so the next left click starts a

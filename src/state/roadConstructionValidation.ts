@@ -1,0 +1,273 @@
+import {
+    findNearestRoadNode,
+    findNearestRoadSegment,
+    insertCurvedRoadSegment,
+    insertRoadSegment,
+    type RoadNetwork,
+    type RoadNetworkError,
+    type RoadSegment,
+} from '#/roads/network';
+import type {
+    RoadPoint,
+    RoadPreviewValidation,
+    RoadProfile,
+    RoadSegmentId,
+    RoadNodeId,
+} from '#/roads/model';
+import { calculateRoadPathLength } from '#/roads/roadGeometry';
+import {
+    buildLaneGraph,
+    type Lane,
+    type LaneGraph,
+} from '#/traffic/lanes/laneGraph';
+import { findShortestRoute } from '#/traffic/routing/routeFinder';
+
+/** Treats an unsnapped endpoint as lying on a node only when it coincides with it. */
+const NODE_COINCIDENCE_DISTANCE: number = 1e-6;
+
+/** Defines the road geometry that is being checked before commit. */
+export interface RoadConstructionCandidate {
+    readonly controlPoint?: RoadPoint;
+    readonly endNodeId: RoadNodeId | null;
+    readonly endPoint: RoadPoint;
+    readonly profile: RoadProfile;
+    readonly startNodeId: RoadNodeId | null;
+    readonly startPoint: RoadPoint;
+}
+
+/** Validates network insertion and lane-level reachability for a road preview. */
+export function validateRoadConstruction(
+    network: RoadNetwork,
+    candidate: RoadConstructionCandidate,
+): RoadPreviewValidation {
+    if (
+        candidate.controlPoint !== undefined &&
+        connectsSameRoadSegment(network, candidate)
+    ) {
+        return { isValid: false, reason: 'same-road-segment' };
+    }
+
+    const insertion = insertCandidateRoad(network, candidate);
+
+    if (!insertion.success) {
+        return { isValid: false, reason: insertion.error };
+    }
+
+    const laneGraph: LaneGraph = buildLaneGraph(insertion.network);
+    const insertedSegmentIds: ReadonlySet<RoadSegmentId> = new Set(
+        insertion.segments.map((segment) => segment.id),
+    );
+
+    return hasReachableInsertedRoute(laneGraph, insertedSegmentIds)
+        ? { isValid: true }
+        : { isValid: false, reason: 'invalid-route' };
+}
+
+/**
+ * Creates a validator that reuses the last result while the network and the
+ * resolved candidate stay the same. Road previews call validation on every
+ * pointer move, while the snapped endpoint often does not change.
+ */
+export function createMemoizedRoadConstructionValidator(
+    validate: typeof validateRoadConstruction = validateRoadConstruction,
+): typeof validateRoadConstruction {
+    let lastNetwork: RoadNetwork | null = null;
+    let lastCandidate: RoadConstructionCandidate | null = null;
+    let lastResult: RoadPreviewValidation | null = null;
+
+    return (network, candidate) => {
+        if (
+            lastResult !== null &&
+            lastCandidate !== null &&
+            network === lastNetwork &&
+            areCandidatesEqual(lastCandidate, candidate)
+        ) {
+            return lastResult;
+        }
+
+        const result: RoadPreviewValidation = validate(network, candidate);
+        lastNetwork = network;
+        lastCandidate = candidate;
+        lastResult = result;
+
+        return result;
+    };
+}
+
+function areCandidatesEqual(
+    first: RoadConstructionCandidate,
+    second: RoadConstructionCandidate,
+): boolean {
+    return (
+        first.profile === second.profile &&
+        first.startNodeId === second.startNodeId &&
+        first.endNodeId === second.endNodeId &&
+        arePointsEqual(first.startPoint, second.startPoint) &&
+        arePointsEqual(first.endPoint, second.endPoint) &&
+        (first.controlPoint === undefined
+            ? second.controlPoint === undefined
+            : second.controlPoint !== undefined &&
+              arePointsEqual(first.controlPoint, second.controlPoint))
+    );
+}
+
+function arePointsEqual(first: RoadPoint, second: RoadPoint): boolean {
+    return first.x === second.x && first.z === second.z;
+}
+
+type CandidateInsertionResult =
+    | {
+          readonly success: true;
+          readonly network: RoadNetwork;
+          readonly segments: readonly RoadSegment[];
+      }
+    | { readonly success: false; readonly error: RoadNetworkError };
+
+function insertCandidateRoad(
+    network: RoadNetwork,
+    candidate: RoadConstructionCandidate,
+): CandidateInsertionResult {
+    return candidate.controlPoint === undefined
+        ? insertRoadSegment(
+              network,
+              candidate.startNodeId,
+              candidate.startPoint,
+              candidate.endNodeId,
+              candidate.endPoint,
+              candidate.profile,
+          )
+        : insertCurvedRoadSegment(
+              network,
+              candidate.startNodeId,
+              candidate.startPoint,
+              candidate.controlPoint,
+              candidate.endNodeId,
+              candidate.endPoint,
+              candidate.profile,
+          );
+}
+
+function connectsSameRoadSegment(
+    network: RoadNetwork,
+    candidate: RoadConstructionCandidate,
+): boolean {
+    const startSegmentIds: ReadonlySet<RoadSegmentId> = getTouchedSegmentIds(
+        network,
+        candidate.startNodeId,
+        candidate.startPoint,
+    );
+    const endSegmentIds: ReadonlySet<RoadSegmentId> = getTouchedSegmentIds(
+        network,
+        candidate.endNodeId,
+        candidate.endPoint,
+    );
+
+    for (const segmentId of startSegmentIds) {
+        if (endSegmentIds.has(segmentId)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/**
+ * Returns segments that a road endpoint attaches to. An endpoint on a node
+ * touches every segment of that node, because the nearest-segment lookup
+ * cannot choose between segments that meet at the node.
+ */
+function getTouchedSegmentIds(
+    network: RoadNetwork,
+    nodeId: RoadNodeId | null,
+    point: RoadPoint,
+): ReadonlySet<RoadSegmentId> {
+    const segmentIds: Set<RoadSegmentId> = new Set();
+    const touchedNodeId: RoadNodeId | null =
+        nodeId ??
+        findNearestRoadNode(network, point, NODE_COINCIDENCE_DISTANCE)?.id ??
+        null;
+
+    if (touchedNodeId !== null) {
+        for (const segment of network.segments) {
+            if (
+                segment.startNodeId === touchedNodeId ||
+                segment.endNodeId === touchedNodeId
+            ) {
+                segmentIds.add(segment.id);
+            }
+        }
+    }
+
+    const hit = findNearestRoadSegment(network, point);
+
+    if (hit !== null) {
+        segmentIds.add(hit.segmentId);
+    }
+
+    return segmentIds;
+}
+
+function hasReachableInsertedRoute(
+    laneGraph: LaneGraph,
+    insertedSegmentIds: ReadonlySet<RoadSegmentId>,
+): boolean {
+    const insertedLanes: readonly Lane[] = laneGraph.lanes.filter((lane) =>
+        insertedSegmentIds.has(lane.segmentId),
+    );
+    const externalLanes: readonly Lane[] = laneGraph.lanes.filter(
+        (lane) => !insertedSegmentIds.has(lane.segmentId),
+    );
+
+    if (insertedLanes.length === 0 || externalLanes.length === 0) {
+        return true;
+    }
+
+    return insertedLanes.every((insertedLane) =>
+        hasReachableEntryOrExit(laneGraph, insertedLane, externalLanes),
+    );
+}
+
+function hasReachableEntryOrExit(
+    laneGraph: LaneGraph,
+    insertedLane: Lane,
+    externalLanes: readonly Lane[],
+): boolean {
+    const touchesExternalNetwork: boolean = externalLanes.some(
+        (externalLane) =>
+            externalLane.startNodeId === insertedLane.startNodeId ||
+            externalLane.endNodeId === insertedLane.startNodeId ||
+            externalLane.startNodeId === insertedLane.endNodeId ||
+            externalLane.endNodeId === insertedLane.endNodeId,
+    );
+
+    if (!touchesExternalNetwork) {
+        return true;
+    }
+
+    const hasEntry: boolean = externalLanes.some(
+        (externalLane) =>
+            externalLane.endNodeId === insertedLane.startNodeId &&
+            findShortestRoute(
+                laneGraph,
+                { distance: 0, laneId: externalLane.id },
+                {
+                    distance: calculateRoadPathLength(insertedLane.centerline),
+                    laneId: insertedLane.id,
+                },
+            ).success,
+    );
+    const hasExit: boolean = externalLanes.some(
+        (externalLane) =>
+            externalLane.startNodeId === insertedLane.endNodeId &&
+            findShortestRoute(
+                laneGraph,
+                { distance: 0, laneId: insertedLane.id },
+                {
+                    distance: calculateRoadPathLength(externalLane.centerline),
+                    laneId: externalLane.id,
+                },
+            ).success,
+    );
+
+    return hasEntry || hasExit;
+}

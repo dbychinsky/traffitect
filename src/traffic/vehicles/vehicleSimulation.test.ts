@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RoadPoint, RoadProfile } from '#/roads/model';
 import type { RoadNetwork, RoadSegment } from '#/roads/network';
+import { calculateRoadPathLength } from '#/roads/roadGeometry';
 import {
     buildLaneGraph,
     type LaneConnection,
@@ -13,6 +14,7 @@ import {
 import { findShortestRoute } from '#/traffic/routing/routeFinder';
 import { createDemoVehicleRoute } from './demoRoute';
 import type { VehicleRoute } from './vehicleModel';
+import { resolveVehicleRoutePaths } from './routePaths';
 import { VehicleSimulation } from './vehicleSimulation';
 
 const NODES = [
@@ -738,6 +740,267 @@ describe('VehicleSimulation', () => {
             simulation.getFollowingGap('follower', 'leader'),
         ).toBeGreaterThanOrEqual(0.399);
         expect(simulation.getVehicle('leader')?.path?.kind).toBe('lane');
+    });
+
+    it('does not reserve a junction for a vehicle far from its stop line', () => {
+        const graph: LaneGraph = createXIntersectionGraph();
+        const waitingRoute: VehicleRoute = createCrossingRoute(
+            graph,
+            'west-road:forward:0',
+            'east-road:forward:0',
+        );
+        const approachingRoute: VehicleRoute = createCrossingRoute(
+            graph,
+            'south-road:forward:0',
+            'north-road:forward:0',
+        );
+        const simulation = createSimulation(graph, waitingRoute);
+
+        expect(
+            simulation.spawn('far-waiting', waitingRoute, 0, 0, 0),
+        ).not.toBeNull();
+        simulation.advance(0.02);
+        expect(
+            simulation.spawn('near-approaching', approachingRoute, 8),
+        ).not.toBeNull();
+
+        simulation.advance(8);
+
+        expect(simulation.getVehicle('near-approaching')?.movementState).toBe(
+            'completed',
+        );
+        expect(simulation.getVehicle('far-waiting')?.progress).toBe(0);
+    });
+
+    it('does not stop a committed vehicle instantly when its receiving lane becomes blocked', () => {
+        const graph: LaneGraph = createXIntersectionGraph();
+        const route: VehicleRoute = createCrossingRoute(
+            graph,
+            'west-road:forward:0',
+            'east-road:forward:0',
+        );
+        const simulation = new VehicleSimulation(graph, null, {
+            fixedStepSeconds: 1 / 60,
+            speed: 2,
+        });
+
+        const approachLane = graph.lanes.find(
+            (lane) => lane.id === 'west-road:forward:0',
+        );
+
+        if (approachLane === undefined) {
+            throw new Error('Failed to find the approach lane fixture.');
+        }
+
+        const committedProgress: number =
+            calculateRoadPathLength(approachLane.centerline) - 0.25;
+
+        expect(simulation.spawn('committed', route, 7, 2, 2)).not.toBeNull();
+
+        for (
+            let step: number = 0;
+            step < 120 &&
+            (simulation.getVehicle('committed')?.progress ??
+                Number.POSITIVE_INFINITY) < committedProgress;
+            step += 1
+        ) {
+            simulation.advance(1 / 60);
+        }
+
+        const committed = simulation.getVehicle('committed');
+
+        expect(committed?.path?.id).toBe('west-road:forward:0');
+        expect(committed?.speed).toBeGreaterThan(1.5);
+        expect(
+            simulation.spawn(
+                'blocker',
+                { steps: [{ id: 'east-road:forward:0', kind: 'lane' }] },
+                0.3,
+                0,
+                0,
+            ),
+        ).not.toBeNull();
+
+        simulation.advance(1 / 60);
+
+        expect(simulation.getVehicle('committed')?.speed).toBeGreaterThan(
+            (committed?.speed ?? 0) - 0.2,
+        );
+    });
+
+    it('lets a fast yielding vehicle brake comfortably before the stop line', () => {
+        const graph: LaneGraph = createXIntersectionGraph();
+        const crossingRoute: VehicleRoute = createCrossingRoute(
+            graph,
+            'south-road:forward:0',
+            'north-road:forward:0',
+        );
+        const [crossingApproach, crossingConnection] = resolveVehicleRoutePaths(
+            graph,
+            crossingRoute,
+        );
+
+        if (
+            crossingApproach === undefined ||
+            crossingConnection === undefined
+        ) {
+            throw new Error('Failed to resolve the crossing route fixture.');
+        }
+
+        const fixedStepSeconds: number = 1 / 60;
+        const fastSpeed: number = 6;
+        const simulation = new VehicleSimulation(graph, null, {
+            fixedStepSeconds,
+            speed: fastSpeed,
+        });
+
+        expect(
+            simulation.spawn(
+                'stopped-crossing',
+                crossingRoute,
+                crossingApproach.metrics.length +
+                    crossingConnection.metrics.length / 2,
+                0,
+                0,
+            ),
+        ).not.toBeNull();
+        expect(
+            simulation.spawn(
+                'fast',
+                createCrossingRoute(
+                    graph,
+                    'west-road:forward:0',
+                    'east-road:forward:0',
+                ),
+                0,
+                fastSpeed,
+                fastSpeed,
+            ),
+        ).not.toBeNull();
+
+        const comfortableSpeedDrop: number =
+            (simulation.getVehicle('fast')?.comfortableBrakingDeceleration ??
+                0) * fixedStepSeconds;
+        let largestSpeedDrop: number = 0;
+
+        for (let step: number = 0; step < 180; step += 1) {
+            const speedBefore: number =
+                simulation.getVehicle('fast')?.speed ?? 0;
+            simulation.advance(fixedStepSeconds);
+            largestSpeedDrop = Math.max(
+                largestSpeedDrop,
+                speedBefore - (simulation.getVehicle('fast')?.speed ?? 0),
+            );
+        }
+
+        expect(simulation.getVehicle('fast')?.path?.id).toBe(
+            'west-road:forward:0',
+        );
+        expect(simulation.getVehicle('fast')?.speed).toBe(0);
+        expect(largestSpeedDrop).toBeLessThanOrEqual(
+            comfortableSpeedDrop + 0.000001,
+        );
+    });
+
+    it('does not enter a junction behind one stopped same-movement vehicle at the lane entry', () => {
+        const graph: LaneGraph = createXIntersectionGraph();
+        const route: VehicleRoute = createCrossingRoute(
+            graph,
+            'west-road:forward:0',
+            'east-road:forward:0',
+        );
+        const [approachPath, connectionPath] = resolveVehicleRoutePaths(
+            graph,
+            route,
+        );
+
+        if (approachPath === undefined || connectionPath === undefined) {
+            throw new Error('Failed to resolve the crossing route fixture.');
+        }
+
+        const simulation = new VehicleSimulation(graph, null, {
+            fixedStepSeconds: 1 / 60,
+            speed: 2,
+        });
+
+        expect(
+            simulation.spawn(
+                'stopped-leader',
+                route,
+                approachPath.metrics.length +
+                    connectionPath.metrics.length +
+                    0.3,
+                0,
+                0,
+            ),
+        ).not.toBeNull();
+        expect(simulation.spawn('follower', route, 5, 2, 2)).not.toBeNull();
+
+        advanceSimulation(simulation, 6, 1 / 60);
+
+        expect(simulation.getVehicle('stopped-leader')?.path?.id).toBe(
+            'east-road:forward:0',
+        );
+        expect(simulation.getVehicle('follower')?.path?.id).toBe(
+            'west-road:forward:0',
+        );
+    });
+
+    it('lets a free-flowing same-movement platoon pass a junction without braking', () => {
+        const graph: LaneGraph = buildLaneGraph(
+            createNetwork([
+                createSegment('west-road', 'west', 'center'),
+                createSegment('long-east-road', 'center', 'far-east'),
+            ]),
+        );
+        const route: VehicleRoute = createCrossingRoute(
+            graph,
+            'west-road:forward:0',
+            'long-east-road:forward:0',
+        );
+        const [approachPath, connectionPath] = resolveVehicleRoutePaths(
+            graph,
+            route,
+        );
+
+        if (approachPath === undefined || connectionPath === undefined) {
+            throw new Error('Failed to resolve the crossing route fixture.');
+        }
+
+        const simulation = new VehicleSimulation(graph, null, {
+            fixedStepSeconds: 1 / 60,
+            speed: 2,
+        });
+        const secondDistance: number =
+            approachPath.metrics.length + connectionPath.metrics.length + 0.5;
+
+        expect(
+            simulation.spawn('first', route, secondDistance + 2, 2, 2),
+        ).not.toBeNull();
+        expect(
+            simulation.spawn('second', route, secondDistance, 2, 2),
+        ).not.toBeNull();
+        expect(
+            simulation.spawn('third', route, secondDistance - 2, 2, 2),
+        ).not.toBeNull();
+
+        let minimumThirdSpeed: number = Number.POSITIVE_INFINITY;
+
+        for (let step: number = 0; step < 240; step += 1) {
+            simulation.advance(1 / 60);
+            minimumThirdSpeed = Math.min(
+                minimumThirdSpeed,
+                simulation.getVehicle('third')?.speed ?? 0,
+            );
+        }
+
+        expect(simulation.getVehicle('first')?.path?.id).toBe(
+            'long-east-road:forward:0',
+        );
+        expect(simulation.getVehicle('third')?.path?.id).toBe(
+            'long-east-road:forward:0',
+        );
+        expect(minimumThirdSpeed).toBeGreaterThan(1.9);
     });
 
     it('keeps following distance across consecutive junctions', () => {

@@ -25,8 +25,17 @@ import {
     type RoadPoint,
     type RoadProfile,
 } from '#/roads/model';
+import {
+    createMemoizedRoadConstructionValidator,
+    validateRoadConstruction,
+    type RoadConstructionCandidate,
+} from './roadConstructionValidation';
 
 export type RoadShape = 'straight' | 'curved';
+
+/** Skips repeated preview validation while the snapped candidate is unchanged. */
+const validatePreviewConstruction: typeof validateRoadConstruction =
+    createMemoizedRoadConstructionValidator();
 
 interface RoadEditorState {
     readonly network: RoadNetwork;
@@ -54,7 +63,14 @@ interface RoadEditorState {
     setHoveredRoadConnection: (connection: RoadConnection | null) => void;
     setHoveredRoadSegment: (segment: RoadSegmentHit | null) => void;
     removeRoadAtPoint: (pointerPoint: RoadPoint) => void;
-    updateRoadPreview: (pointerPoint: RoadPoint) => void;
+    /**
+     * Moves the road preview. With shouldValidate set to false the previous
+     * validation result is kept, so callers can rate-limit validation.
+     */
+    updateRoadPreview: (
+        pointerPoint: RoadPoint,
+        shouldValidate?: boolean,
+    ) => void;
     placeRoadPoint: (
         pointerPoint: RoadPoint,
         nodeId?: RoadNodeId | null,
@@ -148,7 +164,6 @@ export const useRoadEditorStore = create<RoadEditorState>()((set) => ({
                           magnetProfile: undefined,
                           magnetReferenceAngle: undefined,
                           magnetSide: undefined,
-                          isPreviewAngleSnapped: false,
                       }
                     : state.draft,
         })),
@@ -252,21 +267,24 @@ export const useRoadEditorStore = create<RoadEditorState>()((set) => ({
                       hoveredRoadSegment: null,
                   },
         ),
-    updateRoadPreview: (pointerPoint: RoadPoint) =>
+    updateRoadPreview: (pointerPoint: RoadPoint, shouldValidate = true) =>
         set((state) => {
             if (state.draft === null) {
                 return state;
             }
 
             const preview = resolveConstructionPoint(state, pointerPoint);
+            const previewValidation: ReturnType<typeof getPreviewValidation> =
+                shouldValidate
+                    ? getPreviewValidation(state, preview)
+                    : (state.draft.previewValidation ?? null);
 
             return {
-                draft: {
-                    ...state.draft,
-                    previewPoint: preview.point,
-                    isPreviewAngleSnapped: preview.isAngleSnapped,
-                    ...getMagnetDraftFields(preview),
-                },
+                draft: createPreviewDraft(
+                    state.draft,
+                    preview,
+                    previewValidation,
+                ),
             };
         }),
     placeRoadPoint: (
@@ -284,7 +302,6 @@ export const useRoadEditorStore = create<RoadEditorState>()((set) => ({
                         profile: state.selectedRoadProfile,
                         startNodeId: connectionNodeId,
                         previewPoint: null,
-                        isPreviewAngleSnapped: false,
                     },
                     hoveredRoadConnection: null,
                     hoveredRoadSegment: null,
@@ -292,6 +309,18 @@ export const useRoadEditorStore = create<RoadEditorState>()((set) => ({
             }
 
             const previousPoint: RoadPoint = state.draft.points.at(-1)!;
+            const previewValidation: ReturnType<typeof getPreviewValidation> =
+                getPreviewValidation(state, preview, connectionNodeId);
+
+            if (previewValidation !== null && !previewValidation.isValid) {
+                return {
+                    draft: createPreviewDraft(
+                        state.draft,
+                        preview,
+                        previewValidation,
+                    ),
+                };
+            }
 
             if (!canAppendRoadPoint(previousPoint, preview.point)) {
                 return state;
@@ -308,7 +337,12 @@ export const useRoadEditorStore = create<RoadEditorState>()((set) => ({
                 );
 
                 if (!result.success) {
-                    return state;
+                    return {
+                        draft: createPreviewDraft(state.draft, preview, {
+                            isValid: false,
+                            reason: result.error,
+                        }),
+                    };
                 }
 
                 return {
@@ -328,7 +362,7 @@ export const useRoadEditorStore = create<RoadEditorState>()((set) => ({
                         ...state.draft,
                         points: [...state.draft.points, preview.point],
                         previewPoint: null,
-                        isPreviewAngleSnapped: false,
+                        previewValidation: undefined,
                         ...getMagnetDraftFields(preview),
                     },
                 };
@@ -345,7 +379,12 @@ export const useRoadEditorStore = create<RoadEditorState>()((set) => ({
             );
 
             if (!result.success) {
-                return state;
+                return {
+                    draft: createPreviewDraft(state.draft, preview, {
+                        isValid: false,
+                        reason: result.error,
+                    }),
+                };
             }
 
             return {
@@ -421,7 +460,6 @@ function resolveConstructionPoint(
 ): {
     readonly point: RoadPoint;
     readonly nodeId: RoadNodeId | null;
-    readonly isAngleSnapped: boolean;
     readonly magnetAngle: number | null;
     readonly magnetPoint: RoadPoint | null;
     readonly magnetProfile: RoadProfile | null;
@@ -501,7 +539,6 @@ function resolveConstructionPoint(
     if (connection !== null) {
         return {
             ...connection,
-            isAngleSnapped: false,
             magnetAngle: isCurvedFinalPoint
                 ? null
                 : (activeLockedMagnetAngle ?? null),
@@ -586,6 +623,49 @@ function resolveConstructionPoint(
                       nearestMagnetAngle ?? 0,
                   )
                 : (state.draft?.magnetSide ?? null),
+    };
+}
+
+function getPreviewValidation(
+    state: RoadEditorState,
+    preview: ReturnType<typeof resolveConstructionPoint>,
+    endNodeId: RoadNodeId | null = preview.nodeId,
+): ReturnType<typeof validateRoadConstruction> | null {
+    if (state.draft === null) {
+        return null;
+    }
+
+    const isCurvedFinalPoint: boolean =
+        state.selectedRoadShape === 'curved' && state.draft.points.length >= 2;
+
+    if (state.selectedRoadShape === 'curved' && !isCurvedFinalPoint) {
+        return null;
+    }
+
+    const candidate: RoadConstructionCandidate = {
+        endNodeId,
+        endPoint: preview.point,
+        profile: state.draft.profile,
+        startNodeId: state.draft.startNodeId,
+        startPoint: isCurvedFinalPoint
+            ? state.draft.points[0]
+            : state.draft.points.at(-1)!,
+        ...(isCurvedFinalPoint ? { controlPoint: state.draft.points[1] } : {}),
+    };
+
+    return validatePreviewConstruction(state.network, candidate);
+}
+
+function createPreviewDraft(
+    draft: RoadDraft,
+    preview: ReturnType<typeof resolveConstructionPoint>,
+    validation: ReturnType<typeof getPreviewValidation>,
+): RoadDraft {
+    return {
+        ...draft,
+        previewPoint: preview.point,
+        previewValidation: validation ?? undefined,
+        ...getMagnetDraftFields(preview),
     };
 }
 

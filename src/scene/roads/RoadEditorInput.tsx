@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type ReactElement } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import type { ThreeEvent } from '@react-three/fiber';
 import {
     findNearestRoadConnection,
@@ -12,6 +12,7 @@ import { SCENE_SURFACE_SIZE } from '#/scene/sceneConstants';
 import { buildLaneGraph, type LaneGraph } from '#/traffic/lanes/laneGraph';
 import { findClosestLanePosition } from '#/traffic/lanes/laneInspection';
 import { useVehicleRoutingStore } from '#/state/vehicleRoutingStore';
+import { PreviewValidationThrottle } from './previewValidationThrottle';
 
 const INPUT_SURFACE_ELEVATION: number = 0.01;
 const RIGHT_CLICK_MOVEMENT_THRESHOLD: number = 4;
@@ -58,9 +59,17 @@ export function RoadEditorInput(): ReactElement {
     );
     const setStart = useVehicleRoutingStore((state) => state.setStart);
     const rightClickState = useRef<RightClickState | null>(null);
+    const [previewValidationThrottle] = useState(
+        () => new PreviewValidationThrottle(),
+    );
     const laneGraph: LaneGraph = useMemo(
         () => buildLaneGraph(network),
         [network],
+    );
+
+    useEffect(
+        () => () => previewValidationThrottle.cancel(),
+        [previewValidationThrottle],
     );
 
     useEffect(() => {
@@ -159,7 +168,12 @@ export function RoadEditorInput(): ReactElement {
         }
 
         setHoveredRoadConnection(null);
-        updateRoadPreview(pointerPoint);
+        updateRoadPreview(
+            pointerPoint,
+            previewValidationThrottle.request(() =>
+                updateRoadPreview(pointerPoint),
+            ),
+        );
     }
 
     function onClick(event: ThreeEvent<MouseEvent>): void {
@@ -182,6 +196,8 @@ export function RoadEditorInput(): ReactElement {
         }
 
         setHoveredRoadConnection(null);
+        // Placing a point always validates, so a pending preview run is stale.
+        previewValidationThrottle.cancel();
         placeRoadPoint(pointerPoint);
     }
 

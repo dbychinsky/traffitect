@@ -36,7 +36,13 @@ const DEFAULT_MINIMUM_REACTION_DELAY_SECONDS: number = 0.4;
 const DEFAULT_MAXIMUM_REACTION_DELAY_SECONDS: number = 1.1;
 const MAX_FOLLOWING_GAP_VARIATION: number = 0.24;
 const DISTANCE_EPSILON: number = 0.000001;
-const JUNCTION_STOP_LINE_DISTANCE: number = 1.5;
+/** Keeps yielding vehicles close to the junction when no separate crossing exists. */
+const JUNCTION_STOP_LINE_DISTANCE: number = 0.5;
+/**
+ * Limits admission reservations to vehicles that are close enough to enter a
+ * junction. Faster vehicles join earlier so they can still brake comfortably.
+ */
+const JUNCTION_COORDINATION_APPROACH_DISTANCE: number = 3.5;
 /** Keeps a vehicle's physical tail in the junction transition envelope. */
 const JUNCTION_EXIT_CLEARANCE_FRACTION: number = 1 / 3;
 
@@ -127,7 +133,10 @@ export class VehicleSimulation {
                 : null;
         this.defaultRoute = route;
         this.graph = graph;
-        this.junctionCoordinator = new JunctionCoordinator(graph);
+        this.junctionCoordinator = new JunctionCoordinator(
+            graph,
+            this.fixedStepSeconds,
+        );
     }
 
     /** Creates or replaces one vehicle on a validated route. */
@@ -1116,23 +1125,51 @@ function createJunctionVehicleState(
     const receivingPath: VehicleRoutePath | undefined =
         runtime.routePaths[runtime.routeStepIndex + 2];
 
-    return currentPath?.step.kind === 'lane' &&
-        nextPath?.step.kind === 'connection'
-        ? {
-              approachDistance: Math.max(
-                  currentPath.metrics.length - vehicle.progress,
-                  0,
-              ),
-              approachLaneId: currentPath.step.id,
-              connectionId: nextPath.step.id,
-              id: vehicle.id,
-              isInConnection: false,
-              receivingLaneId:
-                  receivingPath?.step.kind === 'lane'
-                      ? receivingPath.step.id
-                      : undefined,
-          }
-        : null;
+    if (
+        currentPath?.step.kind !== 'lane' ||
+        nextPath?.step.kind !== 'connection'
+    ) {
+        return null;
+    }
+
+    const approachDistance: number = Math.max(
+        currentPath.metrics.length - vehicle.progress,
+        0,
+    );
+
+    const comfortableBrakingDistance: number =
+        (vehicle.speed * vehicle.speed) /
+        (2 * vehicle.comfortableBrakingDeceleration);
+
+    // A faster vehicle joins admission early enough to stop comfortably
+    // before the stop line if it is not granted.
+    if (
+        approachDistance >
+        Math.max(
+            JUNCTION_COORDINATION_APPROACH_DISTANCE,
+            comfortableBrakingDistance +
+                JUNCTION_STOP_LINE_DISTANCE +
+                getPreferredFollowingGap(vehicle),
+        )
+    ) {
+        return null;
+    }
+
+    return {
+        approachDistance,
+        approachLaneId: currentPath.step.id,
+        connectionId: nextPath.step.id,
+        id: vehicle.id,
+        isCommittedToEntry:
+            comfortableBrakingDistance >
+            Math.max(approachDistance - JUNCTION_STOP_LINE_DISTANCE, 0) +
+                DISTANCE_EPSILON,
+        isInConnection: false,
+        receivingLaneId:
+            receivingPath?.step.kind === 'lane'
+                ? receivingPath.step.id
+                : undefined,
+    };
 }
 
 function getApproachingTargetLaneId(runtime: VehicleRuntime): string | null {
@@ -1182,11 +1219,21 @@ function hasReceivingLaneCapacity(
                 targetLaneId,
             );
 
-        if (candidateMovementConnectionId === approachingConnectionId) {
+        // Moving vehicles of the same movement form a platoon with the
+        // approaching vehicle. A stopped one, inside the connection or on the
+        // receiving lane, is a queue that would leave the approaching vehicle
+        // standing inside the junction.
+        if (
+            candidateMovementConnectionId === approachingConnectionId &&
+            candidateRuntime.currentVehicle.speed > DISTANCE_EPSILON
+        ) {
             continue;
         }
 
-        if (candidateMovementConnectionId !== null) {
+        if (
+            candidateMovementConnectionId !== null &&
+            candidateRuntime.currentVehicle.path?.kind === 'connection'
+        ) {
             return false;
         }
 

@@ -67,13 +67,27 @@ export interface RoadDraft {
     readonly profile: RoadProfile;
     readonly startNodeId: RoadNodeId | null;
     readonly previewPoint: RoadPoint | null;
-    readonly isPreviewAngleSnapped: boolean;
     readonly magnetAngle?: number;
     readonly magnetPoint?: RoadPoint;
     readonly magnetProfile?: RoadProfile;
     readonly magnetReferenceAngle?: number;
     readonly magnetSide?: RoadMagnetSide;
+    readonly previewValidation?: RoadPreviewValidation;
 }
+
+/** Describes whether the currently displayed road preview can be committed. */
+export interface RoadPreviewValidation {
+    readonly isValid: boolean;
+    readonly reason?: RoadPreviewValidationReason;
+}
+
+/** Identifies the construction rule that rejected a road preview. */
+export type RoadPreviewValidationReason =
+    | 'duplicate-segment'
+    | 'invalid-node'
+    | 'invalid-route'
+    | 'same-road-segment'
+    | 'zero-length-segment';
 
 export interface RoadPreview {
     readonly point: RoadPoint;

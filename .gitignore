@@ -5,3 +5,5 @@ coverage/
 .playwright-mcp/
 *.local
 /skills
+/artifacts/
+*.tsbuildinfo

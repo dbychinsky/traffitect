@@ -31,7 +31,6 @@ describe('useRoadEditorStore', () => {
             profile: 'two-lane',
             startNodeId: null,
             previewPoint: null,
-            isPreviewAngleSnapped: false,
         });
         expect(useRoadEditorStore.getState().network.segments).toEqual([]);
     });
@@ -339,6 +338,89 @@ describe('useRoadEditorStore', () => {
         expect(
             useRoadEditorStore.getState().draft?.magnetAngle,
         ).toBeUndefined();
+    });
+
+    it('shows an invalid preview and blocks a curve on the same road segment', () => {
+        const baseRoad = insertRoadSegment(
+            createRoadNetwork(),
+            null,
+            { x: -10, z: 0 },
+            null,
+            { x: 10, z: 0 },
+        );
+        if (!baseRoad.success) {
+            throw new Error(
+                'Failed to create same-segment validation fixture.',
+            );
+        }
+
+        useRoadEditorStore.setState({
+            network: baseRoad.network,
+            selectedRoadShape: 'curved',
+        });
+        const roadEditor = useRoadEditorStore.getState();
+
+        roadEditor.activateRoadTool();
+        roadEditor.placeRoadPoint({ x: -5, z: 0 });
+        roadEditor.placeRoadPoint({ x: 0, z: 8 });
+        roadEditor.updateRoadPreview({ x: 5, z: 0 });
+
+        expect(useRoadEditorStore.getState().draft?.previewValidation).toEqual({
+            isValid: false,
+            reason: 'same-road-segment',
+        });
+
+        roadEditor.placeRoadPoint({ x: 5, z: 0 });
+
+        expect(useRoadEditorStore.getState().network).toEqual(baseRoad.network);
+        expect(useRoadEditorStore.getState().draft).not.toBeNull();
+    });
+
+    it('moves the preview without validation when validation is skipped', () => {
+        const baseRoad = insertRoadSegment(
+            createRoadNetwork(),
+            null,
+            { x: -10, z: 0 },
+            null,
+            { x: 10, z: 0 },
+        );
+        if (!baseRoad.success) {
+            throw new Error('Failed to create preview validation fixture.');
+        }
+
+        useRoadEditorStore.setState({
+            network: baseRoad.network,
+            selectedRoadShape: 'curved',
+        });
+        const roadEditor = useRoadEditorStore.getState();
+
+        roadEditor.activateRoadTool();
+        roadEditor.placeRoadPoint({ x: -5, z: 0 });
+        roadEditor.placeRoadPoint({ x: 0, z: 8 });
+        roadEditor.updateRoadPreview({ x: 5, z: 0 });
+        const invalidValidation =
+            useRoadEditorStore.getState().draft?.previewValidation;
+
+        expect(invalidValidation).toEqual({
+            isValid: false,
+            reason: 'same-road-segment',
+        });
+
+        roadEditor.updateRoadPreview({ x: 6, z: 12 }, false);
+
+        expect(useRoadEditorStore.getState().draft?.previewPoint).toEqual({
+            x: 6,
+            z: 12,
+        });
+        expect(useRoadEditorStore.getState().draft?.previewValidation).toBe(
+            invalidValidation,
+        );
+
+        roadEditor.updateRoadPreview({ x: 6, z: 12 });
+
+        expect(useRoadEditorStore.getState().draft?.previewValidation).toEqual({
+            isValid: true,
+        });
     });
 
     it('does not reuse the curved start magnet for a different final approach', () => {

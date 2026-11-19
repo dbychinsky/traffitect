@@ -207,6 +207,62 @@ describe('vehicle intersection stress scenarios', () => {
         ).toBeGreaterThan(0);
     }, 30_000);
 
+    it('keeps a two-ramp network from entering a full receiving-lane deadlock', () => {
+        const graph: LaneGraph = buildLaneGraph(createTwoRampNetwork());
+        const simulation = new VehicleSimulation(graph, null, {
+            fixedStepSeconds: 0.02,
+            speed: 2,
+        });
+        const generator = new AutomaticTrafficGenerator(graph, {
+            fixedStepSeconds: 0.02,
+            maximumActiveVehicleCount: 10,
+            seed: 0x4d595df4,
+            spawnIntervalSeconds: 1,
+        });
+
+        for (let step: number = 0; step < 9000; step += 1) {
+            generator.advance(0.02, simulation);
+            simulation.advance(0.02);
+        }
+
+        expect(simulation.getCompletedVehicleCount()).toBeGreaterThan(50);
+        expect(
+            simulation.getJunctionMetrics().successfulJunctionExits,
+        ).toBeGreaterThan(100);
+        expect(
+            simulation.getVehicles().some((vehicle) => vehicle.speed > 0.1),
+        ).toBe(true);
+    }, 30_000);
+
+    it('keeps twenty vehicles moving through a one-way ramp network', () => {
+        const graph: LaneGraph = buildLaneGraph(
+            createTwoRampNetwork('one-way-one-lane'),
+        );
+        const simulation = new VehicleSimulation(graph, null, {
+            fixedStepSeconds: 0.02,
+            speed: 2,
+        });
+        const generator = new AutomaticTrafficGenerator(graph, {
+            fixedStepSeconds: 0.02,
+            maximumActiveVehicleCount: 20,
+            seed: 0x4d595df4,
+            spawnIntervalSeconds: 1,
+        });
+
+        for (let step: number = 0; step < 9000; step += 1) {
+            generator.advance(0.02, simulation);
+            simulation.advance(0.02);
+        }
+
+        expect(simulation.getCompletedVehicleCount()).toBeGreaterThan(50);
+        expect(
+            simulation.getJunctionMetrics().successfulJunctionExits,
+        ).toBeGreaterThan(100);
+        expect(
+            simulation.getVehicles().some((vehicle) => vehicle.speed > 0.1),
+        ).toBe(true);
+    }, 30_000);
+
     it('keeps a junction approach behind a blocked receiving lane', () => {
         const graph: LaneGraph = createXIntersectionGraph();
         const approachRoute: VehicleRoute = createCrossingRoute(
@@ -243,6 +299,42 @@ describe('vehicle intersection stress scenarios', () => {
         simulation.advance(20);
 
         expect(simulation.getCompletedVehicleCount()).toBe(2);
+    });
+
+    it('revokes a pending junction grant when its receiving lane becomes blocked', () => {
+        const graph: LaneGraph = createXIntersectionGraph();
+        const approachRoute: VehicleRoute = createCrossingRoute(
+            graph,
+            'west-road:forward:0',
+            'east-road:forward:0',
+        );
+        const receivingLaneRoute: VehicleRoute = createLaneRoute(
+            'east-road:forward:0',
+        );
+        const simulation = createSimulation(graph);
+
+        expect(
+            simulation.spawn('approaching', approachRoute, 7),
+        ).not.toBeNull();
+        simulation.advance(0.02);
+        expect(
+            simulation.spawn(
+                'receiving-blocker',
+                receivingLaneRoute,
+                0.8,
+                0,
+                0,
+            ),
+        ).not.toBeNull();
+
+        simulation.advance(2);
+
+        const approachingVehicle = simulation.getVehicle('approaching');
+        expect(approachingVehicle?.path?.kind).toBe('lane');
+        expect(approachingVehicle?.progress).toBeLessThanOrEqual(8.5);
+        expect(
+            simulation.getJunctionMetrics().blockedExitAdmissionDenials,
+        ).toBeGreaterThan(0);
     });
 
     it('does not deadlock four simultaneous X-intersection movements', () => {
@@ -1010,6 +1102,47 @@ function createCanvasThreeRoadNetwork(): RoadNetwork {
             throw new Error(
                 `Failed to build Canvas road fixture: ${result.error}`,
             );
+        }
+
+        network = result.network;
+    }
+
+    return network;
+}
+
+function createTwoRampNetwork(profile: RoadProfile = 'two-lane'): RoadNetwork {
+    const roads: readonly [RoadPoint, RoadPoint][] = [
+        [
+            { x: 0, z: 12 },
+            { x: 0, z: -12 },
+        ],
+        [
+            { x: -12, z: -12 },
+            { x: 12, z: -12 },
+        ],
+        [
+            { x: 0, z: 5 },
+            { x: 10, z: -12 },
+        ],
+        [
+            { x: 0, z: 1 },
+            { x: 7, z: -12 },
+        ],
+    ];
+    let network: RoadNetwork = createRoadNetwork();
+
+    for (const [startPoint, endPoint] of roads) {
+        const result = insertRoadSegment(
+            network,
+            null,
+            startPoint,
+            null,
+            endPoint,
+            profile,
+        );
+
+        if (!result.success) {
+            throw new Error(`Failed to create ramp fixture: ${result.error}`);
         }
 
         network = result.network;

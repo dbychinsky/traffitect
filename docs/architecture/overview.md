@@ -118,6 +118,12 @@ per-frame object positions, road data, or vehicle data.
   vehicle footprint when curved pavement is involved, and the first natural
   candidate in the stable bounded search order that satisfies the pavement
   constraint is selected.
+- Pavement containment checks use pavement triangles that are built once per
+  `RoadRenderLayout` and stored in a uniform grid index. Each sampled footprint
+  corner is tested only against triangles of its cell, plus near-degenerate
+  triangles that are always tested, instead of scanning every road section per
+  corner. Cell bounds include the containment tolerance, so results match a
+  full scan.
 - A movement remains unavailable with an explicit `unsafe-vehicle-footprint`
   issue when no candidate proves safe for the supported Sedan dimensions.
   Vehicle-specific routing remains outside the current graph contract and is
@@ -207,8 +213,11 @@ per-frame object positions, road data, or vehicle data.
   conflicting connections through the shared fixed-step simulation, while
   preserving independent non-conflicting movements and deterministic fallback
   ordering for unresolved pairs. It considers only the front vehicle on each
-  approach lane, holds a safe grant until that vehicle enters, and tracks
-  bounded waiting time for deterministic fairness.
+  approach lane within the junction coordination distance, and tracks bounded
+  waiting time for deterministic fairness. Waiting time restarts when a granted
+  vehicle enters its connection. A grant is held until that vehicle enters,
+  unless its receiving lane becomes blocked or an older merging competitor
+  appears while the vehicle can still brake comfortably before the stop line.
   Runtime yield cycles are broken by granting one safe approach at a time.
   Independent approaches may receive concurrent grants, while a receiving-lane
   reservation is held until its vehicle enters the connection.

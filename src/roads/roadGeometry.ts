@@ -1731,40 +1731,213 @@ function findOutsideVehicleCorner(
     return null;
 }
 
+type PavementTriangle = readonly [RoadPoint, RoadPoint, RoadPoint];
+
+/** Groups pavement triangles into uniform cells for point containment queries. */
+interface PavementIndex {
+    readonly cells: ReadonlyMap<number, readonly PavementTriangle[]>;
+    /** Near-degenerate or very large triangles that are checked for every point. */
+    readonly unboundedTriangles: readonly PavementTriangle[];
+}
+
+const PAVEMENT_INDEX_CELL_SIZE: number = 2;
+const PAVEMENT_INDEX_MAX_CELLS_PER_TRIANGLE: number = 4096;
+/** Spreads cell rows in the numeric key; a collision only merges two buckets. */
+const PAVEMENT_INDEX_ROW_STRIDE: number = 1_000_003;
+
+/**
+ * Caches the pavement index per immutable render layout. Containment checks
+ * run for every sampled vehicle corner, so rebuilding strip offsets and
+ * polygon triangulations, or scanning every road section per point, would
+ * make lane graph construction quadratic in the number of road sections.
+ */
+const pavementIndexByLayout: WeakMap<RoadRenderLayout, PavementIndex> =
+    new WeakMap();
+
 function isPointOnRenderedPavement(
     layout: RoadRenderLayout,
     point: RoadPoint,
 ): boolean {
-    return (
-        layout.sections.some((section) =>
-            isPointOnRoadStrip(
-                point,
-                section.pathPoints,
-                getRoadWidth(section.profile),
-                getRoadWidth(section.profile),
+    const index: PavementIndex = getPavementIndex(layout);
+    const cellTriangles: readonly PavementTriangle[] | undefined =
+        index.cells.get(
+            getPavementCellKey(
+                getPavementCellCoordinate(point.x),
+                getPavementCellCoordinate(point.z),
             ),
-        ) ||
-        layout.junctions.some((junction) =>
-            junction.pathPoints === null
-                ? isPointInsidePolygon(point, junction.points)
-                : junction.pathProfiles === null
-                  ? false
-                  : isPointOnRoadStrip(
-                        point,
-                        junction.pathPoints,
-                        getRoadWidth(junction.pathProfiles[0]),
-                        getRoadWidth(junction.pathProfiles[1]),
-                    ),
-        )
+        );
+
+    return (
+        (cellTriangles !== undefined &&
+            isPointInsideAnyTriangle(point, cellTriangles)) ||
+        isPointInsideAnyTriangle(point, index.unboundedTriangles)
     );
 }
 
-function isPointOnRoadStrip(
+function isPointInsideAnyTriangle(
     point: RoadPoint,
+    triangles: readonly PavementTriangle[],
+): boolean {
+    for (const triangle of triangles) {
+        if (
+            isPointInsideTriangle(point, triangle[0], triangle[1], triangle[2])
+        ) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+function getPavementIndex(layout: RoadRenderLayout): PavementIndex {
+    const cachedIndex: PavementIndex | undefined =
+        pavementIndexByLayout.get(layout);
+
+    if (cachedIndex !== undefined) {
+        return cachedIndex;
+    }
+
+    const triangles: PavementTriangle[] = [];
+
+    for (const section of layout.sections) {
+        appendRoadStripTriangles(
+            triangles,
+            section.pathPoints,
+            getRoadWidth(section.profile),
+            getRoadWidth(section.profile),
+        );
+    }
+
+    for (const junction of layout.junctions) {
+        if (junction.pathPoints === null) {
+            appendPolygonTriangles(triangles, junction.points);
+        } else if (junction.pathProfiles !== null) {
+            appendRoadStripTriangles(
+                triangles,
+                junction.pathPoints,
+                getRoadWidth(junction.pathProfiles[0]),
+                getRoadWidth(junction.pathProfiles[1]),
+            );
+        }
+    }
+
+    const index: PavementIndex = createPavementIndex(triangles);
+    pavementIndexByLayout.set(layout, index);
+
+    return index;
+}
+
+function createPavementIndex(
+    triangles: readonly PavementTriangle[],
+): PavementIndex {
+    const cells: Map<number, PavementTriangle[]> = new Map();
+    const unboundedTriangles: PavementTriangle[] = [];
+
+    for (const triangle of triangles) {
+        const margin: number | null =
+            calculateTriangleContainmentMargin(triangle);
+
+        if (margin === null) {
+            unboundedTriangles.push(triangle);
+            continue;
+        }
+
+        const minimumCellX: number = getPavementCellCoordinate(
+            Math.min(triangle[0].x, triangle[1].x, triangle[2].x) - margin,
+        );
+        const maximumCellX: number = getPavementCellCoordinate(
+            Math.max(triangle[0].x, triangle[1].x, triangle[2].x) + margin,
+        );
+        const minimumCellZ: number = getPavementCellCoordinate(
+            Math.min(triangle[0].z, triangle[1].z, triangle[2].z) - margin,
+        );
+        const maximumCellZ: number = getPavementCellCoordinate(
+            Math.max(triangle[0].z, triangle[1].z, triangle[2].z) + margin,
+        );
+
+        if (
+            (maximumCellX - minimumCellX + 1) *
+                (maximumCellZ - minimumCellZ + 1) >
+            PAVEMENT_INDEX_MAX_CELLS_PER_TRIANGLE
+        ) {
+            unboundedTriangles.push(triangle);
+            continue;
+        }
+
+        for (
+            let cellX: number = minimumCellX;
+            cellX <= maximumCellX;
+            cellX += 1
+        ) {
+            for (
+                let cellZ: number = minimumCellZ;
+                cellZ <= maximumCellZ;
+                cellZ += 1
+            ) {
+                const key: number = getPavementCellKey(cellX, cellZ);
+                const cellTriangles: PavementTriangle[] | undefined =
+                    cells.get(key);
+
+                if (cellTriangles === undefined) {
+                    cells.set(key, [triangle]);
+                } else {
+                    cellTriangles.push(triangle);
+                }
+            }
+        }
+    }
+
+    return { cells, unboundedTriangles };
+}
+
+/**
+ * Returns how far outside its bounding box isPointInsideTriangle can accept a
+ * point. The three edge cross products sum to twice the signed area, so with
+ * the epsilon tolerance every barycentric coordinate stays within
+ * [-delta, 1 + 2 * delta] for delta = epsilon / |2A|. The accepted point is
+ * therefore at most 3 * delta * extent outside the box. Returns null for
+ * near-degenerate triangles, whose tolerance region is unbounded.
+ */
+function calculateTriangleContainmentMargin(
+    triangle: PavementTriangle,
+): number | null {
+    const doubleArea: number = Math.abs(
+        crossProduct(
+            subtractPoints(triangle[1], triangle[0]),
+            subtractPoints(triangle[2], triangle[0]),
+        ),
+    );
+
+    if (doubleArea <= 3 * POINT_EQUALITY_EPSILON) {
+        return null;
+    }
+
+    const extent: number = Math.max(
+        Math.max(triangle[0].x, triangle[1].x, triangle[2].x) -
+            Math.min(triangle[0].x, triangle[1].x, triangle[2].x),
+        Math.max(triangle[0].z, triangle[1].z, triangle[2].z) -
+            Math.min(triangle[0].z, triangle[1].z, triangle[2].z),
+    );
+    const delta: number = POINT_EQUALITY_EPSILON / doubleArea;
+
+    // Doubling the bound absorbs floating-point rounding of the cross products.
+    return 2 * (3 * delta * extent) + POINT_EQUALITY_EPSILON;
+}
+
+function getPavementCellCoordinate(value: number): number {
+    return Math.floor(value / PAVEMENT_INDEX_CELL_SIZE);
+}
+
+function getPavementCellKey(cellX: number, cellZ: number): number {
+    return cellX * PAVEMENT_INDEX_ROW_STRIDE + cellZ;
+}
+
+function appendRoadStripTriangles(
+    triangles: PavementTriangle[],
     pathPoints: readonly RoadPoint[],
     startWidth: number,
     endWidth: number,
-): boolean {
+): void {
     const progresses: readonly number[] = calculatePathProgresses(pathPoints);
 
     for (let index: number = 1; index < pathPoints.length; index += 1) {
@@ -1794,15 +1967,11 @@ function isPointOnRoadStrip(
             -endHalfWidth,
         );
 
-        if (
-            isPointInsideTriangle(point, startLeft, startRight, endLeft) ||
-            isPointInsideTriangle(point, startRight, endRight, endLeft)
-        ) {
-            return true;
-        }
+        triangles.push(
+            [startLeft, startRight, endLeft],
+            [startRight, endRight, endLeft],
+        );
     }
-
-    return false;
 }
 
 function calculatePathProgresses(
@@ -1834,26 +2003,19 @@ function interpolateRoadWidth(
     return startWidth + (endWidth - startWidth) * smoothedProgress;
 }
 
-function isPointInsidePolygon(
-    point: RoadPoint,
+function appendPolygonTriangles(
+    triangles: PavementTriangle[],
     polygon: readonly RoadPoint[],
-): boolean {
+): void {
     const indices: readonly number[] = triangulateRoadPolygon(polygon);
 
     for (let index: number = 0; index < indices.length; index += 3) {
-        if (
-            isPointInsideTriangle(
-                point,
-                polygon[indices[index]],
-                polygon[indices[index + 1]],
-                polygon[indices[index + 2]],
-            )
-        ) {
-            return true;
-        }
+        triangles.push([
+            polygon[indices[index]],
+            polygon[indices[index + 1]],
+            polygon[indices[index + 2]],
+        ]);
     }
-
-    return false;
 }
 
 function isCollinear(
