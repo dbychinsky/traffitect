@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+    areFootprintPolygonsOverlapping,
     areVehicleFootprintsOverlapping,
     areVehicleMotionsOverlapping,
+    createFootprintPolygon,
     getVehicleFootprintPenetrationDepth,
     type VehicleFootprint,
 } from './vehicleFootprint';
@@ -19,6 +21,25 @@ describe('vehicle footprint geometry', () => {
         expect(
             getVehicleFootprintPenetrationDepth(first, second),
         ).toBeGreaterThan(0);
+    });
+
+    it('gives precomputed polygons the same result as the footprints', () => {
+        const base: VehicleFootprint = createFootprint(0, 0, 0);
+        const others: readonly VehicleFootprint[] = [
+            createFootprint(0.2, 0.05, Math.PI / 2),
+            createFootprint(0.48, 0, 0),
+            createFootprint(3, 3, 1),
+            createFootprint(0.3, 0.25, Math.PI / 4),
+        ];
+
+        for (const other of others) {
+            expect(
+                areFootprintPolygonsOverlapping(
+                    createFootprintPolygon(base),
+                    createFootprintPolygon(other),
+                ),
+            ).toBe(areVehicleFootprintsOverlapping(base, other));
+        }
     });
 
     it('does not count edge contact as a positive-area penetration', () => {

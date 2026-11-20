@@ -15,10 +15,18 @@ import {
 } from './vehicleTypes';
 import { resolveVehicleRoutePaths, type VehicleRoutePath } from './routePaths';
 import {
+    findExitLaneEndpoints,
+    type LaneEndpoint,
+} from '#/traffic/routing/laneEndpoints';
+import type { CalculatedRoute } from '#/traffic/routing/model';
+import { createDetourVehicleRoute, findVehicleDetour } from './vehicleDetour';
+import {
     JunctionCoordinator,
+    ONCOMING_MINIMUM_SPEED,
     type JunctionAdmissionDecision,
     type JunctionVehicleState,
 } from './junctionCoordinator';
+import { estimateTravelSeconds } from './junctionTiming';
 import { sampleVehiclePath } from './vehiclePath';
 import {
     areVehicleFootprintsOverlapping,
@@ -43,8 +51,19 @@ const JUNCTION_STOP_LINE_DISTANCE: number = 0.5;
  * junction. Faster vehicles join earlier so they can still brake comfortably.
  */
 const JUNCTION_COORDINATION_APPROACH_DISTANCE: number = 3.5;
+/**
+ * Looks this far ahead, in seconds of free driving until the coordination
+ * window, for moving vehicles that a yielding vehicle must not make brake.
+ */
+const JUNCTION_ONCOMING_HORIZON_SECONDS: number = 6;
 /** Keeps a vehicle's physical tail in the junction transition envelope. */
 const JUNCTION_EXIT_CLEARANCE_FRACTION: number = 1 / 3;
+/** Simulated time a stopped driver waits before looking for a detour. */
+const DEFAULT_REROUTE_WAIT_SECONDS: number = 60;
+/** Speed below which a running vehicle counts as standing still. */
+const STANDSTILL_SPEED: number = 0.05;
+/** Delay before a queued follower checks again whether it became first. */
+const REROUTE_RECHECK_SECONDS: number = 1;
 
 /** Reports junction admission and clearance events collected by the simulation. */
 export interface JunctionSimulationMetrics {
@@ -64,6 +83,11 @@ export interface VehicleSimulationOptions {
     readonly maximumReactionDelaySeconds?: number;
     readonly fixedStepSeconds?: number;
     readonly speed?: number;
+    /**
+     * Sets how long a standing vehicle waits at a junction before it searches
+     * for a detour. Defaults to 60 simulated seconds.
+     */
+    readonly rerouteWaitSeconds?: number;
     /** Selects the type used by legacy spawns without an explicit type. */
     readonly defaultVehicleTypeId?: VehicleTypeId;
     /** Compatibility length used only by legacy spawns without an explicit type. */
@@ -82,6 +106,9 @@ export class VehicleSimulation {
     private readonly minimumReactionDelaySeconds: number;
     private readonly maximumReactionDelaySeconds: number;
     private readonly speed: number;
+    private readonly rerouteWaitSeconds: number;
+    private exitLanes: readonly LaneEndpoint[] | null = null;
+    private rerouteCount: number = 0;
     private readonly defaultVehicleTypeId: VehicleTypeId;
     private readonly legacyVehicleDimensions: VehicleDimensions | null;
     private readonly defaultRoute: VehicleRoute | null;
@@ -108,6 +135,10 @@ export class VehicleSimulation {
         this.fixedStepSeconds =
             options.fixedStepSeconds ?? DEFAULT_FIXED_STEP_SECONDS;
         this.speed = options.speed ?? DEFAULT_VEHICLE_SPEED;
+        this.rerouteWaitSeconds = Math.max(
+            options.rerouteWaitSeconds ?? DEFAULT_REROUTE_WAIT_SECONDS,
+            this.fixedStepSeconds,
+        );
         this.maximumAcceleration =
             options.maximumAcceleration ?? DEFAULT_MAXIMUM_ACCELERATION;
         this.comfortableBrakingDeceleration =
@@ -275,6 +306,7 @@ export class VehicleSimulation {
             this.priorityCycleResolutions = 0;
             this.successfulJunctionExits = 0;
             this.totalJunctionAdmissions = 0;
+            this.rerouteCount = 0;
             this.physicalCollisionBlockerIdsByVehicle.clear();
             this.stoppedLeaderId = null;
             return;
@@ -297,6 +329,19 @@ export class VehicleSimulation {
             successfulJunctionExits: this.successfulJunctionExits,
             totalJunctionAdmissions: this.totalJunctionAdmissions,
         });
+    }
+
+    /** Returns how many vehicles switched to a detour since the last complete reset. */
+    getRerouteCount(): number {
+        return this.rerouteCount;
+    }
+
+    /**
+     * Returns the connections a vehicle gave up on while waiting on its
+     * current lane. Detours from that lane avoid them.
+     */
+    getAvoidedConnectionIds(vehicleId: VehicleId): ReadonlySet<string> {
+        return new Set(this.vehicles.get(vehicleId)?.avoidedConnectionIds);
     }
 
     /** Returns the latest deterministic state for one vehicle or the first vehicle. */
@@ -564,9 +609,122 @@ export class VehicleSimulation {
             }
         }
 
+        this.rerouteWaitingVehicles(plans);
+
         for (const vehicleId of completedVehicleIds) {
             this.vehicles.delete(vehicleId);
         }
+    }
+
+    /** Sends drivers that stood still for too long onto a detour. */
+    private rerouteWaitingVehicles(
+        plans: ReadonlyMap<VehicleId, VehicleStepPlan>,
+    ): void {
+        for (const runtime of this.vehicles.values()) {
+            if (!plans.has(runtime.currentVehicle.id)) {
+                continue;
+            }
+
+            const vehicle: Vehicle = runtime.currentVehicle;
+
+            if (
+                vehicle.movementState !== 'running' ||
+                vehicle.speed > STANDSTILL_SPEED ||
+                vehicle.desiredSpeed <= DISTANCE_EPSILON
+            ) {
+                runtime.standstillSeconds = 0;
+                continue;
+            }
+
+            runtime.standstillSeconds += this.fixedStepSeconds;
+
+            if (
+                runtime.standstillSeconds + DISTANCE_EPSILON >=
+                this.rerouteWaitSeconds
+            ) {
+                this.tryRerouteWaitingVehicle(runtime);
+            }
+        }
+    }
+
+    private tryRerouteWaitingVehicle(runtime: VehicleRuntime): void {
+        const currentPath: VehicleRoutePath | undefined =
+            runtime.routePaths[runtime.routeStepIndex];
+        const nextPath: VehicleRoutePath | undefined =
+            runtime.routePaths[runtime.routeStepIndex + 1];
+
+        // Only a driver still on a lane can choose another turn. A vehicle
+        // inside a connection is committed to it.
+        if (
+            currentPath?.step.kind !== 'lane' ||
+            nextPath?.step.kind !== 'connection'
+        ) {
+            runtime.standstillSeconds = 0;
+            return;
+        }
+
+        const leader: VehicleLeader | null = findLeader(runtime, this.vehicles);
+        const previousPath: VehicleRoutePath | undefined =
+            runtime.routePaths[runtime.routeStepIndex - 1];
+
+        // A follower waits for its leader and cannot pass it on the same lane.
+        // A vehicle whose tail is still in the previous junction must keep
+        // that connection in its route, so the coordinator still sees the
+        // occupied space; a detour route starts at the current lane.
+        if (
+            (leader?.runtime.currentVehicle.path?.kind === 'lane' &&
+                leader.runtime.currentVehicle.path.id ===
+                    currentPath.step.id) ||
+            (previousPath?.step.kind === 'connection' &&
+                isTailInJunctionExit(runtime.currentVehicle))
+        ) {
+            runtime.standstillSeconds = Math.max(
+                this.rerouteWaitSeconds - REROUTE_RECHECK_SECONDS,
+                0,
+            );
+            return;
+        }
+
+        runtime.avoidedConnectionIds.add(nextPath.step.id);
+        const laneStartOffset: number = getLaneStartOffset(runtime);
+        const detour: CalculatedRoute | null = findVehicleDetour(this.graph, {
+            avoidedConnectionIds: runtime.avoidedConnectionIds,
+            current: {
+                distance: runtime.currentVehicle.progress + laneStartOffset,
+                laneId: currentPath.step.id,
+            },
+            destination: runtime.route?.destination,
+            exitLanes: this.getExitLanes(),
+        });
+
+        runtime.standstillSeconds = 0;
+
+        if (detour === null) {
+            // Every alternative is exhausted. Start over on the next attempt.
+            runtime.avoidedConnectionIds.clear();
+            return;
+        }
+
+        const detourRoute: VehicleRoute = createDetourVehicleRoute(
+            detour,
+            laneStartOffset,
+        );
+        const detourPaths: readonly VehicleRoutePath[] =
+            resolveVehicleRoutePaths(this.graph, detourRoute);
+
+        if (detourPaths.length !== detourRoute.steps.length) {
+            return;
+        }
+
+        runtime.route = detourRoute;
+        runtime.routePaths = detourPaths;
+        runtime.routeStepIndex = 0;
+        this.rerouteCount += 1;
+    }
+
+    private getExitLanes(): readonly LaneEndpoint[] {
+        this.exitLanes ??= findExitLaneEndpoints(this.graph);
+        return this.exitLanes;
     }
 
     private createJunctionStopDistances(): ReadonlyMap<VehicleId, number> {
@@ -593,6 +751,7 @@ export class VehicleSimulation {
         this.blockedExitAdmissionDenials += junctionVehicles.filter(
             (vehicle) =>
                 !vehicle.isInConnection &&
+                vehicle.isDistant !== true &&
                 blockedConnectionIds.has(vehicle.connectionId),
         ).length;
         const stopDistances: Map<VehicleId, number> = new Map();
@@ -801,6 +960,9 @@ export class VehicleSimulation {
         nextSpeed: number,
     ): Vehicle | null {
         runtime.routeStepIndex += 1;
+        // Given-up connections belong to the lane the driver waited on. Once
+        // the vehicle leaves that lane, they must not limit later detours.
+        runtime.avoidedConnectionIds.clear();
         const nextPath: VehicleRoutePath | undefined =
             runtime.routePaths[runtime.routeStepIndex];
 
@@ -848,10 +1010,14 @@ export class VehicleSimulation {
 }
 
 interface VehicleRuntime {
+    /** Connections this driver already gave up on while looking for a detour. */
+    readonly avoidedConnectionIds: Set<string>;
     dynamics: VehicleDynamics;
     reactionDelayRemainingSeconds: number;
-    readonly route: VehicleRoute | null;
-    readonly routePaths: readonly VehicleRoutePath[];
+    route: VehicleRoute | null;
+    routePaths: readonly VehicleRoutePath[];
+    /** Consecutive simulated seconds the vehicle stood still while running. */
+    standstillSeconds: number;
     currentVehicle: Vehicle;
     previousVehicle: Vehicle;
     routeStepIndex: number;
@@ -981,6 +1147,7 @@ function createVehicleRuntime(
         );
 
         return {
+            avoidedConnectionIds: new Set(),
             currentVehicle: unavailableVehicle,
             dynamics,
             reactionDelayRemainingSeconds: 0,
@@ -988,6 +1155,7 @@ function createVehicleRuntime(
             route: null,
             routePaths: Object.freeze([]),
             routeStepIndex: 0,
+            standstillSeconds: 0,
         };
     }
 
@@ -1006,6 +1174,7 @@ function createVehicleRuntime(
     );
 
     return {
+        avoidedConnectionIds: new Set(),
         currentVehicle: initialVehicle,
         dynamics,
         reactionDelayRemainingSeconds: 0,
@@ -1013,6 +1182,7 @@ function createVehicleRuntime(
         route,
         routePaths,
         routeStepIndex: initialLocation.pathIndex,
+        standstillSeconds: 0,
     };
 }
 
@@ -1091,7 +1261,7 @@ function createJunctionVehicleState(
     if (
         currentPath?.step.kind === 'lane' &&
         previousPath?.step.kind === 'connection' &&
-        vehicle.progress < vehicle.length * JUNCTION_EXIT_CLEARANCE_FRACTION
+        isTailInJunctionExit(vehicle)
     ) {
         return {
             connectionId: previousPath.step.id,
@@ -1143,22 +1313,54 @@ function createJunctionVehicleState(
 
     // A faster vehicle joins admission early enough to stop comfortably
     // before the stop line if it is not granted.
-    if (
-        approachDistance >
-        Math.max(
-            JUNCTION_COORDINATION_APPROACH_DISTANCE,
-            comfortableBrakingDistance +
-                JUNCTION_STOP_LINE_DISTANCE +
-                getPreferredFollowingGap(vehicle),
-        )
-    ) {
-        return null;
+    const coordinationDistance: number = Math.max(
+        JUNCTION_COORDINATION_APPROACH_DISTANCE,
+        comfortableBrakingDistance +
+            JUNCTION_STOP_LINE_DISTANCE +
+            getPreferredFollowingGap(vehicle),
+    );
+    const coordinationSeconds: number = estimateTravelSeconds(
+        Math.max(approachDistance - coordinationDistance, 0),
+        vehicle.speed,
+        vehicle.desiredSpeed,
+        vehicle.maximumAcceleration,
+    );
+
+    if (approachDistance > coordinationDistance) {
+        // A moving vehicle that is still far away does not take part in
+        // admission, but vehicles that must yield to it need to know that it
+        // is coming, so their crossing does not make it brake.
+        return vehicle.speed > ONCOMING_MINIMUM_SPEED &&
+            coordinationSeconds <= JUNCTION_ONCOMING_HORIZON_SECONDS
+            ? {
+                  approachDistance,
+                  approachLaneId: currentPath.step.id,
+                  connectionId: nextPath.step.id,
+                  coordinationSeconds,
+                  id: vehicle.id,
+                  isDistant: true,
+                  isInConnection: false,
+                  speed: vehicle.speed,
+              }
+            : null;
     }
 
     return {
         approachDistance,
         approachLaneId: currentPath.step.id,
+        // The vehicle clears the junction with its tail, and a vehicle that
+        // follows it on the receiving lane needs its following gap behind it.
+        clearanceSeconds: estimateTravelSeconds(
+            approachDistance +
+                nextPath.metrics.length +
+                vehicle.length +
+                getPreferredFollowingGap(vehicle),
+            vehicle.speed,
+            vehicle.desiredSpeed,
+            vehicle.maximumAcceleration,
+        ),
         connectionId: nextPath.step.id,
+        coordinationSeconds: 0,
         id: vehicle.id,
         isCommittedToEntry:
             comfortableBrakingDistance >
@@ -1169,6 +1371,7 @@ function createJunctionVehicleState(
             receivingPath?.step.kind === 'lane'
                 ? receivingPath.step.id
                 : undefined,
+        speed: vehicle.speed,
     };
 }
 
@@ -1237,13 +1440,16 @@ function hasReceivingLaneCapacity(
             return false;
         }
 
+        const candidateLaneProgress: number =
+            getAbsoluteLaneProgress(candidateRuntime);
+
         if (
             candidateRuntime.currentVehicle.path?.kind === 'lane' &&
             candidateRuntime.currentVehicle.path.id === targetLaneId &&
-            candidateRuntime.currentVehicle.progress < nearestLaneProgress
+            candidateLaneProgress < nearestLaneProgress
         ) {
             nearestLaneVehicle = candidateRuntime;
-            nearestLaneProgress = candidateRuntime.currentVehicle.progress;
+            nearestLaneProgress = candidateLaneProgress;
         }
     }
 
@@ -1531,10 +1737,12 @@ function getDistanceToVehicleAhead(
         return null;
     }
 
+    // Progress counts from the start of the route path, which is mid-lane for
+    // a route that starts inside a lane. Compare absolute lane distances.
     if (candidatePathIndex === follower.routeStepIndex) {
         const distance: number =
-            candidate.currentVehicle.progress -
-            follower.currentVehicle.progress;
+            getAbsoluteLaneProgress(candidate) -
+            getAbsoluteLaneProgress(follower);
 
         return distance >= -DISTANCE_EPSILON ? Math.max(distance, 0) : null;
     }
@@ -1550,7 +1758,35 @@ function getDistanceToVehicleAhead(
         distance += follower.routePaths[index].metrics.length;
     }
 
-    return distance + candidate.currentVehicle.progress;
+    // Later paths of the follower always start at the beginning of the lane.
+    return distance + getAbsoluteLaneProgress(candidate);
+}
+
+/**
+ * Returns the lane distance where the current route path of a vehicle starts.
+ *
+ * Only the first path of a route that starts inside a lane is trimmed at its
+ * start; every later lane path starts at the beginning of the lane.
+ */
+function getLaneStartOffset(runtime: VehicleRuntime): number {
+    const currentPath: VehicleRoutePath | undefined =
+        runtime.routePaths[runtime.routeStepIndex];
+
+    return runtime.routeStepIndex === 0 &&
+        currentPath?.step.kind === 'lane' &&
+        runtime.route?.start?.laneId === currentPath.step.id
+        ? runtime.route.start.distance
+        : 0;
+}
+
+/** Returns the distance of a vehicle from the start of its current lane or connection. */
+function getAbsoluteLaneProgress(runtime: VehicleRuntime): number {
+    return runtime.currentVehicle.progress + getLaneStartOffset(runtime);
+}
+
+/** Returns whether the tail of a vehicle that just left a connection is still in the junction. */
+function isTailInJunctionExit(vehicle: Vehicle): boolean {
+    return vehicle.progress < vehicle.length * JUNCTION_EXIT_CLEARANCE_FRACTION;
 }
 
 function calculateTargetSpeed(

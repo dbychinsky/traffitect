@@ -1,0 +1,126 @@
+import { describe, expect, it } from 'vitest';
+import type { RoadProfile } from '#/roads/model';
+import type { Lane, LaneConnection } from '#/traffic/lanes/laneGraph';
+import type { IntersectionConflict } from './intersectionConflicts';
+import {
+    RIGHT_OF_WAY_RULES,
+    resolveRightOfWay,
+    type RightOfWayContext,
+    type RightOfWayRule,
+} from './rightOfWayRules';
+import {
+    getRoadPriorityWeight,
+    ROAD_PRIORITY_WEIGHTS,
+} from './roadPriorityWeight';
+
+describe('road priority weights', () => {
+    it('weighs the smallest road 1, a two-lane road 2, and a four-lane road 4', () => {
+        expect(getRoadPriorityWeight('one-way-one-lane')).toBe(1);
+        expect(getRoadPriorityWeight('two-lane')).toBe(2);
+        expect(getRoadPriorityWeight('four-lane')).toBe(4);
+    });
+
+    it('gives a one-way road the weight of the same number of lanes', () => {
+        expect(getRoadPriorityWeight('one-way-two-lane')).toBe(2);
+        expect(getRoadPriorityWeight('one-way-four-lane')).toBe(4);
+    });
+
+    it('is immutable and covers every road profile', () => {
+        const profiles: readonly RoadProfile[] = [
+            'four-lane',
+            'one-way-four-lane',
+            'one-way-one-lane',
+            'one-way-two-lane',
+            'two-lane',
+        ];
+
+        expect(Object.isFrozen(ROAD_PRIORITY_WEIGHTS)).toBe(true);
+        expect(Object.keys(ROAD_PRIORITY_WEIGHTS).sort()).toEqual(
+            [...profiles].sort(),
+        );
+    });
+});
+
+describe('right-of-way rule order', () => {
+    it('applies road weight, then left turns, then priority to the right', () => {
+        expect(RIGHT_OF_WAY_RULES.map((rule) => rule.id)).toEqual([
+            'road-weight',
+            'left-turn-yields',
+            'priority-to-right',
+        ]);
+    });
+
+    it('lets a rule placed in front override the road weight', () => {
+        const context: RightOfWayContext = createContext(
+            'four-lane',
+            'two-lane',
+        );
+        const frontRule: RightOfWayRule = {
+            evaluate: () => ({
+                decision: 'first-yields',
+                reason: 'priority-to-right',
+            }),
+            id: 'front-rule',
+        };
+
+        expect(resolveRightOfWay(context).decision).toBe('second-yields');
+        expect(
+            resolveRightOfWay(context, [frontRule, ...RIGHT_OF_WAY_RULES])
+                .decision,
+        ).toBe('first-yields');
+    });
+});
+
+function createContext(
+    firstProfile: RoadProfile,
+    secondProfile: RoadProfile,
+): RightOfWayContext {
+    const conflict: IntersectionConflict = {
+        firstConnectionId: 'first',
+        firstPathInterval: { end: 1, start: 0 },
+        nodeId: 'center',
+        secondConnectionId: 'second',
+        secondPathInterval: { end: 1, start: 0 },
+        type: 'crossing',
+    };
+
+    return {
+        approachDirections: {
+            first: { x: 1, z: 0 },
+            second: { x: 0, z: -1 },
+        },
+        conflict,
+        firstConnection: createConnection('first'),
+        firstSourceLane: createLane('first', firstProfile),
+        secondConnection: createConnection('second'),
+        secondSourceLane: createLane('second', secondProfile),
+    };
+}
+
+function createConnection(id: string): LaneConnection {
+    return {
+        id,
+        movement: 'straight',
+        nodeId: 'center',
+        sourceLaneId: `${id}:source`,
+        targetLaneId: `${id}:target`,
+    };
+}
+
+function createLane(id: string, roadProfile: RoadProfile): Lane {
+    return {
+        centerline: [
+            { x: 0, z: 0 },
+            { x: 1, z: 0 },
+        ],
+        connectivity: { incomingLaneIds: [], outgoingLaneIds: [] },
+        direction: 'forward',
+        endNodeId: 'center',
+        id: `${id}:source`,
+        index: 0,
+        roadProfile,
+        segmentId: `${id}:segment`,
+        startNodeId: `${id}:start`,
+        width: 0.625,
+    };
+}

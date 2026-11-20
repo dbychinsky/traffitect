@@ -8,6 +8,11 @@ import type {
     LaneGraph,
 } from '#/traffic/lanes/laneGraph';
 import { createPathSection } from '#/traffic/vehicles/vehiclePath';
+import {
+    createMovementBody,
+    findMovementBodyOverlap,
+    type MovementBody,
+} from './movementBodyClearance';
 
 /** Classifies how two permitted movements can occupy the same junction space. */
 export type IntersectionConflictType = 'crossing' | 'merging' | 'shared-space';
@@ -47,6 +52,8 @@ export interface IntersectionConflictGraph {
 }
 
 interface MovementPath {
+    /** Vehicle bodies sampled along the movement, used for tight turns. */
+    readonly body: MovementBody;
     readonly connection: LaneConnection;
     readonly segments: readonly MovementPathSegment[];
     readonly targetLane: Lane;
@@ -76,6 +83,12 @@ interface ContactRays {
 
 interface GeometryConflict {
     readonly firstSegment: MovementPathSegment;
+    /**
+     * Marks a conflict that comes only from lane strips lying close together,
+     * without any contact between the paths. Vehicle bodies are narrower than
+     * lane strips, so such a pair is no conflict when the bodies fit.
+     */
+    readonly isProximityOnly?: boolean;
     readonly secondSegment: MovementPathSegment;
     readonly type: IntersectionConflictType;
 }
@@ -249,17 +262,20 @@ function createMovementPath(
         return null;
     }
 
+    const segments: readonly MovementPathSegment[] = createMovementPathSegments(
+        sourceLane.centerline,
+        sourceLane.width,
+        sourceLane.segmentId,
+        trajectory.points,
+        targetLane.centerline,
+        targetLane.width,
+        targetLane.segmentId,
+    );
+
     return {
+        body: createMovementBody(getSegmentPoints(segments)),
         connection,
-        segments: createMovementPathSegments(
-            sourceLane.centerline,
-            sourceLane.width,
-            sourceLane.segmentId,
-            trajectory.points,
-            targetLane.centerline,
-            targetLane.width,
-            targetLane.segmentId,
-        ),
+        segments,
         targetLane,
     };
 }
@@ -396,6 +412,7 @@ function detectConflict(
             if (areSegmentsInSharedSpace(firstSegment, secondSegment)) {
                 geometryConflicts.push({
                     firstSegment,
+                    isProximityOnly: true,
                     secondSegment,
                     type: 'shared-space',
                 });
@@ -412,6 +429,18 @@ function detectConflict(
     }
 
     if (geometryConflicts.length === 0) {
+        return detectBodyConflict(nodeId, first, second);
+    }
+
+    // Two movements that only pass close to each other, such as opposing left
+    // turns that turn in front of each other, can proceed at the same time as
+    // long as the vehicle bodies do not overlap.
+    if (
+        geometryConflicts.every(
+            (conflict) => conflict.isProximityOnly === true,
+        ) &&
+        findMovementBodyOverlap(first.body, second.body) === null
+    ) {
         return null;
     }
 
@@ -430,6 +459,45 @@ function detectConflict(
         ),
         type: conflictType,
     });
+}
+
+/**
+ * Reports movements whose lane strips stay apart but whose vehicle bodies can
+ * still overlap, which happens when a tight turn swings a body sideways.
+ */
+function detectBodyConflict(
+    nodeId: RoadNodeId,
+    first: MovementPath,
+    second: MovementPath,
+): IntersectionConflict | null {
+    const overlap = findMovementBodyOverlap(first.body, second.body);
+
+    if (overlap === null) {
+        return null;
+    }
+
+    return Object.freeze({
+        firstConnectionId: first.connection.id,
+        firstPathInterval: Object.freeze({
+            end: overlap.firstEnd,
+            start: overlap.firstStart,
+        }),
+        nodeId,
+        secondConnectionId: second.connection.id,
+        secondPathInterval: Object.freeze({
+            end: overlap.secondEnd,
+            start: overlap.secondStart,
+        }),
+        type: 'shared-space',
+    });
+}
+
+function getSegmentPoints(
+    segments: readonly MovementPathSegment[],
+): readonly RoadPoint[] {
+    return segments.length === 0
+        ? []
+        : [segments[0].start, ...segments.map((segment) => segment.end)];
 }
 
 function haveSameSourceLane(

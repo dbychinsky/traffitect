@@ -129,6 +129,34 @@ describe('VehicleSimulation', () => {
         expect(simulation.getCompletedVehicleCount()).toBe(0);
     });
 
+    it('measures the gap on one lane from absolute lane distances', () => {
+        const simulation = createSimulation(
+            createStraightGraph(),
+            createLaneRoute('road:forward:0'),
+        );
+        // The leader route starts 3 units into the lane, so its progress of 1
+        // is 4 units from the lane start, 2 units ahead of the follower.
+        const midLaneRoute: VehicleRoute = {
+            start: { distance: 3, laneId: 'road:forward:0' },
+            steps: [{ id: 'road:forward:0', kind: 'lane' }],
+        };
+
+        expect(
+            simulation.spawn('leader', midLaneRoute, 1, 0, 0),
+        ).not.toBeNull();
+        expect(simulation.spawn('follower', undefined, 2, 0, 0)).not.toBeNull();
+
+        const leaderLength: number =
+            simulation.getVehicle('leader')?.length ?? 0;
+        const followerLength: number =
+            simulation.getVehicle('follower')?.length ?? 0;
+
+        expect(simulation.getFollowingGap('follower', 'leader')).toBeCloseTo(
+            2 - (leaderLength + followerLength) / 2,
+        );
+        expect(simulation.getFollowingGap('leader', 'follower')).toBeNull();
+    });
+
     it('advances only in fixed simulation steps', () => {
         const simulation = createSimulation(
             createStraightGraph(),

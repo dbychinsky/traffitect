@@ -155,12 +155,30 @@ per-frame object positions, road data, or vehicle data.
 - Lane-width clearance identifies shared-space conflicts when lane strips
   overlap: the centerlines are closer than the mean lane width minus a 0.05
   tolerance. Adjacent lanes, which are exactly one lane width apart, do not
-  conflict.
+  conflict. A pair that is in conflict only because of this strip proximity,
+  without any contact between the paths, is no conflict when the vehicle
+  bodies fit past each other: the body check below finds no overlapping
+  poses. Opposing left turns that pass each other in front of the median are
+  the typical case.
   Connections with the same destination lane are classified as merging.
 - Same-source diverging movements and nearly parallel lane sections on the
   same road segment are not treated as intersection conflicts. Nearly parallel
   sections on different roads still use the clearance check.
   Collinear segments that only touch end to end do not share space.
+- Movements without any of the conflicts above are also compared by vehicle
+  body. The largest registered passenger car, enlarged by a 0.02 margin, is sampled
+  every 0.1 along both paths. If two sampled bodies overlap, the pair is a
+  shared-space conflict. This covers tight turns, where a body swings far
+  beyond its centerline and blocks a movement that never meets the path
+  geometrically. Without it, two vehicles could enter such movements together
+  and block each other inside the junction forever. Each sampled body is
+  converted once into a polygon with precomputed separating axes. Measured in
+  a Vitest run on the development machine, the check adds about 5 ms to the
+  conflict analysis of a cross of two four-lane roads (18 ms to 23 ms) and
+  about 15 ms to a six-arm four-lane junction (90 ms to 105 ms). The analysis
+  runs once when a vehicle simulation is created for a lane graph. Larger vehicle categories
+  are not covered. Trucks and buses are planned to be kept off junctions this
+  tight instead of widening the clearance for every car.
 - Missing lanes, missing trajectories, trajectory issues, and degenerate paths
   are returned as unresolved movements rather than being classified as safe.
 - This module performs no priority resolution, braking, reservation, traffic
@@ -169,24 +187,31 @@ per-frame object positions, road data, or vehicle data.
 ### Intersection Priority Rules
 
 - `src/traffic/intersections/intersectionPriority.ts` resolves priorities only
-  for conflict pairs already produced by `intersectionConflicts.ts`.
+  for conflict pairs already produced by `intersectionConflicts.ts`. It
+  validates each conflict and builds the decision graph.
+- The right-of-way decision itself comes from the ordered rule list in
+  `src/traffic/intersections/rightOfWayRules.ts`: road weight, then left turn
+  on equal roads, then priority to the right. The weight of each road profile
+  is in `roadPriorityWeight.ts`, and every `Lane` carries the `roadProfile` of
+  the road that owns it. The rules are described in
+  [Junction Right of Way](../features/junction-right-of-way.md).
 - It reads the terminal tangent of each source lane centerline, which is the
   actual directed vehicle approach toward the junction.
   Connection IDs, road construction order, and screen orientation do not affect
   the result.
-- For equal-priority approaches, the movement with conflicting traffic on its
-  right yields. The right side uses the same `(-z, x)` convention as lane
-  placement and movement classification.
-  Left turns yield to opposing straight and right movements.
-- Merging, same-direction, opposing, invalid, missing, and angularly ambiguous
-  cases remain explicit `unresolved` decisions when the available lane data
-  cannot establish a legal priority.
-- Pairwise yield edges are grouped into strongly connected components.
+- Merges are ordered by the same rules as other conflicts. A merge that no
+  rule can order, or whose approach data is invalid, stays `unresolved` with
+  the reason `merging-without-context`. Same-direction, opposing, invalid,
+  missing, and angularly ambiguous conflicts also remain explicit `unresolved`
+  decisions when the available lane data cannot establish a legal priority.
+- `priorityCycles.ts` groups pairwise yield edges into strongly connected
+  components.
   Each cyclic component is exposed as one shortest cycle through its smallest
   connection ID, so dense junctions do not enumerate every simple cycle.
   Cycle detection does not schedule vehicles or resolve deadlocks.
+- `priorityModel.ts` holds the shared decision, reason, cycle, and graph types.
 - The module does not stop vehicles, apply braking, reserve intersection space,
-  or implement signs, lights, or main-road priority.
+  or implement signs or lights.
 
 ### Vehicle Movement
 

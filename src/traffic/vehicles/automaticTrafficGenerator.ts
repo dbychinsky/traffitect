@@ -1,4 +1,9 @@
-import type { Lane, LaneGraph, LaneId } from '#/traffic/lanes/laneGraph';
+import type { LaneGraph } from '#/traffic/lanes/laneGraph';
+import {
+    findEntryLaneEndpoints,
+    findExitLaneEndpoints,
+    type LaneEndpoint,
+} from '#/traffic/routing/laneEndpoints';
 import { findShortestRoute } from '#/traffic/routing/routeFinder';
 import type {
     CalculatedRoute,
@@ -43,7 +48,6 @@ const DEFAULT_SEED: number = 0x4d595df4;
 const DEFAULT_SPAWN_INTERVAL_SECONDS: number = 2;
 const MAXIMUM_SPAWN_ROUTE_ATTEMPTS: number = 8;
 const MAXIMUM_RECENT_ROUTE_KEYS: number = 8;
-const MINIMUM_LANE_LENGTH: number = 0.000001;
 const TIME_EPSILON: number = 0.000001;
 
 /**
@@ -96,15 +100,8 @@ export class AutomaticTrafficGenerator {
             options.spawnIntervalSeconds ?? DEFAULT_SPAWN_INTERVAL_SECONDS,
         );
         this.vehicleTypeId = options.vehicleTypeId;
-        const externalNodeIds: ReadonlySet<string> = createExternalNodeIds(
-            graph.lanes,
-        );
-        this.entryLanes = createLaneEndpoints(
-            graph.lanes.filter((lane) => externalNodeIds.has(lane.startNodeId)),
-        );
-        this.exitLanes = createLaneEndpoints(
-            graph.lanes.filter((lane) => externalNodeIds.has(lane.endNodeId)),
-        );
+        this.entryLanes = findEntryLaneEndpoints(graph);
+        this.exitLanes = findExitLaneEndpoints(graph);
     }
 
     /** Advances the spawn scheduler using simulation elapsed time. */
@@ -368,68 +365,6 @@ function getAlternateVehicleTypeId(
     vehicleTypeId: VehicleTypeId,
 ): VehicleTypeId {
     return vehicleTypeId === 'hatchback' ? 'sedan' : 'hatchback';
-}
-
-interface LaneEndpoint {
-    readonly laneId: LaneId;
-    readonly length: number;
-}
-
-function createExternalNodeIds(lanes: readonly Lane[]): ReadonlySet<string> {
-    const segmentIdsByNodeId: Map<string, Set<string>> = new Map();
-
-    for (const lane of lanes) {
-        for (const nodeId of [lane.startNodeId, lane.endNodeId]) {
-            const segmentIds: Set<string> =
-                segmentIdsByNodeId.get(nodeId) ?? new Set<string>();
-
-            segmentIds.add(lane.segmentId);
-            segmentIdsByNodeId.set(nodeId, segmentIds);
-        }
-    }
-
-    return new Set(
-        [...segmentIdsByNodeId.entries()]
-            .filter(([, segmentIds]) => segmentIds.size === 1)
-            .map(([nodeId]) => nodeId),
-    );
-}
-
-function createLaneEndpoints(lanes: readonly Lane[]): readonly LaneEndpoint[] {
-    return Object.freeze(
-        lanes
-            .map((lane) => createLaneEndpoint(lane))
-            .filter((endpoint): endpoint is LaneEndpoint => endpoint !== null)
-            .sort(compareLaneEndpoints),
-    );
-}
-
-function createLaneEndpoint(lane: Lane): LaneEndpoint | null {
-    const distance: number = calculateLaneLength(lane);
-
-    return distance > MINIMUM_LANE_LENGTH
-        ? Object.freeze({ laneId: lane.id, length: distance })
-        : null;
-}
-
-function calculateLaneLength(lane: Lane): number {
-    let length: number = 0;
-
-    for (let index: number = 1; index < lane.centerline.length; index += 1) {
-        length += Math.hypot(
-            lane.centerline[index].x - lane.centerline[index - 1].x,
-            lane.centerline[index].z - lane.centerline[index - 1].z,
-        );
-    }
-
-    return length;
-}
-
-function compareLaneEndpoints(
-    first: LaneEndpoint,
-    second: LaneEndpoint,
-): number {
-    return first.laneId.localeCompare(second.laneId);
 }
 
 function createRouteKey(route: CalculatedRoute): string {

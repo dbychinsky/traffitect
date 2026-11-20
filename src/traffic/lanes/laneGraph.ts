@@ -20,7 +20,7 @@ import {
 } from '#/roads/network';
 import { resolveLaneConnectivity } from './laneConnectivity';
 import { resolveLaneConnectionTrajectories } from './laneTrajectories';
-import { VEHICLE_TYPES } from '../vehicles/vehicleTypes';
+import { LARGEST_VEHICLE_DIMENSIONS } from '../vehicles/vehicleTypes';
 
 /** Identifies one directed traffic lane in a road segment. */
 export type LaneId = string;
@@ -70,6 +70,8 @@ export interface LaneConnectionTrajectoryIssue {
 export interface Lane {
     readonly id: LaneId;
     readonly segmentId: RoadSegmentId;
+    /** Profile of the road that owns the lane, used for junction right of way. */
+    readonly roadProfile: RoadProfile;
     readonly index: number;
     readonly direction: LaneDirection;
     readonly startNodeId: RoadNodeId;
@@ -93,12 +95,8 @@ interface LaneLayout {
 }
 
 const MINIMUM_PATH_LENGTH: number = 0.000001;
-const MAXIMUM_VEHICLE_LENGTH: number = Math.max(
-    ...Object.values(VEHICLE_TYPES).map((vehicleType) => vehicleType.length),
-);
-const MAXIMUM_VEHICLE_WIDTH: number = Math.max(
-    ...Object.values(VEHICLE_TYPES).map((vehicleType) => vehicleType.width),
-);
+const MAXIMUM_VEHICLE_LENGTH: number = LARGEST_VEHICLE_DIMENSIONS.length;
+const MAXIMUM_VEHICLE_WIDTH: number = LARGEST_VEHICLE_DIMENSIONS.width;
 
 /**
  * Builds immutable physical lanes for the current road network.
@@ -527,6 +525,7 @@ function createLane(
     return Object.freeze({
         id: `${segment.id}:${direction}:${index}`,
         segmentId: segment.id,
+        roadProfile: segment.profile,
         index,
         direction,
         startNodeId:

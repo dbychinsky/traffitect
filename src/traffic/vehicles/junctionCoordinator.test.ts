@@ -131,6 +131,150 @@ describe('JunctionCoordinator', () => {
         expect(getMinorDecision(1 / 30)).toBe(false);
     });
 
+    it('never lets merge fairness override a merge ordered by road weight', () => {
+        const { blocker, coordinator, minor, priority } =
+            createWeightedMergeJunction();
+        const minorApproach: JunctionVehicleState = createApproach(
+            minor,
+            1,
+            false,
+            'minor',
+        );
+
+        // The minor approach waits 2 s behind a conflicting vehicle, far
+        // beyond the 0.5 s merge fairness threshold.
+        for (let tick: number = 0; tick < 120; tick += 1) {
+            coordinator.getAdmissionDecision([
+                minorApproach,
+                {
+                    connectionId: blocker.id,
+                    id: 'blocker',
+                    isInConnection: true,
+                    receivingLaneId: blocker.targetLaneId,
+                },
+            ]);
+        }
+
+        const decision = coordinator.getAdmissionDecision([
+            createApproach(priority, 1, false, 'priority'),
+            minorApproach,
+        ]);
+
+        expect(decision.yieldingVehicleIds).toContain('minor');
+        expect(decision.yieldingVehicleIds).not.toContain('priority');
+    });
+
+    describe('oncoming vehicles on a heavier road', () => {
+        it('makes a lighter road wait for a heavier road vehicle that would arrive before it clears', () => {
+            const { coordinator, main, side } = createMainAndSideJunction();
+            const decision = coordinator.getAdmissionDecision([
+                createWaitingSide(side, 3),
+                createOncomingMain(main, 2),
+            ]);
+
+            expect(decision.yieldingVehicleIds).toContain('side');
+        });
+
+        it('lets the lighter road go when the heavier road vehicle arrives after the gap', () => {
+            const { coordinator, main, side } = createMainAndSideJunction();
+            const decision = coordinator.getAdmissionDecision([
+                createWaitingSide(side, 3),
+                createOncomingMain(main, 3.6),
+            ]);
+
+            expect(decision.yieldingVehicleIds).not.toContain('side');
+        });
+
+        it('does not wait for a heavier road vehicle that is standing or blocked', () => {
+            const { coordinator, main, side } = createMainAndSideJunction();
+
+            expect(
+                coordinator.getAdmissionDecision([
+                    createWaitingSide(side, 3),
+                    createOncomingMain(main, 1, 0.1),
+                ]).yieldingVehicleIds,
+            ).not.toContain('side');
+            expect(
+                coordinator.getAdmissionDecision(
+                    [createWaitingSide(side, 3), createOncomingMain(main, 1)],
+                    new Set([main.id]),
+                ).yieldingVehicleIds,
+            ).not.toContain('side');
+        });
+
+        it('keeps a vehicle going that can no longer stop comfortably', () => {
+            const { coordinator, main, side } = createMainAndSideJunction();
+            const decision = coordinator.getAdmissionDecision([
+                createWaitingSide(side, 3, true),
+                createOncomingMain(main, 1),
+            ]);
+
+            expect(decision.yieldingVehicleIds).not.toContain('side');
+        });
+
+        it('revokes the grant of a lighter road vehicle when a heavier road vehicle arrives', () => {
+            const { coordinator, main, side } = createMainAndSideJunction();
+            const waitingSide: JunctionVehicleState = createWaitingSide(
+                side,
+                3,
+            );
+
+            expect(
+                coordinator.getAdmissionDecision([waitingSide])
+                    .yieldingVehicleIds,
+            ).not.toContain('side');
+
+            const decision = coordinator.getAdmissionDecision([
+                waitingSide,
+                {
+                    ...createApproach(main, 2, false, 'main'),
+                    coordinationSeconds: 0,
+                    speed: 2,
+                },
+            ]);
+
+            expect(decision.yieldingVehicleIds).toContain('side');
+            expect(decision.yieldingVehicleIds).not.toContain('main');
+        });
+
+        it('does not count a lighter road vehicle as deadlocked while it waits', () => {
+            const { coordinator, main, side } = createMainAndSideJunction();
+            const decision = coordinator.getAdmissionDecision([
+                createWaitingSide(side, 3),
+                createOncomingMain(main, 2),
+            ]);
+
+            expect(decision.deadlockBreakResolutions).toBe(0);
+            expect(decision.yieldingVehicleIds).toContain('side');
+        });
+
+        it('ignores distant vehicles of equal weight', () => {
+            const graph: LaneGraph = createTJunctionGraph(
+                'two-lane',
+                'two-lane',
+            );
+            const coordinator = new JunctionCoordinator(graph);
+            const first: LaneConnection = findConnectionBetween(
+                graph,
+                'west-road:forward:0',
+                'east-road:forward:0',
+            );
+            const second: LaneConnection = findConnectionBetween(
+                graph,
+                'north-road:forward:0',
+                'east-road:forward:0',
+            );
+            const decision = coordinator.getAdmissionDecision([
+                createWaitingSide(second, 3),
+                createOncomingMain(first, 1),
+            ]);
+
+            // Equal roads use priority to the right, which can form cycles, so
+            // only road weight triggers waiting for distant vehicles.
+            expect(decision.yieldingVehicleIds).not.toContain('side');
+        });
+    });
+
     it('does not admit a committed vehicle onto a blocked connection without a grant', () => {
         const { coordinator, connection } = createStraightJunction();
 
@@ -209,8 +353,12 @@ function createStraightJunction(): {
 }
 
 /**
- * Finds two merging movements with a deterministic priority order and a third
+ * Finds two merging movements that no right-of-way rule can order and a third
  * movement that conflicts with both of them.
+ *
+ * The west and north-west roads meet at about 24 degrees, too narrow to tell
+ * which one is on the right, and both continue straight into the east road.
+ * Their merge stays unresolved, so only merge fairness can order it.
  */
 function createMergingJunction(fixedStepSeconds?: number): {
     readonly blocker: LaneConnection;
@@ -221,15 +369,21 @@ function createMergingJunction(fixedStepSeconds?: number): {
     const network: RoadNetwork = {
         nodes: [
             { id: 'west', point: { x: -10, z: 0 } },
+            { id: 'north-west', point: { x: -10, z: 4.5 } },
             { id: 'east', point: { x: 10, z: 0 } },
             { id: 'south', point: { x: 0, z: -10 } },
-            { id: 'north', point: { x: 0, z: 10 } },
             { id: 'center', point: { x: 0, z: 0 } },
         ],
         segments: [
             {
                 id: 'west-road',
                 startNodeId: 'west',
+                endNodeId: 'center',
+                profile: 'two-lane',
+            },
+            {
+                id: 'north-west-road',
+                startNodeId: 'north-west',
                 endNodeId: 'center',
                 profile: 'two-lane',
             },
@@ -243,12 +397,6 @@ function createMergingJunction(fixedStepSeconds?: number): {
                 id: 'south-road',
                 startNodeId: 'south',
                 endNodeId: 'center',
-                profile: 'two-lane',
-            },
-            {
-                id: 'north-road',
-                startNodeId: 'center',
-                endNodeId: 'north',
                 profile: 'two-lane',
             },
         ],
@@ -272,17 +420,18 @@ function createMergingJunction(fixedStepSeconds?: number): {
         );
 
     for (const decision of decisions) {
-        if (decision.conflict.type !== 'merging') {
+        if (
+            decision.conflict.type !== 'merging' ||
+            decision.decision !== 'unresolved'
+        ) {
             continue;
         }
 
         // Unresolved pairs fall back to a stable connection ID order.
         const isFirstYielding: boolean =
-            decision.decision === 'first-yields' ||
-            (decision.decision !== 'second-yields' &&
-                decision.firstConnectionId.localeCompare(
-                    decision.secondConnectionId,
-                ) > 0);
+            decision.firstConnectionId.localeCompare(
+                decision.secondConnectionId,
+            ) > 0;
         const [minorId, priorityId] = isFirstYielding
             ? [decision.firstConnectionId, decision.secondConnectionId]
             : [decision.secondConnectionId, decision.firstConnectionId];
@@ -312,6 +461,210 @@ function createMergingJunction(fixedStepSeconds?: number): {
     }
 
     throw new Error('Failed to find the merging junction fixture.');
+}
+
+/**
+ * Finds a merge where a one-lane side road yields to a four-lane main road and
+ * a movement that conflicts with the side-road movement.
+ */
+function createWeightedMergeJunction(): {
+    readonly blocker: LaneConnection;
+    readonly coordinator: JunctionCoordinator;
+    readonly minor: LaneConnection;
+    readonly priority: LaneConnection;
+} {
+    const network: RoadNetwork = {
+        nodes: [
+            { id: 'west', point: { x: -10, z: 0 } },
+            { id: 'east', point: { x: 10, z: 0 } },
+            { id: 'south', point: { x: 0, z: -10 } },
+            { id: 'north', point: { x: 0, z: 10 } },
+            { id: 'center', point: { x: 0, z: 0 } },
+        ],
+        segments: [
+            {
+                id: 'west-road',
+                startNodeId: 'west',
+                endNodeId: 'center',
+                profile: 'four-lane',
+            },
+            {
+                id: 'east-road',
+                startNodeId: 'center',
+                endNodeId: 'east',
+                profile: 'four-lane',
+            },
+            {
+                id: 'south-road',
+                startNodeId: 'south',
+                endNodeId: 'center',
+                profile: 'one-way-one-lane',
+            },
+            {
+                id: 'north-road',
+                startNodeId: 'center',
+                endNodeId: 'north',
+                profile: 'four-lane',
+            },
+        ],
+    };
+    const graph: LaneGraph = buildLaneGraph(network);
+    const decisions: readonly IntersectionPriorityDecisionEntry[] =
+        buildIntersectionPriorities(
+            graph,
+            buildIntersectionConflicts(graph),
+        ).decisions;
+    const connectionsById: ReadonlyMap<string, LaneConnection> = new Map(
+        graph.connections.map((connection) => [connection.id, connection]),
+    );
+
+    for (const decision of decisions) {
+        if (
+            decision.conflict.type !== 'merging' ||
+            decision.reason !== 'priority-to-heavier-road'
+        ) {
+            continue;
+        }
+
+        const [minorId, priorityId] =
+            decision.decision === 'first-yields'
+                ? [decision.firstConnectionId, decision.secondConnectionId]
+                : [decision.secondConnectionId, decision.firstConnectionId];
+        const minor: LaneConnection | undefined = connectionsById.get(minorId);
+        const priority: LaneConnection | undefined =
+            connectionsById.get(priorityId);
+        const blockerDecision: IntersectionPriorityDecisionEntry | undefined =
+            decisions.find(
+                (candidate) =>
+                    candidate !== decision &&
+                    (candidate.firstConnectionId === minorId ||
+                        candidate.secondConnectionId === minorId),
+            );
+        const blocker: LaneConnection | undefined = connectionsById.get(
+            blockerDecision?.firstConnectionId === minorId
+                ? blockerDecision.secondConnectionId
+                : (blockerDecision?.firstConnectionId ?? ''),
+        );
+
+        if (
+            minor !== undefined &&
+            priority !== undefined &&
+            blocker !== undefined
+        ) {
+            return {
+                blocker,
+                coordinator: new JunctionCoordinator(graph),
+                minor,
+                priority,
+            };
+        }
+    }
+
+    throw new Error('Failed to find the weighted merge junction fixture.');
+}
+
+/**
+ * Builds a T junction where a four-lane main road crosses into a two-lane side
+ * road. The side movement yields to the main movement because of road weight.
+ */
+function createMainAndSideJunction(): {
+    readonly coordinator: JunctionCoordinator;
+    readonly main: LaneConnection;
+    readonly side: LaneConnection;
+} {
+    const graph: LaneGraph = createTJunctionGraph('four-lane', 'two-lane');
+    const main: LaneConnection = findConnectionBetween(
+        graph,
+        'west-road:forward:0',
+        'east-road:forward:0',
+    );
+    const side: LaneConnection = findConnectionBetween(
+        graph,
+        'north-road:forward:0',
+        'east-road:forward:0',
+    );
+
+    return { coordinator: new JunctionCoordinator(graph), main, side };
+}
+
+function createTJunctionGraph(
+    mainProfile: 'four-lane' | 'two-lane',
+    sideProfile: 'four-lane' | 'two-lane',
+): LaneGraph {
+    return buildLaneGraph({
+        nodes: [
+            { id: 'west', point: { x: -10, z: 0 } },
+            { id: 'center', point: { x: 0, z: 0 } },
+            { id: 'east', point: { x: 10, z: 0 } },
+            { id: 'north', point: { x: 0, z: 10 } },
+        ],
+        segments: [
+            {
+                id: 'west-road',
+                startNodeId: 'west',
+                endNodeId: 'center',
+                profile: mainProfile,
+            },
+            {
+                id: 'east-road',
+                startNodeId: 'center',
+                endNodeId: 'east',
+                profile: mainProfile,
+            },
+            {
+                id: 'north-road',
+                startNodeId: 'north',
+                endNodeId: 'center',
+                profile: sideProfile,
+            },
+        ],
+    });
+}
+
+function findConnectionBetween(
+    graph: LaneGraph,
+    sourceLaneId: string,
+    targetLaneId: string,
+): LaneConnection {
+    const connection: LaneConnection | undefined = graph.connections.find(
+        (candidate) =>
+            candidate.sourceLaneId === sourceLaneId &&
+            candidate.targetLaneId === targetLaneId,
+    );
+
+    if (connection === undefined) {
+        throw new Error(`Expected ${sourceLaneId} to ${targetLaneId}.`);
+    }
+
+    return connection;
+}
+
+/** Creates a vehicle at the stop line that needs the given time to clear the junction. */
+function createWaitingSide(
+    connection: LaneConnection,
+    clearanceSeconds: number,
+    isCommittedToEntry: boolean = false,
+): JunctionVehicleState {
+    return {
+        ...createApproach(connection, 0.3, isCommittedToEntry, 'side'),
+        clearanceSeconds,
+        coordinationSeconds: 0,
+        speed: 0,
+    };
+}
+
+/** Creates a moving vehicle that is still outside the coordination window. */
+function createOncomingMain(
+    connection: LaneConnection,
+    coordinationSeconds: number,
+    speed: number = 2,
+): JunctionVehicleState {
+    return {
+        ...createApproach(connection, 8, false, 'main'),
+        coordinationSeconds,
+        isDistant: true,
+        speed,
+    };
 }
 
 function createApproach(

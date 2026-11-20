@@ -110,8 +110,9 @@ destination.
 Before entering a conflicting junction connection, the runtime builds the
 existing conflict and priority graphs for the current LaneGraph. The yielding
 vehicle brakes to a stop line before its connection and resumes after the
-conflicting vehicle has left the connection. Right-hand and left-turn priority
-rules are used when resolved. Unresolved conflict pairs use stable connection
+conflicting vehicle has left the connection. The road with the higher weight
+goes first, and roads of equal weight use the right-hand and left-turn rules, as
+described in [Junction Right of Way](junction-right-of-way.md). Unresolved conflict pairs use stable connection
 ID ordering so one movement proceeds without a permanent deadlock. If several
 pairwise yield decisions form a runtime cycle, the coordinator grants one
 deterministic approach and makes its conflicting approaches yield for that
@@ -126,15 +127,45 @@ junction instead of stopping inside it. A granted
 vehicle that can no longer brake comfortably before the stop line keeps its
 grant when its receiving lane becomes blocked or an older merging competitor
 appears; it enters the junction instead of stopping instantly at its entry.
-Merging approaches receive a bounded
+Merging approaches that no right-of-way rule can order receive a bounded
 waiting-time priority: an approach that has waited 0.5 s of simulation time
 longer than its merging competitor overrides the merging yield, independent of
-the fixed step length. An occupied connection is not selected as a
+the fixed step length. A merge ordered by road weight, the left-turn rule, or
+priority to the right is never overridden this way, so a heavier road keeps
+going first. An occupied connection is not selected as a
 deadlock-break candidate. Only approaching vehicles within 3.5 m of the
 junction, or within their comfortable braking distance of the stop line when
 faster, take part in admission, and a yielding vehicle stops 0.5 m before the
-connection. Physical collision resolution and longitudinal
+connection. Moving vehicles farther away, up to six seconds before that window,
+do not take part, but a vehicle on a lighter road waits for them when its
+crossing would make them brake, as described in
+[Junction Right of Way](junction-right-of-way.md). A vehicle that waits for such
+a gap is not a deadlock candidate. Physical collision resolution and longitudinal
 following still enforce the required spacing.
+
+A vehicle that stands still on a lane for 60 s of simulation time while its
+next step is a junction connection gives up waiting and looks for a detour. The
+search reuses the lane-graph routing and excludes the connection it waited at,
+as well as the connections it already gave up on. It prefers a route to the
+original destination. If that destination needs an excluded connection, it
+drives to the nearest other network exit, so the driver leaves instead of
+waiting indefinitely. Only the first vehicle of a queue reroutes. A follower
+waits behind its leader on the same lane and rechecks every second. Vehicles
+stopped on purpose, paused vehicles, and vehicles already inside a connection
+never reroute. A vehicle whose tail is still in the previous junction, which
+happens on a short link lane between two junctions, waits until the tail has
+left, because the detour route starts at the current lane and the junction
+coordinator would no longer see the occupied space. The excluded connections
+belong to the lane where the driver waited. They are forgotten when the vehicle
+leaves that lane, and also when no alternative exists, in which case the driver
+waits another 60 s. When the original destination is unreachable, one route
+search runs toward all other exits at once. The wait time is
+`VehicleSimulationOptions.rerouteWaitSeconds`, and
+`VehicleSimulation.getRerouteCount()` reports detours since the last complete
+reset. Limitations: a vehicle cannot turn around on its lane, so a detour is
+limited to the turns that the lane's end offers. A detour can change the
+vehicle's destination, so it does not complete the route shown by the route
+controls.
 
 Vehicles use a deterministic longitudinal car-following model. The leader is
 searched along the remaining directed route, including lane connectors and

@@ -14,11 +14,18 @@ import type {
 
 const COST_TIE_EPSILON: number = 0.000001;
 
+/** Restricts which lane connections a route search may use. */
+export interface RouteSearchOptions {
+    /** Connections that the route must not traverse, for example a blocked turn. */
+    readonly excludedConnectionIds?: ReadonlySet<LaneConnectionId>;
+}
+
 /** Finds the deterministic shortest legal route between two directed lane positions. */
 export function findShortestRoute(
     graph: LaneGraph,
     start: RoutingLanePosition,
     destination: RoutingLanePosition,
+    options: RouteSearchOptions = {},
 ): RoutingResult {
     const lanesById: ReadonlyMap<LaneId, Lane> = new Map(
         graph.lanes.map((lane) => [lane.id, lane]),
@@ -36,9 +43,53 @@ export function findShortestRoute(
 
     return findRoute(
         start,
-        destination,
+        [destination],
         lanesById,
-        createTraversableConnectionsBySourceLaneId(graph),
+        createTraversableConnectionsBySourceLaneId(
+            graph,
+            options.excludedConnectionIds,
+        ),
+    );
+}
+
+/**
+ * Finds the deterministic shortest legal route to the nearest of several
+ * destinations with one graph search.
+ *
+ * Invalid destinations are ignored. The result is `invalid-destination` only
+ * when none of them is valid.
+ */
+export function findShortestRouteToAny(
+    graph: LaneGraph,
+    start: RoutingLanePosition,
+    destinations: readonly RoutingLanePosition[],
+    options: RouteSearchOptions = {},
+): RoutingResult {
+    const lanesById: ReadonlyMap<LaneId, Lane> = new Map(
+        graph.lanes.map((lane) => [lane.id, lane]),
+    );
+
+    if (!isValidLanePosition(lanesById.get(start.laneId), start)) {
+        return { reason: 'invalid-start', success: false };
+    }
+
+    const validDestinations: readonly RoutingLanePosition[] =
+        destinations.filter((destination) =>
+            isValidLanePosition(lanesById.get(destination.laneId), destination),
+        );
+
+    if (validDestinations.length === 0) {
+        return { reason: 'invalid-destination', success: false };
+    }
+
+    return findRoute(
+        start,
+        validDestinations,
+        lanesById,
+        createTraversableConnectionsBySourceLaneId(
+            graph,
+            options.excludedConnectionIds,
+        ),
     );
 }
 
@@ -50,7 +101,7 @@ interface RouteSearchState {
 
 function findRoute(
     start: RoutingLanePosition,
-    destination: RoutingLanePosition,
+    destinations: readonly RoutingLanePosition[],
     lanesById: ReadonlyMap<LaneId, Lane>,
     connectionsBySourceLaneId: ReadonlyMap<
         LaneId,
@@ -61,6 +112,10 @@ function findRoute(
         createInitialState(start.laneId),
     ];
     const bestCostsByLaneId: Map<LaneId, number> = new Map([[start.laneId, 0]]);
+    const destinationsByLaneId: ReadonlyMap<
+        LaneId,
+        readonly RoutingLanePosition[]
+    > = groupDestinationsByLaneId(destinations);
     let bestRoute: CalculatedRoute | null = null;
 
     while (pendingStates.length > 0) {
@@ -73,10 +128,13 @@ function findRoute(
             break;
         }
 
-        bestRoute = selectShorterRoute(
-            bestRoute,
-            createDestinationRoute(state, start, destination, lanesById),
-        );
+        for (const destination of destinationsByLaneId.get(state.laneId) ??
+            []) {
+            bestRoute = selectShorterRoute(
+                bestRoute,
+                createDestinationRoute(state, start, destination, lanesById),
+            );
+        }
         appendNextStates(
             pendingStates,
             bestCostsByLaneId,
@@ -90,6 +148,22 @@ function findRoute(
     return bestRoute === null
         ? { reason: 'unreachable', success: false }
         : { route: bestRoute, success: true };
+}
+
+function groupDestinationsByLaneId(
+    destinations: readonly RoutingLanePosition[],
+): ReadonlyMap<LaneId, readonly RoutingLanePosition[]> {
+    const destinationsByLaneId: Map<LaneId, RoutingLanePosition[]> = new Map();
+
+    for (const destination of destinations) {
+        const laneDestinations: RoutingLanePosition[] =
+            destinationsByLaneId.get(destination.laneId) ?? [];
+
+        laneDestinations.push(destination);
+        destinationsByLaneId.set(destination.laneId, laneDestinations);
+    }
+
+    return destinationsByLaneId;
 }
 
 function createInitialState(laneId: LaneId): RouteSearchState {
@@ -186,6 +260,7 @@ interface TraversableConnection {
 
 function createTraversableConnectionsBySourceLaneId(
     graph: LaneGraph,
+    excludedConnectionIds: ReadonlySet<LaneConnectionId> | undefined,
 ): ReadonlyMap<LaneId, readonly TraversableConnection[]> {
     const invalidConnectionIds: ReadonlySet<LaneConnectionId> = new Set(
         graph.trajectoryIssues.map((issue) => issue.connectionId),
@@ -208,6 +283,7 @@ function createTraversableConnectionsBySourceLaneId(
 
         if (
             invalidConnectionIds.has(connection.id) ||
+            excludedConnectionIds?.has(connection.id) === true ||
             trajectory === undefined
         ) {
             continue;

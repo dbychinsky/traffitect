@@ -7,7 +7,7 @@ import type { RouteSlotId } from '#/state/vehicleRoutingStore';
 import type { Vehicle, VehicleRoute } from './vehicleModel';
 import {
     getVehicleTypeDefinition,
-    VEHICLE_TYPES,
+    LARGEST_VEHICLE_DIMENSIONS,
     type VehicleTypeId,
 } from './vehicleTypes';
 import { resolveVehicleRoutePaths } from './routePaths';
@@ -18,9 +18,7 @@ export const MAX_ROUTE_VEHICLE_COUNT: number = 10;
 const DEFAULT_FOLLOWING_GAP: number = 0.4;
 const MAX_FOLLOWING_GAP_VARIATION: number = 0.24;
 const SPAWN_CLEARANCE_BUFFER: number = 0.02;
-const MAX_REGISTERED_VEHICLE_LENGTH: number = Math.max(
-    ...Object.values(VEHICLE_TYPES).map((definition) => definition.length),
-);
+const MAX_REGISTERED_VEHICLE_LENGTH: number = LARGEST_VEHICLE_DIMENSIONS.length;
 
 /** Describes one immutable route snapshot and its requested vehicle count. */
 export interface VehicleRouteSpawnRequest {

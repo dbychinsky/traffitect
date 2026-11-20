@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { RoadPoint } from '#/roads/model';
+import type { RoadPoint, RoadProfile } from '#/roads/model';
 import type { RoadNode, RoadNetwork } from '#/roads/network';
 import {
     buildIntersectionConflicts,
@@ -289,6 +289,19 @@ describe('intersection priority rules', () => {
         expect(invalidTangentResult.decisions[0].reason).toBe(
             'invalid-approach-tangent',
         );
+
+        const invalidTangentMergeResult: IntersectionPriorityGraph =
+            buildIntersectionPriorities(
+                invalidTangentGraph,
+                createConflictGraph('first', 'second', 'merging'),
+            );
+
+        expect(invalidTangentMergeResult.decisions[0].decision).toBe(
+            'unresolved',
+        );
+        expect(invalidTangentMergeResult.decisions[0].reason).toBe(
+            'merging-without-context',
+        );
     });
 
     it('exposes cyclic yield relationships without resolving them at runtime', () => {
@@ -468,11 +481,173 @@ describe('intersection priority rules', () => {
             reason: 'priority-to-right',
         });
     });
+
+    describe('road weight', () => {
+        // The second movement approaches from the right of the first one, so
+        // the right-hand rule alone would make the first movement yield.
+        const FROM_RIGHT: number = -Math.PI / 2;
+
+        function createPair(
+            firstProfile: RoadProfile,
+            secondProfile: RoadProfile,
+            firstMovement: LaneMovementType = 'straight',
+            secondMovement: LaneMovementType = 'straight',
+            secondAngle: number = FROM_RIGHT,
+        ): LaneGraph {
+            return createAngleGraph([
+                createMovement(
+                    'first',
+                    firstMovement,
+                    0,
+                    0.625,
+                    undefined,
+                    firstProfile,
+                ),
+                createMovement(
+                    'second',
+                    secondMovement,
+                    secondAngle,
+                    0.625,
+                    undefined,
+                    secondProfile,
+                ),
+            ]);
+        }
+
+        it('lets the road with the higher weight go first', () => {
+            const decision = resolveSingleDecision(
+                createPair('four-lane', 'two-lane'),
+            );
+
+            expect(decision.decision).toBe('second-yields');
+            expect(decision.reason).toBe('priority-to-heavier-road');
+        });
+
+        it('makes the lighter road yield even when the heavier road is on its right', () => {
+            const decision = resolveSingleDecision(
+                createPair('one-way-one-lane', 'two-lane'),
+            );
+
+            expect(decision.decision).toBe('first-yields');
+            expect(decision.reason).toBe('priority-to-heavier-road');
+        });
+
+        it('orders every pair of weights 1, 2, and 4', () => {
+            const profiles: readonly RoadProfile[] = [
+                'one-way-one-lane',
+                'two-lane',
+                'four-lane',
+            ];
+
+            for (const [firstIndex, firstProfile] of profiles.entries()) {
+                for (const [secondIndex, secondProfile] of profiles.entries()) {
+                    if (firstIndex === secondIndex) {
+                        continue;
+                    }
+
+                    expect(
+                        resolveSingleDecision(
+                            createPair(firstProfile, secondProfile),
+                        ).decision,
+                    ).toBe(
+                        firstIndex < secondIndex
+                            ? 'first-yields'
+                            : 'second-yields',
+                    );
+                }
+            }
+        });
+
+        it('weighs the whole road, so profiles of equal weight use priority to the right', () => {
+            const decision = resolveSingleDecision(
+                createPair('one-way-two-lane', 'two-lane'),
+            );
+
+            expect(decision.decision).toBe('first-yields');
+            expect(decision.reason).toBe('priority-to-right');
+        });
+
+        it('applies the weight before the left-turn rule', () => {
+            const decision = resolveSingleDecision(
+                createPair(
+                    'four-lane',
+                    'two-lane',
+                    'left',
+                    'straight',
+                    Math.PI,
+                ),
+            );
+
+            expect(decision.decision).toBe('second-yields');
+            expect(decision.reason).toBe('priority-to-heavier-road');
+        });
+
+        it('keeps the left-turn rule between roads of equal weight', () => {
+            const decision = resolveSingleDecision(
+                createPair('two-lane', 'two-lane', 'left', 'straight', Math.PI),
+            );
+
+            expect(decision.decision).toBe('first-yields');
+            expect(decision.reason).toBe(
+                'left-turn-yields-to-oncoming-straight',
+            );
+        });
+
+        it('orders merging movements by road weight', () => {
+            const result: IntersectionPriorityGraph =
+                buildIntersectionPriorities(
+                    createPair('two-lane', 'four-lane', 'straight', 'right'),
+                    createConflictGraph('first', 'second', 'merging'),
+                );
+
+            expect(result.decisions[0].decision).toBe('first-yields');
+            expect(result.decisions[0].reason).toBe('priority-to-heavier-road');
+        });
+
+        it('makes a two-lane side road yield to a four-lane main road at a T intersection', () => {
+            const graph: LaneGraph = buildLaneGraph(createMainRoadNetwork());
+            const result: IntersectionPriorityGraph =
+                buildIntersectionPriorities(
+                    graph,
+                    buildIntersectionConflicts(graph),
+                );
+            const roadByConnectionId: ReadonlyMap<string, string> = new Map(
+                graph.connections.map((connection) => [
+                    connection.id,
+                    graph.lanes.find(
+                        (lane) => lane.id === connection.sourceLaneId,
+                    )?.roadProfile ?? '',
+                ]),
+            );
+            const sideAgainstMain = result.decisions.filter(
+                (decision) =>
+                    new Set([
+                        roadByConnectionId.get(decision.firstConnectionId),
+                        roadByConnectionId.get(decision.secondConnectionId),
+                    ]).size === 2,
+            );
+
+            expect(sideAgainstMain.length).toBeGreaterThan(0);
+
+            for (const decision of sideAgainstMain) {
+                const yieldingConnectionId: string =
+                    decision.decision === 'first-yields'
+                        ? decision.firstConnectionId
+                        : decision.secondConnectionId;
+
+                expect(decision.reason).toBe('priority-to-heavier-road');
+                expect(roadByConnectionId.get(yieldingConnectionId)).toBe(
+                    'two-lane',
+                );
+            }
+        });
+    });
 });
 
 interface MovementSpec {
     readonly id: string;
     readonly movement: LaneMovementType;
+    readonly roadProfile: RoadProfile;
     readonly sourcePoints: readonly RoadPoint[];
     readonly targetPoint: RoadPoint;
     readonly width: number;
@@ -484,6 +659,7 @@ function createMovement(
     travelAngle: number,
     width: number = 0.625,
     sourcePoints?: readonly RoadPoint[],
+    roadProfile: RoadProfile = 'two-lane',
 ): MovementSpec {
     const direction: RoadPoint = {
         x: Math.cos(travelAngle),
@@ -493,6 +669,7 @@ function createMovement(
     return {
         id,
         movement,
+        roadProfile,
         sourcePoints: sourcePoints ?? [
             { x: -direction.x * 3, z: -direction.z * 3 },
             CENTER,
@@ -518,6 +695,7 @@ function createGraph(movements: readonly MovementSpec[]): LaneGraph {
                 movement.sourcePoints,
                 'source',
                 movement.width,
+                movement.roadProfile,
             ),
             createLane(
                 targetLaneId,
@@ -544,6 +722,7 @@ function createLane(
     centerline: readonly RoadPoint[],
     side: 'source' | 'target',
     width: number,
+    roadProfile: RoadProfile = 'two-lane',
 ): Lane {
     return {
         centerline,
@@ -552,6 +731,7 @@ function createLane(
         endNodeId: side === 'source' ? 'center' : `${id}:end`,
         id,
         index: 0,
+        roadProfile,
         segmentId: `${id}:segment`,
         startNodeId: side === 'source' ? `${id}:start` : 'center',
         width,
@@ -691,6 +871,39 @@ function createCrossNetwork(): RoadNetwork {
                 id: 'south-road',
                 profile: 'two-lane',
                 startNodeId: 'south',
+            },
+        ],
+    };
+}
+
+function createMainRoadNetwork(): RoadNetwork {
+    const nodes: readonly RoadNode[] = [
+        { id: 'west', point: { x: -10, z: 0 } },
+        { id: 'center', point: CENTER },
+        { id: 'east', point: { x: 10, z: 0 } },
+        { id: 'north', point: { x: 0, z: 10 } },
+    ];
+
+    return {
+        nodes,
+        segments: [
+            {
+                endNodeId: 'center',
+                id: 'west-road',
+                profile: 'four-lane',
+                startNodeId: 'west',
+            },
+            {
+                endNodeId: 'east',
+                id: 'east-road',
+                profile: 'four-lane',
+                startNodeId: 'center',
+            },
+            {
+                endNodeId: 'center',
+                id: 'north-road',
+                profile: 'two-lane',
+                startNodeId: 'north',
             },
         ],
     };

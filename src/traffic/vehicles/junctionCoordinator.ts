@@ -8,6 +8,13 @@ import {
 /** Waiting-time advantage that gives a merging approach fairness priority. */
 const MERGE_FAIRNESS_WAIT_SECONDS: number = 0.5;
 const DEFAULT_FIXED_STEP_SECONDS: number = 1 / 60;
+/**
+ * Safety margin between the moment a yielding vehicle clears a junction and
+ * the moment a vehicle with priority enters the coordination window.
+ */
+const ONCOMING_GAP_MARGIN_SECONDS: number = 0.5;
+/** Vehicles slower than this are queueing, not arriving, and are not oncoming. */
+export const ONCOMING_MINIMUM_SPEED: number = 0.3;
 
 /** Describes one vehicle that is approaching or occupying a junction movement. */
 export interface JunctionVehicleState {
@@ -15,8 +22,29 @@ export interface JunctionVehicleState {
     readonly approachDistance?: number;
     /** Identifies the physical approach lane shared by alternative movements. */
     readonly approachLaneId?: string;
+    /**
+     * Estimated time until the vehicle has fully cleared its junction
+     * movement and left a following gap on the receiving lane, counted from
+     * now. A vehicle that must yield uses it to decide whether it crosses
+     * before a vehicle with priority arrives.
+     */
+    readonly clearanceSeconds?: number;
+    /**
+     * Estimated time until the vehicle enters the coordination window, which
+     * is zero for a vehicle already inside it. From then on, every other
+     * vehicle that conflicts with it yields to anything inside the junction,
+     * so a vehicle with priority is only undisturbed if the junction is free
+     * before this time.
+     */
+    readonly coordinationSeconds?: number;
     readonly connectionId: LaneConnectionId;
     readonly id: string;
+    /**
+     * Marks a moving vehicle that is still too far away to take part in
+     * admission. It never receives a grant and never yields. It only tells
+     * yielding vehicles that a vehicle with priority is on its way.
+     */
+    readonly isDistant?: boolean;
     /**
      * Marks an approaching vehicle that can no longer brake comfortably before
      * the stop line. An existing grant for such a vehicle is kept, because
@@ -26,6 +54,8 @@ export interface JunctionVehicleState {
     readonly isInConnection: boolean;
     /** Identifies the lane that receives this movement after the junction. */
     readonly receivingLaneId?: string;
+    /** Current speed of an approaching vehicle. */
+    readonly speed?: number;
 }
 
 /** Contains the safe admission result for one fixed simulation step. */
@@ -91,27 +121,41 @@ export class JunctionCoordinator {
 
     /** Selects safe movement grants while preserving existing priority rules. */
     getAdmissionDecision(
-        vehicles: readonly JunctionVehicleState[],
+        allVehicles: readonly JunctionVehicleState[],
         blockedConnectionIds: ReadonlySet<LaneConnectionId> = new Set(),
     ): JunctionAdmissionDecision {
         const yieldingVehicleIds: Set<string> = new Set();
         const grantedVehicles: JunctionVehicleState[] = [];
+        const distantVehicles: readonly JunctionVehicleState[] =
+            allVehicles.filter((vehicle) => vehicle.isDistant === true);
+        const vehicles: readonly JunctionVehicleState[] = allVehicles.filter(
+            (vehicle) => vehicle.isDistant !== true,
+        );
         const approachingVehicles: readonly JunctionVehicleState[] =
             getFrontmostApproachingVehicles(vehicles);
         const coordinationVehicles: readonly JunctionVehicleState[] = [
             ...approachingVehicles,
             ...vehicles.filter((vehicle) => vehicle.isInConnection),
         ];
+        // A vehicle that would make a vehicle with priority brake waits for it.
+        const yieldingToOncomingIds: ReadonlySet<string> =
+            this.findVehiclesYieldingToOncoming(
+                approachingVehicles,
+                [...distantVehicles, ...approachingVehicles],
+                blockedConnectionIds,
+            );
 
         this.releaseInactiveGrants(
             vehicles,
             approachingVehicles,
             blockedConnectionIds,
+            yieldingToOncomingIds,
         );
         this.updateWaitingTicks(approachingVehicles, blockedConnectionIds);
 
         for (const vehicle of approachingVehicles) {
             if (
+                yieldingToOncomingIds.has(vehicle.id) ||
                 blockedConnectionIds.has(vehicle.connectionId) ||
                 this.hasForeignReceivingLaneReservation(vehicle) ||
                 this.hasOlderMergingCompetitor(vehicle, approachingVehicles) ||
@@ -158,6 +202,7 @@ export class JunctionCoordinator {
             const winner: JunctionVehicleState | undefined = [...cycle]
                 .filter(
                     (candidate) =>
+                        !yieldingToOncomingIds.has(candidate.id) &&
                         !blockedConnectionIds.has(candidate.connectionId) &&
                         !this.hasForeignReceivingLaneReservation(candidate) &&
                         !vehicles.some(
@@ -199,19 +244,27 @@ export class JunctionCoordinator {
             blockedConnectionIds,
             grantedVehicles,
             yieldingVehicleIds,
+            yieldingToOncomingIds,
         );
+
+        // A vehicle that waits for an oncoming vehicle with priority is not
+        // deadlocked, so it neither triggers nor wins a deadlock break.
+        const deadlockCandidates: readonly JunctionVehicleState[] =
+            approachingVehicles.filter(
+                (vehicle) => !yieldingToOncomingIds.has(vehicle.id),
+            );
 
         if (
             priorityCycleResolutions === 0 &&
             grantedVehicles.length === 0 &&
-            approachingVehicles.length > 0 &&
-            approachingVehicles.every((vehicle) =>
+            deadlockCandidates.length > 0 &&
+            deadlockCandidates.every((vehicle) =>
                 yieldingVehicleIds.has(vehicle.id),
             )
         ) {
             const winner: JunctionVehicleState | undefined =
                 this.selectSafeDeadlockBreak(
-                    approachingVehicles,
+                    deadlockCandidates,
                     vehicles,
                     blockedConnectionIds,
                 );
@@ -255,6 +308,88 @@ export class JunctionCoordinator {
     ): boolean {
         return this.decisionsByPair.has(
             createConnectionPairKey(first.connectionId, second.connectionId),
+        );
+    }
+
+    /**
+     * Finds approaching vehicles that must wait because their crossing would
+     * make an oncoming vehicle with priority brake.
+     *
+     * A vehicle waits when a vehicle on a heavier road would reach the junction
+     * before the vehicle has cleared it, plus a margin. The oncoming vehicle may
+     * still be far away or already inside the coordination window. Looking at
+     * the second case also revokes a grant that the waiting vehicle received
+     * while the heavier road was still empty.
+     *
+     * Only the road weight counts. Weights form a strict order, so the rule
+     * cannot create a cycle of waiting vehicles, as equal-weight right-hand
+     * priority can at a four-way junction. Only a vehicle that is moving and
+     * not blocked counts as oncoming. A vehicle that cannot brake
+     * comfortably any more is already committed and keeps going.
+     *
+     * A steady stream on a heavy road can hold a lighter road back for as long
+     * as the stream lasts. The vehicle then waits until the detour search of
+     * the simulation sends it elsewhere.
+     */
+    private findVehiclesYieldingToOncoming(
+        approachingVehicles: readonly JunctionVehicleState[],
+        oncomingVehicles: readonly JunctionVehicleState[],
+        blockedConnectionIds: ReadonlySet<LaneConnectionId>,
+    ): ReadonlySet<string> {
+        const yieldingIds: Set<string> = new Set();
+
+        if (oncomingVehicles.length === 0) {
+            return yieldingIds;
+        }
+
+        for (const vehicle of approachingVehicles) {
+            if (
+                vehicle.isCommittedToEntry === true ||
+                vehicle.clearanceSeconds === undefined
+            ) {
+                continue;
+            }
+
+            const clearanceSeconds: number = vehicle.clearanceSeconds;
+
+            if (
+                oncomingVehicles.some(
+                    (oncoming) =>
+                        oncoming.id !== vehicle.id &&
+                        // A standing or blocked vehicle is not arriving, and
+                        // waiting for it would close a circle of waiting.
+                        (oncoming.speed ?? 0) > ONCOMING_MINIMUM_SPEED &&
+                        !blockedConnectionIds.has(oncoming.connectionId) &&
+                        oncoming.coordinationSeconds !== undefined &&
+                        oncoming.coordinationSeconds <=
+                            clearanceSeconds + ONCOMING_GAP_MARGIN_SECONDS &&
+                        this.hasWeightPriorityOver(oncoming, vehicle),
+                )
+            ) {
+                yieldingIds.add(vehicle.id);
+            }
+        }
+
+        return yieldingIds;
+    }
+
+    /** Returns whether the first vehicle approaches on a heavier road than the second. */
+    private hasWeightPriorityOver(
+        prioritized: JunctionVehicleState,
+        yielding: JunctionVehicleState,
+    ): boolean {
+        const decision: IntersectionPriorityDecisionEntry | undefined =
+            this.decisionsByPair.get(
+                createConnectionPairKey(
+                    prioritized.connectionId,
+                    yielding.connectionId,
+                ),
+            );
+
+        return (
+            decision !== undefined &&
+            decision.reason === 'priority-to-heavier-road' &&
+            getYieldingConnectionId(decision) === yielding.connectionId
         );
     }
 
@@ -439,17 +574,26 @@ export class JunctionCoordinator {
         );
     }
 
+    /**
+     * Returns whether two movements merge into one lane without a right-of-way
+     * order. Merge fairness applies only to such pairs. It must never override
+     * an order that a right-of-way rule, such as road weight, has decided.
+     */
     private isMergingConflict(
         first: JunctionVehicleState,
         second: JunctionVehicleState,
     ): boolean {
-        return (
+        const decision: IntersectionPriorityDecisionEntry | undefined =
             this.decisionsByPair.get(
                 createConnectionPairKey(
                     first.connectionId,
                     second.connectionId,
                 ),
-            )?.conflict.type === 'merging'
+            );
+
+        return (
+            decision?.conflict.type === 'merging' &&
+            decision.decision === 'unresolved'
         );
     }
 
@@ -498,10 +642,12 @@ export class JunctionCoordinator {
         blockedConnectionIds: ReadonlySet<LaneConnectionId>,
         grantedVehicles: JunctionVehicleState[],
         yieldingVehicleIds: Set<string>,
+        yieldingToOncomingIds: ReadonlySet<string>,
     ): void {
         for (const candidate of approachingVehicles) {
             if (
                 this.activeGrantedConnectionIds.has(candidate.connectionId) ||
+                yieldingToOncomingIds.has(candidate.id) ||
                 blockedConnectionIds.has(candidate.connectionId) ||
                 (yieldingVehicleIds.has(candidate.id) &&
                     !this.canOverrideYieldForMergeFairness(
@@ -542,6 +688,7 @@ export class JunctionCoordinator {
         vehicles: readonly JunctionVehicleState[],
         approachingVehicles: readonly JunctionVehicleState[],
         blockedConnectionIds: ReadonlySet<LaneConnectionId>,
+        yieldingToOncomingIds: ReadonlySet<string>,
     ): void {
         for (const connectionId of this.activeGrantedConnectionIds) {
             const grantedVehicleId: string | undefined =
@@ -577,6 +724,7 @@ export class JunctionCoordinator {
                 activeVehicle === undefined ||
                 (!isCommittedToEntry &&
                     (blockedConnectionIds.has(connectionId) ||
+                        yieldingToOncomingIds.has(activeVehicle.id) ||
                         this.hasOlderMergingCompetitor(
                             activeVehicle,
                             approachingVehicles,

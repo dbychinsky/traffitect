@@ -1,0 +1,153 @@
+# Junction Right of Way
+
+This document describes who goes first when two vehicle movements conflict at
+an uncontrolled junction. It is the current, simplified rule set. Signs and
+traffic lights are not implemented yet.
+
+## Status
+
+Implemented:
+
+- Road weights: the road with the higher weight goes first.
+- Priority to the right between roads of equal weight.
+- A left turn yields to oncoming straight and right movements between roads of
+  equal weight.
+
+Not implemented:
+
+- Traffic signs, traffic lights, and main-road markings.
+- Pedestrians, emergency vehicles, and roundabout rules.
+- Rules for vehicles already inside the junction beyond physical collision
+  avoidance, which stays authoritative in the simulation.
+
+## Rules
+
+The rules apply in order. The first rule that decides a conflict wins.
+
+### 1. Road weight
+
+Every road has a weight that depends on its profile. The weight belongs to the
+whole road at the junction, not to one of its lanes. All lanes of a road have
+the same weight.
+
+| Road profile        | Weight |
+| ------------------- | ------ |
+| `one-way-one-lane`  | 1      |
+| `two-lane`          | 2      |
+| `one-way-two-lane`  | 2      |
+| `four-lane`         | 4      |
+| `one-way-four-lane` | 4      |
+
+A movement that approaches on a road with a lower weight yields to a conflicting
+movement that approaches on a road with a higher weight. The side of the
+approach does not matter.
+
+### 2. Left turn on equal roads
+
+If both roads have the same weight and the approaches are opposite, a left turn
+yields to the oncoming straight or right movement.
+
+This rule is not part of the weight scheme. It is kept because the right-hand
+rule cannot order opposite approaches. Without it, a left turn and an oncoming
+straight movement on the same road would stay unresolved.
+
+### 3. Priority to the right
+
+If the roads have the same weight, the movement with conflicting traffic on its
+right yields. The right side of a vehicle is the positive XZ normal `(-z, x)` of
+its travel direction, the same side that lane placement uses.
+
+## Waiting for a gap
+
+A vehicle on a lighter road does not only yield to vehicles that are already
+close to the junction. It also looks ahead and waits when its crossing would
+make a vehicle on a heavier road brake.
+
+1. Moving vehicles that approach a junction are tracked up to six seconds
+   before they reach the coordination window. The window is 3.5 units from the
+   junction, or the braking distance of the vehicle when that is longer.
+2. For each vehicle that must yield by road weight, the simulation estimates
+   how long it needs to clear its movement. The estimate covers the way to the
+   junction, the connection, the length of the vehicle, and one following gap on
+   the receiving lane. It assumes free acceleration toward the desired speed.
+3. The vehicle waits when a vehicle on a heavier road would enter its
+   coordination window within that time plus 0.5 s. From the moment a vehicle is
+   in the window, everything that conflicts with it yields to anything inside
+   the junction, so the window is the point by which the junction must be free.
+4. The check also covers vehicles that are already inside the window. A lighter
+   road vehicle that received a grant while the heavier road was empty loses it
+   when a heavier road vehicle approaches, unless it can no longer stop
+   comfortably.
+
+Only a moving vehicle that is not blocked counts as oncoming. A standing or
+blocked vehicle is not arriving, and waiting for it could close a circle of
+waiting vehicles.
+
+Only the road weight triggers this look-ahead. Priority to the right between
+equal roads, and the left-turn rule, can form cycles, for example when four
+equal roads all have traffic on their right. They keep the older behavior: a
+vehicle yields only to vehicles that are inside the coordination window.
+
+A steady stream on a heavy road can hold a lighter road back for as long as the
+stream lasts. The waiting vehicle then reaches the 60 s standstill limit of the
+detour search and looks for another route. See [Vehicle Routing](vehicle-routing.md).
+
+## Cases without a decision
+
+A conflict stays `unresolved` when no rule can order it:
+
+- Both movements approach in nearly the same direction.
+- Both movements approach in opposite directions and neither is a left turn.
+- The approach angle is too close to a straight line to tell the right side.
+- The conflict is a merge that no rule can order. The reason is
+  `merging-without-context`.
+- A movement is missing, unresolved, or has an invalid approach tangent.
+
+At runtime, an unresolved pair is ordered by a stable connection ID comparison
+so that one movement proceeds. An unresolved merge also uses merge fairness: an
+approach that has waited 0.5 s longer than its merging competitor goes first. A
+merge that a rule has ordered never uses merge fairness, so a lighter road
+cannot take turns with a heavier one. Equal-weight junctions can also contain a cycle
+of right-hand yields, for example four equal roads that all have traffic on their
+right. The junction coordinator then grants one approach deterministically.
+
+## Conflicts that come from vehicle bodies
+
+Two movements can conflict only because the vehicle bodies overlap in a tight
+turn, even when their lane strips stay apart. The rules above order these
+conflicts in the same way. See "Intersection Conflict Detection" in the
+architecture overview.
+
+The reverse also holds. Two movements whose paths do not touch, but whose lane
+strips lie close together, are no conflict when the largest passenger car fits
+past the other one. They proceed at the same time. For example, the opposing
+left turns from the lanes next to the median of a four-lane road pass each
+other 0.5 apart and no longer wait for one another. Opposing left turns of two
+two-lane roads still conflict, because their paths cross in the middle of the
+junction.
+
+## Where the rules live
+
+- `src/traffic/intersections/roadPriorityWeight.ts` holds the weight of every
+  road profile.
+- `src/traffic/intersections/rightOfWayRules.ts` holds the ordered rule list
+  and the function that applies it. A future sign or light rule is added in
+  front of the road weight rule.
+- `src/traffic/intersections/intersectionPriority.ts` validates each conflict
+  and builds the decision graph.
+- `src/traffic/intersections/priorityCycles.ts` reports cycles of yield
+  decisions.
+- `src/traffic/intersections/priorityModel.ts` holds the shared decision types.
+
+## Limitations
+
+- The gap estimate assumes free acceleration. A vehicle behind a leader on the
+  heavier road can arrive later than estimated, which only makes the gap safer.
+- The gap rule applies to road weight only. A left turn on equal roads still
+  waits only for vehicles inside the coordination window.
+- The look-ahead covers six seconds of free driving. A vehicle farther away
+  than that is not considered.
+- The weight comes from the road profile only. Speed limits, road signs, and
+  road length do not change it.
+- Roads of the same weight with opposite approaches and no left turn, for
+  example two straight movements that merge, are not ordered by the rules.

@@ -451,7 +451,7 @@ describe('intersection conflict detection', () => {
         );
     });
 
-    it('applies lane-width clearance and detects crossings at shared vertices', () => {
+    it('applies body clearance to close lanes and detects crossings at shared vertices', () => {
         const wideGraph: LaneGraph = createManualGraph([
             createManualMovement(
                 'clearance-wide-a',
@@ -471,6 +471,40 @@ describe('intersection conflict detection', () => {
             ),
             createManualMovement(
                 'clearance-wide-b',
+                'left',
+                [
+                    { x: -3, z: 0.3 },
+                    { x: 0, z: 0.3 },
+                ],
+                [
+                    { x: 1, z: 1 },
+                    { x: 3, z: 1 },
+                ],
+                [
+                    { x: 0, z: 0.3 },
+                    { x: 1, z: 1 },
+                ],
+            ),
+        ]);
+        const bodiesFitGraph: LaneGraph = createManualGraph([
+            createManualMovement(
+                'clearance-fit-a',
+                'straight',
+                [
+                    { x: -3, z: 0 },
+                    { x: 0, z: 0 },
+                ],
+                [
+                    { x: 1, z: 0 },
+                    { x: 3, z: 0 },
+                ],
+                [
+                    { x: 0, z: 0 },
+                    { x: 1, z: 0 },
+                ],
+            ),
+            createManualMovement(
+                'clearance-fit-b',
                 'left',
                 [
                     { x: -3, z: 0.5 },
@@ -553,7 +587,13 @@ describe('intersection conflict detection', () => {
             ),
         ]);
 
+        // Paths 0.3 apart are closer than the width of a vehicle body.
         expect(buildIntersectionConflicts(wideGraph).conflicts).toHaveLength(1);
+        // Paths 0.5 apart lie within one lane width, but the bodies fit past
+        // each other, so the movements can proceed at the same time.
+        expect(buildIntersectionConflicts(bodiesFitGraph).conflicts).toEqual(
+            [],
+        );
         expect(buildIntersectionConflicts(narrowGraph).conflicts).toEqual([]);
         // Both paths pass through (0, 0) exactly at a polyline vertex.
         expect(
@@ -804,6 +844,7 @@ function createManualLane(
         endNodeId: side === 'source' ? 'center' : `${id}:end`,
         id,
         index: 0,
+        roadProfile: 'two-lane',
         segmentId: `${id}:segment`,
         startNodeId: side === 'source' ? `${id}:start` : 'center',
         width,

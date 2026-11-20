@@ -448,6 +448,7 @@ function createTestLane(
     return {
         id,
         segmentId,
+        roadProfile: 'two-lane',
         index: 0,
         direction: 'forward',
         startNodeId,

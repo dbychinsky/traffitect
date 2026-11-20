@@ -40,9 +40,39 @@ export function getVehicleFootprintPenetrationDepth(
     first: VehicleFootprint,
     second: VehicleFootprint,
 ): number {
-    return getConvexPolygonPenetrationDepth(
-        createFootprintCorners(first),
-        createFootprintCorners(second),
+    return getFootprintPolygonPenetrationDepth(
+        createFootprintPolygon(first),
+        createFootprintPolygon(second),
+    );
+}
+
+/** Contains the precomputed corners and separating axes of one vehicle body. */
+export interface FootprintPolygon {
+    readonly axes: readonly RoadPoint[];
+    readonly corners: readonly RoadPoint[];
+}
+
+/**
+ * Precomputes the corners and axes of a vehicle body.
+ *
+ * Callers that test one body against many others, such as the junction
+ * conflict analysis, build each polygon once instead of once per pair.
+ */
+export function createFootprintPolygon(
+    footprint: VehicleFootprint,
+): FootprintPolygon {
+    const corners: readonly RoadPoint[] = createFootprintCorners(footprint);
+
+    return { axes: getPolygonAxes(corners), corners };
+}
+
+/** Returns whether two precomputed vehicle bodies physically intersect. */
+export function areFootprintPolygonsOverlapping(
+    first: FootprintPolygon,
+    second: FootprintPolygon,
+): boolean {
+    return (
+        getFootprintPolygonPenetrationDepth(first, second) > GEOMETRY_EPSILON
     );
 }
 
@@ -170,24 +200,26 @@ function createFootprintCorners(
     ];
 }
 
-function getConvexPolygonPenetrationDepth(
-    first: readonly RoadPoint[],
-    second: readonly RoadPoint[],
+function getFootprintPolygonPenetrationDepth(
+    first: FootprintPolygon,
+    second: FootprintPolygon,
 ): number {
-    const axes: readonly RoadPoint[] = [
-        ...getPolygonAxes(first),
-        ...getPolygonAxes(second),
-    ];
     let minimumOverlap: number = Number.POSITIVE_INFINITY;
 
-    for (const axis of axes) {
-        const overlap: number = getProjectionOverlap(first, second, axis);
+    for (const axes of [first.axes, second.axes]) {
+        for (const axis of axes) {
+            const overlap: number = getProjectionOverlap(
+                first.corners,
+                second.corners,
+                axis,
+            );
 
-        if (overlap <= GEOMETRY_EPSILON) {
-            return 0;
+            if (overlap <= GEOMETRY_EPSILON) {
+                return 0;
+            }
+
+            minimumOverlap = Math.min(minimumOverlap, overlap);
         }
-
-        minimumOverlap = Math.min(minimumOverlap, overlap);
     }
 
     return Number.isFinite(minimumOverlap) ? minimumOverlap : 0;
@@ -217,30 +249,44 @@ function getProjectionOverlap(
         return Number.POSITIVE_INFINITY;
     }
 
-    const firstProjection: readonly [number, number] = projectPolygon(
-        first,
-        axis,
-    );
-    const secondProjection: readonly [number, number] = projectPolygon(
-        second,
-        axis,
-    );
-
     return (
-        Math.min(firstProjection[1], secondProjection[1]) -
-        Math.max(firstProjection[0], secondProjection[0])
+        Math.min(
+            projectPolygonMaximum(first, axis),
+            projectPolygonMaximum(second, axis),
+        ) -
+        Math.max(
+            projectPolygonMinimum(first, axis),
+            projectPolygonMinimum(second, axis),
+        )
     );
 }
 
-function projectPolygon(
+// The projection helpers avoid temporary arrays because collision checks run
+// for many vehicle pairs in every fixed step.
+function projectPolygonMinimum(
     points: readonly RoadPoint[],
     axis: RoadPoint,
-): readonly [number, number] {
-    const projections: readonly number[] = points.map(
-        (point) => point.x * axis.x + point.z * axis.z,
-    );
+): number {
+    let minimum: number = Number.POSITIVE_INFINITY;
 
-    return [Math.min(...projections), Math.max(...projections)];
+    for (const point of points) {
+        minimum = Math.min(minimum, point.x * axis.x + point.z * axis.z);
+    }
+
+    return minimum;
+}
+
+function projectPolygonMaximum(
+    points: readonly RoadPoint[],
+    axis: RoadPoint,
+): number {
+    let maximum: number = Number.NEGATIVE_INFINITY;
+
+    for (const point of points) {
+        maximum = Math.max(maximum, point.x * axis.x + point.z * axis.z);
+    }
+
+    return maximum;
 }
 
 function offsetPoint(
