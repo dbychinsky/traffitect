@@ -17,6 +17,10 @@ import {
     type RoadRenderLayout,
     type RoadRenderSection,
 } from '#/roads/roadGeometry';
+import {
+    CLOSE_ANGLE_CURVED_SIDE_JUNCTION_NETWORK,
+    CLOSE_ANGLE_DOUBLE_SIDE_JUNCTION_NETWORK,
+} from '#/roads/junctionRounding.fixture';
 import { getRoadWidth, type RoadPoint, type RoadProfile } from '#/roads/model';
 import {
     buildRoadMarkings,
@@ -26,6 +30,7 @@ import {
     type DoubleSolidRoadLineMarking,
     type RoadMarking,
     type RoadMarkingLayout,
+    type RoadMarkingPath,
     type SolidRoadLineMarking,
     type RoadMarkingDashRange,
     type DirectionalArrowRoadMarking,
@@ -475,6 +480,47 @@ describe('buildRoadMarkings', () => {
         ).toBe(true);
     });
 
+    it('clips close-angle section markings to the shared junction boundary', () => {
+        const layout: RoadRenderLayout = createRoadRenderLayout(
+            CLOSE_ANGLE_DOUBLE_SIDE_JUNCTION_NETWORK,
+        );
+        const markings: RoadMarkingLayout = buildRoadMarkings(layout);
+        const clippedSection: RoadRenderSection = layout.sections.find(
+            (section: RoadRenderSection) => section.id === 'north-east-arm',
+        )!;
+        const clippedDivider: DashedRoadLineMarking = findDashedMarking(
+            markings,
+            'section:north-east-arm:lane-divider:0',
+        );
+        const sectionPaths: readonly RoadMarkingPath[] = [clippedDivider.path];
+
+        expect(clippedSection.endJunctionId).toBeNull();
+        expect(clippedSection.startJunctionId).toBe('junction');
+        expect(
+            sectionPaths.every(
+                (path: RoadMarkingPath) =>
+                    path.startDistance < path.endDistance,
+            ),
+        ).toBe(true);
+        expect(clippedDivider.path.startDistance).toBeGreaterThan(
+            ROAD_MARKING_JUNCTION_INSET,
+        );
+    });
+
+    it('clips markings on a curved close-angle approach', () => {
+        const layout: RoadRenderLayout = createRoadRenderLayout(
+            CLOSE_ANGLE_CURVED_SIDE_JUNCTION_NETWORK,
+        );
+        const marking: DashedRoadLineMarking = findDashedMarking(
+            buildRoadMarkings(layout),
+            'section:north-east-arm:lane-divider:0',
+        );
+
+        expect(marking.path.startDistance).toBeGreaterThan(
+            ROAD_MARKING_JUNCTION_INSET,
+        );
+    });
+
     it('derives curved two-road and profile-transition markings from junction paths', () => {
         const curvedLayout: RoadRenderLayout = createRoadRenderLayout(
             createCurvedTwoRoadNetwork(),
@@ -708,6 +754,7 @@ function createSection(
 ): RoadRenderSection {
     return {
         endPoint: pathPoints.at(-1)!,
+        endJunctionId: null,
         hasEndCap: true,
         hasEndCurvedJunction: false,
         hasEndJunction: false,
@@ -717,6 +764,7 @@ function createSection(
         id,
         pathPoints,
         profile,
+        startJunctionId: null,
         startPoint: pathPoints[0],
         ...overrides,
     };

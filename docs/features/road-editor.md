@@ -206,8 +206,8 @@ Connections involving a curve use a cubic transition aligned with the actual
 trimmed section endpoints and directions.
 T- and X-intersections use one junction polygon between trimmed sections, so
 road surfaces do not stack at intersections.
-The multiway junction contour uses the outer hull of all trimmed approach
-boundaries, so narrower approaches remain connected to a wider road surface.
+The multiway junction contour uses ordered line joins and bounded circular or
+Bezier corner returns derived from the trimmed approach boundaries.
 Trim distances are limited symmetrically on short sections.
 Sharp path offsets use a bounded miter to prevent long spikes.
 
@@ -225,6 +225,8 @@ Dashed lane dividers use standard-defined, evenly spaced dashes and omit
 terminal fragments on long rendered paths.
 The default US road-marking standard renders white edges and same-direction
 dividers, plus yellow opposing-direction centre lines and one-way left edges.
+At multiway junctions, section-owned edge lines, dividers, centre lines, and
+one-way arrows terminate against the shared rounded pavement boundary.
 
 A degree-two connection between a two-lane and four-lane straight road uses a
 centred variable-width transition.

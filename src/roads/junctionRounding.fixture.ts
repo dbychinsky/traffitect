@@ -99,3 +99,70 @@ export const MIXED_WIDTH_T_JUNCTION_NETWORK: RoadNetwork = {
         },
     ],
 };
+
+/**
+ * Captures two close-angle side roads at a four-arm junction.
+ *
+ * The close approaches make the shared boundary cross interior lane markings
+ * before the retained section endpoint.
+ */
+export const CLOSE_ANGLE_DOUBLE_SIDE_JUNCTION_NETWORK: RoadNetwork = {
+    nodes: [
+        { id: 'junction', point: { x: 0, z: 0 } },
+        { id: 'east', point: { x: 12, z: 0 } },
+        { id: 'west', point: { x: -12, z: 0 } },
+        {
+            id: 'north-east',
+            point: {
+                x: 12 * Math.cos((5 * Math.PI) / 180),
+                z: 12 * Math.sin((5 * Math.PI) / 180),
+            },
+        },
+        {
+            id: 'south-west',
+            point: {
+                x: 12 * Math.cos((185 * Math.PI) / 180),
+                z: 12 * Math.sin((185 * Math.PI) / 180),
+            },
+        },
+    ],
+    segments: [
+        {
+            id: 'east-arm',
+            startNodeId: 'junction',
+            endNodeId: 'east',
+            profile: 'four-lane',
+        },
+        {
+            id: 'west-arm',
+            startNodeId: 'junction',
+            endNodeId: 'west',
+            profile: 'two-lane',
+        },
+        {
+            id: 'north-east-arm',
+            startNodeId: 'junction',
+            endNodeId: 'north-east',
+            profile: 'two-lane',
+        },
+        {
+            id: 'south-west-arm',
+            startNodeId: 'junction',
+            endNodeId: 'south-west',
+            profile: 'two-lane',
+        },
+    ],
+};
+
+/**
+ * Captures the close-angle junction with a curved side-road approach.
+ */
+export const CLOSE_ANGLE_CURVED_SIDE_JUNCTION_NETWORK: RoadNetwork = {
+    ...CLOSE_ANGLE_DOUBLE_SIDE_JUNCTION_NETWORK,
+    segments: CLOSE_ANGLE_DOUBLE_SIDE_JUNCTION_NETWORK.segments.map(
+        (segment) =>
+            segment.id === 'north-east-arm'
+                ? { ...segment, controlPoint: { x: 8, z: 5 } }
+                : segment,
+    ),
+};

@@ -3,6 +3,7 @@ import {
     createTransitionDividerPath,
     createTransitionEdgePath,
     freezePoint,
+    getJunctionClippedPathLimits,
     getRoadPathPose,
     normalizeRoadPath,
     offsetPoint,
@@ -11,6 +12,7 @@ import {
 } from '#/roads/markings/roadMarkingPathGeometry';
 import {
     calculateRoadPathLength,
+    type JunctionBoundarySegment,
     type RoadJunctionPolygon,
     type RoadRenderLayout,
     type RoadRenderSection,
@@ -176,7 +178,6 @@ interface RoadDividerSpecification {
 const DIRECTION_ARROW_HEAD_LENGTH: number = 0.28;
 const DIRECTION_ARROW_LENGTH: number = 0.72;
 const DIRECTION_ARROW_MINIMUM_PATH_LENGTH: number = 1.2;
-const DIRECTION_ARROW_PROGRESS: number = 0.5;
 const DIRECTION_ARROW_SHAFT_WIDTH: number = 0.055;
 const DIRECTION_ARROW_WIDTH: number = 0.18;
 const MINIMUM_PATH_LENGTH: number = 0.000001;
@@ -200,9 +201,14 @@ export function buildRoadMarkings(
     const junctions: readonly RoadJunctionPolygon[] = [
         ...layout.junctions,
     ].sort(compareJunctions);
+    const junctionsById: ReadonlyMap<string, RoadJunctionPolygon> = new Map(
+        junctions.map((junction) => [junction.nodeId, junction]),
+    );
 
     for (const section of sections) {
-        markings.push(...buildSectionMarkings(section, standard));
+        markings.push(
+            ...buildSectionMarkings(section, standard, junctionsById),
+        );
     }
 
     for (const junction of junctions) {
@@ -273,6 +279,7 @@ function resolveRoadMarkingStandard(
 function buildSectionMarkings(
     section: RoadRenderSection,
     standard: RoadMarkingStandard,
+    junctionsById: ReadonlyMap<string, RoadJunctionPolygon>,
 ): readonly RoadMarking[] {
     const parent: RoadMarkingParent = Object.freeze({
         type: 'section',
@@ -280,6 +287,16 @@ function buildSectionMarkings(
     });
     const startInset: number = getSectionStartInset(section);
     const endInset: number = getSectionEndInset(section);
+    const startBoundarySegments: readonly JunctionBoundarySegment[] =
+        getSectionJunctionBoundarySegments(
+            section.startJunctionId,
+            junctionsById,
+        );
+    const endBoundarySegments: readonly JunctionBoundarySegment[] =
+        getSectionJunctionBoundarySegments(
+            section.endJunctionId,
+            junctionsById,
+        );
     const lines: readonly RoadMarking[] = buildProfileLineMarkings(
         parent,
         section.id,
@@ -289,12 +306,18 @@ function buildSectionMarkings(
         endInset,
         'section',
         standard,
+        startBoundarySegments,
+        endBoundarySegments,
     );
     const arrows: readonly RoadMarking[] = buildDirectionalArrowMarkings(
         parent,
         section.id,
         section.pathPoints,
         section.profile,
+        startInset,
+        endInset,
+        startBoundarySegments,
+        endBoundarySegments,
     );
 
     return [...lines, ...arrows];
@@ -344,6 +367,8 @@ function buildProfileLineMarkings(
     endInset: number,
     idPrefix: 'junction' | 'section',
     standard: RoadMarkingStandard,
+    startBoundarySegments: readonly JunctionBoundarySegment[] = [],
+    endBoundarySegments: readonly JunctionBoundarySegment[] = [],
 ): readonly RoadMarking[] {
     const path: readonly RoadPoint[] | null = normalizeRoadPath(points);
 
@@ -351,13 +376,7 @@ function buildProfileLineMarkings(
         return [];
     }
 
-    const markingPath: RoadMarkingPath | null = createMarkingPath(
-        path,
-        startInset,
-        calculateRoadPathLength(path) - endInset,
-    );
-
-    if (markingPath === null) {
+    if (calculateRoadPathLength(path) <= MINIMUM_PATH_LENGTH) {
         return [];
     }
 
@@ -369,26 +388,39 @@ function buildProfileLineMarkings(
             parentId,
             path,
             profile,
-            markingPath.startDistance,
-            markingPath.endDistance,
+            startInset,
+            calculateRoadPathLength(path) - endInset,
             idPrefix,
             standard,
+            startBoundarySegments,
+            endBoundarySegments,
         ),
     ];
 
     for (const [index, divider] of specification.dashedDividers.entries()) {
+        const dividerPath: readonly RoadPoint[] = offsetRoadPath(
+            path,
+            divider.offset,
+        );
+        const markingPath: RoadMarkingPath | null = createSectionMarkingPath(
+            dividerPath,
+            startInset,
+            endInset,
+            startBoundarySegments,
+            endBoundarySegments,
+        );
         const marking: DashedRoadLineMarking | null = createDashedLineMarking(
             `${idPrefix}:${parentId}:lane-divider:${index}`,
             parent,
-            offsetRoadPath(path, divider.offset),
-            markingPath.startDistance,
-            markingPath.endDistance,
+            dividerPath,
+            markingPath?.startDistance ?? 0,
+            markingPath?.endDistance ?? 0,
             divider.role,
             getDividerColor(divider.role),
             standard,
         );
 
-        if (marking !== null) {
+        if (marking !== null && markingPath !== null) {
             markings.push(marking);
         }
     }
@@ -401,11 +433,13 @@ function buildProfileLineMarkings(
                   parent,
                   path,
                   specification.doubleSolidOffsets,
-                  markingPath.startDistance,
-                  markingPath.endDistance,
+                  startInset,
+                  calculateRoadPathLength(path) - endInset,
                   'opposing-direction-divider',
                   'yellow',
                   standard,
+                  startBoundarySegments,
+                  endBoundarySegments,
               );
 
     return doubleSolid === null ? markings : [...markings, doubleSolid];
@@ -519,23 +553,83 @@ function buildRoadEdgeMarkings(
     endDistance: number,
     idPrefix: 'junction' | 'section',
     standard: RoadMarkingStandard,
+    startBoundarySegments: readonly JunctionBoundarySegment[] = [],
+    endBoundarySegments: readonly JunctionBoundarySegment[] = [],
 ): readonly SolidRoadLineMarking[] {
     const edgeOffset: number = getRoadWidth(profile) / 2 - standard.edgeInset;
 
     return ROAD_EDGE_SIDES.flatMap((side: -1 | 1, index: number) => {
-        const marking: SolidRoadLineMarking | null = createSolidLineMarking(
-            `${idPrefix}:${parentId}:road-edge:${index}`,
-            parent,
-            offsetRoadPath(path, edgeOffset * side),
+        const edgePath: readonly RoadPoint[] = offsetRoadPath(
+            path,
+            edgeOffset * side,
+        );
+        const markingPath: RoadMarkingPath | null = getClippedMarkingPath(
+            edgePath,
             startDistance,
             endDistance,
-            'road-edge',
-            getRoadEdgeColor(profile, side),
-            standard,
+            startBoundarySegments,
+            endBoundarySegments,
         );
+        const marking: SolidRoadLineMarking | null =
+            markingPath === null
+                ? null
+                : createSolidLineMarkingFromPath(
+                      `${idPrefix}:${parentId}:road-edge:${index}`,
+                      parent,
+                      markingPath,
+                      'road-edge',
+                      getRoadEdgeColor(profile, side),
+                      standard,
+                  );
 
         return marking === null ? [] : [marking];
     });
+}
+
+function getSectionJunctionBoundarySegments(
+    junctionId: string | null,
+    junctionsById: ReadonlyMap<string, RoadJunctionPolygon>,
+): readonly JunctionBoundarySegment[] {
+    return junctionId === null
+        ? []
+        : (junctionsById.get(junctionId)?.boundarySegments ?? []);
+}
+
+function createSectionMarkingPath(
+    points: readonly RoadPoint[],
+    startInset: number,
+    endInset: number,
+    startBoundarySegments: readonly JunctionBoundarySegment[],
+    endBoundarySegments: readonly JunctionBoundarySegment[],
+): RoadMarkingPath | null {
+    const pathLength: number = calculateRoadPathLength(points);
+    const limits = getJunctionClippedPathLimits(
+        points,
+        startInset,
+        pathLength - endInset,
+        startBoundarySegments,
+        endBoundarySegments,
+    );
+
+    return createMarkingPath(points, limits.startDistance, limits.endDistance);
+}
+
+function getClippedMarkingPath(
+    points: readonly RoadPoint[],
+    startDistance: number,
+    endDistance: number,
+    startBoundarySegments: readonly JunctionBoundarySegment[],
+    endBoundarySegments: readonly JunctionBoundarySegment[],
+): RoadMarkingPath | null {
+    const limits = getJunctionClippedPathLimits(
+        points,
+        startDistance,
+        endDistance,
+        startBoundarySegments,
+        endBoundarySegments,
+    );
+
+    return createMarkingPath(points, limits.startDistance, limits.endDistance);
 }
 
 function buildProfileTransitionEdgeMarkings(
@@ -649,20 +743,38 @@ function buildDirectionalArrowMarkings(
     sectionId: string,
     points: readonly RoadPoint[],
     profile: RoadProfile,
+    startInset: number,
+    endInset: number,
+    startBoundarySegments: readonly JunctionBoundarySegment[],
+    endBoundarySegments: readonly JunctionBoundarySegment[],
 ): readonly RoadMarking[] {
     const path: readonly RoadPoint[] | null = normalizeRoadPath(points);
 
+    if (path === null || !isOneWayRoadProfile(profile)) {
+        return [];
+    }
+
+    const markingPath: RoadMarkingPath | null = createSectionMarkingPath(
+        path,
+        startInset,
+        endInset,
+        startBoundarySegments,
+        endBoundarySegments,
+    );
+
     if (
-        path === null ||
-        !isOneWayRoadProfile(profile) ||
-        calculateRoadPathLength(path) < DIRECTION_ARROW_MINIMUM_PATH_LENGTH
+        markingPath === null ||
+        markingPath.endDistance - markingPath.startDistance <
+            DIRECTION_ARROW_MINIMUM_PATH_LENGTH
     ) {
         return [];
     }
 
+    const pathLength: number = calculateRoadPathLength(path);
     const pose: RoadPathPose | null = getRoadPathPose(
         path,
-        DIRECTION_ARROW_PROGRESS,
+        (markingPath.startDistance + markingPath.endDistance) /
+            (2 * pathLength),
     );
 
     if (pose === null) {
@@ -733,15 +845,33 @@ function createSolidLineMarking(
 
     return path === null
         ? null
-        : Object.freeze({
-              color,
+        : createSolidLineMarkingFromPath(
               id,
-              kind: 'solid-line',
               parent,
               path,
               role,
-              width: standard.lineWidth,
-          });
+              color,
+              standard,
+          );
+}
+
+function createSolidLineMarkingFromPath(
+    id: string,
+    parent: RoadMarkingParent,
+    path: RoadMarkingPath,
+    role: RoadMarkingRole,
+    color: RoadMarkingColor,
+    standard: RoadMarkingStandard,
+): SolidRoadLineMarking {
+    return Object.freeze({
+        color,
+        id,
+        kind: 'solid-line',
+        parent,
+        path,
+        role,
+        width: standard.lineWidth,
+    });
 }
 
 function createDoubleSolidLineMarking(
@@ -754,16 +884,30 @@ function createDoubleSolidLineMarking(
     role: RoadMarkingRole,
     color: RoadMarkingColor,
     standard: RoadMarkingStandard,
+    startBoundarySegments: readonly JunctionBoundarySegment[] = [],
+    endBoundarySegments: readonly JunctionBoundarySegment[] = [],
 ): DoubleSolidRoadLineMarking | null {
-    const firstPath: RoadMarkingPath | null = createMarkingPath(
-        offsetRoadPath(points, offsets[0]),
-        startDistance,
-        endDistance,
+    const firstPoints: readonly RoadPoint[] = offsetRoadPath(
+        points,
+        offsets[0],
     );
-    const secondPath: RoadMarkingPath | null = createMarkingPath(
-        offsetRoadPath(points, offsets[1]),
+    const secondPoints: readonly RoadPoint[] = offsetRoadPath(
+        points,
+        offsets[1],
+    );
+    const firstPath: RoadMarkingPath | null = getClippedMarkingPath(
+        firstPoints,
         startDistance,
         endDistance,
+        startBoundarySegments,
+        endBoundarySegments,
+    );
+    const secondPath: RoadMarkingPath | null = getClippedMarkingPath(
+        secondPoints,
+        startDistance,
+        endDistance,
+        startBoundarySegments,
+        endBoundarySegments,
     );
 
     if (firstPath === null || secondPath === null) {

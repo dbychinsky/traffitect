@@ -189,6 +189,7 @@ export function getPreviewRoadMarkingLayout(
         sections: [
             {
                 endPoint: points.at(-1)!,
+                endJunctionId: null,
                 hasEndCap: true,
                 hasEndCurvedJunction: false,
                 hasEndJunction: false,
@@ -198,6 +199,7 @@ export function getPreviewRoadMarkingLayout(
                 id: 'preview',
                 pathPoints: points,
                 profile,
+                startJunctionId: null,
                 startPoint: points[0],
             },
         ],

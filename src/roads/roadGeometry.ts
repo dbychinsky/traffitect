@@ -168,6 +168,12 @@ function createRenderSection(
                 pathPoints,
                 segmentLength - endTrim,
             ),
+            startJunctionId: multiRoadJunctions.has(segment.startNodeId)
+                ? segment.startNodeId
+                : null,
+            endJunctionId: multiRoadJunctions.has(segment.endNodeId)
+                ? segment.endNodeId
+                : null,
             hasStartCap: startDegree <= 1,
             hasEndCap: endDegree <= 1,
             hasStartJunction: startDegree > 1,

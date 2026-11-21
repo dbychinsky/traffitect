@@ -9,6 +9,8 @@ export interface RoadRenderSection {
     readonly pathPoints: readonly RoadPoint[];
     readonly startPoint: RoadPoint;
     readonly endPoint: RoadPoint;
+    readonly startJunctionId: string | null;
+    readonly endJunctionId: string | null;
     readonly hasStartCap: boolean;
     readonly hasEndCap: boolean;
     readonly hasStartJunction: boolean;

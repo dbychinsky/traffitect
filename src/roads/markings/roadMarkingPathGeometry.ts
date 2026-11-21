@@ -5,12 +5,24 @@ import {
 import { getRoadWidth, type RoadPoint, type RoadProfile } from '#/roads/model';
 import type { RoadMarkingPath } from '#/roads/markings/roadMarkings';
 import type { RoadMarkingStandard } from '#/roads/markings/roadMarkingStandards';
+import type { JunctionBoundarySegment } from '#/roads/roadGeometryTypes';
 
 const MINIMUM_PATH_LENGTH: number = 0.000001;
+const BOUNDARY_INTERSECTION_EPSILON: number = 0.000001;
+const MAXIMUM_BOUNDARY_SAMPLES: number = 32;
+const BOUNDARY_SAMPLE_LENGTH: number = 0.08;
 
 export interface RoadPathPose {
     readonly direction: RoadPoint;
     readonly point: RoadPoint;
+}
+
+/**
+ * Describes the usable interval of a marking path.
+ */
+export interface RoadMarkingPathLimits {
+    readonly endDistance: number;
+    readonly startDistance: number;
 }
 
 export function createMarkingPath(
@@ -40,6 +52,42 @@ export function createMarkingPath(
         points: Object.freeze(path.map(freezePoint)),
         startDistance: boundedStart,
     });
+}
+
+/**
+ * Clips a marking path to the supplied junction boundaries.
+ *
+ * The boundaries are sampled from the authoritative line, arc, and Bezier
+ * segments rather than reconstructed from a junction centre or road width.
+ */
+export function getJunctionClippedPathLimits(
+    points: readonly RoadPoint[],
+    startDistance: number,
+    endDistance: number,
+    startBoundarySegments: readonly JunctionBoundarySegment[],
+    endBoundarySegments: readonly JunctionBoundarySegment[],
+): RoadMarkingPathLimits {
+    const startBoundaryDistance: number | null = getNearestBoundaryDistance(
+        points,
+        startBoundarySegments,
+        false,
+    );
+    const endBoundaryDistance: number | null = getNearestBoundaryDistance(
+        points,
+        endBoundarySegments,
+        true,
+    );
+
+    return {
+        endDistance:
+            endBoundaryDistance === null
+                ? endDistance
+                : Math.min(endDistance, endBoundaryDistance),
+        startDistance:
+            startBoundaryDistance === null
+                ? startDistance
+                : Math.max(startDistance, startBoundaryDistance),
+    };
 }
 
 export function createTransitionDividerPath(
@@ -274,6 +322,204 @@ export function offsetPoint(
 
 function calculateDistance(startPoint: RoadPoint, endPoint: RoadPoint): number {
     return Math.hypot(endPoint.x - startPoint.x, endPoint.z - startPoint.z);
+}
+
+function getNearestBoundaryDistance(
+    points: readonly RoadPoint[],
+    boundarySegments: readonly JunctionBoundarySegment[],
+    fromEnd: boolean,
+): number | null {
+    if (boundarySegments.length === 0) {
+        return null;
+    }
+
+    const intersections: readonly number[] = getBoundaryIntersectionDistances(
+        points,
+        boundarySegments,
+    );
+
+    if (intersections.length === 0) {
+        return null;
+    }
+
+    return fromEnd ? Math.max(...intersections) : Math.min(...intersections);
+}
+
+function getBoundaryIntersectionDistances(
+    points: readonly RoadPoint[],
+    boundarySegments: readonly JunctionBoundarySegment[],
+): readonly number[] {
+    const distances: number[] = [];
+    let pathDistance: number = 0;
+
+    for (
+        let pathIndex: number = 0;
+        pathIndex < points.length - 1;
+        pathIndex += 1
+    ) {
+        const pathStart: RoadPoint = points[pathIndex];
+        const pathEnd: RoadPoint = points[pathIndex + 1];
+        const pathLength: number = calculateDistance(pathStart, pathEnd);
+
+        for (const boundarySegment of boundarySegments) {
+            const boundaryPoints: readonly RoadPoint[] =
+                sampleBoundarySegment(boundarySegment);
+
+            for (
+                let boundaryIndex: number = 0;
+                boundaryIndex < boundaryPoints.length - 1;
+                boundaryIndex += 1
+            ) {
+                const intersectionProgress: number | null =
+                    calculateLineIntersectionProgress(
+                        pathStart,
+                        pathEnd,
+                        boundaryPoints[boundaryIndex],
+                        boundaryPoints[boundaryIndex + 1],
+                    );
+
+                if (intersectionProgress !== null) {
+                    distances.push(
+                        pathDistance + pathLength * intersectionProgress,
+                    );
+                }
+            }
+        }
+
+        pathDistance += pathLength;
+    }
+
+    return distances;
+}
+
+function sampleBoundarySegment(
+    segment: JunctionBoundarySegment,
+): readonly RoadPoint[] {
+    if (segment.kind === 'line') {
+        return [segment.start, segment.end];
+    }
+
+    if (segment.kind === 'arc') {
+        return sampleArcSegment(segment);
+    }
+
+    return sampleBezierSegment(segment);
+}
+
+function sampleArcSegment(
+    segment: Extract<JunctionBoundarySegment, { readonly kind: 'arc' }>,
+): readonly RoadPoint[] {
+    const startAngle: number = Math.atan2(
+        segment.start.z - segment.center.z,
+        segment.start.x - segment.center.x,
+    );
+    const endAngle: number = Math.atan2(
+        segment.end.z - segment.center.z,
+        segment.end.x - segment.center.x,
+    );
+    const angleDelta: number = normalizeArcAngle(
+        endAngle - startAngle,
+        segment.clockwise,
+    );
+    const sampleCount: number = Math.min(
+        MAXIMUM_BOUNDARY_SAMPLES,
+        Math.max(
+            2,
+            Math.ceil(
+                (segment.radius * Math.abs(angleDelta)) /
+                    BOUNDARY_SAMPLE_LENGTH,
+            ),
+        ),
+    );
+
+    return Array.from({ length: sampleCount + 1 }, (_, index) => {
+        const angle: number = startAngle + (angleDelta * index) / sampleCount;
+
+        return {
+            x: segment.center.x + Math.cos(angle) * segment.radius,
+            z: segment.center.z + Math.sin(angle) * segment.radius,
+        };
+    });
+}
+
+function sampleBezierSegment(
+    segment: Extract<JunctionBoundarySegment, { readonly kind: 'bezier' }>,
+): readonly RoadPoint[] {
+    return Array.from({ length: MAXIMUM_BOUNDARY_SAMPLES + 1 }, (_, index) => {
+        const progress: number = index / MAXIMUM_BOUNDARY_SAMPLES;
+        const inverseProgress: number = 1 - progress;
+
+        return {
+            x:
+                inverseProgress ** 3 * segment.start.x +
+                3 * inverseProgress ** 2 * progress * segment.control1.x +
+                3 * inverseProgress * progress ** 2 * segment.control2.x +
+                progress ** 3 * segment.end.x,
+            z:
+                inverseProgress ** 3 * segment.start.z +
+                3 * inverseProgress ** 2 * progress * segment.control1.z +
+                3 * inverseProgress * progress ** 2 * segment.control2.z +
+                progress ** 3 * segment.end.z,
+        };
+    });
+}
+
+function calculateLineIntersectionProgress(
+    firstStart: RoadPoint,
+    firstEnd: RoadPoint,
+    secondStart: RoadPoint,
+    secondEnd: RoadPoint,
+): number | null {
+    const firstDirection: RoadPoint = {
+        x: firstEnd.x - firstStart.x,
+        z: firstEnd.z - firstStart.z,
+    };
+    const secondDirection: RoadPoint = {
+        x: secondEnd.x - secondStart.x,
+        z: secondEnd.z - secondStart.z,
+    };
+    const denominator: number =
+        firstDirection.x * secondDirection.z -
+        firstDirection.z * secondDirection.x;
+
+    if (Math.abs(denominator) <= BOUNDARY_INTERSECTION_EPSILON) {
+        return null;
+    }
+
+    const offset: RoadPoint = {
+        x: secondStart.x - firstStart.x,
+        z: secondStart.z - firstStart.z,
+    };
+    const firstProgress: number =
+        (offset.x * secondDirection.z - offset.z * secondDirection.x) /
+        denominator;
+    const secondProgress: number =
+        (offset.x * firstDirection.z - offset.z * firstDirection.x) /
+        denominator;
+
+    return firstProgress >= -BOUNDARY_INTERSECTION_EPSILON &&
+        firstProgress <= 1 + BOUNDARY_INTERSECTION_EPSILON &&
+        secondProgress >= -BOUNDARY_INTERSECTION_EPSILON &&
+        secondProgress <= 1 + BOUNDARY_INTERSECTION_EPSILON
+        ? Math.max(0, Math.min(1, firstProgress))
+        : null;
+}
+
+function normalizeArcAngle(angle: number, clockwise: boolean): number {
+    const normalizedAngle: number = Math.atan2(
+        Math.sin(angle),
+        Math.cos(angle),
+    );
+
+    if (clockwise) {
+        return normalizedAngle > 0
+            ? normalizedAngle - Math.PI * 2
+            : normalizedAngle;
+    }
+
+    return normalizedAngle < 0
+        ? normalizedAngle + Math.PI * 2
+        : normalizedAngle;
 }
 
 export function freezePoint(point: RoadPoint): RoadPoint {

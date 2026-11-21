@@ -99,6 +99,9 @@ vehicle data.
   than the preferred junction shape.
 - `src/roads/markings/roadMarkings.ts` derives immutable, ordered road-marking
   layouts from `RoadRenderLayout` sections and curved-junction paths.
+  Multi-road section markings are clipped against the shared junction's
+  authoritative `JunctionBoundarySegment` geometry, including circular and
+  Bezier corner returns, instead of using a centre-distance approximation.
   `src/roads/markings/roadMarkingStandards.ts` owns the typed country-standard
   registry.
   The US standard is the current default.
@@ -113,6 +116,9 @@ vehicle data.
   paths, and local path poses.
   Marking paths use the same sampled centre paths, offsets, and junction trims
   as road surfaces, so they rebuild with normal road network reconstruction.
+  Section metadata identifies adjacent multi-road junctions so edge lines,
+  dividers, centre lines, and one-way arrows stop at the actual shared
+  pavement boundary.
 
 ### Lane Graph
 
