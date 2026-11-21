@@ -43,6 +43,7 @@ import type {
     RoadRenderSection,
 } from '#/roads/roadGeometryTypes';
 export type {
+    JunctionBoundarySegment,
     RoadJunctionPolygon,
     RoadRenderLayout,
     RoadRenderSection,
@@ -313,6 +314,7 @@ function createJunctionPolygon(
                       nodeId: node.id,
                       profile: resolveJunctionProfile(network, node.id),
                       points: [],
+                      boundarySegments: [],
                       pathPoints: join.pathPoints,
                       pathProfiles: join.pathProfiles,
                   },
@@ -328,6 +330,8 @@ function createJunctionPolygon(
                   nodeId: node.id,
                   profile: resolveJunctionProfile(network, node.id),
                   points,
+                  boundarySegments:
+                      multiRoadJunctions.get(node.id)?.boundarySegments ?? [],
                   pathPoints: null,
                   pathProfiles: null,
               },

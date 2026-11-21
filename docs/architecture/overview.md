@@ -77,17 +77,23 @@ vehicle data.
   junction contours, and bounded junction trims.
   `src/roads/roadPavement.ts` owns vehicle footprint sampling and cached
   pavement containment checks.
-  At nodes with three or more roads, it orders incident road-edge rays by angle,
-  derives each section trim from adjacent edge intersections, and builds the
-  junction contour from the same trimmed edge endpoints.
-  Parallel, reflex, or length-limited approaches use a bounded bevel instead of
-  an unbounded miter.
-  A convex-hull fallback is retained only when the ordered contour cannot be
-  validated, so malformed input does not create a missing pavement surface.
-  The resulting contour must be simple and triangulate into non-degenerate
-  triangles before it is rendered.
-  This keeps section asphalt, junction asphalt, and road markings on one
-  geometric boundary model.
+  At nodes with three or more roads, it orders incident road-edge rays by
+  angle and derives each section trim from adjacent edge intersections.
+  `JunctionBoundarySegment` is the authoritative boundary model.
+  It contains straight joins, circular corner returns, and constrained cubic
+  Bezier returns when a circle cannot satisfy both existing section endpoints.
+  A circular return uses the tangent directions of the two connected road
+  edges.
+  Its radius is based on the narrower road width, approach angle, and bounded
+  available segment trim.
+  Acute approaches cap their trim by road width to avoid unbounded miters and
+  long pointed pavement wedges.
+  Corner candidates are accepted one at a time only when their sampled contour
+  remains simple and has non-degenerate triangulation.
+  The sampled contour remains the `RoadRenderLayout` polygon consumed by
+  rendering, pavement containment, lane trajectory validation, and markings.
+  A convex hull is now the last-resort fallback for malformed contours rather
+  than the preferred junction shape.
 - `src/roads/markings/roadMarkings.ts` derives immutable, ordered road-marking
   layouts from `RoadRenderLayout` sections and curved-junction paths.
   `src/roads/markings/roadMarkingStandards.ts` owns the typed country-standard

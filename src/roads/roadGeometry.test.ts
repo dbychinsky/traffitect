@@ -7,13 +7,18 @@ import {
     createRoadRenderLayout,
     createRoundedRoadPath,
     FOUR_LANE_ROAD_WIDTH,
-    ROAD_WIDTH,
     triangulateRoadPolygon,
     type RoadCurveGuide,
     type RoadRenderLayout,
     type RoadRenderSection,
 } from '#/roads/roadGeometry';
 import { ACUTE_EDITOR_JUNCTION_NETWORK } from '#/roads/acuteJunction.fixture';
+import {
+    ACUTE_T_JUNCTION_NETWORK,
+    MIXED_WIDTH_T_JUNCTION_NETWORK,
+    PERPENDICULAR_T_JUNCTION_NETWORK,
+    SHALLOW_Y_JUNCTION_NETWORK,
+} from '#/roads/junctionRounding.fixture';
 import {
     addCurvedRoadSegment,
     createRoadNetwork,
@@ -438,14 +443,14 @@ describe('createRoadRenderLayout', () => {
 
         expect(layout.sections).toHaveLength(4);
         expect(layout.junctions).toHaveLength(1);
-        expect(layout.junctions[0].points).toHaveLength(4);
+        expect(layout.junctions[0].points.length).toBeGreaterThan(4);
         expect(layout.junctions[0].pathPoints).toBeNull();
-        expect(layout.junctions[0].points).toEqual(
-            expect.arrayContaining([
-                { x: ROAD_WIDTH / 2, z: ROAD_WIDTH / 2 },
-                { x: -ROAD_WIDTH / 2, z: -ROAD_WIDTH / 2 },
-            ]),
-        );
+        expect(
+            layout.junctions[0].boundarySegments.filter(
+                (segment) => segment.kind === 'arc',
+            ),
+        ).toHaveLength(4);
+        expect(isValidContour(layout.junctions[0].points)).toBe(true);
         expect(
             layout.sections.every(
                 (section) => section.hasStartCap !== section.hasEndCap,
@@ -536,12 +541,102 @@ describe('createRoadRenderLayout', () => {
         expect(firstLayout.junctions).toHaveLength(3);
         for (const junction of firstLayout.junctions) {
             expect(isValidContour(junction.points)).toBe(true);
-            expect(isConvexContour(junction.points)).toBe(true);
+            expect(
+                junction.boundarySegments.every(
+                    (segment) => segment.kind !== 'line',
+                ),
+            ).toBe(false);
         }
         expectSectionBoundariesMeetJunction(
             firstLayout,
             ACUTE_EDITOR_JUNCTION_NETWORK,
         );
+    });
+
+    it('creates two tangent corner returns for a perpendicular T junction', () => {
+        const layout: RoadRenderLayout = createRoadRenderLayout(
+            PERPENDICULAR_T_JUNCTION_NETWORK,
+        );
+        const junction = layout.junctions[0];
+        const cornerReturns = junction.boundarySegments.filter(
+            (segment) => segment.kind === 'arc',
+        );
+
+        expect(cornerReturns).toHaveLength(2);
+        expect(isValidContour(junction.points)).toBe(true);
+        expect(
+            cornerReturns.every((segment) =>
+                isTangentCircularArc(
+                    segment.start,
+                    segment.end,
+                    segment.center,
+                    segment.startTangent,
+                    segment.endTangent,
+                ),
+            ),
+        ).toBe(true);
+        expectSectionBoundariesMeetJunction(
+            layout,
+            PERPENDICULAR_T_JUNCTION_NETWORK,
+        );
+    });
+
+    it.each([
+        ['acute T junction', ACUTE_T_JUNCTION_NETWORK],
+        ['shallow Y junction', SHALLOW_Y_JUNCTION_NETWORK],
+        ['mixed-width T junction', MIXED_WIDTH_T_JUNCTION_NETWORK],
+    ] as const)(
+        'creates bounded deterministic rounded geometry for a %s',
+        (_, network: RoadNetwork) => {
+            const firstLayout: RoadRenderLayout =
+                createRoadRenderLayout(network);
+            const secondLayout: RoadRenderLayout =
+                createRoadRenderLayout(network);
+            const junction = firstLayout.junctions[0];
+
+            expect(secondLayout).toEqual(firstLayout);
+            expect(isValidContour(junction.points)).toBe(true);
+            expect(junction.boundarySegments.length).toBeGreaterThan(0);
+            expectSectionBoundariesMeetJunction(firstLayout, network);
+        },
+    );
+
+    it.each([25, 45, 60, 90, 135])(
+        'creates a valid bounded contour for a %i-degree T-junction approach',
+        (angleDegrees: number) => {
+            const network: RoadNetwork =
+                createAngledTJunctionNetwork(angleDegrees);
+            const layout: RoadRenderLayout = createRoadRenderLayout(network);
+            const junction = layout.junctions[0];
+
+            expect(isValidContour(junction.points)).toBe(true);
+            expect(junction.points.length).toBeGreaterThanOrEqual(3);
+            expectSectionBoundariesMeetJunction(layout, network);
+            expect(network.nodes).toEqual(
+                createAngledTJunctionNetwork(angleDegrees).nodes,
+            );
+        },
+    );
+
+    it('keeps the rounded boundary stable when road construction direction is reversed', () => {
+        const reversedNetwork: RoadNetwork = {
+            ...PERPENDICULAR_T_JUNCTION_NETWORK,
+            segments: PERPENDICULAR_T_JUNCTION_NETWORK.segments.map(
+                (segment) => ({
+                    ...segment,
+                    startNodeId: segment.endNodeId,
+                    endNodeId: segment.startNodeId,
+                }),
+            ),
+        };
+        const forwardLayout: RoadRenderLayout = createRoadRenderLayout(
+            PERPENDICULAR_T_JUNCTION_NETWORK,
+        );
+        const reversedLayout: RoadRenderLayout =
+            createRoadRenderLayout(reversedNetwork);
+
+        expect(reversedLayout.junctions[0]).toEqual(forwardLayout.junctions[0]);
+        expectSectionBoundariesMeetJunction(reversedLayout, reversedNetwork);
     });
 });
 
@@ -613,24 +708,6 @@ function isValidContour(points: readonly RoadPoint[]): boolean {
             );
         })
     );
-}
-
-function isConvexContour(points: readonly RoadPoint[]): boolean {
-    const winding: number = Math.sign(calculateSignedArea(points));
-
-    return points.every((point, index) => {
-        const previous: RoadPoint =
-            points[(index - 1 + points.length) % points.length];
-        const next: RoadPoint = points[(index + 1) % points.length];
-        return triangleCrossProduct(previous, point, next) * winding > 1e-8;
-    });
-}
-
-function calculateSignedArea(points: readonly RoadPoint[]): number {
-    return points.reduce((area, point, index) => {
-        const next: RoadPoint = points[(index + 1) % points.length];
-        return area + point.x * next.z - next.x * point.z;
-    }, 0);
 }
 
 function hasSelfIntersection(points: readonly RoadPoint[]): boolean {
@@ -789,6 +866,74 @@ function triangleCrossProduct(
         (first.x - origin.x) * (second.z - origin.z) -
         (first.z - origin.z) * (second.x - origin.x)
     );
+}
+
+function isTangentCircularArc(
+    start: RoadPoint,
+    end: RoadPoint,
+    center: RoadPoint,
+    startTangent: RoadPoint,
+    endTangent: RoadPoint,
+): boolean {
+    const startRadius: RoadPoint = {
+        x: start.x - center.x,
+        z: start.z - center.z,
+    };
+    const endRadius: RoadPoint = {
+        x: end.x - center.x,
+        z: end.z - center.z,
+    };
+
+    return (
+        Math.abs(
+            startRadius.x * startTangent.x + startRadius.z * startTangent.z,
+        ) < 1e-8 &&
+        Math.abs(endRadius.x * endTangent.x + endRadius.z * endTangent.z) <
+            1e-8 &&
+        Math.abs(
+            Math.hypot(startRadius.x, startRadius.z) -
+                Math.hypot(endRadius.x, endRadius.z),
+        ) < 1e-8
+    );
+}
+
+function createAngledTJunctionNetwork(angleDegrees: number): RoadNetwork {
+    const angleRadians: number = (angleDegrees * Math.PI) / 180;
+
+    return {
+        nodes: [
+            { id: 'west', point: { x: -12, z: 0 } },
+            { id: 'junction', point: { x: 0, z: 0 } },
+            { id: 'east', point: { x: 12, z: 0 } },
+            {
+                id: 'branch',
+                point: {
+                    x: Math.cos(angleRadians) * 12,
+                    z: Math.sin(angleRadians) * 12,
+                },
+            },
+        ],
+        segments: [
+            {
+                id: 'west-main',
+                startNodeId: 'west',
+                endNodeId: 'junction',
+                profile: 'two-lane',
+            },
+            {
+                id: 'east-main',
+                startNodeId: 'junction',
+                endNodeId: 'east',
+                profile: 'two-lane',
+            },
+            {
+                id: 'branch',
+                startNodeId: 'junction',
+                endNodeId: 'branch',
+                profile: 'two-lane',
+            },
+        ],
+    };
 }
 
 function expectInsertionSuccess(

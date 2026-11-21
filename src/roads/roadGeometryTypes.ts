@@ -24,8 +24,49 @@ export interface RoadJunctionPolygon {
     readonly nodeId: string;
     readonly profile: RoadProfile;
     readonly points: readonly RoadPoint[];
+    readonly boundarySegments: readonly JunctionBoundarySegment[];
     readonly pathPoints: readonly RoadPoint[] | null;
     readonly pathProfiles: readonly [RoadProfile, RoadProfile] | null;
+}
+
+/**
+ * Describes one authoritative part of a multi-road junction pavement boundary.
+ */
+export type JunctionBoundarySegment =
+    JunctionBoundaryLine | JunctionBoundaryArc | JunctionBoundaryBezier;
+
+/**
+ * Describes a straight section of a junction pavement boundary.
+ */
+export interface JunctionBoundaryLine {
+    readonly kind: 'line';
+    readonly start: RoadPoint;
+    readonly end: RoadPoint;
+}
+
+/**
+ * Describes a circular corner return between two tangent road edges.
+ */
+export interface JunctionBoundaryArc {
+    readonly kind: 'arc';
+    readonly start: RoadPoint;
+    readonly end: RoadPoint;
+    readonly center: RoadPoint;
+    readonly radius: number;
+    readonly clockwise: boolean;
+    readonly startTangent: RoadPoint;
+    readonly endTangent: RoadPoint;
+}
+
+/**
+ * Describes a tangent-preserving constrained corner return.
+ */
+export interface JunctionBoundaryBezier {
+    readonly kind: 'bezier';
+    readonly start: RoadPoint;
+    readonly control1: RoadPoint;
+    readonly control2: RoadPoint;
+    readonly end: RoadPoint;
 }
 
 /**

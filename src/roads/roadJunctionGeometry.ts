@@ -1,4 +1,9 @@
-import { getRoadWidth, type RoadPoint, type RoadProfile } from '#/roads/model';
+import {
+    getRoadWidth,
+    isOneWayRoadProfile,
+    type RoadPoint,
+    type RoadProfile,
+} from '#/roads/model';
 import {
     resolveRoadSegmentPoints,
     type RoadNetwork,
@@ -6,6 +11,11 @@ import {
     type RoadSegment,
 } from '#/roads/network';
 import { createCurvedRoadPath } from '#/roads/roadCurveGeometry';
+import type {
+    JunctionBoundaryArc,
+    JunctionBoundaryBezier,
+    JunctionBoundarySegment,
+} from '#/roads/roadGeometryTypes';
 import {
     calculatePolygonSignedArea,
     crossProduct,
@@ -17,6 +27,13 @@ import {
 const POINT_EQUALITY_EPSILON: number = 0.000001;
 const MINIMUM_JUNCTION_TRIM: number = 0.001;
 const LINE_INTERSECTION_EPSILON: number = 0.0001;
+const MINIMUM_CORNER_RETURN_ANGLE: number = (2 * Math.PI) / 180;
+const MAXIMUM_CORNER_RETURN_ANGLE: number = Math.PI - 0.05;
+const CORNER_RETURN_WIDTH_FACTOR: number = 0.4;
+const MAXIMUM_JUNCTION_TRIM_WIDTH_FACTOR: number = 2;
+const ARC_RADIUS_EQUALITY_EPSILON: number = 0.0001;
+const ARC_SAMPLE_LENGTH: number = 0.18;
+const MAXIMUM_ARC_SAMPLES: number = 8;
 
 export interface IncidentRoad {
     readonly segmentId: string;
@@ -29,7 +46,20 @@ export interface IncidentRoad {
 
 export interface MultiRoadJunction {
     readonly points: readonly RoadPoint[];
+    readonly boundarySegments: readonly JunctionBoundarySegment[];
     readonly trimsBySegmentId: ReadonlyMap<string, number>;
+}
+
+interface RoadBoundaryEndpoint {
+    readonly segmentId: string;
+    readonly side: 'left' | 'right';
+    readonly point: RoadPoint;
+    readonly direction: RoadPoint;
+}
+
+interface JunctionBoundary {
+    readonly points: readonly RoadPoint[];
+    readonly segments: readonly JunctionBoundarySegment[];
 }
 
 interface RoadEdgeIntersection {
@@ -87,18 +117,19 @@ function createMultiRoadJunction(
         ...getIncidentRoads(network, node),
     ].sort(compareIncidentRoadAngles);
     const trimsBySegmentId: Map<string, number> = createJunctionTrims(roads);
-    const boundaryPoints: readonly RoadPoint[] = roads.flatMap((road) =>
-        createRoadBoundaryEndpoints(road, trimsBySegmentId),
+    const boundaryEndpoints: readonly RoadBoundaryEndpoint[] = roads.flatMap(
+        (road) => createRoadBoundaryEndpoints(road, trimsBySegmentId),
     );
-    const contour: readonly RoadPoint[] = createValidJunctionContour(
+    const boundary: JunctionBoundary | null = createJunctionBoundary(
         node.point,
-        boundaryPoints,
+        boundaryEndpoints,
     );
 
-    return contour.length < 3
+    return boundary === null
         ? null
         : {
-              points: contour,
+              points: boundary.points,
+              boundarySegments: boundary.segments,
               trimsBySegmentId,
           };
 }
@@ -143,10 +174,107 @@ function createJunctionTrims(
                 secondRoad,
                 intersection.secondDistance,
             );
+            updateJunctionTrimsForCornerReturn(
+                trimsBySegmentId,
+                firstRoad,
+                secondRoad,
+                intersection,
+            );
         }
     }
 
     return trimsBySegmentId;
+}
+
+function updateJunctionTrimsForCornerReturn(
+    trimsBySegmentId: Map<string, number>,
+    firstRoad: IncidentRoad,
+    secondRoad: IncidentRoad,
+    intersection: RoadEdgeIntersection,
+): void {
+    const radius: number = calculateCornerReturnRadius(
+        trimsBySegmentId,
+        firstRoad,
+        secondRoad,
+        intersection,
+    );
+
+    if (radius <= POINT_EQUALITY_EPSILON) {
+        return;
+    }
+
+    const angle: number = calculateCounterClockwiseAngle(
+        firstRoad.direction,
+        secondRoad.direction,
+    );
+    const tangentDistance: number = radius / Math.tan(angle / 2);
+
+    updateJunctionTrim(
+        trimsBySegmentId,
+        firstRoad,
+        intersection.firstDistance + tangentDistance,
+    );
+    updateJunctionTrim(
+        trimsBySegmentId,
+        secondRoad,
+        intersection.secondDistance + tangentDistance,
+    );
+}
+
+function calculateCornerReturnRadius(
+    trimsBySegmentId: ReadonlyMap<string, number>,
+    firstRoad: IncidentRoad,
+    secondRoad: IncidentRoad,
+    intersection: RoadEdgeIntersection,
+): number {
+    if (
+        isOneWayRoadProfile(firstRoad.profile) ||
+        isOneWayRoadProfile(secondRoad.profile)
+    ) {
+        return 0;
+    }
+
+    const angle: number = calculateCounterClockwiseAngle(
+        firstRoad.direction,
+        secondRoad.direction,
+    );
+
+    if (
+        angle <= MINIMUM_CORNER_RETURN_ANGLE ||
+        angle >= MAXIMUM_CORNER_RETURN_ANGLE
+    ) {
+        return 0;
+    }
+
+    const tangentFactor: number = Math.tan(angle / 2);
+    const firstAvailableTrim: number = Math.max(
+        0,
+        calculateMaximumJunctionTrim(firstRoad) - intersection.firstDistance,
+    );
+    const secondAvailableTrim: number = Math.max(
+        0,
+        calculateMaximumJunctionTrim(secondRoad) - intersection.secondDistance,
+    );
+    const desiredRadius: number =
+        Math.min(
+            getRoadWidth(firstRoad.profile),
+            getRoadWidth(secondRoad.profile),
+        ) * CORNER_RETURN_WIDTH_FACTOR;
+    const currentFirstTrim: number =
+        trimsBySegmentId.get(firstRoad.segmentId) ?? 0;
+    const currentSecondTrim: number =
+        trimsBySegmentId.get(secondRoad.segmentId) ?? 0;
+    const minimumRadius: number = Math.max(
+        desiredRadius,
+        currentFirstTrim - intersection.firstDistance,
+        currentSecondTrim - intersection.secondDistance,
+    );
+
+    return Math.min(
+        minimumRadius,
+        firstAvailableTrim * tangentFactor,
+        secondAvailableTrim * tangentFactor,
+    );
 }
 
 export function calculateMinimumJunctionTrim(
@@ -216,7 +344,7 @@ function updateJunctionTrim(
     road: IncidentRoad,
     requestedTrim: number,
 ): void {
-    const maximumTrim: number = road.length * 0.4;
+    const maximumTrim: number = calculateMaximumJunctionTrim(road);
     const currentTrim: number =
         trimsBySegmentId.get(road.segmentId) ?? maximumTrim;
     const boundedTrim: number = Math.min(maximumTrim, requestedTrim);
@@ -224,10 +352,17 @@ function updateJunctionTrim(
     trimsBySegmentId.set(road.segmentId, Math.max(currentTrim, boundedTrim));
 }
 
+function calculateMaximumJunctionTrim(road: IncidentRoad): number {
+    return Math.min(
+        road.length * 0.4,
+        getRoadWidth(road.profile) * MAXIMUM_JUNCTION_TRIM_WIDTH_FACTOR,
+    );
+}
+
 function createRoadBoundaryEndpoints(
     road: IncidentRoad,
     trimsBySegmentId: ReadonlyMap<string, number>,
-): readonly [RoadPoint, RoadPoint] {
+): readonly [RoadBoundaryEndpoint, RoadBoundaryEndpoint] {
     const trim: number = trimsBySegmentId.get(road.segmentId) ?? 0;
     const centrePoint: RoadPoint = getPointAtPathDistance(
         road.pathPoints,
@@ -241,8 +376,18 @@ function createRoadBoundaryEndpoints(
     const halfWidth: number = getRoadWidth(road.profile) / 2;
 
     return [
-        offsetPoint(centrePoint, normal, -halfWidth),
-        offsetPoint(centrePoint, normal, halfWidth),
+        {
+            segmentId: road.segmentId,
+            side: 'right',
+            point: offsetPoint(centrePoint, normal, -halfWidth),
+            direction,
+        },
+        {
+            segmentId: road.segmentId,
+            side: 'left',
+            point: offsetPoint(centrePoint, normal, halfWidth),
+            direction,
+        },
     ];
 }
 
@@ -301,34 +446,373 @@ function createLeftNormal(direction: RoadPoint): RoadPoint {
     return { x: -direction.z, z: direction.x };
 }
 
-function createValidJunctionContour(
-    nodePoint: RoadPoint,
-    boundaryPoints: readonly RoadPoint[],
-): readonly RoadPoint[] {
-    const convexFallback: readonly RoadPoint[] =
-        createConvexFallbackContour(boundaryPoints);
+function createRightNormal(direction: RoadPoint): RoadPoint {
+    return { x: direction.z, z: -direction.x };
+}
 
-    if (isValidJunctionContour(convexFallback)) {
-        return convexFallback;
+function calculateCounterClockwiseAngle(
+    firstDirection: RoadPoint,
+    secondDirection: RoadPoint,
+): number {
+    const firstAngle: number = Math.atan2(firstDirection.z, firstDirection.x);
+    const secondAngle: number = Math.atan2(
+        secondDirection.z,
+        secondDirection.x,
+    );
+    const angle: number = secondAngle - firstAngle;
+
+    return angle < 0 ? angle + Math.PI * 2 : angle;
+}
+
+function createJunctionBoundary(
+    nodePoint: RoadPoint,
+    boundaryEndpoints: readonly RoadBoundaryEndpoint[],
+): JunctionBoundary | null {
+    const roundedBoundary: JunctionBoundary =
+        createRoundedJunctionBoundary(boundaryEndpoints);
+
+    if (isValidJunctionContour(roundedBoundary.points)) {
+        return roundedBoundary;
     }
 
-    const orderedPoints: readonly RoadPoint[] =
-        deduplicateAdjacentPoints(boundaryPoints);
+    const orderedEndpoints: readonly RoadBoundaryEndpoint[] =
+        sortBoundaryEndpointsAroundNode(nodePoint, boundaryEndpoints);
+    const orderedPoints: readonly RoadPoint[] = deduplicateAdjacentPoints(
+        orderedEndpoints.map((endpoint) => endpoint.point),
+    );
 
     if (isValidJunctionContour(orderedPoints)) {
-        return orderedPoints;
+        return {
+            points: orderedPoints,
+            segments: createLineBoundarySegments(orderedPoints),
+        };
     }
 
     const fallbackPoints: readonly RoadPoint[] = sortPointsAroundNode(
         nodePoint,
-        boundaryPoints,
+        boundaryEndpoints.map((endpoint) => endpoint.point),
     );
 
     if (isValidJunctionContour(fallbackPoints)) {
-        return fallbackPoints;
+        return {
+            points: fallbackPoints,
+            segments: createLineBoundarySegments(fallbackPoints),
+        };
     }
 
-    return [];
+    const convexFallback: readonly RoadPoint[] = createConvexFallbackContour(
+        boundaryEndpoints.map((endpoint) => endpoint.point),
+    );
+
+    return isValidJunctionContour(convexFallback)
+        ? {
+              points: convexFallback,
+              segments: createLineBoundarySegments(convexFallback),
+          }
+        : null;
+}
+
+function sortBoundaryEndpointsAroundNode(
+    nodePoint: RoadPoint,
+    endpoints: readonly RoadBoundaryEndpoint[],
+): readonly RoadBoundaryEndpoint[] {
+    return [...endpoints].sort((first, second) => {
+        const angleDifference: number =
+            calculateAngle(nodePoint, first.point) -
+            calculateAngle(nodePoint, second.point);
+
+        if (Math.abs(angleDifference) > POINT_EQUALITY_EPSILON) {
+            return angleDifference;
+        }
+
+        const distanceDifference: number =
+            calculateDistance(nodePoint, first.point) -
+            calculateDistance(nodePoint, second.point);
+
+        if (Math.abs(distanceDifference) > POINT_EQUALITY_EPSILON) {
+            return distanceDifference;
+        }
+
+        return first.segmentId === second.segmentId
+            ? first.side.localeCompare(second.side)
+            : first.segmentId.localeCompare(second.segmentId);
+    });
+}
+
+function createRoundedJunctionBoundary(
+    endpoints: readonly RoadBoundaryEndpoint[],
+): JunctionBoundary {
+    let segments: readonly JunctionBoundarySegment[] = endpoints.map(
+        (start, index) => {
+            const end: RoadBoundaryEndpoint =
+                endpoints[(index + 1) % endpoints.length];
+
+            return {
+                kind: 'line',
+                start: start.point,
+                end: end.point,
+            };
+        },
+    );
+
+    for (let index: number = 0; index < endpoints.length; index += 1) {
+        const start: RoadBoundaryEndpoint = endpoints[index];
+        const end: RoadBoundaryEndpoint =
+            endpoints[(index + 1) % endpoints.length];
+        const candidate: JunctionBoundarySegment = createBoundarySegment(
+            start,
+            end,
+        );
+
+        if (candidate.kind === 'line') {
+            continue;
+        }
+
+        const candidateSegments: readonly JunctionBoundarySegment[] =
+            segments.map((segment, segmentIndex) =>
+                segmentIndex === index ? candidate : segment,
+            );
+        const candidatePoints: readonly RoadPoint[] =
+            sampleBoundarySegments(candidateSegments);
+
+        if (isValidJunctionContour(candidatePoints)) {
+            segments = candidateSegments;
+        }
+    }
+
+    return {
+        segments,
+        points: sampleBoundarySegments(segments),
+    };
+}
+
+function createBoundarySegment(
+    start: RoadBoundaryEndpoint,
+    end: RoadBoundaryEndpoint,
+): JunctionBoundarySegment {
+    const cornerReturn: JunctionBoundaryArc | null = createCornerReturn(
+        start,
+        end,
+    );
+
+    return (
+        cornerReturn ??
+        createConstrainedCornerReturn(start, end) ?? {
+            kind: 'line',
+            start: start.point,
+            end: end.point,
+        }
+    );
+}
+
+function createCornerReturn(
+    start: RoadBoundaryEndpoint,
+    end: RoadBoundaryEndpoint,
+): JunctionBoundaryArc | null {
+    if (!isCornerReturnPair(start, end)) {
+        return null;
+    }
+
+    const cornerAngle: number = calculateCounterClockwiseAngle(
+        start.direction,
+        end.direction,
+    );
+
+    if (
+        cornerAngle <= MINIMUM_CORNER_RETURN_ANGLE ||
+        cornerAngle >= MAXIMUM_CORNER_RETURN_ANGLE
+    ) {
+        return null;
+    }
+
+    const centerIntersection: RoadEdgeIntersection | null =
+        calculateForwardLineIntersection(
+            start.point,
+            createLeftNormal(start.direction),
+            end.point,
+            createRightNormal(end.direction),
+        );
+
+    if (
+        centerIntersection === null ||
+        Math.abs(
+            centerIntersection.firstDistance -
+                centerIntersection.secondDistance,
+        ) > ARC_RADIUS_EQUALITY_EPSILON
+    ) {
+        return null;
+    }
+
+    const radius: number = centerIntersection.firstDistance;
+
+    if (radius <= POINT_EQUALITY_EPSILON) {
+        return null;
+    }
+
+    return {
+        kind: 'arc',
+        start: start.point,
+        end: end.point,
+        center: offsetPoint(
+            start.point,
+            createLeftNormal(start.direction),
+            radius,
+        ),
+        radius,
+        clockwise: true,
+        startTangent: start.direction,
+        endTangent: end.direction,
+    };
+}
+
+function createConstrainedCornerReturn(
+    start: RoadBoundaryEndpoint,
+    end: RoadBoundaryEndpoint,
+): JunctionBoundaryBezier | null {
+    if (!isCornerReturnPair(start, end)) {
+        return null;
+    }
+
+    const cornerAngle: number = calculateCounterClockwiseAngle(
+        start.direction,
+        end.direction,
+    );
+
+    if (
+        cornerAngle <= MINIMUM_CORNER_RETURN_ANGLE ||
+        cornerAngle >= MAXIMUM_CORNER_RETURN_ANGLE
+    ) {
+        return null;
+    }
+
+    const handleDistance: number =
+        calculateDistance(start.point, end.point) / 3;
+
+    return {
+        kind: 'bezier',
+        start: start.point,
+        control1: offsetPoint(start.point, start.direction, handleDistance),
+        control2: offsetPoint(end.point, end.direction, -handleDistance),
+        end: end.point,
+    };
+}
+
+function isCornerReturnPair(
+    start: RoadBoundaryEndpoint,
+    end: RoadBoundaryEndpoint,
+): boolean {
+    return (
+        start.segmentId !== end.segmentId &&
+        start.side === 'left' &&
+        end.side === 'right'
+    );
+}
+
+function sampleBoundarySegments(
+    segments: readonly JunctionBoundarySegment[],
+): readonly RoadPoint[] {
+    const points: RoadPoint[] = [];
+
+    for (const segment of segments) {
+        points.push(segment.start);
+
+        if (segment.kind === 'arc') {
+            points.push(...sampleArcInteriorPoints(segment));
+        } else if (segment.kind === 'bezier') {
+            points.push(...sampleBezierInteriorPoints(segment));
+        }
+    }
+
+    return deduplicateAdjacentPoints(points);
+}
+
+function sampleBezierInteriorPoints(
+    bezier: JunctionBoundaryBezier,
+): readonly RoadPoint[] {
+    const length: number =
+        calculateDistance(bezier.start, bezier.control1) +
+        calculateDistance(bezier.control1, bezier.control2) +
+        calculateDistance(bezier.control2, bezier.end);
+    const sampleCount: number = Math.min(
+        MAXIMUM_ARC_SAMPLES,
+        Math.max(2, Math.ceil(length / ARC_SAMPLE_LENGTH)),
+    );
+    const points: RoadPoint[] = [];
+
+    for (let index: number = 1; index < sampleCount; index += 1) {
+        const progress: number = index / sampleCount;
+        const inverseProgress: number = 1 - progress;
+        points.push({
+            x:
+                inverseProgress ** 3 * bezier.start.x +
+                3 * inverseProgress ** 2 * progress * bezier.control1.x +
+                3 * inverseProgress * progress ** 2 * bezier.control2.x +
+                progress ** 3 * bezier.end.x,
+            z:
+                inverseProgress ** 3 * bezier.start.z +
+                3 * inverseProgress ** 2 * progress * bezier.control1.z +
+                3 * inverseProgress * progress ** 2 * bezier.control2.z +
+                progress ** 3 * bezier.end.z,
+        });
+    }
+
+    return points;
+}
+
+function sampleArcInteriorPoints(
+    arc: JunctionBoundaryArc,
+): readonly RoadPoint[] {
+    const startAngle: number = calculateAngle(arc.center, arc.start);
+    const endAngle: number = calculateAngle(arc.center, arc.end);
+    const angleDelta: number = normalizeArcAngle(
+        endAngle - startAngle,
+        arc.clockwise,
+    );
+    const sampleCount: number = Math.min(
+        MAXIMUM_ARC_SAMPLES,
+        Math.max(
+            2,
+            Math.ceil((arc.radius * Math.abs(angleDelta)) / ARC_SAMPLE_LENGTH),
+        ),
+    );
+    const points: RoadPoint[] = [];
+
+    for (let index: number = 1; index < sampleCount; index += 1) {
+        const angle: number = startAngle + (angleDelta * index) / sampleCount;
+        points.push({
+            x: arc.center.x + Math.cos(angle) * arc.radius,
+            z: arc.center.z + Math.sin(angle) * arc.radius,
+        });
+    }
+
+    return points;
+}
+
+function normalizeArcAngle(angle: number, clockwise: boolean): number {
+    const normalizedAngle: number = Math.atan2(
+        Math.sin(angle),
+        Math.cos(angle),
+    );
+
+    if (clockwise) {
+        return normalizedAngle > 0
+            ? normalizedAngle - Math.PI * 2
+            : normalizedAngle;
+    }
+
+    return normalizedAngle < 0
+        ? normalizedAngle + Math.PI * 2
+        : normalizedAngle;
+}
+
+function createLineBoundarySegments(
+    points: readonly RoadPoint[],
+): readonly JunctionBoundarySegment[] {
+    return points.map((start, index) => ({
+        kind: 'line',
+        start,
+        end: points[(index + 1) % points.length],
+    }));
 }
 
 function deduplicateAdjacentPoints(
