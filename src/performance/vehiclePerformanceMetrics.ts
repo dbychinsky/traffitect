@@ -1,7 +1,11 @@
-/** Limits one development measurement session to a bounded memory footprint. */
+/**
+ * Limits one development measurement session to a bounded memory footprint.
+ */
 export const MAXIMUM_VEHICLE_PERFORMANCE_SAMPLES: number = 8192;
 
-/** Contains one complete rendered frame without per-frame object allocation. */
+/**
+ * Contains one complete rendered frame without per-frame object allocation.
+ */
 export interface VehiclePerformanceSample {
     readonly activeVehicleCount: number;
     readonly completedVehicleCount: number;
@@ -15,14 +19,18 @@ export interface VehiclePerformanceSample {
     readonly vehicleSystemMilliseconds: number;
 }
 
-/** Contains the samples collected by the dev-only performance harness. */
+/**
+ * Contains the samples collected by the dev-only performance harness.
+ */
 export interface VehiclePerformanceSnapshot {
     readonly enabled: boolean;
     readonly sampleCount: number;
     readonly samples: readonly VehiclePerformanceSample[];
 }
 
-/** Defines the browser controls exposed for a development measurement session. */
+/**
+ * Defines the browser controls exposed for a development measurement session.
+ */
 export interface VehiclePerformanceControls {
     readonly reset: () => void;
     readonly snapshot: () => VehiclePerformanceSnapshot;
@@ -36,7 +44,9 @@ declare global {
     }
 }
 
-/** Stores bounded VehicleSystem timings without updating React or Zustand state. */
+/**
+ * Stores bounded VehicleSystem timings without updating React or Zustand state.
+ */
 export class VehiclePerformanceMetrics {
     private readonly activeVehicleCounts: Uint16Array = new Uint16Array(
         MAXIMUM_VEHICLE_PERFORMANCE_SAMPLES,
@@ -79,18 +89,24 @@ export class VehiclePerformanceMetrics {
         new Float64Array(MAXIMUM_VEHICLE_PERFORMANCE_SAMPLES);
     private vehicleSystemEndMilliseconds: number = 0;
 
-    /** Starts a new measurement session and clears earlier samples. */
+    /**
+     * Starts a new measurement session and clears earlier samples.
+     */
     start(): void {
         this.reset();
         this.enabled = true;
     }
 
-    /** Stops recording while retaining the current session samples. */
+    /**
+     * Stops recording while retaining the current session samples.
+     */
     stop(): void {
         this.enabled = false;
     }
 
-    /** Clears samples and disables recording. */
+    /**
+     * Clears samples and disables recording.
+     */
     reset(): void {
         this.enabled = false;
         this.hasVehicleSystemSample = false;
@@ -99,12 +115,16 @@ export class VehiclePerformanceMetrics {
         this.sampleCount = 0;
     }
 
-    /** Indicates whether the current browser session is recording. */
+    /**
+     * Indicates whether the current browser session is recording.
+     */
     isEnabled(): boolean {
         return this.enabled;
     }
 
-    /** Marks the start of a complete React Three Fiber render loop. */
+    /**
+     * Marks the start of a complete React Three Fiber render loop.
+     */
     beginRenderLoop(renderLoopStartMilliseconds: number): void {
         if (!this.enabled) {
             return;
@@ -114,7 +134,9 @@ export class VehiclePerformanceMetrics {
         this.renderLoopStartMilliseconds = renderLoopStartMilliseconds;
     }
 
-    /** Records the VehicleSystem part of the current render loop. */
+    /**
+     * Records the VehicleSystem part of the current render loop.
+     */
     recordVehicleSystem(
         vehicleSystemEndMilliseconds: number,
         vehicleSystemMilliseconds: number,
@@ -138,7 +160,9 @@ export class VehiclePerformanceMetrics {
         this.hasVehicleSystemSample = true;
     }
 
-    /** Completes the current render loop with post-render renderer statistics. */
+    /**
+     * Completes the current render loop with post-render renderer statistics.
+     */
     completeRenderLoop(
         renderLoopEndMilliseconds: number,
         drawCalls: number,
@@ -176,7 +200,9 @@ export class VehiclePerformanceMetrics {
         this.hasVehicleSystemSample = false;
     }
 
-    /** Copies the current bounded session into browser-readable sample objects. */
+    /**
+     * Copies the current bounded session into browser-readable sample objects.
+     */
     snapshot(): VehiclePerformanceSnapshot {
         const samples: VehiclePerformanceSample[] = [];
         const firstIndex: number =
@@ -211,6 +237,8 @@ export class VehiclePerformanceMetrics {
     }
 }
 
-/** Provides the singleton collector used by the VehicleSystem dev harness. */
+/**
+ * Provides the singleton collector used by the VehicleSystem dev harness.
+ */
 export const vehiclePerformanceMetrics: VehiclePerformanceMetrics =
     new VehiclePerformanceMetrics();

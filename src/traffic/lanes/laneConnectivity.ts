@@ -4,14 +4,16 @@ import type {
     LaneConnectivity,
     LaneId,
     LaneMovementType,
-} from './laneGraph';
+} from '#/traffic/lanes/laneGraph';
 import {
     getLaneEndTangent,
     getLaneStartTangent,
     type LaneTangent,
-} from './laneTangents';
+} from '#/traffic/lanes/laneTangents';
 
-/** Contains lanes enriched with their permitted transitions. */
+/**
+ * Contains lanes enriched with their permitted transitions.
+ */
 export interface ResolvedLaneConnectivity {
     readonly lanes: readonly Lane[];
     readonly connections: readonly LaneConnection[];
@@ -124,9 +126,9 @@ function appendNodeConnections(
     incomingGroups: readonly LaneGroup[],
     outgoingGroups: readonly LaneGroup[],
 ): void {
-    // A node of exactly two roads is a bend or a joint, not a junction. Every
-    // lane continues into the next road, because there is no other road to turn
-    // into and the other lanes would otherwise end at the node.
+    // A node of exactly two roads is a bend or a joint, not a junction.
+    // Every lane continues into the next road, because there is no other road
+    // to turn into and the other lanes would otherwise end at the node.
     const isBend: boolean =
         new Set([...incomingGroups, ...outgoingGroups].map((g) => g.segmentId))
             .size === 2;
@@ -164,8 +166,8 @@ function appendGroupConnections(
             mappedLane,
         );
         // A left turn ends in the leftmost lane, next to the median, and a
-        // right turn in the rightmost lane (index 0). At a bend every lane
-        // keeps its index instead.
+        // right turn in the rightmost lane (index 0).
+        // At a bend every lane keeps its index instead.
         const targetLane: Lane =
             movement === 'left' && !isBend
                 ? outgoingGroup.lanes[outgoingGroup.lanes.length - 1]

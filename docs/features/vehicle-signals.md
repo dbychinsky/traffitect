@@ -1,8 +1,8 @@
 # Vehicle Signals
 
-Vehicles show their lights and signals: turn signals, brake lights, and
-head and tail lights. This document describes the signal core and the current
-signals.
+Vehicles show their lights and signals: turn signals, brake lights, and head and
+tail lights.
+This document describes the signal core and the current signals.
 
 ## Status
 
@@ -10,49 +10,57 @@ Implemented:
 
 - Turn signals for left and right turns.
 - Brake lights.
-- Head and tail light state. Both are on for every active vehicle.
+- Head and tail light state.
+  Both are on for every active vehicle.
 
 Not implemented:
 
-- Hazard lights in traffic. The state and the rendering exist, but no rule
-  switches them on.
-- Day and night lighting. Headlights do not change with the time of day.
+- Hazard lights in traffic.
+  The state and the rendering exist, but no rule switches them on.
+- Day and night lighting.
+  Headlights do not change with the time of day.
 - Reverse lights, horns, sirens, and sound.
-- Lane change signals. Lane changes do not exist yet.
+- Lane change signals.
+  Lane changes do not exist yet.
 
 ## Structure
 
 The signals follow the separation between simulation and rendering.
 
 - `src/traffic/vehicles/signals/vehicleSignals.ts` holds the signal state of a
-  vehicle (`VehicleSignalState`) and the flash timing. It has no React or
-  Three.js dependency.
-- `src/traffic/vehicles/signals/turnSignalPlanner.ts` decides when a turn
-  signal runs.
+  vehicle (`VehicleSignalState`) and the flash timing.
+  It has no React or Three.js dependency.
+- `src/traffic/vehicles/signals/turnSignalPlanner.ts` decides when a turn signal
+  runs.
 - `VehicleSimulation.getVehicleSignals()` returns the signals of every active
-  vehicle by vehicle ID. It reads the route, the position, and the speed. The
-  renderer reads this state each frame and does not decide anything.
+  vehicle by vehicle ID.
+  It reads the route, the position, and the speed.
+  The renderer reads this state each frame and does not decide anything.
 - `src/scene/vehicles/models/vehicleSignalLamps.ts` creates the lamp meshes of a
-  vehicle model and switches them. It reads the state and the time.
+  vehicle model and switches them.
+  It reads the state and the time.
 
 A new signal adds a field to `VehicleSignalState`, a rule in the simulation, and
-a lamp in the model. The renderer and the simulation stay separate.
+a lamp in the model.
+The renderer and the simulation stay separate.
 
 ## Turn signals
 
 The signal belongs to the next left or right movement of the vehicle route.
 
-1. It starts ahead of the turn, when the distance to the junction is at most
-   2.5 s of free driving at the current speed, and at least 2.5 units.
+1. It starts ahead of the turn, when the distance to the junction is at most 2.5
+   s of free driving at the current speed, and at least 2.5 units.
 2. It keeps running on the connection through the junction.
-3. It keeps running after the connection, while the tail of the vehicle is
-   still inside the junction exit area. Then it stops.
+3. It keeps running after the connection, while the tail of the vehicle is still
+   inside the junction exit area.
+   Then it stops.
 
-A straight movement never signals. The signal side is the side of the turn.
+A straight movement never signals.
+The signal side is the side of the turn.
 
-All vehicles flash in step, at 1.5 Hz. The lamps are lit during the first half
-of each period. Both front and both rear lamps of the signaled side flash
-together.
+All vehicles flash in step, at 1.5 Hz.
+The lamps are lit during the first half of each period.
+Both front and both rear lamps of the signaled side flash together.
 
 ## Brake lights
 
@@ -63,7 +71,8 @@ between two simulation steps.
 
 - A detour changes the route, so the turn signal follows the new route from that
   moment on.
-- The flash time comes from the render clock. It is not part of the
-  deterministic simulation state, so replays do not depend on it.
-- The simulation builds the signal map each frame for all active vehicles. This
-  was not measured at the target of 500 vehicles.
+- The flash time comes from the render clock.
+  It is not part of the deterministic simulation state, so replays do not depend
+  on it.
+- The simulation builds the signal map each frame for all active vehicles.
+  This was not measured at the target of 500 vehicles.

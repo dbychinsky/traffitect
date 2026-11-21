@@ -1,7 +1,9 @@
 import type { RoadPoint } from '#/roads/model';
-import type { Vehicle } from './vehicleModel';
+import type { Vehicle } from '#/traffic/vehicles/vehicleModel';
 
-/** Describes one oriented vehicle body in the XZ world plane. */
+/**
+ * Describes one oriented vehicle body in the XZ world plane.
+ */
 export interface VehicleFootprint {
     readonly headingRadians: number;
     readonly length: number;
@@ -11,7 +13,9 @@ export interface VehicleFootprint {
 
 const GEOMETRY_EPSILON: number = 0.000001;
 
-/** Creates a physical footprint for a vehicle with a valid world position. */
+/**
+ * Creates a physical footprint for a vehicle with a valid world position.
+ */
 export function createVehicleFootprint(
     vehicle: Vehicle,
 ): VehicleFootprint | null {
@@ -25,8 +29,10 @@ export function createVehicleFootprint(
           });
 }
 
-/** Returns whether two oriented vehicle bodies physically intersect. */
-export function areVehicleFootprintsOverlapping(
+/**
+ * Returns whether two oriented vehicle bodies physically intersect.
+ */
+export function isVehicleFootprintOverlapping(
     first: VehicleFootprint,
     second: VehicleFootprint,
 ): boolean {
@@ -35,7 +41,9 @@ export function areVehicleFootprintsOverlapping(
     );
 }
 
-/** Returns the minimum positive SAT projection overlap of two vehicle bodies. */
+/**
+ * Returns the minimum positive SAT projection overlap of two vehicle bodies.
+ */
 export function getVehicleFootprintPenetrationDepth(
     first: VehicleFootprint,
     second: VehicleFootprint,
@@ -46,7 +54,9 @@ export function getVehicleFootprintPenetrationDepth(
     );
 }
 
-/** Contains the precomputed corners and separating axes of one vehicle body. */
+/**
+ * Contains the precomputed corners and separating axes of one vehicle body.
+ */
 export interface FootprintPolygon {
     readonly axes: readonly RoadPoint[];
     readonly corners: readonly RoadPoint[];
@@ -55,8 +65,8 @@ export interface FootprintPolygon {
 /**
  * Precomputes the corners and axes of a vehicle body.
  *
- * Callers that test one body against many others, such as the junction
- * conflict analysis, build each polygon once instead of once per pair.
+ * Callers that test one body against many others, such as the junction conflict
+ * analysis, build each polygon once instead of once per pair.
  */
 export function createFootprintPolygon(
     footprint: VehicleFootprint,
@@ -66,8 +76,10 @@ export function createFootprintPolygon(
     return { axes: getPolygonAxes(corners), corners };
 }
 
-/** Returns whether two precomputed vehicle bodies physically intersect. */
-export function areFootprintPolygonsOverlapping(
+/**
+ * Returns whether two precomputed vehicle bodies physically intersect.
+ */
+export function isFootprintPolygonOverlapping(
     first: FootprintPolygon,
     second: FootprintPolygon,
 ): boolean {
@@ -83,7 +95,7 @@ export function areFootprintPolygonsOverlapping(
  * The sampled swept check prevents a vehicle from passing through another
  * vehicle between two fixed simulation states.
  */
-export function areVehicleMotionsOverlapping(
+export function isVehicleMotionOverlapping(
     first: readonly VehicleFootprint[],
     second: readonly VehicleFootprint[],
 ): boolean {
@@ -108,7 +120,7 @@ export function areVehicleMotionsOverlapping(
         );
 
         if (
-            areVehicleFootprintsOverlapping(
+            isVehicleFootprintOverlapping(
                 firstSamples[firstIndex],
                 secondSamples[secondCentreIndex],
             )

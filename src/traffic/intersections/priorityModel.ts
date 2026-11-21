@@ -3,13 +3,17 @@ import type { LaneConnectionId } from '#/traffic/lanes/laneGraph';
 import type {
     IntersectionConflict,
     UnresolvedIntersectionMovement,
-} from './intersectionConflicts';
+} from '#/traffic/intersections/intersectionConflicts';
 
-/** Describes which movement must yield for one geometric conflict. */
+/**
+ * Describes which movement must yield for one geometric conflict.
+ */
 export type IntersectionPriorityDecision =
     'first-yields' | 'second-yields' | 'unresolved';
 
-/** Explains the rule or ambiguity behind a priority decision. */
+/**
+ * Explains the rule or ambiguity behind a priority decision.
+ */
 export type IntersectionPriorityReason =
     | 'ambiguous-approach-directions'
     | 'invalid-approach-tangent'
@@ -23,7 +27,9 @@ export type IntersectionPriorityReason =
     | 'same-direction-conflict'
     | 'unresolved-movement';
 
-/** Contains one priority result and its source geometric conflict. */
+/**
+ * Contains one priority result and its source geometric conflict.
+ */
 export interface IntersectionPriorityDecisionEntry {
     readonly conflict: IntersectionConflict;
     readonly decision: IntersectionPriorityDecision;
@@ -44,7 +50,10 @@ export interface IntersectionPriorityCycle {
     readonly nodeId: RoadNodeId;
 }
 
-/** Contains deterministic priority decisions, preserved unresolved movements, and cycles. */
+/**
+ * Contains deterministic priority decisions, preserved unresolved movements,
+ * and cycles.
+ */
 export interface IntersectionPriorityGraph {
     readonly cycles: readonly IntersectionPriorityCycle[];
     readonly decisions: readonly IntersectionPriorityDecisionEntry[];

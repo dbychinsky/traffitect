@@ -1,15 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import { calculateRoadPathLength } from '#/roads/roadGeometry';
-import { buildLaneGraph, type LaneGraph } from '#/traffic/lanes/laneGraph';
+import {
+    buildLaneGraph,
+    type LaneGraph,
+    type Lane,
+} from '#/traffic/lanes/laneGraph';
 import { findShortestRoute } from '#/traffic/routing/routeFinder';
-import type { VehicleRoute } from './vehicleModel';
-import { createVehicleRouteSnapshot } from './vehicleSpawning';
-import { VehicleSimulation } from './vehicleSimulation';
+import type { VehicleRoute, Vehicle } from '#/traffic/vehicles/vehicleModel';
+import { createVehicleRouteSnapshot } from '#/traffic/vehicles/vehicleSpawning';
+import { VehicleSimulation } from '#/traffic/vehicles/vehicleSimulation';
+import type { RoutingResult } from '#/traffic/routing/model';
 
 const STEP_SECONDS: number = 1 / 30;
 const FIRST_LANE_ID: string = 'first:forward:0';
 const SECOND_LANE_ID: string = 'second:forward:0';
-/** A queue head this far into a lane leaves too little room for the next vehicle. */
+/**
+ * A queue head this far into a lane leaves too little room for the next
+ * vehicle.
+ */
 const QUEUE_HEAD_PROGRESS: number = 1;
 
 describe('queue in front of a bend', () => {
@@ -43,11 +51,15 @@ describe('queue in front of a bend', () => {
             simulation.advance(STEP_SECONDS);
         }
 
-        const follower = simulation.getVehicle('follower');
-        const gap = simulation.getFollowingGap('follower', 'queue-head');
+        const follower: Vehicle | null = simulation.getVehicle('follower');
+        const gap: number | null = simulation.getFollowingGap(
+            'follower',
+            'queue-head',
+        );
 
         // The follower rolls through the bend and stands behind the queue head
-        // with the normal following gap instead of waiting in front of the bend.
+        // with the normal following gap instead of waiting in front of the
+        // bend.
         expect(follower?.movementState).toBe('running');
         expect(gap).not.toBeNull();
         expect(gap ?? 99).toBeLessThan(1);
@@ -122,7 +134,9 @@ describe('queue in front of a bend', () => {
 });
 
 function getLaneLength(graph: LaneGraph, laneId: string): number {
-    const lane = graph.lanes.find((candidate) => candidate.id === laneId);
+    const lane: Lane | undefined = graph.lanes.find(
+        (candidate) => candidate.id === laneId,
+    );
 
     if (lane === undefined) {
         throw new Error(`Expected lane ${laneId}.`);
@@ -136,7 +150,7 @@ function createRoute(
     startLaneId: string,
     targetLaneId: string,
 ): VehicleRoute {
-    const result = findShortestRoute(
+    const result: RoutingResult = findShortestRoute(
         graph,
         { distance: 0, laneId: startLaneId },
         {
@@ -152,7 +166,10 @@ function createRoute(
     return createVehicleRouteSnapshot(result.route);
 }
 
-/** Two roads that meet at a bend. The second road is short. */
+/**
+ * Two roads that meet at a bend.
+ * The second road is short.
+ */
 function createBendGraph(): LaneGraph {
     return buildLaneGraph({
         nodes: [

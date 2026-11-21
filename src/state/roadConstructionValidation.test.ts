@@ -1,21 +1,23 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, type Mock } from 'vitest';
 import {
     createRoadNetwork,
     insertRoadSegment,
     type RoadNetwork,
+    type InsertRoadSegmentResult,
+    type RoadNode,
 } from '#/roads/network';
 import type { RoadPreviewValidation } from '#/roads/model';
 import {
     createMemoizedRoadConstructionValidator,
     validateRoadConstruction,
     type RoadConstructionCandidate,
-} from './roadConstructionValidation';
+} from '#/state/roadConstructionValidation';
 
 describe('validateRoadConstruction', () => {
     it.each([-90, -45, 0, 45, 90])(
         'accepts a four-lane road that continues a four-lane road at %s degrees',
         (degrees) => {
-            const first = insertRoadSegment(
+            const first: InsertRoadSegmentResult = insertRoadSegment(
                 createRoadNetwork(),
                 null,
                 { x: -20, z: 0 },
@@ -28,7 +30,7 @@ describe('validateRoadConstruction', () => {
                 throw new Error('Failed to create validation fixture.');
             }
 
-            const endNode = first.network.nodes.find(
+            const endNode: RoadNode | undefined = first.network.nodes.find(
                 (node) => node.point.x === 10,
             );
             const radians: number = (degrees * Math.PI) / 180;
@@ -79,7 +81,7 @@ describe('validateRoadConstruction', () => {
     });
 
     it('rejects a curved connection to the same road segment', () => {
-        const networkResult = insertRoadSegment(
+        const networkResult: InsertRoadSegmentResult = insertRoadSegment(
             createRoadNetwork(),
             null,
             { x: -10, z: 0 },
@@ -105,7 +107,7 @@ describe('validateRoadConstruction', () => {
 
     it('rejects a curve from a shared node back to one of its segments', () => {
         const network: RoadNetwork = createJoinedRoadNetwork();
-        const sharedNode = network.nodes.find(
+        const sharedNode: RoadNode | undefined = network.nodes.find(
             (node) => node.point.x === 0 && node.point.z === 0,
         );
 
@@ -132,7 +134,7 @@ describe('validateRoadConstruction', () => {
 
     it('accepts a curve from a shared node to a different road', () => {
         const joinedNetwork: RoadNetwork = createJoinedRoadNetwork();
-        const separateRoad = insertRoadSegment(
+        const separateRoad: InsertRoadSegmentResult = insertRoadSegment(
             joinedNetwork,
             null,
             { x: -10, z: 12 },
@@ -144,9 +146,10 @@ describe('validateRoadConstruction', () => {
             throw new Error('Failed to create separate road fixture.');
         }
 
-        const sharedNode = separateRoad.network.nodes.find(
-            (node) => node.point.x === 0 && node.point.z === 0,
-        );
+        const sharedNode: RoadNode | undefined =
+            separateRoad.network.nodes.find(
+                (node) => node.point.x === 0 && node.point.z === 0,
+            );
 
         if (sharedNode === undefined) {
             throw new Error('Failed to find the shared node fixture.');
@@ -165,7 +168,7 @@ describe('validateRoadConstruction', () => {
     });
 
     it('rejects a one-way curve with no reachable lane route', () => {
-        const firstRoad = insertRoadSegment(
+        const firstRoad: InsertRoadSegmentResult = insertRoadSegment(
             createRoadNetwork(),
             null,
             { x: 10, z: 0 },
@@ -177,7 +180,7 @@ describe('validateRoadConstruction', () => {
             throw new Error('Failed to create first route fixture.');
         }
 
-        const secondRoad = insertRoadSegment(
+        const secondRoad: InsertRoadSegmentResult = insertRoadSegment(
             firstRoad.network,
             null,
             { x: 0, z: -10 },
@@ -213,15 +216,23 @@ describe('createMemoizedRoadConstructionValidator', () => {
     };
 
     it('reuses the result for the same network and an equal candidate', () => {
-        const validate = vi.fn((): RoadPreviewValidation => ({
-            isValid: true,
-        }));
-        const memoizedValidate =
+        const validate: Mock<() => RoadPreviewValidation> = vi.fn(
+            (): RoadPreviewValidation => ({
+                isValid: true,
+            }),
+        );
+        const memoizedValidate: (
+            network: RoadNetwork,
+            candidate: RoadConstructionCandidate,
+        ) => RoadPreviewValidation =
             createMemoizedRoadConstructionValidator(validate);
         const network: RoadNetwork = createRoadNetwork();
 
-        const firstResult = memoizedValidate(network, candidate);
-        const secondResult = memoizedValidate(network, {
+        const firstResult: RoadPreviewValidation = memoizedValidate(
+            network,
+            candidate,
+        );
+        const secondResult: RoadPreviewValidation = memoizedValidate(network, {
             ...candidate,
             controlPoint: { x: 0, z: 4 },
             endPoint: { x: 5, z: 0 },
@@ -232,10 +243,15 @@ describe('createMemoizedRoadConstructionValidator', () => {
     });
 
     it('validates again when the network or candidate changes', () => {
-        const validate = vi.fn((): RoadPreviewValidation => ({
-            isValid: true,
-        }));
-        const memoizedValidate =
+        const validate: Mock<() => RoadPreviewValidation> = vi.fn(
+            (): RoadPreviewValidation => ({
+                isValid: true,
+            }),
+        );
+        const memoizedValidate: (
+            network: RoadNetwork,
+            candidate: RoadConstructionCandidate,
+        ) => RoadPreviewValidation =
             createMemoizedRoadConstructionValidator(validate);
         const network: RoadNetwork = createRoadNetwork();
 
@@ -256,9 +272,11 @@ describe('createMemoizedRoadConstructionValidator', () => {
     });
 });
 
-/** Creates two collinear segments that share a node at the origin. */
+/**
+ * Creates two collinear segments that share a node at the origin.
+ */
 function createJoinedRoadNetwork(): RoadNetwork {
-    const westRoad = insertRoadSegment(
+    const westRoad: InsertRoadSegmentResult = insertRoadSegment(
         createRoadNetwork(),
         null,
         { x: -10, z: 0 },
@@ -270,8 +288,8 @@ function createJoinedRoadNetwork(): RoadNetwork {
         throw new Error('Failed to create west road fixture.');
     }
 
-    const sharedNodeId = westRoad.segments[0]?.endNodeId ?? null;
-    const eastRoad = insertRoadSegment(
+    const sharedNodeId: string = westRoad.segments[0]?.endNodeId ?? null;
+    const eastRoad: InsertRoadSegmentResult = insertRoadSegment(
         westRoad.network,
         sharedNodeId,
         { x: 0, z: 0 },
@@ -287,7 +305,7 @@ function createJoinedRoadNetwork(): RoadNetwork {
 }
 
 function createTwoRoadNetwork(): RoadNetwork {
-    const horizontalRoad = insertRoadSegment(
+    const horizontalRoad: InsertRoadSegmentResult = insertRoadSegment(
         createRoadNetwork(),
         null,
         { x: -10, z: 0 },
@@ -299,7 +317,7 @@ function createTwoRoadNetwork(): RoadNetwork {
         throw new Error('Failed to create horizontal road fixture.');
     }
 
-    const verticalRoad = insertRoadSegment(
+    const verticalRoad: InsertRoadSegmentResult = insertRoadSegment(
         horizontalRoad.network,
         null,
         { x: 0, z: -10 },

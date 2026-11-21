@@ -9,16 +9,19 @@ import {
     buildLaneGraph,
     type LaneConnection,
     type LaneGraph,
+    type Lane,
 } from '#/traffic/lanes/laneGraph';
 import { findShortestRoute } from '#/traffic/routing/routeFinder';
-import type { VehicleRoute } from './vehicleModel';
+import type { VehicleRoute, Vehicle } from '#/traffic/vehicles/vehicleModel';
 import {
-    areVehicleFootprintsOverlapping,
+    isVehicleFootprintOverlapping,
     createVehicleFootprint,
-} from './vehicleFootprint';
-import { createVehicleRouteSnapshot } from './vehicleSpawning';
-import type { VehicleTypeId } from './vehicleTypes';
-import { VehicleSimulation } from './vehicleSimulation';
+    type VehicleFootprint,
+} from '#/traffic/vehicles/vehicleFootprint';
+import { createVehicleRouteSnapshot } from '#/traffic/vehicles/vehicleSpawning';
+import type { VehicleTypeId } from '#/traffic/vehicles/vehicleTypes';
+import { VehicleSimulation } from '#/traffic/vehicles/vehicleSimulation';
+import type { RoutingResult } from '#/traffic/routing/model';
 
 const STEP_SECONDS: number = 1 / 60;
 const APPROACH_DISTANCE: number = 6;
@@ -40,8 +43,9 @@ describe('movements that pass each other at a junction', () => {
             );
 
         // The two turns from the main road lanes next to the median pass 0.5
-        // apart. The turns of the two-lane side road still cross the main road
-        // turns in the middle of the junction.
+        // apart.
+        // The turns of the two-lane side road still cross the main road turns
+        // in the middle of the junction.
         expect(conflictedPairs).not.toContain(
             [
                 'center:east-road:backward:1:north-road:forward:0:left',
@@ -101,8 +105,10 @@ describe('movements that pass each other at a junction', () => {
             for (let step: number = 0; step < 15 / STEP_SECONDS; step += 1) {
                 simulation.advance(STEP_SECONDS);
 
-                const eastbound = simulation.getVehicle('eastbound');
-                const westbound = simulation.getVehicle('westbound');
+                const eastbound: Vehicle | null =
+                    simulation.getVehicle('eastbound');
+                const westbound: Vehicle | null =
+                    simulation.getVehicle('westbound');
 
                 if (
                     eastbound?.movementState !== 'running' ||
@@ -111,16 +117,15 @@ describe('movements that pass each other at a junction', () => {
                     continue;
                 }
 
-                const eastboundBody = createVehicleFootprint(eastbound);
-                const westboundBody = createVehicleFootprint(westbound);
+                const eastboundBody: VehicleFootprint | null =
+                    createVehicleFootprint(eastbound);
+                const westboundBody: VehicleFootprint | null =
+                    createVehicleFootprint(westbound);
 
                 if (
                     eastboundBody !== null &&
                     westboundBody !== null &&
-                    areVehicleFootprintsOverlapping(
-                        eastboundBody,
-                        westboundBody,
-                    )
+                    isVehicleFootprintOverlapping(eastboundBody, westboundBody)
                 ) {
                     overlappingStepCount += 1;
                 }
@@ -163,14 +168,20 @@ function findOpposingLeftTurnConflicts(
         return (
             first?.movement === 'left' &&
             second?.movement === 'left' &&
-            areOpposingRoads(first.sourceLaneId, second.sourceLaneId)
+            isOpposingRoadPair(first.sourceLaneId, second.sourceLaneId)
         );
     });
 }
 
-/** The west and east roads, and the north and south roads, face each other. */
-function areOpposingRoads(firstLaneId: string, secondLaneId: string): boolean {
-    const roadOf = (laneId: string): string => laneId.split(':')[0];
+/**
+ * The west and east roads, and the north and south roads, face each other.
+ */
+function isOpposingRoadPair(
+    firstLaneId: string,
+    secondLaneId: string,
+): boolean {
+    const roadOf: (laneId: string) => string = (laneId: string): string =>
+        laneId.split(':')[0];
     const opposite: Readonly<Record<string, string>> = {
         'east-road': 'west-road',
         'north-road': 'south-road',
@@ -186,13 +197,15 @@ function createLeftTurnRoute(
     sourceLaneId: string,
     targetLaneId: string,
 ): VehicleRoute {
-    const sourceLane = graph.lanes.find((lane) => lane.id === sourceLaneId);
+    const sourceLane: Lane | undefined = graph.lanes.find(
+        (lane) => lane.id === sourceLaneId,
+    );
 
     if (sourceLane === undefined) {
         throw new Error(`Expected lane ${sourceLaneId}.`);
     }
 
-    const result = findShortestRoute(
+    const result: RoutingResult = findShortestRoute(
         graph,
         {
             distance:
@@ -210,7 +223,9 @@ function createLeftTurnRoute(
     return createVehicleRouteSnapshot(result.route);
 }
 
-/** Builds a cross where the west-east road and the north-south road meet. */
+/**
+ * Builds a cross where the west-east road and the north-south road meet.
+ */
 function createCrossGraph(
     mainProfile: RoadProfile,
     sideProfile: RoadProfile,

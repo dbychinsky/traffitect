@@ -12,18 +12,25 @@ import {
     createMovementBody,
     findMovementBodyOverlap,
     type MovementBody,
-} from './movementBodyClearance';
+    type MovementBodyOverlap,
+} from '#/traffic/intersections/movementBodyClearance';
 
-/** Classifies how two permitted movements can occupy the same junction space. */
+/**
+ * Classifies how two permitted movements can occupy the same junction space.
+ */
 export type IntersectionConflictType = 'crossing' | 'merging' | 'shared-space';
 
-/** Describes the occupied interval of one movement inside a junction. */
+/**
+ * Describes the occupied interval of one movement inside a junction.
+ */
 export interface IntersectionPathInterval {
     readonly end: number;
     readonly start: number;
 }
 
-/** Describes one symmetric pair of conflicting lane movements. */
+/**
+ * Describes one symmetric pair of conflicting lane movements.
+ */
 export interface IntersectionConflict {
     readonly firstConnectionId: LaneConnectionId;
     readonly firstPathInterval: IntersectionPathInterval;
@@ -33,7 +40,9 @@ export interface IntersectionConflict {
     readonly type: IntersectionConflictType;
 }
 
-/** Explains why a permitted movement could not be analyzed safely. */
+/**
+ * Explains why a permitted movement could not be analyzed safely.
+ */
 export interface UnresolvedIntersectionMovement {
     readonly connectionId: LaneConnectionId;
     readonly nodeId: RoadNodeId;
@@ -45,18 +54,31 @@ export interface UnresolvedIntersectionMovement {
         | 'trajectory-issue';
 }
 
-/** Contains deterministic conflict pairs and movements requiring later handling. */
+/**
+ * Contains deterministic conflict pairs and movements requiring later handling.
+ */
 export interface IntersectionConflictGraph {
     readonly conflicts: readonly IntersectionConflict[];
     readonly unresolvedMovements: readonly UnresolvedIntersectionMovement[];
 }
 
 interface MovementPath {
-    /** Vehicle bodies sampled along the movement, used for tight turns. */
+    /**
+     * Vehicle bodies sampled along the movement, used for tight turns.
+     */
     readonly body: MovementBody;
     readonly connection: LaneConnection;
     readonly segments: readonly MovementPathSegment[];
     readonly targetLane: Lane;
+}
+
+interface MovementLookups {
+    readonly lanesById: ReadonlyMap<string, Lane>;
+    readonly trajectoriesById: ReadonlyMap<
+        LaneConnectionId,
+        LaneConnectionTrajectory
+    >;
+    readonly trajectoryIssueIds: ReadonlySet<LaneConnectionId>;
 }
 
 type MovementPathSection = 'approach' | 'departure' | 'trajectory';
@@ -85,8 +107,9 @@ interface GeometryConflict {
     readonly firstSegment: MovementPathSegment;
     /**
      * Marks a conflict that comes only from lane strips lying close together,
-     * without any contact between the paths. Vehicle bodies are narrower than
-     * lane strips, so such a pair is no conflict when the bodies fit.
+     * without any contact between the paths.
+     * Vehicle bodies are narrower than lane strips, so such a pair is no
+     * conflict when the bodies fit.
      */
     readonly isProximityOnly?: boolean;
     readonly secondSegment: MovementPathSegment;
@@ -97,54 +120,26 @@ const JUNCTION_CONTEXT_LENGTH: number = 2.5;
 const GEOMETRY_EPSILON: number = 0.000001;
 const SEGMENT_ENDPOINT_EPSILON: number = 0.000001;
 const ANGLE_EPSILON: number = 0.000001;
-/** Lane strips must overlap by more than this margin to share space. */
+/**
+ * Lane strips must overlap by more than this margin to share space.
+ */
 const CONFLICT_CLEARANCE_EPSILON: number = 0.05;
-/** Segments within about 14.5 degrees are treated as parallel lanes. */
+/**
+ * Segments within about 14.5 degrees are treated as parallel lanes.
+ */
 const PARALLEL_SEGMENT_SINE: number = 0.25;
 
-/** Builds immutable, symmetric movement conflicts for every valid junction. */
+/**
+ * Builds immutable, symmetric movement conflicts for every valid junction.
+ */
 export function buildIntersectionConflicts(
     laneGraph: LaneGraph,
 ): IntersectionConflictGraph {
-    const lanesById: ReadonlyMap<string, Lane> = new Map(
-        laneGraph.lanes.map((lane) => [lane.id, lane]),
-    );
-    const trajectoriesById: ReadonlyMap<
-        LaneConnectionId,
-        LaneConnectionTrajectory
-    > = new Map(
-        laneGraph.trajectories.map((trajectory) => [
-            trajectory.connectionId,
-            trajectory,
-        ]),
-    );
-    const trajectoryIssueIds: ReadonlySet<LaneConnectionId> = new Set(
-        laneGraph.trajectoryIssues.map((issue) => issue.connectionId),
-    );
-    const movementsByNode: Map<string, MovementPath[]> = new Map();
     const unresolvedMovements: UnresolvedIntersectionMovement[] = [];
-
-    for (const connection of [...laneGraph.connections].sort(
-        compareConnections,
-    )) {
-        const movement: MovementPath | null = createMovementPath(
-            connection,
-            lanesById,
-            trajectoriesById,
-            trajectoryIssueIds,
-            unresolvedMovements,
-        );
-
-        if (movement === null) {
-            continue;
-        }
-
-        const nodeMovements: MovementPath[] =
-            movementsByNode.get(connection.nodeId) ?? [];
-        nodeMovements.push(movement);
-        movementsByNode.set(connection.nodeId, nodeMovements);
-    }
-
+    const movementsByNode: Map<string, MovementPath[]> = groupMovementsByNode(
+        laneGraph,
+        unresolvedMovements,
+    );
     const conflicts: IntersectionConflict[] = [];
 
     for (const [nodeId, movements] of [...movementsByNode.entries()].sort(
@@ -160,6 +155,50 @@ export function buildIntersectionConflicts(
             unresolvedMovements.map((movement) => Object.freeze(movement)),
         ),
     });
+}
+
+function groupMovementsByNode(
+    laneGraph: LaneGraph,
+    unresolvedMovements: UnresolvedIntersectionMovement[],
+): Map<string, MovementPath[]> {
+    const lookups: MovementLookups = createMovementLookups(laneGraph);
+    const movementsByNode: Map<string, MovementPath[]> = new Map();
+
+    for (const connection of [...laneGraph.connections].sort(
+        compareConnections,
+    )) {
+        const movement: MovementPath | null = createMovementPath(
+            connection,
+            lookups,
+            unresolvedMovements,
+        );
+
+        if (movement === null) {
+            continue;
+        }
+
+        const nodeMovements: MovementPath[] =
+            movementsByNode.get(connection.nodeId) ?? [];
+        nodeMovements.push(movement);
+        movementsByNode.set(connection.nodeId, nodeMovements);
+    }
+
+    return movementsByNode;
+}
+
+function createMovementLookups(laneGraph: LaneGraph): MovementLookups {
+    return {
+        lanesById: new Map(laneGraph.lanes.map((lane) => [lane.id, lane])),
+        trajectoriesById: new Map(
+            laneGraph.trajectories.map((trajectory) => [
+                trajectory.connectionId,
+                trajectory,
+            ]),
+        ),
+        trajectoryIssueIds: new Set(
+            laneGraph.trajectoryIssues.map((issue) => issue.connectionId),
+        ),
+    };
 }
 
 function appendNodeConflicts(
@@ -197,13 +236,15 @@ function appendNodeConflicts(
 
 function createMovementPath(
     connection: LaneConnection,
-    lanesById: ReadonlyMap<string, Lane>,
-    trajectoriesById: ReadonlyMap<LaneConnectionId, LaneConnectionTrajectory>,
-    trajectoryIssueIds: ReadonlySet<LaneConnectionId>,
+    lookups: MovementLookups,
     unresolvedMovements: UnresolvedIntersectionMovement[],
 ): MovementPath | null {
-    const sourceLane: Lane | undefined = lanesById.get(connection.sourceLaneId);
-    const targetLane: Lane | undefined = lanesById.get(connection.targetLaneId);
+    const sourceLane: Lane | undefined = lookups.lanesById.get(
+        connection.sourceLaneId,
+    );
+    const targetLane: Lane | undefined = lookups.lanesById.get(
+        connection.targetLaneId,
+    );
 
     if (sourceLane === undefined || targetLane === undefined) {
         unresolvedMovements.push({
@@ -215,9 +256,9 @@ function createMovementPath(
     }
 
     const trajectory: LaneConnectionTrajectory | undefined =
-        trajectoriesById.get(connection.id);
+        lookups.trajectoriesById.get(connection.id);
 
-    if (trajectoryIssueIds.has(connection.id)) {
+    if (lookups.trajectoryIssueIds.has(connection.id)) {
         unresolvedMovements.push({
             connectionId: connection.id,
             nodeId: connection.nodeId,
@@ -317,8 +358,9 @@ function createMovementPathSegments(
     let pathDistance: number = 0;
     let previousPoint: RoadPoint | null = null;
 
-    // The groups form one continuous polyline. A segment that bridges two
-    // groups belongs to the later group and is usually zero-length.
+    // The groups form one continuous polyline.
+    // A segment that bridges two groups belongs to the later group and is
+    // usually zero-length.
     for (const group of pathGroups) {
         for (const point of group.points) {
             if (previousPoint === null) {
@@ -351,13 +393,13 @@ function createMovementPathSegments(
 
 function takePathSection(
     points: readonly RoadPoint[],
-    fromStart: boolean,
+    isFromStart: boolean,
 ): readonly RoadPoint[] {
     const totalLength: number = calculateRoadPathLength(points);
-    const startDistance: number = fromStart
+    const startDistance: number = isFromStart
         ? 0
         : Math.max(totalLength - JUNCTION_CONTEXT_LENGTH, 0);
-    const endDistance: number = fromStart
+    const endDistance: number = isFromStart
         ? Math.min(totalLength, JUNCTION_CONTEXT_LENGTH)
         : totalLength;
 
@@ -369,7 +411,7 @@ function detectConflict(
     first: MovementPath,
     second: MovementPath,
 ): IntersectionConflict | null {
-    if (haveSameSourceLane(first, second)) {
+    if (hasSameSourceLane(first, second)) {
         return null;
     }
 
@@ -409,7 +451,7 @@ function detectConflict(
                 continue;
             }
 
-            if (areSegmentsInSharedSpace(firstSegment, secondSegment)) {
+            if (isInSharedSpace(firstSegment, secondSegment)) {
                 geometryConflicts.push({
                     firstSegment,
                     isProximityOnly: true,
@@ -470,7 +512,10 @@ function detectBodyConflict(
     first: MovementPath,
     second: MovementPath,
 ): IntersectionConflict | null {
-    const overlap = findMovementBodyOverlap(first.body, second.body);
+    const overlap: MovementBodyOverlap | null = findMovementBodyOverlap(
+        first.body,
+        second.body,
+    );
 
     if (overlap === null) {
         return null;
@@ -500,10 +545,7 @@ function getSegmentPoints(
         : [segments[0].start, ...segments.map((segment) => segment.end)];
 }
 
-function haveSameSourceLane(
-    first: MovementPath,
-    second: MovementPath,
-): boolean {
+function hasSameSourceLane(first: MovementPath, second: MovementPath): boolean {
     return first.connection.sourceLaneId === second.connection.sourceLaneId;
 }
 
@@ -606,8 +648,9 @@ function classifyContact(
 
 /**
  * Returns the directions from a contact point back along the path and forward
- * along it. A contact at a segment endpoint uses the adjacent segment, and a
- * contact at the first or last path point has no crossing directions.
+ * along it.
+ * A contact at a segment endpoint uses the adjacent segment, and a contact at
+ * the first or last path point has no crossing directions.
  */
 function getContactRays(
     segments: readonly MovementPathSegment[],
@@ -667,11 +710,11 @@ function getCounterClockwiseAngle(from: RoadPoint, to: RoadPoint): number {
     return angle < 0 ? angle + Math.PI * 2 : angle;
 }
 
-function areSegmentsInSharedSpace(
+function isInSharedSpace(
     first: MovementPathSegment,
     second: MovementPathSegment,
 ): boolean {
-    if (areParallelLanesOnSameRoadSegment(first, second)) {
+    if (isParallelOnSameRoadSegment(first, second)) {
         return false;
     }
 
@@ -696,7 +739,7 @@ function areSegmentsInSharedSpace(
     return !closestPoints.isEndpointOnly;
 }
 
-function areParallelLanesOnSameRoadSegment(
+function isParallelOnSameRoadSegment(
     first: MovementPathSegment,
     second: MovementPathSegment,
 ): boolean {
@@ -767,12 +810,14 @@ interface SegmentClosestCandidate {
     readonly second: RoadPoint;
 }
 
-/** Projects an endpoint of one segment onto the other segment. */
+/**
+ * Projects an endpoint of one segment onto the other segment.
+ */
 function projectPointToSegment(
     point: RoadPoint,
     segmentStart: RoadPoint,
     segmentEnd: RoadPoint,
-    pointBelongsToFirstSegment: boolean,
+    isFirstSegmentPoint: boolean,
 ): SegmentClosestCandidate {
     const direction: RoadPoint = subtract(segmentEnd, segmentStart);
     const lengthSquared: number = dot(direction, direction);
@@ -799,9 +844,9 @@ function projectPointToSegment(
 
     return {
         distance,
-        first: pointBelongsToFirstSegment ? point : projectedPoint,
+        first: isFirstSegmentPoint ? point : projectedPoint,
         isEndpointOnly,
-        second: pointBelongsToFirstSegment ? projectedPoint : point,
+        second: isFirstSegmentPoint ? projectedPoint : point,
     };
 }
 

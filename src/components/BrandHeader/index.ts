@@ -1,1 +1,1 @@
-export { BrandHeader } from './BrandHeader';
+export { BrandHeader } from '#/components/BrandHeader/BrandHeader';

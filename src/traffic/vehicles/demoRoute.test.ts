@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { RoadNetwork, RoadSegment } from '#/roads/network';
 import { buildLaneGraph, type LaneGraph } from '#/traffic/lanes/laneGraph';
-import { createDemoVehicleRoute } from './demoRoute';
+import { createDemoVehicleRoute } from '#/traffic/vehicles/demoRoute';
+import type { VehicleRoute } from '#/traffic/vehicles/vehicleModel';
 
 const NODES = [
     { id: 'west', point: { x: -10, z: 0 } },
@@ -27,7 +28,7 @@ describe('createDemoVehicleRoute', () => {
                 createSegment('north-west-road', 'west', 'far-north'),
             ]),
         );
-        const route = createDemoVehicleRoute(graph);
+        const route: VehicleRoute | null = createDemoVehicleRoute(graph);
 
         expect(
             route?.steps.filter((step) => step.kind === 'connection'),

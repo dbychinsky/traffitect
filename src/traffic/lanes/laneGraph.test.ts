@@ -6,6 +6,8 @@ import {
     findFirstVehiclePavementViolation,
     getRoadWidth,
     isVehiclePathWithinPavement,
+    type RoadRenderLayout,
+    type RoadRenderSection,
 } from '#/roads/roadGeometry';
 import {
     addCurvedRoadSegment,
@@ -18,12 +20,24 @@ import {
     type InsertCurvedRoadSegmentResult,
     type InsertRoadSegmentResult,
     type RoadNetwork,
+    type RemoveRoadSectionResult,
 } from '#/roads/network';
 import { ACUTE_EDITOR_JUNCTION_NETWORK } from '#/roads/acuteJunction.fixture';
-import { useRoadEditorStore } from '#/state/roadEditorStore';
-import { buildLaneGraph, type Lane, type LaneGraph } from './laneGraph';
-import { resolveLaneConnectionTrajectories } from './laneTrajectories';
-import { VEHICLE_TYPES } from '../vehicles/vehicleTypes';
+import {
+    useRoadEditorStore,
+    type RoadEditorState,
+} from '#/state/roadEditorStore';
+import {
+    buildLaneGraph,
+    type Lane,
+    type LaneGraph,
+    type LaneConnectionTrajectory,
+} from '#/traffic/lanes/laneGraph';
+import {
+    resolveLaneConnectionTrajectories,
+    type ResolvedLaneConnectionTrajectories,
+} from '#/traffic/lanes/laneTrajectories';
+import { VEHICLE_TYPES } from '#/traffic/vehicles/vehicleTypes';
 
 const START_POINT: RoadPoint = { x: 0, z: 0 };
 const END_POINT: RoadPoint = { x: 10, z: 0 };
@@ -137,11 +151,11 @@ describe('buildLaneGraph', () => {
             ],
         };
         const graph: LaneGraph = buildLaneGraph(network);
-        const layout = createRoadRenderLayout(network);
-        const curveSection = layout.sections.find(
+        const layout: RoadRenderLayout = createRoadRenderLayout(network);
+        const curveSection: RoadRenderSection = layout.sections.find(
             (section) => section.id === 'curve',
         )!;
-        const straightSection = layout.sections.find(
+        const straightSection: RoadRenderSection = layout.sections.find(
             (section) => section.id === 'straight',
         )!;
         const lane: Lane = graph.lanes.find(
@@ -150,12 +164,12 @@ describe('buildLaneGraph', () => {
         const straightLane: Lane = graph.lanes.find(
             (candidate) => candidate.id === 'straight:forward:0',
         )!;
-        const expectedEndpoint = calculatePathOffsetPoint(
+        const expectedEndpoint: RoadPoint = calculatePathOffsetPoint(
             curveSection.pathPoints,
             0,
             -LANE_WIDTH / 2,
         );
-        const expectedStraightEndpoint = calculatePathOffsetPoint(
+        const expectedStraightEndpoint: RoadPoint = calculatePathOffsetPoint(
             straightSection.pathPoints,
             straightSection.pathPoints.length - 1,
             LANE_WIDTH / 2,
@@ -193,14 +207,13 @@ describe('buildLaneGraph', () => {
         const graph: LaneGraph = buildLaneGraph(network);
         const connectionId: string =
             'center:west-road:forward:0:branch-road:forward:0:right';
-        const rawTrajectories = resolveLaneConnectionTrajectories(
-            graph.lanes,
-            graph.connections,
-        );
-        const trajectory = rawTrajectories.trajectories.find(
-            (candidate) => candidate.connectionId === connectionId,
-        );
-        const layout = createRoadRenderLayout(network);
+        const rawTrajectories: ResolvedLaneConnectionTrajectories =
+            resolveLaneConnectionTrajectories(graph.lanes, graph.connections);
+        const trajectory: LaneConnectionTrajectory | undefined =
+            rawTrajectories.trajectories.find(
+                (candidate) => candidate.connectionId === connectionId,
+            );
+        const layout: RoadRenderLayout = createRoadRenderLayout(network);
 
         expect(trajectory).toBeDefined();
         expect(
@@ -254,14 +267,13 @@ describe('buildLaneGraph', () => {
         const graph: LaneGraph = buildLaneGraph(network);
         const connectionId: string =
             'center:east-road:forward:0:north-east-road:backward:0:left';
-        const rawTrajectories = resolveLaneConnectionTrajectories(
-            graph.lanes,
-            graph.connections,
-        );
-        const rawTrajectory = rawTrajectories.trajectories.find(
-            (trajectory) => trajectory.connectionId === connectionId,
-        );
-        const layout = createRoadRenderLayout(network);
+        const rawTrajectories: ResolvedLaneConnectionTrajectories =
+            resolveLaneConnectionTrajectories(graph.lanes, graph.connections);
+        const rawTrajectory: LaneConnectionTrajectory | undefined =
+            rawTrajectories.trajectories.find(
+                (trajectory) => trajectory.connectionId === connectionId,
+            );
+        const layout: RoadRenderLayout = createRoadRenderLayout(network);
 
         expect(rawTrajectory).toBeDefined();
         expect(
@@ -285,11 +297,11 @@ describe('buildLaneGraph', () => {
 
     it('recovers sedan turns in the editor acute junction fixture', () => {
         const graph: LaneGraph = buildLaneGraph(ACUTE_EDITOR_JUNCTION_NETWORK);
-        const rawTrajectories = resolveLaneConnectionTrajectories(
-            graph.lanes,
-            graph.connections,
+        const rawTrajectories: ResolvedLaneConnectionTrajectories =
+            resolveLaneConnectionTrajectories(graph.lanes, graph.connections);
+        const layout: RoadRenderLayout = createRoadRenderLayout(
+            ACUTE_EDITOR_JUNCTION_NETWORK,
         );
-        const layout = createRoadRenderLayout(ACUTE_EDITOR_JUNCTION_NETWORK);
         const recoveredConnectionIds: readonly string[] = [
             'node-3:segment-3:backward:0:segment-2:forward:1:left',
             'node-5:segment-5:backward:0:segment-4:forward:1:left',
@@ -303,9 +315,10 @@ describe('buildLaneGraph', () => {
         expect(graph.trajectoryIssues).toEqual([]);
 
         for (const connectionId of recoveredConnectionIds) {
-            const trajectory = graph.trajectories.find(
-                (candidate) => candidate.connectionId === connectionId,
-            )!;
+            const trajectory: LaneConnectionTrajectory =
+                graph.trajectories.find(
+                    (candidate) => candidate.connectionId === connectionId,
+                )!;
 
             expect(
                 isVehiclePathWithinPavement(
@@ -339,28 +352,32 @@ describe('buildLaneGraph', () => {
 
     it('aligns every junction lane endpoint with its trimmed road section', () => {
         const graph: LaneGraph = buildLaneGraph(ACUTE_EDITOR_JUNCTION_NETWORK);
-        const layout = createRoadRenderLayout(ACUTE_EDITOR_JUNCTION_NETWORK);
+        const layout: RoadRenderLayout = createRoadRenderLayout(
+            ACUTE_EDITOR_JUNCTION_NETWORK,
+        );
 
         for (const lane of graph.lanes) {
-            const section = layout.sections.find(
+            const section: RoadRenderSection = layout.sections.find(
                 (candidate) => candidate.id === lane.segmentId,
             )!;
-            const endpointAtStart =
+            const endpointAtStart: RoadPoint =
                 lane.direction === 'forward'
                     ? lane.centerline[0]
                     : lane.centerline.at(-1)!;
-            const endpointAtEnd =
+            const endpointAtEnd: RoadPoint =
                 lane.direction === 'forward'
                     ? lane.centerline.at(-1)!
                     : lane.centerline[0];
-            const profile = ACUTE_EDITOR_JUNCTION_NETWORK.segments.find(
-                (segment) => segment.id === lane.segmentId,
-            )!.profile;
-            const totalLaneCount = Math.round(
+            const profile: RoadProfile =
+                ACUTE_EDITOR_JUNCTION_NETWORK.segments.find(
+                    (segment) => segment.id === lane.segmentId,
+                )!.profile;
+            const totalLaneCount: number = Math.round(
                 getRoadWidth(profile) / lane.width,
             );
-            const rightmostOffset = getRoadWidth(profile) / 2 - lane.width / 2;
-            const offset =
+            const rightmostOffset: number =
+                getRoadWidth(profile) / 2 - lane.width / 2;
+            const offset: number =
                 lane.direction === 'forward'
                     ? rightmostOffset - lane.index * lane.width
                     : -(rightmostOffset - lane.index * lane.width);
@@ -387,7 +404,9 @@ describe('buildLaneGraph', () => {
 
     it('keeps every optimized editor trajectory inside Sedan pavement', () => {
         const graph: LaneGraph = buildLaneGraph(ACUTE_EDITOR_JUNCTION_NETWORK);
-        const layout = createRoadRenderLayout(ACUTE_EDITOR_JUNCTION_NETWORK);
+        const layout: RoadRenderLayout = createRoadRenderLayout(
+            ACUTE_EDITOR_JUNCTION_NETWORK,
+        );
 
         for (const trajectory of graph.trajectories) {
             if (trajectory.points.length < 2) {
@@ -588,10 +607,14 @@ describe('buildLaneGraph', () => {
                     'two-lane',
                 ),
             );
-        const removal = removeRoadSection(road.network, road.segment.id, {
-            x: 1,
-            z: 0,
-        });
+        const removal: RemoveRoadSectionResult = removeRoadSection(
+            road.network,
+            road.segment.id,
+            {
+                x: 1,
+                z: 0,
+            },
+        );
 
         expect(removal.success).toBe(true);
 
@@ -680,7 +703,7 @@ describe('lane graph with road editor history', () => {
     });
 
     it('rebuilds lanes from the road network after undo and redo', () => {
-        const roadEditor = useRoadEditorStore.getState();
+        const roadEditor: RoadEditorState = useRoadEditorStore.getState();
 
         roadEditor.selectRoadTool('one-way-two-lane', 'straight');
         roadEditor.placeRoadPoint(START_POINT);

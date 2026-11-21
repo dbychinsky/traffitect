@@ -1,10 +1,16 @@
-/** Identifies a registered vehicle type. */
+/**
+ * Identifies a registered vehicle type.
+ */
 export type VehicleTypeId = 'hatchback' | 'sedan';
 
-/** Identifies the broad category used by the current passenger vehicles. */
+/**
+ * Identifies the broad category used by the current passenger vehicles.
+ */
 export type VehicleCategory = 'passenger-car';
 
-/** Defines immutable physical data for one vehicle type. */
+/**
+ * Defines immutable physical data for one vehicle type.
+ */
 export interface VehicleTypeDefinition {
     readonly category: VehicleCategory;
     readonly displayName: string;
@@ -14,7 +20,9 @@ export interface VehicleTypeDefinition {
     readonly width: number;
 }
 
-/** Contains all vehicle types available to the simulation. */
+/**
+ * Contains all vehicle types available to the simulation.
+ */
 export const VEHICLE_TYPES: Readonly<
     Record<VehicleTypeId, VehicleTypeDefinition>
 > = Object.freeze({
@@ -36,7 +44,9 @@ export const VEHICLE_TYPES: Readonly<
     }),
 });
 
-/** Describes the body size of a vehicle in world units. */
+/**
+ * Describes the body size of a vehicle in world units.
+ */
 export interface VehicleBodyDimensions {
     readonly length: number;
     readonly width: number;
@@ -62,23 +72,34 @@ export function getLargestVehicleDimensions(
     );
 }
 
-/** Contains the length and width of the largest registered vehicle of any category. */
+/**
+ * Contains the length and width of the largest registered vehicle of any
+ * category.
+ */
 export const LARGEST_VEHICLE_DIMENSIONS: VehicleBodyDimensions =
     getLargestVehicleDimensions();
 
-/** Contains the length and width of the largest registered passenger car. */
+/**
+ * Contains the length and width of the largest registered passenger car.
+ */
 export const LARGEST_PASSENGER_CAR_DIMENSIONS: VehicleBodyDimensions =
     getLargestVehicleDimensions((type) => type.category === 'passenger-car');
 
-/** Identifies the default type used when a spawn does not select one. */
+/**
+ * Identifies the default type used when a spawn does not select one.
+ */
 export const DEFAULT_VEHICLE_TYPE_ID: VehicleTypeId = 'hatchback';
 
-/** Returns whether a runtime value identifies a registered vehicle type. */
+/**
+ * Returns whether a runtime value identifies a registered vehicle type.
+ */
 export function isVehicleTypeId(value: string): value is VehicleTypeId {
     return Object.prototype.hasOwnProperty.call(VEHICLE_TYPES, value);
 }
 
-/** Returns the immutable definition for a registered vehicle type. */
+/**
+ * Returns the immutable definition for a registered vehicle type.
+ */
 export function getVehicleTypeDefinition(
     vehicleTypeId: VehicleTypeId,
 ): VehicleTypeDefinition {

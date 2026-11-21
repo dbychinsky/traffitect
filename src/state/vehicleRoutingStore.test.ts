@@ -3,7 +3,10 @@ import type {
     CalculatedRoute,
     RoutingLanePosition,
 } from '#/traffic/routing/model';
-import { useVehicleRoutingStore } from './vehicleRoutingStore';
+import {
+    useVehicleRoutingStore,
+    type VehicleRoutingState,
+} from '#/state/vehicleRoutingStore';
 
 const start = { distance: 1, laneId: 'road:forward:0' } as const;
 const destination = { distance: 8, laneId: 'road:forward:0' } as const;
@@ -21,7 +24,7 @@ describe('useVehicleRoutingStore', () => {
     });
 
     it('keeps endpoint selection independent between route slots', () => {
-        const store = useVehicleRoutingStore.getState();
+        const store: VehicleRoutingState = useVehicleRoutingStore.getState();
 
         store.setStart(start);
         store.setActiveSlot('b');
@@ -34,9 +37,9 @@ describe('useVehicleRoutingStore', () => {
     });
 
     it('recalculates one route without changing the other route', () => {
-        const store = useVehicleRoutingStore.getState();
-        const routeA = createRoute(start, destination);
-        const routeB = createRoute(destination, start);
+        const store: VehicleRoutingState = useVehicleRoutingStore.getState();
+        const routeA: CalculatedRoute = createRoute(start, destination);
+        const routeB: CalculatedRoute = createRoute(destination, start);
 
         store.setStart(start);
         store.setDestination(destination);
@@ -56,7 +59,7 @@ describe('useVehicleRoutingStore', () => {
     });
 
     it('invalidates both routes while retaining their selected endpoints', () => {
-        const store = useVehicleRoutingStore.getState();
+        const store: VehicleRoutingState = useVehicleRoutingStore.getState();
 
         store.setStart(start);
         store.setDestination(destination);

@@ -6,6 +6,7 @@ import {
     type RoadNetwork,
     type RoadNetworkError,
     type RoadSegment,
+    type RoadSegmentHit,
 } from '#/roads/network';
 import type {
     RoadPoint,
@@ -22,10 +23,15 @@ import {
 } from '#/traffic/lanes/laneGraph';
 import { findShortestRoute } from '#/traffic/routing/routeFinder';
 
-/** Treats an unsnapped endpoint as lying on a node only when it coincides with it. */
+/**
+ * Treats an unsnapped endpoint as lying on a node only when it coincides with
+ * it.
+ */
 const NODE_COINCIDENCE_DISTANCE: number = 1e-6;
 
-/** Defines the road geometry that is being checked before commit. */
+/**
+ * Defines the road geometry that is being checked before commit.
+ */
 export interface RoadConstructionCandidate {
     readonly controlPoint?: RoadPoint;
     readonly endNodeId: RoadNodeId | null;
@@ -35,19 +41,24 @@ export interface RoadConstructionCandidate {
     readonly startPoint: RoadPoint;
 }
 
-/** Validates network insertion and lane-level reachability for a road preview. */
+/**
+ * Validates network insertion and lane-level reachability for a road preview.
+ */
 export function validateRoadConstruction(
     network: RoadNetwork,
     candidate: RoadConstructionCandidate,
 ): RoadPreviewValidation {
     if (
         candidate.controlPoint !== undefined &&
-        connectsSameRoadSegment(network, candidate)
+        isSameRoadSegmentConnection(network, candidate)
     ) {
         return { isValid: false, reason: 'same-road-segment' };
     }
 
-    const insertion = insertCandidateRoad(network, candidate);
+    const insertion: CandidateInsertionResult = insertCandidateRoad(
+        network,
+        candidate,
+    );
 
     if (!insertion.success) {
         return { isValid: false, reason: insertion.error };
@@ -65,8 +76,9 @@ export function validateRoadConstruction(
 
 /**
  * Creates a validator that reuses the last result while the network and the
- * resolved candidate stay the same. Road previews call validation on every
- * pointer move, while the snapped endpoint often does not change.
+ * resolved candidate stay the same.
+ * Road previews call validation on every pointer move, while the snapped
+ * endpoint often does not change.
  */
 export function createMemoizedRoadConstructionValidator(
     validate: typeof validateRoadConstruction = validateRoadConstruction,
@@ -80,7 +92,7 @@ export function createMemoizedRoadConstructionValidator(
             lastResult !== null &&
             lastCandidate !== null &&
             network === lastNetwork &&
-            areCandidatesEqual(lastCandidate, candidate)
+            isSameCandidate(lastCandidate, candidate)
         ) {
             return lastResult;
         }
@@ -94,7 +106,7 @@ export function createMemoizedRoadConstructionValidator(
     };
 }
 
-function areCandidatesEqual(
+function isSameCandidate(
     first: RoadConstructionCandidate,
     second: RoadConstructionCandidate,
 ): boolean {
@@ -102,16 +114,16 @@ function areCandidatesEqual(
         first.profile === second.profile &&
         first.startNodeId === second.startNodeId &&
         first.endNodeId === second.endNodeId &&
-        arePointsEqual(first.startPoint, second.startPoint) &&
-        arePointsEqual(first.endPoint, second.endPoint) &&
+        isSamePoint(first.startPoint, second.startPoint) &&
+        isSamePoint(first.endPoint, second.endPoint) &&
         (first.controlPoint === undefined
             ? second.controlPoint === undefined
             : second.controlPoint !== undefined &&
-              arePointsEqual(first.controlPoint, second.controlPoint))
+              isSamePoint(first.controlPoint, second.controlPoint))
     );
 }
 
-function arePointsEqual(first: RoadPoint, second: RoadPoint): boolean {
+function isSamePoint(first: RoadPoint, second: RoadPoint): boolean {
     return first.x === second.x && first.z === second.z;
 }
 
@@ -147,7 +159,7 @@ function insertCandidateRoad(
           );
 }
 
-function connectsSameRoadSegment(
+function isSameRoadSegmentConnection(
     network: RoadNetwork,
     candidate: RoadConstructionCandidate,
 ): boolean {
@@ -172,9 +184,9 @@ function connectsSameRoadSegment(
 }
 
 /**
- * Returns segments that a road endpoint attaches to. An endpoint on a node
- * touches every segment of that node, because the nearest-segment lookup
- * cannot choose between segments that meet at the node.
+ * Returns segments that a road endpoint attaches to.
+ * An endpoint on a node touches every segment of that node, because the
+ * nearest-segment lookup cannot choose between segments that meet at the node.
  */
 function getTouchedSegmentIds(
     network: RoadNetwork,
@@ -198,7 +210,7 @@ function getTouchedSegmentIds(
         }
     }
 
-    const hit = findNearestRoadSegment(network, point);
+    const hit: RoadSegmentHit | null = findNearestRoadSegment(network, point);
 
     if (hit !== null) {
         segmentIds.add(hit.segmentId);
@@ -232,7 +244,7 @@ function hasReachableEntryOrExit(
     insertedLane: Lane,
     externalLanes: readonly Lane[],
 ): boolean {
-    const touchesExternalNetwork: boolean = externalLanes.some(
+    const isTouchingExternalNetwork: boolean = externalLanes.some(
         (externalLane) =>
             externalLane.startNodeId === insertedLane.startNodeId ||
             externalLane.endNodeId === insertedLane.startNodeId ||
@@ -240,7 +252,7 @@ function hasReachableEntryOrExit(
             externalLane.endNodeId === insertedLane.endNodeId,
     );
 
-    if (!touchesExternalNetwork) {
+    if (!isTouchingExternalNetwork) {
         return true;
     }
 

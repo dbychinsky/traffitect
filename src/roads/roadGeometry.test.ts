@@ -9,8 +9,11 @@ import {
     FOUR_LANE_ROAD_WIDTH,
     ROAD_WIDTH,
     triangulateRoadPolygon,
-} from './roadGeometry';
-import { ACUTE_EDITOR_JUNCTION_NETWORK } from './acuteJunction.fixture';
+    type RoadCurveGuide,
+    type RoadRenderLayout,
+    type RoadRenderSection,
+} from '#/roads/roadGeometry';
+import { ACUTE_EDITOR_JUNCTION_NETWORK } from '#/roads/acuteJunction.fixture';
 import {
     addCurvedRoadSegment,
     createRoadNetwork,
@@ -18,12 +21,21 @@ import {
     type AddRoadSegmentResult,
     type InsertRoadSegmentResult,
     type RoadNetwork,
-} from './network';
-import { getRoadWidth, type RoadPoint, type RoadProfile } from './model';
+} from '#/roads/network';
+import { getRoadWidth, type RoadPoint, type RoadProfile } from '#/roads/model';
+
+type AddedRoadSegment = Extract<
+    AddRoadSegmentResult,
+    { readonly success: true }
+>;
+type InsertedRoadSegment = Extract<
+    InsertRoadSegmentResult,
+    { readonly success: true }
+>;
 
 describe('createRoundedRoadPath', () => {
     it('replaces a 90-degree corner with a rounded path', () => {
-        const path = createRoundedRoadPath([
+        const path: readonly RoadPoint[] = createRoundedRoadPath([
             { x: 0, z: 0 },
             { x: 10, z: 0 },
             { x: 10, z: 10 },
@@ -69,7 +81,7 @@ describe('triangulateRoadPolygon', () => {
 
 describe('createCurvedRoadPath', () => {
     it('creates a smooth path through the control point', () => {
-        const path = createCurvedRoadPath([
+        const path: readonly RoadPoint[] = createCurvedRoadPath([
             { x: 0, z: 0 },
             { x: 10, z: 0 },
             { x: 10, z: 10 },
@@ -84,7 +96,7 @@ describe('createCurvedRoadPath', () => {
 
 describe('createRoadCurveGuide', () => {
     it('reports the angle between the control trajectory and endpoint', () => {
-        const guide = createRoadCurveGuide(
+        const guide: RoadCurveGuide | null = createRoadCurveGuide(
             [
                 { x: 0, z: 0 },
                 { x: 5, z: 0 },
@@ -129,7 +141,7 @@ describe('createRoadRenderLayout', () => {
                 ],
             };
             for (const reversed of [false, true]) {
-                const layout = createRoadRenderLayout(
+                const layout: RoadRenderLayout = createRoadRenderLayout(
                     reversed
                         ? {
                               ...network,
@@ -141,14 +153,16 @@ describe('createRoadRenderLayout', () => {
                           }
                         : network,
                 );
-                const connector = layout.junctions[0].pathPoints!;
-                for (let index = 0; index < 2; index += 1) {
-                    const section = layout.sections[index];
-                    const sectionIndex =
+                const connector: readonly RoadPoint[] =
+                    layout.junctions[0].pathPoints!;
+                for (let index: number = 0; index < 2; index += 1) {
+                    const section: RoadRenderSection = layout.sections[index];
+                    const sectionIndex: number =
                         (index === 0) !== reversed
                             ? section.pathPoints.length - 1
                             : 0;
-                    const joinIndex = index === 0 ? 0 : connector.length - 1;
+                    const joinIndex: number =
+                        index === 0 ? 0 : connector.length - 1;
                     expect(connector[joinIndex].x).toBeCloseTo(
                         section.pathPoints[sectionIndex].x,
                         8,
@@ -157,16 +171,17 @@ describe('createRoadRenderLayout', () => {
                         section.pathPoints[sectionIndex].z,
                         8,
                     );
-                    const halfWidth = getRoadWidth(section.profile) / 2;
-                    const roadEdges = [-halfWidth, halfWidth].map((offset) =>
-                        calculatePathOffsetPoint(
-                            section.pathPoints,
-                            sectionIndex,
-                            offset,
-                        ),
+                    const halfWidth: number = getRoadWidth(section.profile) / 2;
+                    const roadEdges: RoadPoint[] = [-halfWidth, halfWidth].map(
+                        (offset) =>
+                            calculatePathOffsetPoint(
+                                section.pathPoints,
+                                sectionIndex,
+                                offset,
+                            ),
                     );
                     for (const offset of [-halfWidth, halfWidth]) {
-                        const edge = calculatePathOffsetPoint(
+                        const edge: RoadPoint = calculatePathOffsetPoint(
                             connector,
                             joinIndex,
                             offset,
@@ -210,7 +225,7 @@ describe('createRoadRenderLayout', () => {
                 })),
             ],
         };
-        const layout = createRoadRenderLayout(network);
+        const layout: RoadRenderLayout = createRoadRenderLayout(network);
         for (const junction of layout.junctions) {
             for (const segment of network.segments) {
                 if (
@@ -219,10 +234,10 @@ describe('createRoadRenderLayout', () => {
                 ) {
                     continue;
                 }
-                const section = layout.sections.find(
+                const section: RoadRenderSection = layout.sections.find(
                     (s) => s.id === segment.id,
                 )!;
-                const index =
+                const index: number =
                     segment.startNodeId === junction.nodeId
                         ? 0
                         : section.pathPoints.length - 1;
@@ -230,7 +245,7 @@ describe('createRoadRenderLayout', () => {
                     -getRoadWidth(segment.profile) / 2,
                     getRoadWidth(segment.profile) / 2,
                 ]) {
-                    const edge = calculatePathOffsetPoint(
+                    const edge: RoadPoint = calculatePathOffsetPoint(
                         section.pathPoints,
                         index,
                         offset,
@@ -241,7 +256,7 @@ describe('createRoadRenderLayout', () => {
         }
     });
     it('creates a smooth path without a triangular edge for a road corner', () => {
-        const firstRoad = expectInsertionSuccess(
+        const firstRoad: InsertedRoadSegment = expectInsertionSuccess(
             insertRoadSegment(
                 createRoadNetwork(),
                 null,
@@ -251,7 +266,7 @@ describe('createRoadRenderLayout', () => {
             ),
         );
         const cornerNodeId: string = firstRoad.network.nodes[1].id;
-        const cornerRoad = expectInsertionSuccess(
+        const cornerRoad: InsertedRoadSegment = expectInsertionSuccess(
             insertRoadSegment(
                 firstRoad.network,
                 cornerNodeId,
@@ -260,7 +275,9 @@ describe('createRoadRenderLayout', () => {
                 { x: 0, z: 5 },
             ),
         );
-        const layout = createRoadRenderLayout(cornerRoad.network);
+        const layout: RoadRenderLayout = createRoadRenderLayout(
+            cornerRoad.network,
+        );
 
         expect(layout.junctions).toHaveLength(1);
         expect(layout.junctions[0].points).toEqual([]);
@@ -282,7 +299,7 @@ describe('createRoadRenderLayout', () => {
     });
 
     it('creates a centred width transition for collinear road profiles', () => {
-        const narrowRoad = expectInsertionSuccess(
+        const narrowRoad: InsertedRoadSegment = expectInsertionSuccess(
             insertRoadSegment(
                 createRoadNetwork(),
                 null,
@@ -293,7 +310,7 @@ describe('createRoadRenderLayout', () => {
             ),
         );
         const connectionNodeId: string = narrowRoad.network.nodes[1].id;
-        const connectedRoad = expectInsertionSuccess(
+        const connectedRoad: InsertedRoadSegment = expectInsertionSuccess(
             insertRoadSegment(
                 narrowRoad.network,
                 connectionNodeId,
@@ -303,7 +320,9 @@ describe('createRoadRenderLayout', () => {
                 'four-lane',
             ),
         );
-        const layout = createRoadRenderLayout(connectedRoad.network);
+        const layout: RoadRenderLayout = createRoadRenderLayout(
+            connectedRoad.network,
+        );
 
         expect(layout.junctions).toHaveLength(1);
         expect(layout.junctions[0].pathProfiles).toEqual([
@@ -320,7 +339,7 @@ describe('createRoadRenderLayout', () => {
     });
 
     it('joins a curved road to a straight road through a shared endpoint node', () => {
-        const straightRoad = expectInsertionSuccess(
+        const straightRoad: InsertedRoadSegment = expectInsertionSuccess(
             insertRoadSegment(
                 createRoadNetwork(),
                 null,
@@ -331,7 +350,7 @@ describe('createRoadRenderLayout', () => {
             ),
         );
         const connectionNodeId: string = straightRoad.network.nodes[1].id;
-        const curvedRoad = expectAddSuccess(
+        const curvedRoad: AddedRoadSegment = expectAddSuccess(
             addCurvedRoadSegment(
                 straightRoad.network,
                 connectionNodeId,
@@ -342,7 +361,9 @@ describe('createRoadRenderLayout', () => {
                 'two-lane',
             ),
         );
-        const layout = createRoadRenderLayout(curvedRoad.network);
+        const layout: RoadRenderLayout = createRoadRenderLayout(
+            curvedRoad.network,
+        );
 
         expect(layout.junctions).toHaveLength(1);
         expect(layout.junctions[0].pathProfiles).toEqual([
@@ -355,7 +376,7 @@ describe('createRoadRenderLayout', () => {
     });
 
     it('creates a width transition along an angled connection', () => {
-        const narrowRoad = expectInsertionSuccess(
+        const narrowRoad: InsertedRoadSegment = expectInsertionSuccess(
             insertRoadSegment(
                 createRoadNetwork(),
                 null,
@@ -366,7 +387,7 @@ describe('createRoadRenderLayout', () => {
             ),
         );
         const connectionNodeId: string = narrowRoad.network.nodes[1].id;
-        const connectedRoad = expectInsertionSuccess(
+        const connectedRoad: InsertedRoadSegment = expectInsertionSuccess(
             insertRoadSegment(
                 narrowRoad.network,
                 connectionNodeId,
@@ -376,7 +397,9 @@ describe('createRoadRenderLayout', () => {
                 'four-lane',
             ),
         );
-        const layout = createRoadRenderLayout(connectedRoad.network);
+        const layout: RoadRenderLayout = createRoadRenderLayout(
+            connectedRoad.network,
+        );
 
         expect(layout.junctions).toHaveLength(1);
         expect(layout.junctions[0].pathProfiles).toEqual([
@@ -391,7 +414,7 @@ describe('createRoadRenderLayout', () => {
     });
 
     it('creates one shared polygon and trimmed sections for an X intersection', () => {
-        const horizontalRoad = expectInsertionSuccess(
+        const horizontalRoad: InsertedRoadSegment = expectInsertionSuccess(
             insertRoadSegment(
                 createRoadNetwork(),
                 null,
@@ -400,7 +423,7 @@ describe('createRoadRenderLayout', () => {
                 { x: 5, z: 0 },
             ),
         );
-        const intersection = expectInsertionSuccess(
+        const intersection: InsertedRoadSegment = expectInsertionSuccess(
             insertRoadSegment(
                 horizontalRoad.network,
                 null,
@@ -409,7 +432,9 @@ describe('createRoadRenderLayout', () => {
                 { x: 0, z: 5 },
             ),
         );
-        const layout = createRoadRenderLayout(intersection.network);
+        const layout: RoadRenderLayout = createRoadRenderLayout(
+            intersection.network,
+        );
 
         expect(layout.sections).toHaveLength(4);
         expect(layout.junctions).toHaveLength(1);
@@ -429,7 +454,7 @@ describe('createRoadRenderLayout', () => {
     });
 
     it('uses each segment profile for a mixed-width X intersection', () => {
-        const wideRoad = expectInsertionSuccess(
+        const wideRoad: InsertedRoadSegment = expectInsertionSuccess(
             insertRoadSegment(
                 createRoadNetwork(),
                 null,
@@ -439,7 +464,7 @@ describe('createRoadRenderLayout', () => {
                 'four-lane',
             ),
         );
-        const intersection = expectInsertionSuccess(
+        const intersection: InsertedRoadSegment = expectInsertionSuccess(
             insertRoadSegment(
                 wideRoad.network,
                 null,
@@ -449,7 +474,9 @@ describe('createRoadRenderLayout', () => {
                 'two-lane',
             ),
         );
-        const layout = createRoadRenderLayout(intersection.network);
+        const layout: RoadRenderLayout = createRoadRenderLayout(
+            intersection.network,
+        );
 
         expect(
             layout.sections.filter(
@@ -468,7 +495,7 @@ describe('createRoadRenderLayout', () => {
     });
 
     it('creates a finite shared contour for a reversed mixed-width T intersection', () => {
-        const wideRoad = expectInsertionSuccess(
+        const wideRoad: InsertedRoadSegment = expectInsertionSuccess(
             insertRoadSegment(
                 createRoadNetwork(),
                 null,
@@ -478,7 +505,7 @@ describe('createRoadRenderLayout', () => {
                 'four-lane',
             ),
         );
-        const intersection = expectInsertionSuccess(
+        const intersection: InsertedRoadSegment = expectInsertionSuccess(
             insertRoadSegment(
                 wideRoad.network,
                 null,
@@ -488,7 +515,9 @@ describe('createRoadRenderLayout', () => {
                 'two-lane',
             ),
         );
-        const layout = createRoadRenderLayout(intersection.network);
+        const layout: RoadRenderLayout = createRoadRenderLayout(
+            intersection.network,
+        );
 
         expect(layout.junctions).toHaveLength(1);
         expect(isValidContour(layout.junctions[0].points)).toBe(true);
@@ -496,10 +525,10 @@ describe('createRoadRenderLayout', () => {
     });
 
     it('creates deterministic, non-degenerate contours for the editor acute junction', () => {
-        const firstLayout = createRoadRenderLayout(
+        const firstLayout: RoadRenderLayout = createRoadRenderLayout(
             ACUTE_EDITOR_JUNCTION_NETWORK,
         );
-        const secondLayout = createRoadRenderLayout(
+        const secondLayout: RoadRenderLayout = createRoadRenderLayout(
             ACUTE_EDITOR_JUNCTION_NETWORK,
         );
 
@@ -530,7 +559,7 @@ describe('calculatePathOffsetPoint', () => {
                 { x: 1, z: 0 },
             ],
         ]) {
-            const offset = calculatePathOffsetPoint(points, 1, 1.25);
+            const offset: RoadPoint = calculatePathOffsetPoint(points, 1, 1.25);
             expect(Math.hypot(offset.x - 1, offset.z)).toBeLessThanOrEqual(
                 2.5 + 1e-8,
             );
@@ -587,32 +616,37 @@ function isValidContour(points: readonly RoadPoint[]): boolean {
 }
 
 function isConvexContour(points: readonly RoadPoint[]): boolean {
-    const winding = Math.sign(calculateSignedArea(points));
+    const winding: number = Math.sign(calculateSignedArea(points));
 
     return points.every((point, index) => {
-        const previous = points[(index - 1 + points.length) % points.length];
-        const next = points[(index + 1) % points.length];
+        const previous: RoadPoint =
+            points[(index - 1 + points.length) % points.length];
+        const next: RoadPoint = points[(index + 1) % points.length];
         return triangleCrossProduct(previous, point, next) * winding > 1e-8;
     });
 }
 
 function calculateSignedArea(points: readonly RoadPoint[]): number {
     return points.reduce((area, point, index) => {
-        const next = points[(index + 1) % points.length];
+        const next: RoadPoint = points[(index + 1) % points.length];
         return area + point.x * next.z - next.x * point.z;
     }, 0);
 }
 
 function hasSelfIntersection(points: readonly RoadPoint[]): boolean {
-    for (let firstIndex = 0; firstIndex < points.length; firstIndex += 1) {
-        const firstNextIndex = (firstIndex + 1) % points.length;
+    for (
+        let firstIndex: number = 0;
+        firstIndex < points.length;
+        firstIndex += 1
+    ) {
+        const firstNextIndex: number = (firstIndex + 1) % points.length;
 
         for (
-            let secondIndex = firstIndex + 1;
+            let secondIndex: number = firstIndex + 1;
             secondIndex < points.length;
             secondIndex += 1
         ) {
-            const secondNextIndex = (secondIndex + 1) % points.length;
+            const secondNextIndex: number = (secondIndex + 1) % points.length;
 
             if (
                 firstNextIndex === secondIndex ||
@@ -622,7 +656,7 @@ function hasSelfIntersection(points: readonly RoadPoint[]): boolean {
             }
 
             if (
-                doLineSegmentsIntersect(
+                isLineSegmentIntersecting(
                     points[firstIndex],
                     points[firstNextIndex],
                     points[secondIndex],
@@ -637,7 +671,7 @@ function hasSelfIntersection(points: readonly RoadPoint[]): boolean {
     return false;
 }
 
-function doLineSegmentsIntersect(
+function isLineSegmentIntersecting(
     firstStart: RoadPoint,
     firstEnd: RoadPoint,
     secondStart: RoadPoint,
@@ -651,7 +685,7 @@ function doLineSegmentsIntersect(
         x: secondEnd.x - secondStart.x,
         z: secondEnd.z - secondStart.z,
     };
-    const denominator =
+    const denominator: number =
         firstDirection.x * secondDirection.z -
         firstDirection.z * secondDirection.x;
 
@@ -663,10 +697,10 @@ function doLineSegmentsIntersect(
         x: secondStart.x - firstStart.x,
         z: secondStart.z - firstStart.z,
     };
-    const firstProgress =
+    const firstProgress: number =
         (offset.x * secondDirection.z - offset.z * secondDirection.x) /
         denominator;
-    const secondProgress =
+    const secondProgress: number =
         (offset.x * firstDirection.z - offset.z * firstDirection.x) /
         denominator;
 
@@ -691,10 +725,10 @@ function expectSectionBoundariesMeetJunction(
                 continue;
             }
 
-            const section = layout.sections.find(
+            const section: RoadRenderSection = layout.sections.find(
                 (candidate) => candidate.id === segment.id,
             )!;
-            const endpointIndex =
+            const endpointIndex: number =
                 segment.startNodeId === junction.nodeId
                     ? 0
                     : section.pathPoints.length - 1;
@@ -724,9 +758,17 @@ function isInsideTriangle(
     second: RoadPoint,
     third: RoadPoint,
 ): boolean {
-    const firstCrossProduct = triangleCrossProduct(point, first, second);
-    const secondCrossProduct = triangleCrossProduct(point, second, third);
-    const thirdCrossProduct = triangleCrossProduct(point, third, first);
+    const firstCrossProduct: number = triangleCrossProduct(
+        point,
+        first,
+        second,
+    );
+    const secondCrossProduct: number = triangleCrossProduct(
+        point,
+        second,
+        third,
+    );
+    const thirdCrossProduct: number = triangleCrossProduct(point, third, first);
 
     return (
         (firstCrossProduct >= -1e-8 &&
@@ -751,7 +793,7 @@ function triangleCrossProduct(
 
 function expectInsertionSuccess(
     result: InsertRoadSegmentResult,
-): Extract<InsertRoadSegmentResult, { readonly success: true }> {
+): InsertedRoadSegment {
     expect(result.success).toBe(true);
 
     if (!result.success) {
@@ -761,9 +803,7 @@ function expectInsertionSuccess(
     return result;
 }
 
-function expectAddSuccess(
-    result: AddRoadSegmentResult,
-): Extract<AddRoadSegmentResult, { readonly success: true }> {
+function expectAddSuccess(result: AddRoadSegmentResult): AddedRoadSegment {
     expect(result.success).toBe(true);
 
     if (!result.success) {

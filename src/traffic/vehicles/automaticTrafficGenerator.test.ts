@@ -1,14 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import type { RoadProfile } from '#/roads/model';
 import type { RoadNetwork, RoadSegment } from '#/roads/network';
-import { buildLaneGraph, type LaneGraph } from '#/traffic/lanes/laneGraph';
-import { resolveVehicleRoutePaths } from './routePaths';
+import {
+    buildLaneGraph,
+    type LaneGraph,
+    type Lane,
+} from '#/traffic/lanes/laneGraph';
+import { resolveVehicleRoutePaths } from '#/traffic/vehicles/routePaths';
 import {
     AutomaticTrafficGenerator,
+    type AutomaticTrafficGeneratorOptions,
     type AutomaticTrafficGenerationResult,
-} from './automaticTrafficGenerator';
-import type { VehicleRoute } from './vehicleModel';
-import { VehicleSimulation } from './vehicleSimulation';
+} from '#/traffic/vehicles/automaticTrafficGenerator';
+import type { VehicleRoute, Vehicle } from '#/traffic/vehicles/vehicleModel';
+import { VehicleSimulation } from '#/traffic/vehicles/vehicleSimulation';
+import type { CalculatedRoute } from '#/traffic/routing/model';
 
 const NODES = [
     { id: 'west', point: { x: -10, z: 0 } },
@@ -24,7 +30,7 @@ describe('AutomaticTrafficGenerator', () => {
     it('selects legal directed routes with independent snapshots', () => {
         const graph: LaneGraph = createXIntersectionGraph();
         const generator = new AutomaticTrafficGenerator(graph, { seed: 7 });
-        const route = generator.selectRoute();
+        const route: CalculatedRoute | null = generator.selectRoute();
 
         expect(route).not.toBeNull();
         expect(resolveVehicleRoutePaths(graph, route!)).toHaveLength(
@@ -82,7 +88,7 @@ describe('AutomaticTrafficGenerator', () => {
             ]),
         );
         const generator = new AutomaticTrafficGenerator(graph, { seed: 9 });
-        const routes = selectRoutes(generator, 8);
+        const routes: readonly CalculatedRoute[] = selectRoutes(generator, 8);
 
         expect(routes).not.toHaveLength(0);
         expect(
@@ -98,15 +104,15 @@ describe('AutomaticTrafficGenerator', () => {
         const graph: LaneGraph = createSixArmGraph();
         const generator = new AutomaticTrafficGenerator(graph, { seed: 73 });
         const externalNodeIds: ReadonlySet<string> = getExternalNodeIds(graph);
-        const routes = selectRoutes(generator, 24);
+        const routes: readonly CalculatedRoute[] = selectRoutes(generator, 24);
 
         expect(routes.length).toBeGreaterThan(0);
         expect(
             routes.every((route) => {
-                const startLane = graph.lanes.find(
+                const startLane: Lane | undefined = graph.lanes.find(
                     (lane) => lane.id === route.start?.laneId,
                 );
-                const destinationLane = graph.lanes.find(
+                const destinationLane: Lane | undefined = graph.lanes.find(
                     (lane) => lane.id === route.destination?.laneId,
                 );
 
@@ -199,7 +205,10 @@ describe('AutomaticTrafficGenerator', () => {
             vehicleTypeId: 'sedan',
         });
 
-        const result = generator.advance(1, simulation);
+        const result: AutomaticTrafficGenerationResult = generator.advance(
+            1,
+            simulation,
+        );
 
         expect(result.reason).toBe('spawned');
         expect(result.vehicle?.vehicleTypeId).toBe('sedan');
@@ -224,8 +233,10 @@ describe('AutomaticTrafficGenerator', () => {
         const secondTypes: string[] = [];
 
         for (let index: number = 0; index < 60; index += 1) {
-            const firstResult = firstGenerator.advance(1, firstSimulation);
-            const secondResult = secondGenerator.advance(1, secondSimulation);
+            const firstResult: AutomaticTrafficGenerationResult =
+                firstGenerator.advance(1, firstSimulation);
+            const secondResult: AutomaticTrafficGenerationResult =
+                secondGenerator.advance(1, secondSimulation);
 
             if (firstResult.vehicle !== null) {
                 firstTypes.push(firstResult.vehicle.vehicleTypeId);
@@ -298,7 +309,8 @@ describe('AutomaticTrafficGenerator', () => {
         });
 
         expect(generator.advance(1, simulation).reason).toBe('spawned');
-        const vehicleBeforeChange = simulation.getVehicle('automatic-1');
+        const vehicleBeforeChange: Vehicle | null =
+            simulation.getVehicle('automatic-1');
 
         generator.setSpawnIntervalSeconds(5);
 
@@ -348,15 +360,13 @@ describe('AutomaticTrafficGenerator', () => {
 
     it('retries another route when the first selected entry is occupied', () => {
         const graph: LaneGraph = createXIntersectionGraph();
-        const options = {
+        const options: AutomaticTrafficGeneratorOptions = {
             minimumRouteDistance: 1,
             seed: 2,
             spawnIntervalSeconds: 1,
-        } as const;
-        const firstRoute = new AutomaticTrafficGenerator(
-            graph,
-            options,
-        ).selectRoute();
+        };
+        const firstRoute: CalculatedRoute | null =
+            new AutomaticTrafficGenerator(graph, options).selectRoute();
 
         if (firstRoute === null) {
             throw new Error('Failed to select the first route fixture.');
@@ -461,11 +471,15 @@ describe('AutomaticTrafficGenerator', () => {
             spawnIntervalSeconds: 1,
         });
         const firstSimulation = new VehicleSimulation(graph);
-        const firstResult = generator.advance(1, firstSimulation);
+        const firstResult: AutomaticTrafficGenerationResult = generator.advance(
+            1,
+            firstSimulation,
+        );
 
         generator.reset();
         const secondSimulation = new VehicleSimulation(graph);
-        const secondResult = generator.advance(1, secondSimulation);
+        const secondResult: AutomaticTrafficGenerationResult =
+            generator.advance(1, secondSimulation);
 
         expect(firstResult.vehicle?.id).toBe('automatic-1');
         expect(secondResult.vehicle?.id).toBe('automatic-1');
@@ -478,7 +492,8 @@ describe('AutomaticTrafficGenerator', () => {
         const originalGenerator = new AutomaticTrafficGenerator(originalGraph, {
             seed: 37,
         });
-        const originalRoute = originalGenerator.selectRoute();
+        const originalRoute: CalculatedRoute | null =
+            originalGenerator.selectRoute();
         const rebuiltGraph: LaneGraph = buildLaneGraph(
             createNetwork([createSegment('replacement-road', 'west', 'east')]),
         );
@@ -552,7 +567,7 @@ function selectRoutes(
     >[] = [];
 
     for (let index: number = 0; index < count; index += 1) {
-        const route = generator.selectRoute();
+        const route: CalculatedRoute | null = generator.selectRoute();
 
         if (route !== null) {
             routes.push(route);
@@ -580,7 +595,7 @@ function createXIntersectionGraph(
 }
 
 function createSixArmGraph(): LaneGraph {
-    const nodes = [
+    const nodes: { id: string; point: { x: number; z: number } }[] = [
         { id: 'center', point: { x: 0, z: 0 } },
         { id: 'north', point: { x: 0, z: 10 } },
         { id: 'north-east', point: { x: 8, z: 6 } },

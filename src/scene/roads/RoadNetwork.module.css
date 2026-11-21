@@ -46,7 +46,7 @@
 }
 
 .angleValue {
-    color: var(--color-road-trajectory, #f4f7f8);
+    color: var(--color-road-trajectory);
     font-size: 13px;
 }
 

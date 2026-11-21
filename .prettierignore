@@ -5,3 +5,4 @@ package-lock.json
 AGENTS.md
 CLAUDE.md
 .cursor/
+src/styles/tokens/tokens.css

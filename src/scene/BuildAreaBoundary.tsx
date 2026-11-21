@@ -5,12 +5,16 @@ import {
 } from '#/scene/buildAreaBoundaryStrips';
 import { sceneColors } from '#/shared/theme/colors';
 
-/** Lies above the ground and below the roads. */
+/**
+ * Lies above the ground and below the roads.
+ */
 const BOUNDARY_ELEVATION: number = 0.02;
 
 const BOUNDARY_STRIPS: readonly BoundaryStrip[] = getBuildAreaBoundaryStrips();
 
-/** Draws a white line around the area where roads can be built. */
+/**
+ * Draws a white line around the area where roads can be built.
+ */
 export function BuildAreaBoundary(): ReactElement {
     return (
         <group name="build-area-boundary">

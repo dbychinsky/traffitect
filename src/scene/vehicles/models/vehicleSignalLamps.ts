@@ -13,7 +13,9 @@ import {
 } from '#/traffic/vehicles/signals/vehicleSignals';
 import type { VehicleTypeDefinition } from '#/traffic/vehicles/vehicleTypes';
 
-/** Contains the switchable lamp meshes of one vehicle model. */
+/**
+ * Contains the switchable lamp meshes of one vehicle model.
+ */
 export interface VehicleSignalLamps {
     readonly brake: readonly Mesh[];
     readonly frontLeft: Mesh;
@@ -22,13 +24,17 @@ export interface VehicleSignalLamps {
     readonly rearRight: Mesh;
 }
 
-/** Contains the materials that all pooled lamps share. */
+/**
+ * Contains the materials that all pooled lamps share.
+ */
 export interface VehicleSignalLampMaterials {
     readonly brake: MeshBasicMaterial;
     readonly turnSignal: MeshBasicMaterial;
 }
 
-/** Creates the shared lamp materials from the scene colour tokens. */
+/**
+ * Creates the shared lamp materials from the scene colour tokens.
+ */
 export function createVehicleSignalLampMaterials(): VehicleSignalLampMaterials {
     return {
         brake: new MeshBasicMaterial({ color: sceneColors.vehicleBrakeLight }),
@@ -95,26 +101,30 @@ export function addVehicleSignalLamps(
     return lamps;
 }
 
-/** Switches the lamps of one vehicle model to match its signals at a time. */
+/**
+ * Switches the lamps of one vehicle model to match its signals at a time.
+ */
 export function applyVehicleSignalLamps(
     lamps: VehicleSignalLamps,
     signals: VehicleSignalState,
     timeSeconds: number,
 ): void {
-    const leftLit: boolean = isLeftTurnLampLit(signals, timeSeconds);
-    const rightLit: boolean = isRightTurnLampLit(signals, timeSeconds);
+    const isLeftLit: boolean = isLeftTurnLampLit(signals, timeSeconds);
+    const isRightLit: boolean = isRightTurnLampLit(signals, timeSeconds);
 
-    lamps.frontLeft.visible = leftLit;
-    lamps.rearLeft.visible = leftLit;
-    lamps.frontRight.visible = rightLit;
-    lamps.rearRight.visible = rightLit;
+    lamps.frontLeft.visible = isLeftLit;
+    lamps.rearLeft.visible = isLeftLit;
+    lamps.frontRight.visible = isRightLit;
+    lamps.rearRight.visible = isRightLit;
 
     for (const lamp of lamps.brake) {
         lamp.visible = signals.brakeLights;
     }
 }
 
-/** Switches every lamp of one vehicle model off. */
+/**
+ * Switches every lamp of one vehicle model off.
+ */
 export function turnVehicleSignalLampsOff(lamps: VehicleSignalLamps): void {
     lamps.frontLeft.visible = false;
     lamps.frontRight.visible = false;

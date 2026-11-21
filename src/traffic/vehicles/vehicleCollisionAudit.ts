@@ -1,11 +1,13 @@
-import type { Vehicle, VehicleId } from './vehicleModel';
+import type { Vehicle, VehicleId } from '#/traffic/vehicles/vehicleModel';
 import {
     createVehicleFootprint,
     getVehicleFootprintPenetrationDepth,
     type VehicleFootprint,
-} from './vehicleFootprint';
+} from '#/traffic/vehicles/vehicleFootprint';
 
-/** Contains one positive-area overlap found during a deterministic audit. */
+/**
+ * Contains one positive-area overlap found during a deterministic audit.
+ */
 export interface VehicleCollisionOverlap {
     readonly firstFootprint: VehicleFootprint;
     readonly firstPath: Vehicle['path'];
@@ -17,7 +19,9 @@ export interface VehicleCollisionOverlap {
     readonly step: number;
 }
 
-/** Summarizes fixed-step or interpolated vehicle collision audit results. */
+/**
+ * Summarizes fixed-step or interpolated vehicle collision audit results.
+ */
 export interface VehicleCollisionAuditReport {
     readonly firstOverlap: VehicleCollisionOverlap | null;
     readonly pairChecks: number;
@@ -25,7 +29,9 @@ export interface VehicleCollisionAuditReport {
     readonly stepsInspected: number;
 }
 
-/** Creates an empty deterministic vehicle collision audit report. */
+/**
+ * Creates an empty deterministic vehicle collision audit report.
+ */
 export function createVehicleCollisionAudit(): VehicleCollisionAuditReport {
     return {
         firstOverlap: null,
@@ -35,7 +41,9 @@ export function createVehicleCollisionAudit(): VehicleCollisionAuditReport {
     };
 }
 
-/** Adds one simulation snapshot to a vehicle collision audit report. */
+/**
+ * Adds one simulation snapshot to a vehicle collision audit report.
+ */
 export function auditVehicleCollisionStep(
     report: VehicleCollisionAuditReport,
     vehicles: readonly Vehicle[],

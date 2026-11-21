@@ -7,7 +7,7 @@ import {
     LARGEST_PASSENGER_CAR_DIMENSIONS,
     LARGEST_VEHICLE_DIMENSIONS,
     VEHICLE_TYPES,
-} from './vehicleTypes';
+} from '#/traffic/vehicles/vehicleTypes';
 
 describe('vehicle type registry', () => {
     it('contains the configured hatchback and sedan dimensions', () => {

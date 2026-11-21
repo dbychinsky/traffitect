@@ -4,23 +4,27 @@ import type {
     RoutingLanePosition,
 } from '#/traffic/routing/model';
 import type { RouteSlotId } from '#/state/vehicleRoutingStore';
-import type { Vehicle, VehicleRoute } from './vehicleModel';
+import type { Vehicle, VehicleRoute } from '#/traffic/vehicles/vehicleModel';
 import {
     getVehicleTypeDefinition,
     LARGEST_VEHICLE_DIMENSIONS,
     type VehicleTypeId,
-} from './vehicleTypes';
-import { resolveVehicleRoutePaths } from './routePaths';
-import { VehicleSimulation } from './vehicleSimulation';
+} from '#/traffic/vehicles/vehicleTypes';
+import { resolveVehicleRoutePaths } from '#/traffic/vehicles/routePaths';
+import { VehicleSimulation } from '#/traffic/vehicles/vehicleSimulation';
 
-/** Limits the number of vehicles selectable for one route slot. */
+/**
+ * Limits the number of vehicles selectable for one route slot.
+ */
 export const MAX_ROUTE_VEHICLE_COUNT: number = 10;
 const DEFAULT_FOLLOWING_GAP: number = 0.2;
 const MAX_FOLLOWING_GAP_VARIATION: number = 0.24;
 const SPAWN_CLEARANCE_BUFFER: number = 0.02;
 const MAX_REGISTERED_VEHICLE_LENGTH: number = LARGEST_VEHICLE_DIMENSIONS.length;
 
-/** Describes one immutable route snapshot and its requested vehicle count. */
+/**
+ * Describes one immutable route snapshot and its requested vehicle count.
+ */
 export interface VehicleRouteSpawnRequest {
     readonly count: number;
     readonly route: VehicleRoute;
@@ -28,13 +32,17 @@ export interface VehicleRouteSpawnRequest {
     readonly vehicleTypeId?: VehicleTypeId;
 }
 
-/** Reports the result of adding several route fleets in one simulation tick. */
+/**
+ * Reports the result of adding several route fleets in one simulation tick.
+ */
 export interface VehicleBatchSpawnResult {
     readonly blockedCount: number;
     readonly vehicles: readonly Vehicle[];
 }
 
-/** Creates an immutable route snapshot for a vehicle at spawn time. */
+/**
+ * Creates an immutable route snapshot for a vehicle at spawn time.
+ */
 export function createVehicleRouteSnapshot(
     route: CalculatedRoute,
 ): VehicleRoute {
@@ -49,8 +57,10 @@ export function createVehicleRouteSnapshot(
     });
 }
 
-/** Returns whether every requested route still resolves on the current graph. */
-export function areVehicleRoutesValid(
+/**
+ * Returns whether every requested route still resolves on the current graph.
+ */
+export function hasValidVehicleRoutes(
     graph: LaneGraph,
     requests: readonly VehicleRouteSpawnRequest[],
 ): boolean {
@@ -61,7 +71,9 @@ export function areVehicleRoutesValid(
     );
 }
 
-/** Spawns all requested route fleets before the next fixed simulation step. */
+/**
+ * Spawns all requested route fleets before the next fixed simulation step.
+ */
 export function spawnVehicleRoutes(
     simulation: VehicleSimulation,
     requests: readonly VehicleRouteSpawnRequest[],

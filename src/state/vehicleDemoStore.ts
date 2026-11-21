@@ -1,7 +1,9 @@
-import { create } from 'zustand';
-import type { RouteSlotId } from './vehicleRoutingStore';
+import { create, type UseBoundStore, type StoreApi } from 'zustand';
+import type { RouteSlotId } from '#/state/vehicleRoutingStore';
 
-/** Identifies an explicit development vehicle control action. */
+/**
+ * Identifies an explicit development vehicle control action.
+ */
 export type VehicleDemoCommand =
     | 'none'
     | 'pause'
@@ -13,13 +15,19 @@ export type VehicleDemoCommand =
     | 'stop-automatic'
     | 'stop-leader';
 
-/** Identifies the compact route panel view. */
+/**
+ * Identifies the compact route panel view.
+ */
 export type VehicleTrafficMode = 'automatic' | 'manual';
 
-/** Selects the simulation-time interval used by automatic traffic generation. */
+/**
+ * Selects the simulation-time interval used by automatic traffic generation.
+ */
 export type TrafficIntensity = 'high' | 'low' | 'normal';
 
-/** Defines the automatic spawn interval for each traffic intensity preference. */
+/**
+ * Defines the automatic spawn interval for each traffic intensity preference.
+ */
 export const TRAFFIC_INTENSITY_INTERVAL_SECONDS: Readonly<
     Record<TrafficIntensity, number>
 > = Object.freeze({
@@ -28,13 +36,19 @@ export const TRAFFIC_INTENSITY_INTERVAL_SECONDS: Readonly<
     normal: 2,
 });
 
-/** Selects the default automatic traffic intensity. */
+/**
+ * Selects the default automatic traffic intensity.
+ */
 export const DEFAULT_TRAFFIC_INTENSITY: TrafficIntensity = 'normal';
 
-/** Selects the number of vehicles requested for one route slot. */
+/**
+ * Selects the number of vehicles requested for one route slot.
+ */
 export type VehicleRouteCount = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
 
-/** Describes the user-visible lifecycle state of the demo vehicle fleet. */
+/**
+ * Describes the user-visible lifecycle state of the demo vehicle fleet.
+ */
 export type VehicleDemoStatus =
     | 'completed'
     | 'idle'
@@ -43,13 +57,20 @@ export type VehicleDemoStatus =
     | 'spawn-blocked'
     | 'unavailable';
 
-interface VehicleDemoCommandRequest {
+/**
+ * Describes one command to the vehicle system, with an ID that makes repeated
+ * commands distinct.
+ */
+export interface VehicleDemoCommandRequest {
     readonly id: number;
     readonly routeSlots: readonly RouteSlotId[];
     readonly type: VehicleDemoCommand;
 }
 
-interface VehicleDemoState {
+/**
+ * Holds the status, the traffic settings, and the commands of the vehicle demo.
+ */
+export interface VehicleDemoState {
     readonly activeVehicleCount: number;
     readonly automaticTrafficEnabled: boolean;
     readonly command: VehicleDemoCommandRequest;
@@ -69,37 +90,41 @@ interface VehicleDemoState {
     setTrafficMode: (trafficMode: VehicleTrafficMode) => void;
 }
 
-/** Holds fleet control commands without storing per-frame vehicle state. */
-export const useVehicleDemoStore = create<VehicleDemoState>()((set) => ({
-    activeVehicleCount: 0,
-    automaticTrafficEnabled: false,
-    command: { id: 0, routeSlots: [], type: 'none' },
-    leaderStopped: false,
-    routeCounts: { a: 1, b: 1 },
-    status: 'idle',
-    trafficIntensity: DEFAULT_TRAFFIC_INTENSITY,
-    trafficMode: 'manual',
-    requestSpawn: (routeSlots) =>
-        set((state) => ({
-            command: {
-                id: state.command.id + 1,
-                routeSlots: Object.freeze([...routeSlots]),
-                type: 'spawn',
-            },
-        })),
-    requestCommand: (type) =>
-        set((state) => ({
-            command: { id: state.command.id + 1, routeSlots: [], type },
-        })),
-    setActiveVehicleCount: (activeVehicleCount) => set({ activeVehicleCount }),
-    setAutomaticTrafficEnabled: (automaticTrafficEnabled) =>
-        set({ automaticTrafficEnabled }),
-    setLeaderStopped: (leaderStopped) => set({ leaderStopped }),
-    setRouteCount: (slot, count) =>
-        set((state) => ({
-            routeCounts: { ...state.routeCounts, [slot]: count },
-        })),
-    setStatus: (status) => set({ status }),
-    setTrafficIntensity: (trafficIntensity) => set({ trafficIntensity }),
-    setTrafficMode: (trafficMode) => set({ trafficMode }),
-}));
+/**
+ * Holds fleet control commands without storing per-frame vehicle state.
+ */
+export const useVehicleDemoStore: UseBoundStore<StoreApi<VehicleDemoState>> =
+    create<VehicleDemoState>()((set) => ({
+        activeVehicleCount: 0,
+        automaticTrafficEnabled: false,
+        command: { id: 0, routeSlots: [], type: 'none' },
+        leaderStopped: false,
+        routeCounts: { a: 1, b: 1 },
+        status: 'idle',
+        trafficIntensity: DEFAULT_TRAFFIC_INTENSITY,
+        trafficMode: 'manual',
+        requestSpawn: (routeSlots) =>
+            set((state) => ({
+                command: {
+                    id: state.command.id + 1,
+                    routeSlots: Object.freeze([...routeSlots]),
+                    type: 'spawn',
+                },
+            })),
+        requestCommand: (type) =>
+            set((state) => ({
+                command: { id: state.command.id + 1, routeSlots: [], type },
+            })),
+        setActiveVehicleCount: (activeVehicleCount) =>
+            set({ activeVehicleCount }),
+        setAutomaticTrafficEnabled: (automaticTrafficEnabled) =>
+            set({ automaticTrafficEnabled }),
+        setLeaderStopped: (leaderStopped) => set({ leaderStopped }),
+        setRouteCount: (slot, count) =>
+            set((state) => ({
+                routeCounts: { ...state.routeCounts, [slot]: count },
+            })),
+        setStatus: (status) => set({ status }),
+        setTrafficIntensity: (trafficIntensity) => set({ trafficIntensity }),
+        setTrafficMode: (trafficMode) => set({ trafficMode }),
+    }));

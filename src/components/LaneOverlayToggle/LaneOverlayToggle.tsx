@@ -6,7 +6,9 @@ interface LaneOverlayToggleProps {
     readonly onToggle: () => void;
 }
 
-/** Toggles the development lane geometry overlay. */
+/**
+ * Toggles the development lane geometry overlay.
+ */
 export function LaneOverlayToggle({
     isEnabled,
     onToggle,

@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
     auditVehicleCollisionStep,
     createVehicleCollisionAudit,
-} from './vehicleCollisionAudit';
-import type { Vehicle } from './vehicleModel';
+    type VehicleCollisionAuditReport,
+} from '#/traffic/vehicles/vehicleCollisionAudit';
+import type { Vehicle } from '#/traffic/vehicles/vehicleModel';
 
 describe('vehicle collision audit', () => {
     it('records positive-area overlap and ignores edge contact', () => {
@@ -16,16 +17,18 @@ describe('vehicle collision audit', () => {
             createVehicle('second', 0.48, 0),
         ];
 
-        const overlapReport = auditVehicleCollisionStep(
-            createVehicleCollisionAudit(),
-            overlappingVehicles,
-            12,
-        );
-        const contactReport = auditVehicleCollisionStep(
-            createVehicleCollisionAudit(),
-            touchingVehicles,
-            13,
-        );
+        const overlapReport: VehicleCollisionAuditReport =
+            auditVehicleCollisionStep(
+                createVehicleCollisionAudit(),
+                overlappingVehicles,
+                12,
+            );
+        const contactReport: VehicleCollisionAuditReport =
+            auditVehicleCollisionStep(
+                createVehicleCollisionAudit(),
+                touchingVehicles,
+                13,
+            );
 
         expect(overlapReport.pairChecks).toBe(1);
         expect(overlapReport.physicalOverlapCount).toBe(1);

@@ -7,27 +7,36 @@ import type {
     LaneId,
 } from '#/traffic/lanes/laneGraph';
 import { getLaneEndTangent } from '#/traffic/lanes/laneTangents';
-import type { VehicleRoute, VehicleRouteStep } from './vehicleModel';
+import type {
+    VehicleRoute,
+    VehicleRouteStep,
+} from '#/traffic/vehicles/vehicleModel';
 import {
     createPathSection,
     createVehiclePathMetrics,
     sampleVehiclePath,
     type VehiclePathMetrics,
-} from './vehiclePath';
+} from '#/traffic/vehicles/vehiclePath';
 
-/** Represents one physical lane or connection path in a validated vehicle route. */
+/**
+ * Represents one physical lane or connection path in a validated vehicle route.
+ */
 export interface VehicleRoutePath {
     readonly metrics: VehiclePathMetrics;
     readonly step: VehicleRouteStep;
 }
 
 interface RoutePathGeometry {
-    /** Travel direction used when the physical path has zero length. */
+    /**
+     * Travel direction used when the physical path has zero length.
+     */
     readonly fallbackDirection: RoadPoint | undefined;
     readonly points: readonly RoadPoint[];
 }
 
-/** Resolves a vehicle route into the exact physical paths used for movement. */
+/**
+ * Resolves a vehicle route into the exact physical paths used for movement.
+ */
 export function resolveVehicleRoutePaths(
     graph: LaneGraph,
     route: VehicleRoute,

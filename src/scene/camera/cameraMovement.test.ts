@@ -3,7 +3,7 @@ import {
     approachValue,
     getCameraMovement,
     getCameraMoveSpeed,
-} from './cameraMovement';
+} from '#/scene/camera/cameraMovement';
 
 describe('getCameraMovement', () => {
     it('maps keyboard directions to screen-relative axes', () => {

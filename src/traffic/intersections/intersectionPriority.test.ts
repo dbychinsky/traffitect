@@ -5,12 +5,12 @@ import {
     buildIntersectionConflicts,
     type IntersectionConflict,
     type IntersectionConflictGraph,
-} from './intersectionConflicts';
+} from '#/traffic/intersections/intersectionConflicts';
 import {
     buildIntersectionPriorities,
     type IntersectionPriorityDecisionEntry,
     type IntersectionPriorityGraph,
-} from './intersectionPriority';
+} from '#/traffic/intersections/intersectionPriority';
 import {
     buildLaneGraph,
     type Lane,
@@ -22,8 +22,9 @@ import {
 const CENTER: RoadPoint = { x: 0, z: 0 };
 
 // In the XZ plane, +z is on the right of a vehicle travelling toward +x,
-// matching the lane offsets in laneGraph.ts. A movement travelling toward -z
-// therefore approaches a +x movement from its right.
+// matching the lane offsets in laneGraph.ts.
+// A movement travelling toward -z therefore approaches a +x movement from its
+// right.
 describe('intersection priority rules', () => {
     it('gives priority to traffic from the right at X and T intersections', () => {
         const xGraph: LaneGraph = createAngleGraph([
@@ -194,7 +195,8 @@ describe('intersection priority rules', () => {
             createMovement('second', 'straight', Math.PI / 7.2),
         ]);
 
-        const decision = resolveSingleDecision(graph);
+        const decision: IntersectionPriorityDecisionEntry =
+            resolveSingleDecision(graph);
 
         expect(decision.decision).toBe('unresolved');
         expect(decision.reason).toBe('ambiguous-approach-directions');
@@ -515,18 +517,18 @@ describe('intersection priority rules', () => {
         }
 
         it('lets the road with the higher weight go first', () => {
-            const decision = resolveSingleDecision(
-                createPair('four-lane', 'two-lane'),
-            );
+            const decision: IntersectionPriorityDecisionEntry =
+                resolveSingleDecision(createPair('four-lane', 'two-lane'));
 
             expect(decision.decision).toBe('second-yields');
             expect(decision.reason).toBe('priority-to-heavier-road');
         });
 
         it('makes the lighter road yield even when the heavier road is on its right', () => {
-            const decision = resolveSingleDecision(
-                createPair('one-way-one-lane', 'two-lane'),
-            );
+            const decision: IntersectionPriorityDecisionEntry =
+                resolveSingleDecision(
+                    createPair('one-way-one-lane', 'two-lane'),
+                );
 
             expect(decision.decision).toBe('first-yields');
             expect(decision.reason).toBe('priority-to-heavier-road');
@@ -559,33 +561,42 @@ describe('intersection priority rules', () => {
         });
 
         it('weighs the whole road, so profiles of equal weight use priority to the right', () => {
-            const decision = resolveSingleDecision(
-                createPair('one-way-two-lane', 'two-lane'),
-            );
+            const decision: IntersectionPriorityDecisionEntry =
+                resolveSingleDecision(
+                    createPair('one-way-two-lane', 'two-lane'),
+                );
 
             expect(decision.decision).toBe('first-yields');
             expect(decision.reason).toBe('priority-to-right');
         });
 
         it('applies the weight before the left-turn rule', () => {
-            const decision = resolveSingleDecision(
-                createPair(
-                    'four-lane',
-                    'two-lane',
-                    'left',
-                    'straight',
-                    Math.PI,
-                ),
-            );
+            const decision: IntersectionPriorityDecisionEntry =
+                resolveSingleDecision(
+                    createPair(
+                        'four-lane',
+                        'two-lane',
+                        'left',
+                        'straight',
+                        Math.PI,
+                    ),
+                );
 
             expect(decision.decision).toBe('second-yields');
             expect(decision.reason).toBe('priority-to-heavier-road');
         });
 
         it('keeps the left-turn rule between roads of equal weight', () => {
-            const decision = resolveSingleDecision(
-                createPair('two-lane', 'two-lane', 'left', 'straight', Math.PI),
-            );
+            const decision: IntersectionPriorityDecisionEntry =
+                resolveSingleDecision(
+                    createPair(
+                        'two-lane',
+                        'two-lane',
+                        'left',
+                        'straight',
+                        Math.PI,
+                    ),
+                );
 
             expect(decision.decision).toBe('first-yields');
             expect(decision.reason).toBe(
@@ -619,13 +630,14 @@ describe('intersection priority rules', () => {
                     )?.roadProfile ?? '',
                 ]),
             );
-            const sideAgainstMain = result.decisions.filter(
-                (decision) =>
-                    new Set([
-                        roadByConnectionId.get(decision.firstConnectionId),
-                        roadByConnectionId.get(decision.secondConnectionId),
-                    ]).size === 2,
-            );
+            const sideAgainstMain: IntersectionPriorityDecisionEntry[] =
+                result.decisions.filter(
+                    (decision) =>
+                        new Set([
+                            roadByConnectionId.get(decision.firstConnectionId),
+                            roadByConnectionId.get(decision.secondConnectionId),
+                        ]).size === 2,
+                );
 
             expect(sideAgainstMain.length).toBeGreaterThan(0);
 
@@ -686,33 +698,34 @@ function createAngleGraph(movements: readonly MovementSpec[]): LaneGraph {
 function createGraph(movements: readonly MovementSpec[]): LaneGraph {
     const lanes: Lane[] = [];
     const connections: LaneConnection[] = [];
-    const trajectories = movements.map((movement) => {
-        const sourceLaneId: string = `${movement.id}:source`;
-        const targetLaneId: string = `${movement.id}:target`;
-        lanes.push(
-            createLane(
+    const trajectories: { connectionId: string; points: RoadPoint[] }[] =
+        movements.map((movement) => {
+            const sourceLaneId: string = `${movement.id}:source`;
+            const targetLaneId: string = `${movement.id}:target`;
+            lanes.push(
+                createLane(
+                    sourceLaneId,
+                    movement.sourcePoints,
+                    'source',
+                    movement.width,
+                    movement.roadProfile,
+                ),
+                createLane(
+                    targetLaneId,
+                    [CENTER, movement.targetPoint],
+                    'target',
+                    movement.width,
+                ),
+            );
+            connections.push({
+                id: movement.id,
+                movement: movement.movement,
+                nodeId: 'center',
                 sourceLaneId,
-                movement.sourcePoints,
-                'source',
-                movement.width,
-                movement.roadProfile,
-            ),
-            createLane(
                 targetLaneId,
-                [CENTER, movement.targetPoint],
-                'target',
-                movement.width,
-            ),
-        );
-        connections.push({
-            id: movement.id,
-            movement: movement.movement,
-            nodeId: 'center',
-            sourceLaneId,
-            targetLaneId,
+            });
+            return { connectionId: movement.id, points: [CENTER] };
         });
-        return { connectionId: movement.id, points: [CENTER] };
-    });
 
     return { connections, lanes, trajectories, trajectoryIssues: [] };
 }
@@ -808,7 +821,9 @@ function findDecision(
     );
 }
 
-/** Returns the yielding connection of an unordered conflict pair. */
+/**
+ * Returns the yielding connection of an unordered conflict pair.
+ */
 function findYieldingConnection(
     result: IntersectionPriorityGraph,
     firstConnectionId: string,

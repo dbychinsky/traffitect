@@ -16,7 +16,7 @@ import {
     turnVehicleSignalLampsOff,
     type VehicleSignalLampMaterials,
     type VehicleSignalLamps,
-} from './vehicleSignalLamps';
+} from '#/scene/vehicles/models/vehicleSignalLamps';
 import type { VehicleSignalState } from '#/traffic/vehicles/signals/vehicleSignals';
 import {
     getVehicleTypeDefinition,
@@ -24,16 +24,22 @@ import {
     type VehicleTypeId,
 } from '#/traffic/vehicles/vehicleTypes';
 
-/** Contains the two reusable model groups assigned to one pooled vehicle slot. */
+/**
+ * Contains the two reusable model groups assigned to one pooled vehicle slot.
+ */
 export interface VehicleModelSlot {
     readonly group: Group;
     readonly hatchback: Group;
-    /** Switchable turn signal and brake lamps of each model. */
+    /**
+     * Switchable turn signal and brake lamps of each model.
+     */
     readonly lamps: Readonly<Record<VehicleTypeId, VehicleSignalLamps>>;
     readonly sedan: Group;
 }
 
-/** Contains all static model groups used by the vehicle renderer. */
+/**
+ * Contains all static model groups used by the vehicle renderer.
+ */
 export interface VehicleModelPool {
     readonly slots: readonly VehicleModelSlot[];
 }
@@ -63,7 +69,9 @@ interface VehicleModelGeometries {
 
 type VehicleModelPosition = readonly [number, number, number];
 
-/** Creates a static pool of reusable hatchback and sedan model groups. */
+/**
+ * Creates a static pool of reusable hatchback and sedan model groups.
+ */
 export function createVehicleModelPool(slotCount: number): VehicleModelPool {
     const materials: VehicleModelMaterials = createVehicleModelMaterials();
     const lampMaterials: VehicleSignalLampMaterials =
@@ -90,7 +98,9 @@ export function createVehicleModelPool(slotCount: number): VehicleModelPool {
     return Object.freeze({ slots: Object.freeze(slots) });
 }
 
-/** Shows one registered vehicle type in a pooled model slot. */
+/**
+ * Shows one registered vehicle type in a pooled model slot.
+ */
 export function setVehicleModelType(
     slot: VehicleModelSlot,
     vehicleTypeId: VehicleTypeId,
@@ -100,7 +110,9 @@ export function setVehicleModelType(
     slot.sedan.visible = vehicleTypeId === 'sedan';
 }
 
-/** Hides a pooled model slot without removing its reusable resources. */
+/**
+ * Hides a pooled model slot without removing its reusable resources.
+ */
 export function hideVehicleModel(slot: VehicleModelSlot): void {
     slot.group.visible = false;
     slot.hatchback.visible = false;
@@ -109,7 +121,9 @@ export function hideVehicleModel(slot: VehicleModelSlot): void {
     turnVehicleSignalLampsOff(slot.lamps.sedan);
 }
 
-/** Switches the turn signal and brake lamps of the shown model of a slot. */
+/**
+ * Switches the turn signal and brake lamps of the shown model of a slot.
+ */
 export function setVehicleModelSignals(
     slot: VehicleModelSlot,
     vehicleTypeId: VehicleTypeId,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { estimateTravelSeconds } from './junctionTiming';
+import { estimateTravelSeconds } from '#/traffic/vehicles/junctionTiming';
 
 describe('estimateTravelSeconds', () => {
     it('returns zero for no distance', () => {

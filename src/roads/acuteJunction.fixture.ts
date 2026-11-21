@@ -1,4 +1,4 @@
-import type { RoadNetwork } from './network';
+import type { RoadNetwork } from '#/roads/network';
 
 /**
  * Captures the acute junction built through the Canvas road editor for M8.1.

@@ -1,9 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { getBuildAreaBoundaryStrips } from './buildAreaBoundaryStrips';
+import {
+    getBuildAreaBoundaryStrips,
+    type BoundaryStrip,
+} from '#/scene/buildAreaBoundaryStrips';
 
 describe('getBuildAreaBoundaryStrips', () => {
     it('outlines the square area with four strips on its edges', () => {
-        const strips = getBuildAreaBoundaryStrips(100, 0.2);
+        const strips: readonly BoundaryStrip[] = getBuildAreaBoundaryStrips(
+            100,
+            0.2,
+        );
 
         expect(strips).toHaveLength(4);
         expect(

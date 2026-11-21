@@ -1,10 +1,10 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
-import { LaneOverlayToggle } from './LaneOverlayToggle';
+import { describe, expect, it, vi, type Mock } from 'vitest';
+import { LaneOverlayToggle } from '#/components/LaneOverlayToggle/LaneOverlayToggle';
 
 describe('LaneOverlayToggle', () => {
     it('reports its enabled state and invokes the toggle action', () => {
-        const onToggle = vi.fn();
+        const onToggle: Mock = vi.fn();
 
         render(<LaneOverlayToggle isEnabled={false} onToggle={onToggle} />);
 

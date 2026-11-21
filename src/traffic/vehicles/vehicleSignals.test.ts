@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { buildLaneGraph, type LaneGraph } from '#/traffic/lanes/laneGraph';
 import { findShortestRoute } from '#/traffic/routing/routeFinder';
-import type { VehicleRoute } from './vehicleModel';
-import { createVehicleRouteSnapshot } from './vehicleSpawning';
-import { VehicleSimulation } from './vehicleSimulation';
+import type { VehicleRoute, Vehicle } from '#/traffic/vehicles/vehicleModel';
+import { createVehicleRouteSnapshot } from '#/traffic/vehicles/vehicleSpawning';
+import { VehicleSimulation } from '#/traffic/vehicles/vehicleSimulation';
+import type {
+    TurnSignalSide,
+    VehicleSignalState,
+} from '#/traffic/vehicles/signals/vehicleSignals';
+import type { RoutingResult } from '#/traffic/routing/model';
 
 const STEP_SECONDS: number = 1 / 30;
 const WEST_LANE: string = 'west-road:forward:0';
@@ -21,15 +26,15 @@ describe('vehicle signals in the simulation', () => {
 
         simulation.spawn('car', route, 0, 2, 2);
 
-        let wasOnTooEarly: boolean = false;
-        let wasOffInsideJunction: boolean = false;
+        let isOnTooEarly: boolean = false;
+        let isOffInsideJunction: boolean = false;
         let signalAtExit: string | null = null;
 
         for (let step: number = 0; step < 15 / STEP_SECONDS; step += 1) {
             simulation.advance(STEP_SECONDS);
 
-            const vehicle = simulation.getVehicle('car');
-            const signal =
+            const vehicle: Vehicle | null = simulation.getVehicle('car');
+            const signal: TurnSignalSide | null =
                 simulation.getVehicleSignals().get('car')?.turnSignal ?? null;
 
             if (vehicle?.movementState !== 'running') {
@@ -37,11 +42,11 @@ describe('vehicle signals in the simulation', () => {
             }
 
             if (vehicle.path?.id === WEST_LANE && vehicle.progress < 2) {
-                wasOnTooEarly ||= signal !== null;
+                isOnTooEarly ||= signal !== null;
             }
 
             if (vehicle.path?.kind === 'connection') {
-                wasOffInsideJunction ||= signal !== 'left';
+                isOffInsideJunction ||= signal !== 'left';
                 timeline.set('inside', true);
             }
 
@@ -55,8 +60,8 @@ describe('vehicle signals in the simulation', () => {
         }
 
         expect(timeline.get('inside')).toBe(true);
-        expect(wasOnTooEarly).toBe(false);
-        expect(wasOffInsideJunction).toBe(false);
+        expect(isOnTooEarly).toBe(false);
+        expect(isOffInsideJunction).toBe(false);
         expect(signalAtExit).toBeNull();
     });
 
@@ -93,7 +98,7 @@ describe('vehicle signals in the simulation', () => {
         for (let step: number = 0; step < 15 / STEP_SECONDS; step += 1) {
             simulation.advance(STEP_SECONDS);
 
-            const vehicle = simulation.getVehicle('car');
+            const vehicle: Vehicle | null = simulation.getVehicle('car');
 
             if (
                 firstSignalDistance === null &&
@@ -117,7 +122,8 @@ describe('vehicle signals in the simulation', () => {
         simulation.spawn('cruising', createStraightRoute(graph), 5, 2, 2);
         simulation.advance(STEP_SECONDS * 5);
 
-        const signals = simulation.getVehicleSignals();
+        const signals: ReadonlyMap<string, VehicleSignalState> =
+            simulation.getVehicleSignals();
 
         expect(signals.get('standing')?.brakeLights).toBe(true);
         expect(signals.get('cruising')?.brakeLights).toBe(false);
@@ -160,7 +166,7 @@ function collectTurnSignals(
     for (let step: number = 0; step < 15 / STEP_SECONDS; step += 1) {
         simulation.advance(STEP_SECONDS);
 
-        const signal =
+        const signal: TurnSignalSide | null =
             simulation.getVehicleSignals().get('car')?.turnSignal ?? null;
 
         if (signal !== null) {
@@ -186,7 +192,7 @@ function createRoute(
     startLaneId: string,
     targetLaneId: string,
 ): VehicleRoute {
-    const result = findShortestRoute(
+    const result: RoutingResult = findShortestRoute(
         graph,
         { distance: 0, laneId: startLaneId },
         { distance: 4, laneId: targetLaneId },

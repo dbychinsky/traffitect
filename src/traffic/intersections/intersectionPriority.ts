@@ -12,19 +12,19 @@ import type {
     IntersectionConflict,
     IntersectionConflictGraph,
     UnresolvedIntersectionMovement,
-} from './intersectionConflicts';
-import { detectPriorityCycles } from './priorityCycles';
+} from '#/traffic/intersections/intersectionConflicts';
+import { detectPriorityCycles } from '#/traffic/intersections/priorityCycles';
 import type {
     IntersectionPriorityDecision,
     IntersectionPriorityDecisionEntry,
     IntersectionPriorityGraph,
     IntersectionPriorityReason,
-} from './priorityModel';
+} from '#/traffic/intersections/priorityModel';
 import {
     resolveRightOfWay,
     type ApproachDirections,
     type RightOfWayOutcome,
-} from './rightOfWayRules';
+} from '#/traffic/intersections/rightOfWayRules';
 
 export type {
     IntersectionPriorityCycle,
@@ -32,13 +32,14 @@ export type {
     IntersectionPriorityDecisionEntry,
     IntersectionPriorityGraph,
     IntersectionPriorityReason,
-} from './priorityModel';
+} from '#/traffic/intersections/priorityModel';
 
 /**
- * Resolves deterministic uncontrolled-intersection priorities from valid conflicts.
+ * Resolves deterministic uncontrolled-intersection priorities from valid
+ * conflicts.
  *
- * This function validates the movements of each conflict and builds the
- * result. The right-of-way decision itself comes from the ordered rules in
+ * This function validates the movements of each conflict and builds the result.
+ * The right-of-way decision itself comes from the ordered rules in
  * `rightOfWayRules.ts`.
  */
 export function buildIntersectionPriorities(
@@ -160,8 +161,8 @@ function resolveConflictPriority(
     const approachDirections: ApproachDirections | null =
         resolveApproachDirections(firstSourceLane, secondSourceLane);
 
-    // A merge without usable approach data keeps its merge-specific reason,
-    // as it did before merges were ordered by the right-of-way rules.
+    // A merge without usable approach data keeps its merge-specific reason, as
+    // it did before merges were ordered by the right-of-way rules.
     if (
         firstSourceLane === undefined ||
         secondSourceLane === undefined ||

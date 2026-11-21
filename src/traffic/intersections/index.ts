@@ -5,7 +5,7 @@ export {
     type IntersectionConflictType,
     type IntersectionPathInterval,
     type UnresolvedIntersectionMovement,
-} from './intersectionConflicts';
+} from '#/traffic/intersections/intersectionConflicts';
 export {
     buildIntersectionPriorities,
     type IntersectionPriorityCycle,
@@ -13,4 +13,4 @@ export {
     type IntersectionPriorityDecisionEntry,
     type IntersectionPriorityGraph,
     type IntersectionPriorityReason,
-} from './intersectionPriority';
+} from '#/traffic/intersections/intersectionPriority';

@@ -1,7 +1,11 @@
-/** Identifies a registered road-marking standard. */
+/**
+ * Identifies a registered road-marking standard.
+ */
 export type RoadMarkingStandardId = 'US';
 
-/** Defines the visual values used to generate and render road markings. */
+/**
+ * Defines the visual values used to generate and render road markings.
+ */
 export interface RoadMarkingStandard {
     readonly dashGap: number;
     readonly dashLength: number;
@@ -13,7 +17,9 @@ export interface RoadMarkingStandard {
     readonly yellow: string;
 }
 
-/** Contains the road-marking standards available to the road-marking generator. */
+/**
+ * Contains the road-marking standards available to the road-marking generator.
+ */
 export const ROAD_MARKING_STANDARDS: Readonly<
     Record<RoadMarkingStandardId, RoadMarkingStandard>
 > = Object.freeze({
@@ -29,6 +35,9 @@ export const ROAD_MARKING_STANDARDS: Readonly<
     }),
 });
 
-/** Provides the standard used when no explicit road-marking standard is selected. */
+/**
+ * Provides the standard used when no explicit road-marking standard is
+ * selected.
+ */
 export const DEFAULT_ROAD_MARKING_STANDARD: RoadMarkingStandard =
     ROAD_MARKING_STANDARDS.US;

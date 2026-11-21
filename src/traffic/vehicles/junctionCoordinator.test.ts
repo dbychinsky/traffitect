@@ -13,7 +13,8 @@ import {
 import {
     JunctionCoordinator,
     type JunctionVehicleState,
-} from './junctionCoordinator';
+    type JunctionAdmissionDecision,
+} from '#/traffic/vehicles/junctionCoordinator';
 
 describe('JunctionCoordinator', () => {
     it('revokes a grant on a blocked connection while the vehicle can still stop', () => {
@@ -85,17 +86,17 @@ describe('JunctionCoordinator', () => {
                 .yieldingVehicleIds,
         ).not.toContain('priority');
 
-        const nextDecision = coordinator.getAdmissionDecision([
-            priorityApproach,
-            minorApproach,
-        ]);
+        const nextDecision: JunctionAdmissionDecision =
+            coordinator.getAdmissionDecision([priorityApproach, minorApproach]);
 
         expect(nextDecision.yieldingVehicleIds).not.toContain('priority');
         expect(nextDecision.yieldingVehicleIds).toContain('minor');
     });
 
     it('measures the merge fairness threshold in simulation seconds', () => {
-        const getMinorDecision = (fixedStepSeconds: number): boolean => {
+        const getMinorDecision: (fixedStepSeconds: number) => boolean = (
+            fixedStepSeconds: number,
+        ): boolean => {
             const { blocker, coordinator, minor, priority } =
                 createMergingJunction(fixedStepSeconds);
             const minorApproach: JunctionVehicleState = createApproach(
@@ -141,8 +142,8 @@ describe('JunctionCoordinator', () => {
             'minor',
         );
 
-        // The minor approach waits 2 s behind a conflicting vehicle, far
-        // beyond the 0.5 s merge fairness threshold.
+        // The minor approach waits 2 s behind a conflicting vehicle, far beyond
+        // the 0.5 s merge fairness threshold.
         for (let tick: number = 0; tick < 120; tick += 1) {
             coordinator.getAdmissionDecision([
                 minorApproach,
@@ -155,10 +156,11 @@ describe('JunctionCoordinator', () => {
             ]);
         }
 
-        const decision = coordinator.getAdmissionDecision([
-            createApproach(priority, 1, false, 'priority'),
-            minorApproach,
-        ]);
+        const decision: JunctionAdmissionDecision =
+            coordinator.getAdmissionDecision([
+                createApproach(priority, 1, false, 'priority'),
+                minorApproach,
+            ]);
 
         expect(decision.yieldingVehicleIds).toContain('minor');
         expect(decision.yieldingVehicleIds).not.toContain('priority');
@@ -167,20 +169,22 @@ describe('JunctionCoordinator', () => {
     describe('oncoming vehicles on a heavier road', () => {
         it('makes a lighter road wait for a heavier road vehicle that would arrive before it clears', () => {
             const { coordinator, main, side } = createMainAndSideJunction();
-            const decision = coordinator.getAdmissionDecision([
-                createWaitingSide(side, 3),
-                createOncomingMain(main, 2),
-            ]);
+            const decision: JunctionAdmissionDecision =
+                coordinator.getAdmissionDecision([
+                    createWaitingSide(side, 3),
+                    createOncomingMain(main, 2),
+                ]);
 
             expect(decision.yieldingVehicleIds).toContain('side');
         });
 
         it('lets the lighter road go when the heavier road vehicle arrives after the gap', () => {
             const { coordinator, main, side } = createMainAndSideJunction();
-            const decision = coordinator.getAdmissionDecision([
-                createWaitingSide(side, 3),
-                createOncomingMain(main, 3.6),
-            ]);
+            const decision: JunctionAdmissionDecision =
+                coordinator.getAdmissionDecision([
+                    createWaitingSide(side, 3),
+                    createOncomingMain(main, 3.6),
+                ]);
 
             expect(decision.yieldingVehicleIds).not.toContain('side');
         });
@@ -204,10 +208,11 @@ describe('JunctionCoordinator', () => {
 
         it('keeps a vehicle going that can no longer stop comfortably', () => {
             const { coordinator, main, side } = createMainAndSideJunction();
-            const decision = coordinator.getAdmissionDecision([
-                createWaitingSide(side, 3, true),
-                createOncomingMain(main, 1),
-            ]);
+            const decision: JunctionAdmissionDecision =
+                coordinator.getAdmissionDecision([
+                    createWaitingSide(side, 3, true),
+                    createOncomingMain(main, 1),
+                ]);
 
             expect(decision.yieldingVehicleIds).not.toContain('side');
         });
@@ -224,14 +229,15 @@ describe('JunctionCoordinator', () => {
                     .yieldingVehicleIds,
             ).not.toContain('side');
 
-            const decision = coordinator.getAdmissionDecision([
-                waitingSide,
-                {
-                    ...createApproach(main, 2, false, 'main'),
-                    coordinationSeconds: 0,
-                    speed: 2,
-                },
-            ]);
+            const decision: JunctionAdmissionDecision =
+                coordinator.getAdmissionDecision([
+                    waitingSide,
+                    {
+                        ...createApproach(main, 2, false, 'main'),
+                        coordinationSeconds: 0,
+                        speed: 2,
+                    },
+                ]);
 
             expect(decision.yieldingVehicleIds).toContain('side');
             expect(decision.yieldingVehicleIds).not.toContain('main');
@@ -239,10 +245,11 @@ describe('JunctionCoordinator', () => {
 
         it('does not count a lighter road vehicle as deadlocked while it waits', () => {
             const { coordinator, main, side } = createMainAndSideJunction();
-            const decision = coordinator.getAdmissionDecision([
-                createWaitingSide(side, 3),
-                createOncomingMain(main, 2),
-            ]);
+            const decision: JunctionAdmissionDecision =
+                coordinator.getAdmissionDecision([
+                    createWaitingSide(side, 3),
+                    createOncomingMain(main, 2),
+                ]);
 
             expect(decision.deadlockBreakResolutions).toBe(0);
             expect(decision.yieldingVehicleIds).toContain('side');
@@ -264,10 +271,11 @@ describe('JunctionCoordinator', () => {
                 'north-road:forward:0',
                 'east-road:forward:0',
             );
-            const decision = coordinator.getAdmissionDecision([
-                createWaitingSide(second, 3),
-                createOncomingMain(first, 1),
-            ]);
+            const decision: JunctionAdmissionDecision =
+                coordinator.getAdmissionDecision([
+                    createWaitingSide(second, 3),
+                    createOncomingMain(first, 1),
+                ]);
 
             // Equal roads use priority to the right, which can form cycles, so
             // only road weight triggers waiting for distant vehicles.
@@ -410,7 +418,10 @@ function createMergingJunction(fixedStepSeconds?: number): {
     const connectionsById: ReadonlyMap<string, LaneConnection> = new Map(
         graph.connections.map((connection) => [connection.id, connection]),
     );
-    const conflictsWith = (first: string, second: string): boolean =>
+    const conflictsWith: (first: string, second: string) => boolean = (
+        first: string,
+        second: string,
+    ): boolean =>
         decisions.some(
             (decision) =>
                 (decision.firstConnectionId === first &&
@@ -565,7 +576,8 @@ function createWeightedMergeJunction(): {
 
 /**
  * Builds a T junction where a four-lane main road crosses into a two-lane side
- * road. The side movement yields to the main movement because of road weight.
+ * road.
+ * The side movement yields to the main movement because of road weight.
  */
 function createMainAndSideJunction(): {
     readonly coordinator: JunctionCoordinator;
@@ -639,7 +651,10 @@ function findConnectionBetween(
     return connection;
 }
 
-/** Creates a vehicle at the stop line that needs the given time to clear the junction. */
+/**
+ * Creates a vehicle at the stop line that needs the given time to clear the
+ * junction.
+ */
 function createWaitingSide(
     connection: LaneConnection,
     clearanceSeconds: number,
@@ -653,7 +668,9 @@ function createWaitingSide(
     };
 }
 
-/** Creates a moving vehicle that is still outside the coordination window. */
+/**
+ * Creates a moving vehicle that is still outside the coordination window.
+ */
 function createOncomingMain(
     connection: LaneConnection,
     coordinationSeconds: number,

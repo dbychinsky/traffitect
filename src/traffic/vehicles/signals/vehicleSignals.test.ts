@@ -3,14 +3,14 @@ import {
     getTurnSignalLeadDistance,
     planTurnSignal,
     TURN_SIGNAL_MINIMUM_LEAD_DISTANCE,
-} from './turnSignalPlanner';
+} from '#/traffic/vehicles/signals/turnSignalPlanner';
 import {
     isFlashingLampLit,
     isLeftTurnLampLit,
     isRightTurnLampLit,
     SIGNALS_OFF,
     type VehicleSignalState,
-} from './vehicleSignals';
+} from '#/traffic/vehicles/signals/vehicleSignals';
 
 describe('planTurnSignal', () => {
     it('never signals for a straight movement', () => {
@@ -48,7 +48,11 @@ describe('planTurnSignal', () => {
     });
 
     it('signals the side of the turn', () => {
-        const input = {
+        const input: {
+            distanceToConnection: number;
+            phase: 'approaching';
+            speed: number;
+        } = {
             distanceToConnection: 0.5,
             phase: 'approaching' as const,
             speed: 2,

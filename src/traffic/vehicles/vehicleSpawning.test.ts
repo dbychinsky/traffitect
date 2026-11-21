@@ -3,14 +3,15 @@ import type { RoadProfile } from '#/roads/model';
 import type { RoadNetwork, RoadSegment } from '#/roads/network';
 import { buildLaneGraph, type LaneGraph } from '#/traffic/lanes/laneGraph';
 import type { CalculatedRoute } from '#/traffic/routing/model';
-import type { VehicleRoute } from './vehicleModel';
+import type { VehicleRoute } from '#/traffic/vehicles/vehicleModel';
 import {
-    areVehicleRoutesValid,
+    hasValidVehicleRoutes,
     createVehicleRouteSnapshot,
     spawnVehicleRoutes,
     type VehicleRouteSpawnRequest,
-} from './vehicleSpawning';
-import { VehicleSimulation } from './vehicleSimulation';
+    type VehicleBatchSpawnResult,
+} from '#/traffic/vehicles/vehicleSpawning';
+import { VehicleSimulation } from '#/traffic/vehicles/vehicleSimulation';
 
 const NODES = [
     { id: 'west', point: { x: -10, z: 0 } },
@@ -29,7 +30,11 @@ describe('vehicleSpawning', () => {
             createRequest('b', 'south-north-road:forward:0'),
         ];
 
-        const result = spawnVehicleRoutes(simulation, requests, 1);
+        const result: VehicleBatchSpawnResult = spawnVehicleRoutes(
+            simulation,
+            requests,
+            1,
+        );
 
         expect(result.blockedCount).toBe(0);
         expect(result.vehicles).toHaveLength(2);
@@ -47,7 +52,7 @@ describe('vehicleSpawning', () => {
     it('passes the requested type to every vehicle in a route fleet', () => {
         const graph: LaneGraph = createCrossingGraph();
         const simulation = new VehicleSimulation(graph);
-        const result = spawnVehicleRoutes(
+        const result: VehicleBatchSpawnResult = spawnVehicleRoutes(
             simulation,
             [
                 {
@@ -84,7 +89,11 @@ describe('vehicleSpawning', () => {
             createRequest('b', 'south-north-road:forward:0', 6),
         ];
 
-        const result = spawnVehicleRoutes(simulation, requests, 2);
+        const result: VehicleBatchSpawnResult = spawnVehicleRoutes(
+            simulation,
+            requests,
+            2,
+        );
 
         expect(result.blockedCount).toBe(0);
         expect(result.vehicles).toHaveLength(12);
@@ -103,7 +112,11 @@ describe('vehicleSpawning', () => {
             createRequest('a', 'east-west-road:forward:0', 10),
         ];
 
-        const result = spawnVehicleRoutes(simulation, requests, 3);
+        const result: VehicleBatchSpawnResult = spawnVehicleRoutes(
+            simulation,
+            requests,
+            3,
+        );
 
         expect(result.vehicles.length).toBeGreaterThan(0);
         expect(result.blockedCount).toBeGreaterThan(0);
@@ -118,7 +131,7 @@ describe('vehicleSpawning', () => {
             createRequest('a', 'missing-lane:forward:0'),
         ];
 
-        expect(areVehicleRoutesValid(graph, requests)).toBe(false);
+        expect(hasValidVehicleRoutes(graph, requests)).toBe(false);
     });
 
     it('creates independent immutable snapshots for active vehicles', () => {
@@ -134,7 +147,8 @@ describe('vehicleSpawning', () => {
             distance: 6,
         };
 
-        const snapshot = createVehicleRouteSnapshot(calculatedRoute);
+        const snapshot: VehicleRoute =
+            createVehicleRouteSnapshot(calculatedRoute);
 
         expect(snapshot).not.toBe(calculatedRoute);
         expect(snapshot).toEqual(route);

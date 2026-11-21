@@ -1,18 +1,34 @@
-import { useState, type ReactElement } from 'react';
+import { lazy, Suspense, useState, type ReactElement } from 'react';
 import { BrandHeader } from '#/components/BrandHeader';
 import { LaneOverlayToggle } from '#/components/LaneOverlayToggle';
 import { RoadToolbar } from '#/components/RoadToolbar';
 import { RouteControls } from '#/components/RouteControls';
-import { CityScene } from '#/scene/CityScene';
 import styles from './App.module.css';
 
+const CityScene = lazy(() =>
+    import('#/scene/CityScene').then(({ CityScene: scene }) => ({
+        default: scene,
+    })),
+);
+
+/**
+ * Renders the application shell with the city scene and its controls.
+ */
 export default function App(): ReactElement {
     const [isLaneOverlayVisible, setLaneOverlayVisible] = useState(false);
 
     return (
         <div className={styles.app}>
             <main className={styles.sceneArea} aria-label="Traffitect 3D scene">
-                <CityScene isLaneOverlayVisible={isLaneOverlayVisible} />
+                <Suspense
+                    fallback={
+                        <div className={styles.sceneLoading} role="status">
+                            Loading scene…
+                        </div>
+                    }
+                >
+                    <CityScene isLaneOverlayVisible={isLaneOverlayVisible} />
+                </Suspense>
             </main>
             <BrandHeader />
             <div className={styles.leftControls}>

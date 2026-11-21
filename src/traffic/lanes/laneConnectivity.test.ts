@@ -10,15 +10,28 @@ import {
     type RoadNetwork,
     type RoadNode,
     type RoadSegment,
+    type RemoveRoadSectionResult,
 } from '#/roads/network';
-import { useRoadEditorStore } from '#/state/roadEditorStore';
+import {
+    useRoadEditorStore,
+    type RoadEditorState,
+} from '#/state/roadEditorStore';
 import {
     buildLaneGraph,
     type Lane,
     type LaneConnection,
     type LaneGraph,
     type LaneMovementType,
-} from './laneGraph';
+} from '#/traffic/lanes/laneGraph';
+
+type AddedRoadSegment = Extract<
+    AddRoadSegmentResult,
+    { readonly success: true }
+>;
+type InsertedRoadSegment = Extract<
+    InsertRoadSegmentResult,
+    { readonly success: true }
+>;
 
 const CROSS_NODES: readonly RoadNode[] = [
     { id: 'west', point: { x: -10, z: 0 } },
@@ -224,14 +237,15 @@ describe('directed lane connectivity', () => {
                 },
             ],
         });
-        const turns = graph.connections.filter(
+        const turns: LaneConnection[] = graph.connections.filter(
             (connection) =>
                 connection.sourceLaneId.startsWith('west-road:forward') &&
                 connection.movement !== 'straight',
         );
 
-        // The road has two lanes that drive east, but only the outer lane
-        // turns right. The inner lane does not turn into the north road.
+        // The road has two lanes that drive east, but only the outer lane turns
+        // right.
+        // The inner lane does not turn into the north road.
         expect(turns.map((connection) => connection.sourceLaneId)).toEqual([
             'west-road:forward:0',
         ]);
@@ -276,16 +290,17 @@ describe('directed lane connectivity', () => {
             const targetLaneCount: number = graph.lanes.filter((lane) =>
                 lane.id.startsWith('west-road:forward:'),
             ).length;
-            const leftTurn = graph.connections.find(
+            const leftTurn: LaneConnection | undefined = graph.connections.find(
                 (connection) =>
                     connection.sourceLaneId.startsWith('south-road') &&
                     connection.movement === 'left',
             );
-            const rightTurn = graph.connections.find(
-                (connection) =>
-                    connection.sourceLaneId.startsWith('south-road') &&
-                    connection.movement === 'right',
-            );
+            const rightTurn: LaneConnection | undefined =
+                graph.connections.find(
+                    (connection) =>
+                        connection.sourceLaneId.startsWith('south-road') &&
+                        connection.movement === 'right',
+                );
 
             // Index 0 is the rightmost lane of a road in its travel direction.
             expect(
@@ -577,13 +592,13 @@ describe('directed lane connectivity', () => {
     });
 
     it('rebuilds connectivity after automatic segment splitting and removal', () => {
-        const horizontalRoad = expectAddSuccess(
+        const horizontalRoad: AddedRoadSegment = expectAddSuccess(
             addRoadSegment(createRoadNetwork(), null, { x: -5, z: 0 }, null, {
                 x: 5,
                 z: 0,
             }),
         );
-        const intersection = expectInsertSuccess(
+        const intersection: InsertedRoadSegment = expectInsertSuccess(
             insertRoadSegment(
                 horizontalRoad.network,
                 null,
@@ -593,13 +608,13 @@ describe('directed lane connectivity', () => {
             ),
         );
         const splitGraph: LaneGraph = buildLaneGraph(intersection.network);
-        const removableRoad = expectAddSuccess(
+        const removableRoad: AddedRoadSegment = expectAddSuccess(
             addRoadSegment(createRoadNetwork(), null, { x: 0, z: 0 }, null, {
                 x: 2,
                 z: 0,
             }),
         );
-        const removal = removeRoadSection(
+        const removal: RemoveRoadSectionResult = removeRoadSection(
             removableRoad.network,
             removableRoad.segment.id,
             { x: 1, z: 0 },
@@ -637,7 +652,7 @@ describe('lane connectivity with road editor history', () => {
     });
 
     it('rebuilds connectivity after undo and redo', () => {
-        const roadEditor = useRoadEditorStore.getState();
+        const roadEditor: RoadEditorState = useRoadEditorStore.getState();
 
         roadEditor.selectRoadTool('two-lane', 'straight');
         roadEditor.placeRoadPoint({ x: 0, z: 0 });
@@ -751,9 +766,7 @@ function hasNoLaneConnections(lane: Lane): boolean {
     );
 }
 
-function expectAddSuccess(
-    result: AddRoadSegmentResult,
-): Extract<AddRoadSegmentResult, { readonly success: true }> {
+function expectAddSuccess(result: AddRoadSegmentResult): AddedRoadSegment {
     expect(result.success).toBe(true);
 
     if (!result.success) {
@@ -767,7 +780,7 @@ function expectAddSuccess(
 
 function expectInsertSuccess(
     result: InsertRoadSegmentResult,
-): Extract<InsertRoadSegmentResult, { readonly success: true }> {
+): InsertedRoadSegment {
     expect(result.success).toBe(true);
 
     if (!result.success) {

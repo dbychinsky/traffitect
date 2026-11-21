@@ -4,30 +4,42 @@ import {
     insertRoadSegment,
     type RoadNetwork,
     type RoadSegment,
+    type InsertRoadSegmentResult,
 } from '#/roads/network';
 import type { RoadPoint, RoadProfile } from '#/roads/model';
 import {
     buildLaneGraph,
     type LaneConnection,
     type LaneGraph,
+    type Lane,
 } from '#/traffic/lanes/laneGraph';
 import { buildIntersectionConflicts } from '#/traffic/intersections';
-import type { VehicleRoute } from './vehicleModel';
-import { resolveVehicleRoutePaths, type VehicleRoutePath } from './routePaths';
+import type { VehicleRoute, Vehicle } from '#/traffic/vehicles/vehicleModel';
+import {
+    resolveVehicleRoutePaths,
+    type VehicleRoutePath,
+} from '#/traffic/vehicles/routePaths';
 import {
     spawnVehicleRoutes,
     type VehicleRouteSpawnRequest,
-} from './vehicleSpawning';
+    type VehicleBatchSpawnResult,
+} from '#/traffic/vehicles/vehicleSpawning';
 import {
-    areVehicleFootprintsOverlapping,
+    isVehicleFootprintOverlapping,
     createVehicleFootprint,
-} from './vehicleFootprint';
+    type VehicleFootprint,
+} from '#/traffic/vehicles/vehicleFootprint';
 import {
     auditVehicleCollisionStep,
     createVehicleCollisionAudit,
-} from './vehicleCollisionAudit';
-import { VehicleSimulation } from './vehicleSimulation';
-import { AutomaticTrafficGenerator } from './automaticTrafficGenerator';
+    type VehicleCollisionAuditReport,
+} from '#/traffic/vehicles/vehicleCollisionAudit';
+import { VehicleSimulation } from '#/traffic/vehicles/vehicleSimulation';
+import {
+    AutomaticTrafficGenerator,
+    type AutomaticTrafficGenerationResult,
+} from '#/traffic/vehicles/automaticTrafficGenerator';
+import type { IntersectionConflict } from '#/traffic/intersections/intersectionConflicts';
 
 const NODES = [
     { id: 'west', point: { x: -10, z: 0 } },
@@ -53,19 +65,24 @@ describe('vehicle intersection stress scenarios', () => {
             spawnIntervalSeconds: 1,
         });
         const externalNodeIds: ReadonlySet<string> = getExternalNodeIds(graph);
-        let fixedStepAudit = createVehicleCollisionAudit();
-        let interpolationAudit = createVehicleCollisionAudit();
+        let fixedStepAudit: VehicleCollisionAuditReport =
+            createVehicleCollisionAudit();
+        let interpolationAudit: VehicleCollisionAuditReport =
+            createVehicleCollisionAudit();
         let pathTransitionCount: number = 0;
         let connectionSnapshotCount: number = 0;
         let spawnedCount: number = 0;
         const previousPaths: Map<string, string | null> = new Map();
 
         for (let step: number = 0; step < 3000; step += 1) {
-            const result = generator.advance(0.02, simulation);
+            const result: AutomaticTrafficGenerationResult = generator.advance(
+                0.02,
+                simulation,
+            );
 
             if (result.vehicle !== null) {
                 spawnedCount += 1;
-                const lane = graph.lanes.find(
+                const lane: Lane | undefined = graph.lanes.find(
                     (candidate) => candidate.id === result.vehicle?.path?.id,
                 );
 
@@ -75,7 +92,7 @@ describe('vehicle intersection stress scenarios', () => {
             }
 
             simulation.advance(0.02);
-            const vehicles = simulation.getVehicles();
+            const vehicles: readonly Vehicle[] = simulation.getVehicles();
             fixedStepAudit = auditVehicleCollisionStep(
                 fixedStepAudit,
                 vehicles,
@@ -191,7 +208,10 @@ describe('vehicle intersection stress scenarios', () => {
         let spawnedVehicleCount: number = 0;
 
         for (let step: number = 0; step < 2400; step += 1) {
-            const result = generator.advance(1 / 60, simulation);
+            const result: AutomaticTrafficGenerationResult = generator.advance(
+                1 / 60,
+                simulation,
+            );
 
             if (result.vehicle !== null) {
                 spawnedVehicleCount += 1;
@@ -273,7 +293,7 @@ describe('vehicle intersection stress scenarios', () => {
         const receivingLaneRoute: VehicleRoute = createLaneRoute(
             'east-road:forward:0',
         );
-        const simulation = createSimulation(graph);
+        const simulation: VehicleSimulation = createSimulation(graph);
 
         expect(
             simulation.spawn(
@@ -288,7 +308,8 @@ describe('vehicle intersection stress scenarios', () => {
 
         simulation.advance(4);
 
-        const waitingVehicle = simulation.getVehicle('approaching');
+        const waitingVehicle: Vehicle | null =
+            simulation.getVehicle('approaching');
         expect(waitingVehicle?.path?.kind).toBe('lane');
         expect(waitingVehicle?.progress).toBeLessThan(9);
         expect(
@@ -311,7 +332,7 @@ describe('vehicle intersection stress scenarios', () => {
         const receivingLaneRoute: VehicleRoute = createLaneRoute(
             'east-road:forward:0',
         );
-        const simulation = createSimulation(graph);
+        const simulation: VehicleSimulation = createSimulation(graph);
 
         expect(
             simulation.spawn('approaching', approachRoute, 7),
@@ -329,7 +350,8 @@ describe('vehicle intersection stress scenarios', () => {
 
         simulation.advance(2);
 
-        const approachingVehicle = simulation.getVehicle('approaching');
+        const approachingVehicle: Vehicle | null =
+            simulation.getVehicle('approaching');
         expect(approachingVehicle?.path?.kind).toBe('lane');
         expect(approachingVehicle?.progress).toBeLessThanOrEqual(8.7);
         expect(
@@ -415,9 +437,10 @@ describe('vehicle intersection stress scenarios', () => {
                 ),
             ],
         ]);
-        const simulation = createSimulation(graph);
+        const simulation: VehicleSimulation = createSimulation(graph);
         spawnRoutes(simulation, routes);
-        const conflict = findCrossingConflictPair(graph);
+        const conflict: readonly [string, string] =
+            findCrossingConflictPair(graph);
         const metrics: StressMetrics = measureSimulation(
             simulation,
             graph,
@@ -444,7 +467,7 @@ describe('vehicle intersection stress scenarios', () => {
             createRouteFromConnection(firstConnection);
         const secondRoute: VehicleRoute =
             createRouteFromConnection(secondConnection);
-        const simulation = createSimulation(graph);
+        const simulation: VehicleSimulation = createSimulation(graph);
 
         expect(simulation.spawn('first', firstRoute)).not.toBeNull();
         expect(simulation.spawn('second', secondRoute)).not.toBeNull();
@@ -510,7 +533,7 @@ describe('vehicle intersection stress scenarios', () => {
         expect(resolveVehicleRoutePaths(graph, rightRoute)).toHaveLength(
             rightRoute.steps.length,
         );
-        const simulation = createSimulation(graph);
+        const simulation: VehicleSimulation = createSimulation(graph);
         expect(simulation.spawn('straight', straightRoute, 0)).not.toBeNull();
         expect(simulation.spawn('right', rightRoute, 0)).not.toBeNull();
         expect(simulation.spawn('left', leftRoute, 0)).not.toBeNull();
@@ -558,7 +581,7 @@ describe('vehicle intersection stress scenarios', () => {
             ['vehicle-1', route],
             ['vehicle-2', route],
         ]);
-        const simulation = createSimulation(graph);
+        const simulation: VehicleSimulation = createSimulation(graph);
         expect(simulation.spawn('vehicle-1', route, 0)).not.toBeNull();
         expect(simulation.spawn('vehicle-2', route, 3)).not.toBeNull();
 
@@ -648,7 +671,11 @@ describe('vehicle intersection stress scenarios', () => {
             fixedStepSeconds: 0.02,
             speed: 2,
         });
-        const spawnResult = spawnVehicleRoutes(simulation, requests, 1);
+        const spawnResult: VehicleBatchSpawnResult = spawnVehicleRoutes(
+            simulation,
+            requests,
+            1,
+        );
 
         for (const vehicle of spawnResult.vehicles) {
             routesById.set(
@@ -675,8 +702,9 @@ describe('vehicle intersection stress scenarios', () => {
         expect(metrics.maximumQueueLength).toBeGreaterThanOrEqual(2);
         // The M8.2 graph retains all physically valid junction movements, so
         // this stress fixture has a larger conflict set than the former
-        // rejected-movement graph. Keep a bounded regression guard for the
-        // measured fixed-step update rather than assuming the old ceiling.
+        // rejected-movement graph.
+        // Keep a bounded regression guard for the measured fixed-step update
+        // rather than assuming the old ceiling.
         expect(metrics.maximumUpdateDurationMilliseconds).toBeLessThan(40);
     });
 
@@ -714,7 +742,7 @@ describe('vehicle intersection stress scenarios', () => {
         const routes: ReadonlyMap<string, VehicleRoute> = new Map([
             ['vehicle-1', route],
         ]);
-        const simulation = createSimulation(graph);
+        const simulation: VehicleSimulation = createSimulation(graph);
         expect(simulation.spawn('vehicle-1', route, 0)).not.toBeNull();
 
         const metrics: StressMetrics = measureSimulation(
@@ -763,8 +791,10 @@ function measureSixArmLiveness(
     seconds: number,
     fixedStepSeconds: number,
 ): SixArmLivenessMetrics {
-    let fixedStepAudit = createVehicleCollisionAudit();
-    let interpolationAudit = createVehicleCollisionAudit();
+    let fixedStepAudit: VehicleCollisionAuditReport =
+        createVehicleCollisionAudit();
+    let interpolationAudit: VehicleCollisionAuditReport =
+        createVehicleCollisionAudit();
     let spawnedVehicleCount: number = 0;
     let completedVehicleCount: number = 0;
     let maximumZeroProgressWindowSeconds: number = 0;
@@ -775,7 +805,10 @@ function measureSixArmLiveness(
     const stepsPerWindow: number = Math.ceil(10 / fixedStepSeconds);
 
     for (let step: number = 0; step < stepCount; step += 1) {
-        const result = generator.advance(fixedStepSeconds, simulation);
+        const result: AutomaticTrafficGenerationResult = generator.advance(
+            fixedStepSeconds,
+            simulation,
+        );
 
         if (result.vehicle !== null) {
             spawnedVehicleCount += 1;
@@ -869,8 +902,8 @@ function measureSimulation(
             maximumUpdateDurationMilliseconds,
             performance.now() - startTime,
         );
-        const vehicles = simulation.getVehicles();
-        const waitingVehicles = vehicles.filter(
+        const vehicles: readonly Vehicle[] = simulation.getVehicles();
+        const waitingVehicles: Vehicle[] = vehicles.filter(
             (vehicle) =>
                 vehicle.movementState === 'running' && vehicle.speed <= 0.01,
         );
@@ -903,7 +936,7 @@ function measureSimulation(
                 routePaths[currentPathIndex];
             const nextPath: VehicleRoutePath | undefined =
                 routePaths[currentPathIndex + 1];
-            const isWaitingForReservation =
+            const isWaitingForReservation: boolean =
                 vehicle.speed <= 0.01 &&
                 currentPath?.step.kind === 'lane' &&
                 nextPath?.step.kind === 'connection' &&
@@ -1050,7 +1083,7 @@ function createXIntersectionGraph(): LaneGraph {
 }
 
 function createSixArmGraph(): LaneGraph {
-    const nodes = [
+    const nodes: { id: string; point: { x: number; z: number } }[] = [
         { id: 'center', point: { x: 0, z: 0 } },
         { id: 'north', point: { x: 0, z: 10 } },
         { id: 'north-east', point: { x: 8, z: 6 } },
@@ -1089,7 +1122,7 @@ function createCanvasThreeRoadNetwork(): RoadNetwork {
     let network: RoadNetwork = createRoadNetwork();
 
     for (const [startPoint, endPoint] of roads) {
-        const result = insertRoadSegment(
+        const result: InsertRoadSegmentResult = insertRoadSegment(
             network,
             null,
             startPoint,
@@ -1132,7 +1165,7 @@ function createTwoRampNetwork(profile: RoadProfile = 'two-lane'): RoadNetwork {
     let network: RoadNetwork = createRoadNetwork();
 
     for (const [startPoint, endPoint] of roads) {
-        const result = insertRoadSegment(
+        const result: InsertRoadSegmentResult = insertRoadSegment(
             network,
             null,
             startPoint,
@@ -1180,7 +1213,9 @@ function assertNoPhysicalVehicleOverlap(
         firstIndex < vehicles.length;
         firstIndex += 1
     ) {
-        const firstFootprint = createVehicleFootprint(vehicles[firstIndex]);
+        const firstFootprint: VehicleFootprint | null = createVehicleFootprint(
+            vehicles[firstIndex],
+        );
 
         if (firstFootprint === null) {
             continue;
@@ -1191,13 +1226,12 @@ function assertNoPhysicalVehicleOverlap(
             secondIndex < vehicles.length;
             secondIndex += 1
         ) {
-            const secondFootprint = createVehicleFootprint(
-                vehicles[secondIndex],
-            );
+            const secondFootprint: VehicleFootprint | null =
+                createVehicleFootprint(vehicles[secondIndex]);
 
             if (
                 secondFootprint !== null &&
-                areVehicleFootprintsOverlapping(firstFootprint, secondFootprint)
+                isVehicleFootprintOverlapping(firstFootprint, secondFootprint)
             ) {
                 throw new Error(
                     `Physical vehicle overlap at step ${step}: ${vehicles[firstIndex].id} and ${vehicles[secondIndex].id}.`,
@@ -1234,9 +1268,10 @@ function findConnection(
 }
 
 function findCrossingConflictPair(graph: LaneGraph): readonly [string, string] {
-    const conflict = buildIntersectionConflicts(graph).conflicts.find(
-        (candidate) => candidate.type === 'crossing',
-    );
+    const conflict: IntersectionConflict | undefined =
+        buildIntersectionConflicts(graph).conflicts.find(
+            (candidate) => candidate.type === 'crossing',
+        );
 
     if (conflict === undefined) {
         throw new Error('Expected a crossing conflict.');
@@ -1248,7 +1283,8 @@ function findCrossingConflictPair(graph: LaneGraph): readonly [string, string] {
 function findNonConflictingConnectionPair(
     graph: LaneGraph,
 ): readonly [LaneConnection, LaneConnection] {
-    const conflicts = buildIntersectionConflicts(graph).conflicts;
+    const conflicts: readonly IntersectionConflict[] =
+        buildIntersectionConflicts(graph).conflicts;
     const issueIds: ReadonlySet<string> = new Set(
         graph.trajectoryIssues.map((issue) => issue.connectionId),
     );

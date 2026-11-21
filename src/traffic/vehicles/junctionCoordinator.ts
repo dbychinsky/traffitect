@@ -4,24 +4,37 @@ import {
     buildIntersectionPriorities,
     type IntersectionPriorityDecisionEntry,
 } from '#/traffic/intersections';
+import type { IntersectionConflictGraph } from '#/traffic/intersections/intersectionConflicts';
+import type { IntersectionPriorityGraph } from '#/traffic/intersections/priorityModel';
+import { DEFAULT_FIXED_STEP_SECONDS } from '#/traffic/vehicles/fixedStep';
+import {
+    compareVehicles,
+    createConnectionPairKey,
+    findYieldCycles,
+    getFrontmostApproachingVehicles,
+    getYieldingConnectionId,
+} from '#/traffic/vehicles/junctionCoordinatorGraph';
 
-/** Waiting-time advantage that gives a merging approach fairness priority. */
-const MERGE_FAIRNESS_WAIT_SECONDS: number = 0.5;
-const DEFAULT_FIXED_STEP_SECONDS: number = 1 / 60;
 /**
- * Safety margin between the moment a yielding vehicle clears a junction and
- * the moment a vehicle with priority enters the coordination window.
+ * Waiting-time advantage that gives a merging approach fairness priority.
+ */
+const MERGE_FAIRNESS_WAIT_SECONDS: number = 0.5;
+/**
+ * Safety margin between the moment a yielding vehicle clears a junction and the
+ * moment a vehicle with priority enters the coordination window.
  */
 const ONCOMING_GAP_MARGIN_SECONDS: number = 0.5;
-/** Vehicles slower than this are queueing, not arriving, and are not oncoming. */
+/**
+ * Vehicles slower than this are queueing, not arriving, and are not oncoming.
+ */
 export const ONCOMING_MINIMUM_SPEED: number = 0.3;
 
 /**
- * Priority reasons that make a vehicle wait for a gap. Both are strict orders
- * that no vehicle can use to wait for itself: road weight, and a left turn that
- * yields to oncoming straight and right movements. Priority to the right
- * between equal roads is left out, because it can form cycles at four-way
- * junctions.
+ * Priority reasons that make a vehicle wait for a gap.
+ * Both are strict orders that no vehicle can use to wait for itself: road
+ * weight, and a left turn that yields to oncoming straight and right movements.
+ * Priority to the right between equal roads is left out, because it can form
+ * cycles at four-way junctions.
  */
 const GAP_PRIORITY_REASONS: ReadonlySet<string> = new Set([
     'priority-to-heavier-road',
@@ -29,49 +42,64 @@ const GAP_PRIORITY_REASONS: ReadonlySet<string> = new Set([
     'left-turn-yields-to-oncoming-straight',
 ]);
 
-/** Describes one vehicle that is approaching or occupying a junction movement. */
+/**
+ * Describes one vehicle that is approaching or occupying a junction movement.
+ */
 export interface JunctionVehicleState {
-    /** Distance remaining on the approach lane before the connection. */
+    /**
+     * Distance remaining on the approach lane before the connection.
+     */
     readonly approachDistance?: number;
-    /** Identifies the physical approach lane shared by alternative movements. */
+    /**
+     * Identifies the physical approach lane shared by alternative movements.
+     */
     readonly approachLaneId?: string;
     /**
-     * Estimated time until the vehicle has fully cleared its junction
-     * movement and left a following gap on the receiving lane, counted from
-     * now. A vehicle that must yield uses it to decide whether it crosses
-     * before a vehicle with priority arrives.
+     * Estimated time until the vehicle has fully cleared its junction movement
+     * and left a following gap on the receiving lane, counted from now.
+     * A vehicle that must yield uses it to decide whether it crosses before a
+     * vehicle with priority arrives.
      */
     readonly clearanceSeconds?: number;
     /**
-     * Estimated time until the vehicle enters the coordination window, which
-     * is zero for a vehicle already inside it. From then on, every other
-     * vehicle that conflicts with it yields to anything inside the junction,
-     * so a vehicle with priority is only undisturbed if the junction is free
-     * before this time.
+     * Estimated time until the vehicle enters the coordination window, which is
+     * zero for a vehicle already inside it.
+     * From then on, every other vehicle that conflicts with it yields to
+     * anything inside the junction, so a vehicle with priority is only
+     * undisturbed if the junction is free before this time.
      */
     readonly coordinationSeconds?: number;
     readonly connectionId: LaneConnectionId;
     readonly id: string;
     /**
      * Marks a moving vehicle that is still too far away to take part in
-     * admission. It never receives a grant and never yields. It only tells
-     * yielding vehicles that a vehicle with priority is on its way.
+     * admission.
+     * It never receives a grant and never yields.
+     * It only tells yielding vehicles that a vehicle with priority is on its
+     * way.
      */
     readonly isDistant?: boolean;
     /**
      * Marks an approaching vehicle that can no longer brake comfortably before
-     * the stop line. An existing grant for such a vehicle is kept, because
-     * revoking it would force an instant stop at the junction entry.
+     * the stop line.
+     * An existing grant for such a vehicle is kept, because revoking it would
+     * force an instant stop at the junction entry.
      */
     readonly isCommittedToEntry?: boolean;
     readonly isInConnection: boolean;
-    /** Identifies the lane that receives this movement after the junction. */
+    /**
+     * Identifies the lane that receives this movement after the junction.
+     */
     readonly receivingLaneId?: string;
-    /** Current speed of an approaching vehicle. */
+    /**
+     * Current speed of an approaching vehicle.
+     */
     readonly speed?: number;
 }
 
-/** Contains the safe admission result for one fixed simulation step. */
+/**
+ * Contains the safe admission result for one fixed simulation step.
+ */
 export interface JunctionAdmissionDecision {
     readonly blockedConnectionIds: ReadonlySet<LaneConnectionId>;
     readonly deadlockBreakResolutions: number;
@@ -79,7 +107,9 @@ export interface JunctionAdmissionDecision {
     readonly yieldingVehicleIds: ReadonlySet<string>;
 }
 
-/** Coordinates conflicting junction movements for one immutable lane graph. */
+/**
+ * Coordinates conflicting junction movements for one immutable lane graph.
+ */
 export class JunctionCoordinator {
     private readonly decisionsByPair: ReadonlyMap<
         string,
@@ -93,7 +123,9 @@ export class JunctionCoordinator {
         LaneConnectionId,
         string
     > = new Map();
-    /** Identifies the vehicle that holds each connection grant. */
+    /**
+     * Identifies the vehicle that holds each connection grant.
+     */
     private readonly grantedVehicleIdByConnection: Map<
         LaneConnectionId,
         string
@@ -113,8 +145,10 @@ export class JunctionCoordinator {
             1,
             Math.round(MERGE_FAIRNESS_WAIT_SECONDS / fixedStepSeconds),
         );
-        const conflicts = buildIntersectionConflicts(graph);
-        const priorities = buildIntersectionPriorities(graph, conflicts);
+        const conflicts: IntersectionConflictGraph =
+            buildIntersectionConflicts(graph);
+        const priorities: IntersectionPriorityGraph =
+            buildIntersectionPriorities(graph, conflicts);
         this.conflictedConnectionIds = new Set(
             priorities.decisions.flatMap((decision) => [
                 decision.firstConnectionId,
@@ -143,14 +177,18 @@ export class JunctionCoordinator {
         return this.conflictedConnectionIds.has(connectionId);
     }
 
-    /** Returns approaching vehicles that must wait before entering a connection. */
+    /**
+     * Returns approaching vehicles that must wait before entering a connection.
+     */
     getYieldingVehicleIds(
         vehicles: readonly JunctionVehicleState[],
     ): ReadonlySet<string> {
         return this.getAdmissionDecision(vehicles).yieldingVehicleIds;
     }
 
-    /** Selects safe movement grants while preserving existing priority rules. */
+    /**
+     * Selects safe movement grants while preserving existing priority rules.
+     */
     getAdmissionDecision(
         allVehicles: readonly JunctionVehicleState[],
         blockedConnectionIds: ReadonlySet<LaneConnectionId> = new Set(),
@@ -190,7 +228,7 @@ export class JunctionCoordinator {
                 blockedConnectionIds.has(vehicle.connectionId) ||
                 this.hasForeignReceivingLaneReservation(vehicle) ||
                 this.hasOlderMergingCompetitor(vehicle, approachingVehicles) ||
-                this.mustYield(vehicle, coordinationVehicles)
+                this.shouldYield(vehicle, coordinationVehicles)
             ) {
                 yieldingVehicleIds.add(vehicle.id);
             }
@@ -220,7 +258,7 @@ export class JunctionCoordinator {
 
         for (const cycle of findYieldCycles(
             approachingVehicles,
-            (first, second) => this.mustYieldTo(first, second),
+            (first, second) => this.shouldYieldTo(first, second),
         )) {
             if (
                 cycle.some((candidate) =>
@@ -325,7 +363,9 @@ export class JunctionCoordinator {
         });
     }
 
-    /** Clears deterministic fairness state when a simulation is reset. */
+    /**
+     * Clears deterministic fairness state when a simulation is reset.
+     */
     reset(): void {
         this.waitingTicksByConnection.clear();
         this.activeGrantedConnectionIds.clear();
@@ -347,20 +387,23 @@ export class JunctionCoordinator {
      * make an oncoming vehicle with priority brake.
      *
      * A vehicle waits when a vehicle on a heavier road would reach the junction
-     * before the vehicle has cleared it, plus a margin. The oncoming vehicle may
-     * still be far away or already inside the coordination window. Looking at
-     * the second case also revokes a grant that the waiting vehicle received
-     * while the heavier road was still empty.
+     * before the vehicle has cleared it, plus a margin.
+     * The oncoming vehicle may still be far away or already inside the
+     * coordination window.
+     * Looking at the second case also revokes a grant that the waiting vehicle
+     * received while the heavier road was still empty.
      *
-     * Only road weight and the left-turn rule count. Priority to the right
-     * between equal roads can form a cycle of waiting vehicles at a four-way
-     * junction, so it is left out. Only a vehicle that is moving and
-     * not blocked counts as oncoming. A vehicle that cannot brake
-     * comfortably any more is already committed and keeps going.
+     * Only road weight and the left-turn rule count.
+     * Priority to the right between equal roads can form a cycle of waiting
+     * vehicles at a four-way junction, so it is left out.
+     * Only a vehicle that is moving and not blocked counts as oncoming.
+     * A vehicle that cannot brake comfortably any more is already committed and
+     * keeps going.
      *
      * A steady stream on a heavy road can hold a lighter road back for as long
-     * as the stream lasts. The vehicle then waits until the detour search of
-     * the simulation sends it elsewhere.
+     * as the stream lasts.
+     * The vehicle then waits until the detour search of the simulation sends it
+     * elsewhere.
      */
     private findVehiclesYieldingToOncoming(
         approachingVehicles: readonly JunctionVehicleState[],
@@ -427,17 +470,17 @@ export class JunctionCoordinator {
         );
     }
 
-    private mustYield(
+    private shouldYield(
         vehicle: JunctionVehicleState,
         vehicles: readonly JunctionVehicleState[],
     ): boolean {
         return vehicles.some(
             (other) =>
-                other.id !== vehicle.id && this.mustYieldTo(vehicle, other),
+                other.id !== vehicle.id && this.shouldYieldTo(vehicle, other),
         );
     }
 
-    private mustYieldTo(
+    private shouldYieldTo(
         vehicle: JunctionVehicleState,
         other: JunctionVehicleState,
     ): boolean {
@@ -591,7 +634,10 @@ export class JunctionCoordinator {
         );
     }
 
-    /** Allows merge fairness to override only merging yields, never other priority rules. */
+    /**
+     * Allows merge fairness to override only merging yields, never other
+     * priority rules.
+     */
     private canOverrideYieldForMergeFairness(
         vehicle: JunctionVehicleState,
         approachingVehicles: readonly JunctionVehicleState[],
@@ -603,15 +649,17 @@ export class JunctionCoordinator {
                 (other) =>
                     other.id !== vehicle.id &&
                     !this.isMergingConflict(vehicle, other) &&
-                    this.mustYieldTo(vehicle, other),
+                    this.shouldYieldTo(vehicle, other),
             )
         );
     }
 
     /**
      * Returns whether two movements merge into one lane without a right-of-way
-     * order. Merge fairness applies only to such pairs. It must never override
-     * an order that a right-of-way rule, such as road weight, has decided.
+     * order.
+     * Merge fairness applies only to such pairs.
+     * It must never override an order that a right-of-way rule, such as road
+     * weight, has decided.
      */
     private isMergingConflict(
         first: JunctionVehicleState,
@@ -703,7 +751,8 @@ export class JunctionCoordinator {
 
             this.rememberGrant(candidate);
             grantedVehicles.push(candidate);
-            // A merge fairness grant overrides an earlier yield in the same step.
+            // A merge fairness grant overrides an earlier yield in the same
+            // step.
             yieldingVehicleIds.delete(candidate.id);
             this.addConflictingYielders(
                 candidate,
@@ -727,9 +776,9 @@ export class JunctionCoordinator {
         for (const connectionId of this.activeGrantedConnectionIds) {
             const grantedVehicleId: string | undefined =
                 this.grantedVehicleIdByConnection.get(connectionId);
-            // Only the granted vehicle keeps the grant. A same-movement
-            // leader that already occupies the connection does not release
-            // the grant of its follower.
+            // Only the granted vehicle keeps the grant.
+            // A same-movement leader that already occupies the connection does
+            // not release the grant of its follower.
             const activeVehicle: JunctionVehicleState | undefined =
                 approachingVehicles.find(
                     (vehicle) =>
@@ -747,9 +796,10 @@ export class JunctionCoordinator {
                 activeVehicle?.isCommittedToEntry === true;
 
             // Waiting time restarts when the granted vehicle enters, not when
-            // the grant is issued. Restarting at grant time would make a
-            // merging competitor look older on the next step and revoke the
-            // grant of the vehicle that had waited longer.
+            // the grant is issued.
+            // Restarting at grant time would make a merging competitor look
+            // older on the next step and revoke the grant of the vehicle that
+            // had waited longer.
             if (hasGrantedVehicleEntered) {
                 this.waitingTicksByConnection.set(connectionId, 0);
             }
@@ -770,169 +820,4 @@ export class JunctionCoordinator {
             }
         }
     }
-}
-
-function getFrontmostApproachingVehicles(
-    vehicles: readonly JunctionVehicleState[],
-): readonly JunctionVehicleState[] {
-    const frontmostByApproach: Map<string, JunctionVehicleState> = new Map();
-
-    for (const vehicle of vehicles) {
-        if (vehicle.isInConnection) {
-            continue;
-        }
-
-        const approachKey: string =
-            vehicle.approachLaneId ?? vehicle.connectionId;
-        const current: JunctionVehicleState | undefined =
-            frontmostByApproach.get(approachKey);
-
-        if (
-            current === undefined ||
-            compareApproachVehicles(vehicle, current) < 0
-        ) {
-            frontmostByApproach.set(approachKey, vehicle);
-        }
-    }
-
-    return [...frontmostByApproach.values()].sort(compareApproachVehicles);
-}
-
-function compareApproachVehicles(
-    first: JunctionVehicleState,
-    second: JunctionVehicleState,
-): number {
-    const distanceDifference: number =
-        (first.approachDistance ?? Number.POSITIVE_INFINITY) -
-        (second.approachDistance ?? Number.POSITIVE_INFINITY);
-
-    return distanceDifference !== 0
-        ? distanceDifference
-        : compareVehicles(first, second);
-}
-
-function findYieldCycles(
-    vehicles: readonly JunctionVehicleState[],
-    isYieldEdge: (
-        first: JunctionVehicleState,
-        second: JunctionVehicleState,
-    ) => boolean,
-): readonly (readonly JunctionVehicleState[])[] {
-    const vehiclesById: ReadonlyMap<string, JunctionVehicleState> = new Map(
-        vehicles.map((vehicle) => [vehicle.id, vehicle]),
-    );
-    const successorsById: ReadonlyMap<string, readonly string[]> = new Map(
-        vehicles.map((vehicle) => [
-            vehicle.id,
-            vehicles
-                .filter(
-                    (other) =>
-                        other.id !== vehicle.id && isYieldEdge(vehicle, other),
-                )
-                .map((other) => other.id)
-                .sort((first, second) => first.localeCompare(second)),
-        ]),
-    );
-    const indexById: Map<string, number> = new Map();
-    const lowLinkById: Map<string, number> = new Map();
-    const stack: string[] = [];
-    const stackIds: Set<string> = new Set();
-    const components: JunctionVehicleState[][] = [];
-    let nextIndex: number = 0;
-
-    const visit = (vehicleId: string): void => {
-        indexById.set(vehicleId, nextIndex);
-        lowLinkById.set(vehicleId, nextIndex);
-        nextIndex += 1;
-        stack.push(vehicleId);
-        stackIds.add(vehicleId);
-
-        for (const successorId of successorsById.get(vehicleId) ?? []) {
-            if (!indexById.has(successorId)) {
-                visit(successorId);
-                lowLinkById.set(
-                    vehicleId,
-                    Math.min(
-                        lowLinkById.get(vehicleId) ?? Number.MAX_SAFE_INTEGER,
-                        lowLinkById.get(successorId) ?? Number.MAX_SAFE_INTEGER,
-                    ),
-                );
-            } else if (stackIds.has(successorId)) {
-                lowLinkById.set(
-                    vehicleId,
-                    Math.min(
-                        lowLinkById.get(vehicleId) ?? Number.MAX_SAFE_INTEGER,
-                        indexById.get(successorId) ?? Number.MAX_SAFE_INTEGER,
-                    ),
-                );
-            }
-        }
-
-        if (lowLinkById.get(vehicleId) !== indexById.get(vehicleId)) {
-            return;
-        }
-
-        const component: JunctionVehicleState[] = [];
-        let memberId: string | undefined;
-
-        do {
-            memberId = stack.pop();
-            if (memberId !== undefined) {
-                stackIds.delete(memberId);
-                const member: JunctionVehicleState | undefined =
-                    vehiclesById.get(memberId);
-                if (member !== undefined) {
-                    component.push(member);
-                }
-            }
-        } while (memberId !== undefined && memberId !== vehicleId);
-
-        if (component.length > 1) {
-            components.push(component.sort(compareVehicles));
-        }
-    };
-
-    for (const vehicle of vehicles) {
-        if (!indexById.has(vehicle.id)) {
-            visit(vehicle.id);
-        }
-    }
-
-    return components.sort((first, second) =>
-        first[0].id.localeCompare(second[0].id),
-    );
-}
-
-function compareVehicles(
-    first: JunctionVehicleState,
-    second: JunctionVehicleState,
-): number {
-    return first.id.localeCompare(second.id);
-}
-
-function getYieldingConnectionId(
-    decision: IntersectionPriorityDecisionEntry,
-): LaneConnectionId {
-    if (decision.decision === 'first-yields') {
-        return decision.firstConnectionId;
-    }
-
-    if (decision.decision === 'second-yields') {
-        return decision.secondConnectionId;
-    }
-
-    return decision.firstConnectionId.localeCompare(
-        decision.secondConnectionId,
-    ) <= 0
-        ? decision.secondConnectionId
-        : decision.firstConnectionId;
-}
-
-function createConnectionPairKey(
-    firstConnectionId: LaneConnectionId,
-    secondConnectionId: LaneConnectionId,
-): string {
-    return firstConnectionId.localeCompare(secondConnectionId) <= 0
-        ? `${firstConnectionId}|${secondConnectionId}`
-        : `${secondConnectionId}|${firstConnectionId}`;
 }

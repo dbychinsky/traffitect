@@ -1,3 +1,6 @@
+/**
+ * Colour tokens of the 3D scene.
+ */
 export const sceneColors = {
     background: '#18232d',
     ground: '#53616a',

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
     DEFAULT_ROAD_MARKING_STANDARD,
     ROAD_MARKING_STANDARDS,
-} from './roadMarkingStandards';
+} from '#/roads/markings/roadMarkingStandards';
 
 describe('road marking standards', () => {
     it('registers US as the immutable default standard', () => {

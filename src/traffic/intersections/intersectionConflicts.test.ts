@@ -13,7 +13,7 @@ import {
     buildIntersectionConflicts,
     type IntersectionConflict,
     type IntersectionConflictGraph,
-} from './intersectionConflicts';
+} from '#/traffic/intersections/intersectionConflicts';
 
 const NODES: readonly RoadNode[] = [
     { id: 'west', point: { x: -10, z: 0 } },
@@ -708,7 +708,9 @@ describe('intersection conflict detection', () => {
     });
 });
 
-/** Approach and departure context lengths around each junction trajectory. */
+/**
+ * Approach and departure context lengths around each junction trajectory.
+ */
 const JUNCTION_CONTEXT_PATH_LENGTH: number = 5;
 
 function findConflict(
@@ -788,7 +790,10 @@ function createManualMovement(
 function createManualGraph(movements: readonly ManualMovement[]): LaneGraph {
     const lanes: Lane[] = [];
     const connections: LaneConnection[] = [];
-    const trajectories = movements.map((movement) => {
+    const trajectories: {
+        connectionId: string;
+        points: readonly RoadPoint[];
+    }[] = movements.map((movement) => {
         const sourceLaneId: string = `${movement.id}:source`;
         const targetLaneId: string =
             movement.targetLaneId ?? `${movement.id}:target`;

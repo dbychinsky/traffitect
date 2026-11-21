@@ -1,16 +1,22 @@
-import { create } from 'zustand';
+import { create, type UseBoundStore, type StoreApi } from 'zustand';
 import type {
     CalculatedRoute,
     RoutingLanePosition,
 } from '#/traffic/routing/model';
 
-/** Identifies the endpoint currently selected from the road scene. */
+/**
+ * Identifies the endpoint currently selected from the road scene.
+ */
 export type RouteSelectionMode = 'destination' | 'none' | 'start';
 
-/** Identifies one independently configured vehicle route. */
+/**
+ * Identifies one independently configured vehicle route.
+ */
 export type RouteSlotId = 'a' | 'b';
 
-/** Stores the selected points and calculated route for one route slot. */
+/**
+ * Stores the selected points and calculated route for one route slot.
+ */
 export interface VehicleRouteSlot {
     readonly destination: RoutingLanePosition | null;
     readonly route: CalculatedRoute | null;
@@ -18,7 +24,9 @@ export interface VehicleRouteSlot {
     readonly status: VehicleRoutingStatus;
 }
 
-/** Describes the lifecycle of one configured vehicle route. */
+/**
+ * Describes the lifecycle of one configured vehicle route.
+ */
 export type VehicleRoutingStatus =
     | 'idle'
     | 'invalid'
@@ -28,7 +36,10 @@ export type VehicleRoutingStatus =
     | 'selecting-start'
     | 'unavailable';
 
-interface VehicleRoutingState {
+/**
+ * Holds the route slots and the selection state of manual routes.
+ */
+export interface VehicleRoutingState {
     readonly activeSlot: RouteSlotId;
     readonly slots: Readonly<Record<RouteSlotId, VehicleRouteSlot>>;
     invalidateRoute: () => void;
@@ -44,8 +55,12 @@ interface VehicleRoutingState {
     setStatusForSlot: (slot: RouteSlotId, status: VehicleRoutingStatus) => void;
 }
 
-/** Holds selected route endpoints and route lifecycle state without frame data. */
-export const useVehicleRoutingStore = create<VehicleRoutingState>()((set) => ({
+/**
+ * Holds selected route endpoints and route lifecycle state without frame data.
+ */
+export const useVehicleRoutingStore: UseBoundStore<
+    StoreApi<VehicleRoutingState>
+> = create<VehicleRoutingState>()((set) => ({
     activeSlot: 'a',
     slots: {
         a: createEmptyRouteSlot(),

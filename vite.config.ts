@@ -9,4 +9,23 @@ export default defineConfig({
             '#': fileURLToPath(new URL('./src', import.meta.url)),
         },
     },
+    build: {
+        modulePreload: false,
+        rolldownOptions: {
+            output: {
+                codeSplitting: {
+                    groups: [
+                        {
+                            name: 'three',
+                            test: /[\\/]node_modules[\\/]three[\\/]/,
+                        },
+                        {
+                            name: 'react-three',
+                            test: /[\\/]node_modules[\\/](@react-three|three-stdlib|zustand)[\\/]/,
+                        },
+                    ],
+                },
+            },
+        },
+    },
 });

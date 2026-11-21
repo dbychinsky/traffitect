@@ -16,15 +16,33 @@ import {
     type AddRoadSegmentResult,
     type InsertCurvedRoadSegmentResult,
     type InsertRoadSegmentResult,
-} from './network';
-import type { RoadPoint } from './model';
+    type RoadConnection,
+    type RoadNode,
+    type RoadSegmentHit,
+    type RemoveRoadSectionResult,
+    type RoadNetwork,
+} from '#/roads/network';
+import type { RoadPoint } from '#/roads/model';
+
+type AddedRoadSegment = Extract<
+    AddRoadSegmentResult,
+    { readonly success: true }
+>;
+type InsertedCurvedRoadSegment = Extract<
+    InsertCurvedRoadSegmentResult,
+    { readonly success: true }
+>;
+type InsertedRoadSegment = Extract<
+    InsertRoadSegmentResult,
+    { readonly success: true }
+>;
 
 const FIRST_POINT: RoadPoint = { x: 0, z: 0 };
 const SECOND_POINT: RoadPoint = { x: 10, z: 0 };
 
 describe('road network', () => {
     it('creates two nodes and one segment for an isolated road', () => {
-        const result = expectSuccess(
+        const result: AddedRoadSegment = expectSuccess(
             addRoadSegment(
                 createRoadNetwork(),
                 null,
@@ -46,7 +64,7 @@ describe('road network', () => {
     });
 
     it('stores one-way direction from the start node to the end node', () => {
-        const result = expectSuccess(
+        const result: AddedRoadSegment = expectSuccess(
             addRoadSegment(
                 createRoadNetwork(),
                 null,
@@ -66,7 +84,7 @@ describe('road network', () => {
     });
 
     it('reuses an existing endpoint node when continuing a road', () => {
-        const firstRoad = expectSuccess(
+        const firstRoad: AddedRoadSegment = expectSuccess(
             addRoadSegment(
                 createRoadNetwork(),
                 null,
@@ -75,7 +93,7 @@ describe('road network', () => {
                 SECOND_POINT,
             ),
         );
-        const continuedRoad = expectSuccess(
+        const continuedRoad: AddedRoadSegment = expectSuccess(
             addRoadSegment(
                 firstRoad.network,
                 firstRoad.segment.endNodeId,
@@ -92,7 +110,7 @@ describe('road network', () => {
     });
 
     it('reuses both existing endpoint nodes when connecting roads', () => {
-        const firstRoad = expectSuccess(
+        const firstRoad: AddedRoadSegment = expectSuccess(
             addRoadSegment(
                 createRoadNetwork(),
                 null,
@@ -101,13 +119,13 @@ describe('road network', () => {
                 SECOND_POINT,
             ),
         );
-        const secondRoad = expectSuccess(
+        const secondRoad: AddedRoadSegment = expectSuccess(
             addRoadSegment(firstRoad.network, null, { x: 20, z: 0 }, null, {
                 x: 30,
                 z: 0,
             }),
         );
-        const connectingRoad = expectSuccess(
+        const connectingRoad: AddedRoadSegment = expectSuccess(
             addRoadSegment(
                 secondRoad.network,
                 firstRoad.segment.endNodeId,
@@ -127,7 +145,7 @@ describe('road network', () => {
     });
 
     it('forms one connected component for three connected roads', () => {
-        const firstRoad = expectSuccess(
+        const firstRoad: AddedRoadSegment = expectSuccess(
             addRoadSegment(
                 createRoadNetwork(),
                 null,
@@ -136,7 +154,7 @@ describe('road network', () => {
                 SECOND_POINT,
             ),
         );
-        const secondRoad = expectSuccess(
+        const secondRoad: AddedRoadSegment = expectSuccess(
             addRoadSegment(
                 firstRoad.network,
                 firstRoad.segment.endNodeId,
@@ -145,7 +163,7 @@ describe('road network', () => {
                 { x: 20, z: 0 },
             ),
         );
-        const thirdRoad = expectSuccess(
+        const thirdRoad: AddedRoadSegment = expectSuccess(
             addRoadSegment(
                 secondRoad.network,
                 secondRoad.segment.endNodeId,
@@ -164,7 +182,7 @@ describe('road network', () => {
     });
 
     it('keeps unrelated roads in separate components', () => {
-        const firstRoad = expectSuccess(
+        const firstRoad: AddedRoadSegment = expectSuccess(
             addRoadSegment(
                 createRoadNetwork(),
                 null,
@@ -173,7 +191,7 @@ describe('road network', () => {
                 SECOND_POINT,
             ),
         );
-        const secondRoad = expectSuccess(
+        const secondRoad: AddedRoadSegment = expectSuccess(
             addRoadSegment(firstRoad.network, null, { x: 0, z: 10 }, null, {
                 x: 10,
                 z: 10,
@@ -195,13 +213,13 @@ describe('road network', () => {
     });
 
     it('does not connect roads that only cross in the middle', () => {
-        const horizontalRoad = expectSuccess(
+        const horizontalRoad: AddedRoadSegment = expectSuccess(
             addRoadSegment(createRoadNetwork(), null, { x: -5, z: 0 }, null, {
                 x: 5,
                 z: 0,
             }),
         );
-        const verticalRoad = expectSuccess(
+        const verticalRoad: AddedRoadSegment = expectSuccess(
             addRoadSegment(
                 horizontalRoad.network,
                 null,
@@ -220,13 +238,13 @@ describe('road network', () => {
     });
 
     it('splits both roads into a connected X intersection', () => {
-        const horizontalRoad = expectSuccess(
+        const horizontalRoad: AddedRoadSegment = expectSuccess(
             addRoadSegment(createRoadNetwork(), null, { x: -5, z: 0 }, null, {
                 x: 5,
                 z: 0,
             }),
         );
-        const intersection = expectInsertionSuccess(
+        const intersection: InsertedRoadSegment = expectInsertionSuccess(
             insertRoadSegment(
                 horizontalRoad.network,
                 null,
@@ -248,7 +266,7 @@ describe('road network', () => {
     });
 
     it('preserves road profiles when an intersection splits a segment', () => {
-        const wideRoad = expectInsertionSuccess(
+        const wideRoad: InsertedRoadSegment = expectInsertionSuccess(
             insertRoadSegment(
                 createRoadNetwork(),
                 null,
@@ -258,7 +276,7 @@ describe('road network', () => {
                 'four-lane',
             ),
         );
-        const intersection = expectInsertionSuccess(
+        const intersection: InsertedRoadSegment = expectInsertionSuccess(
             insertRoadSegment(
                 wideRoad.network,
                 null,
@@ -282,7 +300,7 @@ describe('road network', () => {
     });
 
     it('keeps a curved segment intact when a straight road crosses its chord', () => {
-        const curvedRoad = expectSuccess(
+        const curvedRoad: AddedRoadSegment = expectSuccess(
             addCurvedRoadSegment(
                 createRoadNetwork(),
                 null,
@@ -292,7 +310,7 @@ describe('road network', () => {
                 { x: 5, z: 0 },
             ),
         );
-        const crossingRoad = expectInsertionSuccess(
+        const crossingRoad: InsertedRoadSegment = expectInsertionSuccess(
             insertRoadSegment(curvedRoad.network, null, { x: 0, z: -5 }, null, {
                 x: 0,
                 z: 1,
@@ -308,7 +326,7 @@ describe('road network', () => {
     });
 
     it('splits a straight road when a curved road starts from its midpoint', () => {
-        const straightRoad = expectSuccess(
+        const straightRoad: AddedRoadSegment = expectSuccess(
             addRoadSegment(
                 createRoadNetwork(),
                 null,
@@ -318,17 +336,18 @@ describe('road network', () => {
                 'four-lane',
             ),
         );
-        const curvedRoad = expectCurvedInsertionSuccess(
-            insertCurvedRoadSegment(
-                straightRoad.network,
-                null,
-                { x: 0, z: 0 },
-                { x: 0, z: 3 },
-                null,
-                { x: 5, z: 3 },
-                'two-lane',
-            ),
-        );
+        const curvedRoad: InsertedCurvedRoadSegment =
+            expectCurvedInsertionSuccess(
+                insertCurvedRoadSegment(
+                    straightRoad.network,
+                    null,
+                    { x: 0, z: 0 },
+                    { x: 0, z: 3 },
+                    null,
+                    { x: 5, z: 3 },
+                    'two-lane',
+                ),
+            );
 
         expect(curvedRoad.network.nodes).toHaveLength(4);
         expect(curvedRoad.network.segments).toHaveLength(3);
@@ -346,22 +365,23 @@ describe('road network', () => {
     });
 
     it('splits both roads when a curved road crosses a straight road', () => {
-        const straightRoad = expectSuccess(
+        const straightRoad: AddedRoadSegment = expectSuccess(
             addRoadSegment(createRoadNetwork(), null, { x: 0, z: -3 }, null, {
                 x: 0,
                 z: 3,
             }),
         );
-        const curvedRoad = expectCurvedInsertionSuccess(
-            insertCurvedRoadSegment(
-                straightRoad.network,
-                null,
-                { x: -5, z: -5 },
-                { x: 0, z: 5 },
-                null,
-                { x: 5, z: -5 },
-            ),
-        );
+        const curvedRoad: InsertedCurvedRoadSegment =
+            expectCurvedInsertionSuccess(
+                insertCurvedRoadSegment(
+                    straightRoad.network,
+                    null,
+                    { x: -5, z: -5 },
+                    { x: 0, z: 5 },
+                    null,
+                    { x: 5, z: -5 },
+                ),
+            );
 
         expect(curvedRoad.network.nodes).toHaveLength(5);
         expect(curvedRoad.network.segments).toHaveLength(4);
@@ -374,7 +394,7 @@ describe('road network', () => {
     });
 
     it('splits an existing curve when a straight road crosses it twice', () => {
-        const curve = expectSuccess(
+        const curve: AddedRoadSegment = expectSuccess(
             addCurvedRoadSegment(
                 createRoadNetwork(),
                 null,
@@ -385,7 +405,7 @@ describe('road network', () => {
                 'four-lane',
             ),
         );
-        const result = expectInsertionSuccess(
+        const result: InsertedRoadSegment = expectInsertionSuccess(
             insertRoadSegment(curve.network, null, { x: -8, z: 3 }, null, {
                 x: 8,
                 z: 3,
@@ -407,7 +427,7 @@ describe('road network', () => {
     });
 
     it('snaps to the actual curved surface rather than its chord', () => {
-        const curve = expectSuccess(
+        const curve: AddedRoadSegment = expectSuccess(
             addCurvedRoadSegment(
                 createRoadNetwork(),
                 null,
@@ -417,10 +437,13 @@ describe('road network', () => {
                 { x: 5, z: 0 },
             ),
         );
-        const connection = findNearestRoadConnection(curve.network, {
-            x: 0,
-            z: 4.2,
-        });
+        const connection: RoadConnection | null = findNearestRoadConnection(
+            curve.network,
+            {
+                x: 0,
+                z: 4.2,
+            },
+        );
         expect(connection?.point.x).toBeCloseTo(0, 6);
         expect(connection?.point.z).toBeCloseTo(4, 6);
         expect(
@@ -431,7 +454,7 @@ describe('road network', () => {
     it.each(['straight', 'curved'] as const)(
         'connects a new %s road to the middle of a curve',
         (shape) => {
-            const curve = expectSuccess(
+            const curve: AddedRoadSegment = expectSuccess(
                 addCurvedRoadSegment(
                     createRoadNetwork(),
                     null,
@@ -442,7 +465,7 @@ describe('road network', () => {
                     'four-lane',
                 ),
             );
-            const result = expectInsertionSuccess(
+            const result: InsertedRoadSegment = expectInsertionSuccess(
                 shape === 'straight'
                     ? insertRoadSegment(
                           curve.network,
@@ -462,7 +485,7 @@ describe('road network', () => {
             );
             expect(result.network.segments).toHaveLength(3);
             expect(result.network.nodes).toHaveLength(4);
-            const joint = result.network.nodes.find(
+            const joint: RoadNode = result.network.nodes.find(
                 (n) =>
                     Math.abs(n.point.x) < 1e-8 &&
                     Math.abs(n.point.z - 4) < 1e-8,
@@ -485,7 +508,7 @@ describe('road network', () => {
     );
 
     it('handles a tangent contact once and preserves a connected graph', () => {
-        const curve = expectSuccess(
+        const curve: AddedRoadSegment = expectSuccess(
             addCurvedRoadSegment(
                 createRoadNetwork(),
                 null,
@@ -495,7 +518,7 @@ describe('road network', () => {
                 { x: 5, z: 0 },
             ),
         );
-        const result = expectInsertionSuccess(
+        const result: InsertedRoadSegment = expectInsertionSuccess(
             insertRoadSegment(curve.network, null, { x: -8, z: 4 }, null, {
                 x: 8,
                 z: 4,
@@ -509,7 +532,7 @@ describe('road network', () => {
     });
 
     it('does not reject a curve because an intersection creates a short piece', () => {
-        const straight = expectInsertionSuccess(
+        const straight: InsertedRoadSegment = expectInsertionSuccess(
             insertRoadSegment(
                 createRoadNetwork(),
                 null,
@@ -518,7 +541,7 @@ describe('road network', () => {
                 { x: -4.95, z: 5 },
             ),
         );
-        const result = expectInsertionSuccess(
+        const result: InsertedRoadSegment = expectInsertionSuccess(
             insertCurvedRoadSegment(
                 straight.network,
                 null,
@@ -533,7 +556,7 @@ describe('road network', () => {
     });
 
     it('rejects a duplicate curve atomically but permits a different path between the same nodes', () => {
-        const original = expectInsertionSuccess(
+        const original: InsertedRoadSegment = expectInsertionSuccess(
             insertCurvedRoadSegment(
                 createRoadNetwork(),
                 null,
@@ -543,7 +566,7 @@ describe('road network', () => {
                 { x: 5, z: 0 },
             ),
         );
-        const before = JSON.stringify(original.network);
+        const before: string = JSON.stringify(original.network);
         expect(
             insertCurvedRoadSegment(
                 original.network,
@@ -564,7 +587,7 @@ describe('road network', () => {
                 { x: 5, z: 0 },
             ),
         ).toEqual({ success: false, error: 'invalid-node' });
-        const other = expectInsertionSuccess(
+        const other: InsertedRoadSegment = expectInsertionSuccess(
             insertCurvedRoadSegment(
                 original.network,
                 null,
@@ -580,7 +603,7 @@ describe('road network', () => {
     });
 
     it('allows a curve to cross the same straight road twice', () => {
-        const straight = expectInsertionSuccess(
+        const straight: InsertedRoadSegment = expectInsertionSuccess(
             insertRoadSegment(
                 createRoadNetwork(),
                 null,
@@ -589,7 +612,7 @@ describe('road network', () => {
                 { x: 8, z: 3 },
             ),
         );
-        const result = expectCurvedInsertionSuccess(
+        const result: InsertedCurvedRoadSegment = expectCurvedInsertionSuccess(
             insertCurvedRoadSegment(
                 straight.network,
                 null,
@@ -611,7 +634,7 @@ describe('road network', () => {
     it.each([false, true])(
         'rejects a repeated curve after splitting it at an intersection (reversed: %s)',
         (isReversed) => {
-            const original = expectInsertionSuccess(
+            const original: InsertedRoadSegment = expectInsertionSuccess(
                 insertCurvedRoadSegment(
                     createRoadNetwork(),
                     null,
@@ -621,7 +644,7 @@ describe('road network', () => {
                     { x: 5, z: 0 },
                 ),
             );
-            const split = expectInsertionSuccess(
+            const split: InsertedRoadSegment = expectInsertionSuccess(
                 insertRoadSegment(
                     original.network,
                     null,
@@ -631,7 +654,7 @@ describe('road network', () => {
                 ),
             );
             const before: string = JSON.stringify(split.network);
-            const result = insertCurvedRoadSegment(
+            const result: InsertRoadSegmentResult = insertCurvedRoadSegment(
                 split.network,
                 null,
                 { x: isReversed ? 5 : -5, z: 0 },
@@ -670,7 +693,7 @@ describe('road network', () => {
     ])(
         'rejects a $name interval of the same quadratic curve',
         ({ start, control, end }) => {
-            const original = expectInsertionSuccess(
+            const original: InsertedRoadSegment = expectInsertionSuccess(
                 insertCurvedRoadSegment(
                     createRoadNetwork(),
                     null,
@@ -697,7 +720,7 @@ describe('road network', () => {
     );
 
     it('allows adjacent intervals of the same quadratic curve', () => {
-        const first = expectInsertionSuccess(
+        const first: InsertedRoadSegment = expectInsertionSuccess(
             insertCurvedRoadSegment(
                 createRoadNetwork(),
                 null,
@@ -707,7 +730,7 @@ describe('road network', () => {
                 { x: 0, z: 4 },
             ),
         );
-        const second = expectInsertionSuccess(
+        const second: InsertedRoadSegment = expectInsertionSuccess(
             insertCurvedRoadSegment(
                 first.network,
                 null,
@@ -727,7 +750,7 @@ describe('road network', () => {
     it.each(['straight-first', 'curve-first', 'curves-only'] as const)(
         'rejects collinear road overlaps atomically (%s)',
         (constructionOrder) => {
-            const original = expectInsertionSuccess(
+            const original: InsertedRoadSegment = expectInsertionSuccess(
                 constructionOrder === 'straight-first'
                     ? insertRoadSegment(
                           createRoadNetwork(),
@@ -762,7 +785,7 @@ describe('road network', () => {
             ];
 
             for (const [start, end] of intervals) {
-                const result =
+                const result: InsertRoadSegmentResult =
                     constructionOrder === 'curve-first'
                         ? insertRoadSegment(
                               original.network,
@@ -792,7 +815,7 @@ describe('road network', () => {
     it.each([false, true])(
         'rejects collinear overlap beyond a curve endpoint (curve first: %s)',
         (isCurveFirst) => {
-            const curve = expectInsertionSuccess(
+            const curve: InsertedRoadSegment = expectInsertionSuccess(
                 insertCurvedRoadSegment(
                     createRoadNetwork(),
                     null,
@@ -802,7 +825,7 @@ describe('road network', () => {
                     { x: 10, z: 0 },
                 ),
             );
-            const straight = expectInsertionSuccess(
+            const straight: InsertedRoadSegment = expectInsertionSuccess(
                 insertRoadSegment(
                     createRoadNetwork(),
                     null,
@@ -811,7 +834,7 @@ describe('road network', () => {
                     { x: 16, z: 0 },
                 ),
             );
-            const result = isCurveFirst
+            const result: InsertRoadSegmentResult = isCurveFirst
                 ? insertRoadSegment(
                       curve.network,
                       null,
@@ -836,7 +859,7 @@ describe('road network', () => {
     );
 
     it('rejects overlap with a returning curve piece whose endpoints share a node', () => {
-        const curve = expectInsertionSuccess(
+        const curve: InsertedRoadSegment = expectInsertionSuccess(
             insertCurvedRoadSegment(
                 createRoadNetwork(),
                 null,
@@ -846,7 +869,7 @@ describe('road network', () => {
                 { x: 10, z: 0 },
             ),
         );
-        const split = expectInsertionSuccess(
+        const split: InsertedRoadSegment = expectInsertionSuccess(
             insertRoadSegment(curve.network, null, { x: 12, z: -2 }, null, {
                 x: 12,
                 z: 2,
@@ -864,7 +887,7 @@ describe('road network', () => {
     });
 
     it('does not treat a collinear control point as the extent of the road', () => {
-        const curve = expectInsertionSuccess(
+        const curve: InsertedRoadSegment = expectInsertionSuccess(
             insertCurvedRoadSegment(
                 createRoadNetwork(),
                 null,
@@ -874,7 +897,7 @@ describe('road network', () => {
                 { x: 10, z: 0 },
             ),
         );
-        const separateRoad = expectInsertionSuccess(
+        const separateRoad: InsertedRoadSegment = expectInsertionSuccess(
             insertRoadSegment(curve.network, null, { x: 15, z: 0 }, null, {
                 x: 18,
                 z: 0,
@@ -893,7 +916,7 @@ describe('road network', () => {
     it.each([false, true])(
         'allows collinear endpoint contact (curve first: %s)',
         (isCurveFirst) => {
-            const first = expectInsertionSuccess(
+            const first: InsertedRoadSegment = expectInsertionSuccess(
                 isCurveFirst
                     ? insertCurvedRoadSegment(
                           createRoadNetwork(),
@@ -911,7 +934,7 @@ describe('road network', () => {
                           { x: 5, z: 0 },
                       ),
             );
-            const second = expectInsertionSuccess(
+            const second: InsertedRoadSegment = expectInsertionSuccess(
                 isCurveFirst
                     ? insertRoadSegment(
                           first.network,
@@ -938,13 +961,13 @@ describe('road network', () => {
     );
 
     it('splits a road when a new road ends in its middle', () => {
-        const horizontalRoad = expectSuccess(
+        const horizontalRoad: AddedRoadSegment = expectSuccess(
             addRoadSegment(createRoadNetwork(), null, { x: -5, z: 0 }, null, {
                 x: 5,
                 z: 0,
             }),
         );
-        const intersection = expectInsertionSuccess(
+        const intersection: InsertedRoadSegment = expectInsertionSuccess(
             insertRoadSegment(
                 horizontalRoad.network,
                 null,
@@ -959,7 +982,7 @@ describe('road network', () => {
     });
 
     it('removes four metres toward the nearest node and keeps the remainder', () => {
-        const road = expectSuccess(
+        const road: AddedRoadSegment = expectSuccess(
             addRoadSegment(
                 createRoadNetwork(),
                 null,
@@ -968,10 +991,13 @@ describe('road network', () => {
                 SECOND_POINT,
             ),
         );
-        const hit = findNearestRoadSegment(road.network, { x: 5, z: 0 });
+        const hit: RoadSegmentHit | null = findNearestRoadSegment(
+            road.network,
+            { x: 5, z: 0 },
+        );
 
         expect(hit).not.toBeNull();
-        const result = removeRoadSection(
+        const result: RemoveRoadSectionResult = removeRoadSection(
             road.network,
             road.segment.id,
             hit!.point,
@@ -993,7 +1019,7 @@ describe('road network', () => {
     });
 
     it('removes only the available length when the nearest node is closer than four metres', () => {
-        const road = expectSuccess(
+        const road: AddedRoadSegment = expectSuccess(
             addRoadSegment(
                 createRoadNetwork(),
                 null,
@@ -1002,10 +1028,14 @@ describe('road network', () => {
                 SECOND_POINT,
             ),
         );
-        const result = removeRoadSection(road.network, road.segment.id, {
-            x: 2,
-            z: 0,
-        });
+        const result: RemoveRoadSectionResult = removeRoadSection(
+            road.network,
+            road.segment.id,
+            {
+                x: 2,
+                z: 0,
+            },
+        );
 
         expect(result.success).toBe(true);
         if (!result.success) {
@@ -1052,11 +1082,15 @@ describe('road network', () => {
     ])(
         'removes the whole $name segment when it is at most four metres',
         ({ create }) => {
-            const road = create();
-            const result = removeRoadSection(road.network, road.segment.id, {
-                x: 1.5,
-                z: 0,
-            });
+            const road: AddedRoadSegment = create();
+            const result: RemoveRoadSectionResult = removeRoadSection(
+                road.network,
+                road.segment.id,
+                {
+                    x: 1.5,
+                    z: 0,
+                },
+            );
 
             expect(result.success).toBe(true);
             if (!result.success) {
@@ -1070,7 +1104,7 @@ describe('road network', () => {
     );
 
     it('removes a section from a curved road by its path length', () => {
-        const road = expectSuccess(
+        const road: AddedRoadSegment = expectSuccess(
             addCurvedRoadSegment(
                 createRoadNetwork(),
                 null,
@@ -1080,10 +1114,13 @@ describe('road network', () => {
                 SECOND_POINT,
             ),
         );
-        const hit = findNearestRoadSegment(road.network, { x: 5, z: 2.5 });
+        const hit: RoadSegmentHit | null = findNearestRoadSegment(
+            road.network,
+            { x: 5, z: 2.5 },
+        );
 
         expect(hit).not.toBeNull();
-        const result = removeRoadSection(
+        const result: RemoveRoadSectionResult = removeRoadSection(
             road.network,
             road.segment.id,
             hit!.point,
@@ -1099,13 +1136,13 @@ describe('road network', () => {
     });
 
     it('never removes more than six metres when a larger length is requested', () => {
-        const road = expectSuccess(
+        const road: AddedRoadSegment = expectSuccess(
             addRoadSegment(createRoadNetwork(), null, FIRST_POINT, null, {
                 x: 20,
                 z: 0,
             }),
         );
-        const result = removeRoadSection(
+        const result: RemoveRoadSectionResult = removeRoadSection(
             road.network,
             road.segment.id,
             { x: 10, z: 0 },
@@ -1121,7 +1158,7 @@ describe('road network', () => {
     });
 
     it('finds a projected connection in the middle of a road', () => {
-        const road = expectSuccess(
+        const road: AddedRoadSegment = expectSuccess(
             addRoadSegment(
                 createRoadNetwork(),
                 null,
@@ -1137,7 +1174,7 @@ describe('road network', () => {
     });
 
     it('finds the direction of the nearest nearby road', () => {
-        const road = expectSuccess(
+        const road: AddedRoadSegment = expectSuccess(
             addRoadSegment(createRoadNetwork(), null, { x: 0, z: 0 }, null, {
                 x: 10,
                 z: 10,
@@ -1153,7 +1190,7 @@ describe('road network', () => {
     });
 
     it('reaches a parallel road several road widths away', () => {
-        const road = expectSuccess(
+        const road: AddedRoadSegment = expectSuccess(
             addRoadSegment(
                 createRoadNetwork(),
                 null,
@@ -1173,7 +1210,7 @@ describe('road network', () => {
     });
 
     it('uses the tangent at the selected point of a curved road', () => {
-        const road = expectSuccess(
+        const road: AddedRoadSegment = expectSuccess(
             addCurvedRoadSegment(
                 createRoadNetwork(),
                 null,
@@ -1183,7 +1220,10 @@ describe('road network', () => {
                 { x: 10, z: 0 },
             ),
         );
-        const hit = findNearestRoadSegment(road.network, { x: 5, z: 5.2 });
+        const hit: RoadSegmentHit | null = findNearestRoadSegment(
+            road.network,
+            { x: 5, z: 5.2 },
+        );
 
         expect(hit).not.toBeNull();
         expect(findRoadDirectionAtHit(road.network, hit!)).toBeCloseTo(0);
@@ -1193,7 +1233,7 @@ describe('road network', () => {
     });
 
     it('finds a connection from the paved surface of a four-lane road', () => {
-        const road = expectSuccess(
+        const road: AddedRoadSegment = expectSuccess(
             addRoadSegment(
                 createRoadNetwork(),
                 null,
@@ -1210,7 +1250,7 @@ describe('road network', () => {
     });
 
     it('prioritizes a nearby endpoint over a projected midpoint', () => {
-        const road = expectSuccess(
+        const road: AddedRoadSegment = expectSuccess(
             addRoadSegment(
                 createRoadNetwork(),
                 null,
@@ -1229,8 +1269,8 @@ describe('road network', () => {
     });
 
     it('rejects zero-length segments without changing the network', () => {
-        const network = createRoadNetwork();
-        const result = addRoadSegment(
+        const network: RoadNetwork = createRoadNetwork();
+        const result: AddRoadSegmentResult = addRoadSegment(
             network,
             null,
             FIRST_POINT,
@@ -1246,7 +1286,7 @@ describe('road network', () => {
     });
 
     it('rejects duplicate segments in either direction', () => {
-        const firstRoad = expectSuccess(
+        const firstRoad: AddedRoadSegment = expectSuccess(
             addRoadSegment(
                 createRoadNetwork(),
                 null,
@@ -1255,7 +1295,7 @@ describe('road network', () => {
                 SECOND_POINT,
             ),
         );
-        const duplicate = addRoadSegment(
+        const duplicate: AddRoadSegmentResult = addRoadSegment(
             firstRoad.network,
             firstRoad.segment.endNodeId,
             SECOND_POINT,
@@ -1271,8 +1311,8 @@ describe('road network', () => {
     });
 
     it('rejects invalid node references atomically', () => {
-        const network = createRoadNetwork();
-        const result = addRoadSegment(
+        const network: RoadNetwork = createRoadNetwork();
+        const result: AddRoadSegmentResult = addRoadSegment(
             network,
             'node-missing',
             FIRST_POINT,
@@ -1285,7 +1325,7 @@ describe('road network', () => {
     });
 
     it('resolves preview and committed segment points from the same nodes', () => {
-        const result = expectSuccess(
+        const result: AddedRoadSegment = expectSuccess(
             addRoadSegment(
                 createRoadNetwork(),
                 null,
@@ -1294,10 +1334,8 @@ describe('road network', () => {
                 SECOND_POINT,
             ),
         );
-        const segmentPoints = resolveRoadSegmentPoints(
-            result.network,
-            result.segment,
-        );
+        const segmentPoints: readonly [RoadPoint, RoadPoint] | null =
+            resolveRoadSegmentPoints(result.network, result.segment);
 
         expect(segmentPoints).toEqual([FIRST_POINT, SECOND_POINT]);
         expect(findNearestRoadNode(result.network, { x: 10.2, z: 0 })).toBe(
@@ -1306,9 +1344,7 @@ describe('road network', () => {
     });
 });
 
-function expectSuccess(
-    result: AddRoadSegmentResult,
-): Extract<AddRoadSegmentResult, { readonly success: true }> {
+function expectSuccess(result: AddRoadSegmentResult): AddedRoadSegment {
     expect(result.success).toBe(true);
 
     if (!result.success) {
@@ -1322,7 +1358,7 @@ function expectSuccess(
 
 function expectInsertionSuccess(
     result: InsertRoadSegmentResult,
-): Extract<InsertRoadSegmentResult, { readonly success: true }> {
+): InsertedRoadSegment {
     expect(result.success).toBe(true);
 
     if (!result.success) {
@@ -1336,7 +1372,7 @@ function expectInsertionSuccess(
 
 function expectCurvedInsertionSuccess(
     result: InsertCurvedRoadSegmentResult,
-): Extract<InsertCurvedRoadSegmentResult, { readonly success: true }> {
+): InsertedCurvedRoadSegment {
     expect(result.success).toBe(true);
 
     if (!result.success) {

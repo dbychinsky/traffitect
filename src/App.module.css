@@ -9,6 +9,13 @@
     inset: 0;
 }
 
+.sceneLoading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100%;
+}
+
 .leftControls {
     position: absolute;
     bottom: var(--space-5);

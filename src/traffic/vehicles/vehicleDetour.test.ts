@@ -2,8 +2,16 @@ import { describe, expect, it } from 'vitest';
 import type { RoadPoint, RoadProfile } from '#/roads/model';
 import type { RoadSegment } from '#/roads/network';
 import { buildLaneGraph, type LaneGraph } from '#/traffic/lanes/laneGraph';
-import { findExitLaneEndpoints } from '#/traffic/routing/laneEndpoints';
-import { createDetourVehicleRoute, findVehicleDetour } from './vehicleDetour';
+import {
+    findExitLaneEndpoints,
+    type LaneEndpoint,
+} from '#/traffic/routing/laneEndpoints';
+import {
+    createDetourVehicleRoute,
+    findVehicleDetour,
+} from '#/traffic/vehicles/vehicleDetour';
+import type { CalculatedRoute } from '#/traffic/routing/model';
+import type { VehicleRoute } from '#/traffic/vehicles/vehicleModel';
 
 const NODES = [
     { id: 'west', point: { x: -10, z: 0 } },
@@ -16,8 +24,8 @@ const NODES = [
 describe('findVehicleDetour', () => {
     it('keeps the original destination when another route reaches it', () => {
         const graph: LaneGraph = createTJunctionGraph();
-        const exitLanes = findExitLaneEndpoints(graph);
-        const direct = findVehicleDetour(graph, {
+        const exitLanes: readonly LaneEndpoint[] = findExitLaneEndpoints(graph);
+        const direct: CalculatedRoute | null = findVehicleDetour(graph, {
             avoidedConnectionIds: new Set(),
             current: { distance: 0, laneId: 'west-road:forward:0' },
             destination: { distance: 5, laneId: 'east-road:forward:0' },
@@ -29,15 +37,15 @@ describe('findVehicleDetour', () => {
 
     it('drives to another exit when the destination needs the avoided turn', () => {
         const graph: LaneGraph = createTJunctionGraph();
-        const exitLanes = findExitLaneEndpoints(graph);
-        const direct = findVehicleDetour(graph, {
+        const exitLanes: readonly LaneEndpoint[] = findExitLaneEndpoints(graph);
+        const direct: CalculatedRoute | null = findVehicleDetour(graph, {
             avoidedConnectionIds: new Set(),
             current: { distance: 0, laneId: 'west-road:forward:0' },
             destination: { distance: 5, laneId: 'east-road:forward:0' },
             exitLanes,
         });
         const avoidedConnectionId: string = direct?.steps[1].id ?? '';
-        const detour = findVehicleDetour(graph, {
+        const detour: CalculatedRoute | null = findVehicleDetour(graph, {
             avoidedConnectionIds: new Set([avoidedConnectionId]),
             current: { distance: 0, laneId: 'west-road:forward:0' },
             destination: { distance: 5, laneId: 'east-road:forward:0' },
@@ -52,7 +60,7 @@ describe('findVehicleDetour', () => {
 
     it('returns null when every turn from the lane is avoided', () => {
         const graph: LaneGraph = createTJunctionGraph();
-        const detour = findVehicleDetour(graph, {
+        const detour: CalculatedRoute | null = findVehicleDetour(graph, {
             avoidedConnectionIds: new Set(
                 graph.connections
                     .filter(
@@ -72,7 +80,7 @@ describe('findVehicleDetour', () => {
 
 describe('createDetourVehicleRoute', () => {
     it('keeps the first lane offset and the route destination', () => {
-        const route = createDetourVehicleRoute(
+        const route: VehicleRoute = createDetourVehicleRoute(
             {
                 destination: { distance: 5, laneId: 'b' },
                 distance: 9,

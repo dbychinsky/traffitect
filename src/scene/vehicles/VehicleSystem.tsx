@@ -9,6 +9,7 @@ import {
     useRef,
     type MutableRefObject,
     type ReactElement,
+    type RefObject,
 } from 'react';
 import {
     vehiclePerformanceMetrics,
@@ -20,12 +21,15 @@ import {
     useVehicleDemoStore,
     type VehicleDemoCommand,
     type TrafficIntensity,
+    type VehicleDemoState,
+    type VehicleDemoCommandRequest,
 } from '#/state/vehicleDemoStore';
 import {
     useVehicleRoutingStore,
     type RouteSlotId,
     type VehicleRouteSlot,
     type VehicleRoutingStatus,
+    type VehicleRoutingState,
 } from '#/state/vehicleRoutingStore';
 import { buildLaneGraph, type LaneGraph } from '#/traffic/lanes/laneGraph';
 import { findShortestRoute } from '#/traffic/routing/routeFinder';
@@ -33,11 +37,12 @@ import type { Vehicle } from '#/traffic/vehicles/vehicleModel';
 import { AutomaticTrafficGenerator } from '#/traffic/vehicles/automaticTrafficGenerator';
 import { VehicleSimulation } from '#/traffic/vehicles/vehicleSimulation';
 import {
-    areVehicleRoutesValid,
+    hasValidVehicleRoutes,
     createVehicleRouteSnapshot,
     MAX_ROUTE_VEHICLE_COUNT,
     spawnVehicleRoutes,
     type VehicleRouteSpawnRequest,
+    type VehicleBatchSpawnResult,
 } from '#/traffic/vehicles/vehicleSpawning';
 import {
     createVehicleModelPool,
@@ -46,7 +51,9 @@ import {
     setVehicleModelType,
     type VehicleModelPool,
     type VehicleModelSlot,
-} from './models/vehicleModelFactory';
+} from '#/scene/vehicles/models/vehicleModelFactory';
+import type { RoadNetwork } from '#/roads/network';
+import type { CalculatedRoute, RoutingResult } from '#/traffic/routing/model';
 
 const MAX_RENDER_FRAME_DELTA_SECONDS: number = 0.05;
 const VEHICLE_ELEVATION: number = 0.16;
@@ -56,31 +63,40 @@ const VEHICLE_SLOT_INDICES: readonly number[] = Array.from(
     (_, index) => index,
 );
 
-/** Runs and renders the routed vehicle fleet without React frame state. */
+/**
+ * Runs and renders the routed vehicle fleet without React frame state.
+ */
 export function VehicleSystem(): ReactElement {
-    const network = useRoadEditorStore((state) => state.network);
-    const command = useVehicleDemoStore((state) => state.command);
-    const trafficIntensity = useVehicleDemoStore(
+    const network: RoadNetwork = useRoadEditorStore((state) => state.network);
+    const command: VehicleDemoCommandRequest = useVehicleDemoStore(
+        (state) => state.command,
+    );
+    const trafficIntensity: TrafficIntensity = useVehicleDemoStore(
         (state) => state.trafficIntensity,
     );
-    const routeSlots = useVehicleRoutingStore((state) => state.slots);
-    const simulationRef = useRef<VehicleSimulation | null>(null);
+    const routeSlots: Readonly<Record<RouteSlotId, VehicleRouteSlot>> =
+        useVehicleRoutingStore((state) => state.slots);
+    const simulationRef: RefObject<VehicleSimulation | null> =
+        useRef<VehicleSimulation | null>(null);
     const vehicleModelPool: VehicleModelPool = useMemo(
         () => createVehicleModelPool(VEHICLE_SLOT_INDICES.length),
         [],
     );
-    const rendererInfoRef = useRef<
+    const rendererInfoRef: RefObject<{
+        readonly calls: number;
+        readonly triangles: number;
+    } | null> = useRef<
         VehiclePerformanceRendererState['gl']['info']['render'] | null
     >(null);
-    const previousNetworkRef = useRef(network);
-    const spawnBatchIdRef = useRef(0);
-    const automaticTrafficGeneratorRef =
+    const previousNetworkRef: RefObject<RoadNetwork> = useRef(network);
+    const spawnBatchIdRef: RefObject<number> = useRef(0);
+    const automaticTrafficGeneratorRef: RefObject<AutomaticTrafficGenerator | null> =
         useRef<AutomaticTrafficGenerator | null>(null);
     const laneGraph: LaneGraph = useMemo(
         () => buildLaneGraph(network),
         [network],
     );
-    const laneGraphRef = useRef(laneGraph);
+    const laneGraphRef: RefObject<LaneGraph> = useRef(laneGraph);
 
     useEffect(() => {
         laneGraphRef.current = laneGraph;
@@ -134,11 +150,14 @@ export function VehicleSystem(): ReactElement {
             start: () => vehiclePerformanceMetrics.start(),
             stop: () => vehiclePerformanceMetrics.stop(),
         };
-        const removeRenderLoopStart = addEffect(() => {
+        const removeRenderLoopStart: () => void = addEffect(() => {
             vehiclePerformanceMetrics.beginRenderLoop(performance.now());
         });
-        const removeRenderLoopEnd = addAfterEffect(() => {
-            const rendererInfo = rendererInfoRef.current;
+        const removeRenderLoopEnd: () => void = addAfterEffect(() => {
+            const rendererInfo: {
+                readonly calls: number;
+                readonly triangles: number;
+            } | null = rendererInfoRef.current;
 
             if (rendererInfo === null) {
                 return;
@@ -374,7 +393,7 @@ function advanceAutomaticTraffic(
     generatorRef: MutableRefObject<AutomaticTrafficGenerator | null>,
     graph: LaneGraph,
 ): void {
-    const demoState = useVehicleDemoStore.getState();
+    const demoState: VehicleDemoState = useVehicleDemoStore.getState();
 
     if (!demoState.automaticTrafficEnabled || demoState.status === 'paused') {
         return;
@@ -423,7 +442,7 @@ function recordVehicleSystemPerformanceFrame(
 
 function syncActiveVehicleCount(simulation: VehicleSimulation): number {
     const activeVehicleCount: number = simulation.getVehicles().length;
-    const demoState = useVehicleDemoStore.getState();
+    const demoState: VehicleDemoState = useVehicleDemoStore.getState();
 
     if (demoState.activeVehicleCount !== activeVehicleCount) {
         demoState.setActiveVehicleCount(activeVehicleCount);
@@ -438,8 +457,8 @@ function spawnVehicleRoutesForSlots(
     simulationRef: MutableRefObject<VehicleSimulation | null>,
     spawnBatchIdRef: MutableRefObject<number>,
 ): void {
-    const routingState = useVehicleRoutingStore.getState();
-    const demoState = useVehicleDemoStore.getState();
+    const routingState: VehicleRoutingState = useVehicleRoutingStore.getState();
+    const demoState: VehicleDemoState = useVehicleDemoStore.getState();
     if (
         routeSlots.length === 0 ||
         routeSlots.some((slotId) => routingState.slots[slotId].route === null)
@@ -453,7 +472,7 @@ function spawnVehicleRoutesForSlots(
 
     for (const slotId of routeSlots) {
         const slot: VehicleRouteSlot = routingState.slots[slotId];
-        const route = slot.route;
+        const route: CalculatedRoute | null = slot.route;
 
         if (route === null) {
             setRouteSlotStatuses(routeSlots, 'unavailable');
@@ -468,7 +487,7 @@ function spawnVehicleRoutesForSlots(
         });
     }
 
-    if (!areVehicleRoutesValid(graph, requests)) {
+    if (!hasValidVehicleRoutes(graph, requests)) {
         setRouteSlotStatuses(routeSlots, 'unavailable');
         demoState.setStatus('unavailable');
         return;
@@ -476,7 +495,7 @@ function spawnVehicleRoutesForSlots(
 
     const simulation: VehicleSimulation =
         simulationRef.current ?? new VehicleSimulation(graph);
-    const spawnResult = spawnVehicleRoutes(
+    const spawnResult: VehicleBatchSpawnResult = spawnVehicleRoutes(
         simulation,
         requests,
         spawnBatchIdRef.current,
@@ -498,7 +517,7 @@ function spawnVehicleRoutesForSlots(
 }
 
 function calculateRouteForSlot(slotId: RouteSlotId, graph: LaneGraph): void {
-    const routing = useVehicleRoutingStore.getState();
+    const routing: VehicleRoutingState = useVehicleRoutingStore.getState();
     const slot: VehicleRouteSlot = routing.slots[slotId];
 
     if (slot.start === null || slot.destination === null) {
@@ -507,7 +526,11 @@ function calculateRouteForSlot(slotId: RouteSlotId, graph: LaneGraph): void {
         return;
     }
 
-    const result = findShortestRoute(graph, slot.start, slot.destination);
+    const result: RoutingResult = findShortestRoute(
+        graph,
+        slot.start,
+        slot.destination,
+    );
 
     routing.setRouteForSlot(slotId, result.success ? result.route : null);
 }
@@ -516,7 +539,7 @@ function setRouteSlotStatuses(
     routeSlots: readonly RouteSlotId[],
     status: VehicleRoutingStatus,
 ): void {
-    const routing = useVehicleRoutingStore.getState();
+    const routing: VehicleRoutingState = useVehicleRoutingStore.getState();
 
     for (const slotId of routeSlots) {
         routing.setStatusForSlot(slotId, status);
@@ -524,7 +547,7 @@ function setRouteSlotStatuses(
 }
 
 function setConfiguredRouteStatuses(status: VehicleRoutingStatus): void {
-    const routing = useVehicleRoutingStore.getState();
+    const routing: VehicleRoutingState = useVehicleRoutingStore.getState();
 
     for (const slotId of ROUTE_SLOT_IDS) {
         if (routing.slots[slotId].route !== null) {

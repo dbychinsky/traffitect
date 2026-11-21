@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
     MAXIMUM_VEHICLE_PERFORMANCE_SAMPLES,
     VehiclePerformanceMetrics,
-} from './vehiclePerformanceMetrics';
+    type VehiclePerformanceSnapshot,
+} from '#/performance/vehiclePerformanceMetrics';
 
 describe('VehiclePerformanceMetrics', () => {
     it('records bounded samples only while a session is active', () => {
@@ -66,7 +67,7 @@ describe('VehiclePerformanceMetrics', () => {
             recordFrame(metrics, sample, 0, 0, 0, sample, 0, 0, 0);
         }
 
-        const snapshot = metrics.snapshot();
+        const snapshot: VehiclePerformanceSnapshot = metrics.snapshot();
 
         expect(snapshot.sampleCount).toBe(MAXIMUM_VEHICLE_PERFORMANCE_SAMPLES);
         expect(snapshot.samples[0]?.vehicleSystemMilliseconds).toBe(1);

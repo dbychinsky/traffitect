@@ -1,0 +1,299 @@
+import {
+    DEFAULT_VEHICLE_LENGTH,
+    DEFAULT_VEHICLE_WIDTH,
+    type Vehicle,
+    type VehicleId,
+    type VehicleMovementState,
+    type VehicleRoute,
+} from '#/traffic/vehicles/vehicleModel';
+import {
+    getVehicleTypeDefinition,
+    type VehicleTypeDefinition,
+    type VehicleTypeId,
+} from '#/traffic/vehicles/vehicleTypes';
+import { type VehicleRoutePath } from '#/traffic/vehicles/routePaths';
+import {
+    sampleVehiclePath,
+    type VehiclePathSample,
+} from '#/traffic/vehicles/vehiclePath';
+import type { VehicleSimulationOptions } from '#/traffic/vehicles/vehicleSimulationTypes';
+
+export interface VehicleRuntime {
+    /**
+     * Connections this driver already gave up on while looking for a detour.
+     */
+    readonly avoidedConnectionIds: Set<string>;
+    dynamics: VehicleDynamics;
+    reactionDelayRemainingSeconds: number;
+    route: VehicleRoute | null;
+    routePaths: readonly VehicleRoutePath[];
+    /**
+     * Consecutive simulated seconds the vehicle stood still while running.
+     */
+    standstillSeconds: number;
+    currentVehicle: Vehicle;
+    previousVehicle: Vehicle;
+    routeStepIndex: number;
+}
+
+export interface VehicleDynamics {
+    readonly comfortableBrakingDeceleration: number;
+    readonly desiredSpeed: number;
+    readonly length: number;
+    readonly maximumAcceleration: number;
+    readonly minimumFollowingGap: number;
+    readonly normalDesiredSpeed: number;
+    readonly reactionDelaySeconds: number;
+    readonly width: number;
+}
+
+export interface VehicleDimensions {
+    readonly length: number;
+    readonly width: number;
+}
+
+export function getVehicleTypeDimensions(
+    vehicleTypeId: VehicleTypeId,
+): VehicleDimensions {
+    const definition: VehicleTypeDefinition =
+        getVehicleTypeDefinition(vehicleTypeId);
+
+    return { length: definition.length, width: definition.width };
+}
+
+export function createLegacyVehicleDimensions(
+    options: VehicleSimulationOptions,
+): VehicleDimensions | null {
+    if (
+        options.vehicleLength === undefined &&
+        options.vehicleWidth === undefined
+    ) {
+        return null;
+    }
+
+    return {
+        length: options.vehicleLength ?? DEFAULT_VEHICLE_LENGTH,
+        width: options.vehicleWidth ?? DEFAULT_VEHICLE_WIDTH,
+    };
+}
+
+export interface VehicleLeader {
+    readonly distance: number;
+    readonly runtime: VehicleRuntime;
+}
+
+export interface VehicleStepPlan {
+    readonly nextSpeed: number;
+    readonly travelDistance: number;
+}
+
+export interface PhysicalStepPlanResolution {
+    readonly blockerIds: ReadonlySet<VehicleId>;
+    readonly plan: VehicleStepPlan;
+}
+
+export function createVehicleOnPath(
+    vehicleId: VehicleId,
+    path: VehicleRoutePath,
+    progress: number,
+    movementState: VehicleMovementState,
+    speed: number,
+    dynamics: VehicleDynamics,
+    vehicleTypeId: VehicleTypeId,
+): Vehicle {
+    const sample: VehiclePathSample = sampleVehiclePath(path.metrics, progress);
+
+    return Object.freeze({
+        comfortableBrakingDeceleration: dynamics.comfortableBrakingDeceleration,
+        desiredSpeed: dynamics.desiredSpeed,
+        headingRadians: sample.headingRadians,
+        id: vehicleId,
+        length: dynamics.length,
+        maximumAcceleration: dynamics.maximumAcceleration,
+        minimumFollowingGap: dynamics.minimumFollowingGap,
+        movementState,
+        path: Object.freeze({ id: path.step.id, kind: path.step.kind }),
+        position: sample.position,
+        progress: Math.min(progress, path.metrics.length),
+        speed,
+        vehicleTypeId,
+        width: dynamics.width,
+    });
+}
+
+export function setVehicleDesiredSpeed(
+    runtime: VehicleRuntime,
+    desiredSpeed: number,
+    shouldUpdateNormalSpeed: boolean,
+): void {
+    runtime.dynamics = {
+        ...runtime.dynamics,
+        desiredSpeed,
+        normalDesiredSpeed: shouldUpdateNormalSpeed
+            ? desiredSpeed
+            : runtime.dynamics.normalDesiredSpeed,
+    };
+    runtime.currentVehicle = Object.freeze({
+        ...runtime.currentVehicle,
+        desiredSpeed,
+    });
+    runtime.previousVehicle = Object.freeze({
+        ...runtime.previousVehicle,
+        desiredSpeed,
+    });
+}
+
+export function createVehicleRuntime(
+    vehicleId: VehicleId,
+    route: VehicleRoute | undefined,
+    routePaths: readonly VehicleRoutePath[],
+    dynamics: VehicleDynamics,
+    initialDistance: number,
+    initialSpeed: number,
+    vehicleTypeId: VehicleTypeId,
+): VehicleRuntime {
+    if (route === undefined || routePaths.length === 0) {
+        const unavailableVehicle: Vehicle = createUnavailableVehicle(
+            vehicleId,
+            vehicleTypeId,
+            dynamics,
+        );
+
+        return {
+            avoidedConnectionIds: new Set(),
+            currentVehicle: unavailableVehicle,
+            dynamics,
+            reactionDelayRemainingSeconds: 0,
+            previousVehicle: unavailableVehicle,
+            route: null,
+            routePaths: Object.freeze([]),
+            routeStepIndex: 0,
+            standstillSeconds: 0,
+        };
+    }
+
+    const initialLocation: VehiclePathLocation = findInitialPathLocation(
+        routePaths,
+        initialDistance,
+    );
+    const initialVehicle: Vehicle = createVehicleOnPath(
+        vehicleId,
+        routePaths[initialLocation.pathIndex],
+        initialLocation.progress,
+        'running',
+        clampInitialSpeed(initialSpeed, dynamics.desiredSpeed),
+        dynamics,
+        vehicleTypeId,
+    );
+
+    return {
+        avoidedConnectionIds: new Set(),
+        currentVehicle: initialVehicle,
+        dynamics,
+        reactionDelayRemainingSeconds: 0,
+        previousVehicle: initialVehicle,
+        route,
+        routePaths,
+        routeStepIndex: initialLocation.pathIndex,
+        standstillSeconds: 0,
+    };
+}
+
+/**
+ * Creates an immutable vehicle state for a route that cannot be used.
+ */
+export function createUnavailableVehicle(
+    vehicleId: VehicleId,
+    vehicleTypeId: VehicleTypeId,
+    dynamics: VehicleDynamics,
+): Vehicle {
+    return Object.freeze({
+        comfortableBrakingDeceleration: dynamics.comfortableBrakingDeceleration,
+        desiredSpeed: 0,
+        headingRadians: 0,
+        id: vehicleId,
+        length: dynamics.length,
+        width: dynamics.width,
+        maximumAcceleration: dynamics.maximumAcceleration,
+        minimumFollowingGap: dynamics.minimumFollowingGap,
+        movementState: 'unavailable',
+        path: null,
+        position: null,
+        progress: 0,
+        speed: 0,
+        vehicleTypeId,
+    });
+}
+
+/**
+ * Clamps a spawn speed to the vehicle's desired speed range.
+ */
+export function clampInitialSpeed(
+    initialSpeed: number,
+    desiredSpeed: number,
+): number {
+    return Math.max(0, Math.min(initialSpeed, desiredSpeed));
+}
+
+export interface VehiclePathLocation {
+    readonly pathIndex: number;
+    readonly progress: number;
+}
+
+export function findInitialPathLocation(
+    routePaths: readonly VehicleRoutePath[],
+    initialDistance: number,
+): VehiclePathLocation {
+    let remainingDistance: number = Math.max(initialDistance, 0);
+
+    for (let index: number = 0; index < routePaths.length; index += 1) {
+        const pathLength: number = routePaths[index].metrics.length;
+
+        if (
+            index === routePaths.length - 1 ||
+            remainingDistance <= pathLength
+        ) {
+            return { pathIndex: index, progress: remainingDistance };
+        }
+
+        remainingDistance -= pathLength;
+    }
+
+    const lastPathIndex: number = routePaths.length - 1;
+    return {
+        pathIndex: lastPathIndex,
+        progress: routePaths[lastPathIndex].metrics.length,
+    };
+}
+
+export function isActiveVehicle(runtime: VehicleRuntime): boolean {
+    return (
+        runtime.currentVehicle.movementState === 'running' ||
+        runtime.currentVehicle.movementState === 'paused'
+    );
+}
+
+export function isVehicleRouteShared(
+    firstRuntime: VehicleRuntime,
+    secondRuntime: VehicleRuntime,
+): boolean {
+    if (firstRuntime.routePaths.length !== secondRuntime.routePaths.length) {
+        return false;
+    }
+
+    return firstRuntime.routePaths.every(
+        (path, index) =>
+            path.step.id === secondRuntime.routePaths[index].step.id &&
+            path.step.kind === secondRuntime.routePaths[index].step.kind,
+    );
+}
+
+export function getVehicleRouteDistance(runtime: VehicleRuntime): number {
+    let routeDistance: number = runtime.currentVehicle.progress;
+
+    for (let index: number = 0; index < runtime.routeStepIndex; index += 1) {
+        routeDistance += runtime.routePaths[index].metrics.length;
+    }
+
+    return routeDistance;
+}

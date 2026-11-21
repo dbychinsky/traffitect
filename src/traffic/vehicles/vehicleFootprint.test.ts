@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
-    areFootprintPolygonsOverlapping,
-    areVehicleFootprintsOverlapping,
-    areVehicleMotionsOverlapping,
+    isFootprintPolygonOverlapping,
+    isVehicleFootprintOverlapping,
+    isVehicleMotionOverlapping,
     createFootprintPolygon,
     getVehicleFootprintPenetrationDepth,
     type VehicleFootprint,
-} from './vehicleFootprint';
+} from '#/traffic/vehicles/vehicleFootprint';
 
 describe('vehicle footprint geometry', () => {
     it('detects overlap for differently oriented bodies', () => {
@@ -17,7 +17,7 @@ describe('vehicle footprint geometry', () => {
             Math.PI / 2,
         );
 
-        expect(areVehicleFootprintsOverlapping(first, second)).toBe(true);
+        expect(isVehicleFootprintOverlapping(first, second)).toBe(true);
         expect(
             getVehicleFootprintPenetrationDepth(first, second),
         ).toBeGreaterThan(0);
@@ -34,11 +34,11 @@ describe('vehicle footprint geometry', () => {
 
         for (const other of others) {
             expect(
-                areFootprintPolygonsOverlapping(
+                isFootprintPolygonOverlapping(
                     createFootprintPolygon(base),
                     createFootprintPolygon(other),
                 ),
-            ).toBe(areVehicleFootprintsOverlapping(base, other));
+            ).toBe(isVehicleFootprintOverlapping(base, other));
         }
     });
 
@@ -47,14 +47,14 @@ describe('vehicle footprint geometry', () => {
         const second: VehicleFootprint = createFootprint(0.48, 0, 0);
 
         expect(getVehicleFootprintPenetrationDepth(first, second)).toBe(0);
-        expect(areVehicleFootprintsOverlapping(first, second)).toBe(false);
+        expect(isVehicleFootprintOverlapping(first, second)).toBe(false);
     });
 
     it('uses each body length when checking mixed vehicle footprints', () => {
         const hatchback: VehicleFootprint = createFootprint(0, 0, 0, 0.7, 0.31);
         const sedan: VehicleFootprint = createFootprint(0.75, 0, 0, 0.82, 0.33);
 
-        expect(areVehicleFootprintsOverlapping(hatchback, sedan)).toBe(true);
+        expect(isVehicleFootprintOverlapping(hatchback, sedan)).toBe(true);
         expect(
             getVehicleFootprintPenetrationDepth(hatchback, sedan),
         ).toBeGreaterThan(0);
@@ -64,7 +64,7 @@ describe('vehicle footprint geometry', () => {
         const first: VehicleFootprint = createFootprint(0, 0, 0);
         const second: VehicleFootprint = createFootprint(0, 0.625, 0);
 
-        expect(areVehicleFootprintsOverlapping(first, second)).toBe(false);
+        expect(isVehicleFootprintOverlapping(first, second)).toBe(false);
     });
 
     it('detects a crossing during a fixed step even when endpoints are separate', () => {
@@ -82,7 +82,7 @@ describe('vehicle footprint geometry', () => {
         );
 
         expect(
-            areVehicleMotionsOverlapping(
+            isVehicleMotionOverlapping(
                 [firstStart, firstEnd],
                 [secondStart, secondEnd],
             ),
@@ -104,7 +104,7 @@ describe('vehicle footprint geometry', () => {
         );
 
         expect(
-            areVehicleMotionsOverlapping(
+            isVehicleMotionOverlapping(
                 [firstStart, firstEnd],
                 [secondStart, secondEnd],
             ),

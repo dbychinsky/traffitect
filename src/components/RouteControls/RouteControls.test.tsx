@@ -9,7 +9,7 @@ import {
     useVehicleRoutingStore,
     type VehicleRouteSlot,
 } from '#/state/vehicleRoutingStore';
-import { RouteControls } from './RouteControls';
+import { RouteControls } from '#/components/RouteControls/RouteControls';
 
 const start = { distance: 2, laneId: 'road:forward:0' } as const;
 const destination = { distance: 8, laneId: 'road:forward:0' } as const;
@@ -218,7 +218,7 @@ describe('RouteControls', () => {
         });
         render(<RouteControls />);
 
-        const intensity = screen.getByRole('combobox', {
+        const intensity: HTMLElement = screen.getByRole('combobox', {
             name: 'Traffic intensity',
         });
 

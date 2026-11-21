@@ -1,11 +1,19 @@
 import type { RoadPoint } from '#/roads/model';
-import type { Lane, LaneConnectionId, LaneGraph, LaneId } from './laneGraph';
+import type {
+    Lane,
+    LaneConnectionId,
+    LaneGraph,
+    LaneId,
+    LaneConnection,
+} from '#/traffic/lanes/laneGraph';
 
 const LANE_HOVER_DISTANCE_RATIO: number = 0.45;
 const LANE_SELECTION_DISTANCE_RATIO: number = 0.5;
 const DISTANCE_TIE_EPSILON: number = 0.000001;
 
-/** Describes the graph data selected by the current lane hover. */
+/**
+ * Describes the graph data selected by the current lane hover.
+ */
 export interface LaneInspectionSelection {
     readonly hoveredLaneId: LaneId | null;
     readonly destinationLaneIds: readonly LaneId[];
@@ -13,14 +21,18 @@ export interface LaneInspectionSelection {
     readonly outgoingTrajectoryIds: readonly LaneConnectionId[];
 }
 
-/** Describes a selected point measured along a directed lane centerline. */
+/**
+ * Describes a selected point measured along a directed lane centerline.
+ */
 export interface LanePositionSelection {
     readonly distance: number;
     readonly laneId: LaneId;
     readonly point: RoadPoint;
 }
 
-/** Finds the closest lane centerline within its selectable width. */
+/**
+ * Finds the closest lane centerline within its selectable width.
+ */
 export function findClosestLane(
     lanes: readonly Lane[],
     pointerPoint: RoadPoint,
@@ -53,7 +65,9 @@ export function findClosestLane(
     return closestLane?.id ?? null;
 }
 
-/** Finds the closest selectable directed lane position on the road surface. */
+/**
+ * Finds the closest selectable directed lane position on the road surface.
+ */
 export function findClosestLanePosition(
     lanes: readonly Lane[],
     pointerPoint: RoadPoint,
@@ -97,7 +111,9 @@ export function findClosestLanePosition(
     return closestSelection;
 }
 
-/** Resolves outgoing graph data for one hovered source lane. */
+/**
+ * Resolves outgoing graph data for one hovered source lane.
+ */
 export function createLaneInspectionSelection(
     graph: LaneGraph,
     hoveredLaneId: LaneId | null,
@@ -106,7 +122,7 @@ export function createLaneInspectionSelection(
         return createEmptySelection();
     }
 
-    const outgoingConnections = graph.connections.filter(
+    const outgoingConnections: LaneConnection[] = graph.connections.filter(
         (connection) => connection.sourceLaneId === hoveredLaneId,
     );
     const outgoingConnectionIds: readonly LaneConnectionId[] =

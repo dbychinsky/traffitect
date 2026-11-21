@@ -1,12 +1,16 @@
 # Traffitect
 
-Traffitect is a browser-based 3D game focused on road engineering and
-traffic simulation.
+Traffitect is a browser-based 3D game focused on road engineering and traffic
+simulation.
 
-The current milestone is an initial technical prototype. It provides a 3D
-scene, top-down camera controls, a ground plane, and visual road construction
-with optional 90 degree angle snap. Road network connectivity, vehicles,
-routing, and traffic simulation are planned for later stages.
+The current milestone is an initial technical prototype.
+It provides a 3D scene, top-down camera controls, a ground plane, visual road
+construction, a road network, a lane graph, deterministic routing, and fixed
+step traffic simulation.
+The prototype also includes automatic traffic generation, junction right-of-way
+handling, rerouting, and vehicle signals.
+Traffic lights, lane changes, persistence, and Web Worker simulation are planned
+for later stages.
 
 ## Stack
 
@@ -19,8 +23,9 @@ routing, and traffic simulation are planned for later stages.
 - Vitest and React Testing Library.
 - ESLint and Prettier.
 
-Playwright, Web Workers, backend services, authentication, and persistence are
-not part of this initial setup.
+Playwright is used only for manually selected browser scenarios.
+Backend services, authentication, and persistence are not part of this initial
+setup.
 
 ## Requirements
 
@@ -65,17 +70,19 @@ repository.
 ```text
 src/
   components/   Shared UI components.
-   roads/        Pure road editor model and visual path geometry.
-   scene/        React Three Fiber scene components and road rendering.
-  shared/       Shared theme values and utilities.
+  roads/        Pure road editor model and visual path geometry.
+  scene/        React Three Fiber scene components and road rendering.
   state/        Minimal Zustand stores.
+  traffic/      Lane graph, routing, intersections, and simulation.
+  performance/  Runtime performance measurement helpers.
+  shared/       Shared theme values and utilities.
   styles/       Global reset, base styles, and design tokens.
   test/         Vitest setup.
 ```
 
-See the [game design concept](docs/game-design/concept.md),
-[architecture overview](docs/architecture/overview.md), and
-[testing guide](docs/development/testing.md) for more details.
+See the [game design concept](docs/game-design/concept.md), [architecture
+overview](docs/architecture/overview.md), and [testing
+guide](docs/development/testing.md) for more details.
 
 New road systems and implementation experiments belong in separate development
 branches; `main` remains the minimal baseline.

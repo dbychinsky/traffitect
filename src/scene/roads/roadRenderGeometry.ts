@@ -1,0 +1,687 @@
+import {
+    BufferGeometry,
+    DataTexture,
+    Float32BufferAttribute,
+    LinearFilter,
+    RepeatWrapping,
+    RGBAFormat,
+    SRGBColorSpace,
+} from 'three';
+import {
+    calculatePathOffsetPoint,
+    triangulateRoadPolygon,
+} from '#/roads/roadGeometry';
+import type { RoadPoint, RoadProfile } from '#/roads/model';
+import {
+    buildRoadMarkings,
+    getRoadMarkingDashRanges,
+    type DirectionalArrowRoadMarking,
+    type RoadMarking,
+    type RoadMarkingColor,
+    type RoadMarkingLayout,
+    type RoadMarkingPath,
+} from '#/roads/markings/roadMarkings';
+
+export const ROAD_ELEVATION: number = 0.04;
+export const ROAD_MARKING_ELEVATION: number = 0.012;
+const ROAD_MARKING_JOIN_SEGMENTS: number = 8;
+const TRAJECTORY_DASH_LENGTH: number = 0.32;
+const TRAJECTORY_GAP_LENGTH: number = 0.42;
+const TRAJECTORY_WIDTH: number = 0.06;
+const TRAJECTORY_ELEVATION: number = ROAD_ELEVATION + 0.08;
+const ASPHALT_TEXTURE_SIZE: number = 64;
+const ASPHALT_TEXTURE_SCALE: number = 1.6;
+const ROAD_MARKING_COLORS: readonly RoadMarkingColor[] = ['white', 'yellow'];
+
+/** Contains one generated mesh for all markings of one paint color. */
+export interface RoadMarkingGeometry {
+    readonly color: RoadMarkingColor;
+    readonly geometry: BufferGeometry;
+}
+
+/** Creates a textured strip mesh for a road or trajectory path. */
+export function createRoadStripGeometry(
+    points: readonly RoadPoint[],
+    startWidth: number,
+    elevation: number,
+    endWidth: number = startWidth,
+): BufferGeometry {
+    const geometry = new BufferGeometry();
+
+    if (points.length < 2) {
+        return geometry;
+    }
+
+    const positions: number[] = [];
+    const textureCoordinates: number[] = [];
+    const indices: number[] = [];
+
+    appendRoadStripVertices(
+        positions,
+        textureCoordinates,
+        points,
+        startWidth,
+        endWidth,
+        elevation,
+    );
+    appendRoadStripIndices(indices, points.length);
+    setGeometryAttributes(geometry, positions, textureCoordinates, indices);
+
+    return geometry;
+}
+
+function appendRoadStripVertices(
+    positions: number[],
+    textureCoordinates: number[],
+    points: readonly RoadPoint[],
+    startWidth: number,
+    endWidth: number,
+    elevation: number,
+): void {
+    const pathProgresses: readonly number[] = calculatePathProgresses(points);
+
+    points.forEach((point, pointIndex) => {
+        const width: number = interpolateNumber(
+            startWidth,
+            endWidth,
+            smoothStep(pathProgresses[pointIndex]),
+        );
+        const halfWidth: number = width / 2;
+        const leftPoint: RoadPoint = calculatePathOffsetPoint(
+            points,
+            pointIndex,
+            halfWidth,
+        );
+        const rightPoint: RoadPoint = calculatePathOffsetPoint(
+            points,
+            pointIndex,
+            -halfWidth,
+        );
+
+        appendVertex(positions, textureCoordinates, leftPoint, elevation);
+        appendVertex(positions, textureCoordinates, rightPoint, elevation);
+    });
+}
+
+function calculatePathProgresses(
+    points: readonly RoadPoint[],
+): readonly number[] {
+    const distances: number[] = [0];
+
+    for (let index: number = 1; index < points.length; index += 1) {
+        distances.push(
+            distances[index - 1] +
+                calculateDistance(points[index - 1], points[index]),
+        );
+    }
+
+    const pathLength: number = distances.at(-1) ?? 0;
+
+    return pathLength === 0
+        ? distances.map(() => 0)
+        : distances.map((distance) => distance / pathLength);
+}
+
+function interpolateNumber(
+    start: number,
+    end: number,
+    progress: number,
+): number {
+    return start + (end - start) * progress;
+}
+
+function smoothStep(progress: number): number {
+    return progress * progress * (3 - 2 * progress);
+}
+
+function appendRoadStripIndices(indices: number[], pointCount: number): void {
+    for (
+        let pointIndex: number = 0;
+        pointIndex < pointCount - 1;
+        pointIndex += 1
+    ) {
+        const leftCurrent: number = pointIndex * 2;
+        const rightCurrent: number = leftCurrent + 1;
+        const leftNext: number = leftCurrent + 2;
+        const rightNext: number = leftCurrent + 3;
+
+        indices.push(
+            leftCurrent,
+            rightCurrent,
+            leftNext,
+            rightCurrent,
+            rightNext,
+            leftNext,
+        );
+    }
+}
+
+/** Creates a triangulated mesh for a junction polygon. */
+export function createPolygonGeometry(
+    points: readonly RoadPoint[],
+    elevation: number,
+): BufferGeometry {
+    const geometry = new BufferGeometry();
+    const positions: number[] = [];
+    const textureCoordinates: number[] = [];
+    const indices: number[] = [...triangulateRoadPolygon(points)];
+
+    points.forEach((point) =>
+        appendVertex(positions, textureCoordinates, point, elevation),
+    );
+
+    setGeometryAttributes(geometry, positions, textureCoordinates, indices);
+
+    return geometry;
+}
+
+/** Builds markings for an uncommitted road preview. */
+export function getPreviewRoadMarkingLayout(
+    points: readonly RoadPoint[],
+    profile: RoadProfile,
+): RoadMarkingLayout {
+    if (points.length < 2) {
+        return buildRoadMarkings({ junctions: [], sections: [] });
+    }
+
+    const layout: RoadMarkingLayout = buildRoadMarkings({
+        junctions: [],
+        sections: [
+            {
+                endPoint: points.at(-1)!,
+                hasEndCap: true,
+                hasEndCurvedJunction: false,
+                hasEndJunction: false,
+                hasStartCap: true,
+                hasStartCurvedJunction: false,
+                hasStartJunction: false,
+                id: 'preview',
+                pathPoints: points,
+                profile,
+                startPoint: points[0],
+            },
+        ],
+    });
+
+    return layout;
+}
+
+/** Creates one mesh per road-marking paint color. */
+export function createRoadMarkingGeometries(
+    markings: readonly RoadMarking[],
+): readonly RoadMarkingGeometry[] {
+    return ROAD_MARKING_COLORS.flatMap((color: RoadMarkingColor) => {
+        const colorMarkings: readonly RoadMarking[] = markings.filter(
+            (marking: RoadMarking) => marking.color === color,
+        );
+
+        return colorMarkings.length === 0
+            ? []
+            : [{ color, geometry: createRoadMarkingGeometry(colorMarkings) }];
+    });
+}
+
+function createRoadMarkingGeometry(
+    markings: readonly RoadMarking[],
+): BufferGeometry {
+    const geometry: BufferGeometry = new BufferGeometry();
+    const positions: number[] = [];
+    const textureCoordinates: number[] = [];
+    const indices: number[] = [];
+
+    for (const marking of markings) {
+        appendRoadMarking(positions, textureCoordinates, indices, marking);
+    }
+
+    setGeometryAttributes(geometry, positions, textureCoordinates, indices);
+
+    return geometry;
+}
+
+function appendRoadMarking(
+    positions: number[],
+    textureCoordinates: number[],
+    indices: number[],
+    marking: RoadMarking,
+): void {
+    if (marking.kind === 'solid-line') {
+        appendMarkingPath(
+            positions,
+            textureCoordinates,
+            indices,
+            marking.path,
+            marking.width,
+        );
+        return;
+    }
+
+    if (marking.kind === 'dashed-line') {
+        appendDashedMarkingPath(
+            positions,
+            textureCoordinates,
+            indices,
+            marking,
+        );
+        return;
+    }
+
+    if (marking.kind === 'double-solid-line') {
+        for (const path of marking.paths) {
+            appendMarkingPath(
+                positions,
+                textureCoordinates,
+                indices,
+                path,
+                marking.width,
+            );
+        }
+        return;
+    }
+
+    appendDirectionalArrow(positions, textureCoordinates, indices, marking);
+}
+
+function appendDashedMarkingPath(
+    positions: number[],
+    textureCoordinates: number[],
+    indices: number[],
+    marking: Extract<RoadMarking, { readonly kind: 'dashed-line' }>,
+): void {
+    for (const dashRange of getRoadMarkingDashRanges(
+        marking.path,
+        marking.dashLength,
+        marking.gapLength,
+    )) {
+        appendPathMarking(
+            positions,
+            textureCoordinates,
+            indices,
+            marking.path.points,
+            dashRange.startDistance,
+            dashRange.endDistance,
+            marking.width,
+        );
+    }
+}
+
+function appendMarkingPath(
+    positions: number[],
+    textureCoordinates: number[],
+    indices: number[],
+    path: RoadMarkingPath,
+    width: number,
+): void {
+    appendPathMarking(
+        positions,
+        textureCoordinates,
+        indices,
+        path.points,
+        path.startDistance,
+        path.endDistance,
+        width,
+    );
+}
+
+function appendDirectionalArrow(
+    positions: number[],
+    textureCoordinates: number[],
+    indices: number[],
+    marking: DirectionalArrowRoadMarking,
+): void {
+    const normal: RoadPoint = {
+        x: -marking.direction.z,
+        z: marking.direction.x,
+    };
+    const shaftStart: RoadPoint = movePoint(
+        marking.position,
+        marking.direction,
+        -marking.length / 2,
+    );
+    const headBase: RoadPoint = movePoint(
+        marking.position,
+        marking.direction,
+        marking.length / 2 - marking.headLength,
+    );
+    const tip: RoadPoint = movePoint(
+        marking.position,
+        marking.direction,
+        marking.length / 2,
+    );
+
+    appendMarkingQuad(
+        positions,
+        textureCoordinates,
+        indices,
+        shaftStart,
+        headBase,
+        marking.shaftWidth,
+    );
+
+    const firstVertexIndex: number = positions.length / 3;
+    appendVertex(
+        positions,
+        textureCoordinates,
+        tip,
+        ROAD_ELEVATION + ROAD_MARKING_ELEVATION,
+    );
+    appendVertex(
+        positions,
+        textureCoordinates,
+        offsetPoint(headBase, normal, marking.width / 2),
+        ROAD_ELEVATION + ROAD_MARKING_ELEVATION,
+    );
+    appendVertex(
+        positions,
+        textureCoordinates,
+        offsetPoint(headBase, normal, -marking.width / 2),
+        ROAD_ELEVATION + ROAD_MARKING_ELEVATION,
+    );
+    indices.push(firstVertexIndex, firstVertexIndex + 1, firstVertexIndex + 2);
+}
+/** Creates a dashed mesh for a lane trajectory overlay. */
+export function createDashedTrajectoryGeometry(
+    points: readonly RoadPoint[],
+): BufferGeometry {
+    const geometry = new BufferGeometry();
+    const positions: number[] = [];
+    const textureCoordinates: number[] = [];
+    const indices: number[] = [];
+
+    for (let index: number = 0; index < points.length - 1; index += 1) {
+        appendDashedTrajectorySegment(
+            positions,
+            textureCoordinates,
+            indices,
+            points[index],
+            points[index + 1],
+        );
+    }
+
+    setGeometryAttributes(geometry, positions, textureCoordinates, indices);
+
+    return geometry;
+}
+
+function appendDashedTrajectorySegment(
+    positions: number[],
+    textureCoordinates: number[],
+    indices: number[],
+    startPoint: RoadPoint,
+    endPoint: RoadPoint,
+): void {
+    const direction: RoadPoint = calculateUnitDirection(startPoint, endPoint);
+    const length: number = calculateDistance(startPoint, endPoint);
+
+    for (
+        let dashStart: number = 0;
+        dashStart < length;
+        dashStart += TRAJECTORY_DASH_LENGTH + TRAJECTORY_GAP_LENGTH
+    ) {
+        appendMarkingQuad(
+            positions,
+            textureCoordinates,
+            indices,
+            movePoint(startPoint, direction, dashStart),
+            movePoint(
+                startPoint,
+                direction,
+                Math.min(dashStart + TRAJECTORY_DASH_LENGTH, length),
+            ),
+            TRAJECTORY_WIDTH,
+            TRAJECTORY_ELEVATION,
+        );
+    }
+}
+
+function appendPathMarking(
+    positions: number[],
+    textureCoordinates: number[],
+    indices: number[],
+    points: readonly RoadPoint[],
+    markingStart: number,
+    markingEnd: number,
+    width: number,
+): void {
+    let segmentStartDistance: number = 0;
+
+    for (let index: number = 0; index < points.length - 1; index += 1) {
+        const segmentLength: number = calculateDistance(
+            points[index],
+            points[index + 1],
+        );
+        const segmentEndDistance: number = segmentStartDistance + segmentLength;
+        const overlapStart: number = Math.max(
+            markingStart,
+            segmentStartDistance,
+        );
+        const overlapEnd: number = Math.min(markingEnd, segmentEndDistance);
+
+        if (overlapStart < overlapEnd) {
+            const direction: RoadPoint = calculateUnitDirection(
+                points[index],
+                points[index + 1],
+            );
+            appendMarkingQuad(
+                positions,
+                textureCoordinates,
+                indices,
+                movePoint(
+                    points[index],
+                    direction,
+                    overlapStart - segmentStartDistance,
+                ),
+                movePoint(
+                    points[index],
+                    direction,
+                    overlapEnd - segmentStartDistance,
+                ),
+                width,
+            );
+        }
+
+        if (
+            markingStart < segmentEndDistance &&
+            segmentEndDistance < markingEnd
+        ) {
+            appendMarkingJoin(
+                positions,
+                textureCoordinates,
+                indices,
+                points[index + 1],
+                width,
+            );
+        }
+
+        segmentStartDistance = segmentEndDistance;
+    }
+}
+
+function appendMarkingJoin(
+    positions: number[],
+    textureCoordinates: number[],
+    indices: number[],
+    centrePoint: RoadPoint,
+    width: number,
+): void {
+    const centreVertexIndex: number = positions.length / 3;
+    const elevation: number = ROAD_ELEVATION + ROAD_MARKING_ELEVATION;
+
+    appendVertex(positions, textureCoordinates, centrePoint, elevation);
+
+    for (
+        let index: number = 0;
+        index < ROAD_MARKING_JOIN_SEGMENTS;
+        index += 1
+    ) {
+        const angle: number =
+            (index / ROAD_MARKING_JOIN_SEGMENTS) * Math.PI * 2;
+        const point: RoadPoint = {
+            x: centrePoint.x + Math.cos(angle) * (width / 2),
+            z: centrePoint.z + Math.sin(angle) * (width / 2),
+        };
+
+        appendVertex(positions, textureCoordinates, point, elevation);
+    }
+
+    for (
+        let index: number = 0;
+        index < ROAD_MARKING_JOIN_SEGMENTS;
+        index += 1
+    ) {
+        indices.push(
+            centreVertexIndex,
+            centreVertexIndex + index + 1,
+            centreVertexIndex + ((index + 1) % ROAD_MARKING_JOIN_SEGMENTS) + 1,
+        );
+    }
+}
+
+function appendMarkingQuad(
+    positions: number[],
+    textureCoordinates: number[],
+    indices: number[],
+    startPoint: RoadPoint,
+    endPoint: RoadPoint,
+    width: number,
+    elevation: number = ROAD_ELEVATION + ROAD_MARKING_ELEVATION,
+): void {
+    const firstVertexIndex: number = positions.length / 3;
+    const direction: RoadPoint = calculateUnitDirection(startPoint, endPoint);
+    const normal: RoadPoint = { x: -direction.z, z: direction.x };
+    const halfWidth: number = width / 2;
+
+    appendVertex(
+        positions,
+        textureCoordinates,
+        offsetPoint(startPoint, normal, halfWidth),
+        elevation,
+    );
+    appendVertex(
+        positions,
+        textureCoordinates,
+        offsetPoint(startPoint, normal, -halfWidth),
+        elevation,
+    );
+    appendVertex(
+        positions,
+        textureCoordinates,
+        offsetPoint(endPoint, normal, halfWidth),
+        elevation,
+    );
+    appendVertex(
+        positions,
+        textureCoordinates,
+        offsetPoint(endPoint, normal, -halfWidth),
+        elevation,
+    );
+    indices.push(
+        firstVertexIndex,
+        firstVertexIndex + 1,
+        firstVertexIndex + 2,
+        firstVertexIndex + 1,
+        firstVertexIndex + 3,
+        firstVertexIndex + 2,
+    );
+}
+
+function appendVertex(
+    positions: number[],
+    textureCoordinates: number[],
+    point: RoadPoint,
+    elevation: number,
+): void {
+    positions.push(point.x, elevation, point.z);
+    textureCoordinates.push(
+        point.x / ASPHALT_TEXTURE_SCALE,
+        point.z / ASPHALT_TEXTURE_SCALE,
+    );
+}
+
+function setGeometryAttributes(
+    geometry: BufferGeometry,
+    positions: readonly number[],
+    textureCoordinates: readonly number[],
+    indices: number[],
+): void {
+    geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+    geometry.setAttribute(
+        'uv',
+        new Float32BufferAttribute(textureCoordinates, 2),
+    );
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+}
+
+function calculateUnitDirection(from: RoadPoint, to: RoadPoint): RoadPoint {
+    const distance: number = calculateDistance(from, to);
+
+    return { x: (to.x - from.x) / distance, z: (to.z - from.z) / distance };
+}
+
+function calculateDistance(from: RoadPoint, to: RoadPoint): number {
+    return Math.hypot(to.x - from.x, to.z - from.z);
+}
+
+function movePoint(
+    point: RoadPoint,
+    direction: RoadPoint,
+    distance: number,
+): RoadPoint {
+    return {
+        x: point.x + direction.x * distance,
+        z: point.z + direction.z * distance,
+    };
+}
+
+function offsetPoint(
+    point: RoadPoint,
+    direction: RoadPoint,
+    distance: number,
+): RoadPoint {
+    return movePoint(point, direction, distance);
+}
+
+/** Creates the deterministic asphalt texture used by rendered road surfaces. */
+export function createAsphaltTexture(): DataTexture {
+    const pixelCount: number = ASPHALT_TEXTURE_SIZE * ASPHALT_TEXTURE_SIZE;
+    const pixels: Uint8Array = new Uint8Array(pixelCount * 4);
+
+    for (let pixelIndex: number = 0; pixelIndex < pixelCount; pixelIndex += 1) {
+        const noise: number = calculateAsphaltNoise(pixelIndex);
+        const offset: number = pixelIndex * 4;
+
+        pixels[offset] = noise;
+        pixels[offset + 1] = noise;
+        pixels[offset + 2] = noise;
+        pixels[offset + 3] = 255;
+    }
+
+    const texture = new DataTexture(
+        pixels,
+        ASPHALT_TEXTURE_SIZE,
+        ASPHALT_TEXTURE_SIZE,
+        RGBAFormat,
+    );
+    texture.colorSpace = SRGBColorSpace;
+    texture.magFilter = LinearFilter;
+    texture.minFilter = LinearFilter;
+    texture.wrapS = RepeatWrapping;
+    texture.wrapT = RepeatWrapping;
+    texture.needsUpdate = true;
+
+    return texture;
+}
+
+function calculateAsphaltNoise(pixelIndex: number): number {
+    const x: number = pixelIndex % ASPHALT_TEXTURE_SIZE;
+    const y: number = Math.floor(pixelIndex / ASPHALT_TEXTURE_SIZE);
+    const positionHash: number =
+        Math.imul(x + 1, 374_761_393) + Math.imul(y + 1, 668_265_263);
+    const mixedHash: number = Math.imul(
+        positionHash ^ (positionHash >>> 13),
+        1_274_126_177,
+    );
+    const hash: number = mixedHash ^ (mixedHash >>> 16);
+
+    return (hash & 31) === 0 ? 118 : 158 + ((hash >>> 16) % 72);
+}

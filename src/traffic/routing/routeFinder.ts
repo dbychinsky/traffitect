@@ -10,17 +10,24 @@ import type {
     RoutingLanePosition,
     RoutingResult,
     RoutingStep,
-} from './model';
+} from '#/traffic/routing/model';
 
 const COST_TIE_EPSILON: number = 0.000001;
 
-/** Restricts which lane connections a route search may use. */
+/**
+ * Restricts which lane connections a route search may use.
+ */
 export interface RouteSearchOptions {
-    /** Connections that the route must not traverse, for example a blocked turn. */
+    /**
+     * Connections that the route must not traverse, for example a blocked turn.
+     */
     readonly excludedConnectionIds?: ReadonlySet<LaneConnectionId>;
 }
 
-/** Finds the deterministic shortest legal route between two directed lane positions. */
+/**
+ * Finds the deterministic shortest legal route between two directed lane
+ * positions.
+ */
 export function findShortestRoute(
     graph: LaneGraph,
     start: RoutingLanePosition,
@@ -56,8 +63,8 @@ export function findShortestRoute(
  * Finds the deterministic shortest legal route to the nearest of several
  * destinations with one graph search.
  *
- * Invalid destinations are ignored. The result is `invalid-destination` only
- * when none of them is valid.
+ * Invalid destinations are ignored.
+ * The result is `invalid-destination` only when none of them is valid.
  */
 export function findShortestRouteToAny(
     graph: LaneGraph,

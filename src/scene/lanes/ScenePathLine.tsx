@@ -2,7 +2,10 @@ import { useMemo, type ReactElement } from 'react';
 import { BufferGeometry, Float32BufferAttribute } from 'three';
 import type { RoadPoint } from '#/roads/model';
 
-/** Renders a polyline as independent Three.js line segments above the road surface. */
+/**
+ * Renders a polyline as independent Three.js line segments above the road
+ * surface.
+ */
 export function ScenePathLine({
     color,
     elevation,

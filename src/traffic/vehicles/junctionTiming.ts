@@ -4,8 +4,9 @@
  *
  * The estimate is optimistic about traffic ahead of the vehicle and
  * conservative about the moment it clears a junction, which is the direction
- * that gap acceptance needs. It returns `Infinity` when the vehicle cannot
- * reach the distance because it can neither move nor accelerate.
+ * that gap acceptance needs.
+ * It returns `Infinity` when the vehicle cannot reach the distance because it
+ * can neither move nor accelerate.
  */
 export function estimateTravelSeconds(
     distance: number,

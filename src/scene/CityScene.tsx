@@ -58,6 +58,9 @@ interface CitySceneProps {
     readonly isLaneOverlayVisible: boolean;
 }
 
+/**
+ * Renders the 3D city scene in a canvas.
+ */
 export function CityScene({
     isLaneOverlayVisible,
 }: CitySceneProps): ReactElement {

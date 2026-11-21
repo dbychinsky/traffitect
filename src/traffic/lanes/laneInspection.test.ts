@@ -1,12 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import type { RoadNetwork, RoadSegment } from '#/roads/network';
 import type { RoadPoint } from '#/roads/model';
-import { buildLaneGraph, type LaneGraph } from './laneGraph';
+import {
+    buildLaneGraph,
+    type LaneGraph,
+    type Lane,
+    type LaneConnection,
+} from '#/traffic/lanes/laneGraph';
 import {
     createLaneInspectionSelection,
     findClosestLane,
     findClosestLanePosition,
-} from './laneInspection';
+    type LaneInspectionSelection,
+} from '#/traffic/lanes/laneInspection';
 
 const NODES = [
     { id: 'west', point: { x: -10, z: 0 } },
@@ -40,7 +46,7 @@ describe('lane inspection', () => {
                 }),
             ]),
         );
-        const curvedLane = graph.lanes.find(
+        const curvedLane: Lane | undefined = graph.lanes.find(
             (lane) => lane.id === 'curve:forward:0',
         );
 
@@ -79,11 +85,9 @@ describe('lane inspection', () => {
                 createSegment('south-road', 'center', 'south'),
             ]),
         );
-        const selection = createLaneInspectionSelection(
-            graph,
-            'west-road:forward:0',
-        );
-        const expectedConnections = graph.connections.filter(
+        const selection: LaneInspectionSelection =
+            createLaneInspectionSelection(graph, 'west-road:forward:0');
+        const expectedConnections: LaneConnection[] = graph.connections.filter(
             (connection) => connection.sourceLaneId === 'west-road:forward:0',
         );
 
@@ -135,7 +139,7 @@ describe('lane inspection', () => {
                 createSegment('two-way', 'center', 'east', 'two-lane'),
             ]),
         );
-        const sourceLaneIds = graph.lanes
+        const sourceLaneIds: string[] = graph.lanes
             .filter((lane) => lane.segmentId === 'one-way')
             .map((lane) => lane.id);
 
@@ -154,11 +158,11 @@ describe('lane inspection', () => {
             createNetwork([createSegment('road', 'west', 'east')]),
         );
 
-        const forwardLaneId = findClosestLane(graph.lanes, {
+        const forwardLaneId: string | null = findClosestLane(graph.lanes, {
             x: 0,
             z: 0.3,
         });
-        const backwardLaneId = findClosestLane(graph.lanes, {
+        const backwardLaneId: string | null = findClosestLane(graph.lanes, {
             x: 0,
             z: -0.3,
         });

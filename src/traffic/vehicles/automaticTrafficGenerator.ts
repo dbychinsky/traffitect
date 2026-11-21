@@ -8,16 +8,22 @@ import { findShortestRoute } from '#/traffic/routing/routeFinder';
 import type {
     CalculatedRoute,
     RoutingLanePosition,
+    RoutingResult,
 } from '#/traffic/routing/model';
-import { createVehicleRouteSnapshot } from './vehicleSpawning';
-import type { Vehicle } from './vehicleModel';
-import type { VehicleTypeId } from './vehicleTypes';
-import { VehicleSimulation } from './vehicleSimulation';
+import { createVehicleRouteSnapshot } from '#/traffic/vehicles/vehicleSpawning';
+import type { Vehicle, VehicleRoute } from '#/traffic/vehicles/vehicleModel';
+import type { VehicleTypeId } from '#/traffic/vehicles/vehicleTypes';
+import { VehicleSimulation } from '#/traffic/vehicles/vehicleSimulation';
+import { DEFAULT_FIXED_STEP_SECONDS } from '#/traffic/vehicles/fixedStep';
 
-/** Limits automatic traffic to the current prototype fleet size. */
+/**
+ * Limits automatic traffic to the current prototype fleet size.
+ */
 export const MAXIMUM_AUTOMATIC_VEHICLE_COUNT: number = 20;
 
-/** Defines deterministic automatic traffic scheduling and route selection. */
+/**
+ * Defines deterministic automatic traffic scheduling and route selection.
+ */
 export interface AutomaticTrafficGeneratorOptions {
     readonly fixedStepSeconds?: number;
     readonly maximumActiveVehicleCount?: number;
@@ -28,9 +34,11 @@ export interface AutomaticTrafficGeneratorOptions {
     readonly vehicleTypeId?: VehicleTypeId;
 }
 
-/** Reports one scheduled automatic traffic spawn attempt. */
+/**
+ * Reports one scheduled automatic traffic spawn attempt.
+ */
 export interface AutomaticTrafficGenerationResult {
-    readonly attempted: boolean;
+    readonly isAttempted: boolean;
     readonly reason:
         | 'maximum-active-vehicles'
         | 'no-valid-entry'
@@ -42,7 +50,6 @@ export interface AutomaticTrafficGenerationResult {
 }
 
 const DEFAULT_MAXIMUM_ROUTE_ATTEMPTS: number = 24;
-const DEFAULT_FIXED_STEP_SECONDS: number = 1 / 60;
 const DEFAULT_MINIMUM_ROUTE_DISTANCE: number = 4;
 const DEFAULT_SEED: number = 0x4d595df4;
 const DEFAULT_SPAWN_INTERVAL_SECONDS: number = 2;
@@ -104,7 +111,9 @@ export class AutomaticTrafficGenerator {
         this.exitLanes = findExitLaneEndpoints(graph);
     }
 
-    /** Advances the spawn scheduler using simulation elapsed time. */
+    /**
+     * Advances the spawn scheduler using simulation elapsed time.
+     */
     advance(
         elapsedSeconds: number,
         simulation: VehicleSimulation,
@@ -135,7 +144,9 @@ export class AutomaticTrafficGenerator {
         return createGenerationResult('waiting');
     }
 
-    /** Selects one legal route from the immutable lane graph snapshot. */
+    /**
+     * Selects one legal route from the immutable lane graph snapshot.
+     */
     selectRoute(): CalculatedRoute | null {
         let fallbackRoute: CalculatedRoute | null = null;
 
@@ -166,18 +177,22 @@ export class AutomaticTrafficGenerator {
         return fallbackRoute;
     }
 
-    /** Returns the current simulation-time interval between spawn attempts. */
+    /**
+     * Returns the current simulation-time interval between spawn attempts.
+     */
     getSpawnIntervalSeconds(): number {
         return this.spawnIntervalSeconds;
     }
 
     /**
-     * Changes the spawn interval while preserving proportional scheduler progress.
+     * Changes the spawn interval while preserving proportional scheduler
+     * progress.
      *
-     * The seeded route sequence, vehicle IDs, recent routes, and active vehicles
-     * remain untouched. A partially elapsed interval is mapped to the same
-     * fraction of the new interval, preventing an interval change from creating
-     * an additional spawn attempt by itself.
+     * The seeded route sequence, vehicle IDs, recent routes, and active
+     * vehicles remain untouched.
+     * A partially elapsed interval is mapped to the same fraction of the new
+     * interval, preventing an interval change from creating an additional spawn
+     * attempt by itself.
      */
     setSpawnIntervalSeconds(spawnIntervalSeconds: number): void {
         const nextIntervalSeconds: number = Math.max(
@@ -196,7 +211,9 @@ export class AutomaticTrafficGenerator {
         this.elapsedSinceSpawnSeconds = progress * nextIntervalSeconds;
     }
 
-    /** Restores the configured seed and clears scheduling and route history. */
+    /**
+     * Restores the configured seed and clears scheduling and route history.
+     */
     reset(): void {
         this.accumulatedFixedStepSeconds = 0;
         this.elapsedSinceSpawnSeconds = 0;
@@ -216,7 +233,7 @@ export class AutomaticTrafficGenerator {
             return createGenerationResult('no-valid-entry');
         }
 
-        let selectedRoute: boolean = false;
+        let hasSelectedRoute: boolean = false;
         // Blocked attempts stay in the history only while this spawn retries,
         // so they do not evict routes of vehicles that actually spawned.
         const spawnedRouteKeys: readonly string[] = [...this.recentRouteKeys];
@@ -234,10 +251,11 @@ export class AutomaticTrafficGenerator {
                 break;
             }
 
-            selectedRoute = true;
+            hasSelectedRoute = true;
             const vehicleTypeId: VehicleTypeId =
                 this.vehicleTypeId ?? this.selectAutomaticVehicleType();
-            const routeSnapshot = createVehicleRouteSnapshot(route);
+            const routeSnapshot: VehicleRoute =
+                createVehicleRouteSnapshot(route);
             const vehicle: Vehicle | null = simulation.spawn(
                 `automatic-${this.nextVehicleSequence}`,
                 routeSnapshot,
@@ -250,7 +268,7 @@ export class AutomaticTrafficGenerator {
             if (vehicle !== null) {
                 this.restoreRouteHistory(spawnedRouteKeys, route);
                 this.nextVehicleSequence += 1;
-                return { attempted: true, reason: 'spawned', vehicle };
+                return { isAttempted: true, reason: 'spawned', vehicle };
             }
 
             if (this.vehicleTypeId !== undefined) {
@@ -270,7 +288,7 @@ export class AutomaticTrafficGenerator {
                 this.restoreRouteHistory(spawnedRouteKeys, route);
                 this.nextVehicleSequence += 1;
                 return {
-                    attempted: true,
+                    isAttempted: true,
                     reason: 'spawned',
                     vehicle: fallbackVehicle,
                 };
@@ -280,7 +298,7 @@ export class AutomaticTrafficGenerator {
         this.restoreRouteHistory(spawnedRouteKeys, null);
 
         return createGenerationResult(
-            selectedRoute ? 'spawn-blocked' : 'no-valid-route',
+            hasSelectedRoute ? 'spawn-blocked' : 'no-valid-route',
         );
     }
 
@@ -311,7 +329,11 @@ export class AutomaticTrafficGenerator {
         const start: RoutingLanePosition = this.selectStartPosition();
         const destination: RoutingLanePosition =
             this.selectDestinationPosition();
-        const result = findShortestRoute(this.graph, start, destination);
+        const result: RoutingResult = findShortestRoute(
+            this.graph,
+            start,
+            destination,
+        );
 
         return result.success &&
             result.route.distance >= this.minimumRouteDistance
@@ -374,5 +396,5 @@ function createRouteKey(route: CalculatedRoute): string {
 function createGenerationResult(
     reason: Exclude<AutomaticTrafficGenerationResult['reason'], 'spawned'>,
 ): AutomaticTrafficGenerationResult {
-    return { attempted: reason !== 'waiting', reason, vehicle: null };
+    return { isAttempted: reason !== 'waiting', reason, vehicle: null };
 }

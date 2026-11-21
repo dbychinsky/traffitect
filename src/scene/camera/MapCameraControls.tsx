@@ -5,7 +5,13 @@ import {
 } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { Box3, Vector3 } from 'three';
-import { useEffect, useMemo, useRef, type ReactElement } from 'react';
+import {
+    useEffect,
+    useMemo,
+    useRef,
+    type ReactElement,
+    type RefObject,
+} from 'react';
 import {
     CAMERA_BOUNDARY_FRICTION,
     CAMERA_BOUNDARY_MARGIN,
@@ -17,13 +23,14 @@ import {
     CAMERA_MOVEMENT_RESPONSE_TIME,
     CAMERA_SMOOTH_TIME,
     CAMERA_TRUCK_SPEED,
-} from './cameraConstants';
+} from '#/scene/camera/cameraConstants';
 import {
     approachValue,
     getCameraMovement,
     getCameraMoveSpeed,
     type CameraMovementKey,
-} from './cameraMovement';
+    type CameraMovementInput,
+} from '#/scene/camera/cameraMovement';
 import { SCENE_SURFACE_SIZE } from '#/scene/sceneConstants';
 
 const CAMERA_KEYS: ReadonlySet<CameraMovementKey> = new Set([
@@ -42,9 +49,13 @@ interface CameraVelocity {
     forward: number;
 }
 
+/**
+ * Provides map camera controls within the bounds of the scene.
+ */
 export function MapCameraControls(): ReactElement {
-    const controlsRef = useRef<CameraControlsApi>(null);
-    const cameraBoundary = useMemo(() => {
+    const controlsRef: RefObject<CameraControlsImpl | null> =
+        useRef<CameraControlsApi>(null);
+    const cameraBoundary: Box3 = useMemo(() => {
         const boundaryHalfSize: number =
             SCENE_SURFACE_SIZE / 2 - CAMERA_BOUNDARY_MARGIN;
 
@@ -53,9 +64,14 @@ export function MapCameraControls(): ReactElement {
             new Vector3(boundaryHalfSize, 1, boundaryHalfSize),
         );
     }, []);
-    const pressedKeys = useRef<Set<CameraMovementKey>>(new Set());
-    const velocity = useRef<CameraVelocity>({ horizontal: 0, forward: 0 });
-    const mouseButtons = useMemo(
+    const pressedKeys: RefObject<Set<CameraMovementKey>> = useRef<
+        Set<CameraMovementKey>
+    >(new Set());
+    const velocity: RefObject<CameraVelocity> = useRef<CameraVelocity>({
+        horizontal: 0,
+        forward: 0,
+    });
+    const mouseButtons: { left: 0; middle: 1; right: 4; wheel: 16 } = useMemo(
         () => ({
             left: CameraControlsImpl.ACTION.NONE,
             middle: CameraControlsImpl.ACTION.ROTATE,
@@ -66,7 +82,9 @@ export function MapCameraControls(): ReactElement {
     );
 
     useEffect(() => {
-        const onKeyDown = (event: KeyboardEvent): void => {
+        const onKeyDown: (event: KeyboardEvent) => void = (
+            event: KeyboardEvent,
+        ): void => {
             if (!isCameraKey(event.code) || isEditableTarget(event.target)) {
                 return;
             }
@@ -74,12 +92,14 @@ export function MapCameraControls(): ReactElement {
             event.preventDefault();
             pressedKeys.current.add(event.code);
         };
-        const onKeyUp = (event: KeyboardEvent): void => {
+        const onKeyUp: (event: KeyboardEvent) => void = (
+            event: KeyboardEvent,
+        ): void => {
             if (isCameraKey(event.code)) {
                 pressedKeys.current.delete(event.code);
             }
         };
-        const onWindowBlur = (): void => {
+        const onWindowBlur: () => void = (): void => {
             pressedKeys.current.clear();
         };
 
@@ -99,22 +119,24 @@ export function MapCameraControls(): ReactElement {
     }, [cameraBoundary]);
 
     useFrame((_, delta) => {
-        const controls = controlsRef.current;
+        const controls: CameraControlsImpl | null = controlsRef.current;
 
         if (controls === null) {
             return;
         }
 
-        const movement = getCameraMovement(pressedKeys.current);
-        const speed = getCameraMoveSpeed(controls.distance);
-        const response =
+        const movement: CameraMovementInput = getCameraMovement(
+            pressedKeys.current,
+        );
+        const speed: number = getCameraMoveSpeed(controls.distance);
+        const response: number =
             1 -
             Math.exp(
                 -Math.min(delta, CAMERA_MAX_FRAME_DELTA) /
                     CAMERA_MOVEMENT_RESPONSE_TIME,
             );
-        const targetHorizontal = movement.horizontal * speed;
-        const targetForward = movement.forward * speed;
+        const targetHorizontal: number = movement.horizontal * speed;
+        const targetForward: number = movement.forward * speed;
 
         velocity.current.horizontal = approachValue(
             velocity.current.horizontal,

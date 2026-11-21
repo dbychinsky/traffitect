@@ -9,8 +9,9 @@ The browser prototype uses a perspective camera with smooth map navigation.
 - `A` / `ArrowLeft` moves left on the screen.
 - `D` / `ArrowRight` moves right on the screen.
 
-Movement is relative to the current camera rotation. Holding a key moves the
-camera continuously with acceleration; releasing it applies smooth deceleration.
+Movement is relative to the current camera rotation.
+Holding a key moves the camera continuously with acceleration.
+Releasing it applies smooth deceleration.
 Movement speed scales with the current camera distance within a bounded range.
 
 ## Mouse
@@ -20,11 +21,12 @@ Movement speed scales with the current camera distance within a bounded range.
 - Middle-button vertical drag changes the camera tilt.
 - The mouse wheel zooms in and out.
 
-The left mouse button remains available for road construction. Camera controls
-do not create road points or cancel a draft. A right-button click without moving
-retains the road editor's finish action; a right-button drag only pans.
+The left mouse button remains available for road construction.
+Camera controls do not create road points or cancel a draft.
+A right-button click without moving retains the road editor's finish action.
+A right-button drag only pans.
 
 ## Limits
 
-The camera stays above the ground plane through a constrained polar angle. Zoom
-limits allow a close road view and a broad overview of the prototype map.
+The camera stays above the ground plane through a constrained polar angle.
+Zoom limits allow a close road view and a broad overview of the prototype map.

@@ -1,1 +1,1 @@
-export { LaneOverlayToggle } from './LaneOverlayToggle';
+export { LaneOverlayToggle } from '#/components/LaneOverlayToggle/LaneOverlayToggle';

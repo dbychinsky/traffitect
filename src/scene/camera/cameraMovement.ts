@@ -2,8 +2,11 @@ import {
     CAMERA_MAX_MOVE_SPEED,
     CAMERA_MIN_MOVE_SPEED,
     CAMERA_MOVE_SPEED_FACTOR,
-} from './cameraConstants';
+} from '#/scene/camera/cameraConstants';
 
+/**
+ * Names the keys that move the camera.
+ */
 export type CameraMovementKey =
     | 'KeyW'
     | 'KeyS'
@@ -14,11 +17,18 @@ export type CameraMovementKey =
     | 'ArrowLeft'
     | 'ArrowRight';
 
+/**
+ * Holds the horizontal and forward movement that the pressed keys request, each
+ * from -1 to 1.
+ */
 export interface CameraMovementInput {
     readonly horizontal: number;
     readonly forward: number;
 }
 
+/**
+ * Converts the pressed keys into a movement direction.
+ */
 export function getCameraMovement(
     pressedKeys: ReadonlySet<CameraMovementKey>,
 ): CameraMovementInput {
@@ -32,6 +42,10 @@ export function getCameraMovement(
     return { horizontal, forward };
 }
 
+/**
+ * Returns the movement speed for a camera distance, faster when the camera is
+ * farther away.
+ */
 export function getCameraMoveSpeed(distance: number): number {
     return Math.min(
         CAMERA_MAX_MOVE_SPEED,
@@ -39,6 +53,9 @@ export function getCameraMoveSpeed(distance: number): number {
     );
 }
 
+/**
+ * Moves a value toward a target by at most the given amount.
+ */
 export function approachValue(
     current: number,
     target: number,

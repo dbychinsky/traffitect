@@ -1,0 +1,179 @@
+import type { ReactElement } from 'react';
+import styles from './RoadToolbar.module.css';
+
+/** Identifies the icon rendered by a road toolbar control. */
+export type RoadIconKind =
+    | 'arrow-left'
+    | 'arrow-right'
+    | 'editing'
+    | 'straight'
+    | 'curved'
+    | 'straight-four'
+    | 'curved-four'
+    | 'history'
+    | 'one-way'
+    | 'magnet'
+    | 'remove'
+    | 'road-type'
+    | 'settings'
+    | 'two-way';
+
+/** Renders a semantic SVG icon used by the road toolbar. */
+export function RoadIcon({
+    kind,
+}: {
+    readonly kind: RoadIconKind;
+}): ReactElement {
+    if (
+        kind === 'road-type' ||
+        kind === 'settings' ||
+        kind === 'editing' ||
+        kind === 'history'
+    ) {
+        return <SectionIcon kind={kind} />;
+    }
+
+    if (kind === 'arrow-left' || kind === 'arrow-right') {
+        const arrowPath: string =
+            kind === 'arrow-left'
+                ? 'M20 14l-10 10 10 10'
+                : 'M28 14l10 10-10 10';
+
+        return (
+            <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
+                <path d="M10 24h28" />
+                <path d={arrowPath} />
+            </svg>
+        );
+    }
+
+    if (kind === 'magnet') {
+        return (
+            <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
+                <path d="M14 12v13a10 10 0 0 0 20 0V12" />
+                <path d="M10 12h8M30 12h8" />
+            </svg>
+        );
+    }
+
+    if (kind === 'remove') {
+        return (
+            <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
+                <path d="M8 34h28" />
+                <path d="M12 38h22" />
+                <path d="M14 31V18h11l6 7v6" />
+                <path d="M25 18h6l7 7-4 3h-7" />
+                <path d="M38 25l4 2-4 7h-6" />
+                <path d="M16 34a3 3 0 1 0 6 0" />
+                <path d="M28 34a3 3 0 1 0 6 0" />
+            </svg>
+        );
+    }
+
+    if (kind === 'two-way') {
+        return (
+            <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
+                <path d="M8 24h32M15 17l-7 7 7 7M33 17l7 7-7 7" />
+            </svg>
+        );
+    }
+
+    if (kind === 'curved' || kind === 'curved-four') {
+        const isWide: boolean = kind === 'curved-four';
+
+        return (
+            <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
+                {isWide ? <path d="M8 34C8 18 17 9 34 9" /> : null}
+                <path d="M8 39C8 20 17 9 39 9" />
+                <path d="M8 29C8 16 15 9 29 9" />
+                {isWide ? <path d="M8 24C9 15 14 9 24 9" /> : null}
+            </svg>
+        );
+    }
+
+    if (kind === 'straight-four') {
+        return (
+            <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
+                <path d="M8 10h32" />
+                <path d="M8 38h32" />
+                <path d="M8 19h32" strokeDasharray="4 4" />
+                <path d="M8 29h32" strokeDasharray="4 4" />
+                <path d="M8 24h32" strokeDasharray="4 4" />
+            </svg>
+        );
+    }
+
+    if (kind === 'one-way') {
+        return (
+            <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
+                <path d="M8 17h32" />
+                <path d="M8 31h32" />
+                <path d="M14 24h20" />
+                <path d="M27 17l7 7-7 7" />
+            </svg>
+        );
+    }
+
+    return (
+        <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
+            <path d="M8 17h32" />
+            <path d="M8 31h32" />
+            <path d="M12 24h24" strokeDasharray="4 4" />
+        </svg>
+    );
+}
+
+function SectionIcon({
+    kind,
+}: {
+    readonly kind: 'road-type' | 'settings' | 'editing' | 'history';
+}): ReactElement {
+    if (kind === 'road-type') {
+        return (
+            <svg
+                aria-hidden="true"
+                className={styles.headerIcon}
+                viewBox="0 0 48 48"
+            >
+                <path d="M12 39 19 9M36 39 29 9M20 24h8M22 17h4M18 31h12" />
+            </svg>
+        );
+    }
+
+    if (kind === 'settings') {
+        return (
+            <svg
+                aria-hidden="true"
+                className={styles.headerIcon}
+                viewBox="0 0 48 48"
+            >
+                <path d="m24 8 3 4 5-1 2 5 5 2-1 5 4 3-4 4 1 5-5 2-2 5-5-1-3 4-3-4-5 1-2-5-5-2 1-5-4-4 4-3-1-5 5-2 2-5 5 1 3-4Z" />
+                <circle cx="24" cy="24" r="6" />
+            </svg>
+        );
+    }
+
+    if (kind === 'editing') {
+        return (
+            <svg
+                aria-hidden="true"
+                className={styles.headerIcon}
+                viewBox="0 0 48 48"
+            >
+                <path d="M10 38 14 26 32 8a5 5 0 0 1 7 7L21 33 10 38Z" />
+                <path d="m27 13 8 8M14 26l8 8" />
+            </svg>
+        );
+    }
+
+    return (
+        <svg
+            aria-hidden="true"
+            className={styles.headerIcon}
+            viewBox="0 0 48 48"
+        >
+            <path d="M11 24a13 13 0 1 0 5-10" />
+            <path d="M11 9v7h7M24 16v9l6 3" />
+        </svg>
+    );
+}

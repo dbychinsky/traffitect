@@ -2,13 +2,17 @@ import type { Lane, LaneGraph, LaneId } from '#/traffic/lanes/laneGraph';
 
 const MINIMUM_LANE_LENGTH: number = 0.000001;
 
-/** Identifies a lane that starts or ends at the boundary of the road network. */
+/**
+ * Identifies a lane that starts or ends at the boundary of the road network.
+ */
 export interface LaneEndpoint {
     readonly laneId: LaneId;
     readonly length: number;
 }
 
-/** Returns lanes that begin at an external node, sorted by lane ID. */
+/**
+ * Returns lanes that begin at an external node, sorted by lane ID.
+ */
 export function findEntryLaneEndpoints(
     graph: LaneGraph,
 ): readonly LaneEndpoint[] {
@@ -21,7 +25,9 @@ export function findEntryLaneEndpoints(
     );
 }
 
-/** Returns lanes that end at an external node, sorted by lane ID. */
+/**
+ * Returns lanes that end at an external node, sorted by lane ID.
+ */
 export function findExitLaneEndpoints(
     graph: LaneGraph,
 ): readonly LaneEndpoint[] {

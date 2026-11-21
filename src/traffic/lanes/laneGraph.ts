@@ -12,35 +12,54 @@ import {
     createRoadRenderLayout,
     isVehiclePathWithinPavement,
     type RoadRenderSection,
+    type RoadRenderLayout,
 } from '#/roads/roadGeometry';
 import {
     resolveRoadSegmentPoints,
     type RoadNetwork,
     type RoadSegment,
 } from '#/roads/network';
-import { resolveLaneConnectivity } from './laneConnectivity';
-import { resolveLaneConnectionTrajectories } from './laneTrajectories';
-import { LARGEST_VEHICLE_DIMENSIONS } from '../vehicles/vehicleTypes';
+import {
+    resolveLaneConnectivity,
+    type ResolvedLaneConnectivity,
+} from '#/traffic/lanes/laneConnectivity';
+import {
+    resolveLaneConnectionTrajectories,
+    type ResolvedLaneConnectionTrajectories,
+} from '#/traffic/lanes/laneTrajectories';
+import { LARGEST_VEHICLE_DIMENSIONS } from '#/traffic/vehicles/vehicleTypes';
 
-/** Identifies one directed traffic lane in a road segment. */
+/**
+ * Identifies one directed traffic lane in a road segment.
+ */
 export type LaneId = string;
 
-/** Defines the direction of travel relative to its parent road segment. */
+/**
+ * Defines the direction of travel relative to its parent road segment.
+ */
 export type LaneDirection = 'forward' | 'backward';
 
-/** Identifies one permitted directed transition between two traffic lanes. */
+/**
+ * Identifies one permitted directed transition between two traffic lanes.
+ */
 export type LaneConnectionId = string;
 
-/** Defines the vehicle movement relative to its incoming lane direction. */
+/**
+ * Defines the vehicle movement relative to its incoming lane direction.
+ */
 export type LaneMovementType = 'straight' | 'left' | 'right';
 
-/** Lists lane links reserved for future junction connectivity. */
+/**
+ * Lists lane links reserved for future junction connectivity.
+ */
 export interface LaneConnectivity {
     readonly incomingLaneIds: readonly LaneId[];
     readonly outgoingLaneIds: readonly LaneId[];
 }
 
-/** Represents one permitted directed transition through a shared road node. */
+/**
+ * Represents one permitted directed transition through a shared road node.
+ */
 export interface LaneConnection {
     readonly id: LaneConnectionId;
     readonly sourceLaneId: LaneId;
@@ -49,13 +68,17 @@ export interface LaneConnection {
     readonly movement: LaneMovementType;
 }
 
-/** Represents the physical centerline path for one permitted lane connection. */
+/**
+ * Represents the physical centerline path for one permitted lane connection.
+ */
 export interface LaneConnectionTrajectory {
     readonly connectionId: LaneConnectionId;
     readonly points: readonly RoadPoint[];
 }
 
-/** Describes why a lane connection has no constructible physical trajectory. */
+/**
+ * Describes why a lane connection has no constructible physical trajectory.
+ */
 export interface LaneConnectionTrajectoryIssue {
     readonly connectionId: LaneConnectionId;
     readonly reason:
@@ -66,11 +89,15 @@ export interface LaneConnectionTrajectoryIssue {
         | 'unsafe-vehicle-footprint';
 }
 
-/** Represents one physical directed traffic lane. */
+/**
+ * Represents one physical directed traffic lane.
+ */
 export interface Lane {
     readonly id: LaneId;
     readonly segmentId: RoadSegmentId;
-    /** Profile of the road that owns the lane, used for junction right of way. */
+    /**
+     * Profile of the road that owns the lane, used for junction right of way.
+     */
     readonly roadProfile: RoadProfile;
     readonly index: number;
     readonly direction: LaneDirection;
@@ -81,7 +108,9 @@ export interface Lane {
     readonly connectivity: LaneConnectivity;
 }
 
-/** Contains every directed lane generated from a road network snapshot. */
+/**
+ * Contains every directed lane generated from a road network snapshot.
+ */
 export interface LaneGraph {
     readonly lanes: readonly Lane[];
     readonly connections: readonly LaneConnection[];
@@ -108,7 +137,7 @@ export function buildLaneGraph(network: RoadNetwork): LaneGraph {
     const segments: readonly RoadSegment[] = [...network.segments].sort(
         compareRoadSegments,
     );
-    const renderLayout = createRoadRenderLayout(network);
+    const renderLayout: RoadRenderLayout = createRoadRenderLayout(network);
     const renderSectionsById: ReadonlyMap<string, RoadRenderSection> = new Map(
         renderLayout.sections.map((section) => [section.id, section]),
     );
@@ -121,7 +150,8 @@ export function buildLaneGraph(network: RoadNetwork): LaneGraph {
         );
     }
 
-    const connectivity = resolveLaneConnectivity(lanes);
+    const connectivity: ResolvedLaneConnectivity =
+        resolveLaneConnectivity(lanes);
     const segmentsById: ReadonlyMap<RoadSegmentId, RoadSegment> = new Map(
         segments.map((segment) => [segment.id, segment]),
     );
@@ -137,24 +167,25 @@ export function buildLaneGraph(network: RoadNetwork): LaneGraph {
             segmentsById,
             multiRoadJunctionNodeIds,
         );
-    const resolvedTrajectories = resolveLaneConnectionTrajectories(
-        connectivity.lanes,
-        connectivity.connections,
-        {
-            connectionIdsToOptimize,
-            pavement: renderLayout,
-            vehicleLength: MAXIMUM_VEHICLE_LENGTH,
-            vehicleWidth: MAXIMUM_VEHICLE_WIDTH,
-        },
-    );
-    const safeTrajectories = resolvedTrajectories.trajectories.filter(
-        (trajectory) =>
+    const resolvedTrajectories: ResolvedLaneConnectionTrajectories =
+        resolveLaneConnectionTrajectories(
+            connectivity.lanes,
+            connectivity.connections,
+            {
+                connectionIdsToOptimize,
+                pavement: renderLayout,
+                vehicleLength: MAXIMUM_VEHICLE_LENGTH,
+                vehicleWidth: MAXIMUM_VEHICLE_WIDTH,
+            },
+        );
+    const safeTrajectories: LaneConnectionTrajectory[] =
+        resolvedTrajectories.trajectories.filter((trajectory) =>
             isTrajectoryVehicleFootprintSafe(
                 trajectory,
                 connectionIdsToOptimize,
                 renderLayout,
             ),
-    );
+        );
     const unsafeTrajectoryIssues: readonly LaneConnectionTrajectoryIssue[] =
         resolvedTrajectories.trajectories
             .filter((trajectory) => !safeTrajectories.includes(trajectory))
@@ -290,7 +321,7 @@ function createSegmentCenterPath(
     const segmentPoints: readonly [RoadPoint, RoadPoint] | null =
         resolveRoadSegmentPoints(network, segment);
 
-    if (segmentPoints === null || !areFinitePoints(segmentPoints)) {
+    if (segmentPoints === null || !hasOnlyFinitePoints(segmentPoints)) {
         return null;
     }
 
@@ -368,8 +399,8 @@ function stabilizeTrimmedPathTangents(
         offsetPath.length < 2 ||
         centerPath.length < 2 ||
         fullCenterPath.length < 2 ||
-        (arePointsEqual(centerPath[0], fullCenterPath[0]) &&
-            arePointsEqual(centerPath.at(-1)!, fullCenterPath.at(-1)!))
+        (isSamePoint(centerPath[0], fullCenterPath[0]) &&
+            isSamePoint(centerPath.at(-1)!, fullCenterPath.at(-1)!))
     ) {
         return offsetPath;
     }
@@ -496,7 +527,7 @@ function movePointAlongDirection(
     };
 }
 
-function arePointsEqual(first: RoadPoint, second: RoadPoint): boolean {
+function isSamePoint(first: RoadPoint, second: RoadPoint): boolean {
     return (
         Math.abs(first.x - second.x) <= 0.000001 &&
         Math.abs(first.z - second.z) <= 0.000001
@@ -574,12 +605,12 @@ function getRoadHalfWidth(totalLaneCount: number, laneWidth: number): number {
 function isValidCenterPath(points: readonly RoadPoint[]): boolean {
     return (
         points.length >= 2 &&
-        areFinitePoints(points) &&
+        hasOnlyFinitePoints(points) &&
         calculateRoadPathLength(points) > MINIMUM_PATH_LENGTH
     );
 }
 
-function areFinitePoints(points: readonly RoadPoint[]): boolean {
+function hasOnlyFinitePoints(points: readonly RoadPoint[]): boolean {
     return points.every(
         (point: RoadPoint) =>
             Number.isFinite(point.x) && Number.isFinite(point.z),

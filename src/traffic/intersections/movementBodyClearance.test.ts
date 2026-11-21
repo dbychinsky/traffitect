@@ -2,15 +2,17 @@ import { describe, expect, it } from 'vitest';
 import {
     createMovementBody,
     findMovementBodyOverlap,
-} from './movementBodyClearance';
+    type MovementBody,
+    type MovementBodyOverlap,
+} from '#/traffic/intersections/movementBodyClearance';
 
 describe('findMovementBodyOverlap', () => {
     it('ignores parallel paths that are a lane width apart', () => {
-        const first = createMovementBody([
+        const first: MovementBody = createMovementBody([
             { x: 0, z: 0 },
             { x: 5, z: 0 },
         ]);
-        const second = createMovementBody([
+        const second: MovementBody = createMovementBody([
             { x: 0, z: 0.625 },
             { x: 5, z: 0.625 },
         ]);
@@ -19,11 +21,11 @@ describe('findMovementBodyOverlap', () => {
     });
 
     it('ignores paths that are far apart', () => {
-        const first = createMovementBody([
+        const first: MovementBody = createMovementBody([
             { x: 0, z: 0 },
             { x: 1, z: 0 },
         ]);
-        const second = createMovementBody([
+        const second: MovementBody = createMovementBody([
             { x: 0, z: 10 },
             { x: 1, z: 10 },
         ]);
@@ -32,11 +34,11 @@ describe('findMovementBodyOverlap', () => {
     });
 
     it('detects centerlines that stay apart while the bodies still touch', () => {
-        const first = createMovementBody([
+        const first: MovementBody = createMovementBody([
             { x: 0, z: 0 },
             { x: 5, z: 0 },
         ]);
-        const second = createMovementBody([
+        const second: MovementBody = createMovementBody([
             { x: 0, z: 0.3 },
             { x: 5, z: 0.3 },
         ]);
@@ -45,15 +47,18 @@ describe('findMovementBodyOverlap', () => {
     });
 
     it('reports the path distances where the bodies overlap', () => {
-        const first = createMovementBody([
+        const first: MovementBody = createMovementBody([
             { x: 0, z: 0 },
             { x: 10, z: 0 },
         ]);
-        const second = createMovementBody([
+        const second: MovementBody = createMovementBody([
             { x: 5, z: -5 },
             { x: 5, z: 5 },
         ]);
-        const overlap = findMovementBodyOverlap(first, second);
+        const overlap: MovementBodyOverlap | null = findMovementBodyOverlap(
+            first,
+            second,
+        );
 
         expect(overlap).not.toBeNull();
         expect(overlap?.firstStart).toBeGreaterThan(4);
@@ -63,16 +68,22 @@ describe('findMovementBodyOverlap', () => {
     });
 
     it('is symmetric', () => {
-        const first = createMovementBody([
+        const first: MovementBody = createMovementBody([
             { x: 0, z: 0 },
             { x: 4, z: 1 },
         ]);
-        const second = createMovementBody([
+        const second: MovementBody = createMovementBody([
             { x: 1, z: 2 },
             { x: 3, z: -1 },
         ]);
-        const forward = findMovementBodyOverlap(first, second);
-        const backward = findMovementBodyOverlap(second, first);
+        const forward: MovementBodyOverlap | null = findMovementBodyOverlap(
+            first,
+            second,
+        );
+        const backward: MovementBodyOverlap | null = findMovementBodyOverlap(
+            second,
+            first,
+        );
 
         expect(forward).not.toBeNull();
         expect(backward?.firstStart).toBe(forward?.secondStart);

@@ -1,37 +1,56 @@
 import {
-    calculatePathOffsetPoint,
+    createMarkingPath,
+    createTransitionDividerPath,
+    createTransitionEdgePath,
+    freezePoint,
+    getRoadPathPose,
+    normalizeRoadPath,
+    offsetPoint,
+    offsetRoadPath,
+    type RoadPathPose,
+} from '#/roads/markings/roadMarkingPathGeometry';
+import {
     calculateRoadPathLength,
     type RoadJunctionPolygon,
     type RoadRenderLayout,
     type RoadRenderSection,
-} from '../roadGeometry';
+} from '#/roads/roadGeometry';
 import {
     getRoadWidth,
     isOneWayRoadProfile,
     isWideRoadProfile,
     type RoadPoint,
     type RoadProfile,
-} from '../model';
+} from '#/roads/model';
 import {
     DEFAULT_ROAD_MARKING_STANDARD,
     ROAD_MARKING_STANDARDS,
     type RoadMarkingStandard,
     type RoadMarkingStandardId,
-} from './roadMarkingStandards';
+} from '#/roads/markings/roadMarkingStandards';
 
-/** Defines the inset for ordinary junction-facing section markings in scene metres. */
+/**
+ * Defines the inset for ordinary junction-facing section markings in scene
+ * metres.
+ */
 export const ROAD_MARKING_JUNCTION_INSET: number = 0.18;
 
-/** Describes the semantic source geometry that owns a road marking. */
+/**
+ * Describes the semantic source geometry that owns a road marking.
+ */
 export type RoadMarkingParent =
     | { readonly type: 'section'; readonly id: string }
     | { readonly type: 'junction'; readonly id: string };
 
-/** Identifies the painted primitive represented by a road marking. */
+/**
+ * Identifies the painted primitive represented by a road marking.
+ */
 export type RoadMarkingKind =
     'solid-line' | 'dashed-line' | 'double-solid-line' | 'directional-arrow';
 
-/** Identifies the traffic meaning of a road marking independently of its style. */
+/**
+ * Identifies the traffic meaning of a road marking independently of its style.
+ */
 export type RoadMarkingRole =
     | 'lane-divider'
     | 'opposing-direction-divider'
@@ -39,28 +58,38 @@ export type RoadMarkingRole =
     | 'road-edge'
     | 'directional-guidance';
 
-/** Identifies a standard road-marking paint colour. */
+/**
+ * Identifies a standard road-marking paint colour.
+ */
 export type RoadMarkingColor = 'white' | 'yellow';
 
-/** Selects the road-marking standard used by the domain generator. */
+/**
+ * Selects the road-marking standard used by the domain generator.
+ */
 export interface BuildRoadMarkingsOptions {
     readonly standardId?: RoadMarkingStandardId;
 }
 
-/** Describes the usable distance range of one sampled painted path. */
+/**
+ * Describes the usable distance range of one sampled painted path.
+ */
 export interface RoadMarkingPath {
     readonly endDistance: number;
     readonly points: readonly RoadPoint[];
     readonly startDistance: number;
 }
 
-/** Describes one painted interval in a dashed road marking path. */
+/**
+ * Describes one painted interval in a dashed road marking path.
+ */
 export interface RoadMarkingDashRange {
     readonly endDistance: number;
     readonly startDistance: number;
 }
 
-/** Describes one solid painted line. */
+/**
+ * Describes one solid painted line.
+ */
 export interface SolidRoadLineMarking {
     readonly color: RoadMarkingColor;
     readonly id: string;
@@ -71,7 +100,9 @@ export interface SolidRoadLineMarking {
     readonly width: number;
 }
 
-/** Describes one distance-based dashed painted line. */
+/**
+ * Describes one distance-based dashed painted line.
+ */
 export interface DashedRoadLineMarking {
     readonly color: RoadMarkingColor;
     readonly dashLength: number;
@@ -84,7 +115,9 @@ export interface DashedRoadLineMarking {
     readonly width: number;
 }
 
-/** Describes an opposing-direction divider formed by two parallel solid lines. */
+/**
+ * Describes an opposing-direction divider formed by two parallel solid lines.
+ */
 export interface DoubleSolidRoadLineMarking {
     readonly color: RoadMarkingColor;
     readonly id: string;
@@ -96,7 +129,9 @@ export interface DoubleSolidRoadLineMarking {
     readonly width: number;
 }
 
-/** Describes the local pose and dimensions of one one-way directional arrow. */
+/**
+ * Describes the local pose and dimensions of one one-way directional arrow.
+ */
 export interface DirectionalArrowRoadMarking {
     readonly color: 'white';
     readonly direction: RoadPoint;
@@ -111,14 +146,18 @@ export interface DirectionalArrowRoadMarking {
     readonly width: number;
 }
 
-/** Contains one immutable geometric road-marking description. */
+/**
+ * Contains one immutable geometric road-marking description.
+ */
 export type RoadMarking =
     | DashedRoadLineMarking
     | DirectionalArrowRoadMarking
     | DoubleSolidRoadLineMarking
     | SolidRoadLineMarking;
 
-/** Contains the stable ordered road markings derived from a road render layout. */
+/**
+ * Contains the stable ordered road markings derived from a road render layout.
+ */
 export interface RoadMarkingLayout {
     readonly markings: readonly RoadMarking[];
     readonly standard: RoadMarkingStandard;
@@ -146,7 +185,8 @@ const ROAD_EDGE_SIDES: readonly [-1, 1] = [-1, 1];
 /**
  * Builds immutable road-marking descriptions from rendered road geometry.
  *
- * The builder does not create rendering resources or modify the supplied layout.
+ * The builder does not create rendering resources or modify the supplied
+ * layout.
  */
 export function buildRoadMarkings(
     layout: RoadRenderLayout,
@@ -433,20 +473,20 @@ function buildProfileTransitionMarkings(
                     'yellow',
                     standard,
                 );
-    const wideAtStart: boolean = isWideRoadProfile(startProfile);
+    const isWideAtStart: boolean = isWideRoadProfile(startProfile);
     const dividerMarkings: DashedRoadLineMarking[] = [];
 
     for (const side of [-1, 1] as const) {
         const dividerPath: readonly RoadPoint[] | null =
-            createTransitionDividerPath(path, wideAtStart, side);
+            createTransitionDividerPath(path, isWideAtStart, side);
 
         if (dividerPath === null) {
             continue;
         }
 
         const dividerLength: number = calculateRoadPathLength(dividerPath);
-        const startDistance: number = wideAtStart ? 0 : dividerLength * 0.42;
-        const endDistance: number = wideAtStart
+        const startDistance: number = isWideAtStart ? 0 : dividerLength * 0.42;
+        const endDistance: number = isWideAtStart
             ? dividerLength * 0.58
             : dividerLength;
         const marking: DashedRoadLineMarking | null = createDashedLineMarking(
@@ -765,97 +805,6 @@ function createDirectionalArrowMarking(
     });
 }
 
-function createMarkingPath(
-    points: readonly RoadPoint[],
-    startDistance: number,
-    endDistance: number,
-): RoadMarkingPath | null {
-    const path: readonly RoadPoint[] | null = normalizeRoadPath(points);
-
-    if (path === null) {
-        return null;
-    }
-
-    const length: number = calculateRoadPathLength(path);
-    const boundedStart: number = Math.max(0, Math.min(startDistance, length));
-    const boundedEnd: number = Math.max(
-        boundedStart,
-        Math.min(endDistance, length),
-    );
-
-    if (boundedEnd - boundedStart <= MINIMUM_PATH_LENGTH) {
-        return null;
-    }
-
-    return Object.freeze({
-        endDistance: boundedEnd,
-        points: Object.freeze(path.map(freezePoint)),
-        startDistance: boundedStart,
-    });
-}
-
-function createTransitionDividerPath(
-    points: readonly RoadPoint[],
-    wideAtStart: boolean,
-    side: -1 | 1,
-): readonly RoadPoint[] | null {
-    const progresses: readonly number[] = calculatePathProgresses(points);
-    const dividerOffset: number = getRoadWidth('four-lane') / 4;
-    const dividerPoints: readonly RoadPoint[] = points.map(
-        (point: RoadPoint, index: number) => {
-            const direction: RoadPoint | null = calculatePathDirection(
-                points,
-                index,
-            );
-
-            if (direction === null) {
-                return point;
-            }
-
-            const wideProgress: number = wideAtStart
-                ? 1 - progresses[index]
-                : progresses[index];
-            const offset: number =
-                dividerOffset * smoothStep(wideProgress) * side;
-
-            return offsetPoint(
-                point,
-                { x: -direction.z, z: direction.x },
-                offset,
-            );
-        },
-    );
-
-    return normalizeRoadPath(dividerPoints);
-}
-
-function createTransitionEdgePath(
-    points: readonly RoadPoint[],
-    startProfile: RoadProfile,
-    endProfile: RoadProfile,
-    side: -1 | 1,
-    standard: RoadMarkingStandard,
-): readonly RoadPoint[] | null {
-    const progresses: readonly number[] = calculatePathProgresses(points);
-    const startOffset: number =
-        getRoadWidth(startProfile) / 2 - standard.edgeInset;
-    const endOffset: number = getRoadWidth(endProfile) / 2 - standard.edgeInset;
-    const edgePoints: readonly RoadPoint[] = points.map(
-        (_: RoadPoint, index: number) =>
-            calculatePathOffsetPoint(
-                points,
-                index,
-                interpolateNumber(
-                    startOffset,
-                    endOffset,
-                    smoothStep(progresses[index]),
-                ) * side,
-            ),
-    );
-
-    return normalizeRoadPath(edgePoints);
-}
-
 function getProfileMarkingSpecification(
     profile: RoadProfile,
     standard: RoadMarkingStandard,
@@ -928,182 +877,6 @@ function getSectionEndInset(section: RoadRenderSection): number {
         : 0;
 }
 
-function offsetRoadPath(
-    points: readonly RoadPoint[],
-    offset: number,
-): readonly RoadPoint[] {
-    return offset === 0
-        ? points
-        : points.map((_: RoadPoint, index: number) =>
-              calculatePathOffsetPoint(points, index, offset),
-          );
-}
-
-function getRoadPathPose(
-    points: readonly RoadPoint[],
-    progress: number,
-): RoadPathPose | null {
-    const pathLength: number = calculateRoadPathLength(points);
-    const targetDistance: number = pathLength * progress;
-    let travelledDistance: number = 0;
-
-    for (let index: number = 0; index < points.length - 1; index += 1) {
-        const startPoint: RoadPoint = points[index];
-        const endPoint: RoadPoint = points[index + 1];
-        const segmentLength: number = calculateDistance(startPoint, endPoint);
-
-        if (segmentLength <= MINIMUM_PATH_LENGTH) {
-            continue;
-        }
-
-        if (travelledDistance + segmentLength >= targetDistance) {
-            const segmentProgress: number =
-                (targetDistance - travelledDistance) / segmentLength;
-
-            return {
-                direction: normalizeDirection(startPoint, endPoint)!,
-                point: {
-                    x:
-                        startPoint.x +
-                        (endPoint.x - startPoint.x) * segmentProgress,
-                    z:
-                        startPoint.z +
-                        (endPoint.z - startPoint.z) * segmentProgress,
-                },
-            };
-        }
-
-        travelledDistance += segmentLength;
-    }
-
-    const lastStartPoint: RoadPoint = points.at(-2)!;
-    const lastEndPoint: RoadPoint = points.at(-1)!;
-    const direction: RoadPoint | null = normalizeDirection(
-        lastStartPoint,
-        lastEndPoint,
-    );
-
-    return direction === null ? null : { direction, point: lastEndPoint };
-}
-
-function calculatePathProgresses(
-    points: readonly RoadPoint[],
-): readonly number[] {
-    const distances: number[] = [0];
-
-    for (let index: number = 1; index < points.length; index += 1) {
-        distances.push(
-            distances[index - 1] +
-                calculateDistance(points[index - 1], points[index]),
-        );
-    }
-
-    const pathLength: number = distances.at(-1) ?? 0;
-
-    return pathLength <= MINIMUM_PATH_LENGTH
-        ? distances.map(() => 0)
-        : distances.map((distance: number) => distance / pathLength);
-}
-
-function calculatePathDirection(
-    points: readonly RoadPoint[],
-    pointIndex: number,
-): RoadPoint | null {
-    for (let distance: number = 1; distance < points.length; distance += 1) {
-        const previousIndex: number = Math.max(0, pointIndex - distance);
-        const nextIndex: number = Math.min(
-            points.length - 1,
-            pointIndex + distance,
-        );
-        const direction: RoadPoint | null = normalizeDirection(
-            points[previousIndex],
-            points[nextIndex],
-        );
-
-        if (direction !== null) {
-            return direction;
-        }
-    }
-
-    return null;
-}
-
-function normalizeRoadPath(
-    points: readonly RoadPoint[],
-): readonly RoadPoint[] | null {
-    const finitePoints: readonly RoadPoint[] = points.filter(isFiniteRoadPoint);
-
-    if (finitePoints.length !== points.length) {
-        return null;
-    }
-
-    const normalizedPoints: RoadPoint[] = [];
-
-    for (const point of points) {
-        if (
-            normalizedPoints.length === 0 ||
-            calculateDistance(normalizedPoints.at(-1)!, point) >
-                MINIMUM_PATH_LENGTH
-        ) {
-            normalizedPoints.push(point);
-        }
-    }
-
-    return normalizedPoints.length >= 2 &&
-        calculateRoadPathLength(normalizedPoints) > MINIMUM_PATH_LENGTH
-        ? normalizedPoints
-        : null;
-}
-
-function isFiniteRoadPoint(point: RoadPoint): boolean {
-    return Number.isFinite(point.x) && Number.isFinite(point.z);
-}
-
-function normalizeDirection(
-    startPoint: RoadPoint,
-    endPoint: RoadPoint,
-): RoadPoint | null {
-    const length: number = calculateDistance(startPoint, endPoint);
-
-    return length <= MINIMUM_PATH_LENGTH
-        ? null
-        : {
-              x: (endPoint.x - startPoint.x) / length,
-              z: (endPoint.z - startPoint.z) / length,
-          };
-}
-
-function smoothStep(progress: number): number {
-    return progress * progress * (3 - 2 * progress);
-}
-
-function interpolateNumber(
-    start: number,
-    end: number,
-    progress: number,
-): number {
-    return start + (end - start) * progress;
-}
-
-function offsetPoint(
-    point: RoadPoint,
-    direction: RoadPoint,
-    distance: number,
-): RoadPoint {
-    return {
-        x: point.x + direction.x * distance,
-        z: point.z + direction.z * distance,
-    };
-}
-
-function calculateDistance(startPoint: RoadPoint, endPoint: RoadPoint): number {
-    return Math.hypot(endPoint.x - startPoint.x, endPoint.z - startPoint.z);
-}
-
-function freezePoint(point: RoadPoint): RoadPoint {
-    return Object.freeze({ x: point.x, z: point.z });
-}
-
 function compareSections(
     first: RoadRenderSection,
     second: RoadRenderSection,
@@ -1116,9 +889,4 @@ function compareJunctions(
     second: RoadJunctionPolygon,
 ): number {
     return first.nodeId.localeCompare(second.nodeId);
-}
-
-interface RoadPathPose {
-    readonly direction: RoadPoint;
-    readonly point: RoadPoint;
 }

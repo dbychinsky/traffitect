@@ -1,9 +1,13 @@
 import type { LaneMovementType } from '#/traffic/lanes/laneGraph';
-import type { TurnSignalSide } from './vehicleSignals';
+import type { TurnSignalSide } from '#/traffic/vehicles/signals/vehicleSignals';
 
-/** Seconds of free driving before a turn at which the signal starts. */
+/**
+ * Seconds of free driving before a turn at which the signal starts.
+ */
 export const TURN_SIGNAL_LEAD_SECONDS: number = 2.5;
-/** Shortest lead distance, used by slow and standing vehicles. */
+/**
+ * Shortest lead distance, used by slow and standing vehicles.
+ */
 export const TURN_SIGNAL_MINIMUM_LEAD_DISTANCE: number = 2.5;
 
 /**
@@ -15,17 +19,26 @@ export const TURN_SIGNAL_MINIMUM_LEAD_DISTANCE: number = 2.5;
  */
 export type TurnSignalPhase = 'approaching' | 'inside' | 'exiting';
 
-/** Describes the next maneuver of a vehicle. */
+/**
+ * Describes the next maneuver of a vehicle.
+ */
 export interface TurnSignalInput {
-    /** Distance to the start of the connection, used while approaching. */
+    /**
+     * Distance to the start of the connection, used while approaching.
+     */
     readonly distanceToConnection: number;
-    /** Movement of the connection that the vehicle approaches, is on, or just left. */
+    /**
+     * Movement of the connection that the vehicle approaches, is on, or just
+     * left.
+     */
     readonly movement: LaneMovementType;
     readonly phase: TurnSignalPhase;
     readonly speed: number;
 }
 
-/** Returns the distance before a turn at which the signal starts. */
+/**
+ * Returns the distance before a turn at which the signal starts.
+ */
 export function getTurnSignalLeadDistance(speed: number): number {
     return Math.max(
         TURN_SIGNAL_MINIMUM_LEAD_DISTANCE,
@@ -37,7 +50,8 @@ export function getTurnSignalLeadDistance(speed: number): number {
  * Chooses the turn signal side for the next maneuver.
  *
  * The signal starts ahead of the turn and stays on until the vehicle has
- * completely left the junction. Straight movements never signal.
+ * completely left the junction.
+ * Straight movements never signal.
  */
 export function planTurnSignal(input: TurnSignalInput): TurnSignalSide | null {
     if (input.movement === 'straight') {

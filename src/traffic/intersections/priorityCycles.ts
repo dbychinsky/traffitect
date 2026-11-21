@@ -3,7 +3,7 @@ import type { LaneConnectionId } from '#/traffic/lanes/laneGraph';
 import type {
     IntersectionPriorityCycle,
     IntersectionPriorityDecisionEntry,
-} from './priorityModel';
+} from '#/traffic/intersections/priorityModel';
 
 type YieldAdjacency = ReadonlyMap<
     LaneConnectionId,
@@ -15,7 +15,9 @@ interface ComponentSearchState {
     lowLink: number;
 }
 
-/** Groups pairwise yield decisions into one shortest cycle per cyclic component. */
+/**
+ * Groups pairwise yield decisions into one shortest cycle per cyclic component.
+ */
 export function detectPriorityCycles(
     decisions: readonly IntersectionPriorityDecisionEntry[],
 ): readonly IntersectionPriorityCycle[] {
@@ -82,8 +84,8 @@ function createYieldAdjacency(
  * Reports one shortest cycle per strongly connected yield component.
  *
  * Enumerating every simple cycle grows exponentially with the number of yield
- * edges, so components are found in linear time and each one is represented
- * by a shortest cycle through its smallest connection ID.
+ * edges, so components are found in linear time and each one is represented by
+ * a shortest cycle through its smallest connection ID.
  */
 function appendNodeCycles(
     cycles: IntersectionPriorityCycle[],
@@ -121,7 +123,9 @@ function findStronglyConnectedComponents(
     const stackMembers: Set<LaneConnectionId> = new Set();
     const components: LaneConnectionId[][] = [];
 
-    const visit = (connectionId: LaneConnectionId): ComponentSearchState => {
+    const visit: (connectionId: LaneConnectionId) => ComponentSearchState = (
+        connectionId: LaneConnectionId,
+    ): ComponentSearchState => {
         const state: ComponentSearchState = {
             index: states.size,
             lowLink: states.size,
@@ -213,7 +217,8 @@ function findShortestCycle(
         }
     }
 
-    // A strongly connected component always contains a cycle through each member.
+    // A strongly connected component always contains a cycle through each
+    // member.
     return component;
 }
 

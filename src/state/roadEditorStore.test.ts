@@ -1,6 +1,16 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createRoadNetwork, insertRoadSegment } from '#/roads/network';
-import { useRoadEditorStore } from './roadEditorStore';
+import {
+    createRoadNetwork,
+    insertRoadSegment,
+    type RoadNetwork,
+    type InsertRoadSegmentResult,
+    type RoadNode,
+} from '#/roads/network';
+import {
+    useRoadEditorStore,
+    type RoadEditorState,
+} from '#/state/roadEditorStore';
+import type { RoadPoint, RoadPreviewValidation } from '#/roads/model';
 
 describe('useRoadEditorStore', () => {
     beforeEach(() => {
@@ -21,7 +31,7 @@ describe('useRoadEditorStore', () => {
     });
 
     it('starts a straight road draft with the first click', () => {
-        const roadEditor = useRoadEditorStore.getState();
+        const roadEditor: RoadEditorState = useRoadEditorStore.getState();
 
         roadEditor.activateRoadTool();
         roadEditor.placeRoadPoint({ x: 0, z: 0 });
@@ -36,12 +46,13 @@ describe('useRoadEditorStore', () => {
     });
 
     it('commits exactly one network segment on the second click', () => {
-        const roadEditor = useRoadEditorStore.getState();
+        const roadEditor: RoadEditorState = useRoadEditorStore.getState();
 
         roadEditor.activateRoadTool();
         roadEditor.placeRoadPoint({ x: 0, z: 0 });
         roadEditor.updateRoadPreview({ x: 5, z: 0 });
-        const previewPoint = useRoadEditorStore.getState().draft?.previewPoint;
+        const previewPoint: RoadPoint | null | undefined =
+            useRoadEditorStore.getState().draft?.previewPoint;
         roadEditor.placeRoadPoint({ x: 5, z: 0 });
 
         expect(useRoadEditorStore.getState().network.nodes).toHaveLength(2);
@@ -55,7 +66,7 @@ describe('useRoadEditorStore', () => {
     });
 
     it('undoes and redoes committed road actions in order', () => {
-        const roadEditor = useRoadEditorStore.getState();
+        const roadEditor: RoadEditorState = useRoadEditorStore.getState();
 
         roadEditor.activateRoadTool();
         roadEditor.placeRoadPoint({ x: 0, z: 0 });
@@ -65,7 +76,8 @@ describe('useRoadEditorStore', () => {
         roadEditor.placeRoadPoint({ x: 10, z: 0 });
         roadEditor.placeRoadPoint({ x: 15, z: 0 });
 
-        const networkAfterThreeRoads = useRoadEditorStore.getState().network;
+        const networkAfterThreeRoads: RoadNetwork =
+            useRoadEditorStore.getState().network;
         expect(networkAfterThreeRoads.segments).toHaveLength(3);
 
         roadEditor.undo();
@@ -82,7 +94,7 @@ describe('useRoadEditorStore', () => {
     });
 
     it('undoes and redoes road removal with its connections', () => {
-        const roadEditor = useRoadEditorStore.getState();
+        const roadEditor: RoadEditorState = useRoadEditorStore.getState();
 
         roadEditor.activateRoadTool();
         roadEditor.placeRoadPoint({ x: 0, z: 0 });
@@ -90,10 +102,12 @@ describe('useRoadEditorStore', () => {
         roadEditor.placeRoadPoint({ x: 10, z: 0 });
         roadEditor.placeRoadPoint({ x: 20, z: 0 });
 
-        const networkBeforeRemoval = useRoadEditorStore.getState().network;
+        const networkBeforeRemoval: RoadNetwork =
+            useRoadEditorStore.getState().network;
         roadEditor.selectRoadRemovalTool();
         roadEditor.removeRoadAtPoint({ x: 12, z: 0 });
-        const networkAfterRemoval = useRoadEditorStore.getState().network;
+        const networkAfterRemoval: RoadNetwork =
+            useRoadEditorStore.getState().network;
 
         roadEditor.undo();
         expect(useRoadEditorStore.getState().network).toEqual(
@@ -106,7 +120,7 @@ describe('useRoadEditorStore', () => {
     });
 
     it('clears redo history after a new road action', () => {
-        const roadEditor = useRoadEditorStore.getState();
+        const roadEditor: RoadEditorState = useRoadEditorStore.getState();
 
         roadEditor.activateRoadTool();
         roadEditor.placeRoadPoint({ x: 0, z: 0 });
@@ -126,7 +140,7 @@ describe('useRoadEditorStore', () => {
     });
 
     it('snaps a straight road parallel to a nearby road', () => {
-        const roadEditor = useRoadEditorStore.getState();
+        const roadEditor: RoadEditorState = useRoadEditorStore.getState();
 
         roadEditor.activateRoadTool();
         roadEditor.placeRoadPoint({ x: 0, z: 0 });
@@ -145,7 +159,7 @@ describe('useRoadEditorStore', () => {
     });
 
     it('does not use the road magnet when it is disabled', () => {
-        const roadEditor = useRoadEditorStore.getState();
+        const roadEditor: RoadEditorState = useRoadEditorStore.getState();
 
         roadEditor.setRoadMagnetEnabled(false);
         roadEditor.activateRoadTool();
@@ -167,7 +181,7 @@ describe('useRoadEditorStore', () => {
     });
 
     it('snaps a curved road endpoint parallel to a nearby road', () => {
-        const roadEditor = useRoadEditorStore.getState();
+        const roadEditor: RoadEditorState = useRoadEditorStore.getState();
 
         roadEditor.placeRoadPoint({ x: 0, z: 0 });
         roadEditor.placeRoadPoint({ x: 10, z: 0 });
@@ -185,7 +199,7 @@ describe('useRoadEditorStore', () => {
     });
 
     it('uses the reference road profile for the magnet marker position', () => {
-        const roadResult = insertRoadSegment(
+        const roadResult: InsertRoadSegmentResult = insertRoadSegment(
             createRoadNetwork(),
             null,
             { x: 0, z: 0 },
@@ -202,7 +216,7 @@ describe('useRoadEditorStore', () => {
             selectedRoadShape: 'curved',
             selectedRoadProfile: 'two-lane',
         });
-        const roadEditor = useRoadEditorStore.getState();
+        const roadEditor: RoadEditorState = useRoadEditorStore.getState();
 
         roadEditor.activateRoadTool();
         roadEditor.placeRoadPoint({ x: 0, z: 1.5 });
@@ -214,7 +228,7 @@ describe('useRoadEditorStore', () => {
     });
 
     it('uses the curved control point road before the start-road fallback', () => {
-        const sourceRoad = insertRoadSegment(
+        const sourceRoad: InsertRoadSegmentResult = insertRoadSegment(
             createRoadNetwork(),
             null,
             { x: -10, z: 0 },
@@ -222,7 +236,7 @@ describe('useRoadEditorStore', () => {
             { x: 10, z: 0 },
             'two-lane',
         );
-        const networkResult = insertRoadSegment(
+        const networkResult: InsertRoadSegmentResult = insertRoadSegment(
             sourceRoad.success ? sourceRoad.network : createRoadNetwork(),
             null,
             { x: 0, z: 5 },
@@ -239,7 +253,7 @@ describe('useRoadEditorStore', () => {
             selectedRoadShape: 'curved',
             selectedRoadProfile: 'two-lane',
         });
-        const roadEditor = useRoadEditorStore.getState();
+        const roadEditor: RoadEditorState = useRoadEditorStore.getState();
 
         roadEditor.activateRoadTool();
         roadEditor.placeRoadPoint({ x: 0, z: 1.5 });
@@ -255,7 +269,7 @@ describe('useRoadEditorStore', () => {
     });
 
     it('keeps a curve control point in the opposite magnetic direction', () => {
-        const referenceRoad = insertRoadSegment(
+        const referenceRoad: InsertRoadSegmentResult = insertRoadSegment(
             createRoadNetwork(),
             null,
             { x: 0, z: 0 },
@@ -271,7 +285,7 @@ describe('useRoadEditorStore', () => {
             network: referenceRoad.network,
             selectedRoadShape: 'curved',
         });
-        const roadEditor = useRoadEditorStore.getState();
+        const roadEditor: RoadEditorState = useRoadEditorStore.getState();
 
         roadEditor.activateRoadTool();
         roadEditor.placeRoadPoint({ x: 5, z: 0 });
@@ -290,7 +304,7 @@ describe('useRoadEditorStore', () => {
     });
 
     it('keeps a curve control point in either two-way reference direction', () => {
-        const referenceRoad = insertRoadSegment(
+        const referenceRoad: InsertRoadSegmentResult = insertRoadSegment(
             createRoadNetwork(),
             null,
             { x: 0, z: 0 },
@@ -306,7 +320,7 @@ describe('useRoadEditorStore', () => {
             network: referenceRoad.network,
             selectedRoadShape: 'curved',
         });
-        const roadEditor = useRoadEditorStore.getState();
+        const roadEditor: RoadEditorState = useRoadEditorStore.getState();
 
         roadEditor.activateRoadTool();
         roadEditor.placeRoadPoint({ x: 5, z: 0 });
@@ -321,7 +335,7 @@ describe('useRoadEditorStore', () => {
     });
 
     it('uses a curved road start as the magnet reference for a distant endpoint', () => {
-        const roadEditor = useRoadEditorStore.getState();
+        const roadEditor: RoadEditorState = useRoadEditorStore.getState();
 
         roadEditor.placeRoadPoint({ x: 0, z: 0 });
         roadEditor.placeRoadPoint({ x: 10, z: 0 });
@@ -341,7 +355,7 @@ describe('useRoadEditorStore', () => {
     });
 
     it('shows an invalid preview and blocks a curve on the same road segment', () => {
-        const baseRoad = insertRoadSegment(
+        const baseRoad: InsertRoadSegmentResult = insertRoadSegment(
             createRoadNetwork(),
             null,
             { x: -10, z: 0 },
@@ -358,7 +372,7 @@ describe('useRoadEditorStore', () => {
             network: baseRoad.network,
             selectedRoadShape: 'curved',
         });
-        const roadEditor = useRoadEditorStore.getState();
+        const roadEditor: RoadEditorState = useRoadEditorStore.getState();
 
         roadEditor.activateRoadTool();
         roadEditor.placeRoadPoint({ x: -5, z: 0 });
@@ -377,7 +391,7 @@ describe('useRoadEditorStore', () => {
     });
 
     it('moves the preview without validation when validation is skipped', () => {
-        const baseRoad = insertRoadSegment(
+        const baseRoad: InsertRoadSegmentResult = insertRoadSegment(
             createRoadNetwork(),
             null,
             { x: -10, z: 0 },
@@ -392,13 +406,13 @@ describe('useRoadEditorStore', () => {
             network: baseRoad.network,
             selectedRoadShape: 'curved',
         });
-        const roadEditor = useRoadEditorStore.getState();
+        const roadEditor: RoadEditorState = useRoadEditorStore.getState();
 
         roadEditor.activateRoadTool();
         roadEditor.placeRoadPoint({ x: -5, z: 0 });
         roadEditor.placeRoadPoint({ x: 0, z: 8 });
         roadEditor.updateRoadPreview({ x: 5, z: 0 });
-        const invalidValidation =
+        const invalidValidation: RoadPreviewValidation | undefined =
             useRoadEditorStore.getState().draft?.previewValidation;
 
         expect(invalidValidation).toEqual({
@@ -424,7 +438,7 @@ describe('useRoadEditorStore', () => {
     });
 
     it('does not reuse the curved start magnet for a different final approach', () => {
-        const sourceRoad = insertRoadSegment(
+        const sourceRoad: InsertRoadSegmentResult = insertRoadSegment(
             createRoadNetwork(),
             null,
             { x: 0, z: 0 },
@@ -432,7 +446,7 @@ describe('useRoadEditorStore', () => {
             { x: 10, z: 0 },
             'two-lane',
         );
-        const networkResult = insertRoadSegment(
+        const networkResult: InsertRoadSegmentResult = insertRoadSegment(
             sourceRoad.success ? sourceRoad.network : createRoadNetwork(),
             null,
             { x: 8, z: 14 },
@@ -449,19 +463,21 @@ describe('useRoadEditorStore', () => {
             selectedRoadShape: 'curved',
             selectedRoadProfile: 'two-lane',
         });
-        const roadEditor = useRoadEditorStore.getState();
+        const roadEditor: RoadEditorState = useRoadEditorStore.getState();
 
         roadEditor.activateRoadTool();
         roadEditor.placeRoadPoint({ x: 0, z: 2 });
         roadEditor.updateRoadPreview({ x: 5, z: 2.4 });
         roadEditor.placeRoadPoint({ x: 5, z: 2.4 });
-        const controlPoint = useRoadEditorStore.getState().draft?.points.at(-1);
+        const controlPoint: RoadPoint | undefined = useRoadEditorStore
+            .getState()
+            .draft?.points.at(-1);
         expect(controlPoint).toBeDefined();
         if (controlPoint === undefined) {
             return;
         }
-        const finalPointer = { x: 6.59, z: 15.26 };
-        const finalDistance = Math.hypot(
+        const finalPointer: { x: number; z: number } = { x: 6.59, z: 15.26 };
+        const finalDistance: number = Math.hypot(
             finalPointer.x - controlPoint.x,
             finalPointer.z - controlPoint.z,
         );
@@ -483,7 +499,7 @@ describe('useRoadEditorStore', () => {
     });
 
     it('keeps a magnetic direction after the pointer leaves the nearby road', () => {
-        const roadEditor = useRoadEditorStore.getState();
+        const roadEditor: RoadEditorState = useRoadEditorStore.getState();
 
         roadEditor.activateRoadTool();
         roadEditor.placeRoadPoint({ x: 0, z: 0 });
@@ -503,7 +519,7 @@ describe('useRoadEditorStore', () => {
     });
 
     it('releases the magnetic direction after a deliberate angle change', () => {
-        const roadEditor = useRoadEditorStore.getState();
+        const roadEditor: RoadEditorState = useRoadEditorStore.getState();
 
         roadEditor.activateRoadTool();
         roadEditor.placeRoadPoint({ x: 0, z: 0 });
@@ -537,7 +553,7 @@ describe('useRoadEditorStore', () => {
     });
 
     it('keeps the straight tool active after committing a road', () => {
-        const roadEditor = useRoadEditorStore.getState();
+        const roadEditor: RoadEditorState = useRoadEditorStore.getState();
 
         roadEditor.activateRoadTool();
         roadEditor.placeRoadPoint({ x: 0, z: 0 });
@@ -547,7 +563,7 @@ describe('useRoadEditorStore', () => {
     });
 
     it('starts a new one-segment draft on the third click', () => {
-        const roadEditor = useRoadEditorStore.getState();
+        const roadEditor: RoadEditorState = useRoadEditorStore.getState();
 
         roadEditor.activateRoadTool();
         roadEditor.placeRoadPoint({ x: 0, z: 0 });
@@ -561,12 +577,12 @@ describe('useRoadEditorStore', () => {
     });
 
     it('reuses a selected endpoint node when continuing a road', () => {
-        const roadEditor = useRoadEditorStore.getState();
+        const roadEditor: RoadEditorState = useRoadEditorStore.getState();
 
         roadEditor.activateRoadTool();
         roadEditor.placeRoadPoint({ x: 0, z: 0 });
         roadEditor.placeRoadPoint({ x: 5, z: 0 });
-        const endpointNodeId =
+        const endpointNodeId: string =
             useRoadEditorStore.getState().network.nodes[1].id;
         roadEditor.placeRoadPoint({ x: 5, z: 0 }, endpointNodeId);
         roadEditor.placeRoadPoint({ x: 10, z: 0 });
@@ -578,7 +594,7 @@ describe('useRoadEditorStore', () => {
     });
 
     it('creates a connected intersection when a new road crosses a segment', () => {
-        const roadEditor = useRoadEditorStore.getState();
+        const roadEditor: RoadEditorState = useRoadEditorStore.getState();
 
         roadEditor.activateRoadTool();
         roadEditor.placeRoadPoint({ x: -5, z: 0 });
@@ -592,7 +608,7 @@ describe('useRoadEditorStore', () => {
     });
 
     it('cancels only the unfinished straight draft on a short right click', () => {
-        const roadEditor = useRoadEditorStore.getState();
+        const roadEditor: RoadEditorState = useRoadEditorStore.getState();
 
         roadEditor.activateRoadTool();
         roadEditor.placeRoadPoint({ x: 0, z: 0 });
@@ -605,7 +621,7 @@ describe('useRoadEditorStore', () => {
     });
 
     it('deactivates the straight tool on a short right click while idle', () => {
-        const roadEditor = useRoadEditorStore.getState();
+        const roadEditor: RoadEditorState = useRoadEditorStore.getState();
 
         roadEditor.activateRoadTool();
         roadEditor.finishRoadWithoutPreviewSection();
@@ -614,7 +630,7 @@ describe('useRoadEditorStore', () => {
     });
 
     it('does not create zero-length or duplicate network segments', () => {
-        const roadEditor = useRoadEditorStore.getState();
+        const roadEditor: RoadEditorState = useRoadEditorStore.getState();
 
         roadEditor.activateRoadTool();
         roadEditor.placeRoadPoint({ x: 0, z: 0 });
@@ -626,7 +642,7 @@ describe('useRoadEditorStore', () => {
     });
 
     it('cancels a current draft without deactivating the selected tool', () => {
-        const roadEditor = useRoadEditorStore.getState();
+        const roadEditor: RoadEditorState = useRoadEditorStore.getState();
 
         roadEditor.activateRoadTool();
         roadEditor.placeRoadPoint({ x: 0, z: 0 });
@@ -637,7 +653,7 @@ describe('useRoadEditorStore', () => {
     });
 
     it('uses the second click as the curved road control point', () => {
-        const roadEditor = useRoadEditorStore.getState();
+        const roadEditor: RoadEditorState = useRoadEditorStore.getState();
 
         roadEditor.selectRoadShape('curved');
         roadEditor.placeRoadPoint({ x: 0, z: 0 });
@@ -651,7 +667,7 @@ describe('useRoadEditorStore', () => {
     });
 
     it('commits a curved road on the third click', () => {
-        const roadEditor = useRoadEditorStore.getState();
+        const roadEditor: RoadEditorState = useRoadEditorStore.getState();
 
         roadEditor.selectRoadShape('curved');
         roadEditor.placeRoadPoint({ x: 0, z: 0 });
@@ -669,7 +685,7 @@ describe('useRoadEditorStore', () => {
     });
 
     it('stores the selected four-lane profile in straight network segments', () => {
-        const roadEditor = useRoadEditorStore.getState();
+        const roadEditor: RoadEditorState = useRoadEditorStore.getState();
 
         roadEditor.selectRoadTool('four-lane', 'straight');
         roadEditor.placeRoadPoint({ x: 0, z: 0 });
@@ -681,7 +697,7 @@ describe('useRoadEditorStore', () => {
     });
 
     it('stores the selected four-lane profile in curved roads', () => {
-        const roadEditor = useRoadEditorStore.getState();
+        const roadEditor: RoadEditorState = useRoadEditorStore.getState();
 
         roadEditor.selectRoadTool('four-lane', 'curved');
         roadEditor.placeRoadPoint({ x: 0, z: 0 });
@@ -694,7 +710,7 @@ describe('useRoadEditorStore', () => {
     });
 
     it('stores a selected one-way profile with start-to-end direction', () => {
-        const roadEditor = useRoadEditorStore.getState();
+        const roadEditor: RoadEditorState = useRoadEditorStore.getState();
 
         roadEditor.selectRoadTool('one-way-four-lane', 'straight');
         roadEditor.placeRoadPoint({ x: 0, z: 0 });
@@ -710,7 +726,7 @@ describe('useRoadEditorStore', () => {
     });
 
     it('keeps the one-lane road one-way', () => {
-        const roadEditor = useRoadEditorStore.getState();
+        const roadEditor: RoadEditorState = useRoadEditorStore.getState();
 
         roadEditor.selectRoadTool('four-lane', 'curved');
         roadEditor.selectRoadTool('one-way-one-lane', 'straight');
@@ -725,7 +741,7 @@ describe('useRoadEditorStore', () => {
     });
 
     it('toggles direction without changing a two-lane road profile', () => {
-        const roadEditor = useRoadEditorStore.getState();
+        const roadEditor: RoadEditorState = useRoadEditorStore.getState();
 
         roadEditor.selectRoadTool('two-lane', 'straight');
         roadEditor.toggleOneWayRoad();
@@ -736,7 +752,7 @@ describe('useRoadEditorStore', () => {
     });
 
     it('removes a road section while keeping the removal tool active', () => {
-        const roadEditor = useRoadEditorStore.getState();
+        const roadEditor: RoadEditorState = useRoadEditorStore.getState();
 
         roadEditor.activateRoadTool();
         roadEditor.placeRoadPoint({ x: 0, z: 0 });
@@ -744,7 +760,7 @@ describe('useRoadEditorStore', () => {
         roadEditor.selectRoadRemovalTool();
         roadEditor.removeRoadAtPoint({ x: 2, z: 0 });
 
-        const state = useRoadEditorStore.getState();
+        const state: RoadEditorState = useRoadEditorStore.getState();
         expect(state.network.nodes.map((node) => node.point)).toEqual(
             expect.arrayContaining([
                 { x: 2, z: 0 },
@@ -756,7 +772,7 @@ describe('useRoadEditorStore', () => {
     });
 
     it('keeps a draft when selecting the active road shape again', () => {
-        const roadEditor = useRoadEditorStore.getState();
+        const roadEditor: RoadEditorState = useRoadEditorStore.getState();
 
         roadEditor.selectRoadShape('curved');
         roadEditor.placeRoadPoint({ x: 0, z: 0 });
@@ -772,14 +788,14 @@ describe('useRoadEditorStore', () => {
     it.each(['endpoint', 'midpoint'] as const)(
         'preserves a snapped curve %s instead of moving it to the angle grid',
         (connectionKind) => {
-            const editor = useRoadEditorStore.getState();
+            const editor: RoadEditorState = useRoadEditorStore.getState();
             editor.placeRoadPoint({ x: 5, z: 5.4 });
             editor.placeRoadPoint({ x: 15, z: 5.4 });
-            const target = {
+            const target: { x: number; z: number } = {
                 x: connectionKind === 'endpoint' ? 5 : 10,
                 z: 5.4,
             };
-            const nodeId =
+            const nodeId: string | null =
                 connectionKind === 'endpoint'
                     ? useRoadEditorStore.getState().network.nodes[0].id
                     : null;
@@ -791,9 +807,9 @@ describe('useRoadEditorStore', () => {
                 target,
             );
             editor.placeRoadPoint(target, nodeId);
-            const state = useRoadEditorStore.getState();
+            const state: RoadEditorState = useRoadEditorStore.getState();
             expect(state.draft).toBeNull();
-            const junction = state.network.nodes.find(
+            const junction: RoadNode | undefined = state.network.nodes.find(
                 (node) =>
                     node.point.x === target.x && node.point.z === target.z,
             );
@@ -809,7 +825,7 @@ describe('useRoadEditorStore', () => {
     );
 
     it('cancels a draft when changing the road shape', () => {
-        const roadEditor = useRoadEditorStore.getState();
+        const roadEditor: RoadEditorState = useRoadEditorStore.getState();
 
         roadEditor.selectRoadShape('curved');
         roadEditor.placeRoadPoint({ x: 0, z: 0 });

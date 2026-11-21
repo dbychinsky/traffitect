@@ -1,15 +1,21 @@
 import type { RoadPoint } from '#/roads/model';
 
-/** Stores arc-length data for sampling one physical vehicle path. */
+/**
+ * Stores arc-length data for sampling one physical vehicle path.
+ */
 export interface VehiclePathMetrics {
-    /** Unit heading used when the path has no segment with a usable direction. */
+    /**
+     * Unit heading used when the path has no segment with a usable direction.
+     */
     readonly fallbackDirection: RoadPoint;
     readonly length: number;
     readonly points: readonly RoadPoint[];
     readonly segmentEndDistances: readonly number[];
 }
 
-/** Contains one sampled position and heading on a physical path. */
+/**
+ * Contains one sampled position and heading on a physical path.
+ */
 export interface VehiclePathSample {
     readonly headingRadians: number;
     readonly position: RoadPoint;
@@ -50,7 +56,9 @@ export function createVehiclePathMetrics(
     });
 }
 
-/** Samples a position and movement heading by world-space distance. */
+/**
+ * Samples a position and movement heading by world-space distance.
+ */
 export function sampleVehiclePath(
     path: VehiclePathMetrics,
     distance: number,

@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { buildLaneGraph, type LaneGraph } from '#/traffic/lanes/laneGraph';
 import { findShortestRoute } from '#/traffic/routing/routeFinder';
-import type { VehicleRoute } from './vehicleModel';
-import { createVehicleRouteSnapshot } from './vehicleSpawning';
-import { VehicleSimulation } from './vehicleSimulation';
+import type { VehicleRoute, Vehicle } from '#/traffic/vehicles/vehicleModel';
+import { createVehicleRouteSnapshot } from '#/traffic/vehicles/vehicleSpawning';
+import { VehicleSimulation } from '#/traffic/vehicles/vehicleSimulation';
+import type { RoutingResult } from '#/traffic/routing/model';
 
 const STEP_SECONDS: number = 1 / 30;
 const DURATION_SECONDS: number = 150;
@@ -11,9 +12,13 @@ const SIDE_INTERVAL_SECONDS: number = 5;
 const MAIN_LANE_ID: string = 'west-road:forward:0';
 const SIDE_LANE_ID: string = 'north-road:forward:0';
 const TARGET_LANE_ID: string = 'east-road:forward:0';
-/** A main road vehicle that drops below this speed near the junction braked. */
+/**
+ * A main road vehicle that drops below this speed near the junction braked.
+ */
 const BRAKING_SPEED: number = 1.6;
-/** Only the last stretch before the junction counts as near. */
+/**
+ * Only the last stretch before the junction counts as near.
+ */
 const NEAR_JUNCTION_PROGRESS: number = 3;
 
 interface FlowResult {
@@ -130,7 +135,7 @@ function runFlow(mainIntervalSeconds: number): FlowResult {
     };
 
     function createRoute(fromLaneId: string): VehicleRoute {
-        const result = findShortestRoute(
+        const result: RoutingResult = findShortestRoute(
             graph,
             { distance: 0, laneId: fromLaneId },
             { distance: 5, laneId: TARGET_LANE_ID },
@@ -144,7 +149,9 @@ function runFlow(mainIntervalSeconds: number): FlowResult {
     }
 }
 
-/** A four-lane main road meets a two-lane side road in a T junction. */
+/**
+ * A four-lane main road meets a two-lane side road in a T junction.
+ */
 function createJunctionGraph(): LaneGraph {
     return buildLaneGraph({
         nodes: [
@@ -185,8 +192,8 @@ describe('left turn against an oncoming right turn', () => {
                 fixedStepSeconds: STEP_SECONDS,
                 rerouteWaitSeconds: Number.MAX_SAFE_INTEGER,
             });
-            // Left turns use the lane next to the median, right turns the
-            // outer lane.
+            // Left turns use the lane next to the median, right turns the outer
+            // lane.
             const leftRoute: VehicleRoute = createTurnRoute(
                 graph,
                 'west-road:forward:1',
@@ -206,7 +213,7 @@ describe('left turn against an oncoming right turn', () => {
 
                 simulation.advance(STEP_SECONDS);
 
-                const right = simulation.getVehicle('right');
+                const right: Vehicle | null = simulation.getVehicle('right');
 
                 if (
                     right?.movementState === 'running' &&
@@ -229,7 +236,10 @@ describe('left turn against an oncoming right turn', () => {
     );
 });
 
-/** Two equal roads cross. Left of the west road and right of the east road merge. */
+/**
+ * Two equal roads cross.
+ * Left of the west road and right of the east road merge.
+ */
 function createEqualCrossGraph(): LaneGraph {
     return buildLaneGraph({
         nodes: [
@@ -268,9 +278,11 @@ function createEqualCrossGraph(): LaneGraph {
     });
 }
 
-/** Both turns end in the same lane of the south road. */
+/**
+ * Both turns end in the same lane of the south road.
+ */
 function createTurnRoute(graph: LaneGraph, startLaneId: string): VehicleRoute {
-    const result = findShortestRoute(
+    const result: RoutingResult = findShortestRoute(
         graph,
         { distance: 0, laneId: startLaneId },
         { distance: 5, laneId: 'south-road:backward:0' },

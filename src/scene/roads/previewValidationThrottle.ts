@@ -1,10 +1,12 @@
-/** Limits road preview validation while the pointer moves. */
+/**
+ * Limits road preview validation while the pointer moves.
+ */
 export const ROAD_PREVIEW_VALIDATION_INTERVAL_MS: number = 100;
 
 /**
- * Allows one preview validation per interval. Requests inside the interval
- * schedule one trailing run, so the latest pointer position is still
- * validated after the pointer stops.
+ * Allows one preview validation per interval.
+ * Requests inside the interval schedule one trailing run, so the latest pointer
+ * position is still validated after the pointer stops.
  */
 export class PreviewValidationThrottle {
     private lastValidationTime: number = Number.NEGATIVE_INFINITY;
@@ -17,8 +19,9 @@ export class PreviewValidationThrottle {
     ) {}
 
     /**
-     * Returns true when the caller should validate immediately. Otherwise
-     * stores the callback as the trailing validation and returns false.
+     * Returns true when the caller should validate immediately.
+     * Otherwise stores the callback as the trailing validation and returns
+     * false.
      */
     request(trailingValidation: () => void): boolean {
         const currentTime: number = this.now();
@@ -45,7 +48,9 @@ export class PreviewValidationThrottle {
         return false;
     }
 
-    /** Drops a scheduled trailing validation. */
+    /**
+     * Drops a scheduled trailing validation.
+     */
     cancel(): void {
         if (this.trailingTimer !== null) {
             clearTimeout(this.trailingTimer);

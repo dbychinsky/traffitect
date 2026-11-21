@@ -5,16 +5,22 @@ import {
     hideVehicleModel,
     setVehicleModelSignals,
     setVehicleModelType,
-} from './vehicleModelFactory';
+    type VehicleModelSlot,
+    type VehicleModelPool,
+} from '#/scene/vehicles/models/vehicleModelFactory';
 import { SIGNALS_OFF } from '#/traffic/vehicles/signals/vehicleSignals';
-import { getVehicleTypeDefinition } from '#/traffic/vehicles/vehicleTypes';
+import {
+    getVehicleTypeDefinition,
+    type VehicleTypeDefinition,
+} from '#/traffic/vehicles/vehicleTypes';
+import type { VehicleSignalLamps } from '#/scene/vehicles/models/vehicleSignalLamps';
 
 const BOUNDS_EPSILON: number = 0.000001;
 
 describe('vehicleModelFactory', () => {
     it('switches the turn signal lamps of one side in step with the flash', () => {
-        const slot = createVehicleModelPool(1).slots[0];
-        const lamps = slot.lamps.hatchback;
+        const slot: VehicleModelSlot = createVehicleModelPool(1).slots[0];
+        const lamps: VehicleSignalLamps = slot.lamps.hatchback;
         const left = { ...SIGNALS_OFF, turnSignal: 'left' as const };
 
         setVehicleModelSignals(slot, 'hatchback', left, 0);
@@ -31,8 +37,8 @@ describe('vehicleModelFactory', () => {
     });
 
     it('shows the brake lamps only while the vehicle brakes and puts every lamp out when hidden', () => {
-        const slot = createVehicleModelPool(1).slots[0];
-        const lamps = slot.lamps.sedan;
+        const slot: VehicleModelSlot = createVehicleModelPool(1).slots[0];
+        const lamps: VehicleSignalLamps = slot.lamps.sedan;
 
         setVehicleModelSignals(
             slot,
@@ -60,9 +66,10 @@ describe('vehicleModelFactory', () => {
     });
 
     it('keeps the lamps inside the vehicle footprint and shares their materials', () => {
-        const pool = createVehicleModelPool(2);
-        const definition = getVehicleTypeDefinition('sedan');
-        const lamp = pool.slots[0].lamps.sedan.frontLeft;
+        const pool: VehicleModelPool = createVehicleModelPool(2);
+        const definition: VehicleTypeDefinition =
+            getVehicleTypeDefinition('sedan');
+        const lamp: Mesh = pool.slots[0].lamps.sedan.frontLeft;
 
         expect(Math.abs(lamp.position.x)).toBeLessThanOrEqual(
             definition.length / 2,
@@ -76,7 +83,7 @@ describe('vehicleModelFactory', () => {
     });
 
     it('creates a reusable pool with shared geometry and materials', () => {
-        const pool = createVehicleModelPool(2);
+        const pool: VehicleModelPool = createVehicleModelPool(2);
         const firstBody: Mesh = getMesh(
             pool.slots[0].hatchback,
             'hatchback-body',
@@ -92,7 +99,7 @@ describe('vehicleModelFactory', () => {
     });
 
     it('selects exactly one model group from the vehicle type id', () => {
-        const slot = createVehicleModelPool(1).slots[0];
+        const slot: VehicleModelSlot = createVehicleModelPool(1).slots[0];
 
         setVehicleModelType(slot, 'hatchback');
 
@@ -113,8 +120,8 @@ describe('vehicleModelFactory', () => {
     });
 
     it('keeps both model footprints inside their registered dimensions', () => {
-        const pool = createVehicleModelPool(1);
-        const slot = pool.slots[0];
+        const pool: VehicleModelPool = createVehicleModelPool(1);
+        const slot: VehicleModelSlot = pool.slots[0];
 
         assertFootprint(slot.hatchback, 'hatchback');
         assertFootprint(slot.sedan, 'sedan');
@@ -134,7 +141,8 @@ function assertFootprint(
     model: Group,
     vehicleTypeId: 'hatchback' | 'sedan',
 ): void {
-    const definition = getVehicleTypeDefinition(vehicleTypeId);
+    const definition: VehicleTypeDefinition =
+        getVehicleTypeDefinition(vehicleTypeId);
     const bounds: Box3 = getBounds(model);
 
     expect(bounds.min.x).toBeGreaterThanOrEqual(

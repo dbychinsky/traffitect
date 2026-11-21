@@ -1,41 +1,53 @@
 import type { RoadPoint } from '#/roads/model';
 import {
-    areFootprintPolygonsOverlapping,
+    isFootprintPolygonOverlapping,
     createFootprintPolygon,
     type FootprintPolygon,
 } from '#/traffic/vehicles/vehicleFootprint';
 import { LARGEST_PASSENGER_CAR_DIMENSIONS } from '#/traffic/vehicles/vehicleTypes';
 
-/** Distance between sampled vehicle poses along a movement path. */
+/**
+ * Distance between sampled vehicle poses along a movement path.
+ */
 const POSE_SAMPLE_STEP: number = 0.1;
-/** Extra body size so near-touching movements still count as conflicting. */
+/**
+ * Extra body size so near-touching movements still count as conflicting.
+ */
 const BODY_CLEARANCE_MARGIN: number = 0.02;
 const GEOMETRY_EPSILON: number = 0.000001;
 /**
- * Junction clearance is sized for the largest passenger car. Larger vehicle
- * categories, such as trucks and buses, are meant to be kept off junctions
- * this tight instead of widening clearance for every car.
+ * Junction clearance is sized for the largest passenger car.
+ * Larger vehicle categories, such as trucks and buses, are meant to be kept off
+ * junctions this tight instead of widening clearance for every car.
  */
 const MAXIMUM_BODY_LENGTH: number =
     LARGEST_PASSENGER_CAR_DIMENSIONS.length + BODY_CLEARANCE_MARGIN;
 const MAXIMUM_BODY_WIDTH: number =
     LARGEST_PASSENGER_CAR_DIMENSIONS.width + BODY_CLEARANCE_MARGIN;
-/** Poses farther apart than the body diagonal cannot overlap. */
+/**
+ * Poses farther apart than the body diagonal cannot overlap.
+ */
 const BODY_DIAGONAL: number = Math.hypot(
     MAXIMUM_BODY_LENGTH,
     MAXIMUM_BODY_WIDTH,
 );
 const BODY_DIAGONAL_SQUARED: number = BODY_DIAGONAL * BODY_DIAGONAL;
 
-/** Describes one sampled vehicle body on a movement path. */
+/**
+ * Describes one sampled vehicle body on a movement path.
+ */
 interface MovementBodyPose {
     readonly distance: number;
-    /** Precomputed once per pose, because each pose meets many other poses. */
+    /**
+     * Precomputed once per pose, because each pose meets many other poses.
+     */
     readonly polygon: FootprintPolygon;
     readonly position: RoadPoint;
 }
 
-/** Contains the sampled vehicle bodies of one movement and their bounds. */
+/**
+ * Contains the sampled vehicle bodies of one movement and their bounds.
+ */
 export interface MovementBody {
     readonly maxX: number;
     readonly maxZ: number;
@@ -44,7 +56,9 @@ export interface MovementBody {
     readonly poses: readonly MovementBodyPose[];
 }
 
-/** Describes the path distances where two movements can touch each other. */
+/**
+ * Describes the path distances where two movements can touch each other.
+ */
 export interface MovementBodyOverlap {
     readonly firstEnd: number;
     readonly firstStart: number;
@@ -52,7 +66,9 @@ export interface MovementBodyOverlap {
     readonly secondStart: number;
 }
 
-/** Samples the bodies of the largest passenger car along a movement path. */
+/**
+ * Samples the bodies of the largest passenger car along a movement path.
+ */
 export function createMovementBody(path: readonly RoadPoint[]): MovementBody {
     const poses: readonly MovementBodyPose[] = sampleMovementBodyPoses(path);
     const xs: readonly number[] = poses.map((pose) => pose.position.x);
@@ -68,12 +84,13 @@ export function createMovementBody(path: readonly RoadPoint[]): MovementBody {
 }
 
 /**
- * Finds where the bodies of the largest passenger car can overlap while
- * driving two movement paths.
+ * Finds where the bodies of the largest passenger car can overlap while driving
+ * two movement paths.
  *
  * Lane-strip clearance alone misses tight turns, where a vehicle body swings
- * far beyond the path centerline. Such movements never meet geometrically but
- * still block each other physically, so they must not be admitted together.
+ * far beyond the path centerline.
+ * Such movements never meet geometrically but still block each other
+ * physically, so they must not be admitted together.
  */
 export function findMovementBodyOverlap(
     firstBody: MovementBody,
@@ -97,7 +114,7 @@ export function findMovementBodyOverlap(
 
             if (
                 deltaX * deltaX + deltaZ * deltaZ > BODY_DIAGONAL_SQUARED ||
-                !areFootprintPolygonsOverlapping(first.polygon, second.polygon)
+                !isFootprintPolygonOverlapping(first.polygon, second.polygon)
             ) {
                 continue;
             }

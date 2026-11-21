@@ -1,5 +1,13 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PreviewValidationThrottle } from './previewValidationThrottle';
+import {
+    afterEach,
+    beforeEach,
+    describe,
+    expect,
+    it,
+    vi,
+    type Mock,
+} from 'vitest';
+import { PreviewValidationThrottle } from '#/scene/roads/previewValidationThrottle';
 
 describe('PreviewValidationThrottle', () => {
     beforeEach(() => {
@@ -12,7 +20,7 @@ describe('PreviewValidationThrottle', () => {
 
     it('validates the first request immediately', () => {
         const throttle = new PreviewValidationThrottle(100, () => Date.now());
-        const trailing = vi.fn();
+        const trailing: Mock = vi.fn();
 
         expect(throttle.request(trailing)).toBe(true);
         vi.advanceTimersByTime(200);
@@ -21,9 +29,9 @@ describe('PreviewValidationThrottle', () => {
 
     it('runs only the latest trailing validation once per interval', () => {
         const throttle = new PreviewValidationThrottle(100, () => Date.now());
-        const first = vi.fn();
-        const second = vi.fn();
-        const latest = vi.fn();
+        const first: Mock = vi.fn();
+        const second: Mock = vi.fn();
+        const latest: Mock = vi.fn();
 
         expect(throttle.request(first)).toBe(true);
         vi.advanceTimersByTime(30);
@@ -41,7 +49,7 @@ describe('PreviewValidationThrottle', () => {
 
     it('starts a new interval after a trailing validation', () => {
         const throttle = new PreviewValidationThrottle(100, () => Date.now());
-        const trailing = vi.fn();
+        const trailing: Mock = vi.fn();
 
         throttle.request(vi.fn());
         vi.advanceTimersByTime(50);
@@ -57,7 +65,7 @@ describe('PreviewValidationThrottle', () => {
 
     it('drops a pending trailing validation on cancel', () => {
         const throttle = new PreviewValidationThrottle(100, () => Date.now());
-        const trailing = vi.fn();
+        const trailing: Mock = vi.fn();
 
         throttle.request(vi.fn());
         vi.advanceTimersByTime(10);

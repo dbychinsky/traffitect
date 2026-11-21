@@ -1,8 +1,11 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createRoadNetwork } from '#/roads/network';
-import { useRoadEditorStore } from '#/state/roadEditorStore';
-import { RoadToolbar } from './RoadToolbar';
+import {
+    useRoadEditorStore,
+    type RoadEditorState,
+} from '#/state/roadEditorStore';
+import { RoadToolbar } from '#/components/RoadToolbar/RoadToolbar';
 
 describe('RoadToolbar', () => {
     beforeEach(() => {
@@ -189,7 +192,7 @@ describe('RoadToolbar', () => {
     });
 
     it('uses Escape to cancel a draft and then deactivate while idle', () => {
-        const roadEditor = useRoadEditorStore.getState();
+        const roadEditor: RoadEditorState = useRoadEditorStore.getState();
         roadEditor.activateRoadTool();
         roadEditor.placeRoadPoint({ x: 0, z: 0 });
 
@@ -205,7 +208,7 @@ describe('RoadToolbar', () => {
     });
 
     it('does not use Enter to confirm a straight road', () => {
-        const roadEditor = useRoadEditorStore.getState();
+        const roadEditor: RoadEditorState = useRoadEditorStore.getState();
         roadEditor.activateRoadTool();
         roadEditor.placeRoadPoint({ x: 0, z: 0 });
         roadEditor.updateRoadPreview({ x: 5, z: 0 });
@@ -218,7 +221,7 @@ describe('RoadToolbar', () => {
     });
 
     it('undoes and redoes a committed road with keyboard shortcuts', () => {
-        const roadEditor = useRoadEditorStore.getState();
+        const roadEditor: RoadEditorState = useRoadEditorStore.getState();
         roadEditor.activateRoadTool();
         roadEditor.placeRoadPoint({ x: 0, z: 0 });
         roadEditor.placeRoadPoint({ x: 5, z: 0 });
@@ -234,17 +237,17 @@ describe('RoadToolbar', () => {
     });
 
     it('provides undo and redo buttons for road history', () => {
-        const roadEditor = useRoadEditorStore.getState();
+        const roadEditor: RoadEditorState = useRoadEditorStore.getState();
         roadEditor.activateRoadTool();
         roadEditor.placeRoadPoint({ x: 0, z: 0 });
         roadEditor.placeRoadPoint({ x: 5, z: 0 });
 
         render(<RoadToolbar />);
 
-        const undoButton = screen.getByRole('button', {
+        const undoButton: HTMLElement = screen.getByRole('button', {
             name: 'Undo last road action',
         });
-        const redoButton = screen.getByRole('button', {
+        const redoButton: HTMLElement = screen.getByRole('button', {
             name: 'Redo last road action',
         });
 

@@ -3,193 +3,233 @@
 ## Status
 
 The browser prototype supports two independently configured directed routes and
-up to ten selectable vehicles per route slot. Each vehicle has a stable ID,
-an immutable route snapshot, independent route progress, position, heading,
-speed, and movement state. The compact controls provide Route A and Route B
-slots, each with its own endpoints and vehicle count.
+up to ten selectable vehicles per route slot.
+Each vehicle has a stable ID, an immutable route snapshot, independent route
+progress, position, heading, speed, and movement state.
+The compact controls provide Route A and Route B slots, each with its own
+endpoints and vehicle count.
 
 The default count is one vehicle per route so crossing-route tests can start
-without additional configuration. Vehicles from both slots are added to the
-same simulation before its next fixed step. Each route fleet is staggered in a
-compact column near its route start using a base interval of `1.45` world units
-and a small deterministic variation. A short route can therefore block part of
-a requested fleet through the normal safe-spawn check.
+without additional configuration.
+Vehicles from both slots are added to the same simulation before its next fixed
+step.
+Each route fleet is staggered in a compact column near its route start using a
+base interval of `1.45` world units and a small deterministic variation.
+A short route can therefore block part of a requested fleet through the normal
+safe-spawn check.
 
-The simulation API also accepts a different route for each vehicle. Automatic
-traffic can gradually add up to twenty active vehicles to the shared simulation.
-Lane changes and traffic lights are not implemented. Intersection priority and
-vehicle collision avoidance are handled by the simulation runtime.
+The simulation API also accepts a different route for each vehicle.
+Automatic traffic can gradually add up to twenty active vehicles to the shared
+simulation.
+Lane changes and traffic lights are not implemented.
+Intersection priority and vehicle collision avoidance are handled by the
+simulation runtime.
 
 ## Controls
 
 1. Select Route A or Route B in the compact route panel.
-2. Select that slot's **Start** row and click a lane position on a road.
-3. Select that slot's **Destination** row and click a lane position on a road.
+2. Select that slot's "Start" row and click a lane position on a road.
+3. Select that slot's "Destination" row and click a lane position on a road.
 4. The slot route is calculated automatically when both positions are valid.
-5. Select **Start both routes** when both routes are ready, or start one slot
-   with its individual action.
+5. Select "Start both routes" when both routes are ready, or start one slot with
+   its individual action.
 
-While the vehicles are moving, the same panel provides **Pause**, **Resume**,
-and **Reset**. These actions apply to the complete fleet. Reset keeps both
-selected routes and the road network intact. Route counts are independent, so
-both slots can request their own fleets in the same spawn tick. A spawn that
-cannot fit the requested fleet reports that some vehicles were blocked and
-preserves the vehicles that were already spawned.
+While the vehicles are moving, the same panel provides "Pause", "Resume", and
+"Reset".
+These actions apply to the complete fleet.
+Reset keeps both selected routes and the road network intact.
+Route counts are independent, so both slots can request their own fleets in the
+same spawn tick.
+A spawn that cannot fit the requested fleet reports that some vehicles were
+blocked and preserves the vehicles that were already spawned.
 
-The panel has a compact **Automatic traffic** mode. **Start traffic** enables a
-seeded generator with three simulation-time intensity presets: **Low** attempts
-one safe spawn every five seconds, **Normal** every two seconds, and **High**
-every one second. Normal is selected by default. Changing the intensity keeps
-the proportional progress of the current scheduler interval, so it does not
-reset vehicles, IDs, route history, or the seeded random sequence. **Stop
-spawning** prevents future attempts without removing vehicles that are already
-travelling. **Pause** freezes both movement and the automatic spawn scheduler;
-**Resume** continues both from their current state. **Reset vehicles** clears
-the shared fleet and resets the generator seed and schedule without changing
-the selected intensity. The active count includes the shared simulation fleet
-and automatic spawning stops at twenty active vehicles.
+The panel has a compact "Automatic traffic" mode.
+"Start traffic" enables a seeded generator with three simulation-time intensity
+presets: "Low" attempts one safe spawn every five seconds, "Normal" every two
+seconds, and "High" every one second.
+Normal is selected by default.
+Changing the intensity keeps the proportional progress of the current scheduler
+interval, so it does not reset vehicles, IDs, route history, or the seeded
+random sequence.
+"Stop spawning" prevents future attempts without removing vehicles that are
+already travelling.
+"Pause" freezes both movement and the automatic spawn scheduler; "Resume"
+continues both from their current state.
+"Reset vehicles" clears the shared fleet and resets the generator seed and
+schedule without changing the selected intensity.
+The active count includes the shared simulation fleet and automatic spawning
+stops at twenty active vehicles.
 
 Automatic traffic uses the seeded generator to select Hatchback and Sedan with a
-50/50 threshold. The selected type is passed to the simulation before safe-spawn
-validation, so route legality, collision checks, following gaps, and receiving
-lane capacity use the matching physical dimensions. If the selected type cannot
-fit safely at the entry, the other registered type is tried once; a blocked
-attempt is never forced. The same seed, network, and settings reproduce both the
-route sequence and vehicle-type sequence. Manual route commands retain the
-default Hatchback because manual type selection is not implemented yet.
+50/50 threshold.
+The selected type is passed to the simulation before safe-spawn validation, so
+route legality, collision checks, following gaps, and receiving lane capacity
+use the matching physical dimensions.
+If the selected type cannot fit safely at the entry, the other registered type
+is tried once.
+A blocked attempt is never forced.
+The same seed, network, and settings reproduce both the route sequence and
+vehicle-type sequence.
+Manual route commands retain the default Hatchback because manual type selection
+is not implemented yet.
 
-In development builds, the panel also provides **Stop leader** and **Start
-leader**. These controls affect only the leading active vehicle on the shared
-route. Stop leader changes its target speed to zero so the existing braking and
+In development builds, the panel also provides "Stop leader" and **Start
+leader**.
+These controls affect only the leading active vehicle on the shared route.
+Stop leader changes its target speed to zero so the existing braking and
 car-following model forms a queue; Start leader restores its normal target
-speed. They do not pause the complete simulation.
+speed.
+They do not pause the complete simulation.
 
-The selection follows the directed lane nearest the clicked road position. A
-start and destination can therefore be inside a road segment rather than at a
-junction. Route A and Route B use distinct path and endpoint markers. Editing
-one slot never changes the other slot or the routes of already spawned
-vehicles. Road editing and route selection do not operate on the same click.
+The selection follows the directed lane nearest the clicked road position.
+A start and destination can therefore be inside a road segment rather than at a
+junction.
+Route A and Route B use distinct path and endpoint markers.
+Editing one slot never changes the other slot or the routes of already spawned
+vehicles.
+Road editing and route selection do not operate on the same click.
 
 ## Routing and Movement
 
 The routing engine searches the current immutable LaneGraph using Dijkstra's
-algorithm. It minimizes lane-centerline and junction-trajectory distance,
-traverses only permitted directed connections with resolved trajectories, and
-returns an explicit unavailable result for disconnected or otherwise
-unreachable endpoints. Equal-cost routes use deterministic ID-based ordering.
+algorithm.
+It minimizes lane-centerline and junction-trajectory distance, traverses only
+permitted directed connections with resolved trajectories, and returns an
+explicit unavailable result for disconnected or otherwise unreachable endpoints.
+Equal-cost routes use deterministic ID-based ordering.
 
 The automatic generator samples directed lane starts and lane-end destinations
-with a seeded pseudo-random sequence. It accepts only route-finder results with
-resolved connections and a minimum useful distance, and keeps recent route keys
-to prefer alternatives when they are available. It uses bounded attempts, so a
-disconnected or unusable network does not stall the simulation. The generator
-does not create lanes or connections and always preserves right-hand lane
-direction supplied by the LaneGraph.
+with a seeded pseudo-random sequence.
+It accepts only route-finder results with resolved connections and a minimum
+useful distance, and keeps recent route keys to prefer alternatives when they
+are available.
+It uses bounded attempts, so a disconnected or unusable network does not stall
+the simulation.
+The generator does not create lanes or connections and always preserves
+right-hand lane direction supplied by the LaneGraph.
 
 Curved lane connections are checked against the rendered pavement before they
-become routable. The check samples the connector and tests the four corners of
-the largest registered vehicle footprint at each sample. The current Sedan
-dimensions are the limiting case, while Hatchback dimensions are also covered
-by the same geometry contract. A curved movement that leaves an acute-junction
-gap is excluded from the LaneGraph and reports
-`unsafe-vehicle-footprint`; the road topology and asphalt surface are not
-expanded to hide the invalid movement.
+become routable.
+The check samples the connector and tests the four corners of the largest
+registered vehicle footprint at each sample.
+The current Sedan dimensions are the limiting case, while Hatchback dimensions
+are also covered by the same geometry contract.
+A curved movement that leaves an acute-junction gap is excluded from the
+LaneGraph and reports `unsafe-vehicle-footprint`.
+The road topology and asphalt surface are not expanded to hide the invalid
+movement.
 
-The Hatchback model is `0.70 x 0.31 x 0.19`, and the Sedan model is `0.82 x
-0.33 x 0.18` in the renderer's X, Z, and Y axes respectively. Both low-poly
-silhouettes remain inside their registered XZ footprints. Vehicle rendering
-selects the model only from `vehicleTypeId` and updates pooled Three.js objects
-imperatively, without per-frame React state.
+The Hatchback model is `0.70 x 0.31 x 0.19`, and the Sedan model is `0.82 x 0.33
+x 0.18` in the renderer's X, Z, and Y axes respectively.
+Both low-poly silhouettes remain inside their registered XZ footprints.
+Vehicle rendering selects the model only from `vehicleTypeId` and updates pooled
+Three.js objects imperatively, without per-frame React state.
 
-Each vehicle traverses its ordered lane and junction paths at a fixed
-simulation step and stops at its route destination. The simulation advances all
-vehicles through one shared deterministic fixed-step update. Route lines show
-the ordered physical path; green marks the start and amber marks the
-destination.
+Each vehicle traverses its ordered lane and junction paths at a fixed simulation
+step and stops at its route destination.
+The simulation advances all vehicles through one shared deterministic fixed-step
+update.
+Route lines show the ordered physical path.
+Green marks the start and amber marks the destination.
 
 Before entering a conflicting junction connection, the runtime builds the
-existing conflict and priority graphs for the current LaneGraph. The yielding
-vehicle brakes to a stop line before its connection and resumes after the
-conflicting vehicle has left the connection. The road with the higher weight
-goes first, and roads of equal weight use the right-hand and left-turn rules, as
-described in [Junction Right of Way](junction-right-of-way.md). Unresolved conflict pairs use stable connection
-ID ordering so one movement proceeds without a permanent deadlock. If several
-pairwise yield decisions form a runtime cycle, the coordinator grants one
-deterministic approach and makes its conflicting approaches yield for that
-step. Movements without a conflict can enter simultaneously. A vehicle on a
-connection, or immediately after it on its receiving lane, does not reserve
-that lane as a foreign movement for its following vehicle. Receiving-lane
-capacity counts queued same-movement vehicles so a short continuation cannot be
-filled beyond the available clearance. Moving same-movement vehicles do not
-block their follower, so a free-flowing platoon passes without braking, but a
-stopped one near the lane entry does, so the follower waits before the
-junction instead of stopping inside it. This check applies only to connections
-that conflict with another movement. A connection without conflicts, such as
-the bend where two road segments meet, needs no admission: a vehicle follows the
-vehicle ahead through it and may queue on it. A granted
-vehicle that can no longer brake comfortably before the stop line keeps its
-grant when its receiving lane becomes blocked or an older merging competitor
-appears; it enters the junction instead of stopping instantly at its entry.
+existing conflict and priority graphs for the current LaneGraph.
+The yielding vehicle brakes to a stop line before its connection and resumes
+after the conflicting vehicle has left the connection.
+The road with the higher weight goes first, and roads of equal weight use the
+right-hand and left-turn rules, as described in [Junction Right of
+Way](junction-right-of-way.md).
+Unresolved conflict pairs use stable connection ID ordering so one movement
+proceeds without a permanent deadlock.
+If several pairwise yield decisions form a runtime cycle, the coordinator grants
+one deterministic approach and makes its conflicting approaches yield for that
+step.
+Movements without a conflict can enter simultaneously.
+A vehicle on a connection, or immediately after it on its receiving lane, does
+not reserve that lane as a foreign movement for its following vehicle.
+Receiving-lane capacity counts queued same-movement vehicles so a short
+continuation cannot be filled beyond the available clearance.
+Moving same-movement vehicles do not block their follower, so a free-flowing
+platoon passes without braking, but a stopped one near the lane entry does, so
+the follower waits before the junction instead of stopping inside it.
+This check applies only to connections that conflict with another movement.
+A connection without conflicts, such as the bend where two road segments meet,
+needs no admission: a vehicle follows the vehicle ahead through it and may queue
+on it.
+A granted vehicle that can no longer brake comfortably before the stop line
+keeps its grant when its receiving lane becomes blocked or an older merging
+competitor appears.
+It enters the junction instead of stopping instantly at its entry.
 Merging approaches that no right-of-way rule can order receive a bounded
 waiting-time priority: an approach that has waited 0.5 s of simulation time
 longer than its merging competitor overrides the merging yield, independent of
-the fixed step length. A merge ordered by road weight, the left-turn rule, or
-priority to the right is never overridden this way, so a heavier road keeps
-going first. An occupied connection is not selected as a
-deadlock-break candidate. Only approaching vehicles within 3.5 m of the
-junction, or within their comfortable braking distance of the stop line when
-faster, take part in admission, and a yielding vehicle stops 0.5 m before the
-connection. Moving vehicles farther away, up to six seconds before that window,
-do not take part, but a vehicle on a lighter road waits for them when its
-crossing would make them brake, as described in
-[Junction Right of Way](junction-right-of-way.md). A vehicle that waits for such
-a gap is not a deadlock candidate. Physical collision resolution and longitudinal
-following still enforce the required spacing.
+the fixed step length.
+A merge ordered by road weight, the left-turn rule, or priority to the right is
+never overridden this way, so a heavier road keeps going first.
+An occupied connection is not selected as a deadlock-break candidate.
+Only approaching vehicles within 3.5 m of the junction, or within their
+comfortable braking distance of the stop line when faster, take part in
+admission, and a yielding vehicle stops 0.5 m before the connection.
+Moving vehicles farther away, up to six seconds before that window, do not take
+part, but a vehicle on a lighter road waits for them when its crossing would
+make them brake, as described in [Junction Right of
+Way](junction-right-of-way.md).
+A vehicle that waits for such a gap is not a deadlock candidate.
+Physical collision resolution and longitudinal following still enforce the
+required spacing.
 
-A vehicle that stands still on a lane for 60 s of simulation time while its
-next step is a junction connection gives up waiting and looks for a detour. The
-search reuses the lane-graph routing and excludes the connection it waited at,
-as well as the connections it already gave up on. It prefers a route to the
-original destination. If that destination needs an excluded connection, it
-drives to the nearest other network exit, so the driver leaves instead of
-waiting indefinitely. Only the first vehicle of a queue reroutes. A follower
-waits behind its leader on the same lane and rechecks every second. Vehicles
-stopped on purpose, paused vehicles, and vehicles already inside a connection
-never reroute. A vehicle whose tail is still in the previous junction, which
-happens on a short link lane between two junctions, waits until the tail has
-left, because the detour route starts at the current lane and the junction
-coordinator would no longer see the occupied space. The excluded connections
-belong to the lane where the driver waited. They are forgotten when the vehicle
-leaves that lane, and also when no alternative exists, in which case the driver
-waits another 60 s. When the original destination is unreachable, one route
-search runs toward all other exits at once. The wait time is
-`VehicleSimulationOptions.rerouteWaitSeconds`, and
+A vehicle that stands still on a lane for 60 s of simulation time while its next
+step is a junction connection gives up waiting and looks for a detour.
+The search reuses the lane-graph routing and excludes the connection it waited
+at, as well as the connections it already gave up on.
+It prefers a route to the original destination.
+If that destination needs an excluded connection, it drives to the nearest other
+network exit, so the driver leaves instead of waiting indefinitely.
+Only the first vehicle of a queue reroutes.
+A follower waits behind its leader on the same lane and rechecks every second.
+Vehicles stopped on purpose, paused vehicles, and vehicles already inside a
+connection never reroute.
+A vehicle whose tail is still in the previous junction, which happens on a short
+link lane between two junctions, waits until the tail has left, because the
+detour route starts at the current lane and the junction coordinator would no
+longer see the occupied space.
+The excluded connections belong to the lane where the driver waited.
+They are forgotten when the vehicle leaves that lane, and also when no
+alternative exists, in which case the driver waits another 60 s.
+When the original destination is unreachable, one route search runs toward all
+other exits at once.
+The wait time is `VehicleSimulationOptions.rerouteWaitSeconds`, and
 `VehicleSimulation.getRerouteCount()` reports detours since the last complete
-reset. Limitations: a vehicle cannot turn around on its lane, so a detour is
-limited to the turns that the lane's end offers. A detour can change the
-vehicle's destination, so it does not complete the route shown by the route
-controls.
+reset.
+Limitations: a vehicle cannot turn around on its lane, so a detour is limited to
+the turns that the lane's end offers.
+A detour can change the vehicle's destination, so it does not complete the route
+shown by the route controls.
 
-Vehicles use a deterministic longitudinal car-following model. The leader is
-searched along the remaining directed route, including lane connectors and
-later connected segments. The follower accounts for both vehicle lengths and a
-minimum net gap, accelerates toward its desired speed, and brakes toward a
-safe speed derived from the leader's current speed and comfortable braking
-deceleration. A final per-step movement bound prevents overlap under large
-closing speeds without teleporting a vehicle.
+Vehicles use a deterministic longitudinal car-following model.
+The leader is searched along the remaining directed route, including lane
+connectors and later connected segments.
+The follower accounts for both vehicle lengths and a minimum net gap,
+accelerates toward its desired speed, and brakes toward a safe speed derived
+from the leader's current speed and comfortable braking deceleration.
+A final per-step movement bound prevents overlap under large closing speeds
+without teleporting a vehicle.
 
 The default movement parameters are a desired speed of `2.0`, maximum
-acceleration of `1.2`, comfortable braking deceleration of `3.5`, vehicle
-length of `0.48`, minimum following gap of `0.2` world units, and a
-deterministic follower reaction delay between `0.4` and `1.1` seconds. Each
-follower also has a small deterministic extra spacing preference above the
-minimum gap. The delay and spacing variation are seeded from the vehicle ID
-rather than using runtime
-randomness, so fixed-step scenarios remain reproducible. These values are
-simulation parameters and are not traffic-light or intersection-priority rules.
+acceleration of `1.2`, comfortable braking deceleration of `3.5`, vehicle length
+of `0.48`, minimum following gap of `0.2` world units, and a deterministic
+follower reaction delay between `0.4` and `1.1` seconds.
+Each follower also has a small deterministic extra spacing preference above the
+minimum gap.
+The delay and spacing variation are seeded from the vehicle ID rather than using
+runtime randomness, so fixed-step scenarios remain reproducible.
+These values are simulation parameters and are not traffic-light or
+intersection-priority rules.
 
-When the road network changes through construction, removal, splitting, Undo,
-or Redo, both route calculations are invalidated and the vehicle simulation is
-reset. The automatic generator is rebuilt from the updated LaneGraph before it
-attempts another spawn. The selected endpoints remain visible to the routing
-controls, but each route must be calculated again against the new LaneGraph.
+When the road network changes through construction, removal, splitting, Undo, or
+Redo, both route calculations are invalidated and the vehicle simulation is
+reset.
+The automatic generator is rebuilt from the updated LaneGraph before it attempts
+another spawn.
+The selected endpoints remain visible to the routing controls, but each route
+must be calculated again against the new LaneGraph.

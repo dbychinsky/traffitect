@@ -17,8 +17,12 @@ import {
 } from '#/traffic/lanes/laneInspection';
 import { sceneColors } from '#/shared/theme/colors';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
-import { useVehicleRoutingStore } from '#/state/vehicleRoutingStore';
-import { ScenePathLine } from './ScenePathLine';
+import {
+    useVehicleRoutingStore,
+    type RouteSelectionMode,
+} from '#/state/vehicleRoutingStore';
+import { ScenePathLine } from '#/scene/lanes/ScenePathLine';
+import type { RoadNetwork } from '#/roads/network';
 
 const LANE_CENTERLINE_ELEVATION: number = 0.1;
 const LANE_CONNECTOR_ELEVATION: number = 0.115;
@@ -28,10 +32,12 @@ const LANE_DIRECTION_ARROW_WIDTH: number = 0.28;
 const LANE_HOVER_SURFACE_ELEVATION: number = 0.2;
 const DIMMED_LANE_OPACITY: number = 0.22;
 
-/** Renders read-only lane centerlines and physical lane connection paths. */
+/**
+ * Renders read-only lane centerlines and physical lane connection paths.
+ */
 export function LaneOverlay(): ReactElement {
-    const network = useRoadEditorStore((state) => state.network);
-    const selectionMode = useVehicleRoutingStore(
+    const network: RoadNetwork = useRoadEditorStore((state) => state.network);
+    const selectionMode: RouteSelectionMode = useVehicleRoutingStore(
         (state) => state.selectionMode,
     );
     const [hoveredLaneId, setHoveredLaneId] = useState<LaneId | null>(null);

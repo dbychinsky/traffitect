@@ -8,7 +8,7 @@ import {
     type InsertRoadSegmentResult,
     type RemoveRoadSectionResult,
     type RoadNetwork,
-} from '../network';
+} from '#/roads/network';
 import {
     calculatePathOffsetPoint,
     createCurvedRoadPath,
@@ -16,8 +16,8 @@ import {
     type RoadJunctionPolygon,
     type RoadRenderLayout,
     type RoadRenderSection,
-} from '../roadGeometry';
-import { getRoadWidth, type RoadPoint, type RoadProfile } from '../model';
+} from '#/roads/roadGeometry';
+import { getRoadWidth, type RoadPoint, type RoadProfile } from '#/roads/model';
 import {
     buildRoadMarkings,
     ROAD_MARKING_JUNCTION_INSET,
@@ -27,8 +27,23 @@ import {
     type RoadMarking,
     type RoadMarkingLayout,
     type SolidRoadLineMarking,
-} from './roadMarkings';
-import { DEFAULT_ROAD_MARKING_STANDARD } from './roadMarkingStandards';
+    type RoadMarkingDashRange,
+    type DirectionalArrowRoadMarking,
+} from '#/roads/markings/roadMarkings';
+import { DEFAULT_ROAD_MARKING_STANDARD } from '#/roads/markings/roadMarkingStandards';
+
+type AddedRoadSegment = Extract<
+    AddRoadSegmentResult,
+    { readonly success: true }
+>;
+type InsertedRoadSegment = Extract<
+    InsertRoadSegmentResult,
+    { readonly success: true }
+>;
+type RemovedRoadSection = Extract<
+    RemoveRoadSectionResult,
+    { readonly success: true }
+>;
 
 describe('buildRoadMarkings', () => {
     it('uses the US standard by default and accepts its explicit ID', () => {
@@ -268,18 +283,19 @@ describe('buildRoadMarkings', () => {
     });
 
     it('uses complete, evenly spaced dashes without a terminal fragment', () => {
-        const dashRanges = getRoadMarkingDashRanges(
-            {
-                endDistance: 4.2,
-                points: [
-                    { x: 0, z: 0 },
-                    { x: 4.2, z: 0 },
-                ],
-                startDistance: 0,
-            },
-            DEFAULT_ROAD_MARKING_STANDARD.dashLength,
-            DEFAULT_ROAD_MARKING_STANDARD.dashGap,
-        );
+        const dashRanges: readonly RoadMarkingDashRange[] =
+            getRoadMarkingDashRanges(
+                {
+                    endDistance: 4.2,
+                    points: [
+                        { x: 0, z: 0 },
+                        { x: 4.2, z: 0 },
+                    ],
+                    startDistance: 0,
+                },
+                DEFAULT_ROAD_MARKING_STANDARD.dashLength,
+                DEFAULT_ROAD_MARKING_STANDARD.dashGap,
+            );
 
         expect(dashRanges).toEqual([
             { endDistance: 0.5, startDistance: 0 },
@@ -396,7 +412,10 @@ describe('buildRoadMarkings', () => {
                 ]),
             ]),
         );
-        const arrows = findMarkings(markings, 'directional-arrow');
+        const arrows: readonly DirectionalArrowRoadMarking[] = findMarkings(
+            markings,
+            'directional-arrow',
+        );
 
         expect(
             arrows.find((arrow) => arrow.parent.id === 'forward')?.direction,
@@ -491,7 +510,7 @@ describe('buildRoadMarkings', () => {
         ['one-way-one-lane', 'one-way-four-lane'],
         ['one-way-four-lane', 'one-way-two-lane'],
     ] as const)(
-        'does not add an opposing-direction divider to %s → %s',
+        'does not add an opposing-direction divider to %s and %s',
         (startProfile: RoadProfile, endProfile: RoadProfile) => {
             const layout: RoadMarkingLayout = buildRoadMarkings(
                 createRoadRenderLayout(
@@ -774,7 +793,7 @@ function createXJunctionNetwork(): RoadNetwork {
 }
 
 function createCurvedTwoRoadNetwork(): RoadNetwork {
-    const firstRoad = expectAddSuccess(
+    const firstRoad: AddedRoadSegment = expectAddSuccess(
         addRoadSegment(createRoadNetwork(), null, { x: -8, z: 0 }, null, {
             x: 0,
             z: 0,
@@ -796,7 +815,7 @@ function createProfileTransitionNetwork(
     startProfile: RoadProfile = 'two-lane',
     endProfile: RoadProfile = 'four-lane',
 ): RoadNetwork {
-    const narrowRoad = expectAddSuccess(
+    const narrowRoad: AddedRoadSegment = expectAddSuccess(
         addRoadSegment(
             createRoadNetwork(),
             null,
@@ -819,9 +838,7 @@ function createProfileTransitionNetwork(
     ).network;
 }
 
-function expectAddSuccess(
-    result: AddRoadSegmentResult,
-): Extract<AddRoadSegmentResult, { readonly success: true }> {
+function expectAddSuccess(result: AddRoadSegmentResult): AddedRoadSegment {
     expect(result.success).toBe(true);
 
     if (!result.success) {
@@ -833,7 +850,7 @@ function expectAddSuccess(
 
 function expectInsertionSuccess(
     result: InsertRoadSegmentResult,
-): Extract<InsertRoadSegmentResult, { readonly success: true }> {
+): InsertedRoadSegment {
     expect(result.success).toBe(true);
 
     if (!result.success) {
@@ -845,7 +862,7 @@ function expectInsertionSuccess(
 
 function expectRemovalSuccess(
     result: RemoveRoadSectionResult,
-): Extract<RemoveRoadSectionResult, { readonly success: true }> {
+): RemovedRoadSection {
     expect(result.success).toBe(true);
 
     if (!result.success) {
@@ -863,7 +880,7 @@ function hasSelfIntersection(points: readonly RoadPoint[]): boolean {
             second += 1
         ) {
             if (
-                segmentsIntersect(
+                isSegmentIntersecting(
                     points[first],
                     points[first + 1],
                     points[second],
@@ -878,7 +895,7 @@ function hasSelfIntersection(points: readonly RoadPoint[]): boolean {
     return false;
 }
 
-function segmentsIntersect(
+function isSegmentIntersecting(
     firstStart: RoadPoint,
     firstEnd: RoadPoint,
     secondStart: RoadPoint,

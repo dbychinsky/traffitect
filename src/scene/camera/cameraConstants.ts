@@ -1,18 +1,66 @@
+/**
+ * Farthest distance that the camera renders.
+ */
 export const CAMERA_FAR_CLIP: number = 400;
+/**
+ * Vertical field of view of the camera in degrees.
+ */
 export const CAMERA_FIELD_OF_VIEW: number = 45;
+/**
+ * Starting position of the camera as x, y, and z.
+ */
 export const CAMERA_INITIAL_POSITION: readonly [number, number, number] = [
     16, 40, 24,
 ];
+/**
+ * Closest allowed distance from the camera to its target.
+ */
 export const CAMERA_MIN_DISTANCE: number = 4;
+/**
+ * Farthest allowed distance from the camera to its target.
+ */
 export const CAMERA_MAX_DISTANCE: number = 90;
+/**
+ * Smallest allowed polar angle in radians, the steepest top-down view.
+ */
 export const CAMERA_MIN_POLAR_ANGLE: number = 0.35;
+/**
+ * Largest allowed polar angle in radians, the view closest to the horizon.
+ */
 export const CAMERA_MAX_POLAR_ANGLE: number = 0.95;
+/**
+ * Margin beyond the build area where the camera target can still move.
+ */
 export const CAMERA_BOUNDARY_MARGIN: number = 20;
+/**
+ * Resistance applied when the camera target pushes against the boundary.
+ */
 export const CAMERA_BOUNDARY_FRICTION: number = 0.15;
+/**
+ * Time in seconds over which camera motion eases.
+ */
 export const CAMERA_SMOOTH_TIME: number = 0.16;
+/**
+ * Speed multiplier of sideways camera dragging.
+ */
 export const CAMERA_TRUCK_SPEED: number = 1;
+/**
+ * Longest frame time in seconds that camera movement accounts for.
+ */
 export const CAMERA_MAX_FRAME_DELTA: number = 0.05;
+/**
+ * Time in seconds in which keyboard movement reaches its target speed.
+ */
 export const CAMERA_MOVEMENT_RESPONSE_TIME: number = 0.12;
+/**
+ * Highest keyboard movement speed in scene metres per second.
+ */
 export const CAMERA_MAX_MOVE_SPEED: number = 12;
+/**
+ * Lowest keyboard movement speed in scene metres per second.
+ */
 export const CAMERA_MIN_MOVE_SPEED: number = 2.5;
+/**
+ * Share of the camera distance that is used as movement speed.
+ */
 export const CAMERA_MOVE_SPEED_FACTOR: number = 0.35;

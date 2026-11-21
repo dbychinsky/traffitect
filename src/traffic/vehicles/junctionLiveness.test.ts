@@ -4,39 +4,50 @@ import {
     createRoadNetwork,
     insertRoadSegment,
     type RoadNetwork,
+    type InsertRoadSegmentResult,
 } from '#/roads/network';
 import { buildIntersectionConflicts } from '#/traffic/intersections';
 import { buildLaneGraph, type LaneGraph } from '#/traffic/lanes/laneGraph';
-import { AutomaticTrafficGenerator } from './automaticTrafficGenerator';
-import { VehicleSimulation } from './vehicleSimulation';
+import { AutomaticTrafficGenerator } from '#/traffic/vehicles/automaticTrafficGenerator';
+import { VehicleSimulation } from '#/traffic/vehicles/vehicleSimulation';
+import type { IntersectionConflict } from '#/traffic/intersections/intersectionConflicts';
 
-/** Two opposite right turns at the tight junction hub of the fixture. */
+/**
+ * Two opposite right turns at the tight junction hub of the fixture.
+ */
 const RIGHT_TURN_FROM_SOUTH_ARM: string =
     'node-6:segment-3:forward:0:segment-6:backward:0:right';
 const RIGHT_TURN_FROM_EAST_ARM: string =
     'node-6:segment-8:forward:0:segment-3:backward:0:right';
 const STEP_SECONDS: number = 1 / 30;
-/** A vehicle that stands this long counts as stalled. */
+/**
+ * A vehicle that stands this long counts as stalled.
+ */
 const STALLED_VEHICLE_SECONDS: number = 30;
-/** A deadlock inside a junction freezes vehicles there for the rest of the run. */
+/**
+ * A deadlock inside a junction freezes vehicles there for the rest of the run.
+ */
 const MAXIMUM_STANDSTILL_INSIDE_JUNCTION_SECONDS: number = 30;
-/** A queue stalls a few vehicles, a deadlock stalls dozens. */
+/**
+ * A queue stalls a few vehicles, a deadlock stalls dozens.
+ */
 const MAXIMUM_STALLED_VEHICLE_COUNT: number = 25;
 
 describe('tight junction liveness', () => {
     it('treats movements whose vehicle bodies overlap as conflicting', () => {
         const graph: LaneGraph = createHubGraph();
-        const conflict = buildIntersectionConflicts(graph).conflicts.find(
-            (candidate) =>
-                [
-                    candidate.firstConnectionId,
-                    candidate.secondConnectionId,
-                ].includes(RIGHT_TURN_FROM_SOUTH_ARM) &&
-                [
-                    candidate.firstConnectionId,
-                    candidate.secondConnectionId,
-                ].includes(RIGHT_TURN_FROM_EAST_ARM),
-        );
+        const conflict: IntersectionConflict | undefined =
+            buildIntersectionConflicts(graph).conflicts.find(
+                (candidate) =>
+                    [
+                        candidate.firstConnectionId,
+                        candidate.secondConnectionId,
+                    ].includes(RIGHT_TURN_FROM_SOUTH_ARM) &&
+                    [
+                        candidate.firstConnectionId,
+                        candidate.secondConnectionId,
+                    ].includes(RIGHT_TURN_FROM_EAST_ARM),
+            );
 
         expect(conflict?.type).toBe('shared-space');
     });
@@ -82,7 +93,8 @@ describe('tight junction liveness', () => {
         }
 
         // Vehicles that wait in a queue are not a deadlock, but a deadlock
-        // freezes vehicles inside a junction and then a whole queue behind them.
+        // freezes vehicles inside a junction and then a whole queue behind
+        // them.
         expect(longestStandstillInsideJunctionSeconds).toBeLessThan(
             MAXIMUM_STANDSTILL_INSIDE_JUNCTION_SECONDS,
         );
@@ -103,7 +115,7 @@ function createHubGraph(): LaneGraph {
     let network: RoadNetwork = createRoadNetwork();
 
     for (const [start, end, profile] of roads) {
-        const result = insertRoadSegment(
+        const result: InsertRoadSegmentResult = insertRoadSegment(
             network,
             null,
             start,

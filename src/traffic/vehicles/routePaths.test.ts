@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { RoadNetwork } from '#/roads/network';
 import { buildLaneGraph, type LaneGraph } from '#/traffic/lanes/laneGraph';
-import { resolveVehicleRoutePaths, type VehicleRoutePath } from './routePaths';
-import { sampleVehiclePath } from './vehiclePath';
+import {
+    resolveVehicleRoutePaths,
+    type VehicleRoutePath,
+} from '#/traffic/vehicles/routePaths';
+import { sampleVehiclePath } from '#/traffic/vehicles/vehiclePath';
 
 const NETWORK: RoadNetwork = {
     nodes: [

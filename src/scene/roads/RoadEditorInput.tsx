@@ -1,18 +1,33 @@
-import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import {
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+    type ReactElement,
+    type RefObject,
+} from 'react';
 import type { ThreeEvent } from '@react-three/fiber';
 import {
     findNearestRoadConnection,
     findNearestRoadSegment,
     type RoadConnection,
     type RoadSegmentHit,
+    type RoadNetwork,
 } from '#/roads/network';
-import type { RoadPoint } from '#/roads/model';
+import type { RoadPoint, RoadDraft, RoadNodeId } from '#/roads/model';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 import { SCENE_SURFACE_SIZE } from '#/scene/sceneConstants';
 import { buildLaneGraph, type LaneGraph } from '#/traffic/lanes/laneGraph';
-import { findClosestLanePosition } from '#/traffic/lanes/laneInspection';
-import { useVehicleRoutingStore } from '#/state/vehicleRoutingStore';
-import { PreviewValidationThrottle } from './previewValidationThrottle';
+import {
+    findClosestLanePosition,
+    type LanePositionSelection,
+} from '#/traffic/lanes/laneInspection';
+import {
+    useVehicleRoutingStore,
+    type RouteSelectionMode,
+} from '#/state/vehicleRoutingStore';
+import { PreviewValidationThrottle } from '#/scene/roads/previewValidationThrottle';
+import type { RoutingLanePosition } from '#/traffic/routing/model';
 
 const INPUT_SURFACE_ELEVATION: number = 0.01;
 const RIGHT_CLICK_MOVEMENT_THRESHOLD: number = 4;
@@ -20,45 +35,52 @@ const RIGHT_CLICK_MOVEMENT_THRESHOLD: number = 4;
 interface RightClickState {
     readonly startX: number;
     readonly startY: number;
-    moved: boolean;
+    hasMoved: boolean;
 }
 
+/**
+ * Turns pointer input on the ground into road construction, road removal, and
+ * route endpoint selection.
+ */
 export function RoadEditorInput(): ReactElement {
-    const isRoadToolActive = useRoadEditorStore(
+    const isRoadToolActive: boolean = useRoadEditorStore(
         (state) => state.isRoadToolActive,
     );
-    const isRoadRemovalToolActive = useRoadEditorStore(
+    const isRoadRemovalToolActive: boolean = useRoadEditorStore(
         (state) => state.isRoadRemovalToolActive,
     );
-    const draft = useRoadEditorStore((state) => state.draft);
-    const network = useRoadEditorStore((state) => state.network);
-    const activateRoadTool = useRoadEditorStore(
+    const draft: RoadDraft | null = useRoadEditorStore((state) => state.draft);
+    const network: RoadNetwork = useRoadEditorStore((state) => state.network);
+    const activateRoadTool: () => void = useRoadEditorStore(
         (state) => state.activateRoadTool,
     );
-    const finishRoadWithoutPreviewSection = useRoadEditorStore(
+    const finishRoadWithoutPreviewSection: () => void = useRoadEditorStore(
         (state) => state.finishRoadWithoutPreviewSection,
     );
-    const placeRoadPoint = useRoadEditorStore((state) => state.placeRoadPoint);
-    const removeRoadAtPoint = useRoadEditorStore(
-        (state) => state.removeRoadAtPoint,
-    );
-    const updateRoadPreview = useRoadEditorStore(
-        (state) => state.updateRoadPreview,
-    );
-    const setHoveredRoadConnection = useRoadEditorStore(
-        (state) => state.setHoveredRoadConnection,
-    );
-    const setHoveredRoadSegment = useRoadEditorStore(
-        (state) => state.setHoveredRoadSegment,
-    );
-    const selectionMode = useVehicleRoutingStore(
+    const placeRoadPoint: (
+        pointerPoint: RoadPoint,
+        nodeId?: RoadNodeId | null,
+    ) => void = useRoadEditorStore((state) => state.placeRoadPoint);
+    const removeRoadAtPoint: (pointerPoint: RoadPoint) => void =
+        useRoadEditorStore((state) => state.removeRoadAtPoint);
+    const updateRoadPreview: (
+        pointerPoint: RoadPoint,
+        shouldValidate?: boolean,
+    ) => void = useRoadEditorStore((state) => state.updateRoadPreview);
+    const setHoveredRoadConnection: (
+        connection: RoadConnection | null,
+    ) => void = useRoadEditorStore((state) => state.setHoveredRoadConnection);
+    const setHoveredRoadSegment: (segment: RoadSegmentHit | null) => void =
+        useRoadEditorStore((state) => state.setHoveredRoadSegment);
+    const selectionMode: RouteSelectionMode = useVehicleRoutingStore(
         (state) => state.selectionMode,
     );
-    const setDestination = useVehicleRoutingStore(
-        (state) => state.setDestination,
-    );
-    const setStart = useVehicleRoutingStore((state) => state.setStart);
-    const rightClickState = useRef<RightClickState | null>(null);
+    const setDestination: (destination: RoutingLanePosition) => void =
+        useVehicleRoutingStore((state) => state.setDestination);
+    const setStart: (start: RoutingLanePosition) => void =
+        useVehicleRoutingStore((state) => state.setStart);
+    const rightClickState: RefObject<RightClickState | null> =
+        useRef<RightClickState | null>(null);
     const [previewValidationThrottle] = useState(
         () => new PreviewValidationThrottle(),
     );
@@ -73,7 +95,9 @@ export function RoadEditorInput(): ReactElement {
     );
 
     useEffect(() => {
-        const onPointerDown = (event: PointerEvent): void => {
+        const onPointerDown: (event: PointerEvent) => void = (
+            event: PointerEvent,
+        ): void => {
             if (
                 event.button !== 2 ||
                 !(event.target instanceof HTMLCanvasElement)
@@ -84,11 +108,14 @@ export function RoadEditorInput(): ReactElement {
             rightClickState.current = {
                 startX: event.clientX,
                 startY: event.clientY,
-                moved: false,
+                hasMoved: false,
             };
         };
-        const onPointerMove = (event: PointerEvent): void => {
-            const activeRightClick = rightClickState.current;
+        const onPointerMove: (event: PointerEvent) => void = (
+            event: PointerEvent,
+        ): void => {
+            const activeRightClick: RightClickState | null =
+                rightClickState.current;
 
             if (activeRightClick === null) {
                 return;
@@ -101,27 +128,29 @@ export function RoadEditorInput(): ReactElement {
                 movementX * movementX + movementY * movementY >
                 RIGHT_CLICK_MOVEMENT_THRESHOLD ** 2
             ) {
-                activeRightClick.moved = true;
+                activeRightClick.hasMoved = true;
             }
         };
-        const onPointerUp = (event: PointerEvent): void => {
+        const onPointerUp: (event: PointerEvent) => void = (
+            event: PointerEvent,
+        ): void => {
             if (event.button !== 2) {
                 return;
             }
 
-            const rightClick = rightClickState.current;
+            const rightClick: RightClickState | null = rightClickState.current;
             rightClickState.current = null;
 
             if (
                 isRoadToolActive &&
                 rightClick !== null &&
-                !rightClick.moved &&
+                !rightClick.hasMoved &&
                 event.target instanceof HTMLCanvasElement
             ) {
                 finishRoadWithoutPreviewSection();
             }
         };
-        const onPointerCancel = (): void => {
+        const onPointerCancel: () => void = (): void => {
             rightClickState.current = null;
         };
 
@@ -202,13 +231,16 @@ export function RoadEditorInput(): ReactElement {
     }
 
     function selectRoutingPosition(pointerPoint: RoadPoint): void {
-        const position = findClosestLanePosition(laneGraph.lanes, pointerPoint);
+        const position: LanePositionSelection | null = findClosestLanePosition(
+            laneGraph.lanes,
+            pointerPoint,
+        );
 
         if (position === null) {
             return;
         }
 
-        const routingPosition = {
+        const routingPosition: { distance: number; laneId: string } = {
             distance: position.distance,
             laneId: position.laneId,
         };

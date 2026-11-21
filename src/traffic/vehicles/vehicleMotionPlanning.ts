@@ -1,0 +1,170 @@
+import type { Vehicle, VehicleId } from '#/traffic/vehicles/vehicleModel';
+import {
+    DISTANCE_EPSILON,
+    MAX_FOLLOWING_GAP_VARIATION,
+} from '#/traffic/vehicles/vehicleSimulationConstants';
+import type {
+    VehicleLeader,
+    VehicleStepPlan,
+} from '#/traffic/vehicles/vehicleSimulationRuntime';
+
+/**
+ * Returns a deterministic fraction derived from a vehicle identifier.
+ */
+export function getStableVehicleFraction(vehicleId: VehicleId): number {
+    let hash: number = 0;
+
+    for (const character of vehicleId) {
+        hash = (hash * 31 + character.charCodeAt(0)) >>> 0;
+    }
+
+    hash = Math.imul(hash ^ (hash >>> 16), 0x45d9f3b);
+    hash = Math.imul(hash ^ (hash >>> 16), 0x45d9f3b);
+    hash = (hash ^ (hash >>> 16)) >>> 0;
+    return hash / 0xffffffff;
+}
+
+/**
+ * Returns the following gap for a vehicle with deterministic variation.
+ */
+export function getPreferredFollowingGap(vehicle: Vehicle): number {
+    return (
+        vehicle.minimumFollowingGap +
+        MAX_FOLLOWING_GAP_VARIATION * getStableVehicleFraction(vehicle.id)
+    );
+}
+
+/**
+ * Calculates a target speed from the available gap to a leader.
+ */
+export function calculateTargetSpeed(
+    vehicle: Vehicle,
+    leader: VehicleLeader | null,
+): number {
+    if (leader === null) {
+        return vehicle.desiredSpeed;
+    }
+
+    const availableGap: number =
+        leader.distance -
+        (vehicle.length + leader.runtime.currentVehicle.length) / 2;
+    const stoppingGap: number =
+        availableGap - getPreferredFollowingGap(vehicle);
+
+    if (stoppingGap <= 0) {
+        return 0;
+    }
+
+    const safeSpeedSquared: number =
+        leader.runtime.currentVehicle.speed ** 2 +
+        2 * vehicle.comfortableBrakingDeceleration * stoppingGap;
+
+    return Math.min(
+        vehicle.desiredSpeed,
+        Math.sqrt(Math.max(safeSpeedSquared, 0)),
+    );
+}
+
+/**
+ * Calculates a target speed for an approaching junction stop line.
+ */
+export function calculateJunctionTargetSpeed(
+    vehicle: Vehicle,
+    stopDistance: number | undefined,
+): number {
+    if (stopDistance === undefined) {
+        return vehicle.desiredSpeed;
+    }
+
+    const brakingDistance: number = Math.max(
+        stopDistance - getPreferredFollowingGap(vehicle),
+        0,
+    );
+
+    return Math.min(
+        vehicle.desiredSpeed,
+        Math.sqrt(
+            Math.max(
+                2 * vehicle.comfortableBrakingDeceleration * brakingDistance,
+                0,
+            ),
+        ),
+    );
+}
+
+/**
+ * Applies acceleration and braking limits for one fixed simulation step.
+ */
+export function calculateNextSpeed(
+    vehicle: Vehicle,
+    targetSpeed: number,
+    fixedStepSeconds: number,
+): number {
+    return targetSpeed >= vehicle.speed
+        ? Math.min(
+              targetSpeed,
+              vehicle.speed + vehicle.maximumAcceleration * fixedStepSeconds,
+          )
+        : Math.max(
+              targetSpeed,
+              vehicle.speed -
+                  vehicle.comfortableBrakingDeceleration * fixedStepSeconds,
+          );
+}
+
+/**
+ * Calculates distance travelled using the average speed for a fixed step.
+ */
+export function calculateTravelDistance(
+    currentSpeed: number,
+    nextSpeed: number,
+    fixedStepSeconds: number,
+): number {
+    return Math.max(0, ((currentSpeed + nextSpeed) / 2) * fixedStepSeconds);
+}
+
+/**
+ * Limits a vehicle step so it does not exceed the available centre distance.
+ */
+export function limitVehicleStepToDistance(
+    vehicle: Vehicle,
+    requestedDistance: number,
+    nextSpeed: number,
+    availableDistance: number,
+    fixedStepSeconds: number,
+): VehicleStepPlan {
+    if (requestedDistance <= availableDistance + DISTANCE_EPSILON) {
+        return { nextSpeed, travelDistance: requestedDistance };
+    }
+
+    const maximumAverageSpeed: number = availableDistance / fixedStepSeconds;
+    const limitedSpeed: number = Math.min(
+        nextSpeed,
+        Math.max(0, 2 * maximumAverageSpeed - vehicle.speed),
+    );
+
+    return {
+        nextSpeed: limitedSpeed,
+        travelDistance: Math.min(
+            availableDistance,
+            calculateTravelDistance(
+                vehicle.speed,
+                limitedSpeed,
+                fixedStepSeconds,
+            ),
+        ),
+    };
+}
+
+/**
+ * Returns the required centre distance between two vehicles.
+ */
+export function getRequiredVehicleCenterDistance(
+    follower: Vehicle,
+    leader: Vehicle,
+): number {
+    return (
+        (follower.length + leader.length) / 2 +
+        getPreferredFollowingGap(follower)
+    );
+}

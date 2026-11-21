@@ -10,20 +10,24 @@ import type {
     LaneConnectionTrajectory,
     LaneConnectionTrajectoryIssue,
     LaneId,
-} from './laneGraph';
+} from '#/traffic/lanes/laneGraph';
 import {
     getLaneEndTangent,
     getLaneStartTangent,
     type LaneTangent,
-} from './laneTangents';
+} from '#/traffic/lanes/laneTangents';
 
-/** Contains physical trajectories and explicit construction issues. */
+/**
+ * Contains physical trajectories and explicit construction issues.
+ */
 export interface ResolvedLaneConnectionTrajectories {
     readonly trajectories: readonly LaneConnectionTrajectory[];
     readonly issues: readonly LaneConnectionTrajectoryIssue[];
 }
 
-/** Defines optional compile-time constraints for connector candidate search. */
+/**
+ * Defines optional compile-time constraints for connector candidate search.
+ */
 export interface LaneTrajectoryResolutionOptions {
     readonly connectionIdsToOptimize?: ReadonlySet<LaneConnectionId>;
     readonly pavement?: RoadRenderLayout;
@@ -182,11 +186,11 @@ function createTrajectoryCandidates(
     sourceTangent: LaneTangent,
     targetTangent: LaneTangent,
     baseHandleLength: number,
-    optimizeForPavement: boolean,
+    shouldOptimizeForPavement: boolean,
 ): readonly LaneConnectionTrajectory[] {
     const candidates: LaneConnectionTrajectory[] = [];
     const handleFactorPairs: readonly (readonly [number, number])[] =
-        optimizeForPavement
+        shouldOptimizeForPavement
             ? CURVE_HANDLE_FACTORS.flatMap((startFactor) =>
                   CURVE_HANDLE_FACTORS.map(
                       (endFactor) => [startFactor, endFactor] as const,
@@ -417,13 +421,13 @@ function hasSelfIntersection(points: readonly RoadPoint[]): boolean {
             if (
                 firstIndex === 0 &&
                 secondIndex === points.length - 2 &&
-                areSamePoint(points[0], points.at(-1)!)
+                isSamePoint(points[0], points.at(-1)!)
             ) {
                 continue;
             }
 
             if (
-                doSegmentsIntersect(
+                isSegmentIntersecting(
                     points[firstIndex],
                     points[firstIndex + 1],
                     points[secondIndex],
@@ -438,7 +442,7 @@ function hasSelfIntersection(points: readonly RoadPoint[]): boolean {
     return false;
 }
 
-function doSegmentsIntersect(
+function isSegmentIntersecting(
     firstStart: RoadPoint,
     firstEnd: RoadPoint,
     secondStart: RoadPoint,
@@ -466,8 +470,8 @@ function doSegmentsIntersect(
     );
 
     if (
-        signChanged(firstOrientation, secondOrientation) &&
-        signChanged(thirdOrientation, fourthOrientation)
+        hasSignChanged(firstOrientation, secondOrientation) &&
+        hasSignChanged(thirdOrientation, fourthOrientation)
     ) {
         return true;
     }
@@ -496,7 +500,7 @@ function orientation(
     );
 }
 
-function signChanged(first: number, second: number): boolean {
+function hasSignChanged(first: number, second: number): boolean {
     return (
         (first > COINCIDENT_POINT_EPSILON &&
             second < -COINCIDENT_POINT_EPSILON) ||
@@ -522,7 +526,7 @@ function isPointOnSegment(
     );
 }
 
-function areSamePoint(first: RoadPoint, second: RoadPoint): boolean {
+function isSamePoint(first: RoadPoint, second: RoadPoint): boolean {
     return calculateDistance(first, second) <= COINCIDENT_POINT_EPSILON;
 }
 

@@ -1,0 +1,43 @@
+import type { VehicleTypeId } from '#/traffic/vehicles/vehicleTypes';
+
+/**
+ * Reports junction admission and clearance events collected by the simulation.
+ */
+export interface JunctionSimulationMetrics {
+    readonly blockedExitAdmissionDenials: number;
+    readonly deadlockBreakResolutions: number;
+    readonly priorityCycleResolutions: number;
+    readonly successfulJunctionExits: number;
+    readonly totalJunctionAdmissions: number;
+}
+
+/**
+ * Configures deterministic movement for a vehicle simulation instance.
+ */
+export interface VehicleSimulationOptions {
+    readonly comfortableBrakingDeceleration?: number;
+    readonly maximumAcceleration?: number;
+    readonly minimumFollowingGap?: number;
+    readonly minimumReactionDelaySeconds?: number;
+    readonly maximumReactionDelaySeconds?: number;
+    readonly fixedStepSeconds?: number;
+    readonly speed?: number;
+    /**
+     * Sets how long a standing vehicle waits at a junction before it searches
+     * for a detour.
+     * Defaults to 60 simulated seconds.
+     */
+    readonly rerouteWaitSeconds?: number;
+    /**
+     * Selects the type used by legacy spawns without an explicit type.
+     */
+    readonly defaultVehicleTypeId?: VehicleTypeId;
+    /**
+     * Compatibility length used only by legacy spawns without an explicit type.
+     */
+    readonly vehicleLength?: number;
+    /**
+     * Compatibility width used only by legacy spawns without an explicit type.
+     */
+    readonly vehicleWidth?: number;
+}

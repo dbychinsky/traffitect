@@ -9,7 +9,8 @@ import {
     resolveRoadPreview,
     TWO_LANE_ROAD_WIDTH,
     type RoadPoint,
-} from './model';
+    type RoadPreview,
+} from '#/roads/model';
 
 describe('one-way road profiles', () => {
     it('keeps the width of the corresponding two-way road', () => {
@@ -53,7 +54,7 @@ describe('resolveRoadPreview', () => {
     const secondPoint: RoadPoint = { x: 10, z: 0 };
 
     it('snaps a near-perpendicular segment to 90 degrees', () => {
-        const preview = resolveRoadPreview(
+        const preview: RoadPreview = resolveRoadPreview(
             [firstPoint, secondPoint],
             { x: 10.5, z: 5 },
             true,
@@ -66,7 +67,7 @@ describe('resolveRoadPreview', () => {
 
     it('keeps a direction outside the snap threshold unchanged', () => {
         const pointerPoint: RoadPoint = { x: 13, z: 5 };
-        const preview = resolveRoadPreview(
+        const preview: RoadPreview = resolveRoadPreview(
             [firstPoint, secondPoint],
             pointerPoint,
             true,
@@ -77,13 +78,17 @@ describe('resolveRoadPreview', () => {
 
     it('does not snap the first segment', () => {
         const pointerPoint: RoadPoint = { x: 3, z: 5 };
-        const preview = resolveRoadPreview([firstPoint], pointerPoint, true);
+        const preview: RoadPreview = resolveRoadPreview(
+            [firstPoint],
+            pointerPoint,
+            true,
+        );
 
         expect(preview).toEqual({ point: pointerPoint, isAngleSnapped: false });
     });
 
     it('snaps a new segment parallel to a nearby reference direction', () => {
-        const preview = resolveRoadPreview(
+        const preview: RoadPreview = resolveRoadPreview(
             [firstPoint],
             { x: 10, z: 1 },
             true,
@@ -97,7 +102,7 @@ describe('resolveRoadPreview', () => {
 
     it('does not use a reference direction outside the snap threshold', () => {
         const pointerPoint: RoadPoint = { x: 10, z: 3 };
-        const preview = resolveRoadPreview(
+        const preview: RoadPreview = resolveRoadPreview(
             [firstPoint],
             pointerPoint,
             true,

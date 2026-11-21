@@ -1,1 +1,1 @@
-export { RouteControls } from './RouteControls';
+export { RouteControls } from '#/components/RouteControls/RouteControls';

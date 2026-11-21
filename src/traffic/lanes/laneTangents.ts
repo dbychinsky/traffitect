@@ -1,7 +1,9 @@
 import type { RoadPoint } from '#/roads/model';
-import type { Lane } from './laneGraph';
+import type { Lane } from '#/traffic/lanes/laneGraph';
 
-/** Unit direction of a lane centerline at one of its endpoints. */
+/**
+ * Unit direction of a lane centerline at one of its endpoints.
+ */
 export interface LaneTangent {
     readonly x: number;
     readonly z: number;
@@ -9,12 +11,16 @@ export interface LaneTangent {
 
 const DEGENERATE_TANGENT_EPSILON: number = 0.000001;
 
-/** Returns the unit travel direction at the lane end, or null when degenerate. */
+/**
+ * Returns the unit travel direction at the lane end, or null when degenerate.
+ */
 export function getLaneEndTangent(lane: Lane): LaneTangent | null {
     return getLaneTangent(lane.centerline.at(-2), lane.centerline.at(-1));
 }
 
-/** Returns the unit travel direction at the lane start, or null when degenerate. */
+/**
+ * Returns the unit travel direction at the lane start, or null when degenerate.
+ */
 export function getLaneStartTangent(lane: Lane): LaneTangent | null {
     return getLaneTangent(lane.centerline[0], lane.centerline[1]);
 }

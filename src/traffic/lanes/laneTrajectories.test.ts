@@ -7,8 +7,11 @@ import {
     type Lane,
     type LaneConnectionTrajectory,
     type LaneGraph,
-} from './laneGraph';
-import { resolveLaneConnectionTrajectories } from './laneTrajectories';
+} from '#/traffic/lanes/laneGraph';
+import {
+    resolveLaneConnectionTrajectories,
+    type ResolvedLaneConnectionTrajectories,
+} from '#/traffic/lanes/laneTrajectories';
 
 const CROSS_NODES: readonly RoadNode[] = [
     { id: 'west', point: { x: -10, z: 0 } },
@@ -150,7 +153,8 @@ describe('lane connection trajectories', () => {
             ]),
         );
 
-        // Narrowing remains physically constrained even after endpoint alignment.
+        // Narrowing remains physically constrained even after endpoint
+        // alignment.
         expect(graph.trajectories).toHaveLength(1);
         expect(graph.trajectoryIssues).toHaveLength(4);
         expect(
@@ -294,10 +298,11 @@ describe('lane connection trajectories', () => {
             movement: 'left',
         };
 
-        const result = resolveLaneConnectionTrajectories(
-            [sourceLane, targetLane],
-            [connection],
-        );
+        const result: ResolvedLaneConnectionTrajectories =
+            resolveLaneConnectionTrajectories(
+                [sourceLane, targetLane],
+                [connection],
+            );
 
         expect(result.trajectories).toEqual([]);
         expect(result.issues).toEqual([
@@ -337,10 +342,11 @@ describe('lane connection trajectories', () => {
             movement: 'straight',
         };
 
-        const result = resolveLaneConnectionTrajectories(
-            [sourceLane, targetLane],
-            [connection],
-        );
+        const result: ResolvedLaneConnectionTrajectories =
+            resolveLaneConnectionTrajectories(
+                [sourceLane, targetLane],
+                [connection],
+            );
 
         expect(result.trajectories).toEqual([]);
         expect(result.issues).toEqual([
@@ -380,10 +386,11 @@ describe('lane connection trajectories', () => {
             movement: 'left',
         };
 
-        const result = resolveLaneConnectionTrajectories(
-            [sourceLane, targetLane],
-            [connection],
-        );
+        const result: ResolvedLaneConnectionTrajectories =
+            resolveLaneConnectionTrajectories(
+                [sourceLane, targetLane],
+                [connection],
+            );
 
         expect(result.trajectories).toEqual([]);
         expect(result.issues).toEqual([
@@ -464,7 +471,7 @@ function findTrajectory(
     sourceLaneId: string,
     targetLaneId: string,
 ): LaneConnectionTrajectory {
-    const connection = graph.connections.find(
+    const connection: LaneConnection | undefined = graph.connections.find(
         (candidate) =>
             candidate.sourceLaneId === sourceLaneId &&
             candidate.targetLaneId === targetLaneId,
@@ -496,7 +503,7 @@ function expectTrajectoryEndpointsMatchLanes(
     graph: LaneGraph,
     trajectory: LaneConnectionTrajectory,
 ): void {
-    const connection = graph.connections.find(
+    const connection: LaneConnection | undefined = graph.connections.find(
         (candidate) => candidate.id === trajectory.connectionId,
     );
 
@@ -515,7 +522,7 @@ function expectTrajectoryTangentContinuity(
     graph: LaneGraph,
     trajectory: LaneConnectionTrajectory,
 ): void {
-    const connection = graph.connections.find(
+    const connection: LaneConnection | undefined = graph.connections.find(
         (candidate) => candidate.id === trajectory.connectionId,
     );
 
@@ -564,7 +571,7 @@ function expectAllNonCollapsedTrajectoriesAreTangentContinuous(
 
 function expectAllTrajectoriesEnterOutgoingLanes(graph: LaneGraph): void {
     for (const trajectory of graph.trajectories) {
-        const connection = graph.connections.find(
+        const connection: LaneConnection | undefined = graph.connections.find(
             (candidate) => candidate.id === trajectory.connectionId,
         );
 
@@ -615,7 +622,7 @@ function hasNoSelfIntersection(points: readonly RoadPoint[]): boolean {
             secondIndex += 1
         ) {
             if (
-                doSegmentsIntersect(
+                isSegmentIntersecting(
                     points[firstIndex],
                     points[firstIndex + 1],
                     points[secondIndex],
@@ -649,7 +656,7 @@ function hasNoTangentReversal(points: readonly RoadPoint[]): boolean {
     return true;
 }
 
-function doSegmentsIntersect(
+function isSegmentIntersecting(
     firstStart: RoadPoint,
     firstEnd: RoadPoint,
     secondStart: RoadPoint,

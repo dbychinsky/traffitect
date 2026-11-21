@@ -3,10 +3,11 @@ import type { RoadProfile } from '#/roads/model';
 import type { RoadSegment } from '#/roads/network';
 import { buildLaneGraph, type LaneGraph } from '#/traffic/lanes/laneGraph';
 import { findShortestRoute } from '#/traffic/routing/routeFinder';
-import { resolveVehicleRoutePaths } from './routePaths';
-import { createVehicleRouteSnapshot } from './vehicleSpawning';
-import type { VehicleRoute } from './vehicleModel';
-import { VehicleSimulation } from './vehicleSimulation';
+import { resolveVehicleRoutePaths } from '#/traffic/vehicles/routePaths';
+import { createVehicleRouteSnapshot } from '#/traffic/vehicles/vehicleSpawning';
+import type { VehicleRoute, Vehicle } from '#/traffic/vehicles/vehicleModel';
+import { VehicleSimulation } from '#/traffic/vehicles/vehicleSimulation';
+import type { RoutingResult } from '#/traffic/routing/model';
 
 const NODES = [
     { id: 'west', point: { x: -10, z: 0 } },
@@ -38,10 +39,11 @@ describe('VehicleSimulation detours', () => {
 
         expect(simulation.getRerouteCount()).toBe(1);
 
-        // The blocker stays on the east road, so the driver leaves by another exit.
+        // The blocker stays on the east road, so the driver leaves by another
+        // exit.
         advance(simulation, 40);
 
-        const waiting = simulation.getVehicle('waiting');
+        const waiting: Vehicle | null = simulation.getVehicle('waiting');
 
         expect(waiting?.movementState).toBe('completed');
         expect(simulation.getRerouteCount()).toBe(1);
@@ -50,7 +52,7 @@ describe('VehicleSimulation detours', () => {
 
     it('does not change the route of a vehicle that is not blocked', () => {
         const graph: LaneGraph = createXIntersectionGraph();
-        const simulation = createSimulation(graph);
+        const simulation: VehicleSimulation = createSimulation(graph);
 
         simulation.spawn('free', createDirectRoute(graph), 0, 2, 2);
         advance(simulation, 30);
@@ -61,7 +63,7 @@ describe('VehicleSimulation detours', () => {
 
     it('does not reroute a vehicle stopped on purpose', () => {
         const graph: LaneGraph = createXIntersectionGraph();
-        const simulation = createSimulation(graph);
+        const simulation: VehicleSimulation = createSimulation(graph);
 
         simulation.spawn('stopped', createDirectRoute(graph), 0, 2, 2);
         simulation.setVehicleDesiredSpeed('stopped', 0);
@@ -124,7 +126,7 @@ describe('VehicleSimulation detours', () => {
     it('does not reroute while the tail of the vehicle is still in the previous junction', () => {
         const graph: LaneGraph = createShortLinkGraph();
         const simulation: VehicleSimulation = createSimulation(graph);
-        const result = findShortestRoute(
+        const result: RoutingResult = findShortestRoute(
             graph,
             { distance: 0, laneId: WEST_LANE },
             { distance: 5, laneId: EAST_LANE },
@@ -141,11 +143,12 @@ describe('VehicleSimulation detours', () => {
 
         const waitingStart: number = linkStartDistance + 0.05;
 
-        // A vehicle stopped on purpose inside the second junction sits just
-        // one following distance ahead. The waiting vehicle cannot move, so it
-        // stands with its tail inside the first junction. Its leader is in a
-        // connection, not on the same lane, so only the tail check can keep
-        // it from rerouting.
+        // A vehicle stopped on purpose inside the second junction sits just one
+        // following distance ahead.
+        // The waiting vehicle cannot move, so it stands with its tail inside
+        // the first junction.
+        // Its leader is in a connection, not on the same lane, so only the tail
+        // check can keep it from rerouting.
         expect(
             simulation.spawn('blocker', route, waitingStart + 1.15, 0, 0),
         ).not.toBeNull();
@@ -156,7 +159,7 @@ describe('VehicleSimulation detours', () => {
 
         advance(simulation, WAIT_SECONDS * 3);
 
-        const waiting = simulation.getVehicle('waiting');
+        const waiting: Vehicle | null = simulation.getVehicle('waiting');
 
         expect(waiting?.path?.id).toBe('link:forward:0');
         expect(waiting?.progress ?? 1).toBeLessThan((waiting?.length ?? 0) / 3);
@@ -207,7 +210,7 @@ function createSimulation(graph: LaneGraph): VehicleSimulation {
 }
 
 function createDirectRoute(graph: LaneGraph): VehicleRoute {
-    const result = findShortestRoute(
+    const result: RoutingResult = findShortestRoute(
         graph,
         { distance: 0, laneId: WEST_LANE },
         { distance: 5, laneId: EAST_LANE },
@@ -256,7 +259,8 @@ function createSegment(
 /**
  * Builds two junctions joined by a link lane of about 0.3 units, shorter than
  * the stop distance, so a vehicle waiting on the link keeps its tail in the
- * first junction. The second junction offers a left turn as a detour.
+ * first junction.
+ * The second junction offers a left turn as a detour.
  */
 function createShortLinkGraph(): LaneGraph {
     return buildLaneGraph({

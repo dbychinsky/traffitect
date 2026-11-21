@@ -5,8 +5,13 @@ import {
     buildLaneGraph,
     type Lane,
     type LaneGraph,
+    type LaneConnection,
 } from '#/traffic/lanes/laneGraph';
-import { findShortestRoute, findShortestRouteToAny } from './routeFinder';
+import {
+    findShortestRoute,
+    findShortestRouteToAny,
+} from '#/traffic/routing/routeFinder';
+import type { RoutingResult } from '#/traffic/routing/model';
 
 const NODES = [
     { id: 'west', point: { x: -10, z: 0 } },
@@ -21,8 +26,10 @@ const NODES = [
 
 describe('findShortestRoute', () => {
     it('routes along one straight lane between positions inside the segment', () => {
-        const graph = buildGraph([createSegment('road', 'west', 'east')]);
-        const result = findShortestRoute(
+        const graph: LaneGraph = buildGraph([
+            createSegment('road', 'west', 'east'),
+        ]);
+        const result: RoutingResult = findShortestRoute(
             graph,
             { distance: 2, laneId: 'road:forward:0' },
             { distance: 8, laneId: 'road:forward:0' },
@@ -40,11 +47,11 @@ describe('findShortestRoute', () => {
     });
 
     it('routes along a curved lane', () => {
-        const graph = buildGraph([
+        const graph: LaneGraph = buildGraph([
             createSegment('curve', 'west', 'east', 'two-lane', { x: 0, z: 6 }),
         ]);
-        const lane = findLane(graph, 'curve:forward:0');
-        const result = findShortestRoute(
+        const lane: Lane = findLane(graph, 'curve:forward:0');
+        const result: RoutingResult = findShortestRoute(
             graph,
             { distance: 1, laneId: lane.id },
             { distance: calculateLaneLength(lane) - 1, laneId: lane.id },
@@ -57,12 +64,12 @@ describe('findShortestRoute', () => {
     });
 
     it('routes through two consecutive junctions', () => {
-        const graph = buildGraph([
+        const graph: LaneGraph = buildGraph([
             createSegment('first', 'west', 'center'),
             createSegment('second', 'center', 'east'),
             createSegment('third', 'east', 'far-east'),
         ]);
-        const result = findShortestRoute(
+        const result: RoutingResult = findShortestRoute(
             graph,
             { distance: 0, laneId: 'first:forward:0' },
             { distance: 5, laneId: 'third:forward:0' },
@@ -72,12 +79,12 @@ describe('findShortestRoute', () => {
     });
 
     it('uses permitted movements at T- and X-intersections', () => {
-        const tGraph = buildGraph([
+        const tGraph: LaneGraph = buildGraph([
             createSegment('west-road', 'west', 'center'),
             createSegment('north-road', 'center', 'north'),
             createSegment('east-road', 'center', 'east'),
         ]);
-        const xGraph = buildGraph([
+        const xGraph: LaneGraph = buildGraph([
             createSegment('west-road', 'west', 'center'),
             createSegment('north-road', 'center', 'north'),
             createSegment('south-road', 'center', 'south'),
@@ -101,10 +108,10 @@ describe('findShortestRoute', () => {
     });
 
     it('respects one-way and two-way right-hand traffic directions', () => {
-        const oneWayGraph = buildGraph([
+        const oneWayGraph: LaneGraph = buildGraph([
             createSegment('one-way', 'west', 'east', 'one-way-two-lane'),
         ]);
-        const twoWayGraph = buildGraph([
+        const twoWayGraph: LaneGraph = buildGraph([
             createSegment('two-way', 'west', 'east'),
         ]);
 
@@ -125,11 +132,11 @@ describe('findShortestRoute', () => {
     });
 
     it('supports mixed-width and reversed road construction directions', () => {
-        const graph = buildGraph([
+        const graph: LaneGraph = buildGraph([
             createSegment('wide', 'east', 'center', 'one-way-four-lane'),
             createSegment('narrow', 'center', 'north', 'one-way-one-lane'),
         ]);
-        const result = findShortestRoute(
+        const result: RoutingResult = findShortestRoute(
             graph,
             // The north turn is a left turn, which uses the leftmost lane.
             { distance: 0, laneId: 'wide:forward:3' },
@@ -140,7 +147,7 @@ describe('findShortestRoute', () => {
     });
 
     it('returns explicit failures for disconnected and unreachable destinations', () => {
-        const graph = buildGraph([
+        const graph: LaneGraph = buildGraph([
             createSegment('road', 'west', 'east'),
             createSegment('isolated', 'isolated-west', 'isolated-east'),
         ]);
@@ -162,11 +169,11 @@ describe('findShortestRoute', () => {
     });
 
     it('excludes connections with unresolved trajectories', () => {
-        const graph = buildGraph([
+        const graph: LaneGraph = buildGraph([
             createSegment('west-road', 'west', 'center'),
             createSegment('east-road', 'center', 'east'),
         ]);
-        const connection = graph.connections[0];
+        const connection: LaneConnection = graph.connections[0];
         const invalidGraph: LaneGraph = {
             ...graph,
             trajectories: [],
@@ -185,13 +192,13 @@ describe('findShortestRoute', () => {
     });
 
     it('selects the shortest route and resolves equal costs deterministically', () => {
-        const graph = createChoiceGraph();
-        const first = findShortestRoute(
+        const graph: LaneGraph = createChoiceGraph();
+        const first: RoutingResult = findShortestRoute(
             graph,
             { distance: 0, laneId: 'start:forward:0' },
             { distance: 5, laneId: 'destination:forward:0' },
         );
-        const second = findShortestRoute(
+        const second: RoutingResult = findShortestRoute(
             graph,
             { distance: 0, laneId: 'start:forward:0' },
             { distance: 5, laneId: 'destination:forward:0' },
@@ -208,20 +215,33 @@ describe('findShortestRoute', () => {
     });
 
     it('finds the nearest of several destinations with one search', () => {
-        const graph = buildGraph([
+        const graph: LaneGraph = buildGraph([
             createSegment('west-road', 'west', 'center'),
             createSegment('north-road', 'center', 'north'),
             createSegment('east-road', 'center', 'east'),
             createSegment('far-road', 'east', 'far-east'),
         ]);
-        const start = { distance: 0, laneId: 'west-road:forward:0' };
-        const nearDestination = { distance: 5, laneId: 'north-road:forward:0' };
-        const farDestination = { distance: 5, laneId: 'far-road:forward:0' };
-        const nearest = findShortestRouteToAny(graph, start, [
+        const start: { distance: number; laneId: string } = {
+            distance: 0,
+            laneId: 'west-road:forward:0',
+        };
+        const nearDestination: { distance: number; laneId: string } = {
+            distance: 5,
+            laneId: 'north-road:forward:0',
+        };
+        const farDestination: { distance: number; laneId: string } = {
+            distance: 5,
+            laneId: 'far-road:forward:0',
+        };
+        const nearest: RoutingResult = findShortestRouteToAny(graph, start, [
             farDestination,
             nearDestination,
         ]);
-        const direct = findShortestRoute(graph, start, nearDestination);
+        const direct: RoutingResult = findShortestRoute(
+            graph,
+            start,
+            nearDestination,
+        );
 
         expect(nearest).toEqual(direct);
         expect(nearest.success && nearest.route.destination).toEqual(
@@ -230,19 +250,32 @@ describe('findShortestRoute', () => {
     });
 
     it('ignores invalid destinations and excluded connections in a multi-destination search', () => {
-        const graph = buildGraph([
+        const graph: LaneGraph = buildGraph([
             createSegment('west-road', 'west', 'center'),
             createSegment('north-road', 'center', 'north'),
             createSegment('east-road', 'center', 'east'),
         ]);
-        const start = { distance: 0, laneId: 'west-road:forward:0' };
-        const north = { distance: 5, laneId: 'north-road:forward:0' };
-        const east = { distance: 5, laneId: 'east-road:forward:0' };
-        const towardNorth = findShortestRoute(graph, start, north);
+        const start: { distance: number; laneId: string } = {
+            distance: 0,
+            laneId: 'west-road:forward:0',
+        };
+        const north: { distance: number; laneId: string } = {
+            distance: 5,
+            laneId: 'north-road:forward:0',
+        };
+        const east: { distance: number; laneId: string } = {
+            distance: 5,
+            laneId: 'east-road:forward:0',
+        };
+        const towardNorth: RoutingResult = findShortestRoute(
+            graph,
+            start,
+            north,
+        );
         const northConnectionId: string = towardNorth.success
             ? towardNorth.route.steps[1].id
             : '';
-        const result = findShortestRouteToAny(
+        const result: RoutingResult = findShortestRouteToAny(
             graph,
             start,
             [{ distance: 5, laneId: 'missing-lane' }, north, east],
@@ -258,23 +291,38 @@ describe('findShortestRoute', () => {
     });
 
     it('does not traverse excluded connections', () => {
-        const graph = buildGraph([
+        const graph: LaneGraph = buildGraph([
             createSegment('west-road', 'west', 'center'),
             createSegment('north-road', 'center', 'north'),
             createSegment('east-road', 'center', 'east'),
         ]);
-        const start = { distance: 0, laneId: 'west-road:forward:0' };
-        const destination = { distance: 5, laneId: 'east-road:forward:0' };
-        const direct = findShortestRoute(graph, start, destination);
+        const start: { distance: number; laneId: string } = {
+            distance: 0,
+            laneId: 'west-road:forward:0',
+        };
+        const destination: { distance: number; laneId: string } = {
+            distance: 5,
+            laneId: 'east-road:forward:0',
+        };
+        const direct: RoutingResult = findShortestRoute(
+            graph,
+            start,
+            destination,
+        );
         const directConnectionId: string = direct.success
             ? direct.route.steps[1].id
             : '';
 
         expect(directConnectionId).not.toBe('');
 
-        const excluded = findShortestRoute(graph, start, destination, {
-            excludedConnectionIds: new Set([directConnectionId]),
-        });
+        const excluded: RoutingResult = findShortestRoute(
+            graph,
+            start,
+            destination,
+            {
+                excludedConnectionIds: new Set([directConnectionId]),
+            },
+        );
 
         expect(excluded).toEqual({ reason: 'unreachable', success: false });
     });
@@ -301,7 +349,9 @@ function createSegment(
 }
 
 function findLane(graph: LaneGraph, laneId: string): Lane {
-    const lane = graph.lanes.find((candidate) => candidate.id === laneId);
+    const lane: Lane | undefined = graph.lanes.find(
+        (candidate) => candidate.id === laneId,
+    );
 
     if (lane === undefined) {
         throw new Error(`Expected lane '${laneId}'.`);
@@ -335,7 +385,7 @@ function createChoiceGraph(): LaneGraph {
         createLane('middle-b:forward:0', 'middle-b'),
         createLane('destination:forward:0', 'destination'),
     ];
-    const connections = [
+    const connections: ReturnType<typeof createConnection>[] = [
         createConnection(
             'connection-a',
             'start:forward:0',

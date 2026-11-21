@@ -9,7 +9,11 @@ import {
     type VehicleRouteSlot,
 } from '#/state/vehicleRoutingStore';
 import type { RoutingLanePosition } from '#/traffic/routing/model';
-import { buildLaneGraph, type LaneGraph } from '#/traffic/lanes/laneGraph';
+import {
+    buildLaneGraph,
+    type LaneGraph,
+    type Lane,
+} from '#/traffic/lanes/laneGraph';
 import {
     resolveVehicleRoutePaths,
     type VehicleRoutePath,
@@ -17,19 +21,24 @@ import {
 import {
     createVehiclePathMetrics,
     sampleVehiclePath,
+    type VehiclePathMetrics,
 } from '#/traffic/vehicles/vehiclePath';
+import type { RoadNetwork } from '#/roads/network';
 
 const ROUTE_ELEVATION: number = 0.24;
 const ROUTE_MARKER_ELEVATION: number = 0.27;
 const ROUTE_MARKER_RADIUS: number = 0.17;
 const ROUTE_SLOT_IDS: readonly RouteSlotId[] = ['a', 'b'];
 
-/** Renders the selected endpoints and physical paths of both route slots. */
+/**
+ * Renders the selected endpoints and physical paths of both route slots.
+ */
 export function RouteOverlay(): ReactElement | null {
-    const network = useRoadEditorStore((state) => state.network);
-    const slots = useVehicleRoutingStore((state) => state.slots);
+    const network: RoadNetwork = useRoadEditorStore((state) => state.network);
+    const slots: Readonly<Record<RouteSlotId, VehicleRouteSlot>> =
+        useVehicleRoutingStore((state) => state.slots);
     const graph: LaneGraph = useMemo(() => buildLaneGraph(network), [network]);
-    const routeVisuals = useMemo(
+    const routeVisuals: RouteVisualData[] = useMemo(
         () =>
             ROUTE_SLOT_IDS.map((slotId) =>
                 createRouteVisual(graph, slotId, slots[slotId]),
@@ -69,7 +78,7 @@ interface RouteVisualProps {
 }
 
 function RouteVisual({ visual }: RouteVisualProps): ReactElement {
-    const colors = getRouteColors(visual.slotId);
+    const colors: RouteColors = getRouteColors(visual.slotId);
     const routeStartPoint: RoadPoint | undefined =
         visual.paths[0]?.metrics.points[0];
     const routeDestinationPoint: RoadPoint | undefined = visual.paths
@@ -179,7 +188,7 @@ function getRoutingPositionPoint(
         return null;
     }
 
-    const lane = graph.lanes.find(
+    const lane: Lane | undefined = graph.lanes.find(
         (candidate) => candidate.id === position.laneId,
     );
 
@@ -187,7 +196,9 @@ function getRoutingPositionPoint(
         return null;
     }
 
-    const metrics = createVehiclePathMetrics(lane.centerline);
+    const metrics: VehiclePathMetrics | null = createVehiclePathMetrics(
+        lane.centerline,
+    );
 
     if (metrics === null) {
         return null;

@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import type { RoadProfile } from '#/roads/model';
 import type { Lane, LaneConnection } from '#/traffic/lanes/laneGraph';
-import type { IntersectionConflict } from './intersectionConflicts';
+import type { IntersectionConflict } from '#/traffic/intersections/intersectionConflicts';
 import {
     RIGHT_OF_WAY_RULES,
     resolveRightOfWay,
     type RightOfWayContext,
     type RightOfWayRule,
-} from './rightOfWayRules';
+} from '#/traffic/intersections/rightOfWayRules';
 import {
     getRoadPriorityWeight,
     ROAD_PRIORITY_WEIGHTS,
-} from './roadPriorityWeight';
+} from '#/traffic/intersections/roadPriorityWeight';
 
 describe('road priority weights', () => {
     it('weighs the smallest road 1, a two-lane road 2, and a four-lane road 4', () => {

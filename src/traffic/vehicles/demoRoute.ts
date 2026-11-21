@@ -5,9 +5,14 @@ import type {
     LaneGraph,
     LaneId,
 } from '#/traffic/lanes/laneGraph';
-import type { VehicleRoute, VehicleRouteStep } from './vehicleModel';
+import type {
+    VehicleRoute,
+    VehicleRouteStep,
+} from '#/traffic/vehicles/vehicleModel';
 
-/** Builds a deterministic route from the longest available chain of lane links. */
+/**
+ * Builds a deterministic route from the longest available chain of lane links.
+ */
 export function createDemoVehicleRoute(graph: LaneGraph): VehicleRoute | null {
     const traversableConnectionIds: ReadonlySet<LaneConnectionId> =
         createTraversableConnectionIds(graph);
@@ -169,17 +174,17 @@ function compareRoutes(
         return secondConnectionCount - firstConnectionCount;
     }
 
-    const firstStartsForward: boolean = startsOnForwardLane(first, lanesById);
-    const secondStartsForward: boolean = startsOnForwardLane(second, lanesById);
+    const isFirstStartForward: boolean = isForwardLaneStart(first, lanesById);
+    const isSecondStartForward: boolean = isForwardLaneStart(second, lanesById);
 
-    if (firstStartsForward !== secondStartsForward) {
-        return firstStartsForward ? -1 : 1;
+    if (isFirstStartForward !== isSecondStartForward) {
+        return isFirstStartForward ? -1 : 1;
     }
 
     return getRouteKey(first).localeCompare(getRouteKey(second));
 }
 
-function startsOnForwardLane(
+function isForwardLaneStart(
     route: VehicleRoute,
     lanesById: ReadonlyMap<LaneId, Lane>,
 ): boolean {

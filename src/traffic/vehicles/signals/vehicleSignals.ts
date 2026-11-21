@@ -1,27 +1,43 @@
-/** Names the side that a turn signal flashes on. */
+/**
+ * Names the side that a turn signal flashes on.
+ */
 export type TurnSignalSide = 'left' | 'right';
 
 /**
  * Describes every light and signal of one vehicle.
  *
- * This is pure simulation data. It knows nothing about meshes or materials, so
- * the renderer decides how each signal looks and future systems, such as
- * horns or sirens, can extend it.
+ * This is pure simulation data.
+ * It knows nothing about meshes or materials, so the renderer decides how each
+ * signal looks and future systems, such as horns or sirens, can extend it.
  */
 export interface VehicleSignalState {
-    /** Lit while the brake pedal would be pressed or the vehicle is held still. */
+    /**
+     * Lit while the brake pedal would be pressed or the vehicle is held still.
+     */
     readonly brakeLights: boolean;
-    /** Lit when the vehicle drives with its main beam or low beam on. */
+    /**
+     * Lit when the vehicle drives with its main beam or low beam on.
+     */
     readonly headlights: boolean;
-    /** Flashes both turn signals at once. Not used by traffic yet. */
+    /**
+     * Flashes both turn signals at once.
+     * Not used by traffic yet.
+     */
     readonly hazardLights: boolean;
-    /** Lit together with the headlights. */
+    /**
+     * Lit together with the headlights.
+     */
     readonly tailLights: boolean;
-    /** The side that flashes for a planned or running turn, or null. */
+    /**
+     * The side that flashes for a planned or running turn, or null.
+     */
     readonly turnSignal: TurnSignalSide | null;
 }
 
-/** Signals of a vehicle that is not active. Every light is off. */
+/**
+ * Signals of a vehicle that is not active.
+ * Every light is off.
+ */
 export const SIGNALS_OFF: VehicleSignalState = Object.freeze({
     brakeLights: false,
     headlights: false,
@@ -30,14 +46,16 @@ export const SIGNALS_OFF: VehicleSignalState = Object.freeze({
     turnSignal: null,
 });
 
-/** Flash frequency of turn signals and hazard lights. */
+/**
+ * Flash frequency of turn signals and hazard lights.
+ */
 export const TURN_SIGNAL_FLASH_FREQUENCY_HERTZ: number = 1.5;
 
 /**
  * Returns whether a flashing lamp is lit at the given time.
  *
- * Every vehicle flashes in step, so the result depends on time only. The lamp
- * is lit during the first half of each period.
+ * Every vehicle flashes in step, so the result depends on time only.
+ * The lamp is lit during the first half of each period.
  */
 export function isFlashingLampLit(timeSeconds: number): boolean {
     const phase: number = (timeSeconds * TURN_SIGNAL_FLASH_FREQUENCY_HERTZ) % 1;
@@ -45,7 +63,9 @@ export function isFlashingLampLit(timeSeconds: number): boolean {
     return phase >= 0 && phase < 0.5;
 }
 
-/** Returns whether the left lamps of a vehicle are lit at the given time. */
+/**
+ * Returns whether the left lamps of a vehicle are lit at the given time.
+ */
 export function isLeftTurnLampLit(
     signals: VehicleSignalState,
     timeSeconds: number,
@@ -56,7 +76,9 @@ export function isLeftTurnLampLit(
     );
 }
 
-/** Returns whether the right lamps of a vehicle are lit at the given time. */
+/**
+ * Returns whether the right lamps of a vehicle are lit at the given time.
+ */
 export function isRightTurnLampLit(
     signals: VehicleSignalState,
     timeSeconds: number,
