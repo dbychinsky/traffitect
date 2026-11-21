@@ -123,7 +123,10 @@ capacity counts queued same-movement vehicles so a short continuation cannot be
 filled beyond the available clearance. Moving same-movement vehicles do not
 block their follower, so a free-flowing platoon passes without braking, but a
 stopped one near the lane entry does, so the follower waits before the
-junction instead of stopping inside it. A granted
+junction instead of stopping inside it. This check applies only to connections
+that conflict with another movement. A connection without conflicts, such as
+the bend where two road segments meet, needs no admission: a vehicle follows the
+vehicle ahead through it and may queue on it. A granted
 vehicle that can no longer brake comfortably before the stop line keeps its
 grant when its receiving lane becomes blocked or an older merging competitor
 appears; it enters the junction instead of stopping instantly at its entry.
@@ -177,7 +180,7 @@ closing speeds without teleporting a vehicle.
 
 The default movement parameters are a desired speed of `2.0`, maximum
 acceleration of `1.2`, comfortable braking deceleration of `3.5`, vehicle
-length of `0.48`, minimum following gap of `0.4` world units, and a
+length of `0.48`, minimum following gap of `0.2` world units, and a
 deterministic follower reaction delay between `0.4` and `1.1` seconds. Each
 follower also has a small deterministic extra spacing preference above the
 minimum gap. The delay and spacing variation are seeded from the vehicle ID

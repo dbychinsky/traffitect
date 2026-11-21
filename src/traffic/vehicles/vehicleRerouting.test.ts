@@ -147,7 +147,7 @@ describe('VehicleSimulation detours', () => {
         // connection, not on the same lane, so only the tail check can keep
         // it from rerouting.
         expect(
-            simulation.spawn('blocker', route, waitingStart + 1.35, 0, 0),
+            simulation.spawn('blocker', route, waitingStart + 1.15, 0, 0),
         ).not.toBeNull();
         expect(simulation.getVehicle('blocker')?.path?.kind).toBe('connection');
         expect(

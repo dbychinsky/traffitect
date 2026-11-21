@@ -3,13 +3,78 @@ import { Box3, Mesh, type Group, type Object3D } from 'three';
 import {
     createVehicleModelPool,
     hideVehicleModel,
+    setVehicleModelSignals,
     setVehicleModelType,
 } from './vehicleModelFactory';
+import { SIGNALS_OFF } from '#/traffic/vehicles/signals/vehicleSignals';
 import { getVehicleTypeDefinition } from '#/traffic/vehicles/vehicleTypes';
 
 const BOUNDS_EPSILON: number = 0.000001;
 
 describe('vehicleModelFactory', () => {
+    it('switches the turn signal lamps of one side in step with the flash', () => {
+        const slot = createVehicleModelPool(1).slots[0];
+        const lamps = slot.lamps.hatchback;
+        const left = { ...SIGNALS_OFF, turnSignal: 'left' as const };
+
+        setVehicleModelSignals(slot, 'hatchback', left, 0);
+
+        expect(lamps.frontLeft.visible).toBe(true);
+        expect(lamps.rearLeft.visible).toBe(true);
+        expect(lamps.frontRight.visible).toBe(false);
+        expect(lamps.rearRight.visible).toBe(false);
+
+        setVehicleModelSignals(slot, 'hatchback', left, 0.4);
+
+        expect(lamps.frontLeft.visible).toBe(false);
+        expect(lamps.rearLeft.visible).toBe(false);
+    });
+
+    it('shows the brake lamps only while the vehicle brakes and puts every lamp out when hidden', () => {
+        const slot = createVehicleModelPool(1).slots[0];
+        const lamps = slot.lamps.sedan;
+
+        setVehicleModelSignals(
+            slot,
+            'sedan',
+            { ...SIGNALS_OFF, brakeLights: true },
+            0,
+        );
+
+        expect(lamps.brake.every((lamp) => lamp.visible)).toBe(true);
+
+        setVehicleModelSignals(slot, 'sedan', SIGNALS_OFF, 0);
+
+        expect(lamps.brake.some((lamp) => lamp.visible)).toBe(false);
+
+        setVehicleModelSignals(
+            slot,
+            'sedan',
+            { ...SIGNALS_OFF, brakeLights: true, turnSignal: 'right' },
+            0,
+        );
+        hideVehicleModel(slot);
+
+        expect(lamps.brake.some((lamp) => lamp.visible)).toBe(false);
+        expect(lamps.frontRight.visible).toBe(false);
+    });
+
+    it('keeps the lamps inside the vehicle footprint and shares their materials', () => {
+        const pool = createVehicleModelPool(2);
+        const definition = getVehicleTypeDefinition('sedan');
+        const lamp = pool.slots[0].lamps.sedan.frontLeft;
+
+        expect(Math.abs(lamp.position.x)).toBeLessThanOrEqual(
+            definition.length / 2,
+        );
+        expect(Math.abs(lamp.position.z)).toBeLessThanOrEqual(
+            definition.width / 2,
+        );
+        expect(pool.slots[1].lamps.sedan.frontLeft.material).toBe(
+            lamp.material,
+        );
+    });
+
     it('creates a reusable pool with shared geometry and materials', () => {
         const pool = createVehicleModelPool(2);
         const firstBody: Mesh = getMesh(

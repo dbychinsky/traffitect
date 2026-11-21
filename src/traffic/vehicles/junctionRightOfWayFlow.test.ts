@@ -175,3 +175,110 @@ function createJunctionGraph(): LaneGraph {
         ],
     });
 }
+
+describe('left turn against an oncoming right turn', () => {
+    it.each([0, 0.5, 1, 1.5, 2, 3])(
+        'never makes the right turn brake when it starts %s s after the left turn',
+        (delaySeconds) => {
+            const graph: LaneGraph = createEqualCrossGraph();
+            const simulation = new VehicleSimulation(graph, null, {
+                fixedStepSeconds: STEP_SECONDS,
+                rerouteWaitSeconds: Number.MAX_SAFE_INTEGER,
+            });
+            // Left turns use the lane next to the median, right turns the
+            // outer lane.
+            const leftRoute: VehicleRoute = createTurnRoute(
+                graph,
+                'west-road:forward:1',
+            );
+            const rightRoute: VehicleRoute = createTurnRoute(
+                graph,
+                'east-road:backward:0',
+            );
+            let lowestRightSpeed: number = Number.POSITIVE_INFINITY;
+
+            simulation.spawn('left', leftRoute, 0, 2, 2);
+
+            for (let step: number = 0; step < 25 / STEP_SECONDS; step += 1) {
+                if (step === Math.round(delaySeconds / STEP_SECONDS)) {
+                    simulation.spawn('right', rightRoute, 0, 2, 2);
+                }
+
+                simulation.advance(STEP_SECONDS);
+
+                const right = simulation.getVehicle('right');
+
+                if (
+                    right?.movementState === 'running' &&
+                    right.path?.kind === 'lane' &&
+                    right.path.id === 'east-road:backward:0' &&
+                    right.progress > NEAR_JUNCTION_PROGRESS
+                ) {
+                    lowestRightSpeed = Math.min(lowestRightSpeed, right.speed);
+                }
+            }
+
+            expect(lowestRightSpeed).toBeGreaterThan(BRAKING_SPEED);
+            expect(simulation.getVehicle('left')?.movementState).toBe(
+                'completed',
+            );
+            expect(simulation.getVehicle('right')?.movementState).toBe(
+                'completed',
+            );
+        },
+    );
+});
+
+/** Two equal roads cross. Left of the west road and right of the east road merge. */
+function createEqualCrossGraph(): LaneGraph {
+    return buildLaneGraph({
+        nodes: [
+            { id: 'west', point: { x: -14, z: 0 } },
+            { id: 'center', point: { x: 0, z: 0 } },
+            { id: 'east', point: { x: 14, z: 0 } },
+            { id: 'north', point: { x: 0, z: 14 } },
+            { id: 'south', point: { x: 0, z: -14 } },
+        ],
+        segments: [
+            {
+                id: 'west-road',
+                startNodeId: 'west',
+                endNodeId: 'center',
+                profile: 'four-lane',
+            },
+            {
+                id: 'east-road',
+                startNodeId: 'center',
+                endNodeId: 'east',
+                profile: 'four-lane',
+            },
+            {
+                id: 'south-road',
+                startNodeId: 'south',
+                endNodeId: 'center',
+                profile: 'two-lane',
+            },
+            {
+                id: 'north-road',
+                startNodeId: 'center',
+                endNodeId: 'north',
+                profile: 'two-lane',
+            },
+        ],
+    });
+}
+
+/** Both turns end in the same lane of the south road. */
+function createTurnRoute(graph: LaneGraph, startLaneId: string): VehicleRoute {
+    const result = findShortestRoute(
+        graph,
+        { distance: 0, laneId: startLaneId },
+        { distance: 5, laneId: 'south-road:backward:0' },
+    );
+
+    if (!result.success) {
+        throw new Error(`Expected a route from ${startLaneId}.`);
+    }
+
+    return createVehicleRouteSnapshot(result.route);
+}

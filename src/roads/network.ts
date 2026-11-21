@@ -86,7 +86,8 @@ export type InsertCurvedRoadSegmentResult = InsertRoadSegmentResult;
 
 export const ROAD_ENDPOINT_SNAP_DISTANCE: number = 0.65;
 export const ROAD_NODE_SNAP_DISTANCE: number = 0.85;
-export const ROAD_DIRECTION_SNAP_DISTANCE: number = 2;
+/** The direction magnet reaches this far from the paved edge of a road. */
+export const ROAD_DIRECTION_SNAP_DISTANCE: number = 8;
 export const DEFAULT_ROAD_DELETION_LENGTH: number = 4;
 export const MAX_ROAD_DELETION_LENGTH: number = 6;
 

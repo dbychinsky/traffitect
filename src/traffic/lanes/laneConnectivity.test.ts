@@ -141,6 +141,160 @@ describe('directed lane connectivity', () => {
         );
     });
 
+    it.each([45, 90, -45, -90])(
+        'connects every lane of a four-lane road that bends by %s degrees',
+        (degrees) => {
+            const radians: number = (degrees * Math.PI) / 180;
+            const graph: LaneGraph = buildLaneGraph({
+                nodes: [
+                    { id: 'start', point: { x: -10, z: 0 } },
+                    { id: 'bend', point: { x: 0, z: 0 } },
+                    {
+                        id: 'end',
+                        point: {
+                            x: Math.cos(radians) * 10,
+                            z: Math.sin(radians) * 10,
+                        },
+                    },
+                ],
+                segments: [
+                    {
+                        endNodeId: 'bend',
+                        id: 'first',
+                        profile: 'four-lane',
+                        startNodeId: 'start',
+                    },
+                    {
+                        endNodeId: 'end',
+                        id: 'second',
+                        profile: 'four-lane',
+                        startNodeId: 'bend',
+                    },
+                ],
+            });
+            const connected: ReadonlySet<string> = new Set(
+                graph.connections.flatMap((connection) => [
+                    connection.sourceLaneId,
+                    connection.targetLaneId,
+                ]),
+            );
+
+            // Four lanes in each direction of each road, two per direction.
+            expect(graph.connections).toHaveLength(4);
+            expect(graph.lanes.every((lane) => connected.has(lane.id))).toBe(
+                true,
+            );
+            // Lanes keep their right-relative index through the bend.
+            expect(
+                graph.connections.every(
+                    (connection) =>
+                        connection.sourceLaneId.split(':')[2] ===
+                        connection.targetLaneId.split(':')[2],
+                ),
+            ).toBe(true);
+        },
+    );
+
+    it('keeps turning from the outer lane only at a junction of three roads', () => {
+        const graph: LaneGraph = buildLaneGraph({
+            nodes: [
+                { id: 'west', point: { x: -10, z: 0 } },
+                { id: 'center', point: { x: 0, z: 0 } },
+                { id: 'east', point: { x: 10, z: 0 } },
+                { id: 'north', point: { x: 0, z: 10 } },
+            ],
+            segments: [
+                {
+                    endNodeId: 'center',
+                    id: 'west-road',
+                    profile: 'four-lane',
+                    startNodeId: 'west',
+                },
+                {
+                    endNodeId: 'east',
+                    id: 'east-road',
+                    profile: 'four-lane',
+                    startNodeId: 'center',
+                },
+                {
+                    endNodeId: 'north',
+                    id: 'north-road',
+                    profile: 'four-lane',
+                    startNodeId: 'center',
+                },
+            ],
+        });
+        const turns = graph.connections.filter(
+            (connection) =>
+                connection.sourceLaneId.startsWith('west-road:forward') &&
+                connection.movement !== 'straight',
+        );
+
+        // The road has two lanes that drive east, but only the outer lane
+        // turns right. The inner lane does not turn into the north road.
+        expect(turns.map((connection) => connection.sourceLaneId)).toEqual([
+            'west-road:forward:0',
+        ]);
+    });
+
+    it.each<[RoadProfile, RoadProfile]>([
+        ['two-lane', 'two-lane'],
+        ['two-lane', 'four-lane'],
+        ['four-lane', 'two-lane'],
+        ['four-lane', 'four-lane'],
+    ])(
+        'ends a right turn in the rightmost lane and a left turn in the leftmost lane (%s onto %s)',
+        (sourceProfile, targetProfile) => {
+            const graph: LaneGraph = buildLaneGraph({
+                nodes: [
+                    { id: 'south', point: { x: 0, z: -12 } },
+                    { id: 'center', point: { x: 0, z: 0 } },
+                    { id: 'west', point: { x: -12, z: 0 } },
+                    { id: 'east', point: { x: 12, z: 0 } },
+                ],
+                segments: [
+                    {
+                        endNodeId: 'center',
+                        id: 'south-road',
+                        profile: sourceProfile,
+                        startNodeId: 'south',
+                    },
+                    {
+                        endNodeId: 'west',
+                        id: 'west-road',
+                        profile: targetProfile,
+                        startNodeId: 'center',
+                    },
+                    {
+                        endNodeId: 'center',
+                        id: 'east-road',
+                        profile: targetProfile,
+                        startNodeId: 'east',
+                    },
+                ],
+            });
+            const targetLaneCount: number = graph.lanes.filter((lane) =>
+                lane.id.startsWith('west-road:forward:'),
+            ).length;
+            const leftTurn = graph.connections.find(
+                (connection) =>
+                    connection.sourceLaneId.startsWith('south-road') &&
+                    connection.movement === 'left',
+            );
+            const rightTurn = graph.connections.find(
+                (connection) =>
+                    connection.sourceLaneId.startsWith('south-road') &&
+                    connection.movement === 'right',
+            );
+
+            // Index 0 is the rightmost lane of a road in its travel direction.
+            expect(
+                leftTurn?.targetLaneId.endsWith(`:${targetLaneCount - 1}`),
+            ).toBe(true);
+            expect(rightTurn?.targetLaneId.endsWith(':0')).toBe(true);
+        },
+    );
+
     it('creates right and left turns at a T-intersection', () => {
         const graph: LaneGraph = buildLaneGraph(
             createCrossNetwork([

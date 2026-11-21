@@ -70,6 +70,11 @@ the second sets the control point, and the third sets the end and commits the
 road. During the final preview, a thin white dashed trajectory and a numeric
 turn angle are shown. Curved roads do not display circular guides.
 
+## Build Area
+
+Roads can be built only inside the square build area. A thin white line outlines
+its border, so the limit stays visible while drawing.
+
 ## Angle Snap
 
 90 degree angle snapping is enabled by default.
@@ -106,7 +111,7 @@ road where the pointer is located.
 
 When drawing a straight road near an existing road, the endpoint magnet snaps
 the new road parallel to the nearby road within the same ten-degree threshold.
-The magnet activates within two metres of the reference road. It changes
+The magnet activates within eight metres of the edge of the reference road. It changes
 direction only and does not change the distance between roads. After it
 activates, a small magnet marker remains beside the reference road and the
 parallel direction remains locked until the current road is completed or

@@ -1,0 +1,144 @@
+import {
+    BoxGeometry,
+    Group,
+    Mesh,
+    MeshBasicMaterial,
+    type BufferGeometry,
+} from 'three';
+import { sceneColors } from '#/shared/theme/colors';
+import {
+    isLeftTurnLampLit,
+    isRightTurnLampLit,
+    type VehicleSignalState,
+} from '#/traffic/vehicles/signals/vehicleSignals';
+import type { VehicleTypeDefinition } from '#/traffic/vehicles/vehicleTypes';
+
+/** Contains the switchable lamp meshes of one vehicle model. */
+export interface VehicleSignalLamps {
+    readonly brake: readonly Mesh[];
+    readonly frontLeft: Mesh;
+    readonly frontRight: Mesh;
+    readonly rearLeft: Mesh;
+    readonly rearRight: Mesh;
+}
+
+/** Contains the materials that all pooled lamps share. */
+export interface VehicleSignalLampMaterials {
+    readonly brake: MeshBasicMaterial;
+    readonly turnSignal: MeshBasicMaterial;
+}
+
+/** Creates the shared lamp materials from the scene colour tokens. */
+export function createVehicleSignalLampMaterials(): VehicleSignalLampMaterials {
+    return {
+        brake: new MeshBasicMaterial({ color: sceneColors.vehicleBrakeLight }),
+        turnSignal: new MeshBasicMaterial({
+            color: sceneColors.vehicleTurnSignal,
+        }),
+    };
+}
+
+/**
+ * Adds hidden turn signal and brake lamps to a vehicle model.
+ *
+ * The local X axis points forward and the local Z axis points to the right of
+ * the vehicle, as for the rest of the model.
+ */
+export function addVehicleSignalLamps(
+    model: Group,
+    definition: VehicleTypeDefinition,
+    materials: VehicleSignalLampMaterials,
+): VehicleSignalLamps {
+    const turnGeometry: BufferGeometry = new BoxGeometry(
+        definition.length * 0.06,
+        definition.height * 0.14,
+        definition.width * 0.14,
+    );
+    const brakeGeometry: BufferGeometry = new BoxGeometry(
+        definition.length * 0.05,
+        definition.height * 0.14,
+        definition.width * 0.18,
+    );
+    const frontX: number = definition.length * 0.46;
+    const rearX: number = -definition.length * 0.46;
+    const sideZ: number = definition.width * 0.4;
+    const brakeZ: number = definition.width * 0.18;
+    const lamps: VehicleSignalLamps = {
+        brake: [
+            createLamp(brakeGeometry, materials.brake, rearX - 0.003, -brakeZ),
+            createLamp(brakeGeometry, materials.brake, rearX - 0.003, brakeZ),
+        ],
+        frontLeft: createLamp(
+            turnGeometry,
+            materials.turnSignal,
+            frontX,
+            -sideZ,
+        ),
+        frontRight: createLamp(
+            turnGeometry,
+            materials.turnSignal,
+            frontX,
+            sideZ,
+        ),
+        rearLeft: createLamp(turnGeometry, materials.turnSignal, rearX, -sideZ),
+        rearRight: createLamp(turnGeometry, materials.turnSignal, rearX, sideZ),
+    };
+
+    model.add(
+        lamps.frontLeft,
+        lamps.frontRight,
+        lamps.rearLeft,
+        lamps.rearRight,
+        ...lamps.brake,
+    );
+
+    return lamps;
+}
+
+/** Switches the lamps of one vehicle model to match its signals at a time. */
+export function applyVehicleSignalLamps(
+    lamps: VehicleSignalLamps,
+    signals: VehicleSignalState,
+    timeSeconds: number,
+): void {
+    const leftLit: boolean = isLeftTurnLampLit(signals, timeSeconds);
+    const rightLit: boolean = isRightTurnLampLit(signals, timeSeconds);
+
+    lamps.frontLeft.visible = leftLit;
+    lamps.rearLeft.visible = leftLit;
+    lamps.frontRight.visible = rightLit;
+    lamps.rearRight.visible = rightLit;
+
+    for (const lamp of lamps.brake) {
+        lamp.visible = signals.brakeLights;
+    }
+}
+
+/** Switches every lamp of one vehicle model off. */
+export function turnVehicleSignalLampsOff(lamps: VehicleSignalLamps): void {
+    lamps.frontLeft.visible = false;
+    lamps.frontRight.visible = false;
+    lamps.rearLeft.visible = false;
+    lamps.rearRight.visible = false;
+
+    for (const lamp of lamps.brake) {
+        lamp.visible = false;
+    }
+}
+
+function createLamp(
+    geometry: BufferGeometry,
+    material: MeshBasicMaterial,
+    x: number,
+    z: number,
+): Mesh {
+    const lamp: Mesh = new Mesh(geometry, material);
+
+    lamp.name = 'vehicle-signal-lamp';
+    lamp.position.set(x, 0, z);
+    lamp.visible = false;
+    // Vehicle lamps must not block road construction pointer input.
+    lamp.raycast = (): void => undefined;
+
+    return lamp;
+}

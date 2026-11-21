@@ -291,9 +291,9 @@ describe('buildLaneGraph', () => {
         );
         const layout = createRoadRenderLayout(ACUTE_EDITOR_JUNCTION_NETWORK);
         const recoveredConnectionIds: readonly string[] = [
-            'node-3:segment-3:backward:0:segment-2:forward:0:left',
-            'node-5:segment-5:backward:0:segment-4:forward:0:left',
-            'node-7:segment-7:backward:0:segment-6:forward:0:left',
+            'node-3:segment-3:backward:0:segment-2:forward:1:left',
+            'node-5:segment-5:backward:0:segment-4:forward:1:left',
+            'node-7:segment-7:backward:0:segment-6:forward:1:left',
         ];
 
         expect(graph.lanes).toHaveLength(22);

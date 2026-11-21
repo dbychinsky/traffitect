@@ -1,5 +1,9 @@
 import { addAfterEffect, addEffect, useFrame } from '@react-three/fiber';
 import {
+    SIGNALS_OFF,
+    type VehicleSignalState,
+} from '#/traffic/vehicles/signals/vehicleSignals';
+import {
     useEffect,
     useMemo,
     useRef,
@@ -38,6 +42,7 @@ import {
 import {
     createVehicleModelPool,
     hideVehicleModel,
+    setVehicleModelSignals,
     setVehicleModelType,
     type VehicleModelPool,
     type VehicleModelSlot,
@@ -188,7 +193,7 @@ export function VehicleSystem(): ReactElement {
             const meshStartMilliseconds: number = isMeasuring
                 ? performance.now()
                 : 0;
-            updateVehicleMeshes(vehicleModelPool.slots, []);
+            updateVehicleMeshes(vehicleModelPool.slots, [], new Map(), 0);
             const emptyMeshMilliseconds: number = isMeasuring
                 ? performance.now() - meshStartMilliseconds
                 : 0;
@@ -229,6 +234,8 @@ export function VehicleSystem(): ReactElement {
         updateVehicleMeshes(
             vehicleModelPool.slots,
             simulation.getInterpolatedVehicles(),
+            simulation.getVehicleSignals(),
+            state.clock.elapsedTime,
         );
         const meshMilliseconds: number = isMeasuring
             ? performance.now() - meshStartMilliseconds
@@ -529,15 +536,24 @@ function setConfiguredRouteStatuses(status: VehicleRoutingStatus): void {
 function updateVehicleMeshes(
     slots: readonly VehicleModelSlot[],
     vehicles: readonly Vehicle[],
+    signals: ReadonlyMap<string, VehicleSignalState>,
+    timeSeconds: number,
 ): void {
     for (let index: number = 0; index < slots.length; index += 1) {
-        updateVehicleMesh(slots[index], vehicles[index] ?? null);
+        updateVehicleMesh(
+            slots[index],
+            vehicles[index] ?? null,
+            signals,
+            timeSeconds,
+        );
     }
 }
 
 function updateVehicleMesh(
     slot: VehicleModelSlot,
     vehicle: Vehicle | null,
+    signals: ReadonlyMap<string, VehicleSignalState>,
+    timeSeconds: number,
 ): void {
     if (
         vehicle === null ||
@@ -555,6 +571,12 @@ function updateVehicleMesh(
         vehicle.position.z,
     );
     slot.group.rotation.y = -vehicle.headingRadians;
+    setVehicleModelSignals(
+        slot,
+        vehicle.vehicleTypeId,
+        signals.get(vehicle.id) ?? SIGNALS_OFF,
+        timeSeconds,
+    );
 }
 
 function updateCompletedStatus(simulation: VehicleSimulation): void {

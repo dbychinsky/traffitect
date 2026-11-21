@@ -124,6 +124,13 @@ function appendNodeConnections(
     incomingGroups: readonly LaneGroup[],
     outgoingGroups: readonly LaneGroup[],
 ): void {
+    // A node of exactly two roads is a bend or a joint, not a junction. Every
+    // lane continues into the next road, because there is no other road to turn
+    // into and the other lanes would otherwise end at the node.
+    const isBend: boolean =
+        new Set([...incomingGroups, ...outgoingGroups].map((g) => g.segmentId))
+            .size === 2;
+
     for (const incomingGroup of incomingGroups) {
         for (const outgoingGroup of outgoingGroups) {
             appendGroupConnections(
@@ -132,6 +139,7 @@ function appendNodeConnections(
                 nodeId,
                 incomingGroup,
                 outgoingGroup,
+                isBend,
             );
         }
     }
@@ -143,21 +151,30 @@ function appendGroupConnections(
     nodeId: string,
     incomingGroup: LaneGroup,
     outgoingGroup: LaneGroup,
+    isBend: boolean,
 ): void {
     if (incomingGroup.segmentId === outgoingGroup.segmentId) {
         return;
     }
 
     for (const sourceLane of incomingGroup.lanes) {
-        const targetLane: Lane = getMappedTargetLane(sourceLane, outgoingGroup);
+        const mappedLane: Lane = getMappedTargetLane(sourceLane, outgoingGroup);
         const movement: LaneMovementType | null = classifyLaneMovement(
             sourceLane,
-            targetLane,
+            mappedLane,
         );
+        // A left turn ends in the leftmost lane, next to the median, and a
+        // right turn in the rightmost lane (index 0). At a bend every lane
+        // keeps its index instead.
+        const targetLane: Lane =
+            movement === 'left' && !isBend
+                ? outgoingGroup.lanes[outgoingGroup.lanes.length - 1]
+                : mappedLane;
 
         if (
             movement !== null &&
-            isCompatibleSourceLane(sourceLane, incomingGroup, movement)
+            (isBend ||
+                isCompatibleSourceLane(sourceLane, incomingGroup, movement))
         ) {
             appendConnection(
                 connections,

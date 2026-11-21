@@ -1,5 +1,6 @@
 import { Canvas } from '@react-three/fiber';
 import { useEffect, type ReactElement } from 'react';
+import { BuildAreaBoundary } from '#/scene/BuildAreaBoundary';
 import { MapCameraControls } from '#/scene/camera/MapCameraControls';
 import { LaneOverlay } from '#/scene/lanes/LaneOverlay';
 import { RoadEditorInput } from '#/scene/roads/RoadEditorInput';
@@ -40,6 +41,7 @@ function SceneContent({
                 />
                 <meshBasicMaterial color={sceneColors.ground} />
             </mesh>
+            <BuildAreaBoundary />
             <RoadNetwork />
             <RouteOverlay />
             <VehicleSystem />

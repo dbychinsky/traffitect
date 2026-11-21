@@ -1152,6 +1152,26 @@ describe('road network', () => {
         );
     });
 
+    it('reaches a parallel road several road widths away', () => {
+        const road = expectSuccess(
+            addRoadSegment(
+                createRoadNetwork(),
+                null,
+                { x: 0, z: 0 },
+                null,
+                { x: 20, z: 0 },
+                'four-lane',
+            ),
+        );
+
+        expect(
+            findNearestRoadDirection(road.network, { x: 10, z: 6.7 }),
+        ).toBeCloseTo(0);
+        expect(findNearestRoadDirection(road.network, { x: 10, z: 12 })).toBe(
+            null,
+        );
+    });
+
     it('uses the tangent at the selected point of a curved road', () => {
         const road = expectSuccess(
             addCurvedRoadSegment(

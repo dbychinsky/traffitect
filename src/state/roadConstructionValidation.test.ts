@@ -12,6 +12,43 @@ import {
 } from './roadConstructionValidation';
 
 describe('validateRoadConstruction', () => {
+    it.each([-90, -45, 0, 45, 90])(
+        'accepts a four-lane road that continues a four-lane road at %s degrees',
+        (degrees) => {
+            const first = insertRoadSegment(
+                createRoadNetwork(),
+                null,
+                { x: -20, z: 0 },
+                null,
+                { x: 10, z: 0 },
+                'four-lane',
+            );
+
+            if (!first.success) {
+                throw new Error('Failed to create validation fixture.');
+            }
+
+            const endNode = first.network.nodes.find(
+                (node) => node.point.x === 10,
+            );
+            const radians: number = (degrees * Math.PI) / 180;
+
+            expect(endNode).toBeDefined();
+            expect(
+                validateRoadConstruction(first.network, {
+                    endNodeId: null,
+                    endPoint: {
+                        x: 10 + Math.cos(radians) * 6.9,
+                        z: Math.sin(radians) * 6.9,
+                    },
+                    profile: 'four-lane',
+                    startNodeId: endNode?.id ?? null,
+                    startPoint: endNode?.point ?? { x: 10, z: 0 },
+                }),
+            ).toEqual({ isValid: true });
+        },
+    );
+
     it('accepts a curved connection between two different roads', () => {
         const network: RoadNetwork = createTwoRoadNetwork();
 

@@ -26,5 +26,7 @@ export const sceneColors = {
     routePath: '#8be3ff',
     routeStart: '#8cff9b',
     vehicleBody: '#e85d3f',
+    vehicleBrakeLight: '#ff2b2b',
     vehicleFront: '#ffe08a',
+    vehicleTurnSignal: '#ffb01f',
 } as const;

@@ -101,8 +101,15 @@ per-frame object positions, road data, or vehicle data.
   tangents for connectivity, trajectories, and priority rules.
 - The mapping follows right-hand traffic: straight movements preserve the
   right-relative lane index, capped by the available target lanes.
-  Right turns use source and target lane index `0`.
-  Left turns use the leftmost source lane and its capped target lane index.
+  Right turns use source and target lane index `0`, the rightmost lane.
+  Left turns use the leftmost source lane and end in the leftmost lane of the
+  target road, next to the median, whatever the width of either road.
+  A vehicle therefore keeps to the right edge in a right turn and to the left
+  edge in a left turn. This is the default lane organization until a user
+  changes the lane connections.
+  A node of exactly two roads is a bend or joint, not a junction: every lane
+  continues into the next road with the same right-relative index, whatever the
+  angle, so no lane of a bent four-lane road ends at the node.
 - U-turns and lanes that enter a road against its travel direction are excluded.
 - The graph contains logical node transitions only.
   It also includes local physical paths for each constructible connection.
@@ -212,6 +219,15 @@ per-frame object positions, road data, or vehicle data.
 - `priorityModel.ts` holds the shared decision, reason, cycle, and graph types.
 - The module does not stop vehicles, apply braking, reserve intersection space,
   or implement signs or lights.
+
+### Vehicle Signals
+
+- `src/traffic/vehicles/signals/` is the signal core. It defines the lights and
+  signals of a vehicle and plans turn signals, without React or Three.js.
+- `VehicleSimulation.getVehicleSignals()` derives the state from the route,
+  position, and speed. `src/scene/vehicles/models/vehicleSignalLamps.ts` only
+  switches lamp meshes from that state and the render clock.
+- See [Vehicle Signals](../features/vehicle-signals.md).
 
 ### Vehicle Movement
 

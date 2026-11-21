@@ -15,7 +15,7 @@ import { VehicleSimulation } from './vehicleSimulation';
 
 /** Limits the number of vehicles selectable for one route slot. */
 export const MAX_ROUTE_VEHICLE_COUNT: number = 10;
-const DEFAULT_FOLLOWING_GAP: number = 0.4;
+const DEFAULT_FOLLOWING_GAP: number = 0.2;
 const MAX_FOLLOWING_GAP_VARIATION: number = 0.24;
 const SPAWN_CLEARANCE_BUFFER: number = 0.02;
 const MAX_REGISTERED_VEHICLE_LENGTH: number = LARGEST_VEHICLE_DIMENSIONS.length;

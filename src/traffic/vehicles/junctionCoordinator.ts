@@ -16,6 +16,19 @@ const ONCOMING_GAP_MARGIN_SECONDS: number = 0.5;
 /** Vehicles slower than this are queueing, not arriving, and are not oncoming. */
 export const ONCOMING_MINIMUM_SPEED: number = 0.3;
 
+/**
+ * Priority reasons that make a vehicle wait for a gap. Both are strict orders
+ * that no vehicle can use to wait for itself: road weight, and a left turn that
+ * yields to oncoming straight and right movements. Priority to the right
+ * between equal roads is left out, because it can form cycles at four-way
+ * junctions.
+ */
+const GAP_PRIORITY_REASONS: ReadonlySet<string> = new Set([
+    'priority-to-heavier-road',
+    'left-turn-yields-to-oncoming-right',
+    'left-turn-yields-to-oncoming-straight',
+]);
+
 /** Describes one vehicle that is approaching or occupying a junction movement. */
 export interface JunctionVehicleState {
     /** Distance remaining on the approach lane before the connection. */
@@ -86,6 +99,7 @@ export class JunctionCoordinator {
         string
     > = new Map();
     private readonly mergeFairnessWaitTicks: number;
+    private readonly conflictedConnectionIds: ReadonlySet<LaneConnectionId>;
 
     /**
      * @param fixedStepSeconds Simulation step that advances the waiting
@@ -101,6 +115,12 @@ export class JunctionCoordinator {
         );
         const conflicts = buildIntersectionConflicts(graph);
         const priorities = buildIntersectionPriorities(graph, conflicts);
+        this.conflictedConnectionIds = new Set(
+            priorities.decisions.flatMap((decision) => [
+                decision.firstConnectionId,
+                decision.secondConnectionId,
+            ]),
+        );
         this.decisionsByPair = new Map(
             priorities.decisions.map((decision) => [
                 createConnectionPairKey(
@@ -110,6 +130,17 @@ export class JunctionCoordinator {
                 decision,
             ]),
         );
+    }
+
+    /**
+     * Returns whether any other movement conflicts with a connection.
+     *
+     * A connection without conflicts, such as a bend of a road between two
+     * segments, needs no admission: no other vehicle can be hurt by a vehicle
+     * that stands on it.
+     */
+    hasConflicts(connectionId: LaneConnectionId): boolean {
+        return this.conflictedConnectionIds.has(connectionId);
     }
 
     /** Returns approaching vehicles that must wait before entering a connection. */
@@ -321,9 +352,9 @@ export class JunctionCoordinator {
      * the second case also revokes a grant that the waiting vehicle received
      * while the heavier road was still empty.
      *
-     * Only the road weight counts. Weights form a strict order, so the rule
-     * cannot create a cycle of waiting vehicles, as equal-weight right-hand
-     * priority can at a four-way junction. Only a vehicle that is moving and
+     * Only road weight and the left-turn rule count. Priority to the right
+     * between equal roads can form a cycle of waiting vehicles at a four-way
+     * junction, so it is left out. Only a vehicle that is moving and
      * not blocked counts as oncoming. A vehicle that cannot brake
      * comfortably any more is already committed and keeps going.
      *
@@ -363,7 +394,7 @@ export class JunctionCoordinator {
                         oncoming.coordinationSeconds !== undefined &&
                         oncoming.coordinationSeconds <=
                             clearanceSeconds + ONCOMING_GAP_MARGIN_SECONDS &&
-                        this.hasWeightPriorityOver(oncoming, vehicle),
+                        this.hasGapPriorityOver(oncoming, vehicle),
                 )
             ) {
                 yieldingIds.add(vehicle.id);
@@ -373,8 +404,11 @@ export class JunctionCoordinator {
         return yieldingIds;
     }
 
-    /** Returns whether the first vehicle approaches on a heavier road than the second. */
-    private hasWeightPriorityOver(
+    /**
+     * Returns whether the first vehicle has priority over the second by road
+     * weight, or because the second makes a left turn against it.
+     */
+    private hasGapPriorityOver(
         prioritized: JunctionVehicleState,
         yielding: JunctionVehicleState,
     ): boolean {
@@ -388,7 +422,7 @@ export class JunctionCoordinator {
 
         return (
             decision !== undefined &&
-            decision.reason === 'priority-to-heavier-road' &&
+            GAP_PRIORITY_REASONS.has(decision.reason) &&
             getYieldingConnectionId(decision) === yielding.connectionId
         );
     }

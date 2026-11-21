@@ -333,7 +333,7 @@ describe('VehicleSimulation', () => {
         expect(follower?.speed).toBeLessThan(0.1);
         expect(
             getNetFollowingGap(simulation, 'follower', 'leader'),
-        ).toBeGreaterThanOrEqual(0.399);
+        ).toBeGreaterThanOrEqual(0.199);
     });
 
     it('forms a stable queue of three vehicles without overlap', () => {
@@ -357,11 +357,11 @@ describe('VehicleSimulation', () => {
         expect(simulation.getVehicles()).toHaveLength(3);
         expect(
             getNetFollowingGap(simulation, 'middle', 'leader'),
-        ).toBeGreaterThanOrEqual(0.399);
+        ).toBeGreaterThanOrEqual(0.199);
         expect(
             getNetFollowingGap(simulation, 'rear', 'middle'),
-        ).toBeGreaterThanOrEqual(0.399);
-        expect(minimumFollowingGap).toBeGreaterThanOrEqual(0.399);
+        ).toBeGreaterThanOrEqual(0.199);
+        expect(minimumFollowingGap).toBeGreaterThanOrEqual(0.199);
         expect(simulation.getVehicle('middle')?.speed).toBeLessThan(0.1);
         expect(simulation.getVehicle('rear')?.speed).toBeLessThan(0.1);
     });
@@ -421,7 +421,7 @@ describe('VehicleSimulation', () => {
 
         expect(simulation.getVehicle('leader')?.desiredSpeed).toBe(0);
         expect(simulation.getVehicle('leader')?.speed).toBeLessThan(0.1);
-        expect(minimumFollowingGap).toBeGreaterThanOrEqual(0.399);
+        expect(minimumFollowingGap).toBeGreaterThanOrEqual(0.199);
         for (const vehicleId of vehicleIds.slice(1)) {
             expect(simulation.getVehicle(vehicleId)?.speed).toBeLessThan(0.1);
         }
@@ -558,7 +558,7 @@ describe('VehicleSimulation', () => {
 
         expect(
             getNetFollowingGap(simulation, 'follower', 'leader'),
-        ).toBeGreaterThanOrEqual(0.399);
+        ).toBeGreaterThanOrEqual(0.199);
         expect(simulation.getVehicle('follower')?.speed).toBeGreaterThanOrEqual(
             0,
         );
@@ -677,7 +677,7 @@ describe('VehicleSimulation', () => {
         });
         expect(
             simulation.getFollowingGap('follower', 'leader'),
-        ).toBeGreaterThanOrEqual(0.399);
+        ).toBeGreaterThanOrEqual(0.199);
     });
 
     it('calculates position and heading from the lane tangent', () => {
@@ -766,7 +766,7 @@ describe('VehicleSimulation', () => {
 
         expect(
             simulation.getFollowingGap('follower', 'leader'),
-        ).toBeGreaterThanOrEqual(0.399);
+        ).toBeGreaterThanOrEqual(0.199);
         expect(simulation.getVehicle('leader')?.path?.kind).toBe('lane');
     });
 
@@ -1064,7 +1064,7 @@ describe('VehicleSimulation', () => {
 
         expect(
             simulation.getFollowingGap('follower', 'leader'),
-        ).toBeGreaterThanOrEqual(0.399);
+        ).toBeGreaterThanOrEqual(0.199);
     });
 
     it('traverses two consecutive valid junction connections', () => {

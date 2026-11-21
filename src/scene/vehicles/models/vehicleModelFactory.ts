@@ -10,6 +10,15 @@ import {
 } from 'three';
 import { sceneColors } from '#/shared/theme/colors';
 import {
+    addVehicleSignalLamps,
+    applyVehicleSignalLamps,
+    createVehicleSignalLampMaterials,
+    turnVehicleSignalLampsOff,
+    type VehicleSignalLampMaterials,
+    type VehicleSignalLamps,
+} from './vehicleSignalLamps';
+import type { VehicleSignalState } from '#/traffic/vehicles/signals/vehicleSignals';
+import {
     getVehicleTypeDefinition,
     type VehicleTypeDefinition,
     type VehicleTypeId,
@@ -19,6 +28,8 @@ import {
 export interface VehicleModelSlot {
     readonly group: Group;
     readonly hatchback: Group;
+    /** Switchable turn signal and brake lamps of each model. */
+    readonly lamps: Readonly<Record<VehicleTypeId, VehicleSignalLamps>>;
     readonly sedan: Group;
 }
 
@@ -55,6 +66,8 @@ type VehicleModelPosition = readonly [number, number, number];
 /** Creates a static pool of reusable hatchback and sedan model groups. */
 export function createVehicleModelPool(slotCount: number): VehicleModelPool {
     const materials: VehicleModelMaterials = createVehicleModelMaterials();
+    const lampMaterials: VehicleSignalLampMaterials =
+        createVehicleSignalLampMaterials();
     const hatchbackDefinition: VehicleTypeDefinition =
         getVehicleTypeDefinition('hatchback');
     const sedanDefinition: VehicleTypeDefinition =
@@ -70,6 +83,7 @@ export function createVehicleModelPool(slotCount: number): VehicleModelPool {
                 hatchbackGeometries,
                 sedanGeometries,
                 materials,
+                lampMaterials,
             ),
     );
 
@@ -91,12 +105,25 @@ export function hideVehicleModel(slot: VehicleModelSlot): void {
     slot.group.visible = false;
     slot.hatchback.visible = false;
     slot.sedan.visible = false;
+    turnVehicleSignalLampsOff(slot.lamps.hatchback);
+    turnVehicleSignalLampsOff(slot.lamps.sedan);
+}
+
+/** Switches the turn signal and brake lamps of the shown model of a slot. */
+export function setVehicleModelSignals(
+    slot: VehicleModelSlot,
+    vehicleTypeId: VehicleTypeId,
+    signals: VehicleSignalState,
+    timeSeconds: number,
+): void {
+    applyVehicleSignalLamps(slot.lamps[vehicleTypeId], signals, timeSeconds);
 }
 
 function createVehicleModelSlot(
     hatchbackGeometries: VehicleModelGeometries,
     sedanGeometries: VehicleModelGeometries,
     materials: VehicleModelMaterials,
+    lampMaterials: VehicleSignalLampMaterials,
 ): VehicleModelSlot {
     const hatchback: Group = createHatchbackModel(
         hatchbackGeometries,
@@ -109,7 +136,20 @@ function createVehicleModelSlot(
     group.visible = false;
     group.add(hatchback, sedan);
 
-    return Object.freeze({ group, hatchback, sedan });
+    const lamps: Readonly<Record<VehicleTypeId, VehicleSignalLamps>> = {
+        hatchback: addVehicleSignalLamps(
+            hatchback,
+            getVehicleTypeDefinition('hatchback'),
+            lampMaterials,
+        ),
+        sedan: addVehicleSignalLamps(
+            sedan,
+            getVehicleTypeDefinition('sedan'),
+            lampMaterials,
+        ),
+    };
+
+    return Object.freeze({ group, hatchback, lamps, sedan });
 }
 
 function createHatchbackModel(

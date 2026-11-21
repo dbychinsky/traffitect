@@ -83,10 +83,12 @@ Only a moving vehicle that is not blocked counts as oncoming. A standing or
 blocked vehicle is not arriving, and waiting for it could close a circle of
 waiting vehicles.
 
-Only the road weight triggers this look-ahead. Priority to the right between
-equal roads, and the left-turn rule, can form cycles, for example when four
-equal roads all have traffic on their right. They keep the older behavior: a
-vehicle yields only to vehicles that are inside the coordination window.
+Two rules trigger this look-ahead: road weight, and the left-turn rule. A left
+turn waits for an oncoming straight or right movement that would reach the
+junction before the turn is clear. Priority to the right between equal roads
+does not use it, because it can form cycles, for example when four equal roads
+all have traffic on their right. There a vehicle yields only to vehicles that
+are inside the coordination window.
 
 A steady stream on a heavy road can hold a lighter road back for as long as the
 stream lasts. The waiting vehicle then reaches the 60 s standstill limit of the
@@ -143,8 +145,8 @@ junction.
 
 - The gap estimate assumes free acceleration. A vehicle behind a leader on the
   heavier road can arrive later than estimated, which only makes the gap safer.
-- The gap rule applies to road weight only. A left turn on equal roads still
-  waits only for vehicles inside the coordination window.
+- Priority to the right between equal roads does not look ahead for gaps. Such a
+  vehicle waits only for vehicles inside the coordination window.
 - The look-ahead covers six seconds of free driving. A vehicle farther away
   than that is not considered.
 - The weight comes from the road profile only. Speed limits, road signs, and

@@ -1,4 +1,4 @@
-import type { LaneGraph } from '#/traffic/lanes/laneGraph';
+import type { LaneGraph, LaneMovementType } from '#/traffic/lanes/laneGraph';
 import {
     DEFAULT_VEHICLE_LENGTH,
     DEFAULT_VEHICLE_WIDTH,
@@ -27,6 +27,11 @@ import {
     type JunctionVehicleState,
 } from './junctionCoordinator';
 import { estimateTravelSeconds } from './junctionTiming';
+import { planTurnSignal } from './signals/turnSignalPlanner';
+import type {
+    TurnSignalSide,
+    VehicleSignalState,
+} from './signals/vehicleSignals';
 import { sampleVehiclePath } from './vehiclePath';
 import {
     areVehicleFootprintsOverlapping,
@@ -39,7 +44,7 @@ const DEFAULT_FIXED_STEP_SECONDS: number = 1 / 60;
 const DEFAULT_VEHICLE_SPEED: number = 2;
 const DEFAULT_COMFORTABLE_BRAKING_DECELERATION: number = 3.5;
 const DEFAULT_MAXIMUM_ACCELERATION: number = 1.2;
-const DEFAULT_MINIMUM_FOLLOWING_GAP: number = 0.4;
+const DEFAULT_MINIMUM_FOLLOWING_GAP: number = 0.2;
 const DEFAULT_MINIMUM_REACTION_DELAY_SECONDS: number = 0.4;
 const DEFAULT_MAXIMUM_REACTION_DELAY_SECONDS: number = 1.1;
 const MAX_FOLLOWING_GAP_VARIATION: number = 0.24;
@@ -62,6 +67,8 @@ const JUNCTION_EXIT_CLEARANCE_FRACTION: number = 1 / 3;
 const DEFAULT_REROUTE_WAIT_SECONDS: number = 60;
 /** Speed below which a running vehicle counts as standing still. */
 const STANDSTILL_SPEED: number = 0.05;
+/** A speed drop per step above this turns the brake lights on. */
+const BRAKE_LIGHT_SPEED_DROP: number = 0.005;
 /** Delay before a queued follower checks again whether it became first. */
 const REROUTE_RECHECK_SECONDS: number = 1;
 
@@ -108,6 +115,8 @@ export class VehicleSimulation {
     private readonly speed: number;
     private readonly rerouteWaitSeconds: number;
     private exitLanes: readonly LaneEndpoint[] | null = null;
+    private connectionMovements: ReadonlyMap<string, LaneMovementType> | null =
+        null;
     private rerouteCount: number = 0;
     private readonly defaultVehicleTypeId: VehicleTypeId;
     private readonly legacyVehicleDimensions: VehicleDimensions | null;
@@ -329,6 +338,116 @@ export class VehicleSimulation {
             successfulJunctionExits: this.successfulJunctionExits,
             totalJunctionAdmissions: this.totalJunctionAdmissions,
         });
+    }
+
+    /**
+     * Returns the lights and signals of every active vehicle by vehicle ID.
+     *
+     * The turn signal starts ahead of a left or right turn and runs until the
+     * vehicle has left the junction. Rendering reads this state and decides
+     * how each signal looks.
+     */
+    getVehicleSignals(): ReadonlyMap<VehicleId, VehicleSignalState> {
+        const signals: Map<VehicleId, VehicleSignalState> = new Map();
+
+        for (const runtime of this.vehicles.values()) {
+            const vehicle: Vehicle = runtime.currentVehicle;
+
+            if (
+                vehicle.movementState === 'unavailable' ||
+                vehicle.movementState === 'completed'
+            ) {
+                continue;
+            }
+
+            signals.set(vehicle.id, {
+                brakeLights:
+                    vehicle.speed <= STANDSTILL_SPEED ||
+                    runtime.previousVehicle.speed - vehicle.speed >
+                        BRAKE_LIGHT_SPEED_DROP,
+                headlights: true,
+                hazardLights: false,
+                tailLights: true,
+                turnSignal: this.planVehicleTurnSignal(runtime),
+            });
+        }
+
+        return signals;
+    }
+
+    private planVehicleTurnSignal(
+        runtime: VehicleRuntime,
+    ): TurnSignalSide | null {
+        const vehicle: Vehicle = runtime.currentVehicle;
+        const currentPath: VehicleRoutePath | undefined =
+            runtime.routePaths[runtime.routeStepIndex];
+        const previousPath: VehicleRoutePath | undefined =
+            runtime.routePaths[runtime.routeStepIndex - 1];
+        const nextPath: VehicleRoutePath | undefined =
+            runtime.routePaths[runtime.routeStepIndex + 1];
+
+        if (currentPath === undefined) {
+            return null;
+        }
+
+        if (currentPath.step.kind === 'connection') {
+            return this.planConnectionTurnSignal(
+                vehicle,
+                currentPath.step.id,
+                'inside',
+                0,
+            );
+        }
+
+        if (
+            previousPath?.step.kind === 'connection' &&
+            isTailInJunctionExit(vehicle)
+        ) {
+            return this.planConnectionTurnSignal(
+                vehicle,
+                previousPath.step.id,
+                'exiting',
+                0,
+            );
+        }
+
+        return nextPath?.step.kind === 'connection'
+            ? this.planConnectionTurnSignal(
+                  vehicle,
+                  nextPath.step.id,
+                  'approaching',
+                  Math.max(currentPath.metrics.length - vehicle.progress, 0),
+              )
+            : null;
+    }
+
+    private planConnectionTurnSignal(
+        vehicle: Vehicle,
+        connectionId: string,
+        phase: 'approaching' | 'exiting' | 'inside',
+        distanceToConnection: number,
+    ): TurnSignalSide | null {
+        const movement: LaneMovementType | undefined =
+            this.getConnectionMovements().get(connectionId);
+
+        return movement === undefined
+            ? null
+            : planTurnSignal({
+                  distanceToConnection,
+                  movement,
+                  phase,
+                  speed: vehicle.speed,
+              });
+    }
+
+    private getConnectionMovements(): ReadonlyMap<string, LaneMovementType> {
+        this.connectionMovements ??= new Map(
+            this.graph.connections.map((connection) => [
+                connection.id,
+                connection.movement,
+            ]),
+        );
+        return this.connectionMovements;
     }
 
     /** Returns how many vehicles switched to a detour since the last complete reset. */
@@ -790,17 +909,20 @@ export class VehicleSimulation {
         for (const runtime of this.vehicles.values()) {
             const targetLaneId: string | null =
                 getApproachingTargetLaneId(runtime);
+            const nextPath: VehicleRoutePath | undefined =
+                runtime.routePaths[runtime.routeStepIndex + 1];
 
+            // Receiving lane capacity keeps a vehicle from standing inside a
+            // junction and blocking others. A connection without conflicts,
+            // such as a bend, blocks nobody, so the vehicle simply follows
+            // the vehicle ahead.
             if (
                 targetLaneId !== null &&
+                nextPath?.step.kind === 'connection' &&
+                this.junctionCoordinator.hasConflicts(nextPath.step.id) &&
                 !hasReceivingLaneCapacity(runtime, targetLaneId, this.vehicles)
             ) {
-                const nextPath: VehicleRoutePath | undefined =
-                    runtime.routePaths[runtime.routeStepIndex + 1];
-
-                if (nextPath?.step.kind === 'connection') {
-                    blockedConnectionIds.add(nextPath.step.id);
-                }
+                blockedConnectionIds.add(nextPath.step.id);
             }
         }
 
