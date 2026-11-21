@@ -547,10 +547,18 @@ describe('createRoadRenderLayout', () => {
                 ),
             ).toBe(false);
         }
+        expect(
+            firstLayout.junctions.every((junction) =>
+                junction.boundarySegments.some(
+                    (segment) => segment.kind === 'bezier',
+                ),
+            ),
+        ).toBe(true);
         expectSectionBoundariesMeetJunction(
             firstLayout,
             ACUTE_EDITOR_JUNCTION_NETWORK,
         );
+        expectBoundaryReturnsToStayOnOneSide(firstLayout);
     });
 
     it('creates two tangent corner returns for a perpendicular T junction', () => {
@@ -639,6 +647,72 @@ describe('createRoadRenderLayout', () => {
         expectSectionBoundariesMeetJunction(reversedLayout, reversedNetwork);
     });
 });
+
+function expectBoundaryReturnsToStayOnOneSide(layout: RoadRenderLayout): void {
+    for (const junction of layout.junctions) {
+        for (const segment of junction.boundarySegments) {
+            if (segment.kind !== 'bezier') {
+                continue;
+            }
+
+            const chord: RoadPoint = {
+                x: segment.end.x - segment.start.x,
+                z: segment.end.z - segment.start.z,
+            };
+            const startTangent: RoadPoint = {
+                x: segment.control1.x - segment.start.x,
+                z: segment.control1.z - segment.start.z,
+            };
+            const startSide: number = triangleCrossProduct(
+                { x: 0, z: 0 },
+                chord,
+                startTangent,
+            );
+            const sampleSides: readonly number[] = sampleBezier(
+                segment.start,
+                segment.control1,
+                segment.control2,
+                segment.end,
+            ).map((point) =>
+                triangleCrossProduct({ x: 0, z: 0 }, chord, {
+                    x: point.x - segment.start.x,
+                    z: point.z - segment.start.z,
+                }),
+            );
+
+            expect(
+                sampleSides.every((side) =>
+                    startSide >= 0 ? side >= -1e-8 : side <= 1e-8,
+                ),
+            ).toBe(true);
+        }
+    }
+}
+
+function sampleBezier(
+    start: RoadPoint,
+    control1: RoadPoint,
+    control2: RoadPoint,
+    end: RoadPoint,
+): readonly RoadPoint[] {
+    return Array.from({ length: 7 }, (_, index) => {
+        const progress: number = (index + 1) / 8;
+        const inverseProgress: number = 1 - progress;
+
+        return {
+            x:
+                inverseProgress ** 3 * start.x +
+                3 * inverseProgress ** 2 * progress * control1.x +
+                3 * inverseProgress * progress ** 2 * control2.x +
+                progress ** 3 * end.x,
+            z:
+                inverseProgress ** 3 * start.z +
+                3 * inverseProgress ** 2 * progress * control1.z +
+                3 * inverseProgress * progress ** 2 * control2.z +
+                progress ** 3 * end.z,
+        };
+    });
+}
 
 describe('calculatePathOffsetPoint', () => {
     it('bounds the miter at a near reversal and keeps repeated points finite', () => {

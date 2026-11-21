@@ -86,6 +86,9 @@ vehicle data.
   edges.
   Its radius is based on the narrower road width, approach angle, and bounded
   available segment trim.
+  When a circular return cannot satisfy curved section endpoints, the fallback
+  uses the intersection of their tangent lines as the control point of a
+  bounded quadratic-form cubic Bezier return.
   Acute approaches cap their trim by road width to avoid unbounded miters and
   long pointed pavement wedges.
   Corner candidates are accepted one at a time only when their sampled contour

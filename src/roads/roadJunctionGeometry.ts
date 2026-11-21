@@ -34,6 +34,7 @@ const MAXIMUM_JUNCTION_TRIM_WIDTH_FACTOR: number = 2;
 const ARC_RADIUS_EQUALITY_EPSILON: number = 0.0001;
 const ARC_SAMPLE_LENGTH: number = 0.18;
 const MAXIMUM_ARC_SAMPLES: number = 8;
+const MAXIMUM_CORNER_RETURN_CONTROL_FACTOR: number = 3;
 
 export interface IncidentRoad {
     readonly segmentId: string;
@@ -318,6 +319,29 @@ function calculateForwardLineIntersection(
     secondPoint: RoadPoint,
     secondDirection: RoadPoint,
 ): RoadEdgeIntersection | null {
+    const intersection: RoadEdgeIntersection | null = calculateLineIntersection(
+        firstPoint,
+        firstDirection,
+        secondPoint,
+        secondDirection,
+    );
+
+    return intersection !== null &&
+        intersection.firstDistance >= -POINT_EQUALITY_EPSILON &&
+        intersection.secondDistance >= -POINT_EQUALITY_EPSILON
+        ? {
+              firstDistance: Math.max(0, intersection.firstDistance),
+              secondDistance: Math.max(0, intersection.secondDistance),
+          }
+        : null;
+}
+
+function calculateLineIntersection(
+    firstPoint: RoadPoint,
+    firstDirection: RoadPoint,
+    secondPoint: RoadPoint,
+    secondDirection: RoadPoint,
+): RoadEdgeIntersection | null {
     const denominator: number = crossProduct(firstDirection, secondDirection);
 
     if (Math.abs(denominator) <= LINE_INTERSECTION_EPSILON) {
@@ -330,13 +354,7 @@ function calculateForwardLineIntersection(
     const secondDistance: number =
         crossProduct(offset, firstDirection) / denominator;
 
-    return firstDistance >= -POINT_EQUALITY_EPSILON &&
-        secondDistance >= -POINT_EQUALITY_EPSILON
-        ? {
-              firstDistance: Math.max(0, firstDistance),
-              secondDistance: Math.max(0, secondDistance),
-          }
-        : null;
+    return { firstDistance, secondDistance };
 }
 
 function updateJunctionTrim(
@@ -685,16 +703,77 @@ function createConstrainedCornerReturn(
         return null;
     }
 
-    const handleDistance: number =
-        calculateDistance(start.point, end.point) / 3;
+    const tangentIntersection: RoadEdgeIntersection | null =
+        calculateLineIntersection(
+            start.point,
+            start.direction,
+            end.point,
+            end.direction,
+        );
 
-    return {
+    if (tangentIntersection === null) {
+        return null;
+    }
+
+    const controlPoint: RoadPoint = offsetPoint(
+        start.point,
+        start.direction,
+        tangentIntersection.firstDistance,
+    );
+    const chordLength: number = calculateDistance(start.point, end.point);
+
+    if (
+        calculateDistance(start.point, controlPoint) >
+            chordLength * MAXIMUM_CORNER_RETURN_CONTROL_FACTOR ||
+        calculateDistance(end.point, controlPoint) >
+            chordLength * MAXIMUM_CORNER_RETURN_CONTROL_FACTOR
+    ) {
+        return null;
+    }
+
+    const candidate: JunctionBoundaryBezier = {
         kind: 'bezier',
         start: start.point,
-        control1: offsetPoint(start.point, start.direction, handleDistance),
-        control2: offsetPoint(end.point, end.direction, -handleDistance),
+        control1: interpolatePoints(start.point, controlPoint, 2 / 3),
+        control2: interpolatePoints(end.point, controlPoint, 2 / 3),
         end: end.point,
     };
+
+    return isOneSidedCornerReturn(candidate) ? candidate : null;
+}
+
+function interpolatePoints(
+    first: RoadPoint,
+    second: RoadPoint,
+    progress: number,
+): RoadPoint {
+    return {
+        x: first.x + (second.x - first.x) * progress,
+        z: first.z + (second.z - first.z) * progress,
+    };
+}
+
+function isOneSidedCornerReturn(bezier: JunctionBoundaryBezier): boolean {
+    const chord: RoadPoint = subtractPoints(bezier.end, bezier.start);
+    const startSide: number = crossProduct(
+        chord,
+        subtractPoints(bezier.control1, bezier.start),
+    );
+
+    if (Math.abs(startSide) <= POINT_EQUALITY_EPSILON) {
+        return false;
+    }
+
+    return sampleBezierInteriorPoints(bezier).every((point) => {
+        const pointSide: number = crossProduct(
+            chord,
+            subtractPoints(point, bezier.start),
+        );
+
+        return startSide > 0
+            ? pointSide >= -POINT_EQUALITY_EPSILON
+            : pointSide <= POINT_EQUALITY_EPSILON;
+    });
 }
 
 function isCornerReturnPair(
