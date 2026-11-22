@@ -119,6 +119,11 @@ vehicle data.
   Section metadata identifies adjacent multi-road junctions so edge lines,
   dividers, centre lines, and one-way arrows stop at the actual shared
   pavement boundary.
+  Edge lines use the boundary intersection of their own offset path.
+  Paired centre lines use one conservative shared interval, so both strokes
+  terminate together even when a curved offset has a different length.
+  Junction-facing dashed intervals suppress a dash shorter than the standard
+  dash length, while ordinary short roads retain their existing short dash.
 
 ### Lane Graph
 

@@ -293,6 +293,7 @@ function appendDashedMarkingPath(
         marking.path,
         marking.dashLength,
         marking.gapLength,
+        marking.shouldSuppressShortDash ? marking.dashLength : 0,
     )) {
         appendPathMarking(
             positions,

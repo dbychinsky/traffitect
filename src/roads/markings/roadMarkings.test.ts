@@ -18,8 +18,10 @@ import {
     type RoadRenderSection,
 } from '#/roads/roadGeometry';
 import {
+    CURVED_MAIN_DOUBLE_YELLOW_JUNCTION_NETWORK,
     CLOSE_ANGLE_CURVED_SIDE_JUNCTION_NETWORK,
     CLOSE_ANGLE_DOUBLE_SIDE_JUNCTION_NETWORK,
+    SHORT_SECTION_BETWEEN_JUNCTIONS_NETWORK,
 } from '#/roads/junctionRounding.fixture';
 import { getRoadWidth, type RoadPoint, type RoadProfile } from '#/roads/model';
 import {
@@ -318,6 +320,25 @@ describe('buildRoadMarkings', () => {
         ).toBe(true);
     });
 
+    it('omits a short dash when a junction-facing interval is too short', () => {
+        const dashRanges: readonly RoadMarkingDashRange[] =
+            getRoadMarkingDashRanges(
+                {
+                    endDistance: 0.24,
+                    points: [
+                        { x: 0, z: 0 },
+                        { x: 0.24, z: 0 },
+                    ],
+                    startDistance: 0,
+                },
+                DEFAULT_ROAD_MARKING_STANDARD.dashLength,
+                DEFAULT_ROAD_MARKING_STANDARD.dashGap,
+                DEFAULT_ROAD_MARKING_STANDARD.dashLength,
+            );
+
+        expect(dashRanges).toEqual([]);
+    });
+
     it.each([
         [
             createCurvedRoadPath([
@@ -519,6 +540,43 @@ describe('buildRoadMarkings', () => {
         expect(marking.path.startDistance).toBeGreaterThan(
             ROAD_MARKING_JUNCTION_INSET,
         );
+    });
+
+    it('keeps curved double-yellow strokes on one shared interval', () => {
+        const marking: DoubleSolidRoadLineMarking = findDoubleSolidMarking(
+            buildRoadMarkings(
+                createRoadRenderLayout(
+                    CURVED_MAIN_DOUBLE_YELLOW_JUNCTION_NETWORK,
+                ),
+            ),
+        );
+
+        expect(marking.paths[0].startDistance).toBe(
+            marking.paths[1].startDistance,
+        );
+        expect(marking.paths[0].endDistance).toBe(marking.paths[1].endDistance);
+    });
+
+    it('does not create an isolated dash on a short section between junctions', () => {
+        const markings: readonly RoadMarking[] = buildRoadMarkings(
+            createRoadRenderLayout(SHORT_SECTION_BETWEEN_JUNCTIONS_NETWORK),
+        ).markings;
+        const shortDivider: DashedRoadLineMarking = findDashedMarking(
+            { markings, standard: DEFAULT_ROAD_MARKING_STANDARD },
+            'section:short-main:lane-divider:0',
+        );
+
+        expect(shortDivider.shouldSuppressShortDash).toBe(true);
+        expect(
+            getRoadMarkingDashRanges(
+                shortDivider.path,
+                shortDivider.dashLength,
+                shortDivider.gapLength,
+                shortDivider.shouldSuppressShortDash
+                    ? shortDivider.dashLength
+                    : 0,
+            ),
+        ).toEqual([]);
     });
 
     it('derives curved two-road and profile-transition markings from junction paths', () => {

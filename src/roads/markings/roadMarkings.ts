@@ -9,6 +9,7 @@ import {
     offsetPoint,
     offsetRoadPath,
     type RoadPathPose,
+    type RoadMarkingPathLimits,
 } from '#/roads/markings/roadMarkingPathGeometry';
 import {
     calculateRoadPathLength,
@@ -114,6 +115,7 @@ export interface DashedRoadLineMarking {
     readonly parent: RoadMarkingParent;
     readonly path: RoadMarkingPath;
     readonly role: RoadMarkingRole;
+    readonly shouldSuppressShortDash: boolean;
     readonly width: number;
 }
 
@@ -223,18 +225,23 @@ export function buildRoadMarkings(
  *
  * A short path receives one bounded dash, while longer paths omit a terminal
  * fragment instead of rendering a visually noisy leftover dash.
+ * A junction-facing path can provide a minimum dash length to omit a fragment
+ * that is shorter than a complete standard dash.
  */
 export function getRoadMarkingDashRanges(
     path: RoadMarkingPath,
     dashLength: number,
     gapLength: number,
+    minimumDashPathLength: number = 0,
 ): readonly RoadMarkingDashRange[] {
     const pathLength: number = path.endDistance - path.startDistance;
 
     if (
         pathLength <= MINIMUM_PATH_LENGTH ||
         dashLength <= MINIMUM_PATH_LENGTH ||
-        gapLength < 0
+        gapLength < 0 ||
+        (minimumDashPathLength > MINIMUM_PATH_LENGTH &&
+            pathLength < minimumDashPathLength)
     ) {
         return Object.freeze([]);
     }
@@ -382,6 +389,11 @@ function buildProfileLineMarkings(
 
     const specification: ProfileMarkingSpecification =
         getProfileMarkingSpecification(profile, standard);
+    const shouldSuppressShortDash: boolean =
+        startInset > 0 ||
+        endInset > 0 ||
+        startBoundarySegments.length > 0 ||
+        endBoundarySegments.length > 0;
     const markings: RoadMarking[] = [
         ...buildRoadEdgeMarkings(
             parent,
@@ -418,6 +430,7 @@ function buildProfileLineMarkings(
             divider.role,
             getDividerColor(divider.role),
             standard,
+            shouldSuppressShortDash,
         );
 
         if (marking !== null && markingPath !== null) {
@@ -532,6 +545,7 @@ function buildProfileTransitionMarkings(
             'profile-transition',
             'white',
             standard,
+            true,
         );
 
         if (marking !== null) {
@@ -557,16 +571,18 @@ function buildRoadEdgeMarkings(
     endBoundarySegments: readonly JunctionBoundarySegment[] = [],
 ): readonly SolidRoadLineMarking[] {
     const edgeOffset: number = getRoadWidth(profile) / 2 - standard.edgeInset;
+    const centerPathLength: number = calculateRoadPathLength(path);
 
     return ROAD_EDGE_SIDES.flatMap((side: -1 | 1, index: number) => {
         const edgePath: readonly RoadPoint[] = offsetRoadPath(
             path,
             edgeOffset * side,
         );
+        const edgePathLength: number = calculateRoadPathLength(edgePath);
         const markingPath: RoadMarkingPath | null = getClippedMarkingPath(
             edgePath,
-            startDistance,
-            endDistance,
+            scalePathDistance(startDistance, centerPathLength, edgePathLength),
+            scalePathDistance(endDistance, centerPathLength, edgePathLength),
             startBoundarySegments,
             endBoundarySegments,
         );
@@ -630,6 +646,16 @@ function getClippedMarkingPath(
     );
 
     return createMarkingPath(points, limits.startDistance, limits.endDistance);
+}
+
+function scalePathDistance(
+    distance: number,
+    sourcePathLength: number,
+    targetPathLength: number,
+): number {
+    return sourcePathLength <= MINIMUM_PATH_LENGTH
+        ? distance
+        : (distance / sourcePathLength) * targetPathLength;
 }
 
 function buildProfileTransitionEdgeMarkings(
@@ -805,6 +831,7 @@ function createDashedLineMarking(
     role: RoadMarkingRole,
     color: RoadMarkingColor,
     standard: RoadMarkingStandard,
+    shouldSuppressShortDash: boolean = false,
 ): DashedRoadLineMarking | null {
     const path: RoadMarkingPath | null = createMarkingPath(
         points,
@@ -821,6 +848,7 @@ function createDashedLineMarking(
               parent,
               path,
               role,
+              shouldSuppressShortDash,
               width: standard.lineWidth,
               dashLength: standard.dashLength,
               gapLength: standard.dashGap,
@@ -895,19 +923,23 @@ function createDoubleSolidLineMarking(
         points,
         offsets[1],
     );
-    const firstPath: RoadMarkingPath | null = getClippedMarkingPath(
+    const sharedLimits: RoadMarkingPathLimits = getSharedDoubleSolidPathLimits(
         firstPoints,
-        startDistance,
-        endDistance,
-        startBoundarySegments,
-        endBoundarySegments,
-    );
-    const secondPath: RoadMarkingPath | null = getClippedMarkingPath(
         secondPoints,
         startDistance,
         endDistance,
         startBoundarySegments,
         endBoundarySegments,
+    );
+    const firstPath: RoadMarkingPath | null = createMarkingPath(
+        firstPoints,
+        sharedLimits.startDistance,
+        sharedLimits.endDistance,
+    );
+    const secondPath: RoadMarkingPath | null = createMarkingPath(
+        secondPoints,
+        sharedLimits.startDistance,
+        sharedLimits.endDistance,
     );
 
     if (firstPath === null || secondPath === null) {
@@ -926,6 +958,43 @@ function createDoubleSolidLineMarking(
         role,
         width: standard.lineWidth,
     });
+}
+
+function getSharedDoubleSolidPathLimits(
+    firstPoints: readonly RoadPoint[],
+    secondPoints: readonly RoadPoint[],
+    startDistance: number,
+    endDistance: number,
+    startBoundarySegments: readonly JunctionBoundarySegment[],
+    endBoundarySegments: readonly JunctionBoundarySegment[],
+): RoadMarkingPathLimits {
+    const firstLimits: RoadMarkingPathLimits = getJunctionClippedPathLimits(
+        firstPoints,
+        startDistance,
+        endDistance,
+        startBoundarySegments,
+        endBoundarySegments,
+    );
+    const secondLimits: RoadMarkingPathLimits = getJunctionClippedPathLimits(
+        secondPoints,
+        startDistance,
+        endDistance,
+        startBoundarySegments,
+        endBoundarySegments,
+    );
+
+    return {
+        endDistance: Math.min(
+            firstLimits.endDistance,
+            secondLimits.endDistance,
+            calculateRoadPathLength(firstPoints),
+            calculateRoadPathLength(secondPoints),
+        ),
+        startDistance: Math.max(
+            firstLimits.startDistance,
+            secondLimits.startDistance,
+        ),
+    };
 }
 
 function createDirectionalArrowMarking(

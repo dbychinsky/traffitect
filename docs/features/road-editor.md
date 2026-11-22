@@ -227,6 +227,10 @@ The default US road-marking standard renders white edges and same-direction
 dividers, plus yellow opposing-direction centre lines and one-way left edges.
 At multiway junctions, section-owned edge lines, dividers, centre lines, and
 one-way arrows terminate against the shared rounded pavement boundary.
+Offset edge lines follow their own valid pavement boundary, while paired
+yellow centre strokes share one conservative termination interval.
+Very short dashed fragments are omitted only on junction-facing intervals;
+ordinary short roads keep the standard short-road behavior.
 
 A degree-two connection between a two-lane and four-lane straight road uses a
 centred variable-width transition.
