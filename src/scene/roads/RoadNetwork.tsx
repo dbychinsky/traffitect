@@ -2,6 +2,11 @@ import { useMemo, type ReactElement } from 'react';
 import { Html } from '@react-three/drei';
 import { BufferGeometry, DoubleSide } from 'three';
 import {
+    resolveRegionPreset,
+    type MapSettings,
+    type RegionPreset,
+} from '#/config/regions/regionConfig';
+import {
     calculateRoadPathLength,
     createCurvedRoadPath,
     createRoadCurveGuide,
@@ -26,7 +31,10 @@ import {
     getPointAtPathProgress,
     toGuideLabelPosition,
 } from '#/scene/roads/roadNetworkSceneHelpers';
-import type { RoadMarkingStandard } from '#/roads/markings/roadMarkingStandards';
+import type {
+    RoadMarkingStandard,
+    RoadMarkingStandardId,
+} from '#/roads/markings/roadMarkingStandards';
 import type {
     RoadConnection,
     RoadNetwork as RoadNetworkData,
@@ -91,13 +99,23 @@ export function RoadNetwork(): ReactElement {
     const hoveredRoadSegment: RoadSegmentHit | null = useRoadEditorStore(
         (state) => state.hoveredRoadSegment,
     );
+    const mapSettings: MapSettings = useRoadEditorStore(
+        (state) => state.mapSettings,
+    );
+    const activeRegion: RegionPreset = useMemo(
+        () => resolveRegionPreset(mapSettings.regionId),
+        [mapSettings.regionId],
+    );
     const layout: RoadRenderLayout = useMemo(
         () => createRoadRenderLayout(network),
         [network],
     );
     const markingLayout: RoadMarkingLayout = useMemo(
-        () => buildRoadMarkings(layout),
-        [layout],
+        () =>
+            buildRoadMarkings(layout, {
+                standardId: activeRegion.roadMarkingStandardId,
+            }),
+        [activeRegion.roadMarkingStandardId, layout],
     );
     const markingsByParentId: ReadonlyMap<string, readonly RoadMarking[]> =
         useMemo(
@@ -147,6 +165,7 @@ export function RoadNetwork(): ReactElement {
                         isCurved={selectedRoadShape === 'curved'}
                         points={previewRoad.points}
                         profile={previewRoad.profile}
+                        standardId={activeRegion.roadMarkingStandardId}
                         color={
                             draft?.previewValidation?.isValid === false
                                 ? sceneColors.roadPreviewInvalid
@@ -354,6 +373,7 @@ interface RoadPathSurfaceProps {
     readonly mode: 'blueprint' | 'built';
     readonly points: readonly RoadPoint[];
     readonly profile: RoadProfile;
+    readonly standardId: RoadMarkingStandardId;
 }
 
 function RoadPathSurface({
@@ -362,6 +382,7 @@ function RoadPathSurface({
     mode,
     points,
     profile,
+    standardId,
 }: RoadPathSurfaceProps): ReactElement {
     const renderPoints: readonly RoadPoint[] = useMemo(
         () =>
@@ -380,8 +401,8 @@ function RoadPathSurface({
         [profile, renderPoints],
     );
     const markingLayout: RoadMarkingLayout = useMemo(
-        () => getPreviewRoadMarkingLayout(renderPoints, profile),
-        [profile, renderPoints],
+        () => getPreviewRoadMarkingLayout(renderPoints, profile, standardId),
+        [profile, renderPoints, standardId],
     );
     const markingGeometries: readonly RoadMarkingGeometry[] = useMemo(
         () => createRoadMarkingGeometries(markingLayout.markings),

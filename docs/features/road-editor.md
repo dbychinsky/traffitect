@@ -223,8 +223,10 @@ Mixed-width roads retain their own widths at connections and intersections.
 All road profiles render two solid edge lines inset from the asphalt boundary.
 Dashed lane dividers use standard-defined, evenly spaced dashes and omit
 terminal fragments on long rendered paths.
-The default US road-marking standard renders white edges and same-direction
-dividers, plus yellow opposing-direction centre lines and one-way left edges.
+New maps use the US region and US road-marking standard.
+Europe is reserved as a future regional preset and is not selectable.
+The US standard renders white edges and same-direction dividers, plus yellow
+opposing-direction centre lines and one-way left edges.
 At multiway junctions, section-owned edge lines, dividers, centre lines, and
 one-way arrows terminate against the shared rounded pavement boundary.
 Offset edge lines follow their own valid pavement boundary, while paired
@@ -245,6 +247,7 @@ Committed road surfaces use a deterministic repeating asphalt texture.
 The centre marking is dashed and stops before a junction.
 Construction previews use the same road-marking layout as committed roads with a
 translucent material.
+Both layouts receive the map's active regional marking standard explicitly.
 Dead ends retain rounded caps.
 
 Curved road points are transformed into a smooth quadratic visual path without

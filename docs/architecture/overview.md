@@ -97,16 +97,33 @@ vehicle data.
   rendering, pavement containment, lane trajectory validation, and markings.
   A convex hull is now the last-resort fallback for malformed contours rather
   than the preferred junction shape.
+- `src/config/regions/regionConfig.ts` owns immutable map-level regional
+  settings and runtime presets.
+  New maps use right-hand driving and the implemented US region by default.
+  `EU` is a reserved `RegionId`, not an active runtime preset.
+  Resolving an unavailable region fails explicitly instead of falling back to
+  US.
+  Region identity is separate from road profiles and road connection context.
+  A future urban intersection, merge, diverge, or roundabout is determined by
+  road-network geometry and semantics, not by a geographic region or lane
+  count.
+  Future sign rendering resolves regional presentation from the map preset,
+  while semantic sign meaning and traffic rules remain independent domain
+  concerns.
+  No region-dependent traffic behavior is implemented yet.
 - `src/roads/markings/roadMarkings.ts` derives immutable, ordered road-marking
   layouts from `RoadRenderLayout` sections and curved-junction paths.
   Multi-road section markings are clipped against the shared junction's
   authoritative `JunctionBoundarySegment` geometry, including circular and
   Bezier corner returns, instead of using a centre-distance approximation.
-  `src/roads/markings/roadMarkingStandards.ts` owns the typed country-standard
-  registry.
+  `src/roads/markings/roadMarkingStandards.ts` owns the typed implemented
+  marking-standard registry and US profile presentation policy.
   The US standard is the current default.
-  To add a country, register one immutable `RoadMarkingStandard` there and use
-  its `RoadMarkingStandardId` when calling `buildRoadMarkings`.
+  Adding a region requires both an immutable `RoadMarkingStandard` and an
+  implemented `RegionPreset`.
+  The preset then selects the standard for both committed roads and previews.
+  No European road-marking values are registered until their standard is
+  implemented.
   The model contains solid, dashed, double-solid, transition, and one-way arrow
   descriptions, including semantic white/yellow paint colours, without React,
   Three.js, Zustand, or WebGL dependencies.

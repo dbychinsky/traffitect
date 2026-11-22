@@ -6,6 +6,7 @@ import {
     type InsertRoadSegmentResult,
     type RoadNode,
 } from '#/roads/network';
+import { DEFAULT_MAP_SETTINGS } from '#/config/regions/regionConfig';
 import {
     useRoadEditorStore,
     type RoadEditorState,
@@ -15,6 +16,7 @@ import type { RoadPoint, RoadPreviewValidation } from '#/roads/model';
 describe('useRoadEditorStore', () => {
     beforeEach(() => {
         useRoadEditorStore.setState({
+            mapSettings: DEFAULT_MAP_SETTINGS,
             network: createRoadNetwork(),
             undoStack: [],
             redoStack: [],
@@ -28,6 +30,13 @@ describe('useRoadEditorStore', () => {
             hoveredRoadConnection: null,
             hoveredRoadSegment: null,
         });
+    });
+
+    it('keeps map-level regional settings outside the road network', () => {
+        const roadEditor: RoadEditorState = useRoadEditorStore.getState();
+
+        expect(roadEditor.mapSettings).toBe(DEFAULT_MAP_SETTINGS);
+        expect(roadEditor.network).not.toHaveProperty('regionId');
     });
 
     it('starts a straight road draft with the first click', () => {

@@ -1,5 +1,9 @@
 import { create, type UseBoundStore, type StoreApi } from 'zustand';
 import {
+    DEFAULT_MAP_SETTINGS,
+    type MapSettings,
+} from '#/config/regions/regionConfig';
+import {
     createPreviewDraft,
     getPreviewValidation,
     getMagnetDraftFields,
@@ -39,6 +43,7 @@ export type RoadShape = 'straight' | 'curved';
  * road editor.
  */
 export interface RoadEditorState {
+    readonly mapSettings: MapSettings;
     readonly network: RoadNetwork;
     readonly undoStack: readonly RoadNetwork[];
     readonly redoStack: readonly RoadNetwork[];
@@ -87,6 +92,7 @@ export interface RoadEditorState {
  */
 export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
     create<RoadEditorState>()((set) => ({
+        mapSettings: DEFAULT_MAP_SETTINGS,
         network: createRoadNetwork(),
         undoStack: [],
         redoStack: [],

@@ -12,6 +12,7 @@ import {
     triangulateRoadPolygon,
 } from '#/roads/roadGeometry';
 import type { RoadPoint, RoadProfile } from '#/roads/model';
+import type { RoadMarkingStandardId } from '#/roads/markings/roadMarkingStandards';
 import {
     buildRoadMarkings,
     getRoadMarkingDashRanges,
@@ -179,31 +180,38 @@ export function createPolygonGeometry(
 export function getPreviewRoadMarkingLayout(
     points: readonly RoadPoint[],
     profile: RoadProfile,
+    standardId: RoadMarkingStandardId,
 ): RoadMarkingLayout {
     if (points.length < 2) {
-        return buildRoadMarkings({ junctions: [], sections: [] });
+        return buildRoadMarkings(
+            { junctions: [], sections: [] },
+            { standardId },
+        );
     }
 
-    const layout: RoadMarkingLayout = buildRoadMarkings({
-        junctions: [],
-        sections: [
-            {
-                endPoint: points.at(-1)!,
-                endJunctionId: null,
-                hasEndCap: true,
-                hasEndCurvedJunction: false,
-                hasEndJunction: false,
-                hasStartCap: true,
-                hasStartCurvedJunction: false,
-                hasStartJunction: false,
-                id: 'preview',
-                pathPoints: points,
-                profile,
-                startJunctionId: null,
-                startPoint: points[0],
-            },
-        ],
-    });
+    const layout: RoadMarkingLayout = buildRoadMarkings(
+        {
+            junctions: [],
+            sections: [
+                {
+                    endPoint: points.at(-1)!,
+                    endJunctionId: null,
+                    hasEndCap: true,
+                    hasEndCurvedJunction: false,
+                    hasEndJunction: false,
+                    hasStartCap: true,
+                    hasStartCurvedJunction: false,
+                    hasStartJunction: false,
+                    id: 'preview',
+                    pathPoints: points,
+                    profile,
+                    startJunctionId: null,
+                    startPoint: points[0],
+                },
+            ],
+        },
+        { standardId },
+    );
 
     return layout;
 }

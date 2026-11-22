@@ -18,9 +18,12 @@ import {
     type RoadRenderSection,
 } from '#/roads/roadGeometry';
 import {
+    ACUTE_T_JUNCTION_NETWORK,
     CURVED_MAIN_DOUBLE_YELLOW_JUNCTION_NETWORK,
     CLOSE_ANGLE_CURVED_SIDE_JUNCTION_NETWORK,
     CLOSE_ANGLE_DOUBLE_SIDE_JUNCTION_NETWORK,
+    PERPENDICULAR_T_JUNCTION_NETWORK,
+    SHALLOW_Y_JUNCTION_NETWORK,
     SHORT_SECTION_BETWEEN_JUNCTIONS_NETWORK,
 } from '#/roads/junctionRounding.fixture';
 import { getRoadWidth, type RoadPoint, type RoadProfile } from '#/roads/model';
@@ -64,6 +67,24 @@ describe('buildRoadMarkings', () => {
         expect(buildRoadMarkings(layout, { standardId: 'US' }).standard).toBe(
             DEFAULT_ROAD_MARKING_STANDARD,
         );
+    });
+
+    it('keeps US markings identical when selected explicitly for junction fixtures', () => {
+        const fixtureLayouts: readonly RoadRenderLayout[] = [
+            createRoadRenderLayout(PERPENDICULAR_T_JUNCTION_NETWORK),
+            createRoadRenderLayout(createXJunctionNetwork()),
+            createRoadRenderLayout(SHALLOW_Y_JUNCTION_NETWORK),
+            createRoadRenderLayout(ACUTE_T_JUNCTION_NETWORK),
+        ];
+
+        fixtureLayouts.forEach((layout: RoadRenderLayout) => {
+            const layoutBeforeBuild: RoadRenderLayout = structuredClone(layout);
+
+            expect(buildRoadMarkings(layout, { standardId: 'US' })).toEqual(
+                buildRoadMarkings(layout),
+            );
+            expect(layout).toEqual(layoutBeforeBuild);
+        });
     });
 
     it.each([
