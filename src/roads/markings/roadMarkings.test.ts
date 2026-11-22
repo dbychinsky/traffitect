@@ -19,10 +19,13 @@ import {
 } from '#/roads/roadGeometry';
 import {
     ACUTE_T_JUNCTION_NETWORK,
+    ANGLED_CONCAVE_JUNCTION_NETWORK,
+    CURVED_JOIN_NEARBY_JUNCTION_NETWORK,
     CURVED_MAIN_DOUBLE_YELLOW_JUNCTION_NETWORK,
     CLOSE_ANGLE_CURVED_SIDE_JUNCTION_NETWORK,
     CLOSE_ANGLE_DOUBLE_SIDE_JUNCTION_NETWORK,
     PERPENDICULAR_T_JUNCTION_NETWORK,
+    NEARBY_JUNCTION_EDGE_CLIPPING_NETWORK,
     SHALLOW_Y_JUNCTION_NETWORK,
     SHORT_SECTION_BETWEEN_JUNCTIONS_NETWORK,
 } from '#/roads/junctionRounding.fixture';
@@ -563,6 +566,92 @@ describe('buildRoadMarkings', () => {
         );
     });
 
+    it('clips angled edge markings that remain inside a concave junction boundary', () => {
+        const layout: RoadRenderLayout = createRoadRenderLayout(
+            ANGLED_CONCAVE_JUNCTION_NETWORK,
+        );
+        const junction: RoadJunctionPolygon = layout.junctions[0];
+        const edgeMarkings: readonly SolidRoadLineMarking[] = findMarkings(
+            buildRoadMarkings(layout),
+            'solid-line',
+        ).filter(
+            (marking: SolidRoadLineMarking) =>
+                marking.parent.id === 'arm-2' && marking.role === 'road-edge',
+        );
+
+        expect(edgeMarkings).toHaveLength(2);
+        edgeMarkings.forEach((marking: SolidRoadLineMarking) => {
+            expect(
+                isPointInsidePolygon(
+                    getRoadPathPointAtDistance(
+                        marking.path.points,
+                        marking.path.startDistance + 0.01,
+                    ),
+                    junction.points,
+                ),
+            ).toBe(false);
+        });
+    });
+
+    it('clips an edge marking that starts inside a nearby junction boundary', () => {
+        const layout: RoadRenderLayout = createRoadRenderLayout(
+            NEARBY_JUNCTION_EDGE_CLIPPING_NETWORK,
+        );
+        const edgeMarkings: readonly SolidRoadLineMarking[] = findMarkings(
+            buildRoadMarkings(layout),
+            'solid-line',
+        ).filter(
+            (candidate: SolidRoadLineMarking) =>
+                candidate.parent.id === 'nearby-branch' &&
+                candidate.role === 'road-edge',
+        );
+        const nearbyJunction: RoadJunctionPolygon = layout.junctions.find(
+            (junction: RoadJunctionPolygon) => junction.nodeId === 'junction-b',
+        )!;
+
+        expect(edgeMarkings.map((marking) => marking.id)).toEqual([
+            'section:nearby-branch:road-edge:0',
+            'section:nearby-branch:road-edge:1',
+        ]);
+        edgeMarkings.forEach((marking: SolidRoadLineMarking) => {
+            expect(
+                isPointInsidePolygon(
+                    getRoadPathPointAtDistance(
+                        marking.path.points,
+                        marking.path.startDistance + 0.01,
+                    ),
+                    nearbyJunction.points,
+                ),
+            ).toBe(false);
+        });
+    });
+
+    it('clips degree-two junction markings at a nearby multi-road boundary', () => {
+        const layout: RoadRenderLayout = createRoadRenderLayout(
+            CURVED_JOIN_NEARBY_JUNCTION_NETWORK,
+        );
+        const marking: SolidRoadLineMarking = findMarkings(
+            buildRoadMarkings(layout),
+            'solid-line',
+        ).find(
+            (candidate: SolidRoadLineMarking) =>
+                candidate.id === 'junction:curve:road-edge:1',
+        )!;
+        const nearbyJunction: RoadJunctionPolygon = layout.junctions.find(
+            (junction: RoadJunctionPolygon) => junction.nodeId === 'junction',
+        )!;
+
+        expect(
+            isPointInsidePolygon(
+                getRoadPathPointAtDistance(
+                    marking.path.points,
+                    marking.path.endDistance - 0.01,
+                ),
+                nearbyJunction.points,
+            ),
+        ).toBe(false);
+    });
+
     it('keeps curved double-yellow strokes on one shared interval', () => {
         const marking: DoubleSolidRoadLineMarking = findDoubleSolidMarking(
             buildRoadMarkings(
@@ -886,6 +975,69 @@ function findDoubleSolidMarking(
     expect(marking).toBeDefined();
 
     return marking!;
+}
+
+function getRoadPathPointAtDistance(
+    points: readonly RoadPoint[],
+    targetDistance: number,
+): RoadPoint {
+    let travelledDistance: number = 0;
+
+    for (let index: number = 0; index < points.length - 1; index += 1) {
+        const startPoint: RoadPoint = points[index];
+        const endPoint: RoadPoint = points[index + 1];
+        const segmentLength: number = Math.hypot(
+            endPoint.x - startPoint.x,
+            endPoint.z - startPoint.z,
+        );
+
+        if (travelledDistance + segmentLength >= targetDistance) {
+            const progress: number =
+                segmentLength === 0
+                    ? 0
+                    : (targetDistance - travelledDistance) / segmentLength;
+
+            return {
+                x: startPoint.x + (endPoint.x - startPoint.x) * progress,
+                z: startPoint.z + (endPoint.z - startPoint.z) * progress,
+            };
+        }
+
+        travelledDistance += segmentLength;
+    }
+
+    return points.at(-1)!;
+}
+
+function isPointInsidePolygon(
+    point: RoadPoint,
+    polygon: readonly RoadPoint[],
+): boolean {
+    let isInside: boolean = false;
+
+    for (
+        let index = 0, previousIndex = polygon.length - 1;
+        index < polygon.length;
+        previousIndex = index++
+    ) {
+        const currentPoint: RoadPoint = polygon[index];
+        const previousPoint: RoadPoint = polygon[previousIndex];
+        const crossesPointHeight: boolean =
+            currentPoint.z > point.z !== previousPoint.z > point.z;
+
+        if (
+            crossesPointHeight &&
+            point.x <
+                ((previousPoint.x - currentPoint.x) *
+                    (point.z - currentPoint.z)) /
+                    (previousPoint.z - currentPoint.z) +
+                    currentPoint.x
+        ) {
+            isInside = !isInside;
+        }
+    }
+
+    return isInside;
 }
 
 function createLinearRoadNetwork(): RoadNetwork {

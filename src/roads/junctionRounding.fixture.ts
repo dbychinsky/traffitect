@@ -265,3 +265,155 @@ export const SHORT_SECTION_BETWEEN_JUNCTIONS_NETWORK: RoadNetwork = {
         },
     ],
 };
+
+/**
+ * Captures a four-arm angled junction with a concave boundary approach.
+ */
+export const ANGLED_CONCAVE_JUNCTION_NETWORK: RoadNetwork = {
+    nodes: [
+        { id: 'junction', point: { x: 0, z: 0 } },
+        {
+            id: 'arm-0',
+            point: { x: 2.760844734235797, z: 9.079727325440686 },
+        },
+        {
+            id: 'arm-1',
+            point: { x: -10.450923472253745, z: -9.64032244078231 },
+        },
+        {
+            id: 'arm-2',
+            point: { x: -9.013443879693169, z: -9.19635000934788 },
+        },
+        {
+            id: 'arm-3',
+            point: { x: 4.260897553919221, z: -12.272914453747692 },
+        },
+    ],
+    segments: [
+        {
+            id: 'arm-0',
+            startNodeId: 'junction',
+            endNodeId: 'arm-0',
+            profile: 'four-lane',
+        },
+        {
+            id: 'arm-1',
+            startNodeId: 'junction',
+            endNodeId: 'arm-1',
+            profile: 'four-lane',
+        },
+        {
+            id: 'arm-2',
+            startNodeId: 'junction',
+            endNodeId: 'arm-2',
+            profile: 'two-lane',
+        },
+        {
+            id: 'arm-3',
+            startNodeId: 'junction',
+            endNodeId: 'arm-3',
+            profile: 'four-lane',
+        },
+    ],
+};
+
+/**
+ * Captures a degree-two curved join whose edge marking reaches a nearby
+ * multi-road junction boundary.
+ */
+export const CURVED_JOIN_NEARBY_JUNCTION_NETWORK: RoadNetwork = {
+    nodes: [
+        { id: 'previous', point: { x: -8, z: 0 } },
+        { id: 'curve', point: { x: 0, z: 0 } },
+        { id: 'junction', point: { x: 1, z: 1 } },
+        { id: 'upper', point: { x: 1, z: 9 } },
+        { id: 'right', point: { x: 9, z: 1 } },
+    ],
+    segments: [
+        {
+            id: 'before-curve',
+            startNodeId: 'previous',
+            endNodeId: 'curve',
+            profile: 'two-lane',
+            controlPoint: { x: -4, z: 5 },
+        },
+        {
+            id: 'curve-to-junction',
+            startNodeId: 'curve',
+            endNodeId: 'junction',
+            profile: 'two-lane',
+            controlPoint: { x: 4, z: -4 },
+        },
+        {
+            id: 'upper-arm',
+            startNodeId: 'junction',
+            endNodeId: 'upper',
+            profile: 'two-lane',
+        },
+        {
+            id: 'right-arm',
+            startNodeId: 'junction',
+            endNodeId: 'right',
+            profile: 'two-lane',
+        },
+    ],
+};
+
+/**
+ * Captures a narrow branch that starts at one junction and enters a nearby
+ * second junction boundary before reaching its endpoint.
+ */
+export const NEARBY_JUNCTION_EDGE_CLIPPING_NETWORK: RoadNetwork = {
+    nodes: [
+        { id: 'main-start', point: { x: -16, z: -16 } },
+        {
+            id: 'junction-a',
+            point: { x: -1.4217124868876547, z: -1.4217124868876547 },
+        },
+        {
+            id: 'junction-b',
+            point: { x: 1.4217124868876547, z: 1.4217124868876547 },
+        },
+        { id: 'main-end', point: { x: 16, z: 16 } },
+        {
+            id: 'branch-a-end',
+            point: { x: 4.581963075731945, z: 6.57552952138021 },
+        },
+        {
+            id: 'branch-b-end',
+            point: { x: -0.8401991284933217, z: -8.31911683325776 },
+        },
+    ],
+    segments: [
+        {
+            id: 'main-before',
+            startNodeId: 'main-start',
+            endNodeId: 'junction-a',
+            profile: 'four-lane',
+        },
+        {
+            id: 'main-between',
+            startNodeId: 'junction-a',
+            endNodeId: 'junction-b',
+            profile: 'four-lane',
+        },
+        {
+            id: 'main-after',
+            startNodeId: 'junction-b',
+            endNodeId: 'main-end',
+            profile: 'four-lane',
+        },
+        {
+            id: 'nearby-branch',
+            startNodeId: 'junction-a',
+            endNodeId: 'branch-a-end',
+            profile: 'two-lane',
+        },
+        {
+            id: 'other-branch',
+            startNodeId: 'junction-b',
+            endNodeId: 'branch-b-end',
+            profile: 'two-lane',
+        },
+    ],
+};

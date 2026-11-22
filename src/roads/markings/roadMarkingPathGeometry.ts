@@ -25,6 +25,11 @@ export interface RoadMarkingPathLimits {
     readonly startDistance: number;
 }
 
+/**
+ * Groups the authoritative segments that form one closed junction boundary.
+ */
+export type JunctionBoundarySet = readonly JunctionBoundarySegment[];
+
 export function createMarkingPath(
     points: readonly RoadPoint[],
     startDistance: number,
@@ -66,28 +71,26 @@ export function getJunctionClippedPathLimits(
     endDistance: number,
     startBoundarySegments: readonly JunctionBoundarySegment[],
     endBoundarySegments: readonly JunctionBoundarySegment[],
+    additionalBoundarySets: readonly JunctionBoundarySet[] = [],
 ): RoadMarkingPathLimits {
-    const startBoundaryDistance: number | null = getNearestBoundaryDistance(
-        points,
-        startBoundarySegments,
-        false,
-    );
-    const endBoundaryDistance: number | null = getNearestBoundaryDistance(
-        points,
-        endBoundarySegments,
-        true,
-    );
-
-    return {
-        endDistance:
-            endBoundaryDistance === null
-                ? endDistance
-                : Math.min(endDistance, endBoundaryDistance),
-        startDistance:
-            startBoundaryDistance === null
-                ? startDistance
-                : Math.max(startDistance, startBoundaryDistance),
+    let clippedLimits: RoadMarkingPathLimits = {
+        endDistance,
+        startDistance,
     };
+
+    for (const boundarySegments of [
+        startBoundarySegments,
+        endBoundarySegments,
+        ...additionalBoundarySets,
+    ]) {
+        clippedLimits = clipPathToBoundary(
+            points,
+            clippedLimits,
+            boundarySegments,
+        );
+    }
+
+    return clippedLimits;
 }
 
 export function createTransitionDividerPath(
@@ -324,25 +327,168 @@ function calculateDistance(startPoint: RoadPoint, endPoint: RoadPoint): number {
     return Math.hypot(endPoint.x - startPoint.x, endPoint.z - startPoint.z);
 }
 
-function getNearestBoundaryDistance(
+function clipPathToBoundary(
     points: readonly RoadPoint[],
-    boundarySegments: readonly JunctionBoundarySegment[],
-    fromEnd: boolean,
-): number | null {
-    if (boundarySegments.length === 0) {
-        return null;
+    limits: RoadMarkingPathLimits,
+    boundarySegments: JunctionBoundarySet,
+): RoadMarkingPathLimits {
+    const interiorIntervals: readonly RoadMarkingPathLimits[] =
+        getBoundaryInteriorIntervals(points, limits, boundarySegments);
+    let clippedStartDistance: number = limits.startDistance;
+    let clippedEndDistance: number = limits.endDistance;
+
+    for (const interval of interiorIntervals) {
+        if (
+            interval.endDistance <=
+            clippedStartDistance + BOUNDARY_INTERSECTION_EPSILON
+        ) {
+            continue;
+        }
+
+        if (
+            interval.startDistance <=
+            clippedStartDistance + BOUNDARY_INTERSECTION_EPSILON
+        ) {
+            clippedStartDistance = Math.max(
+                clippedStartDistance,
+                interval.endDistance,
+            );
+            continue;
+        }
+
+        clippedEndDistance = Math.min(
+            clippedEndDistance,
+            interval.startDistance,
+        );
+        break;
     }
 
-    const intersections: readonly number[] = getBoundaryIntersectionDistances(
-        points,
-        boundarySegments,
+    return {
+        endDistance: clippedEndDistance,
+        startDistance: clippedStartDistance,
+    };
+}
+
+function getBoundaryInteriorIntervals(
+    points: readonly RoadPoint[],
+    limits: RoadMarkingPathLimits,
+    boundarySegments: JunctionBoundarySet,
+): readonly RoadMarkingPathLimits[] {
+    if (
+        boundarySegments.length === 0 ||
+        limits.startDistance >= limits.endDistance
+    ) {
+        return [];
+    }
+
+    const intersections: readonly number[] = [
+        limits.startDistance,
+        ...getBoundaryIntersectionDistances(points, boundarySegments).filter(
+            (distance: number) =>
+                distance >
+                    limits.startDistance + BOUNDARY_INTERSECTION_EPSILON &&
+                distance < limits.endDistance - BOUNDARY_INTERSECTION_EPSILON,
+        ),
+        limits.endDistance,
+    ].sort((first: number, second: number) => first - second);
+    const intervals: RoadMarkingPathLimits[] = [];
+
+    for (let index: number = 0; index < intersections.length - 1; index += 1) {
+        const intervalStart: number = intersections[index];
+        const intervalEnd: number = intersections[index + 1];
+
+        if (intervalEnd - intervalStart <= BOUNDARY_INTERSECTION_EPSILON) {
+            continue;
+        }
+
+        const midpoint: RoadPoint = getPathPointAtDistance(
+            points,
+            (intervalStart + intervalEnd) / 2,
+        );
+
+        if (isPointInsideBoundary(midpoint, boundarySegments)) {
+            intervals.push({
+                endDistance: intervalEnd,
+                startDistance: intervalStart,
+            });
+        }
+    }
+
+    return intervals;
+}
+
+function getPathPointAtDistance(
+    points: readonly RoadPoint[],
+    targetDistance: number,
+): RoadPoint {
+    let travelledDistance: number = 0;
+
+    for (let index: number = 0; index < points.length - 1; index += 1) {
+        const startPoint: RoadPoint = points[index];
+        const endPoint: RoadPoint = points[index + 1];
+        const segmentLength: number = calculateDistance(startPoint, endPoint);
+
+        if (travelledDistance + segmentLength >= targetDistance) {
+            const progress: number =
+                segmentLength <= MINIMUM_PATH_LENGTH
+                    ? 0
+                    : (targetDistance - travelledDistance) / segmentLength;
+
+            return {
+                x: startPoint.x + (endPoint.x - startPoint.x) * progress,
+                z: startPoint.z + (endPoint.z - startPoint.z) * progress,
+            };
+        }
+
+        travelledDistance += segmentLength;
+    }
+
+    return points.at(-1)!;
+}
+
+function isPointInsideBoundary(
+    point: RoadPoint,
+    boundarySegments: JunctionBoundarySet,
+): boolean {
+    const boundaryPoints: readonly RoadPoint[] =
+        createSampledBoundaryLoop(boundarySegments);
+    let isInside: boolean = false;
+
+    for (
+        let index = 0, previousIndex = boundaryPoints.length - 1;
+        index < boundaryPoints.length;
+        previousIndex = index++
+    ) {
+        const currentPoint: RoadPoint = boundaryPoints[index];
+        const previousPoint: RoadPoint = boundaryPoints[previousIndex];
+        const crossesPointHeight: boolean =
+            currentPoint.z > point.z !== previousPoint.z > point.z;
+
+        if (
+            crossesPointHeight &&
+            point.x <
+                ((previousPoint.x - currentPoint.x) *
+                    (point.z - currentPoint.z)) /
+                    (previousPoint.z - currentPoint.z) +
+                    currentPoint.x
+        ) {
+            isInside = !isInside;
+        }
+    }
+
+    return isInside;
+}
+
+function createSampledBoundaryLoop(
+    boundarySegments: JunctionBoundarySet,
+): readonly RoadPoint[] {
+    return boundarySegments.flatMap(
+        (segment: JunctionBoundarySegment, index: number) =>
+            sampleBoundarySegment(segment).filter(
+                (_point: RoadPoint, pointIndex: number) =>
+                    index === 0 || pointIndex > 0,
+            ),
     );
-
-    if (intersections.length === 0) {
-        return null;
-    }
-
-    return fromEnd ? Math.max(...intersections) : Math.min(...intersections);
 }
 
 function getBoundaryIntersectionDistances(
