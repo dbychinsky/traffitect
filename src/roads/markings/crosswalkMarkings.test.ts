@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { RoadNetwork } from '#/roads/network';
 import {
     ACUTE_T_JUNCTION_NETWORK,
+    CLOSE_ANGLE_DOUBLE_SIDE_JUNCTION_NETWORK,
     CLOSE_ANGLE_CURVED_SIDE_JUNCTION_NETWORK,
+    CURVED_MAIN_DOUBLE_YELLOW_JUNCTION_NETWORK,
     MIXED_WIDTH_T_JUNCTION_NETWORK,
     PERPENDICULAR_T_JUNCTION_NETWORK,
     SHALLOW_Y_JUNCTION_NETWORK,
@@ -104,7 +106,7 @@ describe('automatic crosswalk markings', () => {
 
     it('supports a curved junction approach and keeps the geometry finite', () => {
         const crosswalks: readonly RoadCrosswalk[] = buildCrosswalks(
-            CLOSE_ANGLE_CURVED_SIDE_JUNCTION_NETWORK,
+            CURVED_MAIN_DOUBLE_YELLOW_JUNCTION_NETWORK,
         );
         const stripes: readonly CrosswalkStripeMarking[] =
             createCrosswalkStripeMarkings(
@@ -120,6 +122,15 @@ describe('automatic crosswalk markings', () => {
             ].every(isFinitePoint),
         ).toBe(true);
         expect(stripes.every(hasNonDegenerateArea)).toBe(true);
+    });
+
+    it('omits crossings when close road mouths leave no sidewalk corner', () => {
+        for (const network of [
+            CLOSE_ANGLE_DOUBLE_SIDE_JUNCTION_NETWORK,
+            CLOSE_ANGLE_CURVED_SIDE_JUNCTION_NETWORK,
+        ]) {
+            expect(buildCrosswalks(network)).toHaveLength(0);
+        }
     });
 
     it('supports crosswalks at both sides of a short section without overlap', () => {

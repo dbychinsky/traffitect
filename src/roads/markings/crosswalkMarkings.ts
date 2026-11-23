@@ -1,5 +1,6 @@
 import type { RoadPoint } from '#/roads/model';
 import type {
+    JunctionBoundarySegment,
     RoadJunctionPolygon,
     RoadRenderLayout,
 } from '#/roads/roadGeometry';
@@ -19,6 +20,15 @@ import {
 } from '#/traffic/lanes/laneTangents';
 
 const GEOMETRY_EPSILON: number = 0.000001;
+/**
+ * Minimum boundary length needed for a pedestrian sidewalk corner.
+ */
+const MINIMUM_SIDEWALK_CORNER_LENGTH: number = 0.09;
+/**
+ * Prevents separate road mouths from competing for the same narrow sidewalk
+ * corner.
+ */
+const MINIMUM_SIDEWALK_CORNER_ANGLE: number = Math.PI / 9;
 
 /**
  * Identifies the road approach crossed by one automatic crosswalk.
@@ -124,6 +134,7 @@ export function buildRoadCrosswalks(
 
             if (
                 crosswalk === null ||
+                !hasUsableSidewalkCorners(junction, crosswalk) ||
                 hasCrosswalkOverlap(crosswalks, crosswalk)
             ) {
                 continue;
@@ -385,6 +396,168 @@ function createCrosswalk(
         sidewalkConnections: Object.freeze(sidewalkConnections),
         travelDirection: Object.freeze(tangent),
     });
+}
+
+function hasUsableSidewalkCorners(
+    junction: RoadJunctionPolygon,
+    crosswalk: RoadCrosswalk,
+): boolean {
+    const openingIndex: number | null = findRoadOpeningIndex(
+        junction,
+        crosswalk,
+    );
+
+    if (openingIndex === null) {
+        return false;
+    }
+
+    const boundarySegments: readonly JunctionBoundarySegment[] =
+        junction.boundarySegments;
+    const previousIndex: number =
+        (openingIndex - 1 + boundarySegments.length) % boundarySegments.length;
+    const nextIndex: number = (openingIndex + 1) % boundarySegments.length;
+    return (
+        hasAdequateSidewalkCornerLength(boundarySegments[previousIndex]) &&
+        hasAdequateSidewalkCornerLength(boundarySegments[nextIndex]) &&
+        hasAdequateApproachAngles(junction, crosswalk, openingIndex)
+    );
+}
+
+function hasAdequateSidewalkCornerLength(
+    segment: JunctionBoundarySegment,
+): boolean {
+    const length: number = calculateBoundarySegmentLength(segment);
+
+    return (
+        length <= GEOMETRY_EPSILON || length >= MINIMUM_SIDEWALK_CORNER_LENGTH
+    );
+}
+
+function hasAdequateApproachAngles(
+    junction: RoadJunctionPolygon,
+    crosswalk: RoadCrosswalk,
+    openingIndex: number,
+): boolean {
+    const origin: RoadPoint = moveAlongDirection(
+        crosswalk.center,
+        crosswalk.junctionDirection,
+        -((crosswalk.nearEdgeDistance + crosswalk.farEdgeDistance) / 2),
+    );
+    const openingDirection: RoadPoint = crosswalk.junctionDirection;
+
+    const result: boolean = junction.boundarySegments.every(
+        (segment, index) => {
+            if (segment.kind !== 'line' || !segment.isRoadOpening) {
+                return true;
+            }
+
+            const otherMidpoint: RoadPoint =
+                getBoundarySegmentMidpoint(segment);
+            const otherDirection: RoadPoint = {
+                x: otherMidpoint.x - origin.x,
+                z: otherMidpoint.z - origin.z,
+            };
+            const otherLength: number = Math.hypot(
+                otherDirection.x,
+                otherDirection.z,
+            );
+
+            if (index === openingIndex || otherLength <= GEOMETRY_EPSILON) {
+                return true;
+            }
+
+            return (
+                Math.abs(
+                    Math.atan2(
+                        openingDirection.x * otherDirection.z -
+                            openingDirection.z * otherDirection.x,
+                        openingDirection.x * otherDirection.x +
+                            openingDirection.z * otherDirection.z,
+                    ),
+                ) >= MINIMUM_SIDEWALK_CORNER_ANGLE
+            );
+        },
+    );
+
+    return result;
+}
+
+function getBoundarySegmentMidpoint(
+    segment: JunctionBoundarySegment,
+): RoadPoint {
+    return averagePoints(sampleJunctionBoundarySegment(segment));
+}
+
+function findRoadOpeningIndex(
+    junction: RoadJunctionPolygon,
+    crosswalk: RoadCrosswalk,
+): number | null {
+    const origin: RoadPoint = moveAlongDirection(
+        crosswalk.center,
+        crosswalk.junctionDirection,
+        -((crosswalk.nearEdgeDistance + crosswalk.farEdgeDistance) / 2),
+    );
+    const expectedStart: RoadPoint = moveAlongDirection(
+        origin,
+        crosswalk.crossingDirection,
+        crosswalk.roadEdgeOffsets[0],
+    );
+    const expectedEnd: RoadPoint = moveAlongDirection(
+        origin,
+        crosswalk.crossingDirection,
+        crosswalk.roadEdgeOffsets[1],
+    );
+    let nearestIndex: number | null = null;
+    let nearestScore: number = Number.POSITIVE_INFINITY;
+
+    junction.boundarySegments.forEach((segment, index) => {
+        if (segment.kind !== 'line' || !segment.isRoadOpening) {
+            return;
+        }
+
+        const score: number =
+            distanceToSegment(expectedStart, segment.start, segment.end) +
+            distanceToSegment(expectedEnd, segment.start, segment.end);
+
+        if (score < nearestScore) {
+            nearestIndex = index;
+            nearestScore = score;
+        }
+    });
+
+    return nearestIndex;
+}
+
+function calculateBoundarySegmentLength(
+    segment: JunctionBoundarySegment,
+): number {
+    return calculatePathLength(sampleJunctionBoundarySegment(segment));
+}
+
+function distanceToSegment(
+    point: RoadPoint,
+    start: RoadPoint,
+    end: RoadPoint,
+): number {
+    const dx: number = end.x - start.x;
+    const dz: number = end.z - start.z;
+    const lengthSquared: number = dx * dx + dz * dz;
+    const progress: number =
+        lengthSquared <= GEOMETRY_EPSILON
+            ? 0
+            : Math.max(
+                  0,
+                  Math.min(
+                      1,
+                      ((point.x - start.x) * dx + (point.z - start.z) * dz) /
+                          lengthSquared,
+                  ),
+              );
+
+    return Math.hypot(
+        point.x - start.x - progress * dx,
+        point.z - start.z - progress * dz,
+    );
 }
 
 interface CrossingFrame {

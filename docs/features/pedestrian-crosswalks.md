@@ -39,8 +39,14 @@ The edge, divider and arrow markings of the crossed section end at the
 road-side edge of the crosswalk instead of at the junction boundary, so they do
 not continue past the crossing into a slanted junction mouth.
 Candidate areas are rejected when the road is too short, when no clear position
-exists on the road, or when the generated area would overlap another generated
-crosswalk.
+exists on the road, when either adjacent sidewalk corner is too short, or when
+separate road mouths leave less than 20 degrees between their sidewalk
+directions.
+This prevents a crosswalk from competing with a neighbouring approach in a
+narrow Y or close-angle junction.
+Generated areas also cannot overlap another generated crosswalk.
+Ordinary angled T junctions and curved junctions remain eligible when their
+sidewalk corners have enough usable length.
 
 ## US presentation
 
