@@ -62,6 +62,7 @@ import {
     createAsphaltTexture,
     createCrosswalkMarkingGeometry,
     createDashedTrajectoryGeometry,
+    getRoadJunctionSurfaceRendering,
     createPolygonGeometry,
     createRoadMarkingGeometries,
     createRoadStripGeometry,
@@ -376,6 +377,7 @@ function RoadJunction({
         junction.pathProfiles?.[0] ?? junction.profile;
     const pathEndProfile: RoadProfile =
         junction.pathProfiles?.[1] ?? junction.profile;
+    const surfaceRendering = getRoadJunctionSurfaceRendering(isCurvedJoin);
     const geometry: BufferGeometry = useMemo(
         () =>
             junction.pathPoints === null
@@ -401,11 +403,15 @@ function RoadJunction({
             <mesh
                 geometry={geometry}
                 receiveShadow
-                renderOrder={isCurvedJoin ? 1 : 0}
+                renderOrder={surfaceRendering.renderOrder}
             >
                 <AsphaltMaterial
-                    shouldDisableDepthWrite={isCurvedJoin}
-                    shouldUsePolygonOffset={isCurvedJoin}
+                    shouldDisableDepthWrite={
+                        surfaceRendering.shouldDisableDepthWrite
+                    }
+                    shouldUsePolygonOffset={
+                        surfaceRendering.shouldUsePolygonOffset
+                    }
                 />
             </mesh>
             <RoadMarkingMeshes
@@ -469,7 +475,6 @@ function CrosswalkMarkingsMesh({
         <mesh geometry={geometry} renderOrder={2}>
             <meshBasicMaterial
                 color={standard.white}
-                depthTest={false}
                 side={DoubleSide}
             />
         </mesh>

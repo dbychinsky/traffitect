@@ -10,6 +10,7 @@ import { buildLaneGraph } from '#/traffic/lanes/laneGraph';
 import {
     createAsphaltTexture,
     createCrosswalkMarkingGeometry,
+    getRoadJunctionSurfaceRendering,
     getPreviewRoadMarkingLayout,
 } from '#/scene/roads/roadRenderGeometry';
 import { createRoadRenderLayout } from '#/roads/roadGeometry';
@@ -96,5 +97,23 @@ describe('getPreviewRoadMarkingLayout', () => {
         expect(Math.min(...colorValues)).toBeGreaterThanOrEqual(220);
         expect(Math.max(...colorValues)).toBeLessThanOrEqual(249);
         expect(new Set(colorValues).size).toBeGreaterThan(8);
+    });
+});
+
+describe('getRoadJunctionSurfaceRendering', () => {
+    it('draws multi-road junction surfaces above overlapping road sections', () => {
+        expect(getRoadJunctionSurfaceRendering(false)).toEqual({
+            renderOrder: 1,
+            shouldDisableDepthWrite: false,
+            shouldUsePolygonOffset: true,
+        });
+    });
+
+    it('keeps the curved junction depth-write behavior', () => {
+        expect(getRoadJunctionSurfaceRendering(true)).toEqual({
+            renderOrder: 1,
+            shouldDisableDepthWrite: true,
+            shouldUsePolygonOffset: true,
+        });
     });
 });

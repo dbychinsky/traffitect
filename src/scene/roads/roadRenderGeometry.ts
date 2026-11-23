@@ -42,6 +42,33 @@ export interface RoadMarkingGeometry {
     readonly geometry: BufferGeometry;
 }
 
+/**
+ * Defines the depth-rendering rules for an asphalt junction surface.
+ *
+ * Junctions intentionally overlap trimmed road sections slightly.
+ * Their depth offset prevents coplanar surfaces from flickering at the seam.
+ */
+export interface RoadJunctionSurfaceRendering {
+    readonly renderOrder: number;
+    readonly shouldDisableDepthWrite: boolean;
+    readonly shouldUsePolygonOffset: boolean;
+}
+
+const ROAD_JUNCTION_RENDER_ORDER: number = 1;
+
+/**
+ * Returns rendering settings that keep a junction surface above its road sections.
+ */
+export function getRoadJunctionSurfaceRendering(
+    isCurvedJoin: boolean,
+): RoadJunctionSurfaceRendering {
+    return {
+        renderOrder: ROAD_JUNCTION_RENDER_ORDER,
+        shouldDisableDepthWrite: isCurvedJoin,
+        shouldUsePolygonOffset: true,
+    };
+}
+
 /** Creates a textured strip mesh for a road or trajectory path. */
 export function createRoadStripGeometry(
     points: readonly RoadPoint[],
