@@ -84,8 +84,8 @@ export const roadWeightRule: RightOfWayRule = {
 /**
  * Applies STOP and YIELD controls before the default road-priority rules.
  *
- * Different controls give the uncontrolled or YIELD approach precedence over a
- * STOP approach. Equal controls fall through to the existing rules.
+ * Either controlled approach yields to an uncontrolled approach. When both
+ * approaches have signs, the default road-priority rules decide the conflict.
  */
 export const trafficSignRule: RightOfWayRule = {
     evaluate: (context) => {
@@ -94,14 +94,14 @@ export const trafficSignRule: RightOfWayRule = {
         const secondControl: TrafficSignType | null =
             context.secondApproachControl ?? null;
 
-        if (firstControl === 'stop' && secondControl !== 'stop') {
+        if (firstControl === 'stop' && secondControl === null) {
             return {
                 decision: 'first-yields',
                 reason: 'traffic-sign-control',
             };
         }
 
-        if (secondControl === 'stop' && firstControl !== 'stop') {
+        if (secondControl === 'stop' && firstControl === null) {
             return {
                 decision: 'second-yields',
                 reason: 'traffic-sign-control',

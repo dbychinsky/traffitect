@@ -98,6 +98,20 @@ describe('right-of-way rule order', () => {
             reason: 'traffic-sign-control',
         });
     });
+
+    it('does not give YIELD priority over STOP', () => {
+        const context: RightOfWayContext = createContext(
+            'four-lane',
+            'two-lane',
+            'stop',
+            'yield',
+        );
+
+        expect(resolveRightOfWay(context)).toMatchObject({
+            decision: 'second-yields',
+            reason: 'priority-to-heavier-road',
+        });
+    });
 });
 
 function createContext(

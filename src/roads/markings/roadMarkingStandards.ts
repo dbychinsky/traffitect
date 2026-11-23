@@ -59,6 +59,17 @@ export interface TrafficControlMarkingPresentation {
 }
 
 /**
+ * Defines the regional presentation of automatic pedestrian crosswalks.
+ */
+export interface CrosswalkMarkingPresentation {
+    readonly controlMarkingGap: number;
+    readonly crossingDepth: number;
+    readonly junctionClearance: number;
+    readonly stripeGap: number;
+    readonly stripeWidth: number;
+}
+
+/**
  * Defines the visual values used to generate and render road markings.
  */
 export interface RoadMarkingStandard {
@@ -75,6 +86,7 @@ export interface RoadMarkingStandard {
     readonly profileTransition: RoadProfileTransitionPresentation;
     readonly shouldSuppressShortJunctionDash: boolean;
     readonly trafficControl: TrafficControlMarkingPresentation;
+    readonly crosswalk: CrosswalkMarkingPresentation;
     readonly white: string;
     readonly yellow: string;
 }
@@ -179,6 +191,13 @@ export const ROAD_MARKING_STANDARDS: Readonly<
             yieldTriangleBaseWidth: 0.18,
             yieldTriangleGap: 0.12,
             yieldTriangleHeight: 0.18,
+        }),
+        crosswalk: Object.freeze({
+            controlMarkingGap: 0.02,
+            crossingDepth: 0.16,
+            junctionClearance: 0.02,
+            stripeGap: 0.09,
+            stripeWidth: 0.16,
         }),
         white: '#F3F2EB',
         yellow: '#F2C400',

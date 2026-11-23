@@ -145,6 +145,18 @@ vehicle data.
   Junction-facing dashed intervals suppress a dash shorter than the standard
   dash length, while ordinary short roads retain their existing short dash.
 
+- `src/roads/markings/crosswalkMarkings.ts` derives semantic pedestrian
+  crossing areas from the same junction layout and directed lane endpoints.
+  Crosswalk identity is based on junction and physical road approach.
+  A crosswalk is not stored in `RoadNetwork` and is independent from its US
+  stripe presentation.
+  Multi-road junction mouths use all physical lane endpoints to span the
+  paved road, including outgoing-only one-way mouths.
+  Crosswalk areas remain outside the shared junction boundary and reserve
+  space from sign-controlled approach markings.
+  `RoadNetwork` converts their continental-style bars to one batched white
+  Three.js mesh.
+
 ### Roadside Treatments
 
 - `src/roads/roadsideTreatment.ts` defines the independent roadside treatment

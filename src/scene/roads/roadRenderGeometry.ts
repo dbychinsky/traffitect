@@ -23,6 +23,7 @@ import {
     type RoadMarkingPath,
     type YieldLineRoadMarking,
 } from '#/roads/markings/roadMarkings';
+import type { CrosswalkStripeMarking } from '#/roads/markings/crosswalkMarkings';
 
 export const ROAD_ELEVATION: number = 0.04;
 export const ROAD_MARKING_ELEVATION: number = 0.012;
@@ -232,6 +233,26 @@ export function createRoadMarkingGeometries(
     });
 }
 
+/**
+ * Creates one batched geometry for all white crosswalk stripe bars.
+ */
+export function createCrosswalkMarkingGeometry(
+    stripes: readonly CrosswalkStripeMarking[],
+): BufferGeometry {
+    const geometry: BufferGeometry = new BufferGeometry();
+    const positions: number[] = [];
+    const textureCoordinates: number[] = [];
+    const indices: number[] = [];
+
+    for (const stripe of stripes) {
+        appendCrosswalkStripe(positions, textureCoordinates, indices, stripe);
+    }
+
+    setGeometryAttributes(geometry, positions, textureCoordinates, indices);
+
+    return geometry;
+}
+
 function createRoadMarkingGeometry(
     markings: readonly RoadMarking[],
 ): BufferGeometry {
@@ -247,6 +268,33 @@ function createRoadMarkingGeometry(
     setGeometryAttributes(geometry, positions, textureCoordinates, indices);
 
     return geometry;
+}
+
+function appendCrosswalkStripe(
+    positions: number[],
+    textureCoordinates: number[],
+    indices: number[],
+    stripe: CrosswalkStripeMarking,
+): void {
+    const firstVertexIndex: number = positions.length / 3;
+
+    for (const corner of stripe.corners) {
+        appendVertex(
+            positions,
+            textureCoordinates,
+            corner,
+            ROAD_ELEVATION + ROAD_MARKING_ELEVATION,
+        );
+    }
+
+    indices.push(
+        firstVertexIndex,
+        firstVertexIndex + 1,
+        firstVertexIndex + 2,
+        firstVertexIndex,
+        firstVertexIndex + 2,
+        firstVertexIndex + 3,
+    );
 }
 
 function appendRoadMarking(

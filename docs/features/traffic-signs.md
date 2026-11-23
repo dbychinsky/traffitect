@@ -38,7 +38,10 @@ YIELD signs wait for conflicting priority traffic. They do not block movements
 that have no geometric conflict.
 
 The sign-control rule runs before road-weight, left-turn, and priority-to-right
-rules. Uncontrolled junctions preserve their existing behavior.
+rules. A STOP or YIELD approach yields to an uncontrolled approach. When both
+approaches have signs, neither sign gives priority over the other; the default
+road-priority rules decide the conflict. Uncontrolled junctions preserve their
+existing behavior.
 
 ## Geometry and presentation
 
@@ -56,5 +59,7 @@ They are owned by individual signed approaches rather than stored as mutable
 network objects. Rebuilding the road geometry or changing the signs therefore
 rebuilds the markings without leaving orphan geometry.
 
-The milestone deliberately does not implement crosswalks, traffic lights,
-EU signs, priority-road signs, or generic object placement.
+The milestone deliberately does not implement traffic lights, EU signs,
+priority-road signs, or generic object placement.
+Automatic urban crosswalks are documented separately in
+[`pedestrian-crosswalks.md`](./pedestrian-crosswalks.md).

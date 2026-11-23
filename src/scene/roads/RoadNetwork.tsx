@@ -25,6 +25,12 @@ import {
     type RoadMarkingLayout,
 } from '#/roads/markings/roadMarkings';
 import {
+    buildRoadCrosswalks,
+    createCrosswalkStripeMarkings,
+    type RoadCrosswalk,
+    type CrosswalkStripeMarking,
+} from '#/roads/markings/crosswalkMarkings';
+import {
     calculateCurveGuideLabelPoint,
     createPreviewRoad,
     createRoadMarkingsByParentId,
@@ -53,6 +59,7 @@ import {
 import { sceneColors } from '#/shared/theme/colors';
 import {
     createAsphaltTexture,
+    createCrosswalkMarkingGeometry,
     createDashedTrajectoryGeometry,
     createPolygonGeometry,
     createRoadMarkingGeometries,
@@ -132,6 +139,23 @@ export function RoadNetwork(): ReactElement {
             }),
         [activeRegion.roadMarkingStandardId, laneGraph, layout, network],
     );
+    const crosswalks: readonly RoadCrosswalk[] = useMemo(
+        () =>
+            buildRoadCrosswalks(layout, laneGraph, {
+                roadsideTreatment: CURRENT_MAP_ROADSIDE_TREATMENT,
+                standard: markingLayout.standard,
+                trafficSigns: getTrafficSigns(network),
+            }),
+        [laneGraph, layout, markingLayout.standard, network],
+    );
+    const crosswalkStripes: readonly CrosswalkStripeMarking[] = useMemo(
+        () => createCrosswalkStripeMarkings(crosswalks, markingLayout.standard),
+        [crosswalks, markingLayout.standard],
+    );
+    const crosswalkGeometry: BufferGeometry = useMemo(
+        () => createCrosswalkMarkingGeometry(crosswalkStripes),
+        [crosswalkStripes],
+    );
     const trafficControlMarkings: readonly RoadMarking[] = useMemo(
         () =>
             markingLayout.markings.filter(
@@ -187,6 +211,10 @@ export function RoadNetwork(): ReactElement {
             ))}
             <RoadMarkingMeshes
                 markingGeometries={trafficControlMarkingGeometries}
+                standard={markingLayout.standard}
+            />
+            <CrosswalkMarkingsMesh
+                geometry={crosswalkGeometry}
                 standard={markingLayout.standard}
             />
             <RoadsideTreatmentMesh
@@ -413,6 +441,26 @@ function RoadMarkingMeshes({
                 </mesh>
             ))}
         </>
+    );
+}
+
+interface CrosswalkMarkingsMeshProps {
+    readonly geometry: BufferGeometry;
+    readonly standard: RoadMarkingStandard;
+}
+
+function CrosswalkMarkingsMesh({
+    geometry,
+    standard,
+}: CrosswalkMarkingsMeshProps): ReactElement {
+    return (
+        <mesh geometry={geometry} renderOrder={2}>
+            <meshBasicMaterial
+                color={standard.white}
+                depthTest={false}
+                side={DoubleSide}
+            />
+        </mesh>
     );
 }
 

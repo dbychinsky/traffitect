@@ -1,9 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { buildRoadMarkings } from '#/roads/markings/roadMarkings';
 import {
+    buildRoadCrosswalks,
+    createCrosswalkStripeMarkings,
+} from '#/roads/markings/crosswalkMarkings';
+import { DEFAULT_ROAD_MARKING_STANDARD } from '#/roads/markings/roadMarkingStandards';
+import { PERPENDICULAR_T_JUNCTION_NETWORK } from '#/roads/junctionRounding.fixture';
+import { buildLaneGraph } from '#/traffic/lanes/laneGraph';
+import {
     createAsphaltTexture,
+    createCrosswalkMarkingGeometry,
     getPreviewRoadMarkingLayout,
 } from '#/scene/roads/roadRenderGeometry';
+import { createRoadRenderLayout } from '#/roads/roadGeometry';
 
 describe('getPreviewRoadMarkingLayout', () => {
     it('uses the same explicitly selected US standard as a committed road', () => {
@@ -42,6 +51,33 @@ describe('getPreviewRoadMarkingLayout', () => {
 
         expect(previewMarkings.standard).toBe(committedMarkings.standard);
         expect(previewMarkings.markings).toEqual(committedMarkings.markings);
+    });
+
+    it('batches all crosswalk stripe bars into one indexed geometry', () => {
+        const crosswalks = buildRoadCrosswalks(
+            createRoadRenderLayout(PERPENDICULAR_T_JUNCTION_NETWORK),
+            buildLaneGraph(PERPENDICULAR_T_JUNCTION_NETWORK),
+            {
+                roadsideTreatment: 'sidewalk',
+                standard: DEFAULT_ROAD_MARKING_STANDARD,
+            },
+        );
+        const stripes = createCrosswalkStripeMarkings(
+            crosswalks,
+            DEFAULT_ROAD_MARKING_STANDARD,
+        );
+        const geometry = createCrosswalkMarkingGeometry(stripes);
+        const positions = geometry.getAttribute('position');
+        const indices = geometry.getIndex();
+
+        expect(stripes.length).toBeGreaterThan(0);
+        expect(positions.count).toBe(stripes.length * 4);
+        expect(indices?.count).toBe(stripes.length * 6);
+        expect(
+            Array.from(positions.array).every((value) =>
+                Number.isFinite(value),
+            ),
+        ).toBe(true);
     });
 
     it('creates subtle grayscale asphalt grain without dark outliers', () => {
