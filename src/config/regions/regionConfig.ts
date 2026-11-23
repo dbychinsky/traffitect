@@ -1,4 +1,5 @@
 import type { RoadMarkingStandardId } from '#/roads/markings/roadMarkingStandards';
+import type { TrafficSignStandardId } from '#/config/regions/trafficSignPresentation';
 
 /**
  * Identifies a geographic road-system region.
@@ -38,6 +39,7 @@ export type ImplementedRegionId = 'US';
 export interface RegionPreset {
     readonly id: ImplementedRegionId;
     readonly roadMarkingStandardId: RoadMarkingStandardId;
+    readonly trafficSignStandardId: TrafficSignStandardId;
 }
 
 /**
@@ -70,6 +72,7 @@ export const REGION_PRESETS: Readonly<
     US: Object.freeze({
         id: 'US',
         roadMarkingStandardId: 'US',
+        trafficSignStandardId: 'US',
     }),
 });
 

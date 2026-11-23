@@ -16,6 +16,8 @@ export type RoadIconKind =
     | 'remove'
     | 'road-type'
     | 'settings'
+    | 'stop-sign'
+    | 'yield-sign'
     | 'two-way';
 
 /** Renders a semantic SVG icon used by the road toolbar. */
@@ -66,6 +68,24 @@ export function RoadIcon({
                 <path d="M38 25l4 2-4 7h-6" />
                 <path d="M16 34a3 3 0 1 0 6 0" />
                 <path d="M28 34a3 3 0 1 0 6 0" />
+            </svg>
+        );
+    }
+
+    if (kind === 'stop-sign') {
+        return (
+            <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
+                <path d="m16 8 16 0 8 8v16l-8 8H16l-8-8V16l8-8Z" />
+                <path d="M16 24h16" />
+            </svg>
+        );
+    }
+
+    if (kind === 'yield-sign') {
+        return (
+            <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
+                <path d="m24 40-16-28h32L24 40Z" />
+                <path d="M17 28h14" />
             </svg>
         );
     }

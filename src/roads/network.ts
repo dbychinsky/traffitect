@@ -34,6 +34,11 @@ import {
     projectPointOntoSegment,
     ROAD_GEOMETRY_EPSILON as GEOMETRY_EPSILON,
 } from '#/roads/roadNetworkPrimitives';
+import {
+    getTrafficSigns,
+    pruneTrafficSigns,
+    type TrafficSign,
+} from '#/roads/trafficSigns';
 
 /**
  * Describes a junction or an end of roads at a fixed position.
@@ -60,6 +65,7 @@ export interface RoadSegment {
 export interface RoadNetwork {
     readonly nodes: readonly RoadNode[];
     readonly segments: readonly RoadSegment[];
+    readonly trafficSigns?: readonly TrafficSign[];
 }
 
 /**
@@ -163,7 +169,7 @@ const CROSSING_NODE_MERGE_DISTANCE: number = ROAD_NODE_SNAP_DISTANCE;
  * Creates an empty road network.
  */
 export function createRoadNetwork(): RoadNetwork {
-    return { nodes: [], segments: [] };
+    return { nodes: [], segments: [], trafficSigns: [] };
 }
 
 /**
@@ -329,6 +335,7 @@ function addRoadSegmentWithControlPoint(
         network: {
             nodes,
             segments: [...network.segments, segment],
+            trafficSigns: getTrafficSigns(network),
         },
         segment,
     };
@@ -384,7 +391,7 @@ export function insertRoadSegment(
 
     return {
         success: true,
-        network: { nodes: insertion.nodes, segments: insertion.segments },
+        network: createNetworkFromInsertion(insertion),
         segments: insertedSegments,
     };
 }
@@ -751,7 +758,7 @@ export function removeRoadSection(
 
         return {
             success: true,
-            network: { nodes: insertion.nodes, segments: insertion.segments },
+            network: createNetworkFromInsertion(insertion),
             removedLength: pathLength,
         };
     }
@@ -802,7 +809,7 @@ export function removeRoadSection(
 
     return {
         success: true,
-        network: { nodes: insertion.nodes, segments: insertion.segments },
+        network: createNetworkFromInsertion(insertion),
         removedLength: removalLength,
     };
 }
@@ -830,6 +837,7 @@ interface ResolvedCrossing extends SegmentCrossing {
 interface MutableRoadInsertion {
     readonly nodes: RoadNode[];
     segments: RoadSegment[];
+    trafficSigns: TrafficSign[];
 }
 
 interface SegmentPoint {
@@ -882,7 +890,25 @@ function isValidNodeReference(
 function createMutableRoadInsertion(
     network: RoadNetwork,
 ): MutableRoadInsertion {
-    return { nodes: [...network.nodes], segments: [...network.segments] };
+    return {
+        nodes: [...network.nodes],
+        segments: [...network.segments],
+        trafficSigns: [...getTrafficSigns(network)],
+    };
+}
+
+function createNetworkFromInsertion(
+    insertion: MutableRoadInsertion,
+): RoadNetwork {
+    return {
+        nodes: insertion.nodes,
+        segments: insertion.segments,
+        trafficSigns: pruneTrafficSigns({
+            nodes: insertion.nodes,
+            segments: insertion.segments,
+            trafficSigns: insertion.trafficSigns,
+        }),
+    };
 }
 
 function resolveCrossingNodes(

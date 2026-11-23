@@ -1,6 +1,7 @@
 import type { Lane, LaneConnection } from '#/traffic/lanes/laneGraph';
 import type { LaneTangent } from '#/traffic/lanes/laneTangents';
 import type { IntersectionConflict } from '#/traffic/intersections/intersectionConflicts';
+import type { TrafficSignType } from '#/roads/trafficSigns';
 import type {
     IntersectionPriorityDecision,
     IntersectionPriorityReason,
@@ -19,10 +20,12 @@ export interface ApproachDirections {
  * Contains everything a right-of-way rule may read about one conflict pair.
  */
 export interface RightOfWayContext {
+    readonly firstApproachControl?: TrafficSignType | null;
     readonly approachDirections: ApproachDirections;
     readonly conflict: IntersectionConflict;
     readonly firstConnection: LaneConnection;
     readonly firstSourceLane: Lane;
+    readonly secondApproachControl?: TrafficSignType | null;
     readonly secondConnection: LaneConnection;
     readonly secondSourceLane: Lane;
 }
@@ -76,6 +79,52 @@ export const roadWeightRule: RightOfWayRule = {
         };
     },
     id: 'road-weight',
+};
+
+/**
+ * Applies STOP and YIELD controls before the default road-priority rules.
+ *
+ * Different controls give the uncontrolled or YIELD approach precedence over a
+ * STOP approach. Equal controls fall through to the existing rules.
+ */
+export const trafficSignRule: RightOfWayRule = {
+    evaluate: (context) => {
+        const firstControl: TrafficSignType | null =
+            context.firstApproachControl ?? null;
+        const secondControl: TrafficSignType | null =
+            context.secondApproachControl ?? null;
+
+        if (firstControl === 'stop' && secondControl !== 'stop') {
+            return {
+                decision: 'first-yields',
+                reason: 'traffic-sign-control',
+            };
+        }
+
+        if (secondControl === 'stop' && firstControl !== 'stop') {
+            return {
+                decision: 'second-yields',
+                reason: 'traffic-sign-control',
+            };
+        }
+
+        if (firstControl === 'yield' && secondControl === null) {
+            return {
+                decision: 'first-yields',
+                reason: 'traffic-sign-control',
+            };
+        }
+
+        if (secondControl === 'yield' && firstControl === null) {
+            return {
+                decision: 'second-yields',
+                reason: 'traffic-sign-control',
+            };
+        }
+
+        return null;
+    },
+    id: 'traffic-sign-control',
 };
 
 /**
@@ -169,6 +218,7 @@ export const priorityToRightRule: RightOfWayRule = {
  * A future sign or light rule goes in front of the road weight rule.
  */
 export const RIGHT_OF_WAY_RULES: readonly RightOfWayRule[] = Object.freeze([
+    trafficSignRule,
     roadWeightRule,
     leftTurnYieldsRule,
     priorityToRightRule,

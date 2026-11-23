@@ -25,6 +25,7 @@ import {
     type ApproachDirections,
     type RightOfWayOutcome,
 } from '#/traffic/intersections/rightOfWayRules';
+import { getTrafficSignControl, type TrafficSign } from '#/roads/trafficSigns';
 
 export type {
     IntersectionPriorityCycle,
@@ -45,6 +46,7 @@ export type {
 export function buildIntersectionPriorities(
     laneGraph: LaneGraph,
     conflictGraph: IntersectionConflictGraph,
+    trafficSigns: readonly TrafficSign[] = [],
 ): IntersectionPriorityGraph {
     const connectionsById: ReadonlyMap<LaneConnectionId, LaneConnection> =
         new Map(
@@ -61,6 +63,11 @@ export function buildIntersectionPriorities(
             (movement) => movement.connectionId,
         ),
     );
+    const trafficSignNetwork = {
+        nodes: [],
+        segments: [],
+        trafficSigns,
+    };
     const decisions: readonly IntersectionPriorityDecisionEntry[] =
         uniqueConflicts(conflictGraph.conflicts).map((conflict) =>
             resolveConflictPriority(
@@ -68,6 +75,7 @@ export function buildIntersectionPriorities(
                 connectionsById,
                 lanesById,
                 unresolvedMovementIds,
+                trafficSignNetwork,
             ),
         );
     const immutableDecisions: readonly IntersectionPriorityDecisionEntry[] =
@@ -133,6 +141,7 @@ function resolveConflictPriority(
     connectionsById: ReadonlyMap<LaneConnectionId, LaneConnection>,
     lanesById: ReadonlyMap<string, Lane>,
     unresolvedMovementIds: ReadonlySet<LaneConnectionId>,
+    trafficSignNetwork: Parameters<typeof getTrafficSignControl>[0],
 ): IntersectionPriorityDecisionEntry {
     const firstConnection: LaneConnection | undefined = connectionsById.get(
         conflict.firstConnectionId,
@@ -182,8 +191,16 @@ function resolveConflictPriority(
         conflict,
         firstConnection,
         firstSourceLane,
+        firstApproachControl: getTrafficSignControl(trafficSignNetwork, {
+            nodeId: conflict.nodeId,
+            segmentId: firstSourceLane.segmentId,
+        }),
         secondConnection,
         secondSourceLane,
+        secondApproachControl: getTrafficSignControl(trafficSignNetwork, {
+            nodeId: conflict.nodeId,
+            segmentId: secondSourceLane.segmentId,
+        }),
     });
 
     // Two merging movements that no rule can order keep their own reason.

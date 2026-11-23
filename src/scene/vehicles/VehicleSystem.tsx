@@ -53,6 +53,7 @@ import {
     type VehicleModelSlot,
 } from '#/scene/vehicles/models/vehicleModelFactory';
 import type { RoadNetwork } from '#/roads/network';
+import { getTrafficSigns } from '#/roads/trafficSigns';
 import type { CalculatedRoute, RoutingResult } from '#/traffic/routing/model';
 
 const MAX_RENDER_FRAME_DELTA_SECONDS: number = 0.05;
@@ -116,7 +117,7 @@ export function VehicleSystem(): ReactElement {
 
     useEffect(() => {
         if (previousNetworkRef.current !== network) {
-            simulationRef.current?.reset();
+            simulationRef.current = null;
             automaticTrafficGeneratorRef.current =
                 createAutomaticTrafficGenerator(laneGraph);
             previousNetworkRef.current = network;
@@ -190,6 +191,7 @@ export function VehicleSystem(): ReactElement {
             command.type,
             command.routeSlots,
             laneGraphRef.current,
+            getTrafficSigns(previousNetworkRef.current),
             simulationRef,
             spawnBatchIdRef,
             automaticTrafficGeneratorRef,
@@ -290,6 +292,7 @@ function applyVehicleCommand(
     command: VehicleDemoCommand,
     routeSlots: readonly RouteSlotId[],
     graph: LaneGraph,
+    trafficSigns: ReturnType<typeof getTrafficSigns>,
     simulationRef: MutableRefObject<VehicleSimulation | null>,
     spawnBatchIdRef: MutableRefObject<number>,
     automaticTrafficGeneratorRef: MutableRefObject<AutomaticTrafficGenerator | null>,
@@ -299,6 +302,7 @@ function applyVehicleCommand(
             spawnVehicleRoutesForSlots(
                 routeSlots,
                 graph,
+                trafficSigns,
                 simulationRef,
                 spawnBatchIdRef,
             );
@@ -343,7 +347,9 @@ function applyVehicleCommand(
             setConfiguredRouteStatuses('ready');
             return;
         case 'start-automatic':
-            simulationRef.current ??= new VehicleSimulation(graph);
+            simulationRef.current ??= new VehicleSimulation(graph, null, {
+                trafficSigns,
+            });
             automaticTrafficGeneratorRef.current ??=
                 createAutomaticTrafficGenerator(graph);
             automaticTrafficGeneratorRef.current.setSpawnIntervalSeconds(
@@ -454,6 +460,7 @@ function syncActiveVehicleCount(simulation: VehicleSimulation): number {
 function spawnVehicleRoutesForSlots(
     routeSlots: readonly RouteSlotId[],
     graph: LaneGraph,
+    trafficSigns: ReturnType<typeof getTrafficSigns>,
     simulationRef: MutableRefObject<VehicleSimulation | null>,
     spawnBatchIdRef: MutableRefObject<number>,
 ): void {
@@ -494,7 +501,8 @@ function spawnVehicleRoutesForSlots(
     }
 
     const simulation: VehicleSimulation =
-        simulationRef.current ?? new VehicleSimulation(graph);
+        simulationRef.current ??
+        new VehicleSimulation(graph, null, { trafficSigns });
     const spawnResult: VehicleBatchSpawnResult = spawnVehicleRoutes(
         simulation,
         requests,

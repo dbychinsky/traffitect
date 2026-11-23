@@ -1,4 +1,5 @@
 import type { VehicleTypeId } from '#/traffic/vehicles/vehicleTypes';
+import type { TrafficSign } from '#/roads/trafficSigns';
 
 /**
  * Reports junction admission and clearance events collected by the simulation.
@@ -15,6 +16,10 @@ export interface JunctionSimulationMetrics {
  * Configures deterministic movement for a vehicle simulation instance.
  */
 export interface VehicleSimulationOptions {
+    /**
+     * Semantic signs that control junction admission for this simulation.
+     */
+    readonly trafficSigns?: readonly TrafficSign[];
     readonly comfortableBrakingDeceleration?: number;
     readonly maximumAcceleration?: number;
     readonly minimumFollowingGap?: number;

@@ -12,6 +12,7 @@ import {
     type VehicleTypeId,
 } from '#/traffic/vehicles/vehicleTypes';
 import { type VehicleRoutePath } from '#/traffic/vehicles/routePaths';
+import type { LaneConnectionId } from '#/traffic/lanes/laneGraph';
 import {
     sampleVehiclePath,
     type VehiclePathSample,
@@ -24,6 +25,10 @@ export interface VehicleRuntime {
      */
     readonly avoidedConnectionIds: Set<string>;
     dynamics: VehicleDynamics;
+    /**
+     * Connection for which the vehicle has completed a mandatory STOP.
+     */
+    completedStopConnectionId: LaneConnectionId | null;
     reactionDelayRemainingSeconds: number;
     route: VehicleRoute | null;
     routePaths: readonly VehicleRoutePath[];
@@ -161,6 +166,7 @@ export function createVehicleRuntime(
 
         return {
             avoidedConnectionIds: new Set(),
+            completedStopConnectionId: null,
             currentVehicle: unavailableVehicle,
             dynamics,
             reactionDelayRemainingSeconds: 0,
@@ -188,6 +194,7 @@ export function createVehicleRuntime(
 
     return {
         avoidedConnectionIds: new Set(),
+        completedStopConnectionId: null,
         currentVehicle: initialVehicle,
         dynamics,
         reactionDelayRemainingSeconds: 0,

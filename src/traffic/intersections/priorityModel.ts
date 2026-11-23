@@ -25,6 +25,7 @@ export type IntersectionPriorityReason =
     | 'priority-to-heavier-road'
     | 'priority-to-right'
     | 'same-direction-conflict'
+    | 'traffic-sign-control'
     | 'unresolved-movement';
 
 /**

@@ -13,6 +13,7 @@ import {
 } from '#/traffic/vehicles/vehicleSimulationConstants';
 import type { VehicleRuntime } from '#/traffic/vehicles/vehicleSimulationRuntime';
 import type { VehicleRoutePath } from '#/traffic/vehicles/routePaths';
+import type { TrafficSignType } from '#/roads/trafficSigns';
 import { getAbsoluteLaneProgress } from '#/traffic/vehicles/vehicleRouteProgress';
 import {
     getPreferredFollowingGap,
@@ -24,6 +25,7 @@ import {
  */
 export function createJunctionVehicleState(
     runtime: VehicleRuntime,
+    approachControl: TrafficSignType | null = null,
 ): JunctionVehicleState | null {
     const vehicle: Vehicle = runtime.currentVehicle;
     const currentPath: VehicleRoutePath | undefined =
@@ -37,6 +39,7 @@ export function createJunctionVehicleState(
         isTailInJunctionExit(vehicle)
     ) {
         return {
+            approachControl,
             connectionId: previousPath.step.id,
             id: vehicle.id,
             isInConnection: true,
@@ -49,6 +52,7 @@ export function createJunctionVehicleState(
             runtime.routePaths[runtime.routeStepIndex + 1];
 
         return {
+            approachControl,
             connectionId: currentPath.step.id,
             id: vehicle.id,
             isInConnection: true,
@@ -101,6 +105,7 @@ export function createJunctionVehicleState(
         return vehicle.speed > ONCOMING_MINIMUM_SPEED &&
             coordinationSeconds <= JUNCTION_ONCOMING_HORIZON_SECONDS
             ? {
+                  approachControl,
                   approachDistance,
                   approachLaneId: currentPath.step.id,
                   connectionId: nextPath.step.id,
@@ -114,6 +119,7 @@ export function createJunctionVehicleState(
     }
 
     return {
+        approachControl,
         approachDistance,
         approachLaneId: currentPath.step.id,
         clearanceSeconds: estimateTravelSeconds(
@@ -133,6 +139,8 @@ export function createJunctionVehicleState(
             Math.max(approachDistance - JUNCTION_STOP_LINE_DISTANCE, 0) +
                 DISTANCE_EPSILON,
         isInConnection: false,
+        hasCompletedStop:
+            runtime.completedStopConnectionId === nextPath.step.id,
         receivingLaneId:
             receivingPath?.step.kind === 'lane'
                 ? receivingPath.step.id

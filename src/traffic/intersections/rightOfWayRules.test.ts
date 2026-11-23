@@ -44,6 +44,7 @@ describe('road priority weights', () => {
 describe('right-of-way rule order', () => {
     it('applies road weight, then left turns, then priority to the right', () => {
         expect(RIGHT_OF_WAY_RULES.map((rule) => rule.id)).toEqual([
+            'traffic-sign-control',
             'road-weight',
             'left-turn-yields',
             'priority-to-right',
@@ -69,11 +70,41 @@ describe('right-of-way rule order', () => {
                 .decision,
         ).toBe('first-yields');
     });
+
+    it('makes STOP yield to an uncontrolled conflicting approach', () => {
+        const context: RightOfWayContext = createContext(
+            'two-lane',
+            'two-lane',
+            'stop',
+            null,
+        );
+
+        expect(resolveRightOfWay(context)).toMatchObject({
+            decision: 'first-yields',
+            reason: 'traffic-sign-control',
+        });
+    });
+
+    it('makes YIELD wait for an uncontrolled conflicting approach', () => {
+        const context: RightOfWayContext = createContext(
+            'two-lane',
+            'two-lane',
+            'yield',
+            null,
+        );
+
+        expect(resolveRightOfWay(context)).toMatchObject({
+            decision: 'first-yields',
+            reason: 'traffic-sign-control',
+        });
+    });
 });
 
 function createContext(
     firstProfile: RoadProfile,
     secondProfile: RoadProfile,
+    firstApproachControl: RightOfWayContext['firstApproachControl'] = null,
+    secondApproachControl: RightOfWayContext['secondApproachControl'] = null,
 ): RightOfWayContext {
     const conflict: IntersectionConflict = {
         firstConnectionId: 'first',
@@ -91,8 +122,10 @@ function createContext(
         },
         conflict,
         firstConnection: createConnection('first'),
+        firstApproachControl,
         firstSourceLane: createLane('first', firstProfile),
         secondConnection: createConnection('second'),
+        secondApproachControl,
         secondSourceLane: createLane('second', secondProfile),
     };
 }

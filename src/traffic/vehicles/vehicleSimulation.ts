@@ -53,7 +53,10 @@ import {
     findSafePhysicalStepPlan,
     updateVehicleSpeed,
 } from '#/traffic/vehicles/vehicleCollisionPlanning';
-import { getRequiredVehicleCenterDistance } from '#/traffic/vehicles/vehicleMotionPlanning';
+import {
+    getPreferredFollowingGap,
+    getRequiredVehicleCenterDistance,
+} from '#/traffic/vehicles/vehicleMotionPlanning';
 import {
     getDistanceToVehicleAhead,
     getLaneStartOffset,
@@ -99,6 +102,9 @@ import {
     REROUTE_RECHECK_SECONDS,
     STANDSTILL_SPEED,
 } from '#/traffic/vehicles/vehicleSimulationConstants';
+import type { TrafficSignType } from '#/roads/trafficSigns';
+
+const STOP_SIGN_COMPLETION_TOLERANCE: number = 0.08;
 
 /**
  * Runs multiple vehicles over immutable routes using shared fixed steps.
@@ -175,6 +181,7 @@ export class VehicleSimulation {
         this.junctionCoordinator = new JunctionCoordinator(
             graph,
             this.fixedStepSeconds,
+            options.trafficSigns ?? [],
         );
     }
 
@@ -760,6 +767,7 @@ export class VehicleSimulation {
                 plan.travelDistance,
                 plan.nextSpeed,
             );
+            this.updateCompletedStopState(runtime);
 
             if (runtime.currentVehicle.movementState === 'completed') {
                 completedVehicleIds.push(runtime.currentVehicle.id);
@@ -933,13 +941,25 @@ export class VehicleSimulation {
 
     private createJunctionStopDistances(): ReadonlyMap<VehicleId, number> {
         const junctionVehicles: JunctionVehicleState[] = [];
+        const junctionStatesByVehicleId: Map<VehicleId, JunctionVehicleState> =
+            new Map();
 
         for (const runtime of this.vehicles.values()) {
+            const nextPath: VehicleRoutePath | undefined =
+                runtime.routePaths[runtime.routeStepIndex + 1];
             const state: JunctionVehicleState | null =
-                createJunctionVehicleState(runtime);
+                createJunctionVehicleState(
+                    runtime,
+                    nextPath?.step.kind === 'connection'
+                        ? this.junctionCoordinator.getApproachControl(
+                              nextPath.step.id,
+                          )
+                        : null,
+                );
 
             if (state !== null) {
                 junctionVehicles.push(state);
+                junctionStatesByVehicleId.set(state.id, state);
             }
         }
 
@@ -962,8 +982,16 @@ export class VehicleSimulation {
 
         for (const runtime of this.vehicles.values()) {
             const vehicle: Vehicle = runtime.currentVehicle;
+            const junctionState: JunctionVehicleState | undefined =
+                junctionStatesByVehicleId.get(vehicle.id);
+            const isMandatoryStop: boolean =
+                junctionState?.approachControl === 'stop' &&
+                junctionState.hasCompletedStop !== true;
 
-            if (!admission.yieldingVehicleIds.has(vehicle.id)) {
+            if (
+                !isMandatoryStop &&
+                !admission.yieldingVehicleIds.has(vehicle.id)
+            ) {
                 continue;
             }
 
@@ -974,18 +1002,70 @@ export class VehicleSimulation {
                 continue;
             }
 
+            const stopDistanceFromJunction: number =
+                isMandatoryStop && junctionState !== undefined
+                    ? (this.junctionCoordinator.getApproachStopDistance(
+                          junctionState.connectionId,
+                      ) ?? JUNCTION_STOP_LINE_DISTANCE)
+                    : JUNCTION_STOP_LINE_DISTANCE;
             stopDistances.set(
                 vehicle.id,
                 Math.max(
                     currentPath.metrics.length -
                         vehicle.progress -
-                        JUNCTION_STOP_LINE_DISTANCE,
+                        stopDistanceFromJunction,
                     0,
                 ),
             );
         }
 
         return stopDistances;
+    }
+
+    private updateCompletedStopState(runtime: VehicleRuntime): void {
+        const currentPath: VehicleRoutePath | undefined =
+            runtime.routePaths[runtime.routeStepIndex];
+        const nextPath: VehicleRoutePath | undefined =
+            runtime.routePaths[runtime.routeStepIndex + 1];
+
+        if (
+            currentPath?.step.kind !== 'lane' ||
+            nextPath?.step.kind !== 'connection'
+        ) {
+            runtime.completedStopConnectionId = null;
+            return;
+        }
+
+        const approachControl: TrafficSignType | null =
+            this.junctionCoordinator.getApproachControl(nextPath.step.id);
+
+        if (approachControl !== 'stop') {
+            runtime.completedStopConnectionId = null;
+            return;
+        }
+
+        const approachDistance: number =
+            currentPath.metrics.length - runtime.currentVehicle.progress;
+        const stopDistance: number =
+            this.junctionCoordinator.getApproachStopDistance(
+                nextPath.step.id,
+            ) ?? JUNCTION_STOP_LINE_DISTANCE;
+        const minimumStopDistance: number = Math.max(
+            stopDistance - STOP_SIGN_COMPLETION_TOLERANCE,
+            0,
+        );
+        const maximumStopDistance: number =
+            stopDistance +
+            getPreferredFollowingGap(runtime.currentVehicle) +
+            STOP_SIGN_COMPLETION_TOLERANCE;
+        const isStoppedAtSign: boolean =
+            runtime.currentVehicle.speed <= STANDSTILL_SPEED &&
+            approachDistance >= minimumStopDistance &&
+            approachDistance <= maximumStopDistance;
+
+        if (isStoppedAtSign) {
+            runtime.completedStopConnectionId = nextPath.step.id;
+        }
     }
 
     private createBlockedConnectionIds(): ReadonlySet<string> {

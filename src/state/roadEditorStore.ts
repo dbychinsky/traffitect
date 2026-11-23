@@ -33,10 +33,22 @@ import {
     type RoadPoint,
     type RoadProfile,
 } from '#/roads/model';
+import {
+    createTrafficSignId,
+    removeTrafficSign,
+    setTrafficSign,
+    type TrafficSignType,
+} from '#/roads/trafficSigns';
+import type { TrafficSignApproachSelection } from '#/traffic/signs/trafficSignPlacement';
 /**
  * Names the road shapes: straight, or curved through a control point.
  */
 export type RoadShape = 'straight' | 'curved';
+
+/**
+ * Selects the traffic-sign editor operation.
+ */
+export type TrafficSignEditMode = TrafficSignType | 'remove';
 
 /**
  * Holds the road network, the road being drawn, and the tool settings of the
@@ -50,6 +62,8 @@ export interface RoadEditorState {
     readonly draft: RoadDraft | null;
     readonly isRoadToolActive: boolean;
     readonly isRoadRemovalToolActive: boolean;
+    readonly trafficSignEditMode: TrafficSignEditMode | null;
+    readonly hoveredTrafficSignApproach: TrafficSignApproachSelection | null;
     readonly isRoadMagnetEnabled: boolean;
     readonly isAngleSnapEnabled: boolean;
     readonly selectedRoadShape: RoadShape;
@@ -85,6 +99,11 @@ export interface RoadEditorState {
     finishRoad: () => void;
     finishRoadWithoutPreviewSection: () => void;
     cancelRoad: () => void;
+    selectTrafficSignMode: (mode: TrafficSignEditMode | null) => void;
+    setHoveredTrafficSignApproach: (
+        approach: TrafficSignApproachSelection | null,
+    ) => void;
+    placeTrafficSign: (approach: TrafficSignApproachSelection) => void;
 }
 
 /**
@@ -99,6 +118,8 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
         draft: null,
         isRoadToolActive: false,
         isRoadRemovalToolActive: false,
+        trafficSignEditMode: null,
+        hoveredTrafficSignApproach: null,
         isRoadMagnetEnabled: true,
         isAngleSnapEnabled: true,
         selectedRoadShape: 'straight',
@@ -109,6 +130,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
             set({
                 isRoadToolActive: true,
                 isRoadRemovalToolActive: false,
+                trafficSignEditMode: null,
                 hoveredRoadSegment: null,
             }),
         selectRoadRemovalTool: () =>
@@ -116,6 +138,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                 draft: null,
                 isRoadToolActive: false,
                 isRoadRemovalToolActive: true,
+                trafficSignEditMode: null,
                 hoveredRoadConnection: null,
                 hoveredRoadSegment: null,
             }),
@@ -124,6 +147,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                 draft: null,
                 isRoadToolActive: false,
                 isRoadRemovalToolActive: false,
+                trafficSignEditMode: null,
                 hoveredRoadConnection: null,
                 hoveredRoadSegment: null,
             }),
@@ -197,6 +221,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                           isRoadRemovalToolActive: false,
                           hoveredRoadConnection: null,
                           hoveredRoadSegment: null,
+                          hoveredTrafficSignApproach: null,
                       },
             ),
         selectRoadTool: (profile: RoadProfile, shape: RoadShape) =>
@@ -218,6 +243,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                           isRoadRemovalToolActive: false,
                           hoveredRoadConnection: null,
                           hoveredRoadSegment: null,
+                          hoveredTrafficSignApproach: null,
                       };
             }),
         setHoveredRoadConnection: (connection: RoadConnection | null) =>
@@ -238,6 +264,77 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                           hoveredRoadConnection: null,
                       },
             ),
+        selectTrafficSignMode: (mode: TrafficSignEditMode | null) =>
+            set({
+                trafficSignEditMode: mode,
+                draft: null,
+                isRoadToolActive: false,
+                isRoadRemovalToolActive: false,
+                hoveredRoadConnection: null,
+                hoveredRoadSegment: null,
+                hoveredTrafficSignApproach: null,
+            }),
+        setHoveredTrafficSignApproach: (
+            approach: TrafficSignApproachSelection | null,
+        ) =>
+            set((state) =>
+                state.hoveredTrafficSignApproach?.nodeId === approach?.nodeId &&
+                state.hoveredTrafficSignApproach?.segmentId ===
+                    approach?.segmentId
+                    ? state
+                    : { hoveredTrafficSignApproach: approach },
+            ),
+        placeTrafficSign: (approach: TrafficSignApproachSelection) =>
+            set((state) => {
+                if (state.trafficSignEditMode === null) {
+                    return state;
+                }
+
+                const existingSign = state.network.trafficSigns?.find(
+                    (sign) =>
+                        sign.nodeId === approach.nodeId &&
+                        sign.segmentId === approach.segmentId,
+                );
+
+                if (state.trafficSignEditMode === 'remove') {
+                    if (existingSign === undefined) {
+                        return state;
+                    }
+
+                    return {
+                        network: removeTrafficSign(state.network, approach),
+                        undoStack: [...state.undoStack, state.network],
+                        redoStack: [],
+                    };
+                }
+
+                const result = setTrafficSign(state.network, {
+                    headingRadians: approach.headingRadians,
+                    id: createTrafficSignId(approach),
+                    nodeId: approach.nodeId,
+                    position: approach.position,
+                    segmentId: approach.segmentId,
+                    type: state.trafficSignEditMode,
+                });
+
+                if (!result.success) {
+                    return state;
+                }
+
+                if (
+                    existingSign?.type === result.sign.type &&
+                    existingSign.position.x === result.sign.position.x &&
+                    existingSign.position.z === result.sign.position.z
+                ) {
+                    return state;
+                }
+
+                return {
+                    network: result.network,
+                    undoStack: [...state.undoStack, state.network],
+                    redoStack: [],
+                };
+            }),
         removeRoadAtPoint: (pointerPoint: RoadPoint) =>
             set((state) => {
                 const hit: RoadSegmentHit | null = findNearestRoadSegment(

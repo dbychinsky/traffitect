@@ -16,6 +16,8 @@ describe('RoadToolbar', () => {
             draft: null,
             isRoadToolActive: false,
             isRoadRemovalToolActive: false,
+            trafficSignEditMode: null,
+            hoveredTrafficSignApproach: null,
             isRoadMagnetEnabled: true,
             isAngleSnapEnabled: true,
             selectedRoadShape: 'straight',
@@ -119,6 +121,27 @@ describe('RoadToolbar', () => {
             true,
         );
         expect(useRoadEditorStore.getState().isRoadToolActive).toBe(false);
+    });
+
+    it('selects and cancels traffic sign editing modes', () => {
+        render(<RoadToolbar />);
+
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Place STOP sign' }),
+        );
+
+        expect(useRoadEditorStore.getState().trafficSignEditMode).toBe('stop');
+        expect(
+            screen.getByRole('button', { name: 'Place STOP sign' }),
+        ).toHaveAttribute('aria-pressed', 'true');
+
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Place YIELD sign' }),
+        );
+
+        expect(useRoadEditorStore.getState().trafficSignEditMode).toBe('yield');
+        fireEvent.keyDown(window, { key: 'Escape' });
+        expect(useRoadEditorStore.getState().trafficSignEditMode).toBeNull();
     });
 
     it('selects the four-lane curved road tool', () => {

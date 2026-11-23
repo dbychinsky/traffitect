@@ -28,6 +28,10 @@ import {
 } from '#/state/vehicleRoutingStore';
 import { PreviewValidationThrottle } from '#/scene/roads/previewValidationThrottle';
 import type { RoutingLanePosition } from '#/traffic/routing/model';
+import {
+    findNearestTrafficSignApproach,
+    type TrafficSignApproachSelection,
+} from '#/traffic/signs/trafficSignPlacement';
 
 const INPUT_SURFACE_ELEVATION: number = 0.01;
 const RIGHT_CLICK_MOVEMENT_THRESHOLD: number = 4;
@@ -48,6 +52,9 @@ export function RoadEditorInput(): ReactElement {
     );
     const isRoadRemovalToolActive: boolean = useRoadEditorStore(
         (state) => state.isRoadRemovalToolActive,
+    );
+    const trafficSignEditMode = useRoadEditorStore(
+        (state) => state.trafficSignEditMode,
     );
     const draft: RoadDraft | null = useRoadEditorStore((state) => state.draft);
     const network: RoadNetwork = useRoadEditorStore((state) => state.network);
@@ -72,6 +79,13 @@ export function RoadEditorInput(): ReactElement {
     ) => void = useRoadEditorStore((state) => state.setHoveredRoadConnection);
     const setHoveredRoadSegment: (segment: RoadSegmentHit | null) => void =
         useRoadEditorStore((state) => state.setHoveredRoadSegment);
+    const setHoveredTrafficSignApproach: (
+        approach: TrafficSignApproachSelection | null,
+    ) => void = useRoadEditorStore(
+        (state) => state.setHoveredTrafficSignApproach,
+    );
+    const placeTrafficSign: (approach: TrafficSignApproachSelection) => void =
+        useRoadEditorStore((state) => state.placeTrafficSign);
     const selectionMode: RouteSelectionMode = useVehicleRoutingStore(
         (state) => state.selectionMode,
     );
@@ -174,6 +188,17 @@ export function RoadEditorInput(): ReactElement {
             return;
         }
 
+        if (trafficSignEditMode !== null) {
+            setHoveredTrafficSignApproach(
+                findNearestTrafficSignApproach(
+                    network,
+                    laneGraph,
+                    pointerPoint,
+                ),
+            );
+            return;
+        }
+
         if (isRoadRemovalToolActive) {
             const nearestSegment: RoadSegmentHit | null =
                 findNearestRoadSegment(network, pointerPoint);
@@ -209,6 +234,20 @@ export function RoadEditorInput(): ReactElement {
         event.stopPropagation();
 
         const pointerPoint: RoadPoint = toRoadPoint(event);
+
+        if (trafficSignEditMode !== null) {
+            const approach: TrafficSignApproachSelection | null =
+                findNearestTrafficSignApproach(
+                    network,
+                    laneGraph,
+                    pointerPoint,
+                );
+
+            if (approach !== null) {
+                placeTrafficSign(approach);
+            }
+            return;
+        }
 
         if (selectionMode !== 'none') {
             selectRoutingPosition(pointerPoint);

@@ -1,5 +1,9 @@
 import { useEffect, type ReactElement } from 'react';
-import { useRoadEditorStore, type RoadShape } from '#/state/roadEditorStore';
+import {
+    useRoadEditorStore,
+    type RoadShape,
+    type TrafficSignEditMode,
+} from '#/state/roadEditorStore';
 import {
     getRoadProfileWithDirection,
     isOneWayRoadProfile,
@@ -56,6 +60,11 @@ export function RoadToolbar(): ReactElement {
     const selectRoadRemovalTool: () => void = useRoadEditorStore(
         (state) => state.selectRoadRemovalTool,
     );
+    const selectTrafficSignMode: (mode: TrafficSignEditMode | null) => void =
+        useRoadEditorStore((state) => state.selectTrafficSignMode);
+    const trafficSignEditMode: TrafficSignEditMode | null = useRoadEditorStore(
+        (state) => state.trafficSignEditMode,
+    );
     const selectRoadTool: (profile: RoadProfile, shape: RoadShape) => void =
         useRoadEditorStore((state) => state.selectRoadTool);
     const setRoadMagnetEnabled: (isEnabled: boolean) => void =
@@ -63,7 +72,11 @@ export function RoadToolbar(): ReactElement {
     const undo: () => void = useRoadEditorStore((state) => state.undo);
 
     useRoadKeyboardControls(
-        isRoadToolActive || isRoadRemovalToolActive,
+        isRoadToolActive ||
+            isRoadRemovalToolActive ||
+            trafficSignEditMode !== null,
+        isRoadToolActive,
+        isRoadRemovalToolActive,
         draft !== null,
         selectedRoadShape,
         activateRoadTool,
@@ -72,6 +85,7 @@ export function RoadToolbar(): ReactElement {
         cancelRoad,
         undo,
         redo,
+        selectTrafficSignMode,
     );
 
     return (
@@ -186,6 +200,36 @@ export function RoadToolbar(): ReactElement {
                     isWide
                     onClick={selectRoadRemovalTool}
                 />
+                <RoadOptionButton
+                    isActive={trafficSignEditMode === 'stop'}
+                    ariaLabel="Place STOP sign"
+                    icon="stop-sign"
+                    onClick={() =>
+                        selectTrafficSignMode(
+                            trafficSignEditMode === 'stop' ? null : 'stop',
+                        )
+                    }
+                />
+                <RoadOptionButton
+                    isActive={trafficSignEditMode === 'yield'}
+                    ariaLabel="Place YIELD sign"
+                    icon="yield-sign"
+                    onClick={() =>
+                        selectTrafficSignMode(
+                            trafficSignEditMode === 'yield' ? null : 'yield',
+                        )
+                    }
+                />
+                <RoadOptionButton
+                    isActive={trafficSignEditMode === 'remove'}
+                    ariaLabel="Remove traffic sign"
+                    icon="remove"
+                    onClick={() =>
+                        selectTrafficSignMode(
+                            trafficSignEditMode === 'remove' ? null : 'remove',
+                        )
+                    }
+                />
             </div>
             <div className={styles.group}>
                 <ToolbarSectionHeader icon="history" title="History" />
@@ -235,6 +279,8 @@ function isSameRoadProfileFamily(
 
 function useRoadKeyboardControls(
     isToolActive: boolean,
+    isRoadToolActive: boolean,
+    isRoadRemovalToolActive: boolean,
     hasDraft: boolean,
     selectedRoadShape: RoadShape,
     activateRoadTool: () => void,
@@ -243,6 +289,7 @@ function useRoadKeyboardControls(
     cancelRoad: () => void,
     undo: () => void,
     redo: () => void,
+    selectTrafficSignMode: (mode: TrafficSignEditMode | null) => void,
 ): void {
     useEffect(() => {
         const onKeyDown: (event: KeyboardEvent) => void = (
@@ -274,6 +321,11 @@ function useRoadKeyboardControls(
             }
 
             if (event.key === 'Escape') {
+                if (!isRoadToolActive && !isRoadRemovalToolActive) {
+                    selectTrafficSignMode(null);
+                    return;
+                }
+
                 if (hasDraft) {
                     cancelRoad();
                 } else {
@@ -291,9 +343,12 @@ function useRoadKeyboardControls(
         deactivateRoadTool,
         finishRoad,
         hasDraft,
+        isRoadRemovalToolActive,
+        isRoadToolActive,
         isToolActive,
         redo,
         selectedRoadShape,
+        selectTrafficSignMode,
         undo,
     ]);
 }

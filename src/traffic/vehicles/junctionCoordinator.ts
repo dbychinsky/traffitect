@@ -1,4 +1,10 @@
-import type { LaneConnectionId, LaneGraph } from '#/traffic/lanes/laneGraph';
+import type {
+    Lane,
+    LaneConnectionId,
+    LaneGraph,
+} from '#/traffic/lanes/laneGraph';
+import type { TrafficSign, TrafficSignType } from '#/roads/trafficSigns';
+import type { RoadPoint } from '#/roads/model';
 import {
     buildIntersectionConflicts,
     buildIntersectionPriorities,
@@ -28,6 +34,7 @@ const ONCOMING_GAP_MARGIN_SECONDS: number = 0.5;
  * Vehicles slower than this are queueing, not arriving, and are not oncoming.
  */
 export const ONCOMING_MINIMUM_SPEED: number = 0.3;
+const STOP_DISTANCE_EPSILON: number = 0.000001;
 
 /**
  * Priority reasons that make a vehicle wait for a gap.
@@ -46,6 +53,10 @@ const GAP_PRIORITY_REASONS: ReadonlySet<string> = new Set([
  * Describes one vehicle that is approaching or occupying a junction movement.
  */
 export interface JunctionVehicleState {
+    /**
+     * Sign control on the incoming approach.
+     */
+    readonly approachControl?: TrafficSignType | null;
     /**
      * Distance remaining on the approach lane before the connection.
      */
@@ -87,6 +98,10 @@ export interface JunctionVehicleState {
      */
     readonly isCommittedToEntry?: boolean;
     readonly isInConnection: boolean;
+    /**
+     * Marks that a STOP vehicle has completed its mandatory full stop.
+     */
+    readonly hasCompletedStop?: boolean;
     /**
      * Identifies the lane that receives this movement after the junction.
      */
@@ -132,6 +147,14 @@ export class JunctionCoordinator {
     > = new Map();
     private readonly mergeFairnessWaitTicks: number;
     private readonly conflictedConnectionIds: ReadonlySet<LaneConnectionId>;
+    private readonly approachControlsByConnection: ReadonlyMap<
+        LaneConnectionId,
+        TrafficSignType
+    >;
+    private readonly stopDistancesByConnection: ReadonlyMap<
+        LaneConnectionId,
+        number
+    >;
 
     /**
      * @param fixedStepSeconds Simulation step that advances the waiting
@@ -140,6 +163,7 @@ export class JunctionCoordinator {
     constructor(
         graph: LaneGraph,
         fixedStepSeconds: number = DEFAULT_FIXED_STEP_SECONDS,
+        trafficSigns: readonly TrafficSign[] = [],
     ) {
         this.mergeFairnessWaitTicks = Math.max(
             1,
@@ -148,7 +172,7 @@ export class JunctionCoordinator {
         const conflicts: IntersectionConflictGraph =
             buildIntersectionConflicts(graph);
         const priorities: IntersectionPriorityGraph =
-            buildIntersectionPriorities(graph, conflicts);
+            buildIntersectionPriorities(graph, conflicts, trafficSigns);
         this.conflictedConnectionIds = new Set(
             priorities.decisions.flatMap((decision) => [
                 decision.firstConnectionId,
@@ -163,6 +187,14 @@ export class JunctionCoordinator {
                 ),
                 decision,
             ]),
+        );
+        this.approachControlsByConnection = createApproachControls(
+            graph,
+            trafficSigns,
+        );
+        this.stopDistancesByConnection = createStopDistances(
+            graph,
+            trafficSigns,
         );
     }
 
@@ -225,6 +257,7 @@ export class JunctionCoordinator {
         for (const vehicle of approachingVehicles) {
             if (
                 yieldingToOncomingIds.has(vehicle.id) ||
+                this.requiresMandatoryStop(vehicle) ||
                 blockedConnectionIds.has(vehicle.connectionId) ||
                 this.hasForeignReceivingLaneReservation(vehicle) ||
                 this.hasOlderMergingCompetitor(vehicle, approachingVehicles) ||
@@ -701,6 +734,7 @@ export class JunctionCoordinator {
             .filter(
                 (candidate) =>
                     !blockedConnectionIds.has(candidate.connectionId) &&
+                    !this.requiresMandatoryStop(candidate) &&
                     !vehicles.some(
                         (other) =>
                             other.isInConnection &&
@@ -730,6 +764,7 @@ export class JunctionCoordinator {
             if (
                 this.activeGrantedConnectionIds.has(candidate.connectionId) ||
                 yieldingToOncomingIds.has(candidate.id) ||
+                this.requiresMandatoryStop(candidate) ||
                 blockedConnectionIds.has(candidate.connectionId) ||
                 (yieldingVehicleIds.has(candidate.id) &&
                     !this.canOverrideYieldForMergeFairness(
@@ -765,6 +800,28 @@ export class JunctionCoordinator {
                 yieldingVehicleIds,
             );
         }
+    }
+
+    /**
+     * Returns the control installed on a connection's incoming approach.
+     */
+    getApproachControl(connectionId: LaneConnectionId): TrafficSignType | null {
+        return this.approachControlsByConnection.get(connectionId) ?? null;
+    }
+
+    /**
+     * Returns the distance from a signed approach stop position to its junction.
+     */
+    getApproachStopDistance(connectionId: LaneConnectionId): number | null {
+        return this.stopDistancesByConnection.get(connectionId) ?? null;
+    }
+
+    private requiresMandatoryStop(vehicle: JunctionVehicleState): boolean {
+        return (
+            !vehicle.isInConnection &&
+            vehicle.approachControl === 'stop' &&
+            vehicle.hasCompletedStop !== true
+        );
     }
 
     private releaseInactiveGrants(
@@ -820,4 +877,153 @@ export class JunctionCoordinator {
             }
         }
     }
+}
+
+function createApproachControls(
+    graph: LaneGraph,
+    trafficSigns: readonly TrafficSign[],
+): ReadonlyMap<LaneConnectionId, TrafficSignType> {
+    const controlsByApproach: ReadonlyMap<string, TrafficSignType> = new Map(
+        trafficSigns.map((sign) => [
+            createApproachKey(sign.nodeId, sign.segmentId),
+            sign.type,
+        ]),
+    );
+    const lanesById: ReadonlyMap<string, LaneGraph['lanes'][number]> = new Map(
+        graph.lanes.map((lane) => [lane.id, lane]),
+    );
+    const controlsByConnection: Map<LaneConnectionId, TrafficSignType> =
+        new Map();
+
+    for (const connection of graph.connections) {
+        const sourceLane = lanesById.get(connection.sourceLaneId);
+        const control: TrafficSignType | undefined =
+            sourceLane === undefined
+                ? undefined
+                : controlsByApproach.get(
+                      createApproachKey(
+                          connection.nodeId,
+                          sourceLane.segmentId,
+                      ),
+                  );
+
+        if (control !== undefined) {
+            controlsByConnection.set(connection.id, control);
+        }
+    }
+
+    return controlsByConnection;
+}
+
+function createApproachKey(nodeId: string, segmentId: string): string {
+    return `${nodeId}|${segmentId}`;
+}
+
+function createStopDistances(
+    graph: LaneGraph,
+    trafficSigns: readonly TrafficSign[],
+): ReadonlyMap<LaneConnectionId, number> {
+    const lanesById: ReadonlyMap<string, Lane> = new Map(
+        graph.lanes.map((lane) => [lane.id, lane]),
+    );
+    const signsByApproach: ReadonlyMap<string, TrafficSign> = new Map(
+        trafficSigns
+            .filter((sign) => sign.type === 'stop')
+            .map((sign) => [
+                createApproachKey(sign.nodeId, sign.segmentId),
+                sign,
+            ]),
+    );
+    const stopDistances: Map<LaneConnectionId, number> = new Map();
+
+    for (const connection of graph.connections) {
+        const sourceLane: Lane | undefined = lanesById.get(
+            connection.sourceLaneId,
+        );
+        const sign: TrafficSign | undefined =
+            sourceLane === undefined
+                ? undefined
+                : signsByApproach.get(
+                      createApproachKey(
+                          connection.nodeId,
+                          sourceLane.segmentId,
+                      ),
+                  );
+
+        if (sourceLane === undefined || sign === undefined) {
+            continue;
+        }
+
+        stopDistances.set(
+            connection.id,
+            calculateDistanceFromSignToLaneEnd(sourceLane, sign.position),
+        );
+    }
+
+    return stopDistances;
+}
+
+function calculateDistanceFromSignToLaneEnd(
+    lane: Lane,
+    signPosition: RoadPoint,
+): number {
+    let distanceFromLaneStart: number = 0;
+    let nearestDistanceToSign: number = Number.POSITIVE_INFINITY;
+    let distanceToNearestProjection: number = 0;
+
+    for (let index: number = 1; index < lane.centerline.length; index += 1) {
+        const start: RoadPoint = lane.centerline[index - 1];
+        const end: RoadPoint = lane.centerline[index];
+        const segmentLength: number = Math.hypot(
+            end.x - start.x,
+            end.z - start.z,
+        );
+        const progress: number = getSegmentProgress(start, end, signPosition);
+        const projected: RoadPoint = {
+            x: start.x + (end.x - start.x) * progress,
+            z: start.z + (end.z - start.z) * progress,
+        };
+        const distanceToProjection: number = Math.hypot(
+            projected.x - signPosition.x,
+            projected.z - signPosition.z,
+        );
+
+        if (distanceToProjection < nearestDistanceToSign) {
+            nearestDistanceToSign = distanceToProjection;
+            distanceToNearestProjection =
+                distanceFromLaneStart + segmentLength * progress;
+        }
+
+        distanceFromLaneStart += segmentLength;
+    }
+
+    return Math.max(
+        distanceFromLaneStart - distanceToNearestProjection,
+        STOP_DISTANCE_EPSILON,
+    );
+}
+
+function getSegmentProgress(
+    start: RoadPoint,
+    end: RoadPoint,
+    point: RoadPoint,
+): number {
+    const directionX: number = end.x - start.x;
+    const directionZ: number = end.z - start.z;
+    const lengthSquared: number =
+        directionX * directionX + directionZ * directionZ;
+
+    if (lengthSquared <= STOP_DISTANCE_EPSILON) {
+        return 0;
+    }
+
+    return Math.max(
+        0,
+        Math.min(
+            1,
+            ((point.x - start.x) * directionX +
+                (point.z - start.z) * directionZ) /
+                lengthSquared,
+        ),
+    );
 }

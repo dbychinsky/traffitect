@@ -10,6 +10,7 @@ vehicle routing, a fixed-step vehicle simulation for two route slots, and a
 seeded automatic traffic generator with a ten-vehicle demo fleet.
 It includes same-path car following, intersection priorities, junction yielding,
 and world-space physical vehicle-overlap checks.
+It also supports semantic STOP and YIELD signs on junction approaches.
 It does not contain lane changes, traffic lights, or persistence.
 
 ## Application Flow
@@ -110,7 +111,9 @@ vehicle data.
   Future sign rendering resolves regional presentation from the map preset,
   while semantic sign meaning and traffic rules remain independent domain
   concerns.
-  No region-dependent traffic behavior is implemented yet.
+  The implemented US preset selects the current sign presentation.
+  Semantic sign meaning remains independent from regional rendering.
+  No EU sign presentation or regional traffic-rule variant is implemented.
 - `src/roads/markings/roadMarkings.ts` derives immutable, ordered road-marking
   layouts from `RoadRenderLayout` sections and curved-junction paths.
   Multi-road section markings are clipped against the shared junction's

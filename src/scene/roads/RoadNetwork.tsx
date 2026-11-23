@@ -41,6 +41,7 @@ import type {
     RoadNetwork as RoadNetworkData,
     RoadSegmentHit,
 } from '#/roads/network';
+import { getTrafficSigns } from '#/roads/trafficSigns';
 import {
     type Road,
     type RoadDraft,
@@ -61,6 +62,7 @@ import {
     type RoadMarkingGeometry,
 } from '#/scene/roads/roadRenderGeometry';
 import { createRoadsideGeometry } from '#/scene/roads/roadsideRenderGeometry';
+import { TrafficSignMeshes } from '#/scene/roads/TrafficSignMeshes';
 import type { RoadsideTreatment } from '#/roads/roadsideTreatment';
 import { useRoadEditorStore, type RoadShape } from '#/state/roadEditorStore';
 import styles from './RoadNetwork.module.css';
@@ -101,6 +103,9 @@ export function RoadNetwork(): ReactElement {
     );
     const hoveredRoadSegment: RoadSegmentHit | null = useRoadEditorStore(
         (state) => state.hoveredRoadSegment,
+    );
+    const hoveredTrafficSignApproach = useRoadEditorStore(
+        (state) => state.hoveredTrafficSignApproach,
     );
     const mapSettings: MapSettings = useRoadEditorStore(
         (state) => state.mapSettings,
@@ -164,6 +169,11 @@ export function RoadNetwork(): ReactElement {
             <RoadsideTreatmentMesh
                 layout={layout}
                 treatment={CURRENT_MAP_ROADSIDE_TREATMENT}
+            />
+            <TrafficSignMeshes
+                hoveredApproach={hoveredTrafficSignApproach}
+                signs={getTrafficSigns(network)}
+                standardId={activeRegion.trafficSignStandardId}
             />
             {previewRoad === null ? null : (
                 <>

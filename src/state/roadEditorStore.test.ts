@@ -23,6 +23,8 @@ describe('useRoadEditorStore', () => {
             draft: null,
             isRoadToolActive: false,
             isRoadRemovalToolActive: false,
+            trafficSignEditMode: null,
+            hoveredTrafficSignApproach: null,
             isRoadMagnetEnabled: true,
             isAngleSnapEnabled: true,
             selectedRoadShape: 'straight',

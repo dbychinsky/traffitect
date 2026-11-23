@@ -23,6 +23,7 @@ import type {
 } from '#/traffic/intersections/priorityModel';
 import type { IntersectionConflict } from '#/traffic/intersections/intersectionConflicts';
 import type { RoutingResult } from '#/traffic/routing/model';
+import type { TrafficSign } from '#/roads/trafficSigns';
 
 const NODES = [
     { id: 'west', point: { x: -10, z: 0 } },
@@ -261,6 +262,236 @@ describe('VehicleSimulation', () => {
         expect(simulation.getVehicle(yieldingVehicleId)?.speed).toBeGreaterThan(
             0,
         );
+    });
+
+    it('completes a STOP route after a safe mandatory stop', () => {
+        const graph: LaneGraph = createXIntersectionGraph();
+        const route: VehicleRoute = createCrossingRoute(
+            graph,
+            'west-road:forward:0',
+            'east-road:forward:0',
+        );
+        const simulation: VehicleSimulation = new VehicleSimulation(
+            graph,
+            null,
+            {
+                fixedStepSeconds: 0.05,
+                speed: 2,
+                trafficSigns: [createStopSign('west-road')],
+            },
+        );
+
+        expect(simulation.spawn('stop-vehicle', route)).not.toBeNull();
+        advanceSimulation(simulation, 12, 0.05);
+
+        const vehicle: Vehicle | null = simulation.getVehicle('stop-vehicle');
+
+        expect(vehicle).not.toBeNull();
+        expect(vehicle?.movementState).toBe('completed');
+        expect(simulation.getCompletedVehicleCount()).toBe(1);
+    });
+
+    it('waits at STOP for conflicting traffic and resumes after it clears', () => {
+        const graph: LaneGraph = createXIntersectionGraph();
+        const stopRoute: VehicleRoute = createCrossingRoute(
+            graph,
+            'west-road:forward:0',
+            'east-road:forward:0',
+        );
+        const conflictingRoute: VehicleRoute = createCrossingRoute(
+            graph,
+            'south-road:forward:0',
+            'north-road:forward:0',
+        );
+        const simulation: VehicleSimulation = new VehicleSimulation(
+            graph,
+            null,
+            {
+                fixedStepSeconds: 0.05,
+                speed: 2,
+                trafficSigns: [createStopSign('west-road')],
+            },
+        );
+
+        expect(simulation.spawn('stop-vehicle', stopRoute)).not.toBeNull();
+        expect(
+            simulation.spawn(
+                'conflicting-vehicle',
+                conflictingRoute,
+                5,
+                0.5,
+                0.5,
+            ),
+        ).not.toBeNull();
+
+        advanceSimulation(simulation, 5.5, 0.05);
+
+        expect(simulation.getVehicle('stop-vehicle')?.speed).toBeLessThan(0.1);
+
+        advanceSimulation(simulation, 8, 0.05);
+
+        expect(simulation.getVehicle('stop-vehicle')).not.toBeNull();
+        expect(simulation.getVehicle('stop-vehicle')?.speed).toBeGreaterThan(0);
+    });
+
+    it('resolves two opposing STOP approaches without a permanent deadlock', () => {
+        const graph: LaneGraph = createXIntersectionGraph();
+        const westToEast: VehicleRoute = createCrossingRoute(
+            graph,
+            'west-road:forward:0',
+            'east-road:forward:0',
+        );
+        const eastToWest: VehicleRoute = createCrossingRoute(
+            graph,
+            'east-road:backward:0',
+            'west-road:backward:0',
+        );
+        const simulation: VehicleSimulation = new VehicleSimulation(
+            graph,
+            null,
+            {
+                fixedStepSeconds: 0.05,
+                speed: 2,
+                trafficSigns: [
+                    createStopSignAtLane(
+                        graph,
+                        'west-road:forward:0',
+                        'west-road',
+                    ),
+                    createStopSignAtLane(
+                        graph,
+                        'east-road:backward:0',
+                        'east-road',
+                    ),
+                ],
+            },
+        );
+
+        expect(simulation.spawn('west-vehicle', westToEast)).not.toBeNull();
+        expect(simulation.spawn('east-vehicle', eastToWest)).not.toBeNull();
+
+        advanceSimulation(simulation, 25, 0.05);
+
+        expect(simulation.getCompletedVehicleCount()).toBe(2);
+    });
+
+    it('releases multiple vehicles queued behind one STOP approach in order', () => {
+        const graph: LaneGraph = createXIntersectionGraph();
+        const route: VehicleRoute = createCrossingRoute(
+            graph,
+            'west-road:forward:0',
+            'east-road:forward:0',
+        );
+        const simulation: VehicleSimulation = new VehicleSimulation(
+            graph,
+            null,
+            {
+                fixedStepSeconds: 0.05,
+                speed: 2,
+                trafficSigns: [createStopSign('west-road')],
+            },
+        );
+
+        expect(simulation.spawn('first-stop-vehicle', route, 0)).not.toBeNull();
+        expect(
+            simulation.spawn('second-stop-vehicle', route, 2.5),
+        ).not.toBeNull();
+        expect(simulation.spawn('third-stop-vehicle', route, 5)).not.toBeNull();
+
+        advanceSimulation(simulation, 30, 0.05);
+
+        expect(simulation.getCompletedVehicleCount()).toBe(3);
+    });
+
+    it('preserves a STOP vehicle state across pause and resume', () => {
+        const graph: LaneGraph = createXIntersectionGraph();
+        const route: VehicleRoute = createCrossingRoute(
+            graph,
+            'west-road:forward:0',
+            'east-road:forward:0',
+        );
+        const simulation: VehicleSimulation = new VehicleSimulation(
+            graph,
+            null,
+            {
+                fixedStepSeconds: 0.05,
+                speed: 2,
+                trafficSigns: [createStopSign('west-road')],
+            },
+        );
+
+        expect(simulation.spawn('paused-stop-vehicle', route)).not.toBeNull();
+        let stoppedVehicle: Vehicle | null = null;
+
+        for (let step: number = 0; step < 200; step += 1) {
+            simulation.advance(0.05);
+            const candidate: Vehicle | null = simulation.getVehicle(
+                'paused-stop-vehicle',
+            );
+
+            if (
+                candidate?.movementState === 'running' &&
+                candidate.path?.id === 'west-road:forward:0' &&
+                candidate.speed < 0.1
+            ) {
+                stoppedVehicle = candidate;
+                break;
+            }
+        }
+
+        expect(stoppedVehicle?.speed).toBeLessThan(0.1);
+
+        simulation.pause();
+        const pausedPosition = simulation.getVehicle(
+            'paused-stop-vehicle',
+        )?.position;
+        advanceSimulation(simulation, 2, 0.05);
+        expect(simulation.getVehicle('paused-stop-vehicle')?.position).toEqual(
+            pausedPosition,
+        );
+
+        simulation.resume();
+        advanceSimulation(simulation, 15, 0.05);
+
+        expect(simulation.getCompletedVehicleCount()).toBe(1);
+    });
+
+    it('preserves YIELD behavior when another approach has a STOP sign', () => {
+        const graph: LaneGraph = createXIntersectionGraph();
+        const stopRoute: VehicleRoute = createCrossingRoute(
+            graph,
+            'west-road:forward:0',
+            'east-road:forward:0',
+        );
+        const yieldRoute: VehicleRoute = createCrossingRoute(
+            graph,
+            'south-road:forward:0',
+            'north-road:forward:0',
+        );
+        const yieldSign: TrafficSign = {
+            ...createStopSignAtLane(
+                graph,
+                'south-road:forward:0',
+                'south-road',
+            ),
+            type: 'yield',
+        };
+        const simulation: VehicleSimulation = new VehicleSimulation(
+            graph,
+            null,
+            {
+                fixedStepSeconds: 0.05,
+                speed: 2,
+                trafficSigns: [createStopSign('west-road'), yieldSign],
+            },
+        );
+
+        expect(simulation.spawn('stop-vehicle', stopRoute)).not.toBeNull();
+        expect(simulation.spawn('yield-vehicle', yieldRoute)).not.toBeNull();
+
+        advanceSimulation(simulation, 25, 0.05);
+
+        expect(simulation.getCompletedVehicleCount()).toBe(2);
     });
 
     it('never occupies conflicting X-junction connections simultaneously', () => {
@@ -1712,6 +1943,52 @@ function createSegment(
         endNodeId,
         profile,
         ...(controlPoint === undefined ? {} : { controlPoint }),
+    };
+}
+
+function createStopSign(segmentId: string): TrafficSign {
+    return {
+        headingRadians: 0,
+        id: `traffic-sign:center:${segmentId}`,
+        nodeId: 'center',
+        position: { x: -1.475, z: 0.3125 },
+        segmentId,
+        type: 'stop',
+    };
+}
+
+function createStopSignAtLane(
+    graph: LaneGraph,
+    laneId: string,
+    segmentId: string,
+): TrafficSign {
+    const lane: Lane | undefined = graph.lanes.find(
+        (candidate) => candidate.id === laneId,
+    );
+
+    if (lane === undefined) {
+        throw new Error(`Expected lane ${laneId}.`);
+    }
+
+    const endpoint: RoadPoint = lane.centerline.at(-1)!;
+    const previousPoint: RoadPoint = lane.centerline.at(-2)!;
+    const tangentX: number = endpoint.x - previousPoint.x;
+    const tangentZ: number = endpoint.z - previousPoint.z;
+    const tangentLength: number = Math.hypot(tangentX, tangentZ);
+    const unitTangentX: number = tangentX / tangentLength;
+    const unitTangentZ: number = tangentZ / tangentLength;
+    const lateralOffset: number = lane.width / 2 + 0.18;
+
+    return {
+        headingRadians: Math.atan2(unitTangentZ, unitTangentX),
+        id: `traffic-sign:center:${segmentId}`,
+        nodeId: 'center',
+        position: {
+            x: endpoint.x - unitTangentX * 0.35 - unitTangentZ * lateralOffset,
+            z: endpoint.z - unitTangentZ * 0.35 + unitTangentX * lateralOffset,
+        },
+        segmentId,
+        type: 'stop',
     };
 }
 

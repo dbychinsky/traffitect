@@ -21,6 +21,7 @@ describe('region configuration', () => {
         expect(resolveRegionPreset('US')).toEqual({
             id: 'US',
             roadMarkingStandardId: 'US',
+            trafficSignStandardId: 'US',
         });
     });
 
