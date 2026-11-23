@@ -181,6 +181,20 @@ describe('VehicleSimulation', () => {
         expect(simulation.getVehicle()?.position?.x).toBeCloseTo(-9.8);
     });
 
+    it('uses the default fixed step when a non-positive value is configured', () => {
+        const simulation: VehicleSimulation = new VehicleSimulation(
+            createStraightGraph(),
+            createLaneRoute('road:forward:0'),
+            { fixedStepSeconds: 0, speed: 2 },
+        );
+
+        expect(simulation.spawn('vehicle-1')).not.toBeNull();
+
+        simulation.advance(0.1);
+
+        expect(simulation.getVehicle()?.position?.x).toBeGreaterThan(-10);
+    });
+
     it('updates independently moving vehicles on different routes', () => {
         const graph: LaneGraph = buildLaneGraph(
             createNetwork([

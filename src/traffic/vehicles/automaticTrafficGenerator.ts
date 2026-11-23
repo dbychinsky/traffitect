@@ -83,28 +83,27 @@ export class AutomaticTrafficGenerator {
         private readonly graph: LaneGraph,
         options: AutomaticTrafficGeneratorOptions = {},
     ) {
-        this.maximumActiveVehicleCount = Math.max(
-            1,
-            options.maximumActiveVehicleCount ??
-                MAXIMUM_AUTOMATIC_VEHICLE_COUNT,
+        this.maximumActiveVehicleCount = resolvePositiveInteger(
+            options.maximumActiveVehicleCount,
+            MAXIMUM_AUTOMATIC_VEHICLE_COUNT,
         );
-        this.maximumRouteAttempts = Math.max(
-            1,
-            options.maximumRouteAttempts ?? DEFAULT_MAXIMUM_ROUTE_ATTEMPTS,
+        this.maximumRouteAttempts = resolvePositiveInteger(
+            options.maximumRouteAttempts,
+            DEFAULT_MAXIMUM_ROUTE_ATTEMPTS,
         );
-        this.minimumRouteDistance = Math.max(
-            0,
-            options.minimumRouteDistance ?? DEFAULT_MINIMUM_ROUTE_DISTANCE,
+        this.minimumRouteDistance = resolveNonNegativeFiniteNumber(
+            options.minimumRouteDistance,
+            DEFAULT_MINIMUM_ROUTE_DISTANCE,
         );
-        this.fixedStepSeconds = Math.max(
-            Number.EPSILON,
-            options.fixedStepSeconds ?? DEFAULT_FIXED_STEP_SECONDS,
+        this.fixedStepSeconds = resolvePositiveFiniteNumber(
+            options.fixedStepSeconds,
+            DEFAULT_FIXED_STEP_SECONDS,
         );
         this.seed = options.seed ?? DEFAULT_SEED;
         this.randomState = this.seed;
-        this.spawnIntervalSeconds = Math.max(
-            Number.EPSILON,
-            options.spawnIntervalSeconds ?? DEFAULT_SPAWN_INTERVAL_SECONDS,
+        this.spawnIntervalSeconds = resolvePositiveFiniteNumber(
+            options.spawnIntervalSeconds,
+            DEFAULT_SPAWN_INTERVAL_SECONDS,
         );
         this.vehicleTypeId = options.vehicleTypeId;
         this.entryLanes = findEntryLaneEndpoints(graph);
@@ -118,7 +117,8 @@ export class AutomaticTrafficGenerator {
         elapsedSeconds: number,
         simulation: VehicleSimulation,
     ): AutomaticTrafficGenerationResult {
-        this.accumulatedFixedStepSeconds += Math.max(elapsedSeconds, 0);
+        this.accumulatedFixedStepSeconds +=
+            getNonNegativeFiniteSeconds(elapsedSeconds);
 
         while (
             this.accumulatedFixedStepSeconds + TIME_EPSILON >=
@@ -195,9 +195,9 @@ export class AutomaticTrafficGenerator {
      * attempt by itself.
      */
     setSpawnIntervalSeconds(spawnIntervalSeconds: number): void {
-        const nextIntervalSeconds: number = Math.max(
-            Number.EPSILON,
+        const nextIntervalSeconds: number = resolvePositiveFiniteNumber(
             spawnIntervalSeconds,
+            DEFAULT_SPAWN_INTERVAL_SECONDS,
         );
         const progress: number = Math.min(
             1,
@@ -397,4 +397,35 @@ function createGenerationResult(
     reason: Exclude<AutomaticTrafficGenerationResult['reason'], 'spawned'>,
 ): AutomaticTrafficGenerationResult {
     return { isAttempted: reason !== 'waiting', reason, vehicle: null };
+}
+
+function resolvePositiveInteger(
+    value: number | undefined,
+    defaultValue: number,
+): number {
+    return value !== undefined && Number.isFinite(value) && value >= 1
+        ? Math.floor(value)
+        : defaultValue;
+}
+
+function resolveNonNegativeFiniteNumber(
+    value: number | undefined,
+    defaultValue: number,
+): number {
+    return value !== undefined && Number.isFinite(value) && value >= 0
+        ? value
+        : defaultValue;
+}
+
+function resolvePositiveFiniteNumber(
+    value: number | undefined,
+    defaultValue: number,
+): number {
+    return value !== undefined && Number.isFinite(value) && value > 0
+        ? value
+        : defaultValue;
+}
+
+function getNonNegativeFiniteSeconds(elapsedSeconds: number): number {
+    return Number.isFinite(elapsedSeconds) ? Math.max(elapsedSeconds, 0) : 0;
 }

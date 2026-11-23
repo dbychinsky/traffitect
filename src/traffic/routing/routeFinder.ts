@@ -40,17 +40,20 @@ export function findShortestRoute(
     const startLane: Lane | undefined = lanesById.get(start.laneId);
     const destinationLane: Lane | undefined = lanesById.get(destination.laneId);
 
-    if (!isValidLanePosition(startLane, start)) {
+    if (startLane === undefined || !isValidLanePosition(startLane, start)) {
         return { reason: 'invalid-start', success: false };
     }
 
-    if (!isValidLanePosition(destinationLane, destination)) {
+    if (
+        destinationLane === undefined ||
+        !isValidLanePosition(destinationLane, destination)
+    ) {
         return { reason: 'invalid-destination', success: false };
     }
 
     return findRoute(
-        start,
-        [destination],
+        normalizeLanePosition(start, startLane),
+        [normalizeLanePosition(destination, destinationLane)],
         lanesById,
         createTraversableConnectionsBySourceLaneId(
             graph,
@@ -76,21 +79,27 @@ export function findShortestRouteToAny(
         graph.lanes.map((lane) => [lane.id, lane]),
     );
 
-    if (!isValidLanePosition(lanesById.get(start.laneId), start)) {
+    const startLane: Lane | undefined = lanesById.get(start.laneId);
+
+    if (startLane === undefined || !isValidLanePosition(startLane, start)) {
         return { reason: 'invalid-start', success: false };
     }
 
     const validDestinations: readonly RoutingLanePosition[] =
-        destinations.filter((destination) =>
-            isValidLanePosition(lanesById.get(destination.laneId), destination),
-        );
+        destinations.flatMap((destination) => {
+            const lane: Lane | undefined = lanesById.get(destination.laneId);
+
+            return lane !== undefined && isValidLanePosition(lane, destination)
+                ? [normalizeLanePosition(destination, lane)]
+                : [];
+        });
 
     if (validDestinations.length === 0) {
         return { reason: 'invalid-destination', success: false };
     }
 
     return findRoute(
-        start,
+        normalizeLanePosition(start, startLane),
         validDestinations,
         lanesById,
         createTraversableConnectionsBySourceLaneId(
@@ -123,6 +132,9 @@ function findRoute(
         LaneId,
         readonly RoutingLanePosition[]
     > = groupDestinationsByLaneId(destinations);
+    const requiresStartLaneReentry: boolean = (
+        destinationsByLaneId.get(start.laneId) ?? []
+    ).some((destination) => destination.distance < start.distance);
     let bestRoute: CalculatedRoute | null = null;
 
     while (pendingStates.length > 0) {
@@ -142,6 +154,9 @@ function findRoute(
                 createDestinationRoute(state, start, destination, lanesById),
             );
         }
+        if (state.laneId === start.laneId && state.steps.length > 1) {
+            continue;
+        }
         appendNextStates(
             pendingStates,
             bestCostsByLaneId,
@@ -149,6 +164,7 @@ function findRoute(
             start,
             lanesById,
             connectionsBySourceLaneId,
+            requiresStartLaneReentry,
         );
     }
 
@@ -224,6 +240,7 @@ function appendNextStates(
         LaneId,
         readonly TraversableConnection[]
     >,
+    requiresStartLaneReentry: boolean,
 ): void {
     const lane: Lane | undefined = lanesById.get(state.laneId);
 
@@ -238,6 +255,22 @@ function appendNextStates(
     for (const connection of connectionsBySourceLaneId.get(lane.id) ?? []) {
         const cost: number =
             state.cost + laneTravelDistance + connection.distance;
+        if (
+            requiresStartLaneReentry &&
+            connection.targetLaneId === start.laneId &&
+            state.laneId !== start.laneId
+        ) {
+            pendingStates.push({
+                cost,
+                laneId: connection.targetLaneId,
+                steps: Object.freeze([
+                    ...state.steps,
+                    { id: connection.id, kind: 'connection' },
+                    { id: connection.targetLaneId, kind: 'lane' },
+                ]),
+            });
+            continue;
+        }
         const bestCost: number | undefined = bestCostsByLaneId.get(
             connection.targetLaneId,
         );
@@ -355,6 +388,19 @@ function isValidLanePosition(
         position.distance >= -COST_TIE_EPSILON &&
         position.distance <= calculateLaneLength(lane) + COST_TIE_EPSILON
     );
+}
+
+function normalizeLanePosition(
+    position: RoutingLanePosition,
+    lane: Lane,
+): RoutingLanePosition {
+    return Object.freeze({
+        distance: Math.max(
+            0,
+            Math.min(position.distance, calculateLaneLength(lane)),
+        ),
+        laneId: position.laneId,
+    });
 }
 
 function compareStates(

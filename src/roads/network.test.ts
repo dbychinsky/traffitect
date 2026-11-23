@@ -18,11 +18,13 @@ import {
     type InsertRoadSegmentResult,
     type RoadConnection,
     type RoadNode,
+    type RoadSegment,
     type RoadSegmentHit,
     type RemoveRoadSectionResult,
     type RoadNetwork,
 } from '#/roads/network';
 import type { RoadPoint } from '#/roads/model';
+import type { TrafficSign } from '#/roads/trafficSigns';
 
 type AddedRoadSegment = Extract<
     AddRoadSegmentResult,
@@ -263,6 +265,74 @@ describe('road network', () => {
                 horizontalRoad.segment.startNodeId,
             ),
         ).toHaveLength(5);
+    });
+
+    it('keeps a sign on the far approach when its road is split', () => {
+        const road: AddedRoadSegment = expectSuccess(
+            addRoadSegment(createRoadNetwork(), null, { x: -5, z: 0 }, null, {
+                x: 5,
+                z: 0,
+            }),
+        );
+        const sign: TrafficSign = {
+            headingRadians: 0,
+            id: 'traffic-sign:node-2:segment-1',
+            nodeId: road.segment.endNodeId,
+            position: { x: 4.5, z: 0.8 },
+            segmentId: road.segment.id,
+            type: 'stop',
+        };
+        const result: InsertedRoadSegment = expectInsertionSuccess(
+            insertRoadSegment(
+                { ...road.network, trafficSigns: [sign] },
+                null,
+                { x: 0, z: -5 },
+                null,
+                { x: 0, z: 5 },
+            ),
+        );
+        const farSegment: RoadSegment | undefined =
+            result.network.segments.find(
+                (segment) => segment.endNodeId === road.segment.endNodeId,
+            );
+
+        expect(farSegment).toBeDefined();
+        expect(result.network.trafficSigns).toEqual([
+            {
+                ...sign,
+                id: `traffic-sign:${sign.nodeId}:${farSegment?.id}`,
+                segmentId: farSegment?.id,
+            },
+        ]);
+    });
+
+    it('preserves signs when inserting an unrelated curved road', () => {
+        const road: AddedRoadSegment = expectSuccess(
+            addRoadSegment(createRoadNetwork(), null, { x: -5, z: 0 }, null, {
+                x: 5,
+                z: 0,
+            }),
+        );
+        const sign: TrafficSign = {
+            headingRadians: 0,
+            id: 'traffic-sign:node-2:segment-1',
+            nodeId: road.segment.endNodeId,
+            position: { x: 4.5, z: 0.8 },
+            segmentId: road.segment.id,
+            type: 'yield',
+        };
+        const result: InsertedCurvedRoadSegment = expectCurvedInsertionSuccess(
+            insertCurvedRoadSegment(
+                { ...road.network, trafficSigns: [sign] },
+                null,
+                { x: 10, z: 0 },
+                { x: 15, z: 5 },
+                null,
+                { x: 20, z: 0 },
+            ),
+        );
+
+        expect(result.network.trafficSigns).toEqual([sign]);
     });
 
     it('preserves road profiles when an intersection splits a segment', () => {

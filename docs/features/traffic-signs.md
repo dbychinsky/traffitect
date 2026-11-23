@@ -48,6 +48,8 @@ existing behavior.
 Sign placement is derived from the incoming lane endpoint tangent and lane
 width. This supports straight, curved, angled, one-way, two-lane, and
 four-lane approaches without changing road geometry or lane dimensions.
+When road insertion splits a signed segment, the sign stays with the resulting
+segment that retains its original approach node.
 
 The renderer uses lightweight US STOP octagons, YIELD triangles, transverse STOP
 lines, and rows of YIELD shark teeth. The semantic model is separate from the

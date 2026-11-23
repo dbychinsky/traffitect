@@ -358,6 +358,18 @@ describe('AutomaticTrafficGenerator', () => {
         expect(generator.advance(1, simulation).reason).toBe('spawn-blocked');
     });
 
+    it('uses the default fixed step for a non-positive configured value', () => {
+        const graph: LaneGraph = createXIntersectionGraph();
+        const simulation = new VehicleSimulation(graph);
+        const generator = new AutomaticTrafficGenerator(graph, {
+            fixedStepSeconds: 0,
+            seed: 13,
+            spawnIntervalSeconds: 1,
+        });
+
+        expect(generator.advance(1, simulation).reason).toBe('spawned');
+    });
+
     it('retries another route when the first selected entry is occupied', () => {
         const graph: LaneGraph = createXIntersectionGraph();
         const options: AutomaticTrafficGeneratorOptions = {

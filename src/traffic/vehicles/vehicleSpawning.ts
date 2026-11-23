@@ -78,12 +78,18 @@ export function spawnVehicleRoutes(
     simulation: VehicleSimulation,
     requests: readonly VehicleRouteSpawnRequest[],
     batchId: number,
+    maximumActiveVehicleCount: number = Number.POSITIVE_INFINITY,
 ): VehicleBatchSpawnResult {
     const vehicles: Vehicle[] = [];
     let blockedCount: number = 0;
 
     for (const request of requests) {
         for (let index: number = 0; index < request.count; index += 1) {
+            if (simulation.getVehicles().length >= maximumActiveVehicleCount) {
+                blockedCount += 1;
+                continue;
+            }
+
             const vehicle: Vehicle | null = simulation.spawn(
                 `${request.slot}-${batchId}-${index + 1}`,
                 request.route,

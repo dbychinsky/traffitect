@@ -100,6 +100,26 @@ describe('vehicleSpawning', () => {
         expect(simulation.getVehicles()).toHaveLength(12);
     });
 
+    it('does not exceed an optional active fleet limit', () => {
+        const graph: LaneGraph = createCrossingGraph();
+        const simulation = new VehicleSimulation(graph);
+        const requests: readonly VehicleRouteSpawnRequest[] = [
+            createRequest('a', 'east-west-road:forward:0', 10),
+            createRequest('b', 'south-north-road:forward:0', 10),
+        ];
+
+        const result: VehicleBatchSpawnResult = spawnVehicleRoutes(
+            simulation,
+            requests,
+            3,
+            2,
+        );
+
+        expect(result.vehicles).toHaveLength(2);
+        expect(result.blockedCount).toBe(18);
+        expect(simulation.getVehicles()).toHaveLength(2);
+    });
+
     it('reports safe-spawn blocking without dropping already spawned vehicles', () => {
         const graph: LaneGraph = createCrossingGraph();
         const simulation = new VehicleSimulation(graph);

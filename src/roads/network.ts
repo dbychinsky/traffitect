@@ -35,6 +35,7 @@ import {
     ROAD_GEOMETRY_EPSILON as GEOMETRY_EPSILON,
 } from '#/roads/roadNetworkPrimitives';
 import {
+    createTrafficSignId,
     getTrafficSigns,
     pruneTrafficSigns,
     type TrafficSign,
@@ -259,7 +260,7 @@ export function insertCurvedRoadSegment(
     );
     return {
         success: true,
-        network: { nodes: insertion.nodes, segments: insertion.segments },
+        network: createNetworkFromInsertion(insertion),
         segments,
     };
 }
@@ -995,6 +996,48 @@ function replaceSegmentWithPieces(
     );
 
     insertion.segments.splice(segmentIndex, 1, ...pieces);
+    remapTrafficSignsForSplitSegment(insertion, segment, pieces);
+}
+
+function remapTrafficSignsForSplitSegment(
+    insertion: MutableRoadInsertion,
+    originalSegment: RoadSegment,
+    replacementSegments: readonly RoadSegment[],
+): void {
+    const firstReplacement: RoadSegment | undefined = replacementSegments[0];
+    const lastReplacement: RoadSegment | undefined = replacementSegments.at(-1);
+
+    if (firstReplacement === undefined || lastReplacement === undefined) {
+        return;
+    }
+
+    insertion.trafficSigns.splice(
+        0,
+        insertion.trafficSigns.length,
+        ...insertion.trafficSigns.map((sign) => {
+            const replacementSegment: RoadSegment | null =
+                sign.segmentId !== originalSegment.id
+                    ? null
+                    : sign.nodeId === originalSegment.startNodeId
+                      ? firstReplacement
+                      : sign.nodeId === originalSegment.endNodeId
+                        ? lastReplacement
+                        : null;
+
+            if (replacementSegment === null) {
+                return sign;
+            }
+
+            return {
+                ...sign,
+                id: createTrafficSignId({
+                    nodeId: sign.nodeId,
+                    segmentId: replacementSegment.id,
+                }),
+                segmentId: replacementSegment.id,
+            };
+        }),
+    );
 }
 
 function appendInsertedSegments(

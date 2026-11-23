@@ -46,6 +46,34 @@ describe('findShortestRoute', () => {
         );
     });
 
+    it('normalizes endpoint distances accepted at the lane boundary tolerance', () => {
+        const graph: LaneGraph = buildGraph([
+            createSegment('road', 'west', 'east'),
+        ]);
+        const lane: Lane = findLane(graph, 'road:forward:0');
+        const result: RoutingResult = findShortestRoute(
+            graph,
+            { distance: -0.0000005, laneId: lane.id },
+            {
+                distance: calculateLaneLength(lane) + 0.0000005,
+                laneId: lane.id,
+            },
+        );
+
+        expect(result).toEqual({
+            route: {
+                destination: {
+                    distance: calculateLaneLength(lane),
+                    laneId: lane.id,
+                },
+                distance: calculateLaneLength(lane),
+                start: { distance: 0, laneId: lane.id },
+                steps: [{ id: lane.id, kind: 'lane' }],
+            },
+            success: true,
+        });
+    });
+
     it('routes along a curved lane', () => {
         const graph: LaneGraph = buildGraph([
             createSegment('curve', 'west', 'east', 'two-lane', { x: 0, z: 6 }),
@@ -129,6 +157,30 @@ describe('findShortestRoute', () => {
                 { distance: 5, laneId: 'two-way:backward:0' },
             ).success,
         ).toBe(true);
+    });
+
+    it('returns to the starting lane when the destination is behind the start', () => {
+        const result: RoutingResult = findShortestRoute(
+            createLoopGraph(),
+            { distance: 8, laneId: 'start:forward:0' },
+            { distance: 2, laneId: 'start:forward:0' },
+        );
+
+        expect(result).toEqual({
+            route: {
+                destination: { distance: 2, laneId: 'start:forward:0' },
+                distance: 16,
+                start: { distance: 8, laneId: 'start:forward:0' },
+                steps: [
+                    { id: 'start:forward:0', kind: 'lane' },
+                    { id: 'connection-outbound', kind: 'connection' },
+                    { id: 'loop:forward:0', kind: 'lane' },
+                    { id: 'connection-return', kind: 'connection' },
+                    { id: 'start:forward:0', kind: 'lane' },
+                ],
+            },
+            success: true,
+        });
     });
 
     it('supports mixed-width and reversed road construction directions', () => {
@@ -416,6 +468,35 @@ function createChoiceGraph(): LaneGraph {
             createTrajectory('connection-b', 1),
             createTrajectory('connection-destination', 1),
             createTrajectory('connection-long', 5),
+        ],
+        trajectoryIssues: [],
+    };
+}
+
+function createLoopGraph(): LaneGraph {
+    const lanes: readonly Lane[] = [
+        createLane('start:forward:0', 'start'),
+        createLane('loop:forward:0', 'loop'),
+    ];
+    const connections: ReturnType<typeof createConnection>[] = [
+        createConnection(
+            'connection-outbound',
+            'start:forward:0',
+            'loop:forward:0',
+        ),
+        createConnection(
+            'connection-return',
+            'loop:forward:0',
+            'start:forward:0',
+        ),
+    ];
+
+    return {
+        connections,
+        lanes,
+        trajectories: [
+            createTrajectory('connection-outbound', 1),
+            createTrajectory('connection-return', 1),
         ],
         trajectoryIssues: [],
     };

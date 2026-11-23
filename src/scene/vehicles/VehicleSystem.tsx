@@ -507,6 +507,7 @@ function spawnVehicleRoutesForSlots(
         simulation,
         requests,
         spawnBatchIdRef.current,
+        VEHICLE_SLOT_INDICES.length,
     );
     spawnBatchIdRef.current += 1;
     simulationRef.current = simulation;

@@ -152,8 +152,9 @@ export class VehicleSimulation {
         route: VehicleRoute | null = null,
         options: VehicleSimulationOptions = {},
     ) {
-        this.fixedStepSeconds =
-            options.fixedStepSeconds ?? DEFAULT_FIXED_STEP_SECONDS;
+        this.fixedStepSeconds = resolveFixedStepSeconds(
+            options.fixedStepSeconds,
+        );
         this.speed = options.speed ?? DEFAULT_VEHICLE_SPEED;
         this.gridlockStandstillSeconds = Math.max(
             options.gridlockStandstillSeconds ??
@@ -243,7 +244,7 @@ export class VehicleSimulation {
             return;
         }
 
-        this.accumulatedSeconds += Math.max(elapsedSeconds, 0);
+        this.accumulatedSeconds += getNonNegativeFiniteSeconds(elapsedSeconds);
 
         while (
             this.accumulatedSeconds + DISTANCE_EPSILON >=
@@ -1386,4 +1387,16 @@ export class VehicleSimulation {
             (runtime) => runtime.currentVehicle.movementState === 'running',
         );
     }
+}
+
+function resolveFixedStepSeconds(fixedStepSeconds: number | undefined): number {
+    return fixedStepSeconds !== undefined &&
+        Number.isFinite(fixedStepSeconds) &&
+        fixedStepSeconds > 0
+        ? fixedStepSeconds
+        : DEFAULT_FIXED_STEP_SECONDS;
+}
+
+function getNonNegativeFiniteSeconds(elapsedSeconds: number): number {
+    return Number.isFinite(elapsedSeconds) ? Math.max(elapsedSeconds, 0) : 0;
 }

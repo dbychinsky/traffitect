@@ -473,10 +473,7 @@ function CrosswalkMarkingsMesh({
 }: CrosswalkMarkingsMeshProps): ReactElement {
     return (
         <mesh geometry={geometry} renderOrder={2}>
-            <meshBasicMaterial
-                color={standard.white}
-                side={DoubleSide}
-            />
+            <meshBasicMaterial color={standard.white} side={DoubleSide} />
         </mesh>
     );
 }
