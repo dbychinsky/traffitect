@@ -502,7 +502,7 @@ function createJunctionBoundary(
     if (isValidJunctionContour(orderedPoints)) {
         return {
             points: orderedPoints,
-            segments: createLineBoundarySegments(orderedPoints),
+            segments: createLineBoundarySegments(orderedEndpoints),
         };
     }
 
@@ -514,7 +514,10 @@ function createJunctionBoundary(
     if (isValidJunctionContour(fallbackPoints)) {
         return {
             points: fallbackPoints,
-            segments: createLineBoundarySegments(fallbackPoints),
+            segments: createLineBoundarySegmentsFromPoints(
+                fallbackPoints,
+                boundaryEndpoints,
+            ),
         };
     }
 
@@ -525,7 +528,10 @@ function createJunctionBoundary(
     return isValidJunctionContour(convexFallback)
         ? {
               points: convexFallback,
-              segments: createLineBoundarySegments(convexFallback),
+              segments: createLineBoundarySegmentsFromPoints(
+                  convexFallback,
+                  boundaryEndpoints,
+              ),
           }
         : null;
 }
@@ -560,18 +566,8 @@ function sortBoundaryEndpointsAroundNode(
 function createRoundedJunctionBoundary(
     endpoints: readonly RoadBoundaryEndpoint[],
 ): JunctionBoundary {
-    let segments: readonly JunctionBoundarySegment[] = endpoints.map(
-        (start, index) => {
-            const end: RoadBoundaryEndpoint =
-                endpoints[(index + 1) % endpoints.length];
-
-            return {
-                kind: 'line',
-                start: start.point,
-                end: end.point,
-            };
-        },
-    );
+    let segments: readonly JunctionBoundarySegment[] =
+        createLineBoundarySegments(endpoints);
 
     for (let index: number = 0; index < endpoints.length; index += 1) {
         const start: RoadBoundaryEndpoint = endpoints[index];
@@ -617,6 +613,7 @@ function createBoundarySegment(
         cornerReturn ??
         createConstrainedCornerReturn(start, end) ?? {
             kind: 'line',
+            isRoadOpening: start.segmentId === end.segmentId,
             start: start.point,
             end: end.point,
         }
@@ -867,6 +864,23 @@ function sampleArcInteriorPoints(
     return points;
 }
 
+/**
+ * Samples one authoritative junction boundary segment, including both ends.
+ */
+export function sampleJunctionBoundarySegment(
+    segment: JunctionBoundarySegment,
+): readonly RoadPoint[] {
+    return [
+        segment.start,
+        ...(segment.kind === 'arc'
+            ? sampleArcInteriorPoints(segment)
+            : segment.kind === 'bezier'
+              ? sampleBezierInteriorPoints(segment)
+              : []),
+        segment.end,
+    ];
+}
+
 function normalizeArcAngle(angle: number, clockwise: boolean): number {
     const normalizedAngle: number = Math.atan2(
         Math.sin(angle),
@@ -885,13 +899,49 @@ function normalizeArcAngle(angle: number, clockwise: boolean): number {
 }
 
 function createLineBoundarySegments(
-    points: readonly RoadPoint[],
+    endpoints: readonly RoadBoundaryEndpoint[],
 ): readonly JunctionBoundarySegment[] {
-    return points.map((start, index) => ({
-        kind: 'line',
-        start,
-        end: points[(index + 1) % points.length],
-    }));
+    return endpoints.map((start, index) => {
+        const end: RoadBoundaryEndpoint =
+            endpoints[(index + 1) % endpoints.length];
+
+        return {
+            kind: 'line',
+            isRoadOpening: start.segmentId === end.segmentId,
+            start: start.point,
+            end: end.point,
+        };
+    });
+}
+
+function createLineBoundarySegmentsFromPoints(
+    points: readonly RoadPoint[],
+    boundaryEndpoints: readonly RoadBoundaryEndpoint[] = [],
+): readonly JunctionBoundarySegment[] {
+    return points.map((start, index) => {
+        const end: RoadPoint = points[(index + 1) % points.length];
+        const startEndpoint: RoadBoundaryEndpoint | undefined =
+            findBoundaryEndpoint(start, boundaryEndpoints);
+        const endEndpoint: RoadBoundaryEndpoint | undefined =
+            findBoundaryEndpoint(end, boundaryEndpoints);
+
+        return {
+            kind: 'line',
+            isRoadOpening:
+                startEndpoint !== undefined &&
+                endEndpoint !== undefined &&
+                startEndpoint.segmentId === endEndpoint.segmentId,
+            start,
+            end,
+        };
+    });
+}
+
+function findBoundaryEndpoint(
+    point: RoadPoint,
+    endpoints: readonly RoadBoundaryEndpoint[],
+): RoadBoundaryEndpoint | undefined {
+    return endpoints.find((endpoint) => isSamePoint(endpoint.point, point));
 }
 
 function deduplicateAdjacentPoints(

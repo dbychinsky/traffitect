@@ -37,6 +37,7 @@ export {
     findFirstVehiclePavementViolation,
     isVehiclePathWithinPavement,
 } from '#/roads/roadPavement';
+export { sampleJunctionBoundarySegment } from '#/roads/roadJunctionGeometry';
 import type {
     RoadJunctionPolygon,
     RoadRenderLayout,

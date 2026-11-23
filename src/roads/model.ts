@@ -223,9 +223,18 @@ function snapPointToRoadDirection(
     }
 
     if (lockedAngle !== undefined) {
+        const directedAngle: number =
+            Math.abs(normalizeAngle(pointerAngle - lockedAngle)) <= Math.PI / 2
+                ? lockedAngle
+                : lockedAngle + Math.PI;
+
         return {
-            ...createSnappedPreview(currentPoint, pointerDistance, lockedAngle),
-            snappedAngle: lockedAngle,
+            ...createSnappedPreview(
+                currentPoint,
+                pointerDistance,
+                directedAngle,
+            ),
+            snappedAngle: directedAngle,
         };
     }
 

@@ -142,6 +142,37 @@ vehicle data.
   Junction-facing dashed intervals suppress a dash shorter than the standard
   dash length, while ordinary short roads retain their existing short dash.
 
+### Roadside Treatments
+
+- `src/roads/roadsideTreatment.ts` defines the independent roadside treatment
+  type: `none`, `curb`, or `sidewalk`.
+- `src/config/roadsideTreatmentConfig.ts` selects the current map treatment.
+  Existing roads currently use `sidewalk`.
+- `src/scene/roads/roadsideRenderGeometry.ts` builds one deterministic batched
+  roadside mesh from the merged pavement of sections, junctions, and round
+  dead-end caps.
+  Shared internal edges cannot produce visible fragments.
+  `curb` adds a thin raised strip outside the asphalt.
+  `sidewalk` replaces the curb: a raised pedestrian band starts directly at the
+  asphalt edge and has no separate curb strip.
+  Bands are built around outer contours and enclosed pavement holes, such as the
+  gap between two roads that split and merge again.
+  Concave corners of the outer sidewalk outline, such as where a side road
+  meets a main road, are rounded with a tangent arc
+  (`ROAD_SIDEWALK_CORNER_RADIUS`).
+  The radius shrinks where adjacent edges are too short.
+  The sidewalk follows the asphalt edge, so sharp asphalt corners produced by
+  junction geometry are not smoothed by this step.
+- Roadside geometry is rendering-only.
+  It does not alter road topology, lane geometry, markings, pavement
+  containment, routing, or vehicle simulation.
+- The treatment configuration is intentionally independent of `RoadProfile` and
+  region settings.
+  A future shoulder treatment can reuse the same exterior pavement union
+  without changing lane geometry.
+  Highway profiles, shoulders, and region-dependent roadside rules are not
+  implemented.
+
 ### Lane Graph
 
 - `src/traffic/lanes/laneGraph.ts` builds immutable directed lane data from a

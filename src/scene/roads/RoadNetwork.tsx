@@ -6,6 +6,7 @@ import {
     type MapSettings,
     type RegionPreset,
 } from '#/config/regions/regionConfig';
+import { CURRENT_MAP_ROADSIDE_TREATMENT } from '#/config/roadsideTreatmentConfig';
 import {
     calculateRoadPathLength,
     createCurvedRoadPath,
@@ -59,6 +60,8 @@ import {
     ROAD_MARKING_ELEVATION,
     type RoadMarkingGeometry,
 } from '#/scene/roads/roadRenderGeometry';
+import { createRoadsideGeometry } from '#/scene/roads/roadsideRenderGeometry';
+import type { RoadsideTreatment } from '#/roads/roadsideTreatment';
 import { useRoadEditorStore, type RoadShape } from '#/state/roadEditorStore';
 import styles from './RoadNetwork.module.css';
 
@@ -158,6 +161,10 @@ export function RoadNetwork(): ReactElement {
                     standard={markingLayout.standard}
                 />
             ))}
+            <RoadsideTreatmentMesh
+                layout={layout}
+                treatment={CURRENT_MAP_ROADSIDE_TREATMENT}
+            />
             {previewRoad === null ? null : (
                 <>
                     <RoadPathSurface
@@ -206,6 +213,36 @@ export function RoadNetwork(): ReactElement {
                 <RoadRemovalMarker hit={hoveredRoadSegment} />
             ) : null}
         </group>
+    );
+}
+
+interface RoadsideTreatmentMeshProps {
+    readonly layout: RoadRenderLayout;
+    readonly treatment: RoadsideTreatment;
+}
+
+function RoadsideTreatmentMesh({
+    layout,
+    treatment,
+}: RoadsideTreatmentMeshProps): ReactElement | null {
+    const geometry: BufferGeometry = useMemo(
+        () => createRoadsideGeometry(layout, treatment),
+        [layout, treatment],
+    );
+
+    if (treatment === 'none') {
+        return null;
+    }
+
+    return (
+        <mesh castShadow geometry={geometry} position={[0, 0, 0]} receiveShadow>
+            <meshStandardMaterial
+                side={DoubleSide}
+                color="#ffffff"
+                roughness={0.82}
+                vertexColors
+            />
+        </mesh>
     );
 }
 

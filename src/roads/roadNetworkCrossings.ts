@@ -1,6 +1,7 @@
 import type { RoadNode, RoadSegment } from '#/roads/network';
 import {
     findCurveEndpointCrossings,
+    findQuadraticCurveCrossings,
     findQuadraticLineCrossings,
     getCollinearCurveExtent,
     hasQuadraticCurveOverlap,
@@ -36,15 +37,16 @@ export function collectCurvedRoadCrossings(
         }
 
         if (segment.controlPoint !== undefined) {
-            return findCurveEndpointCrossings(
-                curve,
-                {
-                    startPoint: points[0],
-                    controlPoint: segment.controlPoint,
-                    endPoint: points[1],
-                },
-                segment.id,
-            );
+            const existing: QuadraticCurve = {
+                startPoint: points[0],
+                controlPoint: segment.controlPoint,
+                endPoint: points[1],
+            };
+
+            return [
+                ...findCurveEndpointCrossings(curve, existing, segment.id),
+                ...findQuadraticCurveCrossings(curve, existing, segment.id),
+            ];
         }
 
         return findQuadraticLineCrossings(curve, points[0], points[1]).map(

@@ -113,6 +113,37 @@ describe('resolveRoadPreview', () => {
     });
 });
 
+describe('resolveRoadPreview with a locked magnet angle', () => {
+    const startPoint: RoadPoint = { x: 0, z: 0 };
+
+    it('extends along the locked angle toward a pointer on the same side', () => {
+        const preview: RoadPreview = resolveRoadPreview(
+            [startPoint],
+            { x: 10, z: 2 },
+            true,
+            [],
+            0,
+        );
+
+        expect(preview.point.x).toBeGreaterThan(0);
+        expect(preview.point.z).toBeCloseTo(0);
+    });
+
+    it('extends in the opposite direction when the pointer is behind the start', () => {
+        const preview: RoadPreview = resolveRoadPreview(
+            [startPoint],
+            { x: -10, z: 2 },
+            true,
+            [],
+            0,
+        );
+
+        expect(preview.point.x).toBeCloseTo(-Math.hypot(10, 2));
+        expect(preview.point.z).toBeCloseTo(0);
+        expect(preview.snappedAngle).toBeCloseTo(Math.PI);
+    });
+});
+
 describe('canAppendRoadPoint', () => {
     it('rejects segments shorter than the minimum road length', () => {
         expect(canAppendRoadPoint({ x: 0, z: 0 }, { x: 0.1, z: 0 })).toBe(

@@ -42,6 +42,11 @@ export type JunctionBoundarySegment =
  */
 export interface JunctionBoundaryLine {
     readonly kind: 'line';
+    /**
+     * Identifies a line that closes an approach mouth instead of the external
+     * pavement perimeter.
+     */
+    readonly isRoadOpening: boolean;
     readonly start: RoadPoint;
     readonly end: RoadPoint;
 }

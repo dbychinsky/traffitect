@@ -338,6 +338,187 @@ function findUnitCubicRoots(
     return roots;
 }
 
+const CURVE_CROSSING_SAMPLES: number = 64;
+const CURVE_CROSSING_REFINEMENT_STEPS: number = 8;
+
+/**
+ * Finds proper crossings where the interiors of two quadratic curves meet.
+ *
+ * Both curves are sampled into polylines to locate candidate crossings. Each
+ * candidate is refined with Newton iterations on the exact curves. Crossings
+ * at a curve end are left to `findCurveEndpointCrossings`.
+ */
+export function findQuadraticCurveCrossings(
+    candidate: QuadraticCurve,
+    existing: QuadraticCurve,
+    segmentId: RoadSegmentId,
+): readonly SegmentCrossing[] {
+    const crossings: SegmentCrossing[] = [];
+
+    for (let first: number = 0; first < CURVE_CROSSING_SAMPLES; first += 1) {
+        const candidateStart: RoadPoint = getQuadraticCurvePoint(
+            candidate,
+            first / CURVE_CROSSING_SAMPLES,
+        );
+        const candidateEnd: RoadPoint = getQuadraticCurvePoint(
+            candidate,
+            (first + 1) / CURVE_CROSSING_SAMPLES,
+        );
+
+        for (
+            let second: number = 0;
+            second < CURVE_CROSSING_SAMPLES;
+            second += 1
+        ) {
+            const existingStart: RoadPoint = getQuadraticCurvePoint(
+                existing,
+                second / CURVE_CROSSING_SAMPLES,
+            );
+            const existingEnd: RoadPoint = getQuadraticCurvePoint(
+                existing,
+                (second + 1) / CURVE_CROSSING_SAMPLES,
+            );
+            const hit: readonly [number, number] | null =
+                intersectSampledSegments(
+                    candidateStart,
+                    candidateEnd,
+                    existingStart,
+                    existingEnd,
+                );
+
+            if (hit === null) {
+                continue;
+            }
+
+            const refined: readonly [number, number] | null =
+                refineCurveCrossing(
+                    candidate,
+                    existing,
+                    (first + hit[0]) / CURVE_CROSSING_SAMPLES,
+                    (second + hit[1]) / CURVE_CROSSING_SAMPLES,
+                );
+
+            if (refined === null) {
+                continue;
+            }
+
+            const point: RoadPoint = getQuadraticCurvePoint(
+                candidate,
+                refined[0],
+            );
+
+            if (!crossings.some((item) => isSamePoint(item.point, point))) {
+                crossings.push({
+                    point,
+                    candidateProgress: refined[0],
+                    segmentId,
+                    segmentProgress: refined[1],
+                });
+            }
+        }
+    }
+
+    return crossings;
+}
+
+function intersectSampledSegments(
+    firstStart: RoadPoint,
+    firstEnd: RoadPoint,
+    secondStart: RoadPoint,
+    secondEnd: RoadPoint,
+): readonly [number, number] | null {
+    const firstDirection: RoadPoint = subtractPoints(firstEnd, firstStart);
+    const secondDirection: RoadPoint = subtractPoints(secondEnd, secondStart);
+    const denominator: number = crossProduct(firstDirection, secondDirection);
+
+    if (Math.abs(denominator) <= GEOMETRY_EPSILON) {
+        return null;
+    }
+
+    const offset: RoadPoint = subtractPoints(secondStart, firstStart);
+    const firstProgress: number =
+        crossProduct(offset, secondDirection) / denominator;
+    const secondProgress: number =
+        crossProduct(offset, firstDirection) / denominator;
+
+    return firstProgress >= 0 &&
+        firstProgress < 1 &&
+        secondProgress >= 0 &&
+        secondProgress < 1
+        ? [firstProgress, secondProgress]
+        : null;
+}
+
+function refineCurveCrossing(
+    candidate: QuadraticCurve,
+    existing: QuadraticCurve,
+    initialCandidate: number,
+    initialExisting: number,
+): readonly [number, number] | null {
+    let candidateProgress: number = initialCandidate;
+    let existingProgress: number = initialExisting;
+
+    for (
+        let step: number = 0;
+        step < CURVE_CROSSING_REFINEMENT_STEPS;
+        step += 1
+    ) {
+        const difference: RoadPoint = subtractPoints(
+            getQuadraticCurvePoint(candidate, candidateProgress),
+            getQuadraticCurvePoint(existing, existingProgress),
+        );
+        const candidateTangent: RoadPoint = getQuadraticCurveTangent(
+            candidate,
+            candidateProgress,
+        );
+        const existingTangent: RoadPoint = getQuadraticCurveTangent(
+            existing,
+            existingProgress,
+        );
+        const determinant: number = crossProduct(
+            candidateTangent,
+            existingTangent,
+        );
+
+        if (Math.abs(determinant) <= GEOMETRY_EPSILON) {
+            break;
+        }
+
+        // Solves candidateTangent * dt - existingTangent * ds = -difference.
+        candidateProgress +=
+            crossProduct(existingTangent, difference) / determinant;
+        existingProgress +=
+            crossProduct(candidateTangent, difference) / determinant;
+    }
+
+    const residual: number = calculateDistance(
+        getQuadraticCurvePoint(candidate, candidateProgress),
+        getQuadraticCurvePoint(existing, existingProgress),
+    );
+
+    return residual <= GEOMETRY_EPSILON &&
+        candidateProgress > GEOMETRY_EPSILON &&
+        candidateProgress < 1 - GEOMETRY_EPSILON &&
+        existingProgress > GEOMETRY_EPSILON &&
+        existingProgress < 1 - GEOMETRY_EPSILON
+        ? [candidateProgress, existingProgress]
+        : null;
+}
+
+function getQuadraticCurveTangent(
+    curve: QuadraticCurve,
+    progress: number,
+): RoadPoint {
+    return {
+        x:
+            2 * (1 - progress) * (curve.controlPoint.x - curve.startPoint.x) +
+            2 * progress * (curve.endPoint.x - curve.controlPoint.x),
+        z:
+            2 * (1 - progress) * (curve.controlPoint.z - curve.startPoint.z) +
+            2 * progress * (curve.endPoint.z - curve.controlPoint.z),
+    };
+}
+
 export function findCurveEndpointCrossings(
     candidate: QuadraticCurve,
     existing: QuadraticCurve,

@@ -364,6 +364,38 @@ describe('road network', () => {
         );
     });
 
+    it('splits both roads when two curved roads cross', () => {
+        const firstCurve: AddedRoadSegment = expectSuccess(
+            addCurvedRoadSegment(
+                createRoadNetwork(),
+                null,
+                { x: -10, z: 0 },
+                { x: 0, z: 10 },
+                null,
+                { x: 10, z: 0 },
+            ),
+        );
+        const secondCurve: InsertedCurvedRoadSegment =
+            expectCurvedInsertionSuccess(
+                insertCurvedRoadSegment(
+                    firstCurve.network,
+                    null,
+                    { x: -4, z: 12 },
+                    { x: 6, z: 2 },
+                    null,
+                    { x: 4, z: -4 },
+                ),
+            );
+
+        expect(secondCurve.network.nodes).toHaveLength(5);
+        expect(secondCurve.network.segments).toHaveLength(4);
+        expect(
+            secondCurve.network.segments.every(
+                (segment) => segment.controlPoint !== undefined,
+            ),
+        ).toBe(true);
+    });
+
     it('splits both roads when a curved road crosses a straight road', () => {
         const straightRoad: AddedRoadSegment = expectSuccess(
             addRoadSegment(createRoadNetwork(), null, { x: 0, z: -3 }, null, {
