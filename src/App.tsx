@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState, type ReactElement } from 'react';
 import { BrandHeader } from '#/components/BrandHeader';
 import { LaneOverlayToggle } from '#/components/LaneOverlayToggle';
+import { NetworkExportButton } from '#/components/NetworkExportButton';
 import { RoadToolbar } from '#/components/RoadToolbar';
 import { RouteControls } from '#/components/RouteControls';
 import styles from './App.module.css';
@@ -43,6 +44,7 @@ export default function App(): ReactElement {
                             setLaneOverlayVisible(!isLaneOverlayVisible)
                         }
                     />
+                    <NetworkExportButton />
                 </>
             ) : null}
         </div>

@@ -34,6 +34,7 @@ import {
     type RoadMarkingStandard,
     type RoadMarkingStandardId,
 } from '#/roads/markings/roadMarkingStandards';
+import type { RoadCrosswalk } from '#/roads/markings/crosswalkMarkings';
 import type { TrafficSign } from '#/roads/trafficSigns';
 import type { LaneGraph } from '#/traffic/lanes/laneGraph';
 import { buildTrafficControlMarkings } from '#/roads/markings/trafficControlMarkings';
@@ -83,6 +84,10 @@ export type RoadMarkingColor = RoadMarkingPaintColor;
  * Selects the road-marking standard used by the domain generator.
  */
 export interface BuildRoadMarkingsOptions {
+    /**
+     * Crosswalks that end the lines of the section they cross.
+     */
+    readonly crosswalks?: readonly RoadCrosswalk[];
     readonly laneGraph?: LaneGraph;
     readonly standardId?: RoadMarkingStandardId;
     readonly trafficSigns?: readonly TrafficSign[];
@@ -250,7 +255,12 @@ export function buildRoadMarkings(
 
     for (const section of sections) {
         markings.push(
-            ...buildSectionMarkings(section, standard, junctionsById),
+            ...buildSectionMarkings(
+                section,
+                standard,
+                junctionsById,
+                options.crosswalks ?? [],
+            ),
         );
     }
 
@@ -348,13 +358,20 @@ function buildSectionMarkings(
     section: RoadRenderSection,
     standard: RoadMarkingStandard,
     junctionsById: ReadonlyMap<string, RoadJunctionPolygon>,
+    crosswalks: readonly RoadCrosswalk[],
 ): readonly RoadMarking[] {
     const parent: RoadMarkingParent = Object.freeze({
         type: 'section',
         id: section.id,
     });
-    const startInset: number = getSectionStartInset(section);
-    const endInset: number = getSectionEndInset(section);
+    const startInset: number = Math.max(
+        getSectionStartInset(section),
+        getCrosswalkInset(section, section.startJunctionId, crosswalks),
+    );
+    const endInset: number = Math.max(
+        getSectionEndInset(section),
+        getCrosswalkInset(section, section.endJunctionId, crosswalks),
+    );
     const startBoundarySegments: readonly JunctionBoundarySegment[] =
         getSectionJunctionBoundarySegments(
             section.startJunctionId,
@@ -1207,6 +1224,31 @@ function getDirectionalArrowOffsets(profile: RoadProfile): readonly number[] {
     return profile === 'one-way-four-lane'
         ? [-0.375 * width, -0.125 * width, 0.125 * width, 0.375 * width]
         : [-0.25 * width, 0.25 * width];
+}
+
+/**
+ * Returns how far a section's lines stop before its junction so that they end
+ * at the crosswalk that crosses the road there.
+ */
+function getCrosswalkInset(
+    section: RoadRenderSection,
+    junctionId: string | null,
+    crosswalks: readonly RoadCrosswalk[],
+): number {
+    if (junctionId === null) {
+        return 0;
+    }
+
+    return Math.max(
+        0,
+        ...crosswalks
+            .filter(
+                ({ approach }) =>
+                    approach.nodeId === junctionId &&
+                    approach.segmentId === section.id,
+            )
+            .map(({ nearEdgeDistance }) => nearEdgeDistance),
+    );
 }
 
 function getSectionStartInset(section: RoadRenderSection): number {

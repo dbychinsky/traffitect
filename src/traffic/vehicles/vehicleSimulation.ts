@@ -77,6 +77,7 @@ import type {
     VehicleSignalState,
 } from '#/traffic/vehicles/signals/vehicleSignals';
 import { DEFAULT_FIXED_STEP_SECONDS } from '#/traffic/vehicles/fixedStep';
+import { findGridlockVictim } from '#/traffic/vehicles/vehicleGridlock';
 import {
     calculateReactionDelay,
     calculateVehicleStepPlan,
@@ -95,7 +96,9 @@ import {
     DEFAULT_MAXIMUM_REACTION_DELAY_SECONDS,
     DEFAULT_MINIMUM_FOLLOWING_GAP,
     DEFAULT_MINIMUM_REACTION_DELAY_SECONDS,
+    DEFAULT_GRIDLOCK_STANDSTILL_SECONDS,
     DEFAULT_REROUTE_WAIT_SECONDS,
+    GRIDLOCK_CHECK_INTERVAL_SECONDS,
     DEFAULT_VEHICLE_SPEED,
     DISTANCE_EPSILON,
     JUNCTION_STOP_LINE_DISTANCE,
@@ -123,6 +126,9 @@ export class VehicleSimulation {
     private connectionMovements: ReadonlyMap<string, LaneMovementType> | null =
         null;
     private rerouteCount: number = 0;
+    private gridlockResolutionCount: number = 0;
+    private gridlockCheckSeconds: number = 0;
+    private readonly gridlockStandstillSeconds: number;
     private readonly defaultVehicleTypeId: VehicleTypeId;
     private readonly legacyVehicleDimensions: VehicleDimensions | null;
     private readonly defaultRoute: VehicleRoute | null;
@@ -149,6 +155,11 @@ export class VehicleSimulation {
         this.fixedStepSeconds =
             options.fixedStepSeconds ?? DEFAULT_FIXED_STEP_SECONDS;
         this.speed = options.speed ?? DEFAULT_VEHICLE_SPEED;
+        this.gridlockStandstillSeconds = Math.max(
+            options.gridlockStandstillSeconds ??
+                DEFAULT_GRIDLOCK_STANDSTILL_SECONDS,
+            0,
+        );
         this.rerouteWaitSeconds = Math.max(
             options.rerouteWaitSeconds ?? DEFAULT_REROUTE_WAIT_SECONDS,
             this.fixedStepSeconds,
@@ -339,6 +350,8 @@ export class VehicleSimulation {
             this.successfulJunctionExits = 0;
             this.totalJunctionAdmissions = 0;
             this.rerouteCount = 0;
+            this.gridlockResolutionCount = 0;
+            this.gridlockCheckSeconds = 0;
             this.physicalCollisionBlockerIdsByVehicle.clear();
             this.stoppedLeaderId = null;
             return;
@@ -481,6 +494,14 @@ export class VehicleSimulation {
      */
     getRerouteCount(): number {
         return this.rerouteCount;
+    }
+
+    /**
+     * Returns how many vehicles were removed to resolve a gridlock since the
+     * last complete reset.
+     */
+    getGridlockResolutionCount(): number {
+        return this.gridlockResolutionCount;
     }
 
     /**
@@ -783,6 +804,77 @@ export class VehicleSimulation {
         for (const vehicleId of completedVehicleIds) {
             this.vehicles.delete(vehicleId);
         }
+
+        this.resolveGridlock();
+    }
+
+    private isYieldingToVehicle(
+        vehicle: VehicleRuntime,
+        other: VehicleRuntime,
+    ): boolean {
+        const vehicleState: JunctionVehicleState | null =
+            this.createJunctionStateForRuntime(vehicle);
+        const otherState: JunctionVehicleState | null =
+            this.createJunctionStateForRuntime(other);
+
+        return (
+            vehicleState !== null &&
+            otherState !== null &&
+            !vehicleState.isInConnection &&
+            this.junctionCoordinator.yieldsTo(vehicleState, otherState)
+        );
+    }
+
+    private createJunctionStateForRuntime(
+        runtime: VehicleRuntime,
+    ): JunctionVehicleState | null {
+        const nextPath: VehicleRoutePath | undefined =
+            runtime.routePaths[runtime.routeStepIndex + 1];
+
+        return createJunctionVehicleState(
+            runtime,
+            nextPath?.step.kind === 'connection'
+                ? this.junctionCoordinator.getApproachControl(nextPath.step.id)
+                : null,
+        );
+    }
+
+    /**
+     * Removes one vehicle of a cycle in which every vehicle waits for another.
+     *
+     * Vehicles that fill a closed ring of lanes cannot move on their own.
+     * Removing the vehicle that waited longest frees space for the others.
+     */
+    private resolveGridlock(): void {
+        this.gridlockCheckSeconds += this.fixedStepSeconds;
+
+        if (
+            this.gridlockCheckSeconds + DISTANCE_EPSILON <
+            GRIDLOCK_CHECK_INTERVAL_SECONDS
+        ) {
+            return;
+        }
+
+        this.gridlockCheckSeconds = 0;
+
+        const victimId: VehicleId | null = findGridlockVictim(
+            this.vehicles,
+            this.gridlockStandstillSeconds,
+            (vehicle, other) => this.isYieldingToVehicle(vehicle, other),
+        );
+
+        if (victimId === null) {
+            return;
+        }
+
+        // reset(vehicleId) also clears the fixed-step accumulator, which this
+        // method must keep because it runs inside an advancing step.
+        this.vehicles.delete(victimId);
+        this.physicalCollisionBlockerIdsByVehicle.delete(victimId);
+        if (this.stoppedLeaderId === victimId) {
+            this.stoppedLeaderId = null;
+        }
+        this.gridlockResolutionCount += 1;
     }
 
     /**

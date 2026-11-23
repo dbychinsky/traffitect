@@ -15,7 +15,14 @@ import {
     type RoadCrosswalk,
 } from '#/roads/markings/crosswalkMarkings';
 import { DEFAULT_ROAD_MARKING_STANDARD } from '#/roads/markings/roadMarkingStandards';
-import { createRoadRenderLayout } from '#/roads/roadGeometry';
+import type { RoadPoint } from '#/roads/model';
+import {
+    calculateRoadPathLength,
+    createRoadRenderLayout,
+    sampleJunctionBoundarySegment,
+} from '#/roads/roadGeometry';
+import { buildRoadMarkings } from '#/roads/markings/roadMarkings';
+import { ONE_WAY_BYPASS_NETWORK } from '#/traffic/vehicles/closeJunctionLoop.fixture';
 import { buildLaneGraph } from '#/traffic/lanes/laneGraph';
 import {
     createTrafficSignPlacements,
@@ -384,4 +391,126 @@ function createOneWayTNetwork(): RoadNetwork {
             },
         ],
     };
+}
+
+describe('crosswalks on approaches with a slanted junction mouth', () => {
+    it('keeps every stripe visibly clear of the junction boundary', () => {
+        const layout = createRoadRenderLayout(ONE_WAY_BYPASS_NETWORK);
+        const crosswalks: readonly RoadCrosswalk[] = buildRoadCrosswalks(
+            layout,
+            buildLaneGraph(ONE_WAY_BYPASS_NETWORK),
+            {
+                roadsideTreatment: 'sidewalk',
+                standard: DEFAULT_ROAD_MARKING_STANDARD,
+            },
+        );
+        const stripes: readonly CrosswalkStripeMarking[] =
+            createCrosswalkStripeMarkings(
+                crosswalks,
+                DEFAULT_ROAD_MARKING_STANDARD,
+            );
+        const oneWayStripes: readonly CrosswalkStripeMarking[] = stripes.filter(
+            (stripe) => stripe.crosswalkId.includes('segment-7'),
+        );
+
+        expect(oneWayStripes.length).toBeGreaterThan(0);
+
+        for (const stripe of oneWayStripes) {
+            const junctionId: string =
+                crosswalks.find(({ id }) => id === stripe.crosswalkId)
+                    ?.junctionId ?? '';
+            const junction = layout.junctions.find(
+                ({ nodeId }) => nodeId === junctionId,
+            );
+            const boundary: readonly RoadPoint[] =
+                junction?.boundarySegments.flatMap((segment) =>
+                    sampleJunctionBoundarySegment(segment).slice(0, -1),
+                ) ?? [];
+
+            expect(boundary.length).toBeGreaterThan(2);
+            for (const corner of stripe.corners) {
+                expect(distanceToPolygon(corner, boundary)).toBeGreaterThan(
+                    0.05,
+                );
+            }
+        }
+    });
+});
+
+describe('road lines at a crosswalk', () => {
+    it('ends the lines of a slanted approach at its crosswalk', () => {
+        const layout = createRoadRenderLayout(ONE_WAY_BYPASS_NETWORK);
+        const crosswalks: readonly RoadCrosswalk[] = buildRoadCrosswalks(
+            layout,
+            buildLaneGraph(ONE_WAY_BYPASS_NETWORK),
+            {
+                roadsideTreatment: 'sidewalk',
+                standard: DEFAULT_ROAD_MARKING_STANDARD,
+            },
+        );
+        const section = layout.sections.find(({ id }) => id === 'segment-7');
+        const startCrosswalk = crosswalks.find(
+            ({ id }) => id === 'crosswalk:node-6:segment-7',
+        );
+        const endCrosswalk = crosswalks.find(
+            ({ id }) => id === 'crosswalk:node-7:segment-7',
+        );
+
+        if (
+            section === undefined ||
+            startCrosswalk === undefined ||
+            endCrosswalk === undefined
+        ) {
+            throw new Error('The one-way fixture lost a section or crosswalk.');
+        }
+
+        const sectionLength: number = calculateRoadPathLength(
+            section.pathPoints,
+        );
+        const edgeMarkings = buildRoadMarkings(layout, { crosswalks })
+            .markings.filter(
+                (marking) =>
+                    marking.parent.type === 'section' &&
+                    marking.parent.id === 'segment-7' &&
+                    marking.role === 'road-edge' &&
+                    'path' in marking,
+            )
+            .map((marking) => ('path' in marking ? marking.path : null));
+
+        expect(edgeMarkings.length).toBeGreaterThan(0);
+        for (const path of edgeMarkings) {
+            expect(path?.startDistance).toBeGreaterThanOrEqual(
+                startCrosswalk.nearEdgeDistance - 1e-6,
+            );
+            expect(path?.endDistance).toBeLessThanOrEqual(
+                sectionLength - endCrosswalk.nearEdgeDistance + 1e-6,
+            );
+        }
+    });
+});
+
+function distanceToPolygon(
+    point: RoadPoint,
+    polygon: readonly RoadPoint[],
+): number {
+    return Math.min(
+        ...polygon.map((start, index) => {
+            const end: RoadPoint = polygon[(index + 1) % polygon.length];
+            const dx: number = end.x - start.x;
+            const dz: number = end.z - start.z;
+            const progress: number = Math.max(
+                0,
+                Math.min(
+                    1,
+                    ((point.x - start.x) * dx + (point.z - start.z) * dz) /
+                        (dx * dx + dz * dz || 1),
+                ),
+            );
+
+            return Math.hypot(
+                point.x - start.x - progress * dx,
+                point.z - start.z - progress * dz,
+            );
+        }),
+    );
 }

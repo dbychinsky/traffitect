@@ -34,6 +34,11 @@ export interface VehicleSimulationOptions {
      */
     readonly rerouteWaitSeconds?: number;
     /**
+     * Standstill time after which a cycle of mutually waiting vehicles is
+     * resolved by removing one of them.
+     */
+    readonly gridlockStandstillSeconds?: number;
+    /**
      * Selects the type used by legacy spawns without an explicit type.
      */
     readonly defaultVehicleTypeId?: VehicleTypeId;

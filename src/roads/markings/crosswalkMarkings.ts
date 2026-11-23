@@ -3,6 +3,7 @@ import type {
     RoadJunctionPolygon,
     RoadRenderLayout,
 } from '#/roads/roadGeometry';
+import { sampleJunctionBoundarySegment } from '#/roads/roadJunctionGeometry';
 import type { RoadsideTreatment } from '#/roads/roadsideTreatment';
 import type { TrafficSign } from '#/roads/trafficSigns';
 import type { RoadMarkingStandard } from '#/roads/markings/roadMarkingStandards';
@@ -267,12 +268,40 @@ function createCrosswalk(
     ];
     const crossingDepth: number = options.standard.crosswalk.crossingDepth;
     const approachLanes: readonly Lane[] = [...incomingLanes, ...outgoingLanes];
-    const nearEdgeDistance: number = resolveNearEdgeDistance(
+    const preferredNearEdgeDistance: number = resolveNearEdgeDistance(
         junction.nodeId,
         segmentId,
         laneGraph,
         options,
     );
+    const shortestApproachLength: number = Math.min(
+        ...approachLanes.map((lane) => calculatePathLength(lane.centerline)),
+    );
+    // A traffic sign fixes the crossing position relative to its control marking.
+    const nearEdgeDistance: number | null = hasTrafficSign(
+        options,
+        junction.nodeId,
+        segmentId,
+    )
+        ? preferredNearEdgeDistance
+        : findNearEdgeClearOfJunction(
+              {
+                  center,
+                  crossingDepth,
+                  crossingDirection,
+                  junctionBoundary: createJunctionBoundaryPolygon(junction),
+                  junctionDirection,
+                  roadEdgeOffsets,
+              },
+              preferredNearEdgeDistance,
+              shortestApproachLength -
+                  options.standard.crosswalk.junctionClearance,
+          );
+
+    if (nearEdgeDistance === null) {
+        return null;
+    }
+
     const farEdgeDistance: number = nearEdgeDistance - crossingDepth;
     const minimumPathLength: number =
         nearEdgeDistance + options.standard.crosswalk.junctionClearance;
@@ -356,6 +385,158 @@ function createCrosswalk(
         sidewalkConnections: Object.freeze(sidewalkConnections),
         travelDirection: Object.freeze(tangent),
     });
+}
+
+interface CrossingFrame {
+    readonly center: RoadPoint;
+    readonly crossingDepth: number;
+    readonly crossingDirection: RoadPoint;
+    readonly junctionBoundary: readonly RoadPoint[];
+    readonly junctionDirection: RoadPoint;
+    readonly roadEdgeOffsets: readonly [number, number];
+}
+
+const CROSSING_CLEARANCE_SEARCH_STEP: number = 0.02;
+/**
+ * Keeps a crossing visibly on the road instead of touching a slanted junction
+ * boundary.
+ */
+const CROSSING_JUNCTION_MARGIN: number = 0.1;
+const CROSSING_CLEARANCE_SAMPLES: number = 5;
+
+function hasTrafficSign(
+    options: BuildCrosswalksOptions,
+    nodeId: string,
+    segmentId: string,
+): boolean {
+    return (
+        options.trafficSigns?.some(
+            (candidate) =>
+                candidate.nodeId === nodeId &&
+                candidate.segmentId === segmentId,
+        ) ?? false
+    );
+}
+
+/**
+ * Moves a crossing away from the junction until it lies on the road.
+ *
+ * An approach that meets the junction at an acute angle has a slanted pavement
+ * boundary, so a crossing placed at the lane end can reach into the junction.
+ * The search returns null when the crossing does not fit before the limit.
+ */
+function findNearEdgeClearOfJunction(
+    frame: CrossingFrame,
+    preferredNearEdgeDistance: number,
+    maximumNearEdgeDistance: number,
+): number | null {
+    for (
+        let distance: number = preferredNearEdgeDistance;
+        distance <= maximumNearEdgeDistance + GEOMETRY_EPSILON;
+        distance += CROSSING_CLEARANCE_SEARCH_STEP
+    ) {
+        if (isCrossingClearOfJunction(frame, distance)) {
+            return distance;
+        }
+    }
+
+    return null;
+}
+
+/**
+ * Returns the junction pavement boundary including sampled arcs and curves.
+ */
+function createJunctionBoundaryPolygon(
+    junction: RoadJunctionPolygon,
+): readonly RoadPoint[] {
+    return junction.boundarySegments.length === 0
+        ? junction.points
+        : junction.boundarySegments.flatMap((segment) =>
+              sampleJunctionBoundarySegment(segment).slice(0, -1),
+          );
+}
+
+function calculateDistanceToPolygon(
+    point: RoadPoint,
+    polygon: readonly RoadPoint[],
+): number {
+    let nearestDistance: number = Number.POSITIVE_INFINITY;
+
+    for (let index: number = 0; index < polygon.length; index += 1) {
+        const start: RoadPoint = polygon[index];
+        const end: RoadPoint = polygon[(index + 1) % polygon.length];
+        const dx: number = end.x - start.x;
+        const dz: number = end.z - start.z;
+        const lengthSquared: number = dx * dx + dz * dz;
+        const progress: number =
+            lengthSquared <= GEOMETRY_EPSILON
+                ? 0
+                : Math.max(
+                      0,
+                      Math.min(
+                          1,
+                          ((point.x - start.x) * dx +
+                              (point.z - start.z) * dz) /
+                              lengthSquared,
+                      ),
+                  );
+
+        nearestDistance = Math.min(
+            nearestDistance,
+            Math.hypot(
+                point.x - start.x - progress * dx,
+                point.z - start.z - progress * dz,
+            ),
+        );
+    }
+
+    return nearestDistance;
+}
+
+function isCrossingClearOfJunction(
+    frame: CrossingFrame,
+    nearEdgeDistance: number,
+): boolean {
+    if (frame.junctionBoundary.length < 3) {
+        return true;
+    }
+
+    for (let depthIndex: number = 0; depthIndex < 2; depthIndex += 1) {
+        const distance: number =
+            nearEdgeDistance - frame.crossingDepth * depthIndex;
+        const rowCenter: RoadPoint = moveAlongDirection(
+            frame.center,
+            frame.junctionDirection,
+            distance,
+        );
+
+        for (
+            let sample: number = 0;
+            sample < CROSSING_CLEARANCE_SAMPLES;
+            sample += 1
+        ) {
+            const lateral: number =
+                frame.roadEdgeOffsets[0] +
+                ((frame.roadEdgeOffsets[1] - frame.roadEdgeOffsets[0]) *
+                    sample) /
+                    (CROSSING_CLEARANCE_SAMPLES - 1);
+            const point: RoadPoint = moveAlongDirection(
+                rowCenter,
+                frame.crossingDirection,
+                lateral,
+            );
+
+            if (
+                isPointInsidePolygon(point, frame.junctionBoundary) ||
+                calculateDistanceToPolygon(point, frame.junctionBoundary) <
+                    CROSSING_JUNCTION_MARGIN
+            ) {
+                return false;
+            }
+        }
+    }
+
+    return true;
 }
 
 function resolveNearEdgeDistance(

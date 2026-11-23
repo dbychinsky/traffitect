@@ -152,6 +152,21 @@ continuation cannot be filled beyond the available clearance.
 Moving same-movement vehicles do not block their follower, so a free-flowing
 platoon passes without braking, but a stopped one near the lane entry does, so
 the follower waits before the junction instead of stopping inside it.
+A receiving lane too short to hold a queue, shorter than two vehicle lengths
+with gaps, lets the vehicle spill into the next junction.
+Its entry therefore also requires room in the lane behind it, for up to three
+consecutive short lanes, so a ring of short lanes cannot fill with vehicles
+that wait for each other.
+If such a ring still locks up, the simulation checks once per simulated second
+for a cycle of mutually waiting vehicles, where each vehicle has stood still for
+at least 15 s and waits for its leader, for room in its receiving lane, or for a
+vehicle with right of way.
+It then removes the vehicle of that cycle that waited longest, so the others can
+move.
+The number of removed vehicles is available from
+`VehicleSimulation.getGridlockResolutionCount()`.
+Removing a vehicle is a fallback and not a rendering effect: it does not apply
+to ordinary queues, which contain no cycle of waits.
 This check applies only to connections that conflict with another movement.
 A connection without conflicts, such as the bend where two road segments meet,
 needs no admission: a vehicle follows the vehicle ahead through it and may queue

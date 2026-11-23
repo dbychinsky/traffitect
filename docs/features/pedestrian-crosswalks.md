@@ -29,8 +29,18 @@ For one-way roads, an outgoing-only mouth remains eligible.
 The crossing is placed outside the authoritative junction boundary.
 It uses the local lane tangent and the actual lane endpoint positions, rather
 than world-axis assumptions.
-Candidate areas are rejected when the road is too short or the generated area
-would overlap another generated crosswalk.
+An approach that meets the junction at an acute angle has a slanted junction
+boundary.
+Without a STOP or YIELD sign, the crossing is moved away from the junction in
+steps of 0.02 until it keeps a margin of 0.1 to the sampled boundary, so it does
+not hang over the end of the lane markings.
+A crossing pinned by a sign keeps the position given by its control marking.
+The edge, divider and arrow markings of the crossed section end at the
+road-side edge of the crosswalk instead of at the junction boundary, so they do
+not continue past the crossing into a slanted junction mouth.
+Candidate areas are rejected when the road is too short, when no clear position
+exists on the road, or when the generated area would overlap another generated
+crosswalk.
 
 ## US presentation
 

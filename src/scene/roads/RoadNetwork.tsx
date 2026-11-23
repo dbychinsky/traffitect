@@ -38,9 +38,10 @@ import {
     getPointAtPathProgress,
     toGuideLabelPosition,
 } from '#/scene/roads/roadNetworkSceneHelpers';
-import type {
-    RoadMarkingStandard,
-    RoadMarkingStandardId,
+import {
+    getRoadMarkingStandard,
+    type RoadMarkingStandard,
+    type RoadMarkingStandardId,
 } from '#/roads/markings/roadMarkingStandards';
 import type {
     RoadConnection,
@@ -130,23 +131,34 @@ export function RoadNetwork(): ReactElement {
         () => buildLaneGraph(network),
         [network],
     );
-    const markingLayout: RoadMarkingLayout = useMemo(
-        () =>
-            buildRoadMarkings(layout, {
-                laneGraph,
-                standardId: activeRegion.roadMarkingStandardId,
-                trafficSigns: getTrafficSigns(network),
-            }),
-        [activeRegion.roadMarkingStandardId, laneGraph, layout, network],
+    const markingStandard: RoadMarkingStandard = useMemo(
+        () => getRoadMarkingStandard(activeRegion.roadMarkingStandardId),
+        [activeRegion.roadMarkingStandardId],
     );
     const crosswalks: readonly RoadCrosswalk[] = useMemo(
         () =>
             buildRoadCrosswalks(layout, laneGraph, {
                 roadsideTreatment: CURRENT_MAP_ROADSIDE_TREATMENT,
-                standard: markingLayout.standard,
+                standard: markingStandard,
                 trafficSigns: getTrafficSigns(network),
             }),
-        [laneGraph, layout, markingLayout.standard, network],
+        [laneGraph, layout, markingStandard, network],
+    );
+    const markingLayout: RoadMarkingLayout = useMemo(
+        () =>
+            buildRoadMarkings(layout, {
+                crosswalks,
+                laneGraph,
+                standardId: activeRegion.roadMarkingStandardId,
+                trafficSigns: getTrafficSigns(network),
+            }),
+        [
+            activeRegion.roadMarkingStandardId,
+            crosswalks,
+            laneGraph,
+            layout,
+            network,
+        ],
     );
     const crosswalkStripes: readonly CrosswalkStripeMarking[] = useMemo(
         () => createCrosswalkStripeMarkings(crosswalks, markingLayout.standard),

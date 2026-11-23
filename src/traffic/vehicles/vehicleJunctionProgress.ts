@@ -170,26 +170,63 @@ export function getApproachingTargetLaneId(
 }
 
 /**
+ * Reports whether a receiving lane can accept a vehicle and who prevents it.
+ */
+export interface ReceivingLaneCheck {
+    /**
+     * Vehicle that occupies the entry of the receiving lane or of a short lane
+     * behind it. It is null when there is room or when no vehicle is to blame.
+     */
+    readonly blocker: VehicleRuntime | null;
+    readonly hasCapacity: boolean;
+}
+
+const HAS_CAPACITY: ReceivingLaneCheck = { blocker: null, hasCapacity: true };
+const MAXIMUM_SHORT_LANE_LOOKAHEAD: number = 3;
+
+/**
  * Checks whether a receiving lane can accept the approaching vehicle body.
+ *
+ * A lane that cannot hold a queue of vehicles lets the vehicle spill into the
+ * next junction. The vehicle then needs room in the lane behind it as well, so
+ * a ring of short lanes cannot fill up with vehicles that wait for each other.
  */
 export function hasReceivingLaneCapacity(
     approachingRuntime: VehicleRuntime,
     targetLaneId: string,
     vehicles: ReadonlyMap<VehicleId, VehicleRuntime>,
 ): boolean {
+    return checkReceivingLane(approachingRuntime, targetLaneId, vehicles)
+        .hasCapacity;
+}
+
+/**
+ * Checks receiving capacity and returns the vehicle that blocks entry.
+ */
+export function checkReceivingLane(
+    approachingRuntime: VehicleRuntime,
+    targetLaneId: string,
+    vehicles: ReadonlyMap<VehicleId, VehicleRuntime>,
+    laneOffset: number = 2,
+    lookahead: number = 0,
+): ReceivingLaneCheck {
     const targetPath: VehicleRoutePath | undefined =
-        approachingRuntime.routePaths[approachingRuntime.routeStepIndex + 2];
+        approachingRuntime.routePaths[
+            approachingRuntime.routeStepIndex + laneOffset
+        ];
 
     if (targetPath === undefined || targetPath.step.kind !== 'lane') {
-        return false;
+        return { blocker: null, hasCapacity: false };
     }
 
     const approachingVehicle: Vehicle = approachingRuntime.currentVehicle;
-    const approachingConnectionId: string | null =
-        getApproachingConnectionId(approachingRuntime);
+    const approachingConnectionId: string | null = getConnectionIdBefore(
+        approachingRuntime,
+        laneOffset,
+    );
+    const followingGap: number = getPreferredFollowingGap(approachingVehicle);
     const minimumEntryClearance: number =
-        approachingVehicle.length / 2 +
-        getPreferredFollowingGap(approachingVehicle);
+        approachingVehicle.length / 2 + followingGap;
     let nearestLaneVehicle: VehicleRuntime | null = null;
     let nearestLaneProgress: number = Number.POSITIVE_INFINITY;
 
@@ -215,7 +252,7 @@ export function hasReceivingLaneCapacity(
             candidateMovementConnectionId !== null &&
             candidateRuntime.currentVehicle.path?.kind === 'connection'
         ) {
-            return false;
+            return { blocker: candidateRuntime, hasCapacity: false };
         }
 
         const candidateLaneProgress: number =
@@ -232,11 +269,11 @@ export function hasReceivingLaneCapacity(
     }
 
     if (nearestLaneVehicle === null) {
-        return targetPath.metrics.length >= minimumEntryClearance;
-    }
-
-    return (
-        nearestLaneProgress >=
+        if (targetPath.metrics.length < minimumEntryClearance) {
+            return { blocker: null, hasCapacity: false };
+        }
+    } else if (
+        nearestLaneProgress <
         Math.max(
             minimumEntryClearance,
             getRequiredVehicleCenterDistance(
@@ -244,12 +281,59 @@ export function hasReceivingLaneCapacity(
                 nearestLaneVehicle.currentVehicle,
             ),
         )
+    ) {
+        return { blocker: nearestLaneVehicle, hasCapacity: false };
+    }
+
+    return checkLaneBehindShortLane(
+        approachingRuntime,
+        vehicles,
+        targetPath,
+        laneOffset,
+        lookahead,
+        2 * (approachingVehicle.length + followingGap),
     );
 }
 
-function getApproachingConnectionId(runtime: VehicleRuntime): string | null {
+function checkLaneBehindShortLane(
+    approachingRuntime: VehicleRuntime,
+    vehicles: ReadonlyMap<VehicleId, VehicleRuntime>,
+    targetPath: VehicleRoutePath,
+    laneOffset: number,
+    lookahead: number,
+    queueStorageLength: number,
+): ReceivingLaneCheck {
+    const nextLanePath: VehicleRoutePath | undefined =
+        approachingRuntime.routePaths[
+            approachingRuntime.routeStepIndex + laneOffset + 2
+        ];
+
+    if (
+        targetPath.metrics.length >= queueStorageLength ||
+        lookahead >= MAXIMUM_SHORT_LANE_LOOKAHEAD ||
+        approachingRuntime.routePaths[
+            approachingRuntime.routeStepIndex + laneOffset + 1
+        ]?.step.kind !== 'connection' ||
+        nextLanePath?.step.kind !== 'lane'
+    ) {
+        return HAS_CAPACITY;
+    }
+
+    return checkReceivingLane(
+        approachingRuntime,
+        nextLanePath.step.id,
+        vehicles,
+        laneOffset + 2,
+        lookahead + 1,
+    );
+}
+
+function getConnectionIdBefore(
+    runtime: VehicleRuntime,
+    laneOffset: number,
+): string | null {
     const connectionPath: VehicleRoutePath | undefined =
-        runtime.routePaths[runtime.routeStepIndex + 1];
+        runtime.routePaths[runtime.routeStepIndex + laneOffset - 1];
 
     return connectionPath?.step.kind === 'connection'
         ? connectionPath.step.id

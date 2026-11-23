@@ -40,3 +40,10 @@
     top: var(--space-4);
     z-index: 10;
 }
+
+.app :global(.network-export-button) {
+    position: absolute;
+    right: var(--space-4);
+    top: calc(var(--space-4) + 3rem);
+    z-index: 10;
+}

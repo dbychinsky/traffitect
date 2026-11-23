@@ -502,6 +502,16 @@ export class JunctionCoordinator {
         );
     }
 
+    /**
+     * Reports whether the first vehicle must wait for the second one.
+     */
+    yieldsTo(
+        vehicle: JunctionVehicleState,
+        other: JunctionVehicleState,
+    ): boolean {
+        return this.shouldYieldTo(vehicle, other);
+    }
+
     private shouldYield(
         vehicle: JunctionVehicleState,
         vehicles: readonly JunctionVehicleState[],
