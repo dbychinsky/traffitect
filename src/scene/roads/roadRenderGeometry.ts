@@ -21,6 +21,7 @@ import {
     type RoadMarkingColor,
     type RoadMarkingLayout,
     type RoadMarkingPath,
+    type YieldLineRoadMarking,
 } from '#/roads/markings/roadMarkings';
 
 export const ROAD_ELEVATION: number = 0.04;
@@ -288,7 +289,58 @@ function appendRoadMarking(
         return;
     }
 
+    if (marking.kind === 'stop-line') {
+        appendMarkingPath(
+            positions,
+            textureCoordinates,
+            indices,
+            marking.path,
+            marking.width,
+        );
+        return;
+    }
+
+    if (marking.kind === 'yield-line') {
+        appendYieldLineMarking(positions, textureCoordinates, indices, marking);
+        return;
+    }
+
     appendDirectionalArrow(positions, textureCoordinates, indices, marking);
+}
+
+function appendYieldLineMarking(
+    positions: number[],
+    textureCoordinates: number[],
+    indices: number[],
+    marking: YieldLineRoadMarking,
+): void {
+    for (const triangle of marking.triangles) {
+        const firstVertexIndex: number = positions.length / 3;
+
+        appendVertex(
+            positions,
+            textureCoordinates,
+            triangle.tip,
+            ROAD_ELEVATION + ROAD_MARKING_ELEVATION,
+        );
+        appendVertex(
+            positions,
+            textureCoordinates,
+            triangle.leftBase,
+            ROAD_ELEVATION + ROAD_MARKING_ELEVATION,
+        );
+        appendVertex(
+            positions,
+            textureCoordinates,
+            triangle.rightBase,
+            ROAD_ELEVATION + ROAD_MARKING_ELEVATION,
+        );
+        indices.push(
+            firstVertexIndex,
+            firstVertexIndex + 1,
+            firstVertexIndex + 2,
+        );
+    }
 }
 
 function appendDashedMarkingPath(
@@ -686,13 +738,27 @@ export function createAsphaltTexture(): DataTexture {
 function calculateAsphaltNoise(pixelIndex: number): number {
     const x: number = pixelIndex % ASPHALT_TEXTURE_SIZE;
     const y: number = Math.floor(pixelIndex / ASPHALT_TEXTURE_SIZE);
+    const fineHash: number = createAsphaltHash(x + 1, y + 1);
+    const coarseHash: number = createAsphaltHash(
+        Math.floor(x / 4) + 1,
+        Math.floor(y / 4) + 1,
+    );
+    const fineGrain: number = ((fineHash >>> 16) & 15) - 7;
+    const coarseGrain: number = ((coarseHash >>> 16) & 15) - 7;
+    const rareAggregateVariation: number = (fineHash & 255) === 0 ? -6 : 0;
+
+    return (
+        236 + fineGrain + Math.round(coarseGrain * 0.6) + rareAggregateVariation
+    );
+}
+
+function createAsphaltHash(x: number, y: number): number {
     const positionHash: number =
-        Math.imul(x + 1, 374_761_393) + Math.imul(y + 1, 668_265_263);
+        Math.imul(x, 374_761_393) + Math.imul(y, 668_265_263);
     const mixedHash: number = Math.imul(
         positionHash ^ (positionHash >>> 13),
         1_274_126_177,
     );
-    const hash: number = mixedHash ^ (mixedHash >>> 16);
 
-    return (hash & 31) === 0 ? 118 : 158 + ((hash >>> 16) % 72);
+    return mixedHash ^ (mixedHash >>> 16);
 }

@@ -49,6 +49,16 @@ export interface RoadProfileTransitionPresentation {
 }
 
 /**
+ * Defines the regional presentation of automatic traffic-control markings.
+ */
+export interface TrafficControlMarkingPresentation {
+    readonly stopLineWidth: number;
+    readonly yieldTriangleBaseWidth: number;
+    readonly yieldTriangleGap: number;
+    readonly yieldTriangleHeight: number;
+}
+
+/**
  * Defines the visual values used to generate and render road markings.
  */
 export interface RoadMarkingStandard {
@@ -64,6 +74,7 @@ export interface RoadMarkingStandard {
     >;
     readonly profileTransition: RoadProfileTransitionPresentation;
     readonly shouldSuppressShortJunctionDash: boolean;
+    readonly trafficControl: TrafficControlMarkingPresentation;
     readonly white: string;
     readonly yellow: string;
 }
@@ -163,8 +174,14 @@ export const ROAD_MARKING_STANDARDS: Readonly<
             wideCentrePattern: 'double-solid',
         }),
         shouldSuppressShortJunctionDash: true,
-        white: '#F4F4F0',
-        yellow: '#F7C84B',
+        trafficControl: Object.freeze({
+            stopLineWidth: 0.035,
+            yieldTriangleBaseWidth: 0.18,
+            yieldTriangleGap: 0.12,
+            yieldTriangleHeight: 0.18,
+        }),
+        white: '#F3F2EB',
+        yellow: '#F2C400',
     }),
 });
 

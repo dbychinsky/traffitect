@@ -30,6 +30,10 @@ The completion state is independent from junction admission. It remains latched
 while the vehicle waits for conflicting traffic and resets after the vehicle
 leaves the connection.
 
+The vehicle's stopping position uses the same sign projection onto the incoming
+lane geometry as the generated STOP line. The required centre clearance includes
+half of the vehicle length, so the front bumper remains behind the line.
+
 YIELD signs wait for conflicting priority traffic. They do not block movements
 that have no geometric conflict.
 
@@ -42,9 +46,15 @@ Sign placement is derived from the incoming lane endpoint tangent and lane
 width. This supports straight, curved, angled, one-way, two-lane, and
 four-lane approaches without changing road geometry or lane dimensions.
 
-The renderer uses lightweight US STOP octagons and YIELD triangles. The
-semantic model is separate from the regional presentation so future regional
-standards can be added without changing routing or simulation contracts.
+The renderer uses lightweight US STOP octagons, YIELD triangles, transverse STOP
+lines, and rows of YIELD shark teeth. The semantic model is separate from the
+regional presentation so future regional standards can be added without
+changing routing or simulation contracts.
 
-The milestone deliberately does not implement stop-line markings, crosswalks,
-traffic lights, EU signs, priority-road signs, or generic object placement.
+STOP and YIELD markings are derived from the current signs and lane graph.
+They are owned by individual signed approaches rather than stored as mutable
+network objects. Rebuilding the road geometry or changing the signs therefore
+rebuilds the markings without leaving orphan geometry.
+
+The milestone deliberately does not implement crosswalks, traffic lights,
+EU signs, priority-road signs, or generic object placement.

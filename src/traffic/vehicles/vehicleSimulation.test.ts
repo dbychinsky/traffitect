@@ -24,6 +24,7 @@ import type {
 import type { IntersectionConflict } from '#/traffic/intersections/intersectionConflicts';
 import type { RoutingResult } from '#/traffic/routing/model';
 import type { TrafficSign } from '#/roads/trafficSigns';
+import { createTrafficSignApproachAnchor } from '#/traffic/signs/trafficSignPlacement';
 
 const NODES = [
     { id: 'west', point: { x: -10, z: 0 } },
@@ -440,6 +441,26 @@ describe('VehicleSimulation', () => {
         }
 
         expect(stoppedVehicle?.speed).toBeLessThan(0.1);
+        const stoppedLane: Lane | undefined = graph.lanes.find(
+            (lane) => lane.id === 'west-road:forward:0',
+        );
+        const stopAnchor = createTrafficSignApproachAnchor(
+            graph,
+            createStopSign('west-road'),
+        );
+        const laneAnchor = stopAnchor?.lanes.find(
+            (anchor) => anchor.lane.id === 'west-road:forward:0',
+        );
+
+        expect(stoppedLane).not.toBeUndefined();
+        expect(laneAnchor).not.toBeUndefined();
+        if (stoppedLane !== undefined && laneAnchor !== undefined) {
+            expect(
+                calculateRoadPathLength(stoppedLane.centerline) -
+                    (stoppedVehicle?.progress ?? 0) -
+                    (stoppedVehicle?.length ?? 0) / 2,
+            ).toBeGreaterThanOrEqual(laneAnchor.distanceFromLaneEnd - 0.001);
+        }
 
         simulation.pause();
         const pausedPosition = simulation.getVehicle(

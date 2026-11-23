@@ -35,6 +35,14 @@ export function getPreferredFollowingGap(vehicle: Vehicle): number {
 }
 
 /**
+ * Returns the centre clearance required to keep a stopped vehicle behind a
+ * transverse control line.
+ */
+export function getRequiredVehicleStopClearance(vehicle: Vehicle): number {
+    return vehicle.length / 2 + getPreferredFollowingGap(vehicle);
+}
+
+/**
  * Calculates a target speed from the available gap to a leader.
  */
 export function calculateTargetSpeed(
@@ -77,7 +85,7 @@ export function calculateJunctionTargetSpeed(
     }
 
     const brakingDistance: number = Math.max(
-        stopDistance - getPreferredFollowingGap(vehicle),
+        stopDistance - getRequiredVehicleStopClearance(vehicle),
         0,
     );
 

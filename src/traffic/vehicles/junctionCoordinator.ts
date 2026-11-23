@@ -4,7 +4,7 @@ import type {
     LaneGraph,
 } from '#/traffic/lanes/laneGraph';
 import type { TrafficSign, TrafficSignType } from '#/roads/trafficSigns';
-import type { RoadPoint } from '#/roads/model';
+import { getDistanceFromSignToLaneEnd } from '#/traffic/signs/trafficSignPlacement';
 import {
     buildIntersectionConflicts,
     buildIntersectionPriorities,
@@ -34,7 +34,6 @@ const ONCOMING_GAP_MARGIN_SECONDS: number = 0.5;
  * Vehicles slower than this are queueing, not arriving, and are not oncoming.
  */
 export const ONCOMING_MINIMUM_SPEED: number = 0.3;
-const STOP_DISTANCE_EPSILON: number = 0.000001;
 
 /**
  * Priority reasons that make a vehicle wait for a gap.
@@ -956,74 +955,9 @@ function createStopDistances(
 
         stopDistances.set(
             connection.id,
-            calculateDistanceFromSignToLaneEnd(sourceLane, sign.position),
+            getDistanceFromSignToLaneEnd(sourceLane, sign.position),
         );
     }
 
     return stopDistances;
-}
-
-function calculateDistanceFromSignToLaneEnd(
-    lane: Lane,
-    signPosition: RoadPoint,
-): number {
-    let distanceFromLaneStart: number = 0;
-    let nearestDistanceToSign: number = Number.POSITIVE_INFINITY;
-    let distanceToNearestProjection: number = 0;
-
-    for (let index: number = 1; index < lane.centerline.length; index += 1) {
-        const start: RoadPoint = lane.centerline[index - 1];
-        const end: RoadPoint = lane.centerline[index];
-        const segmentLength: number = Math.hypot(
-            end.x - start.x,
-            end.z - start.z,
-        );
-        const progress: number = getSegmentProgress(start, end, signPosition);
-        const projected: RoadPoint = {
-            x: start.x + (end.x - start.x) * progress,
-            z: start.z + (end.z - start.z) * progress,
-        };
-        const distanceToProjection: number = Math.hypot(
-            projected.x - signPosition.x,
-            projected.z - signPosition.z,
-        );
-
-        if (distanceToProjection < nearestDistanceToSign) {
-            nearestDistanceToSign = distanceToProjection;
-            distanceToNearestProjection =
-                distanceFromLaneStart + segmentLength * progress;
-        }
-
-        distanceFromLaneStart += segmentLength;
-    }
-
-    return Math.max(
-        distanceFromLaneStart - distanceToNearestProjection,
-        STOP_DISTANCE_EPSILON,
-    );
-}
-
-function getSegmentProgress(
-    start: RoadPoint,
-    end: RoadPoint,
-    point: RoadPoint,
-): number {
-    const directionX: number = end.x - start.x;
-    const directionZ: number = end.z - start.z;
-    const lengthSquared: number =
-        directionX * directionX + directionZ * directionZ;
-
-    if (lengthSquared <= STOP_DISTANCE_EPSILON) {
-        return 0;
-    }
-
-    return Math.max(
-        0,
-        Math.min(
-            1,
-            ((point.x - start.x) * directionX +
-                (point.z - start.z) * directionZ) /
-                lengthSquared,
-        ),
-    );
 }

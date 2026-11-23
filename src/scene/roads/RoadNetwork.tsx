@@ -1,4 +1,4 @@
-import { useMemo, type ReactElement } from 'react';
+import { Suspense, useMemo, type ReactElement } from 'react';
 import { Html } from '@react-three/drei';
 import { BufferGeometry, DoubleSide } from 'three';
 import {
@@ -42,6 +42,7 @@ import type {
     RoadSegmentHit,
 } from '#/roads/network';
 import { getTrafficSigns } from '#/roads/trafficSigns';
+import { buildLaneGraph, type LaneGraph } from '#/traffic/lanes/laneGraph';
 import {
     type Road,
     type RoadDraft,
@@ -118,13 +119,31 @@ export function RoadNetwork(): ReactElement {
         () => createRoadRenderLayout(network),
         [network],
     );
+    const laneGraph: LaneGraph = useMemo(
+        () => buildLaneGraph(network),
+        [network],
+    );
     const markingLayout: RoadMarkingLayout = useMemo(
         () =>
             buildRoadMarkings(layout, {
+                laneGraph,
                 standardId: activeRegion.roadMarkingStandardId,
+                trafficSigns: getTrafficSigns(network),
             }),
-        [activeRegion.roadMarkingStandardId, layout],
+        [activeRegion.roadMarkingStandardId, laneGraph, layout, network],
     );
+    const trafficControlMarkings: readonly RoadMarking[] = useMemo(
+        () =>
+            markingLayout.markings.filter(
+                (marking) => marking.parent.type === 'approach',
+            ),
+        [markingLayout],
+    );
+    const trafficControlMarkingGeometries: readonly RoadMarkingGeometry[] =
+        useMemo(
+            () => createRoadMarkingGeometries(trafficControlMarkings),
+            [trafficControlMarkings],
+        );
     const markingsByParentId: ReadonlyMap<string, readonly RoadMarking[]> =
         useMemo(
             () => createRoadMarkingsByParentId(markingLayout),
@@ -166,15 +185,21 @@ export function RoadNetwork(): ReactElement {
                     standard={markingLayout.standard}
                 />
             ))}
+            <RoadMarkingMeshes
+                markingGeometries={trafficControlMarkingGeometries}
+                standard={markingLayout.standard}
+            />
             <RoadsideTreatmentMesh
                 layout={layout}
                 treatment={CURRENT_MAP_ROADSIDE_TREATMENT}
             />
-            <TrafficSignMeshes
-                hoveredApproach={hoveredTrafficSignApproach}
-                signs={getTrafficSigns(network)}
-                standardId={activeRegion.trafficSignStandardId}
-            />
+            <Suspense fallback={null}>
+                <TrafficSignMeshes
+                    hoveredApproach={hoveredTrafficSignApproach}
+                    signs={getTrafficSigns(network)}
+                    standardId={activeRegion.trafficSignStandardId}
+                />
+            </Suspense>
             {previewRoad === null ? null : (
                 <>
                     <RoadPathSurface

@@ -10,6 +10,11 @@ import type { TrafficSign } from '#/roads/trafficSigns';
 import type { TrafficSignApproachSelection } from '#/traffic/signs/trafficSignPlacement';
 import { sceneColors } from '#/shared/theme/colors';
 
+const TRAFFIC_SIGN_FACE_HEIGHT: number = 1.35;
+const TRAFFIC_SIGN_FACE_RADIUS: number = 0.27;
+const TRAFFIC_SIGN_FACE_OFFSET: number = 0.04;
+const TRAFFIC_SIGN_POLE_HEIGHT: number = 1.42;
+
 interface TrafficSignMeshesProps {
     readonly hoveredApproach: TrafficSignApproachSelection | null;
     readonly signs: readonly TrafficSign[];
@@ -53,7 +58,7 @@ function TrafficSignMesh({
         resolveTrafficSignPresentation(standardId, sign.type);
     const faceRotation: number = calculateFaceRotation(sign.headingRadians);
     const outerShape: Shape = useMemo(
-        () => createSignShape(presentation.shape, 0.27),
+        () => createSignShape(presentation.shape, TRAFFIC_SIGN_FACE_RADIUS),
         [presentation.shape],
     );
     const innerShape: Shape = useMemo(
@@ -70,11 +75,19 @@ function TrafficSignMesh({
             position={[sign.position.x, 0, sign.position.z]}
             rotation-y={faceRotation}
         >
-            <mesh position={[0, 0.72, 0]}>
-                <cylinderGeometry args={[0.025, 0.025, 1.42, 8]} />
+            <mesh position={[0, TRAFFIC_SIGN_POLE_HEIGHT / 2, 0]}>
+                <cylinderGeometry
+                    args={[0.025, 0.025, TRAFFIC_SIGN_POLE_HEIGHT, 8]}
+                />
                 <meshStandardMaterial color={sceneColors.roadSignPost} />
             </mesh>
-            <group position={[0, 1.35, 0]}>
+            <group
+                position={[
+                    0,
+                    TRAFFIC_SIGN_FACE_HEIGHT,
+                    TRAFFIC_SIGN_FACE_OFFSET,
+                ]}
+            >
                 <mesh>
                     <shapeGeometry args={[outerShape]} />
                     <meshBasicMaterial

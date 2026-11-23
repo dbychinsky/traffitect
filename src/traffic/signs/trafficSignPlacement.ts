@@ -1,6 +1,6 @@
 import type { RoadNetwork } from '#/roads/network';
 import type { RoadPoint } from '#/roads/model';
-import type { TrafficSignApproach } from '#/roads/trafficSigns';
+import type { TrafficSign, TrafficSignApproach } from '#/roads/trafficSigns';
 import type { Lane, LaneGraph } from '#/traffic/lanes/laneGraph';
 import {
     getLaneEndTangent,
@@ -20,6 +20,25 @@ export interface TrafficSignPlacement extends TrafficSignApproach {
  */
 export interface TrafficSignApproachSelection extends TrafficSignPlacement {
     readonly distance: number;
+}
+
+/**
+ * Describes the shared geometric anchor of one signed incoming approach.
+ */
+export interface TrafficSignApproachAnchor extends TrafficSignApproach {
+    readonly center: RoadPoint;
+    readonly lanes: readonly TrafficSignLaneAnchor[];
+    readonly tangent: LaneTangent;
+}
+
+/**
+ * Describes one incoming lane at the signed approach anchor.
+ */
+export interface TrafficSignLaneAnchor {
+    readonly distanceFromLaneEnd: number;
+    readonly lane: Lane;
+    readonly point: RoadPoint;
+    readonly tangent: LaneTangent;
 }
 
 const SIGN_LATERAL_OFFSET: number = 0.18;
@@ -112,6 +131,115 @@ export function createTrafficSignPlacements(
     return placements.sort(comparePlacements);
 }
 
+/**
+ * Creates the world-space anchor shared by traffic-control markings and
+ * junction admission for one sign.
+ */
+export function createTrafficSignApproachAnchor(
+    laneGraph: LaneGraph,
+    sign: TrafficSign,
+): TrafficSignApproachAnchor | null {
+    const lanes: readonly Lane[] = findApproachLanes(laneGraph, sign);
+    const laneAnchors: readonly TrafficSignLaneAnchor[] = lanes.flatMap(
+        (lane) => {
+            const tangent = getLaneTangentAtSign(lane, sign.position);
+            const distanceFromLaneEnd: number = getDistanceFromSignToLaneEnd(
+                lane,
+                sign.position,
+            );
+
+            if (tangent === null) {
+                return [];
+            }
+
+            return [
+                {
+                    distanceFromLaneEnd,
+                    lane,
+                    point: getPointAtDistanceFromLaneEnd(
+                        lane,
+                        distanceFromLaneEnd,
+                    ),
+                    tangent,
+                },
+            ];
+        },
+    );
+
+    if (laneAnchors.length === 0) {
+        return null;
+    }
+
+    const tangent = normalizeTangent(
+        laneAnchors.reduce(
+            (sum, anchor) => ({
+                x: sum.x + anchor.tangent.x,
+                z: sum.z + anchor.tangent.z,
+            }),
+            { x: 0, z: 0 },
+        ),
+    );
+
+    if (tangent === null) {
+        return null;
+    }
+
+    return Object.freeze({
+        center: Object.freeze({
+            x:
+                laneAnchors.reduce((sum, anchor) => sum + anchor.point.x, 0) /
+                laneAnchors.length,
+            z:
+                laneAnchors.reduce((sum, anchor) => sum + anchor.point.z, 0) /
+                laneAnchors.length,
+        }),
+        lanes: Object.freeze(laneAnchors),
+        nodeId: sign.nodeId,
+        segmentId: sign.segmentId,
+        tangent,
+    });
+}
+
+/**
+ * Returns the distance from a sign projection to the end of an incoming lane.
+ */
+export function getDistanceFromSignToLaneEnd(
+    lane: Lane,
+    signPosition: RoadPoint,
+): number {
+    let distanceFromLaneStart: number = 0;
+    let nearestDistanceToSign: number = Number.POSITIVE_INFINITY;
+    let distanceToNearestProjection: number = 0;
+
+    for (let index = 1; index < lane.centerline.length; index += 1) {
+        const start: RoadPoint = lane.centerline[index - 1];
+        const end: RoadPoint = lane.centerline[index];
+        const segmentLength: number = getDistance(start, end);
+        const progress: number = getSegmentProgress(start, end, signPosition);
+        const projected: RoadPoint = {
+            x: start.x + (end.x - start.x) * progress,
+            z: start.z + (end.z - start.z) * progress,
+        };
+        const distanceToProjection: number = getDistance(
+            projected,
+            signPosition,
+        );
+
+        if (distanceToProjection < nearestDistanceToSign) {
+            nearestDistanceToSign = distanceToProjection;
+            distanceToNearestProjection =
+                distanceFromLaneStart + segmentLength * progress;
+        }
+
+        distanceFromLaneStart += segmentLength;
+    }
+
+    return Math.max(
+        distanceFromLaneStart - distanceToNearestProjection,
+        GEOMETRY_EPSILON,
+    );
+}
+
 function createApproachPlacement(
     lanes: readonly Lane[],
 ): TrafficSignPlacement | null {
@@ -175,13 +303,78 @@ function getLateralPosition(candidate: {
 
 function findApproachLanes(
     laneGraph: LaneGraph,
-    placement: TrafficSignPlacement,
+    placement: TrafficSignApproach,
 ): readonly Lane[] {
     return laneGraph.lanes.filter(
         (lane) =>
             lane.segmentId === placement.segmentId &&
             lane.endNodeId === placement.nodeId,
     );
+}
+
+function getPointAtDistanceFromLaneEnd(
+    lane: Lane,
+    distanceFromLaneEnd: number,
+): RoadPoint {
+    const targetDistance: number = Math.max(
+        getPolylineLength(lane.centerline) - distanceFromLaneEnd,
+        0,
+    );
+    let travelledDistance: number = 0;
+
+    for (let index = 1; index < lane.centerline.length; index += 1) {
+        const start: RoadPoint = lane.centerline[index - 1];
+        const end: RoadPoint = lane.centerline[index];
+        const segmentLength: number = getDistance(start, end);
+
+        if (travelledDistance + segmentLength >= targetDistance) {
+            const progress: number =
+                segmentLength <= GEOMETRY_EPSILON
+                    ? 0
+                    : (targetDistance - travelledDistance) / segmentLength;
+
+            return {
+                x: start.x + (end.x - start.x) * progress,
+                z: start.z + (end.z - start.z) * progress,
+            };
+        }
+
+        travelledDistance += segmentLength;
+    }
+
+    return lane.centerline.at(-1)!;
+}
+
+function getLaneTangentAtSign(
+    lane: Lane,
+    signPosition: RoadPoint,
+): LaneTangent | null {
+    const distanceFromLaneEnd: number = getDistanceFromSignToLaneEnd(
+        lane,
+        signPosition,
+    );
+    const targetDistance: number = Math.max(
+        getPolylineLength(lane.centerline) - distanceFromLaneEnd,
+        0,
+    );
+    let travelledDistance: number = 0;
+
+    for (let index = 1; index < lane.centerline.length; index += 1) {
+        const start: RoadPoint = lane.centerline[index - 1];
+        const end: RoadPoint = lane.centerline[index];
+        const segmentLength: number = getDistance(start, end);
+
+        if (travelledDistance + segmentLength >= targetDistance) {
+            return normalizeTangent({
+                x: end.x - start.x,
+                z: end.z - start.z,
+            });
+        }
+
+        travelledDistance += segmentLength;
+    }
+
+    return getLaneEndTangent(lane);
 }
 
 function getDistanceToApproach(
@@ -193,6 +386,53 @@ function getDistanceToApproach(
             Math.min(distance, getDistanceToPolyline(point, lane.centerline)),
         Number.POSITIVE_INFINITY,
     );
+}
+
+function getPolylineLength(points: readonly RoadPoint[]): number {
+    let length: number = 0;
+
+    for (let index = 1; index < points.length; index += 1) {
+        length += getDistance(points[index - 1], points[index]);
+    }
+
+    return length;
+}
+
+function getDistance(first: RoadPoint, second: RoadPoint): number {
+    return Math.hypot(second.x - first.x, second.z - first.z);
+}
+
+function getSegmentProgress(
+    start: RoadPoint,
+    end: RoadPoint,
+    point: RoadPoint,
+): number {
+    const directionX: number = end.x - start.x;
+    const directionZ: number = end.z - start.z;
+    const lengthSquared: number =
+        directionX * directionX + directionZ * directionZ;
+
+    if (lengthSquared <= GEOMETRY_EPSILON) {
+        return 0;
+    }
+
+    return Math.max(
+        0,
+        Math.min(
+            1,
+            ((point.x - start.x) * directionX +
+                (point.z - start.z) * directionZ) /
+                lengthSquared,
+        ),
+    );
+}
+
+function normalizeTangent(tangent: RoadPoint): LaneTangent | null {
+    const length: number = Math.hypot(tangent.x, tangent.z);
+
+    return length <= GEOMETRY_EPSILON || !Number.isFinite(length)
+        ? null
+        : { x: tangent.x / length, z: tangent.z / length };
 }
 
 function getDistanceToPolyline(

@@ -54,8 +54,8 @@ import {
     updateVehicleSpeed,
 } from '#/traffic/vehicles/vehicleCollisionPlanning';
 import {
-    getPreferredFollowingGap,
     getRequiredVehicleCenterDistance,
+    getRequiredVehicleStopClearance,
 } from '#/traffic/vehicles/vehicleMotionPlanning';
 import {
     getDistanceToVehicleAhead,
@@ -1056,7 +1056,7 @@ export class VehicleSimulation {
         );
         const maximumStopDistance: number =
             stopDistance +
-            getPreferredFollowingGap(runtime.currentVehicle) +
+            getRequiredVehicleStopClearance(runtime.currentVehicle) +
             STOP_SIGN_COMPLETION_TOLERANCE;
         const isStoppedAtSign: boolean =
             runtime.currentVehicle.speed <= STANDSTILL_SPEED &&

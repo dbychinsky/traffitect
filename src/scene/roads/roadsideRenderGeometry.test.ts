@@ -20,6 +20,7 @@ import {
     filletReflexVertices,
     createExteriorPavementContours,
     ROAD_CURB_HEIGHT,
+    ROAD_SIDEWALK_HEIGHT,
     ROAD_SIDEWALK_WIDTH,
 } from './roadsideRenderGeometry';
 
@@ -46,6 +47,11 @@ describe('createRoadsideGeometry', () => {
     describe.each(['curb', 'sidewalk'] as const)(
         '%s treatment',
         (treatment) => {
+            const roadsideHeight: number =
+                treatment === 'sidewalk'
+                    ? ROAD_SIDEWALK_HEIGHT
+                    : ROAD_CURB_HEIGHT;
+
             it.each(NETWORK_CASES)(
                 '%s has finite batched geometry',
                 (_, network: RoadNetwork) => {
@@ -75,10 +81,7 @@ describe('createRoadsideGeometry', () => {
                         ),
                     ).toBe(true);
                     expect(getElevationRange(positions.array)).toEqual({
-                        maximum: expect.closeTo(
-                            0.04 + ROAD_CURB_HEIGHT,
-                            0.0001,
-                        ),
+                        maximum: expect.closeTo(0.04 + roadsideHeight, 0.0001),
                         minimum: expect.closeTo(0.04, 0.0001),
                     });
                 },
@@ -270,7 +273,7 @@ function isPointCoveredByTopSurface(
             corners.every(
                 (corner: number) =>
                     Math.abs(
-                        positions.getY(corner) - (0.04 + ROAD_CURB_HEIGHT),
+                        positions.getY(corner) - (0.04 + ROAD_SIDEWALK_HEIGHT),
                     ) < 0.0001,
             ) &&
             isPointInTriangle(

@@ -44,6 +44,11 @@ export const ROAD_CURB_HEIGHT: number = 0.07;
 export const ROAD_SIDEWALK_WIDTH: number = 0.325;
 
 /**
+ * Height of the sidewalk above the asphalt surface.
+ */
+export const ROAD_SIDEWALK_HEIGHT: number = 0.03;
+
+/**
  * Radius of the fillet applied to concave sidewalk corners.
  */
 export const ROAD_SIDEWALK_CORNER_RADIUS: number = 1.2;
@@ -51,7 +56,7 @@ export const ROAD_SIDEWALK_CORNER_RADIUS: number = 1.2;
 const ROAD_SIDEWALK_MINIMUM_FILLET_TURN: number = 0.17;
 const ROAD_SIDEWALK_FILLET_EDGE_USAGE: number = 0.95;
 const ROAD_SIDEWALK_FILLET_STEP: number = Math.PI / 12;
-const ROAD_SIDEWALK_ELEVATION: number = ROAD_ELEVATION + ROAD_CURB_HEIGHT;
+const ROAD_SIDEWALK_ELEVATION: number = ROAD_ELEVATION + ROAD_SIDEWALK_HEIGHT;
 const ROAD_WEDGE_MINIMUM_TURN: number = 0.002;
 const ROAD_MINIMUM_CONTOUR_EDGE_LENGTH: number = 0.02;
 const ROAD_END_CAP_SEGMENTS: number = 24;

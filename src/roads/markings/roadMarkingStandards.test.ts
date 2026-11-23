@@ -14,8 +14,8 @@ describe('road marking standards', () => {
             edgeInset: 0.07,
             id: 'US',
             lineWidth: 0.02,
-            white: '#F4F4F0',
-            yellow: '#F7C84B',
+            white: '#F3F2EB',
+            yellow: '#F2C400',
         });
         expect(
             DEFAULT_ROAD_MARKING_STANDARD.profileMarkings['two-lane']

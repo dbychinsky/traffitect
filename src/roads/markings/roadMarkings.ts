@@ -34,6 +34,9 @@ import {
     type RoadMarkingStandard,
     type RoadMarkingStandardId,
 } from '#/roads/markings/roadMarkingStandards';
+import type { TrafficSign } from '#/roads/trafficSigns';
+import type { LaneGraph } from '#/traffic/lanes/laneGraph';
+import { buildTrafficControlMarkings } from '#/roads/markings/trafficControlMarkings';
 
 /**
  * Defines the inset for ordinary junction-facing section markings in scene
@@ -46,13 +49,19 @@ export const ROAD_MARKING_JUNCTION_INSET: number = 0.18;
  */
 export type RoadMarkingParent =
     | { readonly type: 'section'; readonly id: string }
-    | { readonly type: 'junction'; readonly id: string };
+    | { readonly type: 'junction'; readonly id: string }
+    | { readonly type: 'approach'; readonly id: string };
 
 /**
  * Identifies the painted primitive represented by a road marking.
  */
 export type RoadMarkingKind =
-    'solid-line' | 'dashed-line' | 'double-solid-line' | 'directional-arrow';
+    | 'solid-line'
+    | 'dashed-line'
+    | 'double-solid-line'
+    | 'directional-arrow'
+    | 'stop-line'
+    | 'yield-line';
 
 /**
  * Identifies the traffic meaning of a road marking independently of its style.
@@ -62,7 +71,8 @@ export type RoadMarkingRole =
     | 'opposing-direction-divider'
     | 'profile-transition'
     | 'road-edge'
-    | 'directional-guidance';
+    | 'directional-guidance'
+    | 'traffic-control';
 
 /**
  * Identifies a standard road-marking paint colour.
@@ -73,7 +83,9 @@ export type RoadMarkingColor = RoadMarkingPaintColor;
  * Selects the road-marking standard used by the domain generator.
  */
 export interface BuildRoadMarkingsOptions {
+    readonly laneGraph?: LaneGraph;
     readonly standardId?: RoadMarkingStandardId;
+    readonly trafficSigns?: readonly TrafficSign[];
 }
 
 /**
@@ -104,6 +116,40 @@ export interface SolidRoadLineMarking {
     readonly path: RoadMarkingPath;
     readonly role: RoadMarkingRole;
     readonly width: number;
+}
+
+/**
+ * Describes one solid transverse line controlled by a traffic sign.
+ */
+export interface StopLineRoadMarking {
+    readonly color: RoadMarkingColor;
+    readonly id: string;
+    readonly kind: 'stop-line';
+    readonly parent: RoadMarkingParent;
+    readonly path: RoadMarkingPath;
+    readonly role: 'traffic-control';
+    readonly width: number;
+}
+
+/**
+ * Describes one filled yield triangle in a transverse row.
+ */
+export interface YieldTriangle {
+    readonly leftBase: RoadPoint;
+    readonly rightBase: RoadPoint;
+    readonly tip: RoadPoint;
+}
+
+/**
+ * Describes a row of triangular yield markings controlled by a traffic sign.
+ */
+export interface YieldLineRoadMarking {
+    readonly color: RoadMarkingColor;
+    readonly id: string;
+    readonly kind: 'yield-line';
+    readonly parent: RoadMarkingParent;
+    readonly role: 'traffic-control';
+    readonly triangles: readonly YieldTriangle[];
 }
 
 /**
@@ -160,7 +206,9 @@ export type RoadMarking =
     | DashedRoadLineMarking
     | DirectionalArrowRoadMarking
     | DoubleSolidRoadLineMarking
-    | SolidRoadLineMarking;
+    | SolidRoadLineMarking
+    | StopLineRoadMarking
+    | YieldLineRoadMarking;
 
 /**
  * Contains the stable ordered road markings derived from a road render layout.
@@ -216,6 +264,16 @@ export function buildRoadMarkings(
                     null,
                     junctionsById,
                 ),
+            ),
+        );
+    }
+
+    if (options.laneGraph !== undefined && options.trafficSigns !== undefined) {
+        markings.push(
+            ...buildTrafficControlMarkings(
+                options.laneGraph,
+                options.trafficSigns,
+                standard,
             ),
         );
     }
