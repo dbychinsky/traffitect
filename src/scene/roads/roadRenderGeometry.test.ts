@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { buildRoadMarkings } from '#/roads/markings/roadMarkings';
+import {
+    buildRoadMarkings,
+    type PavementSymbolRoadMarking,
+} from '#/roads/markings/roadMarkings';
+import { createLaneUseArrowPolygons } from '#/roads/markings/pavementSymbolGeometry';
+import { createIslandCrosshatchPolygons } from '#/roads/markings/islandMarkingGeometry';
 import {
     buildRoadCrosswalks,
     createCrosswalkStripeMarkings,
@@ -10,6 +15,7 @@ import { buildLaneGraph } from '#/traffic/lanes/laneGraph';
 import {
     createAsphaltTexture,
     createCrosswalkMarkingGeometry,
+    createRoadMarkingGeometries,
     getRoadJunctionSurfaceRendering,
     getPreviewRoadMarkingLayout,
 } from '#/scene/roads/roadRenderGeometry';
@@ -79,6 +85,59 @@ describe('getPreviewRoadMarkingLayout', () => {
                 Number.isFinite(value),
             ),
         ).toBe(true);
+    });
+
+    it('fills every polygon of a pavement symbol in the marking colour mesh', () => {
+        const pose = { center: { x: 0, z: 0 }, direction: { x: 0, z: 1 } };
+        const arrow = createLaneUseArrowPolygons('through-left', pose);
+        const island = createIslandCrosshatchPolygons(
+            [
+                { x: -0.5, z: -2 },
+                { x: 0.5, z: -2 },
+                { x: 0, z: 2 },
+            ],
+            { pattern: 'diagonal', trafficDirection: { x: 0, z: 1 } },
+        );
+        const markings: readonly PavementSymbolRoadMarking[] = [
+            {
+                color: 'white',
+                id: 'arrow',
+                kind: 'pavement-symbol',
+                parent: { type: 'section', id: 'section' },
+                polygons: arrow,
+                role: 'directional-guidance',
+                symbol: { type: 'lane-use-arrow', arrow: 'through-left' },
+            },
+            {
+                color: 'yellow',
+                id: 'island',
+                kind: 'pavement-symbol',
+                parent: { type: 'section', id: 'section' },
+                polygons: island,
+                role: 'channelizing',
+                symbol: { type: 'island-crosshatch', pattern: 'diagonal' },
+            },
+        ];
+        const geometries = createRoadMarkingGeometries(markings);
+        const triangleIndexCount = (
+            polygons: readonly (readonly { x: number; z: number }[])[],
+        ): number =>
+            polygons.reduce(
+                (sum, polygon) => sum + (polygon.length - 2) * 3,
+                0,
+            );
+
+        expect(island.length).toBeGreaterThan(0);
+        expect(geometries.map(({ color }) => color)).toEqual([
+            'white',
+            'yellow',
+        ]);
+        expect(geometries[0].geometry.getIndex()?.count).toBe(
+            triangleIndexCount(arrow),
+        );
+        expect(geometries[1].geometry.getIndex()?.count).toBe(
+            triangleIndexCount(island),
+        );
     });
 
     it('creates subtle grayscale asphalt grain without dark outliers', () => {

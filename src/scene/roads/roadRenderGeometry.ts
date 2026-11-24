@@ -16,7 +16,6 @@ import type { RoadMarkingStandardId } from '#/roads/markings/roadMarkingStandard
 import {
     buildRoadMarkings,
     getRoadMarkingDashRanges,
-    type DirectionalArrowRoadMarking,
     type RoadMarking,
     type RoadMarkingColor,
     type RoadMarkingLayout,
@@ -380,7 +379,24 @@ function appendRoadMarking(
         return;
     }
 
-    appendDirectionalArrow(positions, textureCoordinates, indices, marking);
+    if (marking.kind === 'pavement-symbol') {
+        for (const polygon of marking.polygons) {
+            appendMarkingPolygon(
+                positions,
+                textureCoordinates,
+                indices,
+                polygon,
+            );
+        }
+        return;
+    }
+
+    appendMarkingPolygon(
+        positions,
+        textureCoordinates,
+        indices,
+        marking.points,
+    );
 }
 
 function appendYieldLineMarking(
@@ -460,61 +476,31 @@ function appendMarkingPath(
     );
 }
 
-function appendDirectionalArrow(
+/**
+ * Appends one filled marking polygon, such as an arrow outline or a glyph
+ * stroke.
+ */
+function appendMarkingPolygon(
     positions: number[],
     textureCoordinates: number[],
     indices: number[],
-    marking: DirectionalArrowRoadMarking,
+    points: readonly RoadPoint[],
 ): void {
-    const normal: RoadPoint = {
-        x: -marking.direction.z,
-        z: marking.direction.x,
-    };
-    const shaftStart: RoadPoint = movePoint(
-        marking.position,
-        marking.direction,
-        -marking.length / 2,
-    );
-    const headBase: RoadPoint = movePoint(
-        marking.position,
-        marking.direction,
-        marking.length / 2 - marking.headLength,
-    );
-    const tip: RoadPoint = movePoint(
-        marking.position,
-        marking.direction,
-        marking.length / 2,
-    );
-
-    appendMarkingQuad(
-        positions,
-        textureCoordinates,
-        indices,
-        shaftStart,
-        headBase,
-        marking.shaftWidth,
-    );
-
     const firstVertexIndex: number = positions.length / 3;
-    appendVertex(
-        positions,
-        textureCoordinates,
-        tip,
-        ROAD_ELEVATION + ROAD_MARKING_ELEVATION,
+
+    for (const point of points) {
+        appendVertex(
+            positions,
+            textureCoordinates,
+            point,
+            ROAD_ELEVATION + ROAD_MARKING_ELEVATION,
+        );
+    }
+    indices.push(
+        ...triangulateRoadPolygon(points).map(
+            (index) => firstVertexIndex + index,
+        ),
     );
-    appendVertex(
-        positions,
-        textureCoordinates,
-        offsetPoint(headBase, normal, marking.width / 2),
-        ROAD_ELEVATION + ROAD_MARKING_ELEVATION,
-    );
-    appendVertex(
-        positions,
-        textureCoordinates,
-        offsetPoint(headBase, normal, -marking.width / 2),
-        ROAD_ELEVATION + ROAD_MARKING_ELEVATION,
-    );
-    indices.push(firstVertexIndex, firstVertexIndex + 1, firstVertexIndex + 2);
 }
 /** Creates a dashed mesh for a lane trajectory overlay. */
 export function createDashedTrajectoryGeometry(

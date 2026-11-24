@@ -38,6 +38,12 @@ import type { RoadCrosswalk } from '#/roads/markings/crosswalkMarkings';
 import type { TrafficSign } from '#/roads/trafficSigns';
 import type { LaneGraph } from '#/traffic/lanes/laneGraph';
 import { buildTrafficControlMarkings } from '#/roads/markings/trafficControlMarkings';
+import {
+    createThroughArrowOutline,
+    THROUGH_ARROW_SCENE_LENGTH,
+    type LaneUseArrowId,
+} from '#/roads/markings/pavementSymbolGeometry';
+import type { IslandCrosshatchPattern } from '#/roads/markings/islandMarkingGeometry';
 
 /**
  * Defines the inset for ordinary junction-facing section markings in scene
@@ -61,6 +67,7 @@ export type RoadMarkingKind =
     | 'dashed-line'
     | 'double-solid-line'
     | 'directional-arrow'
+    | 'pavement-symbol'
     | 'stop-line'
     | 'yield-line';
 
@@ -73,7 +80,9 @@ export type RoadMarkingRole =
     | 'profile-transition'
     | 'road-edge'
     | 'directional-guidance'
-    | 'traffic-control';
+    | 'traffic-control'
+    | 'pavement-message'
+    | 'channelizing';
 
 /**
  * Identifies a standard road-marking paint colour.
@@ -193,15 +202,42 @@ export interface DoubleSolidRoadLineMarking {
 export interface DirectionalArrowRoadMarking {
     readonly color: RoadMarkingColor;
     readonly direction: RoadPoint;
-    readonly headLength: number;
     readonly id: string;
     readonly kind: 'directional-arrow';
     readonly length: number;
     readonly parent: RoadMarkingParent;
     readonly position: RoadPoint;
     readonly role: 'directional-guidance';
-    readonly shaftWidth: number;
-    readonly width: number;
+    readonly points: readonly RoadPoint[];
+}
+
+/**
+ * Identifies what a pavement symbol shows.
+ */
+export type PavementSymbol =
+    | { readonly type: 'lane-use-arrow'; readonly arrow: LaneUseArrowId }
+    | { readonly type: 'word-message'; readonly words: readonly string[] }
+    | {
+          readonly type: 'island-crosshatch';
+          readonly pattern: IslandCrosshatchPattern;
+      }
+    | { readonly type: 'island-outline' };
+
+/**
+ * Describes a symbol, a word message, or an island marking as filled
+ * polygons.
+ * Polygons may overlap; they are painted in one colour.
+ * The builders live in `pavementSymbolGeometry.ts`,
+ * `pavementWordGeometry.ts`, and `islandMarkingGeometry.ts`.
+ */
+export interface PavementSymbolRoadMarking {
+    readonly color: RoadMarkingColor;
+    readonly id: string;
+    readonly kind: 'pavement-symbol';
+    readonly parent: RoadMarkingParent;
+    readonly polygons: readonly (readonly RoadPoint[])[];
+    readonly role: 'directional-guidance' | 'pavement-message' | 'channelizing';
+    readonly symbol: PavementSymbol;
 }
 
 /**
@@ -211,6 +247,7 @@ export type RoadMarking =
     | DashedRoadLineMarking
     | DirectionalArrowRoadMarking
     | DoubleSolidRoadLineMarking
+    | PavementSymbolRoadMarking
     | SolidRoadLineMarking
     | StopLineRoadMarking
     | YieldLineRoadMarking;
@@ -223,11 +260,7 @@ export interface RoadMarkingLayout {
     readonly standard: RoadMarkingStandard;
 }
 
-const DIRECTION_ARROW_HEAD_LENGTH: number = 0.28;
-const DIRECTION_ARROW_LENGTH: number = 0.72;
 const DIRECTION_ARROW_MINIMUM_PATH_LENGTH: number = 1.2;
-const DIRECTION_ARROW_SHAFT_WIDTH: number = 0.055;
-const DIRECTION_ARROW_WIDTH: number = 0.18;
 const MINIMUM_PATH_LENGTH: number = 0.000001;
 const ROAD_EDGE_SIDES: readonly [-1, 1] = [-1, 1];
 
@@ -1196,15 +1229,13 @@ function createDirectionalArrowMarking(
     return Object.freeze({
         color,
         direction: freezePoint(direction),
-        headLength: DIRECTION_ARROW_HEAD_LENGTH,
         id,
         kind: 'directional-arrow',
-        length: DIRECTION_ARROW_LENGTH,
+        length: THROUGH_ARROW_SCENE_LENGTH,
         parent,
         position: freezePoint(position),
         role: 'directional-guidance',
-        shaftWidth: DIRECTION_ARROW_SHAFT_WIDTH,
-        width: DIRECTION_ARROW_WIDTH,
+        points: createThroughArrowOutline(position, direction),
     });
 }
 

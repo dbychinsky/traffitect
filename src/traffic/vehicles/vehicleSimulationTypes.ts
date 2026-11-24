@@ -14,12 +14,12 @@ export interface JunctionSimulationMetrics {
 
 /**
  * Places the junction stop position of one road approach in front of a
- * pedestrian crossing.
+ * pedestrian crossing or a painted STOP or YIELD line.
  */
 export interface JunctionCrossingStop {
     /**
      * Distance from the lane ends of the approach to the road-side edge of the
-     * crossing.
+     * crossing, or to the upstream edge of the STOP or YIELD paint.
      */
     readonly distance: number;
     readonly nodeId: string;
@@ -35,8 +35,9 @@ export interface VehicleSimulationOptions {
      */
     readonly trafficSigns?: readonly TrafficSign[];
     /**
-     * Pedestrian crossings in front of which waiting vehicles stop.
-     * Approaches without a crossing use the default junction stop distance.
+     * Pedestrian crossings and painted STOP or YIELD lines in front of which
+     * waiting vehicles stop.
+     * Other approaches use the default junction stop distance.
      */
     readonly crossingStops?: readonly JunctionCrossingStop[];
     readonly comfortableBrakingDeceleration?: number;

@@ -1,0 +1,169 @@
+# Road Markings
+
+This document describes the US road-marking profile: the physical dimensions,
+how they map to the scene, which markings are generated, and which markings are
+prepared for later rules.
+
+## Status
+
+Generated on the road network:
+
+- Lane lines, edge lines, centre lines, and double yellow lines.
+- One-way through arrows.
+- STOP lines and YIELD lines (shark's teeth).
+- Longitudinal bar crosswalks, see
+  [Urban Pedestrian Crosswalks](pedestrian-crosswalks.md).
+
+Prepared, with geometry and tests, but not placed by any rule yet:
+
+- Turn and combined lane-use arrows.
+- Word messages such as STOP, SLOW, SCHOOL, STOP AHEAD, and YIELD AHEAD.
+- Chevron and diagonal crosshatch markings of flush islands, gores, and medians,
+  with their channelizing outline.
+
+Recorded as references only:
+
+- Transverse, ladder, and bar pair crosswalks.
+- Lane-reduction arrow, yield ahead triangle, preferential lane diamond,
+  railroad, bicycle, and accessibility symbols.
+
+`src/roads/markings/pavementMarkingCatalog.ts` lists every entry with its MUTCD
+section, its SHS drawing, its placement rule, and this status.
+
+## Scale
+
+The road profiles use a lane width of `0.625` scene units.
+The marking profile maps it to a 12 ft reference lane, so one foot is
+`0.0521` scene units and one metre is `0.171` scene units.
+The 12 ft lane is an application convention, not a MUTCD rule.
+`markingFeetToScene` in `src/roads/markings/usMarkingReference.ts` converts all
+dimensions, so transverse and longitudinal paint use the same scale.
+
+## Dimensions
+
+The values come from MUTCD Part 3 and the SHS pavement marking drawings.
+Where MUTCD gives a range, the table shows the selected value.
+
+| Marking                          | Physical          | Scene units  |
+| -------------------------------- | ----------------- | ------------ |
+| Normal line width                | 4 in              | 0.0174       |
+| Broken line, dash and gap        | 10 ft and 30 ft   | 0.521, 1.56  |
+| Double line, centre spacing      | 8 in              | 0.0347       |
+| STOP line width (12–24 in)       | 24 in             | 0.104        |
+| YIELD triangle base (12–24 in)   | 18 in             | 0.078        |
+| YIELD triangle height            | 1.5 × base        | 0.117        |
+| YIELD triangle gap (3–12 in)     | 6 in              | 0.026        |
+| STOP or YIELD line to crosswalk  | at least 4 ft     | 0.208        |
+| Crosswalk depth                  | at least 6 ft     | 0.313        |
+| Crosswalk bar and gap            | 18 in and 24 in   | 0.078, 0.104 |
+| Through arrow length (SHS 10-10) | 9.5 ft            | 0.495        |
+| Word character height            | 8 ft, at least 6  | 0.417        |
+| Word line gap                    | 4–10 × height     | from 1.67    |
+| Crosshatch line, below 45 mph    | 8 in (12 in ≥ 45) | 0.0347       |
+| Crosshatch angle                 | 30–45 degrees     | 45 default   |
+| Crosshatch spacing (application) | 10 ft             | 0.521        |
+| Channelizing line (wide line)    | 8 in              | 0.0347       |
+
+The paint colours are white `#F3F2EB` and yellow `#F2C400`.
+
+## Placement rules
+
+### STOP and YIELD lines
+
+A STOP line or a YIELD row is placed at the sign projection, but at least 4 ft
+before the crosswalk of the approach.
+Without a crosswalk, it keeps the same 4 ft from the lane end, which stands for
+the edge of the intersected road.
+The YIELD row uses whole triangles of the selected size, tips towards the
+approaching vehicles, centred on the approach.
+An approach whose lanes are shorter than the required clearance gets no
+marking.
+
+Vehicles stop in front of the upstream edge of the paint, including the line
+width, so they do not stop on the line.
+`createCrossingStops` in `src/scene/roads/mapCrosswalks.ts` derives these
+positions from the same markings that are rendered.
+
+### Crosswalks
+
+A crosswalk has at least three full bars of the selected width.
+Bars are not narrowed to fit.
+A road that cannot hold three bars, or an approach too short for the 6 ft depth,
+gets no crosswalk instead of a crosswalk below the standard.
+
+### Lane-use arrows
+
+`src/roads/markings/pavementSymbolGeometry.ts` builds the arrows as polygons in
+metres and places them with a position and a travel direction.
+
+- `through` is traced from SHS 10-10 and keeps the concave shoulders of the
+  head.
+- `left`, `right`, `through-left`, `through-right`, and `left-right` are
+  approximate.
+  They reuse the traced head and shaft width on a bent shaft.
+  A combined arrow is 3.6 m long, so the turn arm branches below the through
+  head.
+
+A design reports its source as `shs-traced` or `approximate`.
+MUTCD requires a lane-use arrow to match the permitted movements of the lane.
+The lane graph does not yet store permitted movements per lane, so no rule
+places turn arrows.
+
+### Word messages
+
+`src/roads/markings/pavementWordGeometry.ts` lays out words from the letters A
+to Z.
+
+- Characters are elongated along the travel direction, 2.5 times by default.
+- A message reads from the bottom up: the first word is nearest to the
+  approaching driver.
+  The default gap between lines is four character heights, the MUTCD minimum.
+- A line wider than `maximumWidth` is compressed across the lane, so its height
+  stays the same.
+
+The alphabet is an approximate stroke font, not the SHS pavement alphabet.
+`PAVEMENT_WORD_TEMPLATES` in the catalog lists the prepared messages and their
+placement rules, for example that a STOP word requires a STOP sign.
+
+### Island crosshatch
+
+`src/roads/markings/islandMarkingGeometry.ts` fills a simple polygon with
+crosshatch lines and outlines it with a channelizing line.
+
+- `chevron` separates flows in the same direction.
+  It is white, and the chevron points face the approaching traffic.
+- `diagonal` separates opposing flows, in yellow, or marks a shoulder.
+  The lines slant away from the traffic in the adjacent lanes; the caller
+  selects the side.
+
+Each line is clipped to the island; a square end can extend past the boundary by
+half the line width, which the outline covers.
+Islands are not part of the road network yet.
+
+## Rendering
+
+Prepared markings use the `pavement-symbol` marking kind of
+`src/roads/markings/roadMarkings.ts`.
+It holds filled polygons and what they show: a lane-use arrow, a word message,
+an island crosshatch, or an island outline.
+The road renderer triangulates the polygons into the batched mesh of their
+paint colour, like the one-way arrows.
+Overlapping polygons of one symbol are allowed.
+
+## Sources
+
+- MUTCD 11th Edition, Part 3:
+  <https://mutcd.fhwa.dot.gov/pdfs/11th_Editionr1/part3r1.pdf>
+- Standard Highway Signs, pavement markings:
+  <https://mutcd.fhwa.dot.gov/SHSe/Pavement.pdf>
+
+## Limitations
+
+- Only the through arrow is traced from an SHS drawing.
+  Turn arrows and the alphabet are approximate and must be replaced by SHS
+  outlines before they can be called exact.
+- The crosshatch section number of the 11th edition was not verified; the
+  catalog names the section by its title.
+- No rule places turn arrows, word messages, or islands yet.
+- The 12 ft reference lane fixes the scale.
+  Wider or narrower lanes do not change the marking size.

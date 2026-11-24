@@ -8,12 +8,8 @@ describe('road marking standards', () => {
     it('registers US as the immutable default standard', () => {
         expect(DEFAULT_ROAD_MARKING_STANDARD).toBe(ROAD_MARKING_STANDARDS.US);
         expect(DEFAULT_ROAD_MARKING_STANDARD).toMatchObject({
-            dashGap: 1.5,
-            dashLength: 0.5,
-            doubleSolidLineGap: 0.11,
             edgeInset: 0.07,
             id: 'US',
-            lineWidth: 0.02,
             white: '#F3F2EB',
             yellow: '#F2C400',
         });

@@ -138,9 +138,13 @@ The yielding vehicle brakes to a stop line before its connection and resumes
 after the conflicting vehicle has left the connection.
 When the approach has a painted crosswalk, the stop line is 0.02 behind the
 road-side edge of the crosswalk.
+When the approach has a STOP or YIELD sign, the stop line is at the upstream
+edge of the painted STOP line or YIELD row, which lies at least 4 ft before the
+crosswalk.
 The scene passes these positions to the simulation as `crossingStops`, built
-from the same crosswalks that are rendered.
-Without a crosswalk, the stop line stays 0.5 before the lane end.
+from the same crosswalks and sign markings that are rendered.
+Without a crosswalk or a painted sign marking, the stop line stays 0.5 before
+the lane end.
 The front bumper stops 0.12 behind the stop line instead of keeping a
 following gap, which also absorbs the small overshoot of the fixed-step
 braking.

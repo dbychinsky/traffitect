@@ -323,6 +323,9 @@ function createSimulationOptions(
                 laneGraph,
                 standard,
             ),
+            laneGraph,
+            getTrafficSigns(network),
+            standard,
         ),
         trafficSigns: getTrafficSigns(network),
     };

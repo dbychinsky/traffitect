@@ -328,10 +328,11 @@ describe('buildRoadMarkings', () => {
                 DEFAULT_ROAD_MARKING_STANDARD.dashGap,
             );
 
-        expect(dashRanges).toEqual([
-            { endDistance: 0.5, startDistance: 0 },
-            { endDistance: 2.5, startDistance: 2 },
-        ]);
+        expect(dashRanges).toHaveLength(2);
+        expect(dashRanges[0].startDistance).toBe(0);
+        expect(dashRanges[0].endDistance).toBeCloseTo(0.5208333333);
+        expect(dashRanges[1].startDistance).toBeCloseTo(2.0833333333);
+        expect(dashRanges[1].endDistance).toBeCloseTo(2.6041666667);
         expect(
             dashRanges.every(
                 (dashRange) =>

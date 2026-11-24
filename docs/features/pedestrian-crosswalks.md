@@ -13,7 +13,8 @@ The derived identity is `crosswalk:<junction-id>:<segment-id>`.
 The milestone does not implement pedestrians, pedestrian movement, pedestrian
 signals, accessible ramps, or vehicle interaction with pedestrians.
 Vehicles that wait at a junction stop just behind the crosswalk of their
-approach, as described in [Vehicle Routing](vehicle-routing.md).
+approach, or behind the STOP or YIELD line in front of it, as described in
+[Vehicle Routing](vehicle-routing.md).
 
 ## Generation
 
@@ -67,9 +68,14 @@ The US road-marking standard defines the continental-style presentation:
 
 - white rectangular bars;
 - bars parallel to the local vehicle direction;
-- deterministic bar width and lateral gap;
-- a fixed crossing depth;
-- no terminal fragments.
+- 18 in bars with 24 in gaps;
+- a crossing depth of 6 ft, the MUTCD minimum;
+- at least three full bars, and no terminal fragments.
+
+A road that cannot hold three bars, or an approach too short for the 6 ft
+depth, gets no crosswalk; bars are never narrowed below the standard.
+The dimensions and their scene scale are listed in
+[Road Markings](road-markings.md).
 
 Stripe quads are derived from the semantic crossing area and rendered in one
 batched white mesh.
@@ -96,9 +102,8 @@ geometry are not implemented.
 Crosswalks are derived independently from signs: adding, moving or removing a
 sign does not move or remove a crosswalk.
 A STOP line or YIELD row is drawn at the sign projection onto the approach
-lanes. When that position is on or in front of the crosswalk, the marking is
-moved back so that it keeps a gap of 0.02 behind the road-side edge of the
-crosswalk.
+lanes. When that position is less than 4 ft before the crosswalk, the marking
+is moved back so that it keeps 4 ft behind the road-side edge of the crosswalk.
 The resulting order in vehicle travel direction is:
 
 1. STOP line or YIELD shark teeth;
@@ -106,8 +111,9 @@ The resulting order in vehicle travel direction is:
 3. junction conflict area.
 
 Vehicles do not react to pedestrians in this milestone.
-A vehicle that waits at the junction, including at a STOP sign, stops behind
-the crosswalk of its approach.
+A vehicle that waits at the junction stops behind the crosswalk of its
+approach.
+At a STOP or YIELD sign it stops behind the painted line instead.
 
 ## Lifecycle and future editing
 

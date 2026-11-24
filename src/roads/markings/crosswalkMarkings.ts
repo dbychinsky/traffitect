@@ -303,6 +303,19 @@ function createCrosswalk(
         ),
     ];
     const crossingDepth: number = options.standard.crosswalk.crossingDepth;
+    const { minimumStripeCount, stripeWidth, stripeGap } =
+        options.standard.crosswalk;
+    const minimumPaintWidth: number =
+        minimumStripeCount * stripeWidth + (minimumStripeCount - 1) * stripeGap;
+
+    if (
+        roadEdgeOffsets[1] -
+            roadEdgeOffsets[0] -
+            2 * options.standard.edgeInset <
+        minimumPaintWidth
+    ) {
+        return null;
+    }
     const approachLanes: readonly Lane[] = [...incomingLanes, ...outgoingLanes];
     const preferredNearEdgeDistance: number =
         options.standard.crosswalk.junctionClearance + crossingDepth;
@@ -775,17 +788,16 @@ function createCrosswalkStripes(
         return [];
     }
 
-    const stripeCount: number = Math.max(
-        1,
-        Math.floor(
-            (usableWidth + presentation.stripeGap) /
-                (presentation.stripeWidth + presentation.stripeGap),
-        ),
+    const stripeCount: number = Math.floor(
+        (usableWidth + presentation.stripeGap) /
+            (presentation.stripeWidth + presentation.stripeGap),
     );
-    const stripeWidth: number = Math.min(
-        presentation.stripeWidth,
-        usableWidth / stripeCount,
-    );
+
+    if (stripeCount < presentation.minimumStripeCount) {
+        return [];
+    }
+
+    const stripeWidth: number = presentation.stripeWidth;
     const rowWidth: number =
         stripeCount * stripeWidth + (stripeCount - 1) * presentation.stripeGap;
     const rowStart: number = (usableLeft + usableRight - rowWidth) / 2;

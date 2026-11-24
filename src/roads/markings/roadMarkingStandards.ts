@@ -1,4 +1,8 @@
 import type { RoadProfile } from '#/roads/model';
+import {
+    markingFeetToScene,
+    US_MARKING_DIMENSIONS,
+} from '#/roads/markings/usMarkingReference';
 
 /**
  * Identifies a registered road-marking standard.
@@ -67,6 +71,7 @@ export interface CrosswalkMarkingPresentation {
     readonly junctionClearance: number;
     readonly stripeGap: number;
     readonly stripeWidth: number;
+    readonly minimumStripeCount: number;
 }
 
 /**
@@ -98,13 +103,16 @@ export const ROAD_MARKING_STANDARDS: Readonly<
     Record<RoadMarkingStandardId, RoadMarkingStandard>
 > = Object.freeze({
     US: Object.freeze({
-        dashGap: 1.5,
-        dashLength: 0.5,
-        doubleSolidLineGap: 0.11,
+        dashGap: markingFeetToScene(US_MARKING_DIMENSIONS.brokenLineGap),
+        dashLength: markingFeetToScene(US_MARKING_DIMENSIONS.brokenLineLength),
+        // Centre-to-centre spacing; the clear gap is one normal line width.
+        doubleSolidLineGap: markingFeetToScene(
+            US_MARKING_DIMENSIONS.normalLineWidth * 2,
+        ),
         directionalArrowColor: 'white',
         edgeInset: 0.07,
         id: 'US',
-        lineWidth: 0.02,
+        lineWidth: markingFeetToScene(US_MARKING_DIMENSIONS.normalLineWidth),
         profileMarkings: Object.freeze({
             'four-lane': Object.freeze({
                 dividerPresentations: Object.freeze([
@@ -187,17 +195,34 @@ export const ROAD_MARKING_STANDARDS: Readonly<
         }),
         shouldSuppressShortJunctionDash: true,
         trafficControl: Object.freeze({
-            stopLineWidth: 0.035,
-            yieldTriangleBaseWidth: 0.18,
-            yieldTriangleGap: 0.12,
-            yieldTriangleHeight: 0.18,
+            stopLineWidth: markingFeetToScene(
+                US_MARKING_DIMENSIONS.stopLineWidth,
+            ),
+            yieldTriangleBaseWidth: markingFeetToScene(
+                US_MARKING_DIMENSIONS.yieldTriangleBase,
+            ),
+            yieldTriangleGap: markingFeetToScene(
+                US_MARKING_DIMENSIONS.yieldTriangleGap,
+            ),
+            yieldTriangleHeight: markingFeetToScene(
+                US_MARKING_DIMENSIONS.yieldTriangleHeight,
+            ),
         }),
         crosswalk: Object.freeze({
-            controlMarkingGap: 0.02,
-            crossingDepth: 0.16,
+            controlMarkingGap: markingFeetToScene(
+                US_MARKING_DIMENSIONS.controlCrosswalkGap,
+            ),
+            crossingDepth: markingFeetToScene(
+                US_MARKING_DIMENSIONS.crosswalkDepth,
+            ),
             junctionClearance: 0.02,
-            stripeGap: 0.09,
-            stripeWidth: 0.16,
+            stripeGap: markingFeetToScene(
+                US_MARKING_DIMENSIONS.crosswalkBarGap,
+            ),
+            stripeWidth: markingFeetToScene(
+                US_MARKING_DIMENSIONS.crosswalkBarWidth,
+            ),
+            minimumStripeCount: 3,
         }),
         white: '#F3F2EB',
         yellow: '#F2C400',

@@ -32,10 +32,13 @@ leaves the connection.
 
 The vehicle's stopping position uses the same sign projection onto the incoming
 lane geometry as the generated STOP line.
-When the approach has a crosswalk closer to the road than that projection, the
-STOP line and the stopping position are moved behind the crosswalk. The required centre clearance includes
-half of the vehicle length plus a gap of 0.12, so the front bumper remains
-just behind the line.
+The STOP line and the YIELD row keep at least 4 ft before the crosswalk of the
+approach, or before the lane end without a crosswalk, as described in
+[Road Markings](road-markings.md).
+A vehicle at a STOP or YIELD sign stops in front of the upstream edge of the
+painted marking, including the line width. The required centre clearance
+includes half of the vehicle length plus a gap of 0.12, so the front bumper
+remains just behind the line.
 
 YIELD signs wait for conflicting priority traffic. They do not block movements
 that have no geometric conflict.

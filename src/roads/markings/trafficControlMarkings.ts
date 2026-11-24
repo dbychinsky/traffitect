@@ -13,6 +13,7 @@ import {
     type TrafficSignApproachAnchor,
 } from '#/traffic/signs/trafficSignPlacement';
 import type { LaneGraph } from '#/traffic/lanes/laneGraph';
+import { calculateRoadPathLength } from '#/roads/roadGeometry';
 
 const MINIMUM_APPROACH_CLEARANCE: number = 0.04;
 const MINIMUM_CROSS_SECTION_WIDTH: number = 0.02;
@@ -119,40 +120,21 @@ function createYieldLineMarking(
     standard: RoadMarkingStandard,
 ): YieldLineRoadMarking | null {
     const presentation = standard.trafficControl;
-    const depth: number = Math.min(
-        presentation.yieldTriangleHeight,
-        crossSection.clearance * 0.8,
+    const depth: number = presentation.yieldTriangleHeight;
+    const availableWidth: number =
+        crossSection.rightOffset - crossSection.leftOffset;
+    const triangleCount: number = Math.floor(
+        (availableWidth + presentation.yieldTriangleGap) /
+            (presentation.yieldTriangleBaseWidth +
+                presentation.yieldTriangleGap),
     );
 
-    if (depth < MINIMUM_APPROACH_CLEARANCE) {
+    if (triangleCount < 1) {
         return null;
     }
 
-    const availableWidth: number =
-        crossSection.rightOffset - crossSection.leftOffset;
-    const triangleCount: number = Math.max(
-        1,
-        Math.floor(
-            (availableWidth + presentation.yieldTriangleGap) /
-                (presentation.yieldTriangleBaseWidth +
-                    presentation.yieldTriangleGap),
-        ),
-    );
-    const triangleBaseWidth: number = Math.min(
-        presentation.yieldTriangleBaseWidth,
-        availableWidth / triangleCount,
-    );
-    const triangleGap: number =
-        triangleCount === 1
-            ? 0
-            : Math.max(
-                  0,
-                  Math.min(
-                      presentation.yieldTriangleGap,
-                      (availableWidth - triangleCount * triangleBaseWidth) /
-                          (triangleCount - 1),
-                  ),
-              );
+    const triangleBaseWidth: number = presentation.yieldTriangleBaseWidth;
+    const triangleGap: number = presentation.yieldTriangleGap;
     const rowWidth: number =
         triangleCount * triangleBaseWidth + (triangleCount - 1) * triangleGap;
     const rowStart: number =
@@ -221,17 +203,13 @@ export function calculateMinimumMarkingClearance(
             approach.segmentId === sign.segmentId,
     );
 
-    if (crosswalk === undefined) {
-        return 0;
-    }
-
     const markingHalfDepth: number =
         sign.type === 'stop'
             ? standard.trafficControl.stopLineWidth / 2
             : standard.trafficControl.yieldTriangleHeight / 2;
 
     return (
-        crosswalk.nearEdgeDistance +
+        (crosswalk?.nearEdgeDistance ?? 0) +
         standard.crosswalk.controlMarkingGap +
         markingHalfDepth
     );
@@ -272,12 +250,22 @@ function createApproachCrossSection(
         ...anchor.lanes.map((lane) => lane.distanceFromLaneEnd),
     );
     const clearance: number = Math.max(signClearance, minimumClearance);
+    const markingHalfDepth: number =
+        Math.max(
+            standard.trafficControl.stopLineWidth,
+            standard.trafficControl.yieldTriangleHeight,
+        ) / 2;
 
     if (
         !Number.isFinite(leftOffset) ||
         !Number.isFinite(rightOffset) ||
         rightOffset - leftOffset < MINIMUM_CROSS_SECTION_WIDTH ||
-        clearance < MINIMUM_APPROACH_CLEARANCE
+        clearance < MINIMUM_APPROACH_CLEARANCE ||
+        anchor.lanes.some(
+            ({ lane }) =>
+                calculateRoadPathLength(lane.centerline) <
+                clearance + markingHalfDepth,
+        )
     ) {
         return null;
     }

@@ -538,46 +538,70 @@ describe('crosswalks at a compact junction', () => {
 });
 
 describe('crosswalks at acute crossings', () => {
-    it('moves a crosswalk away from the junction instead of dropping it when it would overlap its neighbour', () => {
-        const layout = createRoadRenderLayout(ACUTE_CROSSING_JUNCTIONS_NETWORK);
-        const crosswalks: readonly RoadCrosswalk[] = buildRoadCrosswalks(
-            layout,
-            buildLaneGraph(ACUTE_CROSSING_JUNCTIONS_NETWORK),
-            {
-                roadsideTreatment: 'sidewalk',
-                standard: DEFAULT_ROAD_MARKING_STANDARD,
-            },
-        );
-        const approachesAt = (junctionId: string): readonly string[] =>
-            crosswalks
-                .filter((crosswalk) => crosswalk.junctionId === junctionId)
-                .map(({ approach }) => approach.segmentId)
-                .sort();
+    it.each([
+        { depth: 0.16, fitsShortApproach: true },
+        {
+            depth: DEFAULT_ROAD_MARKING_STANDARD.crosswalk.crossingDepth,
+            fitsShortApproach: false,
+        },
+    ])(
+        'moves crossings clear of neighbours without shrinking the selected depth $depth',
+        ({ depth, fitsShortApproach }) => {
+            const layout = createRoadRenderLayout(
+                ACUTE_CROSSING_JUNCTIONS_NETWORK,
+            );
+            const crosswalks: readonly RoadCrosswalk[] = buildRoadCrosswalks(
+                layout,
+                buildLaneGraph(ACUTE_CROSSING_JUNCTIONS_NETWORK),
+                {
+                    roadsideTreatment: 'sidewalk',
+                    standard: {
+                        ...DEFAULT_ROAD_MARKING_STANDARD,
+                        crosswalk: {
+                            ...DEFAULT_ROAD_MARKING_STANDARD.crosswalk,
+                            crossingDepth: depth,
+                        },
+                    },
+                },
+            );
+            const approachesAt = (junctionId: string): readonly string[] =>
+                crosswalks
+                    .filter((crosswalk) => crosswalk.junctionId === junctionId)
+                    .map(({ approach }) => approach.segmentId)
+                    .sort();
 
-        expect(approachesAt('node-10')).toEqual([
-            'segment-12',
-            'segment-15',
-            'segment-16',
-            'segment-5',
-        ]);
-        expect(approachesAt('node-11')).toEqual([
-            'segment-13',
-            'segment-14',
-            'segment-15',
-            'segment-3',
-        ]);
-        expect(crosswalks.every(hasValidCrossingArea)).toBe(true);
-
-        for (const [index, first] of crosswalks.entries()) {
-            for (const second of crosswalks.slice(index + 1)) {
+            expect(approachesAt('node-10')).toEqual([
+                'segment-12',
+                'segment-15',
+                'segment-16',
+                'segment-5',
+            ]);
+            expect(approachesAt('node-11')).toEqual([
+                // The legacy depth fits; the 6-foot crossing reaches beyond the
+                // short approach while clearing the slanted junction boundary.
+                ...(fitsShortApproach ? ['segment-13'] : []),
+                'segment-14',
+                'segment-15',
+                'segment-3',
+            ]);
+            expect(crosswalks.every(hasValidCrossingArea)).toBe(true);
+            for (const crosswalk of crosswalks) {
                 expect(
-                    first.crossingPolygon.some((corner) =>
-                        isInsideConvexQuad(corner, second.crossingPolygon),
-                    ),
-                ).toBe(false);
+                    crosswalk.nearEdgeDistance - crosswalk.farEdgeDistance,
+                ).toBeCloseTo(depth);
             }
-        }
-    });
+
+            for (const [index, first] of crosswalks.entries()) {
+                for (const second of crosswalks.slice(index + 1)) {
+                    expect(
+                        first.crossingPolygon.some((corner) =>
+                            isInsideConvexQuad(corner, second.crossingPolygon),
+                        ),
+                    ).toBe(false);
+                }
+            }
+        },
+    );
 });
 
 function isInsideConvexQuad(

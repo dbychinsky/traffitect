@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { calculateRoadPathLength } from '#/roads/roadGeometry';
+import {
+    calculateRoadPathLength,
+    createRoadRenderLayout,
+} from '#/roads/roadGeometry';
+import {
+    buildMapCrosswalks,
+    createCrossingStops,
+} from '#/scene/roads/mapCrosswalks';
+import { DEFAULT_ROAD_MARKING_STANDARD } from '#/roads/markings/roadMarkingStandards';
 import {
     buildLaneGraph,
     type Lane,
@@ -37,7 +45,7 @@ describe('junction stop in front of a pedestrian crossing', () => {
         expect(frontDistance).toBeLessThan(crossing.distance + 0.25);
     });
 
-    it('stops a STOP vehicle behind the crossing when the sign stands closer to the junction', () => {
+    it('stops a STOP vehicle before the painted line with the scaled four-foot crosswalk setback', () => {
         const network: RoadNetwork = createCrossNetwork();
         const graph: LaneGraph = buildLaneGraph(network);
         const placement: TrafficSignPlacement = createTrafficSignPlacements(
@@ -58,11 +66,27 @@ describe('junction stop in front of a pedestrian crossing', () => {
             position: approachLane.centerline.at(-1)!,
             type: 'stop',
         };
-        const crossing: JunctionCrossingStop = {
-            distance: 0.18,
-            nodeId: 'center',
-            segmentId: 'west-road',
-        };
+        const crosswalks = buildMapCrosswalks(
+            createRoadRenderLayout(network),
+            graph,
+            DEFAULT_ROAD_MARKING_STANDARD,
+        );
+        const crossing = createCrossingStops(
+            crosswalks,
+            graph,
+            [sign],
+            DEFAULT_ROAD_MARKING_STANDARD,
+        ).find(
+            ({ nodeId, segmentId }) =>
+                nodeId === sign.nodeId && segmentId === sign.segmentId,
+        );
+        if (crossing === undefined) {
+            throw new Error('Missing painted approach stop.');
+        }
+        expect(crossing.distance).toBeGreaterThan(
+            DEFAULT_ROAD_MARKING_STANDARD.crosswalk.crossingDepth +
+                DEFAULT_ROAD_MARKING_STANDARD.crosswalk.controlMarkingGap,
+        );
         const simulation: VehicleSimulation = new VehicleSimulation(
             graph,
             null,

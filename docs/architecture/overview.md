@@ -141,6 +141,10 @@ vehicle data.
   The model contains solid, dashed, double-solid, transition, and one-way arrow
   descriptions, including semantic white/yellow paint colours, without React,
   Three.js, Zustand, or WebGL dependencies.
+  The `pavement-symbol` kind holds filled polygons for lane-use arrows, word
+  messages, and island crosshatch; their builders are pure geometry modules,
+  and the physical dimensions come from `usMarkingReference.ts`, see
+  [Road Markings](../features/road-markings.md).
   `RoadNetwork` is the rendering adapter: it converts that model to mesh
   geometry while road geometry remains the single source of truth.
   `roadMarkingPathGeometry.ts` owns sampled marking paths, offsets, transition

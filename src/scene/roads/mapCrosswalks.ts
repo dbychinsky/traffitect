@@ -3,7 +3,13 @@ import {
     buildRoadCrosswalks,
     type RoadCrosswalk,
 } from '#/roads/markings/crosswalkMarkings';
-import type { RoadMarkingStandard } from '#/roads/markings/roadMarkingStandards';
+import {
+    DEFAULT_ROAD_MARKING_STANDARD,
+    type RoadMarkingStandard,
+} from '#/roads/markings/roadMarkingStandards';
+import { buildTrafficControlMarkings } from '#/roads/markings/trafficControlMarkings';
+import type { TrafficSign } from '#/roads/trafficSigns';
+import { createTrafficSignApproachAnchor } from '#/traffic/signs/trafficSignPlacement';
 import type { RoadRenderLayout } from '#/roads/roadGeometry';
 import type { LaneGraph } from '#/traffic/lanes/laneGraph';
 import type { JunctionCrossingStop } from '#/traffic/vehicles/vehicleSimulation';
@@ -26,14 +32,77 @@ export function buildMapCrosswalks(
 }
 
 /**
- * Converts crosswalks to the junction stop positions of their approaches.
+ * Converts crossings and painted control lines to approach stop positions.
+ * Signed approaches use the upstream paint edge, including the line thickness.
  */
 export function createCrossingStops(
     crosswalks: readonly RoadCrosswalk[],
+    laneGraph: LaneGraph,
+    trafficSigns: readonly TrafficSign[] = [],
+    standard: RoadMarkingStandard = DEFAULT_ROAD_MARKING_STANDARD,
 ): readonly JunctionCrossingStop[] {
-    return crosswalks.map((crosswalk) => ({
+    const stops: JunctionCrossingStop[] = crosswalks.map((crosswalk) => ({
         distance: crosswalk.nearEdgeDistance,
         nodeId: crosswalk.approach.nodeId,
         segmentId: crosswalk.approach.segmentId,
     }));
+    const markings = buildTrafficControlMarkings(
+        laneGraph,
+        trafficSigns,
+        standard,
+        crosswalks,
+    );
+
+    for (const sign of trafficSigns) {
+        const marking = markings.find(({ parent }) => parent.id === sign.id);
+        const anchor = createTrafficSignApproachAnchor(laneGraph, sign);
+        if (
+            anchor === null ||
+            marking === undefined ||
+            (marking.kind !== 'stop-line' && marking.kind !== 'yield-line')
+        ) {
+            continue;
+        }
+
+        const points =
+            marking.kind === 'stop-line'
+                ? marking.path.points
+                : marking.triangles.flatMap(({ leftBase, rightBase, tip }) => [
+                      leftBase,
+                      rightBase,
+                      tip,
+                  ]);
+        const anchorClearance: number = Math.min(
+            ...anchor.lanes.map(
+                ({ distanceFromLaneEnd }) => distanceFromLaneEnd,
+            ),
+        );
+        const distance: number =
+            anchorClearance -
+            Math.min(
+                ...points.map(
+                    (point) =>
+                        (point.x - anchor.center.x) * anchor.tangent.x +
+                        (point.z - anchor.center.z) * anchor.tangent.z,
+                ),
+            ) +
+            (marking.kind === 'stop-line' ? marking.width / 2 : 0);
+        const existingIndex: number = stops.findIndex(
+            (stop) =>
+                stop.nodeId === sign.nodeId &&
+                stop.segmentId === sign.segmentId,
+        );
+        const stop: JunctionCrossingStop = {
+            distance: Math.max(distance, stops[existingIndex]?.distance ?? 0),
+            nodeId: sign.nodeId,
+            segmentId: sign.segmentId,
+        };
+        if (existingIndex < 0) {
+            stops.push(stop);
+        } else {
+            stops[existingIndex] = stop;
+        }
+    }
+
+    return stops;
 }
