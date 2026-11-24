@@ -52,6 +52,8 @@ export const US_MARKING_DIMENSIONS = Object.freeze({
      * MUTCD leaves it to engineering judgment; this is an application default.
      */
     crosshatchSpacing: 10,
+    /** Length of the solid lane line before a junction; application value. */
+    approachSolidLength: 50,
 });
 
 /**

@@ -113,14 +113,18 @@ the control point is confirmed.
 It is rendered on the side of the reference road where the pointer is located.
 
 When drawing a straight road near an existing road, the endpoint magnet snaps
-the new road parallel to the nearby road within the same ten-degree threshold.
-The magnet activates within eight metres of the edge of the reference road.
+the new road parallel or perpendicular to the nearby road within the same
+ten-degree threshold.
+The magnet activates within four metres of the edge of the reference road.
 It changes direction only and does not change the distance between roads.
 After it activates, a small magnet marker remains beside the reference road and
 the parallel direction remains locked until the current road is completed or
 cancelled.
-If the pointer direction deviates by more than fifteen degrees, the magnet is
-released early so the road can continue at an angle.
+If the pointer direction deviates by more than fifteen degrees, or the pointer
+is more than 0.75 metres to the side of the locked line, the magnet is released
+early so the road can continue at an angle.
+The distance limit matters on a long road, where a small angle already means a
+large distance.
 It can activate again when the pointer returns to the stored parallel direction.
 
 Connection snapping takes priority over angle snapping for road endpoints.

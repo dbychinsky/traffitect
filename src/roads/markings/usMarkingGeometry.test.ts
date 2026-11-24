@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { PERPENDICULAR_T_JUNCTION_NETWORK } from '#/roads/junctionRounding.fixture';
 import {
+    calculateRoadPathLength,
     createRoadRenderLayout,
     triangulateRoadPolygon,
 } from '#/roads/roadGeometry';
 import { DEFAULT_ROAD_MARKING_STANDARD } from '#/roads/markings/roadMarkingStandards';
+import { buildRoadMarkings } from '#/roads/markings/roadMarkings';
 import { MARKING_SCENE_UNITS_PER_METRE } from '#/roads/markings/usMarkingReference';
 import { createThroughArrowOutline } from '#/roads/markings/pavementSymbolGeometry';
 import {
@@ -58,6 +60,90 @@ describe('US pavement marking dimensions', () => {
         expect(standard.crosswalk.stripeWidth / scale).toBeCloseTo(0.4572);
         expect(standard.crosswalk.stripeGap / scale).toBeCloseTo(0.6096);
     });
+
+    it.each([true, false])(
+        'ends lane lines at the stop line only on signed approaches (signed: %s)',
+        (isSigned) => {
+            const network = PERPENDICULAR_T_JUNCTION_NETWORK;
+            const layout = createRoadRenderLayout(network);
+            const graph = buildLaneGraph(network);
+            const crosswalks = buildRoadCrosswalks(layout, graph, {
+                roadsideTreatment: 'sidewalk',
+                standard,
+            });
+            const trafficSigns = isSigned
+                ? createTrafficSignPlacements(network, graph).map(
+                      (placement, index) => ({
+                          ...placement,
+                          id: `sign-${index}`,
+                          type: 'stop' as const,
+                      }),
+                  )
+                : [];
+            const markings = buildRoadMarkings(layout, {
+                crosswalks,
+                laneGraph: graph,
+                trafficSigns,
+            }).markings;
+            const gap = isSigned ? standard.crosswalk.controlMarkingGap : 0;
+            let checkedApproaches = 0;
+
+            for (const section of layout.sections) {
+                const length = calculateRoadPathLength(section.pathPoints);
+                const dividers = markings.filter(
+                    (marking) =>
+                        marking.id.startsWith(
+                            `section:${section.id}:lane-divider:`,
+                        ) &&
+                        (marking.kind === 'dashed-line' ||
+                            marking.kind === 'solid-line'),
+                );
+
+                for (const crosswalk of crosswalks) {
+                    const hasSign = trafficSigns.some(
+                        (sign) =>
+                            sign.nodeId === crosswalk.approach.nodeId &&
+                            sign.segmentId === crosswalk.approach.segmentId,
+                    );
+
+                    if (
+                        crosswalk.approach.segmentId !== section.id ||
+                        hasSign !== isSigned
+                    ) {
+                        continue;
+                    }
+
+                    const limit = crosswalk.nearEdgeDistance + gap;
+                    const isEnd =
+                        section.endJunctionId === crosswalk.approach.nodeId;
+
+                    for (const divider of dividers) {
+                        if (
+                            divider.kind !== 'dashed-line' &&
+                            divider.kind !== 'solid-line'
+                        ) {
+                            continue;
+                        }
+
+                        if (isEnd) {
+                            expect(
+                                divider.path.endDistance,
+                            ).toBeLessThanOrEqual(length - limit + 1e-6);
+                        } else {
+                            expect(
+                                divider.path.startDistance,
+                            ).toBeGreaterThanOrEqual(limit - 1e-6);
+                        }
+                    }
+                    if (dividers.some(({ kind }) => kind === 'solid-line')) {
+                        checkedApproaches += 1;
+                    }
+                }
+            }
+
+            expect(checkedApproaches).toBeGreaterThan(0);
+        },
+    );
 
     it('keeps YIELD triangles at a 1.5 height-to-base ratio pointing upstream', () => {
         const network = PERPENDICULAR_T_JUNCTION_NETWORK;

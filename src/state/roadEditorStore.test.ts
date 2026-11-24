@@ -169,6 +169,63 @@ describe('useRoadEditorStore', () => {
         });
     });
 
+    it('snaps a straight road perpendicular to a nearby road and keeps the lock', () => {
+        const roadEditor: RoadEditorState = useRoadEditorStore.getState();
+
+        roadEditor.activateRoadTool();
+        roadEditor.placeRoadPoint({ x: 0, z: 0 });
+        roadEditor.placeRoadPoint({ x: 10, z: 0 });
+        roadEditor.placeRoadPoint({ x: 5, z: -6 });
+        roadEditor.updateRoadPreview({ x: 5.4, z: -2 });
+
+        const draft = useRoadEditorStore.getState().draft;
+
+        expect(draft?.previewPoint?.x).toBeCloseTo(5);
+        expect(draft?.previewPoint?.z).toBeCloseTo(-6 + Math.hypot(0.4, 4), 0);
+        expect(Math.abs(Math.sin(draft?.magnetAngle ?? 0))).toBeCloseTo(1);
+        expect(draft?.magnetReferenceAngle).toBeCloseTo(0);
+
+        // The lock holds while the pointer stays within the release angle.
+        roadEditor.updateRoadPreview({ x: 5.6, z: -2 });
+
+        expect(
+            useRoadEditorStore.getState().draft?.previewPoint?.x,
+        ).toBeCloseTo(5);
+    });
+
+    it('releases the magnet when the pointer is far to the side of a long road', () => {
+        const roadEditor: RoadEditorState = useRoadEditorStore.getState();
+
+        roadEditor.activateRoadTool();
+        roadEditor.placeRoadPoint({ x: 0, z: 0 });
+        roadEditor.placeRoadPoint({ x: 10, z: 0 });
+        roadEditor.placeRoadPoint({ x: 5, z: -20 });
+        roadEditor.updateRoadPreview({ x: 5.4, z: -2 });
+        roadEditor.updateRoadPreview({ x: 7.5, z: -10 });
+
+        // About 2.5 m to the side, but only 7 degrees off the locked line.
+        expect(useRoadEditorStore.getState().draft?.previewPoint).toEqual({
+            x: 7.5,
+            z: -10,
+        });
+    });
+
+    it('does not snap perpendicular when the road magnet is disabled', () => {
+        const roadEditor: RoadEditorState = useRoadEditorStore.getState();
+
+        roadEditor.setRoadMagnetEnabled(false);
+        roadEditor.activateRoadTool();
+        roadEditor.placeRoadPoint({ x: 0, z: 0 });
+        roadEditor.placeRoadPoint({ x: 10, z: 0 });
+        roadEditor.placeRoadPoint({ x: 5, z: -6 });
+        roadEditor.updateRoadPreview({ x: 5.4, z: -2 });
+
+        expect(useRoadEditorStore.getState().draft?.previewPoint).toEqual({
+            x: 5.4,
+            z: -2,
+        });
+    });
+
     it('does not use the road magnet when it is disabled', () => {
         const roadEditor: RoadEditorState = useRoadEditorStore.getState();
 

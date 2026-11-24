@@ -84,6 +84,19 @@ width, so they do not stop on the line.
 `createCrossingStops` in `src/scene/roads/mapCrosswalks.ts` derives these
 positions from the same markings that are rendered.
 
+### Lane lines at a junction
+
+A dashed lane line turns solid for the last 50 ft before a junction, so
+vehicles do not change lanes in front of it.
+A section so short that the two solid parts meet has a solid lane line only.
+Where the approach has a crosswalk and a STOP or YIELD sign, the lane line also
+ends at the stop line position, 4 ft before the crosswalk.
+Without a sign there is no stop line, so the lane line runs to the crosswalk
+edge.
+Edge lines still run to the crosswalk.
+The 50 ft length is an application value: MUTCD leaves it to engineering
+judgment.
+
 ### Crosswalks
 
 A crosswalk has at least three full bars of the selected width.

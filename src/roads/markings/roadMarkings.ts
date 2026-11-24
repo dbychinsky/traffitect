@@ -293,6 +293,7 @@ export function buildRoadMarkings(
                 standard,
                 junctionsById,
                 options.crosswalks ?? [],
+                options.trafficSigns ?? [],
             ),
         );
     }
@@ -393,7 +394,16 @@ function buildSectionMarkings(
     standard: RoadMarkingStandard,
     junctionsById: ReadonlyMap<string, RoadJunctionPolygon>,
     crosswalks: readonly RoadCrosswalk[],
+    trafficSigns: readonly TrafficSign[],
 ): readonly RoadMarking[] {
+    // Lane lines stop at the stop line, which exists only at a signed approach.
+    const hasStopLine = (junctionId: string | null): boolean =>
+        junctionId !== null &&
+        getCrosswalkInset(section, junctionId, crosswalks) > 0 &&
+        trafficSigns.some(
+            (sign) =>
+                sign.nodeId === junctionId && sign.segmentId === section.id,
+        );
     const parent: RoadMarkingParent = Object.freeze({
         type: 'section',
         id: section.id,
@@ -434,6 +444,12 @@ function buildSectionMarkings(
         startBoundarySegments,
         endBoundarySegments,
         additionalBoundarySets,
+        hasStopLine(section.startJunctionId)
+            ? standard.crosswalk.controlMarkingGap
+            : 0,
+        hasStopLine(section.endJunctionId)
+            ? standard.crosswalk.controlMarkingGap
+            : 0,
     );
     const arrows: readonly RoadMarking[] = buildDirectionalArrowMarkings(
         parent,
@@ -503,6 +519,8 @@ function buildProfileLineMarkings(
     startBoundarySegments: readonly JunctionBoundarySegment[] = [],
     endBoundarySegments: readonly JunctionBoundarySegment[] = [],
     additionalBoundarySets: readonly JunctionBoundarySet[] = [],
+    dividerStartExtra: number = 0,
+    dividerEndExtra: number = 0,
 ): readonly RoadMarking[] {
     const path: readonly RoadPoint[] | null = normalizeRoadPath(points);
 
@@ -556,20 +574,71 @@ function buildProfileLineMarkings(
             endBoundarySegments,
             additionalBoundarySets,
         );
+        if (markingPath === null) {
+            continue;
+        }
+
+        // Lane lines turn solid on the approach to a junction and stop at the
+        // stop line, so vehicles do not change lanes in front of it.
+        const solidLength: number =
+            idPrefix === 'section' ? standard.approachSolidLength : 0;
+        const hasStartApproach: boolean =
+            solidLength > 0 &&
+            (startInset > 0 || startBoundarySegments.length > 0);
+        const hasEndApproach: boolean =
+            solidLength > 0 && (endInset > 0 || endBoundarySegments.length > 0);
+        const startDividerDistance: number =
+            markingPath.startDistance + dividerStartExtra;
+        const endDividerDistance: number =
+            markingPath.endDistance - dividerEndExtra;
+        const dashStart: number = hasStartApproach
+            ? Math.min(endDividerDistance, startDividerDistance + solidLength)
+            : startDividerDistance;
+        const dashEnd: number = hasEndApproach
+            ? Math.max(dashStart, endDividerDistance - solidLength)
+            : endDividerDistance;
+        const solidRanges: readonly (readonly [number, number])[] = [
+            ...(hasStartApproach
+                ? ([[startDividerDistance, dashStart]] as const)
+                : []),
+            ...(hasEndApproach
+                ? ([[dashEnd, endDividerDistance]] as const)
+                : []),
+        ];
         const marking: DashedRoadLineMarking | null = createDashedLineMarking(
             `${idPrefix}:${parentId}:lane-divider:${index}`,
             parent,
             dividerPath,
-            markingPath?.startDistance ?? 0,
-            markingPath?.endDistance ?? 0,
+            dashStart,
+            dashEnd,
             divider.role,
             divider.color,
             standard,
             shouldSuppressShortDash,
         );
 
-        if (marking !== null && markingPath !== null) {
+        if (marking !== null) {
             markings.push(marking);
+        }
+
+        for (const [solidIndex, [from, to]] of solidRanges.entries()) {
+            const solidPath: RoadMarkingPath | null =
+                to - from > MINIMUM_PATH_LENGTH
+                    ? createMarkingPath(dividerPath, from, to)
+                    : null;
+
+            if (solidPath !== null) {
+                markings.push(
+                    createSolidLineMarkingFromPath(
+                        `${idPrefix}:${parentId}:lane-divider:${index}:approach:${solidIndex}`,
+                        parent,
+                        solidPath,
+                        divider.role,
+                        divider.color,
+                        standard,
+                    ),
+                );
+            }
         }
     }
 

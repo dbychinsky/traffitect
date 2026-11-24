@@ -8,6 +8,7 @@ import {
     type RoadSegmentHit,
 } from '#/roads/network';
 import {
+    ROAD_MAGNET_RELEASE_DISTANCE,
     ROAD_MAGNET_RELEASE_THRESHOLD_RADIANS,
     ROAD_SNAP_THRESHOLD_RADIANS,
     resolveRoadPreview,
@@ -165,14 +166,21 @@ export function resolveConstructionPoint(
         state.draft?.points ?? [],
         pointerPoint,
         state.isAngleSnapEnabled,
-        nearestMagnetAngle === null ? [] : [nearestMagnetAngle],
+        // The magnet aligns with the nearby road and with its perpendicular.
+        nearestMagnetAngle === null
+            ? []
+            : [nearestMagnetAngle, nearestMagnetAngle + Math.PI / 2],
         activeLockedMagnetAngle,
     );
 
     const isMagnetSnapped: boolean =
         nearestMagnetAngle !== null &&
         preview.snappedAngle !== undefined &&
-        isParallelAngle(preview.snappedAngle, nearestMagnetAngle);
+        (isParallelAngle(preview.snappedAngle, nearestMagnetAngle) ||
+            isParallelAngle(
+                preview.snappedAngle,
+                nearestMagnetAngle + Math.PI / 2,
+            ));
 
     return {
         ...preview,
@@ -180,7 +188,7 @@ export function resolveConstructionPoint(
         magnetAngle: isCurvedFinalPoint
             ? null
             : (activeLockedMagnetAngle ??
-              (isMagnetSnapped ? nearestMagnetAngle : null)),
+              (isMagnetSnapped ? (preview.snappedAngle ?? null) : null)),
         magnetPoint: isCurvedFinalPoint
             ? null
             : (state.draft?.magnetPoint ??
@@ -344,10 +352,18 @@ function isPointerOutsideMagnetReleaseAngle(
         pointerPoint.x - startPoint.x,
     );
 
-    return !isParallelAngle(
-        pointerAngle,
-        lockedMagnetAngle,
-        ROAD_MAGNET_RELEASE_THRESHOLD_RADIANS,
+    const sidewaysDistance: number = Math.abs(
+        (pointerPoint.x - startPoint.x) * -Math.sin(lockedMagnetAngle) +
+            (pointerPoint.z - startPoint.z) * Math.cos(lockedMagnetAngle),
+    );
+
+    return (
+        sidewaysDistance > ROAD_MAGNET_RELEASE_DISTANCE ||
+        !isParallelAngle(
+            pointerAngle,
+            lockedMagnetAngle,
+            ROAD_MAGNET_RELEASE_THRESHOLD_RADIANS,
+        )
     );
 }
 

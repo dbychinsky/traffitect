@@ -84,6 +84,8 @@ export interface RoadMarkingStandard {
     readonly edgeInset: number;
     readonly id: RoadMarkingStandardId;
     readonly lineWidth: number;
+    /** Length of the solid lane line on the approach to a junction. */
+    readonly approachSolidLength: number;
     readonly directionalArrowColor: RoadMarkingColor;
     readonly profileMarkings: Readonly<
         Record<RoadProfile, RoadProfileMarkingPresentation>
@@ -108,6 +110,11 @@ export const ROAD_MARKING_STANDARDS: Readonly<
         // Centre-to-centre spacing; the clear gap is one normal line width.
         doubleSolidLineGap: markingFeetToScene(
             US_MARKING_DIMENSIONS.normalLineWidth * 2,
+        ),
+        // Application value: MUTCD leaves the approach length to engineering
+        // judgment.
+        approachSolidLength: markingFeetToScene(
+            US_MARKING_DIMENSIONS.approachSolidLength,
         ),
         directionalArrowColor: 'white',
         edgeInset: 0.07,

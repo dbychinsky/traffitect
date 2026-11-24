@@ -154,7 +154,7 @@ export const ROAD_NODE_SNAP_DISTANCE: number = 0.85;
 /**
  * The direction magnet reaches this far from the paved edge of a road.
  */
-export const ROAD_DIRECTION_SNAP_DISTANCE: number = 8;
+export const ROAD_DIRECTION_SNAP_DISTANCE: number = 4;
 /**
  * Length of road that one removal action deletes, in scene metres.
  */

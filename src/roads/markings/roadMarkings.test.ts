@@ -486,14 +486,30 @@ describe('buildRoadMarkings', () => {
                 hasStartJunction: true,
             },
         );
+        const layout = buildRoadMarkings(createLayout([section]));
         const marking: DashedRoadLineMarking = findDashedMarking(
-            buildRoadMarkings(createLayout([section])),
+            layout,
             'section:trimmed:lane-divider:0',
         );
+        const approaches = findMarkings(layout, 'solid-line').filter(({ id }) =>
+            id.startsWith('section:trimmed:lane-divider:0:approach:'),
+        );
+        const solidLength: number =
+            DEFAULT_ROAD_MARKING_STANDARD.approachSolidLength;
 
-        expect(marking.path.startDistance).toBe(ROAD_MARKING_JUNCTION_INSET);
-        expect(marking.path.endDistance).toBeCloseTo(
+        // The lane line is solid on both approaches and dashed in between.
+        expect(approaches).toHaveLength(2);
+        expect(approaches[0].path.startDistance).toBe(
+            ROAD_MARKING_JUNCTION_INSET,
+        );
+        expect(approaches[1].path.endDistance).toBeCloseTo(
             10 - ROAD_MARKING_JUNCTION_INSET,
+        );
+        expect(marking.path.startDistance).toBeCloseTo(
+            ROAD_MARKING_JUNCTION_INSET + solidLength,
+        );
+        expect(marking.path.endDistance).toBeCloseTo(
+            10 - ROAD_MARKING_JUNCTION_INSET - solidLength,
         );
     });
 
@@ -672,22 +688,29 @@ describe('buildRoadMarkings', () => {
         const markings: readonly RoadMarking[] = buildRoadMarkings(
             createRoadRenderLayout(SHORT_SECTION_BETWEEN_JUNCTIONS_NETWORK),
         ).markings;
-        const shortDivider: DashedRoadLineMarking = findDashedMarking(
-            { markings, standard: DEFAULT_ROAD_MARKING_STANDARD },
-            'section:short-main:lane-divider:0',
+        const shortDivider: DashedRoadLineMarking | undefined = markings.find(
+            (marking): marking is DashedRoadLineMarking =>
+                marking.kind === 'dashed-line' &&
+                marking.id === 'section:short-main:lane-divider:0',
         );
 
-        expect(shortDivider.shouldSuppressShortDash).toBe(true);
+        // The short section is covered by the solid approach lines.
         expect(
-            getRoadMarkingDashRanges(
-                shortDivider.path,
-                shortDivider.dashLength,
-                shortDivider.gapLength,
-                shortDivider.shouldSuppressShortDash
-                    ? shortDivider.dashLength
-                    : 0,
+            shortDivider === undefined ||
+                getRoadMarkingDashRanges(
+                    shortDivider.path,
+                    shortDivider.dashLength,
+                    shortDivider.gapLength,
+                    shortDivider.shouldSuppressShortDash
+                        ? shortDivider.dashLength
+                        : 0,
+                ).length === 0,
+        ).toBe(true);
+        expect(
+            markings.some(({ id }) =>
+                id.startsWith('section:short-main:lane-divider:0:approach:'),
             ),
-        ).toEqual([]);
+        ).toBe(true);
     });
 
     it('derives curved two-road and profile-transition markings from junction paths', () => {

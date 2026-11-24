@@ -160,6 +160,12 @@ export const ROAD_SNAP_THRESHOLD_RADIANS: number =
 const ROAD_MAGNET_RELEASE_PI_DIVISOR: number = 12;
 export const ROAD_MAGNET_RELEASE_THRESHOLD_RADIANS: number =
     Math.PI / ROAD_MAGNET_RELEASE_PI_DIVISOR;
+/**
+ * Sideways distance of the pointer from the locked magnet line at which the
+ * magnet releases, in scene metres. It also releases a long road early, where
+ * a small angle already means a large distance.
+ */
+export const ROAD_MAGNET_RELEASE_DISTANCE: number = 0.75;
 const SECOND_LAST_ITEM_INDEX: number = -2;
 const MINIMUM_ROAD_SEGMENT_LENGTH: number = 0.2;
 
