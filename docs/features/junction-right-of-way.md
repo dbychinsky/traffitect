@@ -98,11 +98,44 @@ Priority to the right between equal roads does not use it, because it can form
 cycles, for example when four equal roads all have traffic on their right.
 There a vehicle yields only to vehicles that are inside the coordination window.
 
-A steady stream on a heavy road can hold a lighter road back for as long as the
-stream lasts.
-The waiting vehicle then reaches the 60 s standstill limit of the detour search
-and looks for another route.
-See [Vehicle Routing](vehicle-routing.md).
+A steady stream on a heavy road would hold a lighter road back for as long as
+the stream lasts.
+Courtesy prevents that, see below.
+
+## Courtesy for a long-waiting vehicle
+
+A vehicle that has stood at the head of its approach for 10 s receives
+courtesy: the vehicles with priority let it go first.
+
+- Courtesy waives these orders: road weight, the left-turn rule, and STOP and
+  YIELD signs.
+  Priority to the right between equal roads and unresolved merges keep their own
+  rules.
+- The waiting vehicle must stand at its stop line, below 0.3 units per second,
+  and have completed its stop at a STOP sign.
+- It no longer waits for oncoming vehicles with priority that are still on
+  their way.
+- Every vehicle with priority that has not entered the junction and can still
+  brake comfortably before its stop line gives way.
+  It stops and flashes its headlights.
+  See [Vehicle Signals](vehicle-signals.md).
+- A vehicle that is already inside the junction, or can no longer brake
+  comfortably, passes first.
+  The waiting vehicle still waits for it.
+- Passing traffic that fills the receiving lane does not stop the clock, because
+  the lane frees up once the vehicles with priority give way.
+  A receiving lane that a standing vehicle blocks withdraws courtesy, so the
+  vehicles with priority do not wait for a vehicle that cannot go.
+- At most one vehicle of a group of conflicting movements holds courtesy, and
+  the vehicle that has waited longest receives it first.
+  Courtesy ends when the vehicle enters the junction.
+  The next vehicle of the same approach waits its own 10 s.
+
+In a flow test with a four-lane main road and a two-lane side road, a main road
+vehicle every 3 s let no side road vehicle through in 150 s before courtesy.
+With courtesy, 18 of 29 side road vehicles got through.
+With a main road vehicle every 11 s, the gaps are long enough and courtesy never
+triggers.
 
 ## Cases without a decision
 
@@ -157,6 +190,7 @@ cross in the middle of the junction.
 
 ## Limitations
 
+- The 10 s courtesy wait is a fixed value for every junction and every road.
 - The gap estimate assumes free acceleration.
   A vehicle behind a leader on the heavier road can arrive later than estimated,
   which only makes the gap safer.

@@ -136,6 +136,14 @@ Before entering a conflicting junction connection, the runtime builds the
 existing conflict and priority graphs for the current LaneGraph.
 The yielding vehicle brakes to a stop line before its connection and resumes
 after the conflicting vehicle has left the connection.
+When the approach has a painted crosswalk, the stop line is 0.02 behind the
+road-side edge of the crosswalk.
+The scene passes these positions to the simulation as `crossingStops`, built
+from the same crosswalks that are rendered.
+Without a crosswalk, the stop line stays 0.5 before the lane end.
+The front bumper stops 0.12 behind the stop line instead of keeping a
+following gap, which also absorbs the small overshoot of the fixed-step
+braking.
 The road with the higher weight goes first, and roads of equal weight use the
 right-hand and left-turn rules, as described in [Junction Right of
 Way](junction-right-of-way.md).
@@ -152,6 +160,9 @@ continuation cannot be filled beyond the available clearance.
 Moving same-movement vehicles do not block their follower, so a free-flowing
 platoon passes without braking, but a stopped one near the lane entry does, so
 the follower waits before the junction instead of stopping inside it.
+An empty receiving lane shorter than the vehicle has no room for it, except when
+it is the last lane of the route: the vehicle completes its route there, so a
+short stub to a dead end does not hold vehicles back at the junction.
 A receiving lane too short to hold a queue, shorter than two vehicle lengths
 with gaps, lets the vehicle spill into the next junction.
 Its entry therefore also requires room in the lane behind it, for up to three
@@ -181,6 +192,9 @@ longer than its merging competitor overrides the merging yield, independent of
 the fixed step length.
 A merge ordered by road weight, the left-turn rule, or priority to the right is
 never overridden this way, so a heavier road keeps going first.
+Only courtesy changes that order: a vehicle that has stood at the head of its
+approach for 10 s is let through by the vehicles with priority that can still
+brake comfortably.
 An occupied connection is not selected as a deadlock-break candidate.
 Only approaching vehicles within 3.5 m of the junction, or within their
 comfortable braking distance of the stop line when faster, take part in
@@ -189,7 +203,8 @@ Moving vehicles farther away, up to six seconds before that window, do not take
 part, but a vehicle on a lighter road waits for them when its crossing would
 make them brake, as described in [Junction Right of
 Way](junction-right-of-way.md).
-A vehicle that waits for such a gap is not a deadlock candidate.
+A vehicle that waits for such a gap is not a deadlock candidate, and neither is
+a vehicle that gives way to a vehicle with courtesy.
 Physical collision resolution and longitudinal following still enforce the
 required spacing.
 

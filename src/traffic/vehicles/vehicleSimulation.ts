@@ -1,9 +1,11 @@
 import type { LaneGraph, LaneMovementType } from '#/traffic/lanes/laneGraph';
 import type {
+    JunctionCrossingStop,
     JunctionSimulationMetrics,
     VehicleSimulationOptions,
 } from '#/traffic/vehicles/vehicleSimulationTypes';
 export type {
+    JunctionCrossingStop,
     JunctionSimulationMetrics,
     VehicleSimulationOptions,
 } from '#/traffic/vehicles/vehicleSimulationTypes';
@@ -42,10 +44,11 @@ import {
     type LaneEndpoint,
 } from '#/traffic/routing/laneEndpoints';
 import {
+    checkReceivingLane,
     createJunctionVehicleState,
     getApproachingTargetLaneId,
-    hasReceivingLaneCapacity,
     isTailInJunctionExit,
+    type ReceivingLaneCheck,
 } from '#/traffic/vehicles/vehicleJunctionProgress';
 import {
     compareVehicleRuntimes,
@@ -68,13 +71,15 @@ import {
 } from '#/traffic/vehicles/vehicleDetour';
 import {
     JunctionCoordinator,
+    ONCOMING_MINIMUM_SPEED,
     type JunctionAdmissionDecision,
     type JunctionVehicleState,
 } from '#/traffic/vehicles/junctionCoordinator';
 import { planTurnSignal } from '#/traffic/vehicles/signals/turnSignalPlanner';
-import type {
-    TurnSignalSide,
-    VehicleSignalState,
+import {
+    HEADLIGHT_FLASH_SECONDS,
+    type TurnSignalSide,
+    type VehicleSignalState,
 } from '#/traffic/vehicles/signals/vehicleSignals';
 import { DEFAULT_FIXED_STEP_SECONDS } from '#/traffic/vehicles/fixedStep';
 import { findGridlockVictim } from '#/traffic/vehicles/vehicleGridlock';
@@ -101,6 +106,7 @@ import {
     GRIDLOCK_CHECK_INTERVAL_SECONDS,
     DEFAULT_VEHICLE_SPEED,
     DISTANCE_EPSILON,
+    JUNCTION_CROSSING_STOP_GAP,
     JUNCTION_STOP_LINE_DISTANCE,
     REROUTE_RECHECK_SECONDS,
     STANDSTILL_SPEED,
@@ -136,6 +142,10 @@ export class VehicleSimulation {
     private readonly vehicles: Map<VehicleId, VehicleRuntime> = new Map();
     private readonly graph: LaneGraph;
     private readonly junctionCoordinator: JunctionCoordinator;
+    private readonly crossingStopDistancesByConnection: ReadonlyMap<
+        string,
+        number
+    >;
     private blockedExitAdmissionDenials: number = 0;
     private deadlockBreakResolutions: number = 0;
     private priorityCycleResolutions: number = 0;
@@ -195,6 +205,38 @@ export class VehicleSimulation {
             this.fixedStepSeconds,
             options.trafficSigns ?? [],
         );
+        this.crossingStopDistancesByConnection = createCrossingStopDistances(
+            graph,
+            options.crossingStops ?? [],
+        );
+    }
+
+    /**
+     * Returns where a vehicle stops for a STOP sign.
+     *
+     * The STOP line is drawn behind the crossing when the sign stands closer to
+     * the junction, so the vehicle also stops behind the crossing.
+     */
+    private getMandatoryStopDistance(connectionId: string): number {
+        const signDistance: number | null =
+            this.junctionCoordinator.getApproachStopDistance(connectionId);
+
+        return signDistance === null
+            ? this.getYieldStopDistance(connectionId)
+            : Math.max(
+                  signDistance,
+                  this.crossingStopDistancesByConnection.get(connectionId) ?? 0,
+              );
+    }
+
+    /**
+     * Returns where a vehicle waits before a connection without a stop sign.
+     */
+    private getYieldStopDistance(connectionId: string | undefined): number {
+        return connectionId === undefined
+            ? JUNCTION_STOP_LINE_DISTANCE
+            : (this.crossingStopDistancesByConnection.get(connectionId) ??
+                  JUNCTION_STOP_LINE_DISTANCE);
     }
 
     /**
@@ -404,6 +446,7 @@ export class VehicleSimulation {
                     vehicle.speed <= STANDSTILL_SPEED ||
                     runtime.previousVehicle.speed - vehicle.speed >
                         BRAKE_LIGHT_SPEED_DROP,
+                headlightFlash: runtime.headlightFlashSeconds > 0,
                 headlights: true,
                 hazardLights: false,
                 tailLights: true,
@@ -1056,15 +1099,17 @@ export class VehicleSimulation {
             }
         }
 
-        const blockedConnectionIds: ReadonlySet<string> =
-            this.createBlockedConnectionIds();
+        const { blockedConnectionIds, jammedConnectionIds } =
+            this.createBlockedConnections();
         const admission: JunctionAdmissionDecision =
             this.junctionCoordinator.getAdmissionDecision(
                 junctionVehicles,
                 blockedConnectionIds,
+                jammedConnectionIds,
             );
         this.priorityCycleResolutions += admission.priorityCycleResolutions;
         this.deadlockBreakResolutions += admission.deadlockBreakResolutions;
+        this.updateGivingWayState(admission.givingWayVehicleIds);
         this.blockedExitAdmissionDenials += junctionVehicles.filter(
             (vehicle) =>
                 !vehicle.isInConnection &&
@@ -1097,10 +1142,8 @@ export class VehicleSimulation {
 
             const stopDistanceFromJunction: number =
                 isMandatoryStop && junctionState !== undefined
-                    ? (this.junctionCoordinator.getApproachStopDistance(
-                          junctionState.connectionId,
-                      ) ?? JUNCTION_STOP_LINE_DISTANCE)
-                    : JUNCTION_STOP_LINE_DISTANCE;
+                    ? this.getMandatoryStopDistance(junctionState.connectionId)
+                    : this.getYieldStopDistance(junctionState?.connectionId);
             stopDistances.set(
                 vehicle.id,
                 Math.max(
@@ -1113,6 +1156,29 @@ export class VehicleSimulation {
         }
 
         return stopDistances;
+    }
+
+    /**
+     * Starts a headlight flash when a vehicle begins to give way to a
+     * long-waiting vehicle, and runs the flash down otherwise.
+     */
+    private updateGivingWayState(
+        givingWayVehicleIds: ReadonlySet<VehicleId>,
+    ): void {
+        for (const runtime of this.vehicles.values()) {
+            const isGivingWay: boolean = givingWayVehicleIds.has(
+                runtime.currentVehicle.id,
+            );
+
+            runtime.headlightFlashSeconds =
+                isGivingWay && !runtime.isGivingWay
+                    ? HEADLIGHT_FLASH_SECONDS
+                    : Math.max(
+                          runtime.headlightFlashSeconds - this.fixedStepSeconds,
+                          0,
+                      );
+            runtime.isGivingWay = isGivingWay;
+        }
     }
 
     private updateCompletedStopState(runtime: VehicleRuntime): void {
@@ -1139,10 +1205,9 @@ export class VehicleSimulation {
 
         const approachDistance: number =
             currentPath.metrics.length - runtime.currentVehicle.progress;
-        const stopDistance: number =
-            this.junctionCoordinator.getApproachStopDistance(
-                nextPath.step.id,
-            ) ?? JUNCTION_STOP_LINE_DISTANCE;
+        const stopDistance: number = this.getMandatoryStopDistance(
+            nextPath.step.id,
+        );
         const minimumStopDistance: number = Math.max(
             stopDistance - STOP_SIGN_COMPLETION_TOLERANCE,
             0,
@@ -1161,8 +1226,17 @@ export class VehicleSimulation {
         }
     }
 
-    private createBlockedConnectionIds(): ReadonlySet<string> {
+    /**
+     * Finds connections whose receiving lane has no room now, and among them
+     * the jammed ones, which a standing vehicle blocks.
+     * A lane that only passing traffic fills frees up by itself.
+     */
+    private createBlockedConnections(): {
+        readonly blockedConnectionIds: ReadonlySet<string>;
+        readonly jammedConnectionIds: ReadonlySet<string>;
+    } {
         const blockedConnectionIds: Set<string> = new Set();
+        const jammedConnectionIds: Set<string> = new Set();
 
         for (const runtime of this.vehicles.values()) {
             const targetLaneId: string | null =
@@ -1175,16 +1249,34 @@ export class VehicleSimulation {
             // A connection without conflicts, such as a bend, blocks nobody, so
             // the vehicle simply follows the vehicle ahead.
             if (
-                targetLaneId !== null &&
-                nextPath?.step.kind === 'connection' &&
-                this.junctionCoordinator.hasConflicts(nextPath.step.id) &&
-                !hasReceivingLaneCapacity(runtime, targetLaneId, this.vehicles)
+                targetLaneId === null ||
+                nextPath?.step.kind !== 'connection' ||
+                !this.junctionCoordinator.hasConflicts(nextPath.step.id)
             ) {
-                blockedConnectionIds.add(nextPath.step.id);
+                continue;
+            }
+
+            const check: ReceivingLaneCheck = checkReceivingLane(
+                runtime,
+                targetLaneId,
+                this.vehicles,
+            );
+
+            if (check.hasCapacity) {
+                continue;
+            }
+
+            blockedConnectionIds.add(nextPath.step.id);
+
+            if (
+                check.blocker === null ||
+                check.blocker.currentVehicle.speed <= ONCOMING_MINIMUM_SPEED
+            ) {
+                jammedConnectionIds.add(nextPath.step.id);
             }
         }
 
-        return blockedConnectionIds;
+        return { blockedConnectionIds, jammedConnectionIds };
     }
 
     private recordJunctionProgress(
@@ -1387,6 +1479,38 @@ export class VehicleSimulation {
             (runtime) => runtime.currentVehicle.movementState === 'running',
         );
     }
+}
+
+/**
+ * Maps each connection to the stop position in front of the crossing on its
+ * source approach.
+ */
+function createCrossingStopDistances(
+    graph: LaneGraph,
+    crossingStops: readonly JunctionCrossingStop[],
+): ReadonlyMap<string, number> {
+    const distancesByApproach: ReadonlyMap<string, number> = new Map(
+        crossingStops.map((stop) => [
+            `${stop.nodeId}|${stop.segmentId}`,
+            stop.distance + JUNCTION_CROSSING_STOP_GAP,
+        ]),
+    );
+    const segmentIdsByLane: ReadonlyMap<string, string> = new Map(
+        graph.lanes.map((lane) => [lane.id, lane.segmentId]),
+    );
+    const distances: Map<string, number> = new Map();
+
+    for (const connection of graph.connections) {
+        const distance: number | undefined = distancesByApproach.get(
+            `${connection.nodeId}|${segmentIdsByLane.get(connection.sourceLaneId) ?? ''}`,
+        );
+
+        if (distance !== undefined) {
+            distances.set(connection.id, distance);
+        }
+    }
+
+    return distances;
 }
 
 function resolveFixedStepSeconds(fixedStepSeconds: number | undefined): number {

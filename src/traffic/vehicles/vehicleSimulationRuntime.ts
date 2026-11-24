@@ -29,6 +29,16 @@ export interface VehicleRuntime {
      * Connection for which the vehicle has completed a mandatory STOP.
      */
     completedStopConnectionId: LaneConnectionId | null;
+    /**
+     * Remaining seconds of the headlight flash that tells a long-waiting
+     * vehicle to go first.
+     */
+    headlightFlashSeconds: number;
+    /**
+     * Marks a vehicle with priority that waits to let a long-waiting vehicle
+     * go first.
+     */
+    isGivingWay: boolean;
     reactionDelayRemainingSeconds: number;
     route: VehicleRoute | null;
     routePaths: readonly VehicleRoutePath[];
@@ -169,6 +179,8 @@ export function createVehicleRuntime(
             completedStopConnectionId: null,
             currentVehicle: unavailableVehicle,
             dynamics,
+            headlightFlashSeconds: 0,
+            isGivingWay: false,
             reactionDelayRemainingSeconds: 0,
             previousVehicle: unavailableVehicle,
             route: null,
@@ -197,6 +209,8 @@ export function createVehicleRuntime(
         completedStopConnectionId: null,
         currentVehicle: initialVehicle,
         dynamics,
+        headlightFlashSeconds: 0,
+        isGivingWay: false,
         reactionDelayRemainingSeconds: 0,
         previousVehicle: initialVehicle,
         route,

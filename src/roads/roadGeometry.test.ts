@@ -7,6 +7,7 @@ import {
     createRoadRenderLayout,
     createRoundedRoadPath,
     FOUR_LANE_ROAD_WIDTH,
+    TWO_LANE_ROAD_WIDTH,
     triangulateRoadPolygon,
     type RoadCurveGuide,
     type RoadRenderLayout,
@@ -458,6 +459,80 @@ describe('createRoadRenderLayout', () => {
         ).toBe(true);
     });
 
+    it('compacts a cluster of nearby four-lane junctions', () => {
+        const outerNodes: readonly {
+            readonly id: string;
+            readonly point: RoadPoint;
+        }[] = [
+            { id: 'north', point: { x: 0, z: 5 } },
+            { id: 'east', point: { x: 5, z: 0 } },
+            { id: 'south', point: { x: 0, z: -5 } },
+            { id: 'west', point: { x: -5, z: 0 } },
+        ];
+        const nodes: {
+            id: string;
+            point: RoadPoint;
+        }[] = [{ id: 'junction', point: { x: 0, z: 0 } }];
+        const segments: {
+            endNodeId: string;
+            id: string;
+            profile: 'four-lane' | 'two-lane';
+            startNodeId: string;
+        }[] = [];
+
+        for (const [outerIndex, outerNode] of outerNodes.entries()) {
+            nodes.push(outerNode);
+            segments.push({
+                endNodeId: outerNode.id,
+                id: `main-${outerNode.id}`,
+                profile: 'four-lane',
+                startNodeId: 'junction',
+            });
+
+            for (
+                let branchIndex: number = 0;
+                branchIndex < 3;
+                branchIndex += 1
+            ) {
+                const angle: number =
+                    (outerIndex * Math.PI) / 2 +
+                    ((branchIndex - 1) * Math.PI) / 4;
+                const branchId: string = `${outerNode.id}-branch-${branchIndex}`;
+
+                nodes.push({
+                    id: branchId,
+                    point: {
+                        x: outerNode.point.x + Math.cos(angle) * 8,
+                        z: outerNode.point.z + Math.sin(angle) * 8,
+                    },
+                });
+                segments.push({
+                    endNodeId: branchId,
+                    id: `branch-${branchId}`,
+                    profile: 'two-lane',
+                    startNodeId: outerNode.id,
+                });
+            }
+        }
+
+        const layout: RoadRenderLayout = createRoadRenderLayout({
+            nodes,
+            segments,
+        });
+        const junction = layout.junctions.find(
+            (candidate) => candidate.nodeId === 'junction',
+        );
+
+        expect(junction).toBeDefined();
+        expect(
+            Math.max(
+                ...(junction?.points ?? []).map((point) =>
+                    Math.hypot(point.x, point.z),
+                ),
+            ),
+        ).toBeLessThan(1.7);
+    });
+
     it('uses each segment profile for a mixed-width X intersection', () => {
         const wideRoad: InsertedRoadSegment = expectInsertionSuccess(
             insertRoadSegment(
@@ -489,14 +564,60 @@ describe('createRoadRenderLayout', () => {
             ),
         ).toHaveLength(2);
         expect(layout.junctions[0].profile).toBe('four-lane');
-        expect(layout.junctions[0].points).toEqual(
-            expect.arrayContaining([
-                {
-                    x: FOUR_LANE_ROAD_WIDTH / 2,
-                    z: FOUR_LANE_ROAD_WIDTH / 2,
-                },
-            ]),
+
+        const points: readonly RoadPoint[] = layout.junctions[0].points;
+        const cornerRadius: number = TWO_LANE_ROAD_WIDTH * 0.4;
+        const fourLaneMouth: number = Math.max(
+            ...points.map(({ x }) => Math.abs(x)),
         );
+        const twoLaneMouth: number = Math.max(
+            ...points.map(({ z }) => Math.abs(z)),
+        );
+
+        // The four-lane road only clears the narrow crossing road and its
+        // corner returns instead of half of its own width.
+        expect(fourLaneMouth).toBeCloseTo(
+            TWO_LANE_ROAD_WIDTH / 2 + cornerRadius,
+        );
+        expect(fourLaneMouth).toBeLessThan(FOUR_LANE_ROAD_WIDTH / 2);
+        expect(twoLaneMouth).toBeCloseTo(
+            FOUR_LANE_ROAD_WIDTH / 2 + cornerRadius,
+        );
+    });
+
+    it('keeps a wide road junction short where only a narrow one-way road joins it', () => {
+        const wideRoad: InsertedRoadSegment = expectInsertionSuccess(
+            insertRoadSegment(
+                createRoadNetwork(),
+                null,
+                { x: -5, z: 0 },
+                null,
+                { x: 5, z: 0 },
+                'four-lane',
+            ),
+        );
+        const branch: InsertedRoadSegment = expectInsertionSuccess(
+            insertRoadSegment(
+                wideRoad.network,
+                null,
+                { x: 0, z: 0 },
+                null,
+                { x: 0, z: 5 },
+                'one-way-one-lane',
+            ),
+        );
+        const layout: RoadRenderLayout = createRoadRenderLayout(branch.network);
+        const junction = layout.junctions.find(
+            ({ pathPoints }) => pathPoints === null,
+        );
+        const mouthHalfLength: number = Math.max(
+            ...(junction?.points ?? []).map(({ x }) => Math.abs(x)),
+        );
+
+        expect(
+            junction?.boundarySegments.some(({ kind }) => kind === 'arc'),
+        ).toBe(true);
+        expect(mouthHalfLength).toBeLessThan(FOUR_LANE_ROAD_WIDTH / 2);
     });
 
     it('creates a finite shared contour for a reversed mixed-width T intersection', () => {

@@ -269,7 +269,17 @@ export function checkReceivingLane(
     }
 
     if (nearestLaneVehicle === null) {
-        if (targetPath.metrics.length < minimumEntryClearance) {
+        // A vehicle completes its route on its last lane, so a short final lane,
+        // such as a stub to a dead end, does not need room for it.
+        const isFinalRouteLane: boolean =
+            approachingRuntime.routePaths[
+                approachingRuntime.routeStepIndex + laneOffset + 1
+            ] === undefined;
+
+        if (
+            targetPath.metrics.length < minimumEntryClearance &&
+            !isFinalRouteLane
+        ) {
             return { blocker: null, hasCapacity: false };
         }
     } else if (

@@ -6,6 +6,7 @@ import {
 } from '#/traffic/vehicles/signals/turnSignalPlanner';
 import {
     isFlashingLampLit,
+    isHeadlightFlashLit,
     isLeftTurnLampLit,
     isRightTurnLampLit,
     SIGNALS_OFF,
@@ -110,5 +111,17 @@ describe('flashing lamps', () => {
 
         expect(isLeftTurnLampLit(hazard, 0)).toBe(true);
         expect(isRightTurnLampLit(hazard, 0)).toBe(true);
+    });
+
+    it('blinks the headlights faster than a turn signal while they flash', () => {
+        const flash: VehicleSignalState = {
+            ...SIGNALS_OFF,
+            headlightFlash: true,
+        };
+
+        expect(isHeadlightFlashLit(flash, 0)).toBe(true);
+        expect(isHeadlightFlashLit(flash, 0.2)).toBe(false);
+        expect(isHeadlightFlashLit(flash, 0.35)).toBe(true);
+        expect(isHeadlightFlashLit(SIGNALS_OFF, 0)).toBe(false);
     });
 });

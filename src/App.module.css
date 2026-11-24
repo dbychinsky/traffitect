@@ -47,3 +47,10 @@
     top: calc(var(--space-4) + 3rem);
     z-index: 10;
 }
+
+.app :global(.network-import-button) {
+    position: absolute;
+    right: var(--space-4);
+    top: calc(var(--space-4) + 6rem);
+    z-index: 10;
+}

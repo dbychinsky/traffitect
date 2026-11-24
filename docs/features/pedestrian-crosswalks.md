@@ -12,6 +12,8 @@ The derived identity is `crosswalk:<junction-id>:<segment-id>`.
 
 The milestone does not implement pedestrians, pedestrian movement, pedestrian
 signals, accessible ramps, or vehicle interaction with pedestrians.
+Vehicles that wait at a junction stop just behind the crosswalk of their
+approach, as described in [Vehicle Routing](vehicle-routing.md).
 
 ## Generation
 
@@ -29,12 +31,23 @@ For one-way roads, an outgoing-only mouth remains eligible.
 The crossing is placed outside the authoritative junction boundary.
 It uses the local lane tangent and the actual lane endpoint positions, rather
 than world-axis assumptions.
+When several short wide-road junctions are connected in a dense cluster, their
+junction trims are reduced so the visible paved areas do not merge into one
+oversized intersection.
+The contour of such a compact junction can overlap its road mouths and then has
+no road openings.
+Crosswalks are still built there and skip the sidewalk corner check, which needs
+an opening.
 An approach that meets the junction at an acute angle has a slanted junction
 boundary.
-Without a STOP or YIELD sign, the crossing is moved away from the junction in
-steps of 0.02 until it keeps a margin of 0.1 to the sampled boundary, so it does
-not hang over the end of the lane markings.
-A crossing pinned by a sign keeps the position given by its control marking.
+The crossing is moved away from the junction in
+steps of 0.02 until every corner keeps the regular junction clearance to the
+sampled boundary, so it does not hang over the end of the lane markings.
+A crossing at a perpendicular mouth keeps its regular position.
+The same search also moves it until it no longer overlaps a crossing that was
+already generated.
+At an acute crossing, two neighbouring approaches would otherwise share the
+narrow corner between them, and the later one would be dropped.
 The edge, divider and arrow markings of the crossed section end at the
 road-side edge of the crosswalk instead of at the junction boundary, so they do
 not continue past the crossing into a slanted junction mouth.
@@ -80,18 +93,21 @@ geometry are not implemented.
 
 ## STOP and YIELD
 
-Crosswalks are derived independently from signs and remain after a sign is
-removed.
-When a STOP or YIELD sign exists, its shared approach anchor reserves a
-clearance before the crosswalk.
+Crosswalks are derived independently from signs: adding, moving or removing a
+sign does not move or remove a crosswalk.
+A STOP line or YIELD row is drawn at the sign projection onto the approach
+lanes. When that position is on or in front of the crosswalk, the marking is
+moved back so that it keeps a gap of 0.02 behind the road-side edge of the
+crosswalk.
 The resulting order in vehicle travel direction is:
 
 1. STOP line or YIELD shark teeth;
 2. crosswalk bars;
 3. junction conflict area.
 
-Vehicles do not react to crosswalks in this milestone.
-Existing STOP, YIELD, routing, and junction-admission behavior is unchanged.
+Vehicles do not react to pedestrians in this milestone.
+A vehicle that waits at the junction, including at a STOP sign, stops behind
+the crosswalk of its approach.
 
 ## Lifecycle and future editing
 

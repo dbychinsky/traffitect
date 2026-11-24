@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { RoadNetwork } from '#/roads/network';
+import type { TrafficSign } from '#/roads/trafficSigns';
+import {
+    createTrafficSignPlacements,
+    type TrafficSignPlacement,
+} from '#/traffic/signs/trafficSignPlacement';
+import { DEFAULT_FIXED_STEP_SECONDS } from '#/traffic/vehicles/fixedStep';
 import {
     buildLaneGraph,
     type LaneConnection,
@@ -280,6 +286,188 @@ describe('JunctionCoordinator', () => {
             // Equal roads use priority to the right, which can form cycles, so
             // only road weight triggers waiting for distant vehicles.
             expect(decision.yieldingVehicleIds).not.toContain('side');
+        });
+    });
+
+    describe('courtesy for a long-waiting vehicle', () => {
+        const courtesyWaitSteps: number = Math.round(
+            10 / DEFAULT_FIXED_STEP_SECONDS,
+        );
+
+        it('makes an arriving vehicle with priority let a long-waiting side road vehicle go first', () => {
+            const { coordinator, main, side } = createMainAndSideJunction();
+            const waitingSide: JunctionVehicleState = createWaitingSide(
+                side,
+                3,
+            );
+            const arrivingMain: JunctionVehicleState = createArrivingMain(
+                main,
+                'main',
+            );
+
+            for (let tick: number = 1; tick < courtesyWaitSteps; tick += 1) {
+                expect(
+                    coordinator.getAdmissionDecision([
+                        waitingSide,
+                        arrivingMain,
+                    ]).yieldingVehicleIds,
+                ).toContain('side');
+            }
+
+            const decision: JunctionAdmissionDecision =
+                coordinator.getAdmissionDecision([waitingSide, arrivingMain]);
+
+            expect(decision.yieldingVehicleIds).not.toContain('side');
+            expect(decision.yieldingVehicleIds).toContain('main');
+            expect(decision.givingWayVehicleIds).toEqual(new Set(['main']));
+        });
+
+        it('lets a vehicle with priority that can no longer brake comfortably pass first', () => {
+            const { coordinator, main, side } = createMainAndSideJunction();
+            const waitingSide: JunctionVehicleState = createWaitingSide(
+                side,
+                3,
+            );
+
+            for (let tick: number = 1; tick < courtesyWaitSteps; tick += 1) {
+                coordinator.getAdmissionDecision([
+                    waitingSide,
+                    createArrivingMain(main, 'main'),
+                ]);
+            }
+
+            const committedDecision: JunctionAdmissionDecision =
+                coordinator.getAdmissionDecision([
+                    waitingSide,
+                    {
+                        ...createArrivingMain(main, 'committed-main'),
+                        approachDistance: 0.4,
+                        isCommittedToEntry: true,
+                    },
+                ]);
+
+            expect(committedDecision.yieldingVehicleIds).toContain('side');
+            expect(committedDecision.yieldingVehicleIds).not.toContain(
+                'committed-main',
+            );
+            expect(committedDecision.givingWayVehicleIds.size).toBe(0);
+
+            // The next vehicle with priority can still brake and gives way.
+            const nextDecision: JunctionAdmissionDecision =
+                coordinator.getAdmissionDecision([
+                    waitingSide,
+                    createArrivingMain(main, 'next-main'),
+                ]);
+
+            expect(nextDecision.yieldingVehicleIds).not.toContain('side');
+            expect(nextDecision.givingWayVehicleIds).toEqual(
+                new Set(['next-main']),
+            );
+        });
+
+        it('keeps priority while a standing vehicle jams the receiving lane of the waiting vehicle', () => {
+            const { coordinator, main, side } = createMainAndSideJunction();
+            const waitingSide: JunctionVehicleState = createWaitingSide(
+                side,
+                3,
+            );
+            const arrivingMain: JunctionVehicleState = createArrivingMain(
+                main,
+                'main',
+            );
+            const blocked: ReadonlySet<string> = new Set([side.id]);
+
+            for (let tick: number = 0; tick < courtesyWaitSteps; tick += 1) {
+                coordinator.getAdmissionDecision(
+                    [waitingSide, arrivingMain],
+                    blocked,
+                );
+            }
+
+            const jammedDecision: JunctionAdmissionDecision =
+                coordinator.getAdmissionDecision(
+                    [waitingSide, arrivingMain],
+                    blocked,
+                );
+
+            expect(jammedDecision.yieldingVehicleIds).not.toContain('main');
+            expect(jammedDecision.givingWayVehicleIds.size).toBe(0);
+
+            // Passing traffic fills the lane, but it frees up once the vehicle
+            // with priority lets the side road vehicle go.
+            const passingDecision: JunctionAdmissionDecision =
+                coordinator.getAdmissionDecision(
+                    [waitingSide, arrivingMain],
+                    blocked,
+                    new Set(),
+                );
+
+            expect(passingDecision.yieldingVehicleIds).toContain('side');
+            expect(passingDecision.givingWayVehicleIds).toEqual(
+                new Set(['main']),
+            );
+        });
+
+        it('lets a long-waiting vehicle at a YIELD sign go first', () => {
+            const network: RoadNetwork = createTJunctionNetwork(
+                'two-lane',
+                'two-lane',
+            );
+            const graph: LaneGraph = buildLaneGraph(network);
+            const placement: TrafficSignPlacement | undefined =
+                createTrafficSignPlacements(network, graph).find(
+                    (candidate) =>
+                        candidate.nodeId === 'center' &&
+                        candidate.segmentId === 'north-road',
+                );
+
+            if (placement === undefined) {
+                throw new Error('Expected a sign placement on north-road.');
+            }
+
+            const sign: TrafficSign = {
+                ...placement,
+                id: 'yield',
+                type: 'yield',
+            };
+            const coordinator: JunctionCoordinator = new JunctionCoordinator(
+                graph,
+                DEFAULT_FIXED_STEP_SECONDS,
+                [sign],
+            );
+            const main: LaneConnection = findConnectionBetween(
+                graph,
+                'west-road:forward:0',
+                'east-road:forward:0',
+            );
+            const side: LaneConnection = findConnectionBetween(
+                graph,
+                'north-road:forward:0',
+                'east-road:forward:0',
+            );
+            const waitingSide: JunctionVehicleState = {
+                ...createWaitingSide(side, 3),
+                approachControl: 'yield',
+            };
+            const arrivingMain: JunctionVehicleState = createArrivingMain(
+                main,
+                'main',
+            );
+
+            for (let tick: number = 2; tick < courtesyWaitSteps; tick += 1) {
+                coordinator.getAdmissionDecision([waitingSide, arrivingMain]);
+            }
+
+            expect(
+                coordinator.getAdmissionDecision([waitingSide, arrivingMain])
+                    .yieldingVehicleIds,
+            ).toContain('side');
+
+            const decision: JunctionAdmissionDecision =
+                coordinator.getAdmissionDecision([waitingSide, arrivingMain]);
+
+            expect(decision.yieldingVehicleIds).not.toContain('side');
+            expect(decision.givingWayVehicleIds).toEqual(new Set(['main']));
         });
     });
 
@@ -603,7 +791,14 @@ function createTJunctionGraph(
     mainProfile: 'four-lane' | 'two-lane',
     sideProfile: 'four-lane' | 'two-lane',
 ): LaneGraph {
-    return buildLaneGraph({
+    return buildLaneGraph(createTJunctionNetwork(mainProfile, sideProfile));
+}
+
+function createTJunctionNetwork(
+    mainProfile: 'four-lane' | 'two-lane',
+    sideProfile: 'four-lane' | 'two-lane',
+): RoadNetwork {
+    return {
         nodes: [
             { id: 'west', point: { x: -10, z: 0 } },
             { id: 'center', point: { x: 0, z: 0 } },
@@ -630,7 +825,7 @@ function createTJunctionGraph(
                 profile: sideProfile,
             },
         ],
-    });
+    };
 }
 
 function findConnectionBetween(
@@ -681,6 +876,21 @@ function createOncomingMain(
         coordinationSeconds,
         isDistant: true,
         speed,
+    };
+}
+
+/**
+ * Creates a moving vehicle inside the coordination window that can still brake
+ * comfortably.
+ */
+function createArrivingMain(
+    connection: LaneConnection,
+    id: string,
+): JunctionVehicleState {
+    return {
+        ...createApproach(connection, 2, false, id),
+        coordinationSeconds: 0,
+        speed: 2,
     };
 }
 

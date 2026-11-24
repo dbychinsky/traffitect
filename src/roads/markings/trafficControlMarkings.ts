@@ -6,6 +6,7 @@ import type {
     YieldLineRoadMarking,
 } from '#/roads/markings/roadMarkings';
 import type { RoadMarkingStandard } from '#/roads/markings/roadMarkingStandards';
+import type { RoadCrosswalk } from '#/roads/markings/crosswalkMarkings';
 import type { TrafficSign } from '#/roads/trafficSigns';
 import {
     createTrafficSignApproachAnchor,
@@ -30,11 +31,14 @@ interface ApproachCrossSection {
  *
  * The returned markings have approach parents, so their identity follows the
  * controlling sign rather than the junction as a whole.
+ * A marking that the sign would place on or in front of the crosswalk of its
+ * approach is moved behind that crosswalk.
  */
 export function buildTrafficControlMarkings(
     laneGraph: LaneGraph,
     trafficSigns: readonly TrafficSign[],
     standard: RoadMarkingStandard,
+    crosswalks: readonly RoadCrosswalk[] = [],
 ): readonly RoadMarking[] {
     const signsByApproach: Map<string, TrafficSign> = new Map();
 
@@ -53,7 +57,15 @@ export function buildTrafficControlMarkings(
             const crossSection: ApproachCrossSection | null =
                 anchor === null
                     ? null
-                    : createApproachCrossSection(anchor, standard);
+                    : createApproachCrossSection(
+                          anchor,
+                          standard,
+                          calculateMinimumMarkingClearance(
+                              sign,
+                              crosswalks,
+                              standard,
+                          ),
+                      );
 
             if (crossSection === null) {
                 return [];
@@ -194,9 +206,41 @@ function createYieldLineMarking(
     });
 }
 
+/**
+ * Returns the smallest distance from the lane ends to the marking centre that
+ * keeps the marking behind the crosswalk of its approach.
+ */
+export function calculateMinimumMarkingClearance(
+    sign: TrafficSign,
+    crosswalks: readonly RoadCrosswalk[],
+    standard: RoadMarkingStandard,
+): number {
+    const crosswalk: RoadCrosswalk | undefined = crosswalks.find(
+        ({ approach }) =>
+            approach.nodeId === sign.nodeId &&
+            approach.segmentId === sign.segmentId,
+    );
+
+    if (crosswalk === undefined) {
+        return 0;
+    }
+
+    const markingHalfDepth: number =
+        sign.type === 'stop'
+            ? standard.trafficControl.stopLineWidth / 2
+            : standard.trafficControl.yieldTriangleHeight / 2;
+
+    return (
+        crosswalk.nearEdgeDistance +
+        standard.crosswalk.controlMarkingGap +
+        markingHalfDepth
+    );
+}
+
 function createApproachCrossSection(
     anchor: TrafficSignApproachAnchor,
     standard: RoadMarkingStandard,
+    minimumClearance: number,
 ): ApproachCrossSection | null {
     const normal: RoadPoint = {
         x: -anchor.tangent.z,
@@ -224,9 +268,10 @@ function createApproachCrossSection(
                 edgeInset,
         ),
     );
-    const clearance: number = Math.min(
+    const signClearance: number = Math.min(
         ...anchor.lanes.map((lane) => lane.distanceFromLaneEnd),
     );
+    const clearance: number = Math.max(signClearance, minimumClearance);
 
     if (
         !Number.isFinite(leftOffset) ||
@@ -238,7 +283,13 @@ function createApproachCrossSection(
     }
 
     return {
-        center: anchor.center,
+        // The tangent points towards the junction, so a larger clearance moves
+        // the marking back along the approach.
+        center: moveAlongDirection(
+            anchor.center,
+            anchor.tangent,
+            signClearance - clearance,
+        ),
         clearance,
         leftOffset,
         normal,

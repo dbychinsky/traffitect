@@ -35,7 +35,10 @@ import { buildLaneGraph, type LaneGraph } from '#/traffic/lanes/laneGraph';
 import { findShortestRoute } from '#/traffic/routing/routeFinder';
 import type { Vehicle } from '#/traffic/vehicles/vehicleModel';
 import { AutomaticTrafficGenerator } from '#/traffic/vehicles/automaticTrafficGenerator';
-import { VehicleSimulation } from '#/traffic/vehicles/vehicleSimulation';
+import {
+    VehicleSimulation,
+    type VehicleSimulationOptions,
+} from '#/traffic/vehicles/vehicleSimulation';
 import {
     hasValidVehicleRoutes,
     createVehicleRouteSnapshot,
@@ -54,6 +57,16 @@ import {
 } from '#/scene/vehicles/models/vehicleModelFactory';
 import type { RoadNetwork } from '#/roads/network';
 import { getTrafficSigns } from '#/roads/trafficSigns';
+import { resolveRegionPreset } from '#/config/regions/regionConfig';
+import {
+    getRoadMarkingStandard,
+    type RoadMarkingStandard,
+} from '#/roads/markings/roadMarkingStandards';
+import { createRoadRenderLayout } from '#/roads/roadGeometry';
+import {
+    buildMapCrosswalks,
+    createCrossingStops,
+} from '#/scene/roads/mapCrosswalks';
 import type { CalculatedRoute, RoutingResult } from '#/traffic/routing/model';
 
 const MAX_RENDER_FRAME_DELTA_SECONDS: number = 0.05;
@@ -191,7 +204,10 @@ export function VehicleSystem(): ReactElement {
             command.type,
             command.routeSlots,
             laneGraphRef.current,
-            getTrafficSigns(previousNetworkRef.current),
+            createSimulationOptions(
+                previousNetworkRef.current,
+                laneGraphRef.current,
+            ),
             simulationRef,
             spawnBatchIdRef,
             automaticTrafficGeneratorRef,
@@ -288,11 +304,35 @@ export function VehicleSystem(): ReactElement {
     );
 }
 
+/**
+ * Configures a simulation with the signs and painted crosswalks of the map.
+ */
+function createSimulationOptions(
+    network: RoadNetwork,
+    laneGraph: LaneGraph,
+): VehicleSimulationOptions {
+    const standard: RoadMarkingStandard = getRoadMarkingStandard(
+        resolveRegionPreset(useRoadEditorStore.getState().mapSettings.regionId)
+            .roadMarkingStandardId,
+    );
+
+    return {
+        crossingStops: createCrossingStops(
+            buildMapCrosswalks(
+                createRoadRenderLayout(network),
+                laneGraph,
+                standard,
+            ),
+        ),
+        trafficSigns: getTrafficSigns(network),
+    };
+}
+
 function applyVehicleCommand(
     command: VehicleDemoCommand,
     routeSlots: readonly RouteSlotId[],
     graph: LaneGraph,
-    trafficSigns: ReturnType<typeof getTrafficSigns>,
+    simulationOptions: VehicleSimulationOptions,
     simulationRef: MutableRefObject<VehicleSimulation | null>,
     spawnBatchIdRef: MutableRefObject<number>,
     automaticTrafficGeneratorRef: MutableRefObject<AutomaticTrafficGenerator | null>,
@@ -302,7 +342,7 @@ function applyVehicleCommand(
             spawnVehicleRoutesForSlots(
                 routeSlots,
                 graph,
-                trafficSigns,
+                simulationOptions,
                 simulationRef,
                 spawnBatchIdRef,
             );
@@ -347,9 +387,11 @@ function applyVehicleCommand(
             setConfiguredRouteStatuses('ready');
             return;
         case 'start-automatic':
-            simulationRef.current ??= new VehicleSimulation(graph, null, {
-                trafficSigns,
-            });
+            simulationRef.current ??= new VehicleSimulation(
+                graph,
+                null,
+                simulationOptions,
+            );
             automaticTrafficGeneratorRef.current ??=
                 createAutomaticTrafficGenerator(graph);
             automaticTrafficGeneratorRef.current.setSpawnIntervalSeconds(
@@ -460,7 +502,7 @@ function syncActiveVehicleCount(simulation: VehicleSimulation): number {
 function spawnVehicleRoutesForSlots(
     routeSlots: readonly RouteSlotId[],
     graph: LaneGraph,
-    trafficSigns: ReturnType<typeof getTrafficSigns>,
+    simulationOptions: VehicleSimulationOptions,
     simulationRef: MutableRefObject<VehicleSimulation | null>,
     spawnBatchIdRef: MutableRefObject<number>,
 ): void {
@@ -502,7 +544,7 @@ function spawnVehicleRoutesForSlots(
 
     const simulation: VehicleSimulation =
         simulationRef.current ??
-        new VehicleSimulation(graph, null, { trafficSigns });
+        new VehicleSimulation(graph, null, simulationOptions);
     const spawnResult: VehicleBatchSpawnResult = spawnVehicleRoutes(
         simulation,
         requests,

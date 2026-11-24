@@ -39,5 +39,6 @@ export const sceneColors = {
     vehicleBody: '#e85d3f',
     vehicleBrakeLight: '#ff2b2b',
     vehicleFront: '#ffe08a',
+    vehicleHeadlightFlash: '#fffbe8',
     vehicleTurnSignal: '#ffb01f',
 } as const;

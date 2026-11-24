@@ -44,6 +44,16 @@ export const DISTANCE_EPSILON: number = 0.000001;
 export const JUNCTION_STOP_LINE_DISTANCE: number = 0.5;
 
 /**
+ * Gap between a waiting vehicle front and a pedestrian crossing.
+ */
+export const JUNCTION_CROSSING_STOP_GAP: number = 0.02;
+
+/**
+ * Gap between a stopped vehicle front and its stop position.
+ */
+export const JUNCTION_STOP_FRONT_GAP: number = 0.12;
+
+/**
  * Limits junction admission reservations to vehicles approaching the junction.
  */
 export const JUNCTION_COORDINATION_APPROACH_DISTANCE: number = 3.5;

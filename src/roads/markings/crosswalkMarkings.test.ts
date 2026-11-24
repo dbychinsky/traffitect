@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { RoadNetwork } from '#/roads/network';
 import {
+    ACUTE_CROSSING_JUNCTIONS_NETWORK,
+    ACUTE_CROSSINGS_WITH_SHORT_STUB_NETWORK,
     ACUTE_T_JUNCTION_NETWORK,
     CLOSE_ANGLE_DOUBLE_SIDE_JUNCTION_NETWORK,
     CLOSE_ANGLE_CURVED_SIDE_JUNCTION_NETWORK,
+    CROWDED_FOUR_WAY_JUNCTION_NETWORK,
     CURVED_MAIN_DOUBLE_YELLOW_JUNCTION_NETWORK,
     MIXED_WIDTH_T_JUNCTION_NETWORK,
     PERPENDICULAR_T_JUNCTION_NETWORK,
@@ -28,7 +31,6 @@ import { ONE_WAY_BYPASS_NETWORK } from '#/traffic/vehicles/closeJunctionLoop.fix
 import { buildLaneGraph } from '#/traffic/lanes/laneGraph';
 import {
     createTrafficSignPlacements,
-    createTrafficSignApproachAnchor,
     type TrafficSignPlacement,
 } from '#/traffic/signs/trafficSignPlacement';
 import type { TrafficSign } from '#/roads/trafficSigns';
@@ -212,42 +214,19 @@ describe('automatic crosswalk markings', () => {
         );
     });
 
-    it('preserves crosswalks when STOP or YIELD is added or removed', () => {
-        const network: RoadNetwork = PERPENDICULAR_T_JUNCTION_NETWORK;
-        const laneGraph = buildLaneGraph(network);
-        const placement: TrafficSignPlacement = createTrafficSignPlacements(
-            network,
-            laneGraph,
-        )[0]!;
-        const signs: readonly TrafficSign[] = [
-            createSign(placement, 'stop'),
-            createSign(placement, 'yield'),
-        ];
-        const withoutSigns: readonly RoadCrosswalk[] = buildCrosswalks(network);
-        const withStop: readonly RoadCrosswalk[] = buildCrosswalks(
-            network,
-            'sidewalk',
-            [signs[0]!],
-        );
-        const withYield: readonly RoadCrosswalk[] = buildCrosswalks(
-            network,
-            'sidewalk',
-            [signs[1]!],
-        );
-
-        expect(withStop.map((crosswalk) => crosswalk.id)).toEqual(
-            withoutSigns.map((crosswalk) => crosswalk.id),
-        );
-        expect(withYield.map((crosswalk) => crosswalk.id)).toEqual(
-            withoutSigns.map((crosswalk) => crosswalk.id),
-        );
-    });
-
     it.each(['stop', 'yield'] as const)(
-        'keeps the crosswalk before the %s control marking',
+        'moves the %s marking behind a crosswalk when the sign stands on it',
         (type) => {
             const network: RoadNetwork = PERPENDICULAR_T_JUNCTION_NETWORK;
             const laneGraph = buildLaneGraph(network);
+            const layout = createRoadRenderLayout(network);
+            const crosswalks: readonly RoadCrosswalk[] =
+                buildCrosswalks(network);
+            const crosswalk: RoadCrosswalk = crosswalks.find(
+                (candidate) =>
+                    candidate.approach.segmentId === 'main-west' &&
+                    candidate.approach.nodeId === 'junction',
+            )!;
             const placement: TrafficSignPlacement = createTrafficSignPlacements(
                 network,
                 laneGraph,
@@ -256,32 +235,38 @@ describe('automatic crosswalk markings', () => {
                     candidate.segmentId === 'main-west' &&
                     candidate.nodeId === 'junction',
             )!;
-            const sign: TrafficSign = createSign(placement, type);
-            const crosswalk: RoadCrosswalk = buildRoadCrosswalks(
-                createRoadRenderLayout(network),
-                laneGraph,
-                {
-                    roadsideTreatment: 'sidewalk',
-                    standard: DEFAULT_ROAD_MARKING_STANDARD,
-                    trafficSigns: [sign],
-                },
-            ).find(
-                (candidate) => candidate.approach.segmentId === 'main-west',
-            )!;
-            const anchor = createTrafficSignApproachAnchor(laneGraph, sign)!;
-            const nearestControlDistance: number =
-                Math.min(
-                    ...anchor.lanes.map((lane) => lane.distanceFromLaneEnd),
-                ) -
-                (type === 'yield'
-                    ? DEFAULT_ROAD_MARKING_STANDARD.trafficControl
-                          .yieldTriangleHeight / 2
-                    : 0);
-
-            expect(crosswalk.nearEdgeDistance).toBeLessThan(
-                nearestControlDistance,
+            // The sign projection falls inside the crossing area.
+            const sign: TrafficSign = {
+                ...createSign(placement, type),
+                position: crosswalk.center,
+            };
+            const markingPoints: readonly RoadPoint[] = buildRoadMarkings(
+                layout,
+                { crosswalks, laneGraph, trafficSigns: [sign] },
+            ).markings.flatMap((marking) =>
+                marking.kind === 'stop-line'
+                    ? marking.path.points
+                    : marking.kind === 'yield-line'
+                      ? marking.triangles.flatMap((triangle) => [
+                            triangle.leftBase,
+                            triangle.rightBase,
+                            triangle.tip,
+                        ])
+                      : [],
             );
-            expect(crosswalk.farEdgeDistance).toBeGreaterThan(0);
+            const crossingHalfDepth: number =
+                (crosswalk.nearEdgeDistance - crosswalk.farEdgeDistance) / 2;
+
+            expect(markingPoints.length).toBeGreaterThan(0);
+            for (const point of markingPoints) {
+                // Distance from the crossing centre line towards the approach.
+                expect(
+                    (point.x - crosswalk.center.x) *
+                        crosswalk.junctionDirection.x +
+                        (point.z - crosswalk.center.z) *
+                            crosswalk.junctionDirection.z,
+                ).toBeGreaterThanOrEqual(crossingHalfDepth - 1e-6);
+            }
         },
     );
 });
@@ -289,14 +274,12 @@ describe('automatic crosswalk markings', () => {
 function buildCrosswalks(
     network: RoadNetwork,
     roadsideTreatment: 'none' | 'curb' | 'sidewalk' = 'sidewalk',
-    trafficSigns: readonly TrafficSign[] = [],
 ): readonly RoadCrosswalk[] {
     const layout = createRoadRenderLayout(network);
 
     return buildRoadCrosswalks(layout, buildLaneGraph(network), {
         roadsideTreatment,
         standard: DEFAULT_ROAD_MARKING_STANDARD,
-        trafficSigns,
     });
 }
 
@@ -405,7 +388,7 @@ function createOneWayTNetwork(): RoadNetwork {
 }
 
 describe('crosswalks on approaches with a slanted junction mouth', () => {
-    it('keeps every stripe visibly clear of the junction boundary', () => {
+    it('keeps every stripe clear of the junction boundary', () => {
         const layout = createRoadRenderLayout(ONE_WAY_BYPASS_NETWORK);
         const crosswalks: readonly RoadCrosswalk[] = buildRoadCrosswalks(
             layout,
@@ -441,7 +424,8 @@ describe('crosswalks on approaches with a slanted junction mouth', () => {
             expect(boundary.length).toBeGreaterThan(2);
             for (const corner of stripe.corners) {
                 expect(distanceToPolygon(corner, boundary)).toBeGreaterThan(
-                    0.05,
+                    DEFAULT_ROAD_MARKING_STANDARD.crosswalk.junctionClearance -
+                        1e-6,
                 );
             }
         }
@@ -525,3 +509,127 @@ function distanceToPolygon(
         }),
     );
 }
+
+describe('crosswalks at a compact junction', () => {
+    it('builds a crosswalk on every approach although the road mouths overlap', () => {
+        const layout = createRoadRenderLayout(
+            CROWDED_FOUR_WAY_JUNCTION_NETWORK,
+        );
+        const crosswalks: readonly RoadCrosswalk[] = buildRoadCrosswalks(
+            layout,
+            buildLaneGraph(CROWDED_FOUR_WAY_JUNCTION_NETWORK),
+            {
+                roadsideTreatment: 'sidewalk',
+                standard: DEFAULT_ROAD_MARKING_STANDARD,
+            },
+        );
+
+        expect(
+            layout.junctions.find(({ nodeId }) => nodeId === 'node-3')
+                ?.isCompact,
+        ).toBe(true);
+        expect(
+            crosswalks
+                .filter(({ junctionId }) => junctionId === 'node-3')
+                .map(({ approach }) => approach.segmentId)
+                .sort(),
+        ).toEqual(['segment-10', 'segment-2', 'segment-4', 'segment-7']);
+    });
+});
+
+describe('crosswalks at acute crossings', () => {
+    it('moves a crosswalk away from the junction instead of dropping it when it would overlap its neighbour', () => {
+        const layout = createRoadRenderLayout(ACUTE_CROSSING_JUNCTIONS_NETWORK);
+        const crosswalks: readonly RoadCrosswalk[] = buildRoadCrosswalks(
+            layout,
+            buildLaneGraph(ACUTE_CROSSING_JUNCTIONS_NETWORK),
+            {
+                roadsideTreatment: 'sidewalk',
+                standard: DEFAULT_ROAD_MARKING_STANDARD,
+            },
+        );
+        const approachesAt = (junctionId: string): readonly string[] =>
+            crosswalks
+                .filter((crosswalk) => crosswalk.junctionId === junctionId)
+                .map(({ approach }) => approach.segmentId)
+                .sort();
+
+        expect(approachesAt('node-10')).toEqual([
+            'segment-12',
+            'segment-15',
+            'segment-16',
+            'segment-5',
+        ]);
+        expect(approachesAt('node-11')).toEqual([
+            'segment-13',
+            'segment-14',
+            'segment-15',
+            'segment-3',
+        ]);
+        expect(crosswalks.every(hasValidCrossingArea)).toBe(true);
+
+        for (const [index, first] of crosswalks.entries()) {
+            for (const second of crosswalks.slice(index + 1)) {
+                expect(
+                    first.crossingPolygon.some((corner) =>
+                        isInsideConvexQuad(corner, second.crossingPolygon),
+                    ),
+                ).toBe(false);
+            }
+        }
+    });
+});
+
+function isInsideConvexQuad(
+    point: RoadPoint,
+    quad: readonly RoadPoint[],
+): boolean {
+    // Crossings may touch at a shared corner, so a small tolerance is used.
+    const crossProducts: readonly number[] = quad.map((start, index) => {
+        const end: RoadPoint = quad[(index + 1) % quad.length];
+
+        return (
+            (end.x - start.x) * (point.z - start.z) -
+            (end.z - start.z) * (point.x - start.x)
+        );
+    });
+
+    return (
+        crossProducts.every((cross) => cross > 1e-6) ||
+        crossProducts.every((cross) => cross < -1e-6)
+    );
+}
+
+describe('crosswalks at acute crossings with capped trims', () => {
+    it('keeps road openings and crosswalks when the trim cap or a short stub would make road mouths cross', () => {
+        const layout = createRoadRenderLayout(
+            ACUTE_CROSSINGS_WITH_SHORT_STUB_NETWORK,
+        );
+        const crosswalks: readonly RoadCrosswalk[] = buildRoadCrosswalks(
+            layout,
+            buildLaneGraph(ACUTE_CROSSINGS_WITH_SHORT_STUB_NETWORK),
+            {
+                roadsideTreatment: 'sidewalk',
+                standard: DEFAULT_ROAD_MARKING_STANDARD,
+            },
+        );
+
+        for (const junctionId of ['node-11', 'node-12']) {
+            const junction = layout.junctions.find(
+                ({ nodeId }) => nodeId === junctionId,
+            );
+
+            expect(
+                junction?.boundarySegments.filter(
+                    (segment) =>
+                        segment.kind === 'line' && segment.isRoadOpening,
+                ),
+            ).toHaveLength(4);
+            expect(
+                crosswalks.filter(
+                    (crosswalk) => crosswalk.junctionId === junctionId,
+                ),
+            ).toHaveLength(4);
+        }
+    });
+});

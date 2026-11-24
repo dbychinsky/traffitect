@@ -1,6 +1,7 @@
 import type { Vehicle, VehicleId } from '#/traffic/vehicles/vehicleModel';
 import {
     DISTANCE_EPSILON,
+    JUNCTION_STOP_FRONT_GAP,
     MAX_FOLLOWING_GAP_VARIATION,
 } from '#/traffic/vehicles/vehicleSimulationConstants';
 import type {
@@ -37,9 +38,12 @@ export function getPreferredFollowingGap(vehicle: Vehicle): number {
 /**
  * Returns the centre clearance required to keep a stopped vehicle behind a
  * transverse control line.
+ *
+ * A line is not a leading vehicle, so the front stops just behind it instead
+ * of keeping a following gap.
  */
 export function getRequiredVehicleStopClearance(vehicle: Vehicle): number {
-    return vehicle.length / 2 + getPreferredFollowingGap(vehicle);
+    return vehicle.length / 2 + JUNCTION_STOP_FRONT_GAP;
 }
 
 /**

@@ -65,6 +65,26 @@ describe('vehicleModelFactory', () => {
         expect(lamps.frontRight.visible).toBe(false);
     });
 
+    it('blinks the headlight flash lamps only while the headlights flash', () => {
+        const slot: VehicleModelSlot = createVehicleModelPool(1).slots[0];
+        const lamps: VehicleSignalLamps = slot.lamps.hatchback;
+        const flash = { ...SIGNALS_OFF, headlightFlash: true };
+
+        setVehicleModelSignals(slot, 'hatchback', flash, 0);
+
+        expect(lamps.headlightFlash).toHaveLength(2);
+        expect(lamps.headlightFlash.every((lamp) => lamp.visible)).toBe(true);
+
+        setVehicleModelSignals(slot, 'hatchback', flash, 0.2);
+
+        expect(lamps.headlightFlash.some((lamp) => lamp.visible)).toBe(false);
+
+        setVehicleModelSignals(slot, 'hatchback', flash, 0);
+        hideVehicleModel(slot);
+
+        expect(lamps.headlightFlash.some((lamp) => lamp.visible)).toBe(false);
+    });
+
     it('keeps the lamps inside the vehicle footprint and shares their materials', () => {
         const pool: VehicleModelPool = createVehicleModelPool(2);
         const definition: VehicleTypeDefinition =

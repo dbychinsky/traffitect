@@ -31,8 +31,11 @@ while the vehicle waits for conflicting traffic and resets after the vehicle
 leaves the connection.
 
 The vehicle's stopping position uses the same sign projection onto the incoming
-lane geometry as the generated STOP line. The required centre clearance includes
-half of the vehicle length, so the front bumper remains behind the line.
+lane geometry as the generated STOP line.
+When the approach has a crosswalk closer to the road than that projection, the
+STOP line and the stopping position are moved behind the crosswalk. The required centre clearance includes
+half of the vehicle length plus a gap of 0.12, so the front bumper remains
+just behind the line.
 
 YIELD signs wait for conflicting priority traffic. They do not block movements
 that have no geometric conflict.

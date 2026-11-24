@@ -322,6 +322,7 @@ function createJunctionPolygon(
                       profile: resolveJunctionProfile(network, node.id),
                       points: [],
                       boundarySegments: [],
+                      isCompact: false,
                       pathPoints: join.pathPoints,
                       pathProfiles: join.pathProfiles,
                   },
@@ -339,6 +340,8 @@ function createJunctionPolygon(
                   points,
                   boundarySegments:
                       multiRoadJunctions.get(node.id)?.boundarySegments ?? [],
+                  isCompact:
+                      multiRoadJunctions.get(node.id)?.isCompact ?? false,
                   pathPoints: null,
                   pathProfiles: null,
               },

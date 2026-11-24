@@ -13,6 +13,20 @@ export interface JunctionSimulationMetrics {
 }
 
 /**
+ * Places the junction stop position of one road approach in front of a
+ * pedestrian crossing.
+ */
+export interface JunctionCrossingStop {
+    /**
+     * Distance from the lane ends of the approach to the road-side edge of the
+     * crossing.
+     */
+    readonly distance: number;
+    readonly nodeId: string;
+    readonly segmentId: string;
+}
+
+/**
  * Configures deterministic movement for a vehicle simulation instance.
  */
 export interface VehicleSimulationOptions {
@@ -20,6 +34,11 @@ export interface VehicleSimulationOptions {
      * Semantic signs that control junction admission for this simulation.
      */
     readonly trafficSigns?: readonly TrafficSign[];
+    /**
+     * Pedestrian crossings in front of which waiting vehicles stop.
+     * Approaches without a crossing use the default junction stop distance.
+     */
+    readonly crossingStops?: readonly JunctionCrossingStop[];
     readonly comfortableBrakingDeceleration?: number;
     readonly maximumAcceleration?: number;
     readonly minimumFollowingGap?: number;

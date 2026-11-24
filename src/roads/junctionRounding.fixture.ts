@@ -417,3 +417,628 @@ export const NEARBY_JUNCTION_EDGE_CLIPPING_NETWORK: RoadNetwork = {
         },
     ],
 };
+
+/**
+ * Four wide roads meet at a junction whose neighbours are closer than seven
+ * units. Its compact contour overlaps the road mouths.
+ */
+export const CROWDED_FOUR_WAY_JUNCTION_NETWORK: RoadNetwork = {
+    nodes: [
+        {
+            id: 'node-1',
+            point: {
+                x: -12.570264149597659,
+                z: 12.008189378860726,
+            },
+        },
+        {
+            id: 'node-2',
+            point: {
+                x: 14.945560503584296,
+                z: -7.460366046828359,
+            },
+        },
+        {
+            id: 'node-3',
+            point: {
+                x: -0.06629605890706358,
+                z: 3.161127774021396,
+            },
+        },
+        {
+            id: 'node-4',
+            point: {
+                x: 3.7477375785885734,
+                z: 9.334021611067497,
+            },
+        },
+        {
+            id: 'node-5',
+            point: {
+                x: -9.15984095046613,
+                z: -11.556489466204432,
+            },
+        },
+        {
+            id: 'node-6',
+            point: {
+                x: 4.3013161065919325,
+                z: 0.07086605758404883,
+            },
+        },
+        {
+            id: 'node-7',
+            point: {
+                x: 1.887019345892769,
+                z: -4.398574781055146,
+            },
+        },
+        {
+            id: 'node-8',
+            point: {
+                x: -4.178210639564842,
+                z: 6.070473139034021,
+            },
+        },
+        {
+            id: 'node-9',
+            point: {
+                x: -3.353611974318636,
+                z: -2.1592899473052336,
+            },
+        },
+        {
+            id: 'node-10',
+            point: {
+                x: 2.7239474157646684,
+                z: 7.67704933783035,
+            },
+        },
+        {
+            id: 'node-11',
+            point: {
+                x: -4.525033970139781,
+                z: 6.315864629906145,
+            },
+        },
+        {
+            id: 'node-12',
+            point: {
+                x: 9.207988560774687,
+                z: -3.400802548899536,
+            },
+        },
+    ],
+    segments: [
+        {
+            id: 'segment-1',
+            startNodeId: 'node-1',
+            endNodeId: 'node-8',
+            profile: 'four-lane',
+        },
+        {
+            id: 'segment-7',
+            startNodeId: 'node-8',
+            endNodeId: 'node-3',
+            profile: 'four-lane',
+        },
+        {
+            id: 'segment-2',
+            startNodeId: 'node-3',
+            endNodeId: 'node-6',
+            profile: 'four-lane',
+        },
+        {
+            id: 'segment-5',
+            startNodeId: 'node-6',
+            endNodeId: 'node-12',
+            profile: 'four-lane',
+        },
+        {
+            id: 'segment-12',
+            startNodeId: 'node-12',
+            endNodeId: 'node-2',
+            profile: 'four-lane',
+        },
+        {
+            id: 'segment-3',
+            startNodeId: 'node-4',
+            endNodeId: 'node-10',
+            profile: 'four-lane',
+        },
+        {
+            id: 'segment-10',
+            startNodeId: 'node-10',
+            endNodeId: 'node-3',
+            profile: 'four-lane',
+        },
+        {
+            id: 'segment-4',
+            startNodeId: 'node-3',
+            endNodeId: 'node-9',
+            profile: 'four-lane',
+        },
+        {
+            id: 'segment-8',
+            startNodeId: 'node-9',
+            endNodeId: 'node-5',
+            profile: 'four-lane',
+        },
+        {
+            id: 'segment-6',
+            startNodeId: 'node-6',
+            endNodeId: 'node-7',
+            profile: 'one-way-one-lane',
+        },
+        {
+            id: 'segment-9',
+            startNodeId: 'node-9',
+            endNodeId: 'node-8',
+            profile: 'one-way-one-lane',
+            controlPoint: {
+                x: -8.067560208453543,
+                z: 0.45940375987428084,
+            },
+        },
+        {
+            id: 'segment-11',
+            startNodeId: 'node-11',
+            endNodeId: 'node-10',
+            profile: 'one-way-one-lane',
+            controlPoint: {
+                x: -1.679537080146563,
+                z: 10.486779086840698,
+            },
+        },
+        {
+            id: 'segment-13',
+            startNodeId: 'node-10',
+            endNodeId: 'node-12',
+            profile: 'one-way-one-lane',
+            controlPoint: {
+                x: 6.408061221128543,
+                z: 5.311324382263582,
+            },
+        },
+    ],
+    trafficSigns: [],
+};
+
+/**
+ * A two-lane road crosses two four-lane roads at about 37 degrees. Adjacent
+ * approaches of each crossing share a narrow corner between their crosswalks.
+ */
+export const ACUTE_CROSSING_JUNCTIONS_NETWORK: RoadNetwork = {
+    nodes: [
+        {
+            id: 'node-1',
+            point: {
+                x: -3.44629814400302,
+                z: 5.053032476331207,
+            },
+        },
+        {
+            id: 'node-2',
+            point: {
+                x: 18.144174295655223,
+                z: -11.52590229351079,
+            },
+        },
+        {
+            id: 'node-3',
+            point: {
+                x: 6.198114275260257,
+                z: -2.3527380476486215,
+            },
+        },
+        {
+            id: 'node-4',
+            point: {
+                x: 11.893948184721218,
+                z: 5.581544155819671,
+            },
+        },
+        {
+            id: 'node-5',
+            point: {
+                x: -1.6831131312242213,
+                z: -13.331267855002892,
+            },
+        },
+        {
+            id: 'node-6',
+            point: {
+                x: 10.063786263329007,
+                z: -5.321117915709151,
+            },
+        },
+        {
+            id: 'node-7',
+            point: {
+                x: 2.8341190726261796,
+                z: -7.03877484104561,
+            },
+        },
+        {
+            id: 'node-8',
+            point: {
+                x: 2.7407859996710275,
+                z: 0.30208204112528386,
+            },
+        },
+        {
+            id: 'node-9',
+            point: {
+                x: 9.127786911073073,
+                z: 1.7282885106762693,
+            },
+        },
+        {
+            id: 'node-10',
+            point: {
+                x: 14.037935431341936,
+                z: -8.372795455709804,
+            },
+        },
+        {
+            id: 'node-11',
+            point: {
+                x: 10.63509088878769,
+                z: 3.827959132344705,
+            },
+        },
+        {
+            id: 'node-12',
+            point: {
+                x: 9.604170115865863,
+                z: 7.524281780309506,
+            },
+        },
+        {
+            id: 'node-13',
+            point: {
+                x: 16.233825027078954,
+                z: -16.246064341493017,
+            },
+        },
+    ],
+    segments: [
+        {
+            id: 'segment-1',
+            startNodeId: 'node-1',
+            endNodeId: 'node-8',
+            profile: 'four-lane',
+        },
+        {
+            id: 'segment-8',
+            startNodeId: 'node-8',
+            endNodeId: 'node-3',
+            profile: 'four-lane',
+        },
+        {
+            id: 'segment-2',
+            startNodeId: 'node-3',
+            endNodeId: 'node-6',
+            profile: 'four-lane',
+        },
+        {
+            id: 'segment-5',
+            startNodeId: 'node-6',
+            endNodeId: 'node-10',
+            profile: 'four-lane',
+        },
+        {
+            id: 'segment-12',
+            startNodeId: 'node-10',
+            endNodeId: 'node-2',
+            profile: 'four-lane',
+        },
+        {
+            id: 'segment-3',
+            startNodeId: 'node-4',
+            endNodeId: 'node-11',
+            profile: 'four-lane',
+        },
+        {
+            id: 'segment-13',
+            startNodeId: 'node-11',
+            endNodeId: 'node-9',
+            profile: 'four-lane',
+        },
+        {
+            id: 'segment-10',
+            startNodeId: 'node-9',
+            endNodeId: 'node-3',
+            profile: 'four-lane',
+        },
+        {
+            id: 'segment-4',
+            startNodeId: 'node-3',
+            endNodeId: 'node-7',
+            profile: 'four-lane',
+        },
+        {
+            id: 'segment-6',
+            startNodeId: 'node-7',
+            endNodeId: 'node-5',
+            profile: 'four-lane',
+        },
+        {
+            id: 'segment-7',
+            startNodeId: 'node-6',
+            endNodeId: 'node-7',
+            profile: 'one-way-one-lane',
+            controlPoint: {
+                x: 6.6765457465805085,
+                z: -10.236513953588023,
+            },
+        },
+        {
+            id: 'segment-9',
+            startNodeId: 'node-7',
+            endNodeId: 'node-8',
+            profile: 'one-way-one-lane',
+            controlPoint: {
+                x: -1.2120697873639141,
+                z: -4.185127502363048,
+            },
+        },
+        {
+            id: 'segment-11',
+            startNodeId: 'node-8',
+            endNodeId: 'node-9',
+            profile: 'one-way-one-lane',
+            controlPoint: {
+                x: 5.5078247011012165,
+                z: 3.93715306828975,
+            },
+        },
+        {
+            id: 'segment-14',
+            startNodeId: 'node-12',
+            endNodeId: 'node-11',
+            profile: 'two-lane',
+        },
+        {
+            id: 'segment-15',
+            startNodeId: 'node-11',
+            endNodeId: 'node-10',
+            profile: 'two-lane',
+        },
+        {
+            id: 'segment-16',
+            startNodeId: 'node-10',
+            endNodeId: 'node-13',
+            profile: 'two-lane',
+        },
+    ],
+    trafficSigns: [],
+};
+
+/**
+ * A two-lane road crosses two four-lane roads at acute angles. One crossing
+ * needs a raised trim cap; the other has a short four-lane stub to a dead end.
+ */
+export const ACUTE_CROSSINGS_WITH_SHORT_STUB_NETWORK: RoadNetwork = {
+    nodes: [
+        {
+            id: 'node-1',
+            point: {
+                x: -20.801605169317742,
+                z: 10.121636897655605,
+            },
+        },
+        {
+            id: 'node-2',
+            point: {
+                x: 10.682905779465248,
+                z: -11.226497121847572,
+            },
+        },
+        {
+            id: 'node-3',
+            point: {
+                x: -8.510596453710715,
+                z: 1.7876944799855323,
+            },
+        },
+        {
+            id: 'node-4',
+            point: {
+                x: -1.23808009587869,
+                z: 11.07548568422124,
+            },
+        },
+        {
+            id: 'node-5',
+            point: {
+                x: -15.504222067115894,
+                z: -7.143923032012157,
+            },
+        },
+        {
+            id: 'node-6',
+            point: {
+                x: -12.422369513470185,
+                z: 4.440079828116695,
+            },
+        },
+        {
+            id: 'node-7',
+            point: {
+                x: -12.51688730783599,
+                z: -3.3287729331791556,
+            },
+        },
+        {
+            id: 'node-8',
+            point: {
+                x: -5.123379978849492,
+                z: 6.113536847899667,
+            },
+        },
+        {
+            id: 'node-9',
+            point: {
+                x: -3.1225666967262162,
+                z: -1.865669599268886,
+            },
+        },
+        {
+            id: 'node-10',
+            point: {
+                x: -12.770787908372737,
+                z: -3.653031504543628,
+            },
+        },
+        {
+            id: 'node-11',
+            point: {
+                x: 1.6782165181629338,
+                z: -5.120850015974597,
+            },
+        },
+        {
+            id: 'node-12',
+            point: {
+                x: -2.820715022227664,
+                z: 9.054289440003767,
+            },
+        },
+        {
+            id: 'node-13',
+            point: {
+                x: -3.9652875239344194,
+                z: 12.660584553301419,
+            },
+        },
+        {
+            id: 'node-14',
+            point: {
+                x: 4.157977027192663,
+                z: -12.93402759321608,
+            },
+        },
+    ],
+    segments: [
+        {
+            id: 'segment-1',
+            startNodeId: 'node-1',
+            endNodeId: 'node-6',
+            profile: 'four-lane',
+        },
+        {
+            id: 'segment-5',
+            startNodeId: 'node-6',
+            endNodeId: 'node-3',
+            profile: 'four-lane',
+        },
+        {
+            id: 'segment-2',
+            startNodeId: 'node-3',
+            endNodeId: 'node-9',
+            profile: 'four-lane',
+        },
+        {
+            id: 'segment-10',
+            startNodeId: 'node-9',
+            endNodeId: 'node-11',
+            profile: 'four-lane',
+        },
+        {
+            id: 'segment-13',
+            startNodeId: 'node-11',
+            endNodeId: 'node-2',
+            profile: 'four-lane',
+        },
+        {
+            id: 'segment-3',
+            startNodeId: 'node-4',
+            endNodeId: 'node-12',
+            profile: 'four-lane',
+        },
+        {
+            id: 'segment-14',
+            startNodeId: 'node-12',
+            endNodeId: 'node-8',
+            profile: 'four-lane',
+        },
+        {
+            id: 'segment-8',
+            startNodeId: 'node-8',
+            endNodeId: 'node-3',
+            profile: 'four-lane',
+        },
+        {
+            id: 'segment-4',
+            startNodeId: 'node-3',
+            endNodeId: 'node-7',
+            profile: 'four-lane',
+        },
+        {
+            id: 'segment-6',
+            startNodeId: 'node-7',
+            endNodeId: 'node-5',
+            profile: 'four-lane',
+        },
+        {
+            id: 'segment-7',
+            startNodeId: 'node-7',
+            endNodeId: 'node-6',
+            profile: 'one-way-one-lane',
+            controlPoint: {
+                x: -16.755339755428007,
+                z: -0.9465083018503044,
+            },
+        },
+        {
+            id: 'segment-9',
+            startNodeId: 'node-6',
+            endNodeId: 'node-8',
+            profile: 'one-way-one-lane',
+            controlPoint: {
+                x: -10.034765376368881,
+                z: 7.930052155878791,
+            },
+        },
+        {
+            id: 'segment-11',
+            startNodeId: 'node-8',
+            endNodeId: 'node-9',
+            profile: 'one-way-one-lane',
+            controlPoint: {
+                x: -1.5647852469065544,
+                z: 3.225100865395998,
+            },
+        },
+        {
+            id: 'segment-12',
+            startNodeId: 'node-9',
+            endNodeId: 'node-7',
+            profile: 'one-way-one-lane',
+            controlPoint: {
+                x: -6.9717974100083495,
+                z: -6.172431970997007,
+            },
+        },
+        {
+            id: 'segment-15',
+            startNodeId: 'node-13',
+            endNodeId: 'node-12',
+            profile: 'two-lane',
+        },
+        {
+            id: 'segment-16',
+            startNodeId: 'node-12',
+            endNodeId: 'node-11',
+            profile: 'two-lane',
+        },
+        {
+            id: 'segment-17',
+            startNodeId: 'node-11',
+            endNodeId: 'node-14',
+            profile: 'two-lane',
+        },
+    ],
+    trafficSigns: [],
+};

@@ -7,6 +7,7 @@ import {
 } from 'three';
 import { sceneColors } from '#/shared/theme/colors';
 import {
+    isHeadlightFlashLit,
     isLeftTurnLampLit,
     isRightTurnLampLit,
     type VehicleSignalState,
@@ -20,6 +21,10 @@ export interface VehicleSignalLamps {
     readonly brake: readonly Mesh[];
     readonly frontLeft: Mesh;
     readonly frontRight: Mesh;
+    /**
+     * Bright lamps over the headlights, shown while the headlights flash.
+     */
+    readonly headlightFlash: readonly Mesh[];
     readonly rearLeft: Mesh;
     readonly rearRight: Mesh;
 }
@@ -29,6 +34,7 @@ export interface VehicleSignalLamps {
  */
 export interface VehicleSignalLampMaterials {
     readonly brake: MeshBasicMaterial;
+    readonly headlightFlash: MeshBasicMaterial;
     readonly turnSignal: MeshBasicMaterial;
 }
 
@@ -38,6 +44,9 @@ export interface VehicleSignalLampMaterials {
 export function createVehicleSignalLampMaterials(): VehicleSignalLampMaterials {
     return {
         brake: new MeshBasicMaterial({ color: sceneColors.vehicleBrakeLight }),
+        headlightFlash: new MeshBasicMaterial({
+            color: sceneColors.vehicleHeadlightFlash,
+        }),
         turnSignal: new MeshBasicMaterial({
             color: sceneColors.vehicleTurnSignal,
         }),
@@ -65,14 +74,35 @@ export function addVehicleSignalLamps(
         definition.height * 0.14,
         definition.width * 0.18,
     );
+    const headlightFlashGeometry: BufferGeometry = new BoxGeometry(
+        definition.length * 0.06,
+        definition.height * 0.16,
+        definition.width * 0.24,
+    );
     const frontX: number = definition.length * 0.46;
     const rearX: number = -definition.length * 0.46;
     const sideZ: number = definition.width * 0.4;
     const brakeZ: number = definition.width * 0.18;
+    const headlightFlashX: number = definition.length * 0.465;
+    const headlightFlashZ: number = definition.width * 0.2;
     const lamps: VehicleSignalLamps = {
         brake: [
             createLamp(brakeGeometry, materials.brake, rearX - 0.003, -brakeZ),
             createLamp(brakeGeometry, materials.brake, rearX - 0.003, brakeZ),
+        ],
+        headlightFlash: [
+            createLamp(
+                headlightFlashGeometry,
+                materials.headlightFlash,
+                headlightFlashX,
+                -headlightFlashZ,
+            ),
+            createLamp(
+                headlightFlashGeometry,
+                materials.headlightFlash,
+                headlightFlashX,
+                headlightFlashZ,
+            ),
         ],
         frontLeft: createLamp(
             turnGeometry,
@@ -96,6 +126,7 @@ export function addVehicleSignalLamps(
         lamps.rearLeft,
         lamps.rearRight,
         ...lamps.brake,
+        ...lamps.headlightFlash,
     );
 
     return lamps;
@@ -120,6 +151,15 @@ export function applyVehicleSignalLamps(
     for (const lamp of lamps.brake) {
         lamp.visible = signals.brakeLights;
     }
+
+    const isHeadlightFlashOn: boolean = isHeadlightFlashLit(
+        signals,
+        timeSeconds,
+    );
+
+    for (const lamp of lamps.headlightFlash) {
+        lamp.visible = isHeadlightFlashOn;
+    }
 }
 
 /**
@@ -132,6 +172,10 @@ export function turnVehicleSignalLampsOff(lamps: VehicleSignalLamps): void {
     lamps.rearRight.visible = false;
 
     for (const lamp of lamps.brake) {
+        lamp.visible = false;
+    }
+
+    for (const lamp of lamps.headlightFlash) {
         lamp.visible = false;
     }
 }

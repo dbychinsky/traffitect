@@ -1,6 +1,6 @@
 import {
     getRoadWidth,
-    isOneWayRoadProfile,
+    isWideRoadProfile,
     type RoadPoint,
     type RoadProfile,
 } from '#/roads/model';
@@ -31,6 +31,30 @@ const MINIMUM_CORNER_RETURN_ANGLE: number = (2 * Math.PI) / 180;
 const MAXIMUM_CORNER_RETURN_ANGLE: number = Math.PI - 0.05;
 const CORNER_RETURN_WIDTH_FACTOR: number = 0.4;
 const MAXIMUM_JUNCTION_TRIM_WIDTH_FACTOR: number = 2;
+/**
+ * Two roads closer than 30 degrees to a straight line continue each other.
+ */
+/**
+ * A road trimmed at both ends may use 40% of its length at each junction.
+ * A road ending in a dead end is trimmed at one end only.
+ */
+const JUNCTION_TRIM_LENGTH_FACTOR: number = 0.4;
+const DEAD_END_JUNCTION_TRIM_LENGTH_FACTOR: number = 0.8;
+/**
+ * Trim cap multipliers tried in order until a junction contour keeps every road
+ * mouth as an opening.
+ */
+const JUNCTION_TRIM_CAP_SCALES: readonly number[] = [1, 1.5, 2, 3];
+const STRAIGHT_CONTINUATION_COSINE: number = -Math.cos(Math.PI / 6);
+/**
+ * Identifies short road links that can visually merge nearby junctions.
+ */
+const COMPACT_JUNCTION_MAX_ROAD_LENGTH: number = 7;
+/**
+ * Keeps dense junction clusters close to their owning nodes.
+ */
+const COMPACT_JUNCTION_TRIM_LENGTH_FACTOR: number = 0.25;
+const COMPACT_JUNCTION_TRIM_WIDTH_FACTOR: number = 0.4;
 const ARC_RADIUS_EQUALITY_EPSILON: number = 0.0001;
 const ARC_SAMPLE_LENGTH: number = 0.18;
 const MAXIMUM_ARC_SAMPLES: number = 8;
@@ -48,6 +72,10 @@ export interface IncidentRoad {
 export interface MultiRoadJunction {
     readonly points: readonly RoadPoint[];
     readonly boundarySegments: readonly JunctionBoundarySegment[];
+    /**
+     * Marks a junction trimmed so tightly that road mouths may overlap.
+     */
+    readonly isCompact: boolean;
     readonly trimsBySegmentId: ReadonlyMap<string, number>;
 }
 
@@ -98,9 +126,14 @@ export function createMultiRoadJunctions(
             continue;
         }
 
+        const roads: readonly IncidentRoad[] = [
+            ...getIncidentRoads(network, node),
+        ].sort(compareIncidentRoadAngles);
         const junction: MultiRoadJunction | null = createMultiRoadJunction(
             network,
             node,
+            nodeDegrees,
+            roads,
         );
         if (junction !== null) {
             junctions.set(node.id, junction);
@@ -113,11 +146,63 @@ export function createMultiRoadJunctions(
 function createMultiRoadJunction(
     network: RoadNetwork,
     node: RoadNode,
+    nodeDegrees: ReadonlyMap<string, number>,
+    roads: readonly IncidentRoad[],
 ): MultiRoadJunction | null {
-    const roads: readonly IncidentRoad[] = [
-        ...getIncidentRoads(network, node),
-    ].sort(compareIncidentRoadAngles);
-    const trimsBySegmentId: Map<string, number> = createJunctionTrims(roads);
+    if (isCompactJunction(network, node, nodeDegrees, roads)) {
+        return createJunctionWithTrims(node, roads, true, 1, new Set());
+    }
+
+    const deadEndSegmentIds: ReadonlySet<string> = findDeadEndSegmentIds(
+        network,
+        node,
+        nodeDegrees,
+        roads,
+    );
+
+    // At an acute crossing the regular trim caps can stop road mouths before
+    // their edges meet. The mouths then cross and the fallback contour has no
+    // road openings. The width cap is raised first; a short road that ends in
+    // a dead end may then also use more of its length.
+    let firstJunction: MultiRoadJunction | null = null;
+
+    for (const relaxedSegmentIds of [new Set<string>(), deadEndSegmentIds]) {
+        for (const capScale of JUNCTION_TRIM_CAP_SCALES) {
+            const junction: MultiRoadJunction | null = createJunctionWithTrims(
+                node,
+                roads,
+                false,
+                capScale,
+                relaxedSegmentIds,
+            );
+
+            if (
+                junction !== null &&
+                countRoadOpenings(junction.boundarySegments) === roads.length
+            ) {
+                return junction;
+            }
+
+            firstJunction ??= junction;
+        }
+    }
+
+    return firstJunction;
+}
+
+function createJunctionWithTrims(
+    node: RoadNode,
+    roads: readonly IncidentRoad[],
+    compact: boolean,
+    capScale: number,
+    deadEndSegmentIds: ReadonlySet<string>,
+): MultiRoadJunction | null {
+    const trimsBySegmentId: Map<string, number> = createJunctionTrims(
+        roads,
+        compact,
+        capScale,
+        deadEndSegmentIds,
+    );
     const boundaryEndpoints: readonly RoadBoundaryEndpoint[] = roads.flatMap(
         (road) => createRoadBoundaryEndpoints(road, trimsBySegmentId),
     );
@@ -131,8 +216,91 @@ function createMultiRoadJunction(
         : {
               points: boundary.points,
               boundarySegments: boundary.segments,
+              isCompact: compact,
               trimsBySegmentId,
           };
+}
+
+/**
+ * Returns the roads whose other end is a dead end. Only this junction trims
+ * them, so they may use more of their length.
+ */
+function findDeadEndSegmentIds(
+    network: RoadNetwork,
+    node: RoadNode,
+    nodeDegrees: ReadonlyMap<string, number>,
+    roads: readonly IncidentRoad[],
+): ReadonlySet<string> {
+    return new Set(
+        roads
+            .filter((road) => {
+                const segment: RoadSegment | undefined = network.segments.find(
+                    (candidate) => candidate.id === road.segmentId,
+                );
+
+                if (segment === undefined) {
+                    return false;
+                }
+
+                const otherNodeId: string =
+                    segment.startNodeId === node.id
+                        ? segment.endNodeId
+                        : segment.startNodeId;
+
+                return (nodeDegrees.get(otherNodeId) ?? 0) <= 1;
+            })
+            .map((road) => road.segmentId),
+    );
+}
+
+function countRoadOpenings(
+    segments: readonly JunctionBoundarySegment[],
+): number {
+    return segments.filter(
+        (segment) => segment.kind === 'line' && segment.isRoadOpening,
+    ).length;
+}
+
+function isCompactJunction(
+    network: RoadNetwork,
+    node: RoadNode,
+    nodeDegrees: ReadonlyMap<string, number>,
+    roads: readonly IncidentRoad[],
+): boolean {
+    if ((nodeDegrees.get(node.id) ?? 0) < 4) {
+        return false;
+    }
+
+    const wideRoadCount: number = roads.filter((road) =>
+        isWideRoadProfile(road.profile),
+    ).length;
+
+    if (wideRoadCount < 4) {
+        return false;
+    }
+
+    return roads.some((road) => {
+        if (
+            !isWideRoadProfile(road.profile) ||
+            road.length > COMPACT_JUNCTION_MAX_ROAD_LENGTH
+        ) {
+            return false;
+        }
+
+        const segment: RoadSegment | undefined = network.segments.find(
+            (candidate) => candidate.id === road.segmentId,
+        );
+        if (segment === undefined) {
+            return false;
+        }
+
+        const otherNodeId: string =
+            segment.startNodeId === node.id
+                ? segment.endNodeId
+                : segment.startNodeId;
+
+        return (nodeDegrees.get(otherNodeId) ?? 0) >= 4;
+    });
 }
 
 function compareIncidentRoadAngles(
@@ -147,13 +315,34 @@ function compareIncidentRoadAngles(
 
 function createJunctionTrims(
     roads: readonly IncidentRoad[],
+    compact: boolean,
+    capScale: number,
+    deadEndSegmentIds: ReadonlySet<string>,
 ): Map<string, number> {
-    const trimsBySegmentId: Map<string, number> = new Map(
-        roads.map((road) => [
+    const maximumTrims: ReadonlyMap<string, number> = new Map(
+        roads.map((road, index) => [
             road.segmentId,
-            calculateMinimumJunctionTrim(
-                getRoadWidth(road.profile),
-                road.length,
+            calculateMaximumJunctionTrim(
+                road,
+                compact,
+                calculateWidestAdjacentRoadWidth(roads, index),
+                capScale,
+                deadEndSegmentIds.has(road.segmentId),
+            ),
+        ]),
+    );
+    const trimsBySegmentId: Map<string, number> = new Map(
+        roads.map((road, index) => [
+            road.segmentId,
+            Math.min(
+                calculateMinimumJunctionTrim(
+                    Math.min(
+                        getRoadWidth(road.profile),
+                        calculateWidestAdjacentRoadWidth(roads, index),
+                    ),
+                    road.length,
+                ),
+                maximumTrims.get(road.segmentId) ?? 0,
             ),
         ]),
     );
@@ -169,17 +358,20 @@ function createJunctionTrims(
                 trimsBySegmentId,
                 firstRoad,
                 intersection.firstDistance,
+                maximumTrims,
             );
             updateJunctionTrim(
                 trimsBySegmentId,
                 secondRoad,
                 intersection.secondDistance,
+                maximumTrims,
             );
             updateJunctionTrimsForCornerReturn(
                 trimsBySegmentId,
                 firstRoad,
                 secondRoad,
                 intersection,
+                maximumTrims,
             );
         }
     }
@@ -187,17 +379,49 @@ function createJunctionTrims(
     return trimsBySegmentId;
 }
 
+/**
+ * Returns the width of the wider road next to a road in angle order.
+ *
+ * A wide road only needs to clear the roads next to it, so narrow neighbours
+ * keep its junction trim short. A narrow road must clear a wide neighbour, so
+ * the neighbour also raises its maximum trim. A neighbour that continues the
+ * road almost straight on does not cross it and is ignored.
+ */
+function calculateWidestAdjacentRoadWidth(
+    roads: readonly IncidentRoad[],
+    index: number,
+): number {
+    const road: IncidentRoad = roads[index];
+    const crossingWidths: readonly number[] = [
+        roads[(index - 1 + roads.length) % roads.length],
+        roads[(index + 1) % roads.length],
+    ]
+        .filter(
+            (neighbour) =>
+                neighbour.direction.x * road.direction.x +
+                    neighbour.direction.z * road.direction.z >
+                STRAIGHT_CONTINUATION_COSINE,
+        )
+        .map((neighbour) => getRoadWidth(neighbour.profile));
+
+    return crossingWidths.length === 0
+        ? getRoadWidth(road.profile)
+        : Math.max(...crossingWidths);
+}
+
 function updateJunctionTrimsForCornerReturn(
     trimsBySegmentId: Map<string, number>,
     firstRoad: IncidentRoad,
     secondRoad: IncidentRoad,
     intersection: RoadEdgeIntersection,
+    maximumTrims: ReadonlyMap<string, number>,
 ): void {
     const radius: number = calculateCornerReturnRadius(
         trimsBySegmentId,
         firstRoad,
         secondRoad,
         intersection,
+        maximumTrims,
     );
 
     if (radius <= POINT_EQUALITY_EPSILON) {
@@ -214,11 +438,13 @@ function updateJunctionTrimsForCornerReturn(
         trimsBySegmentId,
         firstRoad,
         intersection.firstDistance + tangentDistance,
+        maximumTrims,
     );
     updateJunctionTrim(
         trimsBySegmentId,
         secondRoad,
         intersection.secondDistance + tangentDistance,
+        maximumTrims,
     );
 }
 
@@ -227,14 +453,8 @@ function calculateCornerReturnRadius(
     firstRoad: IncidentRoad,
     secondRoad: IncidentRoad,
     intersection: RoadEdgeIntersection,
+    maximumTrims: ReadonlyMap<string, number>,
 ): number {
-    if (
-        isOneWayRoadProfile(firstRoad.profile) ||
-        isOneWayRoadProfile(secondRoad.profile)
-    ) {
-        return 0;
-    }
-
     const angle: number = calculateCounterClockwiseAngle(
         firstRoad.direction,
         secondRoad.direction,
@@ -250,11 +470,13 @@ function calculateCornerReturnRadius(
     const tangentFactor: number = Math.tan(angle / 2);
     const firstAvailableTrim: number = Math.max(
         0,
-        calculateMaximumJunctionTrim(firstRoad) - intersection.firstDistance,
+        (maximumTrims.get(firstRoad.segmentId) ?? 0) -
+            intersection.firstDistance,
     );
     const secondAvailableTrim: number = Math.max(
         0,
-        calculateMaximumJunctionTrim(secondRoad) - intersection.secondDistance,
+        (maximumTrims.get(secondRoad.segmentId) ?? 0) -
+            intersection.secondDistance,
     );
     const desiredRadius: number =
         Math.min(
@@ -361,8 +583,9 @@ function updateJunctionTrim(
     trimsBySegmentId: Map<string, number>,
     road: IncidentRoad,
     requestedTrim: number,
+    maximumTrims: ReadonlyMap<string, number>,
 ): void {
-    const maximumTrim: number = calculateMaximumJunctionTrim(road);
+    const maximumTrim: number = maximumTrims.get(road.segmentId) ?? 0;
     const currentTrim: number =
         trimsBySegmentId.get(road.segmentId) ?? maximumTrim;
     const boundedTrim: number = Math.min(maximumTrim, requestedTrim);
@@ -370,10 +593,33 @@ function updateJunctionTrim(
     trimsBySegmentId.set(road.segmentId, Math.max(currentTrim, boundedTrim));
 }
 
-function calculateMaximumJunctionTrim(road: IncidentRoad): number {
+function calculateMaximumJunctionTrim(
+    road: IncidentRoad,
+    compact: boolean,
+    widestAdjacentRoadWidth: number,
+    capScale: number,
+    isDeadEndRoad: boolean,
+): number {
+    const width: number = getRoadWidth(road.profile);
+
+    if (compact) {
+        return Math.min(
+            road.length * COMPACT_JUNCTION_TRIM_LENGTH_FACTOR,
+            width * COMPACT_JUNCTION_TRIM_WIDTH_FACTOR,
+        );
+    }
+
+    // A narrow road next to a wide one needs room to clear the wide road and
+    // still fit a corner return.
     return Math.min(
-        road.length * 0.4,
-        getRoadWidth(road.profile) * MAXIMUM_JUNCTION_TRIM_WIDTH_FACTOR,
+        road.length *
+            (isDeadEndRoad
+                ? DEAD_END_JUNCTION_TRIM_LENGTH_FACTOR
+                : JUNCTION_TRIM_LENGTH_FACTOR),
+        Math.max(
+            width * MAXIMUM_JUNCTION_TRIM_WIDTH_FACTOR,
+            widestAdjacentRoadWidth / 2 + width,
+        ) * capScale,
     );
 }
 

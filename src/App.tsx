@@ -2,6 +2,7 @@ import { lazy, Suspense, useState, type ReactElement } from 'react';
 import { BrandHeader } from '#/components/BrandHeader';
 import { LaneOverlayToggle } from '#/components/LaneOverlayToggle';
 import { NetworkExportButton } from '#/components/NetworkExportButton';
+import { NetworkImportButton } from '#/components/NetworkImportButton';
 import { RoadToolbar } from '#/components/RoadToolbar';
 import { RouteControls } from '#/components/RouteControls';
 import styles from './App.module.css';
@@ -45,6 +46,7 @@ export default function App(): ReactElement {
                         }
                     />
                     <NetworkExportButton />
+                    <NetworkImportButton />
                 </>
             ) : null}
         </div>

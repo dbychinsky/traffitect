@@ -25,6 +25,10 @@ export interface VehicleSignalState {
      */
     readonly hazardLights: boolean;
     /**
+     * Flashes the headlights to let a long-waiting vehicle go first.
+     */
+    readonly headlightFlash: boolean;
+    /**
      * Lit together with the headlights.
      */
     readonly tailLights: boolean;
@@ -42,6 +46,7 @@ export const SIGNALS_OFF: VehicleSignalState = Object.freeze({
     brakeLights: false,
     headlights: false,
     hazardLights: false,
+    headlightFlash: false,
     tailLights: false,
     turnSignal: null,
 });
@@ -50,6 +55,31 @@ export const SIGNALS_OFF: VehicleSignalState = Object.freeze({
  * Flash frequency of turn signals and hazard lights.
  */
 export const TURN_SIGNAL_FLASH_FREQUENCY_HERTZ: number = 1.5;
+/**
+ * Duration of the headlight flash that lets a waiting vehicle go first.
+ */
+export const HEADLIGHT_FLASH_SECONDS: number = 1.2;
+/**
+ * Flash frequency of a headlight flash, fast enough for a few short blinks.
+ */
+export const HEADLIGHT_FLASH_FREQUENCY_HERTZ: number = 3;
+
+/**
+ * Returns whether the flashing headlights of a vehicle are lit at the given
+ * time.
+ */
+export function isHeadlightFlashLit(
+    signals: VehicleSignalState,
+    timeSeconds: number,
+): boolean {
+    if (!signals.headlightFlash) {
+        return false;
+    }
+
+    const phase: number = (timeSeconds * HEADLIGHT_FLASH_FREQUENCY_HERTZ) % 1;
+
+    return phase >= 0 && phase < 0.5;
+}
 
 /**
  * Returns whether a flashing lamp is lit at the given time.

@@ -27,6 +27,11 @@ export interface RoadJunctionPolygon {
     readonly profile: RoadProfile;
     readonly points: readonly RoadPoint[];
     readonly boundarySegments: readonly JunctionBoundarySegment[];
+    /**
+     * True when a dense cluster of roads shrank the junction. Its contour may
+     * have no road openings because neighbouring road mouths overlap.
+     */
+    readonly isCompact: boolean;
     readonly pathPoints: readonly RoadPoint[] | null;
     readonly pathProfiles: readonly [RoadProfile, RoadProfile] | null;
 }

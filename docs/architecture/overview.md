@@ -92,6 +92,17 @@ vehicle data.
   bounded quadratic-form cubic Bezier return.
   Acute approaches cap their trim by road width to avoid unbounded miters and
   long pointed pavement wedges.
+  The minimum trim of a road is half the width of the wider of its two
+  angle-order neighbours, but not more than half its own width.
+  A neighbour within 30 degrees of a straight continuation is ignored.
+  So a wide road joined only by narrow roads keeps a short junction mouth.
+  A narrow road next to a wide neighbour may trim up to half the neighbour
+  width plus its own width, so one-way roads also get circular corner returns.
+  At an acute crossing these caps can stop road mouths before their edges meet.
+  The mouths then cross and the fallback contour has no road openings.
+  The width cap is then raised in steps of 1.5, 2 and 3 times.
+  If that is not enough, a road whose other end is a dead end may trim up to 80%
+  of its length instead of 40%, because only this junction trims it.
   Corner candidates are accepted one at a time only when their sampled contour
   remains simple and has non-degenerate triangulation.
   The sampled contour remains the `RoadRenderLayout` polygon consumed by

@@ -25,11 +25,11 @@ import {
     type RoadMarkingLayout,
 } from '#/roads/markings/roadMarkings';
 import {
-    buildRoadCrosswalks,
     createCrosswalkStripeMarkings,
     type RoadCrosswalk,
     type CrosswalkStripeMarking,
 } from '#/roads/markings/crosswalkMarkings';
+import { buildMapCrosswalks } from '#/scene/roads/mapCrosswalks';
 import {
     calculateCurveGuideLabelPoint,
     createPreviewRoad,
@@ -137,13 +137,8 @@ export function RoadNetwork(): ReactElement {
         [activeRegion.roadMarkingStandardId],
     );
     const crosswalks: readonly RoadCrosswalk[] = useMemo(
-        () =>
-            buildRoadCrosswalks(layout, laneGraph, {
-                roadsideTreatment: CURRENT_MAP_ROADSIDE_TREATMENT,
-                standard: markingStandard,
-                trafficSigns: getTrafficSigns(network),
-            }),
-        [laneGraph, layout, markingStandard, network],
+        () => buildMapCrosswalks(layout, laneGraph, markingStandard),
+        [laneGraph, layout, markingStandard],
     );
     const markingLayout: RoadMarkingLayout = useMemo(
         () =>

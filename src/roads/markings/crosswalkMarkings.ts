@@ -1,4 +1,5 @@
 import type { RoadPoint } from '#/roads/model';
+import { isOneWayRoadProfile } from '#/roads/model';
 import type {
     JunctionBoundarySegment,
     RoadJunctionPolygon,
@@ -6,13 +7,8 @@ import type {
 } from '#/roads/roadGeometry';
 import { sampleJunctionBoundarySegment } from '#/roads/roadJunctionGeometry';
 import type { RoadsideTreatment } from '#/roads/roadsideTreatment';
-import type { TrafficSign } from '#/roads/trafficSigns';
 import type { RoadMarkingStandard } from '#/roads/markings/roadMarkingStandards';
 import type { Lane, LaneGraph } from '#/traffic/lanes/laneGraph';
-import {
-    createTrafficSignApproachAnchor,
-    type TrafficSignApproachAnchor,
-} from '#/traffic/signs/trafficSignPlacement';
 import {
     getLaneEndTangent,
     getLaneStartTangent,
@@ -79,7 +75,6 @@ export interface CrosswalkStripeMarking {
 export interface BuildCrosswalksOptions {
     readonly roadsideTreatment: RoadsideTreatment;
     readonly standard: RoadMarkingStandard;
-    readonly trafficSigns?: readonly TrafficSign[];
 }
 
 interface ApproachLaneEndpoint {
@@ -128,8 +123,8 @@ export function buildRoadCrosswalks(
                 approach.incomingLanes,
                 approach.outgoingLanes,
                 approach.allLaneEndpoints,
-                laneGraph,
                 options,
+                crosswalks.map(({ polygon }) => polygon),
             );
 
             if (
@@ -203,7 +198,7 @@ function createApproachCandidates(
     }
 
     return [...lanesBySegment.entries()]
-        .sort(([firstId], [secondId]) => firstId.localeCompare(secondId))
+        .sort(compareApproachEntries)
         .map(([segmentId, segmentLanes]) => ({
             allLaneEndpoints: laneGraph.lanes
                 .filter(
@@ -232,14 +227,44 @@ function createApproachCandidates(
         );
 }
 
+function compareApproachEntries(
+    first: readonly [
+        string,
+        { readonly incomingLanes: Lane[]; readonly outgoingLanes: Lane[] },
+    ],
+    second: readonly [
+        string,
+        { readonly incomingLanes: Lane[]; readonly outgoingLanes: Lane[] },
+    ],
+): number {
+    const firstIsOneWay: boolean = isApproachOneWay(first[1]);
+    const secondIsOneWay: boolean = isApproachOneWay(second[1]);
+
+    if (firstIsOneWay !== secondIsOneWay) {
+        return firstIsOneWay ? -1 : 1;
+    }
+
+    return first[0].localeCompare(second[0]);
+}
+
+function isApproachOneWay(approach: {
+    readonly incomingLanes: readonly Lane[];
+    readonly outgoingLanes: readonly Lane[];
+}): boolean {
+    const lane: Lane | undefined =
+        approach.incomingLanes[0] ?? approach.outgoingLanes[0];
+
+    return lane !== undefined && isOneWayRoadProfile(lane.roadProfile);
+}
+
 function createCrosswalk(
     junction: RoadJunctionPolygon,
     segmentId: string,
     incomingLanes: readonly Lane[],
     outgoingLanes: readonly Lane[],
     allLaneEndpoints: readonly ApproachLaneEndpoint[],
-    laneGraph: LaneGraph,
     options: BuildCrosswalksOptions,
+    occupiedPolygons: readonly (readonly RoadPoint[])[],
 ): RoadCrosswalk | null {
     const isIncomingApproach: boolean = incomingLanes.length > 0;
     const tangent: LaneTangent | null = isIncomingApproach
@@ -279,35 +304,27 @@ function createCrosswalk(
     ];
     const crossingDepth: number = options.standard.crosswalk.crossingDepth;
     const approachLanes: readonly Lane[] = [...incomingLanes, ...outgoingLanes];
-    const preferredNearEdgeDistance: number = resolveNearEdgeDistance(
-        junction.nodeId,
-        segmentId,
-        laneGraph,
-        options,
-    );
+    const preferredNearEdgeDistance: number =
+        options.standard.crosswalk.junctionClearance + crossingDepth;
     const shortestApproachLength: number = Math.min(
         ...approachLanes.map((lane) => calculatePathLength(lane.centerline)),
     );
-    // A traffic sign fixes the crossing position relative to its control marking.
-    const nearEdgeDistance: number | null = hasTrafficSign(
-        options,
-        junction.nodeId,
-        segmentId,
-    )
-        ? preferredNearEdgeDistance
-        : findNearEdgeClearOfJunction(
-              {
-                  center,
-                  crossingDepth,
-                  crossingDirection,
-                  junctionBoundary: createJunctionBoundaryPolygon(junction),
-                  junctionDirection,
-                  roadEdgeOffsets,
-              },
-              preferredNearEdgeDistance,
-              shortestApproachLength -
-                  options.standard.crosswalk.junctionClearance,
-          );
+    // A STOP or YIELD line is placed behind the crossing, so a sign does not
+    // move the crossing itself.
+    const nearEdgeDistance: number | null = findNearEdgeClearOfJunction(
+        {
+            center,
+            crossingDepth,
+            crossingDirection,
+            junctionBoundary: createJunctionBoundaryPolygon(junction),
+            junctionClearance: options.standard.crosswalk.junctionClearance,
+            junctionDirection,
+            occupiedPolygons,
+            roadEdgeOffsets,
+        },
+        preferredNearEdgeDistance,
+        shortestApproachLength - options.standard.crosswalk.junctionClearance,
+    );
 
     if (nearEdgeDistance === null) {
         return null;
@@ -328,42 +345,21 @@ function createCrosswalk(
         return null;
     }
 
-    const nearCenter: RoadPoint = moveAlongDirection(
-        center,
-        junctionDirection,
-        nearEdgeDistance,
-    );
-    const farCenter: RoadPoint = moveAlongDirection(
-        center,
-        junctionDirection,
-        farEdgeDistance,
-    );
-    const nearLeft: RoadPoint = moveAlongDirection(
-        nearCenter,
-        crossingDirection,
-        roadEdgeOffsets[0],
-    );
-    const nearRight: RoadPoint = moveAlongDirection(
-        nearCenter,
-        crossingDirection,
-        roadEdgeOffsets[1],
-    );
-    const farLeft: RoadPoint = moveAlongDirection(
-        farCenter,
-        crossingDirection,
-        roadEdgeOffsets[0],
-    );
-    const farRight: RoadPoint = moveAlongDirection(
-        farCenter,
-        crossingDirection,
-        roadEdgeOffsets[1],
-    );
     const crossingPolygon: readonly [
         RoadPoint,
         RoadPoint,
         RoadPoint,
         RoadPoint,
-    ] = [nearLeft, nearRight, farRight, farLeft];
+    ] = createCrossingPolygon(
+        {
+            center,
+            crossingDepth,
+            crossingDirection,
+            junctionDirection,
+            roadEdgeOffsets,
+        },
+        nearEdgeDistance,
+    );
     const sidewalkConnectionCenter: RoadPoint = moveAlongDirection(
         center,
         junctionDirection,
@@ -408,7 +404,8 @@ function hasUsableSidewalkCorners(
     );
 
     if (openingIndex === null) {
-        return false;
+        // Overlapping road mouths of a compact junction leave no opening.
+        return junction.isCompact;
     }
 
     const boundarySegments: readonly JunctionBoundarySegment[] =
@@ -565,37 +562,31 @@ interface CrossingFrame {
     readonly crossingDepth: number;
     readonly crossingDirection: RoadPoint;
     readonly junctionBoundary: readonly RoadPoint[];
+    /**
+     * Minimum distance from every crossing corner to the junction boundary.
+     * It equals the regular gap at a road mouth, so a perpendicular mouth keeps
+     * the standard position and only a slanted one moves the crossing.
+     */
+    readonly junctionClearance: number;
     readonly junctionDirection: RoadPoint;
+    /**
+     * Crossing areas already generated at this or a neighbouring junction.
+     */
+    readonly occupiedPolygons: readonly (readonly RoadPoint[])[];
     readonly roadEdgeOffsets: readonly [number, number];
 }
 
 const CROSSING_CLEARANCE_SEARCH_STEP: number = 0.02;
-/**
- * Keeps a crossing visibly on the road instead of touching a slanted junction
- * boundary.
- */
-const CROSSING_JUNCTION_MARGIN: number = 0.1;
 const CROSSING_CLEARANCE_SAMPLES: number = 5;
 
-function hasTrafficSign(
-    options: BuildCrosswalksOptions,
-    nodeId: string,
-    segmentId: string,
-): boolean {
-    return (
-        options.trafficSigns?.some(
-            (candidate) =>
-                candidate.nodeId === nodeId &&
-                candidate.segmentId === segmentId,
-        ) ?? false
-    );
-}
-
 /**
- * Moves a crossing away from the junction until it lies on the road.
+ * Moves a crossing away from the junction until it lies on the road and does
+ * not overlap another crossing.
  *
  * An approach that meets the junction at an acute angle has a slanted pavement
  * boundary, so a crossing placed at the lane end can reach into the junction.
+ * Two approaches with a small angle between them would also share the narrow
+ * corner between their crossings.
  * The search returns null when the crossing does not fit before the limit.
  */
 function findNearEdgeClearOfJunction(
@@ -608,12 +599,69 @@ function findNearEdgeClearOfJunction(
         distance <= maximumNearEdgeDistance + GEOMETRY_EPSILON;
         distance += CROSSING_CLEARANCE_SEARCH_STEP
     ) {
-        if (isCrossingClearOfJunction(frame, distance)) {
+        if (
+            isCrossingClearOfJunction(frame, distance) &&
+            !frame.occupiedPolygons.some((polygon) =>
+                polygonsOverlap(
+                    polygon,
+                    createCrossingPolygon(frame, distance),
+                ),
+            )
+        ) {
             return distance;
         }
     }
 
     return null;
+}
+
+/**
+ * Returns the crossing area corners with the junction-side edge first.
+ */
+function createCrossingPolygon(
+    frame: Pick<
+        CrossingFrame,
+        | 'center'
+        | 'crossingDepth'
+        | 'crossingDirection'
+        | 'junctionDirection'
+        | 'roadEdgeOffsets'
+    >,
+    nearEdgeDistance: number,
+): readonly [RoadPoint, RoadPoint, RoadPoint, RoadPoint] {
+    const nearCenter: RoadPoint = moveAlongDirection(
+        frame.center,
+        frame.junctionDirection,
+        nearEdgeDistance,
+    );
+    const farCenter: RoadPoint = moveAlongDirection(
+        frame.center,
+        frame.junctionDirection,
+        nearEdgeDistance - frame.crossingDepth,
+    );
+
+    return [
+        moveAlongDirection(
+            nearCenter,
+            frame.crossingDirection,
+            frame.roadEdgeOffsets[0],
+        ),
+        moveAlongDirection(
+            nearCenter,
+            frame.crossingDirection,
+            frame.roadEdgeOffsets[1],
+        ),
+        moveAlongDirection(
+            farCenter,
+            frame.crossingDirection,
+            frame.roadEdgeOffsets[1],
+        ),
+        moveAlongDirection(
+            farCenter,
+            frame.crossingDirection,
+            frame.roadEdgeOffsets[0],
+        ),
+    ];
 }
 
 /**
@@ -702,7 +750,7 @@ function isCrossingClearOfJunction(
             if (
                 isPointInsidePolygon(point, frame.junctionBoundary) ||
                 calculateDistanceToPolygon(point, frame.junctionBoundary) <
-                    CROSSING_JUNCTION_MARGIN
+                    frame.junctionClearance - GEOMETRY_EPSILON
             ) {
                 return false;
             }
@@ -710,43 +758,6 @@ function isCrossingClearOfJunction(
     }
 
     return true;
-}
-
-function resolveNearEdgeDistance(
-    nodeId: string,
-    segmentId: string,
-    laneGraph: LaneGraph,
-    options: BuildCrosswalksOptions,
-): number {
-    const defaultNearEdgeDistance: number =
-        options.standard.crosswalk.junctionClearance +
-        options.standard.crosswalk.crossingDepth;
-    const sign: TrafficSign | undefined = options.trafficSigns?.find(
-        (candidate) =>
-            candidate.nodeId === nodeId && candidate.segmentId === segmentId,
-    );
-
-    if (sign === undefined) {
-        return defaultNearEdgeDistance;
-    }
-
-    const anchor: TrafficSignApproachAnchor | null =
-        createTrafficSignApproachAnchor(laneGraph, sign);
-
-    if (anchor === null) {
-        return defaultNearEdgeDistance;
-    }
-
-    const nearestControlDistance: number =
-        Math.min(...anchor.lanes.map((lane) => lane.distanceFromLaneEnd)) -
-        (sign.type === 'yield'
-            ? options.standard.trafficControl.yieldTriangleHeight / 2
-            : 0);
-
-    return Math.min(
-        defaultNearEdgeDistance,
-        nearestControlDistance - options.standard.crosswalk.controlMarkingGap,
-    );
 }
 
 function createCrosswalkStripes(

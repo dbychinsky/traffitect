@@ -284,6 +284,7 @@ export function buildRoadMarkings(
                 options.laneGraph,
                 options.trafficSigns,
                 standard,
+                options.crosswalks ?? [],
             ),
         );
     }

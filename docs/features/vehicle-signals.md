@@ -10,6 +10,7 @@ Implemented:
 
 - Turn signals for left and right turns.
 - Brake lights.
+- Headlight flash of a vehicle that lets a long-waiting vehicle go first.
 - Head and tail light state.
   Both are on for every active vehicle.
 
@@ -66,6 +67,18 @@ Both front and both rear lamps of the signaled side flash together.
 
 The brake lights are on when the vehicle stands still, or when its speed drops
 between two simulation steps.
+
+## Headlight flash
+
+A vehicle with priority that gives way to a long-waiting vehicle flashes its
+headlights for 1.2 s, as soon as it starts to give way.
+See "Courtesy for a long-waiting vehicle" in
+[Junction Right of Way](junction-right-of-way.md).
+The junction coordinator reports the vehicles that give way.
+The simulation keeps the remaining flash time of each vehicle.
+
+Two bright lamps over the headlights blink at 3 Hz, faster than a turn signal.
+They are lit during the first half of each period.
 
 ## Limitations
 

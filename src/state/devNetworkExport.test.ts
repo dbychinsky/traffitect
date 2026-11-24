@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { insertRoadSegment, type RoadNetwork } from '#/roads/network';
 import {
     exportRoadNetworkJson,
+    parseRoadNetworkJson,
     registerDevNetworkExport,
 } from '#/state/devNetworkExport';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
@@ -38,5 +39,53 @@ describe('devNetworkExport', () => {
         expect(window.traffitect?.exportNetwork()).toBe(
             exportRoadNetworkJson(),
         );
+    });
+
+    it('parses an exported network with curved segments and signs', () => {
+        const network: RoadNetwork = {
+            nodes: [
+                { id: 'start', point: { x: 0, z: 0 } },
+                { id: 'end', point: { x: 10, z: 0 } },
+            ],
+            segments: [
+                {
+                    controlPoint: { x: 5, z: 3 },
+                    endNodeId: 'end',
+                    id: 'curved',
+                    profile: 'one-way-one-lane',
+                    startNodeId: 'start',
+                },
+            ],
+            trafficSigns: [
+                {
+                    headingRadians: 1,
+                    id: 'traffic-sign:end:curved',
+                    nodeId: 'end',
+                    position: { x: 9, z: 0 },
+                    segmentId: 'curved',
+                    type: 'yield',
+                },
+            ],
+        };
+
+        expect(parseRoadNetworkJson(JSON.stringify(network))).toEqual(network);
+    });
+
+    it('rejects a segment that references an unknown node', () => {
+        expect(() =>
+            parseRoadNetworkJson(
+                JSON.stringify({
+                    nodes: [{ id: 'start', point: { x: 0, z: 0 } }],
+                    segments: [
+                        {
+                            endNodeId: 'missing',
+                            id: 'road',
+                            profile: 'two-lane',
+                            startNodeId: 'start',
+                        },
+                    ],
+                }),
+            ),
+        ).toThrow("Segment 'road' references an unknown node.");
     });
 });

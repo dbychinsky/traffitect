@@ -24,30 +24,43 @@ const NEAR_JUNCTION_PROGRESS: number = 3;
 interface FlowResult {
     readonly brakingMainVehicleIds: readonly string[];
     readonly completedSideVehicleCount: number;
+    /**
+     * Vehicles that flashed their headlights to let a vehicle go first.
+     */
+    readonly flashingVehicleIds: ReadonlySet<string>;
     readonly spawnedSideVehicleCount: number;
 }
 
 describe('road weight in a continuous flow', () => {
-    it('never makes the heavy road brake while the light road waits for a gap', () => {
-        const result: FlowResult = runFlow(5);
-
-        expect(result.brakingMainVehicleIds).toEqual([]);
-    });
-
     it('keeps the heavy road moving and still lets the light road through when gaps are long', () => {
         const result: FlowResult = runFlow(11);
 
         expect(result.brakingMainVehicleIds).toEqual([]);
+        expect(result.flashingVehicleIds.size).toBe(0);
         expect(result.completedSideVehicleCount).toBeGreaterThanOrEqual(
             result.spawnedSideVehicleCount - 2,
         );
     });
 
-    it('holds the light road back while a steady heavy stream leaves no gap', () => {
+    it('lets the light road through a dense heavy stream by courtesy', () => {
+        const result: FlowResult = runFlow(5);
+
+        expect(result.completedSideVehicleCount).toBeGreaterThanOrEqual(
+            result.spawnedSideVehicleCount - 3,
+        );
+    });
+
+    it('makes a steady heavy stream that leaves no gap let long-waiting light road vehicles go and flash their headlights', () => {
         const result: FlowResult = runFlow(3);
 
-        expect(result.brakingMainVehicleIds).toEqual([]);
-        expect(result.completedSideVehicleCount).toBe(0);
+        // Without courtesy no light road vehicle gets through in this flow.
+        expect(result.completedSideVehicleCount).toBeGreaterThanOrEqual(10);
+        expect(result.flashingVehicleIds.size).toBeGreaterThan(0);
+        expect(
+            [...result.flashingVehicleIds].every((id) =>
+                id.startsWith('main-'),
+            ),
+        ).toBe(true);
     });
 });
 
@@ -67,6 +80,7 @@ function runFlow(mainIntervalSeconds: number): FlowResult {
         SIDE_INTERVAL_SECONDS / STEP_SECONDS,
     );
     const lowestSpeedByMainVehicle: Map<string, number> = new Map();
+    const flashingVehicleIds: Set<string> = new Set();
     let mainCount: number = 0;
     let spawnedSideVehicleCount: number = 0;
 
@@ -113,6 +127,12 @@ function runFlow(mainIntervalSeconds: number): FlowResult {
                 );
             }
         }
+
+        for (const [vehicleId, signals] of simulation.getVehicleSignals()) {
+            if (signals.headlightFlash) {
+                flashingVehicleIds.add(vehicleId);
+            }
+        }
     }
 
     let completedSideVehicleCount: number = 0;
@@ -131,6 +151,7 @@ function runFlow(mainIntervalSeconds: number): FlowResult {
             .filter(([, speed]) => speed < BRAKING_SPEED)
             .map(([id]) => id),
         completedSideVehicleCount,
+        flashingVehicleIds,
         spawnedSideVehicleCount,
     };
 

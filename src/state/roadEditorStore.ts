@@ -104,6 +104,7 @@ export interface RoadEditorState {
         approach: TrafficSignApproachSelection | null,
     ) => void;
     placeTrafficSign: (approach: TrafficSignApproachSelection) => void;
+    replaceNetwork: (network: RoadNetwork) => void;
 }
 
 /**
@@ -569,4 +570,17 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                 hoveredRoadConnection: null,
                 hoveredRoadSegment: null,
             }),
+        replaceNetwork: (network: RoadNetwork) =>
+            set((state) => ({
+                network,
+                undoStack: [...state.undoStack, state.network],
+                redoStack: [],
+                draft: null,
+                isRoadToolActive: false,
+                isRoadRemovalToolActive: false,
+                trafficSignEditMode: null,
+                hoveredTrafficSignApproach: null,
+                hoveredRoadConnection: null,
+                hoveredRoadSegment: null,
+            })),
     }));
