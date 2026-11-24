@@ -1,4 +1,5 @@
 import type { RoadProfile } from '#/roads/model';
+import { VEHICLE_TYPES } from '#/traffic/vehicles/vehicleTypes';
 import {
     markingFeetToScene,
     US_MARKING_DIMENSIONS,
@@ -112,10 +113,8 @@ export const ROAD_MARKING_STANDARDS: Readonly<
             US_MARKING_DIMENSIONS.normalLineWidth * 2,
         ),
         // Application value: MUTCD leaves the approach length to engineering
-        // judgment.
-        approachSolidLength: markingFeetToScene(
-            US_MARKING_DIMENSIONS.approachSolidLength,
-        ),
+        // judgment. One and a half sedan lengths.
+        approachSolidLength: VEHICLE_TYPES.sedan.length * 1.5,
         directionalArrowColor: 'white',
         edgeInset: 0.07,
         id: 'US',

@@ -183,11 +183,6 @@ export interface ReceivingLaneCheck {
 
 const HAS_CAPACITY: ReceivingLaneCheck = { blocker: null, hasCapacity: true };
 const MAXIMUM_SHORT_LANE_LOOKAHEAD: number = 3;
-/**
- * A receiving lane shorter than this many vehicle lengths with gaps is too
- * short to hold a queue, so the lane behind it must have room as well.
- */
-const SHORT_LANE_QUEUE_VEHICLES: number = 1.5;
 
 /**
  * Checks whether a receiving lane can accept the approaching vehicle body.
@@ -306,7 +301,7 @@ export function checkReceivingLane(
         targetPath,
         laneOffset,
         lookahead,
-        SHORT_LANE_QUEUE_VEHICLES * (approachingVehicle.length + followingGap),
+        2 * (approachingVehicle.length + followingGap),
     );
 }
 

@@ -167,8 +167,8 @@ the follower waits before the junction instead of stopping inside it.
 An empty receiving lane shorter than the vehicle has no room for it, except when
 it is the last lane of the route: the vehicle completes its route there, so a
 short stub to a dead end does not hold vehicles back at the junction.
-A receiving lane too short to hold a queue, shorter than one and a half vehicle
-lengths with gaps, lets the vehicle spill into the next junction.
+A receiving lane too short to hold a queue, shorter than two vehicle lengths
+with gaps, lets the vehicle spill into the next junction.
 Its entry therefore also requires room in the lane behind it, for up to three
 consecutive short lanes, so a ring of short lanes cannot fill with vehicles
 that wait for each other.
