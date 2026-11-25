@@ -1,8 +1,8 @@
 import type { RoadNetwork } from '#/roads/network';
 
 /**
- * Three junctions form a triangle whose connecting lanes are shorter than two
- * vehicles. Dense automatic traffic fills the ring with vehicles that wait for
+ * Three junctions form a triangle whose connecting lanes are short, some of them
+ * shorter than a sedan with spare room. Dense automatic traffic fills the ring with vehicles that wait for
  * each other.
  */
 export const CLOSE_JUNCTION_LOOP_NETWORK: RoadNetwork = {

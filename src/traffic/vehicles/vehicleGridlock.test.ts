@@ -106,7 +106,8 @@ function createSimulationWithBlockedLane(
         );
     }
 
-    simulation.spawn('driver', THROUGH_SHORT_LANE_ROUTE, 0, 1, 1);
+    // The longest vehicle makes the lane too short to hold it with spare room.
+    simulation.spawn('driver', THROUGH_SHORT_LANE_ROUTE, 0, 1, 1, 'sedan');
 
     return simulation;
 }
