@@ -71,7 +71,7 @@ export function ManualRouteControls({
 
     function changeRouteCount(
         slot: RouteSlotId,
-        event: ChangeEvent<HTMLSelectElement>,
+        event: ChangeEvent<HTMLInputElement>,
     ): void {
         const count: number = Number(event.target.value);
 
@@ -122,7 +122,10 @@ export function ManualRouteControls({
                 {ROUTE_SLOT_IDS.map((slot) => (
                     <button
                         key={slot}
-                        disabled={slots[slot].route === null}
+                        disabled={
+                            slots[slot].route === null ||
+                            routeCounts[slot] === 0
+                        }
                         type="button"
                         onClick={() => requestSpawn([slot])}
                     >
@@ -172,7 +175,8 @@ export function ManualRouteControls({
 function isVehicleRouteCount(value: number): value is VehicleRouteCount {
     return (
         Number.isInteger(value) &&
-        value >= 1 &&
-        value <= MAX_ROUTE_VEHICLE_COUNT
+        value >= 0 &&
+        value <= MAX_ROUTE_VEHICLE_COUNT &&
+        value % 5 === 0
     );
 }

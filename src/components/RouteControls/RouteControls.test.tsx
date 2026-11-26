@@ -27,7 +27,7 @@ describe('RouteControls', () => {
             automaticTrafficEnabled: false,
             command: { id: 0, routeSlots: [], type: 'none' },
             leaderStopped: false,
-            routeCounts: { a: 1, b: 1 },
+            routeCounts: { a: 5, b: 5 },
             status: 'idle',
             trafficIntensity: 'normal',
             trafficMode: 'manual',
@@ -42,18 +42,18 @@ describe('RouteControls', () => {
         });
     });
 
-    it('shows two compact route slots with one vehicle by default', () => {
+    it('shows two route fleet sliders with five vehicles by default', () => {
         render(<RouteControls />);
 
         expect(
             screen.getByRole('heading', { name: 'Vehicle routes' }),
         ).toBeInTheDocument();
         expect(
-            screen.getByRole('combobox', { name: 'Route A vehicle count' }),
-        ).toHaveValue('1');
+            screen.getByRole('slider', { name: 'Route A vehicle count' }),
+        ).toHaveValue('5');
         expect(
-            screen.getByRole('combobox', { name: 'Route B vehicle count' }),
-        ).toHaveValue('1');
+            screen.getByRole('slider', { name: 'Route B vehicle count' }),
+        ).toHaveValue('5');
         expect(
             screen.getByRole('button', { name: 'Start both routes' }),
         ).toBeDisabled();
@@ -81,18 +81,40 @@ describe('RouteControls', () => {
         );
     });
 
-    it('changes only the selected route count', () => {
+    it('changes only the selected route count in five-vehicle steps', () => {
         render(<RouteControls />);
 
         fireEvent.change(
-            screen.getByRole('combobox', { name: 'Route A vehicle count' }),
-            { target: { value: '5' } },
+            screen.getByRole('slider', { name: 'Route A vehicle count' }),
+            { target: { value: '50' } },
         );
 
         expect(useVehicleDemoStore.getState().routeCounts).toEqual({
-            a: 5,
-            b: 1,
+            a: 50,
+            b: 5,
         });
+    });
+
+    it('disables a route launch when its slider is set to zero', () => {
+        useVehicleRoutingStore.setState({
+            slots: {
+                a: createReadySlot(start, destination),
+                b: createReadySlot(destination, start),
+            },
+        });
+        render(<RouteControls />);
+
+        fireEvent.change(
+            screen.getByRole('slider', { name: 'Route A vehicle count' }),
+            { target: { value: '0' } },
+        );
+
+        expect(
+            screen.getByRole('button', { name: 'Start Route A' }),
+        ).toBeDisabled();
+        expect(
+            screen.getByRole('button', { name: 'Start both routes' }),
+        ).toBeEnabled();
     });
 
     it('enables the simultaneous action only when both routes are ready', () => {

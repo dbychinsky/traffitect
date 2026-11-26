@@ -3,14 +3,14 @@
 ## Status
 
 The browser prototype supports two independently configured directed routes and
-up to ten selectable vehicles per route slot.
+from zero to fifty selectable vehicles per route slot.
+The route panel uses a range slider with five-vehicle increments.
 Each vehicle has a stable ID, an immutable route snapshot, independent route
 progress, position, heading, speed, and movement state.
 The compact controls provide Route A and Route B slots, each with its own
 endpoints and vehicle count.
 
-The default count is one vehicle per route so crossing-route tests can start
-without additional configuration.
+The default count is five vehicles per route.
 Vehicles from both slots are added to the same simulation before its next fixed
 step.
 Each route fleet is staggered in a compact column near its route start using a
@@ -31,7 +31,8 @@ simulation runtime.
 2. Select that slot's "Start" row and click a lane position on a road.
 3. Select that slot's "Destination" row and click a lane position on a road.
 4. The slot route is calculated automatically when both positions are valid.
-5. Select "Start both routes" when both routes are ready, or start one slot with
+5. Set the route fleet size with its 0-50 vehicle slider.
+6. Select "Start both routes" when both routes are ready, or start one slot with
    its individual action.
 
 While the vehicles are moving, the same panel provides "Pause", "Resume", and
@@ -176,12 +177,13 @@ If such a ring still locks up, the simulation checks once per simulated second
 for a cycle of mutually waiting vehicles, where each vehicle has stood still for
 at least 15 s and waits for its leader, for room in its receiving lane, or for a
 vehicle with right of way.
-It then removes the vehicle of that cycle that waited longest, so the others can
-move.
-The number of removed vehicles is available from
-`VehicleSimulation.getGridlockResolutionCount()`.
-Removing a vehicle is a fallback and not a rendering effect: it does not apply
-to ordinary queues, which contain no cycle of waits.
+The same cycle must remain for two diagnostics checks before it is reported as a
+deadlock.
+No vehicle is removed to resolve a deadlock.
+An unresolvable cycle remains stopped until traffic conditions or road design
+changes make a legal movement possible.
+`VehicleSimulation.getTrafficDiagnostics()` exposes blocked dependencies and
+reported deadlock groups.
 This check applies only to connections that conflict with another movement.
 A connection without conflicts, such as the bend where two road segments meet,
 needs no admission: a vehicle follows the vehicle ahead through it and may queue

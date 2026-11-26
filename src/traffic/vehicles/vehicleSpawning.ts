@@ -14,9 +14,9 @@ import { resolveVehicleRoutePaths } from '#/traffic/vehicles/routePaths';
 import { VehicleSimulation } from '#/traffic/vehicles/vehicleSimulation';
 
 /**
- * Limits the number of vehicles selectable for one route slot.
+ * Limits the number of vehicles requested for one manually configured route.
  */
-export const MAX_ROUTE_VEHICLE_COUNT: number = 10;
+export const MAX_ROUTE_VEHICLE_COUNT: number = 50;
 const DEFAULT_FOLLOWING_GAP: number = 0.2;
 const MAX_FOLLOWING_GAP_VARIATION: number = 0.24;
 const SPAWN_CLEARANCE_BUFFER: number = 0.02;

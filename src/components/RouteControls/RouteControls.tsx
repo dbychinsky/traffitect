@@ -70,7 +70,9 @@ export function RouteControls(): ReactElement {
     const isDevelopment: boolean = import.meta.env.DEV;
     const activeRoute: VehicleRouteSlot = slots[activeSlot];
     const canStartBoth: boolean =
-        slots.a.route !== null && slots.b.route !== null;
+        slots.a.route !== null &&
+        slots.b.route !== null &&
+        (routeCounts.a > 0 || routeCounts.b > 0);
     const canPause: boolean =
         vehicleStatus === 'running' || vehicleStatus === 'spawn-blocked';
     const canResume: boolean = vehicleStatus === 'paused';

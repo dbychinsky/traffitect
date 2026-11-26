@@ -42,9 +42,10 @@ export const TRAFFIC_INTENSITY_INTERVAL_SECONDS: Readonly<
 export const DEFAULT_TRAFFIC_INTENSITY: TrafficIntensity = 'normal';
 
 /**
- * Selects the number of vehicles requested for one route slot.
+ * Defines the allowed fleet size for one manually configured route.
  */
-export type VehicleRouteCount = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
+export type VehicleRouteCount =
+    0 | 5 | 10 | 15 | 20 | 25 | 30 | 35 | 40 | 45 | 50;
 
 /**
  * Describes the user-visible lifecycle state of the demo vehicle fleet.
@@ -99,7 +100,7 @@ export const useVehicleDemoStore: UseBoundStore<StoreApi<VehicleDemoState>> =
         automaticTrafficEnabled: false,
         command: { id: 0, routeSlots: [], type: 'none' },
         leaderStopped: false,
-        routeCounts: { a: 1, b: 1 },
+        routeCounts: { a: 5, b: 5 },
         status: 'idle',
         trafficIntensity: DEFAULT_TRAFFIC_INTENSITY,
         trafficMode: 'manual',

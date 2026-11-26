@@ -11,7 +11,7 @@ import styles from './RouteControls.module.css';
 interface RouteSlotControlProps {
     readonly count: VehicleRouteCount;
     readonly isActive: boolean;
-    readonly onCountChange: (event: ChangeEvent<HTMLSelectElement>) => void;
+    readonly onCountChange: (event: ChangeEvent<HTMLInputElement>) => void;
     readonly onSelectEndpoint: (
         endpoint: Exclude<RouteSelectionMode, 'none'>,
     ) => void;
@@ -59,20 +59,17 @@ export function RouteSlotControl({
             </button>
             <label className={styles.count}>
                 <span className={styles.selectionLabel}>Vehicles</span>
-                <select
+                <input
                     aria-label={`${label} vehicle count`}
+                    aria-valuetext={`${count} vehicles`}
+                    max={MAX_ROUTE_VEHICLE_COUNT}
+                    min={0}
+                    step={5}
+                    type="range"
                     value={count}
                     onChange={onCountChange}
-                >
-                    {Array.from(
-                        { length: MAX_ROUTE_VEHICLE_COUNT },
-                        (_, index) => index + 1,
-                    ).map((value) => (
-                        <option key={value} value={value}>
-                            {value}
-                        </option>
-                    ))}
-                </select>
+                />
+                <output aria-live="polite">{count}</output>
             </label>
             <span className={styles.slotStatus}>
                 {getRouteStatusLabel(slot.status)}
