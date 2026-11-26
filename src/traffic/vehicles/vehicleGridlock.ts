@@ -1,160 +1,178 @@
 import type { VehicleId } from '#/traffic/vehicles/vehicleModel';
-import {
-    checkReceivingLane,
-    getApproachingTargetLaneId,
-} from '#/traffic/vehicles/vehicleJunctionProgress';
-import { findLeader } from '#/traffic/vehicles/vehicleStepPlanning';
-import type { VehicleRuntime } from '#/traffic/vehicles/vehicleSimulationRuntime';
 
 /**
- * Tells whether the first vehicle waits for the second one because of junction
- * right of way.
+ * Identifies why a stopped vehicle cannot make progress.
  */
-export type YieldRelation = (
-    vehicle: VehicleRuntime,
-    other: VehicleRuntime,
-) => boolean;
+export type VehicleBlockingReason =
+    | 'junction-priority'
+    | 'physical-conflict'
+    | 'receiving-lane'
+    | 'route-leader';
 
 /**
- * Finds the vehicle to remove so that a closed ring of waiting vehicles can
- * move again.
+ * Describes one vehicle that currently prevents another vehicle from moving.
+ */
+export interface VehicleBlockingDependency {
+    readonly blockerId: VehicleId;
+    readonly reason: VehicleBlockingReason;
+}
+
+/**
+ * Contains the stopped state used to find cyclic vehicle dependencies.
+ */
+export interface GridlockVehicleState {
+    readonly dependencies: readonly VehicleBlockingDependency[];
+    readonly id: VehicleId;
+    readonly isRunning: boolean;
+    readonly standstillSeconds: number;
+}
+
+/**
+ * Describes one circular dependency between stopped vehicles.
+ */
+export interface GridlockGroup {
+    readonly dependencies: readonly VehicleBlockingDependency[];
+    readonly vehicleIds: readonly VehicleId[];
+}
+
+/**
+ * Finds circular dependencies between vehicles that have remained stopped.
  *
- * Every vehicle that stood still for at least `minimumStandstillSeconds` waits
- * for its leader, for room in its receiving lane, or for a vehicle with right
- * of way. When the waits form a
- * cycle, no vehicle can move without outside help. The vehicle that waited
- * longest in the first cycle found is returned, with the lowest ID as a
- * tie-breaker, so the result is deterministic.
+ * Ordinary queues do not produce a strongly connected component because their
+ * dependency chain ends at a leading vehicle rather than returning to itself.
  */
-export function findGridlockVictim(
-    vehicles: ReadonlyMap<VehicleId, VehicleRuntime>,
+export function findGridlockGroups(
+    vehicles: readonly GridlockVehicleState[],
     minimumStandstillSeconds: number,
-    yieldsTo: YieldRelation,
-): VehicleId | null {
-    const stalledRuntimes: readonly VehicleRuntime[] = [...vehicles.values()]
+): readonly GridlockGroup[] {
+    const stalledVehicles: readonly GridlockVehicleState[] = vehicles
         .filter(
-            (runtime) =>
-                runtime.currentVehicle.movementState === 'running' &&
-                runtime.standstillSeconds >= minimumStandstillSeconds,
+            (vehicle) =>
+                vehicle.isRunning &&
+                vehicle.standstillSeconds >= minimumStandstillSeconds,
         )
-        .sort((first, second) =>
-            first.currentVehicle.id.localeCompare(second.currentVehicle.id),
-        );
-
-    if (stalledRuntimes.length < 2) {
-        return null;
-    }
-
-    const stalledById: ReadonlyMap<VehicleId, VehicleRuntime> = new Map(
-        stalledRuntimes.map((runtime) => [runtime.currentVehicle.id, runtime]),
+        .sort((first, second) => first.id.localeCompare(second.id));
+    const stalledIds: ReadonlySet<VehicleId> = new Set(
+        stalledVehicles.map((vehicle) => vehicle.id),
     );
-    const waitsFor: ReadonlyMap<VehicleId, readonly VehicleId[]> = new Map(
-        stalledRuntimes.map((runtime) => [
-            runtime.currentVehicle.id,
-            findBlockingVehicleIds(
-                runtime,
-                vehicles,
-                stalledRuntimes,
-                yieldsTo,
-            ),
+    const dependenciesByVehicleId: ReadonlyMap<
+        VehicleId,
+        readonly VehicleBlockingDependency[]
+    > = new Map(
+        stalledVehicles.map((vehicle) => [
+            vehicle.id,
+            vehicle.dependencies
+                .filter((dependency) => stalledIds.has(dependency.blockerId))
+                .sort(compareDependencies),
         ]),
     );
-    const cycle: readonly VehicleId[] | null = findFirstCycle(
-        stalledRuntimes.map((runtime) => runtime.currentVehicle.id),
-        waitsFor,
+
+    return findStronglyConnectedVehicleGroups(
+        stalledVehicles.map((vehicle) => vehicle.id),
+        dependenciesByVehicleId,
     );
-
-    if (cycle === null) {
-        return null;
-    }
-
-    return [...cycle].sort((first, second) => {
-        const standstillDifference: number =
-            (stalledById.get(second)?.standstillSeconds ?? 0) -
-            (stalledById.get(first)?.standstillSeconds ?? 0);
-
-        return standstillDifference !== 0
-            ? standstillDifference
-            : first.localeCompare(second);
-    })[0];
 }
 
-function findBlockingVehicleIds(
-    runtime: VehicleRuntime,
-    vehicles: ReadonlyMap<VehicleId, VehicleRuntime>,
-    stalledRuntimes: readonly VehicleRuntime[],
-    yieldsTo: YieldRelation,
-): readonly VehicleId[] {
-    const stalledIds: ReadonlySet<VehicleId> = new Set(
-        stalledRuntimes.map((candidate) => candidate.currentVehicle.id),
-    );
-    const blockingIds: Set<VehicleId> = new Set();
-    const leader = findLeader(runtime, vehicles);
-    const targetLaneId: string | null = getApproachingTargetLaneId(runtime);
-    const blocker: VehicleRuntime | null =
-        targetLaneId === null
-            ? null
-            : checkReceivingLane(runtime, targetLaneId, vehicles).blocker;
-
-    for (const candidate of [leader?.runtime ?? null, blocker]) {
-        if (candidate !== null && stalledIds.has(candidate.currentVehicle.id)) {
-            blockingIds.add(candidate.currentVehicle.id);
-        }
-    }
-
-    for (const other of stalledRuntimes) {
-        if (
-            other.currentVehicle.id !== runtime.currentVehicle.id &&
-            yieldsTo(runtime, other)
-        ) {
-            blockingIds.add(other.currentVehicle.id);
-        }
-    }
-
-    return [...blockingIds].sort();
-}
-
-function findFirstCycle(
+function findStronglyConnectedVehicleGroups(
     vehicleIds: readonly VehicleId[],
-    waitsFor: ReadonlyMap<VehicleId, readonly VehicleId[]>,
-): readonly VehicleId[] | null {
-    const finished: Set<VehicleId> = new Set();
-    const path: VehicleId[] = [];
+    dependenciesByVehicleId: ReadonlyMap<
+        VehicleId,
+        readonly VehicleBlockingDependency[]
+    >,
+): readonly GridlockGroup[] {
+    const indexByVehicleId: Map<VehicleId, number> = new Map();
+    const lowLinkByVehicleId: Map<VehicleId, number> = new Map();
+    const componentStack: VehicleId[] = [];
+    const componentStackIds: Set<VehicleId> = new Set();
+    const groups: GridlockGroup[] = [];
+    let nextIndex: number = 0;
 
-    function visit(vehicleId: VehicleId): readonly VehicleId[] | null {
-        const pathIndex: number = path.indexOf(vehicleId);
+    const visit: (vehicleId: VehicleId) => void = (vehicleId): void => {
+        indexByVehicleId.set(vehicleId, nextIndex);
+        lowLinkByVehicleId.set(vehicleId, nextIndex);
+        nextIndex += 1;
+        componentStack.push(vehicleId);
+        componentStackIds.add(vehicleId);
 
-        if (pathIndex >= 0) {
-            return path.slice(pathIndex);
-        }
+        for (const dependency of dependenciesByVehicleId.get(vehicleId) ?? []) {
+            const blockerId: VehicleId = dependency.blockerId;
 
-        if (finished.has(vehicleId)) {
-            return null;
-        }
-
-        path.push(vehicleId);
-
-        for (const blockerId of waitsFor.get(vehicleId) ?? []) {
-            const cycle: readonly VehicleId[] | null = visit(blockerId);
-
-            if (cycle !== null) {
-                return cycle;
+            if (!indexByVehicleId.has(blockerId)) {
+                visit(blockerId);
+                lowLinkByVehicleId.set(
+                    vehicleId,
+                    Math.min(
+                        lowLinkByVehicleId.get(vehicleId) ??
+                            Number.MAX_SAFE_INTEGER,
+                        lowLinkByVehicleId.get(blockerId) ??
+                            Number.MAX_SAFE_INTEGER,
+                    ),
+                );
+            } else if (componentStackIds.has(blockerId)) {
+                lowLinkByVehicleId.set(
+                    vehicleId,
+                    Math.min(
+                        lowLinkByVehicleId.get(vehicleId) ??
+                            Number.MAX_SAFE_INTEGER,
+                        indexByVehicleId.get(blockerId) ??
+                            Number.MAX_SAFE_INTEGER,
+                    ),
+                );
             }
         }
 
-        path.pop();
-        finished.add(vehicleId);
+        if (
+            lowLinkByVehicleId.get(vehicleId) !==
+            indexByVehicleId.get(vehicleId)
+        ) {
+            return;
+        }
 
-        return null;
-    }
+        const componentIds: VehicleId[] = [];
+        let componentVehicleId: VehicleId | undefined;
+
+        do {
+            componentVehicleId = componentStack.pop();
+            if (componentVehicleId !== undefined) {
+                componentStackIds.delete(componentVehicleId);
+                componentIds.push(componentVehicleId);
+            }
+        } while (
+            componentVehicleId !== undefined &&
+            componentVehicleId !== vehicleId
+        );
+
+        if (componentIds.length > 1) {
+            const vehicleIds: readonly VehicleId[] = componentIds.sort();
+            groups.push({
+                dependencies: vehicleIds.flatMap((id) =>
+                    (dependenciesByVehicleId.get(id) ?? []).filter(
+                        (dependency) =>
+                            vehicleIds.includes(dependency.blockerId),
+                    ),
+                ),
+                vehicleIds,
+            });
+        }
+    };
 
     for (const vehicleId of vehicleIds) {
-        const cycle: readonly VehicleId[] | null = visit(vehicleId);
-
-        if (cycle !== null) {
-            return cycle;
+        if (!indexByVehicleId.has(vehicleId)) {
+            visit(vehicleId);
         }
     }
 
-    return null;
+    return groups.sort((first, second) =>
+        first.vehicleIds[0].localeCompare(second.vehicleIds[0]),
+    );
+}
+
+function compareDependencies(
+    first: VehicleBlockingDependency,
+    second: VehicleBlockingDependency,
+): number {
+    return (
+        first.blockerId.localeCompare(second.blockerId) ||
+        first.reason.localeCompare(second.reason)
+    );
 }

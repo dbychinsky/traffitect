@@ -1,5 +1,7 @@
 import type { VehicleTypeId } from '#/traffic/vehicles/vehicleTypes';
 import type { TrafficSign } from '#/roads/trafficSigns';
+import type { VehicleBlockingDependency } from '#/traffic/vehicles/vehicleGridlock';
+import type { VehicleId } from '#/traffic/vehicles/vehicleModel';
 
 /**
  * Reports junction admission and clearance events collected by the simulation.
@@ -7,9 +9,42 @@ import type { TrafficSign } from '#/roads/trafficSigns';
 export interface JunctionSimulationMetrics {
     readonly blockedExitAdmissionDenials: number;
     readonly deadlockBreakResolutions: number;
+    readonly deadlockRecoveryAttempts: number;
     readonly priorityCycleResolutions: number;
+    readonly resolvedDeadlocks: number;
     readonly successfulJunctionExits: number;
     readonly totalJunctionAdmissions: number;
+}
+
+/**
+ * Describes a cyclic group that has remained blocked across diagnostics checks.
+ */
+export interface TrafficDeadlockGroup {
+    readonly dependencies: readonly VehicleBlockingDependency[];
+    readonly durationSeconds: number;
+    readonly vehicleIds: readonly VehicleId[];
+}
+
+/**
+ * Lists the known vehicle dependencies for one stopped vehicle.
+ */
+export interface VehicleBlockingState {
+    readonly dependencies: readonly VehicleBlockingDependency[];
+    readonly vehicleId: VehicleId;
+}
+
+/**
+ * Reports the latest traffic state without mutating simulation behavior.
+ */
+export interface TrafficSimulationDiagnostics {
+    readonly blockedVehicleIds: readonly VehicleId[];
+    readonly blockingDependencies: readonly VehicleBlockingState[];
+    readonly deadlockedVehicleIds: readonly VehicleId[];
+    readonly deadlockGroups: readonly TrafficDeadlockGroup[];
+    readonly deadlockRecoveryAttempts: number;
+    readonly movingVehicleIds: readonly VehicleId[];
+    readonly resolvedDeadlocks: number;
+    readonly waitingVehicleIds: readonly VehicleId[];
 }
 
 /**
@@ -53,11 +88,6 @@ export interface VehicleSimulationOptions {
      * Defaults to 60 simulated seconds.
      */
     readonly rerouteWaitSeconds?: number;
-    /**
-     * Standstill time after which a cycle of mutually waiting vehicles is
-     * resolved by removing one of them.
-     */
-    readonly gridlockStandstillSeconds?: number;
     /**
      * Selects the type used by legacy spawns without an explicit type.
      */

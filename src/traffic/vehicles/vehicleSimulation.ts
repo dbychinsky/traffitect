@@ -2,11 +2,17 @@ import type { LaneGraph, LaneMovementType } from '#/traffic/lanes/laneGraph';
 import type {
     JunctionCrossingStop,
     JunctionSimulationMetrics,
+    TrafficDeadlockGroup,
+    TrafficSimulationDiagnostics,
+    VehicleBlockingState,
     VehicleSimulationOptions,
 } from '#/traffic/vehicles/vehicleSimulationTypes';
 export type {
     JunctionCrossingStop,
     JunctionSimulationMetrics,
+    TrafficDeadlockGroup,
+    TrafficSimulationDiagnostics,
+    VehicleBlockingState,
     VehicleSimulationOptions,
 } from '#/traffic/vehicles/vehicleSimulationTypes';
 import {
@@ -82,7 +88,12 @@ import {
     type VehicleSignalState,
 } from '#/traffic/vehicles/signals/vehicleSignals';
 import { DEFAULT_FIXED_STEP_SECONDS } from '#/traffic/vehicles/fixedStep';
-import { findGridlockVictim } from '#/traffic/vehicles/vehicleGridlock';
+import {
+    findGridlockGroups,
+    type GridlockGroup,
+    type VehicleBlockingDependency,
+    type VehicleBlockingReason,
+} from '#/traffic/vehicles/vehicleGridlock';
 import {
     calculateReactionDelay,
     calculateVehicleStepPlan,
@@ -104,6 +115,7 @@ import {
     DEFAULT_GRIDLOCK_STANDSTILL_SECONDS,
     DEFAULT_REROUTE_WAIT_SECONDS,
     GRIDLOCK_CHECK_INTERVAL_SECONDS,
+    GRIDLOCK_PERSISTENCE_SECONDS,
     DEFAULT_VEHICLE_SPEED,
     DISTANCE_EPSILON,
     JUNCTION_CROSSING_STOP_GAP,
@@ -132,9 +144,7 @@ export class VehicleSimulation {
     private connectionMovements: ReadonlyMap<string, LaneMovementType> | null =
         null;
     private rerouteCount: number = 0;
-    private gridlockResolutionCount: number = 0;
     private gridlockCheckSeconds: number = 0;
-    private readonly gridlockStandstillSeconds: number;
     private readonly defaultVehicleTypeId: VehicleTypeId;
     private readonly legacyVehicleDimensions: VehicleDimensions | null;
     private readonly defaultRoute: VehicleRoute | null;
@@ -148,14 +158,22 @@ export class VehicleSimulation {
     >;
     private blockedExitAdmissionDenials: number = 0;
     private deadlockBreakResolutions: number = 0;
+    private deadlockRecoveryAttempts: number = 0;
     private priorityCycleResolutions: number = 0;
+    private resolvedDeadlocks: number = 0;
     private successfulJunctionExits: number = 0;
     private totalJunctionAdmissions: number = 0;
     private readonly physicalCollisionBlockerIdsByVehicle: Map<
         VehicleId,
         ReadonlySet<VehicleId>
     > = new Map();
+    private readonly deadlockFirstObservedSecondsByKey: Map<string, number> =
+        new Map();
+    private readonly deadlockGroupKeys: Set<string> = new Set();
     private stoppedLeaderId: VehicleId | null = null;
+    private simulationSeconds: number = 0;
+    private trafficDiagnostics: TrafficSimulationDiagnostics =
+        createEmptyTrafficDiagnostics();
 
     constructor(
         graph: LaneGraph,
@@ -166,11 +184,6 @@ export class VehicleSimulation {
             options.fixedStepSeconds,
         );
         this.speed = options.speed ?? DEFAULT_VEHICLE_SPEED;
-        this.gridlockStandstillSeconds = Math.max(
-            options.gridlockStandstillSeconds ??
-                DEFAULT_GRIDLOCK_STANDSTILL_SECONDS,
-            0,
-        );
         this.rerouteWaitSeconds = Math.max(
             options.rerouteWaitSeconds ?? DEFAULT_REROUTE_WAIT_SECONDS,
             this.fixedStepSeconds,
@@ -389,14 +402,19 @@ export class VehicleSimulation {
             this.junctionCoordinator.reset();
             this.blockedExitAdmissionDenials = 0;
             this.deadlockBreakResolutions = 0;
+            this.deadlockRecoveryAttempts = 0;
             this.priorityCycleResolutions = 0;
+            this.resolvedDeadlocks = 0;
             this.successfulJunctionExits = 0;
             this.totalJunctionAdmissions = 0;
             this.rerouteCount = 0;
-            this.gridlockResolutionCount = 0;
             this.gridlockCheckSeconds = 0;
+            this.deadlockFirstObservedSecondsByKey.clear();
+            this.deadlockGroupKeys.clear();
             this.physicalCollisionBlockerIdsByVehicle.clear();
             this.stoppedLeaderId = null;
+            this.simulationSeconds = 0;
+            this.trafficDiagnostics = createEmptyTrafficDiagnostics();
             return;
         }
 
@@ -415,7 +433,9 @@ export class VehicleSimulation {
         return Object.freeze({
             blockedExitAdmissionDenials: this.blockedExitAdmissionDenials,
             deadlockBreakResolutions: this.deadlockBreakResolutions,
+            deadlockRecoveryAttempts: this.deadlockRecoveryAttempts,
             priorityCycleResolutions: this.priorityCycleResolutions,
+            resolvedDeadlocks: this.resolvedDeadlocks,
             successfulJunctionExits: this.successfulJunctionExits,
             totalJunctionAdmissions: this.totalJunctionAdmissions,
         });
@@ -541,11 +561,10 @@ export class VehicleSimulation {
     }
 
     /**
-     * Returns how many vehicles were removed to resolve a gridlock since the
-     * last complete reset.
+     * Returns the latest periodic snapshot of vehicle blocking and deadlocks.
      */
-    getGridlockResolutionCount(): number {
-        return this.gridlockResolutionCount;
+    getTrafficDiagnostics(): TrafficSimulationDiagnostics {
+        return this.trafficDiagnostics;
     }
 
     /**
@@ -789,6 +808,7 @@ export class VehicleSimulation {
     }
 
     private advanceFixedStepForVehicles(): void {
+        this.simulationSeconds += this.fixedStepSeconds;
         this.updateReactionDelays();
 
         const plans: Map<VehicleId, VehicleStepPlan> = new Map();
@@ -849,24 +869,7 @@ export class VehicleSimulation {
             this.vehicles.delete(vehicleId);
         }
 
-        this.resolveGridlock();
-    }
-
-    private isYieldingToVehicle(
-        vehicle: VehicleRuntime,
-        other: VehicleRuntime,
-    ): boolean {
-        const vehicleState: JunctionVehicleState | null =
-            this.createJunctionStateForRuntime(vehicle);
-        const otherState: JunctionVehicleState | null =
-            this.createJunctionStateForRuntime(other);
-
-        return (
-            vehicleState !== null &&
-            otherState !== null &&
-            !vehicleState.isInConnection &&
-            this.junctionCoordinator.yieldsTo(vehicleState, otherState)
-        );
+        this.refreshTrafficDiagnostics();
     }
 
     private createJunctionStateForRuntime(
@@ -884,12 +887,9 @@ export class VehicleSimulation {
     }
 
     /**
-     * Removes one vehicle of a cycle in which every vehicle waits for another.
-     *
-     * Vehicles that fill a closed ring of lanes cannot move on their own.
-     * Removing the vehicle that waited longest frees space for the others.
+     * Refreshes bounded, periodic diagnostics for persistent cyclic blocking.
      */
-    private resolveGridlock(): void {
+    private refreshTrafficDiagnostics(): void {
         this.gridlockCheckSeconds += this.fixedStepSeconds;
 
         if (
@@ -901,24 +901,205 @@ export class VehicleSimulation {
 
         this.gridlockCheckSeconds = 0;
 
-        const victimId: VehicleId | null = findGridlockVictim(
-            this.vehicles,
-            this.gridlockStandstillSeconds,
-            (vehicle, other) => this.isYieldingToVehicle(vehicle, other),
+        const dependenciesByVehicleId: ReadonlyMap<
+            VehicleId,
+            readonly VehicleBlockingDependency[]
+        > = this.createBlockingDependencies();
+        const stalledRuntimes: readonly VehicleRuntime[] = [
+            ...this.vehicles.values(),
+        ].filter(
+            (runtime) =>
+                runtime.currentVehicle.movementState === 'running' &&
+                runtime.currentVehicle.speed <= STANDSTILL_SPEED,
         );
+        const detectedGroups = findGridlockGroups(
+            stalledRuntimes.map((runtime) => ({
+                dependencies:
+                    dependenciesByVehicleId.get(runtime.currentVehicle.id) ??
+                    [],
+                id: runtime.currentVehicle.id,
+                isRunning: true,
+                standstillSeconds: runtime.standstillSeconds,
+            })),
+            DEFAULT_GRIDLOCK_STANDSTILL_SECONDS,
+        );
+        const activeGroupKeys: Set<string> = new Set(
+            detectedGroups.map(getDeadlockGroupKey),
+        );
+        const previousDeadlockGroupKeys: readonly string[] = [
+            ...this.deadlockGroupKeys,
+        ];
 
-        if (victimId === null) {
-            return;
+        for (const groupKey of previousDeadlockGroupKeys) {
+            if (!activeGroupKeys.has(groupKey)) {
+                this.deadlockGroupKeys.delete(groupKey);
+                this.resolvedDeadlocks += 1;
+            }
         }
 
-        // reset(vehicleId) also clears the fixed-step accumulator, which this
-        // method must keep because it runs inside an advancing step.
-        this.vehicles.delete(victimId);
-        this.physicalCollisionBlockerIdsByVehicle.delete(victimId);
-        if (this.stoppedLeaderId === victimId) {
-            this.stoppedLeaderId = null;
+        for (const groupKey of this.deadlockFirstObservedSecondsByKey.keys()) {
+            if (!activeGroupKeys.has(groupKey)) {
+                this.deadlockFirstObservedSecondsByKey.delete(groupKey);
+            }
         }
-        this.gridlockResolutionCount += 1;
+
+        const deadlockGroups: TrafficDeadlockGroup[] = [];
+
+        for (const group of detectedGroups) {
+            const groupKey: string = getDeadlockGroupKey(group);
+            const firstObservedSeconds: number =
+                this.deadlockFirstObservedSecondsByKey.get(groupKey) ??
+                this.simulationSeconds;
+            this.deadlockFirstObservedSecondsByKey.set(
+                groupKey,
+                firstObservedSeconds,
+            );
+            const durationSeconds: number =
+                this.simulationSeconds - firstObservedSeconds;
+
+            if (
+                durationSeconds + DISTANCE_EPSILON <
+                GRIDLOCK_PERSISTENCE_SECONDS
+            ) {
+                continue;
+            }
+
+            this.deadlockGroupKeys.add(groupKey);
+            deadlockGroups.push(
+                Object.freeze({
+                    dependencies: Object.freeze([...group.dependencies]),
+                    durationSeconds,
+                    vehicleIds: Object.freeze([...group.vehicleIds]),
+                }),
+            );
+        }
+
+        this.trafficDiagnostics = createTrafficDiagnostics(
+            this.vehicles,
+            dependenciesByVehicleId,
+            deadlockGroups,
+            this.deadlockRecoveryAttempts,
+            this.resolvedDeadlocks,
+        );
+    }
+
+    /**
+     * Collects direct vehicle dependencies without searching the full network.
+     */
+    private createBlockingDependencies(): ReadonlyMap<
+        VehicleId,
+        readonly VehicleBlockingDependency[]
+    > {
+        const stalledRuntimes: readonly VehicleRuntime[] = [
+            ...this.vehicles.values(),
+        ].filter(
+            (runtime) =>
+                runtime.currentVehicle.movementState === 'running' &&
+                runtime.currentVehicle.speed <= STANDSTILL_SPEED,
+        );
+        const stalledIds: ReadonlySet<VehicleId> = new Set(
+            stalledRuntimes.map((runtime) => runtime.currentVehicle.id),
+        );
+        const statesByVehicleId: Map<VehicleId, JunctionVehicleState> =
+            new Map();
+        const dependenciesByVehicleId: Map<
+            VehicleId,
+            readonly VehicleBlockingDependency[]
+        > = new Map();
+
+        for (const runtime of stalledRuntimes) {
+            const state: JunctionVehicleState | null =
+                this.createJunctionStateForRuntime(runtime);
+
+            if (state !== null) {
+                statesByVehicleId.set(runtime.currentVehicle.id, state);
+            }
+        }
+
+        for (const runtime of stalledRuntimes) {
+            const dependencies: Map<string, VehicleBlockingDependency> =
+                new Map();
+            const vehicleId: VehicleId = runtime.currentVehicle.id;
+            const leader: VehicleLeader | null = findLeader(
+                runtime,
+                this.vehicles,
+            );
+
+            if (
+                leader !== null &&
+                stalledIds.has(leader.runtime.currentVehicle.id)
+            ) {
+                addBlockingDependency(
+                    dependencies,
+                    leader.runtime.currentVehicle.id,
+                    'route-leader',
+                );
+            }
+
+            for (const blockerId of this.physicalCollisionBlockerIdsByVehicle.get(
+                vehicleId,
+            ) ?? []) {
+                if (stalledIds.has(blockerId)) {
+                    addBlockingDependency(
+                        dependencies,
+                        blockerId,
+                        'physical-conflict',
+                    );
+                }
+            }
+
+            const targetLaneId: string | null =
+                getApproachingTargetLaneId(runtime);
+
+            if (targetLaneId !== null) {
+                const receivingLane: ReceivingLaneCheck = checkReceivingLane(
+                    runtime,
+                    targetLaneId,
+                    this.vehicles,
+                );
+
+                if (
+                    !receivingLane.hasCapacity &&
+                    receivingLane.blocker !== null &&
+                    stalledIds.has(receivingLane.blocker.currentVehicle.id)
+                ) {
+                    addBlockingDependency(
+                        dependencies,
+                        receivingLane.blocker.currentVehicle.id,
+                        'receiving-lane',
+                    );
+                }
+            }
+
+            const state: JunctionVehicleState | undefined =
+                statesByVehicleId.get(vehicleId);
+
+            if (state !== undefined && !state.isInConnection) {
+                for (const other of statesByVehicleId.values()) {
+                    if (
+                        other.id !== state.id &&
+                        this.junctionCoordinator.yieldsTo(state, other)
+                    ) {
+                        addBlockingDependency(
+                            dependencies,
+                            other.id,
+                            'junction-priority',
+                        );
+                    }
+                }
+            }
+
+            dependenciesByVehicleId.set(
+                vehicleId,
+                Object.freeze(
+                    [...dependencies.values()].sort(
+                        compareBlockingDependencies,
+                    ),
+                ),
+            );
+        }
+
+        return dependenciesByVehicleId;
     }
 
     /**
@@ -1064,6 +1245,13 @@ export class VehicleSimulation {
             return;
         }
 
+        if (
+            this.trafficDiagnostics.deadlockedVehicleIds.includes(
+                runtime.currentVehicle.id,
+            )
+        ) {
+            this.deadlockRecoveryAttempts += 1;
+        }
         runtime.route = detourRoute;
         runtime.routePaths = detourPaths;
         runtime.routeStepIndex = 0;
@@ -1511,6 +1699,121 @@ function createCrossingStopDistances(
     }
 
     return distances;
+}
+
+function createEmptyTrafficDiagnostics(): TrafficSimulationDiagnostics {
+    return Object.freeze({
+        blockedVehicleIds: Object.freeze([]),
+        blockingDependencies: Object.freeze([]),
+        deadlockedVehicleIds: Object.freeze([]),
+        deadlockGroups: Object.freeze([]),
+        deadlockRecoveryAttempts: 0,
+        movingVehicleIds: Object.freeze([]),
+        resolvedDeadlocks: 0,
+        waitingVehicleIds: Object.freeze([]),
+    });
+}
+
+function createTrafficDiagnostics(
+    vehicles: ReadonlyMap<VehicleId, VehicleRuntime>,
+    dependenciesByVehicleId: ReadonlyMap<
+        VehicleId,
+        readonly VehicleBlockingDependency[]
+    >,
+    deadlockGroups: readonly TrafficDeadlockGroup[],
+    deadlockRecoveryAttempts: number,
+    resolvedDeadlocks: number,
+): TrafficSimulationDiagnostics {
+    const blockedVehicleIds: VehicleId[] = [];
+    const blockingDependencies: VehicleBlockingState[] = [];
+    const movingVehicleIds: VehicleId[] = [];
+    const waitingVehicleIds: VehicleId[] = [];
+    const deadlockedVehicleIds: readonly VehicleId[] = deadlockGroups
+        .flatMap((group) => group.vehicleIds)
+        .sort();
+
+    for (const runtime of vehicles.values()) {
+        const vehicle: Vehicle = runtime.currentVehicle;
+
+        if (vehicle.movementState !== 'running') {
+            continue;
+        }
+
+        if (vehicle.speed > STANDSTILL_SPEED) {
+            movingVehicleIds.push(vehicle.id);
+            continue;
+        }
+
+        waitingVehicleIds.push(vehicle.id);
+
+        if (
+            (dependenciesByVehicleId.get(vehicle.id)?.length ?? 0) > 0 ||
+            isBlockedByReceivingLane(runtime, vehicles)
+        ) {
+            blockedVehicleIds.push(vehicle.id);
+        }
+
+        const dependencies: readonly VehicleBlockingDependency[] =
+            dependenciesByVehicleId.get(vehicle.id) ?? [];
+
+        if (dependencies.length > 0) {
+            blockingDependencies.push(
+                Object.freeze({
+                    dependencies: Object.freeze([...dependencies]),
+                    vehicleId: vehicle.id,
+                }),
+            );
+        }
+    }
+
+    return Object.freeze({
+        blockedVehicleIds: Object.freeze(blockedVehicleIds.sort()),
+        blockingDependencies: Object.freeze(
+            blockingDependencies.sort((first, second) =>
+                first.vehicleId.localeCompare(second.vehicleId),
+            ),
+        ),
+        deadlockedVehicleIds: Object.freeze(deadlockedVehicleIds),
+        deadlockGroups: Object.freeze([...deadlockGroups]),
+        deadlockRecoveryAttempts,
+        movingVehicleIds: Object.freeze(movingVehicleIds.sort()),
+        resolvedDeadlocks,
+        waitingVehicleIds: Object.freeze(waitingVehicleIds.sort()),
+    });
+}
+
+function getDeadlockGroupKey(group: GridlockGroup): string {
+    return group.vehicleIds.join('|');
+}
+
+function addBlockingDependency(
+    dependencies: Map<string, VehicleBlockingDependency>,
+    blockerId: VehicleId,
+    reason: VehicleBlockingReason,
+): void {
+    dependencies.set(`${blockerId}|${reason}`, { blockerId, reason });
+}
+
+function compareBlockingDependencies(
+    first: VehicleBlockingDependency,
+    second: VehicleBlockingDependency,
+): number {
+    return (
+        first.blockerId.localeCompare(second.blockerId) ||
+        first.reason.localeCompare(second.reason)
+    );
+}
+
+function isBlockedByReceivingLane(
+    runtime: VehicleRuntime,
+    vehicles: ReadonlyMap<VehicleId, VehicleRuntime>,
+): boolean {
+    const targetLaneId: string | null = getApproachingTargetLaneId(runtime);
+
+    return (
+        targetLaneId !== null &&
+        !checkReceivingLane(runtime, targetLaneId, vehicles).hasCapacity
+    );
 }
 
 function resolveFixedStepSeconds(fixedStepSeconds: number | undefined): number {

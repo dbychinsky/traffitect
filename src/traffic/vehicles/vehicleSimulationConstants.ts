@@ -74,8 +74,8 @@ export const JUNCTION_EXIT_CLEARANCE_FRACTION: number = 1 / 3;
 export const DEFAULT_REROUTE_WAIT_SECONDS: number = 60;
 
 /**
- * Defines how long vehicles must stand still before a cycle of mutually
- * waiting vehicles counts as a gridlock.
+ * Defines how long vehicles must stand still before they are analysed for a
+ * cyclic blocking dependency.
  */
 export const DEFAULT_GRIDLOCK_STANDSTILL_SECONDS: number = 15;
 
@@ -83,6 +83,12 @@ export const DEFAULT_GRIDLOCK_STANDSTILL_SECONDS: number = 15;
  * Defines how often the simulation searches for gridlock cycles.
  */
 export const GRIDLOCK_CHECK_INTERVAL_SECONDS: number = 1;
+
+/**
+ * Defines how long a blocking cycle must remain unchanged before diagnostics
+ * reports it as a deadlock.
+ */
+export const GRIDLOCK_PERSISTENCE_SECONDS: number = 2;
 
 /**
  * Defines the speed below which a running vehicle is standing still.
