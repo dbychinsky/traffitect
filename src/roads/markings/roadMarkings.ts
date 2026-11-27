@@ -33,11 +33,22 @@ import {
     type RoadMarkingColor as RoadMarkingPaintColor,
     type RoadMarkingStandard,
     type RoadMarkingStandardId,
+    type LongitudinalMarkingPattern,
 } from '#/roads/markings/roadMarkingStandards';
 import type { RoadCrosswalk } from '#/roads/markings/crosswalkMarkings';
 import type { TrafficSign } from '#/roads/trafficSigns';
 import type { LaneGraph } from '#/traffic/lanes/laneGraph';
-import { buildTrafficControlMarkings } from '#/roads/markings/trafficControlMarkings';
+import {
+    resolveTrafficControlMarkings,
+    type ResolvedTrafficControlMarking,
+} from '#/roads/markings/trafficControlMarkings';
+import type { TrafficControlMarkingOverride } from '#/roads/markings/roadMarkingConfiguration';
+import {
+    getLongitudinalMarkingBoundaries,
+    type LongitudinalMarkingBoundary,
+    type LongitudinalMarkingBoundaryId,
+    type LongitudinalMarkingSide,
+} from '#/roads/markings/longitudinalMarkingBoundaries';
 import {
     createThroughArrowOutline,
     THROUGH_ARROW_SCENE_LENGTH,
@@ -90,15 +101,42 @@ export type RoadMarkingRole =
 export type RoadMarkingColor = RoadMarkingPaintColor;
 
 /**
+ * Places one longitudinal marking override on a rendered section.
+ *
+ * Distances are measured along the section centre path from its start.
+ * `resolveSectionLongitudinalOverrides` converts persisted segment distances
+ * into this form, so the generator stays independent of the road network.
+ */
+export interface SectionLongitudinalOverride {
+    readonly boundary: LongitudinalMarkingBoundaryId;
+    readonly endDistance: number;
+    readonly pattern: LongitudinalMarkingPattern;
+    readonly sectionId: string;
+    readonly solidSide?: LongitudinalMarkingSide;
+    readonly startDistance: number;
+}
+
+/**
  * Selects the road-marking standard used by the domain generator.
  */
 export interface BuildRoadMarkingsOptions {
+    /**
+     * Player-configured longitudinal marking intervals per section.
+     * They replace the automatic pattern of their line within the same
+     * junction, crosswalk, and STOP or YIELD clipping limits.
+     */
+    readonly longitudinalOverrides?: readonly SectionLongitudinalOverride[];
     /**
      * Crosswalks that end the lines of the section they cross.
      */
     readonly crosswalks?: readonly RoadCrosswalk[];
     readonly laneGraph?: LaneGraph;
     readonly standardId?: RoadMarkingStandardId;
+    /**
+     * Player overrides of the STOP and YIELD markings, applied together with
+     * the traffic signs.
+     */
+    readonly trafficControlOverrides?: readonly TrafficControlMarkingOverride[];
     readonly trafficSigns?: readonly TrafficSign[];
 }
 
@@ -285,6 +323,16 @@ export function buildRoadMarkings(
     const junctionsById: ReadonlyMap<string, RoadJunctionPolygon> = new Map(
         junctions.map((junction) => [junction.nodeId, junction]),
     );
+    const trafficControlMarkings: readonly ResolvedTrafficControlMarking[] =
+        options.laneGraph !== undefined && options.trafficSigns !== undefined
+            ? resolveTrafficControlMarkings(
+                  options.laneGraph,
+                  options.trafficSigns,
+                  standard,
+                  options.crosswalks ?? [],
+                  options.trafficControlOverrides ?? [],
+              )
+            : [];
 
     for (const section of sections) {
         markings.push(
@@ -293,7 +341,10 @@ export function buildRoadMarkings(
                 standard,
                 junctionsById,
                 options.crosswalks ?? [],
-                options.trafficSigns ?? [],
+                trafficControlMarkings,
+                (options.longitudinalOverrides ?? []).filter(
+                    (override) => override.sectionId === section.id,
+                ),
             ),
         );
     }
@@ -312,16 +363,7 @@ export function buildRoadMarkings(
         );
     }
 
-    if (options.laneGraph !== undefined && options.trafficSigns !== undefined) {
-        markings.push(
-            ...buildTrafficControlMarkings(
-                options.laneGraph,
-                options.trafficSigns,
-                standard,
-                options.crosswalks ?? [],
-            ),
-        );
-    }
+    markings.push(...trafficControlMarkings.map(({ marking }) => marking));
 
     return Object.freeze({ markings: Object.freeze(markings), standard });
 }
@@ -394,16 +436,40 @@ function buildSectionMarkings(
     standard: RoadMarkingStandard,
     junctionsById: ReadonlyMap<string, RoadJunctionPolygon>,
     crosswalks: readonly RoadCrosswalk[],
-    trafficSigns: readonly TrafficSign[],
+    trafficControlMarkings: readonly ResolvedTrafficControlMarking[],
+    longitudinalOverrides: readonly SectionLongitudinalOverride[] = [],
 ): readonly RoadMarking[] {
-    // Lane lines stop at the stop line, which exists only at a signed approach.
-    const hasStopLine = (junctionId: string | null): boolean =>
-        junctionId !== null &&
-        getCrosswalkInset(section, junctionId, crosswalks) > 0 &&
-        trafficSigns.some(
-            (sign) =>
-                sign.nodeId === junctionId && sign.segmentId === section.id,
+    // Lane lines end at the junction-side edge of an effective STOP or YIELD
+    // marking. An automatic marking sits one regional gap behind the
+    // crosswalk, a custom marking at its own distance.
+    const getControlMarkingInset = (junctionId: string | null): number => {
+        const controlMarking: ResolvedTrafficControlMarking | undefined =
+            junctionId === null
+                ? undefined
+                : trafficControlMarkings.find(
+                      (marking) =>
+                          marking.nodeId === junctionId &&
+                          marking.segmentId === section.id,
+                  );
+        const crosswalkInset: number = getCrosswalkInset(
+            section,
+            junctionId,
+            crosswalks,
         );
+
+        if (controlMarking === undefined) {
+            return 0;
+        }
+        if (controlMarking.source === 'custom') {
+            const junctionEdge: number =
+                2 * controlMarking.distanceFromJunction -
+                controlMarking.stopDistance;
+
+            return Math.max(0, junctionEdge - crosswalkInset);
+        }
+
+        return crosswalkInset > 0 ? standard.crosswalk.controlMarkingGap : 0;
+    };
     const parent: RoadMarkingParent = Object.freeze({
         type: 'section',
         id: section.id,
@@ -444,12 +510,9 @@ function buildSectionMarkings(
         startBoundarySegments,
         endBoundarySegments,
         additionalBoundarySets,
-        hasStopLine(section.startJunctionId)
-            ? standard.crosswalk.controlMarkingGap
-            : 0,
-        hasStopLine(section.endJunctionId)
-            ? standard.crosswalk.controlMarkingGap
-            : 0,
+        getControlMarkingInset(section.startJunctionId),
+        getControlMarkingInset(section.endJunctionId),
+        longitudinalOverrides,
     );
     const arrows: readonly RoadMarking[] = buildDirectionalArrowMarkings(
         parent,
@@ -669,6 +732,7 @@ function buildProfileLineMarkings(
     additionalBoundarySets: readonly JunctionBoundarySet[] = [],
     dividerStartExtra: number = 0,
     dividerEndExtra: number = 0,
+    longitudinalOverrides: readonly SectionLongitudinalOverride[] = [],
 ): readonly RoadMarking[] {
     const path: readonly RoadPoint[] | null = normalizeRoadPath(points);
 
@@ -688,6 +752,42 @@ function buildProfileLineMarkings(
             endInset > 0 ||
             startBoundarySegments.length > 0 ||
             endBoundarySegments.length > 0);
+    const centerPathLength: number = calculateRoadPathLength(path);
+    const boundaries: readonly LongitudinalMarkingBoundary[] =
+        longitudinalOverrides.length === 0
+            ? []
+            : getLongitudinalMarkingBoundaries(profile, standard.edgeInset);
+    const getBoundaryOverrides = (
+        offset: number,
+        boundaryPath: readonly RoadPoint[],
+    ): readonly PatternInterval[] => {
+        const boundary: LongitudinalMarkingBoundary | undefined =
+            boundaries.find(
+                (candidate) =>
+                    Math.abs(candidate.offset - offset) <= MINIMUM_PATH_LENGTH,
+            );
+        const boundaryPathLength: number =
+            calculateRoadPathLength(boundaryPath);
+
+        return boundary === undefined
+            ? []
+            : longitudinalOverrides
+                  .filter((override) => override.boundary === boundary.id)
+                  .map((override) => ({
+                      from: scalePathDistance(
+                          override.startDistance,
+                          centerPathLength,
+                          boundaryPathLength,
+                      ),
+                      pattern: override.pattern,
+                      solidSide: override.solidSide,
+                      to: scalePathDistance(
+                          override.endDistance,
+                          centerPathLength,
+                          boundaryPathLength,
+                      ),
+                  }));
+    };
     const markings: RoadMarking[] = [
         ...buildRoadEdgeMarkings(
             parent,
@@ -701,6 +801,8 @@ function buildProfileLineMarkings(
             startBoundarySegments,
             endBoundarySegments,
             additionalBoundarySets,
+            getBoundaryOverrides,
+            shouldSuppressShortDash,
         ),
     ];
 
@@ -753,6 +855,42 @@ function buildProfileLineMarkings(
                 ? ([[dashEnd, endDividerDistance]] as const)
                 : []),
         ];
+        const dividerOverrides: readonly PatternInterval[] =
+            getBoundaryOverrides(
+                getDividerOffset(profile, divider),
+                dividerPath,
+            );
+
+        if (dividerOverrides.length > 0) {
+            markings.push(
+                ...buildPatternIntervalMarkings(
+                    `${idPrefix}:${parentId}:lane-divider:${index}`,
+                    parent,
+                    dividerPath,
+                    applyPatternOverrides(
+                        [
+                            ...solidRanges.map(
+                                ([from, to]): PatternInterval => ({
+                                    from,
+                                    pattern: 'solid',
+                                    to,
+                                }),
+                            ),
+                            { from: dashStart, pattern: 'dashed', to: dashEnd },
+                        ],
+                        dividerOverrides,
+                        startDividerDistance,
+                        endDividerDistance,
+                    ),
+                    divider.role,
+                    divider.color,
+                    standard,
+                    shouldSuppressShortDash,
+                ),
+            );
+            continue;
+        }
+
         const marking: DashedRoadLineMarking | null = createDashedLineMarking(
             `${idPrefix}:${parentId}:lane-divider:${index}`,
             parent,
@@ -795,6 +933,51 @@ function buildProfileLineMarkings(
             (divider: RoadDividerPresentation) =>
                 divider.pattern === 'double-solid',
         );
+    const centerOverrides: readonly PatternInterval[] =
+        doubleSolidDivider === undefined
+            ? []
+            : getBoundaryOverrides(
+                  getDividerOffset(profile, doubleSolidDivider),
+                  path,
+              );
+
+    if (doubleSolidDivider !== undefined && centerOverrides.length > 0) {
+        const limits: RoadMarkingPathLimits = getSharedDoubleSolidPathLimits(
+            offsetRoadPath(path, -standard.doubleSolidLineGap / 2),
+            offsetRoadPath(path, standard.doubleSolidLineGap / 2),
+            startInset,
+            centerPathLength - endInset,
+            startBoundarySegments,
+            endBoundarySegments,
+            additionalBoundarySets,
+        );
+
+        return [
+            ...markings,
+            ...buildPatternIntervalMarkings(
+                `${idPrefix}:${parentId}:opposing-divider`,
+                parent,
+                path,
+                applyPatternOverrides(
+                    [
+                        {
+                            from: limits.startDistance,
+                            pattern: 'double-solid',
+                            to: limits.endDistance,
+                        },
+                    ],
+                    centerOverrides,
+                    limits.startDistance,
+                    limits.endDistance,
+                ),
+                doubleSolidDivider.role,
+                doubleSolidDivider.color,
+                standard,
+                shouldSuppressShortDash,
+            ),
+        ];
+    }
+
     const doubleSolid: DoubleSolidRoadLineMarking | null =
         doubleSolidDivider === undefined
             ? null
@@ -955,7 +1138,12 @@ function buildRoadEdgeMarkings(
     startBoundarySegments: readonly JunctionBoundarySegment[] = [],
     endBoundarySegments: readonly JunctionBoundarySegment[] = [],
     additionalBoundarySets: readonly JunctionBoundarySet[] = [],
-): readonly SolidRoadLineMarking[] {
+    getBoundaryOverrides: (
+        offset: number,
+        boundaryPath: readonly RoadPoint[],
+    ) => readonly PatternInterval[] = () => [],
+    shouldSuppressShortDash: boolean = false,
+): readonly RoadMarking[] {
     const edgeOffset: number = getRoadWidth(profile) / 2 - standard.edgeInset;
     const centerPathLength: number = calculateRoadPathLength(path);
 
@@ -965,6 +1153,52 @@ function buildRoadEdgeMarkings(
             edgeOffset * side,
         );
         const edgePathLength: number = calculateRoadPathLength(edgePath);
+        const edgeOverrides: readonly PatternInterval[] = getBoundaryOverrides(
+            edgeOffset * side,
+            edgePath,
+        );
+
+        if (edgeOverrides.length > 0) {
+            const limits: RoadMarkingPathLimits = getJunctionClippedPathLimits(
+                edgePath,
+                scalePathDistance(
+                    startDistance,
+                    centerPathLength,
+                    edgePathLength,
+                ),
+                scalePathDistance(
+                    endDistance,
+                    centerPathLength,
+                    edgePathLength,
+                ),
+                startBoundarySegments,
+                endBoundarySegments,
+                additionalBoundarySets,
+            );
+
+            return buildPatternIntervalMarkings(
+                `${idPrefix}:${parentId}:road-edge:${index}`,
+                parent,
+                edgePath,
+                applyPatternOverrides(
+                    [
+                        {
+                            from: limits.startDistance,
+                            pattern: 'solid',
+                            to: limits.endDistance,
+                        },
+                    ],
+                    edgeOverrides,
+                    limits.startDistance,
+                    limits.endDistance,
+                ),
+                'road-edge',
+                getRoadEdgeColor(profile, side, standard),
+                standard,
+                shouldSuppressShortDash,
+            );
+        }
+
         const markingPath: RoadMarkingPath | null = getClippedMarkingPath(
             edgePath,
             scalePathDistance(startDistance, centerPathLength, edgePathLength),
@@ -986,6 +1220,176 @@ function buildRoadEdgeMarkings(
                   );
 
         return marking === null ? [] : [marking];
+    });
+}
+
+/**
+ * Describes one pattern over a distance range of a line path.
+ */
+interface PatternInterval {
+    readonly from: number;
+    readonly pattern: LongitudinalMarkingPattern;
+    readonly solidSide?: LongitudinalMarkingSide;
+    readonly to: number;
+}
+
+/**
+ * Replaces the automatic pattern of a line wherever an override applies.
+ *
+ * Overrides are clamped to the automatic clipping limits, so a custom line
+ * never reaches into a junction, across a crosswalk, or past a STOP or YIELD
+ * marking.
+ */
+function applyPatternOverrides(
+    automatic: readonly PatternInterval[],
+    overrides: readonly PatternInterval[],
+    limitFrom: number,
+    limitTo: number,
+): readonly PatternInterval[] {
+    const clamped: readonly PatternInterval[] = overrides
+        .map((override) => ({
+            ...override,
+            from: Math.max(limitFrom, Math.min(override.from, override.to)),
+            to: Math.min(limitTo, Math.max(override.from, override.to)),
+        }))
+        .filter((override) => override.to - override.from > MINIMUM_PATH_LENGTH)
+        .sort((first, second) => first.from - second.from);
+    const remaining: PatternInterval[] = automatic.flatMap((interval) => {
+        let parts: readonly PatternInterval[] = [interval];
+
+        for (const override of clamped) {
+            parts = parts.flatMap((part) =>
+                override.to <= part.from || override.from >= part.to
+                    ? [part]
+                    : [
+                          ...(part.from < override.from
+                              ? [{ ...part, to: override.from }]
+                              : []),
+                          ...(part.to > override.to
+                              ? [{ ...part, from: override.to }]
+                              : []),
+                      ],
+            );
+        }
+
+        return parts;
+    });
+
+    return [...remaining, ...clamped]
+        .filter((interval) => interval.to - interval.from > MINIMUM_PATH_LENGTH)
+        .sort((first, second) => first.from - second.from);
+}
+
+/**
+ * Paints the intervals of one line with the existing line primitives.
+ *
+ * A double or asymmetric line uses two strokes at the regional double-line
+ * spacing around the line path.
+ */
+function buildPatternIntervalMarkings(
+    idBase: string,
+    parent: RoadMarkingParent,
+    linePath: readonly RoadPoint[],
+    intervals: readonly PatternInterval[],
+    role: RoadMarkingRole,
+    color: RoadMarkingColor,
+    standard: RoadMarkingStandard,
+    shouldSuppressShortDash: boolean,
+): readonly RoadMarking[] {
+    const halfGap: number = standard.doubleSolidLineGap / 2;
+
+    return intervals.flatMap((interval, index): readonly RoadMarking[] => {
+        const id: string = `${idBase}:interval:${index}`;
+        const solid = (
+            points: readonly RoadPoint[],
+            suffix: string,
+        ): readonly RoadMarking[] => {
+            const markingPath: RoadMarkingPath | null = createMarkingPath(
+                points,
+                interval.from,
+                interval.to,
+            );
+
+            return markingPath === null
+                ? []
+                : [
+                      createSolidLineMarkingFromPath(
+                          `${id}${suffix}`,
+                          parent,
+                          markingPath,
+                          role,
+                          color,
+                          standard,
+                      ),
+                  ];
+        };
+        const dashed = (
+            points: readonly RoadPoint[],
+            suffix: string,
+        ): readonly RoadMarking[] => {
+            const marking: DashedRoadLineMarking | null =
+                createDashedLineMarking(
+                    `${id}${suffix}`,
+                    parent,
+                    points,
+                    interval.from,
+                    interval.to,
+                    role,
+                    color,
+                    standard,
+                    shouldSuppressShortDash,
+                );
+
+            return marking === null ? [] : [marking];
+        };
+
+        switch (interval.pattern) {
+            case 'disabled':
+                return [];
+            case 'solid':
+                return solid(linePath, '');
+            case 'dashed':
+                return dashed(linePath, '');
+            case 'double-solid': {
+                const first: RoadMarkingPath | null = createMarkingPath(
+                    offsetRoadPath(linePath, -halfGap),
+                    interval.from,
+                    interval.to,
+                );
+                const second: RoadMarkingPath | null = createMarkingPath(
+                    offsetRoadPath(linePath, halfGap),
+                    interval.from,
+                    interval.to,
+                );
+
+                return first === null || second === null
+                    ? []
+                    : [
+                          Object.freeze({
+                              color,
+                              id,
+                              kind: 'double-solid-line',
+                              lineGap: halfGap * 2,
+                              parent,
+                              paths: Object.freeze([first, second] as const),
+                              role,
+                              width: standard.lineWidth,
+                          }),
+                      ];
+            }
+            case 'solid-dashed': {
+                const solidOffset: number =
+                    interval.solidSide === 'right' ? halfGap : -halfGap;
+
+                return [
+                    ...solid(offsetRoadPath(linePath, solidOffset), ':solid'),
+                    ...dashed(
+                        offsetRoadPath(linePath, -solidOffset),
+                        ':dashed',
+                    ),
+                ];
+            }
+        }
     });
 }
 

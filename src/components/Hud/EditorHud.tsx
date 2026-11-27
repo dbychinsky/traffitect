@@ -3,6 +3,7 @@ import {
     getHudTools,
     getRoadProfileForHudTool,
     isHudRoadTool,
+    isHudTrafficControlMarkingTool,
     type HudToolDefinition,
 } from '#/components/Hud/editorToolRegistry';
 import { HistoryPanel } from '#/components/Hud/HistoryPanel';
@@ -85,6 +86,17 @@ export function EditorHud(): ReactElement {
             );
             return;
         }
+        if (tool.id === 'lane-lines') {
+            useRoadEditorStore.getState().selectLongitudinalMarkingTool(true);
+            return;
+        }
+        if (isHudTrafficControlMarkingTool(tool.id)) {
+            useRoadEditorStore.getState().selectTrafficControlMarkingEditMode({
+                action: 'place',
+                type: tool.id,
+            });
+            return;
+        }
         if (tool.id === 'crosswalk') {
             useRoadEditorStore
                 .getState()
@@ -157,6 +169,24 @@ function useEditorKeyboardShortcuts(): void {
     const crosswalkEditMode = useRoadEditorStore(
         (state) => state.crosswalkEditMode,
     );
+    const trafficControlMarkingEditMode = useRoadEditorStore(
+        (state) => state.trafficControlMarkingEditMode,
+    );
+    const hasPickedUpMarking: boolean = useRoadEditorStore(
+        (state) => state.selectedTrafficControlMarkingApproach !== null,
+    );
+    const cancelTrafficControlMarkingSelection: () => void = useRoadEditorStore(
+        (state) => state.cancelTrafficControlMarkingSelection,
+    );
+    const isLongitudinalMarkingToolActive: boolean = useRoadEditorStore(
+        (state) => state.isLongitudinalMarkingToolActive,
+    );
+    const hasLongitudinalAnchor: boolean = useRoadEditorStore(
+        (state) => state.longitudinalMarkingAnchor !== null,
+    );
+    const cancelLongitudinalMarkingAnchor: () => void = useRoadEditorStore(
+        (state) => state.cancelLongitudinalMarkingAnchor,
+    );
     const redo: () => void = useRoadEditorStore((state) => state.redo);
     const undo: () => void = useRoadEditorStore((state) => state.undo);
     const closeCatalogue = useHudStore((state) => state.closeCatalogue);
@@ -196,11 +226,21 @@ function useEditorKeyboardShortcuts(): void {
                 cancelRoad();
                 return;
             }
+            if (hasPickedUpMarking) {
+                cancelTrafficControlMarkingSelection();
+                return;
+            }
+            if (hasLongitudinalAnchor) {
+                cancelLongitudinalMarkingAnchor();
+                return;
+            }
             if (
                 isRoadToolActive ||
                 isRoadRemovalToolActive ||
                 trafficSignEditMode !== null ||
-                crosswalkEditMode !== null
+                crosswalkEditMode !== null ||
+                trafficControlMarkingEditMode !== null ||
+                isLongitudinalMarkingToolActive
             ) {
                 deactivateRoadTool();
                 return;
@@ -215,16 +255,22 @@ function useEditorKeyboardShortcuts(): void {
     }, [
         activateRoadTool,
         activeCategory,
+        cancelLongitudinalMarkingAnchor,
         cancelRoad,
+        cancelTrafficControlMarkingSelection,
         closeCatalogue,
         crosswalkEditMode,
         deactivateRoadTool,
         draft,
         finishRoad,
+        hasLongitudinalAnchor,
+        hasPickedUpMarking,
+        isLongitudinalMarkingToolActive,
         isRoadRemovalToolActive,
         isRoadToolActive,
         redo,
         selectedRoadShape,
+        trafficControlMarkingEditMode,
         trafficSignEditMode,
         undo,
     ]);

@@ -1,10 +1,11 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { EditorHud } from '#/components/Hud/EditorHud';
 import { HudPanel } from '#/components/Hud/HudPanel';
 import { createRoadNetwork } from '#/roads/network';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 import { useHudStore } from '#/state/hudStore';
+import { DEFAULT_LONGITUDINAL_MARKING_TOOL_SETTINGS } from '#/state/longitudinalMarkingEditing';
 
 describe('EditorHud', () => {
     beforeEach(() => {
@@ -25,6 +26,14 @@ describe('EditorHud', () => {
             selectedRoadShape: 'straight',
             selectedSegmentCrosswalkId: null,
             trafficSignEditMode: null,
+            trafficControlMarkingEditMode: null,
+            hoveredTrafficControlMarking: null,
+            selectedTrafficControlMarkingApproach: null,
+            isLongitudinalMarkingToolActive: false,
+            longitudinalMarkingSettings:
+                DEFAULT_LONGITUDINAL_MARKING_TOOL_SETTINGS,
+            hoveredLongitudinalMarking: null,
+            longitudinalMarkingAnchor: null,
             undoStack: [],
         });
     });
@@ -130,6 +139,142 @@ describe('EditorHud', () => {
 
         fireEvent.click(screen.getByRole('button', { name: 'Signs' }));
         expect(useRoadEditorStore.getState().trafficSignEditMode).toBe('yield');
+    });
+
+    it('offers STOP and YIELD markings in the markings catalogue with direct actions', () => {
+        render(<EditorHud />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Markings' }));
+        expect(
+            screen.getByRole('button', { name: 'Crosswalk' }),
+        ).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'STOP line' }));
+
+        expect(
+            useRoadEditorStore.getState().trafficControlMarkingEditMode,
+        ).toEqual({ action: 'place', type: 'stop-line' });
+        expect(
+            screen.getByRole('heading', { name: 'STOP line' }),
+        ).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Move STOP line' }));
+        expect(
+            useRoadEditorStore.getState().trafficControlMarkingEditMode,
+        ).toEqual({ action: 'move', type: 'stop-line' });
+        expect(
+            screen.getByText('Select a STOP line to move.'),
+        ).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'YIELD line' }));
+        expect(
+            screen.getByRole('button', {
+                name: 'Restore automatic YIELD line',
+            }),
+        ).toBeInTheDocument();
+        expect(
+            screen.queryByRole('heading', { name: 'STOP line' }),
+        ).not.toBeInTheDocument();
+    });
+
+    it('uses Escape to drop a picked-up marking before leaving the tool', () => {
+        render(<EditorHud />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Markings' }));
+        fireEvent.click(screen.getByRole('button', { name: 'YIELD line' }));
+        act(() =>
+            useRoadEditorStore.setState({
+                selectedTrafficControlMarkingApproach: {
+                    nodeId: 'junction',
+                    segmentId: 'side',
+                },
+                trafficControlMarkingEditMode: {
+                    action: 'move',
+                    type: 'yield-line',
+                },
+            }),
+        );
+
+        fireEvent.keyDown(window, { key: 'Escape' });
+        expect(
+            useRoadEditorStore.getState().selectedTrafficControlMarkingApproach,
+        ).toBeNull();
+        expect(
+            useRoadEditorStore.getState().trafficControlMarkingEditMode,
+        ).not.toBeNull();
+
+        fireEvent.keyDown(window, { key: 'Escape' });
+        expect(
+            useRoadEditorStore.getState().trafficControlMarkingEditMode,
+        ).toBeNull();
+        expect(useHudStore.getState().activeCategory).toBe('markings');
+    });
+
+    it('offers lane lines with pattern, scope, and orientation controls', () => {
+        render(<EditorHud />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Markings' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Lane lines' }));
+
+        expect(
+            useRoadEditorStore.getState().isLongitudinalMarkingToolActive,
+        ).toBe(true);
+        expect(
+            screen.queryByRole('button', { name: 'Solid stripe on the left' }),
+        ).not.toBeInTheDocument();
+
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Solid and dashed line' }),
+        );
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Solid stripe on the left' }),
+        );
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Edit a section of the line' }),
+        );
+
+        expect(
+            useRoadEditorStore.getState().longitudinalMarkingSettings,
+        ).toEqual({
+            choice: 'solid-dashed',
+            scope: 'section',
+            solidSide: 'right',
+        });
+        expect(
+            screen.getByRole('button', { name: 'Automatic lines' }),
+        ).toBeInTheDocument();
+    });
+
+    it('uses Escape to drop a section start before leaving the line tool', () => {
+        render(<EditorHud />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Markings' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Lane lines' }));
+        act(() =>
+            useRoadEditorStore.setState({
+                longitudinalMarkingAnchor: {
+                    boundary: 'center',
+                    distanceAlongSegment: 2,
+                    offset: 0,
+                    position: { x: 2, z: 0 },
+                    role: 'opposing-direction-divider',
+                    segmentId: 'road',
+                    segmentLength: 10,
+                },
+            }),
+        );
+
+        fireEvent.keyDown(window, { key: 'Escape' });
+        expect(
+            useRoadEditorStore.getState().longitudinalMarkingAnchor,
+        ).toBeNull();
+        expect(
+            useRoadEditorStore.getState().isLongitudinalMarkingToolActive,
+        ).toBe(true);
+
+        fireEvent.keyDown(window, { key: 'Escape' });
+        expect(
+            useRoadEditorStore.getState().isLongitudinalMarkingToolActive,
+        ).toBe(false);
     });
 
     it('stops HUD pointer input before it reaches the scene container', () => {

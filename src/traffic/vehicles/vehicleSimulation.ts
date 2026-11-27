@@ -152,10 +152,9 @@ export class VehicleSimulation {
     private readonly vehicles: Map<VehicleId, VehicleRuntime> = new Map();
     private readonly graph: LaneGraph;
     private readonly junctionCoordinator: JunctionCoordinator;
-    private readonly crossingStopDistancesByConnection: ReadonlyMap<
-        string,
-        number
-    >;
+    private crossingStopDistancesByConnection: ReadonlyMap<string, number> =
+        new Map();
+    private controlLineConnectionIds: ReadonlySet<string> = new Set();
     private blockedExitAdmissionDenials: number = 0;
     private deadlockBreakResolutions: number = 0;
     private deadlockRecoveryAttempts: number = 0;
@@ -218,21 +217,43 @@ export class VehicleSimulation {
             this.fixedStepSeconds,
             options.trafficSigns ?? [],
         );
+        this.updateCrossingStops(options.crossingStops ?? []);
+    }
+
+    /**
+     * Replaces the junction stop positions of crossings and STOP or YIELD
+     * lines without touching vehicles.
+     *
+     * Marking edits use it, so moving or removing paint never resets,
+     * teleports, or removes a running vehicle.
+     */
+    updateCrossingStops(crossingStops: readonly JunctionCrossingStop[]): void {
         this.crossingStopDistancesByConnection = createCrossingStopDistances(
-            graph,
-            options.crossingStops ?? [],
+            this.graph,
+            crossingStops,
+        );
+        this.controlLineConnectionIds = new Set(
+            createCrossingStopDistances(
+                this.graph,
+                crossingStops.filter((stop) => stop.isControlLine === true),
+            ).keys(),
         );
     }
 
     /**
      * Returns where a vehicle stops for a STOP sign.
      *
-     * The STOP line is drawn behind the crossing when the sign stands closer to
-     * the junction, so the vehicle also stops behind the crossing.
+     * A vehicle stops behind the effective STOP line.
+     * Without a line, it stops at the farther of the sign and the crossing, so
+     * removing the paint never lets it skip the stop or enter the crossing.
      */
     private getMandatoryStopDistance(connectionId: string): number {
         const signDistance: number | null =
             this.junctionCoordinator.getApproachStopDistance(connectionId);
+
+        if (this.controlLineConnectionIds.has(connectionId)) {
+            return this.getYieldStopDistance(connectionId);
+        }
 
         return signDistance === null
             ? this.getYieldStopDistance(connectionId)

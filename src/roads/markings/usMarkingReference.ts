@@ -36,6 +36,12 @@ export const US_MARKING_DIMENSIONS = Object.freeze({
     yieldTriangleHeight: 27 / 12,
     yieldTriangleGap: 6 / 12,
     controlCrosswalkGap: 4,
+    /**
+     * Without a marked crosswalk, MUTCD places stop and yield lines 4 to 30 ft
+     * from the nearest edge of the intersecting traveled way.
+     */
+    controlLineMinimumSetback: 4,
+    controlLineMaximumSetback: 30,
     crosswalkDepth: 6,
     crosswalkBarWidth: 18 / 12,
     crosswalkBarGap: 24 / 12,

@@ -10,12 +10,15 @@ export type HudToolCategory = 'demolition' | 'markings' | 'roads' | 'signs';
  */
 export type HudToolId =
     | 'crosswalk'
+    | 'lane-lines'
     | 'demolish-road'
     | 'road-four-lane'
     | 'road-one-lane'
     | 'road-two-lane'
     | 'sign-stop'
-    | 'sign-yield';
+    | 'sign-yield'
+    | 'stop-line'
+    | 'yield-line';
 
 /**
  * Holds presentation-only HUD state.

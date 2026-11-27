@@ -43,6 +43,15 @@ remains just behind the line.
 YIELD signs wait for conflicting priority traffic. They do not block movements
 that have no geometric conflict.
 
+Signs and pavement markings are independent.
+A player can disable or move the STOP or YIELD marking of a signed approach.
+A STOP sign without its line still requires a full stop at the farther of the
+sign position and the crosswalk.
+A YIELD sign without its row still yields.
+A STOP line or YIELD row without a sign only sets the waiting position of a
+vehicle that has to wait anyway. It adds no stop and no priority rule.
+See [STOP and YIELD Marking Management](../development/stop-yield-marking-management.md).
+
 The sign-control rule runs before road-weight, left-turn, and priority-to-right
 rules. A STOP or YIELD approach yields to an uncontrolled approach. When both
 approaches have signs, neither sign gives priority over the other; the default

@@ -51,6 +51,27 @@ export const HUD_TOOLS: readonly HudToolDefinition[] = Object.freeze([
         shortLabel: 'Crosswalk',
     },
     {
+        category: 'markings',
+        icon: 'lane-lines',
+        id: 'lane-lines',
+        label: 'Lane lines',
+        shortLabel: 'Lines',
+    },
+    {
+        category: 'markings',
+        icon: 'stop-line',
+        id: 'stop-line',
+        label: 'STOP line',
+        shortLabel: 'STOP line',
+    },
+    {
+        category: 'markings',
+        icon: 'yield-line',
+        id: 'yield-line',
+        label: 'YIELD line',
+        shortLabel: 'YIELD line',
+    },
+    {
         category: 'signs',
         icon: 'stop-sign',
         id: 'sign-stop',
@@ -96,6 +117,15 @@ export function getHudTools(
     category: HudToolCategory,
 ): readonly HudToolDefinition[] {
     return HUD_TOOLS.filter((tool) => tool.category === category);
+}
+
+/**
+ * Narrows an editor tool to a STOP or YIELD marking tool.
+ */
+export function isHudTrafficControlMarkingTool(
+    tool: HudToolId | undefined,
+): tool is Extract<HudToolId, 'stop-line' | 'yield-line'> {
+    return tool === 'stop-line' || tool === 'yield-line';
 }
 
 /**

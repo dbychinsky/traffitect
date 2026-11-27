@@ -15,6 +15,12 @@ export type RoadIconKind =
     | 'crosswalk'
     | 'curved-four'
     | 'history'
+    | 'lane-lines'
+    | 'line-dashed'
+    | 'line-double'
+    | 'line-none'
+    | 'line-solid'
+    | 'line-solid-dashed'
     | 'one-way'
     | 'magnet'
     | 'pause'
@@ -26,7 +32,9 @@ export type RoadIconKind =
     | 'restore'
     | 'road-type'
     | 'settings'
+    | 'stop-line'
     | 'stop-sign'
+    | 'yield-line'
     | 'yield-sign'
     | 'two-way';
 
@@ -151,6 +159,43 @@ export function RoadIcon({
         );
     }
 
+    if (kind === 'lane-lines') {
+        return (
+            <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
+                <path d="M12 8v32M36 8v32" />
+                <path d="M24 8v7M24 21v7M24 34v6" />
+            </svg>
+        );
+    }
+
+    if (
+        kind === 'line-dashed' ||
+        kind === 'line-double' ||
+        kind === 'line-none' ||
+        kind === 'line-solid' ||
+        kind === 'line-solid-dashed'
+    ) {
+        return <LinePatternIcon kind={kind} />;
+    }
+
+    if (kind === 'stop-line') {
+        return (
+            <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
+                <path d="M14 8v32M34 8v32" />
+                <path d="M14 30h20" strokeWidth={6} />
+            </svg>
+        );
+    }
+
+    if (kind === 'yield-line') {
+        return (
+            <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
+                <path d="M8 8v32M40 8v32" />
+                <path d="m13 22 5 9 5-9ZM25 22l5 9 5-9Z" />
+            </svg>
+        );
+    }
+
     if (kind === 'stop-sign') {
         return (
             <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
@@ -218,6 +263,33 @@ export function RoadIcon({
             <path d="M8 17h32" />
             <path d="M8 31h32" />
             <path d="M12 24h24" strokeDasharray="4 4" />
+        </svg>
+    );
+}
+
+function LinePatternIcon({
+    kind,
+}: {
+    readonly kind:
+        | 'line-dashed'
+        | 'line-double'
+        | 'line-none'
+        | 'line-solid'
+        | 'line-solid-dashed';
+}): ReactElement {
+    const paths: Readonly<Record<typeof kind, readonly string[]>> = {
+        'line-dashed': ['M24 6v8M24 20v8M24 34v8'],
+        'line-double': ['M20 6v36', 'M28 6v36'],
+        'line-none': ['M14 34 34 14', 'M24 6v4M24 38v4'],
+        'line-solid': ['M24 6v36'],
+        'line-solid-dashed': ['M20 6v36', 'M28 6v8M28 20v8M28 34v8'],
+    };
+
+    return (
+        <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
+            {paths[kind].map((path) => (
+                <path key={path} d={path} />
+            ))}
         </svg>
     );
 }

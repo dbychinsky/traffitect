@@ -44,12 +44,34 @@ import {
     type RoadMarkingStandard,
     type RoadMarkingStandardId,
 } from '#/roads/markings/roadMarkingStandards';
-import type {
-    RoadConnection,
-    RoadNetwork as RoadNetworkData,
-    RoadSegmentHit,
+import {
+    resolveRoadSegmentPoints,
+    type RoadConnection,
+    type RoadNetwork as RoadNetworkData,
+    type RoadSegmentHit,
 } from '#/roads/network';
 import { getTrafficSigns } from '#/roads/trafficSigns';
+import { getTrafficControlMarkingOverrides } from '#/roads/markings/roadMarkingConfiguration';
+import type { TrafficControlMarkingSelection } from '#/roads/markings/trafficControlMarkingPlacement';
+import { resolveSectionLongitudinalOverrides } from '#/roads/markings/longitudinalMarkingResolution';
+import type { LongitudinalMarkingSelection } from '#/roads/markings/longitudinalMarkingPlacement';
+import {
+    getLongitudinalMarkingEditError,
+    getLongitudinalMarkingInterval,
+    type LongitudinalMarkingToolSettings,
+} from '#/state/longitudinalMarkingEditing';
+import {
+    createSegmentPath,
+    distanceToPathPoint,
+} from '#/roads/markings/roadMarkingResolution';
+import {
+    createMarkingPath,
+    offsetRoadPath,
+} from '#/roads/markings/roadMarkingPathGeometry';
+
+/** Width of the editor stroke that marks the selected longitudinal line. */
+const LONGITUDINAL_HIGHLIGHT_WIDTH: number = 0.08;
+import type { TrafficControlMarkingEditMode } from '#/state/trafficControlMarkingEditing';
 import { buildPedestrianCrossingSignAssemblies } from '#/roads/pedestrianCrossingSigns';
 import { buildLaneGraph, type LaneGraph } from '#/traffic/lanes/laneGraph';
 import {
@@ -160,7 +182,14 @@ export function RoadNetwork(): ReactElement {
             buildRoadMarkings(layout, {
                 crosswalks,
                 laneGraph,
+                longitudinalOverrides: resolveSectionLongitudinalOverrides(
+                    network,
+                    layout,
+                    markingStandard,
+                ),
                 standardId: activeRegion.roadMarkingStandardId,
+                trafficControlOverrides:
+                    getTrafficControlMarkingOverrides(network),
                 trafficSigns: getTrafficSigns(network),
             }),
         [
@@ -168,6 +197,7 @@ export function RoadNetwork(): ReactElement {
             crosswalks,
             laneGraph,
             layout,
+            markingStandard,
             network,
         ],
     );
@@ -325,6 +355,14 @@ export function RoadNetwork(): ReactElement {
             {isRoadRemovalToolActive && hoveredRoadSegment !== null ? (
                 <RoadRemovalMarker hit={hoveredRoadSegment} />
             ) : null}
+            <TrafficControlMarkingEditorPreview
+                standard={markingLayout.standard}
+            />
+            <LongitudinalMarkingEditorPreview
+                layout={layout}
+                network={network}
+                standard={markingLayout.standard}
+            />
             {crosswalkEditMode !== null && hoveredCrosswalkApproach !== null ? (
                 <CrosswalkApproachMarker
                     editMode={crosswalkEditMode}
@@ -468,6 +506,8 @@ function RoadJunction({
 }
 
 interface RoadMarkingMeshesProps {
+    /** Paints every marking in one editor highlight colour. */
+    readonly color?: string;
     readonly isDepthTestEnabled?: boolean;
     readonly markingGeometries: readonly RoadMarkingGeometry[];
     readonly opacity?: number;
@@ -477,6 +517,7 @@ interface RoadMarkingMeshesProps {
 }
 
 function RoadMarkingMeshes({
+    color,
     isDepthTestEnabled: depthTest = true,
     markingGeometries,
     opacity = 1,
@@ -493,7 +534,7 @@ function RoadMarkingMeshes({
                     renderOrder={renderOrder}
                 >
                     <meshBasicMaterial
-                        color={standard[markingGeometry.color]}
+                        color={color ?? standard[markingGeometry.color]}
                         depthTest={depthTest}
                         opacity={opacity}
                         side={DoubleSide}
@@ -896,6 +937,255 @@ interface RoadConnectionMarkerProps {
 
 interface RoadRemovalMarkerProps {
     readonly hit: RoadSegmentHit;
+}
+
+interface LongitudinalMarkingEditorPreviewProps {
+    readonly layout: RoadRenderLayout;
+    readonly network: RoadNetworkData;
+    readonly standard: RoadMarkingStandard;
+}
+
+/**
+ * Highlights only the selected longitudinal line over the interval that a
+ * click would edit, clipped to the visible road section.
+ *
+ * The committed network is not changed while the pointer moves.
+ */
+function LongitudinalMarkingEditorPreview({
+    layout,
+    network,
+    standard,
+}: LongitudinalMarkingEditorPreviewProps): ReactElement | null {
+    const isActive: boolean = useRoadEditorStore(
+        (state) => state.isLongitudinalMarkingToolActive,
+    );
+    const selection: LongitudinalMarkingSelection | null = useRoadEditorStore(
+        (state) => state.hoveredLongitudinalMarking,
+    );
+    const anchor: LongitudinalMarkingSelection | null = useRoadEditorStore(
+        (state) => state.longitudinalMarkingAnchor,
+    );
+    const settings: LongitudinalMarkingToolSettings = useRoadEditorStore(
+        (state) => state.longitudinalMarkingSettings,
+    );
+    const highlight: RoadMarking | null = useMemo(
+        () =>
+            !isActive || selection === null
+                ? null
+                : createLongitudinalHighlight(
+                      network,
+                      layout,
+                      selection,
+                      getLongitudinalMarkingInterval(
+                          settings,
+                          selection,
+                          anchor,
+                      ),
+                  ),
+        [anchor, isActive, layout, network, selection, settings],
+    );
+    const geometries: readonly RoadMarkingGeometry[] = useMemo(
+        () =>
+            createRoadMarkingGeometries(highlight === null ? [] : [highlight]),
+        [highlight],
+    );
+
+    if (!isActive || selection === null) {
+        return null;
+    }
+
+    const isValid: boolean =
+        getLongitudinalMarkingEditError(
+            standard,
+            settings,
+            selection,
+            anchor,
+        ) === null;
+    const color: string = isValid
+        ? sceneColors.roadPreviewValid
+        : sceneColors.roadRemoval;
+
+    return (
+        <group>
+            <RoadMarkingMeshes
+                color={color}
+                isDepthTestEnabled={false}
+                isTransparent
+                markingGeometries={geometries}
+                opacity={0.75}
+                renderOrder={4}
+                standard={standard}
+            />
+            {[anchor, selection].map((point, index) =>
+                point === null ? null : (
+                    <mesh
+                        key={index}
+                        position={[
+                            point.position.x,
+                            ROAD_ELEVATION + ROAD_MARKING_ELEVATION,
+                            point.position.z,
+                        ]}
+                        rotation-x={-Math.PI / 2}
+                    >
+                        <ringGeometry args={[0.08, 0.14, END_CAP_SEGMENTS]} />
+                        <meshBasicMaterial color={color} side={DoubleSide} />
+                    </mesh>
+                ),
+            )}
+        </group>
+    );
+}
+
+/**
+ * Creates a wide stroke along one longitudinal line of a rendered section.
+ */
+function createLongitudinalHighlight(
+    network: RoadNetworkData,
+    layout: RoadRenderLayout,
+    selection: LongitudinalMarkingSelection,
+    interval: { readonly endDistance: number; readonly startDistance: number },
+): RoadMarking | null {
+    const section = layout.sections.find(
+        (candidate) => candidate.id === selection.segmentId,
+    );
+    const segment = network.segments.find(
+        (candidate) => candidate.id === selection.segmentId,
+    );
+    const endpoints =
+        segment === undefined
+            ? null
+            : resolveRoadSegmentPoints(network, segment);
+
+    if (section === undefined || segment === undefined || endpoints === null) {
+        return null;
+    }
+
+    const sectionStart: number = distanceToPathPoint(
+        createSegmentPath(segment, endpoints),
+        section.startPoint,
+    );
+    const linePoints = offsetRoadPath(section.pathPoints, selection.offset);
+    const lineLength: number = calculateRoadPathLength(linePoints);
+    const scale: number =
+        calculateRoadPathLength(section.pathPoints) <= 0
+            ? 1
+            : lineLength / calculateRoadPathLength(section.pathPoints);
+    const path = createMarkingPath(
+        linePoints,
+        Math.max(0, (interval.startDistance - sectionStart) * scale),
+        Math.min(lineLength, (interval.endDistance - sectionStart) * scale),
+    );
+
+    return path === null
+        ? null
+        : {
+              color: 'white',
+              id: 'longitudinal-highlight',
+              kind: 'solid-line',
+              parent: { id: section.id, type: 'section' },
+              path,
+              role: selection.role,
+              width: LONGITUDINAL_HIGHLIGHT_WIDTH,
+          };
+}
+
+interface TrafficControlMarkingEditorPreviewProps {
+    readonly standard: RoadMarkingStandard;
+}
+
+/**
+ * Shows the STOP or YIELD marking tool feedback under the pointer.
+ *
+ * Place and the second step of move show a translucent candidate marking, or
+ * a red ring where the marking is not allowed.
+ * Remove, restore, and the first step of move highlight the current marking
+ * of the tool type.
+ */
+function TrafficControlMarkingEditorPreview({
+    standard,
+}: TrafficControlMarkingEditorPreviewProps): ReactElement | null {
+    const mode: TrafficControlMarkingEditMode | null = useRoadEditorStore(
+        (state) => state.trafficControlMarkingEditMode,
+    );
+    const selection: TrafficControlMarkingSelection | null = useRoadEditorStore(
+        (state) => state.hoveredTrafficControlMarking,
+    );
+    const hasPickedUpMarking: boolean = useRoadEditorStore(
+        (state) => state.selectedTrafficControlMarkingApproach !== null,
+    );
+    const showsCandidate: boolean =
+        mode !== null &&
+        (mode.action === 'place' ||
+            (mode.action === 'move' && hasPickedUpMarking));
+    const candidate: RoadMarking | null =
+        selection !== null && showsCandidate && selection.placement.success
+            ? selection.placement.marking.marking
+            : null;
+    const highlighted: RoadMarking | null =
+        selection !== null &&
+        mode !== null &&
+        !showsCandidate &&
+        selection.effectiveMarking?.type === mode.type
+            ? selection.effectiveMarking.marking
+            : null;
+    const candidateGeometries: readonly RoadMarkingGeometry[] = useMemo(
+        () =>
+            createRoadMarkingGeometries(candidate === null ? [] : [candidate]),
+        [candidate],
+    );
+    const highlightedGeometries: readonly RoadMarkingGeometry[] = useMemo(
+        () =>
+            createRoadMarkingGeometries(
+                highlighted === null ? [] : [highlighted],
+            ),
+        [highlighted],
+    );
+
+    if (mode === null || selection === null) {
+        return null;
+    }
+
+    const isInvalidCandidate: boolean =
+        showsCandidate && !selection.placement.success;
+    const ringColor: string =
+        isInvalidCandidate || mode.action === 'remove'
+            ? sceneColors.roadRemoval
+            : sceneColors.roadPreviewValid;
+
+    return (
+        <group>
+            <RoadMarkingMeshes
+                isDepthTestEnabled={false}
+                isTransparent
+                markingGeometries={candidateGeometries}
+                opacity={0.6}
+                renderOrder={4}
+                standard={standard}
+            />
+            <RoadMarkingMeshes
+                color={ringColor}
+                isDepthTestEnabled={false}
+                isTransparent
+                markingGeometries={highlightedGeometries}
+                opacity={0.85}
+                renderOrder={4}
+                standard={standard}
+            />
+            {candidate === null && highlighted === null ? (
+                <mesh
+                    position={[
+                        selection.position.x,
+                        ROAD_ELEVATION + ROAD_MARKING_ELEVATION,
+                        selection.position.z,
+                    ]}
+                    rotation-x={-Math.PI / 2}
+                >
+                    <ringGeometry args={[0.16, 0.28, END_CAP_SEGMENTS]} />
+                    <meshBasicMaterial color={ringColor} side={DoubleSide} />
+                </mesh>
+            ) : null}
+        </group>
+    );
 }
 
 interface CrosswalkApproachMarkerProps {

@@ -21,6 +21,21 @@ export type RoadMarkingColor = 'white' | 'yellow';
 export type RoadMarkingLinePattern = 'dashed' | 'double-solid';
 
 /**
+ * Identifies the traffic meaning of an editable longitudinal marking line.
+ */
+export type LongitudinalMarkingRole =
+    'lane-divider' | 'opposing-direction-divider' | 'road-edge';
+
+/**
+ * Identifies a configurable longitudinal marking pattern.
+ *
+ * `solid-dashed` is asymmetric: one side of the line is solid, the other
+ * dashed.
+ */
+export type LongitudinalMarkingPattern =
+    'dashed' | 'disabled' | 'double-solid' | 'solid' | 'solid-dashed';
+
+/**
  * Identifies the traffic meaning of a road divider.
  */
 export type RoadDividerRole = 'lane-divider' | 'opposing-direction-divider';
@@ -57,6 +72,16 @@ export interface RoadProfileTransitionPresentation {
  * Defines the regional presentation of automatic traffic-control markings.
  */
 export interface TrafficControlMarkingPresentation {
+    /**
+     * Largest distance between the junction mouth and the junction-side edge
+     * of a manually placed STOP or YIELD marking.
+     */
+    readonly maximumJunctionSetback: number;
+    /**
+     * Smallest distance between the junction mouth and the junction-side edge
+     * of a manually placed STOP or YIELD marking.
+     */
+    readonly minimumJunctionSetback: number;
     readonly stopLineWidth: number;
     readonly yieldTriangleBaseWidth: number;
     readonly yieldTriangleGap: number;
@@ -88,6 +113,12 @@ export interface RoadMarkingStandard {
     /** Length of the solid lane line on the approach to a junction. */
     readonly approachSolidLength: number;
     readonly directionalArrowColor: RoadMarkingColor;
+    /**
+     * Longitudinal patterns the regional standard permits for each line role.
+     */
+    readonly longitudinalPatterns: Readonly<
+        Record<LongitudinalMarkingRole, readonly LongitudinalMarkingPattern[]>
+    >;
     readonly profileMarkings: Readonly<
         Record<RoadProfile, RoadProfileMarkingPresentation>
     >;
@@ -119,6 +150,24 @@ export const ROAD_MARKING_STANDARDS: Readonly<
         edgeInset: 0.07,
         id: 'US',
         lineWidth: markingFeetToScene(US_MARKING_DIMENSIONS.normalLineWidth),
+        // MUTCD Part 3: a yellow centre line is broken, solid and broken, or
+        // double solid. A white lane line is broken, solid (lane change
+        // discouraged), or double solid (prohibited). Edge lines are solid.
+        longitudinalPatterns: Object.freeze({
+            'lane-divider': Object.freeze([
+                'dashed',
+                'solid',
+                'double-solid',
+                'disabled',
+            ] as const),
+            'opposing-direction-divider': Object.freeze([
+                'dashed',
+                'solid-dashed',
+                'double-solid',
+                'disabled',
+            ] as const),
+            'road-edge': Object.freeze(['solid', 'disabled'] as const),
+        }),
         profileMarkings: Object.freeze({
             'four-lane': Object.freeze({
                 dividerPresentations: Object.freeze([
@@ -201,6 +250,12 @@ export const ROAD_MARKING_STANDARDS: Readonly<
         }),
         shouldSuppressShortJunctionDash: true,
         trafficControl: Object.freeze({
+            maximumJunctionSetback: markingFeetToScene(
+                US_MARKING_DIMENSIONS.controlLineMaximumSetback,
+            ),
+            minimumJunctionSetback: markingFeetToScene(
+                US_MARKING_DIMENSIONS.controlLineMinimumSetback,
+            ),
             stopLineWidth: markingFeetToScene(
                 US_MARKING_DIMENSIONS.stopLineWidth,
             ),

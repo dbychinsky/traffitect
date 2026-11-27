@@ -6,7 +6,10 @@ import type {
     CrosswalkMarkingOverride,
     RoadMarkingConfiguration,
     SegmentCrosswalkMarking,
+    TrafficControlMarkingOverride,
+    LongitudinalMarkingOverride,
 } from '#/roads/markings/roadMarkingConfiguration';
+import { findLongitudinalMarkingBoundary } from '#/roads/markings/longitudinalMarkingBoundaries';
 
 /**
  * Development helpers exposed on `window.traffitect` for bug reports.
@@ -147,11 +150,242 @@ function parseRoadMarkingConfiguration(
 
     const segmentCrosswalks: readonly SegmentCrosswalkMarking[] =
         parseSegmentCrosswalks(configuration.segmentCrosswalks, segmentIds);
+    const trafficControlMarkings: readonly TrafficControlMarkingOverride[] =
+        parseTrafficControlMarkings(
+            configuration.trafficControlMarkings,
+            nodeIds,
+            segmentsById,
+        );
+
+    const longitudinalMarkings: readonly LongitudinalMarkingOverride[] =
+        parseLongitudinalMarkings(
+            configuration.longitudinalMarkings,
+            segmentsById,
+        );
 
     return {
         crosswalks,
         ...(segmentCrosswalks.length === 0 ? {} : { segmentCrosswalks }),
+        ...(trafficControlMarkings.length === 0
+            ? {}
+            : { trafficControlMarkings }),
+        ...(longitudinalMarkings.length === 0 ? {} : { longitudinalMarkings }),
     };
+}
+
+const LONGITUDINAL_PATTERNS: readonly LongitudinalMarkingOverride['pattern'][] =
+    ['dashed', 'disabled', 'double-solid', 'solid', 'solid-dashed'];
+
+function isLongitudinalPattern(
+    value: unknown,
+): value is LongitudinalMarkingOverride['pattern'] {
+    return LONGITUDINAL_PATTERNS.some((pattern) => pattern === value);
+}
+
+/**
+ * Parses longitudinal marking intervals.
+ *
+ * Files from before this field existed keep automatic lines. Intervals of one
+ * line must not overlap.
+ */
+function parseLongitudinalMarkings(
+    value: unknown,
+    segmentsById: ReadonlyMap<string, RoadSegment>,
+): readonly LongitudinalMarkingOverride[] {
+    if (value === undefined) {
+        return [];
+    }
+    if (!Array.isArray(value)) {
+        throw new Error(
+            'markingConfiguration.longitudinalMarkings must be an array.',
+        );
+    }
+
+    const parsed: readonly LongitudinalMarkingOverride[] = value.map(
+        (entry, index): LongitudinalMarkingOverride => {
+            const path: string = `markingConfiguration.longitudinalMarkings[${index}]`;
+            const override = requireRecord(entry, path);
+            const segmentId = requireString(
+                override.segmentId,
+                `${path}.segmentId`,
+            );
+            const boundary = requireString(
+                override.boundary,
+                `${path}.boundary`,
+            );
+            const segment: RoadSegment | undefined =
+                segmentsById.get(segmentId);
+            const role = override.role;
+
+            if (
+                role !== 'lane-divider' &&
+                role !== 'opposing-direction-divider' &&
+                role !== 'road-edge'
+            ) {
+                throw new Error(
+                    `${path}.role must be lane-divider, opposing-direction-divider, or road-edge.`,
+                );
+            }
+
+            const line =
+                segment === undefined
+                    ? null
+                    : findLongitudinalMarkingBoundary(
+                          segment.profile,
+                          0,
+                          boundary,
+                          role,
+                      );
+
+            if (line === null) {
+                throw new Error(
+                    `Longitudinal marking '${segmentId}:${boundary}' does not match a ${role} of its road.`,
+                );
+            }
+            const pattern: unknown = override.pattern;
+
+            if (!isLongitudinalPattern(pattern)) {
+                throw new Error(`${path}.pattern is not supported.`);
+            }
+            const startDistance = requireFiniteNumber(
+                override.startDistance,
+                `${path}.startDistance`,
+            );
+            const endDistance = requireFiniteNumber(
+                override.endDistance,
+                `${path}.endDistance`,
+            );
+
+            if (startDistance < 0 || endDistance <= startDistance) {
+                throw new Error(
+                    `${path} must have a positive interval from a non-negative start.`,
+                );
+            }
+            if (
+                pattern === 'solid-dashed'
+                    ? override.solidSide !== 'left' &&
+                      override.solidSide !== 'right'
+                    : override.solidSide !== undefined
+            ) {
+                throw new Error(
+                    `${path}.solidSide must be left or right only for solid-dashed.`,
+                );
+            }
+
+            return {
+                boundary: line.id,
+                endDistance,
+                pattern,
+                role,
+                segmentId,
+                ...(pattern === 'solid-dashed'
+                    ? {
+                          solidSide:
+                              override.solidSide === 'right' ? 'right' : 'left',
+                      }
+                    : {}),
+                startDistance,
+            };
+        },
+    );
+    const sorted: readonly LongitudinalMarkingOverride[] = [...parsed].sort(
+        (first, second) =>
+            first.segmentId.localeCompare(second.segmentId) ||
+            first.boundary.localeCompare(second.boundary) ||
+            first.startDistance - second.startDistance,
+    );
+
+    for (let index: number = 1; index < sorted.length; index += 1) {
+        const previous = sorted[index - 1];
+        const current = sorted[index];
+
+        if (
+            previous.segmentId === current.segmentId &&
+            previous.boundary === current.boundary &&
+            current.startDistance < previous.endDistance
+        ) {
+            throw new Error(
+                `Overlapping longitudinal marking intervals on '${current.segmentId}:${current.boundary}'.`,
+            );
+        }
+    }
+
+    return parsed;
+}
+
+/**
+ * Parses STOP and YIELD marking overrides.
+ *
+ * Files from before this field existed keep automatic marking behavior.
+ */
+function parseTrafficControlMarkings(
+    value: unknown,
+    nodeIds: ReadonlySet<string>,
+    segmentsById: ReadonlyMap<string, RoadSegment>,
+): readonly TrafficControlMarkingOverride[] {
+    if (value === undefined) {
+        return [];
+    }
+    if (!Array.isArray(value)) {
+        throw new Error(
+            'markingConfiguration.trafficControlMarkings must be an array.',
+        );
+    }
+
+    const seenApproaches: Set<string> = new Set();
+
+    return value.map((entry, index): TrafficControlMarkingOverride => {
+        const path: string = `markingConfiguration.trafficControlMarkings[${index}]`;
+        const override = requireRecord(entry, path);
+        const nodeId = requireString(override.nodeId, `${path}.nodeId`);
+        const segmentId = requireString(
+            override.segmentId,
+            `${path}.segmentId`,
+        );
+        const segment: RoadSegment | undefined = segmentsById.get(segmentId);
+        const key: string = `${nodeId}:${segmentId}`;
+
+        if (
+            !nodeIds.has(nodeId) ||
+            segment === undefined ||
+            (segment.startNodeId !== nodeId && segment.endNodeId !== nodeId)
+        ) {
+            throw new Error(
+                `Traffic-control marking override '${key}' does not own a road approach.`,
+            );
+        }
+        if (!seenApproaches.add(key)) {
+            throw new Error(
+                `Duplicate traffic-control marking override '${key}'.`,
+            );
+        }
+        if (override.mode === 'disabled') {
+            return { mode: 'disabled', nodeId, segmentId };
+        }
+        if (override.mode !== 'custom') {
+            throw new Error(`${path}.mode must be custom or disabled.`);
+        }
+        if (override.type !== 'stop-line' && override.type !== 'yield-line') {
+            throw new Error(`${path}.type must be stop-line or yield-line.`);
+        }
+
+        const distanceFromJunction: number = requireFiniteNumber(
+            override.distanceFromJunction,
+            `${path}.distanceFromJunction`,
+        );
+
+        if (distanceFromJunction <= 0) {
+            throw new Error(`${path}.distanceFromJunction must be positive.`);
+        }
+
+        return {
+            distanceFromJunction,
+            mode: 'custom',
+            nodeId,
+            segmentId,
+            type: override.type,
+        };
+    });
 }
 
 function parseSegmentCrosswalks(

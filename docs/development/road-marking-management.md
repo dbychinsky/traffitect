@@ -157,7 +157,11 @@ pedestrian demand, or other real-world engineering suitability.
 
 ## Next integration points
 
-Future STOP, YIELD, lane-line, arrow, symbol, text, and signal-controlled
-marking overrides can extend `RoadMarkingConfiguration`.
+STOP and YIELD overrides now extend `RoadMarkingConfiguration`, see
+[STOP and YIELD Marking Management](stop-yield-marking-management.md).
+Longitudinal line intervals extend it as well, see
+[Longitudinal Road Marking Management](longitudinal-marking-management.md).
+Future arrow, symbol, text, and signal-controlled marking overrides can extend
+it in the same way.
 They should follow the same semantic owner, lifecycle remapping, effective
 resolution, regional presentation, and shared traffic-consumer flow.

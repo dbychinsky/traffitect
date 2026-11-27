@@ -47,6 +47,18 @@ import {
 } from '#/config/regions/regionConfig';
 import { CURRENT_MAP_ROADSIDE_TREATMENT } from '#/config/roadsideTreatmentConfig';
 import type { CrosswalkEditMode } from '#/state/roadEditorStore';
+import type { TrafficControlMarkingEditMode } from '#/state/trafficControlMarkingEditing';
+import type { TrafficControlMarkingApproach } from '#/roads/markings/roadMarkingConfiguration';
+import {
+    findTrafficControlMarkingSelection,
+    type TrafficControlMarkingSelection,
+} from '#/roads/markings/trafficControlMarkingPlacement';
+import type { RoadCrosswalk } from '#/roads/markings/crosswalkMarkings';
+import { buildMapCrosswalks } from '#/scene/roads/mapCrosswalks';
+import {
+    findLongitudinalMarkingSelection,
+    type LongitudinalMarkingSelection,
+} from '#/roads/markings/longitudinalMarkingPlacement';
 
 const INPUT_SURFACE_ELEVATION: number = 0.01;
 const RIGHT_CLICK_MOVEMENT_THRESHOLD: number = 4;
@@ -77,6 +89,33 @@ export function RoadEditorInput(): ReactElement {
     const selectedSegmentCrosswalkId: string | null = useRoadEditorStore(
         (state) => state.selectedSegmentCrosswalkId,
     );
+    const trafficControlMarkingEditMode: TrafficControlMarkingEditMode | null =
+        useRoadEditorStore((state) => state.trafficControlMarkingEditMode);
+    const selectedTrafficControlMarkingApproach: TrafficControlMarkingApproach | null =
+        useRoadEditorStore(
+            (state) => state.selectedTrafficControlMarkingApproach,
+        );
+    const setHoveredTrafficControlMarking: (
+        selection: TrafficControlMarkingSelection | null,
+    ) => void = useRoadEditorStore(
+        (state) => state.setHoveredTrafficControlMarking,
+    );
+    const editTrafficControlMarking: (
+        selection: TrafficControlMarkingSelection,
+    ) => void = useRoadEditorStore((state) => state.editTrafficControlMarking);
+    const isLongitudinalMarkingToolActive: boolean = useRoadEditorStore(
+        (state) => state.isLongitudinalMarkingToolActive,
+    );
+    const longitudinalMarkingAnchor: LongitudinalMarkingSelection | null =
+        useRoadEditorStore((state) => state.longitudinalMarkingAnchor);
+    const setHoveredLongitudinalMarking: (
+        selection: LongitudinalMarkingSelection | null,
+    ) => void = useRoadEditorStore(
+        (state) => state.setHoveredLongitudinalMarking,
+    );
+    const editLongitudinalMarking: (
+        selection: LongitudinalMarkingSelection,
+    ) => void = useRoadEditorStore((state) => state.editLongitudinalMarking);
     const draft: RoadDraft | null = useRoadEditorStore((state) => state.draft);
     const network: RoadNetwork = useRoadEditorStore((state) => state.network);
     const mapSettings: MapSettings = useRoadEditorStore(
@@ -144,6 +183,53 @@ export function RoadEditorInput(): ReactElement {
             ),
         [mapSettings.regionId],
     );
+
+    const crosswalks: readonly RoadCrosswalk[] = useMemo(
+        () =>
+            trafficControlMarkingEditMode === null
+                ? []
+                : buildMapCrosswalks(
+                      network,
+                      layout,
+                      laneGraph,
+                      roadMarkingStandard,
+                  ),
+        [
+            laneGraph,
+            layout,
+            network,
+            roadMarkingStandard,
+            trafficControlMarkingEditMode,
+        ],
+    );
+
+    function findTrafficControlMarking(
+        pointerPoint: RoadPoint,
+        mode: TrafficControlMarkingEditMode,
+    ): TrafficControlMarkingSelection | null {
+        return findTrafficControlMarkingSelection(
+            network,
+            laneGraph,
+            crosswalks,
+            roadMarkingStandard,
+            pointerPoint,
+            mode.type,
+            mode.action === 'move'
+                ? selectedTrafficControlMarkingApproach
+                : null,
+        );
+    }
+
+    function findLongitudinalMarking(
+        pointerPoint: RoadPoint,
+    ): LongitudinalMarkingSelection | null {
+        return findLongitudinalMarkingSelection(
+            network,
+            roadMarkingStandard,
+            pointerPoint,
+            longitudinalMarkingAnchor,
+        );
+    }
 
     useEffect(
         () => () => previewValidationThrottle.cancel(),
@@ -241,6 +327,23 @@ export function RoadEditorInput(): ReactElement {
             return;
         }
 
+        if (isLongitudinalMarkingToolActive) {
+            setHoveredLongitudinalMarking(
+                findLongitudinalMarking(pointerPoint),
+            );
+            return;
+        }
+
+        if (trafficControlMarkingEditMode !== null) {
+            setHoveredTrafficControlMarking(
+                findTrafficControlMarking(
+                    pointerPoint,
+                    trafficControlMarkingEditMode,
+                ),
+            );
+            return;
+        }
+
         if (crosswalkEditMode !== null) {
             setHoveredCrosswalkApproach(
                 findNearestCrosswalkApproach(
@@ -302,6 +405,29 @@ export function RoadEditorInput(): ReactElement {
 
             if (approach !== null) {
                 placeTrafficSign(approach);
+            }
+            return;
+        }
+
+        if (isLongitudinalMarkingToolActive) {
+            const selection: LongitudinalMarkingSelection | null =
+                findLongitudinalMarking(pointerPoint);
+
+            if (selection !== null) {
+                editLongitudinalMarking(selection);
+            }
+            return;
+        }
+
+        if (trafficControlMarkingEditMode !== null) {
+            const selection: TrafficControlMarkingSelection | null =
+                findTrafficControlMarking(
+                    pointerPoint,
+                    trafficControlMarkingEditMode,
+                );
+
+            if (selection !== null) {
+                editTrafficControlMarking(selection);
             }
             return;
         }

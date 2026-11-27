@@ -8,6 +8,15 @@ import {
     calculateRoadDistanceAtProgress,
     calculateRoadSegmentPathLength,
 } from '#/roads/roadNetworkPathGeometry';
+import {
+    findLongitudinalMarkingBoundary,
+    type LongitudinalMarkingBoundaryId,
+    type LongitudinalMarkingSide,
+} from '#/roads/markings/longitudinalMarkingBoundaries';
+import type {
+    LongitudinalMarkingPattern,
+    LongitudinalMarkingRole,
+} from '#/roads/markings/roadMarkingStandards';
 
 /**
  * Selects how a road marking is resolved for its logical owner.
@@ -35,6 +44,95 @@ export interface SegmentCrosswalkMarking {
 }
 
 /**
+ * Identifies a transverse traffic-control pavement marking.
+ */
+export type TrafficControlMarkingType = 'stop-line' | 'yield-line';
+
+/**
+ * Identifies the incoming road approach that owns a traffic-control marking.
+ *
+ * The segment and node identify every incoming lane of the segment that ends
+ * at the junction node.
+ */
+export interface TrafficControlMarkingApproach {
+    readonly nodeId: string;
+    readonly segmentId: RoadSegmentId;
+}
+
+/**
+ * Suppresses the automatic traffic-control marking of one approach.
+ */
+export interface DisabledTrafficControlMarkingOverride extends TrafficControlMarkingApproach {
+    readonly mode: 'disabled';
+}
+
+/**
+ * Places a player-configured traffic-control marking on one approach.
+ *
+ * The distance is measured along the incoming lanes from their junction end to
+ * the marking centre line.
+ * No geometry is stored, so the marking follows later road changes.
+ */
+export interface CustomTrafficControlMarkingOverride extends TrafficControlMarkingApproach {
+    readonly distanceFromJunction: number;
+    readonly mode: 'custom';
+    readonly type: TrafficControlMarkingType;
+}
+
+/**
+ * Stores a user override for the STOP or YIELD marking of one approach.
+ *
+ * An absent override means automatic behavior: the approach sign, if any,
+ * produces its regional marking.
+ */
+export type TrafficControlMarkingOverride =
+    CustomTrafficControlMarkingOverride | DisabledTrafficControlMarkingOverride;
+
+/**
+ * Stores one player-configured interval of a longitudinal marking line.
+ *
+ * The owner is the segment and its logical line. Distances are measured along
+ * the segment path from its start node, so they follow the road geometry and
+ * never store world coordinates.
+ * Intervals of one owner never overlap.
+ */
+export interface LongitudinalMarkingOverride {
+    readonly boundary: LongitudinalMarkingBoundaryId;
+    readonly endDistance: number;
+    readonly pattern: LongitudinalMarkingPattern;
+    readonly role: LongitudinalMarkingRole;
+    readonly segmentId: RoadSegmentId;
+    /** Solid stripe side of a `solid-dashed` line, relative to the segment. */
+    readonly solidSide?: LongitudinalMarkingSide;
+    readonly startDistance: number;
+}
+
+/**
+ * Describes one longitudinal marking edit over an interval of one line.
+ *
+ * `automatic` removes overrides inside the interval and keeps the rest.
+ */
+export interface LongitudinalMarkingEdit {
+    readonly boundary: LongitudinalMarkingBoundaryId;
+    readonly configuration:
+        | 'automatic'
+        | {
+              readonly pattern: LongitudinalMarkingPattern;
+              readonly solidSide?: LongitudinalMarkingSide;
+          };
+    readonly endDistance: number;
+    readonly role: LongitudinalMarkingRole;
+    readonly segmentId: RoadSegmentId;
+    readonly startDistance: number;
+}
+
+/**
+ * Shortest interval a longitudinal marking edit accepts.
+ */
+export const MINIMUM_LONGITUDINAL_MARKING_INTERVAL: number = 0.05;
+const INTERVAL_EPSILON: number = 0.000001;
+
+/**
  * Stores semantic player-controlled road-marking overrides.
  *
  * Geometry, stripe dimensions, and world positions are resolved from the
@@ -43,6 +141,8 @@ export interface SegmentCrosswalkMarking {
 export interface RoadMarkingConfiguration {
     readonly crosswalks: readonly CrosswalkMarkingOverride[];
     readonly segmentCrosswalks?: readonly SegmentCrosswalkMarking[];
+    readonly trafficControlMarkings?: readonly TrafficControlMarkingOverride[];
+    readonly longitudinalMarkings?: readonly LongitudinalMarkingOverride[];
 }
 
 /**
@@ -78,6 +178,186 @@ export function getSegmentCrosswalkMarkings(
     network: RoadMarkingConfigurationNetwork,
 ): readonly SegmentCrosswalkMarking[] {
     return network.markingConfiguration?.segmentCrosswalks ?? [];
+}
+
+/**
+ * Returns longitudinal marking overrides, keeping old network files valid.
+ */
+export function getLongitudinalMarkingOverrides(
+    network: RoadMarkingConfigurationNetwork,
+): readonly LongitudinalMarkingOverride[] {
+    return network.markingConfiguration?.longitudinalMarkings ?? [];
+}
+
+/**
+ * Applies one longitudinal marking edit to an interval of one line.
+ *
+ * The new configuration replaces only the affected parts of earlier
+ * intervals. Adjacent intervals with the same configuration are merged.
+ * It returns null for an unknown segment or line, a role that does not match
+ * the line, an interval shorter than the minimum, or an incomplete asymmetric
+ * configuration.
+ * Regional pattern permission is checked by the editor and by resolution.
+ */
+export function applyLongitudinalMarkingEdit(
+    network: RoadNetwork,
+    edit: LongitudinalMarkingEdit,
+): RoadNetwork | null {
+    const segment: RoadSegment | undefined = network.segments.find(
+        (candidate) => candidate.id === edit.segmentId,
+    );
+    const points =
+        segment === undefined ? null : getSegmentPoints(network.nodes, segment);
+
+    if (
+        segment === undefined ||
+        points === null ||
+        findLongitudinalMarkingBoundary(
+            segment.profile,
+            0,
+            edit.boundary,
+            edit.role,
+        ) === null ||
+        !isCompleteConfiguration(edit.configuration)
+    ) {
+        return null;
+    }
+
+    const segmentLength: number = calculateRoadSegmentPathLength(
+        segment,
+        points,
+    );
+    const startDistance: number = Math.max(
+        0,
+        Math.min(edit.startDistance, edit.endDistance),
+    );
+    const endDistance: number = Math.min(
+        segmentLength,
+        Math.max(edit.startDistance, edit.endDistance),
+    );
+
+    if (
+        !Number.isFinite(startDistance) ||
+        !Number.isFinite(endDistance) ||
+        endDistance - startDistance < MINIMUM_LONGITUDINAL_MARKING_INTERVAL
+    ) {
+        return null;
+    }
+
+    const others: readonly LongitudinalMarkingOverride[] =
+        getLongitudinalMarkingOverrides(network).filter(
+            (override) => !isSameLongitudinalOwner(override, edit),
+        );
+    const owned: readonly LongitudinalMarkingOverride[] = replaceInterval(
+        getLongitudinalMarkingOverrides(network).filter((override) =>
+            isSameLongitudinalOwner(override, edit),
+        ),
+        startDistance,
+        endDistance,
+        edit.configuration === 'automatic'
+            ? null
+            : {
+                  boundary: edit.boundary,
+                  endDistance,
+                  pattern: edit.configuration.pattern,
+                  role: edit.role,
+                  segmentId: edit.segmentId,
+                  ...(edit.configuration.pattern === 'solid-dashed'
+                      ? { solidSide: edit.configuration.solidSide }
+                      : {}),
+                  startDistance,
+              },
+    );
+
+    return createNetworkWithMarkingConfiguration(network, {
+        ...getMarkingConfigurationParts(network),
+        longitudinalMarkings: [...others, ...owned],
+    });
+}
+
+/**
+ * Returns STOP and YIELD marking overrides, keeping old network files valid.
+ */
+export function getTrafficControlMarkingOverrides(
+    network: RoadMarkingConfigurationNetwork,
+): readonly TrafficControlMarkingOverride[] {
+    return network.markingConfiguration?.trafficControlMarkings ?? [];
+}
+
+/**
+ * Returns the STOP or YIELD marking override of one approach, if one exists.
+ */
+export function getTrafficControlMarkingOverride(
+    network: RoadMarkingConfigurationNetwork,
+    approach: TrafficControlMarkingApproach,
+): TrafficControlMarkingOverride | null {
+    return (
+        getTrafficControlMarkingOverrides(network).find((override) =>
+            isSameApproach(override, approach),
+        ) ?? null
+    );
+}
+
+/**
+ * Stores a custom or disabled STOP or YIELD marking override for one approach.
+ *
+ * It returns null when the approach has no owner in the network or a custom
+ * distance is not a finite positive number.
+ * Placement validity against the current geometry is checked separately, so a
+ * stored custom marking survives later road changes that make it invalid.
+ */
+export function setTrafficControlMarkingOverride(
+    network: RoadNetwork,
+    override: TrafficControlMarkingOverride,
+): RoadNetwork | null {
+    if (!isValidTrafficControlOverride(network, override)) {
+        return null;
+    }
+
+    return createNetworkWithMarkingConfiguration(network, {
+        ...getMarkingConfigurationParts(network),
+        trafficControlMarkings: [
+            ...getTrafficControlMarkingOverrides(network).filter(
+                (candidate) => !isSameApproach(candidate, override),
+            ),
+            Object.freeze({ ...override }),
+        ],
+    });
+}
+
+/**
+ * Restores automatic STOP or YIELD marking behavior on one approach.
+ */
+export function removeTrafficControlMarkingOverride(
+    network: RoadNetwork,
+    approach: TrafficControlMarkingApproach,
+): RoadNetwork {
+    return createNetworkWithMarkingConfiguration(network, {
+        ...getMarkingConfigurationParts(network),
+        trafficControlMarkings: getTrafficControlMarkingOverrides(
+            network,
+        ).filter((candidate) => !isSameApproach(candidate, approach)),
+    });
+}
+
+/**
+ * Returns whether two network snapshots differ only in their marking
+ * configuration.
+ *
+ * Roads and signs are compared by reference, which immutable network updates
+ * keep for unchanged parts. Such a change needs new stop positions but no new
+ * lane graph or vehicle simulation.
+ */
+export function hasOnlyMarkingConfigurationChanged(
+    previous: RoadNetwork,
+    next: RoadNetwork,
+): boolean {
+    return (
+        previous !== next &&
+        previous.nodes === next.nodes &&
+        previous.segments === next.segments &&
+        previous.trafficSigns === next.trafficSigns
+    );
 }
 
 /**
@@ -120,7 +400,7 @@ export function setCrosswalkMarkingOverride(
                 candidate.segmentId !== approach.segmentId,
         ),
         override,
-    ].sort(compareCrosswalkOverrides);
+    ].sort(compareApproachOverrides);
 
     return createNetworkWithCrosswalkOverrides(network, overrides);
 }
@@ -187,7 +467,7 @@ export function setSegmentCrosswalkMarking(
     ].sort(compareSegmentCrosswalks);
 
     return createNetworkWithMarkingConfiguration(network, {
-        crosswalks: getCrosswalkMarkingOverrides(network),
+        ...getMarkingConfigurationParts(network),
         segmentCrosswalks: next,
     });
 }
@@ -200,7 +480,7 @@ export function removeSegmentCrosswalkMarking(
     id: string,
 ): RoadNetwork {
     return createNetworkWithMarkingConfiguration(network, {
-        crosswalks: getCrosswalkMarkingOverrides(network),
+        ...getMarkingConfigurationParts(network),
         segmentCrosswalks: getSegmentCrosswalkMarkings(network).filter(
             (crosswalk) => crosswalk.id !== id,
         ),
@@ -208,7 +488,7 @@ export function removeSegmentCrosswalkMarking(
 }
 
 /**
- * Removes crosswalk overrides whose semantic road-mouth owner no longer exists.
+ * Removes marking overrides whose semantic owner no longer exists.
  */
 export function pruneRoadMarkingConfiguration(
     network: RoadMarkingConfigurationNetwork,
@@ -224,7 +504,7 @@ export function pruneRoadMarkingConfiguration(
                             createRoadCrosswalkId(override),
                     ) === index,
             )
-            .sort(compareCrosswalkOverrides);
+            .sort(compareApproachOverrides);
 
     const segmentCrosswalks: readonly SegmentCrosswalkMarking[] =
         getSegmentCrosswalkMarkings(network)
@@ -241,19 +521,56 @@ export function pruneRoadMarkingConfiguration(
             )
             .sort(compareSegmentCrosswalks);
 
-    return overrides.length === 0 && segmentCrosswalks.length === 0
-        ? undefined
-        : Object.freeze({
-              crosswalks: Object.freeze(overrides),
-              ...(segmentCrosswalks.length === 0
-                  ? {}
-                  : { segmentCrosswalks: Object.freeze(segmentCrosswalks) }),
-          });
+    const trafficControlMarkings: readonly TrafficControlMarkingOverride[] =
+        getTrafficControlMarkingOverrides(network).filter(
+            (override, index, candidates) =>
+                isValidTrafficControlOverride(network, override) &&
+                candidates.findIndex((candidate) =>
+                    isSameApproach(candidate, override),
+                ) === index,
+        );
+
+    const longitudinalMarkings: readonly LongitudinalMarkingOverride[] =
+        normalizeLongitudinalOverrides(
+            getLongitudinalMarkingOverrides(network).filter((override) => {
+                const segment: RoadSegment | undefined = network.segments.find(
+                    (candidate) => candidate.id === override.segmentId,
+                );
+
+                // A line that the current profile no longer has, or that has a
+                // different role now, is never moved to another line.
+                return (
+                    segment !== undefined &&
+                    findLongitudinalMarkingBoundary(
+                        segment.profile,
+                        0,
+                        override.boundary,
+                        override.role,
+                    ) !== null &&
+                    Number.isFinite(override.startDistance) &&
+                    Number.isFinite(override.endDistance) &&
+                    override.startDistance >= 0 &&
+                    override.endDistance - override.startDistance >
+                        INTERVAL_EPSILON &&
+                    isCompleteConfiguration(override)
+                );
+            }),
+        );
+
+    return createMarkingConfiguration({
+        crosswalks: overrides,
+        longitudinalMarkings,
+        segmentCrosswalks,
+        trafficControlMarkings,
+    });
 }
 
 /**
- * Migrates crosswalk overrides to the replacement segment retaining each
- * original endpoint after a segment split.
+ * Migrates crosswalk and STOP or YIELD marking overrides to the replacement
+ * segment retaining each original junction endpoint after a segment split.
+ *
+ * A custom marking keeps its distance from the junction, because the
+ * replacement segment ends at the same junction as the original one.
  */
 export function remapCrosswalkOverridesForSplitSegment(
     configuration: RoadMarkingConfiguration | undefined,
@@ -271,30 +588,98 @@ export function remapCrosswalkOverridesForSplitSegment(
         return configuration;
     }
 
-    const overrides: readonly CrosswalkMarkingOverride[] =
-        configuration.crosswalks.map((override) => {
-            const replacementSegment: RoadSegment | null =
-                override.segmentId !== originalSegment.id
-                    ? null
-                    : override.nodeId === originalSegment.startNodeId
-                      ? firstReplacement
-                      : override.nodeId === originalSegment.endNodeId
-                        ? lastReplacement
-                        : null;
+    const remapApproach = <T extends TrafficControlMarkingApproach>(
+        override: T,
+    ): T => {
+        const replacementSegment: RoadSegment | null =
+            override.segmentId !== originalSegment.id
+                ? null
+                : override.nodeId === originalSegment.startNodeId
+                  ? firstReplacement
+                  : override.nodeId === originalSegment.endNodeId
+                    ? lastReplacement
+                    : null;
 
-            return replacementSegment === null
-                ? override
-                : Object.freeze({
-                      ...override,
-                      segmentId: replacementSegment.id,
-                  });
-        });
+        return replacementSegment === null
+            ? override
+            : Object.freeze({
+                  ...override,
+                  segmentId: replacementSegment.id,
+              });
+    };
 
-    return Object.freeze({
-        ...configuration,
-        crosswalks: Object.freeze(
-            [...overrides].sort(compareCrosswalkOverrides),
-        ),
+    return createMarkingConfiguration({
+        crosswalks: configuration.crosswalks.map(remapApproach),
+        longitudinalMarkings: configuration.longitudinalMarkings ?? [],
+        segmentCrosswalks: configuration.segmentCrosswalks ?? [],
+        trafficControlMarkings: (
+            configuration.trafficControlMarkings ?? []
+        ).map(remapApproach),
+    });
+}
+
+/**
+ * Splits longitudinal marking intervals over the replacement segments of a
+ * split segment using their physical path lengths.
+ *
+ * An interval that spans a split point becomes one interval on each piece.
+ * The replacement pieces keep the original direction, so line identities and
+ * asymmetric sides are unchanged.
+ */
+export function remapLongitudinalMarkingsForSplitSegment(
+    configuration: RoadMarkingConfiguration | undefined,
+    originalSegment: RoadSegment,
+    replacementSegments: readonly RoadSegment[],
+    nodes: readonly RoadNode[],
+): RoadMarkingConfiguration | undefined {
+    if (
+        configuration?.longitudinalMarkings === undefined ||
+        replacementSegments.length === 0
+    ) {
+        return configuration;
+    }
+
+    let pieceStart: number = 0;
+    const pieceRanges = replacementSegments.map((segment) => {
+        const points = getSegmentPoints(nodes, segment);
+        const length: number =
+            points === null
+                ? 0
+                : calculateRoadSegmentPathLength(segment, points);
+        const range = { end: pieceStart + length, segment, start: pieceStart };
+
+        pieceStart += length;
+        return range;
+    });
+    const longitudinalMarkings = configuration.longitudinalMarkings.flatMap(
+        (override) =>
+            override.segmentId !== originalSegment.id
+                ? [override]
+                : pieceRanges.flatMap(({ end, segment, start }) => {
+                      const from: number = Math.max(
+                          override.startDistance,
+                          start,
+                      );
+                      const to: number = Math.min(override.endDistance, end);
+
+                      return to - from > INTERVAL_EPSILON
+                          ? [
+                                Object.freeze({
+                                    ...override,
+                                    endDistance: to - start,
+                                    segmentId: segment.id,
+                                    startDistance: from - start,
+                                }),
+                            ]
+                          : [];
+                  }),
+    );
+
+    return createMarkingConfiguration({
+        crosswalks: configuration.crosswalks,
+        longitudinalMarkings,
+        segmentCrosswalks: configuration.segmentCrosswalks ?? [],
+        trafficControlMarkings: configuration.trafficControlMarkings ?? [],
     });
 }
 
@@ -385,11 +770,7 @@ export function remapSegmentCrosswalksForRetainedSegment(
     startProgress: number,
     endProgress: number,
 ): RoadMarkingConfiguration | undefined {
-    if (
-        configuration === undefined ||
-        replacementSegment === null ||
-        configuration.segmentCrosswalks === undefined
-    ) {
+    if (configuration === undefined || replacementSegment === null) {
         return configuration;
     }
 
@@ -403,7 +784,7 @@ export function remapSegmentCrosswalksForRetainedSegment(
         originalPoints,
         endProgress,
     );
-    const segmentCrosswalks = configuration.segmentCrosswalks.flatMap(
+    const segmentCrosswalks = (configuration.segmentCrosswalks ?? []).flatMap(
         (crosswalk) =>
             crosswalk.segmentId !== originalSegment.id
                 ? [crosswalk]
@@ -420,11 +801,33 @@ export function remapSegmentCrosswalksForRetainedSegment(
                     ],
     );
 
-    return Object.freeze({
-        ...configuration,
-        segmentCrosswalks: Object.freeze(
-            [...segmentCrosswalks].sort(compareSegmentCrosswalks),
-        ),
+    const longitudinalMarkings = (
+        configuration.longitudinalMarkings ?? []
+    ).flatMap((override) => {
+        if (override.segmentId !== originalSegment.id) {
+            return [override];
+        }
+
+        const from: number = Math.max(override.startDistance, startDistance);
+        const to: number = Math.min(override.endDistance, endDistance);
+
+        return to - from > INTERVAL_EPSILON
+            ? [
+                  Object.freeze({
+                      ...override,
+                      endDistance: to - startDistance,
+                      segmentId: replacementSegment.id,
+                      startDistance: from - startDistance,
+                  }),
+              ]
+            : [];
+    });
+
+    return createMarkingConfiguration({
+        crosswalks: configuration.crosswalks,
+        longitudinalMarkings,
+        segmentCrosswalks,
+        trafficControlMarkings: configuration.trafficControlMarkings ?? [],
     });
 }
 
@@ -433,44 +836,244 @@ function createNetworkWithCrosswalkOverrides(
     overrides: readonly CrosswalkMarkingOverride[],
 ): RoadNetwork {
     return createNetworkWithMarkingConfiguration(network, {
+        ...getMarkingConfigurationParts(network),
         crosswalks: overrides,
-        segmentCrosswalks: getSegmentCrosswalkMarkings(network),
     });
+}
+
+interface MarkingConfigurationParts {
+    readonly crosswalks: readonly CrosswalkMarkingOverride[];
+    readonly longitudinalMarkings: readonly LongitudinalMarkingOverride[];
+    readonly segmentCrosswalks: readonly SegmentCrosswalkMarking[];
+    readonly trafficControlMarkings: readonly TrafficControlMarkingOverride[];
+}
+
+function getMarkingConfigurationParts(
+    network: RoadMarkingConfigurationNetwork,
+): MarkingConfigurationParts {
+    return {
+        crosswalks: getCrosswalkMarkingOverrides(network),
+        longitudinalMarkings: getLongitudinalMarkingOverrides(network),
+        segmentCrosswalks: getSegmentCrosswalkMarkings(network),
+        trafficControlMarkings: getTrafficControlMarkingOverrides(network),
+    };
 }
 
 function createNetworkWithMarkingConfiguration(
     network: RoadNetwork,
-    configuration: RoadMarkingConfiguration,
+    parts: MarkingConfigurationParts,
 ): RoadNetwork {
-    const crosswalks: readonly CrosswalkMarkingOverride[] = [
-        ...configuration.crosswalks,
-    ].sort(compareCrosswalkOverrides);
-    const segmentCrosswalks: readonly SegmentCrosswalkMarking[] = [
-        ...(configuration.segmentCrosswalks ?? []),
-    ].sort(compareSegmentCrosswalks);
-
     return {
         ...network,
-        ...(crosswalks.length === 0 && segmentCrosswalks.length === 0
-            ? { markingConfiguration: undefined }
-            : {
-                  markingConfiguration: Object.freeze({
-                      ...network.markingConfiguration,
-                      crosswalks: Object.freeze(crosswalks),
-                      ...(segmentCrosswalks.length === 0
-                          ? {}
-                          : {
-                                segmentCrosswalks:
-                                    Object.freeze(segmentCrosswalks),
-                            }),
-                  }),
-              }),
+        markingConfiguration: createMarkingConfiguration(parts),
     };
+}
+
+/**
+ * Builds a sorted, frozen configuration from all marking categories.
+ *
+ * Every category is written explicitly, so a change to one category neither
+ * keeps stale entries of another category nor discards them.
+ */
+function createMarkingConfiguration(
+    parts: MarkingConfigurationParts,
+): RoadMarkingConfiguration | undefined {
+    const crosswalks: readonly CrosswalkMarkingOverride[] = [
+        ...parts.crosswalks,
+    ].sort(compareApproachOverrides);
+    const segmentCrosswalks: readonly SegmentCrosswalkMarking[] = [
+        ...parts.segmentCrosswalks,
+    ].sort(compareSegmentCrosswalks);
+    const trafficControlMarkings: readonly TrafficControlMarkingOverride[] = [
+        ...parts.trafficControlMarkings,
+    ].sort(compareApproachOverrides);
+    const longitudinalMarkings: readonly LongitudinalMarkingOverride[] = [
+        ...parts.longitudinalMarkings,
+    ].sort(compareLongitudinalOverrides);
+
+    if (
+        crosswalks.length === 0 &&
+        segmentCrosswalks.length === 0 &&
+        trafficControlMarkings.length === 0 &&
+        longitudinalMarkings.length === 0
+    ) {
+        return undefined;
+    }
+
+    return Object.freeze({
+        crosswalks: Object.freeze(crosswalks),
+        ...(segmentCrosswalks.length === 0
+            ? {}
+            : { segmentCrosswalks: Object.freeze(segmentCrosswalks) }),
+        ...(trafficControlMarkings.length === 0
+            ? {}
+            : {
+                  trafficControlMarkings: Object.freeze(trafficControlMarkings),
+              }),
+        ...(longitudinalMarkings.length === 0
+            ? {}
+            : {
+                  longitudinalMarkings: Object.freeze(
+                      longitudinalMarkings.map((override) =>
+                          Object.freeze(override),
+                      ),
+                  ),
+              }),
+    });
+}
+
+function isSameLongitudinalOwner(
+    first: Pick<LongitudinalMarkingOverride, 'boundary' | 'segmentId'>,
+    second: Pick<LongitudinalMarkingOverride, 'boundary' | 'segmentId'>,
+): boolean {
+    return (
+        first.segmentId === second.segmentId &&
+        first.boundary === second.boundary
+    );
+}
+
+function isCompleteConfiguration(
+    configuration: LongitudinalMarkingEdit['configuration'],
+): boolean {
+    return (
+        configuration === 'automatic' ||
+        (configuration.pattern === 'solid-dashed'
+            ? configuration.solidSide === 'left' ||
+              configuration.solidSide === 'right'
+            : configuration.solidSide === undefined)
+    );
+}
+
+function isSameLongitudinalConfiguration(
+    first: LongitudinalMarkingOverride,
+    second: LongitudinalMarkingOverride,
+): boolean {
+    return (
+        first.pattern === second.pattern &&
+        first.solidSide === second.solidSide &&
+        first.role === second.role
+    );
+}
+
+/**
+ * Replaces the part of one owner's intervals inside a range.
+ *
+ * Parts outside the range stay unchanged. A null replacement restores
+ * automatic behavior inside the range.
+ */
+function replaceInterval(
+    owned: readonly LongitudinalMarkingOverride[],
+    startDistance: number,
+    endDistance: number,
+    replacement: LongitudinalMarkingOverride | null,
+): readonly LongitudinalMarkingOverride[] {
+    const kept: LongitudinalMarkingOverride[] = owned.flatMap((override) => {
+        if (
+            override.endDistance <= startDistance ||
+            override.startDistance >= endDistance
+        ) {
+            return [override];
+        }
+
+        return [
+            ...(override.startDistance < startDistance
+                ? [{ ...override, endDistance: startDistance }]
+                : []),
+            ...(override.endDistance > endDistance
+                ? [{ ...override, startDistance: endDistance }]
+                : []),
+        ];
+    });
+
+    return normalizeLongitudinalOverrides(
+        replacement === null ? kept : [...kept, replacement],
+    );
+}
+
+/**
+ * Sorts intervals, drops empty ones, and merges touching intervals of one
+ * owner that share a configuration.
+ */
+function normalizeLongitudinalOverrides(
+    overrides: readonly LongitudinalMarkingOverride[],
+): readonly LongitudinalMarkingOverride[] {
+    const result: LongitudinalMarkingOverride[] = [];
+
+    for (const override of [...overrides].sort(compareLongitudinalOverrides)) {
+        if (override.endDistance - override.startDistance <= INTERVAL_EPSILON) {
+            continue;
+        }
+
+        const previous: LongitudinalMarkingOverride | undefined = result.at(-1);
+
+        if (
+            previous !== undefined &&
+            isSameLongitudinalOwner(previous, override) &&
+            override.startDistance <= previous.endDistance + INTERVAL_EPSILON
+        ) {
+            if (isSameLongitudinalConfiguration(previous, override)) {
+                result[result.length - 1] = {
+                    ...previous,
+                    endDistance: Math.max(
+                        previous.endDistance,
+                        override.endDistance,
+                    ),
+                };
+                continue;
+            }
+            if (override.startDistance < previous.endDistance) {
+                // Overlapping imported intervals: the later start wins.
+                result[result.length - 1] = {
+                    ...previous,
+                    endDistance: override.startDistance,
+                };
+            }
+        }
+
+        result.push(override);
+    }
+
+    return result.filter(
+        (override) =>
+            override.endDistance - override.startDistance > INTERVAL_EPSILON,
+    );
+}
+
+function compareLongitudinalOverrides(
+    first: LongitudinalMarkingOverride,
+    second: LongitudinalMarkingOverride,
+): number {
+    return (
+        first.segmentId.localeCompare(second.segmentId) ||
+        first.boundary.localeCompare(second.boundary) ||
+        first.startDistance - second.startDistance
+    );
+}
+
+function isSameApproach(
+    first: TrafficControlMarkingApproach,
+    second: TrafficControlMarkingApproach,
+): boolean {
+    return (
+        first.nodeId === second.nodeId && first.segmentId === second.segmentId
+    );
+}
+
+function isValidTrafficControlOverride(
+    network: RoadMarkingConfigurationNetwork,
+    override: TrafficControlMarkingOverride,
+): boolean {
+    return (
+        isValidCrosswalkOwner(network, override) &&
+        (override.mode === 'disabled' ||
+            (Number.isFinite(override.distanceFromJunction) &&
+                override.distanceFromJunction > 0))
+    );
 }
 
 function isValidCrosswalkOwner(
     network: RoadMarkingConfigurationNetwork,
-    approach: CrosswalkApproach,
+    approach: TrafficControlMarkingApproach,
 ): boolean {
     const hasNode: boolean = network.nodes.some(
         (node) => node.id === approach.nodeId,
@@ -487,9 +1090,9 @@ function isValidCrosswalkOwner(
     );
 }
 
-function compareCrosswalkOverrides(
-    first: CrosswalkMarkingOverride,
-    second: CrosswalkMarkingOverride,
+function compareApproachOverrides(
+    first: TrafficControlMarkingApproach,
+    second: TrafficControlMarkingApproach,
 ): number {
     return (
         first.nodeId.localeCompare(second.nodeId) ||

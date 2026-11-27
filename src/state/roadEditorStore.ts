@@ -55,6 +55,18 @@ import { getRoadMarkingStandard } from '#/roads/markings/roadMarkingStandards';
 import { createRoadRenderLayout } from '#/roads/roadGeometry';
 import { buildLaneGraph } from '#/traffic/lanes/laneGraph';
 import type { TrafficSignApproachSelection } from '#/traffic/signs/trafficSignPlacement';
+import type { TrafficControlMarkingApproach } from '#/roads/markings/roadMarkingConfiguration';
+import type { TrafficControlMarkingSelection } from '#/roads/markings/trafficControlMarkingPlacement';
+import {
+    applyTrafficControlMarkingEdit,
+    type TrafficControlMarkingEditMode,
+} from '#/state/trafficControlMarkingEditing';
+import type { LongitudinalMarkingSelection } from '#/roads/markings/longitudinalMarkingPlacement';
+import {
+    applyLongitudinalMarkingClick,
+    DEFAULT_LONGITUDINAL_MARKING_TOOL_SETTINGS,
+    type LongitudinalMarkingToolSettings,
+} from '#/state/longitudinalMarkingEditing';
 /**
  * Names the road shapes: straight, or curved through a control point.
  */
@@ -91,6 +103,20 @@ export interface RoadEditorState {
     readonly crosswalkEditMode: CrosswalkEditMode | null;
     readonly hoveredCrosswalkApproach: CrosswalkApproachSelection | null;
     readonly selectedSegmentCrosswalkId: string | null;
+    readonly trafficControlMarkingEditMode: TrafficControlMarkingEditMode | null;
+    readonly hoveredTrafficControlMarking: TrafficControlMarkingSelection | null;
+    /**
+     * Approach whose marking the move operation has picked up, waiting for
+     * its new position.
+     */
+    readonly selectedTrafficControlMarkingApproach: TrafficControlMarkingApproach | null;
+    readonly isLongitudinalMarkingToolActive: boolean;
+    readonly longitudinalMarkingSettings: LongitudinalMarkingToolSettings;
+    readonly hoveredLongitudinalMarking: LongitudinalMarkingSelection | null;
+    /**
+     * First point of a section edit, waiting for the second click.
+     */
+    readonly longitudinalMarkingAnchor: LongitudinalMarkingSelection | null;
     readonly isRoadMagnetEnabled: boolean;
     readonly isAngleSnapEnabled: boolean;
     readonly selectedRoadShape: RoadShape;
@@ -136,8 +162,54 @@ export interface RoadEditorState {
         approach: CrosswalkApproachSelection | null,
     ) => void;
     editCrosswalk: (approach: CrosswalkApproachSelection) => void;
+    selectTrafficControlMarkingEditMode: (
+        mode: TrafficControlMarkingEditMode | null,
+    ) => void;
+    setHoveredTrafficControlMarking: (
+        selection: TrafficControlMarkingSelection | null,
+    ) => void;
+    editTrafficControlMarking: (
+        selection: TrafficControlMarkingSelection,
+    ) => void;
+    /**
+     * Drops a picked-up marking of the move operation without changing the
+     * network.
+     */
+    cancelTrafficControlMarkingSelection: () => void;
+    selectLongitudinalMarkingTool: (isActive: boolean) => void;
+    updateLongitudinalMarkingSettings: (
+        settings: Partial<LongitudinalMarkingToolSettings>,
+    ) => void;
+    setHoveredLongitudinalMarking: (
+        selection: LongitudinalMarkingSelection | null,
+    ) => void;
+    editLongitudinalMarking: (selection: LongitudinalMarkingSelection) => void;
+    /**
+     * Discards the first point of a section edit without changing the
+     * network.
+     */
+    cancelLongitudinalMarkingAnchor: () => void;
     replaceNetwork: (network: RoadNetwork) => void;
 }
+
+/**
+ * Clears every STOP or YIELD marking editor field when another tool starts.
+ */
+const INACTIVE_TRAFFIC_CONTROL_MARKING_EDITING = Object.freeze({
+    trafficControlMarkingEditMode: null,
+    hoveredTrafficControlMarking: null,
+    selectedTrafficControlMarkingApproach: null,
+});
+
+/**
+ * Clears the active longitudinal marking tool when another tool starts.
+ * The tool settings stay for the session.
+ */
+const INACTIVE_LONGITUDINAL_MARKING_EDITING = Object.freeze({
+    isLongitudinalMarkingToolActive: false,
+    hoveredLongitudinalMarking: null,
+    longitudinalMarkingAnchor: null,
+});
 
 /**
  * Provides the state and the actions of the road editor.
@@ -154,8 +226,11 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
         trafficSignEditMode: null,
         hoveredTrafficSignApproach: null,
         crosswalkEditMode: null,
+        ...INACTIVE_TRAFFIC_CONTROL_MARKING_EDITING,
+        ...INACTIVE_LONGITUDINAL_MARKING_EDITING,
         hoveredCrosswalkApproach: null,
         selectedSegmentCrosswalkId: null,
+        longitudinalMarkingSettings: DEFAULT_LONGITUDINAL_MARKING_TOOL_SETTINGS,
         isRoadMagnetEnabled: true,
         isAngleSnapEnabled: true,
         selectedRoadShape: 'straight',
@@ -168,6 +243,8 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                 isRoadRemovalToolActive: false,
                 trafficSignEditMode: null,
                 crosswalkEditMode: null,
+                ...INACTIVE_TRAFFIC_CONTROL_MARKING_EDITING,
+                ...INACTIVE_LONGITUDINAL_MARKING_EDITING,
                 hoveredCrosswalkApproach: null,
                 selectedSegmentCrosswalkId: null,
                 hoveredRoadSegment: null,
@@ -179,6 +256,8 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                 isRoadRemovalToolActive: true,
                 trafficSignEditMode: null,
                 crosswalkEditMode: null,
+                ...INACTIVE_TRAFFIC_CONTROL_MARKING_EDITING,
+                ...INACTIVE_LONGITUDINAL_MARKING_EDITING,
                 hoveredRoadConnection: null,
                 hoveredRoadSegment: null,
                 hoveredCrosswalkApproach: null,
@@ -191,6 +270,8 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                 isRoadRemovalToolActive: false,
                 trafficSignEditMode: null,
                 crosswalkEditMode: null,
+                ...INACTIVE_TRAFFIC_CONTROL_MARKING_EDITING,
+                ...INACTIVE_LONGITUDINAL_MARKING_EDITING,
                 hoveredRoadConnection: null,
                 hoveredRoadSegment: null,
                 hoveredCrosswalkApproach: null,
@@ -213,6 +294,10 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                     hoveredRoadConnection: null,
                     hoveredRoadSegment: null,
                     hoveredCrosswalkApproach: null,
+                    hoveredTrafficControlMarking: null,
+                    selectedTrafficControlMarkingApproach: null,
+                    hoveredLongitudinalMarking: null,
+                    longitudinalMarkingAnchor: null,
                 };
             }),
         redo: () =>
@@ -232,6 +317,10 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                     hoveredRoadConnection: null,
                     hoveredRoadSegment: null,
                     hoveredCrosswalkApproach: null,
+                    hoveredTrafficControlMarking: null,
+                    selectedTrafficControlMarkingApproach: null,
+                    hoveredLongitudinalMarking: null,
+                    longitudinalMarkingAnchor: null,
                 };
             }),
         setRoadMagnetEnabled: (isEnabled: boolean) =>
@@ -261,6 +350,8 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                           isRoadRemovalToolActive: false,
                           hoveredRoadSegment: null,
                           crosswalkEditMode: null,
+                          ...INACTIVE_TRAFFIC_CONTROL_MARKING_EDITING,
+                          ...INACTIVE_LONGITUDINAL_MARKING_EDITING,
                           hoveredCrosswalkApproach: null,
                           selectedSegmentCrosswalkId: null,
                       }
@@ -273,6 +364,8 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                           hoveredRoadSegment: null,
                           hoveredTrafficSignApproach: null,
                           crosswalkEditMode: null,
+                          ...INACTIVE_TRAFFIC_CONTROL_MARKING_EDITING,
+                          ...INACTIVE_LONGITUDINAL_MARKING_EDITING,
                           hoveredCrosswalkApproach: null,
                           selectedSegmentCrosswalkId: null,
                       },
@@ -288,6 +381,8 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                           isRoadRemovalToolActive: false,
                           hoveredRoadSegment: null,
                           crosswalkEditMode: null,
+                          ...INACTIVE_TRAFFIC_CONTROL_MARKING_EDITING,
+                          ...INACTIVE_LONGITUDINAL_MARKING_EDITING,
                           hoveredCrosswalkApproach: null,
                           selectedSegmentCrosswalkId: null,
                       }
@@ -301,6 +396,8 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                           hoveredRoadSegment: null,
                           hoveredTrafficSignApproach: null,
                           crosswalkEditMode: null,
+                          ...INACTIVE_TRAFFIC_CONTROL_MARKING_EDITING,
+                          ...INACTIVE_LONGITUDINAL_MARKING_EDITING,
                           hoveredCrosswalkApproach: null,
                           selectedSegmentCrosswalkId: null,
                       };
@@ -327,6 +424,8 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
             set({
                 trafficSignEditMode: mode,
                 crosswalkEditMode: null,
+                ...INACTIVE_TRAFFIC_CONTROL_MARKING_EDITING,
+                ...INACTIVE_LONGITUDINAL_MARKING_EDITING,
                 draft: null,
                 isRoadToolActive: false,
                 isRoadRemovalToolActive: false,
@@ -400,6 +499,8 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
         selectCrosswalkEditMode: (mode: CrosswalkEditMode | null) =>
             set({
                 crosswalkEditMode: mode,
+                ...INACTIVE_TRAFFIC_CONTROL_MARKING_EDITING,
+                ...INACTIVE_LONGITUDINAL_MARKING_EDITING,
                 draft: null,
                 isRoadToolActive: false,
                 isRoadRemovalToolActive: false,
@@ -536,6 +637,8 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                           hoveredRoadConnection: null,
                           hoveredRoadSegment: null,
                           crosswalkEditMode: null,
+                          ...INACTIVE_TRAFFIC_CONTROL_MARKING_EDITING,
+                          ...INACTIVE_LONGITUDINAL_MARKING_EDITING,
                           hoveredCrosswalkApproach: null,
                           selectedSegmentCrosswalkId: null,
                       },
@@ -732,6 +835,146 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                 hoveredRoadConnection: null,
                 hoveredRoadSegment: null,
             }),
+        selectTrafficControlMarkingEditMode: (
+            mode: TrafficControlMarkingEditMode | null,
+        ) =>
+            set({
+                trafficControlMarkingEditMode: mode,
+                hoveredTrafficControlMarking: null,
+                selectedTrafficControlMarkingApproach: null,
+                ...INACTIVE_LONGITUDINAL_MARKING_EDITING,
+                crosswalkEditMode: null,
+                draft: null,
+                isRoadToolActive: false,
+                isRoadRemovalToolActive: false,
+                trafficSignEditMode: null,
+                hoveredRoadConnection: null,
+                hoveredRoadSegment: null,
+                hoveredTrafficSignApproach: null,
+                hoveredCrosswalkApproach: null,
+                selectedSegmentCrosswalkId: null,
+            }),
+        setHoveredTrafficControlMarking: (
+            selection: TrafficControlMarkingSelection | null,
+        ) =>
+            set((state) =>
+                isSameTrafficControlMarkingSelection(
+                    state.hoveredTrafficControlMarking,
+                    selection,
+                )
+                    ? state
+                    : { hoveredTrafficControlMarking: selection },
+            ),
+        editTrafficControlMarking: (
+            selection: TrafficControlMarkingSelection,
+        ) =>
+            set((state) => {
+                if (state.trafficControlMarkingEditMode === null) {
+                    return state;
+                }
+
+                const result = applyTrafficControlMarkingEdit(
+                    state.network,
+                    state.trafficControlMarkingEditMode,
+                    selection,
+                    state.selectedTrafficControlMarkingApproach,
+                );
+
+                if (result.network === null) {
+                    return result.selectedApproach ===
+                        state.selectedTrafficControlMarkingApproach
+                        ? state
+                        : {
+                              selectedTrafficControlMarkingApproach:
+                                  result.selectedApproach,
+                          };
+                }
+
+                return {
+                    network: result.network,
+                    undoStack: [...state.undoStack, state.network],
+                    redoStack: [],
+                    hoveredTrafficControlMarking: null,
+                    selectedTrafficControlMarkingApproach:
+                        result.selectedApproach,
+                };
+            }),
+        cancelTrafficControlMarkingSelection: () =>
+            set({ selectedTrafficControlMarkingApproach: null }),
+        selectLongitudinalMarkingTool: (isActive: boolean) =>
+            set({
+                ...INACTIVE_LONGITUDINAL_MARKING_EDITING,
+                ...INACTIVE_TRAFFIC_CONTROL_MARKING_EDITING,
+                isLongitudinalMarkingToolActive: isActive,
+                crosswalkEditMode: null,
+                draft: null,
+                isRoadToolActive: false,
+                isRoadRemovalToolActive: false,
+                trafficSignEditMode: null,
+                hoveredRoadConnection: null,
+                hoveredRoadSegment: null,
+                hoveredTrafficSignApproach: null,
+                hoveredCrosswalkApproach: null,
+                selectedSegmentCrosswalkId: null,
+            }),
+        updateLongitudinalMarkingSettings: (
+            settings: Partial<LongitudinalMarkingToolSettings>,
+        ) =>
+            set((state) => ({
+                longitudinalMarkingSettings: {
+                    ...state.longitudinalMarkingSettings,
+                    ...settings,
+                },
+                // A different scope starts a new section.
+                longitudinalMarkingAnchor:
+                    settings.scope === undefined ||
+                    settings.scope === state.longitudinalMarkingSettings.scope
+                        ? state.longitudinalMarkingAnchor
+                        : null,
+            })),
+        setHoveredLongitudinalMarking: (
+            selection: LongitudinalMarkingSelection | null,
+        ) =>
+            set((state) =>
+                isSameLongitudinalMarkingSelection(
+                    state.hoveredLongitudinalMarking,
+                    selection,
+                )
+                    ? state
+                    : { hoveredLongitudinalMarking: selection },
+            ),
+        editLongitudinalMarking: (selection: LongitudinalMarkingSelection) =>
+            set((state) => {
+                if (!state.isLongitudinalMarkingToolActive) {
+                    return state;
+                }
+
+                const result = applyLongitudinalMarkingClick(
+                    state.network,
+                    getRoadMarkingStandard(
+                        resolveRegionPreset(state.mapSettings.regionId)
+                            .roadMarkingStandardId,
+                    ),
+                    state.longitudinalMarkingSettings,
+                    selection,
+                    state.longitudinalMarkingAnchor,
+                );
+
+                if (result.network === null) {
+                    return result.anchor === state.longitudinalMarkingAnchor
+                        ? state
+                        : { longitudinalMarkingAnchor: result.anchor };
+                }
+
+                return {
+                    network: result.network,
+                    undoStack: [...state.undoStack, state.network],
+                    redoStack: [],
+                    longitudinalMarkingAnchor: result.anchor,
+                };
+            }),
+        cancelLongitudinalMarkingAnchor: () =>
+            set({ longitudinalMarkingAnchor: null }),
         replaceNetwork: (network: RoadNetwork) =>
             set((state) => ({
                 network,
@@ -743,12 +986,51 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                 trafficSignEditMode: null,
                 hoveredTrafficSignApproach: null,
                 crosswalkEditMode: null,
+                ...INACTIVE_TRAFFIC_CONTROL_MARKING_EDITING,
+                ...INACTIVE_LONGITUDINAL_MARKING_EDITING,
                 hoveredCrosswalkApproach: null,
                 selectedSegmentCrosswalkId: null,
                 hoveredRoadConnection: null,
                 hoveredRoadSegment: null,
             })),
     }));
+
+function isSameLongitudinalMarkingSelection(
+    first: LongitudinalMarkingSelection | null,
+    second: LongitudinalMarkingSelection | null,
+): boolean {
+    return (
+        first === second ||
+        (first !== null &&
+            second !== null &&
+            first.segmentId === second.segmentId &&
+            first.boundary === second.boundary &&
+            first.distanceAlongSegment === second.distanceAlongSegment)
+    );
+}
+
+function isSameTrafficControlMarkingSelection(
+    first: TrafficControlMarkingSelection | null,
+    second: TrafficControlMarkingSelection | null,
+): boolean {
+    return (
+        first === second ||
+        (first !== null &&
+            second !== null &&
+            first.nodeId === second.nodeId &&
+            first.segmentId === second.segmentId &&
+            first.distanceFromJunction === second.distanceFromJunction &&
+            first.effectiveMarking?.type === second.effectiveMarking?.type &&
+            first.effectiveMarking?.distanceFromJunction ===
+                second.effectiveMarking?.distanceFromJunction &&
+            first.override === second.override &&
+            first.signType === second.signType &&
+            (first.placement.success
+                ? second.placement.success
+                : !second.placement.success &&
+                  first.placement.error === second.placement.error))
+    );
+}
 
 function editSegmentCrosswalk(
     state: RoadEditorState,

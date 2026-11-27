@@ -166,6 +166,70 @@ export function createTrafficSignApproachAnchor(
         },
     );
 
+    return createApproachAnchor(sign, laneAnchors);
+}
+
+/**
+ * Creates the approach anchor at one distance from the junction end of every
+ * incoming lane of an approach.
+ *
+ * It returns null for an approach without incoming lanes or with a lane that
+ * is not longer than the distance.
+ */
+export function createApproachAnchorAtDistance(
+    laneGraph: LaneGraph,
+    approach: TrafficSignApproach,
+    distanceFromLaneEnd: number,
+): TrafficSignApproachAnchor | null {
+    const lanes: readonly Lane[] = findApproachLanes(laneGraph, approach);
+
+    if (
+        lanes.length === 0 ||
+        !Number.isFinite(distanceFromLaneEnd) ||
+        distanceFromLaneEnd <= 0 ||
+        lanes.some(
+            (lane) => getPolylineLength(lane.centerline) <= distanceFromLaneEnd,
+        )
+    ) {
+        return null;
+    }
+
+    const laneAnchors: readonly TrafficSignLaneAnchor[] = lanes.flatMap(
+        (lane) => {
+            const point: RoadPoint = getPointAtDistanceFromLaneEnd(
+                lane,
+                distanceFromLaneEnd,
+            );
+            const tangent: LaneTangent | null = getLaneTangentAtSign(
+                lane,
+                point,
+            );
+
+            return tangent === null
+                ? []
+                : [{ distanceFromLaneEnd, lane, point, tangent }];
+        },
+    );
+
+    return laneAnchors.length === lanes.length
+        ? createApproachAnchor(approach, laneAnchors)
+        : null;
+}
+
+/**
+ * Returns whether an approach has incoming lanes that end at its junction.
+ */
+export function hasIncomingApproachLanes(
+    laneGraph: LaneGraph,
+    approach: TrafficSignApproach,
+): boolean {
+    return findApproachLanes(laneGraph, approach).length > 0;
+}
+
+function createApproachAnchor(
+    approach: TrafficSignApproach,
+    laneAnchors: readonly TrafficSignLaneAnchor[],
+): TrafficSignApproachAnchor | null {
     if (laneAnchors.length === 0) {
         return null;
     }
@@ -194,8 +258,8 @@ export function createTrafficSignApproachAnchor(
                 laneAnchors.length,
         }),
         lanes: Object.freeze(laneAnchors),
-        nodeId: sign.nodeId,
-        segmentId: sign.segmentId,
+        nodeId: approach.nodeId,
+        segmentId: approach.segmentId,
         tangent,
     });
 }

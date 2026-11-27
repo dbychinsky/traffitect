@@ -181,7 +181,10 @@ function buildSegmentCrosswalks(
     return crosswalks;
 }
 
-function createSegmentPath(
+/**
+ * Returns the centre path of a segment from its start node to its end node.
+ */
+export function createSegmentPath(
     segment: RoadSegment,
     endpoints: readonly [RoadPoint, RoadPoint],
 ): readonly RoadPoint[] {
@@ -194,7 +197,10 @@ function createSegmentPath(
           ]);
 }
 
-function distanceToPathPoint(
+/**
+ * Returns the distance along a path to the projection of a point onto it.
+ */
+export function distanceToPathPoint(
     path: readonly RoadPoint[],
     point: RoadPoint,
 ): number {

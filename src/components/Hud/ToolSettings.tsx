@@ -9,6 +9,31 @@ import {
     type TrafficSignEditMode,
 } from '#/state/roadEditorStore';
 import type { HudToolCategory, HudToolId } from '#/state/hudStore';
+import { isHudTrafficControlMarkingTool } from '#/components/Hud/editorToolRegistry';
+import type { RoadIconKind } from '#/components/RoadToolbar/RoadIcon';
+import {
+    resolveRegionPreset,
+    type MapSettings,
+} from '#/config/regions/regionConfig';
+import type { LongitudinalMarkingSelection } from '#/roads/markings/longitudinalMarkingPlacement';
+import {
+    getRoadMarkingStandard,
+    type LongitudinalMarkingRole,
+} from '#/roads/markings/roadMarkingStandards';
+import {
+    getLongitudinalMarkingEditError,
+    type LongitudinalMarkingChoice,
+    type LongitudinalMarkingEditError,
+    type LongitudinalMarkingToolSettings,
+} from '#/state/longitudinalMarkingEditing';
+import type { TrafficControlMarkingType } from '#/roads/markings/roadMarkingConfiguration';
+import type { TrafficControlMarkingSelection } from '#/roads/markings/trafficControlMarkingPlacement';
+import type { TrafficControlMarkingPlacementError } from '#/roads/markings/trafficControlMarkings';
+import {
+    hasTrafficControlMarkingOfType,
+    type TrafficControlMarkingEditAction,
+    type TrafficControlMarkingEditMode,
+} from '#/state/trafficControlMarkingEditing';
 import { SnappingControl } from '#/components/RoadToolbar/SnappingControl';
 import styles from './EditorHud.module.css';
 
@@ -29,6 +54,15 @@ export function ToolSettings({
     }
     if (category === 'markings' && selectedTool === 'crosswalk') {
         return <CrosswalkSettings />;
+    }
+    if (category === 'markings' && selectedTool === 'lane-lines') {
+        return <LongitudinalMarkingSettings />;
+    }
+    if (
+        category === 'markings' &&
+        isHudTrafficControlMarkingTool(selectedTool)
+    ) {
+        return <TrafficControlMarkingSettings type={selectedTool} />;
     }
     if (
         category === 'signs' &&
@@ -119,6 +153,13 @@ function CrosswalkSettings(): ReactElement {
 
     return (
         <HudPanel className={styles.settings} title="Crosswalk">
+            {editMode === 'move-crosswalk' ? (
+                <p className={styles.crosswalkInstruction}>
+                    {selectedSegmentCrosswalkId === null
+                        ? 'Select a crossing to move.'
+                        : 'Choose its new position.'}
+                </p>
+            ) : null}
             <div className={styles.segmented}>
                 <ActionButton
                     label="Place crosswalk"
@@ -149,15 +190,279 @@ function CrosswalkSettings(): ReactElement {
                     Auto
                 </ActionButton>
             </div>
-            {editMode === 'move-crosswalk' ? (
-                <p className={styles.crosswalkInstruction}>
-                    {selectedSegmentCrosswalkId === null
-                        ? 'Select a crossing to move.'
-                        : 'Choose its new position.'}
-                </p>
-            ) : null}
         </HudPanel>
     );
+}
+
+const LONGITUDINAL_MARKING_CHOICES: readonly {
+    readonly choice: LongitudinalMarkingChoice;
+    readonly icon: RoadIconKind;
+    readonly label: string;
+}[] = Object.freeze([
+    { choice: 'automatic', icon: 'restore', label: 'Automatic lines' },
+    { choice: 'dashed', icon: 'line-dashed', label: 'Dashed line' },
+    { choice: 'solid', icon: 'line-solid', label: 'Solid line' },
+    { choice: 'double-solid', icon: 'line-double', label: 'Double solid line' },
+    {
+        choice: 'solid-dashed',
+        icon: 'line-solid-dashed',
+        label: 'Solid and dashed line',
+    },
+    { choice: 'disabled', icon: 'line-none', label: 'No line' },
+]);
+
+function LongitudinalMarkingSettings(): ReactElement {
+    const settings: LongitudinalMarkingToolSettings = useRoadEditorStore(
+        (state) => state.longitudinalMarkingSettings,
+    );
+    const selection: LongitudinalMarkingSelection | null = useRoadEditorStore(
+        (state) => state.hoveredLongitudinalMarking,
+    );
+    const anchor: LongitudinalMarkingSelection | null = useRoadEditorStore(
+        (state) => state.longitudinalMarkingAnchor,
+    );
+    const mapSettings: MapSettings = useRoadEditorStore(
+        (state) => state.mapSettings,
+    );
+    const updateSettings: (
+        settings: Partial<LongitudinalMarkingToolSettings>,
+    ) => void = useRoadEditorStore(
+        (state) => state.updateLongitudinalMarkingSettings,
+    );
+    const error: LongitudinalMarkingEditError | null =
+        selection === null
+            ? null
+            : getLongitudinalMarkingEditError(
+                  getRoadMarkingStandard(
+                      resolveRegionPreset(mapSettings.regionId)
+                          .roadMarkingStandardId,
+                  ),
+                  settings,
+                  selection,
+                  anchor,
+              );
+    const message: string | null =
+        error === 'pattern-not-permitted' && selection !== null
+            ? `Not permitted for a ${getLongitudinalRoleLabel(selection.role)}.`
+            : error === 'interval-too-short'
+              ? 'The section is too short.'
+              : anchor !== null
+                ? 'Choose the section end.'
+                : null;
+    const solidSideLabel: string =
+        settings.solidSide === 'left'
+            ? 'Solid stripe on the left'
+            : 'Solid stripe on the right';
+
+    return (
+        <HudPanel className={styles.settings} title="Lane lines">
+            {message === null ? null : (
+                <p aria-live="polite" className={styles.crosswalkInstruction}>
+                    {message}
+                </p>
+            )}
+            <div className={styles.iconRow}>
+                {LONGITUDINAL_MARKING_CHOICES.map(({ choice, icon, label }) => (
+                    <HudIconButton
+                        key={choice}
+                        ariaLabel={label}
+                        icon={icon}
+                        isActive={settings.choice === choice}
+                        onClick={() => updateSettings({ choice })}
+                    />
+                ))}
+            </div>
+            <div className={styles.iconRow}>
+                <div className={styles.segmented}>
+                    <ActionButton
+                        label="Edit the whole segment line"
+                        isActive={settings.scope === 'segment'}
+                        onClick={() => updateSettings({ scope: 'segment' })}
+                    >
+                        Segment
+                    </ActionButton>
+                    <ActionButton
+                        label="Edit a section of the line"
+                        isActive={settings.scope === 'section'}
+                        onClick={() => updateSettings({ scope: 'section' })}
+                    >
+                        Section
+                    </ActionButton>
+                </div>
+                {settings.choice === 'solid-dashed' ? (
+                    <HudIconButton
+                        ariaLabel={solidSideLabel}
+                        icon={
+                            settings.solidSide === 'left'
+                                ? 'arrow-left'
+                                : 'arrow-right'
+                        }
+                        onClick={() =>
+                            updateSettings({
+                                solidSide:
+                                    settings.solidSide === 'left'
+                                        ? 'right'
+                                        : 'left',
+                            })
+                        }
+                    />
+                ) : null}
+            </div>
+        </HudPanel>
+    );
+}
+
+function getLongitudinalRoleLabel(role: LongitudinalMarkingRole): string {
+    switch (role) {
+        case 'lane-divider':
+            return 'lane divider';
+        case 'opposing-direction-divider':
+            return 'centre line';
+        case 'road-edge':
+            return 'road edge';
+    }
+}
+
+const TRAFFIC_CONTROL_MARKING_ACTIONS: readonly {
+    readonly action: TrafficControlMarkingEditAction;
+    readonly caption: string;
+    readonly verb: string;
+}[] = Object.freeze([
+    { action: 'place', caption: 'Place', verb: 'Place' },
+    { action: 'move', caption: 'Move', verb: 'Move' },
+    { action: 'remove', caption: 'Remove', verb: 'Remove' },
+    { action: 'restore', caption: 'Auto', verb: 'Restore automatic' },
+]);
+
+interface TrafficControlMarkingSettingsProps {
+    readonly type: TrafficControlMarkingType;
+}
+
+function TrafficControlMarkingSettings({
+    type,
+}: TrafficControlMarkingSettingsProps): ReactElement {
+    const mode: TrafficControlMarkingEditMode | null = useRoadEditorStore(
+        (state) => state.trafficControlMarkingEditMode,
+    );
+    const selection: TrafficControlMarkingSelection | null = useRoadEditorStore(
+        (state) => state.hoveredTrafficControlMarking,
+    );
+    const hasPickedUpMarking: boolean = useRoadEditorStore(
+        (state) => state.selectedTrafficControlMarkingApproach !== null,
+    );
+    const selectMode: (mode: TrafficControlMarkingEditMode | null) => void =
+        useRoadEditorStore(
+            (state) => state.selectTrafficControlMarkingEditMode,
+        );
+    const label: string = getTrafficControlMarkingLabel(type);
+    const activeAction: TrafficControlMarkingEditAction | null =
+        mode?.type === type ? mode.action : null;
+    const message: string | null =
+        activeAction === null
+            ? null
+            : getTrafficControlMarkingMessage(
+                  type,
+                  activeAction,
+                  selection,
+                  hasPickedUpMarking,
+              );
+
+    return (
+        <HudPanel className={styles.settings} title={label}>
+            {/* The message sits above the actions, so the bottom-anchored
+                buttons keep their position while it appears. */}
+            {message === null ? null : (
+                <p aria-live="polite" className={styles.crosswalkInstruction}>
+                    {message}
+                </p>
+            )}
+            <div className={styles.segmented}>
+                {TRAFFIC_CONTROL_MARKING_ACTIONS.map(
+                    ({ action, caption, verb }) => (
+                        <ActionButton
+                            key={action}
+                            label={`${verb} ${label}`}
+                            isActive={activeAction === action}
+                            onClick={() => selectMode({ action, type })}
+                        >
+                            {caption}
+                        </ActionButton>
+                    ),
+                )}
+            </div>
+        </HudPanel>
+    );
+}
+
+function getTrafficControlMarkingLabel(
+    type: TrafficControlMarkingType,
+): string {
+    return type === 'stop-line' ? 'STOP line' : 'YIELD line';
+}
+
+/**
+ * Explains the next step or why the pointer position cannot be used.
+ */
+function getTrafficControlMarkingMessage(
+    type: TrafficControlMarkingType,
+    action: TrafficControlMarkingEditAction,
+    selection: TrafficControlMarkingSelection | null,
+    hasPickedUpMarking: boolean,
+): string | null {
+    const label: string = getTrafficControlMarkingLabel(type);
+
+    if (action === 'move' && !hasPickedUpMarking) {
+        return selection !== null &&
+            selection.effectiveMarking !== null &&
+            selection.effectiveMarking.type !== type
+            ? `This approach has a ${getTrafficControlMarkingLabel(selection.effectiveMarking.type)}.`
+            : `Select a ${label} to move.`;
+    }
+    if (selection === null) {
+        return action === 'move'
+            ? 'Choose its new position on the same road.'
+            : null;
+    }
+    if (action === 'place' || action === 'move') {
+        return selection.placement.success
+            ? action === 'move'
+                ? 'Choose its new position on the same road.'
+                : null
+            : getPlacementErrorMessage(selection.placement.error, selection);
+    }
+    if (action === 'remove') {
+        return hasTrafficControlMarkingOfType(selection, type)
+            ? null
+            : `No ${label} here.`;
+    }
+
+    return selection.override === null ? 'Already automatic.' : null;
+}
+
+function getPlacementErrorMessage(
+    error: TrafficControlMarkingPlacementError,
+    selection: TrafficControlMarkingSelection,
+): string {
+    switch (error) {
+        case 'crosswalk-conflict':
+            return 'Too close to a crosswalk.';
+        case 'insufficient-space':
+            return 'The road is too short here.';
+        case 'junction-conflict':
+            return 'Too close to the junction.';
+        case 'marking-conflict':
+            return 'Another marking controls this approach.';
+        case 'outgoing-approach':
+            return 'Traffic leaves the junction here.';
+        case 'outside-pavement':
+            return 'The marking does not fit the road.';
+        case 'sign-conflict':
+            return selection.signType === 'stop'
+                ? 'A STOP sign controls this approach.'
+                : 'A YIELD sign controls this approach.';
+        case 'too-far-from-junction':
+            return 'Too far from the junction.';
+    }
 }
 
 function SignSettings(): ReactElement {

@@ -44,6 +44,7 @@ import {
     pruneRoadMarkingConfiguration,
     remapSegmentCrosswalksForRetainedSegment,
     remapSegmentCrosswalksForSplitSegment,
+    remapLongitudinalMarkingsForSplitSegment,
     remapCrosswalkOverridesForSplitSegment,
     type RoadMarkingConfiguration,
 } from '#/roads/markings/roadMarkingConfiguration';
@@ -1029,6 +1030,12 @@ function replaceSegmentWithPieces(
         pieces,
     );
     insertion.markingConfiguration = remapSegmentCrosswalksForSplitSegment(
+        insertion.markingConfiguration,
+        segment,
+        pieces,
+        insertion.nodes,
+    );
+    insertion.markingConfiguration = remapLongitudinalMarkingsForSplitSegment(
         insertion.markingConfiguration,
         segment,
         pieces,

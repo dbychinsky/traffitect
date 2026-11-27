@@ -57,6 +57,13 @@ export interface JunctionCrossingStop {
      * crossing, or to the upstream edge of the STOP or YIELD paint.
      */
     readonly distance: number;
+    /**
+     * Marks a stop at an effective STOP or YIELD line.
+     * A vehicle at a STOP sign then stops at the line, even when the line lies
+     * closer to the junction than the sign.
+     * Without a line it stops at the farther of the sign and the crossing.
+     */
+    readonly isControlLine?: boolean;
     readonly nodeId: string;
     readonly segmentId: string;
 }

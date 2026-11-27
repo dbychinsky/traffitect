@@ -64,6 +64,10 @@ import {
 } from '#/roads/markings/roadMarkingStandards';
 import { createRoadRenderLayout } from '#/roads/roadGeometry';
 import {
+    getTrafficControlMarkingOverrides,
+    hasOnlyMarkingConfigurationChanged,
+} from '#/roads/markings/roadMarkingConfiguration';
+import {
     buildMapCrosswalks,
     createCrossingStops,
 } from '#/scene/roads/mapCrosswalks';
@@ -129,6 +133,22 @@ export function VehicleSystem(): ReactElement {
     ]);
 
     useEffect(() => {
+        if (
+            simulationRef.current !== null &&
+            hasOnlyMarkingConfigurationChanged(
+                previousNetworkRef.current,
+                network,
+            )
+        ) {
+            // A marking edit only moves stop positions. Running vehicles keep
+            // going on the unchanged lane graph.
+            simulationRef.current.updateCrossingStops(
+                createSimulationOptions(network, laneGraph).crossingStops ?? [],
+            );
+            previousNetworkRef.current = network;
+            return;
+        }
+
         if (previousNetworkRef.current !== network) {
             simulationRef.current = null;
             automaticTrafficGeneratorRef.current =
@@ -327,6 +347,7 @@ function createSimulationOptions(
             laneGraph,
             getTrafficSigns(network),
             standard,
+            getTrafficControlMarkingOverrides(network),
         ),
         trafficSigns: getTrafficSigns(network),
     };

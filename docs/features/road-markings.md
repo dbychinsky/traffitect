@@ -18,6 +18,14 @@ Player-managed in this milestone:
 
 - Crosswalks at eligible junction road mouths.
 - Mid-block crosswalks on eligible urban road segments.
+- STOP lines and YIELD lines on incoming junction approaches, see
+  [STOP and YIELD Marking Management](../development/stop-yield-marking-management.md).
+- Individual centre lines, lane lines, and edge lines on whole segments or
+  sections, see
+  [Longitudinal Road Marking Management](../development/longitudinal-marking-management.md).
+  The US profile permits a dashed, solid and dashed, or double solid yellow
+  centre line, a dashed, solid, or double solid white lane line, and a solid
+  edge line. Every line can also be removed.
 
 The road network can store semantic crosswalk overrides and segment placements.
 An absent override preserves automatic generation.
@@ -64,25 +72,26 @@ dimensions, so transverse and longitudinal paint use the same scale.
 The values come from MUTCD Part 3 and the SHS pavement marking drawings.
 Where MUTCD gives a range, the table shows the selected value.
 
-| Marking                          | Physical          | Scene units  |
-| -------------------------------- | ----------------- | ------------ |
-| Normal line width                | 4 in              | 0.0174       |
-| Broken line, dash and gap        | 10 ft and 30 ft   | 0.521, 1.56  |
-| Double line, centre spacing      | 8 in              | 0.0347       |
-| STOP line width (12–24 in)       | 24 in             | 0.104        |
-| YIELD triangle base (12–24 in)   | 18 in             | 0.078        |
-| YIELD triangle height            | 1.5 × base        | 0.117        |
-| YIELD triangle gap (3–12 in)     | 6 in              | 0.026        |
-| STOP or YIELD line to crosswalk  | at least 4 ft     | 0.208        |
-| Crosswalk depth                  | at least 6 ft     | 0.313        |
-| Crosswalk bar and gap            | 18 in and 24 in   | 0.078, 0.104 |
-| Through arrow length (SHS 10-10) | 9.5 ft            | 0.495        |
-| Word character height            | 8 ft, at least 6  | 0.417        |
-| Word line gap                    | 4–10 × height     | from 1.67    |
-| Crosshatch line, below 45 mph    | 8 in (12 in ≥ 45) | 0.0347       |
-| Crosshatch angle                 | 30–45 degrees     | 45 default   |
-| Crosshatch spacing (application) | 10 ft             | 0.521        |
-| Channelizing line (wide line)    | 8 in              | 0.0347       |
+| Marking                           | Physical          | Scene units  |
+| --------------------------------- | ----------------- | ------------ |
+| Normal line width                 | 4 in              | 0.0174       |
+| Broken line, dash and gap         | 10 ft and 30 ft   | 0.521, 1.56  |
+| Double line, centre spacing       | 8 in              | 0.0347       |
+| STOP line width (12–24 in)        | 24 in             | 0.104        |
+| YIELD triangle base (12–24 in)    | 18 in             | 0.078        |
+| YIELD triangle height             | 1.5 × base        | 0.117        |
+| YIELD triangle gap (3–12 in)      | 6 in              | 0.026        |
+| STOP or YIELD line to crosswalk   | at least 4 ft     | 0.208        |
+| Manual line setback, no crosswalk | 4–30 ft           | 0.208–1.56   |
+| Crosswalk depth                   | at least 6 ft     | 0.313        |
+| Crosswalk bar and gap             | 18 in and 24 in   | 0.078, 0.104 |
+| Through arrow length (SHS 10-10)  | 9.5 ft            | 0.495        |
+| Word character height             | 8 ft, at least 6  | 0.417        |
+| Word line gap                     | 4–10 × height     | from 1.67    |
+| Crosshatch line, below 45 mph     | 8 in (12 in ≥ 45) | 0.0347       |
+| Crosshatch angle                  | 30–45 degrees     | 45 default   |
+| Crosshatch spacing (application)  | 10 ft             | 0.521        |
+| Channelizing line (wide line)     | 8 in              | 0.0347       |
 
 The paint colours are white `#F3F2EB` and yellow `#F2C400`.
 
@@ -99,6 +108,13 @@ approaching vehicles, centred on the approach.
 An approach whose lanes are shorter than the required clearance gets no
 marking.
 
+A player can place, move, remove, and restore these markings.
+A manual line keeps its junction-side edge 4 to 30 ft from the lane end,
+the range MUTCD gives without a marked crosswalk.
+With a crosswalk, the same 26 ft range starts 4 ft behind the crosswalk.
+The range is an application policy for the crosswalk case, because MUTCD only
+sets the minimum there.
+
 Vehicles stop in front of the upstream edge of the paint, including the line
 width, so they do not stop on the line.
 `createCrossingStops` in `src/scene/roads/mapCrosswalks.ts` derives these
@@ -110,10 +126,10 @@ A dashed lane line turns solid for the last one and a half sedan lengths
 (about 1.2 scene units, 24 ft at the marking scale) before a junction, so
 vehicles do not change lanes in front of it.
 A section so short that the two solid parts meet has a solid lane line only.
-Where the approach has a crosswalk and a STOP or YIELD sign, the lane line also
-ends at the stop line position, 4 ft before the crosswalk.
-Without a sign there is no stop line, so the lane line runs to the crosswalk
-edge.
+Where the approach has a crosswalk and an automatic STOP or YIELD marking, the
+lane line also ends at the stop line position, 4 ft before the crosswalk.
+A manually placed marking ends the lane line at its junction-side edge.
+Without an effective marking, the lane line runs to the crosswalk edge.
 Edge lines still run to the crosswalk.
 The length is an application value: MUTCD leaves it to engineering
 judgment.

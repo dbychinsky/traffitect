@@ -11,8 +11,9 @@ seeded automatic traffic generator with a fifty-vehicle demo fleet.
 It includes same-path car following, intersection priorities, junction yielding,
 and world-space physical vehicle-overlap checks.
 It also supports semantic STOP and YIELD signs on junction approaches.
-It supports semantic junction crosswalk overrides and segment-owned mid-block
-crosswalk placements.
+It supports semantic junction crosswalk overrides, segment-owned mid-block
+crosswalk placements, STOP and YIELD marking overrides on incoming approaches,
+and interval overrides of individual longitudinal marking lines.
 It does not contain lane changes, traffic lights, or persistence.
 
 ## Application Flow
@@ -180,6 +181,23 @@ vehicle data.
   vehicle stops.
   `RoadNetwork` converts their continental-style bars to one batched white
   Three.js mesh.
+- `src/roads/markings/trafficControlMarkings.ts` resolves the effective STOP
+  and YIELD marking of every approach from traffic signs, crosswalks, and
+  `RoadMarkingConfiguration.trafficControlMarkings`.
+  The road renderer, lane-line termination, and vehicle stop positions
+  (`createCrossingStops`) read this one result.
+  `trafficControlMarkingPlacement.ts` selects the approach under the pointer
+  and validates a manual placement without mutating the network.
+  Markings never reach `JunctionCoordinator`, so they add no traffic rule.
+- `src/roads/markings/longitudinalMarkingBoundaries.ts` derives the logical
+  longitudinal lines of a profile: road edges, the two-way centre line, and
+  same-direction dividers. `RoadMarkingConfiguration.longitudinalMarkings`
+  stores intervals of these lines in segment distances.
+  `longitudinalMarkingResolution.ts` converts them to section distances and
+  drops patterns the regional standard does not permit, and `buildRoadMarkings`
+  replaces the automatic pattern of each edited line within its existing
+  clipping limits. `getLongitudinalCrossingIntervals` is the integration point
+  for future lane changing; the simulation does not read it.
 - `src/roads/pedestrianCrossingSigns.ts` derives US W11-2/W16-7P assemblies
   for segment crossings. These signs are rendered separately from manually
   configured STOP and YIELD signs and never enter vehicle sign control.

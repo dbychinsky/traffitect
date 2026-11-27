@@ -107,6 +107,226 @@ describe('devNetworkExport', () => {
         expect(parseRoadNetworkJson(JSON.stringify(network))).toEqual(network);
     });
 
+    it('round-trips STOP and YIELD marking overrides with crosswalks', () => {
+        const network: RoadNetwork = {
+            nodes: [
+                { id: 'start', point: { x: 0, z: 0 } },
+                { id: 'junction', point: { x: 10, z: 0 } },
+                { id: 'end', point: { x: 20, z: 0 } },
+            ],
+            segments: [
+                {
+                    endNodeId: 'junction',
+                    id: 'approach',
+                    profile: 'two-lane',
+                    startNodeId: 'start',
+                },
+                {
+                    endNodeId: 'end',
+                    id: 'exit',
+                    profile: 'two-lane',
+                    startNodeId: 'junction',
+                },
+            ],
+            markingConfiguration: {
+                crosswalks: [
+                    {
+                        mode: 'disabled',
+                        nodeId: 'junction',
+                        segmentId: 'approach',
+                    },
+                ],
+                trafficControlMarkings: [
+                    {
+                        distanceFromJunction: 1.15,
+                        mode: 'custom',
+                        nodeId: 'junction',
+                        segmentId: 'approach',
+                        type: 'stop-line',
+                    },
+                    {
+                        mode: 'disabled',
+                        nodeId: 'junction',
+                        segmentId: 'exit',
+                    },
+                ],
+            },
+            trafficSigns: [],
+        };
+
+        expect(parseRoadNetworkJson(JSON.stringify(network))).toEqual(network);
+    });
+
+    it.each([
+        [
+            { mode: 'custom', nodeId: 'junction', segmentId: 'approach' },
+            'markingConfiguration.trafficControlMarkings[0].type must be stop-line or yield-line.',
+        ],
+        [
+            {
+                distanceFromJunction: -1,
+                mode: 'custom',
+                nodeId: 'junction',
+                segmentId: 'approach',
+                type: 'yield-line',
+            },
+            'markingConfiguration.trafficControlMarkings[0].distanceFromJunction must be positive.',
+        ],
+        [
+            { mode: 'disabled', nodeId: 'start', segmentId: 'other' },
+            "Traffic-control marking override 'start:other' does not own a road approach.",
+        ],
+        [
+            { mode: 'automatic', nodeId: 'junction', segmentId: 'approach' },
+            'markingConfiguration.trafficControlMarkings[0].mode must be custom or disabled.',
+        ],
+    ])(
+        'rejects an invalid STOP or YIELD marking override %#',
+        (entry, error) => {
+            expect(() =>
+                parseRoadNetworkJson(
+                    JSON.stringify({
+                        markingConfiguration: {
+                            crosswalks: [],
+                            trafficControlMarkings: [entry],
+                        },
+                        nodes: [
+                            { id: 'start', point: { x: 0, z: 0 } },
+                            { id: 'junction', point: { x: 10, z: 0 } },
+                        ],
+                        segments: [
+                            {
+                                endNodeId: 'junction',
+                                id: 'approach',
+                                profile: 'two-lane',
+                                startNodeId: 'start',
+                            },
+                        ],
+                    }),
+                ),
+            ).toThrow(error);
+        },
+    );
+
+    it('round-trips longitudinal marking intervals', () => {
+        const network: RoadNetwork = {
+            nodes: [
+                { id: 'start', point: { x: 0, z: 0 } },
+                { id: 'end', point: { x: 10, z: 0 } },
+            ],
+            segments: [
+                {
+                    endNodeId: 'end',
+                    id: 'road',
+                    profile: 'four-lane',
+                    startNodeId: 'start',
+                },
+            ],
+            markingConfiguration: {
+                crosswalks: [],
+                longitudinalMarkings: [
+                    {
+                        boundary: 'center',
+                        endDistance: 4,
+                        pattern: 'solid-dashed',
+                        role: 'opposing-direction-divider',
+                        segmentId: 'road',
+                        solidSide: 'right',
+                        startDistance: 1,
+                    },
+                    {
+                        boundary: 'divider:1',
+                        endDistance: 10,
+                        pattern: 'double-solid',
+                        role: 'lane-divider',
+                        segmentId: 'road',
+                        startDistance: 0,
+                    },
+                ],
+            },
+            trafficSigns: [],
+        };
+
+        expect(parseRoadNetworkJson(JSON.stringify(network))).toEqual(network);
+    });
+
+    it.each([
+        [
+            [
+                {
+                    boundary: 'divider:3',
+                    endDistance: 2,
+                    pattern: 'solid',
+                    role: 'lane-divider',
+                    segmentId: 'road',
+                    startDistance: 1,
+                },
+            ],
+            "Longitudinal marking 'road:divider:3' does not match a lane-divider of its road.",
+        ],
+        [
+            [
+                {
+                    boundary: 'center',
+                    endDistance: 2,
+                    pattern: 'dashed',
+                    role: 'opposing-direction-divider',
+                    segmentId: 'road',
+                    solidSide: 'left',
+                    startDistance: 1,
+                },
+            ],
+            'solidSide must be left or right only for solid-dashed.',
+        ],
+        [
+            [
+                {
+                    boundary: 'center',
+                    endDistance: 5,
+                    pattern: 'dashed',
+                    role: 'opposing-direction-divider',
+                    segmentId: 'road',
+                    startDistance: 1,
+                },
+                {
+                    boundary: 'center',
+                    endDistance: 8,
+                    pattern: 'disabled',
+                    role: 'opposing-direction-divider',
+                    segmentId: 'road',
+                    startDistance: 4,
+                },
+            ],
+            "Overlapping longitudinal marking intervals on 'road:center'.",
+        ],
+    ])(
+        'rejects invalid longitudinal marking intervals %#',
+        (entries, error) => {
+            expect(() =>
+                parseRoadNetworkJson(
+                    JSON.stringify({
+                        markingConfiguration: {
+                            crosswalks: [],
+                            longitudinalMarkings: entries,
+                        },
+                        nodes: [
+                            { id: 'start', point: { x: 0, z: 0 } },
+                            { id: 'end', point: { x: 10, z: 0 } },
+                        ],
+                        segments: [
+                            {
+                                endNodeId: 'end',
+                                id: 'road',
+                                profile: 'two-lane',
+                                startNodeId: 'start',
+                            },
+                        ],
+                    }),
+                ),
+            ).toThrow(error);
+        },
+    );
+
     it('keeps older network files without marking configuration automatic', () => {
         const network: RoadNetwork = parseRoadNetworkJson(
             JSON.stringify({
