@@ -11,7 +11,8 @@ seeded automatic traffic generator with a fifty-vehicle demo fleet.
 It includes same-path car following, intersection priorities, junction yielding,
 and world-space physical vehicle-overlap checks.
 It also supports semantic STOP and YIELD signs on junction approaches.
-It supports semantic crosswalk marking overrides at junction road mouths.
+It supports semantic junction crosswalk overrides and segment-owned mid-block
+crosswalk placements.
 It does not contain lane changes, traffic lights, or persistence.
 
 ## Application Flow
@@ -162,16 +163,23 @@ vehicle data.
   dash length, while ordinary short roads retain their existing short dash.
 
 - `src/roads/markings/crosswalkMarkings.ts` derives semantic pedestrian
-  crossing areas from the same junction layout and directed lane endpoints.
-  Crosswalk identity is based on junction and physical road approach.
-  A crosswalk is not stored in `RoadNetwork` and is independent from its US
-  stripe presentation.
+  crossing areas from the same junction layout and directed lane endpoints,
+  and creates perpendicular segment crossings from physical path distance.
+  Junction identity is based on node and physical road approach; segment
+  identity is owned by a segment placement record.
+  Generated geometry is not stored in `RoadNetwork` and is independent from
+  its US stripe presentation.
   Multi-road junction mouths use all physical lane endpoints to span the
   paved road, including outgoing-only one-way mouths.
   Crosswalk areas remain outside the shared junction boundary and reserve
   space from sign-controlled approach markings.
+  Segment crossings clip longitudinal paint but are excluded from junction
+  vehicle stops.
   `RoadNetwork` converts their continental-style bars to one batched white
   Three.js mesh.
+- `src/roads/pedestrianCrossingSigns.ts` derives US W11-2/W16-7P assemblies
+  for segment crossings. These signs are rendered separately from manually
+  configured STOP and YIELD signs and never enter vehicle sign control.
 
 ### Roadside Treatments
 

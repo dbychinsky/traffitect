@@ -17,17 +17,22 @@ Generated on the road network:
 Player-managed in this milestone:
 
 - Crosswalks at eligible junction road mouths.
+- Mid-block crosswalks on eligible urban road segments.
 
-The road network can store semantic crosswalk overrides.
+The road network can store semantic crosswalk overrides and segment placements.
 An absent override preserves automatic generation.
 A `custom` override uses the normal eligible crosswalk geometry.
 A `disabled` override suppresses automatic geometry for that road mouth.
+Segment placements store a stable ID, segment ID, and physical distance along
+the segment path.
 The configuration stores neither stripe polygons nor world coordinates.
 
 The effective crosswalk layout is resolved once from automatic geometry and
 overrides.
 Road rendering, longitudinal marking termination, STOP and YIELD markings, and
 vehicle crossing stops consume that effective layout.
+Segment crossings clip longitudinal paint and do not contribute vehicle
+crossing stops.
 
 Prepared, with geometry and tests, but not placed by any rule yet:
 

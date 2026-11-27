@@ -50,6 +50,7 @@ import type {
     RoadSegmentHit,
 } from '#/roads/network';
 import { getTrafficSigns } from '#/roads/trafficSigns';
+import { buildPedestrianCrossingSignAssemblies } from '#/roads/pedestrianCrossingSigns';
 import { buildLaneGraph, type LaneGraph } from '#/traffic/lanes/laneGraph';
 import {
     type Road,
@@ -171,6 +172,20 @@ export function RoadNetwork(): ReactElement {
         () => createCrosswalkStripeMarkings(crosswalks, markingLayout.standard),
         [crosswalks, markingLayout.standard],
     );
+    const pedestrianSignAssemblies = useMemo(
+        () =>
+            buildPedestrianCrossingSignAssemblies(
+                crosswalks,
+                new Map(
+                    network.segments.map((segment) => [
+                        segment.id,
+                        segment.profile,
+                    ]),
+                ),
+                activeRegion.trafficSignStandardId,
+            ),
+        [activeRegion.trafficSignStandardId, crosswalks, network.segments],
+    );
     const crosswalkGeometry: BufferGeometry = useMemo(
         () => createCrosswalkMarkingGeometry(crosswalkStripes),
         [crosswalkStripes],
@@ -254,6 +269,7 @@ export function RoadNetwork(): ReactElement {
             <Suspense fallback={null}>
                 <TrafficSignMeshes
                     hoveredApproach={hoveredTrafficSignApproach}
+                    pedestrianSigns={pedestrianSignAssemblies}
                     signs={getTrafficSigns(network)}
                     standardId={activeRegion.trafficSignStandardId}
                 />
@@ -932,9 +948,13 @@ function shouldPreviewCrosswalk(
     if (
         approach?.crosswalk === null ||
         approach === null ||
-        (editMode !== 'place-crosswalk' && editMode !== 'restore-crosswalk')
+        editMode !== 'place-crosswalk'
     ) {
         return false;
+    }
+
+    if (approach.kind === 'segment') {
+        return true;
     }
 
     return getCrosswalkMarkingOverride(network, approach)?.mode === 'disabled';

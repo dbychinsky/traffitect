@@ -99,6 +99,33 @@ describe('road marking configuration', () => {
         ).toBe(true);
     });
 
+    it('preserves segment placements when a junction override changes', () => {
+        const crosswalk = requireCrosswalk(PERPENDICULAR_T_JUNCTION_NETWORK);
+        const network: RoadNetwork = {
+            ...PERPENDICULAR_T_JUNCTION_NETWORK,
+            markingConfiguration: {
+                crosswalks: [],
+                segmentCrosswalks: [
+                    {
+                        distanceAlongSegment: 1,
+                        id: 'crosswalk:segment:main:1',
+                        segmentId: crosswalk.approach.segmentId,
+                    },
+                ],
+            },
+        };
+        const configured = requireConfiguredNetwork(
+            network,
+            crosswalk.approach,
+            'disabled',
+        );
+
+        expect(configured.markingConfiguration?.segmentCrosswalks).toHaveLength(
+            1,
+        );
+        expect(configured.markingConfiguration?.crosswalks).toHaveLength(1);
+    });
+
     it('suppresses an outgoing one-way road mouth without affecting others', () => {
         const network: RoadNetwork = MIXED_WIDTH_T_JUNCTION_NETWORK;
         const crosswalk = resolveCrosswalks(network).find(

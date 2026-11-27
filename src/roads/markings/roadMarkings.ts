@@ -464,7 +464,155 @@ function buildSectionMarkings(
         standard,
     );
 
-    return [...lines, ...arrows];
+    return splitMarkingsAroundSegmentCrosswalks(
+        [...lines, ...arrows],
+        section.pathPoints,
+        crosswalks.filter(
+            (crosswalk) =>
+                crosswalk.kind === 'segment' &&
+                crosswalk.approach.segmentId === section.id,
+        ),
+    );
+}
+
+function splitMarkingsAroundSegmentCrosswalks(
+    markings: readonly RoadMarking[],
+    sectionPath: readonly RoadPoint[],
+    crosswalks: readonly RoadCrosswalk[],
+): readonly RoadMarking[] {
+    if (crosswalks.length === 0) {
+        return markings;
+    }
+
+    return markings.flatMap((marking) => {
+        if (
+            marking.kind === 'directional-arrow' ||
+            marking.kind === 'stop-line' ||
+            marking.kind === 'yield-line' ||
+            marking.kind === 'pavement-symbol'
+        ) {
+            return marking.kind === 'directional-arrow' &&
+                crosswalks.some(
+                    (crosswalk) =>
+                        distanceAlongPath(sectionPath, crosswalk.center) >=
+                            distanceAlongPath(sectionPath, marking.position) -
+                                standardCrosswalkDepth(crosswalk) / 2 &&
+                        distanceAlongPath(sectionPath, crosswalk.center) <=
+                            distanceAlongPath(sectionPath, marking.position) +
+                                standardCrosswalkDepth(crosswalk) / 2,
+                )
+                ? []
+                : [marking];
+        }
+
+        if (marking.kind === 'double-solid-line') {
+            const paths = marking.paths.map((path) =>
+                splitMarkingPath(path, crosswalks),
+            );
+            const count = Math.min(paths[0].length, paths[1].length);
+            return Array.from({ length: count }, (_, index): RoadMarking => ({
+                ...marking,
+                id: `${marking.id}:part:${index}`,
+                paths: Object.freeze([
+                    paths[0][index],
+                    paths[1][index],
+                ] as const),
+            }));
+        }
+
+        if (marking.kind !== 'dashed-line' && marking.kind !== 'solid-line') {
+            return [marking];
+        }
+
+        const paths = splitMarkingPath(marking.path, crosswalks);
+        return paths.map((path, index): RoadMarking => ({
+            ...marking,
+            id: `${marking.id}:part:${index}`,
+            path,
+        }));
+    });
+}
+
+function splitMarkingPath(
+    path: RoadMarkingPath,
+    crosswalks: readonly RoadCrosswalk[],
+): readonly RoadMarkingPath[] {
+    const length = path.endDistance;
+    const excluded = crosswalks
+        .map((crosswalk) => {
+            const centerDistance = distanceAlongPath(
+                path.points,
+                crosswalk.center,
+            );
+            const halfDepth = standardCrosswalkDepth(crosswalk) / 2;
+            return [
+                Math.max(path.startDistance, centerDistance - halfDepth),
+                Math.min(length, centerDistance + halfDepth),
+            ] as const;
+        })
+        .sort((first, second) => first[0] - second[0]);
+    const ranges: Array<readonly [number, number]> = [];
+    let cursor = path.startDistance;
+    for (const [start, end] of excluded) {
+        if (start > cursor + MINIMUM_PATH_LENGTH) {
+            ranges.push([cursor, start]);
+        }
+        cursor = Math.max(cursor, end);
+    }
+    if (cursor < length - MINIMUM_PATH_LENGTH) {
+        ranges.push([cursor, length]);
+    }
+    return ranges.flatMap(([start, end]) => {
+        const result = createMarkingPath(path.points, start, end);
+        return result === null ? [] : [result];
+    });
+}
+
+function standardCrosswalkDepth(crosswalk: RoadCrosswalk): number {
+    return crosswalk.nearEdgeDistance - crosswalk.farEdgeDistance;
+}
+
+function distanceAlongPath(
+    points: readonly RoadPoint[],
+    target: RoadPoint,
+): number {
+    let travelled = 0;
+    let bestDistance = 0;
+    let bestError = Number.POSITIVE_INFINITY;
+    for (let index = 0; index < points.length - 1; index += 1) {
+        const start = points[index];
+        const end = points[index + 1];
+        const dx = end.x - start.x;
+        const dz = end.z - start.z;
+        const lengthSquared = dx * dx + dz * dz;
+        const length = Math.sqrt(lengthSquared);
+        const progress =
+            lengthSquared <= MINIMUM_PATH_LENGTH
+                ? 0
+                : Math.max(
+                      0,
+                      Math.min(
+                          1,
+                          ((target.x - start.x) * dx +
+                              (target.z - start.z) * dz) /
+                              lengthSquared,
+                      ),
+                  );
+        const projected = {
+            x: start.x + dx * progress,
+            z: start.z + dz * progress,
+        };
+        const error = Math.hypot(
+            target.x - projected.x,
+            target.z - projected.z,
+        );
+        if (error < bestError) {
+            bestError = error;
+            bestDistance = travelled + length * progress;
+        }
+        travelled += length;
+    }
+    return bestDistance;
 }
 
 function buildJunctionMarkings(

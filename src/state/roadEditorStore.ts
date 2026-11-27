@@ -43,7 +43,9 @@ import {
 } from '#/roads/trafficSigns';
 import {
     getCrosswalkMarkingOverride,
+    removeSegmentCrosswalkMarking,
     removeCrosswalkMarkingOverride,
+    setSegmentCrosswalkMarking,
     setCrosswalkMarkingOverride,
 } from '#/roads/markings/roadMarkingConfiguration';
 import { findEligibleRoadCrosswalk } from '#/roads/markings/roadMarkingResolution';
@@ -401,6 +403,9 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                 state.hoveredCrosswalkApproach?.nodeId === approach?.nodeId &&
                 state.hoveredCrosswalkApproach?.segmentId ===
                     approach?.segmentId &&
+                state.hoveredCrosswalkApproach?.kind === approach?.kind &&
+                state.hoveredCrosswalkApproach?.segmentDistance ===
+                    approach?.segmentDistance &&
                 state.hoveredCrosswalkApproach?.isEligible ===
                     approach?.isEligible
                     ? state
@@ -412,6 +417,46 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
 
                 if (mode === null) {
                     return state;
+                }
+
+                if (approach.kind === 'segment') {
+                    if (
+                        mode === 'restore-crosswalk' ||
+                        approach.segmentDistance === null ||
+                        !approach.isEligible
+                    ) {
+                        return state;
+                    }
+
+                    const network: RoadNetwork =
+                        mode === 'remove-crosswalk'
+                            ? approach.crosswalk === null
+                                ? state.network
+                                : removeSegmentCrosswalkMarking(
+                                      state.network,
+                                      approach.crosswalk.id,
+                                  )
+                            : (setSegmentCrosswalkMarking(
+                                  state.network,
+                                  approach.segmentId,
+                                  approach.segmentDistance,
+                                  approach.repositionId ??
+                                      (approach.crosswalk?.kind === 'segment' &&
+                                      approach.crosswalk.id !==
+                                          'crosswalk:segment:preview'
+                                          ? approach.crosswalk.id
+                                          : undefined),
+                              ) ?? state.network);
+
+                    if (network === state.network) {
+                        return state;
+                    }
+
+                    return {
+                        network,
+                        undoStack: [...state.undoStack, state.network],
+                        redoStack: [],
+                    };
                 }
 
                 const crosswalkApproach: CrosswalkApproach = {

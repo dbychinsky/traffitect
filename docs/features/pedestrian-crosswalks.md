@@ -3,12 +3,15 @@
 ## Scope
 
 The current milestone derives visual pedestrian crosswalks for eligible urban
-multi-road junctions.
+multi-road junctions and supports manually placed mid-block crossings on urban
+road segments.
 
 Crosswalks are semantic crossing areas.
 Their geometry is not stored as mutable road-network objects and is not reduced
 to a collection of independent white rectangles.
-The derived identity is `crosswalk:<junction-id>:<segment-id>`.
+Junction identity is `crosswalk:<junction-id>:<segment-id>`.
+Segment-crosswalk identity is stored separately and includes the owning
+segment and physical distance along its path.
 
 The milestone does not implement pedestrians, pedestrian movement, pedestrian
 signals, accessible ramps, or vehicle interaction with pedestrians.
@@ -61,6 +64,25 @@ narrow Y or close-angle junction.
 Generated areas also cannot overlap another generated crosswalk.
 Ordinary angled T junctions and curved junctions remain eligible when their
 sidewalk corners have enough usable length.
+
+## Mid-block placement
+
+Segment crossings are placed on the existing pavement without creating nodes,
+splitting segments, or changing lane connectivity.
+The crossing is perpendicular to the local straight or curved path and spans
+the current pavement width.
+The editor rejects positions outside the rendered road section, positions
+inside junction pavement, overlapping crossings, and placements that cannot
+hold the standard crossing depth or stripe width.
+Multiple crossings may share one segment.
+
+Segment placement is semantic: the configuration stores a segment ID, stable
+crossing ID, and physical path distance rather than world coordinates.
+When a segment is split, the crossing is assigned to the replacement piece
+using measured path lengths, including for curves.
+Road deletion prunes orphaned records.
+These checks are prototype geometry checks; real-world engineering suitability,
+visibility, accessibility, and pedestrian demand require additional evaluation.
 
 ## US presentation
 
@@ -141,3 +163,10 @@ field retain automatic behavior.
 
 Crosswalk editing does not change road geometry, lane connectivity, signs,
 junction priority, or pedestrian rules.
+
+Segment crossings do not create vehicle stops.
+W11-2 pedestrian warning signs with W16-7P diagonal-arrow plaques are derived
+automatically for segment crossings in the US preset: one assembly on a
+one-way road and one for each vehicle direction on a two-way road.
+They are warning signs, not STOP signs, and are not persisted as manual
+traffic signs.

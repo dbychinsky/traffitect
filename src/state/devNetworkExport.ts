@@ -5,6 +5,7 @@ import type { TrafficSign } from '#/roads/trafficSigns';
 import type {
     CrosswalkMarkingOverride,
     RoadMarkingConfiguration,
+    SegmentCrosswalkMarking,
 } from '#/roads/markings/roadMarkingConfiguration';
 
 /**
@@ -86,47 +87,107 @@ function parseRoadMarkingConfiguration(
 
     const configuration = requireRecord(value, 'markingConfiguration');
 
-    if (!Array.isArray(configuration.crosswalks)) {
+    if (
+        configuration.crosswalks !== undefined &&
+        !Array.isArray(configuration.crosswalks)
+    ) {
         throw new Error('markingConfiguration.crosswalks must be an array.');
     }
 
     const seenApproaches: Set<string> = new Set();
-    const crosswalks: readonly CrosswalkMarkingOverride[] =
-        configuration.crosswalks.map((entry, index) => {
-            const override = requireRecord(
-                entry,
-                `markingConfiguration.crosswalks[${index}]`,
+    const crosswalks: readonly CrosswalkMarkingOverride[] = (
+        configuration.crosswalks ?? []
+    ).map((entry, index) => {
+        const override = requireRecord(
+            entry,
+            `markingConfiguration.crosswalks[${index}]`,
+        );
+        const nodeId = requireString(
+            override.nodeId,
+            `markingConfiguration.crosswalks[${index}].nodeId`,
+        );
+        const segmentId = requireString(
+            override.segmentId,
+            `markingConfiguration.crosswalks[${index}].segmentId`,
+        );
+
+        if (!nodeIds.has(nodeId) || !segmentIds.has(segmentId)) {
+            throw new Error(
+                `Crosswalk override '${nodeId}:${segmentId}' references unknown geometry.`,
             );
-            const nodeId = requireString(
-                override.nodeId,
-                `markingConfiguration.crosswalks[${index}].nodeId`,
+        }
+        if (override.mode !== 'custom' && override.mode !== 'disabled') {
+            throw new Error(
+                `markingConfiguration.crosswalks[${index}].mode must be custom or disabled.`,
             );
-            const segmentId = requireString(
-                override.segmentId,
-                `markingConfiguration.crosswalks[${index}].segmentId`,
+        }
+
+        const key: string = `${nodeId}:${segmentId}`;
+        if (seenApproaches.has(key)) {
+            throw new Error(`Duplicate crosswalk override '${key}'.`);
+        }
+        seenApproaches.add(key);
+
+        return { mode: override.mode, nodeId, segmentId };
+    });
+
+    const segmentCrosswalks: readonly SegmentCrosswalkMarking[] =
+        parseSegmentCrosswalks(configuration.segmentCrosswalks, segmentIds);
+
+    return {
+        crosswalks,
+        ...(segmentCrosswalks.length === 0 ? {} : { segmentCrosswalks }),
+    };
+}
+
+function parseSegmentCrosswalks(
+    value: unknown,
+    segmentIds: ReadonlySet<string>,
+): readonly SegmentCrosswalkMarking[] {
+    if (value === undefined) {
+        return [];
+    }
+    if (!Array.isArray(value)) {
+        throw new Error(
+            'markingConfiguration.segmentCrosswalks must be an array.',
+        );
+    }
+
+    const seenIds: Set<string> = new Set();
+    return value.map((entry, index) => {
+        const crosswalk = requireRecord(
+            entry,
+            `markingConfiguration.segmentCrosswalks[${index}]`,
+        );
+        const id = requireString(
+            crosswalk.id,
+            `markingConfiguration.segmentCrosswalks[${index}].id`,
+        );
+        const segmentId = requireString(
+            crosswalk.segmentId,
+            `markingConfiguration.segmentCrosswalks[${index}].segmentId`,
+        );
+        const distanceAlongSegment = requireFiniteNumber(
+            crosswalk.distanceAlongSegment,
+            `markingConfiguration.segmentCrosswalks[${index}].distanceAlongSegment`,
+        );
+
+        if (!segmentIds.has(segmentId)) {
+            throw new Error(
+                `Segment crosswalk '${id}' references unknown geometry.`,
             );
+        }
+        if (distanceAlongSegment < 0) {
+            throw new Error(
+                `markingConfiguration.segmentCrosswalks[${index}].distanceAlongSegment must not be negative.`,
+            );
+        }
+        if (!seenIds.add(id)) {
+            throw new Error(`Duplicate segment crosswalk '${id}'.`);
+        }
 
-            if (!nodeIds.has(nodeId) || !segmentIds.has(segmentId)) {
-                throw new Error(
-                    `Crosswalk override '${nodeId}:${segmentId}' references unknown geometry.`,
-                );
-            }
-            if (override.mode !== 'custom' && override.mode !== 'disabled') {
-                throw new Error(
-                    `markingConfiguration.crosswalks[${index}].mode must be custom or disabled.`,
-                );
-            }
-
-            const key: string = `${nodeId}:${segmentId}`;
-            if (seenApproaches.has(key)) {
-                throw new Error(`Duplicate crosswalk override '${key}'.`);
-            }
-            seenApproaches.add(key);
-
-            return { mode: override.mode, nodeId, segmentId };
-        });
-
-    return { crosswalks };
+        return { distanceAlongSegment, id, segmentId };
+    });
 }
 
 function parseNodes(value: unknown): readonly RoadNode[] {

@@ -7,6 +7,7 @@ import type {
 } from '#/config/regions/trafficSignPresentation';
 import { resolveTrafficSignPresentation } from '#/config/regions/trafficSignPresentation';
 import type { TrafficSign } from '#/roads/trafficSigns';
+import type { PedestrianCrossingSignAssembly } from '#/roads/pedestrianCrossingSigns';
 import type { TrafficSignApproachSelection } from '#/traffic/signs/trafficSignPlacement';
 import { sceneColors } from '#/shared/theme/colors';
 
@@ -17,6 +18,7 @@ const TRAFFIC_SIGN_POLE_HEIGHT: number = 1.42;
 
 interface TrafficSignMeshesProps {
     readonly hoveredApproach: TrafficSignApproachSelection | null;
+    readonly pedestrianSigns?: readonly PedestrianCrossingSignAssembly[];
     readonly signs: readonly TrafficSign[];
     readonly standardId: TrafficSignStandardId;
 }
@@ -26,6 +28,7 @@ interface TrafficSignMeshesProps {
  */
 export function TrafficSignMeshes({
     hoveredApproach,
+    pedestrianSigns = [],
     signs,
     standardId,
 }: TrafficSignMeshesProps): ReactElement {
@@ -38,9 +41,64 @@ export function TrafficSignMeshes({
                     standardId={standardId}
                 />
             ))}
+            {pedestrianSigns.map((sign) => (
+                <PedestrianCrossingSignMesh key={sign.id} sign={sign} />
+            ))}
             {hoveredApproach === null ? null : (
                 <TrafficSignApproachMarker placement={hoveredApproach} />
             )}
+        </group>
+    );
+}
+
+function PedestrianCrossingSignMesh({
+    sign,
+}: {
+    readonly sign: PedestrianCrossingSignAssembly;
+}): ReactElement {
+    const diamond = useMemo(() => createDiamondShape(0.3), []);
+
+    return (
+        <group
+            position={[sign.position.x, 0, sign.position.z]}
+            rotation-y={calculateFaceRotation(sign.headingRadians)}
+        >
+            <mesh position={[0, TRAFFIC_SIGN_POLE_HEIGHT / 2, 0]}>
+                <cylinderGeometry
+                    args={[0.025, 0.025, TRAFFIC_SIGN_POLE_HEIGHT, 8]}
+                />
+                <meshStandardMaterial color={sceneColors.roadSignPost} />
+            </mesh>
+            <group position={[0, TRAFFIC_SIGN_FACE_HEIGHT, 0.04]}>
+                <mesh>
+                    <shapeGeometry args={[diamond]} />
+                    <meshBasicMaterial color="#f7c948" side={DoubleSide} />
+                </mesh>
+                <Text
+                    anchorX="center"
+                    anchorY="middle"
+                    color="#111827"
+                    depthOffset={-0.02}
+                    fontSize={0.12}
+                    position={[0, 0, 0.02]}
+                >
+                    PED
+                </Text>
+                <mesh position={[0, -0.46, 0]}>
+                    <planeGeometry args={[0.42, 0.18]} />
+                    <meshBasicMaterial color="#ffffff" side={DoubleSide} />
+                </mesh>
+                <Text
+                    anchorX="center"
+                    anchorY="middle"
+                    color="#111827"
+                    depthOffset={-0.02}
+                    fontSize={0.13}
+                    position={[0, -0.46, 0.02]}
+                >
+                    ↓
+                </Text>
+            </group>
         </group>
     );
 }
@@ -194,6 +252,16 @@ function createYieldTriangleShape(radius: number): Shape {
     shape.moveTo(points[0][0], points[0][1]);
     shape.lineTo(points[1][0], points[1][1]);
     shape.lineTo(points[2][0], points[2][1]);
+    shape.closePath();
+    return shape;
+}
+
+function createDiamondShape(radius: number): Shape {
+    const shape = new Shape();
+    shape.moveTo(0, radius);
+    shape.lineTo(radius, 0);
+    shape.lineTo(0, -radius);
+    shape.lineTo(-radius, 0);
     shape.closePath();
     return shape;
 }

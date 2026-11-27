@@ -41,11 +41,13 @@ export function createCrossingStops(
     trafficSigns: readonly TrafficSign[] = [],
     standard: RoadMarkingStandard = DEFAULT_ROAD_MARKING_STANDARD,
 ): readonly JunctionCrossingStop[] {
-    const stops: JunctionCrossingStop[] = crosswalks.map((crosswalk) => ({
-        distance: crosswalk.nearEdgeDistance,
-        nodeId: crosswalk.approach.nodeId,
-        segmentId: crosswalk.approach.segmentId,
-    }));
+    const stops: JunctionCrossingStop[] = crosswalks
+        .filter((crosswalk) => crosswalk.kind === 'junction')
+        .map((crosswalk) => ({
+            distance: crosswalk.nearEdgeDistance,
+            nodeId: crosswalk.approach.nodeId,
+            segmentId: crosswalk.approach.segmentId,
+        }));
     const markings = buildTrafficControlMarkings(
         laneGraph,
         trafficSigns,

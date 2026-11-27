@@ -1,5 +1,9 @@
-import type { RoadPoint } from '#/roads/model';
-import { isOneWayRoadProfile } from '#/roads/model';
+import {
+    getRoadWidth,
+    isOneWayRoadProfile,
+    type RoadPoint,
+    type RoadProfile,
+} from '#/roads/model';
 import type {
     JunctionBoundarySegment,
     RoadJunctionPolygon,
@@ -14,6 +18,7 @@ import {
     getLaneStartTangent,
     type LaneTangent,
 } from '#/traffic/lanes/laneTangents';
+import { type RoadPathPose } from '#/roads/markings/roadMarkingPathGeometry';
 
 const GEOMETRY_EPSILON: number = 0.000001;
 /**
@@ -35,6 +40,21 @@ export interface CrosswalkApproach {
 }
 
 /**
+ * Identifies the semantic owner of a generated crossing.
+ */
+export type CrosswalkOwner =
+    | {
+          readonly nodeId: string;
+          readonly segmentId: string;
+          readonly type: 'junction';
+      }
+    | {
+          readonly distanceAlongSegment: number;
+          readonly segmentId: string;
+          readonly type: 'segment';
+      };
+
+/**
  * Creates the stable semantic identity for one junction road-mouth crosswalk.
  */
 export function createRoadCrosswalkId(approach: CrosswalkApproach): string {
@@ -48,6 +68,8 @@ export function createRoadCrosswalkId(approach: CrosswalkApproach): string {
  * Its identity remains stable when the rendered stripe pattern changes.
  */
 export interface RoadCrosswalk {
+    readonly kind: 'junction' | 'segment';
+    readonly owner: CrosswalkOwner;
     readonly approach: CrosswalkApproach;
     readonly center: RoadPoint;
     readonly crossingDirection: RoadPoint;
@@ -62,6 +84,7 @@ export interface RoadCrosswalk {
     readonly junctionDirection: RoadPoint;
     readonly junctionId: string;
     readonly nearEdgeDistance: number;
+    readonly distanceAlongSegment: number | null;
     readonly roadEdgeOffsets: readonly [number, number];
     readonly sidewalkConnections: readonly [RoadPoint, RoadPoint] | null;
     readonly travelDirection: RoadPoint;
@@ -156,6 +179,91 @@ export function buildRoadCrosswalks(
             )
             .map(({ crosswalk }) => crosswalk),
     );
+}
+
+/**
+ * Creates a crosswalk perpendicular to a road path at a physical distance.
+ */
+export function createSegmentRoadCrosswalk(
+    id: string,
+    segmentId: string,
+    profile: RoadProfile,
+    pathPoints: readonly RoadPoint[],
+    distanceAlongSegment: number,
+    standard: RoadMarkingStandard,
+): RoadCrosswalk | null {
+    const pathLength: number = calculatePathLength(pathPoints);
+
+    if (
+        pathLength <= GEOMETRY_EPSILON ||
+        distanceAlongSegment < GEOMETRY_EPSILON ||
+        distanceAlongSegment > pathLength - GEOMETRY_EPSILON
+    ) {
+        return null;
+    }
+
+    const pose: RoadPathPose | null = getPathPoseAtDistance(
+        pathPoints,
+        distanceAlongSegment,
+    );
+    if (pose === null) {
+        return null;
+    }
+
+    const crossingDepth: number = standard.crosswalk.crossingDepth;
+    const crossingDirection: RoadPoint = {
+        x: -pose.direction.z,
+        z: pose.direction.x,
+    };
+    const roadEdgeOffsets: readonly [number, number] = [
+        -getRoadWidth(profile) / 2,
+        getRoadWidth(profile) / 2,
+    ];
+    const nearEdgeDistance: number = crossingDepth / 2;
+    const farEdgeDistance: number = -crossingDepth / 2;
+    const crossingPolygon = createCrossingPolygon(
+        {
+            center: pose.point,
+            crossingDepth,
+            crossingDirection,
+            junctionDirection: pose.direction,
+            roadEdgeOffsets,
+        },
+        nearEdgeDistance,
+    );
+
+    return Object.freeze({
+        approach: Object.freeze({ nodeId: '', segmentId }),
+        center: Object.freeze(pose.point),
+        crossingDirection: Object.freeze(crossingDirection),
+        crossingPolygon: Object.freeze(crossingPolygon),
+        distanceAlongSegment,
+        farEdgeDistance,
+        id,
+        junctionDirection: Object.freeze(pose.direction),
+        junctionId: '',
+        kind: 'segment' as const,
+        nearEdgeDistance,
+        owner: Object.freeze({
+            distanceAlongSegment,
+            segmentId,
+            type: 'segment' as const,
+        }),
+        roadEdgeOffsets: Object.freeze(roadEdgeOffsets),
+        sidewalkConnections: Object.freeze([
+            moveAlongDirection(
+                pose.point,
+                crossingDirection,
+                roadEdgeOffsets[0],
+            ),
+            moveAlongDirection(
+                pose.point,
+                crossingDirection,
+                roadEdgeOffsets[1],
+            ),
+        ] as const),
+        travelDirection: Object.freeze(pose.direction),
+    });
 }
 
 /**
@@ -403,6 +511,7 @@ function createCrosswalk(
         center: sidewalkConnectionCenter,
         crossingDirection: Object.freeze(crossingDirection),
         crossingPolygon: Object.freeze(crossingPolygon),
+        distanceAlongSegment: null,
         farEdgeDistance,
         id: createRoadCrosswalkId({
             nodeId: junction.nodeId,
@@ -410,7 +519,13 @@ function createCrosswalk(
         }),
         junctionDirection: Object.freeze(junctionDirection),
         junctionId: junction.nodeId,
+        kind: 'junction' as const,
         nearEdgeDistance,
+        owner: Object.freeze({
+            nodeId: junction.nodeId,
+            segmentId,
+            type: 'junction' as const,
+        }),
         roadEdgeOffsets,
         sidewalkConnections: Object.freeze(sidewalkConnections),
         travelDirection: Object.freeze(tangent),
@@ -913,6 +1028,53 @@ function calculatePathLength(points: readonly RoadPoint[]): number {
     }
 
     return length;
+}
+
+function getPathPoseAtDistance(
+    points: readonly RoadPoint[],
+    targetDistance: number,
+): RoadPathPose | null {
+    let travelled = 0;
+
+    for (let index = 0; index < points.length - 1; index += 1) {
+        const start = points[index];
+        const end = points[index + 1];
+        const length = Math.hypot(end.x - start.x, end.z - start.z);
+
+        if (length <= GEOMETRY_EPSILON) {
+            continue;
+        }
+        if (travelled + length >= targetDistance) {
+            const progress = (targetDistance - travelled) / length;
+            return {
+                direction: {
+                    x: (end.x - start.x) / length,
+                    z: (end.z - start.z) / length,
+                },
+                point: {
+                    x: start.x + (end.x - start.x) * progress,
+                    z: start.z + (end.z - start.z) * progress,
+                },
+            };
+        }
+        travelled += length;
+    }
+
+    const start = points.at(-2);
+    const end = points.at(-1);
+    if (start === undefined || end === undefined) {
+        return null;
+    }
+    const length = Math.hypot(end.x - start.x, end.z - start.z);
+    return length <= GEOMETRY_EPSILON
+        ? null
+        : {
+              direction: {
+                  x: (end.x - start.x) / length,
+                  z: (end.z - start.z) / length,
+              },
+              point: end,
+          };
 }
 
 function hasValidRoadEdges(edges: readonly [number, number]): boolean {

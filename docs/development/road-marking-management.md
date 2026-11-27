@@ -3,18 +3,19 @@
 ## Scope
 
 This milestone introduces semantic road-marking configuration and implements
-crosswalk editing at eligible junction road mouths.
+crosswalk editing at eligible junction road mouths and urban mid-block road
+segments.
 It preserves the existing US automatic crosswalk generator, road geometry,
 lane graph, traffic signs, and traffic priority behavior.
 
 Traffic lights, pedestrians, manual lane markings, directional arrows, and
-mid-block crossings remain out of scope.
+pedestrian interaction remain out of scope.
 
 ## Architecture
 
 `RoadMarkingConfiguration` is persisted in `RoadNetwork`.
-It currently contains crosswalk overrides only, but separates the semantic
-configuration layer from future marking types.
+It contains junction overrides and segment-owned placements while keeping the
+semantic configuration layer separate from future marking types.
 
 The supported resolved modes are:
 
@@ -22,7 +23,8 @@ The supported resolved modes are:
 - `custom` when the player explicitly enables an eligible crosswalk
 - `disabled` when the player suppresses an automatic crosswalk
 
-Persisted overrides contain `{ nodeId, segmentId, mode }`.
+Persisted junction overrides contain `{ nodeId, segmentId, mode }`.
+Segment placements contain `{ id, segmentId, distanceAlongSegment }`.
 They do not contain mesh identifiers, polygons, stripe geometry, dimensions,
 or absolute positions.
 
@@ -30,15 +32,20 @@ or absolute positions.
 It then filters disabled owners to produce the effective layout.
 Custom and automatic eligible crossings share the same generator and regional
 validation rules.
+Segment crossings use the same US stripe generator and pavement width, while
+their longitudinal position is resolved from the current road path.
 
 ## Ownership and lifecycle
 
-The stable owner is `crosswalk:<junction-id>:<segment-id>`.
-The node and segment identify the physical road mouth.
+The stable junction owner is `crosswalk:<junction-id>:<segment-id>`.
+Segment placements retain a stable ID and physical distance along their
+segment path.
 
 Road insertion and removal use the existing `RoadNetwork` mutation pipeline.
 During a segment split, an override moves to the replacement segment retaining
 the original junction endpoint.
+Segment placements move to the replacement containing their measured physical
+path distance, including curved segments.
 The same pipeline prunes overrides when their node or segment no longer
 exists.
 
@@ -55,9 +62,9 @@ The Road tools toolbar has a Markings group with:
 - Remove crosswalk
 - Restore automatic crosswalk
 
-Pointer movement selects and highlights a junction road mouth without mutating
-the network.
-Eligible disabled crossings show a translucent placement preview.
+Pointer movement selects and highlights a junction road mouth or snaps to a
+segment path without mutating the network.
+Eligible crossings show a translucent placement preview.
 Invalid approaches use an invalid marker and cannot commit an edit.
 A click is the only operation that changes the network and creates history.
 
@@ -69,10 +76,17 @@ The road renderer, crosswalk stripe mesh, longitudinal marking insets,
 STOP and YIELD markings, and vehicle crossing-stop construction use that one
 result.
 
-Disabling a crosswalk removes its stripes and associated crosswalk insets.
+Disabling a junction crosswalk removes its stripes and associated crosswalk
+insets.
+Segment crossings remove longitudinal paint through the crossing area and
+resume the same marking after it.
 No traffic sign, junction priority rule, lane, or asphalt geometry is removed.
 Restoring or custom-placing an eligible crossing restores the same generated
 layout and stopping offsets.
+Segment crossings do not create vehicle crossing stops.
+The US preset derives one W11-2/W16-7P assembly on a one-way crossing and one
+for each vehicle direction on a two-way crossing.
+These are warning signs, not STOP signs, and are not persisted manual signs.
 
 ## Automated coverage
 
@@ -89,6 +103,10 @@ Regression coverage includes:
 - import and export round-trip
 - backward-compatible imports
 - shared rendered and simulation crosswalk stop resolution
+- straight and curved segment placement
+- multiple crossings, overlap suppression, and one-way/two-way sign counts
+- segment removal, movement, split remapping, and topology stability
+- longitudinal marking continuity
 
 Existing crosswalk geometry tests cover one-way approaches, curved and angled
 junctions, short approaches, sidewalk constraints, overlap prevention, and
@@ -96,7 +114,7 @@ US dimensions.
 
 ## Verification
 
-The full Vitest suite passed with 67 files and 743 tests.
+The full Vitest suite passed with 68 files and 752 tests.
 TypeScript checking, ESLint, Prettier formatting checks, and the production
 build passed.
 
@@ -109,10 +127,11 @@ The browser reported no console errors.
 
 ## Known limitations
 
-Only crosswalk overrides are editable.
-The UI does not expose custom dimensions, free positioning, rotation,
-mid-block crossings, or non-US standards.
+Only crosswalk placement is editable; custom dimensions, free rotation, and
+non-US standards are not exposed.
 There are no pedestrians or pedestrian right-of-way rules.
+The prototype does not evaluate visibility, curb ramps, accessibility,
+pedestrian demand, or other real-world engineering suitability.
 
 ## Manual acceptance checklist
 
@@ -125,6 +144,9 @@ There are no pedestrians or pedestrian right-of-way rules.
 - Split the approach road and confirm the override remains at the original
   junction mouth.
 - Verify undo, redo, export, and import.
+- Place crossings on straight and curved roads, including multiple crossings.
+- Confirm signs move/disappear with segment crossings and vehicles do not stop
+  solely because a mid-block crossing or W11-2 sign exists.
 
 ## Next integration points
 

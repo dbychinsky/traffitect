@@ -93,6 +93,13 @@ describe('devNetworkExport', () => {
                         segmentId: 'approach',
                     },
                 ],
+                segmentCrosswalks: [
+                    {
+                        distanceAlongSegment: 4.25,
+                        id: 'crosswalk:segment:approach:1',
+                        segmentId: 'approach',
+                    },
+                ],
             },
             trafficSigns: [],
         };

@@ -42,6 +42,8 @@ import {
 } from '#/roads/trafficSigns';
 import {
     pruneRoadMarkingConfiguration,
+    remapSegmentCrosswalksForRetainedSegment,
+    remapSegmentCrosswalksForSplitSegment,
     remapCrosswalkOverridesForSplitSegment,
     type RoadMarkingConfiguration,
 } from '#/roads/markings/roadMarkingConfiguration';
@@ -812,6 +814,14 @@ export function removeRoadSection(
         retainedRange[0],
         retainedRange[1],
     );
+    insertion.markingConfiguration = remapSegmentCrosswalksForRetainedSegment(
+        insertion.markingConfiguration,
+        segment,
+        replacement,
+        points,
+        retainedRange[0],
+        retainedRange[1],
+    );
     removeSegmentFromInsertion(insertion, segmentId, replacement);
     pruneOrphanNodes(insertion);
 
@@ -1017,6 +1027,12 @@ function replaceSegmentWithPieces(
         insertion.markingConfiguration,
         segment,
         pieces,
+    );
+    insertion.markingConfiguration = remapSegmentCrosswalksForSplitSegment(
+        insertion.markingConfiguration,
+        segment,
+        pieces,
+        insertion.nodes,
     );
     remapTrafficSignsForSplitSegment(insertion, segment, pieces);
 }

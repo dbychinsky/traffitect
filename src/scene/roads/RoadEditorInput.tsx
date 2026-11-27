@@ -241,6 +241,7 @@ export function RoadEditorInput(): ReactElement {
         if (crosswalkEditMode !== null) {
             setHoveredCrosswalkApproach(
                 findNearestCrosswalkApproach(
+                    network,
                     layout,
                     laneGraph,
                     roadMarkingStandard,
@@ -304,6 +305,7 @@ export function RoadEditorInput(): ReactElement {
         if (crosswalkEditMode !== null) {
             const approach: CrosswalkApproachSelection | null =
                 findNearestCrosswalkApproach(
+                    network,
                     layout,
                     laneGraph,
                     roadMarkingStandard,

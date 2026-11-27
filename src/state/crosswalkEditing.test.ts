@@ -5,6 +5,7 @@ import { resolveRoadCrosswalks } from '#/roads/markings/roadMarkingResolution';
 import { DEFAULT_ROAD_MARKING_STANDARD } from '#/roads/markings/roadMarkingStandards';
 import { createRoadRenderLayout } from '#/roads/roadGeometry';
 import { buildLaneGraph } from '#/traffic/lanes/laneGraph';
+import type { RoadNetwork } from '#/roads/network';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 
 describe('crosswalk editing', () => {
@@ -73,8 +74,10 @@ describe('crosswalk editing', () => {
             crosswalk: null,
             distance: 0,
             isEligible: false,
+            kind: 'junction',
             nodeId: 'junction',
             position: { x: 0, z: 0 },
+            segmentDistance: null,
             segmentId: 'missing',
         });
 
@@ -82,6 +85,77 @@ describe('crosswalk editing', () => {
             useRoadEditorStore.getState().network.markingConfiguration,
         ).toBeUndefined();
         expect(useRoadEditorStore.getState().undoStack).toHaveLength(0);
+    });
+
+    it('places, repositions, removes, and restores segment crossings through history', () => {
+        const network: RoadNetwork = {
+            nodes: [
+                { id: 'start', point: { x: 0, z: 0 } },
+                { id: 'end', point: { x: 20, z: 0 } },
+            ],
+            segments: [
+                {
+                    endNodeId: 'end',
+                    id: 'main',
+                    profile: 'two-lane',
+                    startNodeId: 'start',
+                },
+            ],
+        };
+        useRoadEditorStore.setState({ network });
+        const editor = useRoadEditorStore.getState();
+
+        editor.selectCrosswalkEditMode('place-crosswalk');
+        editor.editCrosswalk({
+            crosswalk: null,
+            distance: 0,
+            isEligible: true,
+            kind: 'segment',
+            nodeId: '',
+            position: { x: 5, z: 0 },
+            segmentDistance: 5,
+            segmentId: 'main',
+        });
+
+        const placed =
+            useRoadEditorStore.getState().network.markingConfiguration
+                ?.segmentCrosswalks?.[0];
+        expect(placed?.distanceAlongSegment).toBe(5);
+        const placedCrosswalk = resolveCrosswalks(
+            useRoadEditorStore.getState().network,
+        )[0];
+        if (placedCrosswalk === undefined || placed === undefined) {
+            throw new Error('Expected the placed segment crossing.');
+        }
+
+        editor.editCrosswalk({
+            crosswalk: {
+                ...placedCrosswalk,
+                id: placed.id,
+            },
+            distance: 0,
+            isEligible: true,
+            kind: 'segment',
+            nodeId: '',
+            position: { x: 12, z: 0 },
+            segmentDistance: 12,
+            segmentId: 'main',
+        });
+
+        expect(
+            useRoadEditorStore.getState().network.markingConfiguration
+                ?.segmentCrosswalks?.[0]?.distanceAlongSegment,
+        ).toBe(12);
+        editor.undo();
+        expect(
+            useRoadEditorStore.getState().network.markingConfiguration
+                ?.segmentCrosswalks?.[0]?.distanceAlongSegment,
+        ).toBe(5);
+        editor.redo();
+        expect(
+            useRoadEditorStore.getState().network.markingConfiguration
+                ?.segmentCrosswalks?.[0]?.distanceAlongSegment,
+        ).toBe(12);
     });
 });
 
@@ -105,8 +179,22 @@ function createSelection() {
         crosswalk,
         distance: 0,
         isEligible: true,
+        kind: 'junction' as const,
         nodeId: crosswalk.approach.nodeId,
         position: crosswalk.center,
+        segmentDistance: null,
         segmentId: crosswalk.approach.segmentId,
     };
+}
+
+function resolveCrosswalks(network: RoadNetwork) {
+    return resolveRoadCrosswalks(
+        network,
+        createRoadRenderLayout(network),
+        buildLaneGraph(network),
+        {
+            roadsideTreatment: 'sidewalk',
+            standard: DEFAULT_ROAD_MARKING_STANDARD,
+        },
+    );
 }
