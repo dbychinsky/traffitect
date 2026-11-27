@@ -90,6 +90,10 @@ heavier road brake.
 Only a moving vehicle that is not blocked counts as oncoming.
 A standing or blocked vehicle is not arriving, and waiting for it could close a
 circle of waiting vehicles.
+A moving vehicle that queues behind a standing vehicle on its approach does not
+count either, because it cannot reach the junction before that vehicle goes.
+Otherwise two opposing left turns could each wait for the vehicle behind the
+other one until courtesy.
 
 Two rules trigger this look-ahead: road weight, and the left-turn rule.
 A left turn waits for an oncoming straight or right movement that would reach
@@ -130,6 +134,8 @@ courtesy: the vehicles with priority let it go first.
   the vehicle that has waited longest receives it first.
   Courtesy ends when the vehicle enters the junction.
   The next vehicle of the same approach waits its own 10 s.
+  It yields to the vehicles with priority again, even while they still stand
+  and wait for the courtesy vehicle to clear the junction.
 
 In a flow test with a four-lane main road and a two-lane side road, a main road
 vehicle every 3 s let no side road vehicle through in 150 s before courtesy.

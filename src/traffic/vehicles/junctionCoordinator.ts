@@ -414,8 +414,28 @@ export class JunctionCoordinator {
                     !yieldingToOncomingIds.has(vehicle.id) &&
                     !this.isGivingWay(vehicle, approachingVehicles),
             );
+        // A junction is not deadlocked while a waiting vehicle will be able to
+        // go without help: once an occupant has left, once an oncoming vehicle
+        // with priority has passed, or once the vehicles with priority have
+        // let a long-waiting vehicle go.
+        // Breaking such a wait would grant a vehicle that only happens to be
+        // free of these conditions, for example the follower of a side road
+        // vehicle that just entered, ahead of the main road vehicle it must
+        // yield to.
+        const isMakingProgress: boolean =
+            deadlockCandidates.length < approachingVehicles.length ||
+            approachingVehicles.some(
+                (vehicle) =>
+                    this.courtesyConnectionByVehicleId.has(vehicle.id) ||
+                    vehicles.some(
+                        (other) =>
+                            other.isInConnection &&
+                            this.hasConflict(vehicle, other),
+                    ),
+            );
 
         if (
+            !isMakingProgress &&
             priorityCycleResolutions === 0 &&
             grantedVehicles.length === 0 &&
             deadlockCandidates.length > 0 &&
@@ -500,6 +520,9 @@ export class JunctionCoordinator {
      * Priority to the right between equal roads can form a cycle of waiting
      * vehicles at a four-way junction, so it is left out.
      * Only a vehicle that is moving and not blocked counts as oncoming.
+     * A vehicle that queues behind a standing vehicle on its approach does not
+     * count either, because it cannot reach the junction before that vehicle
+     * goes.
      * A vehicle that cannot brake comfortably any more is already committed and
      * keeps going.
      *
@@ -519,6 +542,9 @@ export class JunctionCoordinator {
         if (oncomingVehicles.length === 0) {
             return yieldingIds;
         }
+
+        const standingHeadDistanceByLane: ReadonlyMap<string, number> =
+            getStandingHeadDistances(approachingVehicles);
 
         for (const vehicle of approachingVehicles) {
             if (
@@ -540,6 +566,10 @@ export class JunctionCoordinator {
                         // waiting for it would close a circle of waiting.
                         (oncoming.speed ?? 0) > ONCOMING_MINIMUM_SPEED &&
                         !blockedConnectionIds.has(oncoming.connectionId) &&
+                        !isQueuedBehindStandingHead(
+                            oncoming,
+                            standingHeadDistanceByLane,
+                        ) &&
                         oncoming.coordinationSeconds !== undefined &&
                         oncoming.coordinationSeconds <=
                             clearanceSeconds + ONCOMING_GAP_MARGIN_SECONDS &&
@@ -1132,6 +1162,48 @@ export class JunctionCoordinator {
             }
         }
     }
+}
+
+/**
+ * Maps each approach lane whose first vehicle stands to that vehicle's
+ * distance from the junction.
+ */
+function getStandingHeadDistances(
+    approachingVehicles: readonly JunctionVehicleState[],
+): ReadonlyMap<string, number> {
+    const distances: Map<string, number> = new Map();
+
+    for (const vehicle of approachingVehicles) {
+        if (
+            vehicle.approachLaneId !== undefined &&
+            vehicle.approachDistance !== undefined &&
+            (vehicle.speed ?? 0) <= ONCOMING_MINIMUM_SPEED
+        ) {
+            distances.set(vehicle.approachLaneId, vehicle.approachDistance);
+        }
+    }
+
+    return distances;
+}
+
+/**
+ * Returns whether a vehicle follows a standing first vehicle on its approach
+ * lane and therefore cannot reach the junction before it.
+ */
+function isQueuedBehindStandingHead(
+    vehicle: JunctionVehicleState,
+    standingHeadDistanceByLane: ReadonlyMap<string, number>,
+): boolean {
+    const headDistance: number | undefined =
+        vehicle.approachLaneId === undefined
+            ? undefined
+            : standingHeadDistanceByLane.get(vehicle.approachLaneId);
+
+    return (
+        headDistance !== undefined &&
+        vehicle.approachDistance !== undefined &&
+        vehicle.approachDistance > headDistance
+    );
 }
 
 function createApproachControls(

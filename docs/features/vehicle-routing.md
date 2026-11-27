@@ -204,6 +204,14 @@ Only courtesy changes that order: a vehicle that has stood at the head of its
 approach for 10 s is let through by the vehicles with priority that can still
 brake comfortably.
 An occupied connection is not selected as a deadlock-break candidate.
+The deadlock break applies only when no waiting vehicle can go without help.
+It does not apply while a waiting vehicle yields to a conflicting vehicle inside
+the junction, waits for an oncoming vehicle with priority, or gives way to a
+vehicle that holds courtesy, because the wait ends by itself.
+Breaking such a wait granted the next side road vehicle, which does not conflict
+with the side road vehicle ahead of it, before the main road vehicle that waited
+for the junction to clear.
+The side road then kept entering one vehicle after another.
 Only approaching vehicles within 3.5 m of the junction, or within their
 comfortable braking distance of the stop line when faster, take part in
 admission, and a yielding vehicle stops 0.5 m before the connection.

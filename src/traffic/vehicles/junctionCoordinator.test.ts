@@ -507,6 +507,112 @@ describe('JunctionCoordinator', () => {
             ).yieldingVehicleIds,
         ).not.toContain('follower');
     });
+
+    describe('deadlock break', () => {
+        it('keeps a side road follower behind the main road vehicle that waits for the junction to clear', () => {
+            const { coordinator, graph, main, side } =
+                createMainAndSideJunction();
+            const leftTurn: LaneConnection = findConnectionFrom(
+                graph,
+                'north-road:forward:0',
+                'west-road:backward:',
+            );
+            const sideLeader: JunctionVehicleState = {
+                connectionId: leftTurn.id,
+                id: 'side-leader',
+                isInConnection: true,
+                receivingLaneId: leftTurn.targetLaneId,
+            };
+            const waitingMain: JunctionVehicleState = createStandingApproach(
+                main,
+                'main',
+            );
+            const sideFollower: JunctionVehicleState = createStandingApproach(
+                side,
+                'side',
+            );
+
+            expect(coordinator.yieldsTo(waitingMain, sideLeader)).toBe(true);
+            expect(coordinator.yieldsTo(sideFollower, sideLeader)).toBe(false);
+            expect(coordinator.yieldsTo(sideFollower, waitingMain)).toBe(true);
+
+            const whileOccupied: JunctionAdmissionDecision =
+                coordinator.getAdmissionDecision([
+                    sideLeader,
+                    waitingMain,
+                    sideFollower,
+                ]);
+
+            expect(whileOccupied.deadlockBreakResolutions).toBe(0);
+            expect(whileOccupied.yieldingVehicleIds).toContain('main');
+            expect(whileOccupied.yieldingVehicleIds).toContain('side');
+
+            const afterLeaderLeft: JunctionAdmissionDecision =
+                coordinator.getAdmissionDecision([waitingMain, sideFollower]);
+
+            expect(afterLeaderLeft.yieldingVehicleIds).not.toContain('main');
+            expect(afterLeaderLeft.yieldingVehicleIds).toContain('side');
+        });
+    });
+
+    describe('oncoming vehicles behind a standing vehicle', () => {
+        it('does not make a left turn wait for an oncoming vehicle that queues behind a standing vehicle', () => {
+            const graph: LaneGraph = buildLaneGraph(createEqualCrossNetwork());
+            const coordinator = new JunctionCoordinator(graph);
+            const westLeft: LaneConnection = findConnectionBetween(
+                graph,
+                'west-road:forward:0',
+                'south-road:backward:0',
+            );
+            const eastLeft: LaneConnection = findConnectionBetween(
+                graph,
+                'east-road:forward:0',
+                'north-road:backward:0',
+            );
+            const westStraight: LaneConnection = findConnectionBetween(
+                graph,
+                'west-road:forward:0',
+                'east-road:backward:0',
+            );
+            const eastStraight: LaneConnection = findConnectionBetween(
+                graph,
+                'east-road:forward:0',
+                'west-road:backward:0',
+            );
+            const westQueued: JunctionVehicleState = {
+                ...createOncomingMain(westStraight, 1),
+                approachDistance: 6,
+                id: 'west-queued',
+            };
+            const eastQueued: JunctionVehicleState = {
+                ...createOncomingMain(eastStraight, 1),
+                approachDistance: 6,
+                id: 'east-queued',
+            };
+
+            // Each left turn would wait for the vehicle behind the other one,
+            // and no vehicle could go until courtesy.
+            const decision: JunctionAdmissionDecision =
+                coordinator.getAdmissionDecision([
+                    {
+                        ...createStandingApproach(westLeft, 'west-left'),
+                        clearanceSeconds: 3,
+                    },
+                    {
+                        ...createStandingApproach(eastLeft, 'east-left'),
+                        clearanceSeconds: 3,
+                    },
+                    westQueued,
+                    eastQueued,
+                ]);
+
+            expect(
+                ['west-left', 'east-left'].filter((id) =>
+                    decision.yieldingVehicleIds.has(id),
+                ),
+            ).toHaveLength(1);
+        });
+    });
 });
 
 function createStraightJunction(): {
@@ -769,6 +875,7 @@ function createWeightedMergeJunction(): {
  */
 function createMainAndSideJunction(): {
     readonly coordinator: JunctionCoordinator;
+    readonly graph: LaneGraph;
     readonly main: LaneConnection;
     readonly side: LaneConnection;
 } {
@@ -784,7 +891,7 @@ function createMainAndSideJunction(): {
         'east-road:forward:0',
     );
 
-    return { coordinator: new JunctionCoordinator(graph), main, side };
+    return { coordinator: new JunctionCoordinator(graph), graph, main, side };
 }
 
 function createTJunctionGraph(
@@ -844,6 +951,61 @@ function findConnectionBetween(
     }
 
     return connection;
+}
+
+function findConnectionFrom(
+    graph: LaneGraph,
+    sourceLaneId: string,
+    targetLanePrefix: string,
+): LaneConnection {
+    const connection: LaneConnection | undefined = graph.connections.find(
+        (candidate) =>
+            candidate.sourceLaneId === sourceLaneId &&
+            candidate.targetLaneId.startsWith(targetLanePrefix),
+    );
+
+    if (connection === undefined) {
+        throw new Error(`Expected ${sourceLaneId} to ${targetLanePrefix}.`);
+    }
+
+    return connection;
+}
+
+/**
+ * Creates two equal two-lane roads that cross each other.
+ * Every road ends at the centre, so its forward lane approaches the junction.
+ */
+function createEqualCrossNetwork(): RoadNetwork {
+    return {
+        nodes: [
+            { id: 'center', point: { x: 0, z: 0 } },
+            { id: 'north', point: { x: 0, z: 10 } },
+            { id: 'south', point: { x: 0, z: -10 } },
+            { id: 'west', point: { x: -10, z: 0 } },
+            { id: 'east', point: { x: 10, z: 0 } },
+        ],
+        segments: ['north', 'south', 'west', 'east'].map((id) => ({
+            id: `${id}-road`,
+            startNodeId: id,
+            endNodeId: 'center',
+            profile: 'two-lane',
+        })),
+    };
+}
+
+/**
+ * Creates a vehicle that stands at its stop line inside the coordination
+ * window.
+ */
+function createStandingApproach(
+    connection: LaneConnection,
+    id: string,
+): JunctionVehicleState {
+    return {
+        ...createApproach(connection, 0.5, false, id),
+        coordinationSeconds: 0,
+        speed: 0,
+    };
 }
 
 /**
