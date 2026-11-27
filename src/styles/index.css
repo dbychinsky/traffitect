@@ -13,6 +13,12 @@
     --space-2: var(--semantic-spacing-sm);
     --space-4: var(--semantic-spacing-md);
     --space-5: var(--semantic-spacing-lg);
+    --color-hud-surface: var(--component-hud-surface);
+    --color-hud-control: var(--component-hud-control);
+    --color-hud-control-active: var(--component-hud-controlActive);
+    --color-hud-control-border: var(--component-hud-controlBorder);
+    --radius-hud: var(--component-hud-radius);
+    --radius-hud-control: var(--component-hud-controlRadius);
     --radius-panel: var(--component-panel-radius);
     --shadow-panel: var(--component-panel-shadow);
 }

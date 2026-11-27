@@ -128,6 +128,39 @@ describe('devNetworkExport', () => {
         expect(network.markingConfiguration).toBeUndefined();
     });
 
+    it('rejects a crosswalk override owned by an unrelated road segment', () => {
+        expect(() =>
+            parseRoadNetworkJson(
+                JSON.stringify({
+                    markingConfiguration: {
+                        crosswalks: [
+                            {
+                                mode: 'disabled',
+                                nodeId: 'start',
+                                segmentId: 'other-road',
+                            },
+                        ],
+                    },
+                    nodes: [
+                        { id: 'start', point: { x: 0, z: 0 } },
+                        { id: 'end', point: { x: 10, z: 0 } },
+                        { id: 'other-end', point: { x: 20, z: 0 } },
+                    ],
+                    segments: [
+                        {
+                            endNodeId: 'other-end',
+                            id: 'other-road',
+                            profile: 'two-lane',
+                            startNodeId: 'end',
+                        },
+                    ],
+                }),
+            ),
+        ).toThrow(
+            "Crosswalk override 'start:other-road' does not own a road mouth.",
+        );
+    });
+
     it('rejects a segment that references an unknown node', () => {
         expect(() =>
             parseRoadNetworkJson(

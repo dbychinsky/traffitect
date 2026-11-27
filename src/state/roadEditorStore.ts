@@ -69,7 +69,10 @@ export type TrafficSignEditMode = TrafficSignType | 'remove';
  * Selects the crosswalk marking operation.
  */
 export type CrosswalkEditMode =
-    'place-crosswalk' | 'remove-crosswalk' | 'restore-crosswalk';
+    | 'move-crosswalk'
+    | 'place-crosswalk'
+    | 'remove-crosswalk'
+    | 'restore-crosswalk';
 
 /**
  * Holds the road network, the road being drawn, and the tool settings of the
@@ -87,6 +90,7 @@ export interface RoadEditorState {
     readonly hoveredTrafficSignApproach: TrafficSignApproachSelection | null;
     readonly crosswalkEditMode: CrosswalkEditMode | null;
     readonly hoveredCrosswalkApproach: CrosswalkApproachSelection | null;
+    readonly selectedSegmentCrosswalkId: string | null;
     readonly isRoadMagnetEnabled: boolean;
     readonly isAngleSnapEnabled: boolean;
     readonly selectedRoadShape: RoadShape;
@@ -151,6 +155,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
         hoveredTrafficSignApproach: null,
         crosswalkEditMode: null,
         hoveredCrosswalkApproach: null,
+        selectedSegmentCrosswalkId: null,
         isRoadMagnetEnabled: true,
         isAngleSnapEnabled: true,
         selectedRoadShape: 'straight',
@@ -164,6 +169,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                 trafficSignEditMode: null,
                 crosswalkEditMode: null,
                 hoveredCrosswalkApproach: null,
+                selectedSegmentCrosswalkId: null,
                 hoveredRoadSegment: null,
             }),
         selectRoadRemovalTool: () =>
@@ -176,6 +182,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                 hoveredRoadConnection: null,
                 hoveredRoadSegment: null,
                 hoveredCrosswalkApproach: null,
+                selectedSegmentCrosswalkId: null,
             }),
         deactivateRoadTool: () =>
             set({
@@ -187,6 +194,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                 hoveredRoadConnection: null,
                 hoveredRoadSegment: null,
                 hoveredCrosswalkApproach: null,
+                selectedSegmentCrosswalkId: null,
             }),
         undo: () =>
             set((state) => {
@@ -254,6 +262,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                           hoveredRoadSegment: null,
                           crosswalkEditMode: null,
                           hoveredCrosswalkApproach: null,
+                          selectedSegmentCrosswalkId: null,
                       }
                     : {
                           selectedRoadShape: shape,
@@ -265,6 +274,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                           hoveredTrafficSignApproach: null,
                           crosswalkEditMode: null,
                           hoveredCrosswalkApproach: null,
+                          selectedSegmentCrosswalkId: null,
                       },
             ),
         selectRoadTool: (profile: RoadProfile, shape: RoadShape) =>
@@ -279,6 +289,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                           hoveredRoadSegment: null,
                           crosswalkEditMode: null,
                           hoveredCrosswalkApproach: null,
+                          selectedSegmentCrosswalkId: null,
                       }
                     : {
                           selectedRoadProfile: selectedProfile,
@@ -291,6 +302,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                           hoveredTrafficSignApproach: null,
                           crosswalkEditMode: null,
                           hoveredCrosswalkApproach: null,
+                          selectedSegmentCrosswalkId: null,
                       };
             }),
         setHoveredRoadConnection: (connection: RoadConnection | null) =>
@@ -322,6 +334,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                 hoveredRoadSegment: null,
                 hoveredTrafficSignApproach: null,
                 hoveredCrosswalkApproach: null,
+                selectedSegmentCrosswalkId: null,
             }),
         setHoveredTrafficSignApproach: (
             approach: TrafficSignApproachSelection | null,
@@ -395,6 +408,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                 hoveredRoadSegment: null,
                 hoveredTrafficSignApproach: null,
                 hoveredCrosswalkApproach: null,
+                selectedSegmentCrosswalkId: null,
             }),
         setHoveredCrosswalkApproach: (
             approach: CrosswalkApproachSelection | null,
@@ -407,7 +421,9 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                 state.hoveredCrosswalkApproach?.segmentDistance ===
                     approach?.segmentDistance &&
                 state.hoveredCrosswalkApproach?.isEligible ===
-                    approach?.isEligible
+                    approach?.isEligible &&
+                state.hoveredCrosswalkApproach?.persistedSegmentCrosswalkId ===
+                    approach?.persistedSegmentCrosswalkId
                     ? state
                     : { hoveredCrosswalkApproach: approach },
             ),
@@ -420,43 +436,10 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                 }
 
                 if (approach.kind === 'segment') {
-                    if (
-                        mode === 'restore-crosswalk' ||
-                        approach.segmentDistance === null ||
-                        !approach.isEligible
-                    ) {
-                        return state;
-                    }
-
-                    const network: RoadNetwork =
-                        mode === 'remove-crosswalk'
-                            ? approach.crosswalk === null
-                                ? state.network
-                                : removeSegmentCrosswalkMarking(
-                                      state.network,
-                                      approach.crosswalk.id,
-                                  )
-                            : (setSegmentCrosswalkMarking(
-                                  state.network,
-                                  approach.segmentId,
-                                  approach.segmentDistance,
-                                  approach.repositionId ??
-                                      (approach.crosswalk?.kind === 'segment' &&
-                                      approach.crosswalk.id !==
-                                          'crosswalk:segment:preview'
-                                          ? approach.crosswalk.id
-                                          : undefined),
-                              ) ?? state.network);
-
-                    if (network === state.network) {
-                        return state;
-                    }
-
-                    return {
-                        network,
-                        undoStack: [...state.undoStack, state.network],
-                        redoStack: [],
-                    };
+                    return editSegmentCrosswalk(state, approach, mode);
+                }
+                if (mode === 'move-crosswalk') {
+                    return state;
                 }
 
                 const crosswalkApproach: CrosswalkApproach = {
@@ -554,6 +537,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                           hoveredRoadSegment: null,
                           crosswalkEditMode: null,
                           hoveredCrosswalkApproach: null,
+                          selectedSegmentCrosswalkId: null,
                       },
             ),
         updateRoadPreview: (pointerPoint: RoadPoint, shouldValidate = true) =>
@@ -760,10 +744,124 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                 hoveredTrafficSignApproach: null,
                 crosswalkEditMode: null,
                 hoveredCrosswalkApproach: null,
+                selectedSegmentCrosswalkId: null,
                 hoveredRoadConnection: null,
                 hoveredRoadSegment: null,
             })),
     }));
+
+function editSegmentCrosswalk(
+    state: RoadEditorState,
+    approach: CrosswalkApproachSelection,
+    mode: CrosswalkEditMode,
+): RoadEditorState | Partial<RoadEditorState> {
+    if (mode === 'restore-crosswalk') {
+        return state;
+    }
+    if (mode === 'remove-crosswalk') {
+        return removePersistedSegmentCrosswalk(state, approach);
+    }
+    if (mode === 'move-crosswalk') {
+        return moveSegmentCrosswalk(state, approach);
+    }
+    if (
+        approach.segmentDistance === null ||
+        !approach.isEligible ||
+        approach.persistedSegmentCrosswalkId !== undefined
+    ) {
+        return state;
+    }
+
+    return applySegmentCrosswalkPlacement(
+        state,
+        approach.segmentId,
+        approach.segmentDistance,
+    );
+}
+
+function removePersistedSegmentCrosswalk(
+    state: RoadEditorState,
+    approach: CrosswalkApproachSelection,
+): RoadEditorState | Partial<RoadEditorState> {
+    const crosswalkId: string | undefined =
+        approach.persistedSegmentCrosswalkId;
+
+    return crosswalkId === undefined
+        ? state
+        : applySegmentCrosswalkRemoval(state, crosswalkId);
+}
+
+function moveSegmentCrosswalk(
+    state: RoadEditorState,
+    approach: CrosswalkApproachSelection,
+): RoadEditorState | Partial<RoadEditorState> {
+    if (state.selectedSegmentCrosswalkId === null) {
+        return approach.persistedSegmentCrosswalkId === undefined
+            ? state
+            : {
+                  selectedSegmentCrosswalkId:
+                      approach.persistedSegmentCrosswalkId,
+              };
+    }
+    if (
+        approach.segmentDistance === null ||
+        !approach.isEligible ||
+        approach.persistedSegmentCrosswalkId !== undefined
+    ) {
+        return state;
+    }
+
+    return {
+        ...applySegmentCrosswalkPlacement(
+            state,
+            approach.segmentId,
+            approach.segmentDistance,
+            state.selectedSegmentCrosswalkId,
+        ),
+        selectedSegmentCrosswalkId: null,
+    };
+}
+
+function applySegmentCrosswalkPlacement(
+    state: RoadEditorState,
+    segmentId: string,
+    distanceAlongSegment: number,
+    existingId?: string,
+): RoadEditorState | Partial<RoadEditorState> {
+    const network: RoadNetwork =
+        setSegmentCrosswalkMarking(
+            state.network,
+            segmentId,
+            distanceAlongSegment,
+            existingId,
+        ) ?? state.network;
+
+    return network === state.network
+        ? state
+        : {
+              network,
+              undoStack: [...state.undoStack, state.network],
+              redoStack: [],
+          };
+}
+
+function applySegmentCrosswalkRemoval(
+    state: RoadEditorState,
+    crosswalkId: string,
+): RoadEditorState | Partial<RoadEditorState> {
+    const network: RoadNetwork = removeSegmentCrosswalkMarking(
+        state.network,
+        crosswalkId,
+    );
+
+    return network === state.network
+        ? state
+        : {
+              network,
+              undoStack: [...state.undoStack, state.network],
+              redoStack: [],
+          };
+}
 
 function findEligibleCrosswalk(
     network: RoadNetwork,

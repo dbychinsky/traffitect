@@ -42,7 +42,7 @@ describe('RouteControls', () => {
         });
     });
 
-    it('shows two route fleet sliders with five vehicles by default', () => {
+    it('shows the selected route fleet slider with five vehicles by default', () => {
         render(<RouteControls />);
 
         expect(
@@ -52,8 +52,8 @@ describe('RouteControls', () => {
             screen.getByRole('slider', { name: 'Route A vehicle count' }),
         ).toHaveValue('5');
         expect(
-            screen.getByRole('slider', { name: 'Route B vehicle count' }),
-        ).toHaveValue('5');
+            screen.queryByRole('slider', { name: 'Route B vehicle count' }),
+        ).not.toBeInTheDocument();
         expect(
             screen.getByRole('button', { name: 'Start both routes' }),
         ).toBeDisabled();

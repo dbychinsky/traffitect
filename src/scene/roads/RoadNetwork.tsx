@@ -129,6 +129,9 @@ export function RoadNetwork(): ReactElement {
     );
     const hoveredCrosswalkApproach: CrosswalkApproachSelection | null =
         useRoadEditorStore((state) => state.hoveredCrosswalkApproach);
+    const selectedSegmentCrosswalkId: string | null = useRoadEditorStore(
+        (state) => state.selectedSegmentCrosswalkId,
+    );
     const mapSettings: MapSettings = useRoadEditorStore(
         (state) => state.mapSettings,
     );
@@ -194,6 +197,7 @@ export function RoadNetwork(): ReactElement {
         network,
         crosswalkEditMode,
         hoveredCrosswalkApproach,
+        selectedSegmentCrosswalkId,
     )
         ? (hoveredCrosswalkApproach?.crosswalk ?? null)
         : null;
@@ -944,20 +948,28 @@ function shouldPreviewCrosswalk(
     network: RoadNetworkData,
     editMode: CrosswalkEditMode | null,
     approach: CrosswalkApproachSelection | null,
+    selectedSegmentCrosswalkId: string | null,
 ): boolean {
     if (
         approach?.crosswalk === null ||
         approach === null ||
-        editMode !== 'place-crosswalk'
+        approach.persistedSegmentCrosswalkId !== undefined
     ) {
         return false;
     }
 
     if (approach.kind === 'segment') {
-        return true;
+        return (
+            editMode === 'place-crosswalk' ||
+            (editMode === 'move-crosswalk' &&
+                selectedSegmentCrosswalkId !== null)
+        );
     }
 
-    return getCrosswalkMarkingOverride(network, approach)?.mode === 'disabled';
+    return (
+        editMode === 'place-crosswalk' &&
+        getCrosswalkMarkingOverride(network, approach)?.mode === 'disabled'
+    );
 }
 
 function RoadConnectionMarker({

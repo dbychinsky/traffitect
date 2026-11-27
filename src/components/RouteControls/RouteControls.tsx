@@ -19,10 +19,16 @@ import { ManualRouteControls } from '#/components/RouteControls/ManualRouteContr
 import { TrafficModeButton } from '#/components/RouteControls/TrafficModeButton';
 import styles from './RouteControls.module.css';
 
+interface RouteControlsProps {
+    readonly isEmbedded?: boolean;
+}
+
 /**
  * Renders compact controls for configuring and running two vehicle routes.
  */
-export function RouteControls(): ReactElement {
+export function RouteControls({
+    isEmbedded = false,
+}: RouteControlsProps): ReactElement {
     const activeSlot: RouteSlotId = useVehicleRoutingStore(
         (state) => state.activeSlot,
     );
@@ -85,9 +91,11 @@ export function RouteControls(): ReactElement {
     return (
         <section
             aria-label="Vehicle route controls"
-            className={`${styles.root} route-controls`}
+            className={`${styles.root} ${isEmbedded ? styles.embedded : ''} route-controls`}
         >
-            <h2 className={styles.title}>Vehicle routes</h2>
+            {isEmbedded ? null : (
+                <h2 className={styles.title}>Vehicle routes</h2>
+            )}
             <p className={styles.status} role="status">
                 {getStatusLabel(
                     activeRoute.status,

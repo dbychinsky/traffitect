@@ -254,6 +254,18 @@ export function RoadToolbar(): ReactElement {
                     }
                 />
                 <RoadOptionButton
+                    isActive={crosswalkEditMode === 'move-crosswalk'}
+                    ariaLabel="Move crosswalk"
+                    icon="crosswalk"
+                    onClick={() =>
+                        selectCrosswalkEditMode(
+                            crosswalkEditMode === 'move-crosswalk'
+                                ? null
+                                : 'move-crosswalk',
+                        )
+                    }
+                />
+                <RoadOptionButton
                     isActive={crosswalkEditMode === 'remove-crosswalk'}
                     ariaLabel="Remove crosswalk"
                     icon="remove"

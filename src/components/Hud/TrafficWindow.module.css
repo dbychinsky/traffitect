@@ -1,0 +1,27 @@
+.root {
+    min-width: 12rem;
+}
+
+.summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+}
+
+.count {
+    display: grid;
+    gap: 0.1rem;
+}
+
+.countValue {
+    color: var(--color-text-primary);
+    font-size: 1.1rem;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+}
+
+.countLabel {
+    color: var(--color-text-muted);
+    font-size: 0.65rem;
+}

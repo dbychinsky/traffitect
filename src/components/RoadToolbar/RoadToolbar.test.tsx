@@ -20,6 +20,7 @@ describe('RoadToolbar', () => {
             hoveredTrafficSignApproach: null,
             crosswalkEditMode: null,
             hoveredCrosswalkApproach: null,
+            selectedSegmentCrosswalkId: null,
             isRoadMagnetEnabled: true,
             isAngleSnapEnabled: true,
             selectedRoadShape: 'straight',
@@ -169,6 +170,16 @@ describe('RoadToolbar', () => {
 
         expect(useRoadEditorStore.getState().crosswalkEditMode).toBe(
             'remove-crosswalk',
+        );
+    });
+
+    it('selects the two-step segment crosswalk move mode', () => {
+        render(<RoadToolbar />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Move crosswalk' }));
+
+        expect(useRoadEditorStore.getState().crosswalkEditMode).toBe(
+            'move-crosswalk',
         );
     });
 

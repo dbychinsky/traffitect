@@ -5,6 +5,9 @@ import styles from './RoadToolbar.module.css';
 export type RoadIconKind =
     | 'arrow-left'
     | 'arrow-right'
+    | 'chevron-down'
+    | 'chevron-up'
+    | 'close'
     | 'editing'
     | 'straight'
     | 'curved'
@@ -14,6 +17,10 @@ export type RoadIconKind =
     | 'history'
     | 'one-way'
     | 'magnet'
+    | 'pause'
+    | 'play'
+    | 'redo'
+    | 'undo'
     | 'markings'
     | 'remove'
     | 'restore'
@@ -49,6 +56,56 @@ export function RoadIcon({
             <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
                 <path d="M10 24h28" />
                 <path d={arrowPath} />
+            </svg>
+        );
+    }
+
+    if (kind === 'chevron-down' || kind === 'chevron-up') {
+        return (
+            <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
+                <path
+                    d={
+                        kind === 'chevron-down'
+                            ? 'M12 18l12 12 12-12'
+                            : 'M12 30l12-12 12 12'
+                    }
+                />
+            </svg>
+        );
+    }
+
+    if (kind === 'close') {
+        return (
+            <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
+                <path d="M14 14l20 20M34 14L14 34" />
+            </svg>
+        );
+    }
+
+    if (kind === 'pause' || kind === 'play') {
+        return (
+            <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
+                <path
+                    d={
+                        kind === 'pause'
+                            ? 'M17 12v24M31 12v24'
+                            : 'M16 11l22 13-22 13Z'
+                    }
+                />
+            </svg>
+        );
+    }
+
+    if (kind === 'undo' || kind === 'redo') {
+        return (
+            <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
+                <path
+                    d={
+                        kind === 'undo'
+                            ? 'M18 12L9 21l9 9M9 21h18a11 11 0 0 1 0 22h-6'
+                            : 'M30 12l9 9-9 9M39 21H21a11 11 0 0 0 0 22h6'
+                    }
+                />
             </svg>
         );
     }

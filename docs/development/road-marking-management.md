@@ -59,13 +59,17 @@ therefore retain automatic behavior.
 The Road tools toolbar has a Markings group with:
 
 - Place crosswalk
+- Move crosswalk
 - Remove crosswalk
 - Restore automatic crosswalk
 
 Pointer movement selects and highlights a junction road mouth or snaps to a
 segment path without mutating the network.
 Eligible crossings show a translucent placement preview.
-Invalid approaches use an invalid marker and cannot commit an edit.
+Moving a segment crossing uses two clicks: first select the existing crossing,
+then select a new eligible position.
+An invalid persisted segment crossing remains selectable for removal or moving.
+Invalid new approaches cannot commit placement.
 A click is the only operation that changes the network and creates history.
 
 ## Rendering and traffic integration
@@ -105,7 +109,8 @@ Regression coverage includes:
 - shared rendered and simulation crosswalk stop resolution
 - straight and curved segment placement
 - multiple crossings, overlap suppression, and one-way/two-way sign counts
-- segment removal, movement, split remapping, and topology stability
+- segment removal, multiple-crossing movement, split remapping, and topology
+  stability
 - longitudinal marking continuity
 
 Existing crosswalk geometry tests cover one-way approaches, curved and angled
@@ -145,6 +150,8 @@ pedestrian demand, or other real-world engineering suitability.
   junction mouth.
 - Verify undo, redo, export, and import.
 - Place crossings on straight and curved roads, including multiple crossings.
+- Move one of several crossings on the same segment without creating another.
+- Remove an invalid imported segment crossing.
 - Confirm signs move/disappear with segment crossings and vehicles do not stop
   solely because a mid-block crossing or W11-2 sign exists.
 

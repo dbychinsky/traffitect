@@ -56,12 +56,16 @@ export function parseRoadNetworkJson(json: string): RoadNetwork {
     const segmentIds: ReadonlySet<string> = new Set(
         segments.map((segment) => segment.id),
     );
+    const segmentsById: ReadonlyMap<string, RoadSegment> = new Map(
+        segments.map((segment) => [segment.id, segment]),
+    );
 
     const markingConfiguration: RoadMarkingConfiguration | undefined =
         parseRoadMarkingConfiguration(
             value.markingConfiguration,
             nodeIds,
             segmentIds,
+            segmentsById,
         );
 
     return {
@@ -80,6 +84,7 @@ function parseRoadMarkingConfiguration(
     value: unknown,
     nodeIds: ReadonlySet<string>,
     segmentIds: ReadonlySet<string>,
+    segmentsById: ReadonlyMap<string, RoadSegment>,
 ): RoadMarkingConfiguration | undefined {
     if (value === undefined) {
         return undefined;
@@ -114,6 +119,15 @@ function parseRoadMarkingConfiguration(
         if (!nodeIds.has(nodeId) || !segmentIds.has(segmentId)) {
             throw new Error(
                 `Crosswalk override '${nodeId}:${segmentId}' references unknown geometry.`,
+            );
+        }
+        const segment: RoadSegment | undefined = segmentsById.get(segmentId);
+        if (
+            segment === undefined ||
+            (segment.startNodeId !== nodeId && segment.endNodeId !== nodeId)
+        ) {
+            throw new Error(
+                `Crosswalk override '${nodeId}:${segmentId}' does not own a road mouth.`,
             );
         }
         if (override.mode !== 'custom' && override.mode !== 'disabled') {

@@ -95,20 +95,19 @@ export function ManualRouteControls({
                 ))}
             </div>
             <div className={styles.slots}>
-                {ROUTE_SLOT_IDS.map((slot) => (
-                    <RouteSlotControl
-                        key={slot}
-                        count={routeCounts[slot]}
-                        isActive={activeSlot === slot}
-                        selectionMode={selectionMode}
-                        slot={slots[slot]}
-                        slotId={slot}
-                        onCountChange={(event) => changeRouteCount(slot, event)}
-                        onSelectEndpoint={(endpoint) =>
-                            selectEndpoint(slot, endpoint)
-                        }
-                    />
-                ))}
+                <RouteSlotControl
+                    count={routeCounts[activeSlot]}
+                    isActive
+                    selectionMode={selectionMode}
+                    slot={slots[activeSlot]}
+                    slotId={activeSlot}
+                    onCountChange={(event) =>
+                        changeRouteCount(activeSlot, event)
+                    }
+                    onSelectEndpoint={(endpoint) =>
+                        selectEndpoint(activeSlot, endpoint)
+                    }
+                />
             </div>
             <div className={styles.actions}>
                 <button
@@ -119,19 +118,16 @@ export function ManualRouteControls({
                 >
                     Start both routes
                 </button>
-                {ROUTE_SLOT_IDS.map((slot) => (
-                    <button
-                        key={slot}
-                        disabled={
-                            slots[slot].route === null ||
-                            routeCounts[slot] === 0
-                        }
-                        type="button"
-                        onClick={() => requestSpawn([slot])}
-                    >
-                        Start Route {slot.toUpperCase()}
-                    </button>
-                ))}
+                <button
+                    disabled={
+                        slots[activeSlot].route === null ||
+                        routeCounts[activeSlot] === 0
+                    }
+                    type="button"
+                    onClick={() => requestSpawn([activeSlot])}
+                >
+                    Start Route {activeSlot.toUpperCase()}
+                </button>
                 {shouldShowActiveControls ? (
                     <>
                         <button

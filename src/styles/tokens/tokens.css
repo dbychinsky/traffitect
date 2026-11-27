@@ -7,11 +7,17 @@
   --primitive-color-panelSurface: color(srgb 0.063 0.098 0.129 / 0.82);
   --primitive-color-panelBorder: color(srgb 0.804 0.871 0.902 / 0.18);
   --primitive-color-black: color(srgb 0 0 0 / 0.18);
+  --primitive-color-hudSurface: #14242e;
+  --primitive-color-hudControl: #20343f;
+  --primitive-color-hudControlActive: #347d9e;
+  --primitive-color-hudControlBorder: #334955;
   --primitive-spacing-1: 4px;
   --primitive-spacing-2: 8px;
   --primitive-spacing-4: 16px;
   --primitive-spacing-5: 20px;
   --primitive-radius-panel: 12px;
+  --primitive-radius-hud: 6px;
+  --primitive-radius-hudControl: 4px;
   --primitive-shadow-panel: 0px 16px 48px 0px color(srgb 0 0 0 / 0.18);
   --semantic-color-sceneBackground: var(--primitive-color-slate900);
   --semantic-color-textPrimary: var(--primitive-color-slate50);
@@ -28,4 +34,10 @@
   --component-panel-border: var(--primitive-color-panelBorder);
   --component-panel-radius: var(--semantic-radius-panel);
   --component-panel-shadow: var(--primitive-shadow-panel);
+  --component-hud-surface: var(--primitive-color-hudSurface);
+  --component-hud-control: var(--primitive-color-hudControl);
+  --component-hud-controlActive: var(--primitive-color-hudControlActive);
+  --component-hud-controlBorder: var(--primitive-color-hudControlBorder);
+  --component-hud-radius: var(--primitive-radius-hud);
+  --component-hud-controlRadius: var(--primitive-radius-hudControl);
 }

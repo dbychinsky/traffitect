@@ -155,11 +155,18 @@ validation.
 An override may therefore remain stored while a temporary road configuration
 makes geometry invalid.
 
+For a segment crossing, "Place crosswalk" creates a new placement.
+"Move crosswalk" first selects a persisted segment crossing and then selects
+its new eligible position.
+"Remove crosswalk" deletes the selected persisted placement even when its
+current geometry is temporarily invalid, so a stale record remains recoverable.
+
 When a segment splits, the override moves to the replacement segment that
 retains the original junction endpoint.
 When the owner node or segment is deleted, the override is removed.
-Network import and export include overrides, while older files without the
-field retain automatic behavior.
+Network import and export include overrides and validate that a junction
+override owns an endpoint of its referenced segment.
+Older files without the field retain automatic behavior.
 
 Crosswalk editing does not change road geometry, lane connectivity, signs,
 junction priority, or pedestrian rules.

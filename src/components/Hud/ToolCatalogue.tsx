@@ -1,0 +1,63 @@
+import type { ReactElement } from 'react';
+import {
+    getHudCategoryLabel,
+    getHudTools,
+    type HudToolDefinition,
+} from '#/components/Hud/editorToolRegistry';
+import { HudIconButton } from '#/components/Hud/HudIconButton';
+import { HudPanel } from '#/components/Hud/HudPanel';
+import { RoadIcon } from '#/components/RoadToolbar/RoadIcon';
+import type { HudToolCategory, HudToolId } from '#/state/hudStore';
+import styles from './EditorHud.module.css';
+
+interface ToolCatalogueProps {
+    readonly category: HudToolCategory;
+    readonly selectedTool: HudToolId | undefined;
+    readonly onClose: () => void;
+    readonly onSelectTool: (tool: HudToolDefinition) => void;
+}
+
+/**
+ * Shows the direct tool choices for the selected category without nesting.
+ */
+export function ToolCatalogue({
+    category,
+    selectedTool,
+    onClose,
+    onSelectTool,
+}: ToolCatalogueProps): ReactElement {
+    const tools: readonly HudToolDefinition[] = getHudTools(category);
+    const title: string = getHudCategoryLabel(category);
+
+    return (
+        <HudPanel
+            className={styles.catalogue}
+            title={title}
+            trailingAction={
+                <HudIconButton
+                    ariaLabel={`Close ${title} catalogue`}
+                    icon="close"
+                    isSmall
+                    onClick={onClose}
+                />
+            }
+        >
+            <div className={styles.catalogueGrid}>
+                {tools.map((tool) => (
+                    <button
+                        key={tool.id}
+                        aria-label={tool.label}
+                        aria-pressed={selectedTool === tool.id}
+                        className={styles.toolCard}
+                        title={tool.label}
+                        type="button"
+                        onClick={() => onSelectTool(tool)}
+                    >
+                        <RoadIcon kind={tool.icon} />
+                        <span aria-hidden="true">{tool.shortLabel}</span>
+                    </button>
+                ))}
+            </div>
+        </HudPanel>
+    );
+}

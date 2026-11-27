@@ -1,0 +1,92 @@
+.panel {
+    display: grid;
+    gap: var(--space-1);
+    width: max-content;
+    max-width: min(20rem, calc(100vw - 1rem));
+    padding: var(--space-2);
+    border-radius: var(--radius-hud);
+    background: var(--color-hud-surface);
+    box-shadow: var(--shadow-panel);
+    pointer-events: auto;
+}
+
+.panelHeader {
+    display: flex;
+    min-height: 1.25rem;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+}
+
+.panelHeader h2 {
+    margin: 0;
+    color: var(--color-text-primary);
+    font-size: 0.65rem;
+    font-weight: 750;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.iconButton {
+    display: grid;
+    width: 2.25rem;
+    height: 2.25rem;
+    place-items: center;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: var(--radius-hud-control);
+    background: var(--color-hud-control);
+    color: var(--color-text-primary);
+    cursor: pointer;
+}
+
+.iconButton.small {
+    width: 1.75rem;
+    height: 1.75rem;
+}
+
+.iconButton:hover:not(:disabled) {
+    border-color: var(--color-hud-control-border);
+}
+
+.iconButton[aria-pressed='true'] {
+    border-color: var(--color-road-tool-accent);
+    background: var(--color-hud-control-active);
+}
+
+.iconButton:focus-visible {
+    outline: 2px solid var(--color-text-primary);
+    outline-offset: 2px;
+}
+
+.iconButton:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+}
+
+.iconButton svg {
+    width: 1.15rem;
+    height: 1.15rem;
+}
+
+.rightColumn {
+    position: absolute;
+    top: var(--space-2);
+    right: var(--space-2);
+    bottom: calc(var(--space-2) + 3.5rem);
+    z-index: 10;
+    display: flex;
+    width: 15rem;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-2);
+    overflow-y: auto;
+    pointer-events: none;
+    scrollbar-width: thin;
+}
+
+.rightColumn > * {
+    width: 100%;
+    max-width: none;
+    flex: 0 0 auto;
+}

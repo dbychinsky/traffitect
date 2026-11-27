@@ -7,10 +7,15 @@ import {
     findEligibleSegmentCrosswalk,
     resolveRoadCrosswalks,
 } from '#/roads/markings/roadMarkingResolution';
+import { getSegmentCrosswalkMarkings } from '#/roads/markings/roadMarkingConfiguration';
 import type { RoadMarkingStandard } from '#/roads/markings/roadMarkingStandards';
 import type { RoadPoint } from '#/roads/model';
 import type { RoadRenderLayout } from '#/roads/roadGeometry';
-import { calculateRoadDistanceAtProgress } from '#/roads/roadNetworkPathGeometry';
+import {
+    calculateRoadDistanceAtProgress,
+    getRoadProgressAtDistance,
+    getRoadSegmentPointAtProgress,
+} from '#/roads/roadNetworkPathGeometry';
 import {
     findNearestRoadSegment,
     resolveRoadSegmentPoints,
@@ -28,14 +33,14 @@ export interface CrosswalkApproachSelection extends CrosswalkApproach {
     readonly distance: number;
     readonly isEligible: boolean;
     readonly position: RoadPoint;
-    readonly repositionId?: string;
+    readonly persistedSegmentCrosswalkId?: string;
     readonly segmentDistance: number | null;
 }
 
 const CROSSWALK_SELECTION_DISTANCE: number = 1.5;
 
 /**
- * Finds the nearest junction road mouth under the pointer for crosswalk tools.
+ * Finds the nearest crosswalk owner or eligible segment position under a pointer.
  */
 export function findNearestCrosswalkApproach(
     network: RoadNetwork,
@@ -44,6 +49,7 @@ export function findNearestCrosswalkApproach(
     standard: RoadMarkingStandard,
     roadsideTreatment: RoadsideTreatment,
     pointerPoint: RoadPoint,
+    ignoredSegmentCrosswalkId?: string,
 ): CrosswalkApproachSelection | null {
     const crosswalks: readonly RoadCrosswalk[] = resolveRoadCrosswalks(
         network,
@@ -53,17 +59,14 @@ export function findNearestCrosswalkApproach(
     );
     const selections: readonly CrosswalkApproachSelection[] =
         createCrosswalkApproachSelections(layout, laneGraph, crosswalks);
-    const existingSegment = crosswalks
-        .filter(
-            (crosswalk) =>
-                crosswalk.kind === 'segment' &&
-                crosswalk.distanceAlongSegment !== null,
-        )
-        .map((crosswalk) => ({
-            ...createSegmentSelection(crosswalk),
-            distance: distanceBetween(pointerPoint, crosswalk.center),
-        }))
-        .sort((first, second) => first.distance - second.distance)[0];
+    const existingSegment =
+        ignoredSegmentCrosswalkId === undefined
+            ? findNearestPersistedSegmentCrosswalk(
+                  network,
+                  crosswalks,
+                  pointerPoint,
+              )
+            : undefined;
     const nearestRoadHit = findNearestRoadSegment(network, pointerPoint);
     const segmentSelection =
         existingSegment !== undefined &&
@@ -72,10 +75,10 @@ export function findNearestCrosswalkApproach(
             : createSegmentHitSelection(
                   network,
                   layout,
-                  laneGraph,
                   standard,
                   roadsideTreatment,
                   nearestRoadHit,
+                  ignoredSegmentCrosswalkId,
               );
     let nearest: CrosswalkApproachSelection | null = null;
 
@@ -105,28 +108,13 @@ export function findNearestCrosswalkApproach(
     return nearest;
 }
 
-function createSegmentSelection(
-    crosswalk: RoadCrosswalk,
-): CrosswalkApproachSelection {
-    return Object.freeze({
-        crosswalk,
-        distance: Number.POSITIVE_INFINITY,
-        isEligible: true,
-        kind: 'segment' as const,
-        nodeId: '',
-        position: crosswalk.center,
-        segmentDistance: crosswalk.distanceAlongSegment,
-        segmentId: crosswalk.approach.segmentId,
-    });
-}
-
 function createSegmentHitSelection(
     network: RoadNetwork,
     layout: RoadRenderLayout,
-    laneGraph: LaneGraph,
     standard: RoadMarkingStandard,
     roadsideTreatment: RoadsideTreatment,
     hit: ReturnType<typeof findNearestRoadSegment>,
+    ignoredSegmentCrosswalkId?: string,
 ): CrosswalkApproachSelection | null {
     if (hit === null) {
         return null;
@@ -152,16 +140,7 @@ function createSegmentHitSelection(
         segment.id,
         distanceAlongSegment,
         { roadsideTreatment, standard },
-    );
-    const segmentCrosswalks = resolveRoadCrosswalks(
-        network,
-        layout,
-        laneGraph,
-        { roadsideTreatment, standard },
-    ).filter(
-        (candidate) =>
-            candidate.kind === 'segment' &&
-            candidate.approach.segmentId === segment.id,
+        ignoredSegmentCrosswalkId,
     );
 
     return Object.freeze({
@@ -171,12 +150,75 @@ function createSegmentHitSelection(
         kind: 'segment' as const,
         nodeId: '',
         position: crosswalk?.center ?? hit.point,
-        ...(segmentCrosswalks.length === 1
-            ? { repositionId: segmentCrosswalks[0].id }
-            : {}),
         segmentDistance: distanceAlongSegment,
         segmentId: segment.id,
     });
+}
+
+function findNearestPersistedSegmentCrosswalk(
+    network: RoadNetwork,
+    crosswalks: readonly RoadCrosswalk[],
+    pointerPoint: RoadPoint,
+): CrosswalkApproachSelection | undefined {
+    const effectiveCrosswalksById: ReadonlyMap<string, RoadCrosswalk> = new Map(
+        crosswalks
+            .filter((crosswalk) => crosswalk.kind === 'segment')
+            .map((crosswalk) => [crosswalk.id, crosswalk]),
+    );
+
+    return getSegmentCrosswalkMarkings(network)
+        .flatMap((placement) => {
+            const crosswalk: RoadCrosswalk | null =
+                effectiveCrosswalksById.get(placement.id) ?? null;
+            const position: RoadPoint | null =
+                crosswalk?.center ??
+                getPersistedSegmentCrosswalkPosition(network, placement);
+
+            return position === null
+                ? []
+                : [
+                      Object.freeze({
+                          crosswalk,
+                          distance: distanceBetween(pointerPoint, position),
+                          isEligible: crosswalk !== null,
+                          kind: 'segment' as const,
+                          nodeId: '',
+                          persistedSegmentCrosswalkId: placement.id,
+                          position,
+                          segmentDistance: placement.distanceAlongSegment,
+                          segmentId: placement.segmentId,
+                      }),
+                  ];
+        })
+        .filter(
+            (selection) => selection.distance <= CROSSWALK_SELECTION_DISTANCE,
+        )
+        .sort((first, second) => first.distance - second.distance)[0];
+}
+
+function getPersistedSegmentCrosswalkPosition(
+    network: RoadNetwork,
+    placement: ReturnType<typeof getSegmentCrosswalkMarkings>[number],
+): RoadPoint | null {
+    const segment = network.segments.find(
+        (candidate) => candidate.id === placement.segmentId,
+    );
+    const points =
+        segment === undefined
+            ? null
+            : resolveRoadSegmentPoints(network, segment);
+
+    return segment === undefined || points === null
+        ? null
+        : getRoadSegmentPointAtProgress(
+              segment,
+              points,
+              getRoadProgressAtDistance(
+                  segment,
+                  points,
+                  placement.distanceAlongSegment,
+              ),
+          );
 }
 
 function distanceBetween(first: RoadPoint, second: RoadPoint): number {

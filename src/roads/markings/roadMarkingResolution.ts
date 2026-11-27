@@ -85,6 +85,7 @@ export function findEligibleSegmentCrosswalk(
     segmentId: string,
     distanceAlongSegment: number,
     options: BuildCrosswalksOptions,
+    ignoredSegmentCrosswalkId?: string,
 ): RoadCrosswalk | null {
     const candidate: SegmentCrosswalkMarking = {
         distanceAlongSegment,
@@ -93,7 +94,9 @@ export function findEligibleSegmentCrosswalk(
     };
     const placements: readonly SegmentCrosswalkMarking[] = [
         ...getSegmentCrosswalkMarkings(network).filter(
-            (placement) => placement.id !== candidate.id,
+            (placement) =>
+                placement.id !== candidate.id &&
+                placement.id !== ignoredSegmentCrosswalkId,
         ),
         candidate,
     ];

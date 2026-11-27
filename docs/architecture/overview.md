@@ -22,11 +22,14 @@ The application starts in `src/main.tsx`.
 `main.tsx` validates the root element, enables React `StrictMode`, and renders
 `App`.
 
-`App` composes the two current application areas:
+`App` composes the scene and compact HUD:
 
-- `BrandHeader` provides the project title and scene status.
+- `BrandHeader` provides the compact project identity.
 - `CityScene` owns the React Three Fiber `Canvas` and its scene contents.
-- `RoadToolbar` selects the road tool and exposes its construction controls.
+- `EditorHud` owns category selection, contextual catalogues, active-tool
+  settings, history controls, and editor keyboard shortcuts.
+- `TrafficWindow` exposes existing traffic controls only when expanded.
+- `GlobalSettingsPanel` groups development-only diagnostics.
 
 The scene reports its initial readiness through `useViewStore`.
 This store holds only UI-relevant readiness state.
@@ -523,6 +526,9 @@ vehicle data.
 
 - `src/components/BrandHeader/` contains the reusable project header.
 - Component-specific visual styles are kept in the co-located CSS module.
+- `src/components/Hud/` contains compact edge-panel presentation components.
+  `HudPanel` isolates pointer and wheel input from the R3F scene.
+  `editorToolRegistry.ts` provides the typed two-level editor catalogue.
 
 ### State Management
 
@@ -530,6 +536,9 @@ vehicle data.
 - `src/state/roadEditorStore.ts` owns the draft state and the road network.
 - `src/state/roadEditorHelpers.ts` contains pure preview, snapping, and magnet
   calculations used by the store actions.
+- `src/state/hudStore.ts` stores only selected HUD category/tool and collapsed
+  panel state.
+  It does not duplicate editor, routing, network, or simulation state.
 - `vehicleRoutingStore` contains route UI state only.
   It does not own LaneGraph data or simulation state.
   The lane graph is rebuilt from the current `RoadNetwork` when required.

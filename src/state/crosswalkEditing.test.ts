@@ -17,6 +17,7 @@ describe('crosswalk editing', () => {
             redoStack: [],
             crosswalkEditMode: null,
             hoveredCrosswalkApproach: null,
+            selectedSegmentCrosswalkId: null,
             trafficSignEditMode: null,
             hoveredTrafficSignApproach: null,
         });
@@ -128,11 +129,20 @@ describe('crosswalk editing', () => {
             throw new Error('Expected the placed segment crossing.');
         }
 
+        editor.selectCrosswalkEditMode('move-crosswalk');
         editor.editCrosswalk({
-            crosswalk: {
-                ...placedCrosswalk,
-                id: placed.id,
-            },
+            crosswalk: placedCrosswalk,
+            distance: 0,
+            isEligible: true,
+            kind: 'segment',
+            nodeId: '',
+            persistedSegmentCrosswalkId: placed.id,
+            position: { x: 5, z: 0 },
+            segmentDistance: 5,
+            segmentId: 'main',
+        });
+        editor.editCrosswalk({
+            crosswalk: null,
             distance: 0,
             isEligible: true,
             kind: 'segment',

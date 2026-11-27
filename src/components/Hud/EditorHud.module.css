@@ -1,0 +1,161 @@
+.categoryRail {
+    position: absolute;
+    top: calc(1.8rem + 2 * var(--space-2));
+    left: var(--space-2);
+    z-index: 10;
+    display: grid;
+    gap: var(--space-1);
+    padding: var(--space-1);
+    border-radius: var(--radius-hud);
+    background: var(--color-hud-surface);
+    box-shadow: var(--shadow-panel);
+    pointer-events: auto;
+}
+
+.railButton {
+    display: grid;
+    width: 2.9rem;
+    height: 2.9rem;
+    justify-items: center;
+    align-content: center;
+    gap: 0.1rem;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: var(--radius-hud-control);
+    background: var(--color-hud-control);
+    color: var(--color-text-primary);
+    cursor: pointer;
+    font: inherit;
+    font-size: 0.6rem;
+    line-height: 1;
+}
+
+.railButton svg,
+.toolCard svg {
+    width: 1.2rem;
+    height: 1.2rem;
+}
+
+.railButton:hover,
+.toolCard:hover {
+    border-color: var(--color-hud-control-border);
+}
+
+.railButton[aria-pressed='true'],
+.toolCard[aria-pressed='true'],
+.segment[aria-pressed='true'] {
+    border-color: var(--color-road-tool-accent);
+    background: var(--color-hud-control-active);
+}
+
+.railButton:focus-visible,
+.toolCard:focus-visible,
+.segment:focus-visible {
+    outline: 2px solid var(--color-text-primary);
+    outline-offset: 2px;
+}
+
+.catalogue {
+    position: absolute;
+    top: calc(1.8rem + 2 * var(--space-2));
+    left: calc(2 * var(--space-2) + 3.4rem);
+    z-index: 10;
+    max-width: min(15rem, calc(100vw - 6rem));
+    max-height: calc(100dvh - 8rem);
+    overflow-y: auto;
+}
+
+.catalogueGrid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+}
+
+.toolCard {
+    display: grid;
+    width: 3.6rem;
+    height: 4rem;
+    justify-items: center;
+    align-content: center;
+    gap: 0.3rem;
+    padding: 0.2rem;
+    border: 1px solid var(--color-hud-control-border);
+    border-radius: var(--radius-hud-control);
+    background: var(--color-hud-control);
+    color: var(--color-text-primary);
+    cursor: pointer;
+    font: inherit;
+    font-size: 0.62rem;
+    line-height: 1.1;
+    text-align: center;
+}
+
+.toolCard svg {
+    width: 1.7rem;
+    height: 1.7rem;
+}
+
+.settings {
+    position: absolute;
+    bottom: var(--space-2);
+    left: var(--space-2);
+    z-index: 10;
+    min-width: 13.5rem;
+}
+
+.settingGroup {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    color: var(--color-text-muted);
+    font-size: 0.7rem;
+}
+
+.iconRow {
+    display: flex;
+    gap: var(--space-1);
+}
+
+.segmented {
+    display: grid;
+    grid-auto-columns: 1fr;
+    grid-auto-flow: column;
+    gap: var(--space-1);
+}
+
+.segment {
+    min-height: 1.9rem;
+    padding: 0.25rem 0.6rem;
+    border: 1px solid transparent;
+    border-radius: var(--radius-hud-control);
+    background: var(--color-hud-control);
+    color: var(--color-text-primary);
+    cursor: pointer;
+    font: inherit;
+    font-size: 0.7rem;
+}
+
+.segment:hover {
+    border-color: var(--color-hud-control-border);
+}
+
+.crosswalkInstruction {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: 0.7rem;
+}
+
+.history {
+    position: absolute;
+    right: var(--space-2);
+    bottom: var(--space-2);
+    z-index: 10;
+}
+
+@media (max-height: 48rem) {
+    .settings {
+        max-height: calc(100dvh - 7rem);
+        overflow-y: auto;
+    }
+}

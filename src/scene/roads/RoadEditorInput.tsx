@@ -74,6 +74,9 @@ export function RoadEditorInput(): ReactElement {
     const crosswalkEditMode: CrosswalkEditMode | null = useRoadEditorStore(
         (state) => state.crosswalkEditMode,
     );
+    const selectedSegmentCrosswalkId: string | null = useRoadEditorStore(
+        (state) => state.selectedSegmentCrosswalkId,
+    );
     const draft: RoadDraft | null = useRoadEditorStore((state) => state.draft);
     const network: RoadNetwork = useRoadEditorStore((state) => state.network);
     const mapSettings: MapSettings = useRoadEditorStore(
@@ -247,6 +250,7 @@ export function RoadEditorInput(): ReactElement {
                     roadMarkingStandard,
                     CURRENT_MAP_ROADSIDE_TREATMENT,
                     pointerPoint,
+                    selectedSegmentCrosswalkId ?? undefined,
                 ),
             );
             return;
@@ -311,6 +315,7 @@ export function RoadEditorInput(): ReactElement {
                     roadMarkingStandard,
                     CURRENT_MAP_ROADSIDE_TREATMENT,
                     pointerPoint,
+                    selectedSegmentCrosswalkId ?? undefined,
                 );
 
             if (approach !== null) {

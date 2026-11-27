@@ -1,10 +1,11 @@
 import { lazy, Suspense, useState, type ReactElement } from 'react';
 import { BrandHeader } from '#/components/BrandHeader';
-import { LaneOverlayToggle } from '#/components/LaneOverlayToggle';
-import { NetworkExportButton } from '#/components/NetworkExportButton';
-import { NetworkImportButton } from '#/components/NetworkImportButton';
-import { RoadToolbar } from '#/components/RoadToolbar';
-import { RouteControls } from '#/components/RouteControls';
+import {
+    EditorHud,
+    GlobalSettingsPanel,
+    HudRightColumn,
+    TrafficWindow,
+} from '#/components/Hud';
 import styles from './App.module.css';
 
 const CityScene = lazy(() =>
@@ -32,23 +33,20 @@ export default function App(): ReactElement {
                     <CityScene isLaneOverlayVisible={isLaneOverlayVisible} />
                 </Suspense>
             </main>
-            <BrandHeader />
-            <div className={styles.leftControls}>
-                <RouteControls />
-                <RoadToolbar />
-            </div>
-            {import.meta.env.DEV ? (
-                <>
-                    <LaneOverlayToggle
-                        isEnabled={isLaneOverlayVisible}
-                        onToggle={() =>
+            <div className={styles.hud}>
+                <BrandHeader isCompact />
+                <EditorHud />
+                <HudRightColumn>
+                    <GlobalSettingsPanel
+                        isDiagnosticsAvailable={import.meta.env.DEV}
+                        isLaneOverlayVisible={isLaneOverlayVisible}
+                        onToggleLaneOverlay={() =>
                             setLaneOverlayVisible(!isLaneOverlayVisible)
                         }
                     />
-                    <NetworkExportButton />
-                    <NetworkImportButton />
-                </>
-            ) : null}
+                    <TrafficWindow />
+                </HudRightColumn>
+            </div>
         </div>
     );
 }
