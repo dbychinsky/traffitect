@@ -9,6 +9,7 @@ import {
 import { resolveVehicleRoutePaths } from '#/traffic/vehicles/routePaths';
 import {
     AutomaticTrafficGenerator,
+    MAXIMUM_AUTOMATIC_VEHICLE_COUNT,
     type AutomaticTrafficGeneratorOptions,
     type AutomaticTrafficGenerationResult,
 } from '#/traffic/vehicles/automaticTrafficGenerator';
@@ -418,7 +419,7 @@ describe('AutomaticTrafficGenerator', () => {
         );
     });
 
-    it('uses twenty vehicles as the default automatic fleet limit', () => {
+    it('uses fifty vehicles as the default automatic fleet limit', () => {
         const graph: LaneGraph = createXIntersectionGraph('four-lane');
         const simulation = new VehicleSimulation(graph);
         const generator = new AutomaticTrafficGenerator(graph, {
@@ -426,12 +427,13 @@ describe('AutomaticTrafficGenerator', () => {
             spawnIntervalSeconds: 1,
         });
 
-        for (let index: number = 0; index < 30; index += 1) {
+        for (let index: number = 0; index < 60; index += 1) {
             generator.advance(1, simulation);
             simulation.advance(1);
         }
 
-        expect(simulation.getVehicles().length).toBeLessThanOrEqual(20);
+        expect(simulation.getVehicles().length).toBeLessThanOrEqual(50);
+        expect(MAXIMUM_AUTOMATIC_VEHICLE_COUNT).toBe(50);
         expect(simulation.getVehicles().length).toBeGreaterThan(0);
     });
 

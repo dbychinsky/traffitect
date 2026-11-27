@@ -59,6 +59,7 @@ describe('tight junction liveness', () => {
         });
         const generator = new AutomaticTrafficGenerator(graph, {
             fixedStepSeconds: STEP_SECONDS,
+            maximumActiveVehicleCount: 20,
             seed: 29,
             spawnIntervalSeconds: 1,
         });

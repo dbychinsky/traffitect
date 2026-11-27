@@ -19,7 +19,7 @@ A short route can therefore block part of a requested fleet through the normal
 safe-spawn check.
 
 The simulation API also accepts a different route for each vehicle.
-Automatic traffic can gradually add up to twenty active vehicles to the shared
+Automatic traffic can gradually add up to fifty active vehicles to the shared
 simulation.
 Lane changes and traffic lights are not implemented.
 Intersection priority and vehicle collision avoidance are handled by the
@@ -44,11 +44,13 @@ same spawn tick.
 A spawn that cannot fit the requested fleet reports that some vehicles were
 blocked and preserves the vehicles that were already spawned.
 
-The panel has a compact "Automatic traffic" mode.
+The panel opens in the compact "Automatic traffic" mode.
 "Start traffic" enables a seeded generator with three simulation-time intensity
 presets: "Low" attempts one safe spawn every five seconds, "Normal" every two
 seconds, and "High" every one second.
-Normal is selected by default.
+Normal is selected by default on the intensity slider.
+The slider moves between Low, Normal, and High without changing the generator
+semantics.
 Changing the intensity keeps the proportional progress of the current scheduler
 interval, so it does not reset vehicles, IDs, route history, or the seeded
 random sequence.
@@ -59,7 +61,7 @@ continues both from their current state.
 "Reset vehicles" clears the shared fleet and resets the generator seed and
 schedule without changing the selected intensity.
 The active count includes the shared simulation fleet and automatic spawning
-stops at twenty active vehicles.
+stops at fifty active vehicles.
 
 Automatic traffic uses the seeded generator to select Hatchback and Sedan with a
 50/50 threshold.

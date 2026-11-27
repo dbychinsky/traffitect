@@ -210,7 +210,7 @@ describe('RouteControls', () => {
             screen.getByRole('button', { name: 'Automatic traffic' }),
         );
 
-        expect(screen.getByText('Active vehicles: 3 / 20')).toBeInTheDocument();
+        expect(screen.getByText('Active vehicles: 3 / 50')).toBeInTheDocument();
         expect(
             screen.getByRole('button', { name: 'Start traffic' }),
         ).toBeEnabled();
@@ -240,11 +240,14 @@ describe('RouteControls', () => {
         });
         render(<RouteControls />);
 
-        const intensity: HTMLElement = screen.getByRole('combobox', {
+        const intensity: HTMLElement = screen.getByRole('slider', {
             name: 'Traffic intensity',
         });
 
-        expect(intensity).toHaveValue('normal');
+        expect(intensity).toHaveValue('1');
+        expect(
+            screen.getByText('Normal', { selector: 'output' }),
+        ).toBeInTheDocument();
         expect(
             screen.getByText('Spawn interval: 2 seconds'),
         ).toBeInTheDocument();
@@ -252,7 +255,7 @@ describe('RouteControls', () => {
             screen.getByRole('button', { name: 'Pause' }),
         ).toBeInTheDocument();
 
-        fireEvent.change(intensity, { target: { value: 'low' } });
+        fireEvent.change(intensity, { target: { value: '0' } });
         expect(useVehicleDemoStore.getState().trafficIntensity).toBe('low');
         expect(
             screen.getByText('Spawn interval: 5 seconds'),

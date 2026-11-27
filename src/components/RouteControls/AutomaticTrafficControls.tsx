@@ -1,10 +1,22 @@
-import type { ReactElement } from 'react';
+import type { ChangeEvent, ReactElement } from 'react';
 import {
     TRAFFIC_INTENSITY_INTERVAL_SECONDS,
     type TrafficIntensity,
 } from '#/state/vehicleDemoStore';
 import { MAXIMUM_AUTOMATIC_VEHICLE_COUNT } from '#/traffic/vehicles/automaticTrafficGenerator';
 import styles from './RouteControls.module.css';
+
+const TRAFFIC_INTENSITY_OPTIONS: readonly TrafficIntensity[] = [
+    'low',
+    'normal',
+    'high',
+];
+
+const TRAFFIC_INTENSITY_LABELS: Readonly<Record<TrafficIntensity, string>> = {
+    high: 'High',
+    low: 'Low',
+    normal: 'Normal',
+};
 
 interface AutomaticTrafficControlsProps {
     readonly activeVehicleCount: number;
@@ -34,6 +46,8 @@ export function AutomaticTrafficControls({
 }: AutomaticTrafficControlsProps): ReactElement {
     const intervalSeconds: number =
         TRAFFIC_INTENSITY_INTERVAL_SECONDS[trafficIntensity];
+    const intensityIndex: number =
+        TRAFFIC_INTENSITY_OPTIONS.indexOf(trafficIntensity);
 
     return (
         <div className={styles.automaticControls}>
@@ -43,21 +57,26 @@ export function AutomaticTrafficControls({
             </p>
             <label className={styles.intensity}>
                 <span className={styles.selectionLabel}>Intensity</span>
-                <select
+                <input
                     aria-label="Traffic intensity"
-                    value={trafficIntensity}
-                    onChange={(event) => {
-                        const nextIntensity: string = event.target.value;
+                    aria-valuetext={`${TRAFFIC_INTENSITY_LABELS[trafficIntensity]} intensity`}
+                    max={TRAFFIC_INTENSITY_OPTIONS.length - 1}
+                    min={0}
+                    step={1}
+                    type="range"
+                    value={intensityIndex}
+                    onChange={(event: ChangeEvent<HTMLInputElement>) => {
+                        const nextIntensity: TrafficIntensity | null =
+                            getTrafficIntensity(event.target.value);
 
-                        if (isTrafficIntensity(nextIntensity)) {
+                        if (nextIntensity !== null) {
                             onIntensityChange(nextIntensity);
                         }
                     }}
-                >
-                    <option value="low">Low</option>
-                    <option value="normal">Normal</option>
-                    <option value="high">High</option>
-                </select>
+                />
+                <output aria-live="polite">
+                    {TRAFFIC_INTENSITY_LABELS[trafficIntensity]}
+                </output>
             </label>
             <p className={styles.automaticSummary}>
                 Spawn interval: {intervalSeconds} seconds
@@ -87,6 +106,10 @@ export function AutomaticTrafficControls({
     );
 }
 
-function isTrafficIntensity(value: string): value is TrafficIntensity {
-    return value === 'low' || value === 'normal' || value === 'high';
+function getTrafficIntensity(value: string): TrafficIntensity | null {
+    const index: number = Number(value);
+
+    return Number.isInteger(index)
+        ? (TRAFFIC_INTENSITY_OPTIONS[index] ?? null)
+        : null;
 }

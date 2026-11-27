@@ -103,7 +103,7 @@ export const useVehicleDemoStore: UseBoundStore<StoreApi<VehicleDemoState>> =
         routeCounts: { a: 5, b: 5 },
         status: 'idle',
         trafficIntensity: DEFAULT_TRAFFIC_INTENSITY,
-        trafficMode: 'manual',
+        trafficMode: 'automatic',
         requestSpawn: (routeSlots) =>
             set((state) => ({
                 command: {

@@ -7,7 +7,7 @@ It renders a 3D scene with a ground plane, lighting, and map camera controls.
 It includes a straight road editor with two-click construction, endpoint
 snapping, a minimal explicit road network, a deterministic data-only lane graph,
 vehicle routing, a fixed-step vehicle simulation for two route slots, and a
-seeded automatic traffic generator with a ten-vehicle demo fleet.
+seeded automatic traffic generator with a fifty-vehicle demo fleet.
 It includes same-path car following, intersection priorities, junction yielding,
 and world-space physical vehicle-overlap checks.
 It also supports semantic STOP and YIELD signs on junction approaches.

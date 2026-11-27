@@ -17,9 +17,9 @@ import { VehicleSimulation } from '#/traffic/vehicles/vehicleSimulation';
 import { DEFAULT_FIXED_STEP_SECONDS } from '#/traffic/vehicles/fixedStep';
 
 /**
- * Limits automatic traffic to the current prototype fleet size.
+ * Limits automatic traffic to the shared prototype fleet size.
  */
-export const MAXIMUM_AUTOMATIC_VEHICLE_COUNT: number = 20;
+export const MAXIMUM_AUTOMATIC_VEHICLE_COUNT: number = 50;
 
 /**
  * Defines deterministic automatic traffic scheduling and route selection.
