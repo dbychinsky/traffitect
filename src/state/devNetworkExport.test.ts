@@ -71,6 +71,56 @@ describe('devNetworkExport', () => {
         expect(parseRoadNetworkJson(JSON.stringify(network))).toEqual(network);
     });
 
+    it('round-trips semantic crosswalk overrides', () => {
+        const network: RoadNetwork = {
+            nodes: [
+                { id: 'start', point: { x: 0, z: 0 } },
+                { id: 'junction', point: { x: 10, z: 0 } },
+            ],
+            segments: [
+                {
+                    endNodeId: 'junction',
+                    id: 'approach',
+                    profile: 'two-lane',
+                    startNodeId: 'start',
+                },
+            ],
+            markingConfiguration: {
+                crosswalks: [
+                    {
+                        mode: 'disabled',
+                        nodeId: 'junction',
+                        segmentId: 'approach',
+                    },
+                ],
+            },
+            trafficSigns: [],
+        };
+
+        expect(parseRoadNetworkJson(JSON.stringify(network))).toEqual(network);
+    });
+
+    it('keeps older network files without marking configuration automatic', () => {
+        const network: RoadNetwork = parseRoadNetworkJson(
+            JSON.stringify({
+                nodes: [
+                    { id: 'start', point: { x: 0, z: 0 } },
+                    { id: 'end', point: { x: 10, z: 0 } },
+                ],
+                segments: [
+                    {
+                        endNodeId: 'end',
+                        id: 'road',
+                        profile: 'two-lane',
+                        startNodeId: 'start',
+                    },
+                ],
+            }),
+        );
+
+        expect(network.markingConfiguration).toBeUndefined();
+    });
+
     it('rejects a segment that references an unknown node', () => {
         expect(() =>
             parseRoadNetworkJson(

@@ -11,6 +11,7 @@ seeded automatic traffic generator with a ten-vehicle demo fleet.
 It includes same-path car following, intersection priorities, junction yielding,
 and world-space physical vehicle-overlap checks.
 It also supports semantic STOP and YIELD signs on junction approaches.
+It supports semantic crosswalk marking overrides at junction road mouths.
 It does not contain lane changes, traffic lights, or persistence.
 
 ## Application Flow

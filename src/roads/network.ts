@@ -40,6 +40,11 @@ import {
     pruneTrafficSigns,
     type TrafficSign,
 } from '#/roads/trafficSigns';
+import {
+    pruneRoadMarkingConfiguration,
+    remapCrosswalkOverridesForSplitSegment,
+    type RoadMarkingConfiguration,
+} from '#/roads/markings/roadMarkingConfiguration';
 
 /**
  * Describes a junction or an end of roads at a fixed position.
@@ -64,6 +69,7 @@ export interface RoadSegment {
  * Contains all nodes and segments of the road system.
  */
 export interface RoadNetwork {
+    readonly markingConfiguration?: RoadMarkingConfiguration;
     readonly nodes: readonly RoadNode[];
     readonly segments: readonly RoadSegment[];
     readonly trafficSigns?: readonly TrafficSign[];
@@ -334,6 +340,7 @@ function addRoadSegmentWithControlPoint(
     return {
         success: true,
         network: {
+            ...network,
             nodes,
             segments: [...network.segments, segment],
             trafficSigns: getTrafficSigns(network),
@@ -836,6 +843,7 @@ interface ResolvedCrossing extends SegmentCrossing {
 }
 
 interface MutableRoadInsertion {
+    markingConfiguration?: RoadMarkingConfiguration;
     readonly nodes: RoadNode[];
     segments: RoadSegment[];
     trafficSigns: TrafficSign[];
@@ -892,6 +900,7 @@ function createMutableRoadInsertion(
     network: RoadNetwork,
 ): MutableRoadInsertion {
     return {
+        markingConfiguration: network.markingConfiguration,
         nodes: [...network.nodes],
         segments: [...network.segments],
         trafficSigns: [...getTrafficSigns(network)],
@@ -901,6 +910,13 @@ function createMutableRoadInsertion(
 function createNetworkFromInsertion(
     insertion: MutableRoadInsertion,
 ): RoadNetwork {
+    const markingConfiguration: RoadMarkingConfiguration | undefined =
+        pruneRoadMarkingConfiguration({
+            markingConfiguration: insertion.markingConfiguration,
+            nodes: insertion.nodes,
+            segments: insertion.segments,
+        });
+
     return {
         nodes: insertion.nodes,
         segments: insertion.segments,
@@ -909,6 +925,7 @@ function createNetworkFromInsertion(
             segments: insertion.segments,
             trafficSigns: insertion.trafficSigns,
         }),
+        ...(markingConfiguration === undefined ? {} : { markingConfiguration }),
     };
 }
 
@@ -996,6 +1013,11 @@ function replaceSegmentWithPieces(
     );
 
     insertion.segments.splice(segmentIndex, 1, ...pieces);
+    insertion.markingConfiguration = remapCrosswalkOverridesForSplitSegment(
+        insertion.markingConfiguration,
+        segment,
+        pieces,
+    );
     remapTrafficSignsForSplitSegment(insertion, segment, pieces);
 }
 

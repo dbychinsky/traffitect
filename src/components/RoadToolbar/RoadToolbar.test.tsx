@@ -18,6 +18,8 @@ describe('RoadToolbar', () => {
             isRoadRemovalToolActive: false,
             trafficSignEditMode: null,
             hoveredTrafficSignApproach: null,
+            crosswalkEditMode: null,
+            hoveredCrosswalkApproach: null,
             isRoadMagnetEnabled: true,
             isAngleSnapEnabled: true,
             selectedRoadShape: 'straight',
@@ -41,6 +43,9 @@ describe('RoadToolbar', () => {
         ).toBeInTheDocument();
         expect(
             screen.getByRole('heading', { name: 'Editing' }),
+        ).toBeInTheDocument();
+        expect(
+            screen.getByRole('heading', { name: 'Markings' }),
         ).toBeInTheDocument();
         expect(
             screen.getByRole('heading', { name: 'History' }),
@@ -142,6 +147,29 @@ describe('RoadToolbar', () => {
         expect(useRoadEditorStore.getState().trafficSignEditMode).toBe('yield');
         fireEvent.keyDown(window, { key: 'Escape' });
         expect(useRoadEditorStore.getState().trafficSignEditMode).toBeNull();
+    });
+
+    it('selects one crosswalk editing mode at a time', () => {
+        render(<RoadToolbar />);
+
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Place crosswalk' }),
+        );
+
+        expect(useRoadEditorStore.getState().crosswalkEditMode).toBe(
+            'place-crosswalk',
+        );
+        expect(
+            screen.getByRole('button', { name: 'Place crosswalk' }),
+        ).toHaveAttribute('aria-pressed', 'true');
+
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Remove crosswalk' }),
+        );
+
+        expect(useRoadEditorStore.getState().crosswalkEditMode).toBe(
+            'remove-crosswalk',
+        );
     });
 
     it('selects the four-lane curved road tool', () => {

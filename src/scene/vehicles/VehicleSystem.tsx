@@ -319,6 +319,7 @@ function createSimulationOptions(
     return {
         crossingStops: createCrossingStops(
             buildMapCrosswalks(
+                network,
                 createRoadRenderLayout(network),
                 laneGraph,
                 standard,

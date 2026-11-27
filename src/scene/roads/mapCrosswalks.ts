@@ -1,8 +1,6 @@
 import { CURRENT_MAP_ROADSIDE_TREATMENT } from '#/config/roadsideTreatmentConfig';
-import {
-    buildRoadCrosswalks,
-    type RoadCrosswalk,
-} from '#/roads/markings/crosswalkMarkings';
+import { type RoadCrosswalk } from '#/roads/markings/crosswalkMarkings';
+import { resolveRoadCrosswalks } from '#/roads/markings/roadMarkingResolution';
 import {
     DEFAULT_ROAD_MARKING_STANDARD,
     type RoadMarkingStandard,
@@ -12,6 +10,7 @@ import type { TrafficSign } from '#/roads/trafficSigns';
 import { createTrafficSignApproachAnchor } from '#/traffic/signs/trafficSignPlacement';
 import type { RoadRenderLayout } from '#/roads/roadGeometry';
 import type { LaneGraph } from '#/traffic/lanes/laneGraph';
+import type { RoadNetwork } from '#/roads/network';
 import type { JunctionCrossingStop } from '#/traffic/vehicles/vehicleSimulation';
 
 /**
@@ -21,11 +20,12 @@ import type { JunctionCrossingStop } from '#/traffic/vehicles/vehicleSimulation'
  * wait in front of the same crossings that are painted.
  */
 export function buildMapCrosswalks(
+    network: RoadNetwork,
     layout: RoadRenderLayout,
     laneGraph: LaneGraph,
     standard: RoadMarkingStandard,
 ): readonly RoadCrosswalk[] {
-    return buildRoadCrosswalks(layout, laneGraph, {
+    return resolveRoadCrosswalks(network, layout, laneGraph, {
         roadsideTreatment: CURRENT_MAP_ROADSIDE_TREATMENT,
         standard,
     });

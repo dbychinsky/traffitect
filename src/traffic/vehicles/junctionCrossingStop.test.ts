@@ -67,6 +67,7 @@ describe('junction stop in front of a pedestrian crossing', () => {
             type: 'stop',
         };
         const crosswalks = buildMapCrosswalks(
+            network,
             createRoadRenderLayout(network),
             graph,
             DEFAULT_ROAD_MARKING_STANDARD,

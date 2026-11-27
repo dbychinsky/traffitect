@@ -6,8 +6,8 @@ The current milestone derives visual pedestrian crosswalks for eligible urban
 multi-road junctions.
 
 Crosswalks are semantic crossing areas.
-They are not stored as mutable road-network objects and are not reduced to a
-collection of independent white rectangles.
+Their geometry is not stored as mutable road-network objects and is not reduced
+to a collection of independent white rectangles.
 The derived identity is `crosswalk:<junction-id>:<segment-id>`.
 
 The milestone does not implement pedestrians, pedestrian movement, pedestrian
@@ -115,12 +115,29 @@ A vehicle that waits at the junction stops behind the crosswalk of its
 approach.
 At a STOP or YIELD sign it stops behind the painted line instead.
 
-## Lifecycle and future editing
+## Editing and lifecycle
 
 The semantic layout is rebuilt from the current road network after road
 construction, deletion, junction reconstruction, and undo/redo.
-No generated crosswalk state is stored in `RoadNetwork`.
 
-Future marking management can use the stable semantic identity to enable,
-disable, move, replace, or manually add crossings without coupling those
-operations to the US stripe geometry.
+The Markings tool group provides three operations for an eligible road mouth:
+
+- "Place crosswalk" stores a `custom` override.
+- "Remove crosswalk" stores a `disabled` override.
+- "Restore automatic crosswalk" removes the override.
+
+The default has no stored override and remains automatic.
+An override records only the crosswalk owner, the junction node and segment.
+The effective layout always reuses the automatic generator and its geometry
+validation.
+An override may therefore remain stored while a temporary road configuration
+makes geometry invalid.
+
+When a segment splits, the override moves to the replacement segment that
+retains the original junction endpoint.
+When the owner node or segment is deleted, the override is removed.
+Network import and export include overrides, while older files without the
+field retain automatic behavior.
+
+Crosswalk editing does not change road geometry, lane connectivity, signs,
+junction priority, or pedestrian rules.

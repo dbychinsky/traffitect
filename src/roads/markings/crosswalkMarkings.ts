@@ -35,6 +35,13 @@ export interface CrosswalkApproach {
 }
 
 /**
+ * Creates the stable semantic identity for one junction road-mouth crosswalk.
+ */
+export function createRoadCrosswalkId(approach: CrosswalkApproach): string {
+    return `crosswalk:${approach.nodeId}:${approach.segmentId}`;
+}
+
+/**
  * Describes one semantic pedestrian crossing area.
  *
  * The crossing area is independent from the regional stripe presentation.
@@ -397,7 +404,10 @@ function createCrosswalk(
         crossingDirection: Object.freeze(crossingDirection),
         crossingPolygon: Object.freeze(crossingPolygon),
         farEdgeDistance,
-        id: `crosswalk:${junction.nodeId}:${segmentId}`,
+        id: createRoadCrosswalkId({
+            nodeId: junction.nodeId,
+            segmentId,
+        }),
         junctionDirection: Object.freeze(junctionDirection),
         junctionId: junction.nodeId,
         nearEdgeDistance,

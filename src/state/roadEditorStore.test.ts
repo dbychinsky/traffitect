@@ -25,6 +25,8 @@ describe('useRoadEditorStore', () => {
             isRoadRemovalToolActive: false,
             trafficSignEditMode: null,
             hoveredTrafficSignApproach: null,
+            crosswalkEditMode: null,
+            hoveredCrosswalkApproach: null,
             isRoadMagnetEnabled: true,
             isAngleSnapEnabled: true,
             selectedRoadShape: 'straight',

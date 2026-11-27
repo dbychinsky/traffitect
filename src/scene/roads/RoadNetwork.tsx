@@ -29,6 +29,7 @@ import {
     type RoadCrosswalk,
     type CrosswalkStripeMarking,
 } from '#/roads/markings/crosswalkMarkings';
+import { getCrosswalkMarkingOverride } from '#/roads/markings/roadMarkingConfiguration';
 import { buildMapCrosswalks } from '#/scene/roads/mapCrosswalks';
 import {
     calculateCurveGuideLabelPoint,
@@ -74,7 +75,12 @@ import {
 import { createRoadsideGeometry } from '#/scene/roads/roadsideRenderGeometry';
 import { TrafficSignMeshes } from '#/scene/roads/TrafficSignMeshes';
 import type { RoadsideTreatment } from '#/roads/roadsideTreatment';
-import { useRoadEditorStore, type RoadShape } from '#/state/roadEditorStore';
+import {
+    useRoadEditorStore,
+    type CrosswalkEditMode,
+    type RoadShape,
+} from '#/state/roadEditorStore';
+import type { CrosswalkApproachSelection } from '#/roads/markings/crosswalkPlacement';
 import styles from './RoadNetwork.module.css';
 
 const END_CAP_SEGMENTS: number = 24;
@@ -117,6 +123,11 @@ export function RoadNetwork(): ReactElement {
     const hoveredTrafficSignApproach = useRoadEditorStore(
         (state) => state.hoveredTrafficSignApproach,
     );
+    const crosswalkEditMode: CrosswalkEditMode | null = useRoadEditorStore(
+        (state) => state.crosswalkEditMode,
+    );
+    const hoveredCrosswalkApproach: CrosswalkApproachSelection | null =
+        useRoadEditorStore((state) => state.hoveredCrosswalkApproach);
     const mapSettings: MapSettings = useRoadEditorStore(
         (state) => state.mapSettings,
     );
@@ -137,8 +148,8 @@ export function RoadNetwork(): ReactElement {
         [activeRegion.roadMarkingStandardId],
     );
     const crosswalks: readonly RoadCrosswalk[] = useMemo(
-        () => buildMapCrosswalks(layout, laneGraph, markingStandard),
-        [laneGraph, layout, markingStandard],
+        () => buildMapCrosswalks(network, layout, laneGraph, markingStandard),
+        [laneGraph, layout, markingStandard, network],
     );
     const markingLayout: RoadMarkingLayout = useMemo(
         () =>
@@ -164,6 +175,13 @@ export function RoadNetwork(): ReactElement {
         () => createCrosswalkMarkingGeometry(crosswalkStripes),
         [crosswalkStripes],
     );
+    const previewCrosswalk: RoadCrosswalk | null = shouldPreviewCrosswalk(
+        network,
+        crosswalkEditMode,
+        hoveredCrosswalkApproach,
+    )
+        ? (hoveredCrosswalkApproach?.crosswalk ?? null)
+        : null;
     const trafficControlMarkings: readonly RoadMarking[] = useMemo(
         () =>
             markingLayout.markings.filter(
@@ -225,6 +243,10 @@ export function RoadNetwork(): ReactElement {
                 geometry={crosswalkGeometry}
                 standard={markingLayout.standard}
             />
+            <CrosswalkPreview
+                crosswalk={previewCrosswalk}
+                standard={markingLayout.standard}
+            />
             <RoadsideTreatmentMesh
                 layout={layout}
                 treatment={CURRENT_MAP_ROADSIDE_TREATMENT}
@@ -282,6 +304,12 @@ export function RoadNetwork(): ReactElement {
             ) : null}
             {isRoadRemovalToolActive && hoveredRoadSegment !== null ? (
                 <RoadRemovalMarker hit={hoveredRoadSegment} />
+            ) : null}
+            {crosswalkEditMode !== null && hoveredCrosswalkApproach !== null ? (
+                <CrosswalkApproachMarker
+                    editMode={crosswalkEditMode}
+                    approach={hoveredCrosswalkApproach}
+                />
             ) : null}
         </group>
     );
@@ -469,6 +497,39 @@ function CrosswalkMarkingsMesh({
     return (
         <mesh geometry={geometry} renderOrder={2}>
             <meshBasicMaterial color={standard.white} side={DoubleSide} />
+        </mesh>
+    );
+}
+
+interface CrosswalkPreviewProps {
+    readonly crosswalk: RoadCrosswalk | null;
+    readonly standard: RoadMarkingStandard;
+}
+
+function CrosswalkPreview({
+    crosswalk,
+    standard,
+}: CrosswalkPreviewProps): ReactElement | null {
+    const stripes: readonly CrosswalkStripeMarking[] = useMemo(
+        () =>
+            crosswalk === null
+                ? []
+                : createCrosswalkStripeMarkings([crosswalk], standard),
+        [crosswalk, standard],
+    );
+    const geometry: BufferGeometry = useMemo(
+        () => createCrosswalkMarkingGeometry(stripes),
+        [stripes],
+    );
+
+    return crosswalk === null ? null : (
+        <mesh geometry={geometry} renderOrder={3}>
+            <meshBasicMaterial
+                color={standard.white}
+                opacity={0.5}
+                side={DoubleSide}
+                transparent
+            />
         </mesh>
     );
 }
@@ -817,6 +878,36 @@ interface RoadRemovalMarkerProps {
     readonly hit: RoadSegmentHit;
 }
 
+interface CrosswalkApproachMarkerProps {
+    readonly approach: CrosswalkApproachSelection;
+    readonly editMode: CrosswalkEditMode;
+}
+
+function CrosswalkApproachMarker({
+    approach,
+    editMode,
+}: CrosswalkApproachMarkerProps): ReactElement {
+    const isRemoval: boolean = editMode === 'remove-crosswalk';
+    const color: string =
+        isRemoval || !approach.isEligible
+            ? sceneColors.roadRemoval
+            : sceneColors.roadPreviewValid;
+
+    return (
+        <mesh
+            position={[
+                approach.position.x,
+                ROAD_ELEVATION + ROAD_MARKING_ELEVATION,
+                approach.position.z,
+            ]}
+            rotation-x={-Math.PI / 2}
+        >
+            <ringGeometry args={[0.24, 0.36, END_CAP_SEGMENTS]} />
+            <meshBasicMaterial color={color} side={DoubleSide} />
+        </mesh>
+    );
+}
+
 function RoadRemovalMarker({ hit }: RoadRemovalMarkerProps): ReactElement {
     return (
         <mesh
@@ -831,6 +922,22 @@ function RoadRemovalMarker({ hit }: RoadRemovalMarkerProps): ReactElement {
             <meshBasicMaterial color={sceneColors.roadRemoval} />
         </mesh>
     );
+}
+
+function shouldPreviewCrosswalk(
+    network: RoadNetworkData,
+    editMode: CrosswalkEditMode | null,
+    approach: CrosswalkApproachSelection | null,
+): boolean {
+    if (
+        approach?.crosswalk === null ||
+        approach === null ||
+        (editMode !== 'place-crosswalk' && editMode !== 'restore-crosswalk')
+    ) {
+        return false;
+    }
+
+    return getCrosswalkMarkingOverride(network, approach)?.mode === 'disabled';
 }
 
 function RoadConnectionMarker({

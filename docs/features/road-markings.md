@@ -14,6 +14,21 @@ Generated on the road network:
 - Longitudinal bar crosswalks, see
   [Urban Pedestrian Crosswalks](pedestrian-crosswalks.md).
 
+Player-managed in this milestone:
+
+- Crosswalks at eligible junction road mouths.
+
+The road network can store semantic crosswalk overrides.
+An absent override preserves automatic generation.
+A `custom` override uses the normal eligible crosswalk geometry.
+A `disabled` override suppresses automatic geometry for that road mouth.
+The configuration stores neither stripe polygons nor world coordinates.
+
+The effective crosswalk layout is resolved once from automatic geometry and
+overrides.
+Road rendering, longitudinal marking termination, STOP and YIELD markings, and
+vehicle crossing stops consume that effective layout.
+
 Prepared, with geometry and tests, but not placed by any rule yet:
 
 - Turn and combined lane-use arrows.

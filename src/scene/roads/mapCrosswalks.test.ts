@@ -10,6 +10,7 @@ import {
 import { createTrafficSignPlacements } from '#/traffic/signs/trafficSignPlacement';
 import { buildTrafficControlMarkings } from '#/roads/markings/trafficControlMarkings';
 import { getLaneEndTangent } from '#/traffic/lanes/laneTangents';
+import { setCrosswalkMarkingOverride } from '#/roads/markings/roadMarkingConfiguration';
 
 describe('map crosswalks', () => {
     it.each(['stop', 'yield'] as const)(
@@ -19,6 +20,7 @@ describe('map crosswalks', () => {
             const graph = buildLaneGraph(network);
             const standard = DEFAULT_ROAD_MARKING_STANDARD;
             const crosswalks = buildMapCrosswalks(
+                network,
                 createRoadRenderLayout(network),
                 graph,
                 standard,
@@ -91,6 +93,7 @@ describe('map crosswalks', () => {
 
     it('gives traffic a stop position at the road-side edge of every painted crosswalk', () => {
         const crosswalks = buildMapCrosswalks(
+            PERPENDICULAR_T_JUNCTION_NETWORK,
             createRoadRenderLayout(PERPENDICULAR_T_JUNCTION_NETWORK),
             buildLaneGraph(PERPENDICULAR_T_JUNCTION_NETWORK),
             DEFAULT_ROAD_MARKING_STANDARD,
@@ -109,5 +112,49 @@ describe('map crosswalks', () => {
                 segmentId: crosswalk.approach.segmentId,
             })),
         );
+    });
+
+    it('removes rendered and simulation crossing stops for a disabled road mouth', () => {
+        const network = PERPENDICULAR_T_JUNCTION_NETWORK;
+        const graph = buildLaneGraph(network);
+        const layout = createRoadRenderLayout(network);
+        const automatic = buildMapCrosswalks(
+            network,
+            layout,
+            graph,
+            DEFAULT_ROAD_MARKING_STANDARD,
+        );
+        const crosswalk = automatic[0];
+
+        if (crosswalk === undefined) {
+            throw new Error('Expected a generated crosswalk.');
+        }
+
+        const disabled = setCrosswalkMarkingOverride(
+            network,
+            crosswalk.approach,
+            'disabled',
+        );
+        if (disabled === null) {
+            throw new Error('Expected a valid crosswalk owner.');
+        }
+
+        const effective = buildMapCrosswalks(
+            disabled,
+            createRoadRenderLayout(disabled),
+            buildLaneGraph(disabled),
+            DEFAULT_ROAD_MARKING_STANDARD,
+        );
+
+        expect(effective.map((candidate) => candidate.id)).not.toContain(
+            crosswalk.id,
+        );
+        expect(
+            createCrossingStops(effective, buildLaneGraph(disabled)).some(
+                (stop) =>
+                    stop.nodeId === crosswalk.approach.nodeId &&
+                    stop.segmentId === crosswalk.approach.segmentId,
+            ),
+        ).toBe(false);
     });
 });

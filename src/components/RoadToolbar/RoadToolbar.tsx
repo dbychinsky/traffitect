@@ -1,6 +1,7 @@
 import { useEffect, type ReactElement } from 'react';
 import {
     useRoadEditorStore,
+    type CrosswalkEditMode,
     type RoadShape,
     type TrafficSignEditMode,
 } from '#/state/roadEditorStore';
@@ -65,6 +66,11 @@ export function RoadToolbar(): ReactElement {
     const trafficSignEditMode: TrafficSignEditMode | null = useRoadEditorStore(
         (state) => state.trafficSignEditMode,
     );
+    const crosswalkEditMode: CrosswalkEditMode | null = useRoadEditorStore(
+        (state) => state.crosswalkEditMode,
+    );
+    const selectCrosswalkEditMode: (mode: CrosswalkEditMode | null) => void =
+        useRoadEditorStore((state) => state.selectCrosswalkEditMode);
     const selectRoadTool: (profile: RoadProfile, shape: RoadShape) => void =
         useRoadEditorStore((state) => state.selectRoadTool);
     const setRoadMagnetEnabled: (isEnabled: boolean) => void =
@@ -74,7 +80,8 @@ export function RoadToolbar(): ReactElement {
     useRoadKeyboardControls(
         isRoadToolActive ||
             isRoadRemovalToolActive ||
-            trafficSignEditMode !== null,
+            trafficSignEditMode !== null ||
+            crosswalkEditMode !== null,
         isRoadToolActive,
         isRoadRemovalToolActive,
         draft !== null,
@@ -86,6 +93,7 @@ export function RoadToolbar(): ReactElement {
         undo,
         redo,
         selectTrafficSignMode,
+        selectCrosswalkEditMode,
     );
 
     return (
@@ -232,6 +240,45 @@ export function RoadToolbar(): ReactElement {
                 />
             </div>
             <div className={styles.group}>
+                <ToolbarSectionHeader icon="markings" title="Markings" />
+                <RoadOptionButton
+                    isActive={crosswalkEditMode === 'place-crosswalk'}
+                    ariaLabel="Place crosswalk"
+                    icon="crosswalk"
+                    onClick={() =>
+                        selectCrosswalkEditMode(
+                            crosswalkEditMode === 'place-crosswalk'
+                                ? null
+                                : 'place-crosswalk',
+                        )
+                    }
+                />
+                <RoadOptionButton
+                    isActive={crosswalkEditMode === 'remove-crosswalk'}
+                    ariaLabel="Remove crosswalk"
+                    icon="remove"
+                    onClick={() =>
+                        selectCrosswalkEditMode(
+                            crosswalkEditMode === 'remove-crosswalk'
+                                ? null
+                                : 'remove-crosswalk',
+                        )
+                    }
+                />
+                <RoadOptionButton
+                    isActive={crosswalkEditMode === 'restore-crosswalk'}
+                    ariaLabel="Restore automatic crosswalk"
+                    icon="restore"
+                    onClick={() =>
+                        selectCrosswalkEditMode(
+                            crosswalkEditMode === 'restore-crosswalk'
+                                ? null
+                                : 'restore-crosswalk',
+                        )
+                    }
+                />
+            </div>
+            <div className={styles.group}>
                 <ToolbarSectionHeader icon="history" title="History" />
                 <div className={styles.historyOptions}>
                     <RoadOptionButton
@@ -290,6 +337,7 @@ function useRoadKeyboardControls(
     undo: () => void,
     redo: () => void,
     selectTrafficSignMode: (mode: TrafficSignEditMode | null) => void,
+    selectCrosswalkEditMode: (mode: CrosswalkEditMode | null) => void,
 ): void {
     useEffect(() => {
         const onKeyDown: (event: KeyboardEvent) => void = (
@@ -323,6 +371,7 @@ function useRoadKeyboardControls(
             if (event.key === 'Escape') {
                 if (!isRoadToolActive && !isRoadRemovalToolActive) {
                     selectTrafficSignMode(null);
+                    selectCrosswalkEditMode(null);
                     return;
                 }
 
@@ -348,6 +397,7 @@ function useRoadKeyboardControls(
         isToolActive,
         redo,
         selectedRoadShape,
+        selectCrosswalkEditMode,
         selectTrafficSignMode,
         undo,
     ]);

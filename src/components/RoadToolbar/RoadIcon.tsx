@@ -9,11 +9,14 @@ export type RoadIconKind =
     | 'straight'
     | 'curved'
     | 'straight-four'
+    | 'crosswalk'
     | 'curved-four'
     | 'history'
     | 'one-way'
     | 'magnet'
+    | 'markings'
     | 'remove'
+    | 'restore'
     | 'road-type'
     | 'settings'
     | 'stop-sign'
@@ -30,6 +33,7 @@ export function RoadIcon({
         kind === 'road-type' ||
         kind === 'settings' ||
         kind === 'editing' ||
+        kind === 'markings' ||
         kind === 'history'
     ) {
         return <SectionIcon kind={kind} />;
@@ -68,6 +72,24 @@ export function RoadIcon({
                 <path d="M38 25l4 2-4 7h-6" />
                 <path d="M16 34a3 3 0 1 0 6 0" />
                 <path d="M28 34a3 3 0 1 0 6 0" />
+            </svg>
+        );
+    }
+
+    if (kind === 'restore') {
+        return (
+            <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
+                <path d="M12 23a13 13 0 1 0 5-10" />
+                <path d="M12 9v8h8" />
+            </svg>
+        );
+    }
+
+    if (kind === 'crosswalk') {
+        return (
+            <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
+                <path d="M9 10h30M9 38h30" />
+                <path d="M12 16h6v16h-6zM22 16h6v16h-6zM32 16h4v16h-4z" />
             </svg>
         );
     }
@@ -146,7 +168,8 @@ export function RoadIcon({
 function SectionIcon({
     kind,
 }: {
-    readonly kind: 'road-type' | 'settings' | 'editing' | 'history';
+    readonly kind:
+        'road-type' | 'settings' | 'editing' | 'markings' | 'history';
 }): ReactElement {
     if (kind === 'road-type') {
         return (
@@ -182,6 +205,19 @@ function SectionIcon({
             >
                 <path d="M10 38 14 26 32 8a5 5 0 0 1 7 7L21 33 10 38Z" />
                 <path d="m27 13 8 8M14 26l8 8" />
+            </svg>
+        );
+    }
+
+    if (kind === 'markings') {
+        return (
+            <svg
+                aria-hidden="true"
+                className={styles.headerIcon}
+                viewBox="0 0 48 48"
+            >
+                <path d="M8 12h32M8 36h32" />
+                <path d="M12 19h6v10h-6zM22 19h6v10h-6zM32 19h4v10h-4z" />
             </svg>
         );
     }

@@ -32,6 +32,21 @@ import {
     findNearestTrafficSignApproach,
     type TrafficSignApproachSelection,
 } from '#/traffic/signs/trafficSignPlacement';
+import {
+    findNearestCrosswalkApproach,
+    type CrosswalkApproachSelection,
+} from '#/roads/markings/crosswalkPlacement';
+import {
+    createRoadRenderLayout,
+    type RoadRenderLayout,
+} from '#/roads/roadGeometry';
+import { getRoadMarkingStandard } from '#/roads/markings/roadMarkingStandards';
+import {
+    resolveRegionPreset,
+    type MapSettings,
+} from '#/config/regions/regionConfig';
+import { CURRENT_MAP_ROADSIDE_TREATMENT } from '#/config/roadsideTreatmentConfig';
+import type { CrosswalkEditMode } from '#/state/roadEditorStore';
 
 const INPUT_SURFACE_ELEVATION: number = 0.01;
 const RIGHT_CLICK_MOVEMENT_THRESHOLD: number = 4;
@@ -56,8 +71,14 @@ export function RoadEditorInput(): ReactElement {
     const trafficSignEditMode = useRoadEditorStore(
         (state) => state.trafficSignEditMode,
     );
+    const crosswalkEditMode: CrosswalkEditMode | null = useRoadEditorStore(
+        (state) => state.crosswalkEditMode,
+    );
     const draft: RoadDraft | null = useRoadEditorStore((state) => state.draft);
     const network: RoadNetwork = useRoadEditorStore((state) => state.network);
+    const mapSettings: MapSettings = useRoadEditorStore(
+        (state) => state.mapSettings,
+    );
     const activateRoadTool: () => void = useRoadEditorStore(
         (state) => state.activateRoadTool,
     );
@@ -86,6 +107,13 @@ export function RoadEditorInput(): ReactElement {
     );
     const placeTrafficSign: (approach: TrafficSignApproachSelection) => void =
         useRoadEditorStore((state) => state.placeTrafficSign);
+    const setHoveredCrosswalkApproach: (
+        approach: CrosswalkApproachSelection | null,
+    ) => void = useRoadEditorStore(
+        (state) => state.setHoveredCrosswalkApproach,
+    );
+    const editCrosswalk: (approach: CrosswalkApproachSelection) => void =
+        useRoadEditorStore((state) => state.editCrosswalk);
     const selectionMode: RouteSelectionMode = useVehicleRoutingStore(
         (state) => state.selectionMode,
     );
@@ -101,6 +129,17 @@ export function RoadEditorInput(): ReactElement {
     const laneGraph: LaneGraph = useMemo(
         () => buildLaneGraph(network),
         [network],
+    );
+    const layout: RoadRenderLayout = useMemo(
+        () => createRoadRenderLayout(network),
+        [network],
+    );
+    const roadMarkingStandard = useMemo(
+        () =>
+            getRoadMarkingStandard(
+                resolveRegionPreset(mapSettings.regionId).roadMarkingStandardId,
+            ),
+        [mapSettings.regionId],
     );
 
     useEffect(
@@ -199,6 +238,19 @@ export function RoadEditorInput(): ReactElement {
             return;
         }
 
+        if (crosswalkEditMode !== null) {
+            setHoveredCrosswalkApproach(
+                findNearestCrosswalkApproach(
+                    layout,
+                    laneGraph,
+                    roadMarkingStandard,
+                    CURRENT_MAP_ROADSIDE_TREATMENT,
+                    pointerPoint,
+                ),
+            );
+            return;
+        }
+
         if (isRoadRemovalToolActive) {
             const nearestSegment: RoadSegmentHit | null =
                 findNearestRoadSegment(network, pointerPoint);
@@ -245,6 +297,22 @@ export function RoadEditorInput(): ReactElement {
 
             if (approach !== null) {
                 placeTrafficSign(approach);
+            }
+            return;
+        }
+
+        if (crosswalkEditMode !== null) {
+            const approach: CrosswalkApproachSelection | null =
+                findNearestCrosswalkApproach(
+                    layout,
+                    laneGraph,
+                    roadMarkingStandard,
+                    CURRENT_MAP_ROADSIDE_TREATMENT,
+                    pointerPoint,
+                );
+
+            if (approach !== null) {
+                editCrosswalk(approach);
             }
             return;
         }
