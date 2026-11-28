@@ -1,0 +1,173 @@
+.cameraControls,
+.constructionActions,
+.modeControl {
+    position: absolute;
+    z-index: 10;
+    border-radius: var(--radius-hud);
+    background: var(--color-hud-surface);
+    box-shadow: var(--shadow-panel);
+    pointer-events: auto;
+}
+
+.cameraControls {
+    top: max(var(--space-2), env(safe-area-inset-top));
+    right: max(var(--space-2), env(safe-area-inset-right));
+    display: grid;
+    gap: var(--space-1);
+    padding: var(--space-1);
+}
+
+.cameraRow {
+    display: flex;
+    justify-content: center;
+    gap: var(--space-1);
+}
+
+.cameraControls button,
+.constructionActions button,
+.modeOptions button,
+.offsetControl button {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    border: 1px solid transparent;
+    border-radius: var(--radius-hud-control);
+    background: var(--color-hud-control);
+    color: var(--color-text-primary);
+    cursor: pointer;
+    font: inherit;
+}
+
+.cameraControls button {
+    font-size: 1.25rem;
+}
+
+.cameraControls button:hover,
+.constructionActions button:hover:not(:disabled),
+.modeOptions button:hover,
+.offsetControl button:hover:not(:disabled) {
+    border-color: var(--color-hud-control-border);
+}
+
+.cameraControls button:focus-visible,
+.constructionActions button:focus-visible,
+.modeOptions button:focus-visible,
+.offsetControl button:focus-visible {
+    outline: 2px solid var(--color-text-primary);
+    outline-offset: 2px;
+}
+
+.constructionActions {
+    right: 50%;
+    bottom: max(var(--space-2), env(safe-area-inset-bottom));
+    display: flex;
+    gap: var(--space-1);
+    padding: var(--space-1);
+    transform: translateX(50%);
+}
+
+.constructionActions button {
+    padding: 0 var(--space-2);
+    font-size: 0.72rem;
+    font-weight: 700;
+}
+
+.confirmButton {
+    background: var(--color-hud-control-active);
+}
+
+.constructionActions button:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+}
+
+.modeControl {
+    top: max(var(--space-2), env(safe-area-inset-top));
+    left: 50%;
+    display: grid;
+    gap: var(--space-1);
+    padding: var(--space-1);
+    transform: translateX(-50%);
+    color: var(--color-text-muted);
+    font-size: 0.62rem;
+}
+
+.modeOptions {
+    display: flex;
+    gap: var(--space-1);
+}
+
+.offsetControl {
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    align-items: center;
+    gap: var(--space-1);
+}
+
+.offsetControl button {
+    min-height: 1.5rem;
+    padding: 0 var(--space-1);
+}
+
+.modeOptions button {
+    min-width: 0;
+    min-height: 2rem;
+    padding: 0 var(--space-1);
+    font-size: 0.62rem;
+}
+
+.modeOptions button[aria-pressed='true'] {
+    border-color: var(--color-road-tool-accent);
+    background: var(--color-hud-control-active);
+}
+
+@media (max-width: 47.99rem) {
+    .cameraControls {
+        top: auto;
+        right: max(var(--space-2), env(safe-area-inset-right));
+        bottom: calc(max(var(--space-2), env(safe-area-inset-bottom)) + 3.4rem);
+    }
+
+    .cameraControls[data-road-construction='true'] {
+        top: 11rem;
+        bottom: auto;
+    }
+
+    .constructionActions {
+        bottom: calc(max(var(--space-2), env(safe-area-inset-bottom)) + 4rem);
+    }
+
+    .modeControl {
+        top: 2.5rem;
+        right: auto;
+        bottom: auto;
+        left: max(var(--space-2), env(safe-area-inset-left));
+        transform: none;
+    }
+}
+
+@media (min-width: 48rem) and (min-height: 32rem) {
+    .cameraControls {
+        display: none;
+    }
+}
+
+@media (min-width: 48rem) and (max-height: 31.99rem) {
+    .cameraControls {
+        top: 10rem;
+    }
+}
+
+@media (max-width: 23rem) {
+    .modeControl {
+        top: 10.5rem;
+    }
+
+    .constructionActions {
+        gap: 0.15rem;
+    }
+
+    .constructionActions button {
+        min-width: 0;
+        padding: 0 var(--space-1);
+    }
+}

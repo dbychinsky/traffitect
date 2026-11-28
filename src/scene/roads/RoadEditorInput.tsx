@@ -14,7 +14,7 @@ import {
     type RoadSegmentHit,
     type RoadNetwork,
 } from '#/roads/network';
-import type { RoadPoint, RoadDraft, RoadNodeId } from '#/roads/model';
+import type { RoadPoint, RoadDraft } from '#/roads/model';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 import { SCENE_SURFACE_SIZE } from '#/scene/sceneConstants';
 import { buildLaneGraph, type LaneGraph } from '#/traffic/lanes/laneGraph';
@@ -61,6 +61,7 @@ import {
 } from '#/roads/markings/longitudinalMarkingPlacement';
 import type { LaneMovementOwner } from '#/traffic/lanes/laneMovementConfiguration';
 import { getLaneMovementEditorSelection } from '#/state/laneMovementEditing';
+import { editorConstructionController } from '#/scene/input/editorConstructionController';
 
 const INPUT_SURFACE_ELEVATION: number = 0.01;
 const RIGHT_CLICK_MOVEMENT_THRESHOLD: number = 4;
@@ -131,19 +132,8 @@ export function RoadEditorInput(): ReactElement {
     const activateRoadTool: () => void = useRoadEditorStore(
         (state) => state.activateRoadTool,
     );
-    const finishRoadWithoutPreviewSection: () => void = useRoadEditorStore(
-        (state) => state.finishRoadWithoutPreviewSection,
-    );
-    const placeRoadPoint: (
-        pointerPoint: RoadPoint,
-        nodeId?: RoadNodeId | null,
-    ) => void = useRoadEditorStore((state) => state.placeRoadPoint);
     const removeRoadAtPoint: (pointerPoint: RoadPoint) => void =
         useRoadEditorStore((state) => state.removeRoadAtPoint);
-    const updateRoadPreview: (
-        pointerPoint: RoadPoint,
-        shouldValidate?: boolean,
-    ) => void = useRoadEditorStore((state) => state.updateRoadPreview);
     const setHoveredRoadConnection: (
         connection: RoadConnection | null,
     ) => void = useRoadEditorStore((state) => state.setHoveredRoadConnection);
@@ -172,6 +162,7 @@ export function RoadEditorInput(): ReactElement {
         useVehicleRoutingStore((state) => state.setStart);
     const rightClickState: RefObject<RightClickState | null> =
         useRef<RightClickState | null>(null);
+    const isTouchClickPending: RefObject<boolean> = useRef<boolean>(false);
     const [previewValidationThrottle] = useState(
         () => new PreviewValidationThrottle(),
     );
@@ -323,7 +314,7 @@ export function RoadEditorInput(): ReactElement {
                 !rightClick.hasMoved &&
                 event.target instanceof HTMLCanvasElement
             ) {
-                finishRoadWithoutPreviewSection();
+                editorConstructionController.finish();
             }
         };
         const onPointerCancel: () => void = (): void => {
@@ -341,9 +332,13 @@ export function RoadEditorInput(): ReactElement {
             window.removeEventListener('pointerup', onPointerUp);
             window.removeEventListener('pointercancel', onPointerCancel);
         };
-    }, [finishRoadWithoutPreviewSection, isRoadToolActive]);
+    }, [isRoadToolActive]);
 
     function onPointerMove(event: ThreeEvent<PointerEvent>): void {
+        if (event.nativeEvent.pointerType === 'touch') {
+            return;
+        }
+
         const pointerPoint: RoadPoint = toRoadPoint(event);
 
         if (selectionMode !== 'none') {
@@ -420,16 +415,21 @@ export function RoadEditorInput(): ReactElement {
         }
 
         setHoveredRoadConnection(null);
-        updateRoadPreview(
+        editorConstructionController.preview(
             pointerPoint,
             previewValidationThrottle.request(() =>
-                updateRoadPreview(pointerPoint),
+                editorConstructionController.preview(pointerPoint, true),
             ),
         );
     }
 
     function onClick(event: ThreeEvent<MouseEvent>): void {
         event.stopPropagation();
+
+        if (isTouchClickPending.current) {
+            isTouchClickPending.current = false;
+            return;
+        }
 
         const pointerPoint: RoadPoint = toRoadPoint(event);
 
@@ -514,7 +514,14 @@ export function RoadEditorInput(): ReactElement {
         setHoveredRoadConnection(null);
         // Placing a point always validates, so a pending preview run is stale.
         previewValidationThrottle.cancel();
-        placeRoadPoint(pointerPoint);
+        editorConstructionController.confirm(pointerPoint);
+    }
+
+    function onPointerDown(event: ThreeEvent<PointerEvent>): void {
+        if (event.nativeEvent.pointerType === 'touch') {
+            isTouchClickPending.current = true;
+            event.stopPropagation();
+        }
     }
 
     function selectRoutingPosition(pointerPoint: RoadPoint): void {
@@ -544,6 +551,7 @@ export function RoadEditorInput(): ReactElement {
         <mesh
             position-y={INPUT_SURFACE_ELEVATION}
             rotation-x={-Math.PI / 2}
+            onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onClick={onClick}
         >

@@ -9,6 +9,7 @@ import {
     useEffect,
     useMemo,
     useRef,
+    type ComponentProps,
     type ReactElement,
     type RefObject,
 } from 'react';
@@ -32,6 +33,16 @@ import {
     type CameraMovementInput,
 } from '#/scene/camera/cameraMovement';
 import { SCENE_SURFACE_SIZE } from '#/scene/sceneConstants';
+import {
+    useCameraCommandStore,
+    type CameraCommand,
+} from '#/scene/camera/cameraCommandStore';
+import { useConstructionInputStore } from '#/state/constructionInputStore';
+import { useRoadEditorStore } from '#/state/roadEditorStore';
+
+const BUTTON_DOLLY_DISTANCE: number = 4;
+const BUTTON_ROTATION_RADIANS: number = Math.PI / 12;
+const BUTTON_TRUCK_DISTANCE: number = 4;
 
 const CAMERA_KEYS: ReadonlySet<CameraMovementKey> = new Set([
     'KeyW',
@@ -71,6 +82,13 @@ export function MapCameraControls(): ReactElement {
         horizontal: 0,
         forward: 0,
     });
+    const command: CameraCommand | null = useCameraCommandStore(
+        (state) => state.command,
+    );
+    const constructionMode = useConstructionInputStore((state) => state.mode);
+    const isRoadToolActive: boolean = useRoadEditorStore(
+        (state) => state.isRoadToolActive,
+    );
     const mouseButtons: { left: 0; middle: 1; right: 4; wheel: 16 } = useMemo(
         () => ({
             left: CameraControlsImpl.ACTION.NONE,
@@ -79,6 +97,19 @@ export function MapCameraControls(): ReactElement {
             wheel: CameraControlsImpl.ACTION.DOLLY,
         }),
         [],
+    );
+    const touches = useMemo<
+        NonNullable<ComponentProps<typeof CameraControls>['touches']>
+    >(
+        () => ({
+            one:
+                isRoadToolActive && constructionMode === 'offset-pointer'
+                    ? CameraControlsImpl.ACTION.NONE
+                    : CameraControlsImpl.ACTION.TOUCH_TRUCK,
+            two: CameraControlsImpl.ACTION.TOUCH_DOLLY_TRUCK,
+            three: CameraControlsImpl.ACTION.TOUCH_DOLLY_TRUCK,
+        }),
+        [constructionMode, isRoadToolActive],
     );
 
     useEffect(() => {
@@ -117,6 +148,45 @@ export function MapCameraControls(): ReactElement {
     useEffect(() => {
         controlsRef.current?.setBoundary(cameraBoundary);
     }, [cameraBoundary]);
+
+    useEffect(() => {
+        const controls: CameraControlsImpl | null = controlsRef.current;
+
+        if (command === null || controls === null) {
+            return;
+        }
+
+        if (command.type === 'zoom-in') {
+            controls.dolly(BUTTON_DOLLY_DISTANCE, true);
+            return;
+        }
+        if (command.type === 'zoom-out') {
+            controls.dolly(-BUTTON_DOLLY_DISTANCE, true);
+            return;
+        }
+        if (command.type === 'rotate-left') {
+            controls.rotate(BUTTON_ROTATION_RADIANS, 0, true);
+            return;
+        }
+        if (command.type === 'rotate-right') {
+            controls.rotate(-BUTTON_ROTATION_RADIANS, 0, true);
+            return;
+        }
+        if (command.type === 'pan-left') {
+            controls.truck(-BUTTON_TRUCK_DISTANCE, 0, true);
+            return;
+        }
+        if (command.type === 'pan-right') {
+            controls.truck(BUTTON_TRUCK_DISTANCE, 0, true);
+            return;
+        }
+        if (command.type === 'pan-up') {
+            controls.forward(BUTTON_TRUCK_DISTANCE, true);
+            return;
+        }
+
+        controls.forward(-BUTTON_TRUCK_DISTANCE, true);
+    }, [command]);
 
     useFrame((_, delta) => {
         const controls: CameraControlsImpl | null = controlsRef.current;
@@ -171,6 +241,7 @@ export function MapCameraControls(): ReactElement {
             minPolarAngle={CAMERA_MIN_POLAR_ANGLE}
             mouseButtons={mouseButtons}
             smoothTime={CAMERA_SMOOTH_TIME}
+            touches={touches}
             truckSpeed={CAMERA_TRUCK_SPEED}
         />
     );

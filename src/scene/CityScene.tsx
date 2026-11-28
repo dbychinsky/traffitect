@@ -15,6 +15,8 @@ import {
 import { SCENE_VISUAL_SURFACE_SIZE } from '#/scene/sceneConstants';
 import { sceneColors } from '#/shared/theme/colors';
 import { useViewStore } from '#/state/viewStore';
+import { TouchConstructionInput } from '#/scene/input/TouchConstructionInput';
+import styles from './CityScene.module.css';
 
 interface SceneContentProps {
     readonly isLaneOverlayVisible: boolean;
@@ -49,6 +51,7 @@ function SceneContent({
                 <LaneOverlay />
             ) : null}
             <RoadEditorInput />
+            <TouchConstructionInput />
             <MapCameraControls />
         </>
     );
@@ -66,6 +69,7 @@ export function CityScene({
 }: CitySceneProps): ReactElement {
     return (
         <Canvas
+            className={styles.canvas}
             camera={{
                 far: CAMERA_FAR_CLIP,
                 fov: CAMERA_FIELD_OF_VIEW,

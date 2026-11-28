@@ -10,6 +10,9 @@ import { HistoryPanel } from '#/components/Hud/HistoryPanel';
 import { ToolSettings } from '#/components/Hud/ToolSettings';
 import { ToolCatalogue } from '#/components/Hud/ToolCatalogue';
 import { ToolCategoryRail } from '#/components/Hud/ToolCategoryRail';
+import { FixedConstructionCrosshair } from '#/components/Hud/FixedConstructionCrosshair';
+import { MobileEditorControls } from '#/components/Hud/MobileEditorControls';
+import { OffsetConstructionPointer } from '#/components/Hud/OffsetConstructionPointer';
 import type { RoadProfile } from '#/roads/model';
 import {
     useRoadEditorStore,
@@ -21,6 +24,7 @@ import {
     type HudToolCategory,
     type HudToolId,
 } from '#/state/hudStore';
+import styles from './EditorHud.module.css';
 
 /**
  * Composes the independent editor HUD panels around the map viewport.
@@ -53,6 +57,9 @@ export function EditorHud(): ReactElement {
     );
     const selectedRoadShape: RoadShape = useRoadEditorStore(
         (state) => state.selectedRoadShape,
+    );
+    const isRoadToolActive: boolean = useRoadEditorStore(
+        (state) => state.isRoadToolActive,
     );
 
     useEditorKeyboardShortcuts();
@@ -128,7 +135,10 @@ export function EditorHud(): ReactElement {
             : lastToolByCategory[activeCategory];
 
     return (
-        <>
+        <div
+            className={styles.editorHud}
+            data-road-construction={isRoadToolActive}
+        >
             <ToolCategoryRail onSelectCategory={handleSelectCategory} />
             {activeCategory === null ? null : (
                 <ToolCatalogue
@@ -143,7 +153,10 @@ export function EditorHud(): ReactElement {
                 selectedTool={selectedTool}
             />
             <HistoryPanel />
-        </>
+            <FixedConstructionCrosshair />
+            <OffsetConstructionPointer />
+            <MobileEditorControls />
+        </div>
     );
 }
 

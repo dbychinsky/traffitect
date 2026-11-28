@@ -159,3 +159,48 @@
         overflow-y: auto;
     }
 }
+
+@media (max-width: 47.99rem) {
+    .categoryRail {
+        top: auto;
+        bottom: max(var(--space-2), env(safe-area-inset-bottom));
+        left: 50%;
+        grid-auto-columns: 1fr;
+        grid-auto-flow: column;
+        grid-template-columns: none;
+        transform: translateX(-50%);
+    }
+
+    .catalogue {
+        top: auto;
+        bottom: calc(max(var(--space-2), env(safe-area-inset-bottom)) + 12rem);
+        left: 50%;
+        width: max-content;
+        max-width: calc(100vw - 1rem);
+        max-height: min(40dvh, 18rem);
+        transform: translateX(-50%);
+    }
+
+    .catalogueGrid {
+        justify-content: center;
+    }
+
+    .settings {
+        top: calc(1.8rem + 2 * var(--space-2));
+        bottom: auto;
+        left: max(var(--space-2), env(safe-area-inset-left));
+        min-width: min(13.5rem, calc(100vw - 1rem));
+        max-height: min(26dvh, 13rem);
+        overflow-y: auto;
+    }
+
+    .history {
+        right: auto;
+        bottom: calc(max(var(--space-2), env(safe-area-inset-bottom)) + 4rem);
+        left: max(var(--space-2), env(safe-area-inset-left));
+    }
+
+    .editorHud[data-road-construction='true'] .history {
+        bottom: calc(max(var(--space-2), env(safe-area-inset-bottom)) + 8rem);
+    }
+}

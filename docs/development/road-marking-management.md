@@ -165,3 +165,14 @@ Future arrow, symbol, text, and signal-controlled marking overrides can extend
 it in the same way.
 They should follow the same semantic owner, lifecycle remapping, effective
 resolution, regional presentation, and shared traffic-consumer flow.
+
+## Road Marking Development Checkpoint
+
+- 018.1 - STOP and YIELD marking management: completed.
+- 018.2 - Longitudinal marking management: completed.
+- 018.3 - Lane-use arrows and movement restrictions: completed and accepted.
+- 018.4 - Pavement symbols and text: pending.
+- 018.5 - Final road marking integration and verification: pending.
+
+Road marking development resumes at 018.4 after the mobile input prototype is
+accepted.

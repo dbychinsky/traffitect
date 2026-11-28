@@ -1,0 +1,30 @@
+.crosshair {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    z-index: 9;
+    width: 2.5rem;
+    height: 2.5rem;
+    border: 2px solid var(--color-road-tool-accent);
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+}
+
+.crosshair::before,
+.crosshair::after {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 3.25rem;
+    border-top: 1px solid var(--color-road-tool-accent);
+    content: '';
+}
+
+.crosshair::after {
+    transform: translate(-50%, -50%) rotate(90deg);
+}
+
+.crosshair::before {
+    transform: translate(-50%, -50%);
+}
