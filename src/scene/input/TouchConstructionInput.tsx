@@ -16,6 +16,7 @@ import {
 import { editorConstructionController } from '#/scene/input/editorConstructionController';
 import { projectScreenPointToRoad } from '#/scene/input/touchConstructionProjection';
 import { TouchGestureOwnership } from '#/scene/input/touchGestureOwnership';
+import { useMobileTargeting } from '#/scene/input/useMobileTargeting';
 import { useConstructionInputStore } from '#/state/constructionInputStore';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 import { useTouchPointerPresentationStore } from '#/state/touchPointerPresentationStore';
@@ -36,9 +37,6 @@ export function TouchConstructionInput(): ReactElement | null {
     const offsetDistance: number = useConstructionInputStore(
         (state) => state.offsetDistance,
     );
-    const isRoadToolActive: boolean = useRoadEditorStore(
-        (state) => state.isRoadToolActive,
-    );
     const raycaster: RefObject<Raycaster> = useRef<Raycaster>(new Raycaster());
     const ownership: TouchGestureOwnership = useMemo(
         () => new TouchGestureOwnership(),
@@ -48,6 +46,7 @@ export function TouchConstructionInput(): ReactElement | null {
     const lastValidatedAt: RefObject<number> = useRef<number>(0);
     const latestCrosshairPoint: RefObject<RoadPoint | null> =
         useRef<RoadPoint | null>(null);
+    const isMobileTargetingActive: boolean = useMobileTargeting();
     const updatePreview = useCallback((point: RoadPoint): void => {
         if (useRoadEditorStore.getState().draft === null) {
             return;
@@ -64,17 +63,17 @@ export function TouchConstructionInput(): ReactElement | null {
     }, []);
 
     useEffect(() => {
-        if (isRoadToolActive) {
+        if (isMobileTargetingActive) {
             return;
         }
         setTouchConstructionPoint(null);
         useTouchPointerPresentationStore.getState().clearScreenPoint();
         useTouchPointerPresentationStore.getState().clearTargetPoint();
-    }, [isRoadToolActive]);
+    }, [isMobileTargetingActive]);
 
     useEffect(() => {
         if (
-            !isRoadToolActive ||
+            !isMobileTargetingActive ||
             constructionMode !== 'offset-pointer' ||
             getTouchConstructionPoint() !== null
         ) {
@@ -103,7 +102,7 @@ export function TouchConstructionInput(): ReactElement | null {
         camera,
         canvas,
         constructionMode,
-        isRoadToolActive,
+        isMobileTargetingActive,
         offsetDistance,
         updatePreview,
     ]);
@@ -135,7 +134,7 @@ export function TouchConstructionInput(): ReactElement | null {
             if (
                 event.pointerType !== 'touch' ||
                 constructionMode !== 'offset-pointer' ||
-                !isRoadToolActive
+                !isMobileTargetingActive
             ) {
                 return;
             }
@@ -201,7 +200,7 @@ export function TouchConstructionInput(): ReactElement | null {
         camera,
         canvas,
         constructionMode,
-        isRoadToolActive,
+        isMobileTargetingActive,
         offsetDistance,
         ownership,
         setGestureActive,
@@ -226,7 +225,10 @@ export function TouchConstructionInput(): ReactElement | null {
     }, [ownership, setGestureActive]);
 
     useFrame(() => {
-        if (!isRoadToolActive || constructionMode !== 'fixed-crosshair') {
+        if (
+            !isMobileTargetingActive ||
+            constructionMode !== 'fixed-crosshair'
+        ) {
             return;
         }
 

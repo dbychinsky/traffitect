@@ -1,0 +1,369 @@
+import { useMemo, type ReactElement } from 'react';
+import type { RoadPoint } from '#/roads/model';
+import type { TrafficControlMarkingEditMode } from '#/state/trafficControlMarkingEditing';
+import type { TrafficSignEditMode } from '#/state/roadEditorStore';
+import { useRoadEditorStore } from '#/state/roadEditorStore';
+import { useTouchPointerPresentationStore } from '#/state/touchPointerPresentationStore';
+import { buildLaneGraph, type LaneGraph } from '#/traffic/lanes/laneGraph';
+import {
+    findClosestLanePosition,
+    type LanePositionSelection,
+} from '#/traffic/lanes/laneInspection';
+import type { LaneMovementOwner } from '#/traffic/lanes/laneMovementConfiguration';
+import { getLaneMovementEditorSelection } from '#/state/laneMovementEditing';
+import {
+    useVehicleRoutingStore,
+    type RouteSelectionMode,
+} from '#/state/vehicleRoutingStore';
+import styles from './MobileToolActions.module.css';
+
+interface MobileToolAction {
+    readonly canApply: boolean;
+    readonly instruction: string;
+    readonly label: string;
+    readonly onApply: () => void;
+    readonly onCancel?: () => void;
+}
+
+/**
+ * Exposes a shared explicit mobile confirmation action for non-road tools.
+ *
+ * Canvas touch movement only updates existing semantic hover selections.
+ * This component invokes the same store actions as the desktop pointer input.
+ */
+export function MobileToolActions(): ReactElement | null {
+    const action: MobileToolAction | null = useMobileToolAction();
+
+    if (action === null) {
+        return null;
+    }
+
+    return (
+        <section aria-label="Editor tool actions" className={styles.root}>
+            <p className={styles.instruction}>{action.instruction}</p>
+            <div className={styles.actions}>
+                {action.onCancel === undefined ? null : (
+                    <button
+                        aria-label="Cancel tool operation"
+                        type="button"
+                        onClick={action.onCancel}
+                    >
+                        Cancel
+                    </button>
+                )}
+                <button
+                    className={styles.primary}
+                    disabled={!action.canApply}
+                    type="button"
+                    onClick={action.onApply}
+                >
+                    {action.label}
+                </button>
+            </div>
+        </section>
+    );
+}
+
+function useMobileToolAction(): MobileToolAction | null {
+    const trafficSignEditMode: TrafficSignEditMode | null = useRoadEditorStore(
+        (state) => state.trafficSignEditMode,
+    );
+    const hoveredTrafficSignApproach = useRoadEditorStore(
+        (state) => state.hoveredTrafficSignApproach,
+    );
+    const crosswalkEditMode = useRoadEditorStore(
+        (state) => state.crosswalkEditMode,
+    );
+    const hoveredCrosswalkApproach = useRoadEditorStore(
+        (state) => state.hoveredCrosswalkApproach,
+    );
+    const selectedSegmentCrosswalkId = useRoadEditorStore(
+        (state) => state.selectedSegmentCrosswalkId,
+    );
+    const trafficControlMarkingEditMode: TrafficControlMarkingEditMode | null =
+        useRoadEditorStore((state) => state.trafficControlMarkingEditMode);
+    const hoveredTrafficControlMarking = useRoadEditorStore(
+        (state) => state.hoveredTrafficControlMarking,
+    );
+    const isLongitudinalMarkingToolActive: boolean = useRoadEditorStore(
+        (state) => state.isLongitudinalMarkingToolActive,
+    );
+    const hoveredLongitudinalMarking = useRoadEditorStore(
+        (state) => state.hoveredLongitudinalMarking,
+    );
+    const longitudinalMarkingAnchor = useRoadEditorStore(
+        (state) => state.longitudinalMarkingAnchor,
+    );
+    const longitudinalMarkingSettings = useRoadEditorStore(
+        (state) => state.longitudinalMarkingSettings,
+    );
+    const isRoadRemovalToolActive: boolean = useRoadEditorStore(
+        (state) => state.isRoadRemovalToolActive,
+    );
+    const isLaneMovementToolActive: boolean = useRoadEditorStore(
+        (state) => state.isLaneMovementToolActive,
+    );
+    const hoveredRoadSegment = useRoadEditorStore(
+        (state) => state.hoveredRoadSegment,
+    );
+    const network = useRoadEditorStore((state) => state.network);
+    const targetPoint: RoadPoint | null = useTouchPointerPresentationStore(
+        (state) => state.targetPoint,
+    );
+    const laneGraph: LaneGraph = useMemo(
+        () => buildLaneGraph(network),
+        [network],
+    );
+    const routeSelectionMode: RouteSelectionMode = useVehicleRoutingStore(
+        (state) => state.selectionMode,
+    );
+    const placeTrafficSign = useRoadEditorStore(
+        (state) => state.placeTrafficSign,
+    );
+    const editCrosswalk = useRoadEditorStore((state) => state.editCrosswalk);
+    const cancelCrosswalkSelection = useRoadEditorStore(
+        (state) => state.cancelCrosswalkSelection,
+    );
+    const editTrafficControlMarking = useRoadEditorStore(
+        (state) => state.editTrafficControlMarking,
+    );
+    const cancelTrafficControlMarkingSelection = useRoadEditorStore(
+        (state) => state.cancelTrafficControlMarkingSelection,
+    );
+    const editLongitudinalMarking = useRoadEditorStore(
+        (state) => state.editLongitudinalMarking,
+    );
+    const cancelLongitudinalMarkingAnchor = useRoadEditorStore(
+        (state) => state.cancelLongitudinalMarkingAnchor,
+    );
+    const removeRoadAtPoint = useRoadEditorStore(
+        (state) => state.removeRoadAtPoint,
+    );
+    const selectLaneMovementOwner = useRoadEditorStore(
+        (state) => state.selectLaneMovementOwner,
+    );
+    const setStart = useVehicleRoutingStore((state) => state.setStart);
+    const setDestination = useVehicleRoutingStore(
+        (state) => state.setDestination,
+    );
+
+    if (trafficSignEditMode !== null) {
+        return {
+            canApply: hoveredTrafficSignApproach !== null,
+            instruction:
+                hoveredTrafficSignApproach === null
+                    ? 'Position a valid road approach'
+                    : 'Review the highlighted road approach',
+            label: getTrafficSignActionLabel(trafficSignEditMode),
+            onApply: () => {
+                if (hoveredTrafficSignApproach !== null) {
+                    placeTrafficSign(hoveredTrafficSignApproach);
+                }
+            },
+        };
+    }
+
+    if (crosswalkEditMode !== null) {
+        return {
+            canApply:
+                hoveredCrosswalkApproach !== null &&
+                (crosswalkEditMode === 'restore-crosswalk' ||
+                    hoveredCrosswalkApproach.isEligible),
+            instruction:
+                hoveredCrosswalkApproach === null
+                    ? 'Position a valid crossing target'
+                    : 'Review the highlighted crossing target',
+            label: getCrosswalkActionLabel(
+                crosswalkEditMode,
+                selectedSegmentCrosswalkId !== null,
+            ),
+            onApply: () => {
+                if (hoveredCrosswalkApproach !== null) {
+                    editCrosswalk(hoveredCrosswalkApproach);
+                }
+            },
+            onCancel:
+                selectedSegmentCrosswalkId === null
+                    ? undefined
+                    : cancelCrosswalkSelection,
+        };
+    }
+
+    if (trafficControlMarkingEditMode !== null) {
+        return {
+            canApply: hoveredTrafficControlMarking !== null,
+            instruction:
+                hoveredTrafficControlMarking === null
+                    ? 'Position a valid marking target'
+                    : 'Review the highlighted marking target',
+            label: getTrafficControlMarkingActionLabel(
+                trafficControlMarkingEditMode,
+            ),
+            onApply: () => {
+                if (hoveredTrafficControlMarking !== null) {
+                    editTrafficControlMarking(hoveredTrafficControlMarking);
+                }
+            },
+            onCancel: cancelTrafficControlMarkingSelection,
+        };
+    }
+
+    if (isLongitudinalMarkingToolActive) {
+        const isSectionStart: boolean =
+            longitudinalMarkingSettings.scope === 'section' &&
+            longitudinalMarkingAnchor === null;
+        return {
+            canApply: hoveredLongitudinalMarking !== null,
+            instruction:
+                hoveredLongitudinalMarking === null
+                    ? 'Position a lane boundary target'
+                    : 'Review the highlighted lane boundary',
+            label: isSectionStart
+                ? 'Set section start'
+                : longitudinalMarkingSettings.scope === 'section'
+                  ? 'Apply section'
+                  : 'Apply marking',
+            onApply: () => {
+                if (hoveredLongitudinalMarking !== null) {
+                    editLongitudinalMarking(hoveredLongitudinalMarking);
+                }
+            },
+            onCancel:
+                longitudinalMarkingAnchor === null
+                    ? undefined
+                    : cancelLongitudinalMarkingAnchor,
+        };
+    }
+
+    if (isRoadRemovalToolActive) {
+        return {
+            canApply: hoveredRoadSegment !== null,
+            instruction:
+                hoveredRoadSegment === null
+                    ? 'Position a road section target'
+                    : 'Review the highlighted road section',
+            label: 'Remove road',
+            onApply: () => {
+                if (targetPoint !== null) {
+                    removeRoadAtPoint(targetPoint);
+                }
+            },
+        };
+    }
+
+    const lanePosition: LanePositionSelection | null =
+        targetPoint === null
+            ? null
+            : findClosestLanePosition(laneGraph.lanes, targetPoint);
+    const laneMovementOwner: LaneMovementOwner | null = getLaneMovementOwner(
+        laneGraph,
+        lanePosition,
+    );
+
+    if (isLaneMovementToolActive) {
+        return {
+            canApply: laneMovementOwner !== null,
+            instruction:
+                laneMovementOwner === null
+                    ? 'Position an incoming lane near a junction'
+                    : 'Review the highlighted incoming lane',
+            label: 'Select lane',
+            onApply: () => {
+                if (laneMovementOwner !== null) {
+                    selectLaneMovementOwner(laneMovementOwner);
+                }
+            },
+        };
+    }
+
+    if (routeSelectionMode !== 'none') {
+        return {
+            canApply: lanePosition !== null,
+            instruction:
+                lanePosition === null
+                    ? 'Position a route lane target'
+                    : 'Review the highlighted route lane',
+            label:
+                routeSelectionMode === 'start'
+                    ? 'Confirm route start'
+                    : 'Confirm route destination',
+            onApply: () => {
+                if (lanePosition === null) {
+                    return;
+                }
+
+                const position = {
+                    distance: lanePosition.distance,
+                    laneId: lanePosition.laneId,
+                };
+                if (routeSelectionMode === 'start') {
+                    setStart(position);
+                    return;
+                }
+                setDestination(position);
+            },
+        };
+    }
+
+    return null;
+}
+
+function getLaneMovementOwner(
+    laneGraph: LaneGraph,
+    lanePosition: LanePositionSelection | null,
+): LaneMovementOwner | null {
+    const lane = laneGraph.lanes.find(
+        (candidate) => candidate.id === lanePosition?.laneId,
+    );
+
+    if (lane === undefined) {
+        return null;
+    }
+
+    const owner: LaneMovementOwner = {
+        direction: lane.direction,
+        laneIndex: lane.index,
+        nodeId: lane.endNodeId,
+        segmentId: lane.segmentId,
+    };
+    return getLaneMovementEditorSelection(laneGraph, owner).availableMovements
+        .length > 0
+        ? owner
+        : null;
+}
+
+function getTrafficSignActionLabel(mode: TrafficSignEditMode): string {
+    if (mode === 'remove') {
+        return 'Remove sign';
+    }
+
+    return mode === 'stop' ? 'Place STOP sign' : 'Place YIELD sign';
+}
+
+function getCrosswalkActionLabel(
+    mode: ReturnType<typeof useRoadEditorStore.getState>['crosswalkEditMode'],
+    hasSelectedCrossing: boolean,
+): string {
+    switch (mode) {
+        case 'move-crosswalk':
+            return hasSelectedCrossing ? 'Move crossing' : 'Select crossing';
+        case 'place-crosswalk':
+            return 'Place crossing';
+        case 'remove-crosswalk':
+            return 'Remove crossing';
+        case 'restore-crosswalk':
+            return 'Restore automatic';
+        case null:
+            return 'Apply crossing';
+    }
+}
+
+function getTrafficControlMarkingActionLabel(
+    mode: TrafficControlMarkingEditMode,
+): string {
+    if (mode.action === 'restore') {
+        return 'Restore automatic';
+    }
+
+    return `${mode.action[0].toUpperCase()}${mode.action.slice(1)} ${mode.type.toUpperCase()} line`;
+}

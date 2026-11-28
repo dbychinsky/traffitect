@@ -1,0 +1,43 @@
+import { useRoadEditorStore } from '#/state/roadEditorStore';
+import { useVehicleRoutingStore } from '#/state/vehicleRoutingStore';
+
+/**
+ * Reports whether the active mobile editor operation needs a persistent target.
+ */
+export function useMobileTargeting(): boolean {
+    const isRoadToolActive: boolean = useRoadEditorStore(
+        (state) => state.isRoadToolActive,
+    );
+    const isRoadRemovalToolActive: boolean = useRoadEditorStore(
+        (state) => state.isRoadRemovalToolActive,
+    );
+    const trafficSignEditMode = useRoadEditorStore(
+        (state) => state.trafficSignEditMode,
+    );
+    const crosswalkEditMode = useRoadEditorStore(
+        (state) => state.crosswalkEditMode,
+    );
+    const trafficControlMarkingEditMode = useRoadEditorStore(
+        (state) => state.trafficControlMarkingEditMode,
+    );
+    const isLongitudinalMarkingToolActive: boolean = useRoadEditorStore(
+        (state) => state.isLongitudinalMarkingToolActive,
+    );
+    const isLaneMovementToolActive: boolean = useRoadEditorStore(
+        (state) => state.isLaneMovementToolActive,
+    );
+    const routeSelectionMode = useVehicleRoutingStore(
+        (state) => state.selectionMode,
+    );
+
+    return (
+        isRoadToolActive ||
+        isRoadRemovalToolActive ||
+        trafficSignEditMode !== null ||
+        crosswalkEditMode !== null ||
+        trafficControlMarkingEditMode !== null ||
+        isLongitudinalMarkingToolActive ||
+        isLaneMovementToolActive ||
+        routeSelectionMode !== 'none'
+    );
+}

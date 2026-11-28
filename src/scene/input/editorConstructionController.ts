@@ -17,6 +17,9 @@ export const editorConstructionController = Object.freeze({
     finish(): void {
         useRoadEditorStore.getState().finishRoadWithoutPreviewSection();
     },
+    previous(): void {
+        useRoadEditorStore.getState().returnToPreviousRoadPoint();
+    },
     preview(point: RoadPoint, shouldValidate: boolean): void {
         useRoadEditorStore.getState().updateRoadPreview(point, shouldValidate);
     },

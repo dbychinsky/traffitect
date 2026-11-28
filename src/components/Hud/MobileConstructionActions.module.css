@@ -15,7 +15,7 @@
 
 .actions {
     display: grid;
-    grid-template-columns: 1fr 1.35fr 1fr;
+    grid-template-columns: 2.75rem 2.75rem minmax(0, 1fr);
     gap: var(--space-1);
 }
 
@@ -27,12 +27,17 @@
     background: var(--color-hud-control);
     color: var(--color-text-primary);
     font: inherit;
-    font-size: 0.72rem;
+    font-size: 0.68rem;
     font-weight: 700;
 }
 
 .actions button:disabled {
     opacity: 0.45;
+}
+
+.actions button svg {
+    width: 1.25rem;
+    height: 1.25rem;
 }
 
 .confirm {

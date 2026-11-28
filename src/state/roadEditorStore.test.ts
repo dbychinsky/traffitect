@@ -253,6 +253,7 @@ describe('useRoadEditorStore', () => {
     it('snaps a curved road endpoint parallel to a nearby road', () => {
         const roadEditor: RoadEditorState = useRoadEditorStore.getState();
 
+        roadEditor.activateRoadTool();
         roadEditor.placeRoadPoint({ x: 0, z: 0 });
         roadEditor.placeRoadPoint({ x: 10, z: 0 });
         roadEditor.selectRoadShape('curved');
@@ -722,6 +723,18 @@ describe('useRoadEditorStore', () => {
         expect(useRoadEditorStore.getState().isRoadToolActive).toBe(true);
     });
 
+    it('returns a straight draft to initial point selection without removing roads', () => {
+        const roadEditor: RoadEditorState = useRoadEditorStore.getState();
+
+        roadEditor.activateRoadTool();
+        roadEditor.placeRoadPoint({ x: 0, z: 0 });
+        roadEditor.returnToPreviousRoadPoint();
+
+        expect(useRoadEditorStore.getState().draft).toBeNull();
+        expect(useRoadEditorStore.getState().network.segments).toEqual([]);
+        expect(useRoadEditorStore.getState().isRoadToolActive).toBe(true);
+    });
+
     it('uses the second click as the curved road control point', () => {
         const roadEditor: RoadEditorState = useRoadEditorStore.getState();
 
@@ -734,6 +747,20 @@ describe('useRoadEditorStore', () => {
             { x: 0, z: 0 },
             { x: 5, z: 0 },
         ]);
+    });
+
+    it('returns a curved draft from endpoint selection to direction selection', () => {
+        const roadEditor: RoadEditorState = useRoadEditorStore.getState();
+
+        roadEditor.selectRoadShape('curved');
+        roadEditor.placeRoadPoint({ x: 0, z: 0 });
+        roadEditor.placeRoadPoint({ x: 5, z: 0 });
+        roadEditor.returnToPreviousRoadPoint();
+
+        expect(useRoadEditorStore.getState().draft?.points).toEqual([
+            { x: 0, z: 0 },
+        ]);
+        expect(useRoadEditorStore.getState().network.segments).toEqual([]);
     });
 
     it('commits a curved road on the third click', () => {

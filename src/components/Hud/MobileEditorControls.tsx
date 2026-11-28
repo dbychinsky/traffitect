@@ -33,13 +33,38 @@ export function MobileEditorControls(): ReactElement {
             </button>
             {isCameraExpanded ? (
                 <>
-                    <div className={styles.cameraRow}>
+                    <div className={styles.cameraGrid}>
+                        <span />
                         <CameraButton
                             label="Pan map up"
                             text="↑"
                             type="pan-up"
                             onRequest={requestCameraCommand}
                         />
+                        <span />
+                        <CameraButton
+                            label="Pan map left"
+                            text="←"
+                            type="pan-left"
+                            onRequest={requestCameraCommand}
+                        />
+                        <span />
+                        <CameraButton
+                            label="Pan map right"
+                            text="→"
+                            type="pan-right"
+                            onRequest={requestCameraCommand}
+                        />
+                        <span />
+                        <CameraButton
+                            label="Pan map down"
+                            text="↓"
+                            type="pan-down"
+                            onRequest={requestCameraCommand}
+                        />
+                        <span />
+                    </div>
+                    <div className={styles.cameraRow}>
                         <CameraButton
                             label="Zoom in"
                             text="+"
@@ -52,14 +77,6 @@ export function MobileEditorControls(): ReactElement {
                             type="zoom-out"
                             onRequest={requestCameraCommand}
                         />
-                    </div>
-                    <div className={styles.cameraRow}>
-                        <CameraButton
-                            label="Pan map left"
-                            text="←"
-                            type="pan-left"
-                            onRequest={requestCameraCommand}
-                        />
                         <CameraButton
                             label="Rotate map left"
                             text="↺"
@@ -70,12 +87,6 @@ export function MobileEditorControls(): ReactElement {
                             label="Rotate map right"
                             text="↻"
                             type="rotate-right"
-                            onRequest={requestCameraCommand}
-                        />
-                        <CameraButton
-                            label="Pan map right"
-                            text="→"
-                            type="pan-right"
                             onRequest={requestCameraCommand}
                         />
                     </div>

@@ -3,7 +3,7 @@ import {
     CameraControlsImpl,
     type CameraControls as CameraControlsApi,
 } from '@react-three/drei';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { Box3, Vector3 } from 'three';
 import {
     useEffect,
@@ -37,8 +37,9 @@ import {
     useCameraCommandStore,
     type CameraCommand,
 } from '#/scene/camera/cameraCommandStore';
+import { TwoFingerRotation } from '#/scene/camera/twoFingerRotation';
+import { useMobileTargeting } from '#/scene/input/useMobileTargeting';
 import { useConstructionInputStore } from '#/state/constructionInputStore';
-import { useRoadEditorStore } from '#/state/roadEditorStore';
 
 const BUTTON_DOLLY_DISTANCE: number = 4;
 const BUTTON_ROTATION_RADIANS: number = Math.PI / 12;
@@ -85,10 +86,11 @@ export function MapCameraControls(): ReactElement {
     const command: CameraCommand | null = useCameraCommandStore(
         (state) => state.command,
     );
+    const canvas: HTMLCanvasElement = useThree((state) => state.gl.domElement);
+    const touchRotation: RefObject<TwoFingerRotation> =
+        useRef<TwoFingerRotation>(new TwoFingerRotation());
     const constructionMode = useConstructionInputStore((state) => state.mode);
-    const isRoadToolActive: boolean = useRoadEditorStore(
-        (state) => state.isRoadToolActive,
-    );
+    const isMobileTargetingActive: boolean = useMobileTargeting();
     const mouseButtons: { left: 0; middle: 1; right: 4; wheel: 16 } = useMemo(
         () => ({
             left: CameraControlsImpl.ACTION.NONE,
@@ -103,13 +105,13 @@ export function MapCameraControls(): ReactElement {
     >(
         () => ({
             one:
-                isRoadToolActive && constructionMode === 'offset-pointer'
+                isMobileTargetingActive && constructionMode === 'offset-pointer'
                     ? CameraControlsImpl.ACTION.NONE
                     : CameraControlsImpl.ACTION.TOUCH_TRUCK,
             two: CameraControlsImpl.ACTION.TOUCH_DOLLY_TRUCK,
             three: CameraControlsImpl.ACTION.TOUCH_DOLLY_TRUCK,
         }),
-        [constructionMode, isRoadToolActive],
+        [constructionMode, isMobileTargetingActive],
     );
 
     useEffect(() => {
@@ -148,6 +150,57 @@ export function MapCameraControls(): ReactElement {
     useEffect(() => {
         controlsRef.current?.setBoundary(cameraBoundary);
     }, [cameraBoundary]);
+
+    useEffect(() => {
+        function addTouchPointer(event: PointerEvent): void {
+            if (event.pointerType === 'touch') {
+                touchRotation.current.addPointer(event.pointerId, {
+                    x: event.clientX,
+                    y: event.clientY,
+                });
+            }
+        }
+
+        function rotateForTouchMove(event: PointerEvent): void {
+            if (event.pointerType !== 'touch') {
+                return;
+            }
+
+            const rotation: number = touchRotation.current.updatePointer(
+                event.pointerId,
+                { x: event.clientX, y: event.clientY },
+            );
+            if (rotation !== 0) {
+                controlsRef.current?.rotate(-rotation, 0, false);
+            }
+        }
+
+        function removeTouchPointer(event: PointerEvent): void {
+            if (event.pointerType === 'touch') {
+                touchRotation.current.removePointer(event.pointerId);
+            }
+        }
+
+        function resetTouchRotation(): void {
+            touchRotation.current.reset();
+        }
+
+        canvas.addEventListener('pointerdown', addTouchPointer);
+        canvas.addEventListener('pointermove', rotateForTouchMove);
+        canvas.addEventListener('pointerup', removeTouchPointer);
+        canvas.addEventListener('pointercancel', removeTouchPointer);
+        window.addEventListener('blur', resetTouchRotation);
+        window.addEventListener('orientationchange', resetTouchRotation);
+
+        return () => {
+            canvas.removeEventListener('pointerdown', addTouchPointer);
+            canvas.removeEventListener('pointermove', rotateForTouchMove);
+            canvas.removeEventListener('pointerup', removeTouchPointer);
+            canvas.removeEventListener('pointercancel', removeTouchPointer);
+            window.removeEventListener('blur', resetTouchRotation);
+            window.removeEventListener('orientationchange', resetTouchRotation);
+        };
+    }, [canvas, touchRotation]);
 
     useEffect(() => {
         const controls: CameraControlsImpl | null = controlsRef.current;

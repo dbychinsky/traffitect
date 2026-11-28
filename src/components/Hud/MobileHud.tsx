@@ -4,6 +4,7 @@ import { HistoryPanel } from '#/components/Hud/HistoryPanel';
 import { MobileConstructionActions } from '#/components/Hud/MobileConstructionActions';
 import { MobileEditorControls } from '#/components/Hud/MobileEditorControls';
 import { MobileOptionsPanel } from '#/components/Hud/MobileOptionsPanel';
+import { MobileToolActions } from '#/components/Hud/MobileToolActions';
 import { MobileStatusBar } from '#/components/Hud/MobileStatusBar';
 import { OffsetConstructionPointer } from '#/components/Hud/OffsetConstructionPointer';
 import { ToolCatalogue } from '#/components/Hud/ToolCatalogue';
@@ -81,6 +82,7 @@ export function MobileHud(): ReactElement {
             {isTrafficVisible ? <TrafficWindow /> : null}
             <div className={mobileStyles.bottomDock}>
                 <MobileConstructionActions />
+                <MobileToolActions />
                 {isRoadToolActive || selectedTool !== undefined ? (
                     <div className={mobileStyles.contextRow}>
                         <HistoryPanel layout="mobile-dock" />

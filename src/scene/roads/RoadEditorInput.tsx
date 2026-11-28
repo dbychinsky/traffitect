@@ -1,4 +1,5 @@
 import {
+    useCallback,
     useEffect,
     useMemo,
     useRef,
@@ -62,6 +63,8 @@ import {
 import type { LaneMovementOwner } from '#/traffic/lanes/laneMovementConfiguration';
 import { getLaneMovementEditorSelection } from '#/state/laneMovementEditing';
 import { editorConstructionController } from '#/scene/input/editorConstructionController';
+import { useInterfaceLayout } from '#/components/Hud/useInterfaceLayout';
+import { useTouchPointerPresentationStore } from '#/state/touchPointerPresentationStore';
 
 const INPUT_SURFACE_ELEVATION: number = 0.01;
 const RIGHT_CLICK_MOVEMENT_THRESHOLD: number = 4;
@@ -156,6 +159,10 @@ export function RoadEditorInput(): ReactElement {
     const selectionMode: RouteSelectionMode = useVehicleRoutingStore(
         (state) => state.selectionMode,
     );
+    const interfaceLayout = useInterfaceLayout();
+    const mobileTargetPoint = useTouchPointerPresentationStore(
+        (state) => state.targetPoint,
+    );
     const setDestination: (destination: RoutingLanePosition) => void =
         useVehicleRoutingStore((state) => state.setDestination);
     const setStart: (start: RoutingLanePosition) => void =
@@ -201,33 +208,41 @@ export function RoadEditorInput(): ReactElement {
         ],
     );
 
-    function findTrafficControlMarking(
-        pointerPoint: RoadPoint,
-        mode: TrafficControlMarkingEditMode,
-    ): TrafficControlMarkingSelection | null {
-        return findTrafficControlMarkingSelection(
-            network,
-            laneGraph,
+    const findTrafficControlMarking = useCallback(
+        (
+            pointerPoint: RoadPoint,
+            mode: TrafficControlMarkingEditMode,
+        ): TrafficControlMarkingSelection | null =>
+            findTrafficControlMarkingSelection(
+                network,
+                laneGraph,
+                crosswalks,
+                roadMarkingStandard,
+                pointerPoint,
+                mode.type,
+                mode.action === 'move'
+                    ? selectedTrafficControlMarkingApproach
+                    : null,
+            ),
+        [
             crosswalks,
-            roadMarkingStandard,
-            pointerPoint,
-            mode.type,
-            mode.action === 'move'
-                ? selectedTrafficControlMarkingApproach
-                : null,
-        );
-    }
-
-    function findLongitudinalMarking(
-        pointerPoint: RoadPoint,
-    ): LongitudinalMarkingSelection | null {
-        return findLongitudinalMarkingSelection(
+            laneGraph,
             network,
             roadMarkingStandard,
-            pointerPoint,
-            longitudinalMarkingAnchor,
-        );
-    }
+            selectedTrafficControlMarkingApproach,
+        ],
+    );
+
+    const findLongitudinalMarking = useCallback(
+        (pointerPoint: RoadPoint): LongitudinalMarkingSelection | null =>
+            findLongitudinalMarkingSelection(
+                network,
+                roadMarkingStandard,
+                pointerPoint,
+                longitudinalMarkingAnchor,
+            ),
+        [longitudinalMarkingAnchor, network, roadMarkingStandard],
+    );
 
     function findLaneMovementOwner(
         pointerPoint: RoadPoint,
@@ -256,10 +271,136 @@ export function RoadEditorInput(): ReactElement {
             : null;
     }
 
+    const updateHoveredSelection = useCallback(
+        (pointerPoint: RoadPoint): void => {
+            if (selectionMode !== 'none' || isLaneMovementToolActive) {
+                return;
+            }
+
+            if (trafficSignEditMode !== null) {
+                setHoveredTrafficSignApproach(
+                    findNearestTrafficSignApproach(
+                        network,
+                        laneGraph,
+                        pointerPoint,
+                    ),
+                );
+                return;
+            }
+
+            if (isLongitudinalMarkingToolActive) {
+                setHoveredLongitudinalMarking(
+                    findLongitudinalMarking(pointerPoint),
+                );
+                return;
+            }
+
+            if (trafficControlMarkingEditMode !== null) {
+                setHoveredTrafficControlMarking(
+                    findTrafficControlMarking(
+                        pointerPoint,
+                        trafficControlMarkingEditMode,
+                    ),
+                );
+                return;
+            }
+
+            if (crosswalkEditMode !== null) {
+                setHoveredCrosswalkApproach(
+                    findNearestCrosswalkApproach(
+                        network,
+                        layout,
+                        laneGraph,
+                        roadMarkingStandard,
+                        CURRENT_MAP_ROADSIDE_TREATMENT,
+                        pointerPoint,
+                        selectedSegmentCrosswalkId ?? undefined,
+                    ),
+                );
+                return;
+            }
+
+            if (isRoadRemovalToolActive) {
+                setHoveredRoadSegment(
+                    findNearestRoadSegment(network, pointerPoint),
+                );
+                return;
+            }
+
+            if (!isRoadToolActive) {
+                return;
+            }
+
+            if (draft === null) {
+                setHoveredRoadConnection(
+                    findNearestRoadConnection(network, pointerPoint),
+                );
+                return;
+            }
+
+            setHoveredRoadConnection(null);
+            editorConstructionController.preview(
+                pointerPoint,
+                previewValidationThrottle.request(() =>
+                    editorConstructionController.preview(pointerPoint, true),
+                ),
+            );
+        },
+        [
+            crosswalkEditMode,
+            draft,
+            isLaneMovementToolActive,
+            isLongitudinalMarkingToolActive,
+            isRoadRemovalToolActive,
+            isRoadToolActive,
+            laneGraph,
+            layout,
+            network,
+            previewValidationThrottle,
+            roadMarkingStandard,
+            selectedSegmentCrosswalkId,
+            selectionMode,
+            trafficControlMarkingEditMode,
+            trafficSignEditMode,
+            findLongitudinalMarking,
+            findTrafficControlMarking,
+            setHoveredCrosswalkApproach,
+            setHoveredLongitudinalMarking,
+            setHoveredRoadConnection,
+            setHoveredRoadSegment,
+            setHoveredTrafficControlMarking,
+            setHoveredTrafficSignApproach,
+        ],
+    );
+
     useEffect(
         () => () => previewValidationThrottle.cancel(),
         [previewValidationThrottle],
     );
+
+    useEffect(() => {
+        if (interfaceLayout !== 'mobile' || mobileTargetPoint === null) {
+            return;
+        }
+
+        updateHoveredSelection(mobileTargetPoint);
+    }, [
+        crosswalkEditMode,
+        draft,
+        interfaceLayout,
+        isLaneMovementToolActive,
+        isLongitudinalMarkingToolActive,
+        isRoadRemovalToolActive,
+        isRoadToolActive,
+        mobileTargetPoint,
+        network,
+        roadMarkingStandard,
+        selectedSegmentCrosswalkId,
+        selectionMode,
+        trafficControlMarkingEditMode,
+        trafficSignEditMode,
+        updateHoveredSelection,
+    ]);
 
     useEffect(() => {
         const onPointerDown: (event: PointerEvent) => void = (
@@ -341,86 +482,10 @@ export function RoadEditorInput(): ReactElement {
 
         const pointerPoint: RoadPoint = toRoadPoint(event);
 
-        if (selectionMode !== 'none') {
-            return;
-        }
-
-        if (isLaneMovementToolActive) {
-            return;
-        }
-
-        if (trafficSignEditMode !== null) {
-            setHoveredTrafficSignApproach(
-                findNearestTrafficSignApproach(
-                    network,
-                    laneGraph,
-                    pointerPoint,
-                ),
-            );
-            return;
-        }
-
-        if (isLongitudinalMarkingToolActive) {
-            setHoveredLongitudinalMarking(
-                findLongitudinalMarking(pointerPoint),
-            );
-            return;
-        }
-
-        if (trafficControlMarkingEditMode !== null) {
-            setHoveredTrafficControlMarking(
-                findTrafficControlMarking(
-                    pointerPoint,
-                    trafficControlMarkingEditMode,
-                ),
-            );
-            return;
-        }
-
-        if (crosswalkEditMode !== null) {
-            setHoveredCrosswalkApproach(
-                findNearestCrosswalkApproach(
-                    network,
-                    layout,
-                    laneGraph,
-                    roadMarkingStandard,
-                    CURRENT_MAP_ROADSIDE_TREATMENT,
-                    pointerPoint,
-                    selectedSegmentCrosswalkId ?? undefined,
-                ),
-            );
-            return;
-        }
-
-        if (isRoadRemovalToolActive) {
-            const nearestSegment: RoadSegmentHit | null =
-                findNearestRoadSegment(network, pointerPoint);
-            setHoveredRoadSegment(nearestSegment);
-            return;
-        }
-
-        if (!isRoadToolActive) {
-            return;
-        }
-
         if (event.buttons > 1) {
             return;
         }
-
-        if (draft === null) {
-            const nearestConnection: RoadConnection | null =
-                findNearestRoadConnection(network, pointerPoint);
-            setHoveredRoadConnection(nearestConnection);
-            return;
-        }
-
-        setHoveredRoadConnection(null);
-        editorConstructionController.preview(
-            pointerPoint,
-            previewValidationThrottle.request(() =>
-                editorConstructionController.preview(pointerPoint, true),
-            ),
-        );
+        updateHoveredSelection(pointerPoint);
     }
 
     function onClick(event: ThreeEvent<MouseEvent>): void {

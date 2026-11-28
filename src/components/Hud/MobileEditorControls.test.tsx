@@ -12,6 +12,7 @@ import { MobileOptionsPanel } from '#/components/Hud/MobileOptionsPanel';
 import { OffsetConstructionPointer } from '#/components/Hud/OffsetConstructionPointer';
 import { useTouchPointerPresentationStore } from '#/state/touchPointerPresentationStore';
 import { useTouchGestureStore } from '#/state/touchGestureStore';
+import { useHudWindowStore } from '#/state/hudWindowStore';
 
 describe('MobileEditorControls', () => {
     beforeEach(() => {
@@ -32,6 +33,7 @@ describe('MobileEditorControls', () => {
         useCameraCommandStore.setState({ command: null });
         useTouchPointerPresentationStore.setState({ screenPoint: null });
         useTouchGestureStore.setState({ isActive: false });
+        useHudWindowStore.setState({ layouts: {} });
         setTouchConstructionPoint(null);
     });
 
@@ -39,11 +41,35 @@ describe('MobileEditorControls', () => {
         setTouchConstructionPoint({ x: 3, z: 4 });
         render(<MobileConstructionActions />);
 
-        fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Set start' }));
 
         expect(useRoadEditorStore.getState().draft?.points).toEqual([
             { x: 3, z: 4 },
         ]);
+        expect(
+            screen.queryByRole('button', { name: 'Finish construction' }),
+        ).not.toBeInTheDocument();
+    });
+
+    it('returns to the preceding curved construction stage', () => {
+        useRoadEditorStore.setState({ selectedRoadShape: 'curved' });
+        const roadEditor = useRoadEditorStore.getState();
+        roadEditor.placeRoadPoint({ x: 0, z: 0 });
+        roadEditor.placeRoadPoint({ x: 4, z: 2 });
+        render(<MobileConstructionActions />);
+
+        fireEvent.click(
+            screen.getByRole('button', {
+                name: 'Previous construction step',
+            }),
+        );
+
+        expect(useRoadEditorStore.getState().draft?.points).toEqual([
+            { x: 0, z: 0 },
+        ]);
+        expect(
+            screen.getByRole('button', { name: 'Set direction' }),
+        ).toBeInTheDocument();
     });
 
     it('requests camera operations without mutating editor state', () => {
@@ -57,6 +83,18 @@ describe('MobileEditorControls', () => {
 
         expect(useCameraCommandStore.getState().command?.type).toBe('zoom-in');
         expect(useRoadEditorStore.getState().draft).toBeNull();
+    });
+
+    it('requests downward camera movement', () => {
+        render(<MobileEditorControls />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Restore Camera' }));
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Toggle camera controls' }),
+        );
+        fireEvent.click(screen.getByRole('button', { name: 'Pan map down' }));
+
+        expect(useCameraCommandStore.getState().command?.type).toBe('pan-down');
     });
 
     it('shows the fixed construction crosshair only for its experimental mode', () => {

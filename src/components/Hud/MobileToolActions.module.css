@@ -1,0 +1,40 @@
+.root {
+    display: grid;
+    gap: var(--space-1);
+    padding: var(--space-1);
+    border-radius: var(--radius-hud);
+    background: var(--color-hud-surface);
+}
+
+.instruction {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: 0.68rem;
+    text-align: center;
+}
+
+.actions {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-1);
+}
+
+.actions button {
+    min-height: 2.75rem;
+    border: 1px solid transparent;
+    border-radius: var(--radius-hud-control);
+    background: var(--color-hud-control);
+    color: var(--color-text-primary);
+    font: inherit;
+    font-size: 0.72rem;
+    font-weight: 700;
+}
+
+.actions button:disabled {
+    opacity: 0.45;
+}
+
+.primary {
+    border-color: var(--color-road-tool-accent) !important;
+    background: var(--color-hud-control-active) !important;
+}

@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactElement, type RefObject } from 'react';
 import { useConstructionInputStore } from '#/state/constructionInputStore';
-import { useRoadEditorStore } from '#/state/roadEditorStore';
+import { useMobileTargeting } from '#/scene/input/useMobileTargeting';
 import {
     useTouchPointerPresentationStore,
     type TouchScreenPoint,
@@ -11,9 +11,7 @@ import styles from './OffsetConstructionPointer.module.css';
  * Shows the effective point above the finger during offset-pointer adjustment.
  */
 export function OffsetConstructionPointer(): ReactElement | null {
-    const isRoadToolActive: boolean = useRoadEditorStore(
-        (state) => state.isRoadToolActive,
-    );
+    const isMobileTargetingActive: boolean = useMobileTargeting();
     const mode = useConstructionInputStore((state) => state.mode);
     const offsetDistance: number = useConstructionInputStore(
         (state) => state.offsetDistance,
@@ -42,7 +40,7 @@ export function OffsetConstructionPointer(): ReactElement | null {
     }, [offsetDistance, screenPoint]);
 
     return isPointerVisible &&
-        isRoadToolActive &&
+        isMobileTargetingActive &&
         mode === 'offset-pointer' &&
         screenPoint !== null ? (
         <div

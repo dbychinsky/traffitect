@@ -163,6 +163,7 @@ export interface RoadEditorState {
     finishRoad: () => void;
     finishRoadWithoutPreviewSection: () => void;
     cancelRoad: () => void;
+    returnToPreviousRoadPoint: () => void;
     selectTrafficSignMode: (mode: TrafficSignEditMode | null) => void;
     setHoveredTrafficSignApproach: (
         approach: TrafficSignApproachSelection | null,
@@ -173,6 +174,7 @@ export interface RoadEditorState {
         approach: CrosswalkApproachSelection | null,
     ) => void;
     editCrosswalk: (approach: CrosswalkApproachSelection) => void;
+    cancelCrosswalkSelection: () => void;
     selectTrafficControlMarkingEditMode: (
         mode: TrafficControlMarkingEditMode | null,
     ) => void;
@@ -614,6 +616,8 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                           redoStack: [],
                       };
             }),
+        cancelCrosswalkSelection: () =>
+            set({ selectedSegmentCrosswalkId: null }),
         removeRoadAtPoint: (pointerPoint: RoadPoint) =>
             set((state) => {
                 const hit: RoadSegmentHit | null = findNearestRoadSegment(
@@ -852,6 +856,31 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                 draft: null,
                 hoveredRoadConnection: null,
                 hoveredRoadSegment: null,
+            }),
+        returnToPreviousRoadPoint: () =>
+            set((state) => {
+                if (state.draft === null) {
+                    return state;
+                }
+
+                if (state.draft.points.length === 1) {
+                    return {
+                        draft: null,
+                        hoveredRoadConnection: null,
+                    };
+                }
+
+                return {
+                    draft: {
+                        ...state.draft,
+                        points: [state.draft.points[0]],
+                        previewPoint: null,
+                        previewValidation: undefined,
+                        magnetAngle: undefined,
+                        magnetReferenceAngle: undefined,
+                    },
+                    hoveredRoadConnection: null,
+                };
             }),
         selectTrafficControlMarkingEditMode: (
             mode: TrafficControlMarkingEditMode | null,
