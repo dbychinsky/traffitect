@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react';
 import { HudIconButton } from '#/components/Hud/HudIconButton';
 import { HudPanel } from '#/components/Hud/HudPanel';
+import { ManagedHudPanel } from '#/components/Hud/ManagedHudPanel';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 import styles from './EditorHud.module.css';
 
@@ -9,8 +10,10 @@ import styles from './EditorHud.module.css';
  */
 export function HistoryPanel({
     className,
+    layout = 'desktop',
 }: {
     readonly className?: string;
+    readonly layout?: 'desktop' | 'mobile';
 }): ReactElement {
     const canRedo: boolean = useRoadEditorStore(
         (state) => state.redoStack.length > 0,
@@ -21,7 +24,33 @@ export function HistoryPanel({
     const redo: () => void = useRoadEditorStore((state) => state.redo);
     const undo: () => void = useRoadEditorStore((state) => state.undo);
 
-    return (
+    const content = (
+        <div className={styles.iconRow}>
+            <HudIconButton
+                ariaLabel="Undo last road action"
+                icon="undo"
+                isDisabled={!canUndo}
+                onClick={undo}
+            />
+            <HudIconButton
+                ariaLabel="Redo last road action"
+                icon="redo"
+                isDisabled={!canRedo}
+                onClick={redo}
+            />
+        </div>
+    );
+
+    return layout === 'mobile' ? (
+        <ManagedHudPanel
+            className={styles.mobileManagedHistory}
+            defaultPosition={{ x: 270, y: 720 }}
+            title="History"
+            windowId="history"
+        >
+            {content}
+        </ManagedHudPanel>
+    ) : (
         <HudPanel
             className={
                 className === undefined
@@ -31,20 +60,7 @@ export function HistoryPanel({
             isHeaderHidden
             title="History"
         >
-            <div className={styles.iconRow}>
-                <HudIconButton
-                    ariaLabel="Undo last road action"
-                    icon="undo"
-                    isDisabled={!canUndo}
-                    onClick={undo}
-                />
-                <HudIconButton
-                    ariaLabel="Redo last road action"
-                    icon="redo"
-                    isDisabled={!canRedo}
-                    onClick={redo}
-                />
-            </div>
+            {content}
         </HudPanel>
     );
 }

@@ -1,6 +1,7 @@
 import { useState, type ReactElement } from 'react';
 import { FixedConstructionCrosshair } from '#/components/Hud/FixedConstructionCrosshair';
 import { HistoryPanel } from '#/components/Hud/HistoryPanel';
+import { ManagedHudPanel } from '#/components/Hud/ManagedHudPanel';
 import { MobileEditorControls } from '#/components/Hud/MobileEditorControls';
 import { MobileStatusBar } from '#/components/Hud/MobileStatusBar';
 import { OffsetConstructionPointer } from '#/components/Hud/OffsetConstructionPointer';
@@ -59,7 +60,7 @@ export function MobileHud(): ReactElement {
                 {activeCategory !== null && isCatalogueVisible ? (
                     <ToolCatalogue
                         category={activeCategory}
-                        className={styles.mobileCatalogue}
+                        layout="mobile"
                         selectedTool={selectedTool}
                         onClose={closeCatalogue}
                         onSelectTool={selectTool}
@@ -70,13 +71,18 @@ export function MobileHud(): ReactElement {
                     layout="mobile"
                     selectedTool={selectedTool}
                 />
-                <ToolCategoryRail
-                    className={styles.mobileCategoryRail}
-                    onSelectCategory={selectCategory}
-                />
-                <HistoryPanel
-                    className={`${styles.mobileHistory} mobile-history`}
-                />
+                <ManagedHudPanel
+                    className={styles.mobileManagedTools}
+                    defaultPosition={{ x: 105, y: 760 }}
+                    title="Tools"
+                    windowId="tools"
+                >
+                    <ToolCategoryRail
+                        className={styles.mobileCategoryRail}
+                        onSelectCategory={selectCategory}
+                    />
+                </ManagedHudPanel>
+                <HistoryPanel layout="mobile" />
             </div>
             <FixedConstructionCrosshair />
             <OffsetConstructionPointer />

@@ -24,17 +24,6 @@
     pointer-events: auto;
 }
 
-.root[data-road-construction='true'] :global(.mobile-construction-actions) {
-    bottom: calc(
-        max(var(--space-2), env(safe-area-inset-bottom)) + 4rem +
-            min(28dvh, 14rem) + var(--space-1)
-    );
-}
-
-.root[data-road-construction='true'] :global(.mobile-history) {
-    bottom: 28dvh;
-}
-
 @media (orientation: landscape) and (max-height: 32rem) {
     .bottomDock {
         max-height: 58dvh;

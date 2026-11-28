@@ -1,5 +1,6 @@
-import { useMemo, type ReactElement } from 'react';
+import { useMemo, type ReactElement, type ReactNode } from 'react';
 import { HudIconButton } from '#/components/Hud/HudIconButton';
+import { ManagedHudPanel } from '#/components/Hud/ManagedHudPanel';
 import { HudPanel } from '#/components/Hud/HudPanel';
 import { isOneWayRoadProfile, type RoadProfile } from '#/roads/model';
 import {
@@ -55,10 +56,34 @@ interface ToolSettingsProps {
     readonly selectedTool: HudToolId | undefined;
 }
 
-function getSettingsClassName(layout: 'desktop' | 'mobile'): string {
-    return layout === 'mobile'
-        ? `${styles.settings} ${styles.mobileSettings} mobile-tool-settings`
-        : styles.settings;
+interface SettingsPanelProps {
+    readonly children: ReactNode;
+    readonly layout: 'desktop' | 'mobile';
+    readonly title: string;
+}
+
+function SettingsPanel({
+    children,
+    layout,
+    title,
+}: SettingsPanelProps): ReactElement {
+    const className: string | undefined =
+        layout === 'mobile' ? styles.mobileManagedSettings : styles.settings;
+
+    return layout === 'mobile' ? (
+        <ManagedHudPanel
+            className={className}
+            defaultPosition={{ x: 12, y: 430 }}
+            title={title}
+            windowId="settings"
+        >
+            {children}
+        </ManagedHudPanel>
+    ) : (
+        <HudPanel className={className} title={title}>
+            {children}
+        </HudPanel>
+    );
 }
 
 /**
@@ -144,10 +169,7 @@ function LaneUseArrowSettings({
               : 'Choose permitted movements.';
 
     return (
-        <HudPanel
-            className={getSettingsClassName(layout)}
-            title="Lane-use arrows"
-        >
+        <SettingsPanel layout={layout} title="Lane-use arrows">
             <p aria-live="polite" className={styles.crosswalkInstruction}>
                 {instruction}
             </p>
@@ -204,7 +226,7 @@ function LaneUseArrowSettings({
                     {isArrowVisible ? 'Hide' : 'Show'}
                 </ActionButton>
             </div>
-        </HudPanel>
+        </SettingsPanel>
     );
 }
 
@@ -232,10 +254,7 @@ function RoadSettings({
         useRoadEditorStore((state) => state.setRoadMagnetEnabled);
 
     return (
-        <HudPanel
-            className={getSettingsClassName(layout)}
-            title="Road settings"
-        >
+        <SettingsPanel layout={layout} title="Road settings">
             <div className={styles.settingGroup}>
                 <span>Construction</span>
                 <div className={styles.iconRow}>
@@ -279,7 +298,7 @@ function RoadSettings({
                 enabled={isRoadMagnetEnabled}
                 onToggle={() => setRoadMagnetEnabled(!isRoadMagnetEnabled)}
             />
-        </HudPanel>
+        </SettingsPanel>
     );
 }
 
@@ -298,7 +317,7 @@ function CrosswalkSettings({
     );
 
     return (
-        <HudPanel className={getSettingsClassName(layout)} title="Crosswalk">
+        <SettingsPanel layout={layout} title="Crosswalk">
             {editMode === 'move-crosswalk' ? (
                 <p className={styles.crosswalkInstruction}>
                     {selectedSegmentCrosswalkId === null
@@ -336,7 +355,7 @@ function CrosswalkSettings({
                     Auto
                 </ActionButton>
             </div>
-        </HudPanel>
+        </SettingsPanel>
     );
 }
 
@@ -405,7 +424,7 @@ function LongitudinalMarkingSettings({
             : 'Solid stripe on the right';
 
     return (
-        <HudPanel className={getSettingsClassName(layout)} title="Lane lines">
+        <SettingsPanel layout={layout} title="Lane lines">
             {message === null ? null : (
                 <p aria-live="polite" className={styles.crosswalkInstruction}>
                     {message}
@@ -458,7 +477,7 @@ function LongitudinalMarkingSettings({
                     />
                 ) : null}
             </div>
-        </HudPanel>
+        </SettingsPanel>
     );
 }
 
@@ -520,7 +539,7 @@ function TrafficControlMarkingSettings({
               );
 
     return (
-        <HudPanel className={getSettingsClassName(layout)} title={label}>
+        <SettingsPanel layout={layout} title={label}>
             {/* The message sits above the actions, so the bottom-anchored
                 buttons keep their position while it appears. */}
             {message === null ? null : (
@@ -542,7 +561,7 @@ function TrafficControlMarkingSettings({
                     ),
                 )}
             </div>
-        </HudPanel>
+        </SettingsPanel>
     );
 }
 
@@ -629,10 +648,7 @@ function SignSettings({
         useRoadEditorStore((state) => state.selectTrafficSignMode);
 
     return (
-        <HudPanel
-            className={getSettingsClassName(layout)}
-            title="Traffic signs"
-        >
+        <SettingsPanel layout={layout} title="Traffic signs">
             <div className={styles.segmented}>
                 <ActionButton
                     label="Place STOP sign"
@@ -656,7 +672,7 @@ function SignSettings({
                     Remove
                 </ActionButton>
             </div>
-        </HudPanel>
+        </SettingsPanel>
     );
 }
 

@@ -8,6 +8,7 @@ import {
     type RefObject,
 } from 'react';
 import { HudPanel } from '#/components/Hud/HudPanel';
+import { HudIconButton } from '#/components/Hud/HudIconButton';
 import {
     clampHudWindowPosition,
     getHudLayoutBucket,
@@ -78,7 +79,7 @@ export function ManagedHudPanel({
     }, [position]);
 
     function startDrag(event: ReactPointerEvent<HTMLElement>): void {
-        if (isButtonPointerTarget(event.target)) {
+        if (!isDragHandlePointerTarget(event.target)) {
             return;
         }
         const panel: HTMLElement | null = panelRef.current;
@@ -143,24 +144,30 @@ export function ManagedHudPanel({
             trailingAction={
                 <div className={styles.headerActions}>
                     {headerAction}
-                    <button
-                        aria-label={
+                    <HudIconButton
+                        ariaLabel={`Drag ${title} window`}
+                        icon="drag"
+                        isDragHandle
+                        isSmall
+                        onClick={() => undefined}
+                    />
+                    <HudIconButton
+                        ariaLabel={
                             isCollapsed
                                 ? `Restore ${title}`
                                 : `Collapse ${title}`
                         }
-                        className={styles.collapseButton}
-                        type="button"
+                        icon={isCollapsed ? 'chevron-down' : 'chevron-up'}
+                        isExpanded={!isCollapsed}
+                        isSmall
                         onClick={() =>
                             setCollapsed(bucket, windowId, !isCollapsed)
                         }
-                    >
-                        {isCollapsed ? '+' : '×'}
-                    </button>
+                    />
                 </div>
             }
         >
-            <div className={styles.dragSurface}>
+            <div className={`${styles.dragSurface} managed-hud-content`}>
                 {isCollapsed ? null : children}
             </div>
         </HudPanel>
@@ -182,4 +189,12 @@ function clampPosition(
 
 function isButtonPointerTarget(target: EventTarget | null): boolean {
     return target instanceof Element && target.closest('button') !== null;
+}
+
+function isDragHandlePointerTarget(target: EventTarget | null): boolean {
+    return (
+        isButtonPointerTarget(target) &&
+        target instanceof Element &&
+        target.closest('[data-hud-drag-handle]') !== null
+    );
 }

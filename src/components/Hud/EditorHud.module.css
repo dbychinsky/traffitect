@@ -118,6 +118,10 @@
     transform: none;
 }
 
+.mobileManagedTools {
+    width: max-content;
+}
+
 .mobileCategoryRail .railButton {
     width: 2.25rem;
     height: 2.25rem;
@@ -138,6 +142,12 @@
     overflow-y: auto;
 }
 
+.mobileManagedCatalogue {
+    width: min(20rem, calc(100vw - 1rem));
+    max-height: min(32dvh, 16rem);
+    overflow-y: auto;
+}
+
 .mobileSettings {
     position: static;
     width: 100%;
@@ -147,10 +157,20 @@
     overflow-y: auto;
 }
 
+.mobileManagedSettings {
+    width: min(20rem, calc(100vw - 1rem));
+    max-height: min(38dvh, 18rem);
+    overflow-y: auto;
+}
+
 .mobileHistory {
     position: absolute;
     right: 0;
     bottom: 0;
+}
+
+.mobileManagedHistory {
+    width: max-content;
 }
 
 .settingGroup {

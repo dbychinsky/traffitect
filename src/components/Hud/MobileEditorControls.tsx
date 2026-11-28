@@ -1,6 +1,7 @@
 import { useState, type ReactElement } from 'react';
 import type { RoadPoint } from '#/roads/model';
 import { InterfaceModeControl } from '#/components/Hud/InterfaceModeControl';
+import { ManagedHudPanel } from '#/components/Hud/ManagedHudPanel';
 import { getTouchConstructionPoint } from '#/scene/input/fixedCrosshairPosition';
 import { editorConstructionController } from '#/scene/input/editorConstructionController';
 import {
@@ -70,10 +71,11 @@ export function MobileEditorControls(): ReactElement {
 
     return (
         <>
-            <section
-                aria-label="Camera controls"
+            <ManagedHudPanel
                 className={styles.cameraControls}
-                data-road-construction={isRoadToolActive}
+                defaultPosition={{ x: 305, y: 56 }}
+                title="Camera"
+                windowId="camera"
             >
                 <button
                     aria-expanded={isCameraExpanded}
@@ -134,11 +136,13 @@ export function MobileEditorControls(): ReactElement {
                         </div>
                     </>
                 ) : null}
-            </section>
+            </ManagedHudPanel>
             {isRoadToolActive ? (
-                <section
-                    aria-label="Road construction actions"
-                    className={`${styles.constructionActions} mobile-construction-actions`}
+                <ManagedHudPanel
+                    className={styles.constructionActions}
+                    defaultPosition={{ x: 80, y: 600 }}
+                    title="Construction"
+                    windowId="construction"
                 >
                     <p className={styles.constructionInstruction}>
                         {constructionInstruction}
@@ -166,11 +170,13 @@ export function MobileEditorControls(): ReactElement {
                     >
                         Finish
                     </button>
-                </section>
+                </ManagedHudPanel>
             ) : null}
-            <section
-                aria-label="Touch construction prototype"
+            <ManagedHudPanel
                 className={styles.modeControl}
+                defaultPosition={{ x: 8, y: 56 }}
+                title="Build"
+                windowId="touch-settings"
             >
                 <button
                     aria-expanded={isTouchOptionsExpanded}
@@ -181,7 +187,7 @@ export function MobileEditorControls(): ReactElement {
                         setTouchOptionsExpanded(!isTouchOptionsExpanded)
                     }
                 >
-                    Build
+                    {isTouchOptionsExpanded ? 'Hide options' : 'Options'}
                 </button>
                 {isTouchOptionsExpanded ? (
                     <>
@@ -240,7 +246,7 @@ export function MobileEditorControls(): ReactElement {
                         <InterfaceModeControl />
                     </>
                 ) : null}
-            </section>
+            </ManagedHudPanel>
         </>
     );
 }

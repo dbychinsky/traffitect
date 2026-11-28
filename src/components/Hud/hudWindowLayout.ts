@@ -4,7 +4,15 @@ import type { InterfaceLayout } from '#/components/Hud/interfaceLayout';
  * Identifies a movable HUD window.
  */
 export type HudWindowId =
-    'camera' | 'catalogue' | 'diagnostics' | 'history' | 'settings' | 'traffic';
+    | 'camera'
+    | 'catalogue'
+    | 'construction'
+    | 'diagnostics'
+    | 'history'
+    | 'settings'
+    | 'touch-settings'
+    | 'tools'
+    | 'traffic';
 
 /**
  * Stores a viewport-relative top-left position in CSS pixels.

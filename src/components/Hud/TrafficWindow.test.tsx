@@ -4,10 +4,12 @@ import { TrafficWindow } from '#/components/Hud/TrafficWindow';
 import { useVehicleDemoStore } from '#/state/vehicleDemoStore';
 import { useVehicleRoutingStore } from '#/state/vehicleRoutingStore';
 import { useHudStore } from '#/state/hudStore';
+import { useHudWindowStore } from '#/state/hudWindowStore';
 
 describe('TrafficWindow', () => {
     beforeEach(() => {
         useHudStore.setState({ isTrafficPanelCollapsed: true });
+        useHudWindowStore.setState({ layouts: {} });
         useVehicleDemoStore.setState({
             activeVehicleCount: 3,
             automaticTrafficEnabled: false,
@@ -49,6 +51,20 @@ describe('TrafficWindow', () => {
         );
 
         expect(useVehicleDemoStore.getState().command.type).toBe('pause');
+    });
+
+    it('exposes separate drag and collapse controls', () => {
+        render(<TrafficWindow />);
+
+        expect(
+            screen.getByRole('button', { name: 'Drag Traffic window' }),
+        ).toBeInTheDocument();
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Collapse Traffic' }),
+        );
+        expect(
+            screen.getByRole('button', { name: 'Restore Traffic' }),
+        ).toBeInTheDocument();
     });
 
     it('shows one selected manual route while preserving both route settings', () => {

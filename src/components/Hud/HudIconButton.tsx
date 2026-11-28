@@ -7,6 +7,7 @@ interface HudIconButtonProps {
     readonly icon: RoadIconKind;
     readonly isActive?: boolean;
     readonly isDisabled?: boolean;
+    readonly isDragHandle?: boolean;
     readonly isExpanded?: boolean;
     readonly isSmall?: boolean;
     readonly onClick: () => void;
@@ -23,6 +24,7 @@ export function HudIconButton({
     icon,
     isActive = false,
     isDisabled = false,
+    isDragHandle = false,
     isExpanded,
     isSmall = false,
     onClick,
@@ -37,6 +39,7 @@ export function HudIconButton({
                     ? `${styles.iconButton} ${styles.small}`
                     : styles.iconButton
             }
+            data-hud-drag-handle={isDragHandle ? true : undefined}
             disabled={isDisabled}
             title={ariaLabel}
             type="button"

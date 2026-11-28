@@ -14,6 +14,7 @@ export type RoadIconKind =
     | 'straight-four'
     | 'crosswalk'
     | 'curved-four'
+    | 'drag'
     | 'history'
     | 'lane-lines'
     | 'line-dashed'
@@ -86,6 +87,14 @@ export function RoadIcon({
         return (
             <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
                 <path d="M14 14l20 20M34 14L14 34" />
+            </svg>
+        );
+    }
+
+    if (kind === 'drag') {
+        return (
+            <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
+                <path d="M16 12h2M30 12h2M16 24h2M30 24h2M16 36h2M30 36h2" />
             </svg>
         );
     }
