@@ -1,6 +1,9 @@
 import { PerspectiveCamera, Raycaster } from 'three';
 import { describe, expect, it } from 'vitest';
-import { projectScreenPointToRoad } from '#/scene/input/touchConstructionProjection';
+import {
+    projectRoadPointToScreen,
+    projectScreenPointToRoad,
+} from '#/scene/input/touchConstructionProjection';
 
 describe('projectScreenPointToRoad', () => {
     it('projects the centre of the canvas onto the ground plane', () => {
@@ -43,6 +46,44 @@ describe('projectScreenPointToRoad', () => {
         expect(underFinger).not.toBeNull();
         expect(aboveFinger).not.toBeNull();
         expect(aboveFinger?.z).not.toBeCloseTo(underFinger?.z ?? 0, 5);
+    });
+
+    it('keeps a stored road point projectable after camera navigation', () => {
+        const camera: PerspectiveCamera = createCamera();
+        const canvas: HTMLCanvasElement = createCanvas();
+        const point = { x: 2, z: -3 };
+        const initialScreenPoint = projectRoadPointToScreen(
+            camera,
+            canvas,
+            point,
+        );
+
+        camera.position.set(12, 18, 8);
+        camera.lookAt(0, 0, 0);
+        camera.updateMatrixWorld();
+        const navigatedScreenPoint = projectRoadPointToScreen(
+            camera,
+            canvas,
+            point,
+        );
+
+        expect(initialScreenPoint).not.toBeNull();
+        expect(navigatedScreenPoint).not.toBeNull();
+        expect(navigatedScreenPoint?.x).not.toBeCloseTo(
+            initialScreenPoint?.x ?? 0,
+            5,
+        );
+        const reprojectedPoint = projectScreenPointToRoad(
+            camera,
+            canvas,
+            navigatedScreenPoint?.x ?? 0,
+            navigatedScreenPoint?.y ?? 0,
+            new Raycaster(),
+        );
+
+        expect(reprojectedPoint).not.toBeNull();
+        expect(reprojectedPoint?.x).toBeCloseTo(point.x, 5);
+        expect(reprojectedPoint?.z).toBeCloseTo(point.z, 5);
     });
 });
 

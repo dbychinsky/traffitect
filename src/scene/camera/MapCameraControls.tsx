@@ -509,17 +509,24 @@ function applyTouchCameraTransform(
         return;
     }
 
+    const previousAnchor: RoadPoint | null = projectScreenPointToRoad(
+        camera,
+        canvas,
+        transform.previousAnchor.x,
+        transform.previousAnchor.y,
+        raycaster,
+    );
     void controls.dollyTo(controls.distance * transform.zoomRatio, false);
     void controls.rotate(-transform.rotation, 0, false);
     controls.update(0);
-    moveCameraForTouchAnchor(
-        controls,
+    const anchor: RoadPoint | null = projectScreenPointToRoad(
         camera,
         canvas,
+        transform.anchor.x,
+        transform.anchor.y,
         raycaster,
-        transform.previousAnchor,
-        transform.anchor,
     );
+    compensateCameraTargetForAnchor(controls, previousAnchor, anchor);
 }
 
 function moveCameraForTouchAnchor(
@@ -545,6 +552,14 @@ function moveCameraForTouchAnchor(
         raycaster,
     );
 
+    compensateCameraTargetForAnchor(controls, previousAnchor, anchor);
+}
+
+function compensateCameraTargetForAnchor(
+    controls: CameraControlsImpl,
+    previousAnchor: RoadPoint | null,
+    anchor: RoadPoint | null,
+): void {
     if (previousAnchor === null || anchor === null) {
         return;
     }

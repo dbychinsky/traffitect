@@ -22,10 +22,14 @@ import {
 import { useMobileTargeting } from '#/scene/input/useMobileTargeting';
 import { useConstructionInputStore } from '#/state/constructionInputStore';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
-import { useTouchPointerPresentationStore } from '#/state/touchPointerPresentationStore';
+import {
+    useTouchPointerPresentationStore,
+    type TouchScreenPoint,
+} from '#/state/touchPointerPresentationStore';
 import { useTouchGestureStore } from '#/state/touchGestureStore';
 
 const PREVIEW_VALIDATION_INTERVAL_MS: number = 80;
+const SCREEN_POINT_EPSILON: number = 0.1;
 
 /**
  * Adapts touch coordinates to semantic construction actions.
@@ -128,7 +132,7 @@ export function TouchConstructionInput(): ReactElement | null {
         }
 
         activePointerId.current = null;
-    }, [canvas, touchGestureOwner]);
+    }, [touchGestureOwner]);
 
     useEffect(() => {
         initializeOffsetTarget();
@@ -251,7 +255,6 @@ export function TouchConstructionInput(): ReactElement | null {
                 camera,
                 canvas,
                 offsetDistance,
-                touchGestureOwner,
             );
             return;
         }
@@ -293,33 +296,39 @@ function updateOffsetPointerForCameraNavigation(
     camera: Camera,
     canvas: HTMLCanvasElement,
     offsetDistance: number,
-    gestureOwner: ReturnType<typeof useTouchGestureStore.getState>['owner'],
 ): void {
-    if (
-        gestureOwner !== 'multi-camera' &&
-        gestureOwner !== 'single-camera' &&
-        gestureOwner !== 'waiting-for-release'
-    ) {
-        return;
-    }
-
     const point: RoadPoint | null = getTouchConstructionPoint();
 
     if (point === null) {
         return;
     }
 
-    const screenPoint: { x: number; y: number } | null =
-        projectRoadPointToScreen(camera, canvas, point);
+    const screenPoint: TouchScreenPoint | null = projectRoadPointToScreen(
+        camera,
+        canvas,
+        point,
+    );
 
-    if (screenPoint === null) {
+    const pointerScreenPoint: TouchScreenPoint | null =
+        screenPoint === null
+            ? null
+            : {
+                  x: screenPoint.x,
+                  y: screenPoint.y + offsetDistance,
+              };
+    if (
+        pointerScreenPoint === null ||
+        isSameScreenPoint(
+            useTouchPointerPresentationStore.getState().screenPoint,
+            pointerScreenPoint,
+        )
+    ) {
         return;
     }
 
-    useTouchPointerPresentationStore.getState().setScreenPoint({
-        x: screenPoint.x,
-        y: screenPoint.y + offsetDistance,
-    });
+    useTouchPointerPresentationStore
+        .getState()
+        .setScreenPoint(pointerScreenPoint);
 }
 
 function captureEditorPointer(
@@ -343,6 +352,17 @@ function areSamePoint(first: RoadPoint, second: RoadPoint | null): boolean {
         second !== null &&
         Math.abs(first.x - second.x) < 0.01 &&
         Math.abs(first.z - second.z) < 0.01
+    );
+}
+
+function isSameScreenPoint(
+    first: TouchScreenPoint | null,
+    second: TouchScreenPoint,
+): boolean {
+    return (
+        first !== null &&
+        Math.abs(first.x - second.x) < SCREEN_POINT_EPSILON &&
+        Math.abs(first.y - second.y) < SCREEN_POINT_EPSILON
     );
 }
 
