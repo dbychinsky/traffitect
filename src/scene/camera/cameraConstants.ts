@@ -13,6 +13,12 @@ export const CAMERA_INITIAL_POSITION: readonly [number, number, number] = [
     16, 40, 24,
 ];
 /**
+ * Initial point at the center of the map that the camera observes.
+ */
+export const CAMERA_INITIAL_TARGET: readonly [number, number, number] = [
+    0, 0, 0,
+];
+/**
  * Closest allowed distance from the camera to its target.
  */
 export const CAMERA_MIN_DISTANCE: number = 4;

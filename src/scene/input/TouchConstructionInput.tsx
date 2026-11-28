@@ -1,21 +1,24 @@
+import { CameraControlsImpl } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
 import {
     useCallback,
     useEffect,
-    useMemo,
     useRef,
     type ReactElement,
     type RefObject,
 } from 'react';
-import { Raycaster, type Camera } from 'three';
+import { EventDispatcher, Raycaster, Vector3, type Camera } from 'three';
 import { type RoadPoint } from '#/roads/model';
+import { CAMERA_INITIAL_TARGET } from '#/scene/camera/cameraConstants';
 import {
     getTouchConstructionPoint,
     setTouchConstructionPoint,
 } from '#/scene/input/fixedCrosshairPosition';
 import { editorConstructionController } from '#/scene/input/editorConstructionController';
-import { projectScreenPointToRoad } from '#/scene/input/touchConstructionProjection';
-import { TouchGestureOwnership } from '#/scene/input/touchGestureOwnership';
+import {
+    projectRoadPointToScreen,
+    projectScreenPointToRoad,
+} from '#/scene/input/touchConstructionProjection';
 import { useMobileTargeting } from '#/scene/input/useMobileTargeting';
 import { useConstructionInputStore } from '#/state/constructionInputStore';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
@@ -32,17 +35,19 @@ const PREVIEW_VALIDATION_INTERVAL_MS: number = 80;
  */
 export function TouchConstructionInput(): ReactElement | null {
     const camera: Camera = useThree((state) => state.camera);
+    const cameraControls: EventDispatcher | null = useThree(
+        (state) => state.controls,
+    );
     const canvas: HTMLCanvasElement = useThree((state) => state.gl.domElement);
     const constructionMode = useConstructionInputStore((state) => state.mode);
     const offsetDistance: number = useConstructionInputStore(
         (state) => state.offsetDistance,
     );
     const raycaster: RefObject<Raycaster> = useRef<Raycaster>(new Raycaster());
-    const ownership: TouchGestureOwnership = useMemo(
-        () => new TouchGestureOwnership(),
-        [],
+    const activePointerId: RefObject<number | null> = useRef<number | null>(
+        null,
     );
-    const setGestureActive = useTouchGestureStore((state) => state.setActive);
+    const touchGestureOwner = useTouchGestureStore((state) => state.owner);
     const lastValidatedAt: RefObject<number> = useRef<number>(0);
     const latestCrosshairPoint: RefObject<RoadPoint | null> =
         useRef<RoadPoint | null>(null);
@@ -61,6 +66,50 @@ export function TouchConstructionInput(): ReactElement | null {
         }
         editorConstructionController.preview(point, shouldValidate);
     }, []);
+    const initializeOffsetTarget = useCallback(
+        (
+            activeCameraControls: EventDispatcher | null = cameraControls,
+        ): void => {
+            if (
+                !isMobileTargetingActive ||
+                constructionMode !== 'offset-pointer' ||
+                getTouchConstructionPoint() !== null
+            ) {
+                return;
+            }
+
+            const bounds: DOMRect = canvas.getBoundingClientRect();
+            const point: RoadPoint | null = resolveInitialTargetPoint(
+                camera,
+                canvas,
+                activeCameraControls,
+                bounds.left + bounds.width / 2,
+                bounds.top + bounds.height / 2,
+                raycaster.current,
+            );
+
+            if (point === null) {
+                return;
+            }
+
+            setTouchConstructionPoint(point);
+            useTouchPointerPresentationStore.getState().setTargetPoint(point);
+            useTouchPointerPresentationStore.getState().setScreenPoint({
+                x: bounds.left + bounds.width / 2,
+                y: bounds.top + bounds.height / 2 + offsetDistance,
+            });
+            updatePreview(point);
+        },
+        [
+            camera,
+            canvas,
+            cameraControls,
+            constructionMode,
+            isMobileTargetingActive,
+            offsetDistance,
+            updatePreview,
+        ],
+    );
 
     useEffect(() => {
         if (isMobileTargetingActive) {
@@ -72,40 +121,21 @@ export function TouchConstructionInput(): ReactElement | null {
     }, [isMobileTargetingActive]);
 
     useEffect(() => {
-        if (
-            !isMobileTargetingActive ||
-            constructionMode !== 'offset-pointer' ||
-            getTouchConstructionPoint() !== null
-        ) {
-            return;
-        }
-        const bounds: DOMRect = canvas.getBoundingClientRect();
-        const point: RoadPoint | null = projectScreenPointToRoad(
-            camera,
-            canvas,
-            bounds.left + bounds.width / 2,
-            bounds.top + bounds.height / 2,
-            raycaster.current,
-        );
+        const pointerId: number | null = activePointerId.current;
 
-        if (point === null) {
+        if (touchGestureOwner === 'editor-targeting' || pointerId === null) {
             return;
         }
-        setTouchConstructionPoint(point);
-        useTouchPointerPresentationStore.getState().setTargetPoint(point);
-        useTouchPointerPresentationStore.getState().setScreenPoint({
-            x: bounds.left + bounds.width / 2,
-            y: bounds.top + bounds.height / 2 + offsetDistance,
-        });
-        updatePreview(point);
-    }, [
-        camera,
-        canvas,
-        constructionMode,
-        isMobileTargetingActive,
-        offsetDistance,
-        updatePreview,
-    ]);
+
+        if (canvas.hasPointerCapture(pointerId)) {
+            canvas.releasePointerCapture(pointerId);
+        }
+        activePointerId.current = null;
+    }, [canvas, touchGestureOwner]);
+
+    useEffect(() => {
+        initializeOffsetTarget();
+    }, [initializeOffsetTarget]);
 
     useEffect(() => {
         function updateOffsetPreview(event: PointerEvent): void {
@@ -139,30 +169,22 @@ export function TouchConstructionInput(): ReactElement | null {
                 return;
             }
 
-            const interruptedPointerId: number | null = ownership.interrupt(
-                event.pointerId,
-            );
-
-            if (interruptedPointerId !== null) {
-                if (canvas.hasPointerCapture(interruptedPointerId)) {
-                    canvas.releasePointerCapture(interruptedPointerId);
-                }
-                setGestureActive(false);
-                return;
-            }
-            if (!ownership.claim(event.pointerId)) {
+            if (
+                useTouchGestureStore.getState().owner !== 'editor-targeting' ||
+                activePointerId.current !== null
+            ) {
                 return;
             }
 
-            setGestureActive(true);
-            canvas.setPointerCapture(event.pointerId);
+            activePointerId.current = event.pointerId;
+            captureEditorPointer(canvas, event.pointerId);
             event.preventDefault();
             event.stopPropagation();
             updateOffsetPreview(event);
         }
 
         function onPointerMove(event: PointerEvent): void {
-            if (!ownership.isOwner(event.pointerId)) {
+            if (activePointerId.current !== event.pointerId) {
                 return;
             }
 
@@ -172,29 +194,33 @@ export function TouchConstructionInput(): ReactElement | null {
         }
 
         function finishPointer(event: PointerEvent): void {
-            if (!ownership.isOwner(event.pointerId)) {
+            if (activePointerId.current !== event.pointerId) {
                 return;
             }
 
             if (canvas.hasPointerCapture(event.pointerId)) {
                 canvas.releasePointerCapture(event.pointerId);
             }
-            ownership.release(event.pointerId);
-            setGestureActive(false);
+            activePointerId.current = null;
         }
 
         canvas.addEventListener('pointerdown', onPointerDown, true);
         canvas.addEventListener('pointermove', onPointerMove, true);
         canvas.addEventListener('pointerup', finishPointer, true);
         canvas.addEventListener('pointercancel', finishPointer, true);
+        canvas.addEventListener('lostpointercapture', finishPointer, true);
 
         return () => {
             canvas.removeEventListener('pointerdown', onPointerDown, true);
             canvas.removeEventListener('pointermove', onPointerMove, true);
             canvas.removeEventListener('pointerup', finishPointer, true);
             canvas.removeEventListener('pointercancel', finishPointer, true);
-            ownership.reset();
-            setGestureActive(false);
+            canvas.removeEventListener(
+                'lostpointercapture',
+                finishPointer,
+                true,
+            );
+            activePointerId.current = null;
         };
     }, [
         camera,
@@ -202,15 +228,12 @@ export function TouchConstructionInput(): ReactElement | null {
         constructionMode,
         isMobileTargetingActive,
         offsetDistance,
-        ownership,
-        setGestureActive,
         updatePreview,
     ]);
 
     useEffect(() => {
         function clearGesture(): void {
-            ownership.reset();
-            setGestureActive(false);
+            activePointerId.current = null;
         }
 
         window.addEventListener('blur', clearGesture);
@@ -222,9 +245,20 @@ export function TouchConstructionInput(): ReactElement | null {
             window.removeEventListener('orientationchange', clearGesture);
             window.removeEventListener('resize', clearGesture);
         };
-    }, [ownership, setGestureActive]);
+    }, []);
 
-    useFrame(() => {
+    useFrame((state) => {
+        if (isMobileTargetingActive && constructionMode === 'offset-pointer') {
+            initializeOffsetTarget(state.controls);
+            updateOffsetPointerForCameraNavigation(
+                camera,
+                canvas,
+                offsetDistance,
+                touchGestureOwner,
+            );
+            return;
+        }
+
         if (
             !isMobileTargetingActive ||
             constructionMode !== 'fixed-crosshair'
@@ -233,9 +267,10 @@ export function TouchConstructionInput(): ReactElement | null {
         }
 
         const bounds: DOMRect = canvas.getBoundingClientRect();
-        const point: RoadPoint | null = projectScreenPointToRoad(
+        const point: RoadPoint | null = resolveInitialTargetPoint(
             camera,
             canvas,
+            state.controls,
             bounds.left + bounds.width / 2,
             bounds.top + bounds.height / 2,
             raycaster.current,
@@ -257,10 +292,92 @@ export function TouchConstructionInput(): ReactElement | null {
     return null;
 }
 
+function updateOffsetPointerForCameraNavigation(
+    camera: Camera,
+    canvas: HTMLCanvasElement,
+    offsetDistance: number,
+    gestureOwner: ReturnType<typeof useTouchGestureStore.getState>['owner'],
+): void {
+    if (
+        gestureOwner !== 'multi-camera' &&
+        gestureOwner !== 'single-camera' &&
+        gestureOwner !== 'waiting-for-release'
+    ) {
+        return;
+    }
+
+    const point: RoadPoint | null = getTouchConstructionPoint();
+
+    if (point === null) {
+        return;
+    }
+
+    const screenPoint: { x: number; y: number } | null =
+        projectRoadPointToScreen(camera, canvas, point);
+
+    if (screenPoint === null) {
+        return;
+    }
+
+    useTouchPointerPresentationStore.getState().setScreenPoint({
+        x: screenPoint.x,
+        y: screenPoint.y + offsetDistance,
+    });
+}
+
+function captureEditorPointer(
+    canvas: HTMLCanvasElement,
+    pointerId: number,
+): void {
+    try {
+        canvas.setPointerCapture(pointerId);
+    } catch (error) {
+        if (
+            !(error instanceof DOMException) ||
+            error.name !== 'NotFoundError'
+        ) {
+            throw error;
+        }
+    }
+}
+
 function areSamePoint(first: RoadPoint, second: RoadPoint | null): boolean {
     return (
         second !== null &&
         Math.abs(first.x - second.x) < 0.01 &&
         Math.abs(first.z - second.z) < 0.01
     );
+}
+
+function resolveInitialTargetPoint(
+    camera: Camera,
+    canvas: HTMLCanvasElement,
+    cameraControls: EventDispatcher | null,
+    clientX: number,
+    clientY: number,
+    raycaster: Raycaster,
+): RoadPoint | null {
+    return (
+        projectScreenPointToRoad(camera, canvas, clientX, clientY, raycaster) ??
+        getCameraTargetPoint(cameraControls)
+    );
+}
+
+function getCameraTargetPoint(
+    cameraControls: EventDispatcher | null,
+): RoadPoint {
+    if (!(cameraControls instanceof CameraControlsImpl)) {
+        return getInitialMapTarget();
+    }
+
+    const target: Vector3 = cameraControls.getTarget(new Vector3(), true);
+
+    return { x: target.x, z: target.z };
+}
+
+function getInitialMapTarget(): RoadPoint {
+    return {
+        x: CAMERA_INITIAL_TARGET[0],
+        z: CAMERA_INITIAL_TARGET[2],
+    };
 }

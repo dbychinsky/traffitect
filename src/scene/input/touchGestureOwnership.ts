@@ -1,57 +1,104 @@
 /**
- * Owns the single pointer that adjusts an offset construction point.
- *
- * A second pointer only ends the physical adjustment gesture.
- * It never confirms, cancels, or otherwise changes the logical road draft.
+ * Identifies the subsystem that owns the active physical touch sequence.
+ */
+export type TouchGestureOwner =
+    | 'idle'
+    | 'single-camera'
+    | 'editor-targeting'
+    | 'multi-camera'
+    | 'waiting-for-release';
+
+/**
+ * Owns each physical touch sequence so editor targeting and camera navigation
+ * never handle the same pointer.
  */
 export class TouchGestureOwnership {
-    private pointerId: number | null = null;
+    private readonly pointerIds: Set<number> = new Set();
+
+    private owner: TouchGestureOwner = 'idle';
 
     /**
-     * Claims an idle gesture for one pointer.
+     * Registers a pointer and returns the active physical gesture owner.
      */
-    claim(pointerId: number): boolean {
-        if (this.pointerId !== null) {
-            return false;
+    begin(pointerId: number, canTargetEditor: boolean): TouchGestureOwner {
+        this.pointerIds.add(pointerId);
+
+        if (this.owner === 'idle') {
+            this.owner = canTargetEditor ? 'editor-targeting' : 'single-camera';
+            return this.owner;
         }
 
-        this.pointerId = pointerId;
-        return true;
-    }
-
-    /**
-     * Returns whether a pointer owns the active adjustment gesture.
-     */
-    isOwner(pointerId: number): boolean {
-        return this.pointerId === pointerId;
-    }
-
-    /**
-     * Ends the active physical gesture when another pointer is introduced.
-     */
-    interrupt(pointerId: number): number | null {
-        if (this.pointerId === null || this.pointerId === pointerId) {
-            return null;
+        if (
+            this.owner === 'editor-targeting' ||
+            this.owner === 'single-camera'
+        ) {
+            this.owner = 'multi-camera';
         }
 
-        const interruptedPointerId: number = this.pointerId;
-        this.pointerId = null;
-        return interruptedPointerId;
+        return this.owner;
     }
 
     /**
-     * Releases the active gesture when its owning pointer ends.
+     * Releases a pointer and returns the remaining physical gesture owner.
      */
-    release(pointerId: number): void {
-        if (this.pointerId === pointerId) {
-            this.pointerId = null;
+    end(pointerId: number): TouchGestureOwner {
+        this.pointerIds.delete(pointerId);
+
+        if (this.pointerIds.size === 0) {
+            this.owner = 'idle';
+            return this.owner;
         }
+
+        if (this.owner === 'multi-camera') {
+            this.owner = 'waiting-for-release';
+        }
+
+        return this.owner;
     }
 
     /**
-     * Releases ownership on interruption, blur, or component unmount.
+     * Reports whether the pointer may adjust an editor target.
+     */
+    isEditorOwner(pointerId: number): boolean {
+        return (
+            this.owner === 'editor-targeting' && this.pointerIds.has(pointerId)
+        );
+    }
+
+    /**
+     * Reports whether camera navigation owns the current sequence.
+     */
+    isCameraOwner(): boolean {
+        return this.owner === 'single-camera' || this.owner === 'multi-camera';
+    }
+
+    /**
+     * Reports whether every remaining pointer must be released before a new
+     * physical gesture can begin.
+     */
+    isWaitingForRelease(): boolean {
+        return this.owner === 'waiting-for-release';
+    }
+
+    /**
+     * Returns the active physical gesture owner.
+     */
+    getOwner(): TouchGestureOwner {
+        return this.owner;
+    }
+
+    /**
+     * Reports whether a physical pointer belongs to the current gesture.
+     */
+    hasPointer(pointerId: number): boolean {
+        return this.pointerIds.has(pointerId);
+    }
+
+    /**
+     * Clears ownership after cancellation, focus loss, or canvas disposal.
      */
     reset(): void {
-        this.pointerId = null;
+        this.pointerIds.clear();
+        this.owner = 'idle';
     }
 }

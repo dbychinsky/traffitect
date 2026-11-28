@@ -2,44 +2,61 @@ import { describe, expect, it } from 'vitest';
 import { TouchGestureOwnership } from '#/scene/input/touchGestureOwnership';
 
 describe('TouchGestureOwnership', () => {
-    it('keeps a single touch owner until it ends', () => {
+    it('assigns a single touch to editor targeting when allowed', () => {
         const ownership: TouchGestureOwnership = new TouchGestureOwnership();
 
-        expect(ownership.claim(1)).toBe(true);
-        expect(ownership.claim(2)).toBe(false);
-        expect(ownership.isOwner(1)).toBe(true);
-
-        ownership.release(1);
-
-        expect(ownership.claim(2)).toBe(true);
-        expect(ownership.isOwner(2)).toBe(true);
+        expect(ownership.begin(1, true)).toBe('editor-targeting');
+        expect(ownership.isEditorOwner(1)).toBe(true);
     });
 
-    it('releases only the physical gesture when a second touch interrupts it', () => {
+    it('assigns a single touch to camera navigation without a target tool', () => {
         const ownership: TouchGestureOwnership = new TouchGestureOwnership();
 
-        ownership.claim(1);
-
-        expect(ownership.interrupt(2)).toBe(1);
-        expect(ownership.isOwner(1)).toBe(false);
-        expect(ownership.isOwner(2)).toBe(false);
+        expect(ownership.begin(1, false)).toBe('single-camera');
+        expect(ownership.isCameraOwner()).toBe(true);
     });
 
-    it('does not interrupt the pointer that already owns the gesture', () => {
+    it('transfers editor targeting to multi-touch camera navigation', () => {
         const ownership: TouchGestureOwnership = new TouchGestureOwnership();
 
-        ownership.claim(1);
+        ownership.begin(1, true);
 
-        expect(ownership.interrupt(1)).toBeNull();
-        expect(ownership.isOwner(1)).toBe(true);
+        expect(ownership.begin(2, true)).toBe('multi-camera');
+        expect(ownership.isEditorOwner(1)).toBe(false);
+        expect(ownership.isCameraOwner()).toBe(true);
     });
 
-    it('releases ownership on a viewport interruption', () => {
+    it('waits for all pointers to end after multi-touch navigation', () => {
         const ownership: TouchGestureOwnership = new TouchGestureOwnership();
 
-        ownership.claim(1);
+        ownership.begin(1, true);
+        ownership.begin(2, true);
+
+        expect(ownership.end(2)).toBe('waiting-for-release');
+        expect(ownership.isWaitingForRelease()).toBe(true);
+        expect(ownership.begin(3, true)).toBe('waiting-for-release');
+        expect(ownership.end(1)).toBe('waiting-for-release');
+        expect(ownership.end(2)).toBe('waiting-for-release');
+        expect(ownership.end(3)).toBe('idle');
+    });
+
+    it('keeps camera ownership deterministic with additional pointers', () => {
+        const ownership: TouchGestureOwnership = new TouchGestureOwnership();
+
+        ownership.begin(1, false);
+        ownership.begin(2, false);
+
+        expect(ownership.begin(3, false)).toBe('multi-camera');
+        expect(ownership.isCameraOwner()).toBe(true);
+    });
+
+    it('clears ownership after an interrupted gesture', () => {
+        const ownership: TouchGestureOwnership = new TouchGestureOwnership();
+
+        ownership.begin(1, true);
+        ownership.begin(2, true);
         ownership.reset();
 
-        expect(ownership.isOwner(1)).toBe(false);
+        expect(ownership.begin(3, true)).toBe('editor-targeting');
     });
 });

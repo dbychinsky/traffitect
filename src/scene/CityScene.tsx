@@ -51,8 +51,8 @@ function SceneContent({
                 <LaneOverlay />
             ) : null}
             <RoadEditorInput />
-            <TouchConstructionInput />
             <MapCameraControls />
+            <TouchConstructionInput />
         </>
     );
 }

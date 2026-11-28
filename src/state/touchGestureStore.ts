@@ -1,8 +1,10 @@
 import { create, type StoreApi, type UseBoundStore } from 'zustand';
+import type { TouchGestureOwner } from '#/scene/input/touchGestureOwnership';
 
 export interface TouchGestureState {
     readonly isActive: boolean;
-    setActive: (isActive: boolean) => void;
+    readonly owner: TouchGestureOwner;
+    setOwner: (owner: TouchGestureOwner) => void;
 }
 
 /**
@@ -11,5 +13,7 @@ export interface TouchGestureState {
 export const useTouchGestureStore: UseBoundStore<StoreApi<TouchGestureState>> =
     create<TouchGestureState>()((set) => ({
         isActive: false,
-        setActive: (isActive: boolean) => set({ isActive }),
+        owner: 'idle',
+        setOwner: (owner: TouchGestureOwner) =>
+            set({ isActive: owner !== 'idle', owner }),
     }));

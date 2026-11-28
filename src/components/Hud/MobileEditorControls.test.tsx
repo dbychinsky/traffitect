@@ -51,6 +51,20 @@ describe('MobileEditorControls', () => {
         ).not.toBeInTheDocument();
     });
 
+    it('starts at the map center when a touch target is not ready', () => {
+        render(<MobileConstructionActions />);
+
+        const startButton: HTMLButtonElement = screen.getByRole('button', {
+            name: 'Set start',
+        });
+        expect(startButton).toBeEnabled();
+        fireEvent.click(startButton);
+
+        expect(useRoadEditorStore.getState().draft?.points).toEqual([
+            { x: 0, z: 0 },
+        ]);
+    });
+
     it('uses Set start and Build road stages for a straight road', () => {
         setTouchConstructionPoint({ x: 0, z: 0 });
         const rendered = render(<MobileConstructionActions />);
@@ -64,6 +78,18 @@ describe('MobileEditorControls', () => {
 
         expect(
             rendered.getByRole('button', { name: 'Build road' }),
+        ).toBeEnabled();
+    });
+
+    it('enables Set direction for a non-zero curved preview', () => {
+        useRoadEditorStore.setState({ selectedRoadShape: 'curved' });
+        const roadEditor = useRoadEditorStore.getState();
+        roadEditor.placeRoadPoint({ x: 0, z: 0 });
+        roadEditor.updateRoadPreview({ x: 5, z: 0 });
+        render(<MobileConstructionActions />);
+
+        expect(
+            screen.getByRole('button', { name: 'Set direction' }),
         ).toBeEnabled();
     });
 
@@ -113,7 +139,33 @@ describe('MobileEditorControls', () => {
         expect(useCameraCommandStore.getState().command?.type).toBe('pan-down');
     });
 
-    it('shows the fixed construction crosshair only for its experimental mode', () => {
+    it.each([
+        ['Pan map up', 'pan-up'],
+        ['Pan map down', 'pan-down'],
+        ['Pan map left', 'pan-left'],
+        ['Pan map right', 'pan-right'],
+        ['Zoom in', 'zoom-in'],
+        ['Zoom out', 'zoom-out'],
+        ['Rotate map left', 'rotate-left'],
+        ['Rotate map right', 'rotate-right'],
+    ] as const)(
+        'requests %s through the camera command store',
+        (label, type) => {
+            render(<MobileEditorControls />);
+
+            fireEvent.click(
+                screen.getByRole('button', { name: 'Restore Camera' }),
+            );
+            fireEvent.click(
+                screen.getByRole('button', { name: 'Toggle camera controls' }),
+            );
+            fireEvent.click(screen.getByRole('button', { name: label }));
+
+            expect(useCameraCommandStore.getState().command?.type).toBe(type);
+        },
+    );
+
+    it('shows the fixed construction crosshair only when it is selected', () => {
         const rendered = render(<FixedConstructionCrosshair />);
 
         expect(

@@ -35,8 +35,11 @@ It does not keep a separate UI-only construction stage.
 
 Build road still calls the existing construction controller and store pipeline.
 
-Invalid preview validation disables the primary action and displays the
-existing validation reason.
+Invalid final-road preview validation disables the primary action and displays
+the existing validation reason.
+
+The curved-road direction stage only requires a non-zero preview distance from
+the start point because it does not create a road segment yet.
 
 Cancel clears only the current draft and preserves the selected road tool.
 
@@ -59,6 +62,15 @@ Both Offset Pointer and Fixed Crosshair use this target.
 Touch movement continues to be physical input only.
 
 HUD confirmation performs the semantic action.
+
+Fixed Crosshair is the default mobile construction mode.
+
+It supports the complete road workflow through the contextual action row and
+Camera window buttons without a canvas tap.
+
+When an initial target is not ready, Set start uses the center of the map.
+
+Offset Pointer remains available from Options for direct touch targeting.
 
 Releasing a pointer does not confirm, cancel, or clear the target.
 
@@ -109,6 +121,9 @@ rotation row.
 They continue to send commands through `cameraCommandStore` to the existing
 `MapCameraControls` adapter.
 
+The adapter consumes commands from its animation frame so HUD commands work
+while the controller is canvas-owned.
+
 The camera window remains draggable and collapsible.
 
 Two-touch gestures retain CameraControls pinch zoom and pan behavior.
@@ -145,6 +160,8 @@ Targeted coverage includes:
 - Straight and curved previous construction stages.
 - Removal of the mobile Finish action.
 - Contextual start and direction labels.
+- An enabled Set start action before the first touch target is available.
+- A valid curved-road direction preview.
 - Downward camera command.
 - Two-finger rotation accumulation and reset behavior.
 - Explicit disabled actions for sign placement and road removal.

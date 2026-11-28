@@ -31,7 +31,7 @@ interface ConstructionPreferences {
 function readConstructionPreferences(): ConstructionPreferences {
     const defaults: ConstructionPreferences = {
         isPointerVisible: true,
-        mode: 'offset-pointer',
+        mode: 'fixed-crosshair',
         offsetDistance: 72,
     };
 

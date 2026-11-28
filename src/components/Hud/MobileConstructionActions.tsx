@@ -1,9 +1,14 @@
 import type { ReactElement } from 'react';
-import type { RoadPoint } from '#/roads/model';
-import { getTouchConstructionPoint } from '#/scene/input/fixedCrosshairPosition';
+import { canAppendRoadPoint, type RoadPoint } from '#/roads/model';
+import { CAMERA_INITIAL_TARGET } from '#/scene/camera/cameraConstants';
+import {
+    getTouchConstructionPoint,
+    setTouchConstructionPoint,
+} from '#/scene/input/fixedCrosshairPosition';
 import { editorConstructionController } from '#/scene/input/editorConstructionController';
 import { RoadIcon } from '#/components/RoadToolbar/RoadIcon';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
+import { useTouchPointerPresentationStore } from '#/state/touchPointerPresentationStore';
 import styles from './MobileConstructionActions.module.css';
 
 interface ConstructionAction {
@@ -22,7 +27,10 @@ export function MobileConstructionActions(): ReactElement | null {
     const isRoadToolActive: boolean = useRoadEditorStore(
         (state) => state.isRoadToolActive,
     );
-    const canConfirm: boolean = hasValidConstructionTarget(draft);
+    const canConfirm: boolean = hasValidConstructionTarget(
+        draft,
+        selectedRoadShape,
+    );
     const constructionAction: ConstructionAction = getConstructionAction(
         selectedRoadShape,
         draft?.points.length ?? 0,
@@ -34,11 +42,9 @@ export function MobileConstructionActions(): ReactElement | null {
     }
 
     function confirmConstruction(): void {
-        const point: RoadPoint | null = getTouchConstructionPoint();
+        const point: RoadPoint = getConstructionPoint();
 
-        if (point !== null) {
-            editorConstructionController.confirm(point);
-        }
+        editorConstructionController.confirm(point);
     }
 
     return (
@@ -78,13 +84,38 @@ export function MobileConstructionActions(): ReactElement | null {
 
 function hasValidConstructionTarget(
     draft: ReturnType<typeof useRoadEditorStore.getState>['draft'],
+    shape: ReturnType<typeof useRoadEditorStore.getState>['selectedRoadShape'],
 ): boolean {
     if (draft === null) {
-        return getTouchConstructionPoint() !== null;
+        return true;
     }
+
+    if (shape === 'curved' && draft.points.length === 1) {
+        return (
+            draft.previewPoint !== null &&
+            canAppendRoadPoint(draft.points[0], draft.previewPoint)
+        );
+    }
+
     return (
         draft.previewPoint !== null && draft.previewValidation?.isValid === true
     );
+}
+
+function getConstructionPoint(): RoadPoint {
+    const existingPoint: RoadPoint | null = getTouchConstructionPoint();
+
+    if (existingPoint !== null) {
+        return existingPoint;
+    }
+
+    const initialPoint: RoadPoint = {
+        x: CAMERA_INITIAL_TARGET[0],
+        z: CAMERA_INITIAL_TARGET[2],
+    };
+    setTouchConstructionPoint(initialPoint);
+    useTouchPointerPresentationStore.getState().setTargetPoint(initialPoint);
+    return initialPoint;
 }
 
 function getConstructionAction(

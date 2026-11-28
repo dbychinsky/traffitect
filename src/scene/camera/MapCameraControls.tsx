@@ -4,18 +4,18 @@ import {
     type CameraControls as CameraControlsApi,
 } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
-import { Box3, Vector3 } from 'three';
+import { Box3, Raycaster, Vector3, type Camera } from 'three';
 import {
     useEffect,
     useMemo,
     useRef,
-    type ComponentProps,
     type ReactElement,
     type RefObject,
 } from 'react';
 import {
     CAMERA_BOUNDARY_FRICTION,
     CAMERA_BOUNDARY_MARGIN,
+    CAMERA_INITIAL_TARGET,
     CAMERA_MAX_DISTANCE,
     CAMERA_MAX_FRAME_DELTA,
     CAMERA_MAX_POLAR_ANGLE,
@@ -35,11 +35,22 @@ import {
 import { SCENE_SURFACE_SIZE } from '#/scene/sceneConstants';
 import {
     useCameraCommandStore,
-    type CameraCommand,
+    type CameraCommandType,
 } from '#/scene/camera/cameraCommandStore';
-import { TwoFingerRotation } from '#/scene/camera/twoFingerRotation';
+import {
+    TouchCameraGesture,
+    type TouchCameraPoint,
+    type TouchCameraTransform,
+} from '#/scene/camera/touchCameraGesture';
+import type { RoadPoint } from '#/roads/model';
+import { projectScreenPointToRoad } from '#/scene/input/touchConstructionProjection';
+import {
+    TouchGestureOwnership,
+    type TouchGestureOwner,
+} from '#/scene/input/touchGestureOwnership';
 import { useMobileTargeting } from '#/scene/input/useMobileTargeting';
 import { useConstructionInputStore } from '#/state/constructionInputStore';
+import { useTouchGestureStore } from '#/state/touchGestureStore';
 
 const BUTTON_DOLLY_DISTANCE: number = 4;
 const BUTTON_ROTATION_RADIANS: number = Math.PI / 12;
@@ -59,6 +70,11 @@ const CAMERA_KEYS: ReadonlySet<CameraMovementKey> = new Set([
 interface CameraVelocity {
     horizontal: number;
     forward: number;
+}
+
+interface SingleCameraPointer {
+    readonly id: number;
+    readonly point: TouchCameraPoint;
 }
 
 /**
@@ -83,14 +99,22 @@ export function MapCameraControls(): ReactElement {
         horizontal: 0,
         forward: 0,
     });
-    const command: CameraCommand | null = useCameraCommandStore(
-        (state) => state.command,
-    );
+    const lastCameraCommandId: RefObject<number> = useRef<number>(0);
+    const camera = useThree((state) => state.camera);
     const canvas: HTMLCanvasElement = useThree((state) => state.gl.domElement);
-    const touchRotation: RefObject<TwoFingerRotation> =
-        useRef<TwoFingerRotation>(new TwoFingerRotation());
+    const touchCameraGesture: RefObject<TouchCameraGesture> =
+        useRef<TouchCameraGesture>(new TouchCameraGesture());
+    const touchGestureOwnership: RefObject<TouchGestureOwnership> =
+        useRef<TouchGestureOwnership>(new TouchGestureOwnership());
+    const touchRaycaster: RefObject<Raycaster> = useRef<Raycaster>(
+        new Raycaster(),
+    );
+    const singleCameraPointer: RefObject<SingleCameraPointer | null> =
+        useRef<SingleCameraPointer | null>(null);
     const constructionMode = useConstructionInputStore((state) => state.mode);
     const isMobileTargetingActive: boolean = useMobileTargeting();
+    const isOffsetTargeting: boolean =
+        isMobileTargetingActive && constructionMode === 'offset-pointer';
     const mouseButtons: { left: 0; middle: 1; right: 4; wheel: 16 } = useMemo(
         () => ({
             left: CameraControlsImpl.ACTION.NONE,
@@ -99,19 +123,6 @@ export function MapCameraControls(): ReactElement {
             wheel: CameraControlsImpl.ACTION.DOLLY,
         }),
         [],
-    );
-    const touches = useMemo<
-        NonNullable<ComponentProps<typeof CameraControls>['touches']>
-    >(
-        () => ({
-            one:
-                isMobileTargetingActive && constructionMode === 'offset-pointer'
-                    ? CameraControlsImpl.ACTION.NONE
-                    : CameraControlsImpl.ACTION.TOUCH_TRUCK,
-            two: CameraControlsImpl.ACTION.TOUCH_DOLLY_TRUCK,
-            three: CameraControlsImpl.ACTION.TOUCH_DOLLY_TRUCK,
-        }),
-        [constructionMode, isMobileTargetingActive],
     );
 
     useEffect(() => {
@@ -152,94 +163,149 @@ export function MapCameraControls(): ReactElement {
     }, [cameraBoundary]);
 
     useEffect(() => {
-        function addTouchPointer(event: PointerEvent): void {
-            if (event.pointerType === 'touch') {
-                touchRotation.current.addPointer(event.pointerId, {
-                    x: event.clientX,
-                    y: event.clientY,
-                });
-            }
-        }
+        camera.lookAt(...CAMERA_INITIAL_TARGET);
+        camera.updateMatrixWorld();
+        controlsRef.current?.setLookAt(
+            camera.position.x,
+            camera.position.y,
+            camera.position.z,
+            ...CAMERA_INITIAL_TARGET,
+            false,
+        );
+    }, [camera]);
 
-        function rotateForTouchMove(event: PointerEvent): void {
+    useEffect(() => {
+        function onPointerDown(event: PointerEvent): void {
             if (event.pointerType !== 'touch') {
                 return;
             }
 
-            const rotation: number = touchRotation.current.updatePointer(
+            const point: TouchCameraPoint = getTouchPoint(event);
+            touchCameraGesture.current.addPointer(event.pointerId, point);
+            const owner: TouchGestureOwner =
+                touchGestureOwnership.current.begin(
+                    event.pointerId,
+                    isOffsetTargeting,
+                );
+            synchronizeTouchGestureOwner(owner);
+
+            if (owner === 'editor-targeting') {
+                return;
+            }
+
+            captureTouchPointer(canvas, event.pointerId);
+            if (owner === 'single-camera') {
+                singleCameraPointer.current = {
+                    id: event.pointerId,
+                    point,
+                };
+            }
+            blockEditorTouchEvent(event);
+        }
+
+        function onPointerMove(event: PointerEvent): void {
+            if (
+                event.pointerType !== 'touch' ||
+                !touchGestureOwnership.current.hasPointer(event.pointerId)
+            ) {
+                return;
+            }
+
+            const point: TouchCameraPoint = getTouchPoint(event);
+            const transform: TouchCameraTransform | null =
+                touchCameraGesture.current.updatePointer(
+                    event.pointerId,
+                    point,
+                );
+            const owner: TouchGestureOwner =
+                touchGestureOwnership.current.getOwner();
+
+            if (owner === 'single-camera') {
+                updateSinglePointerCamera(
+                    controlsRef.current,
+                    camera,
+                    canvas,
+                    touchRaycaster.current,
+                    singleCameraPointer,
+                    event.pointerId,
+                    point,
+                );
+                blockEditorTouchEvent(event);
+                return;
+            }
+
+            if (owner === 'multi-camera' && transform !== null) {
+                applyTouchCameraTransform(
+                    controlsRef.current,
+                    camera,
+                    canvas,
+                    touchRaycaster.current,
+                    transform,
+                );
+            }
+            if (owner !== 'editor-targeting') {
+                blockEditorTouchEvent(event);
+            }
+        }
+
+        function finishPointer(event: PointerEvent): void {
+            if (
+                event.pointerType !== 'touch' ||
+                !touchGestureOwnership.current.hasPointer(event.pointerId)
+            ) {
+                return;
+            }
+
+            const previousOwner: TouchGestureOwner =
+                touchGestureOwnership.current.getOwner();
+            touchCameraGesture.current.removePointer(event.pointerId);
+            const owner: TouchGestureOwner = touchGestureOwnership.current.end(
                 event.pointerId,
-                { x: event.clientX, y: event.clientY },
             );
-            if (rotation !== 0) {
-                controlsRef.current?.rotate(-rotation, 0, false);
+            synchronizeTouchGestureOwner(owner);
+            if (singleCameraPointer.current?.id === event.pointerId) {
+                singleCameraPointer.current = null;
+            }
+
+            if (previousOwner !== 'editor-targeting') {
+                blockEditorTouchEvent(event);
             }
         }
 
-        function removeTouchPointer(event: PointerEvent): void {
-            if (event.pointerType === 'touch') {
-                touchRotation.current.removePointer(event.pointerId);
-            }
+        function resetTouchCameraGesture(): void {
+            touchCameraGesture.current.reset();
+            touchGestureOwnership.current.reset();
+            singleCameraPointer.current = null;
+            synchronizeTouchGestureOwner('idle');
         }
 
-        function resetTouchRotation(): void {
-            touchRotation.current.reset();
-        }
-
-        canvas.addEventListener('pointerdown', addTouchPointer);
-        canvas.addEventListener('pointermove', rotateForTouchMove);
-        canvas.addEventListener('pointerup', removeTouchPointer);
-        canvas.addEventListener('pointercancel', removeTouchPointer);
-        window.addEventListener('blur', resetTouchRotation);
-        window.addEventListener('orientationchange', resetTouchRotation);
+        canvas.addEventListener('pointerdown', onPointerDown, true);
+        canvas.addEventListener('pointermove', onPointerMove, true);
+        canvas.addEventListener('pointerup', finishPointer, true);
+        canvas.addEventListener('pointercancel', finishPointer, true);
+        canvas.addEventListener('lostpointercapture', finishPointer, true);
+        window.addEventListener('blur', resetTouchCameraGesture);
+        window.addEventListener('orientationchange', resetTouchCameraGesture);
+        window.addEventListener('resize', resetTouchCameraGesture);
 
         return () => {
-            canvas.removeEventListener('pointerdown', addTouchPointer);
-            canvas.removeEventListener('pointermove', rotateForTouchMove);
-            canvas.removeEventListener('pointerup', removeTouchPointer);
-            canvas.removeEventListener('pointercancel', removeTouchPointer);
-            window.removeEventListener('blur', resetTouchRotation);
-            window.removeEventListener('orientationchange', resetTouchRotation);
+            canvas.removeEventListener('pointerdown', onPointerDown, true);
+            canvas.removeEventListener('pointermove', onPointerMove, true);
+            canvas.removeEventListener('pointerup', finishPointer, true);
+            canvas.removeEventListener('pointercancel', finishPointer, true);
+            canvas.removeEventListener(
+                'lostpointercapture',
+                finishPointer,
+                true,
+            );
+            window.removeEventListener('blur', resetTouchCameraGesture);
+            window.removeEventListener(
+                'orientationchange',
+                resetTouchCameraGesture,
+            );
+            window.removeEventListener('resize', resetTouchCameraGesture);
         };
-    }, [canvas, touchRotation]);
-
-    useEffect(() => {
-        const controls: CameraControlsImpl | null = controlsRef.current;
-
-        if (command === null || controls === null) {
-            return;
-        }
-
-        if (command.type === 'zoom-in') {
-            controls.dolly(BUTTON_DOLLY_DISTANCE, true);
-            return;
-        }
-        if (command.type === 'zoom-out') {
-            controls.dolly(-BUTTON_DOLLY_DISTANCE, true);
-            return;
-        }
-        if (command.type === 'rotate-left') {
-            controls.rotate(BUTTON_ROTATION_RADIANS, 0, true);
-            return;
-        }
-        if (command.type === 'rotate-right') {
-            controls.rotate(-BUTTON_ROTATION_RADIANS, 0, true);
-            return;
-        }
-        if (command.type === 'pan-left') {
-            controls.truck(-BUTTON_TRUCK_DISTANCE, 0, true);
-            return;
-        }
-        if (command.type === 'pan-right') {
-            controls.truck(BUTTON_TRUCK_DISTANCE, 0, true);
-            return;
-        }
-        if (command.type === 'pan-up') {
-            controls.forward(BUTTON_TRUCK_DISTANCE, true);
-            return;
-        }
-
-        controls.forward(-BUTTON_TRUCK_DISTANCE, true);
-    }, [command]);
+    }, [camera, canvas, isOffsetTargeting]);
 
     useFrame((_, delta) => {
         const controls: CameraControlsImpl | null = controlsRef.current;
@@ -247,6 +313,7 @@ export function MapCameraControls(): ReactElement {
         if (controls === null) {
             return;
         }
+        applyPendingCameraCommand(controls, lastCameraCommandId);
 
         const movement: CameraMovementInput = getCameraMovement(
             pressedKeys.current,
@@ -294,7 +361,11 @@ export function MapCameraControls(): ReactElement {
             minPolarAngle={CAMERA_MIN_POLAR_ANGLE}
             mouseButtons={mouseButtons}
             smoothTime={CAMERA_SMOOTH_TIME}
-            touches={touches}
+            touches={{
+                one: CameraControlsImpl.ACTION.NONE,
+                two: CameraControlsImpl.ACTION.NONE,
+                three: CameraControlsImpl.ACTION.NONE,
+            }}
             truckSpeed={CAMERA_TRUCK_SPEED}
         />
     );
@@ -302,6 +373,170 @@ export function MapCameraControls(): ReactElement {
 
 function isCameraKey(code: string): code is CameraMovementKey {
     return CAMERA_KEYS.has(code as CameraMovementKey);
+}
+
+function applyCameraCommand(
+    controls: CameraControlsImpl,
+    commandType: CameraCommandType,
+): void {
+    if (commandType === 'zoom-in') {
+        void controls.dolly(BUTTON_DOLLY_DISTANCE, true);
+        return;
+    }
+    if (commandType === 'zoom-out') {
+        void controls.dolly(-BUTTON_DOLLY_DISTANCE, true);
+        return;
+    }
+    if (commandType === 'rotate-left' || commandType === 'rotate-right') {
+        const rotation: number =
+            commandType === 'rotate-left'
+                ? BUTTON_ROTATION_RADIANS
+                : -BUTTON_ROTATION_RADIANS;
+        void controls.rotate(rotation, 0, true);
+        return;
+    }
+    if (commandType === 'pan-left' || commandType === 'pan-right') {
+        const distance: number =
+            commandType === 'pan-left'
+                ? -BUTTON_TRUCK_DISTANCE
+                : BUTTON_TRUCK_DISTANCE;
+        void controls.truck(distance, 0, true);
+        return;
+    }
+
+    const distance: number =
+        commandType === 'pan-up'
+            ? BUTTON_TRUCK_DISTANCE
+            : -BUTTON_TRUCK_DISTANCE;
+    void controls.forward(distance, true);
+}
+
+function applyPendingCameraCommand(
+    controls: CameraControlsImpl,
+    lastCommandId: RefObject<number>,
+): void {
+    const command = useCameraCommandStore.getState().command;
+
+    if (command === null || command.id <= lastCommandId.current) {
+        return;
+    }
+
+    lastCommandId.current = command.id;
+    applyCameraCommand(controls, command.type);
+}
+
+function synchronizeTouchGestureOwner(owner: TouchGestureOwner): void {
+    useTouchGestureStore.getState().setOwner(owner);
+}
+
+function getTouchPoint(event: PointerEvent): TouchCameraPoint {
+    return { x: event.clientX, y: event.clientY };
+}
+
+function blockEditorTouchEvent(event: PointerEvent): void {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+}
+
+function captureTouchPointer(
+    canvas: HTMLCanvasElement,
+    pointerId: number,
+): void {
+    try {
+        canvas.setPointerCapture(pointerId);
+    } catch (error) {
+        if (
+            !(error instanceof DOMException) ||
+            error.name !== 'NotFoundError'
+        ) {
+            throw error;
+        }
+    }
+}
+
+function updateSinglePointerCamera(
+    controls: CameraControlsImpl | null,
+    camera: Camera,
+    canvas: HTMLCanvasElement,
+    raycaster: Raycaster,
+    activePointer: RefObject<SingleCameraPointer | null>,
+    pointerId: number,
+    point: TouchCameraPoint,
+): void {
+    if (controls === null || activePointer.current?.id !== pointerId) {
+        return;
+    }
+
+    moveCameraForTouchAnchor(
+        controls,
+        camera,
+        canvas,
+        raycaster,
+        activePointer.current.point,
+        point,
+    );
+    activePointer.current = { id: pointerId, point };
+}
+
+function applyTouchCameraTransform(
+    controls: CameraControlsImpl | null,
+    camera: Camera,
+    canvas: HTMLCanvasElement,
+    raycaster: Raycaster,
+    transform: TouchCameraTransform,
+): void {
+    if (controls === null) {
+        return;
+    }
+
+    void controls.dollyTo(controls.distance * transform.zoomRatio, false);
+    void controls.rotate(-transform.rotation, 0, false);
+    controls.update(0);
+    moveCameraForTouchAnchor(
+        controls,
+        camera,
+        canvas,
+        raycaster,
+        transform.previousAnchor,
+        transform.anchor,
+    );
+}
+
+function moveCameraForTouchAnchor(
+    controls: CameraControlsImpl,
+    camera: Camera,
+    canvas: HTMLCanvasElement,
+    raycaster: Raycaster,
+    previousScreenPoint: TouchCameraPoint,
+    screenPoint: TouchCameraPoint,
+): void {
+    const previousAnchor: RoadPoint | null = projectScreenPointToRoad(
+        camera,
+        canvas,
+        previousScreenPoint.x,
+        previousScreenPoint.y,
+        raycaster,
+    );
+    const anchor: RoadPoint | null = projectScreenPointToRoad(
+        camera,
+        canvas,
+        screenPoint.x,
+        screenPoint.y,
+        raycaster,
+    );
+
+    if (previousAnchor === null || anchor === null) {
+        return;
+    }
+
+    const target: Vector3 = controls.getTarget(new Vector3(), true);
+    void controls.moveTo(
+        target.x + previousAnchor.x - anchor.x,
+        target.y,
+        target.z + previousAnchor.z - anchor.z,
+        false,
+    );
+    controls.update(0);
 }
 
 function isEditableTarget(target: EventTarget | null): boolean {
