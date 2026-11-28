@@ -42,25 +42,18 @@ describe('road weight in a continuous flow', () => {
         );
     });
 
-    it('lets the light road through a dense heavy stream by courtesy', () => {
+    it('does not apply courtesy to a junction with a multilane approach', () => {
         const result: FlowResult = runFlow(5);
 
-        expect(result.completedSideVehicleCount).toBeGreaterThanOrEqual(
-            result.spawnedSideVehicleCount - 3,
-        );
+        expect(result.completedSideVehicleCount).toBe(0);
+        expect(result.flashingVehicleIds.size).toBe(0);
     });
 
-    it('makes a steady heavy stream that leaves no gap let long-waiting light road vehicles go and flash their headlights', () => {
+    it('keeps a wide junction unchanged under a dense heavy stream', () => {
         const result: FlowResult = runFlow(3);
 
-        // Without courtesy no light road vehicle gets through in this flow.
-        expect(result.completedSideVehicleCount).toBeGreaterThanOrEqual(10);
-        expect(result.flashingVehicleIds.size).toBeGreaterThan(0);
-        expect(
-            [...result.flashingVehicleIds].every((id) =>
-                id.startsWith('main-'),
-            ),
-        ).toBe(true);
+        expect(result.completedSideVehicleCount).toBe(0);
+        expect(result.flashingVehicleIds.size).toBe(0);
     });
 });
 

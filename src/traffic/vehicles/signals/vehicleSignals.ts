@@ -25,9 +25,19 @@ export interface VehicleSignalState {
      */
     readonly hazardLights: boolean;
     /**
+     * Elapsed simulated time of an optional two-flash gratitude sequence.
+     * Undefined keeps the ordinary continuously flashing hazard behavior.
+     */
+    readonly hazardFlashElapsedSeconds?: number;
+    /**
      * Flashes the headlights to let a long-waiting vehicle go first.
      */
     readonly headlightFlash: boolean;
+    /**
+     * Elapsed simulated time of a two-flash courtesy offer.
+     * Undefined uses render time for standalone signal previews.
+     */
+    readonly headlightFlashElapsedSeconds?: number;
     /**
      * Lit together with the headlights.
      */
@@ -56,13 +66,23 @@ export const SIGNALS_OFF: VehicleSignalState = Object.freeze({
  */
 export const TURN_SIGNAL_FLASH_FREQUENCY_HERTZ: number = 1.5;
 /**
- * Duration of the headlight flash that lets a waiting vehicle go first.
+ * Duration of one courtesy headlight or gratitude hazard flash.
  */
-export const HEADLIGHT_FLASH_SECONDS: number = 1.2;
+export const COURTESY_FLASH_DURATION_SECONDS: number = 0.2;
 /**
- * Flash frequency of a headlight flash, fast enough for a few short blinks.
+ * Dark interval between the two courtesy flashes.
  */
-export const HEADLIGHT_FLASH_FREQUENCY_HERTZ: number = 3;
+export const COURTESY_FLASH_INTERVAL_SECONDS: number = 0.25;
+/**
+ * Number of flashes in a courtesy offer and gratitude acknowledgement.
+ */
+export const COURTESY_FLASH_COUNT: number = 2;
+/**
+ * Complete duration of one two-flash courtesy signal sequence.
+ */
+export const COURTESY_FLASH_SEQUENCE_SECONDS: number =
+    COURTESY_FLASH_DURATION_SECONDS * COURTESY_FLASH_COUNT +
+    COURTESY_FLASH_INTERVAL_SECONDS;
 
 /**
  * Returns whether the flashing headlights of a vehicle are lit at the given
@@ -76,9 +96,9 @@ export function isHeadlightFlashLit(
         return false;
     }
 
-    const phase: number = (timeSeconds * HEADLIGHT_FLASH_FREQUENCY_HERTZ) % 1;
-
-    return phase >= 0 && phase < 0.5;
+    return isCourtesyFlashSequenceLit(
+        signals.headlightFlashElapsedSeconds ?? timeSeconds,
+    );
 }
 
 /**
@@ -101,8 +121,8 @@ export function isLeftTurnLampLit(
     timeSeconds: number,
 ): boolean {
     return (
-        (signals.turnSignal === 'left' || signals.hazardLights) &&
-        isFlashingLampLit(timeSeconds)
+        (signals.turnSignal === 'left' && isFlashingLampLit(timeSeconds)) ||
+        (signals.hazardLights && isHazardLightLit(signals, timeSeconds))
     );
 }
 
@@ -114,7 +134,38 @@ export function isRightTurnLampLit(
     timeSeconds: number,
 ): boolean {
     return (
-        (signals.turnSignal === 'right' || signals.hazardLights) &&
-        isFlashingLampLit(timeSeconds)
+        (signals.turnSignal === 'right' && isFlashingLampLit(timeSeconds)) ||
+        (signals.hazardLights && isHazardLightLit(signals, timeSeconds))
     );
+}
+
+/**
+ * Returns whether a finite two-flash courtesy sequence is lit at an elapsed
+ * simulated time.
+ */
+export function isCourtesyFlashSequenceLit(elapsedSeconds: number): boolean {
+    if (
+        elapsedSeconds < 0 ||
+        elapsedSeconds >= COURTESY_FLASH_SEQUENCE_SECONDS
+    ) {
+        return false;
+    }
+
+    const secondFlashStart: number =
+        COURTESY_FLASH_DURATION_SECONDS + COURTESY_FLASH_INTERVAL_SECONDS;
+
+    return (
+        elapsedSeconds < COURTESY_FLASH_DURATION_SECONDS ||
+        (elapsedSeconds >= secondFlashStart &&
+            elapsedSeconds < secondFlashStart + COURTESY_FLASH_DURATION_SECONDS)
+    );
+}
+
+function isHazardLightLit(
+    signals: VehicleSignalState,
+    timeSeconds: number,
+): boolean {
+    return signals.hazardFlashElapsedSeconds === undefined
+        ? isFlashingLampLit(timeSeconds)
+        : isCourtesyFlashSequenceLit(signals.hazardFlashElapsedSeconds);
 }

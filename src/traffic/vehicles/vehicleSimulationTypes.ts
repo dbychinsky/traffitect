@@ -2,18 +2,29 @@ import type { VehicleTypeId } from '#/traffic/vehicles/vehicleTypes';
 import type { TrafficSign } from '#/roads/trafficSigns';
 import type { VehicleBlockingDependency } from '#/traffic/vehicles/vehicleGridlock';
 import type { VehicleId } from '#/traffic/vehicles/vehicleModel';
+import type {
+    CourtesyConfiguration,
+    CourtesyDiagnostics,
+} from '#/traffic/vehicles/junctionCourtesy';
 
 /**
  * Reports junction admission and clearance events collected by the simulation.
  */
 export interface JunctionSimulationMetrics {
     readonly blockedExitAdmissionDenials: number;
+    readonly courtesyAcceptedOffers: number;
+    readonly courtesyCompletedAgreements: number;
+    readonly courtesyExpiredOrCancelledAgreements: number;
+    readonly courtesyOpportunities: number;
+    readonly courtesyRejectedOffers: number;
     readonly deadlockBreakResolutions: number;
     readonly deadlockRecoveryAttempts: number;
     readonly priorityCycleResolutions: number;
     readonly resolvedDeadlocks: number;
     readonly successfulJunctionExits: number;
     readonly totalJunctionAdmissions: number;
+    readonly activeCourtesyAgreements: number;
+    readonly eligibleCourtesyJunctionCount: number;
 }
 
 /**
@@ -41,6 +52,7 @@ export interface TrafficSimulationDiagnostics {
     readonly blockingDependencies: readonly VehicleBlockingState[];
     readonly deadlockedVehicleIds: readonly VehicleId[];
     readonly deadlockGroups: readonly TrafficDeadlockGroup[];
+    readonly courtesy: CourtesyDiagnostics;
     readonly deadlockRecoveryAttempts: number;
     readonly movingVehicleIds: readonly VehicleId[];
     readonly resolvedDeadlocks: number;
@@ -72,6 +84,11 @@ export interface JunctionCrossingStop {
  * Configures deterministic movement for a vehicle simulation instance.
  */
 export interface VehicleSimulationOptions {
+    /**
+     * Overrides the deterministic voluntary-yielding parameters for a simulation
+     * scenario without exposing gameplay HUD controls.
+     */
+    readonly courtesy?: Partial<CourtesyConfiguration>;
     /**
      * Semantic signs that control junction admission for this simulation.
      */

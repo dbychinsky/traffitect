@@ -435,6 +435,13 @@ vehicle data.
   Independent approaches may receive concurrent grants, while a receiving-lane
   reservation is held until its vehicle enters the connection.
   Blocked receiving lanes remain ineligible.
+  `junctionCourtesy.ts` adds a bounded optional agreement only for simple
+  three- or four-approach junctions with at most one incoming and outgoing lane
+  per approach.
+  It derives this from lane topology, keeps one deterministic seeded agreement
+  per junction, and never bypasses STOP, YIELD, capacity, reservations,
+  conflicts, collision planning, or priority-cycle resolution.
+  See [Driver Courtesy](../development/driver-courtesy.md).
 - Keep Clear admission checks the complete vehicle length, the receiving-lane
   leader gap, and receiving-lane reservations held by committed or granted
   connection movements.

@@ -113,7 +113,7 @@ describe('flashing lamps', () => {
         expect(isRightTurnLampLit(hazard, 0)).toBe(true);
     });
 
-    it('blinks the headlights faster than a turn signal while they flash', () => {
+    it('uses two short headlights flashes for a courtesy offer', () => {
         const flash: VehicleSignalState = {
             ...SIGNALS_OFF,
             headlightFlash: true,
@@ -121,7 +121,9 @@ describe('flashing lamps', () => {
 
         expect(isHeadlightFlashLit(flash, 0)).toBe(true);
         expect(isHeadlightFlashLit(flash, 0.2)).toBe(false);
-        expect(isHeadlightFlashLit(flash, 0.35)).toBe(true);
+        expect(isHeadlightFlashLit(flash, 0.35)).toBe(false);
+        expect(isHeadlightFlashLit(flash, 0.5)).toBe(true);
+        expect(isHeadlightFlashLit(flash, 0.7)).toBe(false);
         expect(isHeadlightFlashLit(SIGNALS_OFF, 0)).toBe(false);
     });
 });

@@ -30,15 +30,17 @@ export interface VehicleRuntime {
      */
     completedStopConnectionId: LaneConnectionId | null;
     /**
-     * Remaining seconds of the headlight flash that tells a long-waiting
-     * vehicle to go first.
+     * Elapsed simulated seconds of an active courtesy headlight sequence.
      */
-    headlightFlashSeconds: number;
+    headlightFlashElapsedSeconds: number | null;
     /**
-     * Marks a vehicle with priority that waits to let a long-waiting vehicle
-     * go first.
+     * Elapsed simulated seconds of an active gratitude hazard sequence.
      */
-    isGivingWay: boolean;
+    gratitudeHazardFlashElapsedSeconds: number | null;
+    /**
+     * Defers gratitude until no directional turn signal remains required.
+     */
+    isGratitudePending: boolean;
     reactionDelayRemainingSeconds: number;
     route: VehicleRoute | null;
     routePaths: readonly VehicleRoutePath[];
@@ -179,8 +181,9 @@ export function createVehicleRuntime(
             completedStopConnectionId: null,
             currentVehicle: unavailableVehicle,
             dynamics,
-            headlightFlashSeconds: 0,
-            isGivingWay: false,
+            gratitudeHazardFlashElapsedSeconds: null,
+            headlightFlashElapsedSeconds: null,
+            isGratitudePending: false,
             reactionDelayRemainingSeconds: 0,
             previousVehicle: unavailableVehicle,
             route: null,
@@ -209,8 +212,9 @@ export function createVehicleRuntime(
         completedStopConnectionId: null,
         currentVehicle: initialVehicle,
         dynamics,
-        headlightFlashSeconds: 0,
-        isGivingWay: false,
+        gratitudeHazardFlashElapsedSeconds: null,
+        headlightFlashElapsedSeconds: null,
+        isGratitudePending: false,
         reactionDelayRemainingSeconds: 0,
         previousVehicle: initialVehicle,
         route,

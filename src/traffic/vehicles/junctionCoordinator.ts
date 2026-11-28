@@ -14,6 +14,13 @@ import type { IntersectionConflictGraph } from '#/traffic/intersections/intersec
 import type { IntersectionPriorityGraph } from '#/traffic/intersections/priorityModel';
 import { DEFAULT_FIXED_STEP_SECONDS } from '#/traffic/vehicles/fixedStep';
 import {
+    JunctionCourtesyController,
+    type CourtesyConfiguration,
+    type CourtesyDiagnostics,
+    type CourtesyLifecycleEvents,
+    type CourtesyOpportunity,
+} from '#/traffic/vehicles/junctionCourtesy';
+import {
     compareVehicles,
     createConnectionPairKey,
     findYieldCycles,
@@ -48,20 +55,14 @@ const GAP_PRIORITY_REASONS: ReadonlySet<string> = new Set([
     'left-turn-yields-to-oncoming-straight',
 ]);
 /**
- * Waiting time after which a vehicle that yields by a priority order is let
- * through by the vehicles it yields to.
+ * Ordinary priority relationships that a specific driver may voluntarily defer.
+ * STOP completion and every other conflicting movement remain independent.
  */
-const COURTESY_WAIT_SECONDS: number = 10;
-/**
- * Priority reasons that a vehicle with priority may waive for a vehicle that
- * has waited long enough.
- * These are the strict orders of gap acceptance plus traffic signs.
- */
-const COURTESY_PRIORITY_REASONS: ReadonlySet<string> = new Set([
+const VOLUNTARY_COURTESY_PRIORITY_REASONS: ReadonlySet<string> = new Set([
     ...GAP_PRIORITY_REASONS,
+    'priority-to-right',
     'traffic-sign-control',
 ]);
-
 /**
  * Describes one vehicle that is approaching or occupying a junction movement.
  */
@@ -130,6 +131,15 @@ export interface JunctionVehicleState {
  */
 export interface JunctionAdmissionDecision {
     readonly blockedConnectionIds: ReadonlySet<LaneConnectionId>;
+    /**
+     * Receiving drivers whose completed courtesy-assisted maneuver may trigger
+     * a visual gratitude signal.
+     */
+    readonly courtesyCompletedReceivingVehicleIds: ReadonlySet<string>;
+    /**
+     * Yielding drivers that created an agreement and should flash headlights.
+     */
+    readonly courtesyOfferedYieldingVehicleIds: ReadonlySet<string>;
     readonly deadlockBreakResolutions: number;
     /**
      * Vehicles with priority that wait to let a long-waiting vehicle go first.
@@ -137,14 +147,6 @@ export interface JunctionAdmissionDecision {
     readonly givingWayVehicleIds: ReadonlySet<string>;
     readonly priorityCycleResolutions: number;
     readonly yieldingVehicleIds: ReadonlySet<string>;
-}
-
-/**
- * Counts the steps a vehicle has spent at the head of its approach.
- */
-interface ApproachHeadWait {
-    readonly connectionId: LaneConnectionId;
-    ticks: number;
 }
 
 /**
@@ -171,21 +173,7 @@ export class JunctionCoordinator {
         string
     > = new Map();
     private readonly mergeFairnessWaitTicks: number;
-    private readonly courtesyWaitTicks: number;
-    /**
-     * Steps that each vehicle has spent at the head of its approach, with the
-     * connection it waits for, by vehicle ID.
-     */
-    private readonly headWaitByVehicleId: Map<string, ApproachHeadWait> =
-        new Map();
-    /**
-     * Connection of each long-waiting vehicle that the vehicles with priority
-     * let through, by vehicle ID.
-     */
-    private readonly courtesyConnectionByVehicleId: Map<
-        string,
-        LaneConnectionId
-    > = new Map();
+    private readonly courtesyController: JunctionCourtesyController;
     private readonly conflictedConnectionIds: ReadonlySet<LaneConnectionId>;
     private readonly approachControlsByConnection: ReadonlyMap<
         LaneConnectionId,
@@ -204,14 +192,16 @@ export class JunctionCoordinator {
         graph: LaneGraph,
         fixedStepSeconds: number = DEFAULT_FIXED_STEP_SECONDS,
         trafficSigns: readonly TrafficSign[] = [],
+        courtesyConfiguration?: CourtesyConfiguration,
     ) {
         this.mergeFairnessWaitTicks = Math.max(
             1,
             Math.round(MERGE_FAIRNESS_WAIT_SECONDS / fixedStepSeconds),
         );
-        this.courtesyWaitTicks = Math.max(
-            1,
-            Math.round(COURTESY_WAIT_SECONDS / fixedStepSeconds),
+        this.courtesyController = new JunctionCourtesyController(
+            graph,
+            fixedStepSeconds,
+            courtesyConfiguration,
         );
         const conflicts: IntersectionConflictGraph =
             buildIntersectionConflicts(graph);
@@ -254,6 +244,13 @@ export class JunctionCoordinator {
     }
 
     /**
+     * Returns courtesy metrics accumulated by this coordinator.
+     */
+    getCourtesyDiagnostics(): CourtesyDiagnostics {
+        return this.courtesyController.getDiagnostics();
+    }
+
+    /**
      * Returns approaching vehicles that must wait before entering a connection.
      */
     getYieldingVehicleIds(
@@ -290,16 +287,33 @@ export class JunctionCoordinator {
             ...approachingVehicles,
             ...vehicles.filter((vehicle) => vehicle.isInConnection),
         ];
-
-        this.updateCourtesyVehicles(approachingVehicles, jammedConnectionIds);
+        const courtesyEvents: MutableCourtesyEvents =
+            createMutableCourtesyEvents(
+                this.courtesyController.advance(
+                    approachingVehicles,
+                    allVehicles,
+                ),
+            );
 
         // A vehicle that would make a vehicle with priority brake waits for it.
-        const yieldingToOncomingIds: ReadonlySet<string> =
+        let yieldingToOncomingIds: ReadonlySet<string> =
             this.findVehiclesYieldingToOncoming(
                 approachingVehicles,
                 [...distantVehicles, ...approachingVehicles],
                 blockedConnectionIds,
             );
+        this.evaluateCourtesyOpportunities(
+            approachingVehicles,
+            blockedConnectionIds,
+            jammedConnectionIds,
+            yieldingToOncomingIds,
+            courtesyEvents,
+        );
+        yieldingToOncomingIds = this.findVehiclesYieldingToOncoming(
+            approachingVehicles,
+            [...distantVehicles, ...approachingVehicles],
+            blockedConnectionIds,
+        );
 
         this.releaseInactiveGrants(
             vehicles,
@@ -426,7 +440,7 @@ export class JunctionCoordinator {
             deadlockCandidates.length < approachingVehicles.length ||
             approachingVehicles.some(
                 (vehicle) =>
-                    this.courtesyConnectionByVehicleId.has(vehicle.id) ||
+                    this.courtesyController.hasActiveAgreementFor(vehicle.id) ||
                     vehicles.some(
                         (other) =>
                             other.isInConnection &&
@@ -469,6 +483,12 @@ export class JunctionCoordinator {
 
         return Object.freeze({
             blockedConnectionIds,
+            courtesyCompletedReceivingVehicleIds: new Set(
+                courtesyEvents.completedReceivingVehicleIds,
+            ),
+            courtesyOfferedYieldingVehicleIds: new Set(
+                courtesyEvents.offeredYieldingVehicleIds,
+            ),
             deadlockBreakResolutions,
             givingWayVehicleIds: new Set(
                 approachingVehicles
@@ -488,8 +508,7 @@ export class JunctionCoordinator {
      * Clears deterministic fairness state when a simulation is reset.
      */
     reset(): void {
-        this.courtesyConnectionByVehicleId.clear();
-        this.headWaitByVehicleId.clear();
+        this.courtesyController.reset();
         this.waitingTicksByConnection.clear();
         this.activeGrantedConnectionIds.clear();
         this.grantedReceivingLaneByConnection.clear();
@@ -526,11 +545,9 @@ export class JunctionCoordinator {
      * A vehicle that cannot brake comfortably any more is already committed and
      * keeps going.
      *
-     * A steady stream on a heavy road could hold a lighter road back for as
-     * long as the stream lasts.
-     * A vehicle that has waited long enough therefore receives courtesy: it no
-     * longer waits for oncoming vehicles, and the vehicles with priority that
-     * can still brake let it go first.
+     * An active voluntary agreement can waive only the priority relation to its
+     * identified yielding driver.
+     * Other oncoming vehicles continue to block the receiver normally.
      */
     private findVehiclesYieldingToOncoming(
         approachingVehicles: readonly JunctionVehicleState[],
@@ -549,9 +566,7 @@ export class JunctionCoordinator {
         for (const vehicle of approachingVehicles) {
             if (
                 vehicle.isCommittedToEntry === true ||
-                vehicle.clearanceSeconds === undefined ||
-                // Vehicles with priority let this vehicle go first.
-                this.courtesyConnectionByVehicleId.has(vehicle.id)
+                vehicle.clearanceSeconds === undefined
             ) {
                 continue;
             }
@@ -573,6 +588,10 @@ export class JunctionCoordinator {
                         oncoming.coordinationSeconds !== undefined &&
                         oncoming.coordinationSeconds <=
                             clearanceSeconds + ONCOMING_GAP_MARGIN_SECONDS &&
+                        !this.courtesyController.isReceivingCourtesyFrom(
+                            vehicle,
+                            oncoming,
+                        ) &&
                         this.hasGapPriorityOver(oncoming, vehicle),
                 )
             ) {
@@ -646,6 +665,10 @@ export class JunctionCoordinator {
             return true;
         }
 
+        if (this.courtesyController.isReceivingCourtesyFrom(vehicle, other)) {
+            return false;
+        }
+
         if (this.givesWayTo(vehicle, other)) {
             return true;
         }
@@ -657,138 +680,18 @@ export class JunctionCoordinator {
         return getYieldingConnectionId(decision) === vehicle.connectionId;
     }
 
-    /**
-     * Grants courtesy to approaching vehicles that have waited long enough for
-     * vehicles with priority, and withdraws it from vehicles that left the
-     * approach, changed their movement or cannot enter.
-     *
-     * The waiting time counts while the vehicle is the first one of its
-     * approach.
-     * Passing traffic that fills the receiving lane does not stop the clock,
-     * because the lane frees up once the vehicles with priority let the
-     * vehicle go.
-     * A receiving lane that a standing vehicle jams withdraws courtesy, so the
-     * vehicles with priority do not wait for a vehicle that cannot go.
-     *
-     * At most one vehicle of a group of conflicting movements holds courtesy,
-     * and the longest-waiting vehicle receives it first.
-     */
-    private updateCourtesyVehicles(
-        approachingVehicles: readonly JunctionVehicleState[],
-        jammedConnectionIds: ReadonlySet<LaneConnectionId>,
-    ): void {
-        const approachingById: ReadonlyMap<string, JunctionVehicleState> =
-            new Map(
-                approachingVehicles.map((vehicle) => [vehicle.id, vehicle]),
-            );
-
-        for (const [vehicleId, headWait] of this.headWaitByVehicleId) {
-            if (
-                approachingById.get(vehicleId)?.connectionId !==
-                headWait.connectionId
-            ) {
-                this.headWaitByVehicleId.delete(vehicleId);
-            }
-        }
-
-        for (const vehicle of approachingVehicles) {
-            const headWait: ApproachHeadWait | undefined =
-                this.headWaitByVehicleId.get(vehicle.id);
-
-            if (headWait === undefined) {
-                this.headWaitByVehicleId.set(vehicle.id, {
-                    connectionId: vehicle.connectionId,
-                    ticks: 1,
-                });
-            } else {
-                headWait.ticks += 1;
-            }
-        }
-
-        for (const [vehicleId, connectionId] of this
-            .courtesyConnectionByVehicleId) {
-            if (
-                approachingById.get(vehicleId)?.connectionId !== connectionId ||
-                jammedConnectionIds.has(connectionId)
-            ) {
-                this.courtesyConnectionByVehicleId.delete(vehicleId);
-            }
-        }
-
-        const candidates: readonly JunctionVehicleState[] = approachingVehicles
-            .filter(
-                (vehicle) =>
-                    !this.courtesyConnectionByVehicleId.has(vehicle.id) &&
-                    this.canReceiveCourtesy(vehicle, jammedConnectionIds),
-            )
-            .sort(
-                (first, second) =>
-                    this.getHeadWaitTicks(second) -
-                        this.getHeadWaitTicks(first) ||
-                    this.compareAdmissionCandidates(first, second),
-            );
-
-        for (const candidate of candidates) {
-            const hasConflictingCourtesy: boolean = [
-                ...this.courtesyConnectionByVehicleId.keys(),
-            ].some((vehicleId) => {
-                const holder: JunctionVehicleState | undefined =
-                    approachingById.get(vehicleId);
-
-                return (
-                    holder !== undefined && this.hasConflict(candidate, holder)
-                );
-            });
-
-            if (!hasConflictingCourtesy) {
-                this.courtesyConnectionByVehicleId.set(
-                    candidate.id,
-                    candidate.connectionId,
-                );
-            }
-        }
-    }
-
-    /**
-     * Returns whether a vehicle waits at its stop line long enough to be let
-     * through.
-     */
-    private canReceiveCourtesy(
-        vehicle: JunctionVehicleState,
-        jammedConnectionIds: ReadonlySet<LaneConnectionId>,
-    ): boolean {
-        return (
-            this.getHeadWaitTicks(vehicle) >= this.courtesyWaitTicks &&
-            (vehicle.speed ?? 0) <= ONCOMING_MINIMUM_SPEED &&
-            !jammedConnectionIds.has(vehicle.connectionId) &&
-            !this.requiresMandatoryStop(vehicle)
-        );
-    }
-
-    private getHeadWaitTicks(vehicle: JunctionVehicleState): number {
-        return this.headWaitByVehicleId.get(vehicle.id)?.ticks ?? 0;
-    }
-
-    /**
-     * Returns whether a vehicle waits to let a long-waiting vehicle go first.
-     */
     private isGivingWay(
         vehicle: JunctionVehicleState,
         approachingVehicles: readonly JunctionVehicleState[],
     ): boolean {
-        return (
-            this.courtesyConnectionByVehicleId.size > 0 &&
-            approachingVehicles.some((other) => this.givesWayTo(vehicle, other))
+        return approachingVehicles.some((other) =>
+            this.givesWayTo(vehicle, other),
         );
     }
 
     /**
-     * Returns whether a vehicle with priority waives it for a vehicle that holds
-     * courtesy.
-     *
-     * Only a vehicle that has not entered and can still brake comfortably
-     * waives its priority.
-     * The long-waiting vehicle still waits for the others.
+     * Returns whether the first driver currently defers to the second driver's
+     * specific courtesy agreement.
      */
     private givesWayTo(
         giver: JunctionVehicleState,
@@ -798,26 +701,118 @@ export class JunctionCoordinator {
             giver.id === receiver.id ||
             giver.isInConnection ||
             giver.isCommittedToEntry === true ||
-            receiver.isInConnection ||
-            this.courtesyConnectionByVehicleId.get(receiver.id) !==
-                receiver.connectionId
+            receiver.isInConnection
         ) {
             return false;
         }
 
-        const decision: IntersectionPriorityDecisionEntry | undefined =
-            this.decisionsByPair.get(
-                createConnectionPairKey(
-                    giver.connectionId,
-                    receiver.connectionId,
-                ),
+        return this.courtesyController.isYieldingTo(giver, receiver);
+    }
+
+    /**
+     * Evaluates at most one opportunity per eligible junction for this fixed
+     * step, after ordinary oncoming safety has been established.
+     */
+    private evaluateCourtesyOpportunities(
+        approachingVehicles: readonly JunctionVehicleState[],
+        blockedConnectionIds: ReadonlySet<LaneConnectionId>,
+        jammedConnectionIds: ReadonlySet<LaneConnectionId>,
+        yieldingToOncomingIds: ReadonlySet<string>,
+        events: MutableCourtesyEvents,
+    ): void {
+        const evaluatedNodeIds: Set<string> = new Set();
+        const courtesyBlockedConnectionIds: ReadonlySet<LaneConnectionId> =
+            new Set([...blockedConnectionIds, ...jammedConnectionIds]);
+        const receivers: readonly JunctionVehicleState[] =
+            this.courtesyController.getEligibleReceivers(
+                approachingVehicles,
+                courtesyBlockedConnectionIds,
             );
 
-        return (
-            decision !== undefined &&
-            COURTESY_PRIORITY_REASONS.has(decision.reason) &&
-            getYieldingConnectionId(decision) === receiver.connectionId
-        );
+        for (const receiver of receivers) {
+            const opportunity: CourtesyOpportunity | null =
+                this.findCourtesyOpportunity(
+                    receiver,
+                    approachingVehicles,
+                    yieldingToOncomingIds,
+                    evaluatedNodeIds,
+                );
+
+            if (opportunity === null) {
+                continue;
+            }
+
+            evaluatedNodeIds.add(opportunity.junctionNodeId);
+            addCourtesyEvents(
+                events,
+                this.courtesyController.evaluateOpportunity(opportunity),
+            );
+        }
+    }
+
+    /**
+     * Finds one priority driver who can voluntarily defer only their movement
+     * toward the selected waiting receiver.
+     */
+    private findCourtesyOpportunity(
+        receiver: JunctionVehicleState,
+        approachingVehicles: readonly JunctionVehicleState[],
+        yieldingToOncomingIds: ReadonlySet<string>,
+        evaluatedNodeIds: ReadonlySet<string>,
+    ): CourtesyOpportunity | null {
+        const candidates: readonly {
+            readonly giver: JunctionVehicleState;
+            readonly priority: IntersectionPriorityDecisionEntry;
+        }[] = approachingVehicles
+            .filter(
+                (candidate) =>
+                    candidate.id !== receiver.id &&
+                    !yieldingToOncomingIds.has(candidate.id) &&
+                    !this.requiresMandatoryStop(candidate) &&
+                    this.courtesyController.canYieldSafely(candidate),
+            )
+            .map((giver) => ({
+                giver,
+                priority: this.decisionsByPair.get(
+                    createConnectionPairKey(
+                        giver.connectionId,
+                        receiver.connectionId,
+                    ),
+                ),
+            }))
+            .filter(
+                (
+                    candidate,
+                ): candidate is {
+                    readonly giver: JunctionVehicleState;
+                    readonly priority: IntersectionPriorityDecisionEntry;
+                } =>
+                    candidate.priority !== undefined &&
+                    !evaluatedNodeIds.has(candidate.priority.nodeId) &&
+                    VOLUNTARY_COURTESY_PRIORITY_REASONS.has(
+                        candidate.priority.reason,
+                    ) &&
+                    getYieldingConnectionId(candidate.priority) ===
+                        receiver.connectionId,
+            )
+            .sort((first, second) =>
+                this.compareAdmissionCandidates(first.giver, second.giver),
+            );
+        const candidate:
+            | {
+                  readonly giver: JunctionVehicleState;
+                  readonly priority: IntersectionPriorityDecisionEntry;
+              }
+            | undefined = candidates[0];
+
+        return candidate === undefined
+            ? null
+            : {
+                  junctionNodeId: candidate.priority.nodeId,
+                  receivingConnectionId: receiver.connectionId,
+                  receivingVehicleId: receiver.id,
+                  yieldingVehicleId: candidate.giver.id,
+              };
     }
 
     private updateWaitingTicks(
@@ -1204,6 +1199,38 @@ function isQueuedBehindStandingHead(
         vehicle.approachDistance !== undefined &&
         vehicle.approachDistance > headDistance
     );
+}
+
+/**
+ * Collects mutable courtesy signal events for one admission decision.
+ */
+interface MutableCourtesyEvents {
+    readonly completedReceivingVehicleIds: Set<string>;
+    readonly offeredYieldingVehicleIds: Set<string>;
+}
+
+function createMutableCourtesyEvents(
+    events: CourtesyLifecycleEvents,
+): MutableCourtesyEvents {
+    return {
+        completedReceivingVehicleIds: new Set(
+            events.completedReceivingVehicleIds,
+        ),
+        offeredYieldingVehicleIds: new Set(events.offeredYieldingVehicleIds),
+    };
+}
+
+function addCourtesyEvents(
+    target: MutableCourtesyEvents,
+    source: CourtesyLifecycleEvents,
+): void {
+    for (const vehicleId of source.completedReceivingVehicleIds) {
+        target.completedReceivingVehicleIds.add(vehicleId);
+    }
+
+    for (const vehicleId of source.offeredYieldingVehicleIds) {
+        target.offeredYieldingVehicleIds.add(vehicleId);
+    }
 }
 
 function createApproachControls(

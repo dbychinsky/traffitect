@@ -21,6 +21,7 @@ import {
     type JunctionVehicleState,
     type JunctionAdmissionDecision,
 } from '#/traffic/vehicles/junctionCoordinator';
+import { createCourtesyConfiguration } from '#/traffic/vehicles/junctionCourtesy';
 
 describe('JunctionCoordinator', () => {
     it('revokes a grant on a blocked connection while the vehicle can still stop', () => {
@@ -317,9 +318,9 @@ describe('JunctionCoordinator', () => {
             const decision: JunctionAdmissionDecision =
                 coordinator.getAdmissionDecision([waitingSide, arrivingMain]);
 
-            expect(decision.yieldingVehicleIds).not.toContain('side');
-            expect(decision.yieldingVehicleIds).toContain('main');
-            expect(decision.givingWayVehicleIds).toEqual(new Set(['main']));
+            expect(decision.yieldingVehicleIds).toContain('side');
+            expect(decision.yieldingVehicleIds).not.toContain('main');
+            expect(decision.givingWayVehicleIds.size).toBe(0);
         });
 
         it('lets a vehicle with priority that can no longer brake comfortably pass first', () => {
@@ -352,17 +353,15 @@ describe('JunctionCoordinator', () => {
             );
             expect(committedDecision.givingWayVehicleIds.size).toBe(0);
 
-            // The next vehicle with priority can still brake and gives way.
+            // A multilane junction never creates voluntary courtesy.
             const nextDecision: JunctionAdmissionDecision =
                 coordinator.getAdmissionDecision([
                     waitingSide,
                     createArrivingMain(main, 'next-main'),
                 ]);
 
-            expect(nextDecision.yieldingVehicleIds).not.toContain('side');
-            expect(nextDecision.givingWayVehicleIds).toEqual(
-                new Set(['next-main']),
-            );
+            expect(nextDecision.yieldingVehicleIds).toContain('side');
+            expect(nextDecision.givingWayVehicleIds.size).toBe(0);
         });
 
         it('keeps priority while a standing vehicle jams the receiving lane of the waiting vehicle', () => {
@@ -393,8 +392,7 @@ describe('JunctionCoordinator', () => {
             expect(jammedDecision.yieldingVehicleIds).not.toContain('main');
             expect(jammedDecision.givingWayVehicleIds.size).toBe(0);
 
-            // Passing traffic fills the lane, but it frees up once the vehicle
-            // with priority lets the side road vehicle go.
+            // A passing vehicle does not enable courtesy at this wide junction.
             const passingDecision: JunctionAdmissionDecision =
                 coordinator.getAdmissionDecision(
                     [waitingSide, arrivingMain],
@@ -403,9 +401,7 @@ describe('JunctionCoordinator', () => {
                 );
 
             expect(passingDecision.yieldingVehicleIds).toContain('side');
-            expect(passingDecision.givingWayVehicleIds).toEqual(
-                new Set(['main']),
-            );
+            expect(passingDecision.givingWayVehicleIds.size).toBe(0);
         });
 
         it('lets a long-waiting vehicle at a YIELD sign go first', () => {
@@ -466,9 +462,183 @@ describe('JunctionCoordinator', () => {
             const decision: JunctionAdmissionDecision =
                 coordinator.getAdmissionDecision([waitingSide, arrivingMain]);
 
-            expect(decision.yieldingVehicleIds).not.toContain('side');
-            expect(decision.givingWayVehicleIds).toEqual(new Set(['main']));
+            expect(decision.yieldingVehicleIds).toContain('side');
+            expect(decision.givingWayVehicleIds.size).toBe(0);
         });
+    });
+
+    it('defers only the agreeing priority driver at an eligible small junction', () => {
+        const graph: LaneGraph = buildLaneGraph(
+            createEligibleTJunctionNetwork(),
+        );
+        const coordinator: JunctionCoordinator = new JunctionCoordinator(
+            graph,
+            1,
+            [],
+            createCourtesyConfiguration({
+                averageAcceptanceProbability: 1,
+            }),
+        );
+        const main: LaneConnection = findConnectionBetween(
+            graph,
+            'west-road:forward:0',
+            'east-road:forward:0',
+        );
+        const side: LaneConnection = findConnectionBetween(
+            graph,
+            'north-road:forward:0',
+            'east-road:forward:0',
+        );
+        const waitingSide: JunctionVehicleState = {
+            ...createApproach(side, 0.3, false, 'side'),
+            clearanceSeconds: 3,
+            coordinationSeconds: 0,
+            speed: 0,
+        };
+        const arrivingMain: JunctionVehicleState = {
+            ...createApproach(main, 2, false, 'main'),
+            clearanceSeconds: 3,
+            coordinationSeconds: 0,
+            speed: 2,
+        };
+
+        for (let tick: number = 0; tick < 14; tick += 1) {
+            expect(
+                coordinator.getAdmissionDecision([waitingSide, arrivingMain])
+                    .yieldingVehicleIds,
+            ).toContain('side');
+        }
+
+        const decision: JunctionAdmissionDecision =
+            coordinator.getAdmissionDecision([waitingSide, arrivingMain]);
+
+        expect(decision.yieldingVehicleIds).not.toContain('side');
+        expect(decision.yieldingVehicleIds).toContain('main');
+        expect(decision.courtesyOfferedYieldingVehicleIds).toEqual(
+            new Set(['main']),
+        );
+    });
+
+    it('preserves mandatory STOP completion before courtesy-assisted admission', () => {
+        const network: RoadNetwork = createEligibleTJunctionNetwork();
+        const graph: LaneGraph = buildLaneGraph(network);
+        const stopPlacement: TrafficSignPlacement | undefined =
+            createTrafficSignPlacements(network, graph).find(
+                (placement) =>
+                    placement.nodeId === 'center' &&
+                    placement.segmentId === 'north-road',
+            );
+
+        if (stopPlacement === undefined) {
+            throw new Error('Expected a STOP placement on north-road.');
+        }
+
+        const coordinator: JunctionCoordinator = new JunctionCoordinator(
+            graph,
+            1,
+            [{ ...stopPlacement, id: 'stop', type: 'stop' }],
+            createCourtesyConfiguration({
+                averageAcceptanceProbability: 1,
+            }),
+        );
+        const main: LaneConnection = findConnectionBetween(
+            graph,
+            'west-road:forward:0',
+            'east-road:forward:0',
+        );
+        const side: LaneConnection = findConnectionBetween(
+            graph,
+            'north-road:forward:0',
+            'east-road:forward:0',
+        );
+        const waitingSide: JunctionVehicleState = {
+            ...createApproach(side, 0.3, false, 'side'),
+            approachControl: 'stop',
+            clearanceSeconds: 3,
+            coordinationSeconds: 0,
+            hasCompletedStop: false,
+            speed: 0,
+        };
+        const arrivingMain: JunctionVehicleState = {
+            ...createApproach(main, 2, false, 'main'),
+            clearanceSeconds: 3,
+            coordinationSeconds: 0,
+            speed: 2,
+        };
+
+        for (let tick: number = 0; tick < 15; tick += 1) {
+            coordinator.getAdmissionDecision([waitingSide, arrivingMain]);
+        }
+
+        expect(
+            coordinator.getAdmissionDecision([waitingSide, arrivingMain])
+                .yieldingVehicleIds,
+        ).toContain('side');
+        expect(
+            coordinator.getAdmissionDecision([
+                { ...waitingSide, hasCompletedStop: true },
+                arrivingMain,
+            ]).yieldingVehicleIds,
+        ).not.toContain('side');
+    });
+
+    it('keeps a courtesy receiver waiting for another occupied conflict', () => {
+        const graph: LaneGraph = buildLaneGraph(
+            createEligibleTJunctionNetwork(),
+        );
+        const coordinator: JunctionCoordinator = new JunctionCoordinator(
+            graph,
+            1,
+            [],
+            createCourtesyConfiguration({
+                averageAcceptanceProbability: 1,
+            }),
+        );
+        const main: LaneConnection = findConnectionBetween(
+            graph,
+            'west-road:forward:0',
+            'east-road:forward:0',
+        );
+        const side: LaneConnection = findConnectionBetween(
+            graph,
+            'north-road:forward:0',
+            'east-road:forward:0',
+        );
+        const waitingSide: JunctionVehicleState = {
+            ...createApproach(side, 0.3, false, 'side'),
+            clearanceSeconds: 3,
+            coordinationSeconds: 0,
+            speed: 0,
+        };
+        const arrivingMain: JunctionVehicleState = {
+            ...createApproach(main, 2, false, 'main'),
+            clearanceSeconds: 3,
+            coordinationSeconds: 0,
+            speed: 2,
+        };
+        const occupiedConflict: JunctionVehicleState = {
+            connectionId: main.id,
+            id: 'occupied',
+            isInConnection: true,
+            receivingLaneId: main.targetLaneId,
+        };
+
+        for (let tick: number = 0; tick < 15; tick += 1) {
+            coordinator.getAdmissionDecision([
+                waitingSide,
+                arrivingMain,
+                occupiedConflict,
+            ]);
+        }
+
+        const decision: JunctionAdmissionDecision =
+            coordinator.getAdmissionDecision([
+                waitingSide,
+                arrivingMain,
+                occupiedConflict,
+            ]);
+
+        expect(decision.yieldingVehicleIds).toContain('side');
     });
 
     it('does not admit a committed vehicle onto a blocked connection without a grant', () => {
@@ -930,6 +1100,37 @@ function createTJunctionNetwork(
                 startNodeId: 'north',
                 endNodeId: 'center',
                 profile: sideProfile,
+            },
+        ],
+    };
+}
+
+function createEligibleTJunctionNetwork(): RoadNetwork {
+    return {
+        nodes: [
+            { id: 'west', point: { x: -10, z: 0 } },
+            { id: 'center', point: { x: 0, z: 0 } },
+            { id: 'east', point: { x: 10, z: 0 } },
+            { id: 'north', point: { x: 0, z: 10 } },
+        ],
+        segments: [
+            {
+                id: 'west-road',
+                startNodeId: 'west',
+                endNodeId: 'center',
+                profile: 'two-lane',
+            },
+            {
+                id: 'east-road',
+                startNodeId: 'center',
+                endNodeId: 'east',
+                profile: 'two-lane',
+            },
+            {
+                id: 'north-road',
+                startNodeId: 'north',
+                endNodeId: 'center',
+                profile: 'one-way-one-lane',
             },
         ],
     };

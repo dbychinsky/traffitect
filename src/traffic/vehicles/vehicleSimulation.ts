@@ -83,10 +83,11 @@ import {
 } from '#/traffic/vehicles/junctionCoordinator';
 import { planTurnSignal } from '#/traffic/vehicles/signals/turnSignalPlanner';
 import {
-    HEADLIGHT_FLASH_SECONDS,
+    COURTESY_FLASH_SEQUENCE_SECONDS,
     type TurnSignalSide,
     type VehicleSignalState,
 } from '#/traffic/vehicles/signals/vehicleSignals';
+import { createCourtesyConfiguration } from '#/traffic/vehicles/junctionCourtesy';
 import { DEFAULT_FIXED_STEP_SECONDS } from '#/traffic/vehicles/fixedStep';
 import {
     findGridlockGroups,
@@ -216,6 +217,7 @@ export class VehicleSimulation {
             graph,
             this.fixedStepSeconds,
             options.trafficSigns ?? [],
+            createCourtesyConfiguration(options.courtesy),
         );
         this.updateCrossingStops(options.crossingStops ?? []);
     }
@@ -453,12 +455,32 @@ export class VehicleSimulation {
     getJunctionMetrics(): JunctionSimulationMetrics {
         return Object.freeze({
             blockedExitAdmissionDenials: this.blockedExitAdmissionDenials,
+            courtesyAcceptedOffers:
+                this.junctionCoordinator.getCourtesyDiagnostics()
+                    .acceptedOffers,
+            courtesyCompletedAgreements:
+                this.junctionCoordinator.getCourtesyDiagnostics()
+                    .completedAgreements,
+            courtesyExpiredOrCancelledAgreements:
+                this.junctionCoordinator.getCourtesyDiagnostics()
+                    .expiredOrCancelledAgreements,
+            courtesyOpportunities:
+                this.junctionCoordinator.getCourtesyDiagnostics().opportunities,
+            courtesyRejectedOffers:
+                this.junctionCoordinator.getCourtesyDiagnostics()
+                    .rejectedOffers,
             deadlockBreakResolutions: this.deadlockBreakResolutions,
             deadlockRecoveryAttempts: this.deadlockRecoveryAttempts,
             priorityCycleResolutions: this.priorityCycleResolutions,
             resolvedDeadlocks: this.resolvedDeadlocks,
             successfulJunctionExits: this.successfulJunctionExits,
             totalJunctionAdmissions: this.totalJunctionAdmissions,
+            activeCourtesyAgreements:
+                this.junctionCoordinator.getCourtesyDiagnostics()
+                    .activeAgreements,
+            eligibleCourtesyJunctionCount:
+                this.junctionCoordinator.getCourtesyDiagnostics()
+                    .eligibleJunctionCount,
         });
     }
 
@@ -482,16 +504,27 @@ export class VehicleSimulation {
                 continue;
             }
 
+            const turnSignal: TurnSignalSide | null =
+                this.planVehicleTurnSignal(runtime);
+            const isGratitudeFlashActive: boolean =
+                runtime.gratitudeHazardFlashElapsedSeconds !== null &&
+                turnSignal === null;
+
             signals.set(vehicle.id, {
                 brakeLights:
                     vehicle.speed <= STANDSTILL_SPEED ||
                     runtime.previousVehicle.speed - vehicle.speed >
                         BRAKE_LIGHT_SPEED_DROP,
-                headlightFlash: runtime.headlightFlashSeconds > 0,
+                hazardFlashElapsedSeconds: isGratitudeFlashActive
+                    ? (runtime.gratitudeHazardFlashElapsedSeconds ?? undefined)
+                    : undefined,
+                headlightFlash: runtime.headlightFlashElapsedSeconds !== null,
+                headlightFlashElapsedSeconds:
+                    runtime.headlightFlashElapsedSeconds ?? undefined,
                 headlights: true,
-                hazardLights: false,
+                hazardLights: isGratitudeFlashActive,
                 tailLights: true,
-                turnSignal: this.planVehicleTurnSignal(runtime),
+                turnSignal,
             });
         }
 
@@ -585,7 +618,10 @@ export class VehicleSimulation {
      * Returns the latest periodic snapshot of vehicle blocking and deadlocks.
      */
     getTrafficDiagnostics(): TrafficSimulationDiagnostics {
-        return this.trafficDiagnostics;
+        return Object.freeze({
+            ...this.trafficDiagnostics,
+            courtesy: this.junctionCoordinator.getCourtesyDiagnostics(),
+        });
     }
 
     /**
@@ -830,6 +866,7 @@ export class VehicleSimulation {
 
     private advanceFixedStepForVehicles(): void {
         this.simulationSeconds += this.fixedStepSeconds;
+        this.advanceCourtesySignalTimers();
         this.updateReactionDelays();
 
         const plans: Map<VehicleId, VehicleStepPlan> = new Map();
@@ -999,6 +1036,7 @@ export class VehicleSimulation {
             this.vehicles,
             dependenciesByVehicleId,
             deadlockGroups,
+            this.junctionCoordinator.getCourtesyDiagnostics(),
             this.deadlockRecoveryAttempts,
             this.resolvedDeadlocks,
         );
@@ -1318,7 +1356,7 @@ export class VehicleSimulation {
             );
         this.priorityCycleResolutions += admission.priorityCycleResolutions;
         this.deadlockBreakResolutions += admission.deadlockBreakResolutions;
-        this.updateGivingWayState(admission.givingWayVehicleIds);
+        this.updateCourtesySignalState(admission);
         this.blockedExitAdmissionDenials += junctionVehicles.filter(
             (vehicle) =>
                 !vehicle.isInConnection &&
@@ -1368,25 +1406,68 @@ export class VehicleSimulation {
     }
 
     /**
-     * Starts a headlight flash when a vehicle begins to give way to a
-     * long-waiting vehicle, and runs the flash down otherwise.
+     * Starts visual signals only from explicit courtesy lifecycle events.
      */
-    private updateGivingWayState(
-        givingWayVehicleIds: ReadonlySet<VehicleId>,
+    private updateCourtesySignalState(
+        admission: JunctionAdmissionDecision,
     ): void {
-        for (const runtime of this.vehicles.values()) {
-            const isGivingWay: boolean = givingWayVehicleIds.has(
-                runtime.currentVehicle.id,
-            );
+        for (const vehicleId of admission.courtesyOfferedYieldingVehicleIds) {
+            const runtime: VehicleRuntime | undefined =
+                this.vehicles.get(vehicleId);
 
-            runtime.headlightFlashSeconds =
-                isGivingWay && !runtime.isGivingWay
-                    ? HEADLIGHT_FLASH_SECONDS
-                    : Math.max(
-                          runtime.headlightFlashSeconds - this.fixedStepSeconds,
-                          0,
-                      );
-            runtime.isGivingWay = isGivingWay;
+            if (runtime !== undefined) {
+                runtime.headlightFlashElapsedSeconds = 0;
+            }
+        }
+
+        for (const vehicleId of admission.courtesyCompletedReceivingVehicleIds) {
+            const runtime: VehicleRuntime | undefined =
+                this.vehicles.get(vehicleId);
+
+            if (runtime !== undefined) {
+                runtime.isGratitudePending = true;
+            }
+        }
+
+        this.startDeferredGratitudeSignals();
+    }
+
+    /**
+     * Advances finite visual-only courtesy signals independently of admission.
+     */
+    private advanceCourtesySignalTimers(): void {
+        for (const runtime of this.vehicles.values()) {
+            runtime.headlightFlashElapsedSeconds =
+                advanceCourtesyFlashElapsedSeconds(
+                    runtime.headlightFlashElapsedSeconds,
+                    this.fixedStepSeconds,
+                );
+            runtime.gratitudeHazardFlashElapsedSeconds =
+                advanceCourtesyFlashElapsedSeconds(
+                    runtime.gratitudeHazardFlashElapsedSeconds,
+                    this.fixedStepSeconds,
+                );
+        }
+
+        this.startDeferredGratitudeSignals();
+    }
+
+    /**
+     * Starts a deferred gratitude acknowledgement only after directional
+     * signaling has finished.
+     */
+    private startDeferredGratitudeSignals(): void {
+        for (const runtime of this.vehicles.values()) {
+            if (
+                !runtime.isGratitudePending ||
+                runtime.gratitudeHazardFlashElapsedSeconds !== null ||
+                this.planVehicleTurnSignal(runtime) !== null
+            ) {
+                continue;
+            }
+
+            runtime.gratitudeHazardFlashElapsedSeconds = 0;
+            runtime.isGratitudePending = false;
         }
     }
 
@@ -1722,12 +1803,36 @@ function createCrossingStopDistances(
     return distances;
 }
 
+function advanceCourtesyFlashElapsedSeconds(
+    elapsedSeconds: number | null,
+    fixedStepSeconds: number,
+): number | null {
+    if (elapsedSeconds === null) {
+        return null;
+    }
+
+    const nextElapsedSeconds: number = elapsedSeconds + fixedStepSeconds;
+
+    return nextElapsedSeconds >= COURTESY_FLASH_SEQUENCE_SECONDS
+        ? null
+        : nextElapsedSeconds;
+}
+
 function createEmptyTrafficDiagnostics(): TrafficSimulationDiagnostics {
     return Object.freeze({
         blockedVehicleIds: Object.freeze([]),
         blockingDependencies: Object.freeze([]),
         deadlockedVehicleIds: Object.freeze([]),
         deadlockGroups: Object.freeze([]),
+        courtesy: Object.freeze({
+            acceptedOffers: 0,
+            activeAgreements: 0,
+            completedAgreements: 0,
+            eligibleJunctionCount: 0,
+            expiredOrCancelledAgreements: 0,
+            opportunities: 0,
+            rejectedOffers: 0,
+        }),
         deadlockRecoveryAttempts: 0,
         movingVehicleIds: Object.freeze([]),
         resolvedDeadlocks: 0,
@@ -1742,6 +1847,7 @@ function createTrafficDiagnostics(
         readonly VehicleBlockingDependency[]
     >,
     deadlockGroups: readonly TrafficDeadlockGroup[],
+    courtesy: TrafficSimulationDiagnostics['courtesy'],
     deadlockRecoveryAttempts: number,
     resolvedDeadlocks: number,
 ): TrafficSimulationDiagnostics {
@@ -1796,6 +1902,7 @@ function createTrafficDiagnostics(
         ),
         deadlockedVehicleIds: Object.freeze(deadlockedVehicleIds),
         deadlockGroups: Object.freeze([...deadlockGroups]),
+        courtesy,
         deadlockRecoveryAttempts,
         movingVehicleIds: Object.freeze(movingVehicleIds.sort()),
         resolvedDeadlocks,
