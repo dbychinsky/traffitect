@@ -156,8 +156,9 @@ while constructing.
 Landscape keeps the modular desktop HUD arrangement where space allows and
 keeps touch-sized camera, history, and construction controls available.
 
-The temporary development-only touch mode selector is shown only before a
-tool category or road construction is active.
+The temporary development-only touch mode selector remains available during
+mobile testing, including while a tool category or road construction is active.
+Mode changes are blocked while a physical touch gesture owns the pointer.
 
 Safe-area insets are applied to the mobile edge controls.
 

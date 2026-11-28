@@ -1,14 +1,16 @@
 /**
- * Identifies an experimental touch construction interaction model.
+ * Identifies a supported touch construction interaction model.
  */
 export type ConstructionInputMode = 'fixed-crosshair' | 'offset-pointer';
 
 /**
- * Selects the temporary development-only touch construction model.
+ * Holds player preferences for touch construction presentation.
  */
 export interface ConstructionInputState {
     readonly mode: ConstructionInputMode;
     readonly offsetDistance: number;
+    readonly isPointerVisible: boolean;
     selectMode: (mode: ConstructionInputMode) => void;
     setOffsetDistance: (distance: number) => void;
+    setPointerVisible: (isVisible: boolean) => void;
 }

@@ -17,6 +17,7 @@ const TOOL_CATEGORIES: readonly ToolCategoryDefinition[] = Object.freeze([
 ]);
 
 interface ToolCategoryRailProps {
+    readonly className?: string;
     readonly onSelectCategory: (category: HudToolCategory) => void;
 }
 
@@ -24,6 +25,7 @@ interface ToolCategoryRailProps {
  * Renders the permanent compact entry points for editor tool catalogues.
  */
 export function ToolCategoryRail({
+    className,
     onSelectCategory,
 }: ToolCategoryRailProps): ReactElement {
     const activeCategory: HudToolCategory | null = useHudStore(
@@ -39,7 +41,11 @@ export function ToolCategoryRail({
     return (
         <nav
             aria-label="Editor tool categories"
-            className={styles.categoryRail}
+            className={
+                className === undefined
+                    ? styles.categoryRail
+                    : `${styles.categoryRail} ${className}`
+            }
             onPointerDown={isolatePointer}
             onPointerMove={isolatePointer}
             onWheel={isolatePointer}

@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react';
 import { HudIconButton } from '#/components/Hud/HudIconButton';
 import { HudPanel } from '#/components/Hud/HudPanel';
+import { ManagedHudPanel } from '#/components/Hud/ManagedHudPanel';
 import { RouteControls } from '#/components/RouteControls/RouteControls';
 import {
     useVehicleDemoStore,
@@ -18,7 +19,13 @@ import styles from './TrafficWindow.module.css';
  * The collapsed view shows the active vehicle count and the existing
  * pause or resume command. The expanded view embeds every traffic control.
  */
-export function TrafficWindow(): ReactElement {
+export function TrafficWindow({
+    className,
+    isCompact = false,
+}: {
+    readonly className?: string;
+    readonly isCompact?: boolean;
+}): ReactElement {
     const activeVehicleCount: number = useVehicleDemoStore(
         (state) => state.activeVehicleCount,
     );
@@ -40,58 +47,72 @@ export function TrafficWindow(): ReactElement {
     const canPause: boolean =
         vehicleStatus === 'running' || vehicleStatus === 'spawn-blocked';
     const canResume: boolean = vehicleStatus === 'paused';
-
-    return (
-        <HudPanel
-            className={styles.root}
-            title="Traffic"
-            trailingAction={
+    const panelClassName: string =
+        className === undefined ? styles.root : `${styles.root} ${className}`;
+    const trailingAction = (
+        <HudIconButton
+            ariaLabel={
+                isCollapsed
+                    ? 'Expand traffic window'
+                    : 'Collapse traffic window'
+            }
+            icon={isCollapsed ? 'chevron-down' : 'chevron-up'}
+            isExpanded={!isCollapsed}
+            isSmall
+            onClick={togglePanel}
+        />
+    );
+    const content = isCompact ? null : isCollapsed ? (
+        <div className={styles.summary}>
+            <div className={styles.count}>
+                <output
+                    aria-label="Active vehicles"
+                    className={styles.countValue}
+                >
+                    {activeVehicleCount}
+                    {trafficMode === 'automatic'
+                        ? ` / ${MAXIMUM_AUTOMATIC_VEHICLE_COUNT}`
+                        : null}
+                </output>
+                <span className={styles.countLabel}>Active vehicles</span>
+            </div>
+            {canPause || canResume ? (
                 <HudIconButton
                     ariaLabel={
-                        isCollapsed
-                            ? 'Expand traffic window'
-                            : 'Collapse traffic window'
+                        canPause ? 'Pause simulation' : 'Resume simulation'
                     }
-                    icon={isCollapsed ? 'chevron-down' : 'chevron-up'}
-                    isExpanded={!isCollapsed}
-                    isSmall
-                    onClick={togglePanel}
+                    icon={canPause ? 'pause' : 'play'}
+                    onClick={() =>
+                        requestCommand(canPause ? 'pause' : 'resume')
+                    }
                 />
-            }
+            ) : null}
+        </div>
+    ) : (
+        <RouteControls isEmbedded />
+    );
+
+    if (isCompact) {
+        return (
+            <HudPanel
+                className={panelClassName}
+                title="Traffic"
+                trailingAction={trailingAction}
+            >
+                {content}
+            </HudPanel>
+        );
+    }
+
+    return (
+        <ManagedHudPanel
+            className={panelClassName}
+            defaultPosition={{ x: 1032, y: 60 }}
+            windowId="traffic"
+            title="Traffic"
+            headerAction={trailingAction}
         >
-            {isCollapsed ? (
-                <div className={styles.summary}>
-                    <div className={styles.count}>
-                        <output
-                            aria-label="Active vehicles"
-                            className={styles.countValue}
-                        >
-                            {activeVehicleCount}
-                            {trafficMode === 'automatic'
-                                ? ` / ${MAXIMUM_AUTOMATIC_VEHICLE_COUNT}`
-                                : null}
-                        </output>
-                        <span className={styles.countLabel}>
-                            Active vehicles
-                        </span>
-                    </div>
-                    {canPause || canResume ? (
-                        <HudIconButton
-                            ariaLabel={
-                                canPause
-                                    ? 'Pause simulation'
-                                    : 'Resume simulation'
-                            }
-                            icon={canPause ? 'pause' : 'play'}
-                            onClick={() =>
-                                requestCommand(canPause ? 'pause' : 'resume')
-                            }
-                        />
-                    ) : null}
-                </div>
-            ) : (
-                <RouteControls isEmbedded />
-            )}
-        </HudPanel>
+            {content}
+        </ManagedHudPanel>
     );
 }

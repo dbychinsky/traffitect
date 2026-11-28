@@ -9,13 +9,17 @@ import {
 } from 'react';
 import { Raycaster, type Camera } from 'three';
 import { type RoadPoint } from '#/roads/model';
-import { setTouchConstructionPoint } from '#/scene/input/fixedCrosshairPosition';
+import {
+    getTouchConstructionPoint,
+    setTouchConstructionPoint,
+} from '#/scene/input/fixedCrosshairPosition';
 import { editorConstructionController } from '#/scene/input/editorConstructionController';
 import { projectScreenPointToRoad } from '#/scene/input/touchConstructionProjection';
 import { TouchGestureOwnership } from '#/scene/input/touchGestureOwnership';
 import { useConstructionInputStore } from '#/state/constructionInputStore';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 import { useTouchPointerPresentationStore } from '#/state/touchPointerPresentationStore';
+import { useTouchGestureStore } from '#/state/touchGestureStore';
 
 const PREVIEW_VALIDATION_INTERVAL_MS: number = 80;
 
@@ -40,6 +44,7 @@ export function TouchConstructionInput(): ReactElement | null {
         () => new TouchGestureOwnership(),
         [],
     );
+    const setGestureActive = useTouchGestureStore((state) => state.setActive);
     const lastValidatedAt: RefObject<number> = useRef<number>(0);
     const latestCrosshairPoint: RefObject<RoadPoint | null> =
         useRef<RoadPoint | null>(null);
@@ -57,6 +62,51 @@ export function TouchConstructionInput(): ReactElement | null {
         }
         editorConstructionController.preview(point, shouldValidate);
     }, []);
+
+    useEffect(() => {
+        if (isRoadToolActive) {
+            return;
+        }
+        setTouchConstructionPoint(null);
+        useTouchPointerPresentationStore.getState().clearScreenPoint();
+        useTouchPointerPresentationStore.getState().clearTargetPoint();
+    }, [isRoadToolActive]);
+
+    useEffect(() => {
+        if (
+            !isRoadToolActive ||
+            constructionMode !== 'offset-pointer' ||
+            getTouchConstructionPoint() !== null
+        ) {
+            return;
+        }
+        const bounds: DOMRect = canvas.getBoundingClientRect();
+        const point: RoadPoint | null = projectScreenPointToRoad(
+            camera,
+            canvas,
+            bounds.left + bounds.width / 2,
+            bounds.top + bounds.height / 2,
+            raycaster.current,
+        );
+
+        if (point === null) {
+            return;
+        }
+        setTouchConstructionPoint(point);
+        useTouchPointerPresentationStore.getState().setTargetPoint(point);
+        useTouchPointerPresentationStore.getState().setScreenPoint({
+            x: bounds.left + bounds.width / 2,
+            y: bounds.top + bounds.height / 2 + offsetDistance,
+        });
+        updatePreview(point);
+    }, [
+        camera,
+        canvas,
+        constructionMode,
+        isRoadToolActive,
+        offsetDistance,
+        updatePreview,
+    ]);
 
     useEffect(() => {
         function updateOffsetPreview(event: PointerEvent): void {
@@ -77,6 +127,7 @@ export function TouchConstructionInput(): ReactElement | null {
             }
 
             setTouchConstructionPoint(point);
+            useTouchPointerPresentationStore.getState().setTargetPoint(point);
             updatePreview(point);
         }
 
@@ -97,13 +148,14 @@ export function TouchConstructionInput(): ReactElement | null {
                 if (canvas.hasPointerCapture(interruptedPointerId)) {
                     canvas.releasePointerCapture(interruptedPointerId);
                 }
-                useTouchPointerPresentationStore.getState().clearScreenPoint();
+                setGestureActive(false);
                 return;
             }
             if (!ownership.claim(event.pointerId)) {
                 return;
             }
 
+            setGestureActive(true);
             canvas.setPointerCapture(event.pointerId);
             event.preventDefault();
             event.stopPropagation();
@@ -129,7 +181,7 @@ export function TouchConstructionInput(): ReactElement | null {
                 canvas.releasePointerCapture(event.pointerId);
             }
             ownership.release(event.pointerId);
-            useTouchPointerPresentationStore.getState().clearScreenPoint();
+            setGestureActive(false);
         }
 
         canvas.addEventListener('pointerdown', onPointerDown, true);
@@ -143,7 +195,7 @@ export function TouchConstructionInput(): ReactElement | null {
             canvas.removeEventListener('pointerup', finishPointer, true);
             canvas.removeEventListener('pointercancel', finishPointer, true);
             ownership.reset();
-            useTouchPointerPresentationStore.getState().clearScreenPoint();
+            setGestureActive(false);
         };
     }, [
         camera,
@@ -152,13 +204,14 @@ export function TouchConstructionInput(): ReactElement | null {
         isRoadToolActive,
         offsetDistance,
         ownership,
+        setGestureActive,
         updatePreview,
     ]);
 
     useEffect(() => {
         function clearGesture(): void {
             ownership.reset();
-            useTouchPointerPresentationStore.getState().clearScreenPoint();
+            setGestureActive(false);
         }
 
         window.addEventListener('blur', clearGesture);
@@ -170,7 +223,7 @@ export function TouchConstructionInput(): ReactElement | null {
             window.removeEventListener('orientationchange', clearGesture);
             window.removeEventListener('resize', clearGesture);
         };
-    }, [ownership]);
+    }, [ownership, setGestureActive]);
 
     useFrame(() => {
         if (!isRoadToolActive || constructionMode !== 'fixed-crosshair') {
@@ -195,6 +248,7 @@ export function TouchConstructionInput(): ReactElement | null {
 
         latestCrosshairPoint.current = point;
         setTouchConstructionPoint(point);
+        useTouchPointerPresentationStore.getState().setTargetPoint(point);
         updatePreview(point);
     });
 

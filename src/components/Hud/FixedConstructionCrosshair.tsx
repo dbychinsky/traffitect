@@ -11,8 +11,13 @@ export function FixedConstructionCrosshair(): ReactElement | null {
         (state) => state.isRoadToolActive,
     );
     const mode = useConstructionInputStore((state) => state.mode);
+    const isPointerVisible: boolean = useConstructionInputStore(
+        (state) => state.isPointerVisible,
+    );
 
-    return isRoadToolActive && mode === 'fixed-crosshair' ? (
+    return isPointerVisible &&
+        isRoadToolActive &&
+        mode === 'fixed-crosshair' ? (
         <div
             aria-hidden="true"
             className={styles.crosshair}

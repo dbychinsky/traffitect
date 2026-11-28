@@ -4,8 +4,10 @@ import {
     EditorHud,
     GlobalSettingsPanel,
     HudRightColumn,
+    MobileHud,
     TrafficWindow,
 } from '#/components/Hud';
+import { useInterfaceLayout } from '#/components/Hud/useInterfaceLayout';
 import styles from './App.module.css';
 
 const CityScene = lazy(() =>
@@ -19,6 +21,7 @@ const CityScene = lazy(() =>
  */
 export default function App(): ReactElement {
     const [isLaneOverlayVisible, setLaneOverlayVisible] = useState(false);
+    const interfaceLayout = useInterfaceLayout();
 
     return (
         <div className={styles.app}>
@@ -34,18 +37,24 @@ export default function App(): ReactElement {
                 </Suspense>
             </main>
             <div className={styles.hud}>
-                <BrandHeader isCompact />
-                <EditorHud />
-                <HudRightColumn>
-                    <GlobalSettingsPanel
-                        isDiagnosticsAvailable={import.meta.env.DEV}
-                        isLaneOverlayVisible={isLaneOverlayVisible}
-                        onToggleLaneOverlay={() =>
-                            setLaneOverlayVisible(!isLaneOverlayVisible)
-                        }
-                    />
-                    <TrafficWindow />
-                </HudRightColumn>
+                {interfaceLayout === 'mobile' ? (
+                    <MobileHud />
+                ) : (
+                    <>
+                        <BrandHeader isCompact />
+                        <EditorHud />
+                        <HudRightColumn>
+                            <GlobalSettingsPanel
+                                isDiagnosticsAvailable={import.meta.env.DEV}
+                                isLaneOverlayVisible={isLaneOverlayVisible}
+                                onToggleLaneOverlay={() =>
+                                    setLaneOverlayVisible(!isLaneOverlayVisible)
+                                }
+                            />
+                            <TrafficWindow />
+                        </HudRightColumn>
+                    </>
+                )}
             </div>
         </div>
     );

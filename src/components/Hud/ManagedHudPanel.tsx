@@ -1,0 +1,181 @@
+import {
+    useEffect,
+    useRef,
+    useState,
+    type PointerEvent as ReactPointerEvent,
+    type ReactElement,
+    type ReactNode,
+    type RefObject,
+} from 'react';
+import { HudPanel } from '#/components/Hud/HudPanel';
+import {
+    clampHudWindowPosition,
+    getHudLayoutBucket,
+    type HudWindowId,
+    type HudWindowPosition,
+} from '#/components/Hud/hudWindowLayout';
+import { useInterfaceLayout } from '#/components/Hud/useInterfaceLayout';
+import { useHudWindowStore } from '#/state/hudWindowStore';
+import styles from './ManagedHudPanel.module.css';
+
+const EMPTY_WINDOW_LAYOUT = Object.freeze({ collapsed: {}, positions: {} });
+
+interface ManagedHudPanelProps {
+    readonly children: ReactNode;
+    readonly className?: string;
+    readonly defaultPosition: HudWindowPosition;
+    readonly headerAction?: ReactNode;
+    readonly title: string;
+    readonly windowId: HudWindowId;
+}
+
+interface DragState {
+    readonly offsetX: number;
+    readonly offsetY: number;
+    readonly pointerId: number;
+}
+
+/**
+ * Applies shared movable and collapsible behavior to an independent HUD window.
+ */
+export function ManagedHudPanel({
+    children,
+    className,
+    defaultPosition,
+    headerAction,
+    title,
+    windowId,
+}: ManagedHudPanelProps): ReactElement {
+    const layout = useInterfaceLayout();
+    const panelRef: RefObject<HTMLElement | null> = useRef<HTMLElement>(null);
+    const dragStateRef = useRef<DragState | null>(null);
+    const [position, setPosition] =
+        useState<HudWindowPosition>(defaultPosition);
+    const bucket: string = getHudLayoutBucket(
+        layout,
+        window.innerWidth,
+        window.innerHeight,
+    );
+    const layouts = useHudWindowStore((state) => state.layouts);
+    const windowLayout = layouts[bucket] ?? EMPTY_WINDOW_LAYOUT;
+    const setCollapsed = useHudWindowStore((state) => state.setCollapsed);
+    const setStoredPosition = useHudWindowStore((state) => state.setPosition);
+    const isCollapsed: boolean = windowLayout.collapsed[windowId] === true;
+
+    useEffect(() => {
+        const storedPosition: HudWindowPosition =
+            windowLayout.positions[windowId] ?? defaultPosition;
+        setPosition(clampPosition(storedPosition, panelRef.current));
+    }, [defaultPosition, windowId, windowLayout.positions]);
+
+    useEffect(() => {
+        const panel: HTMLElement | null = panelRef.current;
+
+        if (panel !== null) {
+            panel.style.setProperty('--managed-window-x', `${position.x}px`);
+            panel.style.setProperty('--managed-window-y', `${position.y}px`);
+        }
+    }, [position]);
+
+    function startDrag(event: ReactPointerEvent<HTMLElement>): void {
+        if (event.target instanceof HTMLButtonElement) {
+            return;
+        }
+        const panel: HTMLElement | null = panelRef.current;
+
+        if (panel === null) {
+            return;
+        }
+        const bounds: DOMRect = panel.getBoundingClientRect();
+        dragStateRef.current = {
+            offsetX: event.clientX - bounds.left,
+            offsetY: event.clientY - bounds.top,
+            pointerId: event.pointerId,
+        };
+        event.currentTarget.setPointerCapture(event.pointerId);
+        event.preventDefault();
+        event.stopPropagation();
+    }
+
+    function dragWindow(event: ReactPointerEvent<HTMLElement>): void {
+        const dragState: DragState | null = dragStateRef.current;
+
+        if (dragState === null || dragState.pointerId !== event.pointerId) {
+            return;
+        }
+        const nextPosition: HudWindowPosition = clampPosition(
+            {
+                x: event.clientX - dragState.offsetX,
+                y: event.clientY - dragState.offsetY,
+            },
+            panelRef.current,
+        );
+        setPosition(nextPosition);
+        event.preventDefault();
+        event.stopPropagation();
+    }
+
+    function finishDrag(event: ReactPointerEvent<HTMLElement>): void {
+        const dragState: DragState | null = dragStateRef.current;
+
+        if (dragState === null || dragState.pointerId !== event.pointerId) {
+            return;
+        }
+        dragStateRef.current = null;
+        setStoredPosition(bucket, windowId, position);
+        event.preventDefault();
+        event.stopPropagation();
+    }
+
+    return (
+        <HudPanel
+            className={
+                className === undefined
+                    ? `${styles.root} managed-hud-window`
+                    : `${styles.root} managed-hud-window ${className}`
+            }
+            headerPointerDown={startDrag}
+            panelRef={panelRef}
+            pointerCancel={finishDrag}
+            pointerMove={dragWindow}
+            pointerUp={finishDrag}
+            title={title}
+            trailingAction={
+                <div className={styles.headerActions}>
+                    {headerAction}
+                    <button
+                        aria-label={
+                            isCollapsed
+                                ? `Restore ${title}`
+                                : `Collapse ${title}`
+                        }
+                        className={styles.collapseButton}
+                        type="button"
+                        onClick={() =>
+                            setCollapsed(bucket, windowId, !isCollapsed)
+                        }
+                    >
+                        {isCollapsed ? '+' : '×'}
+                    </button>
+                </div>
+            }
+        >
+            <div className={styles.dragSurface}>
+                {isCollapsed ? null : children}
+            </div>
+        </HudPanel>
+    );
+}
+
+function clampPosition(
+    position: HudWindowPosition,
+    panel: HTMLElement | null,
+): HudWindowPosition {
+    return clampHudWindowPosition(
+        position,
+        panel?.offsetWidth ?? 44,
+        panel?.offsetHeight ?? 44,
+        window.innerWidth,
+        window.innerHeight,
+    );
+}

@@ -26,7 +26,8 @@
 .cameraControls button,
 .constructionActions button,
 .modeOptions button,
-.offsetControl button {
+.offsetControl button,
+.pointerVisibility {
     min-width: 2.75rem;
     min-height: 2.75rem;
     border: 1px solid transparent;
@@ -39,6 +40,13 @@
 
 .cameraControls button {
     font-size: 1.25rem;
+}
+
+.cameraToggle {
+    min-height: 2.75rem;
+    padding: 0 var(--space-2);
+    font-size: 0.7rem;
+    font-weight: 700;
 }
 
 .cameraControls button:hover,
@@ -63,6 +71,16 @@
     gap: var(--space-1);
     padding: var(--space-1);
     transform: translateX(50%);
+    flex-wrap: wrap;
+    justify-content: center;
+}
+
+.constructionInstruction {
+    flex: 1 0 100%;
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: 0.68rem;
+    text-align: center;
 }
 
 .constructionActions button {
@@ -115,20 +133,31 @@
     font-size: 0.62rem;
 }
 
+.modeOptions button:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+}
+
 .modeOptions button[aria-pressed='true'] {
     border-color: var(--color-road-tool-accent);
     background: var(--color-hud-control-active);
 }
 
-@media (max-width: 47.99rem) {
+.pointerVisibility {
+    min-height: 2rem;
+    padding: 0 var(--space-1);
+    font-size: 0.62rem;
+}
+
+@media (max-width: 47.99rem), (max-height: 31.99rem) {
     .cameraControls {
-        top: auto;
+        top: calc(3.5rem + env(safe-area-inset-top));
         right: max(var(--space-2), env(safe-area-inset-right));
-        bottom: calc(max(var(--space-2), env(safe-area-inset-bottom)) + 3.4rem);
+        bottom: auto;
     }
 
     .cameraControls[data-road-construction='true'] {
-        top: 11rem;
+        top: calc(3.5rem + env(safe-area-inset-top));
         bottom: auto;
     }
 
@@ -137,7 +166,7 @@
     }
 
     .modeControl {
-        top: 2.5rem;
+        top: calc(3.5rem + env(safe-area-inset-top));
         right: auto;
         bottom: auto;
         left: max(var(--space-2), env(safe-area-inset-left));
@@ -157,9 +186,16 @@
     }
 }
 
+@media (max-height: 31.99rem) {
+    .cameraControls {
+        top: calc(3.5rem + env(safe-area-inset-top));
+        bottom: auto;
+    }
+}
+
 @media (max-width: 23rem) {
     .modeControl {
-        top: 10.5rem;
+        top: calc(3.5rem + env(safe-area-inset-top));
     }
 
     .constructionActions {

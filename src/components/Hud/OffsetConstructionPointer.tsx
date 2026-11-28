@@ -18,6 +18,9 @@ export function OffsetConstructionPointer(): ReactElement | null {
     const offsetDistance: number = useConstructionInputStore(
         (state) => state.offsetDistance,
     );
+    const isPointerVisible: boolean = useConstructionInputStore(
+        (state) => state.isPointerVisible,
+    );
     const screenPoint: TouchScreenPoint | null =
         useTouchPointerPresentationStore((state) => state.screenPoint);
     const markerRef: RefObject<HTMLDivElement | null> =
@@ -38,7 +41,8 @@ export function OffsetConstructionPointer(): ReactElement | null {
         );
     }, [offsetDistance, screenPoint]);
 
-    return isRoadToolActive &&
+    return isPointerVisible &&
+        isRoadToolActive &&
         mode === 'offset-pointer' &&
         screenPoint !== null ? (
         <div

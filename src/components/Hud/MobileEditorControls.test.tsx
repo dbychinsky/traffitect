@@ -9,6 +9,7 @@ import { FixedConstructionCrosshair } from '#/components/Hud/FixedConstructionCr
 import { MobileEditorControls } from '#/components/Hud/MobileEditorControls';
 import { OffsetConstructionPointer } from '#/components/Hud/OffsetConstructionPointer';
 import { useTouchPointerPresentationStore } from '#/state/touchPointerPresentationStore';
+import { useTouchGestureStore } from '#/state/touchGestureStore';
 
 describe('MobileEditorControls', () => {
     beforeEach(() => {
@@ -28,6 +29,7 @@ describe('MobileEditorControls', () => {
         });
         useCameraCommandStore.setState({ command: null });
         useTouchPointerPresentationStore.setState({ screenPoint: null });
+        useTouchGestureStore.setState({ isActive: false });
         setTouchConstructionPoint(null);
     });
 
@@ -45,6 +47,9 @@ describe('MobileEditorControls', () => {
     it('requests camera operations without mutating editor state', () => {
         render(<MobileEditorControls />);
 
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Toggle camera controls' }),
+        );
         fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
 
         expect(useCameraCommandStore.getState().command?.type).toBe('zoom-in');
@@ -65,6 +70,18 @@ describe('MobileEditorControls', () => {
         expect(
             rendered.getByTestId('fixed-construction-crosshair'),
         ).toBeInTheDocument();
+    });
+
+    it('prevents touch mode changes while a gesture owns the pointer', () => {
+        useTouchGestureStore.setState({ isActive: true });
+        render(<MobileEditorControls />);
+
+        expect(
+            screen.getByRole('button', { name: 'Offset pointer' }),
+        ).toBeDisabled();
+        expect(
+            screen.getByRole('button', { name: 'Fixed crosshair' }),
+        ).toBeDisabled();
     });
 
     it('shows the offset construction marker above an active touch pointer', () => {

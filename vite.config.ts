@@ -3,6 +3,7 @@ import { fileURLToPath, URL } from 'node:url';
 import { defineConfig } from 'vite';
 
 export default defineConfig({
+    base: process.env.GITHUB_ACTIONS === 'true' ? '/traffitect/' : '/',
     plugins: [react()],
     resolve: {
         alias: {

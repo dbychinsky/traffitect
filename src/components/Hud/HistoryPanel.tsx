@@ -7,7 +7,11 @@ import styles from './EditorHud.module.css';
 /**
  * Keeps editor history controls available independently of active tools.
  */
-export function HistoryPanel(): ReactElement {
+export function HistoryPanel({
+    className,
+}: {
+    readonly className?: string;
+}): ReactElement {
     const canRedo: boolean = useRoadEditorStore(
         (state) => state.redoStack.length > 0,
     );
@@ -18,7 +22,15 @@ export function HistoryPanel(): ReactElement {
     const undo: () => void = useRoadEditorStore((state) => state.undo);
 
     return (
-        <HudPanel className={styles.history} isHeaderHidden title="History">
+        <HudPanel
+            className={
+                className === undefined
+                    ? styles.history
+                    : `${styles.history} ${className}`
+            }
+            isHeaderHidden
+            title="History"
+        >
             <div className={styles.iconRow}>
                 <HudIconButton
                     ariaLabel="Undo last road action"

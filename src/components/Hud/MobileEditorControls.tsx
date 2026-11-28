@@ -1,5 +1,6 @@
-import type { ReactElement } from 'react';
+import { useState, type ReactElement } from 'react';
 import type { RoadPoint } from '#/roads/model';
+import { InterfaceModeControl } from '#/components/Hud/InterfaceModeControl';
 import { getTouchConstructionPoint } from '#/scene/input/fixedCrosshairPosition';
 import { editorConstructionController } from '#/scene/input/editorConstructionController';
 import {
@@ -8,7 +9,8 @@ import {
 } from '#/scene/camera/cameraCommandStore';
 import { useConstructionInputStore } from '#/state/constructionInputStore';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
-import { useHudStore } from '#/state/hudStore';
+import { useTouchPointerPresentationStore } from '#/state/touchPointerPresentationStore';
+import { useTouchGestureStore } from '#/state/touchGestureStore';
 import styles from './MobileEditorControls.module.css';
 
 /**
@@ -23,6 +25,17 @@ export function MobileEditorControls(): ReactElement {
     const hasDraft: boolean = useRoadEditorStore(
         (state) => state.draft !== null,
     );
+    const draft = useRoadEditorStore((state) => state.draft);
+    const touchScreenPoint = useTouchPointerPresentationStore(
+        (state) => state.screenPoint,
+    );
+    const hasTouchPoint: boolean =
+        getTouchConstructionPoint() !== null || touchScreenPoint !== null;
+    const hasValidConstructionTarget: boolean =
+        draft === null
+            ? hasTouchPoint
+            : draft.previewPoint !== null &&
+              draft.previewValidation?.isValid === true;
     const mode = useConstructionInputStore((state) => state.mode);
     const selectMode = useConstructionInputStore((state) => state.selectMode);
     const offsetDistance: number = useConstructionInputStore(
@@ -31,7 +44,20 @@ export function MobileEditorControls(): ReactElement {
     const setOffsetDistance = useConstructionInputStore(
         (state) => state.setOffsetDistance,
     );
-    const activeCategory = useHudStore((state) => state.activeCategory);
+    const isPointerVisible: boolean = useConstructionInputStore(
+        (state) => state.isPointerVisible,
+    );
+    const setPointerVisible = useConstructionInputStore(
+        (state) => state.setPointerVisible,
+    );
+    const isTouchGestureActive = useTouchGestureStore(
+        (state) => state.isActive,
+    );
+    const [isCameraExpanded, setCameraExpanded] = useState(false);
+    const constructionInstruction: string = getConstructionInstruction(
+        isRoadToolActive,
+        hasDraft,
+    );
 
     function confirmConstruction(): void {
         const point: RoadPoint | null = getTouchConstructionPoint();
@@ -48,58 +74,74 @@ export function MobileEditorControls(): ReactElement {
                 className={styles.cameraControls}
                 data-road-construction={isRoadToolActive}
             >
-                <div className={styles.cameraRow}>
-                    <CameraButton
-                        label="Pan map up"
-                        text="↑"
-                        type="pan-up"
-                        onRequest={requestCameraCommand}
-                    />
-                    <CameraButton
-                        label="Zoom in"
-                        text="+"
-                        type="zoom-in"
-                        onRequest={requestCameraCommand}
-                    />
-                    <CameraButton
-                        label="Zoom out"
-                        text="−"
-                        type="zoom-out"
-                        onRequest={requestCameraCommand}
-                    />
-                </div>
-                <div className={styles.cameraRow}>
-                    <CameraButton
-                        label="Pan map left"
-                        text="←"
-                        type="pan-left"
-                        onRequest={requestCameraCommand}
-                    />
-                    <CameraButton
-                        label="Rotate map left"
-                        text="↺"
-                        type="rotate-left"
-                        onRequest={requestCameraCommand}
-                    />
-                    <CameraButton
-                        label="Rotate map right"
-                        text="↻"
-                        type="rotate-right"
-                        onRequest={requestCameraCommand}
-                    />
-                    <CameraButton
-                        label="Pan map right"
-                        text="→"
-                        type="pan-right"
-                        onRequest={requestCameraCommand}
-                    />
-                </div>
+                <button
+                    aria-expanded={isCameraExpanded}
+                    aria-label="Toggle camera controls"
+                    className={styles.cameraToggle}
+                    type="button"
+                    onClick={() => setCameraExpanded(!isCameraExpanded)}
+                >
+                    Camera
+                </button>
+                {isCameraExpanded ? (
+                    <>
+                        <div className={styles.cameraRow}>
+                            <CameraButton
+                                label="Pan map up"
+                                text="↑"
+                                type="pan-up"
+                                onRequest={requestCameraCommand}
+                            />
+                            <CameraButton
+                                label="Zoom in"
+                                text="+"
+                                type="zoom-in"
+                                onRequest={requestCameraCommand}
+                            />
+                            <CameraButton
+                                label="Zoom out"
+                                text="−"
+                                type="zoom-out"
+                                onRequest={requestCameraCommand}
+                            />
+                        </div>
+                        <div className={styles.cameraRow}>
+                            <CameraButton
+                                label="Pan map left"
+                                text="←"
+                                type="pan-left"
+                                onRequest={requestCameraCommand}
+                            />
+                            <CameraButton
+                                label="Rotate map left"
+                                text="↺"
+                                type="rotate-left"
+                                onRequest={requestCameraCommand}
+                            />
+                            <CameraButton
+                                label="Rotate map right"
+                                text="↻"
+                                type="rotate-right"
+                                onRequest={requestCameraCommand}
+                            />
+                            <CameraButton
+                                label="Pan map right"
+                                text="→"
+                                type="pan-right"
+                                onRequest={requestCameraCommand}
+                            />
+                        </div>
+                    </>
+                ) : null}
             </section>
             {isRoadToolActive ? (
                 <section
                     aria-label="Road construction actions"
-                    className={styles.constructionActions}
+                    className={`${styles.constructionActions} mobile-construction-actions`}
                 >
+                    <p className={styles.constructionInstruction}>
+                        {constructionInstruction}
+                    </p>
                     <button
                         className={styles.cancelButton}
                         disabled={!hasDraft}
@@ -110,6 +152,7 @@ export function MobileEditorControls(): ReactElement {
                     </button>
                     <button
                         className={styles.confirmButton}
+                        disabled={!hasValidConstructionTarget}
                         type="button"
                         onClick={confirmConstruction}
                     >
@@ -124,59 +167,76 @@ export function MobileEditorControls(): ReactElement {
                     </button>
                 </section>
             ) : null}
-            {import.meta.env.DEV &&
-            !isRoadToolActive &&
-            activeCategory === null ? (
-                <section
-                    aria-label="Touch construction prototype"
-                    className={styles.modeControl}
+            <section
+                aria-label="Touch construction prototype"
+                className={styles.modeControl}
+            >
+                <span>Touch input</span>
+                <div className={styles.modeOptions}>
+                    <button
+                        aria-pressed={mode === 'offset-pointer'}
+                        disabled={isTouchGestureActive}
+                        type="button"
+                        onClick={() => selectMode('offset-pointer')}
+                    >
+                        Offset pointer
+                    </button>
+                    <button
+                        aria-pressed={mode === 'fixed-crosshair'}
+                        disabled={isTouchGestureActive}
+                        type="button"
+                        onClick={() => selectMode('fixed-crosshair')}
+                    >
+                        Fixed crosshair
+                    </button>
+                </div>
+                <button
+                    aria-pressed={isPointerVisible}
+                    className={styles.pointerVisibility}
+                    type="button"
+                    onClick={() => setPointerVisible(!isPointerVisible)}
                 >
-                    <span>Touch input</span>
-                    <div className={styles.modeOptions}>
+                    {isPointerVisible ? 'Hide pointer' : 'Show pointer'}
+                </button>
+                {mode === 'offset-pointer' ? (
+                    <div className={styles.offsetControl}>
+                        <span>Offset {offsetDistance} px</span>
                         <button
-                            aria-pressed={mode === 'offset-pointer'}
+                            aria-label="Decrease pointer offset"
+                            disabled={offsetDistance <= 48}
                             type="button"
-                            onClick={() => selectMode('offset-pointer')}
+                            onClick={() =>
+                                setOffsetDistance(offsetDistance - 8)
+                            }
                         >
-                            Offset pointer
+                            −
                         </button>
                         <button
-                            aria-pressed={mode === 'fixed-crosshair'}
+                            aria-label="Increase pointer offset"
+                            disabled={offsetDistance >= 120}
                             type="button"
-                            onClick={() => selectMode('fixed-crosshair')}
+                            onClick={() =>
+                                setOffsetDistance(offsetDistance + 8)
+                            }
                         >
-                            Fixed crosshair
+                            +
                         </button>
                     </div>
-                    {mode === 'offset-pointer' ? (
-                        <div className={styles.offsetControl}>
-                            <span>Offset {offsetDistance} px</span>
-                            <button
-                                aria-label="Decrease pointer offset"
-                                disabled={offsetDistance <= 48}
-                                type="button"
-                                onClick={() =>
-                                    setOffsetDistance(offsetDistance - 8)
-                                }
-                            >
-                                −
-                            </button>
-                            <button
-                                aria-label="Increase pointer offset"
-                                disabled={offsetDistance >= 120}
-                                type="button"
-                                onClick={() =>
-                                    setOffsetDistance(offsetDistance + 8)
-                                }
-                            >
-                                +
-                            </button>
-                        </div>
-                    ) : null}
-                </section>
-            ) : null}
+                ) : null}
+                <InterfaceModeControl />
+            </section>
         </>
     );
+}
+
+function getConstructionInstruction(
+    isRoadToolActive: boolean,
+    hasDraft: boolean,
+): string {
+    if (!isRoadToolActive) {
+        return 'Select a road tool';
+    }
+    return hasDraft ? 'Select next point' : 'Select start point';
 }
 
 interface CameraButtonProps {

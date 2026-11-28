@@ -91,38 +91,7 @@
     flex: 0 0 auto;
 }
 
-@media (max-width: 47.99rem) {
-    .rightColumn {
-        top: max(var(--space-2), env(safe-area-inset-top));
-        right: max(var(--space-2), env(safe-area-inset-right));
-        bottom: auto;
-        width: auto;
-        max-width: min(15rem, calc(100vw - 1rem));
-    }
-
-    .panel {
-        max-width: calc(100vw - 1rem);
-    }
-
-    .iconButton {
-        width: 2.75rem;
-        height: 2.75rem;
-    }
-
-    .iconButton.small {
-        width: 2.25rem;
-        height: 2.25rem;
-    }
-}
-
-@media (min-width: 48rem) and (max-width: 64rem) and (max-height: 31.99rem) {
-    .iconButton {
-        width: 2.75rem;
-        height: 2.75rem;
-    }
-
-    .iconButton.small {
-        width: 2.25rem;
-        height: 2.25rem;
-    }
+.rightColumn > :global(.managed-hud-window) {
+    width: max-content;
+    max-width: min(20rem, calc(100vw - 1rem));
 }

@@ -1,11 +1,15 @@
 import type { ReactElement } from 'react';
 import { HudIconButton } from '#/components/Hud/HudIconButton';
 import { HudPanel } from '#/components/Hud/HudPanel';
+import { InterfaceModeControl } from '#/components/Hud/InterfaceModeControl';
+import { getHudLayoutBucket } from '#/components/Hud/hudWindowLayout';
+import { useInterfaceLayout } from '#/components/Hud/useInterfaceLayout';
 import { useFrameRate } from '#/components/Hud/useFrameRate';
 import { LaneOverlayToggle } from '#/components/LaneOverlayToggle';
 import { NetworkExportButton } from '#/components/NetworkExportButton';
 import { NetworkImportButton } from '#/components/NetworkImportButton';
 import { useHudStore } from '#/state/hudStore';
+import { useHudWindowStore } from '#/state/hudWindowStore';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 import styles from './GlobalSettingsPanel.module.css';
 
@@ -35,6 +39,13 @@ export function GlobalSettingsPanel({
     const togglePanel: () => void = useHudStore(
         (state) => state.toggleGlobalPanel,
     );
+    const interfaceLayout = useInterfaceLayout();
+    const resetLayout = useHudWindowStore((state) => state.resetLayout);
+    const layoutBucket = getHudLayoutBucket(
+        interfaceLayout,
+        window.innerWidth,
+        window.innerHeight,
+    );
 
     return (
         <>
@@ -46,26 +57,42 @@ export function GlobalSettingsPanel({
                     <span className={styles.region} title="Region">
                         {regionId}
                     </span>
-                    {isDiagnosticsAvailable ? (
-                        <HudIconButton
-                            ariaLabel="Diagnostics"
-                            icon="settings"
-                            isExpanded={!isCollapsed}
-                            isSmall
-                            onClick={togglePanel}
-                        />
-                    ) : null}
+                    <HudIconButton
+                        ariaLabel={
+                            isDiagnosticsAvailable
+                                ? 'Diagnostics'
+                                : 'Interface settings'
+                        }
+                        icon="settings"
+                        isExpanded={!isCollapsed}
+                        isSmall
+                        onClick={togglePanel}
+                    />
                 </div>
             </HudPanel>
-            {isDiagnosticsAvailable && !isCollapsed ? (
-                <HudPanel className={styles.diagnostics} title="Diagnostics">
+            {!isCollapsed ? (
+                <HudPanel
+                    className={styles.diagnostics}
+                    title="Interface settings"
+                >
                     <div className={styles.controls}>
-                        <LaneOverlayToggle
-                            isEnabled={isLaneOverlayVisible}
-                            onToggle={onToggleLaneOverlay}
-                        />
-                        <NetworkExportButton />
-                        <NetworkImportButton />
+                        <InterfaceModeControl />
+                        <button
+                            type="button"
+                            onClick={() => resetLayout(layoutBucket)}
+                        >
+                            Reset layout
+                        </button>
+                        {isDiagnosticsAvailable ? (
+                            <>
+                                <LaneOverlayToggle
+                                    isEnabled={isLaneOverlayVisible}
+                                    onToggle={onToggleLaneOverlay}
+                                />
+                                <NetworkExportButton />
+                                <NetworkImportButton />
+                            </>
+                        ) : null}
                     </div>
                 </HudPanel>
             ) : null}

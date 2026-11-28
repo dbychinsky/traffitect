@@ -2,6 +2,7 @@ import type {
     PointerEvent as ReactPointerEvent,
     ReactElement,
     ReactNode,
+    RefObject,
     WheelEvent,
 } from 'react';
 import styles from './Hud.module.css';
@@ -9,7 +10,14 @@ import styles from './Hud.module.css';
 interface HudPanelProps {
     readonly children: ReactNode;
     readonly className?: string;
+    readonly headerPointerDown?: (
+        event: ReactPointerEvent<HTMLElement>,
+    ) => void;
     readonly isHeaderHidden?: boolean;
+    readonly panelRef?: RefObject<HTMLElement | null>;
+    readonly pointerCancel?: (event: ReactPointerEvent<HTMLElement>) => void;
+    readonly pointerMove?: (event: ReactPointerEvent<HTMLElement>) => void;
+    readonly pointerUp?: (event: ReactPointerEvent<HTMLElement>) => void;
     readonly title: string;
     readonly trailingAction?: ReactNode;
 }
@@ -20,7 +28,12 @@ interface HudPanelProps {
 export function HudPanel({
     children,
     className,
+    headerPointerDown,
     isHeaderHidden = false,
+    panelRef,
+    pointerCancel,
+    pointerMove,
+    pointerUp,
     title,
     trailingAction,
 }: HudPanelProps): ReactElement {
@@ -38,12 +51,21 @@ export function HudPanel({
                     ? styles.panel
                     : `${styles.panel} ${className}`
             }
+            ref={panelRef}
             onPointerDown={isolatePointer}
-            onPointerMove={isolatePointer}
+            onPointerMove={(event) => {
+                isolatePointer(event);
+                pointerMove?.(event);
+            }}
+            onPointerCancel={pointerCancel}
+            onPointerUp={pointerUp}
             onWheel={isolatePointer}
         >
             {isHeaderHidden ? null : (
-                <header className={styles.panelHeader}>
+                <header
+                    className={styles.panelHeader}
+                    onPointerDown={headerPointerDown}
+                >
                     <h2>{title}</h2>
                     {trailingAction}
                 </header>

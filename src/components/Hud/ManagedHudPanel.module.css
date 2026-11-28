@@ -1,0 +1,31 @@
+.root {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 20;
+    transform: translate(var(--managed-window-x), var(--managed-window-y));
+    touch-action: none;
+}
+
+.dragSurface {
+    min-width: 0;
+}
+
+.collapseButton {
+    display: grid;
+    width: 1.75rem;
+    height: 1.75rem;
+    place-items: center;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: var(--radius-hud-control);
+    background: var(--color-hud-control);
+    color: var(--color-text-primary);
+    cursor: pointer;
+    font: inherit;
+}
+
+.headerActions {
+    display: flex;
+    gap: var(--space-1);
+}

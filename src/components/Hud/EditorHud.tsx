@@ -1,138 +1,29 @@
 import { useEffect, type ReactElement } from 'react';
-import {
-    getHudTools,
-    getRoadProfileForHudTool,
-    isHudRoadTool,
-    isHudTrafficControlMarkingTool,
-    type HudToolDefinition,
-} from '#/components/Hud/editorToolRegistry';
 import { HistoryPanel } from '#/components/Hud/HistoryPanel';
 import { ToolSettings } from '#/components/Hud/ToolSettings';
 import { ToolCatalogue } from '#/components/Hud/ToolCatalogue';
 import { ToolCategoryRail } from '#/components/Hud/ToolCategoryRail';
-import { FixedConstructionCrosshair } from '#/components/Hud/FixedConstructionCrosshair';
-import { MobileEditorControls } from '#/components/Hud/MobileEditorControls';
-import { OffsetConstructionPointer } from '#/components/Hud/OffsetConstructionPointer';
-import type { RoadProfile } from '#/roads/model';
-import {
-    useRoadEditorStore,
-    type RoadShape,
-    type TrafficSignEditMode,
-} from '#/state/roadEditorStore';
-import {
-    useHudStore,
-    type HudToolCategory,
-    type HudToolId,
-} from '#/state/hudStore';
+import { useRoadEditorStore, type RoadShape } from '#/state/roadEditorStore';
+import { useHudStore } from '#/state/hudStore';
+import { useEditorToolActions } from '#/components/Hud/useEditorToolActions';
 import styles from './EditorHud.module.css';
 
 /**
  * Composes the independent editor HUD panels around the map viewport.
  */
 export function EditorHud(): ReactElement {
-    const activeCategory: HudToolCategory | null = useHudStore(
-        (state) => state.activeCategory,
-    );
-    const lastToolByCategory = useHudStore((state) => state.lastToolByCategory);
-    const selectCategory = useHudStore((state) => state.selectCategory);
-    const selectHudTool = useHudStore((state) => state.selectTool);
-    const closeCatalogue = useHudStore((state) => state.closeCatalogue);
-    const deactivateRoadTool: () => void = useRoadEditorStore(
-        (state) => state.deactivateRoadTool,
-    );
-    const selectCrosswalkEditMode: (mode: null) => void = useRoadEditorStore(
-        (state) => state.selectCrosswalkEditMode,
-    );
-    const selectTrafficSignMode: (mode: TrafficSignEditMode | null) => void =
-        useRoadEditorStore((state) => state.selectTrafficSignMode);
-    const selectRoadRemovalTool: () => void = useRoadEditorStore(
-        (state) => state.selectRoadRemovalTool,
-    );
-    const selectRoadTool: (profile: RoadProfile, shape: RoadShape) => void =
-        useRoadEditorStore((state) => state.selectRoadTool);
-    const selectLaneMovementTool: (isActive: boolean) => void =
-        useRoadEditorStore((state) => state.selectLaneMovementTool);
-    const selectedRoadProfile: RoadProfile = useRoadEditorStore(
-        (state) => state.selectedRoadProfile,
-    );
-    const selectedRoadShape: RoadShape = useRoadEditorStore(
-        (state) => state.selectedRoadShape,
-    );
     const isRoadToolActive: boolean = useRoadEditorStore(
         (state) => state.isRoadToolActive,
     );
+    const {
+        activeCategory,
+        handleCloseCatalogue,
+        handleSelectCategory,
+        handleSelectTool,
+        selectedTool,
+    } = useEditorToolActions();
 
     useEditorKeyboardShortcuts();
-
-    function clearActiveEditor(): void {
-        deactivateRoadTool();
-        selectCrosswalkEditMode(null);
-        selectTrafficSignMode(null);
-        selectLaneMovementTool(false);
-    }
-
-    function handleSelectCategory(category: HudToolCategory): void {
-        clearActiveEditor();
-        selectCategory(category);
-
-        const rememberedToolId: HudToolId | undefined =
-            lastToolByCategory[category];
-        const rememberedTool: HudToolDefinition | undefined = getHudTools(
-            category,
-        ).find((tool) => tool.id === rememberedToolId);
-
-        if (activeCategory !== category && rememberedTool !== undefined) {
-            handleSelectTool(rememberedTool);
-        }
-    }
-
-    function handleSelectTool(tool: HudToolDefinition): void {
-        selectHudTool(tool.category, tool.id);
-
-        if (isHudRoadTool(tool.id)) {
-            selectRoadTool(
-                getRoadProfileForHudTool(selectedRoadProfile, tool.id),
-                selectedRoadShape,
-            );
-            return;
-        }
-        if (tool.id === 'lane-lines') {
-            useRoadEditorStore.getState().selectLongitudinalMarkingTool(true);
-            return;
-        }
-        if (tool.id === 'lane-arrows') {
-            selectLaneMovementTool(true);
-            return;
-        }
-        if (isHudTrafficControlMarkingTool(tool.id)) {
-            useRoadEditorStore.getState().selectTrafficControlMarkingEditMode({
-                action: 'place',
-                type: tool.id,
-            });
-            return;
-        }
-        if (tool.id === 'crosswalk') {
-            useRoadEditorStore
-                .getState()
-                .selectCrosswalkEditMode('place-crosswalk');
-            return;
-        }
-        if (tool.id === 'demolish-road') {
-            selectRoadRemovalTool();
-            return;
-        }
-        selectTrafficSignMode(tool.id === 'sign-stop' ? 'stop' : 'yield');
-    }
-
-    function handleCloseCatalogue(): void {
-        clearActiveEditor();
-        closeCatalogue();
-    }
-
-    const selectedTool: HudToolId | undefined =
-        activeCategory === null
-            ? undefined
-            : lastToolByCategory[activeCategory];
 
     return (
         <div
@@ -149,13 +40,11 @@ export function EditorHud(): ReactElement {
                 />
             )}
             <ToolSettings
+                layout="desktop"
                 category={activeCategory}
                 selectedTool={selectedTool}
             />
             <HistoryPanel />
-            <FixedConstructionCrosshair />
-            <OffsetConstructionPointer />
-            <MobileEditorControls />
         </div>
     );
 }

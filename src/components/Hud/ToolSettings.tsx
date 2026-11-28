@@ -51,7 +51,14 @@ import {
 
 interface ToolSettingsProps {
     readonly category: HudToolCategory | null;
+    readonly layout?: 'desktop' | 'mobile';
     readonly selectedTool: HudToolId | undefined;
+}
+
+function getSettingsClassName(layout: 'desktop' | 'mobile'): string {
+    return layout === 'mobile'
+        ? `${styles.settings} ${styles.mobileSettings} mobile-tool-settings`
+        : styles.settings;
 }
 
 /**
@@ -59,31 +66,40 @@ interface ToolSettingsProps {
  */
 export function ToolSettings({
     category,
+    layout = 'desktop',
     selectedTool,
 }: ToolSettingsProps): ReactElement | null {
+    if (layout === 'mobile' && selectedTool === undefined) {
+        return null;
+    }
     if (category === 'roads') {
-        return <RoadSettings />;
+        return <RoadSettings layout={layout} />;
     }
     if (category === 'markings' && selectedTool === 'crosswalk') {
-        return <CrosswalkSettings />;
+        return <CrosswalkSettings layout={layout} />;
     }
     if (category === 'markings' && selectedTool === 'lane-lines') {
-        return <LongitudinalMarkingSettings />;
+        return <LongitudinalMarkingSettings layout={layout} />;
     }
     if (category === 'markings' && selectedTool === 'lane-arrows') {
-        return <LaneUseArrowSettings />;
+        return <LaneUseArrowSettings layout={layout} />;
     }
     if (
         category === 'markings' &&
         isHudTrafficControlMarkingTool(selectedTool)
     ) {
-        return <TrafficControlMarkingSettings type={selectedTool} />;
+        return (
+            <TrafficControlMarkingSettings
+                layout={layout}
+                type={selectedTool}
+            />
+        );
     }
     if (
         category === 'signs' &&
         (selectedTool === 'sign-stop' || selectedTool === 'sign-yield')
     ) {
-        return <SignSettings />;
+        return <SignSettings layout={layout} />;
     }
     return null;
 }
@@ -97,7 +113,11 @@ const LANE_MOVEMENT_OPTIONS: readonly {
     { label: 'Right', movement: 'right' },
 ]);
 
-function LaneUseArrowSettings(): ReactElement {
+function LaneUseArrowSettings({
+    layout,
+}: {
+    readonly layout: 'desktop' | 'mobile';
+}): ReactElement {
     const network: RoadNetwork = useRoadEditorStore((state) => state.network);
     const owner: LaneMovementOwner | null = useRoadEditorStore(
         (state) => state.selectedLaneMovementOwner,
@@ -124,7 +144,10 @@ function LaneUseArrowSettings(): ReactElement {
               : 'Choose permitted movements.';
 
     return (
-        <HudPanel className={styles.settings} title="Lane-use arrows">
+        <HudPanel
+            className={getSettingsClassName(layout)}
+            title="Lane-use arrows"
+        >
             <p aria-live="polite" className={styles.crosswalkInstruction}>
                 {instruction}
             </p>
@@ -185,7 +208,11 @@ function LaneUseArrowSettings(): ReactElement {
     );
 }
 
-function RoadSettings(): ReactElement {
+function RoadSettings({
+    layout,
+}: {
+    readonly layout: 'desktop' | 'mobile';
+}): ReactElement {
     const selectedRoadShape: RoadShape = useRoadEditorStore(
         (state) => state.selectedRoadShape,
     );
@@ -205,7 +232,10 @@ function RoadSettings(): ReactElement {
         useRoadEditorStore((state) => state.setRoadMagnetEnabled);
 
     return (
-        <HudPanel className={styles.settings} title="Road settings">
+        <HudPanel
+            className={getSettingsClassName(layout)}
+            title="Road settings"
+        >
             <div className={styles.settingGroup}>
                 <span>Construction</span>
                 <div className={styles.iconRow}>
@@ -253,7 +283,11 @@ function RoadSettings(): ReactElement {
     );
 }
 
-function CrosswalkSettings(): ReactElement {
+function CrosswalkSettings({
+    layout,
+}: {
+    readonly layout: 'desktop' | 'mobile';
+}): ReactElement {
     const editMode: CrosswalkEditMode | null = useRoadEditorStore(
         (state) => state.crosswalkEditMode,
     );
@@ -264,7 +298,7 @@ function CrosswalkSettings(): ReactElement {
     );
 
     return (
-        <HudPanel className={styles.settings} title="Crosswalk">
+        <HudPanel className={getSettingsClassName(layout)} title="Crosswalk">
             {editMode === 'move-crosswalk' ? (
                 <p className={styles.crosswalkInstruction}>
                     {selectedSegmentCrosswalkId === null
@@ -323,7 +357,11 @@ const LONGITUDINAL_MARKING_CHOICES: readonly {
     { choice: 'disabled', icon: 'line-none', label: 'No line' },
 ]);
 
-function LongitudinalMarkingSettings(): ReactElement {
+function LongitudinalMarkingSettings({
+    layout,
+}: {
+    readonly layout: 'desktop' | 'mobile';
+}): ReactElement {
     const settings: LongitudinalMarkingToolSettings = useRoadEditorStore(
         (state) => state.longitudinalMarkingSettings,
     );
@@ -367,7 +405,7 @@ function LongitudinalMarkingSettings(): ReactElement {
             : 'Solid stripe on the right';
 
     return (
-        <HudPanel className={styles.settings} title="Lane lines">
+        <HudPanel className={getSettingsClassName(layout)} title="Lane lines">
             {message === null ? null : (
                 <p aria-live="polite" className={styles.crosswalkInstruction}>
                     {message}
@@ -447,10 +485,12 @@ const TRAFFIC_CONTROL_MARKING_ACTIONS: readonly {
 ]);
 
 interface TrafficControlMarkingSettingsProps {
+    readonly layout: 'desktop' | 'mobile';
     readonly type: TrafficControlMarkingType;
 }
 
 function TrafficControlMarkingSettings({
+    layout,
     type,
 }: TrafficControlMarkingSettingsProps): ReactElement {
     const mode: TrafficControlMarkingEditMode | null = useRoadEditorStore(
@@ -480,7 +520,7 @@ function TrafficControlMarkingSettings({
               );
 
     return (
-        <HudPanel className={styles.settings} title={label}>
+        <HudPanel className={getSettingsClassName(layout)} title={label}>
             {/* The message sits above the actions, so the bottom-anchored
                 buttons keep their position while it appears. */}
             {message === null ? null : (
@@ -577,7 +617,11 @@ function getPlacementErrorMessage(
     }
 }
 
-function SignSettings(): ReactElement {
+function SignSettings({
+    layout,
+}: {
+    readonly layout: 'desktop' | 'mobile';
+}): ReactElement {
     const editMode: TrafficSignEditMode | null = useRoadEditorStore(
         (state) => state.trafficSignEditMode,
     );
@@ -585,7 +629,10 @@ function SignSettings(): ReactElement {
         useRoadEditorStore((state) => state.selectTrafficSignMode);
 
     return (
-        <HudPanel className={styles.settings} title="Traffic signs">
+        <HudPanel
+            className={getSettingsClassName(layout)}
+            title="Traffic signs"
+        >
             <div className={styles.segmented}>
                 <ActionButton
                     label="Place STOP sign"

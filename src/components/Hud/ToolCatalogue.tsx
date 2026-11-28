@@ -12,6 +12,7 @@ import styles from './EditorHud.module.css';
 
 interface ToolCatalogueProps {
     readonly category: HudToolCategory;
+    readonly className?: string;
     readonly selectedTool: HudToolId | undefined;
     readonly onClose: () => void;
     readonly onSelectTool: (tool: HudToolDefinition) => void;
@@ -22,6 +23,7 @@ interface ToolCatalogueProps {
  */
 export function ToolCatalogue({
     category,
+    className,
     selectedTool,
     onClose,
     onSelectTool,
@@ -31,7 +33,11 @@ export function ToolCatalogue({
 
     return (
         <HudPanel
-            className={styles.catalogue}
+            className={
+                className === undefined
+                    ? styles.catalogue
+                    : `${styles.catalogue} ${className}`
+            }
             title={title}
             trailingAction={
                 <HudIconButton
