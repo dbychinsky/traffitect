@@ -1,6 +1,5 @@
 import { useMemo, type ReactElement, type ReactNode } from 'react';
 import { HudIconButton } from '#/components/Hud/HudIconButton';
-import { ManagedHudPanel } from '#/components/Hud/ManagedHudPanel';
 import { HudPanel } from '#/components/Hud/HudPanel';
 import { isOneWayRoadProfile, type RoadProfile } from '#/roads/model';
 import {
@@ -68,17 +67,12 @@ function SettingsPanel({
     title,
 }: SettingsPanelProps): ReactElement {
     const className: string | undefined =
-        layout === 'mobile' ? styles.mobileManagedSettings : styles.settings;
+        layout === 'mobile' ? styles.mobileContextualSettings : styles.settings;
 
     return layout === 'mobile' ? (
-        <ManagedHudPanel
-            className={className}
-            defaultPosition={{ x: 12, y: 430 }}
-            title={title}
-            windowId="settings"
-        >
+        <section aria-label={`${title} settings`} className={className}>
             {children}
-        </ManagedHudPanel>
+        </section>
     ) : (
         <HudPanel className={className} title={title}>
             {children}

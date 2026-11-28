@@ -71,6 +71,32 @@
     gap: var(--space-1);
 }
 
+.mobileContextualCatalogue {
+    display: flex;
+    gap: var(--space-1);
+    overflow-x: auto;
+    padding: var(--space-1);
+    border-radius: var(--radius-hud);
+    background: var(--color-hud-surface);
+    scrollbar-width: none;
+}
+
+.mobileContextualCatalogue .catalogueGrid {
+    flex-wrap: nowrap;
+}
+
+.mobileContextualCatalogue .toolCard {
+    width: 4.25rem;
+    height: 3.5rem;
+    flex: 0 0 auto;
+    gap: 0.15rem;
+}
+
+.mobileContextualCatalogue .toolCard svg {
+    width: 1.35rem;
+    height: 1.35rem;
+}
+
 .toolCard {
     display: grid;
     width: 3.6rem;
@@ -103,74 +129,41 @@
     min-width: 13.5rem;
 }
 
-.mobileCategoryRail {
-    position: static;
-    top: auto;
-    right: auto;
-    bottom: auto;
-    left: auto;
-    display: grid;
-    grid-auto-columns: 1fr;
-    grid-auto-flow: column;
-    grid-template-columns: none;
-    width: max-content;
-    margin: 0 auto;
-    transform: none;
-}
-
-.mobileManagedTools {
-    width: max-content;
-}
-
-.mobileCategoryRail .railButton {
-    width: 2.25rem;
-    height: 2.25rem;
-    font-size: 0.52rem;
-}
-
-.mobileCategoryRail .railButton svg {
-    width: 1rem;
-    height: 1rem;
-}
-
-.mobileCatalogue {
-    position: static;
-    width: 100%;
-    max-width: none;
-    max-height: min(28dvh, 14rem);
-    margin-bottom: var(--space-1);
-    overflow-y: auto;
-}
-
-.mobileManagedCatalogue {
-    width: min(20rem, calc(100vw - 1rem));
-    max-height: min(32dvh, 16rem);
-    overflow-y: auto;
-}
-
-.mobileSettings {
-    position: static;
-    width: 100%;
+.mobileContextualSettings {
+    display: flex;
     min-width: 0;
-    max-height: min(28dvh, 14rem);
-    margin-bottom: var(--space-1);
-    overflow-y: auto;
+    flex: 1 1 auto;
+    gap: var(--space-1);
+    overflow-x: auto;
+    padding: var(--space-1);
+    border-radius: var(--radius-hud);
+    background: var(--color-hud-surface);
+    scrollbar-width: none;
 }
 
-.mobileManagedSettings {
-    width: min(20rem, calc(100vw - 1rem));
-    max-height: min(38dvh, 18rem);
-    overflow-y: auto;
+.mobileContextualSettings .settingGroup,
+.mobileContextualSettings .segmented,
+.mobileContextualSettings .iconRow {
+    flex: 0 0 auto;
 }
 
-.mobileHistory {
-    position: absolute;
-    right: 0;
-    bottom: 0;
+.mobileContextualSettings .settingGroup {
+    gap: var(--space-1);
+    white-space: nowrap;
 }
 
-.mobileManagedHistory {
-    width: max-content;
+.mobileContextualSettings .iconRow {
+    gap: var(--space-1);
+}
+
+.mobileContextualSettings :global(.snapping-control) {
+    flex: 0 0 auto;
+}
+
+.mobileDockHistory {
+    display: flex;
+    flex: 0 0 auto;
+    gap: var(--space-1);
 }
 
 .settingGroup {

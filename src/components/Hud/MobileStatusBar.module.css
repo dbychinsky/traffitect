@@ -42,6 +42,16 @@
     font-weight: 700;
 }
 
+.metrics button {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-text-primary);
+    font: inherit;
+    font-weight: 700;
+}
+
 @media (max-width: 22rem) {
     .root {
         gap: var(--space-1);

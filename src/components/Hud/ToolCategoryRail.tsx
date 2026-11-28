@@ -19,6 +19,8 @@ const TOOL_CATEGORIES: readonly ToolCategoryDefinition[] = Object.freeze([
 interface ToolCategoryRailProps {
     readonly className?: string;
     readonly onSelectCategory: (category: HudToolCategory) => void;
+    readonly onSelectOptions?: () => void;
+    readonly isOptionsActive?: boolean;
 }
 
 /**
@@ -27,6 +29,8 @@ interface ToolCategoryRailProps {
 export function ToolCategoryRail({
     className,
     onSelectCategory,
+    onSelectOptions,
+    isOptionsActive = false,
 }: ToolCategoryRailProps): ReactElement {
     const activeCategory: HudToolCategory | null = useHudStore(
         (state) => state.activeCategory,
@@ -68,6 +72,19 @@ export function ToolCategoryRail({
                     </button>
                 );
             })}
+            {onSelectOptions === undefined ? null : (
+                <button
+                    aria-label="Options"
+                    aria-pressed={isOptionsActive}
+                    className={styles.railButton}
+                    title="Options"
+                    type="button"
+                    onClick={onSelectOptions}
+                >
+                    <RoadIcon kind="settings" />
+                    <span aria-hidden="true">Options</span>
+                </button>
+            )}
         </nav>
     );
 }

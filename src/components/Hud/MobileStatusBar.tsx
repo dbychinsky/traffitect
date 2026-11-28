@@ -8,7 +8,11 @@ import styles from './MobileStatusBar.module.css';
 /**
  * Combines minimum map and simulation status without obscuring the map.
  */
-export function MobileStatusBar(): ReactElement {
+export function MobileStatusBar({
+    onOpenTraffic,
+}: {
+    readonly onOpenTraffic: () => void;
+}): ReactElement {
     const frameRate: number | null = useFrameRate();
     const regionId: string = useRoadEditorStore(
         (state) => state.mapSettings.regionId,
@@ -25,7 +29,13 @@ export function MobileStatusBar(): ReactElement {
                     {frameRate === null ? '-- FPS' : `${frameRate} FPS`}
                 </span>
                 <span>{regionId}</span>
-                <span>{activeVehicleCount} vehicles</span>
+                <button
+                    aria-label="Open traffic controls"
+                    type="button"
+                    onClick={onOpenTraffic}
+                >
+                    {activeVehicleCount} vehicles
+                </button>
             </div>
         </header>
     );

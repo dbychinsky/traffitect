@@ -1,8 +1,9 @@
 import { useState, type ReactElement } from 'react';
 import { FixedConstructionCrosshair } from '#/components/Hud/FixedConstructionCrosshair';
 import { HistoryPanel } from '#/components/Hud/HistoryPanel';
-import { ManagedHudPanel } from '#/components/Hud/ManagedHudPanel';
+import { MobileConstructionActions } from '#/components/Hud/MobileConstructionActions';
 import { MobileEditorControls } from '#/components/Hud/MobileEditorControls';
+import { MobileOptionsPanel } from '#/components/Hud/MobileOptionsPanel';
 import { MobileStatusBar } from '#/components/Hud/MobileStatusBar';
 import { OffsetConstructionPointer } from '#/components/Hud/OffsetConstructionPointer';
 import { ToolCatalogue } from '#/components/Hud/ToolCatalogue';
@@ -11,22 +12,28 @@ import { ToolSettings } from '#/components/Hud/ToolSettings';
 import { TrafficWindow } from '#/components/Hud/TrafficWindow';
 import type { HudToolDefinition } from '#/components/Hud/editorToolRegistry';
 import { useEditorToolActions } from '#/components/Hud/useEditorToolActions';
-import type { HudToolCategory } from '#/state/hudStore';
+import { useHudStore, type HudToolCategory } from '#/state/hudStore';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
-import styles from './EditorHud.module.css';
 import mobileStyles from './MobileHud.module.css';
 
 /**
  * Composes the mobile HUD as a compact status, map, and bottom dock layout.
  */
 export function MobileHud(): ReactElement {
-    const [isCatalogueVisible, setCatalogueVisible] = useState(true);
+    const [isCatalogueVisible, setCatalogueVisible] = useState(false);
+    const [isOptionsVisible, setOptionsVisible] = useState(false);
+    const [isTrafficVisible, setTrafficVisible] = useState(false);
     const isRoadToolActive = useRoadEditorStore(
         (state) => state.isRoadToolActive,
     );
+    const isTrafficPanelCollapsed: boolean = useHudStore(
+        (state) => state.isTrafficPanelCollapsed,
+    );
+    const toggleTrafficPanel: () => void = useHudStore(
+        (state) => state.toggleTrafficPanel,
+    );
     const {
         activeCategory,
-        handleCloseCatalogue,
         handleSelectCategory,
         handleSelectTool,
         selectedTool,
@@ -35,6 +42,11 @@ export function MobileHud(): ReactElement {
     });
 
     function selectCategory(category: HudToolCategory): void {
+        if (activeCategory === category) {
+            setCatalogueVisible(!isCatalogueVisible);
+            return;
+        }
+        setOptionsVisible(false);
         setCatalogueVisible(true);
         handleSelectCategory(category);
     }
@@ -44,9 +56,20 @@ export function MobileHud(): ReactElement {
         handleSelectTool(tool);
     }
 
-    function closeCatalogue(): void {
+    function hideCatalogue(): void {
         setCatalogueVisible(false);
-        handleCloseCatalogue();
+    }
+
+    function toggleOptions(): void {
+        setOptionsVisible(!isOptionsVisible);
+        setCatalogueVisible(false);
+    }
+
+    function openTraffic(): void {
+        if (isTrafficPanelCollapsed) {
+            toggleTrafficPanel();
+        }
+        setTrafficVisible(true);
     }
 
     return (
@@ -54,36 +77,37 @@ export function MobileHud(): ReactElement {
             className={mobileStyles.root}
             data-road-construction={isRoadToolActive}
         >
-            <MobileStatusBar />
-            <TrafficWindow />
+            <MobileStatusBar onOpenTraffic={openTraffic} />
+            {isTrafficVisible ? <TrafficWindow /> : null}
             <div className={mobileStyles.bottomDock}>
+                <MobileConstructionActions />
+                {isRoadToolActive || selectedTool !== undefined ? (
+                    <div className={mobileStyles.contextRow}>
+                        <HistoryPanel layout="mobile-dock" />
+                        <ToolSettings
+                            category={activeCategory}
+                            layout="mobile"
+                            selectedTool={selectedTool}
+                        />
+                    </div>
+                ) : null}
                 {activeCategory !== null && isCatalogueVisible ? (
                     <ToolCatalogue
                         category={activeCategory}
                         layout="mobile"
                         selectedTool={selectedTool}
-                        onClose={closeCatalogue}
+                        onClose={hideCatalogue}
                         onSelectTool={selectTool}
                     />
                 ) : null}
-                <ToolSettings
-                    category={activeCategory}
-                    layout="mobile"
-                    selectedTool={selectedTool}
+                <ToolCategoryRail
+                    className={mobileStyles.categoryToolbar}
+                    isOptionsActive={isOptionsVisible}
+                    onSelectCategory={selectCategory}
+                    onSelectOptions={toggleOptions}
                 />
-                <ManagedHudPanel
-                    className={styles.mobileManagedTools}
-                    defaultPosition={{ x: 105, y: 760 }}
-                    title="Tools"
-                    windowId="tools"
-                >
-                    <ToolCategoryRail
-                        className={styles.mobileCategoryRail}
-                        onSelectCategory={selectCategory}
-                    />
-                </ManagedHudPanel>
-                <HistoryPanel layout="mobile" />
             </div>
+            {isOptionsVisible ? <MobileOptionsPanel /> : null}
             <FixedConstructionCrosshair />
             <OffsetConstructionPointer />
             <MobileEditorControls />

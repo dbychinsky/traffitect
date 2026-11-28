@@ -8,6 +8,14 @@
     min-width: 0;
 }
 
+.cameraControls :global(.hud-panel-header) {
+    justify-content: end;
+}
+
+.cameraControls :global(.hud-panel-header h2) {
+    display: none;
+}
+
 .cameraControls :global(.managed-hud-content) {
     display: grid;
     gap: var(--space-1);

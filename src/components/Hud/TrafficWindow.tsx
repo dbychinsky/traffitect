@@ -21,9 +21,11 @@ import styles from './TrafficWindow.module.css';
  */
 export function TrafficWindow({
     className,
+    defaultCollapsed = false,
     isCompact = false,
 }: {
     readonly className?: string;
+    readonly defaultCollapsed?: boolean;
     readonly isCompact?: boolean;
 }): ReactElement {
     const activeVehicleCount: number = useVehicleDemoStore(
@@ -107,6 +109,7 @@ export function TrafficWindow({
     return (
         <ManagedHudPanel
             className={panelClassName}
+            defaultCollapsed={defaultCollapsed}
             defaultPosition={{ x: 1032, y: 60 }}
             windowId="traffic"
             title="Traffic"

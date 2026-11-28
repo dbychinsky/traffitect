@@ -13,7 +13,7 @@ export function HistoryPanel({
     layout = 'desktop',
 }: {
     readonly className?: string;
-    readonly layout?: 'desktop' | 'mobile';
+    readonly layout?: 'desktop' | 'mobile' | 'mobile-dock';
 }): ReactElement {
     const canRedo: boolean = useRoadEditorStore(
         (state) => state.redoStack.length > 0,
@@ -50,6 +50,10 @@ export function HistoryPanel({
         >
             {content}
         </ManagedHudPanel>
+    ) : layout === 'mobile-dock' ? (
+        <div aria-label="History" className={styles.mobileDockHistory}>
+            {content}
+        </div>
     ) : (
         <HudPanel
             className={

@@ -63,7 +63,7 @@ export function HudPanel({
         >
             {isHeaderHidden ? null : (
                 <header
-                    className={styles.panelHeader}
+                    className={`${styles.panelHeader} hud-panel-header`}
                     onPointerDown={headerPointerDown}
                 >
                     <h2>{title}</h2>

@@ -6,7 +6,6 @@ import {
 } from '#/components/Hud/editorToolRegistry';
 import { HudIconButton } from '#/components/Hud/HudIconButton';
 import { HudPanel } from '#/components/Hud/HudPanel';
-import { ManagedHudPanel } from '#/components/Hud/ManagedHudPanel';
 import { RoadIcon } from '#/components/RoadToolbar/RoadIcon';
 import type { HudToolCategory, HudToolId } from '#/state/hudStore';
 import styles from './EditorHud.module.css';
@@ -62,15 +61,12 @@ export function ToolCatalogue({
     );
 
     return layout === 'mobile' ? (
-        <ManagedHudPanel
-            className={styles.mobileManagedCatalogue}
-            defaultPosition={{ x: 12, y: 170 }}
-            headerAction={closeAction}
-            title={title}
-            windowId="catalogue"
+        <div
+            aria-label={`${title} catalogue`}
+            className={styles.mobileContextualCatalogue}
         >
             {content}
-        </ManagedHudPanel>
+        </div>
     ) : (
         <HudPanel
             className={

@@ -6,7 +6,9 @@ import { useCameraCommandStore } from '#/scene/camera/cameraCommandStore';
 import { useConstructionInputStore } from '#/state/constructionInputStore';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 import { FixedConstructionCrosshair } from '#/components/Hud/FixedConstructionCrosshair';
+import { MobileConstructionActions } from '#/components/Hud/MobileConstructionActions';
 import { MobileEditorControls } from '#/components/Hud/MobileEditorControls';
+import { MobileOptionsPanel } from '#/components/Hud/MobileOptionsPanel';
 import { OffsetConstructionPointer } from '#/components/Hud/OffsetConstructionPointer';
 import { useTouchPointerPresentationStore } from '#/state/touchPointerPresentationStore';
 import { useTouchGestureStore } from '#/state/touchGestureStore';
@@ -35,9 +37,9 @@ describe('MobileEditorControls', () => {
 
     it('confirms the current effective touch point through the shared controller', () => {
         setTouchConstructionPoint({ x: 3, z: 4 });
-        render(<MobileEditorControls />);
+        render(<MobileConstructionActions />);
 
-        fireEvent.click(screen.getByRole('button', { name: 'Confirm point' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
 
         expect(useRoadEditorStore.getState().draft?.points).toEqual([
             { x: 3, z: 4 },
@@ -47,6 +49,7 @@ describe('MobileEditorControls', () => {
     it('requests camera operations without mutating editor state', () => {
         render(<MobileEditorControls />);
 
+        fireEvent.click(screen.getByRole('button', { name: 'Restore Camera' }));
         fireEvent.click(
             screen.getByRole('button', { name: 'Toggle camera controls' }),
         );
@@ -74,16 +77,8 @@ describe('MobileEditorControls', () => {
 
     it('prevents touch mode changes while a gesture owns the pointer', () => {
         useTouchGestureStore.setState({ isActive: true });
-        render(<MobileEditorControls />);
+        render(<MobileOptionsPanel />);
 
-        expect(
-            screen.queryByRole('button', { name: 'Offset pointer' }),
-        ).not.toBeInTheDocument();
-        fireEvent.click(
-            screen.getByRole('button', {
-                name: 'Toggle touch construction settings',
-            }),
-        );
         expect(
             screen.getByRole('button', { name: 'Offset pointer' }),
         ).toBeDisabled();

@@ -24,6 +24,7 @@ const EMPTY_WINDOW_LAYOUT = Object.freeze({ collapsed: {}, positions: {} });
 interface ManagedHudPanelProps {
     readonly children: ReactNode;
     readonly className?: string;
+    readonly defaultCollapsed?: boolean;
     readonly defaultPosition: HudWindowPosition;
     readonly headerAction?: ReactNode;
     readonly title: string;
@@ -42,6 +43,7 @@ interface DragState {
 export function ManagedHudPanel({
     children,
     className,
+    defaultCollapsed = false,
     defaultPosition,
     headerAction,
     title,
@@ -61,7 +63,8 @@ export function ManagedHudPanel({
     const windowLayout = layouts[bucket] ?? EMPTY_WINDOW_LAYOUT;
     const setCollapsed = useHudWindowStore((state) => state.setCollapsed);
     const setStoredPosition = useHudWindowStore((state) => state.setPosition);
-    const isCollapsed: boolean = windowLayout.collapsed[windowId] === true;
+    const isCollapsed: boolean =
+        windowLayout.collapsed[windowId] ?? defaultCollapsed;
 
     useEffect(() => {
         const storedPosition: HudWindowPosition =
