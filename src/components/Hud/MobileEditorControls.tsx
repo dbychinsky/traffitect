@@ -54,6 +54,7 @@ export function MobileEditorControls(): ReactElement {
         (state) => state.isActive,
     );
     const [isCameraExpanded, setCameraExpanded] = useState(false);
+    const [isTouchOptionsExpanded, setTouchOptionsExpanded] = useState(false);
     const constructionInstruction: string = getConstructionInstruction(
         isRoadToolActive,
         hasDraft,
@@ -171,59 +172,74 @@ export function MobileEditorControls(): ReactElement {
                 aria-label="Touch construction prototype"
                 className={styles.modeControl}
             >
-                <span>Touch input</span>
-                <div className={styles.modeOptions}>
-                    <button
-                        aria-pressed={mode === 'offset-pointer'}
-                        disabled={isTouchGestureActive}
-                        type="button"
-                        onClick={() => selectMode('offset-pointer')}
-                    >
-                        Offset pointer
-                    </button>
-                    <button
-                        aria-pressed={mode === 'fixed-crosshair'}
-                        disabled={isTouchGestureActive}
-                        type="button"
-                        onClick={() => selectMode('fixed-crosshair')}
-                    >
-                        Fixed crosshair
-                    </button>
-                </div>
                 <button
-                    aria-pressed={isPointerVisible}
-                    className={styles.pointerVisibility}
+                    aria-expanded={isTouchOptionsExpanded}
+                    aria-label="Toggle touch construction settings"
+                    className={styles.touchOptionsToggle}
                     type="button"
-                    onClick={() => setPointerVisible(!isPointerVisible)}
+                    onClick={() =>
+                        setTouchOptionsExpanded(!isTouchOptionsExpanded)
+                    }
                 >
-                    {isPointerVisible ? 'Hide pointer' : 'Show pointer'}
+                    Build
                 </button>
-                {mode === 'offset-pointer' ? (
-                    <div className={styles.offsetControl}>
-                        <span>Offset {offsetDistance} px</span>
+                {isTouchOptionsExpanded ? (
+                    <>
+                        <span>Touch input</span>
+                        <div className={styles.modeOptions}>
+                            <button
+                                aria-pressed={mode === 'offset-pointer'}
+                                disabled={isTouchGestureActive}
+                                type="button"
+                                onClick={() => selectMode('offset-pointer')}
+                            >
+                                Offset pointer
+                            </button>
+                            <button
+                                aria-pressed={mode === 'fixed-crosshair'}
+                                disabled={isTouchGestureActive}
+                                type="button"
+                                onClick={() => selectMode('fixed-crosshair')}
+                            >
+                                Fixed crosshair
+                            </button>
+                        </div>
                         <button
-                            aria-label="Decrease pointer offset"
-                            disabled={offsetDistance <= 48}
+                            aria-pressed={isPointerVisible}
+                            className={styles.pointerVisibility}
                             type="button"
-                            onClick={() =>
-                                setOffsetDistance(offsetDistance - 8)
-                            }
+                            onClick={() => setPointerVisible(!isPointerVisible)}
                         >
-                            −
+                            {isPointerVisible ? 'Hide pointer' : 'Show pointer'}
                         </button>
-                        <button
-                            aria-label="Increase pointer offset"
-                            disabled={offsetDistance >= 120}
-                            type="button"
-                            onClick={() =>
-                                setOffsetDistance(offsetDistance + 8)
-                            }
-                        >
-                            +
-                        </button>
-                    </div>
+                        {mode === 'offset-pointer' ? (
+                            <div className={styles.offsetControl}>
+                                <span>Offset {offsetDistance} px</span>
+                                <button
+                                    aria-label="Decrease pointer offset"
+                                    disabled={offsetDistance <= 48}
+                                    type="button"
+                                    onClick={() =>
+                                        setOffsetDistance(offsetDistance - 8)
+                                    }
+                                >
+                                    −
+                                </button>
+                                <button
+                                    aria-label="Increase pointer offset"
+                                    disabled={offsetDistance >= 120}
+                                    type="button"
+                                    onClick={() =>
+                                        setOffsetDistance(offsetDistance + 8)
+                                    }
+                                >
+                                    +
+                                </button>
+                            </div>
+                        ) : null}
+                        <InterfaceModeControl />
+                    </>
                 ) : null}
-                <InterfaceModeControl />
             </section>
         </>
     );

@@ -5,7 +5,7 @@
     left: max(var(--space-2), env(safe-area-inset-left));
     z-index: 12;
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr);
     align-items: center;
     gap: var(--space-2);
     min-height: 3rem;
@@ -40,21 +40,6 @@
 .metrics span:nth-child(2) {
     color: var(--color-text-primary);
     font-weight: 700;
-}
-
-.traffic {
-    min-width: 0;
-    padding: 0;
-    background: transparent;
-    box-shadow: none;
-}
-
-.traffic :global(.count) {
-    display: none;
-}
-
-.traffic :global(.summary) {
-    gap: 0;
 }
 
 @media (max-width: 22rem) {

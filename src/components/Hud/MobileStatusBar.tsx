@@ -1,13 +1,12 @@
 import type { ReactElement } from 'react';
 import { BrandHeader } from '#/components/BrandHeader';
-import { TrafficWindow } from '#/components/Hud/TrafficWindow';
 import { useFrameRate } from '#/components/Hud/useFrameRate';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 import { useVehicleDemoStore } from '#/state/vehicleDemoStore';
 import styles from './MobileStatusBar.module.css';
 
 /**
- * Combines the minimum status information and collapsed traffic controls.
+ * Combines minimum map and simulation status without obscuring the map.
  */
 export function MobileStatusBar(): ReactElement {
     const frameRate: number | null = useFrameRate();
@@ -28,7 +27,6 @@ export function MobileStatusBar(): ReactElement {
                 <span>{regionId}</span>
                 <span>{activeVehicleCount} vehicles</span>
             </div>
-            <TrafficWindow className={styles.traffic} isCompact />
         </header>
     );
 }

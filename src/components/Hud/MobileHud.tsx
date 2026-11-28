@@ -7,6 +7,7 @@ import { OffsetConstructionPointer } from '#/components/Hud/OffsetConstructionPo
 import { ToolCatalogue } from '#/components/Hud/ToolCatalogue';
 import { ToolCategoryRail } from '#/components/Hud/ToolCategoryRail';
 import { ToolSettings } from '#/components/Hud/ToolSettings';
+import { TrafficWindow } from '#/components/Hud/TrafficWindow';
 import type { HudToolDefinition } from '#/components/Hud/editorToolRegistry';
 import { useEditorToolActions } from '#/components/Hud/useEditorToolActions';
 import type { HudToolCategory } from '#/state/hudStore';
@@ -53,6 +54,7 @@ export function MobileHud(): ReactElement {
             data-road-construction={isRoadToolActive}
         >
             <MobileStatusBar />
+            <TrafficWindow />
             <div className={mobileStyles.bottomDock}>
                 {activeCategory !== null && isCatalogueVisible ? (
                     <ToolCatalogue

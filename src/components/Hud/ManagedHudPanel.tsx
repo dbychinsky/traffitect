@@ -78,7 +78,7 @@ export function ManagedHudPanel({
     }, [position]);
 
     function startDrag(event: ReactPointerEvent<HTMLElement>): void {
-        if (event.target instanceof HTMLButtonElement) {
+        if (isButtonPointerTarget(event.target)) {
             return;
         }
         const panel: HTMLElement | null = panelRef.current;
@@ -178,4 +178,8 @@ function clampPosition(
         window.innerWidth,
         window.innerHeight,
     );
+}
+
+function isButtonPointerTarget(target: EventTarget | null): boolean {
+    return target instanceof Element && target.closest('button') !== null;
 }

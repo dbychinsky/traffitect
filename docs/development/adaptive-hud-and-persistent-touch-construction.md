@@ -53,6 +53,15 @@ Reset Layout removes only the active presentation bucket.
 It does not affect gameplay data, editor history, simulation state, or an
 active construction draft.
 
+On mobile, Traffic is a standalone managed window.
+
+Drag its title bar to reposition it without activating traffic controls.
+
+The camera and touch-construction settings start collapsed.
+
+Mobile category, camera, and construction controls use compact 36 px targets
+to reduce map obstruction.
+
 ## Persistent construction presentation
 
 Construction mode, Offset Pointer distance, and pointer visibility are persisted

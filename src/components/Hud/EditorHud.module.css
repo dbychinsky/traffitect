@@ -118,6 +118,17 @@
     transform: none;
 }
 
+.mobileCategoryRail .railButton {
+    width: 2.25rem;
+    height: 2.25rem;
+    font-size: 0.52rem;
+}
+
+.mobileCategoryRail .railButton svg {
+    width: 1rem;
+    height: 1rem;
+}
+
 .mobileCatalogue {
     position: static;
     width: 100%;

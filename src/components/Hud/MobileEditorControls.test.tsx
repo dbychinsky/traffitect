@@ -77,6 +77,14 @@ describe('MobileEditorControls', () => {
         render(<MobileEditorControls />);
 
         expect(
+            screen.queryByRole('button', { name: 'Offset pointer' }),
+        ).not.toBeInTheDocument();
+        fireEvent.click(
+            screen.getByRole('button', {
+                name: 'Toggle touch construction settings',
+            }),
+        );
+        expect(
             screen.getByRole('button', { name: 'Offset pointer' }),
         ).toBeDisabled();
         expect(
