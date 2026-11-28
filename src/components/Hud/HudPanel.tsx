@@ -16,6 +16,9 @@ interface HudPanelProps {
     readonly isHeaderHidden?: boolean;
     readonly panelRef?: RefObject<HTMLElement | null>;
     readonly pointerCancel?: (event: ReactPointerEvent<HTMLElement>) => void;
+    readonly pointerLostCapture?: (
+        event: ReactPointerEvent<HTMLElement>,
+    ) => void;
     readonly pointerMove?: (event: ReactPointerEvent<HTMLElement>) => void;
     readonly pointerUp?: (event: ReactPointerEvent<HTMLElement>) => void;
     readonly title: string;
@@ -32,6 +35,7 @@ export function HudPanel({
     isHeaderHidden = false,
     panelRef,
     pointerCancel,
+    pointerLostCapture,
     pointerMove,
     pointerUp,
     title,
@@ -58,6 +62,7 @@ export function HudPanel({
                 pointerMove?.(event);
             }}
             onPointerCancel={pointerCancel}
+            onLostPointerCapture={pointerLostCapture}
             onPointerUp={pointerUp}
             onWheel={isolatePointer}
         >

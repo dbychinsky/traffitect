@@ -82,7 +82,7 @@ export function ManagedHudPanel({
     }, [position]);
 
     function startDrag(event: ReactPointerEvent<HTMLElement>): void {
-        if (!isDragHandlePointerTarget(event.target)) {
+        if (event.button !== 0 || !isDragHandlePointerTarget(event.target)) {
             return;
         }
         const panel: HTMLElement | null = panelRef.current;
@@ -107,11 +107,9 @@ export function ManagedHudPanel({
         if (dragState === null || dragState.pointerId !== event.pointerId) {
             return;
         }
-        const nextPosition: HudWindowPosition = clampPosition(
-            {
-                x: event.clientX - dragState.offsetX,
-                y: event.clientY - dragState.offsetY,
-            },
+        const nextPosition: HudWindowPosition = getDraggedPosition(
+            event,
+            dragState,
             panelRef.current,
         );
         setPosition(nextPosition);
@@ -125,8 +123,32 @@ export function ManagedHudPanel({
         if (dragState === null || dragState.pointerId !== event.pointerId) {
             return;
         }
+        const position: HudWindowPosition = getDraggedPosition(
+            event,
+            dragState,
+            panelRef.current,
+        );
+
         dragStateRef.current = null;
+        setPosition(position);
         setStoredPosition(bucket, windowId, position);
+        event.preventDefault();
+        event.stopPropagation();
+    }
+
+    function cancelDrag(event: ReactPointerEvent<HTMLElement>): void {
+        const dragState: DragState | null = dragStateRef.current;
+
+        if (dragState === null || dragState.pointerId !== event.pointerId) {
+            return;
+        }
+        dragStateRef.current = null;
+        setPosition(
+            clampPosition(
+                windowLayout.positions[windowId] ?? defaultPosition,
+                panelRef.current,
+            ),
+        );
         event.preventDefault();
         event.stopPropagation();
     }
@@ -140,7 +162,8 @@ export function ManagedHudPanel({
             }
             headerPointerDown={startDrag}
             panelRef={panelRef}
-            pointerCancel={finishDrag}
+            pointerCancel={cancelDrag}
+            pointerLostCapture={cancelDrag}
             pointerMove={dragWindow}
             pointerUp={finishDrag}
             title={title}
@@ -187,6 +210,20 @@ function clampPosition(
         panel?.offsetHeight ?? 44,
         window.innerWidth,
         window.innerHeight,
+    );
+}
+
+function getDraggedPosition(
+    event: ReactPointerEvent<HTMLElement>,
+    dragState: DragState,
+    panel: HTMLElement | null,
+): HudWindowPosition {
+    return clampPosition(
+        {
+            x: event.clientX - dragState.offsetX,
+            y: event.clientY - dragState.offsetY,
+        },
+        panel,
     );
 }
 

@@ -115,6 +115,8 @@ export function MapCameraControls(): ReactElement {
     const isMobileTargetingActive: boolean = useMobileTargeting();
     const isOffsetTargeting: boolean =
         isMobileTargetingActive && constructionMode === 'offset-pointer';
+    const isOffsetTargetingRef: RefObject<boolean> =
+        useRef<boolean>(isOffsetTargeting);
     const mouseButtons: { left: 0; middle: 1; right: 4; wheel: 16 } = useMemo(
         () => ({
             left: CameraControlsImpl.ACTION.NONE,
@@ -124,6 +126,10 @@ export function MapCameraControls(): ReactElement {
         }),
         [],
     );
+
+    useEffect(() => {
+        isOffsetTargetingRef.current = isOffsetTargeting;
+    }, [isOffsetTargeting]);
 
     useEffect(() => {
         const onKeyDown: (event: KeyboardEvent) => void = (
@@ -185,7 +191,7 @@ export function MapCameraControls(): ReactElement {
             const owner: TouchGestureOwner =
                 touchGestureOwnership.current.begin(
                     event.pointerId,
-                    isOffsetTargeting,
+                    isOffsetTargetingRef.current,
                 );
             synchronizeTouchGestureOwner(owner);
 
@@ -279,23 +285,37 @@ export function MapCameraControls(): ReactElement {
             synchronizeTouchGestureOwner('idle');
         }
 
+        function onLostPointerCapture(event: PointerEvent): void {
+            if (
+                event.pointerType === 'touch' &&
+                touchGestureOwnership.current.hasPointer(event.pointerId)
+            ) {
+                resetTouchCameraGesture();
+            }
+        }
+
         canvas.addEventListener('pointerdown', onPointerDown, true);
         canvas.addEventListener('pointermove', onPointerMove, true);
         canvas.addEventListener('pointerup', finishPointer, true);
         canvas.addEventListener('pointercancel', finishPointer, true);
-        canvas.addEventListener('lostpointercapture', finishPointer, true);
+        canvas.addEventListener(
+            'lostpointercapture',
+            onLostPointerCapture,
+            true,
+        );
         window.addEventListener('blur', resetTouchCameraGesture);
         window.addEventListener('orientationchange', resetTouchCameraGesture);
         window.addEventListener('resize', resetTouchCameraGesture);
 
         return () => {
+            resetTouchCameraGesture();
             canvas.removeEventListener('pointerdown', onPointerDown, true);
             canvas.removeEventListener('pointermove', onPointerMove, true);
             canvas.removeEventListener('pointerup', finishPointer, true);
             canvas.removeEventListener('pointercancel', finishPointer, true);
             canvas.removeEventListener(
                 'lostpointercapture',
-                finishPointer,
+                onLostPointerCapture,
                 true,
             );
             window.removeEventListener('blur', resetTouchCameraGesture);
@@ -305,7 +325,7 @@ export function MapCameraControls(): ReactElement {
             );
             window.removeEventListener('resize', resetTouchCameraGesture);
         };
-    }, [camera, canvas, isOffsetTargeting]);
+    }, [camera, canvas]);
 
     useFrame((_, delta) => {
         const controls: CameraControlsImpl | null = controlsRef.current;

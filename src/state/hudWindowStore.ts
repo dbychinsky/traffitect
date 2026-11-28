@@ -93,10 +93,9 @@ function readWindowLayouts(): Readonly<Record<string, StoredHudWindowLayout>> {
         if (serialized === null) {
             return {};
         }
-        const stored: StoredHudWindows = JSON.parse(
-            serialized,
-        ) as StoredHudWindows;
-        return stored.version === 1 ? stored.layouts : {};
+        const stored: unknown = JSON.parse(serialized);
+
+        return isStoredHudWindows(stored) ? stored.layouts : {};
     } catch {
         return {};
     }
@@ -114,4 +113,52 @@ function persistWindowLayouts(
     } catch {
         // Layout recovery remains available for the current session without storage.
     }
+}
+
+function isStoredHudWindows(value: unknown): value is StoredHudWindows {
+    return (
+        isRecord(value) &&
+        value.version === 1 &&
+        isRecord(value.layouts) &&
+        Object.values(value.layouts).every(isStoredHudWindowLayout)
+    );
+}
+
+function isStoredHudWindowLayout(
+    value: unknown,
+): value is StoredHudWindowLayout {
+    return (
+        isRecord(value) &&
+        isBooleanRecord(value.collapsed) &&
+        isPositionRecord(value.positions)
+    );
+}
+
+function isBooleanRecord(value: unknown): value is Record<string, boolean> {
+    return (
+        isRecord(value) &&
+        Object.values(value).every(
+            (candidate: unknown): boolean => typeof candidate === 'boolean',
+        )
+    );
+}
+
+function isPositionRecord(
+    value: unknown,
+): value is Record<string, HudWindowPosition> {
+    return isRecord(value) && Object.values(value).every(isHudWindowPosition);
+}
+
+function isHudWindowPosition(value: unknown): value is HudWindowPosition {
+    return (
+        isRecord(value) &&
+        typeof value.x === 'number' &&
+        Number.isFinite(value.x) &&
+        typeof value.y === 'number' &&
+        Number.isFinite(value.y)
+    );
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

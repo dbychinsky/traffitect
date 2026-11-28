@@ -127,9 +127,6 @@ export function TouchConstructionInput(): ReactElement | null {
             return;
         }
 
-        if (canvas.hasPointerCapture(pointerId)) {
-            canvas.releasePointerCapture(pointerId);
-        }
         activePointerId.current = null;
     }, [canvas, touchGestureOwner]);
 
