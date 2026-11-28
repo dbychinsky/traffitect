@@ -163,6 +163,9 @@ export function RoadEditorInput(): ReactElement {
     const mobileTargetPoint = useTouchPointerPresentationStore(
         (state) => state.targetPoint,
     );
+    const lastMobileTargetKey: RefObject<string | null> = useRef<string | null>(
+        null,
+    );
     const setDestination: (destination: RoutingLanePosition) => void =
         useVehicleRoutingStore((state) => state.setDestination);
     const setStart: (start: RoutingLanePosition) => void =
@@ -380,7 +383,22 @@ export function RoadEditorInput(): ReactElement {
 
     useEffect(() => {
         if (interfaceLayout !== 'mobile' || mobileTargetPoint === null) {
+            lastMobileTargetKey.current = null;
             return;
+        }
+
+        if (isRoadToolActive) {
+            const targetKey: string = getRoadPreviewTargetKey(
+                mobileTargetPoint,
+                draft?.points.length ?? 0,
+            );
+            if (lastMobileTargetKey.current === targetKey) {
+                return;
+            }
+
+            lastMobileTargetKey.current = targetKey;
+        } else {
+            lastMobileTargetKey.current = null;
         }
 
         updateHoveredSelection(mobileTargetPoint);
@@ -628,4 +646,11 @@ export function RoadEditorInput(): ReactElement {
 
 function toRoadPoint(event: ThreeEvent<MouseEvent | PointerEvent>): RoadPoint {
     return { x: event.point.x, z: event.point.z };
+}
+
+function getRoadPreviewTargetKey(
+    point: RoadPoint,
+    draftPointCount: number,
+): string {
+    return [point.x, point.z, draftPointCount].join(':');
 }

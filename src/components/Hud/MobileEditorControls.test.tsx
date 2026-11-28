@@ -51,6 +51,22 @@ describe('MobileEditorControls', () => {
         ).not.toBeInTheDocument();
     });
 
+    it('uses Set start and Build road stages for a straight road', () => {
+        setTouchConstructionPoint({ x: 0, z: 0 });
+        const rendered = render(<MobileConstructionActions />);
+
+        expect(screen.getByRole('button', { name: 'Set start' })).toBeEnabled();
+        fireEvent.click(screen.getByRole('button', { name: 'Set start' }));
+        act(() => {
+            setTouchConstructionPoint({ x: 5, z: 0 });
+            useRoadEditorStore.getState().updateRoadPreview({ x: 5, z: 0 });
+        });
+
+        expect(
+            rendered.getByRole('button', { name: 'Build road' }),
+        ).toBeEnabled();
+    });
+
     it('returns to the preceding curved construction stage', () => {
         useRoadEditorStore.setState({ selectedRoadShape: 'curved' });
         const roadEditor = useRoadEditorStore.getState();
