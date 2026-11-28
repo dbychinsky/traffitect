@@ -59,6 +59,8 @@ import {
     findLongitudinalMarkingSelection,
     type LongitudinalMarkingSelection,
 } from '#/roads/markings/longitudinalMarkingPlacement';
+import type { LaneMovementOwner } from '#/traffic/lanes/laneMovementConfiguration';
+import { getLaneMovementEditorSelection } from '#/state/laneMovementEditing';
 
 const INPUT_SURFACE_ELEVATION: number = 0.01;
 const RIGHT_CLICK_MOVEMENT_THRESHOLD: number = 4;
@@ -116,6 +118,11 @@ export function RoadEditorInput(): ReactElement {
     const editLongitudinalMarking: (
         selection: LongitudinalMarkingSelection,
     ) => void = useRoadEditorStore((state) => state.editLongitudinalMarking);
+    const isLaneMovementToolActive: boolean = useRoadEditorStore(
+        (state) => state.isLaneMovementToolActive,
+    );
+    const selectLaneMovementOwner: (owner: LaneMovementOwner) => void =
+        useRoadEditorStore((state) => state.selectLaneMovementOwner);
     const draft: RoadDraft | null = useRoadEditorStore((state) => state.draft);
     const network: RoadNetwork = useRoadEditorStore((state) => state.network);
     const mapSettings: MapSettings = useRoadEditorStore(
@@ -231,6 +238,33 @@ export function RoadEditorInput(): ReactElement {
         );
     }
 
+    function findLaneMovementOwner(
+        pointerPoint: RoadPoint,
+    ): LaneMovementOwner | null {
+        const position: LanePositionSelection | null = findClosestLanePosition(
+            laneGraph.lanes,
+            pointerPoint,
+        );
+        const lane = laneGraph.lanes.find(
+            (candidate) => candidate.id === position?.laneId,
+        );
+
+        if (lane === undefined) {
+            return null;
+        }
+        const owner: LaneMovementOwner = {
+            direction: lane.direction,
+            laneIndex: lane.index,
+            nodeId: lane.endNodeId,
+            segmentId: lane.segmentId,
+        };
+
+        return getLaneMovementEditorSelection(laneGraph, owner)
+            .availableMovements.length > 0
+            ? owner
+            : null;
+    }
+
     useEffect(
         () => () => previewValidationThrottle.cancel(),
         [previewValidationThrottle],
@@ -316,6 +350,10 @@ export function RoadEditorInput(): ReactElement {
             return;
         }
 
+        if (isLaneMovementToolActive) {
+            return;
+        }
+
         if (trafficSignEditMode !== null) {
             setHoveredTrafficSignApproach(
                 findNearestTrafficSignApproach(
@@ -394,6 +432,15 @@ export function RoadEditorInput(): ReactElement {
         event.stopPropagation();
 
         const pointerPoint: RoadPoint = toRoadPoint(event);
+
+        if (isLaneMovementToolActive) {
+            const owner: LaneMovementOwner | null =
+                findLaneMovementOwner(pointerPoint);
+            if (owner !== null) {
+                selectLaneMovementOwner(owner);
+            }
+            return;
+        }
 
         if (trafficSignEditMode !== null) {
             const approach: TrafficSignApproachSelection | null =

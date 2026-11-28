@@ -32,6 +32,7 @@ const ARROW_IDS: readonly LaneUseArrowId[] = [
     'right',
     'through-left',
     'through-right',
+    'through-left-right',
     'left-right',
 ];
 const THROUGH_ARROW_LENGTH: number = 9.5 * METRES_PER_FOOT;

@@ -4,6 +4,8 @@ import {
     markingFeetToScene,
     US_MARKING_DIMENSIONS,
 } from '#/roads/markings/usMarkingReference';
+import type { LaneUseArrowId } from '#/roads/markings/pavementSymbolGeometry';
+import type { LaneMovementType } from '#/traffic/lanes/laneGraph';
 
 /**
  * Identifies a registered road-marking standard.
@@ -101,6 +103,22 @@ export interface CrosswalkMarkingPresentation {
 }
 
 /**
+ * Defines the regional visual presentation for one lane-use combination.
+ */
+export interface LaneUseArrowPresentation {
+    readonly arrow: LaneUseArrowId;
+    readonly movements: readonly LaneMovementType[];
+}
+
+/**
+ * Defines regional visual and clearance policy for lane-use arrows.
+ */
+export interface LaneUseArrowMarkingPresentation {
+    readonly approachClearance: number;
+    readonly presentations: readonly LaneUseArrowPresentation[];
+}
+
+/**
  * Defines the visual values used to generate and render road markings.
  */
 export interface RoadMarkingStandard {
@@ -109,6 +127,7 @@ export interface RoadMarkingStandard {
     readonly doubleSolidLineGap: number;
     readonly edgeInset: number;
     readonly id: RoadMarkingStandardId;
+    readonly laneUseArrows: LaneUseArrowMarkingPresentation;
     readonly lineWidth: number;
     /** Length of the solid lane line on the approach to a junction. */
     readonly approachSolidLength: number;
@@ -149,6 +168,36 @@ export const ROAD_MARKING_STANDARDS: Readonly<
         directionalArrowColor: 'white',
         edgeInset: 0.07,
         id: 'US',
+        laneUseArrows: Object.freeze({
+            approachClearance: markingFeetToScene(4),
+            presentations: Object.freeze([
+                Object.freeze({ arrow: 'left', movements: ['left'] as const }),
+                Object.freeze({
+                    arrow: 'through',
+                    movements: ['straight'] as const,
+                }),
+                Object.freeze({
+                    arrow: 'right',
+                    movements: ['right'] as const,
+                }),
+                Object.freeze({
+                    arrow: 'through-left',
+                    movements: ['left', 'straight'] as const,
+                }),
+                Object.freeze({
+                    arrow: 'through-right',
+                    movements: ['straight', 'right'] as const,
+                }),
+                Object.freeze({
+                    arrow: 'left-right',
+                    movements: ['left', 'right'] as const,
+                }),
+                Object.freeze({
+                    arrow: 'through-left-right',
+                    movements: ['left', 'straight', 'right'] as const,
+                }),
+            ]),
+        }),
         lineWidth: markingFeetToScene(US_MARKING_DIMENSIONS.normalLineWidth),
         // MUTCD Part 3: a yellow centre line is broken, solid and broken, or
         // double solid. A white lane line is broken, solid (lane change

@@ -107,6 +107,40 @@ describe('devNetworkExport', () => {
         expect(parseRoadNetworkJson(JSON.stringify(network))).toEqual(network);
     });
 
+    it('round-trips semantic lane-use movement configurations', () => {
+        const network: RoadNetwork = {
+            nodes: [
+                { id: 'start', point: { x: 0, z: 0 } },
+                { id: 'junction', point: { x: 10, z: 0 } },
+            ],
+            segments: [
+                {
+                    endNodeId: 'junction',
+                    id: 'approach',
+                    profile: 'one-way-two-lane',
+                    startNodeId: 'start',
+                },
+            ],
+            markingConfiguration: {
+                crosswalks: [],
+                laneMovements: [
+                    {
+                        allowedMovements: ['left', 'straight'],
+                        arrowVisibility: 'visible',
+                        direction: 'forward',
+                        laneIndex: 1,
+                        mode: 'custom',
+                        nodeId: 'junction',
+                        segmentId: 'approach',
+                    },
+                ],
+            },
+            trafficSigns: [],
+        };
+
+        expect(parseRoadNetworkJson(JSON.stringify(network))).toEqual(network);
+    });
+
     it('round-trips STOP and YIELD marking overrides with crosswalks', () => {
         const network: RoadNetwork = {
             nodes: [

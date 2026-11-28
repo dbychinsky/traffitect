@@ -29,7 +29,10 @@ import {
     type RoadCrosswalk,
     type CrosswalkStripeMarking,
 } from '#/roads/markings/crosswalkMarkings';
-import { getCrosswalkMarkingOverride } from '#/roads/markings/roadMarkingConfiguration';
+import {
+    getCrosswalkMarkingOverride,
+    getLaneMovementConfigurations,
+} from '#/roads/markings/roadMarkingConfiguration';
 import { buildMapCrosswalks } from '#/scene/roads/mapCrosswalks';
 import {
     calculateCurveGuideLabelPoint,
@@ -182,6 +185,8 @@ export function RoadNetwork(): ReactElement {
             buildRoadMarkings(layout, {
                 crosswalks,
                 laneGraph,
+                laneMovementConfigurations:
+                    getLaneMovementConfigurations(network),
                 longitudinalOverrides: resolveSectionLongitudinalOverrides(
                     network,
                     layout,

@@ -17,6 +17,13 @@ import type {
     LongitudinalMarkingPattern,
     LongitudinalMarkingRole,
 } from '#/roads/markings/roadMarkingStandards';
+import {
+    createLaneMovementOwnerKey,
+    normalizeLaneMovementTypes,
+    type LaneMovementConfiguration,
+    type LaneMovementOwner,
+} from '#/traffic/lanes/laneMovementConfiguration';
+import type { LaneMovementType } from '#/traffic/lanes/laneGraph';
 
 /**
  * Selects how a road marking is resolved for its logical owner.
@@ -24,6 +31,14 @@ import type {
  * Automatic is represented by an absent override in persisted network data.
  */
 export type RoadMarkingMode = 'automatic' | 'custom' | 'disabled';
+
+/**
+ * Stores the selectable movement combination for one incoming lane.
+ */
+export interface LaneMovementEdit {
+    readonly allowedMovements: readonly LaneMovementType[];
+    readonly owner: LaneMovementOwner;
+}
 
 /**
  * Stores a user override for a crosswalk owned by a junction road mouth.
@@ -140,6 +155,7 @@ const INTERVAL_EPSILON: number = 0.000001;
  */
 export interface RoadMarkingConfiguration {
     readonly crosswalks: readonly CrosswalkMarkingOverride[];
+    readonly laneMovements?: readonly LaneMovementConfiguration[];
     readonly segmentCrosswalks?: readonly SegmentCrosswalkMarking[];
     readonly trafficControlMarkings?: readonly TrafficControlMarkingOverride[];
     readonly longitudinalMarkings?: readonly LongitudinalMarkingOverride[];
@@ -187,6 +203,129 @@ export function getLongitudinalMarkingOverrides(
     network: RoadMarkingConfigurationNetwork,
 ): readonly LongitudinalMarkingOverride[] {
     return network.markingConfiguration?.longitudinalMarkings ?? [];
+}
+
+/**
+ * Returns lane-use movement configurations while retaining automatic behavior
+ * for older network files.
+ */
+export function getLaneMovementConfigurations(
+    network: RoadMarkingConfigurationNetwork,
+): readonly LaneMovementConfiguration[] {
+    return network.markingConfiguration?.laneMovements ?? [];
+}
+
+/**
+ * Returns the persisted lane-use configuration for one semantic lane owner.
+ */
+export function getLaneMovementConfiguration(
+    network: RoadMarkingConfigurationNetwork,
+    owner: LaneMovementOwner,
+): LaneMovementConfiguration | null {
+    const ownerKey: string = createLaneMovementOwnerKey(owner);
+
+    return (
+        getLaneMovementConfigurations(network).find(
+            (configuration) =>
+                createLaneMovementOwnerKey(configuration) === ownerKey,
+        ) ?? null
+    );
+}
+
+/**
+ * Saves one validated custom movement selection and makes its arrow visible.
+ *
+ * Callers must validate that each selected movement has a physically valid
+ * candidate and that the selection leaves at least one lane exit.
+ */
+export function setCustomLaneMovementConfiguration(
+    network: RoadNetwork,
+    edit: LaneMovementEdit,
+): RoadNetwork | null {
+    const allowedMovements: readonly LaneMovementType[] =
+        normalizeLaneMovementTypes(edit.allowedMovements);
+
+    if (
+        !isValidLaneMovementOwner(network, edit.owner) ||
+        allowedMovements.length === 0
+    ) {
+        return null;
+    }
+
+    const configuration: LaneMovementConfiguration = Object.freeze({
+        ...edit.owner,
+        allowedMovements,
+        arrowVisibility: 'visible',
+        mode: 'custom',
+    });
+
+    return replaceLaneMovementConfiguration(network, configuration);
+}
+
+/**
+ * Hides the pavement arrow without changing the effective movement policy.
+ */
+export function hideLaneUseArrow(
+    network: RoadNetwork,
+    owner: LaneMovementOwner,
+): RoadNetwork | null {
+    if (!isValidLaneMovementOwner(network, owner)) {
+        return null;
+    }
+
+    const current: LaneMovementConfiguration | null =
+        getLaneMovementConfiguration(network, owner);
+    const configuration: LaneMovementConfiguration = Object.freeze(
+        current === null
+            ? { ...owner, arrowVisibility: 'hidden', mode: 'automatic' }
+            : { ...current, arrowVisibility: 'hidden' },
+    );
+
+    return replaceLaneMovementConfiguration(network, configuration);
+}
+
+/**
+ * Makes the effective lane-use arrow visible without changing permissions.
+ */
+export function showLaneUseArrow(
+    network: RoadNetwork,
+    owner: LaneMovementOwner,
+): RoadNetwork | null {
+    if (!isValidLaneMovementOwner(network, owner)) {
+        return null;
+    }
+
+    const current: LaneMovementConfiguration | null =
+        getLaneMovementConfiguration(network, owner);
+    const configuration: LaneMovementConfiguration = Object.freeze(
+        current === null
+            ? { ...owner, arrowVisibility: 'visible', mode: 'automatic' }
+            : { ...current, arrowVisibility: 'visible' },
+    );
+
+    return replaceLaneMovementConfiguration(network, configuration);
+}
+
+/**
+ * Restores the automatic connectivity policy while preserving arrow visibility.
+ */
+export function restoreAutomaticLaneMovementConfiguration(
+    network: RoadNetwork,
+    owner: LaneMovementOwner,
+): RoadNetwork | null {
+    if (!isValidLaneMovementOwner(network, owner)) {
+        return null;
+    }
+
+    const current: LaneMovementConfiguration | null =
+        getLaneMovementConfiguration(network, owner);
+    const configuration: LaneMovementConfiguration = Object.freeze({
+        ...owner,
+        arrowVisibility: current?.arrowVisibility ?? 'hidden',
+        mode: 'automatic',
+    });
+
+    return replaceLaneMovementConfiguration(network, configuration);
 }
 
 /**
@@ -357,6 +496,31 @@ export function hasOnlyMarkingConfigurationChanged(
         previous.nodes === next.nodes &&
         previous.segments === next.segments &&
         previous.trafficSigns === next.trafficSigns
+    );
+}
+
+/**
+ * Returns whether an otherwise marking-only update changes lane-use semantics.
+ *
+ * Lane-use rules alter effective graph connections.
+ * Other marking edits only alter the presentation or stop positions.
+ */
+export function hasLaneMovementConfigurationChanged(
+    previous: RoadNetwork,
+    next: RoadNetwork,
+): boolean {
+    if (!hasOnlyMarkingConfigurationChanged(previous, next)) {
+        return false;
+    }
+
+    const previousConfigurations: readonly LaneMovementConfiguration[] =
+        getLaneMovementConfigurations(previous);
+    const nextConfigurations: readonly LaneMovementConfiguration[] =
+        getLaneMovementConfigurations(next);
+
+    return !areLaneMovementConfigurationsEqual(
+        previousConfigurations,
+        nextConfigurations,
     );
 }
 
@@ -556,9 +720,20 @@ export function pruneRoadMarkingConfiguration(
                 );
             }),
         );
+    const laneMovements: readonly LaneMovementConfiguration[] =
+        getLaneMovementConfigurations(network).filter(
+            (configuration, index, configurations) =>
+                isValidLaneMovementConfiguration(network, configuration) &&
+                configurations.findIndex(
+                    (candidate) =>
+                        createLaneMovementOwnerKey(candidate) ===
+                        createLaneMovementOwnerKey(configuration),
+                ) === index,
+        );
 
     return createMarkingConfiguration({
         crosswalks: overrides,
+        laneMovements,
         longitudinalMarkings,
         segmentCrosswalks,
         trafficControlMarkings,
@@ -610,6 +785,7 @@ export function remapCrosswalkOverridesForSplitSegment(
 
     return createMarkingConfiguration({
         crosswalks: configuration.crosswalks.map(remapApproach),
+        laneMovements: (configuration.laneMovements ?? []).map(remapApproach),
         longitudinalMarkings: configuration.longitudinalMarkings ?? [],
         segmentCrosswalks: configuration.segmentCrosswalks ?? [],
         trafficControlMarkings: (
@@ -677,6 +853,7 @@ export function remapLongitudinalMarkingsForSplitSegment(
 
     return createMarkingConfiguration({
         crosswalks: configuration.crosswalks,
+        laneMovements: configuration.laneMovements ?? [],
         longitudinalMarkings,
         segmentCrosswalks: configuration.segmentCrosswalks ?? [],
         trafficControlMarkings: configuration.trafficControlMarkings ?? [],
@@ -825,6 +1002,7 @@ export function remapSegmentCrosswalksForRetainedSegment(
 
     return createMarkingConfiguration({
         crosswalks: configuration.crosswalks,
+        laneMovements: configuration.laneMovements ?? [],
         longitudinalMarkings,
         segmentCrosswalks,
         trafficControlMarkings: configuration.trafficControlMarkings ?? [],
@@ -841,8 +1019,27 @@ function createNetworkWithCrosswalkOverrides(
     });
 }
 
+function replaceLaneMovementConfiguration(
+    network: RoadNetwork,
+    configuration: LaneMovementConfiguration,
+): RoadNetwork {
+    const ownerKey: string = createLaneMovementOwnerKey(configuration);
+
+    return createNetworkWithMarkingConfiguration(network, {
+        ...getMarkingConfigurationParts(network),
+        laneMovements: [
+            ...getLaneMovementConfigurations(network).filter(
+                (candidate) =>
+                    createLaneMovementOwnerKey(candidate) !== ownerKey,
+            ),
+            configuration,
+        ],
+    });
+}
+
 interface MarkingConfigurationParts {
     readonly crosswalks: readonly CrosswalkMarkingOverride[];
+    readonly laneMovements: readonly LaneMovementConfiguration[];
     readonly longitudinalMarkings: readonly LongitudinalMarkingOverride[];
     readonly segmentCrosswalks: readonly SegmentCrosswalkMarking[];
     readonly trafficControlMarkings: readonly TrafficControlMarkingOverride[];
@@ -853,6 +1050,7 @@ function getMarkingConfigurationParts(
 ): MarkingConfigurationParts {
     return {
         crosswalks: getCrosswalkMarkingOverrides(network),
+        laneMovements: getLaneMovementConfigurations(network),
         longitudinalMarkings: getLongitudinalMarkingOverrides(network),
         segmentCrosswalks: getSegmentCrosswalkMarkings(network),
         trafficControlMarkings: getTrafficControlMarkingOverrides(network),
@@ -881,6 +1079,9 @@ function createMarkingConfiguration(
     const crosswalks: readonly CrosswalkMarkingOverride[] = [
         ...parts.crosswalks,
     ].sort(compareApproachOverrides);
+    const laneMovements: readonly LaneMovementConfiguration[] = [
+        ...parts.laneMovements,
+    ].sort(compareLaneMovementConfigurations);
     const segmentCrosswalks: readonly SegmentCrosswalkMarking[] = [
         ...parts.segmentCrosswalks,
     ].sort(compareSegmentCrosswalks);
@@ -893,6 +1094,7 @@ function createMarkingConfiguration(
 
     if (
         crosswalks.length === 0 &&
+        laneMovements.length === 0 &&
         segmentCrosswalks.length === 0 &&
         trafficControlMarkings.length === 0 &&
         longitudinalMarkings.length === 0
@@ -902,6 +1104,24 @@ function createMarkingConfiguration(
 
     return Object.freeze({
         crosswalks: Object.freeze(crosswalks),
+        ...(laneMovements.length === 0
+            ? {}
+            : {
+                  laneMovements: Object.freeze(
+                      laneMovements.map((configuration) =>
+                          Object.freeze(
+                              configuration.mode === 'custom'
+                                  ? {
+                                        ...configuration,
+                                        allowedMovements: Object.freeze([
+                                            ...configuration.allowedMovements,
+                                        ]),
+                                    }
+                                  : { ...configuration },
+                          ),
+                      ),
+                  ),
+              }),
         ...(segmentCrosswalks.length === 0
             ? {}
             : { segmentCrosswalks: Object.freeze(segmentCrosswalks) }),
@@ -1050,6 +1270,46 @@ function compareLongitudinalOverrides(
     );
 }
 
+function compareLaneMovementConfigurations(
+    first: LaneMovementConfiguration,
+    second: LaneMovementConfiguration,
+): number {
+    return createLaneMovementOwnerKey(first).localeCompare(
+        createLaneMovementOwnerKey(second),
+    );
+}
+
+function areLaneMovementConfigurationsEqual(
+    first: readonly LaneMovementConfiguration[],
+    second: readonly LaneMovementConfiguration[],
+): boolean {
+    return (
+        first.length === second.length &&
+        first.every((configuration, index) => {
+            const candidate: LaneMovementConfiguration | undefined =
+                second[index];
+
+            return (
+                candidate !== undefined &&
+                configuration.arrowVisibility === candidate.arrowVisibility &&
+                configuration.mode === candidate.mode &&
+                createLaneMovementOwnerKey(configuration) ===
+                    createLaneMovementOwnerKey(candidate) &&
+                (configuration.mode !== 'custom'
+                    ? candidate.mode === 'automatic'
+                    : candidate.mode === 'custom' &&
+                      configuration.allowedMovements.length ===
+                          candidate.allowedMovements.length &&
+                      configuration.allowedMovements.every(
+                          (movement, movementIndex) =>
+                              movement ===
+                              candidate.allowedMovements[movementIndex],
+                      ))
+            );
+        })
+    );
+}
+
 function isSameApproach(
     first: TrafficControlMarkingApproach,
     second: TrafficControlMarkingApproach,
@@ -1088,6 +1348,56 @@ function isValidCrosswalkOwner(
         (segment.startNodeId === approach.nodeId ||
             segment.endNodeId === approach.nodeId)
     );
+}
+
+function isValidLaneMovementConfiguration(
+    network: RoadMarkingConfigurationNetwork,
+    configuration: LaneMovementConfiguration,
+): boolean {
+    return (
+        isValidLaneMovementOwner(network, configuration) &&
+        (configuration.mode === 'automatic' ||
+            normalizeLaneMovementTypes(configuration.allowedMovements).length >
+                0)
+    );
+}
+
+function isValidLaneMovementOwner(
+    network: RoadMarkingConfigurationNetwork,
+    owner: LaneMovementOwner,
+): boolean {
+    const segment: RoadSegment | undefined = network.segments.find(
+        (candidate) => candidate.id === owner.segmentId,
+    );
+
+    return (
+        segment !== undefined &&
+        network.nodes.some((node) => node.id === owner.nodeId) &&
+        (owner.direction === 'forward'
+            ? segment.endNodeId === owner.nodeId
+            : segment.startNodeId === owner.nodeId) &&
+        Number.isInteger(owner.laneIndex) &&
+        owner.laneIndex >= 0 &&
+        owner.laneIndex < getLaneCount(segment.profile, owner.direction)
+    );
+}
+
+function getLaneCount(
+    profile: RoadSegment['profile'],
+    direction: LaneMovementOwner['direction'],
+): number {
+    switch (profile) {
+        case 'one-way-one-lane':
+            return direction === 'forward' ? 1 : 0;
+        case 'one-way-two-lane':
+            return direction === 'forward' ? 2 : 0;
+        case 'one-way-four-lane':
+            return direction === 'forward' ? 4 : 0;
+        case 'two-lane':
+            return 1;
+        case 'four-lane':
+            return 2;
+    }
 }
 
 function compareApproachOverrides(

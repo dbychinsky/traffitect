@@ -15,6 +15,7 @@ import {
  * Contains lanes enriched with their permitted transitions.
  */
 export interface ResolvedLaneConnectivity {
+    readonly candidateConnections: readonly LaneConnection[];
     readonly lanes: readonly Lane[];
     readonly connections: readonly LaneConnection[];
 }
@@ -36,11 +37,52 @@ export function resolveLaneConnectivity(
     lanes: readonly Lane[],
 ): ResolvedLaneConnectivity {
     const connections: readonly LaneConnection[] = createConnections(lanes);
+    const candidateConnections: readonly LaneConnection[] =
+        createConnectionCandidates(lanes);
 
     return Object.freeze({
-        lanes: createConnectedLanes(lanes, connections),
+        candidateConnections,
+        lanes: createLanesWithConnectivity(lanes, connections),
         connections: Object.freeze(connections),
     });
+}
+
+/**
+ * Resolves all directionally legal source and target lane pairs before the
+ * automatic assignment policy or custom movement restrictions are applied.
+ */
+function createConnectionCandidates(
+    lanes: readonly Lane[],
+): readonly LaneConnection[] {
+    const incomingByNode: ReadonlyMap<string, readonly LaneGroup[]> =
+        groupLanesByNode(lanes, getLaneEndNodeId);
+    const outgoingByNode: ReadonlyMap<string, readonly LaneGroup[]> =
+        groupLanesByNode(lanes, getLaneStartNodeId);
+    const connectionKeys: Set<string> = new Set();
+    const connections: LaneConnection[] = [];
+
+    for (const [nodeId, incomingGroups] of incomingByNode) {
+        const outgoingGroups: readonly LaneGroup[] | undefined =
+            outgoingByNode.get(nodeId);
+
+        if (outgoingGroups === undefined) {
+            continue;
+        }
+
+        for (const incomingGroup of incomingGroups) {
+            for (const outgoingGroup of outgoingGroups) {
+                appendCandidateGroupConnections(
+                    connections,
+                    connectionKeys,
+                    nodeId,
+                    incomingGroup,
+                    outgoingGroup,
+                );
+            }
+        }
+    }
+
+    return Object.freeze(connections.sort(compareConnections));
 }
 
 function createConnections(lanes: readonly Lane[]): readonly LaneConnection[] {
@@ -190,6 +232,38 @@ function appendGroupConnections(
     }
 }
 
+function appendCandidateGroupConnections(
+    connections: LaneConnection[],
+    connectionKeys: Set<string>,
+    nodeId: string,
+    incomingGroup: LaneGroup,
+    outgoingGroup: LaneGroup,
+): void {
+    if (incomingGroup.segmentId === outgoingGroup.segmentId) {
+        return;
+    }
+
+    for (const sourceLane of incomingGroup.lanes) {
+        for (const targetLane of outgoingGroup.lanes) {
+            const movement: LaneMovementType | null = classifyLaneMovement(
+                sourceLane,
+                targetLane,
+            );
+
+            if (movement !== null) {
+                appendConnection(
+                    connections,
+                    connectionKeys,
+                    nodeId,
+                    sourceLane,
+                    targetLane,
+                    movement,
+                );
+            }
+        }
+    }
+}
+
 function getMappedTargetLane(sourceLane: Lane, targetGroup: LaneGroup): Lane {
     const lastTargetIndex: number = targetGroup.lanes.length - 1;
     const targetIndex: number = Math.min(sourceLane.index, lastTargetIndex);
@@ -269,7 +343,10 @@ function appendConnection(
     );
 }
 
-function createConnectedLanes(
+/**
+ * Attaches the effective inbound and outbound connectivity to immutable lanes.
+ */
+export function createLanesWithConnectivity(
     lanes: readonly Lane[],
     connections: readonly LaneConnection[],
 ): readonly Lane[] {

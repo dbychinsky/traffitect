@@ -26,6 +26,9 @@ Player-managed in this milestone:
   The US profile permits a dashed, solid and dashed, or double solid yellow
   centre line, a dashed, solid, or double solid white lane line, and a solid
   edge line. Every line can also be removed.
+- Lane-use permissions and independently visible pavement arrows on incoming
+  junction lanes, see
+  [Lane-use Arrows and Movement Restrictions](../development/lane-use-arrows-and-movement-restrictions.md).
 
 The road network can store semantic crosswalk overrides and segment placements.
 An absent override preserves automatic generation.
@@ -44,7 +47,6 @@ crossing stops.
 
 Prepared, with geometry and tests, but not placed by any rule yet:
 
-- Turn and combined lane-use arrows.
 - Word messages such as STOP, SLOW, SCHOOL, STOP AHEAD, and YIELD AHEAD.
 - Chevron and diagonal crosshatch markings of flush islands, gores, and medians,
   with their channelizing outline.
@@ -156,8 +158,8 @@ metres and places them with a position and a travel direction.
 
 A design reports its source as `shs-traced` or `approximate`.
 MUTCD requires a lane-use arrow to match the permitted movements of the lane.
-The lane graph does not yet store permitted movements per lane, so no rule
-places turn arrows.
+The current US presentation resolves supported effective movement sets from
+the lane graph, including the approximate straight-left-right combination.
 
 ### Word messages
 

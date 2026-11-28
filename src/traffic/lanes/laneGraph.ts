@@ -20,6 +20,7 @@ import {
     type RoadSegment,
 } from '#/roads/network';
 import {
+    createLanesWithConnectivity,
     resolveLaneConnectivity,
     type ResolvedLaneConnectivity,
 } from '#/traffic/lanes/laneConnectivity';
@@ -28,6 +29,12 @@ import {
     type ResolvedLaneConnectionTrajectories,
 } from '#/traffic/lanes/laneTrajectories';
 import { LARGEST_VEHICLE_DIMENSIONS } from '#/traffic/vehicles/vehicleTypes';
+import { getLaneMovementConfigurations } from '#/roads/markings/roadMarkingConfiguration';
+import {
+    createLaneMovementOwnerKey,
+    type LaneMovementConfiguration,
+    type LaneMovementOwner,
+} from '#/traffic/lanes/laneMovementConfiguration';
 
 /**
  * Identifies one directed traffic lane in a road segment.
@@ -112,10 +119,23 @@ export interface Lane {
  * Contains every directed lane generated from a road network snapshot.
  */
 export interface LaneGraph {
+    /**
+     * Physically safe directionally legal connections before automatic or custom
+     * lane-use policy is applied.
+     */
+    readonly candidateConnections?: readonly LaneConnection[];
+    /** Physical paths for every `candidateConnections` entry. */
+    readonly candidateTrajectories?: readonly LaneConnectionTrajectory[];
+    /** Existing automatic lane assignment after physical validation. */
+    readonly automaticConnections?: readonly LaneConnection[];
     readonly lanes: readonly Lane[];
     readonly connections: readonly LaneConnection[];
     readonly trajectories: readonly LaneConnectionTrajectory[];
     readonly trajectoryIssues: readonly LaneConnectionTrajectoryIssue[];
+    /** Candidate connections suppressed by a custom lane-use configuration. */
+    readonly excludedByMovementRestrictionConnectionIds?: readonly LaneConnectionId[];
+    /** Persisted custom owners without any physically valid selected movement. */
+    readonly unavailableMovementConfigurationOwnerKeys?: readonly string[];
 }
 
 interface LaneLayout {
@@ -162,12 +182,31 @@ export function buildLaneGraph(network: RoadNetwork): LaneGraph {
     );
     const connectionIdsToOptimize: ReadonlySet<LaneConnectionId> =
         createVehicleAwareConnectionIds(
-            connectivity.connections,
-            connectivity.lanes,
+            connectivity.candidateConnections,
+            lanes,
             segmentsById,
             multiRoadJunctionNodeIds,
         );
-    const resolvedTrajectories: ResolvedLaneConnectionTrajectories =
+    const resolvedCandidateTrajectories: ResolvedLaneConnectionTrajectories =
+        resolveLaneConnectionTrajectories(
+            connectivity.lanes,
+            connectivity.candidateConnections,
+            {
+                connectionIdsToOptimize,
+                pavement: renderLayout,
+                vehicleLength: MAXIMUM_VEHICLE_LENGTH,
+                vehicleWidth: MAXIMUM_VEHICLE_WIDTH,
+            },
+        );
+    const safeCandidateTrajectories: LaneConnectionTrajectory[] =
+        resolvedCandidateTrajectories.trajectories.filter((trajectory) =>
+            isTrajectoryVehicleFootprintSafe(
+                trajectory,
+                connectionIdsToOptimize,
+                renderLayout,
+            ),
+        );
+    const resolvedAutomaticTrajectories: ResolvedLaneConnectionTrajectories =
         resolveLaneConnectionTrajectories(
             connectivity.lanes,
             connectivity.connections,
@@ -178,17 +217,19 @@ export function buildLaneGraph(network: RoadNetwork): LaneGraph {
                 vehicleWidth: MAXIMUM_VEHICLE_WIDTH,
             },
         );
-    const safeTrajectories: LaneConnectionTrajectory[] =
-        resolvedTrajectories.trajectories.filter((trajectory) =>
+    const safeAutomaticTrajectories: readonly LaneConnectionTrajectory[] =
+        resolvedAutomaticTrajectories.trajectories.filter((trajectory) =>
             isTrajectoryVehicleFootprintSafe(
                 trajectory,
                 connectionIdsToOptimize,
                 renderLayout,
             ),
         );
-    const unsafeTrajectoryIssues: readonly LaneConnectionTrajectoryIssue[] =
-        resolvedTrajectories.trajectories
-            .filter((trajectory) => !safeTrajectories.includes(trajectory))
+    const unsafeAutomaticTrajectoryIssues: readonly LaneConnectionTrajectoryIssue[] =
+        resolvedAutomaticTrajectories.trajectories
+            .filter(
+                (trajectory) => !safeAutomaticTrajectories.includes(trajectory),
+            )
             .map((trajectory) =>
                 Object.freeze({
                     connectionId: trajectory.connectionId,
@@ -196,15 +237,182 @@ export function buildLaneGraph(network: RoadNetwork): LaneGraph {
                 }),
             );
 
+    const safeConnectionIds: ReadonlySet<LaneConnectionId> = new Set(
+        safeCandidateTrajectories.map((trajectory) => trajectory.connectionId),
+    );
+    const candidateConnections: readonly LaneConnection[] =
+        connectivity.candidateConnections.filter((connection) =>
+            safeConnectionIds.has(connection.id),
+        );
+    const automaticConnections: readonly LaneConnection[] =
+        connectivity.connections;
+    const effectiveResolution: EffectiveLaneConnectionResolution =
+        resolveEffectiveLaneConnections(
+            network,
+            lanes,
+            candidateConnections,
+            automaticConnections,
+        );
+    const effectiveConnectionIds: ReadonlySet<LaneConnectionId> = new Set(
+        effectiveResolution.connections.map((connection) => connection.id),
+    );
+    const trajectoriesByConnectionId: ReadonlyMap<
+        LaneConnectionId,
+        LaneConnectionTrajectory
+    > = new Map(
+        [...safeAutomaticTrajectories, ...safeCandidateTrajectories].map(
+            (trajectory) => [trajectory.connectionId, trajectory],
+        ),
+    );
+
     return Object.freeze({
-        lanes: connectivity.lanes,
-        connections: connectivity.connections,
-        trajectories: Object.freeze(safeTrajectories),
+        automaticConnections: Object.freeze(automaticConnections),
+        candidateConnections: Object.freeze(candidateConnections),
+        candidateTrajectories: Object.freeze(safeCandidateTrajectories),
+        excludedByMovementRestrictionConnectionIds: Object.freeze(
+            effectiveResolution.excludedConnectionIds,
+        ),
+        lanes: createLanesWithConnectivity(
+            lanes,
+            effectiveResolution.connections,
+        ),
+        connections: Object.freeze(effectiveResolution.connections),
+        trajectories: Object.freeze(
+            [...effectiveConnectionIds]
+                .map((connectionId) =>
+                    trajectoriesByConnectionId.get(connectionId),
+                )
+                .filter(
+                    (trajectory): trajectory is LaneConnectionTrajectory =>
+                        trajectory !== undefined,
+                ),
+        ),
         trajectoryIssues: Object.freeze([
-            ...resolvedTrajectories.issues,
-            ...unsafeTrajectoryIssues,
+            ...resolvedAutomaticTrajectories.issues,
+            ...unsafeAutomaticTrajectoryIssues,
         ]),
+        unavailableMovementConfigurationOwnerKeys: Object.freeze(
+            effectiveResolution.unavailableConfigurationOwnerKeys,
+        ),
     });
+}
+
+interface EffectiveLaneConnectionResolution {
+    readonly connections: readonly LaneConnection[];
+    readonly excludedConnectionIds: readonly LaneConnectionId[];
+    readonly unavailableConfigurationOwnerKeys: readonly string[];
+}
+
+function resolveEffectiveLaneConnections(
+    network: RoadNetwork,
+    lanes: readonly Lane[],
+    candidateConnections: readonly LaneConnection[],
+    automaticConnections: readonly LaneConnection[],
+): EffectiveLaneConnectionResolution {
+    const configurationsByOwnerKey: ReadonlyMap<
+        string,
+        LaneMovementConfiguration
+    > = new Map(
+        getLaneMovementConfigurations(network).map((configuration) => [
+            createLaneMovementOwnerKey(configuration),
+            configuration,
+        ]),
+    );
+    const lanesById: ReadonlyMap<LaneId, Lane> = new Map(
+        lanes.map((lane) => [lane.id, lane]),
+    );
+    const excludedConnectionIds: LaneConnectionId[] = [];
+    const connections: LaneConnection[] = [];
+
+    for (const connection of automaticConnections) {
+        const sourceLane: Lane | undefined = lanesById.get(
+            connection.sourceLaneId,
+        );
+        const configuration: LaneMovementConfiguration | undefined =
+            sourceLane === undefined
+                ? undefined
+                : configurationsByOwnerKey.get(
+                      createLaneMovementOwnerKey(
+                          createLaneMovementOwner(sourceLane),
+                      ),
+                  );
+        if (configuration?.mode !== 'custom') {
+            connections.push(connection);
+        }
+    }
+
+    for (const connection of candidateConnections) {
+        const sourceLane: Lane | undefined = lanesById.get(
+            connection.sourceLaneId,
+        );
+        const configuration: LaneMovementConfiguration | undefined =
+            sourceLane === undefined
+                ? undefined
+                : configurationsByOwnerKey.get(
+                      createLaneMovementOwnerKey(
+                          createLaneMovementOwner(sourceLane),
+                      ),
+                  );
+
+        if (configuration?.mode !== 'custom') {
+            continue;
+        }
+        if (configuration.allowedMovements.includes(connection.movement)) {
+            connections.push(connection);
+        } else {
+            excludedConnectionIds.push(connection.id);
+        }
+    }
+
+    const effectiveMovementKeys: ReadonlySet<string> = new Set(
+        connections.map((connection) =>
+            createLaneMovementKey(connection.sourceLaneId, connection.movement),
+        ),
+    );
+    const unavailableConfigurationOwnerKeys: readonly string[] =
+        getLaneMovementConfigurations(network)
+            .filter(
+                (configuration) =>
+                    configuration.mode === 'custom' &&
+                    !configuration.allowedMovements.some((movement) =>
+                        effectiveMovementKeys.has(
+                            createLaneMovementKey(
+                                createLaneMovementOwnerLaneId(configuration),
+                                movement,
+                            ),
+                        ),
+                    ),
+            )
+            .map(createLaneMovementOwnerKey)
+            .sort();
+
+    return {
+        connections: Object.freeze(connections),
+        excludedConnectionIds: Object.freeze(excludedConnectionIds.sort()),
+        unavailableConfigurationOwnerKeys: Object.freeze(
+            unavailableConfigurationOwnerKeys,
+        ),
+    };
+}
+
+function createLaneMovementOwner(lane: Lane): LaneMovementOwner {
+    return {
+        direction: lane.direction,
+        laneIndex: lane.index,
+        nodeId: lane.endNodeId,
+        segmentId: lane.segmentId,
+    };
+}
+
+function createLaneMovementOwnerLaneId(owner: LaneMovementOwner): LaneId {
+    return `${owner.segmentId}:${owner.direction}:${owner.laneIndex}`;
+}
+
+function createLaneMovementKey(
+    sourceLaneId: LaneId,
+    movement: LaneMovementType,
+): string {
+    return `${sourceLaneId}:${movement}`;
 }
 
 function createVehicleAwareConnectionIds(

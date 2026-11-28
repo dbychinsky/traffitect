@@ -65,6 +65,7 @@ import {
 import { createRoadRenderLayout } from '#/roads/roadGeometry';
 import {
     getTrafficControlMarkingOverrides,
+    hasLaneMovementConfigurationChanged,
     hasOnlyMarkingConfigurationChanged,
 } from '#/roads/markings/roadMarkingConfiguration';
 import {
@@ -138,6 +139,10 @@ export function VehicleSystem(): ReactElement {
             hasOnlyMarkingConfigurationChanged(
                 previousNetworkRef.current,
                 network,
+            ) &&
+            !hasLaneMovementConfigurationChanged(
+                previousNetworkRef.current,
+                network,
             )
         ) {
             // A marking edit only moves stop positions. Running vehicles keep
@@ -145,6 +150,23 @@ export function VehicleSystem(): ReactElement {
             simulationRef.current.updateCrossingStops(
                 createSimulationOptions(network, laneGraph).crossingStops ?? [],
             );
+            previousNetworkRef.current = network;
+            return;
+        }
+
+        if (
+            simulationRef.current !== null &&
+            hasLaneMovementConfigurationChanged(
+                previousNetworkRef.current,
+                network,
+            )
+        ) {
+            simulationRef.current = simulationRef.current.reconcileLaneGraph(
+                laneGraph,
+                createSimulationOptions(network, laneGraph),
+            );
+            automaticTrafficGeneratorRef.current =
+                createAutomaticTrafficGenerator(laneGraph);
             previousNetworkRef.current = network;
             return;
         }

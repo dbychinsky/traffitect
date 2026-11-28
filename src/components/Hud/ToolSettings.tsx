@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react';
+import { useMemo, type ReactElement } from 'react';
 import { HudIconButton } from '#/components/Hud/HudIconButton';
 import { HudPanel } from '#/components/Hud/HudPanel';
 import { isOneWayRoadProfile, type RoadProfile } from '#/roads/model';
@@ -36,6 +36,18 @@ import {
 } from '#/state/trafficControlMarkingEditing';
 import { SnappingControl } from '#/components/RoadToolbar/SnappingControl';
 import styles from './EditorHud.module.css';
+import type { RoadNetwork } from '#/roads/network';
+import { getLaneMovementConfiguration } from '#/roads/markings/roadMarkingConfiguration';
+import {
+    buildLaneGraph,
+    type LaneGraph,
+    type LaneMovementType,
+} from '#/traffic/lanes/laneGraph';
+import type { LaneMovementOwner } from '#/traffic/lanes/laneMovementConfiguration';
+import {
+    getLaneMovementEditorSelection,
+    type LaneMovementEditorSelection,
+} from '#/state/laneMovementEditing';
 
 interface ToolSettingsProps {
     readonly category: HudToolCategory | null;
@@ -58,6 +70,9 @@ export function ToolSettings({
     if (category === 'markings' && selectedTool === 'lane-lines') {
         return <LongitudinalMarkingSettings />;
     }
+    if (category === 'markings' && selectedTool === 'lane-arrows') {
+        return <LaneUseArrowSettings />;
+    }
     if (
         category === 'markings' &&
         isHudTrafficControlMarkingTool(selectedTool)
@@ -71,6 +86,103 @@ export function ToolSettings({
         return <SignSettings />;
     }
     return null;
+}
+
+const LANE_MOVEMENT_OPTIONS: readonly {
+    readonly label: string;
+    readonly movement: LaneMovementType;
+}[] = Object.freeze([
+    { label: 'Left', movement: 'left' },
+    { label: 'Straight', movement: 'straight' },
+    { label: 'Right', movement: 'right' },
+]);
+
+function LaneUseArrowSettings(): ReactElement {
+    const network: RoadNetwork = useRoadEditorStore((state) => state.network);
+    const owner: LaneMovementOwner | null = useRoadEditorStore(
+        (state) => state.selectedLaneMovementOwner,
+    );
+    const toggleMovement: (movement: LaneMovementType) => void =
+        useRoadEditorStore((state) => state.toggleLaneMovement);
+    const restoreAutomatic: () => void = useRoadEditorStore(
+        (state) => state.restoreAutomaticLaneMovement,
+    );
+    const setArrowVisibility: (visibility: 'hidden' | 'visible') => void =
+        useRoadEditorStore((state) => state.setLaneUseArrowVisibility);
+    const graph: LaneGraph = useMemo(() => buildLaneGraph(network), [network]);
+    const configuration =
+        owner === null ? null : getLaneMovementConfiguration(network, owner);
+    const selection: LaneMovementEditorSelection | null =
+        owner === null ? null : getLaneMovementEditorSelection(graph, owner);
+    const isArrowVisible: boolean =
+        configuration?.arrowVisibility === 'visible';
+    const instruction: string =
+        selection === null
+            ? 'Select an incoming lane near a junction.'
+            : selection.availableMovements.length === 0
+              ? 'This lane has no safe movement options.'
+              : 'Choose permitted movements.';
+
+    return (
+        <HudPanel className={styles.settings} title="Lane-use arrows">
+            <p aria-live="polite" className={styles.crosswalkInstruction}>
+                {instruction}
+            </p>
+            <div className={styles.segmented}>
+                {LANE_MOVEMENT_OPTIONS.map(({ label, movement }) => {
+                    const isAvailable: boolean =
+                        selection?.availableMovements.includes(movement) ??
+                        false;
+                    const isActive: boolean =
+                        selection?.effectiveMovements.includes(movement) ??
+                        false;
+                    const isLastEffectiveMovement: boolean =
+                        isActive && selection?.effectiveMovements.length === 1;
+
+                    return (
+                        <ActionButton
+                            key={movement}
+                            isActive={isActive}
+                            isDisabled={!isAvailable || isLastEffectiveMovement}
+                            label={`${isActive ? 'Disallow' : 'Allow'} ${label} movement`}
+                            onClick={() => toggleMovement(movement)}
+                        >
+                            {label}
+                        </ActionButton>
+                    );
+                })}
+            </div>
+            <div className={styles.segmented}>
+                <ActionButton
+                    isActive={configuration?.mode === 'automatic'}
+                    isDisabled={
+                        selection === null ||
+                        configuration?.mode === 'automatic'
+                    }
+                    label="Restore automatic lane movements"
+                    onClick={restoreAutomatic}
+                >
+                    Auto
+                </ActionButton>
+                <ActionButton
+                    isActive={isArrowVisible}
+                    isDisabled={selection === null}
+                    label={
+                        isArrowVisible
+                            ? 'Hide lane-use arrow'
+                            : 'Show lane-use arrow'
+                    }
+                    onClick={() =>
+                        setArrowVisibility(
+                            isArrowVisible ? 'hidden' : 'visible',
+                        )
+                    }
+                >
+                    {isArrowVisible ? 'Hide' : 'Show'}
+                </ActionButton>
+            </div>
+        </HudPanel>
+    );
 }
 
 function RoadSettings(): ReactElement {
@@ -504,6 +616,7 @@ function SignSettings(): ReactElement {
 interface ActionButtonProps {
     readonly children: string;
     readonly isActive: boolean;
+    readonly isDisabled?: boolean;
     readonly label: string;
     readonly onClick: () => void;
 }
@@ -511,6 +624,7 @@ interface ActionButtonProps {
 function ActionButton({
     children,
     isActive,
+    isDisabled = false,
     label,
     onClick,
 }: ActionButtonProps): ReactElement {
@@ -519,6 +633,7 @@ function ActionButton({
             aria-label={label}
             aria-pressed={isActive}
             className={styles.segment}
+            disabled={isDisabled}
             type="button"
             onClick={onClick}
         >

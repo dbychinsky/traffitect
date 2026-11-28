@@ -1,4 +1,10 @@
-import type { LaneGraph, LaneMovementType } from '#/traffic/lanes/laneGraph';
+import {
+    type LaneConnection,
+    type LaneConnectionTrajectory,
+    type LaneGraph,
+    type LaneMovementType,
+} from '#/traffic/lanes/laneGraph';
+import { createLanesWithConnectivity } from '#/traffic/lanes/laneConnectivity';
 import type {
     JunctionCrossingStop,
     JunctionSimulationMetrics,
@@ -68,9 +74,14 @@ import {
 } from '#/traffic/vehicles/vehicleMotionPlanning';
 import {
     getDistanceToVehicleAhead,
+    getAbsoluteLaneProgress,
     getLaneStartOffset,
 } from '#/traffic/vehicles/vehicleRouteProgress';
-import type { CalculatedRoute } from '#/traffic/routing/model';
+import { findShortestRoute } from '#/traffic/routing/routeFinder';
+import type {
+    CalculatedRoute,
+    RoutingLanePosition,
+} from '#/traffic/routing/model';
 import {
     createDetourVehicleRoute,
     findVehicleDetour,
@@ -125,6 +136,7 @@ import {
     STANDSTILL_SPEED,
 } from '#/traffic/vehicles/vehicleSimulationConstants';
 import type { TrafficSignType } from '#/roads/trafficSigns';
+import { calculateRoadPathLength } from '#/roads/roadGeometry';
 
 const STOP_SIGN_COMPLETION_TOLERANCE: number = 0.08;
 
@@ -153,6 +165,7 @@ export class VehicleSimulation {
     private readonly vehicles: Map<VehicleId, VehicleRuntime> = new Map();
     private readonly graph: LaneGraph;
     private readonly junctionCoordinator: JunctionCoordinator;
+    private transientConnectionIds: ReadonlySet<string> = new Set();
     private crossingStopDistancesByConnection: ReadonlyMap<string, number> =
         new Map();
     private controlLineConnectionIds: ReadonlySet<string> = new Set();
@@ -240,6 +253,44 @@ export class VehicleSimulation {
                 crossingStops.filter((stop) => stop.isControlLine === true),
             ).keys(),
         );
+    }
+
+    /**
+     * Rebuilds the simulation graph after lane-use permissions change.
+     *
+     * Vehicles on lanes are rerouted from their exact current lane position.
+     * Vehicles that have already entered a removed connection keep that
+     * connection until they exit it, so an admitted movement is never stopped
+     * or teleported inside a junction.
+     */
+    reconcileLaneGraph(
+        nextGraph: LaneGraph,
+        options: VehicleSimulationOptions,
+    ): VehicleSimulation {
+        const admittedConnectionGraph: LaneGraph =
+            createAdmittedConnectionGraph(nextGraph, this.graph, this.vehicles);
+        const nextSimulation: VehicleSimulation = new VehicleSimulation(
+            admittedConnectionGraph,
+            null,
+            options,
+        );
+        nextSimulation.transientConnectionIds = getTransientConnectionIds(
+            nextGraph,
+            admittedConnectionGraph,
+        );
+
+        for (const runtime of this.vehicles.values()) {
+            const restoredRoute: ReconciledVehicleRoute | null =
+                createReconciledVehicleRoute(runtime, nextGraph, this.graph);
+
+            if (restoredRoute === null) {
+                continue;
+            }
+
+            nextSimulation.restoreVehicleRuntime(runtime, restoredRoute);
+        }
+
+        return nextSimulation;
     }
 
     /**
@@ -779,6 +830,37 @@ export class VehicleSimulation {
         };
     }
 
+    private restoreVehicleRuntime(
+        runtime: VehicleRuntime,
+        restoredRoute: ReconciledVehicleRoute,
+    ): void {
+        const vehicle: Vehicle = runtime.currentVehicle;
+        const routePaths: readonly VehicleRoutePath[] =
+            resolveVehicleRoutePaths(this.graph, restoredRoute.route);
+
+        if (routePaths.length !== restoredRoute.route.steps.length) {
+            return;
+        }
+
+        const restoredRuntime: VehicleRuntime = createVehicleRuntime(
+            vehicle.id,
+            restoredRoute.route,
+            routePaths,
+            this.createVehicleDynamics(
+                vehicle.id,
+                vehicle.desiredSpeed,
+                vehicle.vehicleTypeId,
+            ),
+            restoredRoute.initialDistance,
+            vehicle.speed,
+            vehicle.vehicleTypeId,
+        );
+        if (restoredRoute.shouldPause || vehicle.movementState === 'paused') {
+            restorePausedVehicleRuntime(restoredRuntime);
+        }
+        this.vehicles.set(vehicle.id, restoredRuntime);
+    }
+
     private findLeadingVehicle(): VehicleRuntime | null {
         let leadingVehicle: VehicleRuntime | null = null;
 
@@ -1273,6 +1355,9 @@ export class VehicleSimulation {
         }
 
         runtime.avoidedConnectionIds.add(nextPath.step.id);
+        for (const connectionId of this.transientConnectionIds) {
+            runtime.avoidedConnectionIds.add(connectionId);
+        }
         const laneStartOffset: number = getLaneStartOffset(runtime);
         const detour: CalculatedRoute | null = findVehicleDetour(this.graph, {
             avoidedConnectionIds: runtime.avoidedConnectionIds,
@@ -1769,6 +1854,262 @@ export class VehicleSimulation {
             (runtime) => runtime.currentVehicle.movementState === 'running',
         );
     }
+}
+
+interface ReconciledVehicleRoute {
+    readonly initialDistance: number;
+    readonly route: VehicleRoute;
+    readonly shouldPause: boolean;
+}
+
+function createAdmittedConnectionGraph(
+    nextGraph: LaneGraph,
+    previousGraph: LaneGraph,
+    vehicles: ReadonlyMap<VehicleId, VehicleRuntime>,
+): LaneGraph {
+    const admittedConnectionIds: ReadonlySet<string> = new Set(
+        [...vehicles.values()]
+            .filter(
+                (runtime) => runtime.currentVehicle.path?.kind === 'connection',
+            )
+            .map((runtime) => runtime.currentVehicle.path?.id)
+            .filter(
+                (connectionId): connectionId is string =>
+                    connectionId !== undefined,
+            ),
+    );
+    const previousConnectionsById: ReadonlyMap<string, LaneConnection> =
+        new Map(
+            previousGraph.connections.map((connection) => [
+                connection.id,
+                connection,
+            ]),
+        );
+    const previousTrajectoriesByConnectionId: ReadonlyMap<
+        string,
+        LaneConnectionTrajectory
+    > = new Map(
+        previousGraph.trajectories.map((trajectory) => [
+            trajectory.connectionId,
+            trajectory,
+        ]),
+    );
+    const connectionIds: Set<string> = new Set(
+        nextGraph.connections.map((connection) => connection.id),
+    );
+    const trajectoryIds: Set<string> = new Set(
+        nextGraph.trajectories.map((trajectory) => trajectory.connectionId),
+    );
+    const admittedConnections: LaneConnection[] = [];
+    const admittedTrajectories: LaneConnectionTrajectory[] = [];
+
+    for (const connectionId of admittedConnectionIds) {
+        const connection: LaneConnection | undefined =
+            previousConnectionsById.get(connectionId);
+        const trajectory: LaneConnectionTrajectory | undefined =
+            previousTrajectoriesByConnectionId.get(connectionId);
+
+        if (
+            connection !== undefined &&
+            trajectory !== undefined &&
+            !connectionIds.has(connection.id)
+        ) {
+            admittedConnections.push(connection);
+        }
+        if (
+            trajectory !== undefined &&
+            !trajectoryIds.has(trajectory.connectionId)
+        ) {
+            admittedTrajectories.push(trajectory);
+        }
+    }
+
+    const connections: readonly LaneConnection[] = [
+        ...nextGraph.connections,
+        ...admittedConnections,
+    ];
+
+    return {
+        ...nextGraph,
+        connections,
+        lanes: createLanesWithConnectivity(nextGraph.lanes, connections),
+        trajectories: [...nextGraph.trajectories, ...admittedTrajectories],
+    };
+}
+
+function getTransientConnectionIds(
+    nextGraph: LaneGraph,
+    admittedGraph: LaneGraph,
+): ReadonlySet<string> {
+    const effectiveConnectionIds: ReadonlySet<string> = new Set(
+        nextGraph.connections.map((connection) => connection.id),
+    );
+
+    return new Set(
+        admittedGraph.connections
+            .filter((connection) => !effectiveConnectionIds.has(connection.id))
+            .map((connection) => connection.id),
+    );
+}
+
+function createReconciledVehicleRoute(
+    runtime: VehicleRuntime,
+    nextGraph: LaneGraph,
+    previousGraph: LaneGraph,
+): ReconciledVehicleRoute | null {
+    const vehicle: Vehicle = runtime.currentVehicle;
+    const currentPath = vehicle.path;
+
+    if (currentPath === null) {
+        return null;
+    }
+    if (currentPath.kind === 'connection') {
+        return createAdmittedConnectionRoute(runtime, nextGraph, previousGraph);
+    }
+
+    return createLaneReconciliationRoute(runtime, nextGraph);
+}
+
+function createLaneReconciliationRoute(
+    runtime: VehicleRuntime,
+    nextGraph: LaneGraph,
+): ReconciledVehicleRoute | null {
+    const vehicle: Vehicle = runtime.currentVehicle;
+    const currentPath = vehicle.path;
+    if (currentPath?.kind !== 'lane') {
+        return null;
+    }
+    const start: RoutingLanePosition = {
+        distance: getAbsoluteLaneProgress(runtime),
+        laneId: currentPath.id,
+    };
+    const suffixRoute: VehicleRoute | null = createCurrentRouteSuffix(
+        runtime,
+        start,
+    );
+    if (
+        suffixRoute !== null &&
+        resolveVehicleRoutePaths(nextGraph, suffixRoute).length ===
+            suffixRoute.steps.length
+    ) {
+        return { initialDistance: 0, route: suffixRoute, shouldPause: false };
+    }
+    if (runtime.route?.destination !== undefined) {
+        const routeResult = findShortestRoute(
+            nextGraph,
+            start,
+            runtime.route.destination,
+        );
+        if (routeResult.success) {
+            return {
+                initialDistance: 0,
+                route: createVehicleRouteFromCalculatedRoute(routeResult.route),
+                shouldPause: false,
+            };
+        }
+    }
+
+    return {
+        initialDistance: 0,
+        route: {
+            start,
+            steps: Object.freeze([{ id: start.laneId, kind: 'lane' }]),
+        },
+        shouldPause: true,
+    };
+}
+
+function createAdmittedConnectionRoute(
+    runtime: VehicleRuntime,
+    nextGraph: LaneGraph,
+    previousGraph: LaneGraph,
+): ReconciledVehicleRoute | null {
+    const connectionId: string | undefined = runtime.currentVehicle.path?.id;
+    const connection: LaneConnection | undefined =
+        previousGraph.connections.find(
+            (candidate) => candidate.id === connectionId,
+        );
+
+    if (connection === undefined) {
+        return null;
+    }
+
+    const destination: RoutingLanePosition | undefined =
+        runtime.route?.destination;
+    const continuation =
+        destination === undefined
+            ? null
+            : findShortestRoute(
+                  nextGraph,
+                  { distance: 0, laneId: connection.targetLaneId },
+                  destination,
+              );
+    const continuationSteps =
+        continuation !== null && continuation.success
+            ? continuation.route.steps
+            : [{ id: connection.targetLaneId, kind: 'lane' } as const];
+
+    return {
+        initialDistance:
+            calculateRoadPathLength(
+                previousGraph.lanes.find(
+                    (lane) => lane.id === connection.sourceLaneId,
+                )?.centerline ?? [],
+            ) + runtime.currentVehicle.progress,
+        route: {
+            ...(destination === undefined ? {} : { destination }),
+            steps: Object.freeze([
+                { id: connection.sourceLaneId, kind: 'lane' },
+                { id: connection.id, kind: 'connection' },
+                ...continuationSteps,
+            ]),
+        },
+        shouldPause: false,
+    };
+}
+
+function createCurrentRouteSuffix(
+    runtime: VehicleRuntime,
+    start: RoutingLanePosition,
+): VehicleRoute | null {
+    const steps = runtime.route?.steps.slice(runtime.routeStepIndex);
+
+    if (steps === undefined || steps.length === 0) {
+        return null;
+    }
+
+    return {
+        ...(runtime.route?.destination === undefined
+            ? {}
+            : { destination: runtime.route.destination }),
+        start,
+        steps,
+    };
+}
+
+function createVehicleRouteFromCalculatedRoute(
+    route: CalculatedRoute,
+): VehicleRoute {
+    return {
+        destination: route.destination,
+        start: route.start,
+        steps: Object.freeze(
+            route.steps.map((step) => ({ id: step.id, kind: step.kind })),
+        ),
+    };
+}
+
+function restorePausedVehicleRuntime(runtime: VehicleRuntime): void {
+    runtime.previousVehicle = Object.freeze({
+        ...runtime.previousVehicle,
+        movementState: 'paused',
+        speed: 0,
+    });
+    runtime.currentVehicle = Object.freeze({
+        ...runtime.currentVehicle,
+        movementState: 'paused',
+        speed: 0,
+    });
 }
 
 /**

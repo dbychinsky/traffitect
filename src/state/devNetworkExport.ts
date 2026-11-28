@@ -9,6 +9,8 @@ import type {
     TrafficControlMarkingOverride,
     LongitudinalMarkingOverride,
 } from '#/roads/markings/roadMarkingConfiguration';
+import type { LaneMovementConfiguration } from '#/traffic/lanes/laneMovementConfiguration';
+import type { LaneMovementType } from '#/traffic/lanes/laneGraph';
 import { findLongitudinalMarkingBoundary } from '#/roads/markings/longitudinalMarkingBoundaries';
 
 /**
@@ -162,15 +164,175 @@ function parseRoadMarkingConfiguration(
             configuration.longitudinalMarkings,
             segmentsById,
         );
+    const laneMovements: readonly LaneMovementConfiguration[] =
+        parseLaneMovementConfigurations(
+            configuration.laneMovements,
+            nodeIds,
+            segmentsById,
+        );
 
     return {
         crosswalks,
+        ...(laneMovements.length === 0 ? {} : { laneMovements }),
         ...(segmentCrosswalks.length === 0 ? {} : { segmentCrosswalks }),
         ...(trafficControlMarkings.length === 0
             ? {}
             : { trafficControlMarkings }),
         ...(longitudinalMarkings.length === 0 ? {} : { longitudinalMarkings }),
     };
+}
+
+function parseLaneMovementConfigurations(
+    value: unknown,
+    nodeIds: ReadonlySet<string>,
+    segmentsById: ReadonlyMap<string, RoadSegment>,
+): readonly LaneMovementConfiguration[] {
+    if (value === undefined) {
+        return [];
+    }
+    if (!Array.isArray(value)) {
+        throw new Error('markingConfiguration.laneMovements must be an array.');
+    }
+
+    const ownerKeys: Set<string> = new Set();
+
+    return value.map((entry, index): LaneMovementConfiguration => {
+        const path: string = `markingConfiguration.laneMovements[${index}]`;
+        const configuration = requireRecord(entry, path);
+        const nodeId: string = requireString(
+            configuration.nodeId,
+            `${path}.nodeId`,
+        );
+        const segmentId: string = requireString(
+            configuration.segmentId,
+            `${path}.segmentId`,
+        );
+        const direction = configuration.direction;
+        const laneIndex: number = requireFiniteNumber(
+            configuration.laneIndex,
+            `${path}.laneIndex`,
+        );
+        const segment: RoadSegment | undefined = segmentsById.get(segmentId);
+
+        if (
+            !nodeIds.has(nodeId) ||
+            segment === undefined ||
+            (direction !== 'forward' && direction !== 'backward') ||
+            !Number.isInteger(laneIndex) ||
+            laneIndex < 0 ||
+            !isIncomingLaneOwner(segment, nodeId, direction, laneIndex)
+        ) {
+            throw new Error(`${path} does not own an incoming lane.`);
+        }
+        if (
+            configuration.arrowVisibility !== 'hidden' &&
+            configuration.arrowVisibility !== 'visible'
+        ) {
+            throw new Error(
+                `${path}.arrowVisibility must be hidden or visible.`,
+            );
+        }
+
+        const ownerKey: string = `${nodeId}:${segmentId}:${direction}:${laneIndex}`;
+        if (!ownerKeys.add(ownerKey)) {
+            throw new Error(
+                `Duplicate lane movement configuration '${ownerKey}'.`,
+            );
+        }
+        if (configuration.mode === 'automatic') {
+            if (configuration.allowedMovements !== undefined) {
+                throw new Error(
+                    `${path}.allowedMovements is only valid for custom mode.`,
+                );
+            }
+
+            return {
+                arrowVisibility: configuration.arrowVisibility,
+                direction,
+                laneIndex,
+                mode: 'automatic',
+                nodeId,
+                segmentId,
+            };
+        }
+        if (configuration.mode !== 'custom') {
+            throw new Error(`${path}.mode must be automatic or custom.`);
+        }
+
+        const allowedMovements: readonly LaneMovementType[] =
+            parseLaneMovementTypes(configuration.allowedMovements, path);
+
+        return {
+            allowedMovements,
+            arrowVisibility: configuration.arrowVisibility,
+            direction,
+            laneIndex,
+            mode: 'custom',
+            nodeId,
+            segmentId,
+        };
+    });
+}
+
+function parseLaneMovementTypes(
+    value: unknown,
+    path: string,
+): readonly LaneMovementType[] {
+    if (!Array.isArray(value) || value.length === 0) {
+        throw new Error(`${path}.allowedMovements must be a non-empty array.`);
+    }
+
+    const movements: LaneMovementType[] = value.map((movement, index) => {
+        if (
+            movement !== 'left' &&
+            movement !== 'straight' &&
+            movement !== 'right'
+        ) {
+            throw new Error(
+                `${path}.allowedMovements[${index}] must be left, straight, or right.`,
+            );
+        }
+
+        return movement;
+    });
+
+    if (new Set(movements).size !== movements.length) {
+        throw new Error(
+            `${path}.allowedMovements must not contain duplicates.`,
+        );
+    }
+
+    return movements;
+}
+
+function isIncomingLaneOwner(
+    segment: RoadSegment,
+    nodeId: string,
+    direction: 'forward' | 'backward',
+    laneIndex: number,
+): boolean {
+    const laneCount: number =
+        segment.profile === 'one-way-one-lane'
+            ? direction === 'forward'
+                ? 1
+                : 0
+            : segment.profile === 'one-way-two-lane'
+              ? direction === 'forward'
+                  ? 2
+                  : 0
+              : segment.profile === 'one-way-four-lane'
+                ? direction === 'forward'
+                    ? 4
+                    : 0
+                : segment.profile === 'four-lane'
+                  ? 2
+                  : 1;
+
+    return (
+        (direction === 'forward'
+            ? segment.endNodeId === nodeId
+            : segment.startNodeId === nodeId) && laneIndex < laneCount
+    );
 }
 
 const LONGITUDINAL_PATTERNS: readonly LongitudinalMarkingOverride['pattern'][] =

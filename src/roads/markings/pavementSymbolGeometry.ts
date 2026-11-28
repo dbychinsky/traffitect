@@ -23,7 +23,8 @@ export type LaneUseArrowId =
     | 'right'
     | 'through-left'
     | 'through-right'
-    | 'left-right';
+    | 'left-right'
+    | 'through-left-right';
 
 /**
  * How a design was obtained.
@@ -148,6 +149,11 @@ const LANE_USE_ARROW_DESIGNS: Readonly<
                     ARROW_HEAD_WIDTH / 2,
             ),
         ]),
+    ]),
+    'through-left-right': createDesign('through-left-right', 'approximate', [
+        createStraightArrow(COMBINED_ARROW_LENGTH),
+        createLeftTurnArm(getCombinedArmBendStart()),
+        ...mirrorMarkingDesign([createLeftTurnArm(getCombinedArmBendStart())]),
     ]),
 });
 

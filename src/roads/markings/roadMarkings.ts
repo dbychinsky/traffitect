@@ -43,6 +43,8 @@ import {
     type ResolvedTrafficControlMarking,
 } from '#/roads/markings/trafficControlMarkings';
 import type { TrafficControlMarkingOverride } from '#/roads/markings/roadMarkingConfiguration';
+import type { LaneMovementConfiguration } from '#/traffic/lanes/laneMovementConfiguration';
+import { resolveLaneUseArrowMarkings } from '#/roads/markings/laneUseArrowMarkings';
 import {
     getLongitudinalMarkingBoundaries,
     type LongitudinalMarkingBoundary,
@@ -131,6 +133,8 @@ export interface BuildRoadMarkingsOptions {
      */
     readonly crosswalks?: readonly RoadCrosswalk[];
     readonly laneGraph?: LaneGraph;
+    /** Persisted visible lane-use arrow configurations. */
+    readonly laneMovementConfigurations?: readonly LaneMovementConfiguration[];
     readonly standardId?: RoadMarkingStandardId;
     /**
      * Player overrides of the STOP and YIELD markings, applied together with
@@ -364,6 +368,17 @@ export function buildRoadMarkings(
     }
 
     markings.push(...trafficControlMarkings.map(({ marking }) => marking));
+    if (options.laneGraph !== undefined) {
+        markings.push(
+            ...resolveLaneUseArrowMarkings(
+                options.laneGraph,
+                options.laneMovementConfigurations ?? [],
+                standard,
+                options.crosswalks ?? [],
+                trafficControlMarkings,
+            ),
+        );
+    }
 
     return Object.freeze({ markings: Object.freeze(markings), standard });
 }

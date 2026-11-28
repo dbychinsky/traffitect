@@ -10,6 +10,7 @@ export type HudToolCategory = 'demolition' | 'markings' | 'roads' | 'signs';
  */
 export type HudToolId =
     | 'crosswalk'
+    | 'lane-arrows'
     | 'lane-lines'
     | 'demolish-road'
     | 'road-four-lane'

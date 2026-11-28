@@ -59,6 +59,13 @@ export const HUD_TOOLS: readonly HudToolDefinition[] = Object.freeze([
     },
     {
         category: 'markings',
+        icon: 'arrow-right',
+        id: 'lane-arrows',
+        label: 'Lane-use arrows',
+        shortLabel: 'Arrows',
+    },
+    {
+        category: 'markings',
         icon: 'stop-line',
         id: 'stop-line',
         label: 'STOP line',

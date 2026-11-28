@@ -43,10 +43,13 @@ import {
 } from '#/roads/trafficSigns';
 import {
     getCrosswalkMarkingOverride,
+    hideLaneUseArrow,
     removeSegmentCrosswalkMarking,
     removeCrosswalkMarkingOverride,
+    restoreAutomaticLaneMovementConfiguration,
     setSegmentCrosswalkMarking,
     setCrosswalkMarkingOverride,
+    showLaneUseArrow,
 } from '#/roads/markings/roadMarkingConfiguration';
 import { findEligibleRoadCrosswalk } from '#/roads/markings/roadMarkingResolution';
 import type { CrosswalkApproach } from '#/roads/markings/crosswalkMarkings';
@@ -67,6 +70,12 @@ import {
     DEFAULT_LONGITUDINAL_MARKING_TOOL_SETTINGS,
     type LongitudinalMarkingToolSettings,
 } from '#/state/longitudinalMarkingEditing';
+import { toggleLaneMovementEditorMovement } from '#/state/laneMovementEditing';
+import type {
+    LaneUseArrowVisibility,
+    LaneMovementOwner,
+} from '#/traffic/lanes/laneMovementConfiguration';
+import type { LaneMovementType } from '#/traffic/lanes/laneGraph';
 /**
  * Names the road shapes: straight, or curved through a control point.
  */
@@ -117,6 +126,8 @@ export interface RoadEditorState {
      * First point of a section edit, waiting for the second click.
      */
     readonly longitudinalMarkingAnchor: LongitudinalMarkingSelection | null;
+    readonly isLaneMovementToolActive: boolean;
+    readonly selectedLaneMovementOwner: LaneMovementOwner | null;
     readonly isRoadMagnetEnabled: boolean;
     readonly isAngleSnapEnabled: boolean;
     readonly selectedRoadShape: RoadShape;
@@ -189,6 +200,11 @@ export interface RoadEditorState {
      * network.
      */
     cancelLongitudinalMarkingAnchor: () => void;
+    selectLaneMovementTool: (isActive: boolean) => void;
+    selectLaneMovementOwner: (owner: LaneMovementOwner) => void;
+    toggleLaneMovement: (movement: LaneMovementType) => void;
+    restoreAutomaticLaneMovement: () => void;
+    setLaneUseArrowVisibility: (visibility: LaneUseArrowVisibility) => void;
     replaceNetwork: (network: RoadNetwork) => void;
 }
 
@@ -209,6 +225,8 @@ const INACTIVE_LONGITUDINAL_MARKING_EDITING = Object.freeze({
     isLongitudinalMarkingToolActive: false,
     hoveredLongitudinalMarking: null,
     longitudinalMarkingAnchor: null,
+    isLaneMovementToolActive: false,
+    selectedLaneMovementOwner: null,
 });
 
 /**
@@ -975,6 +993,93 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
             }),
         cancelLongitudinalMarkingAnchor: () =>
             set({ longitudinalMarkingAnchor: null }),
+        selectLaneMovementTool: (isActive: boolean) =>
+            set({
+                ...INACTIVE_LONGITUDINAL_MARKING_EDITING,
+                ...INACTIVE_TRAFFIC_CONTROL_MARKING_EDITING,
+                isLaneMovementToolActive: isActive,
+                crosswalkEditMode: null,
+                draft: null,
+                isRoadToolActive: false,
+                isRoadRemovalToolActive: false,
+                trafficSignEditMode: null,
+                hoveredRoadConnection: null,
+                hoveredRoadSegment: null,
+                hoveredTrafficSignApproach: null,
+                hoveredCrosswalkApproach: null,
+                selectedSegmentCrosswalkId: null,
+            }),
+        selectLaneMovementOwner: (owner: LaneMovementOwner) =>
+            set((state) =>
+                state.isLaneMovementToolActive
+                    ? { selectedLaneMovementOwner: owner }
+                    : state,
+            ),
+        toggleLaneMovement: (movement: LaneMovementType) =>
+            set((state) => {
+                const owner: LaneMovementOwner | null =
+                    state.selectedLaneMovementOwner;
+                if (owner === null || !state.isLaneMovementToolActive) {
+                    return state;
+                }
+                const graph = buildLaneGraph(state.network);
+                const network: RoadNetwork | null =
+                    toggleLaneMovementEditorMovement(
+                        state.network,
+                        graph,
+                        owner,
+                        movement,
+                    );
+
+                return network === null
+                    ? state
+                    : {
+                          network,
+                          undoStack: [...state.undoStack, state.network],
+                          redoStack: [],
+                      };
+            }),
+        restoreAutomaticLaneMovement: () =>
+            set((state) => {
+                const owner: LaneMovementOwner | null =
+                    state.selectedLaneMovementOwner;
+                if (owner === null || !state.isLaneMovementToolActive) {
+                    return state;
+                }
+                const network: RoadNetwork | null =
+                    restoreAutomaticLaneMovementConfiguration(
+                        state.network,
+                        owner,
+                    );
+
+                return network === null
+                    ? state
+                    : {
+                          network,
+                          undoStack: [...state.undoStack, state.network],
+                          redoStack: [],
+                      };
+            }),
+        setLaneUseArrowVisibility: (visibility: LaneUseArrowVisibility) =>
+            set((state) => {
+                const owner: LaneMovementOwner | null =
+                    state.selectedLaneMovementOwner;
+                if (owner === null || !state.isLaneMovementToolActive) {
+                    return state;
+                }
+                const network: RoadNetwork | null =
+                    visibility === 'visible'
+                        ? showLaneUseArrow(state.network, owner)
+                        : hideLaneUseArrow(state.network, owner);
+
+                return network === null
+                    ? state
+                    : {
+                          network,
+                          undoStack: [...state.undoStack, state.network],
+                          redoStack: [],
+                      };
+            }),
         replaceNetwork: (network: RoadNetwork) =>
             set((state) => ({
                 network,

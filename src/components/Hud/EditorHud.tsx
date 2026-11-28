@@ -46,6 +46,8 @@ export function EditorHud(): ReactElement {
     );
     const selectRoadTool: (profile: RoadProfile, shape: RoadShape) => void =
         useRoadEditorStore((state) => state.selectRoadTool);
+    const selectLaneMovementTool: (isActive: boolean) => void =
+        useRoadEditorStore((state) => state.selectLaneMovementTool);
     const selectedRoadProfile: RoadProfile = useRoadEditorStore(
         (state) => state.selectedRoadProfile,
     );
@@ -59,6 +61,7 @@ export function EditorHud(): ReactElement {
         deactivateRoadTool();
         selectCrosswalkEditMode(null);
         selectTrafficSignMode(null);
+        selectLaneMovementTool(false);
     }
 
     function handleSelectCategory(category: HudToolCategory): void {
@@ -88,6 +91,10 @@ export function EditorHud(): ReactElement {
         }
         if (tool.id === 'lane-lines') {
             useRoadEditorStore.getState().selectLongitudinalMarkingTool(true);
+            return;
+        }
+        if (tool.id === 'lane-arrows') {
+            selectLaneMovementTool(true);
             return;
         }
         if (isHudTrafficControlMarkingTool(tool.id)) {

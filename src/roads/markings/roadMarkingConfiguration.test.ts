@@ -12,7 +12,9 @@ import {
 } from '#/roads/network';
 import {
     getCrosswalkMarkingOverride,
+    getLaneMovementConfiguration,
     setCrosswalkMarkingOverride,
+    setCustomLaneMovementConfiguration,
 } from '#/roads/markings/roadMarkingConfiguration';
 import { resolveRoadCrosswalks } from '#/roads/markings/roadMarkingResolution';
 import { DEFAULT_ROAD_MARKING_STANDARD } from '#/roads/markings/roadMarkingStandards';
@@ -205,6 +207,46 @@ describe('road marking configuration', () => {
         expect(result.network.markingConfiguration?.crosswalks).toHaveLength(1);
     });
 
+    it('migrates lane-use configuration to the split segment retaining its junction mouth', () => {
+        const configured: RoadNetwork =
+            requireLaneMovementNetwork(createSplitNetwork());
+        const result = insertRoadSegment(
+            configured,
+            null,
+            { x: -5, z: -5 },
+            null,
+            { x: -5, z: 5 },
+        );
+
+        if (!result.success) {
+            throw new Error(result.error);
+        }
+
+        const junctionSegment = result.network.segments.find(
+            (segment) =>
+                segment.id !== 'north' &&
+                segment.id !== 'south' &&
+                (segment.startNodeId === 'junction' ||
+                    segment.endNodeId === 'junction'),
+        );
+        if (junctionSegment === undefined) {
+            throw new Error('Missing replacement junction segment.');
+        }
+
+        expect(
+            getLaneMovementConfiguration(result.network, {
+                direction: 'forward',
+                laneIndex: 0,
+                nodeId: 'junction',
+                segmentId: junctionSegment.id,
+            }),
+        ).toMatchObject({
+            allowedMovements: ['left'],
+            arrowVisibility: 'visible',
+            mode: 'custom',
+        });
+    });
+
     it('removes orphaned overrides when their owning segment is deleted', () => {
         const network: RoadNetwork = requireConfiguredNetwork(
             {
@@ -268,6 +310,27 @@ function requireConfiguredNetwork(
 
     if (configured === null) {
         throw new Error('Expected a valid crosswalk owner.');
+    }
+
+    return configured;
+}
+
+function requireLaneMovementNetwork(network: RoadNetwork): RoadNetwork {
+    const configured: RoadNetwork | null = setCustomLaneMovementConfiguration(
+        network,
+        {
+            allowedMovements: ['left'],
+            owner: {
+                direction: 'forward',
+                laneIndex: 0,
+                nodeId: 'junction',
+                segmentId: 'approach',
+            },
+        },
+    );
+
+    if (configured === null) {
+        throw new Error('Expected a valid lane movement owner.');
     }
 
     return configured;
