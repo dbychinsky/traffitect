@@ -55,6 +55,7 @@ import {
     restoreOffsetPointerTarget,
 } from '#/scene/input/offsetPointerGestureProtection';
 import { useTouchPointerPresentationStore } from '#/state/touchPointerPresentationStore';
+import { useLaneConnectorStore } from '#/state/laneConnectorStore';
 import {
     TouchGestureOwnership,
     type TouchGestureOwner,
@@ -123,11 +124,17 @@ export function MapCameraControls(): ReactElement {
     const singleCameraPointer: RefObject<SingleCameraPointer | null> =
         useRef<SingleCameraPointer | null>(null);
     const constructionMode = useConstructionInputStore((state) => state.mode);
+    const isLaneConnectorActive = useLaneConnectorStore(
+        (state) => state.isActive,
+    );
     const isMobileTargetingActive: boolean = useMobileTargeting();
     const isOffsetTargeting: boolean =
         isMobileTargetingActive && constructionMode === 'offset-pointer';
+    const canTargetEditor: boolean = isOffsetTargeting || isLaneConnectorActive;
     const isOffsetTargetingRef: RefObject<boolean> =
         useRef<boolean>(isOffsetTargeting);
+    const canTargetEditorRef: RefObject<boolean> =
+        useRef<boolean>(canTargetEditor);
     const mouseButtons: { left: 0; middle: 1; right: 4; wheel: 16 } = useMemo(
         () => ({
             left: CameraControlsImpl.ACTION.NONE,
@@ -140,7 +147,8 @@ export function MapCameraControls(): ReactElement {
 
     useEffect(() => {
         isOffsetTargetingRef.current = isOffsetTargeting;
-    }, [isOffsetTargeting]);
+        canTargetEditorRef.current = canTargetEditor;
+    }, [canTargetEditor, isOffsetTargeting]);
 
     useEffect(() => {
         const onKeyDown: (event: KeyboardEvent) => void = (
@@ -208,7 +216,7 @@ export function MapCameraControls(): ReactElement {
             const owner: TouchGestureOwner =
                 touchGestureOwnership.current.begin(
                     event.pointerId,
-                    isOffsetTargetingRef.current,
+                    canTargetEditorRef.current,
                 );
             synchronizeTouchGestureOwner(owner);
 

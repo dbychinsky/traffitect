@@ -583,9 +583,6 @@ export function RoadEditorInput(): ReactElement {
         const pointerPoint: RoadPoint = toRoadPoint(event);
 
         if (isLaneConnectorActive) {
-            if (interfaceLayout === 'mobile') {
-                return;
-            }
             const selection = findLaneConnectorSelection(
                 network,
                 laneGraph,
@@ -692,6 +689,9 @@ export function RoadEditorInput(): ReactElement {
 
     function onPointerDown(event: ThreeEvent<PointerEvent>): void {
         if (event.nativeEvent.pointerType === 'touch') {
+            if (isLaneConnectorActive) {
+                return;
+            }
             isTouchClickPending.current = true;
             event.stopPropagation();
         }

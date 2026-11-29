@@ -3,6 +3,7 @@ import type {
     ConstructionInputMode,
     ConstructionInputState,
 } from '#/scene/input/constructionInputMode';
+import { APP_PREFERENCE_STORAGE_KEYS } from '#/state/appPreferences';
 
 /**
  * Stores the fixed-crosshair touch construction presentation.
@@ -14,9 +15,6 @@ export const useConstructionInputStore: UseBoundStore<
     setPointerVisible: (isPointerVisible: boolean) =>
         updateConstructionPreferences(set, { isPointerVisible }),
 }));
-
-const CONSTRUCTION_PREFERENCES_STORAGE_KEY: string =
-    'traffitect.construction-input.v1';
 
 interface ConstructionPreferences {
     readonly isPointerVisible: boolean;
@@ -33,7 +31,7 @@ function readConstructionPreferences(): ConstructionPreferences {
 
     try {
         const serialized: string | null = window.localStorage.getItem(
-            CONSTRUCTION_PREFERENCES_STORAGE_KEY,
+            APP_PREFERENCE_STORAGE_KEYS.constructionInput,
         );
 
         if (serialized === null) {
@@ -77,7 +75,7 @@ function updateConstructionPreferences(
             ...partial,
         };
         window.localStorage.setItem(
-            CONSTRUCTION_PREFERENCES_STORAGE_KEY,
+            APP_PREFERENCE_STORAGE_KEYS.constructionInput,
             JSON.stringify(preferences),
         );
     } catch {

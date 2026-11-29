@@ -5,6 +5,7 @@ import { ManagedHudPanel } from '#/components/Hud/ManagedHudPanel';
 import { useInterfaceLayout } from '#/components/Hud/useInterfaceLayout';
 import { useConstructionInputStore } from '#/state/constructionInputStore';
 import { useHudWindowStore } from '#/state/hudWindowStore';
+import { clearAppPreferences } from '#/state/appPreferences';
 import styles from './MobileOptionsPanel.module.css';
 
 /**
@@ -24,6 +25,20 @@ export function MobileOptionsPanel(): ReactElement {
         window.innerWidth,
         window.innerHeight,
     );
+
+    function clearSavedSettings(): void {
+        const shouldClear: boolean = window.confirm(
+            'Clear Traffitect settings and reload? Unsaved roads will be lost.',
+        );
+        if (!shouldClear) {
+            return;
+        }
+        if (!clearAppPreferences()) {
+            window.alert('Could not clear saved settings in this browser.');
+            return;
+        }
+        window.location.reload();
+    }
 
     return (
         <ManagedHudPanel
@@ -47,6 +62,13 @@ export function MobileOptionsPanel(): ReactElement {
                 onClick={() => resetLayout(layoutBucket)}
             >
                 Reset layout
+            </button>
+            <button
+                className={styles.clearSettings}
+                type="button"
+                onClick={clearSavedSettings}
+            >
+                Clear saved settings
             </button>
         </ManagedHudPanel>
     );

@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRoadNetwork } from '#/roads/network';
 import { setTouchConstructionPoint } from '#/scene/input/fixedCrosshairPosition';
 import { useCameraCommandStore } from '#/scene/camera/cameraCommandStore';
@@ -195,5 +195,21 @@ describe('MobileEditorControls', () => {
         expect(useConstructionInputStore.getState().mode).toBe(
             'fixed-crosshair',
         );
+    });
+
+    it('asks before clearing saved settings and leaves data when cancelled', () => {
+        window.localStorage.setItem('traffitect.interface-layout.v1', 'saved');
+        vi.spyOn(window, 'confirm').mockReturnValue(false);
+        render(<MobileOptionsPanel />);
+
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Clear saved settings' }),
+        );
+
+        expect(window.confirm).toHaveBeenCalledOnce();
+        expect(
+            window.localStorage.getItem('traffitect.interface-layout.v1'),
+        ).toBe('saved');
+        vi.restoreAllMocks();
     });
 });

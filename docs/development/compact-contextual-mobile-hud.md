@@ -64,7 +64,10 @@ Undo and Redo use a dedicated movable History window, separate from tool
 categories.
 
 Options retains Auto, Desktop, and Mobile preference, Fixed Crosshair
-visibility, and Reset Layout.
+visibility, Reset Layout, and a confirmed Clear Saved Settings action.
+The action clears only Traffitect preferences in local storage and reloads the
+page; it does not clear the browser HTTP cache.
+The confirmation warns that the current unsaved road network will be lost.
 
 ## Auxiliary windows and layout migration
 

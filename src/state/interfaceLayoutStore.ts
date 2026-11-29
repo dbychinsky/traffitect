@@ -1,7 +1,6 @@
 import { create, type StoreApi, type UseBoundStore } from 'zustand';
 import type { InterfaceMode } from '#/components/Hud/interfaceLayout';
-
-const INTERFACE_LAYOUT_STORAGE_KEY: string = 'traffitect.interface-layout.v1';
+import { APP_PREFERENCE_STORAGE_KEYS } from '#/state/appPreferences';
 
 interface StoredInterfaceLayout {
     readonly preference: InterfaceMode;
@@ -32,7 +31,7 @@ export const useInterfaceLayoutStore: UseBoundStore<
 function readInterfaceLayoutPreference(): InterfaceMode {
     try {
         const stored: string | null = window.localStorage.getItem(
-            INTERFACE_LAYOUT_STORAGE_KEY,
+            APP_PREFERENCE_STORAGE_KEYS.interfaceLayout,
         );
 
         if (stored === null) {
@@ -55,7 +54,7 @@ function writeInterfaceLayoutPreference(preference: InterfaceMode): void {
 
     try {
         window.localStorage.setItem(
-            INTERFACE_LAYOUT_STORAGE_KEY,
+            APP_PREFERENCE_STORAGE_KEYS.interfaceLayout,
             JSON.stringify(stored),
         );
     } catch {

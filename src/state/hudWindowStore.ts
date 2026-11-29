@@ -3,8 +3,7 @@ import type {
     HudWindowId,
     HudWindowPosition,
 } from '#/components/Hud/hudWindowLayout';
-
-const HUD_WINDOW_STORAGE_KEY: string = 'traffitect.hud-windows.v1';
+import { APP_PREFERENCE_STORAGE_KEYS } from '#/state/appPreferences';
 
 interface StoredHudWindowLayout {
     readonly collapsed: Readonly<Partial<Record<HudWindowId, boolean>>>;
@@ -88,7 +87,7 @@ function updateWindowLayout(
 function readWindowLayouts(): Readonly<Record<string, StoredHudWindowLayout>> {
     try {
         const serialized: string | null = window.localStorage.getItem(
-            HUD_WINDOW_STORAGE_KEY,
+            APP_PREFERENCE_STORAGE_KEYS.hudWindows,
         );
         if (serialized === null) {
             return {};
@@ -107,7 +106,7 @@ function persistWindowLayouts(
     try {
         const stored: StoredHudWindows = { layouts, version: 1 };
         window.localStorage.setItem(
-            HUD_WINDOW_STORAGE_KEY,
+            APP_PREFERENCE_STORAGE_KEYS.hudWindows,
             JSON.stringify(stored),
         );
     } catch {

@@ -12,7 +12,9 @@
     font-size: 0.7rem;
 }
 
-.resetLayout {
+.resetLayout,
+.clearSettings {
+    width: 100%;
     min-height: 2.5rem;
     border: 1px solid var(--color-hud-control-border);
     border-radius: var(--radius-hud-control);

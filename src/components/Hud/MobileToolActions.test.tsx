@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { MobileToolActions } from '#/components/Hud/MobileToolActions';
 import { createRoadNetwork } from '#/roads/network';
@@ -25,7 +25,7 @@ describe('MobileToolActions', () => {
         useVehicleRoutingStore.setState({ selectionMode: 'none' });
     });
 
-    it('requires confirmation and blocks junction selection during camera gestures', () => {
+    it('does not require a HUD confirmation for lane connector selection', () => {
         useRoadEditorStore.setState({
             network: {
                 nodes: [
@@ -63,16 +63,14 @@ describe('MobileToolActions', () => {
         useTouchPointerPresentationStore
             .getState()
             .setTargetPoint({ x: 0, z: 0 });
-        useTouchGestureStore.getState().setOwner('multi-camera');
         render(<MobileToolActions />);
-        const select = screen.getByRole('button', { name: 'Select junction' });
-        expect(select).toBeDisabled();
-        fireEvent.click(select);
+        expect(
+            screen.queryByRole('button', { name: 'Select junction' }),
+        ).not.toBeInTheDocument();
+        expect(
+            screen.queryByRole('button', { name: 'Select lane' }),
+        ).not.toBeInTheDocument();
         expect(useLaneConnectorStore.getState().nodeId).toBeNull();
-        act(() => useTouchGestureStore.getState().setOwner('idle'));
-        expect(select).toBeEnabled();
-        fireEvent.click(select);
-        expect(useLaneConnectorStore.getState().nodeId).toBe('center');
         useLaneConnectorStore.getState().deactivate();
     });
 

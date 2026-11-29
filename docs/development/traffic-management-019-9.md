@@ -82,9 +82,9 @@ The Auto action restores automatic assignment.
 Back returns to the preceding selection stage.
 Invalid stored connections are reported for the selected incoming lane.
 
-Desktop uses scene clicks.
-Mobile uses the existing persistent target and explicit confirmation action.
-Confirmation is disabled while a touch gesture is active.
+Desktop and mobile select junctions and lane endpoints directly in the scene.
+On mobile, a single tap selects a target and multi-touch remains available for
+camera navigation.
 The editor stores no overlay geometry in the network.
 Connection changes use the existing editor history and lane graph resolution.
 Arrow visibility remains independent of lane connections.
