@@ -35,6 +35,7 @@ import {
 import { SCENE_SURFACE_SIZE } from '#/scene/sceneConstants';
 import {
     useCameraCommandStore,
+    getCameraRotationDelta,
     type CameraCommandType,
 } from '#/scene/camera/cameraCommandStore';
 import {
@@ -441,10 +442,10 @@ function applyCameraCommand(
         return;
     }
     if (commandType === 'rotate-left' || commandType === 'rotate-right') {
-        const rotation: number =
-            commandType === 'rotate-left'
-                ? BUTTON_ROTATION_RADIANS
-                : -BUTTON_ROTATION_RADIANS;
+        const rotation: number = getCameraRotationDelta(
+            commandType,
+            BUTTON_ROTATION_RADIANS,
+        );
         void controls.rotate(rotation, 0, true);
         return;
     }

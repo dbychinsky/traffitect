@@ -5,7 +5,7 @@ import type { RoadPoint } from '#/roads/model';
 import { sceneColors } from '#/shared/theme/colors';
 import { useLaneConnectorStore } from '#/state/laneConnectorStore';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
-import type { LaneGraph } from '#/traffic/lanes/laneGraph';
+import type { Lane, LaneGraph } from '#/traffic/lanes/laneGraph';
 import { createLaneMovementOwnerLaneId } from '#/traffic/lanes/laneMovementConfiguration';
 
 interface LaneConnectorOverlayProps {
@@ -13,8 +13,16 @@ interface LaneConnectorOverlayProps {
     readonly network: RoadNetwork;
 }
 
+const CIRCLE_SEGMENTS: number = 32;
+const LANE_GUIDE_ELEVATION: number = 0.1;
+const TRAJECTORY_ELEVATION: number = 0.12;
+const MARKER_ELEVATION: number = 0.18;
+const JUNCTION_MARKER_RADIUS: number = 0.55;
+const INCOMING_MARKER_RADIUS: number = 0.28;
+const OUTGOING_MARKER_RADIUS: number = 0.32;
+
 /**
- * Displays the selected junction's real lane endpoints and trajectories.
+ * Displays editable junctions, lane endpoints, and candidate trajectories.
  */
 export function LaneConnectorOverlay({
     graph,
@@ -27,22 +35,28 @@ export function LaneConnectorOverlay({
     );
     if (!isActive) return null;
 
+    const validTrajectoryIds = new Set(
+        (graph.candidateTrajectories ?? []).map(
+            (trajectory) => trajectory.connectionId,
+        ),
+    );
     const candidates = (graph.candidateConnections ?? []).filter(
-        (connection) => nodeId === null || connection.nodeId === nodeId,
+        (connection) =>
+            validTrajectoryIds.has(connection.id) &&
+            (nodeId === null || connection.nodeId === nodeId),
     );
     if (nodeId === null) {
-        const nodes = new Set(
-            candidates.map((connection) => connection.nodeId),
-        );
+        const eligibleNodeIds = new Set(candidates.map(({ nodeId }) => nodeId));
         return (
             <group>
                 {network.nodes
-                    .filter((node) => nodes.has(node.id))
+                    .filter((node) => eligibleNodeIds.has(node.id))
                     .map((node) => (
-                        <Endpoint
+                        <RingMarker
                             key={node.id}
                             point={node.point}
                             color={sceneColors.roadMagnet}
+                            radius={JUNCTION_MARKER_RADIUS}
                         />
                     ))}
             </group>
@@ -51,97 +65,150 @@ export function LaneConnectorOverlay({
 
     const sourceId =
         owner === null ? null : createLaneMovementOwnerLaneId(owner);
-    const sourceIds = new Set(
-        candidates.map((connection) => connection.sourceLaneId),
-    );
     const selectedCandidates = candidates.filter(
         (connection) =>
             sourceId === null || connection.sourceLaneId === sourceId,
     );
-    const targetIds = new Set(
-        selectedCandidates.map((connection) => connection.targetLaneId),
+    const targetLaneIds = new Set(
+        selectedCandidates.map(({ targetLaneId }) => targetLaneId),
     );
     const effectiveIds = new Set(
         graph.connections.map((connection) => connection.id),
     );
+
+    if (sourceId === null) {
+        const editableLaneIds = new Set(
+            candidates.flatMap((connection) => [
+                connection.sourceLaneId,
+                connection.targetLaneId,
+            ]),
+        );
+        const editableLanes = graph.lanes.filter((lane) =>
+            editableLaneIds.has(lane.id),
+        );
+        const incomingLaneIds = new Set(
+            candidates.map(({ sourceLaneId }) => sourceLaneId),
+        );
+
+        return (
+            <group>
+                {editableLanes.map((lane) => (
+                    <LaneGuide key={lane.id} lane={lane} />
+                ))}
+                {editableLanes
+                    .filter((lane) => incomingLaneIds.has(lane.id))
+                    .flatMap((lane) => {
+                        const endpoint = lane.centerline.at(-1);
+                        return endpoint === undefined
+                            ? []
+                            : [
+                                  <RingMarker
+                                      key={`${lane.id}:incoming`}
+                                      point={endpoint}
+                                      color={sceneColors.laneHover}
+                                      radius={INCOMING_MARKER_RADIUS}
+                                  />,
+                              ];
+                    })}
+            </group>
+        );
+    }
+
     return (
         <group>
-            {graph.lanes.flatMap((lane) => {
-                const markers: ReactElement[] = [];
-                const end = lane.centerline.at(-1);
-                const start = lane.centerline[0];
-                if (sourceIds.has(lane.id) && end !== undefined) {
-                    markers.push(
-                        <Endpoint
-                            key={`${lane.id}:in`}
-                            point={end}
-                            color={
-                                lane.id === sourceId
-                                    ? sceneColors.roadMagnet
-                                    : sceneColors.laneHover
-                            }
-                        />,
-                    );
-                }
-                if (targetIds.has(lane.id) && start !== undefined) {
-                    markers.push(
-                        <Endpoint
-                            key={`${lane.id}:out`}
-                            point={start}
-                            color={sceneColors.laneDestination}
-                        />,
-                    );
-                }
-                return markers;
+            {graph.lanes
+                .filter((lane) => targetLaneIds.has(lane.id))
+                .flatMap((lane) => {
+                    const endpoint = lane.centerline[0];
+                    return endpoint === undefined
+                        ? []
+                        : [
+                              <RingMarker
+                                  key={`${lane.id}:outgoing`}
+                                  point={endpoint}
+                                  color={sceneColors.laneDestination}
+                                  radius={OUTGOING_MARKER_RADIUS}
+                              />,
+                          ];
+                })}
+            {selectedCandidates.flatMap((connection) => {
+                const isEffective = effectiveIds.has(connection.id);
+                const trajectory = (
+                    isEffective
+                        ? graph.trajectories
+                        : (graph.candidateTrajectories ?? [])
+                ).find((item) => item.connectionId === connection.id);
+                return trajectory === undefined
+                    ? []
+                    : [
+                          <Line
+                              key={connection.id}
+                              points={trajectory.points.map((point) => [
+                                  point.x,
+                                  TRAJECTORY_ELEVATION,
+                                  point.z,
+                              ])}
+                              color={
+                                  isEffective
+                                      ? sceneColors.roadConnection
+                                      : sceneColors.laneConnector
+                              }
+                              lineWidth={isEffective ? 3 : 1}
+                              raycast={() => {}}
+                          />,
+                      ];
             })}
-            {sourceId === null
-                ? null
-                : selectedCandidates.flatMap((connection) => {
-                      const isEffective = effectiveIds.has(connection.id);
-                      const trajectory = (
-                          isEffective
-                              ? graph.trajectories
-                              : (graph.candidateTrajectories ?? [])
-                      ).find((item) => item.connectionId === connection.id);
-                      return trajectory === undefined
-                          ? []
-                          : [
-                                <Line
-                                    key={connection.id}
-                                    points={trajectory.points.map((point) => [
-                                        point.x,
-                                        0.12,
-                                        point.z,
-                                    ])}
-                                    color={
-                                        isEffective
-                                            ? sceneColors.roadConnection
-                                            : sceneColors.laneConnector
-                                    }
-                                    lineWidth={isEffective ? 3 : 1}
-                                    raycast={() => {}}
-                                />,
-                            ];
-                  })}
         </group>
     );
 }
 
-function Endpoint({
+function LaneGuide({ lane }: { readonly lane: Lane }): ReactElement {
+    return (
+        <Line
+            points={lane.centerline.map((point) => [
+                point.x,
+                LANE_GUIDE_ELEVATION,
+                point.z,
+            ])}
+            color={sceneColors.laneCenterline}
+            lineWidth={1}
+            transparent
+            opacity={0.6}
+            raycast={() => {}}
+        />
+    );
+}
+
+function RingMarker({
     point,
     color,
+    radius,
 }: {
     readonly point: RoadPoint;
     readonly color: string;
+    readonly radius: number;
 }): ReactElement {
     return (
-        <mesh
-            position={[point.x, 0.15, point.z]}
-            rotation-x={-Math.PI / 2}
+        <Line
+            points={createRingPoints(point, radius)}
+            color={color}
+            lineWidth={2}
             raycast={() => {}}
-        >
-            <circleGeometry args={[0.55, 20]} />
-            <meshBasicMaterial color={color} depthTest={false} />
-        </mesh>
+        />
     );
+}
+
+function createRingPoints(
+    center: RoadPoint,
+    radius: number,
+): readonly [number, number, number][] {
+    return Array.from({ length: CIRCLE_SEGMENTS + 1 }, (_, index) => {
+        const angle: number = (index / CIRCLE_SEGMENTS) * Math.PI * 2;
+        const coordinates: [number, number, number] = [
+            center.x + Math.cos(angle) * radius,
+            MARKER_ELEVATION,
+            center.z + Math.sin(angle) * radius,
+        ];
+        return coordinates;
+    });
 }

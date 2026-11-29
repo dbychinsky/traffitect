@@ -27,11 +27,18 @@ export function findLaneConnectorSelection(
     owner: LaneMovementOwner | null,
     point: RoadPoint,
 ): LaneConnectorSelection | null {
+    const validTrajectoryIds = new Set(
+        (graph.candidateTrajectories ?? []).map(
+            (trajectory) => trajectory.connectionId,
+        ),
+    );
+    const validConnections = (graph.candidateConnections ?? []).filter(
+        (connection) => validTrajectoryIds.has(connection.id),
+    );
+
     if (nodeId === null) {
         const eligibleNodes = new Set(
-            (graph.candidateConnections ?? []).map(
-                (connection) => connection.nodeId,
-            ),
+            validConnections.map((connection) => connection.nodeId),
         );
         const node = network.nodes
             .filter((candidate) => eligibleNodes.has(candidate.id))
@@ -49,7 +56,7 @@ export function findLaneConnectorSelection(
     const sourceId =
         owner === null ? null : createLaneMovementOwnerLaneId(owner);
     const validIds = new Set(
-        (graph.candidateConnections ?? [])
+        validConnections
             .filter(
                 (connection) =>
                     connection.nodeId === nodeId &&

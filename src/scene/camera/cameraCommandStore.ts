@@ -14,6 +14,24 @@ export type CameraCommandType =
     | 'zoom-out';
 
 /**
+ * Identifies one horizontal camera rotation direction.
+ */
+export type CameraRotationCommandType = Extract<
+    CameraCommandType,
+    'rotate-left' | 'rotate-right'
+>;
+
+/**
+ * Returns the azimuth change that matches the apparent map rotation direction.
+ */
+export function getCameraRotationDelta(
+    commandType: CameraRotationCommandType,
+    angle: number,
+): number {
+    return commandType === 'rotate-left' ? -angle : angle;
+}
+
+/**
  * Contains one camera operation and a monotonically increasing identifier.
  */
 export interface CameraCommand {

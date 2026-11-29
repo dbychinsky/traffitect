@@ -12,6 +12,7 @@ import { MobileOptionsPanel } from '#/components/Hud/MobileOptionsPanel';
 import { useTouchPointerPresentationStore } from '#/state/touchPointerPresentationStore';
 import { useTouchGestureStore } from '#/state/touchGestureStore';
 import { useHudWindowStore } from '#/state/hudWindowStore';
+import { useLaneConnectorStore } from '#/state/laneConnectorStore';
 
 describe('MobileEditorControls', () => {
     beforeEach(() => {
@@ -25,6 +26,7 @@ describe('MobileEditorControls', () => {
             selectedRoadProfile: 'two-lane',
             selectedRoadShape: 'straight',
         });
+        useLaneConnectorStore.getState().deactivate();
         useConstructionInputStore.setState({
             mode: 'fixed-crosshair',
             offsetDistance: 72,
@@ -170,6 +172,15 @@ describe('MobileEditorControls', () => {
         expect(
             rendered.getByTestId('fixed-construction-crosshair'),
         ).toBeInTheDocument();
+    });
+
+    it('hides the crosshair while the lane connector presents junction rings', () => {
+        useLaneConnectorStore.getState().activate();
+        const rendered = render(<FixedConstructionCrosshair />);
+
+        expect(
+            rendered.queryByTestId('fixed-construction-crosshair'),
+        ).not.toBeInTheDocument();
     });
 
     it('does not offer a touch input mode selector', () => {

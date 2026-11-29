@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react';
 import { useConstructionInputStore } from '#/state/constructionInputStore';
 import { useMobileTargeting } from '#/scene/input/useMobileTargeting';
+import { useLaneConnectorStore } from '#/state/laneConnectorStore';
 import styles from './FixedConstructionCrosshair.module.css';
 
 /**
@@ -8,6 +9,9 @@ import styles from './FixedConstructionCrosshair.module.css';
  */
 export function FixedConstructionCrosshair(): ReactElement | null {
     const isMobileTargetingActive: boolean = useMobileTargeting();
+    const isLaneConnectorActive = useLaneConnectorStore(
+        (state) => state.isActive,
+    );
     const mode = useConstructionInputStore((state) => state.mode);
     const isPointerVisible: boolean = useConstructionInputStore(
         (state) => state.isPointerVisible,
@@ -15,6 +19,7 @@ export function FixedConstructionCrosshair(): ReactElement | null {
 
     return isPointerVisible &&
         isMobileTargetingActive &&
+        !isLaneConnectorActive &&
         mode === 'fixed-crosshair' ? (
         <div
             aria-hidden="true"

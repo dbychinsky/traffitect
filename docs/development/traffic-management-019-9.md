@@ -70,10 +70,14 @@ No performance measurement or physical-device acceptance was performed.
 
 The Traffic Management catalogue exposes the Lane Connector on desktop and
 mobile.
-Select a junction, select an incoming lane, then select an outgoing endpoint
-to toggle that connection.
-The overlay displays incoming and outgoing endpoints and uses the actual
-candidate and effective lane trajectories.
+Activating the tool highlights junctions with validated lane trajectories.
+Select a junction to display its participating lane centerlines and small,
+hollow incoming-lane markers.
+Select an incoming lane to show only valid outgoing endpoints and trajectories.
+The selected incoming endpoint marker is removed to avoid obscuring the choices.
+The mobile crosshair is hidden while junction markers are active so it cannot
+cover the junction target.
+Select an outgoing endpoint to toggle that connection.
 The Auto action restores automatic assignment.
 Back returns to the preceding selection stage.
 Invalid stored connections are reported for the selected incoming lane.

@@ -63,6 +63,21 @@ describe('lane connector selection', () => {
         ).toMatchObject({ kind: 'outgoing', lane: { id: destination.id } });
     });
 
+    it('only offers junctions with validated candidate trajectories', () => {
+        const network = createNetwork();
+        const graph = buildLaneGraph(network);
+
+        expect(
+            findLaneConnectorSelection(
+                network,
+                { ...graph, candidateTrajectories: [] },
+                null,
+                null,
+                { x: 0, z: 0 },
+            ),
+        ).toBeNull();
+    });
+
     it('applies a confirmed connection change through editor history', () => {
         const network = createNetwork();
         const graph = buildLaneGraph(network);
