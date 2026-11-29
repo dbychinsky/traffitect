@@ -79,6 +79,7 @@ Increasing pointer distance reduces camera distance.
 Decreasing pointer distance increases camera distance.
 
 Rotation is limited to the world vertical axis.
+The map rotates in the same screen-space direction as the two-finger twist.
 
 Very short pointer distances disable zoom and rotation calculations.
 

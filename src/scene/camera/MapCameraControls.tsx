@@ -39,6 +39,7 @@ import {
     type CameraCommandType,
 } from '#/scene/camera/cameraCommandStore';
 import {
+    getTouchCameraAzimuthDelta,
     TouchCameraGesture,
     type TouchCameraPoint,
     type TouchCameraTransform,
@@ -563,7 +564,11 @@ function applyTouchCameraTransform(
         raycaster,
     );
     void controls.dollyTo(controls.distance * transform.zoomRatio, false);
-    void controls.rotate(-transform.rotation, 0, false);
+    void controls.rotate(
+        getTouchCameraAzimuthDelta(transform.rotation),
+        0,
+        false,
+    );
     controls.update(0);
     const anchor: RoadPoint | null = projectScreenPointToRoad(
         camera,

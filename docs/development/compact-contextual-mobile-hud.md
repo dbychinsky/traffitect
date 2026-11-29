@@ -36,8 +36,8 @@ the toolbar.
 
 Catalogue buttons are compact and horizontally scrollable.
 
-The Roads catalogue remains available after a road profile is selected so the
-profile can be changed without reopening the category.
+Selecting a road profile hides the catalogue and road settings to free map space.
+Tap Roads again to reopen both the profile choices and road settings.
 The selected category and tool remain active when a catalogue is hidden.
 
 Contextual tool settings remain above the bottom toolbar without a window
@@ -55,7 +55,8 @@ Confirm, Finish, Undo, and Redo.
 `useEditorToolActions.ts` retains editor selection semantics.
 
 Tapping the active category toggles its catalogue without deactivating the
-selected tool or hiding its settings.
+selected tool.
+For road construction, the same action also toggles the road settings.
 
 Selecting a different category deactivates the previous editor tool.
 

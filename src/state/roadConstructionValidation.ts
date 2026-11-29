@@ -256,27 +256,30 @@ function hasReachableEntryOrExit(
         return true;
     }
 
-    const hasEntry: boolean = externalLanes.some(
-        (externalLane) =>
-            externalLane.endNodeId === insertedLane.startNodeId &&
+    const connectedLanes: readonly Lane[] = laneGraph.lanes.filter(
+        (lane) => lane.id !== insertedLane.id,
+    );
+    const hasEntry: boolean = connectedLanes.some(
+        (connectedLane) =>
+            connectedLane.endNodeId === insertedLane.startNodeId &&
             findShortestRoute(
                 laneGraph,
-                { distance: 0, laneId: externalLane.id },
+                { distance: 0, laneId: connectedLane.id },
                 {
                     distance: calculateRoadPathLength(insertedLane.centerline),
                     laneId: insertedLane.id,
                 },
             ).success,
     );
-    const hasExit: boolean = externalLanes.some(
-        (externalLane) =>
-            externalLane.startNodeId === insertedLane.endNodeId &&
+    const hasExit: boolean = connectedLanes.some(
+        (connectedLane) =>
+            connectedLane.startNodeId === insertedLane.endNodeId &&
             findShortestRoute(
                 laneGraph,
                 { distance: 0, laneId: insertedLane.id },
                 {
-                    distance: calculateRoadPathLength(externalLane.centerline),
-                    laneId: externalLane.id,
+                    distance: calculateRoadPathLength(connectedLane.centerline),
+                    laneId: connectedLane.id,
                 },
             ).success,
     );

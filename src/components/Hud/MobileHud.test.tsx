@@ -48,23 +48,25 @@ describe('MobileHud', () => {
         expect(screen.getByLabelText('Roads catalogue')).toBeInTheDocument();
 
         fireEvent.click(screen.getByRole('button', { name: 'Two-lane road' }));
-        expect(screen.getByLabelText('Roads catalogue')).toBeInTheDocument();
+        expect(
+            screen.queryByLabelText('Roads catalogue'),
+        ).not.toBeInTheDocument();
         expect(useRoadEditorStore.getState().isRoadToolActive).toBe(true);
+        expect(
+            screen.queryByRole('region', { name: /Road settings/ }),
+        ).not.toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Roads' }));
+        expect(screen.getByLabelText('Roads catalogue')).toBeInTheDocument();
         expect(
             screen.getByRole('region', { name: /Road settings/ }),
         ).toBeInTheDocument();
+        expect(useRoadEditorStore.getState().isRoadToolActive).toBe(true);
 
         fireEvent.click(screen.getByRole('button', { name: 'Roads' }));
         expect(
             screen.queryByLabelText('Roads catalogue'),
         ).not.toBeInTheDocument();
-        expect(
-            screen.getByRole('region', { name: /Road settings/ }),
-        ).toBeInTheDocument();
-        expect(useRoadEditorStore.getState().isRoadToolActive).toBe(true);
-
-        fireEvent.click(screen.getByRole('button', { name: 'Roads' }));
-        expect(screen.getByLabelText('Roads catalogue')).toBeInTheDocument();
     });
 
     it('shows unlabeled road settings with accessible icon controls', () => {
@@ -72,6 +74,7 @@ describe('MobileHud', () => {
 
         fireEvent.click(screen.getByRole('button', { name: 'Roads' }));
         fireEvent.click(screen.getByRole('button', { name: 'Two-lane road' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Roads' }));
 
         expect(screen.queryByText('Construction')).not.toBeInTheDocument();
         expect(screen.queryByText('Direction')).not.toBeInTheDocument();
@@ -91,6 +94,7 @@ describe('MobileHud', () => {
 
         fireEvent.click(screen.getByRole('button', { name: 'Roads' }));
         fireEvent.click(screen.getByRole('button', { name: 'Two-lane road' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Roads' }));
 
         const oneWayButton = screen.getByRole('button', {
             name: 'One-way road',

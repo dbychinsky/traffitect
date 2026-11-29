@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { TouchCameraGesture } from '#/scene/camera/touchCameraGesture';
+import { PerspectiveCamera, Vector3 } from 'three';
+import {
+    getTouchCameraAzimuthDelta,
+    TouchCameraGesture,
+} from '#/scene/camera/touchCameraGesture';
 
 describe('TouchCameraGesture', () => {
     it('calculates horizontal two-finger panning from the midpoint', () => {
@@ -55,6 +59,20 @@ describe('TouchCameraGesture', () => {
             counterclockwise.updatePointer(2, { x: 0, y: -10 })?.rotation,
         ).toBeCloseTo(-Math.PI / 2);
     });
+
+    it.each([1, -1])(
+        'rotates the map in the direction of a two-finger twist (%s)',
+        (direction) => {
+            const camera = new PerspectiveCamera(45, 1, 0.1, 100);
+            const angle: number = getTouchCameraAzimuthDelta(direction * 0.2);
+            camera.position.set(10 * Math.sin(angle), 40, 10 * Math.cos(angle));
+            camera.lookAt(0, 0, 0);
+            camera.updateMatrixWorld();
+            const projected: Vector3 = new Vector3(0, 0, -5).project(camera);
+
+            expect(Math.sign(projected.x)).toBe(direction);
+        },
+    );
 
     it('uses the stationary finger as the anchor point', () => {
         const gesture: TouchCameraGesture = createGesture();

@@ -52,7 +52,7 @@ export function MobileHud(): ReactElement {
     }
 
     function selectTool(tool: HudToolDefinition): void {
-        setCatalogueVisible(tool.category === 'roads');
+        setCatalogueVisible(false);
         handleSelectTool(tool);
     }
 
@@ -92,7 +92,8 @@ export function MobileHud(): ReactElement {
             <div className={mobileStyles.bottomDock} data-hud-window-obstacle>
                 <MobileConstructionActions />
                 <MobileToolActions />
-                {isRoadToolActive || selectedTool !== undefined ? (
+                {(isRoadToolActive && isCatalogueVisible) ||
+                (!isRoadToolActive && selectedTool !== undefined) ? (
                     <div className={mobileStyles.contextRow}>
                         <ToolSettings
                             category={activeCategory}

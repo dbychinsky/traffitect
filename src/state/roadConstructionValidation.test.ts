@@ -12,8 +12,66 @@ import {
     validateRoadConstruction,
     type RoadConstructionCandidate,
 } from '#/state/roadConstructionValidation';
+import { buildLaneGraph } from '#/traffic/lanes/laneGraph';
+import { findShortestRoute } from '#/traffic/routing/routeFinder';
 
 describe('validateRoadConstruction', () => {
+    it.each([
+        'one-way-one-lane',
+        'one-way-two-lane',
+        'one-way-four-lane',
+    ] as const)('accepts crossing one-way roads with profile %s', (profile) => {
+        const first = insertRoadSegment(
+            createRoadNetwork(),
+            null,
+            { x: -20, z: 0 },
+            null,
+            { x: 20, z: 0 },
+            profile,
+        );
+        if (!first.success) throw new Error('Failed to create road fixture.');
+        const candidate: RoadConstructionCandidate = {
+            startNodeId: null,
+            startPoint: { x: 0, z: -20 },
+            endNodeId: null,
+            endPoint: { x: 0, z: 20 },
+            profile,
+        };
+        expect(validateRoadConstruction(first.network, candidate)).toEqual({
+            isValid: true,
+        });
+        const crossing = insertRoadSegment(
+            first.network,
+            null,
+            candidate.startPoint,
+            null,
+            candidate.endPoint,
+            profile,
+        );
+        if (!crossing.success) throw new Error('Failed to insert crossing.');
+        const graph = buildLaneGraph(crossing.network);
+        const startLanes = graph.lanes.filter(
+            (lane) => lane.startNodeId === crossing.segments[0].startNodeId,
+        );
+        const endLanes = graph.lanes.filter(
+            (lane) => lane.endNodeId === crossing.segments.at(-1)?.endNodeId,
+        );
+        for (const startLane of startLanes) {
+            const endLane = endLanes.find(
+                (lane) => lane.index === startLane.index,
+            );
+            expect(endLane).toBeDefined();
+            if (endLane === undefined) continue;
+            expect(
+                findShortestRoute(
+                    graph,
+                    { laneId: startLane.id, distance: 0 },
+                    { laneId: endLane.id, distance: 0 },
+                ).success,
+            ).toBe(true);
+        }
+    });
+
     it.each([-90, -45, 0, 45, 90])(
         'accepts a four-lane road that continues a four-lane road at %s degrees',
         (degrees) => {

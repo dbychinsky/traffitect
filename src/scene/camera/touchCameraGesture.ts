@@ -18,6 +18,13 @@ export interface TouchCameraTransform {
     readonly zoomRatio: number;
 }
 
+/**
+ * Converts a screen-space twist to an azimuth change that follows the fingers.
+ */
+export function getTouchCameraAzimuthDelta(rotation: number): number {
+    return rotation;
+}
+
 interface GestureBaseline {
     readonly firstPointerId: number;
     readonly firstPoint: TouchCameraPoint;

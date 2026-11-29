@@ -425,6 +425,35 @@ describe('useRoadEditorStore', () => {
         ).toBeUndefined();
     });
 
+    it('previews and builds an intersection between one-way two-lane roads', () => {
+        const baseRoad: InsertRoadSegmentResult = insertRoadSegment(
+            createRoadNetwork(),
+            null,
+            { x: -20, z: 0 },
+            null,
+            { x: 20, z: 0 },
+            'one-way-two-lane',
+        );
+        if (!baseRoad.success)
+            throw new Error('Failed to create road fixture.');
+        useRoadEditorStore.setState({
+            network: baseRoad.network,
+            selectedRoadProfile: 'one-way-two-lane',
+            selectedRoadShape: 'straight',
+            isRoadMagnetEnabled: false,
+        });
+        const roadEditor: RoadEditorState = useRoadEditorStore.getState();
+        roadEditor.activateRoadTool();
+        roadEditor.placeRoadPoint({ x: 0, z: -20 });
+        roadEditor.updateRoadPreview({ x: 0, z: 20 });
+
+        expect(useRoadEditorStore.getState().draft?.previewValidation).toEqual({
+            isValid: true,
+        });
+        roadEditor.placeRoadPoint({ x: 0, z: 20 });
+        expect(useRoadEditorStore.getState().network.segments).toHaveLength(4);
+    });
+
     it('shows an invalid preview and blocks a curve on the same road segment', () => {
         const baseRoad: InsertRoadSegmentResult = insertRoadSegment(
             createRoadNetwork(),
