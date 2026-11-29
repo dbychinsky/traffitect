@@ -2,23 +2,6 @@
     width: min(18rem, calc(100vw - 1rem));
 }
 
-.modeOptions,
-.offsetControl {
-    display: grid;
-    gap: var(--space-1);
-}
-
-.modeOptions {
-    grid-template-columns: 1fr 1fr;
-}
-
-.offsetControl {
-    grid-template-columns: 1fr auto auto;
-    align-items: center;
-}
-
-.modeOptions button,
-.offsetControl button,
 .pointerVisibility {
     min-height: 2.5rem;
     border: 1px solid transparent;
@@ -37,11 +20,6 @@
     color: var(--color-text-primary);
     font: inherit;
     font-size: 0.7rem;
-}
-
-.modeOptions button[aria-pressed='true'] {
-    border-color: var(--color-road-tool-accent);
-    background: var(--color-hud-control-active);
 }
 
 .pointerVisibility {

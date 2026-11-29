@@ -6,7 +6,6 @@ import { MobileEditorControls } from '#/components/Hud/MobileEditorControls';
 import { MobileOptionsPanel } from '#/components/Hud/MobileOptionsPanel';
 import { MobileToolActions } from '#/components/Hud/MobileToolActions';
 import { MobileStatusBar } from '#/components/Hud/MobileStatusBar';
-import { OffsetConstructionPointer } from '#/components/Hud/OffsetConstructionPointer';
 import { ToolCatalogue } from '#/components/Hud/ToolCatalogue';
 import { ToolCategoryRail } from '#/components/Hud/ToolCategoryRail';
 import { ToolSettings } from '#/components/Hud/ToolSettings';
@@ -35,6 +34,7 @@ export function MobileHud(): ReactElement {
     );
     const {
         activeCategory,
+        handleCloseCatalogue,
         handleSelectCategory,
         handleSelectTool,
         selectedTool,
@@ -44,7 +44,9 @@ export function MobileHud(): ReactElement {
 
     function selectCategory(category: HudToolCategory): void {
         if (activeCategory === category) {
-            setCatalogueVisible(!isCatalogueVisible);
+            handleCloseCatalogue();
+            setCatalogueVisible(false);
+            setOptionsVisible(false);
             return;
         }
         setOptionsVisible(false);
@@ -83,9 +85,11 @@ export function MobileHud(): ReactElement {
             <div className={mobileStyles.bottomDock}>
                 <MobileConstructionActions />
                 <MobileToolActions />
+                <div className={mobileStyles.historyRow}>
+                    <HistoryPanel layout="mobile-dock" />
+                </div>
                 {isRoadToolActive || selectedTool !== undefined ? (
                     <div className={mobileStyles.contextRow}>
-                        <HistoryPanel layout="mobile-dock" />
                         <ToolSettings
                             category={activeCategory}
                             layout="mobile"
@@ -111,7 +115,6 @@ export function MobileHud(): ReactElement {
             </div>
             {isOptionsVisible ? <MobileOptionsPanel /> : null}
             <FixedConstructionCrosshair />
-            <OffsetConstructionPointer />
             <MobileEditorControls />
         </div>
     );

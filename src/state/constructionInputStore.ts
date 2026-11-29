@@ -5,16 +5,12 @@ import type {
 } from '#/scene/input/constructionInputMode';
 
 /**
- * Persists player-selected touch construction presentation preferences.
+ * Stores the fixed-crosshair touch construction presentation.
  */
 export const useConstructionInputStore: UseBoundStore<
     StoreApi<ConstructionInputState>
 > = create<ConstructionInputState>()((set) => ({
     ...readConstructionPreferences(),
-    selectMode: (mode: ConstructionInputMode) =>
-        updateConstructionPreferences(set, { mode }),
-    setOffsetDistance: (offsetDistance: number) =>
-        updateConstructionPreferences(set, { offsetDistance }),
     setPointerVisible: (isPointerVisible: boolean) =>
         updateConstructionPreferences(set, { isPointerVisible }),
 }));
@@ -52,11 +48,7 @@ function readConstructionPreferences(): ConstructionPreferences {
                 typeof parsed.isPointerVisible === 'boolean'
                     ? parsed.isPointerVisible
                     : defaults.isPointerVisible,
-            mode:
-                parsed.mode === 'fixed-crosshair' ||
-                parsed.mode === 'offset-pointer'
-                    ? parsed.mode
-                    : defaults.mode,
+            mode: defaults.mode,
             offsetDistance:
                 typeof parsed.offsetDistance === 'number' &&
                 parsed.offsetDistance >= 48 &&

@@ -74,6 +74,11 @@ describe('RoadToolbar', () => {
             screen.getByRole('button', { name: 'Disable road magnet' }),
         ).toHaveAttribute('aria-pressed', 'true');
         expect(
+            screen
+                .getByRole('button', { name: 'Disable road magnet' })
+                .querySelector('svg path'),
+        ).toHaveAttribute('fill', 'currentColor');
+        expect(
             screen.getByRole('button', { name: 'Undo last road action' }),
         ).toBeDisabled();
         expect(

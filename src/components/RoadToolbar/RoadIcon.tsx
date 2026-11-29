@@ -130,8 +130,11 @@ export function RoadIcon({
     if (kind === 'magnet') {
         return (
             <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
-                <path d="M14 12v13a10 10 0 0 0 20 0V12" />
-                <path d="M10 12h8M30 12h8" />
+                <path
+                    d="M12 8h8v17a4 4 0 0 0 8 0V8h8v17a12 12 0 0 1-24 0V8Z"
+                    fill="currentColor"
+                    stroke="none"
+                />
             </svg>
         );
     }

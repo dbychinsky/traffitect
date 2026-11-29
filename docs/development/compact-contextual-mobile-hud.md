@@ -51,17 +51,14 @@ Confirm, Finish, Undo, and Redo.
 
 `useEditorToolActions.ts` retains editor selection semantics.
 
-The mobile dock changes presentation state only when opening or closing
-catalogues and Options.
+Tapping an active category again closes its catalogue and nested tool panels.
 
-It does not clear construction drafts, previews, persistent touch targets,
-editor selections, simulation state, or the road network.
+Closing an active category also deactivates its editor tool.
 
-Road, marking, sign, demolition, routing, and traffic-domain behavior are
-unchanged.
+Undo and Redo remain in a dedicated dock row, separate from tool categories.
 
-Options retains Auto, Desktop, and Mobile preference, Offset Pointer, Fixed
-Crosshair, pointer visibility, pointer offset, and Reset Layout.
+Options retains Auto, Desktop, and Mobile preference, Fixed Crosshair
+visibility, and Reset Layout.
 
 ## Auxiliary windows and layout migration
 
@@ -118,7 +115,7 @@ Captured screenshots:
 The browser console reported no application errors.
 
 Automated coverage checks bottom toolbar visibility, category catalogue
-selection, tool persistence after hiding a catalogue, Options availability,
+selection and dismissal, the separate history row, Options availability,
 camera controls, traffic controls, managed-window controls, and existing editor
 tests.
 
@@ -138,8 +135,9 @@ limitations.
 - Verify the 44 px category and construction targets in portrait.
 - Verify one-handed Roads, Markings, Signs, Remove, and Options selection.
 - Verify catalogue scrolling with all Markings tools.
-- Verify straight and curved construction previews after hiding catalogue rows.
-- Verify both Offset Pointer and Fixed Crosshair construction.
+- Verify straight and curved construction previews with Fixed Crosshair.
+- Verify repeated category taps close nested panels.
+- Verify Undo and Redo remain separate from category icons.
 - Verify persistent target and preview after opening dock rows and Options.
 - Verify Traffic, Camera, and Options drag, collapse, restore, and Reset
   Layout.

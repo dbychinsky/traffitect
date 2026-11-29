@@ -10,7 +10,5 @@ export interface ConstructionInputState {
     readonly mode: ConstructionInputMode;
     readonly offsetDistance: number;
     readonly isPointerVisible: boolean;
-    selectMode: (mode: ConstructionInputMode) => void;
-    setOffsetDistance: (distance: number) => void;
     setPointerVisible: (isVisible: boolean) => void;
 }

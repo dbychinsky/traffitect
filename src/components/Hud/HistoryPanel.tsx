@@ -51,9 +51,9 @@ export function HistoryPanel({
             {content}
         </ManagedHudPanel>
     ) : layout === 'mobile-dock' ? (
-        <div aria-label="History" className={styles.mobileDockHistory}>
+        <section aria-label="History" className={styles.mobileDockHistory}>
             {content}
-        </div>
+        </section>
     ) : (
         <HudPanel
             className={

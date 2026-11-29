@@ -64,8 +64,8 @@ to reduce map obstruction.
 
 ## Persistent construction presentation
 
-Construction mode, Offset Pointer distance, and pointer visibility are persisted
-in `constructionInputStore`.
+Fixed Crosshair mode and pointer visibility are persisted in
+`constructionInputStore`. The former Offset Pointer preference is ignored.
 
 Touch gesture ownership is separate from the construction target.
 

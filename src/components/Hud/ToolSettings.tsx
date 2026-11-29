@@ -407,8 +407,11 @@ function RoadSettings({
 
     return (
         <SettingsPanel layout={layout} title="Road settings">
-            <div className={styles.settingGroup}>
-                <span>Construction</span>
+            <div
+                aria-label="Road shape"
+                className={styles.settingGroup}
+                role="group"
+            >
                 <div className={styles.iconRow}>
                     <HudIconButton
                         ariaLabel="Straight construction"
@@ -424,8 +427,11 @@ function RoadSettings({
                     />
                 </div>
             </div>
-            <div className={styles.settingGroup}>
-                <span>Direction</span>
+            <div
+                aria-label="Road direction"
+                className={styles.settingGroup}
+                role="group"
+            >
                 <div className={styles.iconRow}>
                     <HudIconButton
                         ariaLabel="Two-way road"
@@ -439,7 +445,7 @@ function RoadSettings({
                     />
                     <HudIconButton
                         ariaLabel="One-way road"
-                        icon="arrow-right"
+                        icon="one-way"
                         isActive={isOneWayRoadProfile(selectedRoadProfile)}
                         isDisabled={selectedRoadProfile === 'one-way-one-lane'}
                         onClick={toggleOneWayRoad}

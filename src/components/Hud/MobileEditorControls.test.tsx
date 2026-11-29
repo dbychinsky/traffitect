@@ -9,7 +9,6 @@ import { FixedConstructionCrosshair } from '#/components/Hud/FixedConstructionCr
 import { MobileConstructionActions } from '#/components/Hud/MobileConstructionActions';
 import { MobileEditorControls } from '#/components/Hud/MobileEditorControls';
 import { MobileOptionsPanel } from '#/components/Hud/MobileOptionsPanel';
-import { OffsetConstructionPointer } from '#/components/Hud/OffsetConstructionPointer';
 import { useTouchPointerPresentationStore } from '#/state/touchPointerPresentationStore';
 import { useTouchGestureStore } from '#/state/touchGestureStore';
 import { useHudWindowStore } from '#/state/hudWindowStore';
@@ -27,7 +26,7 @@ describe('MobileEditorControls', () => {
             selectedRoadShape: 'straight',
         });
         useConstructionInputStore.setState({
-            mode: 'offset-pointer',
+            mode: 'fixed-crosshair',
             offsetDistance: 72,
         });
         useCameraCommandStore.setState({ command: null });
@@ -165,43 +164,25 @@ describe('MobileEditorControls', () => {
         },
     );
 
-    it('shows the fixed construction crosshair only when it is selected', () => {
+    it('shows the fixed construction crosshair without a mode selection', () => {
         const rendered = render(<FixedConstructionCrosshair />);
-
-        expect(
-            screen.queryByTestId('fixed-construction-crosshair'),
-        ).not.toBeInTheDocument();
-
-        act(() => {
-            useConstructionInputStore.getState().selectMode('fixed-crosshair');
-        });
 
         expect(
             rendered.getByTestId('fixed-construction-crosshair'),
         ).toBeInTheDocument();
     });
 
-    it('prevents touch mode changes while a gesture owns the pointer', () => {
-        useTouchGestureStore.setState({ isActive: true });
+    it('does not offer a touch input mode selector', () => {
         render(<MobileOptionsPanel />);
 
         expect(
-            screen.getByRole('button', { name: 'Offset pointer' }),
-        ).toBeDisabled();
+            screen.queryByRole('button', { name: 'Offset pointer' }),
+        ).not.toBeInTheDocument();
         expect(
-            screen.getByRole('button', { name: 'Fixed crosshair' }),
-        ).toBeDisabled();
-    });
-
-    it('shows the offset construction marker above an active touch pointer', () => {
-        useTouchPointerPresentationStore.getState().setScreenPoint({
-            x: 120,
-            y: 180,
-        });
-        render(<OffsetConstructionPointer />);
-
-        expect(
-            screen.getByTestId('offset-construction-pointer'),
-        ).toBeInTheDocument();
+            screen.queryByRole('button', { name: 'Fixed crosshair' }),
+        ).not.toBeInTheDocument();
+        expect(useConstructionInputStore.getState().mode).toBe(
+            'fixed-crosshair',
+        );
     });
 });

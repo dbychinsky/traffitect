@@ -34,9 +34,12 @@ describe('MobileHud', () => {
         ).toHaveTextContent(
             'RoadsTraffic ManagementMarkingsSignsRemoveOptions',
         );
+        expect(
+            screen.getByRole('region', { name: 'History' }),
+        ).toBeInTheDocument();
     });
 
-    it('opens a category catalogue and keeps the selected tool after hiding it', () => {
+    it('closes the category and its nested panels when tapped again', () => {
         render(<MobileHud />);
 
         fireEvent.click(screen.getByRole('button', { name: 'Roads' }));
@@ -47,10 +50,43 @@ describe('MobileHud', () => {
             screen.queryByLabelText('Roads catalogue'),
         ).not.toBeInTheDocument();
         expect(useRoadEditorStore.getState().isRoadToolActive).toBe(true);
+        expect(
+            screen.getByRole('region', { name: /Road settings/ }),
+        ).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Roads' }));
+        expect(
+            screen.queryByLabelText('Roads catalogue'),
+        ).not.toBeInTheDocument();
+        expect(
+            screen.queryByRole('region', { name: /Road settings/ }),
+        ).not.toBeInTheDocument();
+        expect(
+            screen.queryByRole('region', { name: 'Road construction actions' }),
+        ).not.toBeInTheDocument();
+        expect(useRoadEditorStore.getState().isRoadToolActive).toBe(false);
 
         fireEvent.click(screen.getByRole('button', { name: 'Roads' }));
         expect(screen.getByLabelText('Roads catalogue')).toBeInTheDocument();
-        expect(useRoadEditorStore.getState().isRoadToolActive).toBe(true);
+    });
+
+    it('shows unlabeled road settings with accessible icon controls', () => {
+        render(<MobileHud />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Roads' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Two-lane road' }));
+
+        expect(screen.queryByText('Construction')).not.toBeInTheDocument();
+        expect(screen.queryByText('Direction')).not.toBeInTheDocument();
+        expect(
+            screen.getByRole('group', { name: 'Road shape' }),
+        ).toBeInTheDocument();
+        expect(
+            screen.getByRole('group', { name: 'Road direction' }),
+        ).toBeInTheDocument();
+        expect(
+            screen.getByRole('button', { name: 'One-way road' }),
+        ).toBeInTheDocument();
     });
 
     it('opens touch and interface preferences from Options', () => {

@@ -57,20 +57,22 @@ Committed roads are not removed by either action.
 `TouchConstructionInput` now keeps an effective target for active non-road
 editor tools as well as road construction.
 
-Both Offset Pointer and Fixed Crosshair use this target.
+Fixed Crosshair uses this target.
 
 Touch movement continues to be physical input only.
 
 HUD confirmation performs the semantic action.
 
-Fixed Crosshair is the default mobile construction mode.
+Fixed Crosshair is the only mobile construction mode. Its target follows the
+center of the screen.
 
 It supports the complete road workflow through the contextual action row and
 Camera window buttons without a canvas tap.
 
 When an initial target is not ready, Set start uses the center of the map.
 
-Offset Pointer remains available from Options for direct touch targeting.
+The former Offset Pointer preference is ignored when loading saved settings;
+existing saves now use Fixed Crosshair.
 
 Releasing a pointer does not confirm, cancel, or clear the target.
 
@@ -137,8 +139,7 @@ loss, or orientation changes.
 This prevents an accidental rotation when a camera gesture changes back to one
 pointer.
 
-Single-finger camera input is disabled in Offset Pointer mode for every active
-mobile target operation.
+Single-finger camera input remains available during mobile target operations.
 
 Two-finger navigation remains available while an editor tool is active.
 
@@ -201,7 +202,7 @@ than a new mobile-specific overlay.
 
 ## Physical-device acceptance checklist
 
-- Verify Set start and Build road with Offset Pointer and Fixed Crosshair.
+- Verify Set start and Build road with the centered Fixed Crosshair.
 - Verify all three curved-road stages and Previous step at each stage.
 - Verify Cancel preserves committed roads and selected tools.
 - Verify target and preview survive pointer release and HUD interaction.
