@@ -88,14 +88,16 @@ The angle delta is normalized across the negative and positive angle boundary.
 ## Gesture anchoring
 
 The adapter projects the previous gesture anchor onto the road plane.
-
-It applies pinch and rotation, then projects the current anchor and compensates
-the camera target by the world-space difference.
-
-The midpoint is the default anchor.
-
+It applies pinch and translation, then compensates the camera target by the
+world-space difference at the gesture anchor.
+The midpoint is the default gesture anchor.
 During a meaningful rotation around an approximately stationary finger, that
-finger becomes the anchor.
+finger remains the gesture anchor for pinch and translation.
+
+Rotation is applied separately around the fixed construction crosshair at the
+centre of the canvas.
+The ground point under the crosshair stays fixed during a pure rotation.
+Combined gestures can also pan or zoom the map.
 
 Camera boundaries and zoom limits remain enforced by `CameraControls`.
 

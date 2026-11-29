@@ -39,11 +39,14 @@ import {
     type CameraCommandType,
 } from '#/scene/camera/cameraCommandStore';
 import {
-    getTouchCameraAzimuthDelta,
     TouchCameraGesture,
     type TouchCameraPoint,
     type TouchCameraTransform,
 } from '#/scene/camera/touchCameraGesture';
+import {
+    applyTouchCameraTransform,
+    moveCameraForTouchAnchor,
+} from '#/scene/camera/touchCameraTransform';
 import type { RoadPoint } from '#/roads/model';
 import { editorConstructionController } from '#/scene/input/editorConstructionController';
 import {
@@ -51,7 +54,6 @@ import {
     captureOffsetPointerTarget,
     restoreOffsetPointerTarget,
 } from '#/scene/input/offsetPointerGestureProtection';
-import { projectScreenPointToRoad } from '#/scene/input/touchConstructionProjection';
 import { useTouchPointerPresentationStore } from '#/state/touchPointerPresentationStore';
 import {
     TouchGestureOwnership,
@@ -543,86 +545,6 @@ function updateSinglePointerCamera(
         point,
     );
     activePointer.current = { id: pointerId, point };
-}
-
-function applyTouchCameraTransform(
-    controls: CameraControlsImpl | null,
-    camera: Camera,
-    canvas: HTMLCanvasElement,
-    raycaster: Raycaster,
-    transform: TouchCameraTransform,
-): void {
-    if (controls === null) {
-        return;
-    }
-
-    const previousAnchor: RoadPoint | null = projectScreenPointToRoad(
-        camera,
-        canvas,
-        transform.previousAnchor.x,
-        transform.previousAnchor.y,
-        raycaster,
-    );
-    void controls.dollyTo(controls.distance * transform.zoomRatio, false);
-    void controls.rotate(
-        getTouchCameraAzimuthDelta(transform.rotation),
-        0,
-        false,
-    );
-    controls.update(0);
-    const anchor: RoadPoint | null = projectScreenPointToRoad(
-        camera,
-        canvas,
-        transform.anchor.x,
-        transform.anchor.y,
-        raycaster,
-    );
-    compensateCameraTargetForAnchor(controls, previousAnchor, anchor);
-}
-
-function moveCameraForTouchAnchor(
-    controls: CameraControlsImpl,
-    camera: Camera,
-    canvas: HTMLCanvasElement,
-    raycaster: Raycaster,
-    previousScreenPoint: TouchCameraPoint,
-    screenPoint: TouchCameraPoint,
-): void {
-    const previousAnchor: RoadPoint | null = projectScreenPointToRoad(
-        camera,
-        canvas,
-        previousScreenPoint.x,
-        previousScreenPoint.y,
-        raycaster,
-    );
-    const anchor: RoadPoint | null = projectScreenPointToRoad(
-        camera,
-        canvas,
-        screenPoint.x,
-        screenPoint.y,
-        raycaster,
-    );
-
-    compensateCameraTargetForAnchor(controls, previousAnchor, anchor);
-}
-
-function compensateCameraTargetForAnchor(
-    controls: CameraControlsImpl,
-    previousAnchor: RoadPoint | null,
-    anchor: RoadPoint | null,
-): void {
-    if (previousAnchor === null || anchor === null) {
-        return;
-    }
-
-    const target: Vector3 = controls.getTarget(new Vector3(), true);
-    void controls.moveTo(
-        target.x + previousAnchor.x - anchor.x,
-        target.y,
-        target.z + previousAnchor.z - anchor.z,
-        false,
-    );
-    controls.update(0);
 }
 
 function isEditableTarget(target: EventTarget | null): boolean {
