@@ -133,8 +133,9 @@
     display: flex;
     min-width: 0;
     flex: 1 1 auto;
+    flex-wrap: wrap;
     gap: var(--space-1);
-    overflow-x: auto;
+    overflow: visible;
     padding: var(--space-1);
     border-radius: var(--radius-hud);
     background: var(--color-hud-surface);
@@ -158,12 +159,6 @@
 
 .mobileContextualSettings :global(.snapping-control) {
     flex: 0 0 auto;
-}
-
-.mobileDockHistory {
-    display: flex;
-    flex: 0 0 auto;
-    gap: var(--space-1);
 }
 
 .settingGroup {

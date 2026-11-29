@@ -11,7 +11,9 @@ import { HudPanel } from '#/components/Hud/HudPanel';
 import { HudIconButton } from '#/components/Hud/HudIconButton';
 import {
     clampHudWindowPosition,
+    getNonOverlappingHudWindowPosition,
     getHudLayoutBucket,
+    type HudWindowObstacle,
     type HudWindowId,
     type HudWindowPosition,
 } from '#/components/Hud/hudWindowLayout';
@@ -80,6 +82,42 @@ export function ManagedHudPanel({
             panel.style.setProperty('--managed-window-y', `${position.y}px`);
         }
     }, [position]);
+
+    useEffect(() => {
+        const panel: HTMLElement | null = panelRef.current;
+        if (panel === null || typeof ResizeObserver === 'undefined') {
+            return;
+        }
+
+        function avoidOverlaps(): void {
+            if (panel === null) return;
+            const bounds: DOMRect = panel.getBoundingClientRect();
+            const nextPosition: HudWindowPosition = getClearPanelPosition(
+                { x: bounds.left, y: bounds.top },
+                panel,
+            );
+            if (
+                nextPosition.x === bounds.left &&
+                nextPosition.y === bounds.top
+            ) {
+                return;
+            }
+            setPosition(nextPosition);
+            setStoredPosition(bucket, windowId, nextPosition);
+        }
+
+        const observer: ResizeObserver = new ResizeObserver(avoidOverlaps);
+        document
+            .querySelectorAll<HTMLElement>(
+                '.managed-hud-window, [data-hud-window-obstacle]',
+            )
+            .forEach((element) => observer.observe(element));
+        window.addEventListener('resize', avoidOverlaps);
+        return () => {
+            observer.disconnect();
+            window.removeEventListener('resize', avoidOverlaps);
+        };
+    }, [bucket, setStoredPosition, windowId]);
 
     function startDrag(event: ReactPointerEvent<HTMLElement>): void {
         if (event.button !== 0 || !isDragHandlePointerTarget(event.target)) {
@@ -218,12 +256,45 @@ function getDraggedPosition(
     dragState: DragState,
     panel: HTMLElement | null,
 ): HudWindowPosition {
-    return clampPosition(
-        {
-            x: event.clientX - dragState.offsetX,
-            y: event.clientY - dragState.offsetY,
-        },
-        panel,
+    const targetPosition: HudWindowPosition = {
+        x: event.clientX - dragState.offsetX,
+        y: event.clientY - dragState.offsetY,
+    };
+
+    if (panel === null) {
+        return targetPosition;
+    }
+
+    return getClearPanelPosition(targetPosition, panel);
+}
+
+function getClearPanelPosition(
+    position: HudWindowPosition,
+    panel: HTMLElement,
+): HudWindowPosition {
+    const obstacles: HudWindowObstacle[] = Array.from(
+        document.querySelectorAll<HTMLElement>(
+            '.managed-hud-window, [data-hud-window-obstacle]',
+        ),
+    )
+        .filter((candidate) => candidate !== panel)
+        .map((candidate) => {
+            const bounds: DOMRect = candidate.getBoundingClientRect();
+            return {
+                height: bounds.height,
+                left: bounds.left,
+                top: bounds.top,
+                width: bounds.width,
+            };
+        });
+
+    return getNonOverlappingHudWindowPosition(
+        position,
+        panel.offsetWidth,
+        panel.offsetHeight,
+        window.innerWidth,
+        window.innerHeight,
+        obstacles,
     );
 }
 

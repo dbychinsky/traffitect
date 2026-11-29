@@ -34,7 +34,6 @@ export function MobileHud(): ReactElement {
     );
     const {
         activeCategory,
-        handleCloseCatalogue,
         handleSelectCategory,
         handleSelectTool,
         selectedTool,
@@ -44,9 +43,7 @@ export function MobileHud(): ReactElement {
 
     function selectCategory(category: HudToolCategory): void {
         if (activeCategory === category) {
-            handleCloseCatalogue();
-            setCatalogueVisible(false);
-            setOptionsVisible(false);
+            setCatalogueVisible(!isCatalogueVisible);
             return;
         }
         setOptionsVisible(false);
@@ -55,7 +52,7 @@ export function MobileHud(): ReactElement {
     }
 
     function selectTool(tool: HudToolDefinition): void {
-        setCatalogueVisible(false);
+        setCatalogueVisible(tool.category === 'roads');
         handleSelectTool(tool);
     }
 
@@ -65,14 +62,21 @@ export function MobileHud(): ReactElement {
 
     function toggleOptions(): void {
         setOptionsVisible(!isOptionsVisible);
+        setTrafficVisible(false);
         setCatalogueVisible(false);
     }
 
-    function openTraffic(): void {
+    function toggleTraffic(): void {
+        if (isTrafficVisible) {
+            setTrafficVisible(false);
+            return;
+        }
         if (isTrafficPanelCollapsed) {
             toggleTrafficPanel();
         }
         setTrafficVisible(true);
+        setOptionsVisible(false);
+        setCatalogueVisible(false);
     }
 
     return (
@@ -80,14 +84,14 @@ export function MobileHud(): ReactElement {
             className={mobileStyles.root}
             data-road-construction={isRoadToolActive}
         >
-            <MobileStatusBar onOpenTraffic={openTraffic} />
+            <MobileStatusBar
+                isTrafficVisible={isTrafficVisible}
+                onOpenTraffic={toggleTraffic}
+            />
             {isTrafficVisible ? <TrafficWindow /> : null}
-            <div className={mobileStyles.bottomDock}>
+            <div className={mobileStyles.bottomDock} data-hud-window-obstacle>
                 <MobileConstructionActions />
                 <MobileToolActions />
-                <div className={mobileStyles.historyRow}>
-                    <HistoryPanel layout="mobile-dock" />
-                </div>
                 {isRoadToolActive || selectedTool !== undefined ? (
                     <div className={mobileStyles.contextRow}>
                         <ToolSettings
@@ -114,8 +118,13 @@ export function MobileHud(): ReactElement {
                 />
             </div>
             {isOptionsVisible ? <MobileOptionsPanel /> : null}
+            {!isTrafficVisible && !isOptionsVisible ? (
+                <HistoryPanel layout="mobile" />
+            ) : null}
             <FixedConstructionCrosshair />
-            <MobileEditorControls />
+            {!isTrafficVisible && !isOptionsVisible ? (
+                <MobileEditorControls />
+            ) : null}
         </div>
     );
 }

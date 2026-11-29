@@ -3,6 +3,7 @@ import { HudIconButton } from '#/components/Hud/HudIconButton';
 import { HudPanel } from '#/components/Hud/HudPanel';
 import { ManagedHudPanel } from '#/components/Hud/ManagedHudPanel';
 import { RouteControls } from '#/components/RouteControls/RouteControls';
+import { useInterfaceLayout } from '#/components/Hud/useInterfaceLayout';
 import {
     useVehicleDemoStore,
     type VehicleDemoCommand,
@@ -28,6 +29,7 @@ export function TrafficWindow({
     readonly defaultCollapsed?: boolean;
     readonly isCompact?: boolean;
 }): ReactElement {
+    const interfaceLayout = useInterfaceLayout();
     const activeVehicleCount: number = useVehicleDemoStore(
         (state) => state.activeVehicleCount,
     );
@@ -110,7 +112,11 @@ export function TrafficWindow({
         <ManagedHudPanel
             className={panelClassName}
             defaultCollapsed={defaultCollapsed}
-            defaultPosition={{ x: 1032, y: 60 }}
+            defaultPosition={
+                interfaceLayout === 'mobile'
+                    ? { x: 8, y: 72 }
+                    : { x: 1032, y: 60 }
+            }
             windowId="traffic"
             title="Traffic"
             headerAction={trailingAction}

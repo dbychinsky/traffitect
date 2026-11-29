@@ -18,7 +18,7 @@ export function MobileEditorControls(): ReactElement {
         <ManagedHudPanel
             className={styles.cameraControls}
             defaultCollapsed
-            defaultPosition={{ x: 322, y: 72 }}
+            defaultPosition={{ x: 282, y: 72 }}
             title="Camera"
             windowId="camera"
         >

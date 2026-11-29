@@ -24,9 +24,9 @@ The mobile HUD now has four presentation areas:
 
 - A compact top status bar with the brand, frame rate, region, and traffic
   access.
-- A map workspace without permanent editor windows.
+- A map workspace without a fixed editor-tool palette.
 - A bottom safe-area dock with contextual rows that expand upward.
-- Draggable auxiliary windows for Traffic, Camera, and Options only.
+- Draggable auxiliary windows for Traffic, Camera, History, and Options.
 
 The permanent bottom toolbar contains Roads, Markings, Signs, Remove, and
 Options.
@@ -34,13 +34,16 @@ Options.
 Selecting a category reveals its registry-backed catalogue immediately above
 the toolbar.
 
-Catalogue buttons are compact, horizontally scrollable, and close after a tool
-is selected.
+Catalogue buttons are compact and horizontally scrollable.
 
+The Roads catalogue remains available after a road profile is selected so the
+profile can be changed without reopening the category.
 The selected category and tool remain active when a catalogue is hidden.
 
 Contextual tool settings remain above the bottom toolbar without a window
 header.
+Road shape, direction, and snapping controls wrap into visible rows rather than
+being hidden in a horizontally clipped settings strip.
 
 Road construction adds a compact action row with stage feedback, Cancel,
 Confirm, Finish, Undo, and Redo.
@@ -51,21 +54,27 @@ Confirm, Finish, Undo, and Redo.
 
 `useEditorToolActions.ts` retains editor selection semantics.
 
-Tapping an active category again closes its catalogue and nested tool panels.
+Tapping the active category toggles its catalogue without deactivating the
+selected tool or hiding its settings.
 
-Closing an active category also deactivates its editor tool.
+Selecting a different category deactivates the previous editor tool.
 
-Undo and Redo remain in a dedicated dock row, separate from tool categories.
+Undo and Redo use a dedicated movable History window, separate from tool
+categories.
 
 Options retains Auto, Desktop, and Mobile preference, Fixed Crosshair
 visibility, and Reset Layout.
 
 ## Auxiliary windows and layout migration
 
-Traffic, Camera, and Options continue to use `ManagedHudPanel`.
+Traffic, Camera, History, and Options use `ManagedHudPanel`.
 
 They retain drag-handle, collapse, restore, viewport clamping, and independent
 portrait and landscape persistence.
+Dragging a managed window avoids other managed windows and the mobile status
+bar and bottom dock.
+Traffic and Options temporarily replace the History and Camera windows on
+mobile so the auxiliary controls do not compete for the limited map area.
 
 Camera starts collapsed on mobile.
 

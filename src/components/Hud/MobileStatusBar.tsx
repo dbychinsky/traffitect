@@ -9,8 +9,10 @@ import styles from './MobileStatusBar.module.css';
  * Combines minimum map and simulation status without obscuring the map.
  */
 export function MobileStatusBar({
+    isTrafficVisible,
     onOpenTraffic,
 }: {
+    readonly isTrafficVisible: boolean;
     readonly onOpenTraffic: () => void;
 }): ReactElement {
     const frameRate: number | null = useFrameRate();
@@ -22,7 +24,7 @@ export function MobileStatusBar({
     );
 
     return (
-        <header className={styles.root}>
+        <header className={styles.root} data-hud-window-obstacle>
             <BrandHeader isCompact />
             <div className={styles.metrics} aria-label="Map status">
                 <span role="status">
@@ -30,7 +32,12 @@ export function MobileStatusBar({
                 </span>
                 <span>{regionId}</span>
                 <button
-                    aria-label="Open traffic controls"
+                    aria-expanded={isTrafficVisible}
+                    aria-label={
+                        isTrafficVisible
+                            ? 'Close traffic controls'
+                            : 'Open traffic controls'
+                    }
                     type="button"
                     onClick={onOpenTraffic}
                 >

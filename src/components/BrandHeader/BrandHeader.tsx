@@ -14,7 +14,9 @@ export function BrandHeader({
     return (
         <header
             className={
-                isCompact ? `${styles.root} ${styles.compact}` : styles.root
+                isCompact
+                    ? `${styles.root} ${styles.compact} brand-header`
+                    : styles.root
             }
         >
             <h1 className={styles.title}>Traffitect</h1>

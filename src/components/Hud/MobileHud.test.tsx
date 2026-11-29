@@ -27,28 +27,28 @@ describe('MobileHud', () => {
     it('keeps the primary categories in one bottom toolbar', () => {
         render(<MobileHud />);
 
-        expect(
-            screen.getByRole('navigation', {
-                name: 'Editor tool categories',
-            }),
-        ).toHaveTextContent(
+        const categoryNavigation = screen.getByRole('navigation', {
+            name: 'Editor tool categories',
+        });
+        expect(categoryNavigation).toHaveTextContent(
             'RoadsTraffic ManagementMarkingsSignsRemoveOptions',
         );
         expect(
             screen.getByRole('region', { name: 'History' }),
         ).toBeInTheDocument();
+        expect(categoryNavigation.parentElement).not.toContainElement(
+            screen.getByRole('region', { name: 'History' }),
+        );
     });
 
-    it('closes the category and its nested panels when tapped again', () => {
+    it('keeps road choices available while opening and closing the catalogue', () => {
         render(<MobileHud />);
 
         fireEvent.click(screen.getByRole('button', { name: 'Roads' }));
         expect(screen.getByLabelText('Roads catalogue')).toBeInTheDocument();
 
         fireEvent.click(screen.getByRole('button', { name: 'Two-lane road' }));
-        expect(
-            screen.queryByLabelText('Roads catalogue'),
-        ).not.toBeInTheDocument();
+        expect(screen.getByLabelText('Roads catalogue')).toBeInTheDocument();
         expect(useRoadEditorStore.getState().isRoadToolActive).toBe(true);
         expect(
             screen.getByRole('region', { name: /Road settings/ }),
@@ -59,12 +59,9 @@ describe('MobileHud', () => {
             screen.queryByLabelText('Roads catalogue'),
         ).not.toBeInTheDocument();
         expect(
-            screen.queryByRole('region', { name: /Road settings/ }),
-        ).not.toBeInTheDocument();
-        expect(
-            screen.queryByRole('region', { name: 'Road construction actions' }),
-        ).not.toBeInTheDocument();
-        expect(useRoadEditorStore.getState().isRoadToolActive).toBe(false);
+            screen.getByRole('region', { name: /Road settings/ }),
+        ).toBeInTheDocument();
+        expect(useRoadEditorStore.getState().isRoadToolActive).toBe(true);
 
         fireEvent.click(screen.getByRole('button', { name: 'Roads' }));
         expect(screen.getByLabelText('Roads catalogue')).toBeInTheDocument();
@@ -89,6 +86,27 @@ describe('MobileHud', () => {
         ).toBeInTheDocument();
     });
 
+    it('keeps one-way selection available after choosing a two-lane road', () => {
+        render(<MobileHud />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Roads' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Two-lane road' }));
+
+        const oneWayButton = screen.getByRole('button', {
+            name: 'One-way road',
+        });
+        expect(oneWayButton).toBeEnabled();
+        fireEvent.click(oneWayButton);
+
+        expect(useRoadEditorStore.getState().selectedRoadProfile).toBe(
+            'one-way-two-lane',
+        );
+        expect(
+            screen.getByRole('button', { name: 'One-way road' }),
+        ).toHaveAttribute('aria-pressed', 'true');
+        expect(screen.getByLabelText('Roads catalogue')).toBeInTheDocument();
+    });
+
     it('opens touch and interface preferences from Options', () => {
         render(<MobileHud />);
 
@@ -99,6 +117,37 @@ describe('MobileHud', () => {
         ).toBeInTheDocument();
         expect(
             screen.getByRole('combobox', { name: 'Interface mode' }),
+        ).toBeInTheDocument();
+    });
+
+    it('shows traffic controls without overlapping other mobile windows', () => {
+        render(<MobileHud />);
+
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Open traffic controls' }),
+        );
+
+        expect(
+            screen.getByRole('region', { name: 'Traffic' }),
+        ).toBeInTheDocument();
+        expect(
+            screen.queryByRole('region', { name: 'History' }),
+        ).not.toBeInTheDocument();
+        expect(
+            screen.queryByRole('region', { name: 'Camera' }),
+        ).not.toBeInTheDocument();
+        expect(
+            screen.getByRole('button', { name: 'Close traffic controls' }),
+        ).toHaveAttribute('aria-expanded', 'true');
+
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Close traffic controls' }),
+        );
+        expect(
+            screen.queryByRole('region', { name: 'Traffic' }),
+        ).not.toBeInTheDocument();
+        expect(
+            screen.getByRole('region', { name: 'History' }),
         ).toBeInTheDocument();
     });
 });

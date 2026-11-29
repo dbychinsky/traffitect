@@ -14,6 +14,8 @@
     z-index: 11;
     display: grid;
     gap: var(--space-1);
+    max-height: min(60dvh, calc(100dvh - 5rem));
+    overflow-y: auto;
     padding: var(--space-1) max(var(--space-2), env(safe-area-inset-right))
         max(var(--space-2), env(safe-area-inset-bottom))
         max(var(--space-2), env(safe-area-inset-left));
@@ -28,18 +30,8 @@
 .contextRow {
     display: flex;
     min-width: 0;
-    align-items: end;
+    align-items: center;
     gap: var(--space-1);
-}
-
-.contextRow :global(button) {
-    min-width: 2.75rem;
-    min-height: 2.75rem;
-}
-
-.historyRow {
-    display: flex;
-    justify-content: flex-end;
 }
 
 .categoryToolbar {
