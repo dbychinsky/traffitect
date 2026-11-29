@@ -3,13 +3,15 @@ import { create, type StoreApi, type UseBoundStore } from 'zustand';
 /**
  * Identifies one top-level editor tool family exposed by the HUD.
  */
-export type HudToolCategory = 'demolition' | 'markings' | 'roads' | 'signs';
+export type HudToolCategory =
+    'demolition' | 'markings' | 'roads' | 'signs' | 'traffic-management';
 
 /**
  * Identifies the selected tool within one HUD category.
  */
 export type HudToolId =
     | 'crosswalk'
+    | 'lane-connector'
     | 'lane-arrows'
     | 'lane-lines'
     | 'word-stop'

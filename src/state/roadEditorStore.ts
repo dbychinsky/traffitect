@@ -73,8 +73,12 @@ import {
     DEFAULT_LONGITUDINAL_MARKING_TOOL_SETTINGS,
     type LongitudinalMarkingToolSettings,
 } from '#/state/longitudinalMarkingEditing';
-import { toggleLaneMovementEditorMovement } from '#/state/laneMovementEditing';
+import {
+    toggleLaneConnection,
+    toggleLaneMovementEditorMovement,
+} from '#/state/laneMovementEditing';
 import type {
+    LaneConnectionDestination,
     LaneUseArrowVisibility,
     LaneMovementOwner,
 } from '#/traffic/lanes/laneMovementConfiguration';
@@ -224,6 +228,7 @@ export interface RoadEditorState {
     selectLaneMovementTool: (isActive: boolean) => void;
     selectLaneMovementOwner: (owner: LaneMovementOwner) => void;
     toggleLaneMovement: (movement: LaneMovementType) => void;
+    toggleLaneConnection: (destination: LaneConnectionDestination) => void;
     restoreAutomaticLaneMovement: () => void;
     setLaneUseArrowVisibility: (visibility: LaneUseArrowVisibility) => void;
     replaceNetwork: (network: RoadNetwork) => void;
@@ -1197,6 +1202,26 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                         movement,
                     );
 
+                return network === null
+                    ? state
+                    : {
+                          network,
+                          undoStack: [...state.undoStack, state.network],
+                          redoStack: [],
+                      };
+            }),
+        toggleLaneConnection: (destination: LaneConnectionDestination) =>
+            set((state) => {
+                const owner = state.selectedLaneMovementOwner;
+                if (owner === null || !state.isLaneMovementToolActive) {
+                    return state;
+                }
+                const network = toggleLaneConnection(
+                    state.network,
+                    buildLaneGraph(state.network),
+                    owner,
+                    destination,
+                );
                 return network === null
                     ? state
                     : {

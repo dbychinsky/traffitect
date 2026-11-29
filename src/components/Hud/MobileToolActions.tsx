@@ -18,6 +18,10 @@ import {
 } from '#/state/vehicleRoutingStore';
 import styles from './MobileToolActions.module.css';
 import type { PavementWordSelection } from '#/roads/markings/pavementWordPlacement';
+import { useLaneConnectorStore } from '#/state/laneConnectorStore';
+import { findLaneConnectorSelection } from '#/state/laneConnectorSelection';
+import { applyLaneConnectorSelection } from '#/state/laneConnectorActions';
+import { useTouchGestureStore } from '#/state/touchGestureStore';
 
 interface MobileToolAction {
     readonly canApply: boolean;
@@ -67,6 +71,16 @@ export function MobileToolActions(): ReactElement | null {
 }
 
 function useMobileToolAction(): MobileToolAction | null {
+    const isLaneConnectorActive = useLaneConnectorStore(
+        (state) => state.isActive,
+    );
+    const connectorNodeId = useLaneConnectorStore((state) => state.nodeId);
+    const connectorOwner = useRoadEditorStore(
+        (state) => state.selectedLaneMovementOwner,
+    );
+    const isTouchGestureActive = useTouchGestureStore(
+        (state) => state.isActive,
+    );
     const trafficSignEditMode: TrafficSignEditMode | null = useRoadEditorStore(
         (state) => state.trafficSignEditMode,
     );
@@ -298,6 +312,54 @@ function useMobileToolAction(): MobileToolAction | null {
                     removeRoadAtPoint(targetPoint);
                 }
             },
+        };
+    }
+
+    if (isLaneConnectorActive) {
+        const selection =
+            targetPoint === null
+                ? null
+                : findLaneConnectorSelection(
+                      network,
+                      laneGraph,
+                      connectorNodeId,
+                      connectorOwner,
+                      targetPoint,
+                  );
+        return {
+            canApply: selection !== null && !isTouchGestureActive,
+            instruction:
+                connectorNodeId === null
+                    ? 'Position the target over a junction'
+                    : connectorOwner === null
+                      ? 'Position the target over an incoming lane'
+                      : 'Position the target over an outgoing lane',
+            label:
+                connectorNodeId === null
+                    ? 'Select junction'
+                    : connectorOwner === null
+                      ? 'Select lane'
+                      : 'Toggle connection',
+            onApply: () => {
+                if (
+                    selection !== null &&
+                    !useTouchGestureStore.getState().isActive
+                ) {
+                    applyLaneConnectorSelection(selection);
+                }
+            },
+            onCancel:
+                connectorNodeId === null
+                    ? undefined
+                    : () => {
+                          if (connectorOwner !== null) {
+                              useRoadEditorStore.setState({
+                                  selectedLaneMovementOwner: null,
+                              });
+                          } else {
+                              useLaneConnectorStore.getState().selectNode(null);
+                          }
+                      },
         };
     }
 

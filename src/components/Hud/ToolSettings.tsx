@@ -49,6 +49,7 @@ import {
     getLaneMovementEditorSelection,
     type LaneMovementEditorSelection,
 } from '#/state/laneMovementEditing';
+import { useLaneConnectorStore } from '#/state/laneConnectorStore';
 
 interface ToolSettingsProps {
     readonly category: HudToolCategory | null;
@@ -95,6 +96,12 @@ export function ToolSettings({
     if (category === 'roads') {
         return <RoadSettings layout={layout} />;
     }
+    if (
+        category === 'traffic-management' &&
+        selectedTool === 'lane-connector'
+    ) {
+        return <LaneConnectorSettings layout={layout} />;
+    }
     if (category === 'markings' && selectedTool === 'crosswalk') {
         return <CrosswalkSettings layout={layout} />;
     }
@@ -130,6 +137,69 @@ export function ToolSettings({
         return <SignSettings layout={layout} />;
     }
     return null;
+}
+
+function LaneConnectorSettings({
+    layout,
+}: {
+    readonly layout: 'desktop' | 'mobile';
+}): ReactElement {
+    const nodeId = useLaneConnectorStore((state) => state.nodeId);
+    const owner = useRoadEditorStore(
+        (state) => state.selectedLaneMovementOwner,
+    );
+    const network = useRoadEditorStore((state) => state.network);
+    const restore = useRoadEditorStore(
+        (state) => state.restoreAutomaticLaneMovement,
+    );
+    const graph = useMemo(() => buildLaneGraph(network), [network]);
+    const hasUnavailable =
+        owner !== null &&
+        (graph.unavailableExplicitConnectionKeys ?? []).some((key) =>
+            key.startsWith(
+                `${owner.nodeId}:${owner.segmentId}:${owner.direction}:${owner.laneIndex}->`,
+            ),
+        );
+    return (
+        <SettingsPanel layout={layout} title="Lane Connector">
+            <p aria-live="polite" className={styles.crosswalkInstruction}>
+                {nodeId === null
+                    ? 'Select a junction.'
+                    : owner === null
+                      ? 'Select an incoming lane.'
+                      : 'Select an outgoing lane to toggle its connection.'}
+            </p>
+            {hasUnavailable ? (
+                <p role="alert">Some saved connections are unavailable.</p>
+            ) : null}
+            <div className={styles.segmented}>
+                <ActionButton
+                    isActive={false}
+                    isDisabled={owner === null}
+                    label="Restore automatic lane connections"
+                    onClick={restore}
+                >
+                    Auto
+                </ActionButton>
+                <ActionButton
+                    isActive={false}
+                    isDisabled={nodeId === null}
+                    label="Back in lane connector"
+                    onClick={() => {
+                        if (owner !== null) {
+                            useRoadEditorStore.setState({
+                                selectedLaneMovementOwner: null,
+                            });
+                        } else {
+                            useLaneConnectorStore.getState().selectNode(null);
+                        }
+                    }}
+                >
+                    Back
+                </ActionButton>
+            </div>
+        </SettingsPanel>
+    );
 }
 
 function PavementWordSettings({

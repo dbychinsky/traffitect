@@ -10,7 +10,10 @@ import type {
     LongitudinalMarkingOverride,
     PavementWordMarking,
 } from '#/roads/markings/roadMarkingConfiguration';
-import type { LaneMovementConfiguration } from '#/traffic/lanes/laneMovementConfiguration';
+import type {
+    LaneConnectionDestination,
+    LaneMovementConfiguration,
+} from '#/traffic/lanes/laneMovementConfiguration';
 import type { LaneMovementType } from '#/traffic/lanes/laneGraph';
 import { findLongitudinalMarkingBoundary } from '#/roads/markings/longitudinalMarkingBoundaries';
 import { calculateRoadSegmentPathLength } from '#/roads/roadNetworkPathGeometry';
@@ -350,8 +353,24 @@ function parseLaneMovementConfigurations(
                 segmentId,
             };
         }
+        if (configuration.mode === 'explicit') {
+            return {
+                arrowVisibility: configuration.arrowVisibility,
+                destinations: parseLaneConnectionDestinations(
+                    configuration.destinations,
+                    path,
+                ),
+                direction,
+                laneIndex,
+                mode: 'explicit',
+                nodeId,
+                segmentId,
+            };
+        }
         if (configuration.mode !== 'custom') {
-            throw new Error(`${path}.mode must be automatic or custom.`);
+            throw new Error(
+                `${path}.mode must be automatic, custom or explicit.`,
+            );
         }
 
         const allowedMovements: readonly LaneMovementType[] =
@@ -366,6 +385,43 @@ function parseLaneMovementConfigurations(
             nodeId,
             segmentId,
         };
+    });
+}
+
+function parseLaneConnectionDestinations(
+    value: unknown,
+    path: string,
+): readonly LaneConnectionDestination[] {
+    if (!Array.isArray(value)) {
+        throw new Error(`${path}.destinations must be an array.`);
+    }
+    const keys: Set<string> = new Set();
+    return value.map((entry, index) => {
+        const itemPath = `${path}.destinations[${index}]`;
+        const item = requireRecord(entry, itemPath);
+        const segmentId = requireString(
+            item.segmentId,
+            `${itemPath}.segmentId`,
+        );
+        const laneIndex = requireFiniteNumber(
+            item.laneIndex,
+            `${itemPath}.laneIndex`,
+        );
+        const direction = item.direction;
+        if (
+            segmentId.length === 0 ||
+            !Number.isInteger(laneIndex) ||
+            laneIndex < 0 ||
+            (direction !== 'forward' && direction !== 'backward')
+        ) {
+            throw new Error(`${itemPath} is not a valid destination lane.`);
+        }
+        const key = `${segmentId}:${direction}:${laneIndex}`;
+        if (keys.has(key)) {
+            throw new Error(`Duplicate destination lane '${key}'.`);
+        }
+        keys.add(key);
+        return { direction, laneIndex, segmentId };
     });
 }
 

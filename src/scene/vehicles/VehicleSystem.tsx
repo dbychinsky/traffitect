@@ -72,6 +72,7 @@ import {
     buildMapCrosswalks,
     createCrossingStops,
 } from '#/scene/roads/mapCrosswalks';
+import { hasTrafficSignsChangedWithoutGeometry } from '#/scene/vehicles/networkSimulationChanges';
 import type { CalculatedRoute, RoutingResult } from '#/traffic/routing/model';
 
 const MAX_RENDER_FRAME_DELTA_SECONDS: number = 0.05;
@@ -156,10 +157,14 @@ export function VehicleSystem(): ReactElement {
 
         if (
             simulationRef.current !== null &&
-            hasLaneMovementConfigurationChanged(
+            (hasLaneMovementConfigurationChanged(
                 previousNetworkRef.current,
                 network,
-            )
+            ) ||
+                hasTrafficSignsChangedWithoutGeometry(
+                    previousNetworkRef.current,
+                    network,
+                ))
         ) {
             simulationRef.current = simulationRef.current.reconcileLaneGraph(
                 laneGraph,

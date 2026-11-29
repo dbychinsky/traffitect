@@ -16,6 +16,217 @@ const OWNER: LaneMovementOwner = {
 };
 
 describe('VehicleSimulation lane-use reconciliation', () => {
+    it('preserves an active vehicle when an approach sign is added', () => {
+        const graph: LaneGraph = buildLaneGraph(createCrossNetwork());
+        const result = findShortestRoute(
+            graph,
+            { distance: 0, laneId: 'west-road:forward:0' },
+            { distance: 5, laneId: 'east-road:forward:0' },
+        );
+        if (!result.success) {
+            throw new Error('Expected a route through the junction.');
+        }
+        const simulation = new VehicleSimulation(graph);
+        simulation.spawn(
+            'vehicle-1',
+            createVehicleRouteSnapshot(result.route),
+            4,
+            0,
+            1,
+        );
+        const before = simulation.getVehicle('vehicle-1');
+        const reconciled = simulation.reconcileLaneGraph(graph, {
+            trafficSigns: [
+                {
+                    id: 'traffic-sign:center:west-road',
+                    nodeId: 'center',
+                    segmentId: 'west-road',
+                    type: 'stop',
+                    position: { x: -3, z: 2 },
+                    headingRadians: 0,
+                },
+            ],
+        });
+        expect(reconciled.getVehicle('vehicle-1')?.position).toEqual(
+            before?.position,
+        );
+        expect(reconciled.getVehicle('vehicle-1')?.movementState).toBe(
+            'running',
+        );
+        expect(reconciled.isRouteValid(graph, 'vehicle-1')).toBe(true);
+    });
+
+    it('preserves fixed-step progress and vehicle dynamics across reconciliation', () => {
+        const graph: LaneGraph = buildLaneGraph(createCrossNetwork());
+        const result = findShortestRoute(
+            graph,
+            { distance: 0, laneId: 'west-road:forward:0' },
+            { distance: 5, laneId: 'east-road:forward:0' },
+        );
+        if (!result.success) {
+            throw new Error('Expected a route through the junction.');
+        }
+        const simulation = new VehicleSimulation(graph, null, {
+            comfortableBrakingDeceleration: 0.7,
+            fixedStepSeconds: 0.1,
+            maximumAcceleration: 0.6,
+        });
+        simulation.spawn(
+            'vehicle-1',
+            createVehicleRouteSnapshot(result.route),
+            4,
+            0,
+            2,
+        );
+        simulation.advance(0.15);
+        const before = simulation.getVehicle('vehicle-1');
+        const progress = simulation.getInterpolationProgress();
+        const reconciled = simulation.reconcileLaneGraph(graph, {});
+
+        expect(reconciled.getInterpolationProgress()).toBeCloseTo(progress);
+        expect(reconciled.getVehicle('vehicle-1')?.position).toEqual(
+            before?.position,
+        );
+        expect(reconciled.getVehicle('vehicle-1')?.speed).toBe(before?.speed);
+        expect(reconciled.getVehicle('vehicle-1')?.maximumAcceleration).toBe(
+            0.6,
+        );
+        expect(
+            reconciled.getVehicle('vehicle-1')?.comfortableBrakingDeceleration,
+        ).toBe(0.7);
+    });
+
+    it('retains a waiting vehicle and resumes its original destination when a route becomes available again', () => {
+        const network: RoadNetwork = createCrossNetwork();
+        const graph: LaneGraph = buildLaneGraph(network);
+        const routeResult = findShortestRoute(
+            graph,
+            { distance: 0, laneId: 'west-road:forward:0' },
+            { distance: 5, laneId: 'east-road:forward:0' },
+        );
+        expect(routeResult.success).toBe(true);
+        if (!routeResult.success) {
+            throw new Error('Expected a route through the junction.');
+        }
+
+        const simulation = new VehicleSimulation(graph);
+        simulation.spawn(
+            'vehicle-1',
+            createVehicleRouteSnapshot(routeResult.route),
+            4,
+            0,
+            1,
+        );
+        const before = simulation.getVehicle('vehicle-1');
+        const restrictedNetwork = setLaneMovementEditorMovements(
+            network,
+            graph,
+            OWNER,
+            ['left'],
+        );
+        const waiting = simulation.reconcileLaneGraph(
+            buildLaneGraph(expectNetwork(restrictedNetwork)),
+            {},
+        );
+        expect(waiting.getVehicle('vehicle-1')?.movementState).toBe('paused');
+        expect(waiting.getVehicle('vehicle-1')?.position).toEqual(
+            before?.position,
+        );
+        waiting.resume();
+        waiting.advance(2);
+        expect(waiting.getVehicle('vehicle-1')?.movementState).toBe('paused');
+        expect(waiting.getVehicle('vehicle-1')?.position).toEqual(
+            before?.position,
+        );
+
+        const recovered = waiting.reconcileLaneGraph(graph, {});
+        expect(recovered.getVehicle('vehicle-1')?.position).toEqual(
+            before?.position,
+        );
+        expect(recovered.getVehicle('vehicle-1')?.movementState).toBe(
+            'running',
+        );
+    });
+
+    it('keeps a route-recovered vehicle paused while the simulation is user-paused', () => {
+        const network: RoadNetwork = createCrossNetwork();
+        const graph: LaneGraph = buildLaneGraph(network);
+        const result = findShortestRoute(
+            graph,
+            { distance: 0, laneId: 'west-road:forward:0' },
+            { distance: 5, laneId: 'east-road:forward:0' },
+        );
+        if (!result.success) {
+            throw new Error('Expected a route through the junction.');
+        }
+        const simulation = new VehicleSimulation(graph);
+        simulation.spawn(
+            'vehicle-1',
+            createVehicleRouteSnapshot(result.route),
+            4,
+            0,
+            1,
+        );
+        const restrictedNetwork = setLaneMovementEditorMovements(
+            network,
+            graph,
+            OWNER,
+            ['left'],
+        );
+        const waiting = simulation.reconcileLaneGraph(
+            buildLaneGraph(expectNetwork(restrictedNetwork)),
+            {},
+        );
+        waiting.pause();
+        const recovered = waiting.reconcileLaneGraph(graph, {});
+        expect(recovered.getVehicle('vehicle-1')?.movementState).toBe('paused');
+        recovered.resume();
+        expect(recovered.getVehicle('vehicle-1')?.movementState).toBe(
+            'running',
+        );
+    });
+
+    it('retains the exact vehicle position if its current lane is absent and recovers when it returns', () => {
+        const network: RoadNetwork = createCrossNetwork();
+        const graph: LaneGraph = buildLaneGraph(network);
+        const routeResult = findShortestRoute(
+            graph,
+            { distance: 0, laneId: 'west-road:forward:0' },
+            { distance: 5, laneId: 'east-road:forward:0' },
+        );
+        if (!routeResult.success) {
+            throw new Error('Expected a route through the junction.');
+        }
+        const simulation = new VehicleSimulation(graph);
+        simulation.spawn(
+            'vehicle-1',
+            createVehicleRouteSnapshot(routeResult.route),
+            4,
+            0,
+            1,
+        );
+        const before = simulation.getVehicle('vehicle-1');
+        const missingLaneGraph: LaneGraph = buildLaneGraph({
+            ...network,
+            segments: network.segments.filter(
+                (segment) => segment.id !== 'west-road',
+            ),
+        });
+
+        const waiting = simulation.reconcileLaneGraph(missingLaneGraph, {});
+        expect(waiting.getVehicle('vehicle-1')?.position).toEqual(
+            before?.position,
+        );
+        expect(waiting.getVehicle('vehicle-1')?.movementState).toBe('paused');
+        const recovered = waiting.reconcileLaneGraph(graph, {});
+        expect(recovered.getVehicle('vehicle-1')?.position).toEqual(
+            before?.position,
+        );
+        expect(recovered.getVehicle('vehicle-1')?.movementState).toBe(
+            'running',
+        );
+    });
+
     it('keeps a vehicle in place and pauses it when its remaining route becomes illegal', () => {
         const network: RoadNetwork = createCrossNetwork();
         const graph: LaneGraph = buildLaneGraph(network);

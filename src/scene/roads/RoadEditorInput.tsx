@@ -73,6 +73,10 @@ import {
     createPavementWordPlacementContext,
     findPavementWordSelection,
 } from '#/roads/markings/pavementWordPlacement';
+import { LaneConnectorOverlay } from '#/scene/roads/LaneConnectorOverlay';
+import { applyLaneConnectorSelection } from '#/state/laneConnectorActions';
+import { findLaneConnectorSelection } from '#/state/laneConnectorSelection';
+import { useLaneConnectorStore } from '#/state/laneConnectorStore';
 
 const INPUT_SURFACE_ELEVATION: number = 0.01;
 const RIGHT_CLICK_MOVEMENT_THRESHOLD: number = 4;
@@ -88,6 +92,13 @@ interface RightClickState {
  * route endpoint selection.
  */
 export function RoadEditorInput(): ReactElement {
+    const isLaneConnectorActive = useLaneConnectorStore(
+        (state) => state.isActive,
+    );
+    const connectorNodeId = useLaneConnectorStore((state) => state.nodeId);
+    const connectorOwner = useRoadEditorStore(
+        (state) => state.selectedLaneMovementOwner,
+    );
     const isRoadToolActive: boolean = useRoadEditorStore(
         (state) => state.isRoadToolActive,
     );
@@ -571,6 +582,21 @@ export function RoadEditorInput(): ReactElement {
 
         const pointerPoint: RoadPoint = toRoadPoint(event);
 
+        if (isLaneConnectorActive) {
+            if (interfaceLayout === 'mobile') {
+                return;
+            }
+            const selection = findLaneConnectorSelection(
+                network,
+                laneGraph,
+                connectorNodeId,
+                connectorOwner,
+                pointerPoint,
+            );
+            if (selection !== null) applyLaneConnectorSelection(selection);
+            return;
+        }
+
         if (isLaneMovementToolActive) {
             const owner: LaneMovementOwner | null =
                 findLaneMovementOwner(pointerPoint);
@@ -695,16 +721,21 @@ export function RoadEditorInput(): ReactElement {
     }
 
     return (
-        <mesh
-            position-y={INPUT_SURFACE_ELEVATION}
-            rotation-x={-Math.PI / 2}
-            onPointerDown={onPointerDown}
-            onPointerMove={onPointerMove}
-            onClick={onClick}
-        >
-            <planeGeometry args={[SCENE_SURFACE_SIZE, SCENE_SURFACE_SIZE]} />
-            <meshBasicMaterial transparent opacity={0} />
-        </mesh>
+        <>
+            <mesh
+                position-y={INPUT_SURFACE_ELEVATION}
+                rotation-x={-Math.PI / 2}
+                onPointerDown={onPointerDown}
+                onPointerMove={onPointerMove}
+                onClick={onClick}
+            >
+                <planeGeometry
+                    args={[SCENE_SURFACE_SIZE, SCENE_SURFACE_SIZE]}
+                />
+                <meshBasicMaterial transparent opacity={0} />
+            </mesh>
+            <LaneConnectorOverlay graph={laneGraph} network={network} />
+        </>
     );
 }
 

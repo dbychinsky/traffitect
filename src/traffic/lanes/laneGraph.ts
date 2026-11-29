@@ -136,6 +136,8 @@ export interface LaneGraph {
     readonly excludedByMovementRestrictionConnectionIds?: readonly LaneConnectionId[];
     /** Persisted custom owners without any physically valid selected movement. */
     readonly unavailableMovementConfigurationOwnerKeys?: readonly string[];
+    /** Explicit destination keys that have no physically valid candidate. */
+    readonly unavailableExplicitConnectionKeys?: readonly string[];
 }
 
 interface LaneLayout {
@@ -294,6 +296,38 @@ export function buildLaneGraph(network: RoadNetwork): LaneGraph {
         unavailableMovementConfigurationOwnerKeys: Object.freeze(
             effectiveResolution.unavailableConfigurationOwnerKeys,
         ),
+        unavailableExplicitConnectionKeys: Object.freeze(
+            getLaneMovementConfigurations(network)
+                .flatMap((configuration) =>
+                    configuration.mode !== 'explicit'
+                        ? []
+                        : configuration.destinations
+                              .filter((destination) => {
+                                  const sourceId =
+                                      createLaneMovementOwnerLaneId(
+                                          configuration,
+                                      );
+                                  const targetId =
+                                      createLaneMovementOwnerLaneId({
+                                          ...destination,
+                                          nodeId: configuration.nodeId,
+                                      });
+                                  return !candidateConnections.some(
+                                      (connection) =>
+                                          connection.nodeId ===
+                                              configuration.nodeId &&
+                                          connection.sourceLaneId ===
+                                              sourceId &&
+                                          connection.targetLaneId === targetId,
+                                  );
+                              })
+                              .map(
+                                  (destination) =>
+                                      `${createLaneMovementOwnerKey(configuration)}->${createLaneMovementOwnerLaneId({ ...destination, nodeId: configuration.nodeId })}`,
+                              ),
+                )
+                .sort(),
+        ),
     });
 }
 
@@ -336,7 +370,7 @@ function resolveEffectiveLaneConnections(
                           createLaneMovementOwner(sourceLane),
                       ),
                   );
-        if (configuration?.mode !== 'custom') {
+        if (configuration === undefined || configuration.mode === 'automatic') {
             connections.push(connection);
         }
     }
@@ -354,33 +388,36 @@ function resolveEffectiveLaneConnections(
                       ),
                   );
 
-        if (configuration?.mode !== 'custom') {
+        if (configuration === undefined || configuration.mode === 'automatic') {
             continue;
         }
-        if (configuration.allowedMovements.includes(connection.movement)) {
+        if (
+            configuration.mode === 'custom'
+                ? configuration.allowedMovements.includes(connection.movement)
+                : configuration.destinations.some(
+                      (destination) =>
+                          createLaneMovementOwnerLaneId({
+                              ...destination,
+                              nodeId: configuration.nodeId,
+                          }) === connection.targetLaneId,
+                  )
+        ) {
             connections.push(connection);
         } else {
             excludedConnectionIds.push(connection.id);
         }
     }
 
-    const effectiveMovementKeys: ReadonlySet<string> = new Set(
-        connections.map((connection) =>
-            createLaneMovementKey(connection.sourceLaneId, connection.movement),
-        ),
-    );
     const unavailableConfigurationOwnerKeys: readonly string[] =
         getLaneMovementConfigurations(network)
             .filter(
                 (configuration) =>
-                    configuration.mode === 'custom' &&
-                    !configuration.allowedMovements.some((movement) =>
-                        effectiveMovementKeys.has(
-                            createLaneMovementKey(
-                                createLaneMovementOwnerLaneId(configuration),
-                                movement,
-                            ),
-                        ),
+                    configuration.mode !== 'automatic' &&
+                    !connections.some(
+                        (connection) =>
+                            connection.sourceLaneId ===
+                                createLaneMovementOwnerLaneId(configuration) &&
+                            connection.nodeId === configuration.nodeId,
                     ),
             )
             .map(createLaneMovementOwnerKey)
@@ -406,13 +443,6 @@ function createLaneMovementOwner(lane: Lane): LaneMovementOwner {
 
 function createLaneMovementOwnerLaneId(owner: LaneMovementOwner): LaneId {
     return `${owner.segmentId}:${owner.direction}:${owner.laneIndex}`;
-}
-
-function createLaneMovementKey(
-    sourceLaneId: LaneId,
-    movement: LaneMovementType,
-): string {
-    return `${sourceLaneId}:${movement}`;
 }
 
 function createVehicleAwareConnectionIds(

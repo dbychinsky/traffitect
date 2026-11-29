@@ -80,7 +80,7 @@ The logical editor operation and draft remain intact.
 
 `RoadEditorInput` reuses its existing selection functions to update hover
 state from the persistent mobile target for signs, crosswalks, traffic-control
-markings, longitudinal markings, and road removal.
+markings, longitudinal markings, pavement words, and road removal.
 
 ## Shared contextual tool actions
 

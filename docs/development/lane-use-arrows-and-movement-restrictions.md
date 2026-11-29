@@ -116,6 +116,35 @@ movement.
 The development network exporter includes `laneMovements` and rejects invalid
 serialized values.
 
+## Explicit Lane Connections
+
+The `explicit` lane movement mode stores outgoing lane owners using segment,
+direction, and lane index.
+The incoming owner also contains the junction node.
+The graph resolves explicit assignments only against candidate connections with
+validated trajectories.
+It does not substitute another destination when an assignment becomes invalid.
+`unavailableExplicitConnectionKeys` identifies invalid destinations and
+`unavailableMovementConfigurationOwnerKeys` identifies owners with no exits.
+
+Initializing explicit mode copies the current effective connections.
+Initialization is rejected when an effective connection cannot be represented
+by a validated candidate.
+An individual candidate can be toggled while at least one valid exit remains.
+Restoring automatic assignment preserves the independent arrow visibility.
+The movement-type editor preserves selected destinations for unchanged
+directions and uses valid candidates for newly enabled directions.
+
+Segment splits remap both incoming and outgoing ownership to the replacement
+segment at the original junction.
+Deleted or physically invalid destinations remain stored but do not enter the
+effective graph.
+This preserves their identity for diagnostics and later repair.
+Older automatic and movement-type configurations keep their previous meaning.
+The JSON parser accepts both legacy and explicit configurations.
+The existing editor store records connection changes in undo and redo history.
+The Lane Connector presents these choices in the Traffic Management catalogue.
+
 ## Verification
 
 Automated coverage validates custom restrictions, hidden-arrow independence,
@@ -134,6 +163,12 @@ Active-vehicle reconciliation runs only after a lane-use configuration edit.
 
 An active vehicle with no legal continuation is paused rather than being
 teleported, moved to another lane, or deleted.
+Its destination is retained so a later graph reconciliation can restore a
+valid route.
+The general resume command does not move a vehicle waiting for a route.
+Reconciliation retains the simulation options, fixed-step progress, and
+vehicle dynamics.
+An explicitly paused simulation remains paused when a route becomes available.
 
 ## Manual Acceptance Checklist
 

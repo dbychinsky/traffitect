@@ -20,6 +20,7 @@ import type {
 import {
     createLaneMovementOwnerKey,
     normalizeLaneMovementTypes,
+    type LaneConnectionDestination,
     type LaneMovementConfiguration,
     type LaneMovementOwner,
 } from '#/traffic/lanes/laneMovementConfiguration';
@@ -329,7 +330,7 @@ export function getLaneMovementConfiguration(
 }
 
 /**
- * Saves one validated custom movement selection and makes its arrow visible.
+ * Saves one validated custom movement selection and preserves arrow visibility.
  *
  * Callers must validate that each selected movement has a physically valid
  * candidate and that the selection leaves at least one lane exit.
@@ -348,14 +349,40 @@ export function setCustomLaneMovementConfiguration(
         return null;
     }
 
+    const current = getLaneMovementConfiguration(network, edit.owner);
     const configuration: LaneMovementConfiguration = Object.freeze({
         ...edit.owner,
         allowedMovements,
-        arrowVisibility: 'visible',
+        arrowVisibility: current?.arrowVisibility ?? 'visible',
         mode: 'custom',
     });
 
     return replaceLaneMovementConfiguration(network, configuration);
+}
+
+/**
+ * Stores a candidate-validated explicit set of outgoing lane owners.
+ *
+ * Callers must check physical candidates and retain at least one valid exit.
+ */
+export function setExplicitLaneMovementConfiguration(
+    network: RoadNetwork,
+    owner: LaneMovementOwner,
+    destinations: readonly LaneConnectionDestination[],
+): RoadNetwork | null {
+    if (
+        !isValidLaneMovementOwner(network, owner) ||
+        destinations.length === 0
+    ) {
+        return null;
+    }
+    const current = getLaneMovementConfiguration(network, owner);
+    return replaceLaneMovementConfiguration(network, {
+        ...owner,
+        arrowVisibility: current?.arrowVisibility ?? 'visible',
+        destinations,
+        mode: 'explicit',
+    });
 }
 
 /**
@@ -897,7 +924,25 @@ export function remapCrosswalkOverridesForSplitSegment(
 
     return createMarkingConfiguration({
         crosswalks: configuration.crosswalks.map(remapApproach),
-        laneMovements: (configuration.laneMovements ?? []).map(remapApproach),
+        laneMovements: (configuration.laneMovements ?? []).map((movement) => {
+            const remapped = remapApproach(movement);
+            return remapped.mode !== 'explicit'
+                ? remapped
+                : {
+                      ...remapped,
+                      destinations: remapped.destinations.map((destination) => {
+                          const target = remapApproach({
+                              ...destination,
+                              nodeId: movement.nodeId,
+                          });
+                          return {
+                              direction: target.direction,
+                              laneIndex: target.laneIndex,
+                              segmentId: target.segmentId,
+                          };
+                      }),
+                  };
+        }),
         longitudinalMarkings: configuration.longitudinalMarkings ?? [],
         pavementWords: configuration.pavementWords ?? [],
         segmentCrosswalks: configuration.segmentCrosswalks ?? [],
@@ -1338,7 +1383,19 @@ function createMarkingConfiguration(
                                             ...configuration.allowedMovements,
                                         ]),
                                     }
-                                  : { ...configuration },
+                                  : configuration.mode === 'explicit'
+                                    ? {
+                                          ...configuration,
+                                          destinations: Object.freeze(
+                                              configuration.destinations.map(
+                                                  (destination) =>
+                                                      Object.freeze({
+                                                          ...destination,
+                                                      }),
+                                              ),
+                                          ),
+                                      }
+                                    : { ...configuration },
                           ),
                       ),
                   ),
@@ -1519,16 +1576,33 @@ function areLaneMovementConfigurationsEqual(
                 configuration.mode === candidate.mode &&
                 createLaneMovementOwnerKey(configuration) ===
                     createLaneMovementOwnerKey(candidate) &&
-                (configuration.mode !== 'custom'
+                (configuration.mode === 'automatic'
                     ? candidate.mode === 'automatic'
-                    : candidate.mode === 'custom' &&
-                      configuration.allowedMovements.length ===
-                          candidate.allowedMovements.length &&
-                      configuration.allowedMovements.every(
-                          (movement, movementIndex) =>
-                              movement ===
-                              candidate.allowedMovements[movementIndex],
-                      ))
+                    : configuration.mode === 'custom'
+                      ? candidate.mode === 'custom' &&
+                        configuration.allowedMovements.length ===
+                            candidate.allowedMovements.length &&
+                        configuration.allowedMovements.every(
+                            (movement, movementIndex) =>
+                                movement ===
+                                candidate.allowedMovements[movementIndex],
+                        )
+                      : candidate.mode === 'explicit' &&
+                        configuration.destinations.length ===
+                            candidate.destinations.length &&
+                        configuration.destinations.every(
+                            (destination, destinationIndex) => {
+                                const target =
+                                    candidate.destinations[destinationIndex];
+                                return (
+                                    destination.direction ===
+                                        target.direction &&
+                                    destination.laneIndex ===
+                                        target.laneIndex &&
+                                    destination.segmentId === target.segmentId
+                                );
+                            },
+                        ))
             );
         })
     );
@@ -1581,6 +1655,7 @@ function isValidLaneMovementConfiguration(
     return (
         isValidLaneMovementOwner(network, configuration) &&
         (configuration.mode === 'automatic' ||
+            configuration.mode === 'explicit' ||
             normalizeLaneMovementTypes(configuration.allowedMovements).length >
                 0)
     );

@@ -6,9 +6,11 @@ import { createRoadNetwork } from '#/roads/network';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 import { useHudStore } from '#/state/hudStore';
 import { DEFAULT_LONGITUDINAL_MARKING_TOOL_SETTINGS } from '#/state/longitudinalMarkingEditing';
+import { useLaneConnectorStore } from '#/state/laneConnectorStore';
 
 describe('EditorHud', () => {
     beforeEach(() => {
+        useLaneConnectorStore.getState().deactivate();
         useHudStore.setState({
             activeCategory: null,
             isGlobalPanelCollapsed: true,
@@ -36,6 +38,19 @@ describe('EditorHud', () => {
             longitudinalMarkingAnchor: null,
             undoStack: [],
         });
+    });
+
+    it('opens the Lane Connector from Traffic Management', () => {
+        render(<EditorHud />);
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Traffic Management' }),
+        );
+        fireEvent.click(screen.getByRole('button', { name: 'Lane Connector' }));
+        expect(useLaneConnectorStore.getState().isActive).toBe(true);
+        expect(useRoadEditorStore.getState().isLaneMovementToolActive).toBe(
+            true,
+        );
+        expect(screen.getByText('Select a junction.')).toBeInTheDocument();
     });
 
     it('opens one shallow catalogue and closes it from its active category', () => {

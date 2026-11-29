@@ -11,6 +11,7 @@ interface ToolCategoryDefinition {
 
 const TOOL_CATEGORIES: readonly ToolCategoryDefinition[] = Object.freeze([
     { icon: 'straight', id: 'roads' },
+    { icon: 'arrow-right', id: 'traffic-management' },
     { icon: 'markings', id: 'markings' },
     { icon: 'stop-sign', id: 'signs' },
     { icon: 'remove', id: 'demolition' },

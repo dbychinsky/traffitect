@@ -6,6 +6,7 @@ import { ToolCategoryRail } from '#/components/Hud/ToolCategoryRail';
 import { useRoadEditorStore, type RoadShape } from '#/state/roadEditorStore';
 import { useHudStore } from '#/state/hudStore';
 import { useEditorToolActions } from '#/components/Hud/useEditorToolActions';
+import { useLaneConnectorStore } from '#/state/laneConnectorStore';
 import styles from './EditorHud.module.css';
 
 /**
@@ -117,6 +118,7 @@ function useEditorKeyboardShortcuts(): void {
                 return;
             }
             if (event.key.toLowerCase() === 'r') {
+                useLaneConnectorStore.getState().deactivate();
                 activateRoadTool();
                 return;
             }
@@ -129,6 +131,11 @@ function useEditorKeyboardShortcuts(): void {
                 return;
             }
             if (event.key !== 'Escape') {
+                return;
+            }
+            if (useLaneConnectorStore.getState().isActive) {
+                useLaneConnectorStore.getState().deactivate();
+                useRoadEditorStore.getState().selectLaneMovementTool(false);
                 return;
             }
             if (draft !== null) {

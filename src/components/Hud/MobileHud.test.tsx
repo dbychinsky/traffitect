@@ -31,7 +31,9 @@ describe('MobileHud', () => {
             screen.getByRole('navigation', {
                 name: 'Editor tool categories',
             }),
-        ).toHaveTextContent('RoadsMarkingsSignsRemoveOptions');
+        ).toHaveTextContent(
+            'RoadsTraffic ManagementMarkingsSignsRemoveOptions',
+        );
     });
 
     it('opens a category catalogue and keeps the selected tool after hiding it', () => {

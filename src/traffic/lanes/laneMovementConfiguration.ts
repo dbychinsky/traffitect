@@ -24,6 +24,15 @@ export interface LaneMovementOwner {
 export type LaneUseArrowVisibility = 'hidden' | 'visible';
 
 /**
+ * Identifies an outgoing lane at the source owner's junction.
+ */
+export interface LaneConnectionDestination {
+    readonly direction: LaneDirection;
+    readonly laneIndex: number;
+    readonly segmentId: RoadSegmentId;
+}
+
+/**
  * Stores the player-controlled lane movement policy and independent arrow state.
  *
  * Automatic configurations omit `allowedMovements` and restore the default
@@ -38,6 +47,11 @@ export type LaneMovementConfiguration =
           readonly allowedMovements: readonly LaneMovementType[];
           readonly arrowVisibility: LaneUseArrowVisibility;
           readonly mode: 'custom';
+      })
+    | (LaneMovementOwner & {
+          readonly destinations: readonly LaneConnectionDestination[];
+          readonly arrowVisibility: LaneUseArrowVisibility;
+          readonly mode: 'explicit';
       });
 
 /**

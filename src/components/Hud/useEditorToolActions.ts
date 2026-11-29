@@ -17,6 +17,7 @@ import {
     type HudToolCategory,
     type HudToolId,
 } from '#/state/hudStore';
+import { useLaneConnectorStore } from '#/state/laneConnectorStore';
 
 interface EditorToolActionsOptions {
     readonly closeCatalogueAfterToolSelection?: boolean;
@@ -69,6 +70,7 @@ export function useEditorToolActions(
     );
 
     function clearActiveEditor(): void {
+        useLaneConnectorStore.getState().deactivate();
         deactivateRoadTool();
         selectCrosswalkEditMode(null);
         selectTrafficSignMode(null);
@@ -102,6 +104,10 @@ export function useEditorToolActions(
             );
         } else if (tool.id === 'lane-lines') {
             useRoadEditorStore.getState().selectLongitudinalMarkingTool(true);
+        } else if (tool.id === 'lane-connector') {
+            selectLaneMovementTool(true);
+            useRoadEditorStore.setState({ selectedLaneMovementOwner: null });
+            useLaneConnectorStore.getState().activate();
         } else if (tool.id === 'lane-arrows') {
             selectLaneMovementTool(true);
         } else if (isHudPavementWordTool(tool.id)) {

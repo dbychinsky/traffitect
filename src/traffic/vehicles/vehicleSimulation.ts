@@ -144,6 +144,8 @@ const STOP_SIGN_COMPLETION_TOLERANCE: number = 0.08;
  * Runs multiple vehicles over immutable routes using shared fixed steps.
  */
 export class VehicleSimulation {
+    private simulationOptions: VehicleSimulationOptions;
+    private isPausedByUser: boolean = false;
     private accumulatedSeconds: number = 0;
     private readonly comfortableBrakingDeceleration: number;
     private readonly fixedStepSeconds: number;
@@ -163,6 +165,7 @@ export class VehicleSimulation {
     private readonly defaultRoute: VehicleRoute | null;
     private readonly completedVehicles: Map<VehicleId, Vehicle> = new Map();
     private readonly vehicles: Map<VehicleId, VehicleRuntime> = new Map();
+    private readonly vehiclesWaitingForRoute: Set<VehicleId> = new Set();
     private readonly graph: LaneGraph;
     private readonly junctionCoordinator: JunctionCoordinator;
     private transientConnectionIds: ReadonlySet<string> = new Set();
@@ -193,6 +196,7 @@ export class VehicleSimulation {
         route: VehicleRoute | null = null,
         options: VehicleSimulationOptions = {},
     ) {
+        this.simulationOptions = { ...options };
         this.fixedStepSeconds = resolveFixedStepSeconds(
             options.fixedStepSeconds,
         );
@@ -243,6 +247,7 @@ export class VehicleSimulation {
      * teleports, or removes a running vehicle.
      */
     updateCrossingStops(crossingStops: readonly JunctionCrossingStop[]): void {
+        this.simulationOptions = { ...this.simulationOptions, crossingStops };
         this.crossingStopDistancesByConnection = createCrossingStopDistances(
             this.graph,
             crossingStops,
@@ -272,8 +277,31 @@ export class VehicleSimulation {
         const nextSimulation: VehicleSimulation = new VehicleSimulation(
             admittedConnectionGraph,
             null,
-            options,
+            { ...this.simulationOptions, ...options },
         );
+        nextSimulation.accumulatedSeconds = this.accumulatedSeconds;
+        nextSimulation.simulationSeconds = this.simulationSeconds;
+        nextSimulation.isPausedByUser = this.isPausedByUser;
+        nextSimulation.gridlockCheckSeconds = this.gridlockCheckSeconds;
+        nextSimulation.rerouteCount = this.rerouteCount;
+        nextSimulation.blockedExitAdmissionDenials =
+            this.blockedExitAdmissionDenials;
+        nextSimulation.deadlockBreakResolutions = this.deadlockBreakResolutions;
+        nextSimulation.deadlockRecoveryAttempts = this.deadlockRecoveryAttempts;
+        nextSimulation.priorityCycleResolutions = this.priorityCycleResolutions;
+        nextSimulation.resolvedDeadlocks = this.resolvedDeadlocks;
+        nextSimulation.successfulJunctionExits = this.successfulJunctionExits;
+        nextSimulation.totalJunctionAdmissions = this.totalJunctionAdmissions;
+        nextSimulation.stoppedLeaderId = this.stoppedLeaderId;
+        for (const [id, vehicle] of this.completedVehicles) {
+            nextSimulation.completedVehicles.set(id, vehicle);
+        }
+        for (const [key, time] of this.deadlockFirstObservedSecondsByKey) {
+            nextSimulation.deadlockFirstObservedSecondsByKey.set(key, time);
+        }
+        for (const key of this.deadlockGroupKeys) {
+            nextSimulation.deadlockGroupKeys.add(key);
+        }
         nextSimulation.transientConnectionIds = getTransientConnectionIds(
             nextGraph,
             admittedConnectionGraph,
@@ -281,13 +309,23 @@ export class VehicleSimulation {
 
         for (const runtime of this.vehicles.values()) {
             const restoredRoute: ReconciledVehicleRoute | null =
-                createReconciledVehicleRoute(runtime, nextGraph, this.graph);
+                createReconciledVehicleRoute(
+                    runtime,
+                    nextGraph,
+                    this.graph,
+                    this.vehiclesWaitingForRoute.has(runtime.currentVehicle.id),
+                );
 
-            if (restoredRoute === null) {
-                continue;
+            if (
+                restoredRoute === null ||
+                !nextSimulation.restoreVehicleRuntime(
+                    runtime,
+                    restoredRoute,
+                    this.vehiclesWaitingForRoute.has(runtime.currentVehicle.id),
+                )
+            ) {
+                nextSimulation.retainWaitingVehicle(runtime);
             }
-
-            nextSimulation.restoreVehicleRuntime(runtime, restoredRoute);
         }
 
         return nextSimulation;
@@ -361,6 +399,7 @@ export class VehicleSimulation {
         }
 
         this.completedVehicles.delete(vehicleId);
+        this.vehiclesWaitingForRoute.delete(vehicleId);
         this.vehicles.set(vehicleId, runtime);
         return runtime.currentVehicle;
     }
@@ -396,6 +435,7 @@ export class VehicleSimulation {
      * Pauses every running vehicle without changing route positions.
      */
     pause(): void {
+        this.isPausedByUser = true;
         this.setMovementState('paused', 0);
     }
 
@@ -403,6 +443,7 @@ export class VehicleSimulation {
      * Resumes every paused vehicle on its current lane or connection.
      */
     resume(): void {
+        this.isPausedByUser = false;
         this.setMovementState('running');
     }
 
@@ -471,7 +512,9 @@ export class VehicleSimulation {
         this.accumulatedSeconds = 0;
 
         if (vehicleId === undefined) {
+            this.isPausedByUser = false;
             this.vehicles.clear();
+            this.vehiclesWaitingForRoute.clear();
             this.completedVehicles.clear();
             this.junctionCoordinator.reset();
             this.blockedExitAdmissionDenials = 0;
@@ -493,6 +536,7 @@ export class VehicleSimulation {
         }
 
         this.vehicles.delete(vehicleId);
+        this.vehiclesWaitingForRoute.delete(vehicleId);
         this.completedVehicles.delete(vehicleId);
         this.physicalCollisionBlockerIdsByVehicle.delete(vehicleId);
         if (this.stoppedLeaderId === vehicleId) {
@@ -833,32 +877,64 @@ export class VehicleSimulation {
     private restoreVehicleRuntime(
         runtime: VehicleRuntime,
         restoredRoute: ReconciledVehicleRoute,
-    ): void {
+        wasWaitingForRoute: boolean,
+    ): boolean {
         const vehicle: Vehicle = runtime.currentVehicle;
         const routePaths: readonly VehicleRoutePath[] =
             resolveVehicleRoutePaths(this.graph, restoredRoute.route);
 
         if (routePaths.length !== restoredRoute.route.steps.length) {
-            return;
+            return false;
         }
 
         const restoredRuntime: VehicleRuntime = createVehicleRuntime(
             vehicle.id,
             restoredRoute.route,
             routePaths,
-            this.createVehicleDynamics(
-                vehicle.id,
-                vehicle.desiredSpeed,
-                vehicle.vehicleTypeId,
-            ),
+            runtime.dynamics,
             restoredRoute.initialDistance,
             vehicle.speed,
             vehicle.vehicleTypeId,
         );
-        if (restoredRoute.shouldPause || vehicle.movementState === 'paused') {
+        for (const connectionId of runtime.avoidedConnectionIds) {
+            restoredRuntime.avoidedConnectionIds.add(connectionId);
+        }
+        restoredRuntime.completedStopConnectionId =
+            runtime.completedStopConnectionId;
+        restoredRuntime.gratitudeHazardFlashElapsedSeconds =
+            runtime.gratitudeHazardFlashElapsedSeconds;
+        restoredRuntime.headlightFlashElapsedSeconds =
+            runtime.headlightFlashElapsedSeconds;
+        restoredRuntime.isGratitudePending = runtime.isGratitudePending;
+        restoredRuntime.reactionDelayRemainingSeconds =
+            runtime.reactionDelayRemainingSeconds;
+        restoredRuntime.standstillSeconds = runtime.standstillSeconds;
+        if (
+            restoredRoute.shouldPause ||
+            this.isPausedByUser ||
+            (vehicle.movementState === 'paused' && !wasWaitingForRoute)
+        ) {
             restorePausedVehicleRuntime(restoredRuntime);
         }
+        if (restoredRoute.shouldPause) {
+            this.vehiclesWaitingForRoute.add(vehicle.id);
+        }
         this.vehicles.set(vehicle.id, restoredRuntime);
+        return true;
+    }
+
+    private retainWaitingVehicle(runtime: VehicleRuntime): void {
+        const stoppedVehicle: Vehicle = Object.freeze({
+            ...runtime.currentVehicle,
+            movementState: 'paused',
+            speed: 0,
+        });
+        this.vehicles.set(stoppedVehicle.id, {
+            ...runtime,
+            currentVehicle: stoppedVehicle,
+            previousVehicle: stoppedVehicle,
+        });
+        this.vehiclesWaitingForRoute.add(stoppedVehicle.id);
     }
 
     private findLeadingVehicle(): VehicleRuntime | null {
@@ -1835,7 +1911,10 @@ export class VehicleSimulation {
                 (movementState === 'paused' &&
                     runtime.currentVehicle.movementState !== 'running') ||
                 (movementState === 'running' &&
-                    runtime.currentVehicle.movementState !== 'paused')
+                    (runtime.currentVehicle.movementState !== 'paused' ||
+                        this.vehiclesWaitingForRoute.has(
+                            runtime.currentVehicle.id,
+                        )))
             ) {
                 continue;
             }
@@ -1956,6 +2035,7 @@ function createReconciledVehicleRoute(
     runtime: VehicleRuntime,
     nextGraph: LaneGraph,
     previousGraph: LaneGraph,
+    wasWaitingForRoute: boolean,
 ): ReconciledVehicleRoute | null {
     const vehicle: Vehicle = runtime.currentVehicle;
     const currentPath = vehicle.path;
@@ -1967,12 +2047,17 @@ function createReconciledVehicleRoute(
         return createAdmittedConnectionRoute(runtime, nextGraph, previousGraph);
     }
 
-    return createLaneReconciliationRoute(runtime, nextGraph);
+    return createLaneReconciliationRoute(
+        runtime,
+        nextGraph,
+        wasWaitingForRoute,
+    );
 }
 
 function createLaneReconciliationRoute(
     runtime: VehicleRuntime,
     nextGraph: LaneGraph,
+    wasWaitingForRoute: boolean,
 ): ReconciledVehicleRoute | null {
     const vehicle: Vehicle = runtime.currentVehicle;
     const currentPath = vehicle.path;
@@ -1988,6 +2073,7 @@ function createLaneReconciliationRoute(
         start,
     );
     if (
+        !wasWaitingForRoute &&
         suffixRoute !== null &&
         resolveVehicleRoutePaths(nextGraph, suffixRoute).length ===
             suffixRoute.steps.length
@@ -2012,6 +2098,9 @@ function createLaneReconciliationRoute(
     return {
         initialDistance: 0,
         route: {
+            ...(runtime.route?.destination === undefined
+                ? {}
+                : { destination: runtime.route.destination }),
             start,
             steps: Object.freeze([{ id: start.laneId, kind: 'lane' }]),
         },
