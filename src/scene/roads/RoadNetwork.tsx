@@ -59,6 +59,11 @@ import type { TrafficControlMarkingSelection } from '#/roads/markings/trafficCon
 import { resolveSectionLongitudinalOverrides } from '#/roads/markings/longitudinalMarkingResolution';
 import type { LongitudinalMarkingSelection } from '#/roads/markings/longitudinalMarkingPlacement';
 import {
+    createPavementWordPlacementContext,
+    resolvePavementWordPlacements,
+    type PavementWordRenderPlacement,
+} from '#/roads/markings/pavementWordPlacement';
+import {
     getLongitudinalMarkingEditError,
     getLongitudinalMarkingInterval,
     type LongitudinalMarkingToolSettings,
@@ -180,6 +185,34 @@ export function RoadNetwork(): ReactElement {
         () => buildMapCrosswalks(network, layout, laneGraph, markingStandard),
         [laneGraph, layout, markingStandard, network],
     );
+    const pavementWordPlacements = useMemo(
+        () =>
+            resolvePavementWordPlacements(
+                createPavementWordPlacementContext(
+                    network,
+                    layout,
+                    markingStandard,
+                    crosswalks,
+                ),
+            ),
+        [crosswalks, layout, markingStandard, network],
+    );
+    const hoveredPavementWord = useRoadEditorStore(
+        (state) => state.hoveredPavementWord,
+    );
+    const displayedPavementWordPlacements: readonly PavementWordRenderPlacement[] =
+        useMemo(
+            () =>
+                hoveredPavementWord?.placement === null ||
+                hoveredPavementWord?.placement === undefined ||
+                hoveredPavementWord.isExisting
+                    ? pavementWordPlacements
+                    : [
+                          ...pavementWordPlacements,
+                          hoveredPavementWord.placement,
+                      ],
+            [hoveredPavementWord, pavementWordPlacements],
+        );
     const markingLayout: RoadMarkingLayout = useMemo(
         () =>
             buildRoadMarkings(layout, {
@@ -192,6 +225,7 @@ export function RoadNetwork(): ReactElement {
                     layout,
                     markingStandard,
                 ),
+                pavementWordPlacements: displayedPavementWordPlacements,
                 standardId: activeRegion.roadMarkingStandardId,
                 trafficControlOverrides:
                     getTrafficControlMarkingOverrides(network),
@@ -204,6 +238,7 @@ export function RoadNetwork(): ReactElement {
             layout,
             markingStandard,
             network,
+            displayedPavementWordPlacements,
         ],
     );
     const crosswalkStripes: readonly CrosswalkStripeMarking[] = useMemo(

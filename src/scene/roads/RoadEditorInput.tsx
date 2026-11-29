@@ -47,7 +47,10 @@ import {
     type MapSettings,
 } from '#/config/regions/regionConfig';
 import { CURRENT_MAP_ROADSIDE_TREATMENT } from '#/config/roadsideTreatmentConfig';
-import type { CrosswalkEditMode } from '#/state/roadEditorStore';
+import type {
+    CrosswalkEditMode,
+    PavementWordEditorMode,
+} from '#/state/roadEditorStore';
 import type { TrafficControlMarkingEditMode } from '#/state/trafficControlMarkingEditing';
 import type { TrafficControlMarkingApproach } from '#/roads/markings/roadMarkingConfiguration';
 import {
@@ -65,6 +68,11 @@ import { getLaneMovementEditorSelection } from '#/state/laneMovementEditing';
 import { editorConstructionController } from '#/scene/input/editorConstructionController';
 import { useInterfaceLayout } from '#/components/Hud/useInterfaceLayout';
 import { useTouchPointerPresentationStore } from '#/state/touchPointerPresentationStore';
+import type { PavementWordSelection } from '#/roads/markings/pavementWordPlacement';
+import {
+    createPavementWordPlacementContext,
+    findPavementWordSelection,
+} from '#/roads/markings/pavementWordPlacement';
 
 const INPUT_SURFACE_ELEVATION: number = 0.01;
 const RIGHT_CLICK_MOVEMENT_THRESHOLD: number = 4;
@@ -94,6 +102,17 @@ export function RoadEditorInput(): ReactElement {
     );
     const selectedSegmentCrosswalkId: string | null = useRoadEditorStore(
         (state) => state.selectedSegmentCrosswalkId,
+    );
+    const pavementWordEditMode: PavementWordEditorMode | null =
+        useRoadEditorStore((state) => state.pavementWordEditMode);
+    const selectedPavementWordId: string | null = useRoadEditorStore(
+        (state) => state.selectedPavementWordId,
+    );
+    const setHoveredPavementWord = useRoadEditorStore(
+        (state) => state.setHoveredPavementWord,
+    );
+    const editPavementWord = useRoadEditorStore(
+        (state) => state.editPavementWord,
     );
     const trafficControlMarkingEditMode: TrafficControlMarkingEditMode | null =
         useRoadEditorStore((state) => state.trafficControlMarkingEditMode);
@@ -194,7 +213,8 @@ export function RoadEditorInput(): ReactElement {
 
     const crosswalks: readonly RoadCrosswalk[] = useMemo(
         () =>
-            trafficControlMarkingEditMode === null
+            trafficControlMarkingEditMode === null &&
+            pavementWordEditMode === null
                 ? []
                 : buildMapCrosswalks(
                       network,
@@ -208,6 +228,7 @@ export function RoadEditorInput(): ReactElement {
             network,
             roadMarkingStandard,
             trafficControlMarkingEditMode,
+            pavementWordEditMode,
         ],
     );
 
@@ -245,6 +266,31 @@ export function RoadEditorInput(): ReactElement {
                 longitudinalMarkingAnchor,
             ),
         [longitudinalMarkingAnchor, network, roadMarkingStandard],
+    );
+
+    const findPavementWord = useCallback(
+        (pointerPoint: RoadPoint): PavementWordSelection | null =>
+            pavementWordEditMode === null
+                ? null
+                : findPavementWordSelection(
+                      createPavementWordPlacementContext(
+                          network,
+                          layout,
+                          roadMarkingStandard,
+                          crosswalks,
+                      ),
+                      pavementWordEditMode,
+                      pointerPoint,
+                      selectedPavementWordId,
+                  ),
+        [
+            crosswalks,
+            layout,
+            network,
+            pavementWordEditMode,
+            roadMarkingStandard,
+            selectedPavementWordId,
+        ],
     );
 
     function findLaneMovementOwner(
@@ -308,6 +354,11 @@ export function RoadEditorInput(): ReactElement {
                 return;
             }
 
+            if (pavementWordEditMode !== null) {
+                setHoveredPavementWord(findPavementWord(pointerPoint));
+                return;
+            }
+
             if (crosswalkEditMode !== null) {
                 setHoveredCrosswalkApproach(
                     findNearestCrosswalkApproach(
@@ -363,12 +414,15 @@ export function RoadEditorInput(): ReactElement {
             roadMarkingStandard,
             selectedSegmentCrosswalkId,
             selectionMode,
+            pavementWordEditMode,
             trafficControlMarkingEditMode,
             trafficSignEditMode,
             findLongitudinalMarking,
+            findPavementWord,
             findTrafficControlMarking,
             setHoveredCrosswalkApproach,
             setHoveredLongitudinalMarking,
+            setHoveredPavementWord,
             setHoveredRoadConnection,
             setHoveredRoadSegment,
             setHoveredTrafficControlMarking,
@@ -415,6 +469,7 @@ export function RoadEditorInput(): ReactElement {
         roadMarkingStandard,
         selectedSegmentCrosswalkId,
         selectionMode,
+        pavementWordEditMode,
         trafficControlMarkingEditMode,
         trafficSignEditMode,
         updateHoveredSelection,
@@ -558,6 +613,15 @@ export function RoadEditorInput(): ReactElement {
 
             if (selection !== null) {
                 editTrafficControlMarking(selection);
+            }
+            return;
+        }
+
+        if (pavementWordEditMode !== null) {
+            const selection: PavementWordSelection | null =
+                findPavementWord(pointerPoint);
+            if (selection !== null) {
+                editPavementWord(selection);
             }
             return;
         }

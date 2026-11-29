@@ -26,6 +26,17 @@ describe('TouchGestureOwnership', () => {
         expect(ownership.isCameraOwner()).toBe(true);
     });
 
+    it('does not restore editor ownership while a remaining finger is down', () => {
+        const ownership: TouchGestureOwnership = new TouchGestureOwnership();
+
+        ownership.begin(1, true);
+        ownership.begin(2, true);
+
+        expect(ownership.end(2)).toBe('waiting-for-release');
+        expect(ownership.isEditorOwner(1)).toBe(false);
+        expect(ownership.isWaitingForRelease()).toBe(true);
+    });
+
     it('waits for all pointers to end after multi-touch navigation', () => {
         const ownership: TouchGestureOwnership = new TouchGestureOwnership();
 

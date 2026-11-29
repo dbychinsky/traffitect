@@ -57,6 +57,9 @@ import {
     type LaneUseArrowId,
 } from '#/roads/markings/pavementSymbolGeometry';
 import type { IslandCrosshatchPattern } from '#/roads/markings/islandMarkingGeometry';
+import { placePavementWords } from '#/roads/markings/pavementWordGeometry';
+import type { PavementWordRenderPlacement } from '#/roads/markings/pavementWordPlacement';
+import { PAVEMENT_WORD_TEMPLATES } from '#/roads/markings/pavementMarkingCatalog';
 
 /**
  * Defines the inset for ordinary junction-facing section markings in scene
@@ -135,6 +138,8 @@ export interface BuildRoadMarkingsOptions {
     readonly laneGraph?: LaneGraph;
     /** Persisted visible lane-use arrow configurations. */
     readonly laneMovementConfigurations?: readonly LaneMovementConfiguration[];
+    /** Resolved semantic pavement word placements for the current network. */
+    readonly pavementWordPlacements?: readonly PavementWordRenderPlacement[];
     readonly standardId?: RoadMarkingStandardId;
     /**
      * Player overrides of the STOP and YIELD markings, applied together with
@@ -379,6 +384,26 @@ export function buildRoadMarkings(
             ),
         );
     }
+    markings.push(
+        ...(options.pavementWordPlacements ?? []).map(
+            (placement): PavementSymbolRoadMarking => ({
+                color: 'white',
+                id: placement.id,
+                kind: 'pavement-symbol',
+                parent: {
+                    id: placement.id,
+                    type: 'section',
+                },
+                polygons: placePavementWords(placement.layout, placement.pose),
+                role: 'pavement-message',
+                symbol: {
+                    type: 'word-message',
+                    words: PAVEMENT_WORD_TEMPLATES[placement.templateId]
+                        .wordsInTravelOrder,
+                },
+            }),
+        ),
+    );
 
     return Object.freeze({ markings: Object.freeze(markings), standard });
 }

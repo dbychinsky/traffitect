@@ -37,6 +37,7 @@ import {
 import { SnappingControl } from '#/components/RoadToolbar/SnappingControl';
 import styles from './EditorHud.module.css';
 import type { RoadNetwork } from '#/roads/network';
+import type { PavementWordEditorMode } from '#/state/roadEditorStore';
 import { getLaneMovementConfiguration } from '#/roads/markings/roadMarkingConfiguration';
 import {
     buildLaneGraph,
@@ -103,6 +104,14 @@ export function ToolSettings({
     if (category === 'markings' && selectedTool === 'lane-arrows') {
         return <LaneUseArrowSettings layout={layout} />;
     }
+    if (category === 'markings' && isHudPavementWordTool(selectedTool)) {
+        return (
+            <PavementWordSettings
+                layout={layout}
+                templateId={getPavementWordTemplateId(selectedTool)}
+            />
+        );
+    }
     if (
         category === 'markings' &&
         isHudTrafficControlMarkingTool(selectedTool)
@@ -121,6 +130,85 @@ export function ToolSettings({
         return <SignSettings layout={layout} />;
     }
     return null;
+}
+
+function PavementWordSettings({
+    layout,
+    templateId,
+}: {
+    readonly layout: 'desktop' | 'mobile';
+    readonly templateId: PavementWordEditorMode['templateId'];
+}): ReactElement {
+    const mode: PavementWordEditorMode | null = useRoadEditorStore(
+        (state) => state.pavementWordEditMode,
+    );
+    const selectMode = useRoadEditorStore(
+        (state) => state.selectPavementWordEditMode,
+    );
+    const currentAction =
+        mode?.templateId === templateId ? mode.action : 'place';
+
+    return (
+        <SettingsPanel layout={layout} title={`${templateId} pavement word`}>
+            <p aria-live="polite" className={styles.crosswalkInstruction}>
+                Place, move, or remove the semantic pavement word on a lane.
+            </p>
+            <div className={styles.segmented}>
+                {(['place', 'move', 'remove'] as const).map((action) => (
+                    <ActionButton
+                        key={action}
+                        isActive={currentAction === action}
+                        isDisabled={false}
+                        label={`${action} ${templateId} pavement word`}
+                        onClick={() => selectMode({ action, templateId })}
+                    >
+                        {action[0].toUpperCase() + action.slice(1)}
+                    </ActionButton>
+                ))}
+            </div>
+        </SettingsPanel>
+    );
+}
+
+function isHudPavementWordTool(
+    tool: HudToolId | undefined,
+): tool is
+    | 'word-stop'
+    | 'word-stop-ahead'
+    | 'word-yield-ahead'
+    | 'word-slow'
+    | 'word-only' {
+    return (
+        tool === 'word-stop' ||
+        tool === 'word-stop-ahead' ||
+        tool === 'word-yield-ahead' ||
+        tool === 'word-slow' ||
+        tool === 'word-only'
+    );
+}
+
+function getPavementWordTemplateId(
+    tool: Extract<
+        HudToolId,
+        | 'word-stop'
+        | 'word-stop-ahead'
+        | 'word-yield-ahead'
+        | 'word-slow'
+        | 'word-only'
+    >,
+): PavementWordEditorMode['templateId'] {
+    switch (tool) {
+        case 'word-stop':
+            return 'STOP';
+        case 'word-stop-ahead':
+            return 'STOP_AHEAD';
+        case 'word-yield-ahead':
+            return 'YIELD_AHEAD';
+        case 'word-slow':
+            return 'SLOW';
+        case 'word-only':
+            return 'ONLY';
+    }
 }
 
 const LANE_MOVEMENT_OPTIONS: readonly {

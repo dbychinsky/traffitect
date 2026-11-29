@@ -9,6 +9,7 @@ import type { RoadProfile } from '#/roads/model';
 import {
     useRoadEditorStore,
     type RoadShape,
+    type PavementWordEditorMode,
     type TrafficSignEditMode,
 } from '#/state/roadEditorStore';
 import {
@@ -57,6 +58,9 @@ export function useEditorToolActions(
         useRoadEditorStore((state) => state.selectRoadTool);
     const selectLaneMovementTool: (isActive: boolean) => void =
         useRoadEditorStore((state) => state.selectLaneMovementTool);
+    const selectPavementWordEditMode = useRoadEditorStore(
+        (state) => state.selectPavementWordEditMode,
+    );
     const selectedRoadProfile: RoadProfile = useRoadEditorStore(
         (state) => state.selectedRoadProfile,
     );
@@ -69,6 +73,7 @@ export function useEditorToolActions(
         selectCrosswalkEditMode(null);
         selectTrafficSignMode(null);
         selectLaneMovementTool(false);
+        selectPavementWordEditMode(null);
     }
 
     function handleSelectCategory(category: HudToolCategory): void {
@@ -87,6 +92,7 @@ export function useEditorToolActions(
     }
 
     function handleSelectTool(tool: HudToolDefinition): void {
+        clearActiveEditor();
         selectHudTool(tool.category, tool.id);
 
         if (isHudRoadTool(tool.id)) {
@@ -98,6 +104,12 @@ export function useEditorToolActions(
             useRoadEditorStore.getState().selectLongitudinalMarkingTool(true);
         } else if (tool.id === 'lane-arrows') {
             selectLaneMovementTool(true);
+        } else if (isHudPavementWordTool(tool.id)) {
+            const mode: PavementWordEditorMode = {
+                action: 'place',
+                templateId: getPavementWordTemplateId(tool.id),
+            };
+            selectPavementWordEditMode(mode);
         } else if (isHudTrafficControlMarkingTool(tool.id)) {
             useRoadEditorStore.getState().selectTrafficControlMarkingEditMode({
                 action: 'place',
@@ -135,4 +147,45 @@ export function useEditorToolActions(
         handleSelectTool,
         selectedTool,
     };
+}
+
+function isHudPavementWordTool(
+    tool: HudToolId,
+): tool is
+    | 'word-stop'
+    | 'word-stop-ahead'
+    | 'word-yield-ahead'
+    | 'word-slow'
+    | 'word-only' {
+    return (
+        tool === 'word-stop' ||
+        tool === 'word-stop-ahead' ||
+        tool === 'word-yield-ahead' ||
+        tool === 'word-slow' ||
+        tool === 'word-only'
+    );
+}
+
+function getPavementWordTemplateId(
+    tool: Extract<
+        HudToolId,
+        | 'word-stop'
+        | 'word-stop-ahead'
+        | 'word-yield-ahead'
+        | 'word-slow'
+        | 'word-only'
+    >,
+): PavementWordEditorMode['templateId'] {
+    switch (tool) {
+        case 'word-stop':
+            return 'STOP';
+        case 'word-stop-ahead':
+            return 'STOP_AHEAD';
+        case 'word-yield-ahead':
+            return 'YIELD_AHEAD';
+        case 'word-slow':
+            return 'SLOW';
+        case 'word-only':
+            return 'ONLY';
+    }
 }

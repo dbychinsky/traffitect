@@ -95,7 +95,7 @@ export const PAVEMENT_MARKING_CATALOG = Object.freeze({
     },
     wordMessages: {
         name: 'Word Markings',
-        status: 'geometry-ready',
+        status: 'implemented',
         section: '3B.20, 3B.21',
         drawing: 'SHS pavement alphabet',
         placement:
@@ -238,6 +238,37 @@ export const PAVEMENT_WORD_TEMPLATES: Readonly<
         '3B.30: advance warning of a speed hump.',
     ),
 });
+
+/**
+ * Identifies the word messages supported by the current prototype.
+ *
+ * SCHOOL, BUMP, and HUMP remain prepared catalog entries, but their required
+ * infrastructure and gameplay semantics are not implemented.
+ */
+export const SUPPORTED_PAVEMENT_WORD_TEMPLATE_IDS = Object.freeze([
+    'STOP',
+    'STOP_AHEAD',
+    'YIELD_AHEAD',
+    'SLOW',
+    'ONLY',
+] as const);
+
+/**
+ * Identifies a player-placeable pavement word template.
+ */
+export type SupportedPavementWordTemplateId =
+    (typeof SUPPORTED_PAVEMENT_WORD_TEMPLATE_IDS)[number];
+
+/**
+ * Returns whether a catalog ID is currently placeable by the player.
+ */
+export function isSupportedPavementWordTemplateId(
+    templateId: string,
+): templateId is SupportedPavementWordTemplateId {
+    return SUPPORTED_PAVEMENT_WORD_TEMPLATE_IDS.includes(
+        templateId as SupportedPavementWordTemplateId,
+    );
+}
 
 function createWordTemplate(
     words: readonly string[],

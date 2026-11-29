@@ -17,6 +17,10 @@ pedestrian interaction remain out of scope.
 It contains junction overrides and segment-owned placements while keeping the
 semantic configuration layer separate from future marking types.
 
+Pavement word placements extend the same configuration with a stable word ID,
+template ID, directed lane owner, and distance along the segment.
+Their glyph polygons remain derived presentation data.
+
 The supported resolved modes are:
 
 - `automatic` when no override exists
@@ -40,6 +44,8 @@ their longitudinal position is resolved from the current road path.
 The stable junction owner is `crosswalk:<junction-id>:<segment-id>`.
 Segment placements retain a stable ID and physical distance along their
 segment path.
+Pavement words retain their stable ID while moving to the replacement segment
+that contains their physical centre during a split.
 
 Road insertion and removal use the existing `RoadNetwork` mutation pipeline.
 During a segment split, an override moves to the replacement segment retaining
@@ -165,6 +171,21 @@ Future arrow, symbol, text, and signal-controlled marking overrides can extend
 it in the same way.
 They should follow the same semantic owner, lifecycle remapping, effective
 resolution, regional presentation, and shared traffic-consumer flow.
+
+## Pavement word extension
+
+Milestone 019.7 adds the supported pavement word templates STOP, STOP AHEAD,
+YIELD AHEAD, SLOW, and ONLY.
+The editor resolves lane ownership through the existing lane graph.
+STOP and YIELD messages validate against existing traffic-control markings.
+ONLY validates against the effective lane movement set.
+The messages do not change routing, vehicle behavior, or right-of-way rules.
+
+The existing batched `pavement-symbol` renderer paints the resolved glyph
+polygons.
+The desktop pointer and mobile target-confirmation paths use the same
+selection and validation functions.
+SCHOOL, BUMP, and HUMP remain non-editor catalog templates.
 
 ## Road Marking Development Checkpoint
 

@@ -29,6 +29,8 @@ Player-managed in this milestone:
 - Lane-use permissions and independently visible pavement arrows on incoming
   junction lanes, see
   [Lane-use Arrows and Movement Restrictions](../development/lane-use-arrows-and-movement-restrictions.md).
+- Pavement word messages STOP, STOP AHEAD, YIELD AHEAD, SLOW, and ONLY.
+  They are placed on directed lanes and persist as semantic configuration.
 
 The road network can store semantic crosswalk overrides and segment placements.
 An absent override preserves automatic generation.
@@ -47,7 +49,7 @@ crossing stops.
 
 Prepared, with geometry and tests, but not placed by any rule yet:
 
-- Word messages such as STOP, SLOW, SCHOOL, STOP AHEAD, and YIELD AHEAD.
+- SCHOOL, BUMP, and HUMP word messages.
 - Chevron and diagonal crosshatch markings of flush islands, gores, and medians,
   with their channelizing outline.
 
@@ -177,6 +179,20 @@ The alphabet is an approximate stroke font, not the SHS pavement alphabet.
 `PAVEMENT_WORD_TEMPLATES` in the catalog lists the prepared messages and their
 placement rules, for example that a STOP word requires a STOP sign.
 
+The current editor exposes these supported messages:
+
+- `STOP` and `STOP AHEAD` require an effective STOP control on the lane
+  approach.
+- `YIELD AHEAD` requires an effective YIELD control on the lane approach.
+- `SLOW` is a presentation-only warning message.
+- `ONLY` requires one effective outgoing lane movement.
+
+Words are stored by template ID, lane direction and index, segment ID, and
+distance along the segment.
+The generated glyph polygons are never persisted.
+Placement avoids junction clearance, crosswalks, traffic-control paint, and
+other words.
+
 ### Island crosshatch
 
 `src/roads/markings/islandMarkingGeometry.ts` fills a simple polygon with
@@ -216,6 +232,8 @@ Overlapping polygons of one symbol are allowed.
   outlines before they can be called exact.
 - The crosshatch section number of the 11th edition was not verified; the
   catalog names the section by its title.
-- No rule places turn arrows, word messages, or islands yet.
+- No rule places turn arrows or islands yet.
+- SCHOOL, BUMP, and HUMP remain catalog templates without editor or gameplay
+  semantics.
 - The 12 ft reference lane fixes the scale.
   Wider or narrower lanes do not change the marking size.

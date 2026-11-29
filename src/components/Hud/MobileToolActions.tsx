@@ -1,5 +1,6 @@
 import { useMemo, type ReactElement } from 'react';
 import type { RoadPoint } from '#/roads/model';
+import type { PavementWordEditorMode } from '#/state/roadEditorStore';
 import type { TrafficControlMarkingEditMode } from '#/state/trafficControlMarkingEditing';
 import type { TrafficSignEditMode } from '#/state/roadEditorStore';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
@@ -16,6 +17,7 @@ import {
     type RouteSelectionMode,
 } from '#/state/vehicleRoutingStore';
 import styles from './MobileToolActions.module.css';
+import type { PavementWordSelection } from '#/roads/markings/pavementWordPlacement';
 
 interface MobileToolAction {
     readonly canApply: boolean;
@@ -103,6 +105,13 @@ function useMobileToolAction(): MobileToolAction | null {
     const isLaneMovementToolActive: boolean = useRoadEditorStore(
         (state) => state.isLaneMovementToolActive,
     );
+    const pavementWordEditMode: PavementWordEditorMode | null =
+        useRoadEditorStore((state) => state.pavementWordEditMode);
+    const hoveredPavementWord: PavementWordSelection | null =
+        useRoadEditorStore((state) => state.hoveredPavementWord);
+    const selectedPavementWordId: string | null = useRoadEditorStore(
+        (state) => state.selectedPavementWordId,
+    );
     const hoveredRoadSegment = useRoadEditorStore(
         (state) => state.hoveredRoadSegment,
     );
@@ -141,6 +150,12 @@ function useMobileToolAction(): MobileToolAction | null {
     );
     const selectLaneMovementOwner = useRoadEditorStore(
         (state) => state.selectLaneMovementOwner,
+    );
+    const editPavementWord = useRoadEditorStore(
+        (state) => state.editPavementWord,
+    );
+    const cancelPavementWordSelection = useRoadEditorStore(
+        (state) => state.cancelPavementWordSelection,
     );
     const setStart = useVehicleRoutingStore((state) => state.setStart);
     const setDestination = useVehicleRoutingStore(
@@ -205,6 +220,41 @@ function useMobileToolAction(): MobileToolAction | null {
                 }
             },
             onCancel: cancelTrafficControlMarkingSelection,
+        };
+    }
+
+    if (pavementWordEditMode !== null) {
+        const isMoveSelection =
+            pavementWordEditMode.action === 'move' &&
+            selectedPavementWordId === null &&
+            hoveredPavementWord?.isExisting === true;
+        const canApply =
+            hoveredPavementWord !== null &&
+            (pavementWordEditMode.action === 'remove' ||
+                isMoveSelection ||
+                hoveredPavementWord.error === null);
+
+        return {
+            canApply,
+            instruction:
+                hoveredPavementWord === null
+                    ? 'Position a pavement word target'
+                    : hoveredPavementWord.error === null || isMoveSelection
+                      ? 'Review the highlighted pavement word'
+                      : 'Choose a valid lane position',
+            label: getPavementWordActionLabel(
+                pavementWordEditMode,
+                isMoveSelection,
+            ),
+            onApply: () => {
+                if (hoveredPavementWord !== null && canApply) {
+                    editPavementWord(hoveredPavementWord);
+                }
+            },
+            onCancel:
+                selectedPavementWordId === null
+                    ? undefined
+                    : cancelPavementWordSelection,
         };
     }
 
@@ -366,4 +416,18 @@ function getTrafficControlMarkingActionLabel(
     }
 
     return `${mode.action[0].toUpperCase()}${mode.action.slice(1)} ${mode.type.toUpperCase()} line`;
+}
+
+function getPavementWordActionLabel(
+    mode: PavementWordEditorMode,
+    isMoveSelection: boolean,
+): string {
+    const label: string = mode.templateId.replaceAll('_', ' ');
+    if (mode.action === 'remove') {
+        return `Remove ${label}`;
+    }
+    if (mode.action === 'move' && !isMoveSelection) {
+        return `Move ${label}`;
+    }
+    return `Place ${label}`;
 }

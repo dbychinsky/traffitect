@@ -8,10 +8,13 @@ import type {
     SegmentCrosswalkMarking,
     TrafficControlMarkingOverride,
     LongitudinalMarkingOverride,
+    PavementWordMarking,
 } from '#/roads/markings/roadMarkingConfiguration';
 import type { LaneMovementConfiguration } from '#/traffic/lanes/laneMovementConfiguration';
 import type { LaneMovementType } from '#/traffic/lanes/laneGraph';
 import { findLongitudinalMarkingBoundary } from '#/roads/markings/longitudinalMarkingBoundaries';
+import { calculateRoadSegmentPathLength } from '#/roads/roadNetworkPathGeometry';
+import { resolveRoadSegmentPoints } from '#/roads/network';
 
 /**
  * Development helpers exposed on `window.traffitect` for bug reports.
@@ -71,6 +74,7 @@ export function parseRoadNetworkJson(json: string): RoadNetwork {
             nodeIds,
             segmentIds,
             segmentsById,
+            nodes,
         );
 
     return {
@@ -90,6 +94,7 @@ function parseRoadMarkingConfiguration(
     nodeIds: ReadonlySet<string>,
     segmentIds: ReadonlySet<string>,
     segmentsById: ReadonlyMap<string, RoadSegment>,
+    nodes: readonly RoadNode[],
 ): RoadMarkingConfiguration | undefined {
     if (value === undefined) {
         return undefined;
@@ -170,6 +175,11 @@ function parseRoadMarkingConfiguration(
             nodeIds,
             segmentsById,
         );
+    const pavementWords: readonly PavementWordMarking[] = parsePavementWords(
+        configuration.pavementWords,
+        segmentsById,
+        nodes,
+    );
 
     return {
         crosswalks,
@@ -179,7 +189,92 @@ function parseRoadMarkingConfiguration(
             ? {}
             : { trafficControlMarkings }),
         ...(longitudinalMarkings.length === 0 ? {} : { longitudinalMarkings }),
+        ...(pavementWords.length === 0 ? {} : { pavementWords }),
     };
+}
+
+function parsePavementWords(
+    value: unknown,
+    segmentsById: ReadonlyMap<string, RoadSegment>,
+    nodes: readonly RoadNode[],
+): readonly PavementWordMarking[] {
+    if (value === undefined) {
+        return [];
+    }
+    if (!Array.isArray(value)) {
+        throw new Error('markingConfiguration.pavementWords must be an array.');
+    }
+
+    const ids: Set<string> = new Set();
+
+    return value.map((entry, index): PavementWordMarking => {
+        const path: string = `markingConfiguration.pavementWords[${index}]`;
+        const marking = requireRecord(entry, path);
+        const id: string = requireString(marking.id, `${path}.id`);
+        const segmentId: string = requireString(
+            marking.segmentId,
+            `${path}.segmentId`,
+        );
+        const direction = marking.direction;
+        const laneIndex: number = requireFiniteNumber(
+            marking.laneIndex,
+            `${path}.laneIndex`,
+        );
+        const distanceAlongSegment: number = requireFiniteNumber(
+            marking.distanceAlongSegment,
+            `${path}.distanceAlongSegment`,
+        );
+        const templateId: string = requireString(
+            marking.templateId,
+            `${path}.templateId`,
+        );
+        const segment: RoadSegment | undefined = segmentsById.get(segmentId);
+        const points =
+            segment === undefined
+                ? null
+                : resolveRoadSegmentPoints(
+                      {
+                          nodes,
+                          segments: [segment],
+                      },
+                      segment,
+                  );
+        const segmentLength =
+            segment === undefined || points === null
+                ? 0
+                : calculateRoadSegmentPathLength(segment, points);
+        const directionNodeId =
+            direction === 'forward' ? segment?.endNodeId : segment?.startNodeId;
+
+        if (
+            !ids.add(id) ||
+            segment === undefined ||
+            (direction !== 'forward' && direction !== 'backward') ||
+            !Number.isInteger(laneIndex) ||
+            directionNodeId === undefined ||
+            !isIncomingLaneOwner(
+                segment,
+                directionNodeId,
+                direction,
+                laneIndex,
+            ) ||
+            distanceAlongSegment < 0 ||
+            distanceAlongSegment > segmentLength
+        ) {
+            throw new Error(
+                `${path} does not describe a valid lane placement.`,
+            );
+        }
+
+        return {
+            distanceAlongSegment,
+            direction,
+            id,
+            laneIndex,
+            segmentId,
+            templateId,
+        };
+    });
 }
 
 function parseLaneMovementConfigurations(

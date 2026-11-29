@@ -23,7 +23,10 @@ import {
     type LaneMovementConfiguration,
     type LaneMovementOwner,
 } from '#/traffic/lanes/laneMovementConfiguration';
-import type { LaneMovementType } from '#/traffic/lanes/laneGraph';
+import type {
+    LaneDirection,
+    LaneMovementType,
+} from '#/traffic/lanes/laneGraph';
 
 /**
  * Selects how a road marking is resolved for its logical owner.
@@ -142,6 +145,27 @@ export interface LongitudinalMarkingEdit {
 }
 
 /**
+ * Stores one semantic pavement word placement.
+ *
+ * The distance is measured from the segment start node along the road
+ * centreline.
+ * Direction and lane index identify the directed lane without persisting a
+ * generated lane ID or rendered geometry.
+ */
+export interface PavementWordMarking {
+    readonly distanceAlongSegment: number;
+    readonly direction: LaneDirection;
+    readonly id: string;
+    readonly laneIndex: number;
+    readonly segmentId: RoadSegmentId;
+    /**
+     * Catalog ID is kept as a string so unknown future entries remain
+     * removable after import.
+     */
+    readonly templateId: string;
+}
+
+/**
  * Shortest interval a longitudinal marking edit accepts.
  */
 export const MINIMUM_LONGITUDINAL_MARKING_INTERVAL: number = 0.05;
@@ -159,6 +183,7 @@ export interface RoadMarkingConfiguration {
     readonly segmentCrosswalks?: readonly SegmentCrosswalkMarking[];
     readonly trafficControlMarkings?: readonly TrafficControlMarkingOverride[];
     readonly longitudinalMarkings?: readonly LongitudinalMarkingOverride[];
+    readonly pavementWords?: readonly PavementWordMarking[];
 }
 
 /**
@@ -213,6 +238,77 @@ export function getLaneMovementConfigurations(
     network: RoadMarkingConfigurationNetwork,
 ): readonly LaneMovementConfiguration[] {
     return network.markingConfiguration?.laneMovements ?? [];
+}
+
+/**
+ * Returns semantic pavement word placements while retaining old network files.
+ */
+export function getPavementWordMarkings(
+    network: RoadMarkingConfigurationNetwork,
+): readonly PavementWordMarking[] {
+    return network.markingConfiguration?.pavementWords ?? [];
+}
+
+/**
+ * Adds or moves one pavement word placement.
+ *
+ * The caller validates template-specific placement rules before invoking this
+ * mutation.
+ */
+export function setPavementWordMarking(
+    network: RoadNetwork,
+    marking: PavementWordMarking,
+): RoadNetwork | null {
+    if (!isValidPavementWordOwner(network, marking)) {
+        return null;
+    }
+
+    return createNetworkWithMarkingConfiguration(network, {
+        ...getMarkingConfigurationParts(network),
+        pavementWords: [
+            ...getPavementWordMarkings(network).filter(
+                (candidate) => candidate.id !== marking.id,
+            ),
+            Object.freeze({ ...marking }),
+        ],
+    });
+}
+
+/**
+ * Removes one pavement word by stable identity.
+ */
+export function removePavementWordMarking(
+    network: RoadNetwork,
+    id: string,
+): RoadNetwork {
+    return createNetworkWithMarkingConfiguration(network, {
+        ...getMarkingConfigurationParts(network),
+        pavementWords: getPavementWordMarkings(network).filter(
+            (marking) => marking.id !== id,
+        ),
+    });
+}
+
+/**
+ * Creates a deterministic unused identity for a new pavement word.
+ */
+export function createPavementWordMarkingId(
+    segmentId: RoadSegmentId,
+    direction: LaneDirection,
+    laneIndex: number,
+    templateId: string,
+    existingIds: readonly string[],
+): string {
+    const prefix = `pavement-word:${segmentId}:${direction}:${laneIndex}:${templateId}`;
+    let index: number = 1;
+    let id: string = `${prefix}:${index}`;
+
+    while (existingIds.includes(id)) {
+        index += 1;
+        id = `${prefix}:${index}`;
+    }
+
+    return id;
 }
 
 /**
@@ -730,11 +826,27 @@ export function pruneRoadMarkingConfiguration(
                         createLaneMovementOwnerKey(configuration),
                 ) === index,
         );
+    const pavementWords: readonly PavementWordMarking[] =
+        getPavementWordMarkings(network)
+            .filter(
+                (marking, index, candidates) =>
+                    Number.isFinite(marking.distanceAlongSegment) &&
+                    marking.distanceAlongSegment >= 0 &&
+                    network.segments.some(
+                        (segment) => segment.id === marking.segmentId,
+                    ) &&
+                    marking.id.length > 0 &&
+                    candidates.findIndex(
+                        (candidate) => candidate.id === marking.id,
+                    ) === index,
+            )
+            .sort(comparePavementWordMarkings);
 
     return createMarkingConfiguration({
         crosswalks: overrides,
         laneMovements,
         longitudinalMarkings,
+        pavementWords,
         segmentCrosswalks,
         trafficControlMarkings,
     });
@@ -787,6 +899,7 @@ export function remapCrosswalkOverridesForSplitSegment(
         crosswalks: configuration.crosswalks.map(remapApproach),
         laneMovements: (configuration.laneMovements ?? []).map(remapApproach),
         longitudinalMarkings: configuration.longitudinalMarkings ?? [],
+        pavementWords: configuration.pavementWords ?? [],
         segmentCrosswalks: configuration.segmentCrosswalks ?? [],
         trafficControlMarkings: (
             configuration.trafficControlMarkings ?? []
@@ -855,6 +968,90 @@ export function remapLongitudinalMarkingsForSplitSegment(
         crosswalks: configuration.crosswalks,
         laneMovements: configuration.laneMovements ?? [],
         longitudinalMarkings,
+        pavementWords: configuration.pavementWords ?? [],
+        segmentCrosswalks: configuration.segmentCrosswalks ?? [],
+        trafficControlMarkings: configuration.trafficControlMarkings ?? [],
+    });
+}
+
+/**
+ * Migrates pavement words to split pieces using their physical centre
+ * distance.
+ *
+ * A word whose centre lies exactly on a split is kept on the earlier piece.
+ * This deterministic centre ownership avoids duplicating a word when its
+ * footprint crosses the split point.
+ */
+export function remapPavementWordsForSplitSegment(
+    configuration: RoadMarkingConfiguration | undefined,
+    originalSegment: RoadSegment,
+    replacementSegments: readonly RoadSegment[],
+    nodes: readonly RoadNode[],
+): RoadMarkingConfiguration | undefined {
+    if (
+        configuration === undefined ||
+        replacementSegments.length === 0 ||
+        configuration.pavementWords === undefined
+    ) {
+        return configuration;
+    }
+
+    const originalPoints = getSegmentPoints(nodes, originalSegment);
+    if (originalPoints === null) {
+        return configuration;
+    }
+
+    const replacementLengths = replacementSegments.map((segment) => {
+        const points = getSegmentPoints(nodes, segment);
+        return points === null
+            ? 0
+            : calculateRoadSegmentPathLength(segment, points);
+    });
+    const pavementWords = configuration.pavementWords.flatMap((marking) => {
+        if (marking.segmentId !== originalSegment.id) {
+            return [marking];
+        }
+
+        const distance: number = Math.min(
+            Math.max(marking.distanceAlongSegment, 0),
+            calculateRoadSegmentPathLength(originalSegment, originalPoints),
+        );
+        let travelled: number = 0;
+        let replacementIndex: number = replacementLengths.length - 1;
+
+        for (
+            let index: number = 0;
+            index < replacementLengths.length;
+            index += 1
+        ) {
+            const length: number = replacementLengths[index];
+            if (
+                distance <= travelled + length ||
+                index === replacementLengths.length - 1
+            ) {
+                replacementIndex = index;
+                break;
+            }
+            travelled += length;
+        }
+
+        const replacement = replacementSegments[replacementIndex];
+        return replacement === undefined
+            ? []
+            : [
+                  Object.freeze({
+                      ...marking,
+                      distanceAlongSegment: Math.max(0, distance - travelled),
+                      segmentId: replacement.id,
+                  }),
+              ];
+    });
+
+    return createMarkingConfiguration({
+        crosswalks: configuration.crosswalks,
+        laneMovements: configuration.laneMovements ?? [],
+        longitudinalMarkings: configuration.longitudinalMarkings ?? [],
+        pavementWords,
         segmentCrosswalks: configuration.segmentCrosswalks ?? [],
         trafficControlMarkings: configuration.trafficControlMarkings ?? [],
     });
@@ -1000,10 +1197,28 @@ export function remapSegmentCrosswalksForRetainedSegment(
             : [];
     });
 
+    const pavementWords = (configuration.pavementWords ?? []).flatMap(
+        (marking) =>
+            marking.segmentId !== originalSegment.id
+                ? [marking]
+                : marking.distanceAlongSegment < startDistance ||
+                    marking.distanceAlongSegment > endDistance
+                  ? []
+                  : [
+                        Object.freeze({
+                            ...marking,
+                            distanceAlongSegment:
+                                marking.distanceAlongSegment - startDistance,
+                            segmentId: replacementSegment.id,
+                        }),
+                    ],
+    );
+
     return createMarkingConfiguration({
         crosswalks: configuration.crosswalks,
         laneMovements: configuration.laneMovements ?? [],
         longitudinalMarkings,
+        pavementWords,
         segmentCrosswalks,
         trafficControlMarkings: configuration.trafficControlMarkings ?? [],
     });
@@ -1041,6 +1256,7 @@ interface MarkingConfigurationParts {
     readonly crosswalks: readonly CrosswalkMarkingOverride[];
     readonly laneMovements: readonly LaneMovementConfiguration[];
     readonly longitudinalMarkings: readonly LongitudinalMarkingOverride[];
+    readonly pavementWords: readonly PavementWordMarking[];
     readonly segmentCrosswalks: readonly SegmentCrosswalkMarking[];
     readonly trafficControlMarkings: readonly TrafficControlMarkingOverride[];
 }
@@ -1052,6 +1268,7 @@ function getMarkingConfigurationParts(
         crosswalks: getCrosswalkMarkingOverrides(network),
         laneMovements: getLaneMovementConfigurations(network),
         longitudinalMarkings: getLongitudinalMarkingOverrides(network),
+        pavementWords: getPavementWordMarkings(network),
         segmentCrosswalks: getSegmentCrosswalkMarkings(network),
         trafficControlMarkings: getTrafficControlMarkingOverrides(network),
     };
@@ -1091,13 +1308,17 @@ function createMarkingConfiguration(
     const longitudinalMarkings: readonly LongitudinalMarkingOverride[] = [
         ...parts.longitudinalMarkings,
     ].sort(compareLongitudinalOverrides);
+    const pavementWords: readonly PavementWordMarking[] = [
+        ...parts.pavementWords,
+    ].sort(comparePavementWordMarkings);
 
     if (
         crosswalks.length === 0 &&
         laneMovements.length === 0 &&
         segmentCrosswalks.length === 0 &&
         trafficControlMarkings.length === 0 &&
-        longitudinalMarkings.length === 0
+        longitudinalMarkings.length === 0 &&
+        pavementWords.length === 0
     ) {
         return undefined;
     }
@@ -1139,6 +1360,9 @@ function createMarkingConfiguration(
                       ),
                   ),
               }),
+        ...(pavementWords.length === 0
+            ? {}
+            : { pavementWords: Object.freeze(pavementWords) }),
     });
 }
 
@@ -1382,6 +1606,34 @@ function isValidLaneMovementOwner(
     );
 }
 
+function isValidPavementWordOwner(
+    network: RoadMarkingConfigurationNetwork,
+    marking: PavementWordMarking,
+): boolean {
+    const segment: RoadSegment | undefined = network.segments.find(
+        (candidate) => candidate.id === marking.segmentId,
+    );
+    const points =
+        segment === undefined ? null : getSegmentPoints(network.nodes, segment);
+    const segmentLength =
+        segment === undefined || points === null
+            ? 0
+            : calculateRoadSegmentPathLength(segment, points);
+
+    return (
+        segment !== undefined &&
+        marking.id.length > 0 &&
+        marking.templateId.length > 0 &&
+        (marking.direction === 'forward' || marking.direction === 'backward') &&
+        Number.isInteger(marking.laneIndex) &&
+        marking.laneIndex >= 0 &&
+        marking.laneIndex < getLaneCount(segment.profile, marking.direction) &&
+        Number.isFinite(marking.distanceAlongSegment) &&
+        marking.distanceAlongSegment >= 0 &&
+        marking.distanceAlongSegment <= segmentLength
+    );
+}
+
 function getLaneCount(
     profile: RoadSegment['profile'],
     direction: LaneMovementOwner['direction'],
@@ -1430,6 +1682,20 @@ function compareSegmentCrosswalks(
     return (
         first.segmentId.localeCompare(second.segmentId) ||
         first.distanceAlongSegment - second.distanceAlongSegment ||
+        first.id.localeCompare(second.id)
+    );
+}
+
+function comparePavementWordMarkings(
+    first: PavementWordMarking,
+    second: PavementWordMarking,
+): number {
+    return (
+        first.segmentId.localeCompare(second.segmentId) ||
+        first.distanceAlongSegment - second.distanceAlongSegment ||
+        first.direction.localeCompare(second.direction) ||
+        first.laneIndex - second.laneIndex ||
+        first.templateId.localeCompare(second.templateId) ||
         first.id.localeCompare(second.id)
     );
 }

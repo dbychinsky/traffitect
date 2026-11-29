@@ -43,12 +43,15 @@ import {
 } from '#/roads/trafficSigns';
 import {
     getCrosswalkMarkingOverride,
+    createPavementWordMarkingId,
     hideLaneUseArrow,
+    removePavementWordMarking,
     removeSegmentCrosswalkMarking,
     removeCrosswalkMarkingOverride,
     restoreAutomaticLaneMovementConfiguration,
     setSegmentCrosswalkMarking,
     setCrosswalkMarkingOverride,
+    setPavementWordMarking,
     showLaneUseArrow,
 } from '#/roads/markings/roadMarkingConfiguration';
 import { findEligibleRoadCrosswalk } from '#/roads/markings/roadMarkingResolution';
@@ -76,6 +79,10 @@ import type {
     LaneMovementOwner,
 } from '#/traffic/lanes/laneMovementConfiguration';
 import type { LaneMovementType } from '#/traffic/lanes/laneGraph';
+import type {
+    PavementWordEditMode,
+    PavementWordSelection,
+} from '#/roads/markings/pavementWordPlacement';
 /**
  * Names the road shapes: straight, or curved through a control point.
  */
@@ -96,6 +103,11 @@ export type CrosswalkEditMode =
     | 'restore-crosswalk';
 
 /**
+ * Selects the pavement word editor operation.
+ */
+export type PavementWordEditorMode = PavementWordEditMode;
+
+/**
  * Holds the road network, the road being drawn, and the tool settings of the
  * road editor.
  */
@@ -112,6 +124,9 @@ export interface RoadEditorState {
     readonly crosswalkEditMode: CrosswalkEditMode | null;
     readonly hoveredCrosswalkApproach: CrosswalkApproachSelection | null;
     readonly selectedSegmentCrosswalkId: string | null;
+    readonly pavementWordEditMode: PavementWordEditorMode | null;
+    readonly hoveredPavementWord: PavementWordSelection | null;
+    readonly selectedPavementWordId: string | null;
     readonly trafficControlMarkingEditMode: TrafficControlMarkingEditMode | null;
     readonly hoveredTrafficControlMarking: TrafficControlMarkingSelection | null;
     /**
@@ -175,6 +190,10 @@ export interface RoadEditorState {
     ) => void;
     editCrosswalk: (approach: CrosswalkApproachSelection) => void;
     cancelCrosswalkSelection: () => void;
+    selectPavementWordEditMode: (mode: PavementWordEditorMode | null) => void;
+    setHoveredPavementWord: (selection: PavementWordSelection | null) => void;
+    editPavementWord: (selection: PavementWordSelection) => void;
+    cancelPavementWordSelection: () => void;
     selectTrafficControlMarkingEditMode: (
         mode: TrafficControlMarkingEditMode | null,
     ) => void;
@@ -232,6 +251,15 @@ const INACTIVE_LONGITUDINAL_MARKING_EDITING = Object.freeze({
 });
 
 /**
+ * Clears the transient pavement-word editor state when another tool starts.
+ */
+const INACTIVE_PAVEMENT_WORD_EDITING = Object.freeze({
+    pavementWordEditMode: null,
+    hoveredPavementWord: null,
+    selectedPavementWordId: null,
+});
+
+/**
  * Provides the state and the actions of the road editor.
  */
 export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
@@ -248,6 +276,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
         crosswalkEditMode: null,
         ...INACTIVE_TRAFFIC_CONTROL_MARKING_EDITING,
         ...INACTIVE_LONGITUDINAL_MARKING_EDITING,
+        ...INACTIVE_PAVEMENT_WORD_EDITING,
         hoveredCrosswalkApproach: null,
         selectedSegmentCrosswalkId: null,
         longitudinalMarkingSettings: DEFAULT_LONGITUDINAL_MARKING_TOOL_SETTINGS,
@@ -265,6 +294,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                 crosswalkEditMode: null,
                 ...INACTIVE_TRAFFIC_CONTROL_MARKING_EDITING,
                 ...INACTIVE_LONGITUDINAL_MARKING_EDITING,
+                ...INACTIVE_PAVEMENT_WORD_EDITING,
                 hoveredCrosswalkApproach: null,
                 selectedSegmentCrosswalkId: null,
                 hoveredRoadSegment: null,
@@ -278,6 +308,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                 crosswalkEditMode: null,
                 ...INACTIVE_TRAFFIC_CONTROL_MARKING_EDITING,
                 ...INACTIVE_LONGITUDINAL_MARKING_EDITING,
+                ...INACTIVE_PAVEMENT_WORD_EDITING,
                 hoveredRoadConnection: null,
                 hoveredRoadSegment: null,
                 hoveredCrosswalkApproach: null,
@@ -292,6 +323,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                 crosswalkEditMode: null,
                 ...INACTIVE_TRAFFIC_CONTROL_MARKING_EDITING,
                 ...INACTIVE_LONGITUDINAL_MARKING_EDITING,
+                ...INACTIVE_PAVEMENT_WORD_EDITING,
                 hoveredRoadConnection: null,
                 hoveredRoadSegment: null,
                 hoveredCrosswalkApproach: null,
@@ -372,6 +404,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                           crosswalkEditMode: null,
                           ...INACTIVE_TRAFFIC_CONTROL_MARKING_EDITING,
                           ...INACTIVE_LONGITUDINAL_MARKING_EDITING,
+                          ...INACTIVE_PAVEMENT_WORD_EDITING,
                           hoveredCrosswalkApproach: null,
                           selectedSegmentCrosswalkId: null,
                       }
@@ -386,6 +419,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                           crosswalkEditMode: null,
                           ...INACTIVE_TRAFFIC_CONTROL_MARKING_EDITING,
                           ...INACTIVE_LONGITUDINAL_MARKING_EDITING,
+                          ...INACTIVE_PAVEMENT_WORD_EDITING,
                           hoveredCrosswalkApproach: null,
                           selectedSegmentCrosswalkId: null,
                       },
@@ -403,6 +437,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                           crosswalkEditMode: null,
                           ...INACTIVE_TRAFFIC_CONTROL_MARKING_EDITING,
                           ...INACTIVE_LONGITUDINAL_MARKING_EDITING,
+                          ...INACTIVE_PAVEMENT_WORD_EDITING,
                           hoveredCrosswalkApproach: null,
                           selectedSegmentCrosswalkId: null,
                       }
@@ -418,6 +453,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                           crosswalkEditMode: null,
                           ...INACTIVE_TRAFFIC_CONTROL_MARKING_EDITING,
                           ...INACTIVE_LONGITUDINAL_MARKING_EDITING,
+                          ...INACTIVE_PAVEMENT_WORD_EDITING,
                           hoveredCrosswalkApproach: null,
                           selectedSegmentCrosswalkId: null,
                       };
@@ -446,6 +482,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                 crosswalkEditMode: null,
                 ...INACTIVE_TRAFFIC_CONTROL_MARKING_EDITING,
                 ...INACTIVE_LONGITUDINAL_MARKING_EDITING,
+                ...INACTIVE_PAVEMENT_WORD_EDITING,
                 draft: null,
                 isRoadToolActive: false,
                 isRoadRemovalToolActive: false,
@@ -521,6 +558,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                 crosswalkEditMode: mode,
                 ...INACTIVE_TRAFFIC_CONTROL_MARKING_EDITING,
                 ...INACTIVE_LONGITUDINAL_MARKING_EDITING,
+                ...INACTIVE_PAVEMENT_WORD_EDITING,
                 draft: null,
                 isRoadToolActive: false,
                 isRoadRemovalToolActive: false,
@@ -618,6 +656,103 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
             }),
         cancelCrosswalkSelection: () =>
             set({ selectedSegmentCrosswalkId: null }),
+        selectPavementWordEditMode: (mode: PavementWordEditorMode | null) =>
+            set({
+                ...INACTIVE_TRAFFIC_CONTROL_MARKING_EDITING,
+                ...INACTIVE_LONGITUDINAL_MARKING_EDITING,
+                ...INACTIVE_PAVEMENT_WORD_EDITING,
+                pavementWordEditMode: mode,
+                crosswalkEditMode: null,
+                draft: null,
+                isRoadToolActive: false,
+                isRoadRemovalToolActive: false,
+                trafficSignEditMode: null,
+                hoveredRoadConnection: null,
+                hoveredRoadSegment: null,
+                hoveredTrafficSignApproach: null,
+                hoveredCrosswalkApproach: null,
+                selectedSegmentCrosswalkId: null,
+            }),
+        setHoveredPavementWord: (selection: PavementWordSelection | null) =>
+            set((state) =>
+                isSamePavementWordSelection(
+                    state.hoveredPavementWord,
+                    selection,
+                )
+                    ? state
+                    : { hoveredPavementWord: selection },
+            ),
+        editPavementWord: (selection: PavementWordSelection) =>
+            set((state) => {
+                const mode: PavementWordEditorMode | null =
+                    state.pavementWordEditMode;
+                if (mode === null) {
+                    return state;
+                }
+
+                if (mode.action === 'remove' && selection.isExisting) {
+                    return {
+                        network: removePavementWordMarking(
+                            state.network,
+                            selection.marking.id,
+                        ),
+                        undoStack: [...state.undoStack, state.network],
+                        redoStack: [],
+                        hoveredPavementWord: null,
+                    };
+                }
+
+                if (selection.template === null) {
+                    return state;
+                }
+
+                if (
+                    mode.action === 'move' &&
+                    state.selectedPavementWordId === null
+                ) {
+                    return {
+                        selectedPavementWordId: selection.isExisting
+                            ? selection.marking.id
+                            : null,
+                        hoveredPavementWord: selection,
+                    };
+                }
+
+                if (selection.error !== null || selection.placement === null) {
+                    return state;
+                }
+
+                const existingIds = getPavementWordIds(state.network);
+                const marking = {
+                    ...selection.marking,
+                    id:
+                        mode.action === 'place'
+                            ? createPavementWordMarkingId(
+                                  selection.marking.segmentId,
+                                  selection.marking.direction,
+                                  selection.marking.laneIndex,
+                                  selection.marking.templateId,
+                                  existingIds,
+                              )
+                            : selection.marking.id,
+                };
+                const network: RoadNetwork | null = setPavementWordMarking(
+                    state.network,
+                    marking,
+                );
+
+                return network === null
+                    ? state
+                    : {
+                          network,
+                          undoStack: [...state.undoStack, state.network],
+                          redoStack: [],
+                          hoveredPavementWord: null,
+                          selectedPavementWordId: null,
+                      };
+            }),
+        cancelPavementWordSelection: () =>
+            set({ selectedPavementWordId: null, hoveredPavementWord: null }),
         removeRoadAtPoint: (pointerPoint: RoadPoint) =>
             set((state) => {
                 const hit: RoadSegmentHit | null = findNearestRoadSegment(
@@ -952,6 +1087,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
             set({
                 ...INACTIVE_LONGITUDINAL_MARKING_EDITING,
                 ...INACTIVE_TRAFFIC_CONTROL_MARKING_EDITING,
+                ...INACTIVE_PAVEMENT_WORD_EDITING,
                 isLongitudinalMarkingToolActive: isActive,
                 crosswalkEditMode: null,
                 draft: null,
@@ -1026,6 +1162,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
             set({
                 ...INACTIVE_LONGITUDINAL_MARKING_EDITING,
                 ...INACTIVE_TRAFFIC_CONTROL_MARKING_EDITING,
+                ...INACTIVE_PAVEMENT_WORD_EDITING,
                 isLaneMovementToolActive: isActive,
                 crosswalkEditMode: null,
                 draft: null,
@@ -1163,6 +1300,31 @@ function isSameTrafficControlMarkingSelection(
                 ? second.placement.success
                 : !second.placement.success &&
                   first.placement.error === second.placement.error))
+    );
+}
+
+function isSamePavementWordSelection(
+    first: PavementWordSelection | null,
+    second: PavementWordSelection | null,
+): boolean {
+    return (
+        first === second ||
+        (first !== null &&
+            second !== null &&
+            first.marking.id === second.marking.id &&
+            first.marking.segmentId === second.marking.segmentId &&
+            first.marking.direction === second.marking.direction &&
+            first.marking.laneIndex === second.marking.laneIndex &&
+            first.distanceAlongSegment === second.distanceAlongSegment &&
+            first.error === second.error)
+    );
+}
+
+function getPavementWordIds(network: RoadNetwork): readonly string[] {
+    return (
+        network.markingConfiguration?.pavementWords?.map(
+            (marking) => marking.id,
+        ) ?? []
     );
 }
 

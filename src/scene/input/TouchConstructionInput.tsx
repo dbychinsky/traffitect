@@ -51,7 +51,6 @@ export function TouchConstructionInput(): ReactElement | null {
     const activePointerId: RefObject<number | null> = useRef<number | null>(
         null,
     );
-    const touchGestureOwner = useTouchGestureStore((state) => state.owner);
     const lastValidatedAt: RefObject<number> = useRef<number>(0);
     const latestCrosshairPoint: RefObject<RoadPoint | null> =
         useRef<RoadPoint | null>(null);
@@ -125,16 +124,6 @@ export function TouchConstructionInput(): ReactElement | null {
     }, [isMobileTargetingActive]);
 
     useEffect(() => {
-        const pointerId: number | null = activePointerId.current;
-
-        if (touchGestureOwner === 'editor-targeting' || pointerId === null) {
-            return;
-        }
-
-        activePointerId.current = null;
-    }, [touchGestureOwner]);
-
-    useEffect(() => {
         initializeOffsetTarget();
     }, [initializeOffsetTarget]);
 
@@ -170,8 +159,13 @@ export function TouchConstructionInput(): ReactElement | null {
                 return;
             }
 
+            const owner = useTouchGestureStore.getState().owner;
+            if (owner === 'idle') {
+                activePointerId.current = null;
+            }
+
             if (
-                useTouchGestureStore.getState().owner !== 'editor-targeting' ||
+                owner !== 'editor-targeting' ||
                 activePointerId.current !== null
             ) {
                 return;
@@ -185,7 +179,10 @@ export function TouchConstructionInput(): ReactElement | null {
         }
 
         function onPointerMove(event: PointerEvent): void {
-            if (activePointerId.current !== event.pointerId) {
+            if (
+                activePointerId.current !== event.pointerId ||
+                useTouchGestureStore.getState().owner !== 'editor-targeting'
+            ) {
                 return;
             }
 
@@ -250,7 +247,10 @@ export function TouchConstructionInput(): ReactElement | null {
 
     useFrame((state) => {
         if (isMobileTargetingActive && constructionMode === 'offset-pointer') {
-            initializeOffsetTarget(state.controls);
+            const owner = useTouchGestureStore.getState().owner;
+            if (owner !== 'multi-camera' && owner !== 'waiting-for-release') {
+                initializeOffsetTarget(state.controls);
+            }
             updateOffsetPointerForCameraNavigation(
                 camera,
                 canvas,

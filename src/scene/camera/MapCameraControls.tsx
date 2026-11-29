@@ -43,7 +43,14 @@ import {
     type TouchCameraTransform,
 } from '#/scene/camera/touchCameraGesture';
 import type { RoadPoint } from '#/roads/model';
+import { editorConstructionController } from '#/scene/input/editorConstructionController';
+import {
+    clearOffsetPointerTargetSnapshot,
+    captureOffsetPointerTarget,
+    restoreOffsetPointerTarget,
+} from '#/scene/input/offsetPointerGestureProtection';
 import { projectScreenPointToRoad } from '#/scene/input/touchConstructionProjection';
+import { useTouchPointerPresentationStore } from '#/state/touchPointerPresentationStore';
 import {
     TouchGestureOwnership,
     type TouchGestureOwner,
@@ -186,6 +193,12 @@ export function MapCameraControls(): ReactElement {
                 return;
             }
 
+            const previousOwner: TouchGestureOwner =
+                touchGestureOwnership.current.getOwner();
+            if (previousOwner === 'idle' && isOffsetTargetingRef.current) {
+                captureOffsetPointerTarget();
+            }
+
             const point: TouchCameraPoint = getTouchPoint(event);
             touchCameraGesture.current.addPointer(event.pointerId, point);
             const owner: TouchGestureOwner =
@@ -194,6 +207,13 @@ export function MapCameraControls(): ReactElement {
                     isOffsetTargetingRef.current,
                 );
             synchronizeTouchGestureOwner(owner);
+
+            if (
+                previousOwner === 'editor-targeting' &&
+                owner === 'multi-camera'
+            ) {
+                restoreOffsetPointerTargetAndPreview();
+            }
 
             if (owner === 'editor-targeting') {
                 return;
@@ -273,15 +293,28 @@ export function MapCameraControls(): ReactElement {
                 singleCameraPointer.current = null;
             }
 
+            if (owner === 'idle') {
+                clearOffsetPointerTargetSnapshot();
+            }
+
             if (previousOwner !== 'editor-targeting') {
                 blockEditorTouchEvent(event);
             }
         }
 
         function resetTouchCameraGesture(): void {
+            const previousOwner: TouchGestureOwner =
+                touchGestureOwnership.current.getOwner();
+            if (
+                previousOwner === 'multi-camera' ||
+                previousOwner === 'waiting-for-release'
+            ) {
+                restoreOffsetPointerTargetAndPreview();
+            }
             touchCameraGesture.current.reset();
             touchGestureOwnership.current.reset();
             singleCameraPointer.current = null;
+            clearOffsetPointerTargetSnapshot();
             synchronizeTouchGestureOwner('idle');
         }
 
@@ -447,6 +480,18 @@ function applyPendingCameraCommand(
 
 function synchronizeTouchGestureOwner(owner: TouchGestureOwner): void {
     useTouchGestureStore.getState().setOwner(owner);
+}
+
+function restoreOffsetPointerTargetAndPreview(): void {
+    const target: RoadPoint | null = restoreOffsetPointerTarget();
+
+    if (target === null) {
+        useTouchPointerPresentationStore.getState().clearTargetPoint();
+        return;
+    }
+
+    useTouchPointerPresentationStore.getState().setTargetPoint(target);
+    editorConstructionController.preview(target, true);
 }
 
 function getTouchPoint(event: PointerEvent): TouchCameraPoint {
