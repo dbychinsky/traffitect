@@ -5,6 +5,7 @@ import styles from './RoadToolbar.module.css';
 export type RoadIconKind =
     | 'arrow-left'
     | 'arrow-right'
+    | 'camera'
     | 'chevron-down'
     | 'chevron-up'
     | 'close'
@@ -87,6 +88,15 @@ export function RoadIcon({
         return (
             <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
                 <path d="M14 14l20 20M34 14L14 34" />
+            </svg>
+        );
+    }
+
+    if (kind === 'camera') {
+        return (
+            <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
+                <path d="M8 16h8l3-5h10l3 5h8v22H8z" />
+                <circle cx="24" cy="27" r="7" />
             </svg>
         );
     }

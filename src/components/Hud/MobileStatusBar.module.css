@@ -4,32 +4,27 @@
     right: max(var(--space-2), env(safe-area-inset-right));
     left: max(var(--space-2), env(safe-area-inset-left));
     z-index: 12;
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
+    display: flex;
+    min-height: 2.75rem;
     align-items: center;
-    gap: var(--space-2);
-    min-height: 3rem;
-    padding: var(--space-1) var(--space-2);
+    justify-content: center;
+    padding: 0 var(--space-1);
     border-radius: var(--radius-hud);
     background: color-mix(in srgb, var(--color-hud-surface) 94%, transparent);
     box-shadow: var(--shadow-panel);
     pointer-events: auto;
 }
 
-.root :global(.brand-header) {
-    position: static;
-    min-width: 0;
-}
-
 .metrics {
     display: flex;
     min-width: 0;
+    flex: 1 1 auto;
     align-items: center;
-    justify-content: flex-end;
+    justify-content: space-between;
     gap: var(--space-2);
     overflow: hidden;
     color: var(--color-text-muted);
-    font-size: 0.68rem;
+    font-size: 0.72rem;
     white-space: nowrap;
 }
 
@@ -44,8 +39,9 @@
 }
 
 .metrics button {
-    min-width: 0;
-    padding: 0;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    padding: 0 var(--space-1);
     border: 0;
     background: transparent;
     color: var(--color-text-primary);
@@ -53,17 +49,21 @@
     font-weight: 700;
 }
 
-@media (max-width: 22rem) {
-    .root {
-        gap: var(--space-1);
-    }
+.metrics .simulationControl {
+    display: grid;
+    width: 2.75rem;
+    flex: 0 0 2.75rem;
+    place-items: center;
+}
 
+.simulationControl svg {
+    width: 1.15rem;
+    height: 1.15rem;
+}
+
+@media (max-width: 22rem) {
     .metrics {
         gap: var(--space-1);
-        font-size: 0.6rem;
-    }
-
-    .metrics span:nth-child(3) {
-        display: none;
+        font-size: 0.64rem;
     }
 }

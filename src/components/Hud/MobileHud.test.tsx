@@ -1,9 +1,15 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createRoadNetwork } from '#/roads/network';
+import {
+    getTouchConstructionPoint,
+    setTouchConstructionPoint,
+} from '#/scene/input/fixedCrosshairPosition';
 import { MobileHud } from '#/components/Hud/MobileHud';
 import { useHudStore } from '#/state/hudStore';
+import { useLaneConnectorStore } from '#/state/laneConnectorStore';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
+import { useTouchPointerPresentationStore } from '#/state/touchPointerPresentationStore';
 
 describe('MobileHud', () => {
     beforeEach(() => {
@@ -12,6 +18,7 @@ describe('MobileHud', () => {
             isTrafficPanelCollapsed: true,
             lastToolByCategory: {},
         });
+        useLaneConnectorStore.getState().deactivate();
         useRoadEditorStore.setState({
             draft: null,
             isRoadRemovalToolActive: false,
@@ -22,9 +29,11 @@ describe('MobileHud', () => {
             selectedRoadShape: 'straight',
             undoStack: [],
         });
+        setTouchConstructionPoint(null);
+        useTouchPointerPresentationStore.setState({ targetPoint: null });
     });
 
-    it('keeps the primary categories in one bottom toolbar', () => {
+    it('shows categories and compact history controls while idle', () => {
         render(<MobileHud />);
 
         const categoryNavigation = screen.getByRole('navigation', {
@@ -34,50 +43,55 @@ describe('MobileHud', () => {
             'RoadsTraffic ManagementMarkingsSignsRemoveOptions',
         );
         expect(
-            screen.getByRole('region', { name: 'History' }),
+            screen.getByRole('group', { name: 'History controls' }),
         ).toBeInTheDocument();
-        expect(categoryNavigation.parentElement).not.toContainElement(
-            screen.getByRole('region', { name: 'History' }),
+        expect(
+            screen.getByRole('button', { name: 'Toggle camera controls' }),
+        ).toBeInTheDocument();
+        expect(
+            screen.queryByRole('region', { name: 'Camera' }),
+        ).not.toBeInTheDocument();
+    });
+
+    it('collapses the category and catalogue after selecting a road profile', () => {
+        render(<MobileHud />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Roads' }));
+        expect(screen.getByLabelText('Roads catalogue')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Two-lane road' }));
+
+        expect(useRoadEditorStore.getState().isRoadToolActive).toBe(true);
+        expect(
+            screen.queryByLabelText('Roads catalogue'),
+        ).not.toBeInTheDocument();
+        expect(
+            screen.queryByRole('navigation', {
+                name: 'Editor tool categories',
+            }),
+        ).not.toBeInTheDocument();
+        expect(
+            screen.getByRole('button', { name: 'Expand tool settings' }),
+        ).toBeInTheDocument();
+        expect(
+            screen.queryByRole('group', { name: 'Road shape' }),
+        ).not.toBeInTheDocument();
+    });
+
+    it('expands and collapses road settings without changing the draft or target', () => {
+        render(<MobileHud />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Roads' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Two-lane road' }));
+        setTouchConstructionPoint({ x: 4, z: 6 });
+        fireEvent.click(screen.getByRole('button', { name: 'Set start' }));
+        const existingDraft = useRoadEditorStore.getState().draft;
+        const existingTouchPoint = getTouchConstructionPoint();
+        const existingTarget =
+            useTouchPointerPresentationStore.getState().targetPoint;
+
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Expand tool settings' }),
         );
-    });
-
-    it('keeps road choices available while opening and closing the catalogue', () => {
-        render(<MobileHud />);
-
-        fireEvent.click(screen.getByRole('button', { name: 'Roads' }));
-        expect(screen.getByLabelText('Roads catalogue')).toBeInTheDocument();
-
-        fireEvent.click(screen.getByRole('button', { name: 'Two-lane road' }));
-        expect(
-            screen.queryByLabelText('Roads catalogue'),
-        ).not.toBeInTheDocument();
-        expect(useRoadEditorStore.getState().isRoadToolActive).toBe(true);
-        expect(
-            screen.queryByRole('region', { name: /Road settings/ }),
-        ).not.toBeInTheDocument();
-
-        fireEvent.click(screen.getByRole('button', { name: 'Roads' }));
-        expect(screen.getByLabelText('Roads catalogue')).toBeInTheDocument();
-        expect(
-            screen.getByRole('region', { name: /Road settings/ }),
-        ).toBeInTheDocument();
-        expect(useRoadEditorStore.getState().isRoadToolActive).toBe(true);
-
-        fireEvent.click(screen.getByRole('button', { name: 'Roads' }));
-        expect(
-            screen.queryByLabelText('Roads catalogue'),
-        ).not.toBeInTheDocument();
-    });
-
-    it('shows unlabeled road settings with accessible icon controls', () => {
-        render(<MobileHud />);
-
-        fireEvent.click(screen.getByRole('button', { name: 'Roads' }));
-        fireEvent.click(screen.getByRole('button', { name: 'Two-lane road' }));
-        fireEvent.click(screen.getByRole('button', { name: 'Roads' }));
-
-        expect(screen.queryByText('Construction')).not.toBeInTheDocument();
-        expect(screen.queryByText('Direction')).not.toBeInTheDocument();
         expect(
             screen.getByRole('group', { name: 'Road shape' }),
         ).toBeInTheDocument();
@@ -87,20 +101,55 @@ describe('MobileHud', () => {
         expect(
             screen.getByRole('button', { name: 'One-way road' }),
         ).toBeInTheDocument();
+
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Collapse tool settings' }),
+        );
+        expect(useRoadEditorStore.getState().draft).toBe(existingDraft);
+        expect(useRoadEditorStore.getState().isRoadToolActive).toBe(true);
+        expect(getTouchConstructionPoint()).toEqual(existingTouchPoint);
+        expect(useTouchPointerPresentationStore.getState().targetPoint).toBe(
+            existingTarget,
+        );
+        expect(
+            screen.getByRole('button', { name: 'Build road' }),
+        ).toBeInTheDocument();
+
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Return to tool selection' }),
+        );
+        expect(useRoadEditorStore.getState().draft).toBe(existingDraft);
+        expect(screen.getByLabelText('Roads catalogue')).toBeInTheDocument();
+        expect(
+            screen.queryByRole('region', { name: 'Road construction actions' }),
+        ).not.toBeInTheDocument();
     });
 
-    it('keeps one-way selection available after choosing a two-lane road', () => {
+    it('cancels the road construction draft from its contextual action', () => {
         render(<MobileHud />);
 
         fireEvent.click(screen.getByRole('button', { name: 'Roads' }));
         fireEvent.click(screen.getByRole('button', { name: 'Two-lane road' }));
-        fireEvent.click(screen.getByRole('button', { name: 'Roads' }));
+        setTouchConstructionPoint({ x: 4, z: 6 });
+        fireEvent.click(screen.getByRole('button', { name: 'Set start' }));
+        expect(useRoadEditorStore.getState().draft).not.toBeNull();
 
-        const oneWayButton = screen.getByRole('button', {
-            name: 'One-way road',
-        });
-        expect(oneWayButton).toBeEnabled();
-        fireEvent.click(oneWayButton);
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Cancel construction' }),
+        );
+
+        expect(useRoadEditorStore.getState().draft).toBeNull();
+    });
+
+    it('keeps one-way selection available in expanded settings', () => {
+        render(<MobileHud />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Roads' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Two-lane road' }));
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Expand tool settings' }),
+        );
+        fireEvent.click(screen.getByRole('button', { name: 'One-way road' }));
 
         expect(useRoadEditorStore.getState().selectedRoadProfile).toBe(
             'one-way-two-lane',
@@ -108,7 +157,49 @@ describe('MobileHud', () => {
         expect(
             screen.getByRole('button', { name: 'One-way road' }),
         ).toHaveAttribute('aria-pressed', 'true');
-        expect(screen.getByLabelText('Roads catalogue')).toBeInTheDocument();
+        expect(useRoadEditorStore.getState().isRoadToolActive).toBe(true);
+    });
+
+    it('keeps lane connector active while its settings are expanded and collapsed', () => {
+        render(<MobileHud />);
+
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Traffic Management' }),
+        );
+        fireEvent.click(screen.getByRole('button', { name: 'Lane Connector' }));
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Expand tool settings' }),
+        );
+
+        expect(
+            screen.getByRole('region', { name: 'Lane Connector settings' }),
+        ).toBeInTheDocument();
+        expect(useLaneConnectorStore.getState().isActive).toBe(true);
+
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Collapse tool settings' }),
+        );
+        expect(useLaneConnectorStore.getState().isActive).toBe(true);
+    });
+
+    it('keeps marking actions and settings available as contextual controls', () => {
+        render(<MobileHud />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Markings' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Lane lines' }));
+        expect(
+            screen.getByRole('button', { name: 'Apply marking' }),
+        ).toBeInTheDocument();
+        expect(
+            screen.queryByRole('region', { name: 'Lane lines settings' }),
+        ).not.toBeInTheDocument();
+
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Expand tool settings' }),
+        );
+        expect(
+            screen.getByRole('region', { name: 'Lane lines settings' }),
+        ).toBeInTheDocument();
     });
 
     it('opens touch and interface preferences from Options', () => {
@@ -124,7 +215,7 @@ describe('MobileHud', () => {
         ).toBeInTheDocument();
     });
 
-    it('shows traffic controls without overlapping other mobile windows', () => {
+    it('shows traffic controls instead of history and camera controls', () => {
         render(<MobileHud />);
 
         fireEvent.click(
@@ -135,14 +226,11 @@ describe('MobileHud', () => {
             screen.getByRole('region', { name: 'Traffic' }),
         ).toBeInTheDocument();
         expect(
-            screen.queryByRole('region', { name: 'History' }),
+            screen.queryByRole('group', { name: 'History controls' }),
         ).not.toBeInTheDocument();
         expect(
-            screen.queryByRole('region', { name: 'Camera' }),
+            screen.queryByRole('button', { name: 'Toggle camera controls' }),
         ).not.toBeInTheDocument();
-        expect(
-            screen.getByRole('button', { name: 'Close traffic controls' }),
-        ).toHaveAttribute('aria-expanded', 'true');
 
         fireEvent.click(
             screen.getByRole('button', { name: 'Close traffic controls' }),
@@ -151,7 +239,7 @@ describe('MobileHud', () => {
             screen.queryByRole('region', { name: 'Traffic' }),
         ).not.toBeInTheDocument();
         expect(
-            screen.getByRole('region', { name: 'History' }),
+            screen.getByRole('group', { name: 'History controls' }),
         ).toBeInTheDocument();
     });
 });

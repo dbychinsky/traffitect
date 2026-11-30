@@ -148,6 +148,11 @@
     flex: 0 0 auto;
 }
 
+.mobileContextualSettings :global(button) {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+}
+
 .mobileContextualSettings .settingGroup {
     gap: var(--space-1);
     white-space: nowrap;

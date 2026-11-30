@@ -1,8 +1,12 @@
 import type { ReactElement } from 'react';
-import { BrandHeader } from '#/components/BrandHeader';
 import { useFrameRate } from '#/components/Hud/useFrameRate';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
-import { useVehicleDemoStore } from '#/state/vehicleDemoStore';
+import {
+    useVehicleDemoStore,
+    type VehicleDemoCommand,
+    type VehicleDemoStatus,
+} from '#/state/vehicleDemoStore';
+import { RoadIcon } from '#/components/RoadToolbar/RoadIcon';
 import styles from './MobileStatusBar.module.css';
 
 /**
@@ -22,10 +26,18 @@ export function MobileStatusBar({
     const activeVehicleCount: number = useVehicleDemoStore(
         (state) => state.activeVehicleCount,
     );
+    const vehicleStatus: VehicleDemoStatus = useVehicleDemoStore(
+        (state) => state.status,
+    );
+    const requestCommand: (
+        command: Exclude<VehicleDemoCommand, 'none'>,
+    ) => void = useVehicleDemoStore((state) => state.requestCommand);
+    const canPause: boolean =
+        vehicleStatus === 'running' || vehicleStatus === 'spawn-blocked';
+    const canResume: boolean = vehicleStatus === 'paused';
 
     return (
         <header className={styles.root} data-hud-window-obstacle>
-            <BrandHeader isCompact />
             <div className={styles.metrics} aria-label="Map status">
                 <span role="status">
                     {frameRate === null ? '-- FPS' : `${frameRate} FPS`}
@@ -41,8 +53,22 @@ export function MobileStatusBar({
                     type="button"
                     onClick={onOpenTraffic}
                 >
-                    {activeVehicleCount} vehicles
+                    {activeVehicleCount} cars
                 </button>
+                {canPause || canResume ? (
+                    <button
+                        aria-label={
+                            canPause ? 'Pause simulation' : 'Resume simulation'
+                        }
+                        className={styles.simulationControl}
+                        type="button"
+                        onClick={() =>
+                            requestCommand(canPause ? 'pause' : 'resume')
+                        }
+                    >
+                        <RoadIcon kind={canPause ? 'pause' : 'play'} />
+                    </button>
+                ) : null}
             </div>
         </header>
     );

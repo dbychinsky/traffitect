@@ -1,5 +1,5 @@
 import { useState, type ReactElement } from 'react';
-import { ManagedHudPanel } from '#/components/Hud/ManagedHudPanel';
+import { RoadIcon } from '#/components/RoadToolbar/RoadIcon';
 import {
     useCameraCommandStore,
     type CameraCommandType,
@@ -7,7 +7,7 @@ import {
 import styles from './MobileEditorControls.module.css';
 
 /**
- * Provides a compact expandable window for button-based camera navigation.
+ * Provides a compact icon that reveals button-based camera navigation.
  */
 export function MobileEditorControls(): ReactElement {
     const requestCameraCommand: (type: CameraCommandType) => void =
@@ -15,13 +15,7 @@ export function MobileEditorControls(): ReactElement {
     const [isCameraExpanded, setCameraExpanded] = useState(false);
 
     return (
-        <ManagedHudPanel
-            className={styles.cameraControls}
-            defaultCollapsed
-            defaultPosition={{ x: 282, y: 72 }}
-            title="Camera"
-            windowId="camera"
-        >
+        <div className={styles.cameraControls} data-hud-window-obstacle>
             <button
                 aria-expanded={isCameraExpanded}
                 aria-label="Toggle camera controls"
@@ -29,10 +23,13 @@ export function MobileEditorControls(): ReactElement {
                 type="button"
                 onClick={() => setCameraExpanded(!isCameraExpanded)}
             >
-                Camera
+                <RoadIcon kind="camera" />
             </button>
             {isCameraExpanded ? (
-                <>
+                <div
+                    className={styles.cameraPanel}
+                    aria-label="Camera controls"
+                >
                     <div className={styles.cameraGrid}>
                         <span />
                         <CameraButton
@@ -90,9 +87,9 @@ export function MobileEditorControls(): ReactElement {
                             onRequest={requestCameraCommand}
                         />
                     </div>
-                </>
+                </div>
             ) : null}
-        </ManagedHudPanel>
+        </div>
     );
 }
 

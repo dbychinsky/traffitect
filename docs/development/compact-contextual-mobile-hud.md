@@ -2,158 +2,102 @@
 
 ## Scope
 
-Milestone 019.4 replaces the mobile floating editor-window composition with an
-anchored contextual bottom dock.
+Milestone 019.9.5 refactors the mobile HUD to prioritize the map viewport.
+The changes affect mobile presentation only.
 
-Desktop HUD composition, mouse controls, keyboard controls, interface layout
-detection, and independent desktop window layouts remain unchanged.
+The desktop HUD, road geometry, lane connectivity, routing, traffic rules, and
+simulation algorithms remain unchanged.
 
-## Previous mobile layout problems
+## Mobile presentation
 
-The previous mobile composition made tool categories, tool settings, history,
-construction actions, touch preferences, camera controls, and traffic separate
-floating windows.
+The mobile HUD has three bottom-dock states:
 
-This used too much of the map, required manual rearrangement before road
-construction, and gave every row an unnecessary title, drag control, and
-collapse control.
+- **Idle** displays tool categories.
+- **Tool selection** displays the selected category catalogue and categories.
+- **Active tool** displays the selected tool, a return-to-selection control,
+  expandable settings, and only applicable contextual actions.
 
-## Mobile composition
+Selecting a road profile collapses the catalogue and category rail.
+Straight or curved construction, road direction, and magnetic snapping are
+available in expandable settings.
+Expanding or collapsing settings does not deactivate the tool, cancel a draft,
+or change the construction target.
 
-The mobile HUD now has four presentation areas:
+Lane Connector, markings, signs, and other editors use the same progressive
+disclosure.
+Their existing explicit mobile confirmation actions remain available where
+applicable.
 
-- A compact top status bar with the brand, frame rate, region, and traffic
-  access.
-- A map workspace without a fixed editor-tool palette.
-- A bottom safe-area dock with contextual rows that expand upward.
-- Draggable auxiliary windows for Traffic, Camera, History, and Options.
+The top status bar contains FPS, region, vehicle count, and the available
+pause/resume action.
+The permanent Traffitect title is not shown on mobile.
+Undo and Redo are separate compact buttons without a History window.
+Camera navigation is revealed by one compact icon button.
+Existing camera gestures and the Fixed Crosshair and Offset Pointer modes are
+unchanged.
 
-The permanent bottom toolbar contains Roads, Markings, Signs, Remove, and
-Options.
+The catalogue remains backed by `editorToolRegistry.ts`.
+Tool activation and deactivation continue to use `useEditorToolActions.ts`.
+The desktop composition in `EditorHud.tsx` is unchanged.
 
-Selecting a category reveals its registry-backed catalogue immediately above
-the toolbar.
+## Layout and measured footprint
 
-Catalogue buttons are compact and horizontally scrollable.
+Measurements use Playwright browser emulation, CSS pixels, and a fresh mobile
+preference.
+They do not include a physical device's browser chrome or safe-area insets.
 
-Selecting a road profile hides the catalogue and road settings to free map space.
-Tap Roads again to reopen both the profile choices and road settings.
-The selected category and tool remain active when a catalogue is hidden.
+At 390 by 844:
 
-Contextual tool settings remain above the bottom toolbar without a window
-header.
-Road shape, direction, and snapping controls wrap into visible rows rather than
-being hidden in a horizontally clipped settings strip.
+- Before: the permanent title/status region measured 374 by 48.
+- Before: the road action area and category rail together measured 390 by
+  131, while History and Camera occupied additional floating windows.
+- After idle: the bottom category dock measures 390 by 68, including its
+  vertical padding.
+- After road construction: the collapsed active dock measures 390 by 124,
+  or 14.7 percent of the viewport height.
+- After road settings expansion: the dock measures 390 by 228; the settings
+  remain intentionally expandable and can
+  exceed the compact active-state target.
 
-Road construction adds a compact action row with stage feedback, Cancel,
-Confirm, Finish, Undo, and Redo.
+At 844 by 390:
 
-## Functionality preservation
+- Before: road actions and categories together measured 844 by 125.
+- After road construction: the one-row active dock measures 844 by 60, or
+  15.4 percent of the viewport height.
 
-`editorToolRegistry.ts` remains the only catalogue source.
+Primary mobile buttons use 44 by 44 CSS pixel targets where practical.
+Physical-device safe-area and touch-ergonomics measurements remain outstanding.
 
-`useEditorToolActions.ts` retains editor selection semantics.
+## Browser screenshots
 
-Tapping the active category toggles its catalogue without deactivating the
-selected tool.
-For road construction, the same action also toggles the road settings.
+Screenshots were captured at representative portrait and landscape sizes:
 
-Selecting a different category deactivates the previous editor tool.
+- `artifacts/019.9.5-before-mobile-idle-390x844.png`
+- `artifacts/019.9.5-before-road-construction-390x844.png`
+- `artifacts/019.9.5-before-mobile-landscape-844x390.png`
+- `artifacts/019.9.5-after-mobile-idle-390x844.png`
+- `artifacts/019.9.5-after-road-construction-390x844.png`
+- `artifacts/019.9.5-after-road-settings-expanded-390x844.png`
+- `artifacts/019.9.5-after-road-construction-844x390.png`
+- `artifacts/019.9.5-after-lane-lines-active-844x390.png`
 
-Undo and Redo use a dedicated movable History window, separate from tool
-categories.
+The before screenshots show the mobile HUD before this refactor.
+The after screenshots show the updated HUD in the same browser emulation.
 
-Options retains Auto, Desktop, and Mobile preference, Fixed Crosshair
-visibility, Reset Layout, and a confirmed Clear Saved Settings action.
-The action clears only Traffitect preferences in local storage and reloads the
-page; it does not clear the browser HTTP cache.
-The confirmation warns that the current unsaved road network will be lost.
+## Verification coverage
 
-## Auxiliary windows and layout migration
+Automated tests cover mobile category and catalogue transitions, road profile
+selection, road settings, construction draft retention, lane connector
+settings, marking actions, traffic controls, camera commands, fixed
+crosshair visibility, and existing straight and curved construction actions.
 
-Traffic, Camera, History, and Options use `ManagedHudPanel`.
-
-They retain drag-handle, collapse, restore, viewport clamping, and independent
-portrait and landscape persistence.
-Dragging a managed window avoids other managed windows and the mobile status
-bar and bottom dock.
-Traffic and Options temporarily replace the History and Camera windows on
-mobile so the auxiliary controls do not compete for the limited map area.
-
-Camera starts collapsed on mobile.
-
-Rows that moved into the dock no longer read their former mobile managed-window
-positions.
-
-Existing obsolete positions for Tools, Catalogue, Settings, History, and
-Construction are therefore safely ignored.
-
-Desktop layout buckets are not changed.
-
-Reset Layout removes the active mobile auxiliary-window bucket and does not
-modify game state.
-
-## Measured browser-emulation footprint
-
-At 390 by 844 CSS pixels with fresh preferences:
-
-- Idle HUD uses approximately 100 px of vertical space for the status bar and
-  category dock.
-- Idle map workspace is approximately 88 percent of viewport height.
-- Road construction uses approximately 186 px of vertical dock space.
-- Road construction map workspace is approximately 78 percent of viewport
-  height.
-
-These are browser-emulation measurements.
-
-They do not include a physical device's browser chrome or platform safe areas.
-
-## Browser verification
-
-Development-browser checks covered 320 by 568, 360 by 640, 360 by 800,
-390 by 844, and 430 by 932 portrait viewports.
-
-Landscape checks covered 800 by 360 and 844 by 390.
-
-Desktop regression checks covered 1280 by 720.
-
-Captured screenshots:
-
-- `artifacts/019.4-mobile-idle.png`
-- `artifacts/019.4-mobile-roads-catalogue.png`
-- `artifacts/019.4-mobile-road-construction.png`
-- `artifacts/019.4-mobile-landscape.png`
-- `artifacts/019.4-desktop-regression.png`
-
-The browser console reported no application errors.
-
-Automated coverage checks bottom toolbar visibility, category catalogue
-selection and dismissal, the separate history row, Options availability,
-camera controls, traffic controls, managed-window controls, and existing editor
-tests.
+Browser emulation covers portrait and landscape layouts, road construction,
+settings expansion, and accessible control bounds.
 
 ## Known limitations
 
 Physical-device verification was not performed.
-
-Browser emulation does not reproduce real mobile safe-area values, native
-pointer cancellation, or physical touch ergonomics.
-
-Non-road editor tools remain accessible through the same contextual dock, but
-their detailed touch editing workflows remain subject to their existing input
-limitations.
-
-## Physical-device acceptance checklist
-
-- Verify the 44 px category and construction targets in portrait.
-- Verify one-handed Roads, Markings, Signs, Remove, and Options selection.
-- Verify catalogue scrolling with all Markings tools.
-- Verify straight and curved construction previews with Fixed Crosshair.
-- Verify repeated category taps close nested panels.
-- Verify Undo and Redo remain separate from category icons.
-- Verify persistent target and preview after opening dock rows and Options.
-- Verify Traffic, Camera, and Options drag, collapse, restore, and Reset
-  Layout.
-- Verify portrait-to-landscape state preservation.
-- Verify no auxiliary window covers the initial construction target.
-- Verify desktop mode remains unchanged after switching back from mobile.
+Browser emulation does not reproduce native pointer cancellation, actual
+platform safe-area values, or physical touch ergonomics.
+Expanded settings intentionally take more vertical space than the compact
+active-tool state.

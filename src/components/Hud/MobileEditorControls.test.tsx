@@ -118,7 +118,6 @@ describe('MobileEditorControls', () => {
     it('requests camera operations without mutating editor state', () => {
         render(<MobileEditorControls />);
 
-        fireEvent.click(screen.getByRole('button', { name: 'Restore Camera' }));
         fireEvent.click(
             screen.getByRole('button', { name: 'Toggle camera controls' }),
         );
@@ -131,7 +130,6 @@ describe('MobileEditorControls', () => {
     it('requests downward camera movement', () => {
         render(<MobileEditorControls />);
 
-        fireEvent.click(screen.getByRole('button', { name: 'Restore Camera' }));
         fireEvent.click(
             screen.getByRole('button', { name: 'Toggle camera controls' }),
         );
@@ -154,9 +152,6 @@ describe('MobileEditorControls', () => {
         (label, type) => {
             render(<MobileEditorControls />);
 
-            fireEvent.click(
-                screen.getByRole('button', { name: 'Restore Camera' }),
-            );
             fireEvent.click(
                 screen.getByRole('button', { name: 'Toggle camera controls' }),
             );

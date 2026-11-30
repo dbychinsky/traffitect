@@ -7,10 +7,7 @@
 }
 
 .instruction {
-    margin: 0;
-    color: var(--color-text-muted);
-    font-size: 0.68rem;
-    text-align: center;
+    display: none;
 }
 
 .actions {

@@ -72,7 +72,14 @@ function SettingsPanel({
         layout === 'mobile' ? styles.mobileContextualSettings : styles.settings;
 
     return layout === 'mobile' ? (
-        <section aria-label={`${title} settings`} className={className}>
+        <section
+            aria-label={
+                title.toLowerCase().endsWith('settings')
+                    ? title
+                    : `${title} settings`
+            }
+            className={className}
+        >
             {children}
         </section>
     ) : (

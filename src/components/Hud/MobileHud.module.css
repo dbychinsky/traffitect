@@ -14,10 +14,11 @@
     z-index: 11;
     display: grid;
     gap: var(--space-1);
-    max-height: min(60dvh, calc(100dvh - 5rem));
+    max-height: min(55dvh, calc(100dvh - 5rem));
     overflow-y: auto;
-    padding: var(--space-1) max(var(--space-2), env(safe-area-inset-right))
-        max(var(--space-2), env(safe-area-inset-bottom))
+    padding: clamp(0.5rem, 1.5dvh, 0.75rem)
+        max(var(--space-2), env(safe-area-inset-right))
+        max(clamp(0.5rem, 1.5dvh, 0.75rem), env(safe-area-inset-bottom))
         max(var(--space-2), env(safe-area-inset-left));
     background: color-mix(in srgb, var(--color-hud-surface) 96%, transparent);
     pointer-events: none;
@@ -32,6 +33,37 @@
     min-width: 0;
     align-items: center;
     gap: var(--space-1);
+}
+
+.activeToolRow {
+    display: grid;
+    min-height: 2.75rem;
+    grid-template-columns: minmax(0, 1fr) 2.75rem 2.75rem;
+    align-items: center;
+    gap: var(--space-1);
+}
+
+.activeToolLabel {
+    overflow: hidden;
+    color: var(--color-text-primary);
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-overflow: ellipsis;
+    text-transform: capitalize;
+    white-space: nowrap;
+}
+
+.iconButton {
+    display: grid;
+    width: 2.75rem;
+    height: 2.75rem;
+    place-items: center;
+    border: 1px solid var(--color-hud-control-border);
+    border-radius: var(--radius-hud-control);
+    background: var(--color-hud-control);
+    color: var(--color-text-primary);
+    font: inherit;
+    font-size: 1.1rem;
 }
 
 .categoryToolbar {
@@ -51,7 +83,7 @@
     width: auto;
     height: 2.75rem;
     min-width: 0;
-    font-size: 0.56rem;
+    font-size: 0.62rem;
 }
 
 .categoryToolbar :global(svg) {
@@ -59,10 +91,64 @@
     height: 1.1rem;
 }
 
+.historyControls {
+    position: absolute;
+    top: calc(max(var(--space-2), env(safe-area-inset-top)) + 3.25rem);
+    left: max(var(--space-2), env(safe-area-inset-left));
+    z-index: 12;
+    pointer-events: auto;
+}
+
+.historyControls > div {
+    display: flex;
+    gap: var(--space-1);
+}
+
+.historyControls :global(button) {
+    width: 2.75rem;
+    height: 2.75rem;
+}
+
 @media (orientation: landscape) and (max-height: 32rem) {
     .bottomDock {
-        gap: 0.2rem;
-        padding-top: 0.2rem;
-        padding-bottom: max(0.2rem, env(safe-area-inset-bottom));
+        grid-auto-flow: column;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 0.25rem;
+        max-height: 6rem;
+        padding-top: 0.25rem;
+        padding-bottom: max(0.25rem, env(safe-area-inset-bottom));
+    }
+
+    .bottomDock[data-presentation='tool-selection'] {
+        grid-auto-flow: row;
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .root[data-road-construction='true'] .bottomDock {
+        grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    .root[data-road-construction='true'] .activeToolRow {
+        grid-column: 1;
+    }
+
+    .root[data-road-construction='true']
+        :global([aria-label='Road construction actions']) {
+        width: 12rem;
+        grid-column: 2;
+        grid-row: 1;
+    }
+
+    .root[data-road-construction='true']
+        :global([aria-label='Road construction actions'])
+        p {
+        display: none;
+    }
+
+    .root[data-road-construction='true']
+        :global([aria-label='Road construction actions'])
+        > div {
+        grid-template-columns: 2.75rem 2.75rem minmax(5rem, 1fr);
     }
 }

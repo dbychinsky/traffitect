@@ -1,7 +1,6 @@
 import type { ReactElement } from 'react';
 import { HudIconButton } from '#/components/Hud/HudIconButton';
 import { HudPanel } from '#/components/Hud/HudPanel';
-import { ManagedHudPanel } from '#/components/Hud/ManagedHudPanel';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 import styles from './EditorHud.module.css';
 
@@ -42,16 +41,9 @@ export function HistoryPanel({
     );
 
     return layout === 'mobile' ? (
-        <ManagedHudPanel
-            defaultPosition={{
-                x: 8,
-                y: 72,
-            }}
-            title="History"
-            windowId="mobile-history"
-        >
+        <div aria-label="History controls" className={className} role="group">
             {content}
-        </ManagedHudPanel>
+        </div>
     ) : (
         <HudPanel
             className={

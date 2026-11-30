@@ -6,11 +6,14 @@ import { MobileEditorControls } from '#/components/Hud/MobileEditorControls';
 import { MobileOptionsPanel } from '#/components/Hud/MobileOptionsPanel';
 import { MobileToolActions } from '#/components/Hud/MobileToolActions';
 import { MobileStatusBar } from '#/components/Hud/MobileStatusBar';
+import {
+    getHudTools,
+    type HudToolDefinition,
+} from '#/components/Hud/editorToolRegistry';
 import { ToolCatalogue } from '#/components/Hud/ToolCatalogue';
 import { ToolCategoryRail } from '#/components/Hud/ToolCategoryRail';
 import { ToolSettings } from '#/components/Hud/ToolSettings';
 import { TrafficWindow } from '#/components/Hud/TrafficWindow';
-import type { HudToolDefinition } from '#/components/Hud/editorToolRegistry';
 import { useEditorToolActions } from '#/components/Hud/useEditorToolActions';
 import { useHudStore, type HudToolCategory } from '#/state/hudStore';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
@@ -23,9 +26,17 @@ export function MobileHud(): ReactElement {
     const [isCatalogueVisible, setCatalogueVisible] = useState(false);
     const [isOptionsVisible, setOptionsVisible] = useState(false);
     const [isTrafficVisible, setTrafficVisible] = useState(false);
+    const [areSettingsVisible, setSettingsVisible] = useState(false);
     const isRoadToolActive = useRoadEditorStore(
         (state) => state.isRoadToolActive,
     );
+    const isToolSelected = useHudStore((state) => {
+        const category: HudToolCategory | null = state.activeCategory;
+        return (
+            category !== null &&
+            state.lastToolByCategory[category] !== undefined
+        );
+    });
     const isTrafficPanelCollapsed: boolean = useHudStore(
         (state) => state.isTrafficPanelCollapsed,
     );
@@ -44,26 +55,31 @@ export function MobileHud(): ReactElement {
     function selectCategory(category: HudToolCategory): void {
         if (activeCategory === category) {
             setCatalogueVisible(!isCatalogueVisible);
+            setSettingsVisible(false);
             return;
         }
         setOptionsVisible(false);
+        setSettingsVisible(false);
         setCatalogueVisible(true);
         handleSelectCategory(category);
     }
 
     function selectTool(tool: HudToolDefinition): void {
         setCatalogueVisible(false);
+        setSettingsVisible(false);
         handleSelectTool(tool);
     }
 
     function hideCatalogue(): void {
         setCatalogueVisible(false);
+        setSettingsVisible(false);
     }
 
     function toggleOptions(): void {
         setOptionsVisible(!isOptionsVisible);
         setTrafficVisible(false);
         setCatalogueVisible(false);
+        setSettingsVisible(false);
     }
 
     function toggleTraffic(): void {
@@ -77,7 +93,12 @@ export function MobileHud(): ReactElement {
         setTrafficVisible(true);
         setOptionsVisible(false);
         setCatalogueVisible(false);
+        setSettingsVisible(false);
     }
+
+    const activeToolLabel: string | undefined = getHudTools(
+        activeCategory ?? 'roads',
+    ).find((tool) => tool.id === selectedTool)?.label;
 
     return (
         <div
@@ -89,11 +110,57 @@ export function MobileHud(): ReactElement {
                 onOpenTraffic={toggleTraffic}
             />
             {isTrafficVisible ? <TrafficWindow /> : null}
-            <div className={mobileStyles.bottomDock} data-hud-window-obstacle>
-                <MobileConstructionActions />
-                <MobileToolActions />
-                {(isRoadToolActive && isCatalogueVisible) ||
-                (!isRoadToolActive && selectedTool !== undefined) ? (
+            <div
+                className={mobileStyles.bottomDock}
+                data-hud-window-obstacle
+                data-presentation={
+                    isCatalogueVisible
+                        ? 'tool-selection'
+                        : isToolSelected
+                          ? 'active-tool'
+                          : 'idle'
+                }
+            >
+                {isToolSelected && !isCatalogueVisible ? (
+                    <div className={mobileStyles.activeToolRow}>
+                        <span className={mobileStyles.activeToolLabel}>
+                            {activeToolLabel ?? 'Editor tool'}
+                        </span>
+                        <button
+                            aria-label="Return to tool selection"
+                            className={mobileStyles.iconButton}
+                            type="button"
+                            onClick={() => {
+                                setCatalogueVisible(true);
+                                setSettingsVisible(false);
+                            }}
+                        >
+                            <span aria-hidden="true">‹</span>
+                        </button>
+                        <button
+                            aria-expanded={areSettingsVisible}
+                            aria-label={
+                                areSettingsVisible
+                                    ? 'Collapse tool settings'
+                                    : 'Expand tool settings'
+                            }
+                            className={mobileStyles.iconButton}
+                            type="button"
+                            onClick={() =>
+                                setSettingsVisible(!areSettingsVisible)
+                            }
+                        >
+                            <span aria-hidden="true">⚙</span>
+                        </button>
+                    </div>
+                ) : null}
+                {isRoadToolActive && !isCatalogueVisible ? (
+                    <MobileConstructionActions />
+                ) : null}
+                {!isRoadToolActive && isToolSelected && !isCatalogueVisible ? (
+                    <MobileToolActions />
+                ) : null}
+                {areSettingsVisible && isToolSelected ? (
                     <div className={mobileStyles.contextRow}>
                         <ToolSettings
                             category={activeCategory}
@@ -111,16 +178,21 @@ export function MobileHud(): ReactElement {
                         onSelectTool={selectTool}
                     />
                 ) : null}
-                <ToolCategoryRail
-                    className={mobileStyles.categoryToolbar}
-                    isOptionsActive={isOptionsVisible}
-                    onSelectCategory={selectCategory}
-                    onSelectOptions={toggleOptions}
-                />
+                {isToolSelected && !isCatalogueVisible ? null : (
+                    <ToolCategoryRail
+                        className={mobileStyles.categoryToolbar}
+                        isOptionsActive={isOptionsVisible}
+                        onSelectCategory={selectCategory}
+                        onSelectOptions={toggleOptions}
+                    />
+                )}
             </div>
             {isOptionsVisible ? <MobileOptionsPanel /> : null}
             {!isTrafficVisible && !isOptionsVisible ? (
-                <HistoryPanel layout="mobile" />
+                <HistoryPanel
+                    className={mobileStyles.historyControls}
+                    layout="mobile"
+                />
             ) : null}
             <FixedConstructionCrosshair />
             {!isTrafficVisible && !isOptionsVisible ? (
