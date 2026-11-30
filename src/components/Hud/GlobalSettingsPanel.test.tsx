@@ -40,5 +40,29 @@ describe('GlobalSettingsPanel', () => {
         expect(
             screen.queryByRole('button', { name: 'Diagnostics' }),
         ).not.toBeInTheDocument();
+        expect(
+            screen.getByRole('button', { name: 'Network JSON tools' }),
+        ).toBeInTheDocument();
+    });
+
+    it('opens network JSON import and export controls in production mode', () => {
+        render(
+            <GlobalSettingsPanel
+                isDiagnosticsAvailable={false}
+                isLaneOverlayVisible={false}
+                onToggleLaneOverlay={() => undefined}
+            />,
+        );
+
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Network JSON tools' }),
+        );
+
+        expect(
+            screen.getByRole('button', { name: 'Copy road network as JSON' }),
+        ).toBeInTheDocument();
+        expect(
+            screen.getByRole('button', { name: 'Paste network JSON' }),
+        ).toBeInTheDocument();
     });
 });

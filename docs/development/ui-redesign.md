@@ -21,20 +21,21 @@ large panel despite being contextual operations.
 
 ## Control Inventory and Migration
 
-| Existing control                                | Redesigned location                       |
-| ----------------------------------------------- | ----------------------------------------- |
-| Road profiles                                   | Roads catalogue                           |
-| Straight and curved shape                       | Road settings panel                       |
-| One-way and two-way direction                   | Road settings panel                       |
-| Road magnet                                     | Road settings panel                       |
-| Road section removal                            | Demolition catalogue                      |
-| STOP and YIELD placement/removal                | Signs catalogue and sign settings         |
-| Crosswalk placement/move/removal/restore        | Markings catalogue and crosswalk settings |
-| Undo and redo                                   | Independent bottom-right History panel    |
-| Automatic/manual traffic mode                   | Expandable Traffic window                 |
-| Traffic intensity and fleet actions             | Expanded automatic Traffic window         |
-| Route A/B selection and endpoint/fleet controls | Expanded manual Traffic window            |
-| Lane overlay and network import/export          | Collapsed development Diagnostics panel   |
+| Existing control                                | Redesigned location                        |
+| ----------------------------------------------- | ------------------------------------------ |
+| Road profiles                                   | Roads catalogue                            |
+| Straight and curved shape                       | Road settings panel                        |
+| One-way and two-way direction                   | Road settings panel                        |
+| Road magnet                                     | Road settings panel                        |
+| Road section removal                            | Demolition catalogue                       |
+| STOP and YIELD placement/removal                | Signs catalogue and sign settings          |
+| Crosswalk placement/move/removal/restore        | Markings catalogue and crosswalk settings  |
+| Undo and redo                                   | Independent bottom-right History panel     |
+| Automatic/manual traffic mode                   | Expandable Traffic window                  |
+| Traffic intensity and fleet actions             | Expanded automatic Traffic window          |
+| Route A/B selection and endpoint/fleet controls | Expanded manual Traffic window             |
+| Lane overlay                                    | Development Diagnostics panel              |
+| Network import/export                           | Compact JSON button beside status settings |
 
 ## Workspace Layout
 
@@ -44,7 +45,9 @@ large panel despite being contextual operations.
 - Beside the rail: one category catalogue at a time.
 - Bottom-left: active road, crosswalk, or traffic-sign settings only.
 - Top-right: one right-edge column holding a status strip (display frame
-  rate, region, diagnostics button) above the Traffic window.
+  rate, region, JSON tools, and settings) above the Traffic window.
+- The JSON tools button is available in development and production builds.
+  Development-only lane diagnostics remain in Interface settings.
 - Bottom-right: persistent History window.
 
 The bottom centre has no placeholder because no existing simulation controls

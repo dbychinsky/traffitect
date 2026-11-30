@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react';
+import { useState, type ReactElement } from 'react';
 import { HudIconButton } from '#/components/Hud/HudIconButton';
 import { HudPanel } from '#/components/Hud/HudPanel';
 import { InterfaceModeControl } from '#/components/Hud/InterfaceModeControl';
@@ -29,6 +29,7 @@ export function GlobalSettingsPanel({
     isLaneOverlayVisible,
     onToggleLaneOverlay,
 }: GlobalSettingsPanelProps): ReactElement {
+    const [isNetworkToolsOpen, setNetworkToolsOpen] = useState(false);
     const frameRate: number | null = useFrameRate();
     const regionId: string = useRoadEditorStore(
         (state) => state.mapSettings.regionId,
@@ -57,19 +58,41 @@ export function GlobalSettingsPanel({
                     <span className={styles.region} title="Region">
                         {regionId}
                     </span>
-                    <HudIconButton
-                        ariaLabel={
-                            isDiagnosticsAvailable
-                                ? 'Diagnostics'
-                                : 'Interface settings'
-                        }
-                        icon="settings"
-                        isExpanded={!isCollapsed}
-                        isSmall
-                        onClick={togglePanel}
-                    />
+                    <div className={styles.actions}>
+                        <button
+                            aria-expanded={isNetworkToolsOpen}
+                            aria-label="Network JSON tools"
+                            className={styles.networkButton}
+                            type="button"
+                            title="Network JSON tools"
+                            onClick={() =>
+                                setNetworkToolsOpen(!isNetworkToolsOpen)
+                            }
+                        >
+                            JSON
+                        </button>
+                        <HudIconButton
+                            ariaLabel={
+                                isDiagnosticsAvailable
+                                    ? 'Diagnostics'
+                                    : 'Interface settings'
+                            }
+                            icon="settings"
+                            isExpanded={!isCollapsed}
+                            isSmall
+                            onClick={togglePanel}
+                        />
+                    </div>
                 </div>
             </HudPanel>
+            {isNetworkToolsOpen ? (
+                <HudPanel className={styles.networkTools} title="Network JSON">
+                    <div className={styles.controls}>
+                        <NetworkExportButton />
+                        <NetworkImportButton />
+                    </div>
+                </HudPanel>
+            ) : null}
             {!isCollapsed ? (
                 <HudPanel
                     className={styles.diagnostics}
@@ -84,14 +107,10 @@ export function GlobalSettingsPanel({
                             Reset layout
                         </button>
                         {isDiagnosticsAvailable ? (
-                            <>
-                                <LaneOverlayToggle
-                                    isEnabled={isLaneOverlayVisible}
-                                    onToggle={onToggleLaneOverlay}
-                                />
-                                <NetworkExportButton />
-                                <NetworkImportButton />
-                            </>
+                            <LaneOverlayToggle
+                                isEnabled={isLaneOverlayVisible}
+                                onToggle={onToggleLaneOverlay}
+                            />
                         ) : null}
                     </div>
                 </HudPanel>

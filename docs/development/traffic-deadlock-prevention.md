@@ -25,6 +25,13 @@ The downstream-capacity system already prevented many of these cases.
 `checkReceivingLane` evaluates vehicle dimensions, following gaps, occupancy,
 and up to three consecutive short receiving lanes.
 
+An empty intermediate lane shorter than a vehicle is not rejected solely
+because of its length.
+The capacity check continues to the next lane and rejects entry when that lane
+does not have enough space.
+This allows traffic through closely spaced junctions while retaining downstream
+blocking checks.
+
 The `JunctionCoordinator` also revokes unsafe grants and keeps receiving-lane
 reservations exclusive.
 

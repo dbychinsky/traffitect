@@ -17,6 +17,8 @@ import {
     type VehicleRuntime,
 } from '#/traffic/vehicles/vehicleSimulationRuntime';
 import { createVehicleRouteSnapshot } from '#/traffic/vehicles/vehicleSpawning';
+import type { RoadNetwork } from '#/roads/network';
+import { VehicleSimulation } from '#/traffic/vehicles/vehicleSimulation';
 
 const DYNAMICS: VehicleDynamics = {
     comfortableBrakingDeceleration: 4,
@@ -68,6 +70,160 @@ describe('short final lane', () => {
         ).toBe(true);
     });
 });
+
+describe('short lane between junctions', () => {
+    it('accepts a vehicle when the short intermediate lane and its exit are empty', () => {
+        const graph: LaneGraph = buildLaneGraph(createCloseJunctionNetwork());
+        const approach: string = 'segment-2:forward:0';
+        const shortLane: string = 'segment-8:forward:0';
+        const exit: string = 'segment-3:forward:0';
+        const route: VehicleRoute = createRoute(graph, approach, exit);
+        const runtime: VehicleRuntime = createVehicleRuntime(
+            'driver',
+            route,
+            resolveVehicleRoutePaths(graph, route),
+            DYNAMICS,
+            getLaneLength(graph, approach) - 1,
+            0,
+            'hatchback',
+        );
+
+        expect(getLaneLength(graph, shortLane)).toBeLessThan(DYNAMICS.length);
+        expect(
+            hasReceivingLaneCapacity(
+                runtime,
+                shortLane,
+                new Map([[runtime.currentVehicle.id, runtime]]),
+            ),
+        ).toBe(true);
+    });
+
+    it('rejects entry when the lane beyond the short intermediate lane is blocked', () => {
+        const graph: LaneGraph = buildLaneGraph(createCloseJunctionNetwork());
+        const approach: string = 'segment-2:forward:0';
+        const shortLane: string = 'segment-8:forward:0';
+        const exit: string = 'segment-3:forward:0';
+        const route: VehicleRoute = createRoute(graph, approach, exit);
+        const driver: VehicleRuntime = createVehicleRuntime(
+            'driver',
+            route,
+            resolveVehicleRoutePaths(graph, route),
+            DYNAMICS,
+            getLaneLength(graph, approach) - 1,
+            0,
+            'hatchback',
+        );
+        const parkedRoute: VehicleRoute = {
+            steps: [{ id: exit, kind: 'lane' }],
+        };
+        const parked: VehicleRuntime = createVehicleRuntime(
+            'parked',
+            parkedRoute,
+            resolveVehicleRoutePaths(graph, parkedRoute),
+            DYNAMICS,
+            0,
+            0,
+            'hatchback',
+        );
+
+        expect(
+            hasReceivingLaneCapacity(
+                driver,
+                shortLane,
+                new Map([
+                    [driver.currentVehicle.id, driver],
+                    [parked.currentVehicle.id, parked],
+                ]),
+            ),
+        ).toBe(false);
+    });
+
+    it('lets a vehicle cross the short intermediate lane and reach its exit', () => {
+        const graph: LaneGraph = buildLaneGraph(createCloseJunctionNetwork());
+        const approach: string = 'segment-2:forward:0';
+        const exit: string = 'segment-3:forward:0';
+        const simulation = new VehicleSimulation(graph, null, {
+            rerouteWaitSeconds: Number.MAX_SAFE_INTEGER,
+        });
+
+        simulation.spawn('driver', createRoute(graph, approach, exit), 0, 2, 2);
+        for (let step: number = 0; step < 30 * 60; step += 1) {
+            simulation.advance(1 / 60);
+        }
+
+        expect(
+            simulation.getVehicle('driver')?.movementState === 'completed' ||
+                simulation.getCompletedVehicleCount() === 1,
+        ).toBe(true);
+    });
+});
+
+function createCloseJunctionNetwork(): RoadNetwork {
+    return {
+        nodes: [
+            {
+                id: 'node-2',
+                point: { x: -1.6566672644219267, z: 14.655957953554422 },
+            },
+            {
+                id: 'node-3',
+                point: { x: 8.684472556083273, z: 1.0206354476607746 },
+            },
+            {
+                id: 'node-4',
+                point: { x: 17.45650478897212, z: -9.22346041297831 },
+            },
+            {
+                id: 'node-8',
+                point: { x: -14.39801254314516, z: 3.1499329267509317 },
+            },
+            {
+                id: 'node-9',
+                point: { x: 8.663612410907012, z: 2.7876565960788873 },
+            },
+            {
+                id: 'node-10',
+                point: { x: 14.485160745635817, z: 2.696205574143647 },
+            },
+        ],
+        segments: [
+            {
+                id: 'segment-2',
+                startNodeId: 'node-2',
+                endNodeId: 'node-9',
+                profile: 'four-lane',
+                controlPoint: { x: 8.179874978154412, z: 14.50143517221351 },
+            },
+            {
+                id: 'segment-8',
+                startNodeId: 'node-9',
+                endNodeId: 'node-3',
+                profile: 'four-lane',
+                controlPoint: { x: 8.69883298036118, z: 1.9347849264959134 },
+            },
+            {
+                id: 'segment-3',
+                startNodeId: 'node-3',
+                endNodeId: 'node-4',
+                profile: 'four-lane',
+                controlPoint: { x: 8.525751373959304, z: -9.083166717986138 },
+            },
+            {
+                id: 'segment-9',
+                startNodeId: 'node-8',
+                endNodeId: 'node-9',
+                profile: 'two-lane',
+            },
+            {
+                id: 'segment-10',
+                startNodeId: 'node-9',
+                endNodeId: 'node-10',
+                profile: 'two-lane',
+            },
+        ],
+        trafficSigns: [],
+    };
+}
 
 function getLaneLength(graph: LaneGraph, laneId: string): number {
     const lane: Lane | undefined = graph.lanes.find(
