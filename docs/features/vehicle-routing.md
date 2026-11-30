@@ -272,10 +272,14 @@ runtime randomness, so fixed-step scenarios remain reproducible.
 These values are simulation parameters and are not traffic-light or
 intersection-priority rules.
 
-When the road network changes through construction, removal, splitting, Undo, or
-Redo, both route calculations are invalidated and the vehicle simulation is
-reset.
+Road geometry or topology edits through construction, removal, splitting, Undo,
+or Redo invalidate both route calculations and reset the vehicle simulation.
+Lane-movement configuration edits and sign-only approach-control edits instead
+reconcile the active simulation against the updated LaneGraph and controls.
+They preserve compatible vehicle runtimes and positions, simulation progress,
+pause state, and applicable courtesy and deadlock diagnostics. Vehicles whose
+routes become unavailable wait in place and can resume if a valid route returns.
+
 The automatic generator is rebuilt from the updated LaneGraph before it attempts
-another spawn.
-The selected endpoints remain visible to the routing controls, but each route
-must be calculated again against the new LaneGraph.
+another spawn. The selected endpoints remain visible to the routing controls,
+but each route must be calculated again against the new LaneGraph.

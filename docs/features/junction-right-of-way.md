@@ -2,8 +2,8 @@
 
 This document describes who goes first when two vehicle movements conflict at an
 uncontrolled junction.
-It is the current, simplified rule set.
-Signs and traffic lights are not implemented yet.
+It is the current, simplified rule set. STOP/YIELD approach controls are
+implemented; traffic lights are not.
 
 ## Status
 
@@ -16,7 +16,7 @@ Implemented:
 
 Not implemented:
 
-- Traffic signs, traffic lights, and main-road markings.
+- Traffic lights and main-road markings.
 - Pedestrians, emergency vehicles, and roundabout rules.
 - Rules for vehicles already inside the junction beyond physical collision
   avoidance, which stays authoritative in the simulation.

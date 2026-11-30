@@ -274,13 +274,11 @@ blocking requirements for declaring mobile support fully accepted.
 
 There are no known source-level blockers after the confirmed fixes.
 
-## Road Marking Roadmap
+## Roadmap Status
 
-- 018.1 - STOP and YIELD marking management: completed.
-- 018.2 - Longitudinal marking management: completed.
-- 018.3 - Lane-use arrows: completed.
-- 018.4 - Pavement symbols and text: pending.
-- 018.5 - Final road marking integration and verification: pending.
+The milestone list formerly recorded here is superseded by the consolidated
+[`development roadmap`](./roadmap.md). Its 018.4 and 018.5 entries are complete
+in the integrated 019.7 and 019.8 work; they are not deferred work.
 
 ## Readiness Recommendation
 
