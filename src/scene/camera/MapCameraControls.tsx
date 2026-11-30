@@ -56,6 +56,7 @@ import {
 } from '#/scene/input/offsetPointerGestureProtection';
 import { useTouchPointerPresentationStore } from '#/state/touchPointerPresentationStore';
 import { useLaneConnectorStore } from '#/state/laneConnectorStore';
+import { useApproachPriorityStore } from '#/state/approachPriorityStore';
 import {
     TouchGestureOwnership,
     type TouchGestureOwner,
@@ -127,10 +128,14 @@ export function MapCameraControls(): ReactElement {
     const isLaneConnectorActive = useLaneConnectorStore(
         (state) => state.isActive,
     );
+    const isApproachPriorityActive = useApproachPriorityStore(
+        (state) => state.isActive,
+    );
     const isMobileTargetingActive: boolean = useMobileTargeting();
     const isOffsetTargeting: boolean =
         isMobileTargetingActive && constructionMode === 'offset-pointer';
-    const canTargetEditor: boolean = isOffsetTargeting || isLaneConnectorActive;
+    const canTargetEditor: boolean =
+        isOffsetTargeting || isLaneConnectorActive || isApproachPriorityActive;
     const isOffsetTargetingRef: RefObject<boolean> =
         useRef<boolean>(isOffsetTargeting);
     const canTargetEditorRef: RefObject<boolean> =

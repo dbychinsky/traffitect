@@ -68,7 +68,15 @@ describe('devNetworkExport', () => {
             ],
         };
 
-        expect(parseRoadNetworkJson(JSON.stringify(network))).toEqual(network);
+        expect(parseRoadNetworkJson(JSON.stringify(network))).toEqual({
+            ...network,
+            markingConfiguration: {
+                approachControls: [
+                    { control: 'yield', nodeId: 'end', segmentId: 'curved' },
+                ],
+                crosswalks: [],
+            },
+        });
     });
 
     it('round-trips semantic crosswalk overrides', () => {

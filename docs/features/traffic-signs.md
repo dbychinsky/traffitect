@@ -8,7 +8,7 @@ regional preset.
 Signs are associated with an incoming road approach identified by its junction
 node and road segment. They are not attached to individual lanes.
 
-The editor exposes three modes in the Road tools panel:
+Manual sign placement exposes three modes in the Road tools panel:
 
 - `Place STOP sign`
 - `Place YIELD sign`
@@ -17,6 +17,13 @@ The editor exposes three modes in the Road tools panel:
 The pointer selects a valid approach from the generated lane graph. A second
 sign on the same approach replaces the existing sign instead of creating a
 duplicate. Sign changes participate in the road editor undo and redo history.
+
+Approach-level right-of-way is stored in
+`markingConfiguration.approachControls`; signs are presentation objects.
+The Approach Priority tool assigns Auto, STOP, or YIELD to the whole incoming
+road approach and synchronizes the generated sign and regional control marking.
+Legacy JSON without approach controls migrates its STOP and YIELD signs while
+preserving their positions and orientations.
 
 ## Traffic behavior
 
@@ -52,11 +59,12 @@ A STOP line or YIELD row without a sign only sets the waiting position of a
 vehicle that has to wait anyway. It adds no stop and no priority rule.
 See [STOP and YIELD Marking Management](../development/stop-yield-marking-management.md).
 
-The sign-control rule runs before road-weight, left-turn, and priority-to-right
-rules. A STOP or YIELD approach yields to an uncontrolled approach. When both
-approaches have signs, neither sign gives priority over the other; the default
-road-priority rules decide the conflict. Uncontrolled junctions preserve their
-existing behavior.
+The approach-control rule runs before road-weight, left-turn, and
+priority-to-right rules. A STOP or YIELD approach yields to an uncontrolled
+approach. When both approaches have explicit controls, neither control gives
+priority over the other; the default road-priority rules decide the conflict.
+Auto uses existing automatic right-of-way behavior and never grants unconditional
+priority.
 
 ## Geometry and presentation
 
@@ -71,7 +79,7 @@ lines, and rows of YIELD shark teeth. The semantic model is separate from the
 regional presentation so future regional standards can be added without
 changing routing or simulation contracts.
 
-STOP and YIELD markings are derived from the current signs and lane graph.
+STOP and YIELD markings use the synchronized sign presentation and lane graph.
 They are owned by individual signed approaches rather than stored as mutable
 network objects. Rebuilding the road geometry or changing the signs therefore
 rebuilds the markings without leaving orphan geometry.

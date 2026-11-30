@@ -77,6 +77,9 @@ import { LaneConnectorOverlay } from '#/scene/roads/LaneConnectorOverlay';
 import { applyLaneConnectorSelection } from '#/state/laneConnectorActions';
 import { findLaneConnectorSelection } from '#/state/laneConnectorSelection';
 import { useLaneConnectorStore } from '#/state/laneConnectorStore';
+import { useApproachPriorityStore } from '#/state/approachPriorityStore';
+import { findApproachPrioritySelection } from '#/state/approachPrioritySelection';
+import { ApproachPriorityOverlay } from '#/scene/roads/ApproachPriorityOverlay';
 
 const INPUT_SURFACE_ELEVATION: number = 0.01;
 const RIGHT_CLICK_MOVEMENT_THRESHOLD: number = 4;
@@ -99,6 +102,10 @@ export function RoadEditorInput(): ReactElement {
     const connectorOwner = useRoadEditorStore(
         (state) => state.selectedLaneMovementOwner,
     );
+    const isApproachPriorityActive = useApproachPriorityStore(
+        (state) => state.isActive,
+    );
+    const priorityNodeId = useApproachPriorityStore((state) => state.nodeId);
     const isRoadToolActive: boolean = useRoadEditorStore(
         (state) => state.isRoadToolActive,
     );
@@ -594,6 +601,25 @@ export function RoadEditorInput(): ReactElement {
             return;
         }
 
+        if (isApproachPriorityActive) {
+            const selection = findApproachPrioritySelection(
+                network,
+                laneGraph,
+                priorityNodeId,
+                pointerPoint,
+            );
+            if (selection?.kind === 'junction') {
+                useApproachPriorityStore
+                    .getState()
+                    .selectNode(selection.nodeId);
+            } else if (selection?.kind === 'approach') {
+                useApproachPriorityStore
+                    .getState()
+                    .selectApproach(selection.segmentId);
+            }
+            return;
+        }
+
         if (isLaneMovementToolActive) {
             const owner: LaneMovementOwner | null =
                 findLaneMovementOwner(pointerPoint);
@@ -689,7 +715,7 @@ export function RoadEditorInput(): ReactElement {
 
     function onPointerDown(event: ThreeEvent<PointerEvent>): void {
         if (event.nativeEvent.pointerType === 'touch') {
-            if (isLaneConnectorActive) {
+            if (isLaneConnectorActive || isApproachPriorityActive) {
                 return;
             }
             isTouchClickPending.current = true;
@@ -735,6 +761,7 @@ export function RoadEditorInput(): ReactElement {
                 <meshBasicMaterial transparent opacity={0} />
             </mesh>
             <LaneConnectorOverlay graph={laneGraph} network={network} />
+            <ApproachPriorityOverlay graph={laneGraph} network={network} />
         </>
     );
 }

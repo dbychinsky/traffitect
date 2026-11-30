@@ -2,52 +2,57 @@
 
 ## Status
 
-Milestone 019.9.3 is incomplete.
-The Lane Connector is available in the Traffic Management category.
-Approach Priority is not implemented.
+Milestone 019.9.3 implements Lane Connector and Approach Priority in the
+Traffic Management category.
+`markingConfiguration.approachControls` is authoritative for incoming
+junction/segment pairs; signs are synchronized presentation objects.
+Legacy JSON imports migrate STOP and YIELD signs without changing their
+positions or orientations.
 
-## Existing foundation
+Approach Priority controls junction admission through the existing right-of-way
+rules. Control edits use the existing network history and simulation
+reconciliation paths; they do not reset active vehicles or simulation time.
+Manual sign tools write the same approach control configuration.
 
-The lane movement configuration can store explicit outgoing lane owners.
-The lane graph resolves those owners against physically validated candidate
-connections and trajectories.
-The editor store can toggle a destination and record undo and redo.
-The existing movement-type editor reads the effective graph.
+## 019.9.3 Approach Priority implementation
 
-Traffic signs currently remain the source of approach control.
-The requested semantic approach-control migration has not been implemented.
+Approach Priority is available next to Lane Connector in the Traffic
+Management catalogue. It highlights junctions, then incoming approaches, and
+shows each approach's effective Auto, STOP, or YIELD state on its marker.
+Selecting a control writes one approach-level configuration entry, synchronizes
+the sign presentation, and participates in the existing undo/redo history.
+Auto removes the explicit control and generated sign; existing custom marking
+overrides remain intact.
 
-## Sign changes and simulation
+Junction conflict resolution reads explicit approach controls when present and
+continues to use legacy signs for older in-memory networks. The existing STOP
+completion, yielding, conflict, and courtesy algorithms remain unchanged.
+Approach control updates also update sign presentation, so the current
+simulation reconciliation path rebuilds priorities without replacing active
+vehicles.
 
-When a network update changes traffic signs without changing road geometry,
-`VehicleSystem` now uses the existing lane graph reconciliation path instead
-of resetting the simulation.
-This path rebuilds the junction coordinator using the updated signs.
-Targeted tests cover change detection and preservation of an active vehicle.
+The editor uses direct scene selection on desktop and the existing mobile
+targeting and camera gesture ownership used by Lane Connector. Physical-device
+verification is not implied by browser checks.
 
-Reconciliation constructs a new junction coordinator.
-Preservation of active courtesy agreements and all deadlock diagnostics across
-that rebuild has not been verified.
+## 019.9.3 verification
 
-## Verification
+The full Vitest suite passed with 102 test files and 1003 tests using one worker
+and a 15-second test timeout. TypeScript, ESLint, Prettier, `git diff --check`,
+and the production build passed. The build reports the existing large-chunk
+warning.
 
-The targeted simulation, network change, and lane movement test files passed
-with 78 tests.
-TypeScript, ESLint, Prettier, and the production build passed.
-The production build reported a large chunk warning.
-Browser and physical-device verification were not performed for 019.9.3.
+Browser checks exercised the Traffic Management catalogue, four-way and
+T-junction selection, approach control assignment, control markers, and the
+compact mobile viewport controls. Screenshots are available at
+`artifacts/approach-priority-stop-desktop.png`,
+`artifacts/approach-priority-mobile-selection.png`, and
+`artifacts/approach-priority-t-junction.png`. No physical-device verification
+was performed.
 
-## Remaining work
+## Historical 019.9.4 verification
 
-- Implement the Approach Priority editor and the authoritative control model.
-- Migrate legacy signs without losing their position or orientation.
-- Derive and validate automatic presentation and preserve manual overrides.
-- Verify courtesy and deadlock state across traffic configuration changes.
-- Complete persistence, lifecycle, browser, and manual acceptance scenarios.
-
-## 019.9.4 verification status
-
-The final traffic management milestone remains incomplete.
+The milestone was incomplete at the time of this verification.
 At the time of that verification, the editor catalogue did not expose
 Lane Connector or Approach Priority.
 The authoritative approach-control model and legacy sign migration are not

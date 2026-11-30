@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import type { RoadNetwork } from '#/roads/network';
-import type { TrafficSign } from '#/roads/trafficSigns';
 import {
     createTrafficSignPlacements,
     type TrafficSignPlacement,
@@ -421,15 +420,18 @@ describe('JunctionCoordinator', () => {
                 throw new Error('Expected a sign placement on north-road.');
             }
 
-            const sign: TrafficSign = {
-                ...placement,
-                id: 'yield',
-                type: 'yield',
-            };
             const coordinator: JunctionCoordinator = new JunctionCoordinator(
                 graph,
                 DEFAULT_FIXED_STEP_SECONDS,
-                [sign],
+                [],
+                undefined,
+                [
+                    {
+                        control: 'yield',
+                        nodeId: placement.nodeId,
+                        segmentId: placement.segmentId,
+                    },
+                ],
             );
             const main: LaneConnection = findConnectionBetween(
                 graph,
@@ -536,10 +538,17 @@ describe('JunctionCoordinator', () => {
         const coordinator: JunctionCoordinator = new JunctionCoordinator(
             graph,
             1,
-            [{ ...stopPlacement, id: 'stop', type: 'stop' }],
+            [],
             createCourtesyConfiguration({
                 averageAcceptanceProbability: 1,
             }),
+            [
+                {
+                    control: 'stop',
+                    nodeId: stopPlacement.nodeId,
+                    segmentId: stopPlacement.segmentId,
+                },
+            ],
         );
         const main: LaneConnection = findConnectionBetween(
             graph,

@@ -50,6 +50,9 @@ import {
     type LaneMovementEditorSelection,
 } from '#/state/laneMovementEditing';
 import { useLaneConnectorStore } from '#/state/laneConnectorStore';
+import { useApproachPriorityStore } from '#/state/approachPriorityStore';
+import { assignApproachPriority } from '#/state/approachPriorityActions';
+import { getApproachControls } from '#/roads/markings/roadMarkingConfiguration';
 
 interface ToolSettingsProps {
     readonly category: HudToolCategory | null;
@@ -109,6 +112,12 @@ export function ToolSettings({
     ) {
         return <LaneConnectorSettings layout={layout} />;
     }
+    if (
+        category === 'traffic-management' &&
+        selectedTool === 'approach-priority'
+    ) {
+        return <ApproachPrioritySettings layout={layout} />;
+    }
     if (category === 'markings' && selectedTool === 'crosswalk') {
         return <CrosswalkSettings layout={layout} />;
     }
@@ -144,6 +153,76 @@ export function ToolSettings({
         return <SignSettings layout={layout} />;
     }
     return null;
+}
+
+function ApproachPrioritySettings({
+    layout,
+}: {
+    readonly layout: 'desktop' | 'mobile';
+}): ReactElement {
+    const nodeId = useApproachPriorityStore((state) => state.nodeId);
+    const segmentId = useApproachPriorityStore((state) => state.segmentId);
+    const network = useRoadEditorStore((state) => state.network);
+    const control = getApproachControls(network).find(
+        (candidate) =>
+            candidate.nodeId === nodeId && candidate.segmentId === segmentId,
+    )?.control;
+    const isApproachSelected: boolean = nodeId !== null && segmentId !== null;
+    return (
+        <SettingsPanel layout={layout} title="Approach Priority">
+            <p aria-live="polite" className={styles.crosswalkInstruction}>
+                {nodeId === null
+                    ? 'Select a junction.'
+                    : segmentId === null
+                      ? 'Select an incoming approach.'
+                      : `Current control: ${control?.toUpperCase() ?? 'AUTO'}.`}
+            </p>
+            {isApproachSelected ? (
+                <div className={styles.segmented}>
+                    <ActionButton
+                        isActive={control === undefined}
+                        label="Set Auto control"
+                        onClick={() => assignApproachPriority(null)}
+                    >
+                        Auto
+                    </ActionButton>
+                    <ActionButton
+                        isActive={control === 'stop'}
+                        label="Set STOP control"
+                        onClick={() => assignApproachPriority('stop')}
+                    >
+                        STOP
+                    </ActionButton>
+                    <ActionButton
+                        isActive={control === 'yield'}
+                        label="Set YIELD control"
+                        onClick={() => assignApproachPriority('yield')}
+                    >
+                        YIELD
+                    </ActionButton>
+                </div>
+            ) : null}
+            <div className={styles.segmented}>
+                <ActionButton
+                    isActive={false}
+                    isDisabled={nodeId === null}
+                    label="Back in approach priority"
+                    onClick={() => {
+                        if (segmentId !== null)
+                            useApproachPriorityStore
+                                .getState()
+                                .selectApproach(null);
+                        else
+                            useApproachPriorityStore
+                                .getState()
+                                .selectNode(null);
+                    }}
+                >
+                    Back
+                </ActionButton>
+            </div>
+        </SettingsPanel>
+    );
 }
 
 function LaneConnectorSettings({

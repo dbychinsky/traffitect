@@ -36,6 +36,9 @@ describe('VehicleSimulation lane-use reconciliation', () => {
         );
         const before = simulation.getVehicle('vehicle-1');
         const reconciled = simulation.reconcileLaneGraph(graph, {
+            approachControls: [
+                { control: 'stop', nodeId: 'center', segmentId: 'west-road' },
+            ],
             trafficSigns: [
                 {
                     id: 'traffic-sign:center:west-road',

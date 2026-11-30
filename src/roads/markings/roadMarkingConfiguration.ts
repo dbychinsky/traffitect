@@ -79,6 +79,13 @@ export interface TrafficControlMarkingApproach {
 }
 
 /**
+ * Stores the authoritative right-of-way control for one incoming approach.
+ */
+export interface ApproachControl extends TrafficControlMarkingApproach {
+    readonly control: 'stop' | 'yield';
+}
+
+/**
  * Suppresses the automatic traffic-control marking of one approach.
  */
 export interface DisabledTrafficControlMarkingOverride extends TrafficControlMarkingApproach {
@@ -185,6 +192,7 @@ export interface RoadMarkingConfiguration {
     readonly trafficControlMarkings?: readonly TrafficControlMarkingOverride[];
     readonly longitudinalMarkings?: readonly LongitudinalMarkingOverride[];
     readonly pavementWords?: readonly PavementWordMarking[];
+    readonly approachControls?: readonly ApproachControl[];
 }
 
 /**
@@ -547,6 +555,49 @@ export function getTrafficControlMarkingOverrides(
 }
 
 /**
+ * Returns explicit STOP and YIELD controls for incoming approaches.
+ */
+export function getApproachControls(
+    network: RoadMarkingConfigurationNetwork,
+): readonly ApproachControl[] {
+    return network.markingConfiguration?.approachControls ?? [];
+}
+
+/**
+ * Sets one approach control and removes it when `control` is null.
+ */
+export function setApproachControl(
+    network: RoadNetwork,
+    approach: TrafficControlMarkingApproach,
+    control: ApproachControl['control'] | null,
+): RoadNetwork | null {
+    if (
+        !isValidTrafficControlOverride(network, {
+            ...approach,
+            mode: 'disabled',
+        })
+    ) {
+        return null;
+    }
+    const approachControls = getApproachControls(network).filter(
+        (candidate) => !isSameApproach(candidate, approach),
+    );
+    if (control !== null) {
+        approachControls.push(
+            Object.freeze({
+                control,
+                nodeId: approach.nodeId,
+                segmentId: approach.segmentId,
+            }),
+        );
+    }
+    return createNetworkWithMarkingConfiguration(network, {
+        ...getMarkingConfigurationParts(network),
+        approachControls,
+    });
+}
+
+/**
  * Returns the STOP or YIELD marking override of one approach, if one exists.
  */
 export function getTrafficControlMarkingOverride(
@@ -816,6 +867,18 @@ export function pruneRoadMarkingConfiguration(
                     isSameApproach(candidate, override),
                 ) === index,
         );
+    const approachControls: readonly ApproachControl[] = getApproachControls(
+        network,
+    ).filter(
+        (control, index, controls) =>
+            isValidTrafficControlOverride(network, {
+                ...control,
+                mode: 'disabled',
+            }) &&
+            controls.findIndex((candidate) =>
+                isSameApproach(candidate, control),
+            ) === index,
+    );
 
     const longitudinalMarkings: readonly LongitudinalMarkingOverride[] =
         normalizeLongitudinalOverrides(
@@ -876,6 +939,7 @@ export function pruneRoadMarkingConfiguration(
         pavementWords,
         segmentCrosswalks,
         trafficControlMarkings,
+        approachControls,
     });
 }
 
@@ -949,6 +1013,9 @@ export function remapCrosswalkOverridesForSplitSegment(
         trafficControlMarkings: (
             configuration.trafficControlMarkings ?? []
         ).map(remapApproach),
+        approachControls: (configuration.approachControls ?? []).map(
+            remapApproach,
+        ),
     });
 }
 
@@ -1304,6 +1371,7 @@ interface MarkingConfigurationParts {
     readonly pavementWords: readonly PavementWordMarking[];
     readonly segmentCrosswalks: readonly SegmentCrosswalkMarking[];
     readonly trafficControlMarkings: readonly TrafficControlMarkingOverride[];
+    readonly approachControls?: readonly ApproachControl[];
 }
 
 function getMarkingConfigurationParts(
@@ -1316,6 +1384,7 @@ function getMarkingConfigurationParts(
         pavementWords: getPavementWordMarkings(network),
         segmentCrosswalks: getSegmentCrosswalkMarkings(network),
         trafficControlMarkings: getTrafficControlMarkingOverrides(network),
+        approachControls: getApproachControls(network),
     };
 }
 
@@ -1350,6 +1419,9 @@ function createMarkingConfiguration(
     const trafficControlMarkings: readonly TrafficControlMarkingOverride[] = [
         ...parts.trafficControlMarkings,
     ].sort(compareApproachOverrides);
+    const approachControls: readonly ApproachControl[] = [
+        ...(parts.approachControls ?? []),
+    ].sort(compareApproachOverrides);
     const longitudinalMarkings: readonly LongitudinalMarkingOverride[] = [
         ...parts.longitudinalMarkings,
     ].sort(compareLongitudinalOverrides);
@@ -1362,6 +1434,7 @@ function createMarkingConfiguration(
         laneMovements.length === 0 &&
         segmentCrosswalks.length === 0 &&
         trafficControlMarkings.length === 0 &&
+        approachControls.length === 0 &&
         longitudinalMarkings.length === 0 &&
         pavementWords.length === 0
     ) {
@@ -1408,6 +1481,9 @@ function createMarkingConfiguration(
             : {
                   trafficControlMarkings: Object.freeze(trafficControlMarkings),
               }),
+        ...(approachControls.length === 0
+            ? {}
+            : { approachControls: Object.freeze(approachControls) }),
         ...(longitudinalMarkings.length === 0
             ? {}
             : {

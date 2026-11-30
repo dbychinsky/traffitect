@@ -12,6 +12,7 @@ export type HudToolCategory =
 export type HudToolId =
     | 'crosswalk'
     | 'lane-connector'
+    | 'approach-priority'
     | 'lane-arrows'
     | 'lane-lines'
     | 'word-stop'

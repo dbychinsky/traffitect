@@ -377,6 +377,7 @@ function createSimulationOptions(
             getTrafficControlMarkingOverrides(network),
         ),
         trafficSigns: getTrafficSigns(network),
+        approachControls: network.markingConfiguration?.approachControls,
     };
 }
 

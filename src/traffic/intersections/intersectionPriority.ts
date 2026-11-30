@@ -26,6 +26,7 @@ import {
     type RightOfWayOutcome,
 } from '#/traffic/intersections/rightOfWayRules';
 import { getTrafficSignControl, type TrafficSign } from '#/roads/trafficSigns';
+import type { ApproachControl } from '#/roads/markings/roadMarkingConfiguration';
 
 export type {
     IntersectionPriorityCycle,
@@ -47,6 +48,7 @@ export function buildIntersectionPriorities(
     laneGraph: LaneGraph,
     conflictGraph: IntersectionConflictGraph,
     trafficSigns: readonly TrafficSign[] = [],
+    approachControls?: readonly ApproachControl[],
 ): IntersectionPriorityGraph {
     const connectionsById: ReadonlyMap<LaneConnectionId, LaneConnection> =
         new Map(
@@ -67,6 +69,8 @@ export function buildIntersectionPriorities(
         nodes: [],
         segments: [],
         trafficSigns,
+        markingConfiguration:
+            approachControls === undefined ? undefined : { approachControls },
     };
     const decisions: readonly IntersectionPriorityDecisionEntry[] =
         uniqueConflicts(conflictGraph.conflicts).map((conflict) =>

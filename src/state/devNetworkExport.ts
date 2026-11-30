@@ -3,6 +3,7 @@ import type { RoadPoint, RoadProfile } from '#/roads/model';
 import type { RoadNetwork, RoadNode, RoadSegment } from '#/roads/network';
 import type { TrafficSign } from '#/roads/trafficSigns';
 import type {
+    ApproachControl,
     CrosswalkMarkingOverride,
     RoadMarkingConfiguration,
     SegmentCrosswalkMarking,
@@ -80,15 +81,36 @@ export function parseRoadNetworkJson(json: string): RoadNetwork {
             nodes,
         );
 
+    const trafficSigns = parseTrafficSigns(
+        value.trafficSigns,
+        nodeIds,
+        segmentIds,
+    );
+    const approachControls: readonly ApproachControl[] =
+        markingConfiguration?.approachControls ??
+        trafficSigns.map((sign) => ({
+            control: sign.type,
+            nodeId: sign.nodeId,
+            segmentId: sign.segmentId,
+        }));
+
+    const resolvedMarkingConfiguration: RoadMarkingConfiguration | undefined =
+        markingConfiguration === undefined && approachControls.length === 0
+            ? undefined
+            : {
+                  ...(markingConfiguration ?? { crosswalks: [] }),
+                  ...(approachControls.length === 0
+                      ? {}
+                      : { approachControls }),
+              };
+
     return {
         nodes,
         segments,
-        trafficSigns: parseTrafficSigns(
-            value.trafficSigns,
-            nodeIds,
-            segmentIds,
-        ),
-        ...(markingConfiguration === undefined ? {} : { markingConfiguration }),
+        trafficSigns,
+        ...(resolvedMarkingConfiguration === undefined
+            ? {}
+            : { markingConfiguration: resolvedMarkingConfiguration }),
     };
 }
 
@@ -166,6 +188,11 @@ function parseRoadMarkingConfiguration(
             nodeIds,
             segmentsById,
         );
+    const approachControls: readonly ApproachControl[] = parseApproachControls(
+        configuration.approachControls,
+        nodeIds,
+        segmentsById,
+    );
 
     const longitudinalMarkings: readonly LongitudinalMarkingOverride[] =
         parseLongitudinalMarkings(
@@ -191,6 +218,7 @@ function parseRoadMarkingConfiguration(
         ...(trafficControlMarkings.length === 0
             ? {}
             : { trafficControlMarkings }),
+        ...(approachControls.length === 0 ? {} : { approachControls }),
         ...(longitudinalMarkings.length === 0 ? {} : { longitudinalMarkings }),
         ...(pavementWords.length === 0 ? {} : { pavementWords }),
     };
@@ -698,6 +726,38 @@ function parseTrafficControlMarkings(
             segmentId,
             type: override.type,
         };
+    });
+}
+
+function parseApproachControls(
+    value: unknown,
+    nodeIds: ReadonlySet<string>,
+    segmentsById: ReadonlyMap<string, RoadSegment>,
+): readonly ApproachControl[] {
+    if (value === undefined) return [];
+    if (!Array.isArray(value)) {
+        throw new Error(
+            'markingConfiguration.approachControls must be an array.',
+        );
+    }
+    const seenApproaches: Set<string> = new Set();
+    return value.map((entry, index): ApproachControl => {
+        const path = `markingConfiguration.approachControls[${index}]`;
+        const control = requireRecord(entry, path);
+        const nodeId = requireString(control.nodeId, `${path}.nodeId`);
+        const segmentId = requireString(control.segmentId, `${path}.segmentId`);
+        if (control.control !== 'stop' && control.control !== 'yield') {
+            throw new Error(`${path}.control must be stop or yield.`);
+        }
+        if (!nodeIds.has(nodeId) || !segmentsById.has(segmentId)) {
+            throw new Error(`${path} must reference an existing approach.`);
+        }
+        const key = `${nodeId}:${segmentId}`;
+        if (seenApproaches.has(key)) {
+            throw new Error(`Duplicate approach control '${key}'.`);
+        }
+        seenApproaches.add(key);
+        return { control: control.control, nodeId, segmentId };
     });
 }
 

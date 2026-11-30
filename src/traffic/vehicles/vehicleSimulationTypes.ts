@@ -1,5 +1,6 @@
 import type { VehicleTypeId } from '#/traffic/vehicles/vehicleTypes';
 import type { TrafficSign } from '#/roads/trafficSigns';
+import type { ApproachControl } from '#/roads/markings/roadMarkingConfiguration';
 import type { VehicleBlockingDependency } from '#/traffic/vehicles/vehicleGridlock';
 import type { VehicleId } from '#/traffic/vehicles/vehicleModel';
 import type {
@@ -93,6 +94,7 @@ export interface VehicleSimulationOptions {
      * Semantic signs that control junction admission for this simulation.
      */
     readonly trafficSigns?: readonly TrafficSign[];
+    readonly approachControls?: readonly ApproachControl[];
     /**
      * Pedestrian crossings and painted STOP or YIELD lines in front of which
      * waiting vehicles stop.

@@ -54,6 +54,10 @@ import {
     setPavementWordMarking,
     showLaneUseArrow,
 } from '#/roads/markings/roadMarkingConfiguration';
+import {
+    getApproachControls,
+    setApproachControl,
+} from '#/roads/markings/roadMarkingConfiguration';
 import { findEligibleRoadCrosswalk } from '#/roads/markings/roadMarkingResolution';
 import type { CrosswalkApproach } from '#/roads/markings/crosswalkMarkings';
 import type { CrosswalkApproachSelection } from '#/roads/markings/crosswalkPlacement';
@@ -524,8 +528,17 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                         return state;
                     }
 
+                    const withoutSign = removeTrafficSign(
+                        state.network,
+                        approach,
+                    );
+                    const network = setApproachControl(
+                        withoutSign,
+                        approach,
+                        null,
+                    );
                     return {
-                        network: removeTrafficSign(state.network, approach),
+                        network: network ?? withoutSign,
                         undoStack: [...state.undoStack, state.network],
                         redoStack: [],
                     };
@@ -544,16 +557,29 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                     return state;
                 }
 
+                const network = setApproachControl(
+                    result.network,
+                    approach,
+                    state.trafficSignEditMode,
+                );
+                if (network === null) return state;
+
                 if (
                     existingSign?.type === result.sign.type &&
                     existingSign.position.x === result.sign.position.x &&
-                    existingSign.position.z === result.sign.position.z
+                    existingSign.position.z === result.sign.position.z &&
+                    getApproachControls(state.network).some(
+                        (control) =>
+                            control.nodeId === approach.nodeId &&
+                            control.segmentId === approach.segmentId &&
+                            control.control === state.trafficSignEditMode,
+                    )
                 ) {
                     return state;
                 }
 
                 return {
-                    network: result.network,
+                    network,
                     undoStack: [...state.undoStack, state.network],
                     redoStack: [],
                 };

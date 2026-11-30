@@ -235,6 +235,7 @@ export class VehicleSimulation {
             this.fixedStepSeconds,
             options.trafficSigns ?? [],
             createCourtesyConfiguration(options.courtesy),
+            options.approachControls,
         );
         this.updateCrossingStops(options.crossingStops ?? []);
     }

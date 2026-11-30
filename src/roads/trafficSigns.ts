@@ -1,4 +1,5 @@
 import type { RoadNode, RoadNetwork, RoadSegment } from '#/roads/network';
+import type { ApproachControl } from '#/roads/markings/roadMarkingConfiguration';
 import {
     isOneWayRoadProfile,
     type RoadNodeId,
@@ -44,6 +45,9 @@ export interface TrafficSignNetwork {
     readonly nodes: readonly RoadNode[];
     readonly segments: readonly RoadSegment[];
     readonly trafficSigns?: readonly TrafficSign[];
+    readonly markingConfiguration?: {
+        readonly approachControls?: readonly ApproachControl[];
+    };
 }
 
 /**
@@ -102,6 +106,17 @@ export function getTrafficSignControl(
     network: TrafficSignNetwork,
     approach: TrafficSignApproach,
 ): TrafficSignType | null {
+    const controls: readonly ApproachControl[] | undefined =
+        network.markingConfiguration?.approachControls;
+    if (controls !== undefined) {
+        return (
+            controls.find(
+                (control) =>
+                    control.nodeId === approach.nodeId &&
+                    control.segmentId === approach.segmentId,
+            )?.control ?? null
+        );
+    }
     return getTrafficSignForApproach(network, approach)?.type ?? null;
 }
 

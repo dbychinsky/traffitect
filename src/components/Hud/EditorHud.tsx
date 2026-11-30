@@ -7,6 +7,7 @@ import { useRoadEditorStore, type RoadShape } from '#/state/roadEditorStore';
 import { useHudStore } from '#/state/hudStore';
 import { useEditorToolActions } from '#/components/Hud/useEditorToolActions';
 import { useLaneConnectorStore } from '#/state/laneConnectorStore';
+import { useApproachPriorityStore } from '#/state/approachPriorityStore';
 import styles from './EditorHud.module.css';
 
 /**
@@ -119,6 +120,7 @@ function useEditorKeyboardShortcuts(): void {
             }
             if (event.key.toLowerCase() === 'r') {
                 useLaneConnectorStore.getState().deactivate();
+                useApproachPriorityStore.getState().deactivate();
                 activateRoadTool();
                 return;
             }
@@ -136,6 +138,10 @@ function useEditorKeyboardShortcuts(): void {
             if (useLaneConnectorStore.getState().isActive) {
                 useLaneConnectorStore.getState().deactivate();
                 useRoadEditorStore.getState().selectLaneMovementTool(false);
+                return;
+            }
+            if (useApproachPriorityStore.getState().isActive) {
+                useApproachPriorityStore.getState().deactivate();
                 return;
             }
             if (draft !== null) {

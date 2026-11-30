@@ -4,6 +4,7 @@ import type {
     LaneGraph,
 } from '#/traffic/lanes/laneGraph';
 import type { TrafficSign, TrafficSignType } from '#/roads/trafficSigns';
+import type { ApproachControl } from '#/roads/markings/roadMarkingConfiguration';
 import { getDistanceFromSignToLaneEnd } from '#/traffic/signs/trafficSignPlacement';
 import {
     buildIntersectionConflicts,
@@ -193,6 +194,7 @@ export class JunctionCoordinator {
         fixedStepSeconds: number = DEFAULT_FIXED_STEP_SECONDS,
         trafficSigns: readonly TrafficSign[] = [],
         courtesyConfiguration?: CourtesyConfiguration,
+        approachControls?: readonly ApproachControl[],
     ) {
         this.mergeFairnessWaitTicks = Math.max(
             1,
@@ -206,7 +208,12 @@ export class JunctionCoordinator {
         const conflicts: IntersectionConflictGraph =
             buildIntersectionConflicts(graph);
         const priorities: IntersectionPriorityGraph =
-            buildIntersectionPriorities(graph, conflicts, trafficSigns);
+            buildIntersectionPriorities(
+                graph,
+                conflicts,
+                trafficSigns,
+                approachControls,
+            );
         this.conflictedConnectionIds = new Set(
             priorities.decisions.flatMap((decision) => [
                 decision.firstConnectionId,
@@ -225,6 +232,7 @@ export class JunctionCoordinator {
         this.approachControlsByConnection = createApproachControls(
             graph,
             trafficSigns,
+            approachControls,
         );
         this.stopDistancesByConnection = createStopDistances(
             graph,
@@ -1236,12 +1244,18 @@ function addCourtesyEvents(
 function createApproachControls(
     graph: LaneGraph,
     trafficSigns: readonly TrafficSign[],
+    approachControls?: readonly ApproachControl[],
 ): ReadonlyMap<LaneConnectionId, TrafficSignType> {
     const controlsByApproach: ReadonlyMap<string, TrafficSignType> = new Map(
-        trafficSigns.map((sign) => [
-            createApproachKey(sign.nodeId, sign.segmentId),
-            sign.type,
-        ]),
+        approachControls === undefined
+            ? trafficSigns.map((sign) => [
+                  createApproachKey(sign.nodeId, sign.segmentId),
+                  sign.type,
+              ])
+            : approachControls.map((control) => [
+                  createApproachKey(control.nodeId, control.segmentId),
+                  control.control,
+              ]),
     );
     const lanesById: ReadonlyMap<string, LaneGraph['lanes'][number]> = new Map(
         graph.lanes.map((lane) => [lane.id, lane]),
