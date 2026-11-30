@@ -23,14 +23,14 @@ export interface HudToolDefinition {
  */
 export const HUD_TOOLS: readonly HudToolDefinition[] = Object.freeze([
     {
-        category: 'traffic-management',
+        category: 'junctions',
         icon: 'stop-sign',
         id: 'approach-priority',
         label: 'Approach Priority',
         shortLabel: 'Priority',
     },
     {
-        category: 'traffic-management',
+        category: 'junctions',
         icon: 'arrow-right',
         id: 'lane-connector',
         label: 'Lane Connector',
@@ -157,14 +157,14 @@ export function getHudCategoryLabel(category: HudToolCategory): string {
     switch (category) {
         case 'demolition':
             return 'Remove';
+        case 'junctions':
+            return 'Junctions';
         case 'markings':
             return 'Markings';
         case 'roads':
             return 'Roads';
         case 'signs':
             return 'Signs';
-        case 'traffic-management':
-            return 'Traffic Management';
     }
 }
 

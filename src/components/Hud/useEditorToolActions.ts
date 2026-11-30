@@ -90,12 +90,21 @@ export function useEditorToolActions(
             category,
         ).find((tool) => tool.id === rememberedToolId);
 
-        if (activeCategory !== category && rememberedTool !== undefined) {
+        if (
+            activeCategory !== category &&
+            category !== 'junctions' &&
+            rememberedTool !== undefined
+        ) {
             handleSelectTool(rememberedTool);
         }
     }
 
     function handleSelectTool(tool: HudToolDefinition): void {
+        const hudSelection = useHudStore.getState().selectedObject;
+        const selectedJunction =
+            tool.category === 'junctions' && hudSelection?.kind === 'junction'
+                ? hudSelection.id
+                : null;
         clearActiveEditor();
         selectHudTool(tool.category, tool.id);
 
@@ -108,10 +117,11 @@ export function useEditorToolActions(
             useRoadEditorStore.getState().selectLongitudinalMarkingTool(true);
         } else if (tool.id === 'lane-connector') {
             selectLaneMovementTool(true);
-            useRoadEditorStore.setState({ selectedLaneMovementOwner: null });
             useLaneConnectorStore.getState().activate();
+            useLaneConnectorStore.getState().selectNode(selectedJunction);
         } else if (tool.id === 'approach-priority') {
             useApproachPriorityStore.getState().activate();
+            useApproachPriorityStore.getState().selectNode(selectedJunction);
         } else if (tool.id === 'lane-arrows') {
             selectLaneMovementTool(true);
         } else if (isHudPavementWordTool(tool.id)) {

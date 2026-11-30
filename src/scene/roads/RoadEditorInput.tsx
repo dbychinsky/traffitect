@@ -81,6 +81,9 @@ import { useApproachPriorityStore } from '#/state/approachPriorityStore';
 import { useTouchGestureStore } from '#/state/touchGestureStore';
 import { findApproachPrioritySelection } from '#/state/approachPrioritySelection';
 import { ApproachPriorityOverlay } from '#/scene/roads/ApproachPriorityOverlay';
+import { JunctionSelectionOverlay } from '#/scene/roads/JunctionSelectionOverlay';
+import { findJunctionAtPoint } from '#/roads/junctionSelection';
+import { useHudStore } from '#/state/hudStore';
 
 const INPUT_SURFACE_ELEVATION: number = 0.01;
 const RIGHT_CLICK_MOVEMENT_THRESHOLD: number = 4;
@@ -167,6 +170,9 @@ export function RoadEditorInput(): ReactElement {
         useRoadEditorStore((state) => state.selectLaneMovementOwner);
     const draft: RoadDraft | null = useRoadEditorStore((state) => state.draft);
     const network: RoadNetwork = useRoadEditorStore((state) => state.network);
+    const activeCategory = useHudStore((state) => state.activeCategory);
+    const selectHudObject = useHudStore((state) => state.selectObject);
+    const setHoveredHudObject = useHudStore((state) => state.setHoveredObject);
     const mapSettings: MapSettings = useRoadEditorStore(
         (state) => state.mapSettings,
     );
@@ -345,6 +351,27 @@ export function RoadEditorInput(): ReactElement {
                 return;
             }
 
+            if (
+                activeCategory === 'junctions' &&
+                !isLaneConnectorActive &&
+                !isApproachPriorityActive
+            ) {
+                const junction = findJunctionAtPoint(
+                    layout.junctions,
+                    pointerPoint,
+                );
+                setHoveredHudObject(
+                    junction === null
+                        ? null
+                        : {
+                              category: 'junctions',
+                              id: junction.nodeId,
+                              kind: 'junction',
+                          },
+                );
+                return;
+            }
+
             if (trafficSignEditMode !== null) {
                 setHoveredTrafficSignApproach(
                     findNearestTrafficSignApproach(
@@ -420,8 +447,11 @@ export function RoadEditorInput(): ReactElement {
             );
         },
         [
+            activeCategory,
             crosswalkEditMode,
             draft,
+            isApproachPriorityActive,
+            isLaneConnectorActive,
             isLaneMovementToolActive,
             isLongitudinalMarkingToolActive,
             isRoadRemovalToolActive,
@@ -446,6 +476,7 @@ export function RoadEditorInput(): ReactElement {
             setHoveredRoadSegment,
             setHoveredTrafficControlMarking,
             setHoveredTrafficSignApproach,
+            setHoveredHudObject,
         ],
     );
 
@@ -703,6 +734,21 @@ export function RoadEditorInput(): ReactElement {
             return;
         }
 
+        if (activeCategory === 'junctions') {
+            const junction = findJunctionAtPoint(
+                layout.junctions,
+                pointerPoint,
+            );
+            if (junction !== null) {
+                selectHudObject({
+                    category: 'junctions',
+                    id: junction.nodeId,
+                    kind: 'junction',
+                });
+            }
+            return;
+        }
+
         if (isRoadRemovalToolActive) {
             removeRoadAtPoint(pointerPoint);
             return;
@@ -767,6 +813,7 @@ export function RoadEditorInput(): ReactElement {
             </mesh>
             <LaneConnectorOverlay graph={laneGraph} network={network} />
             <ApproachPriorityOverlay graph={laneGraph} network={network} />
+            <JunctionSelectionOverlay />
         </>
     );
 }

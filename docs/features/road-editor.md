@@ -263,6 +263,14 @@ They render with the same mixed-width junction surfaces.
 
 ## Limitations
 
+The contextual editor work in milestone 020.0 is in progress. The Junctions
+category derives available selection outlines and hit regions from the current
+rendered junction polygons. Junction selection is transient and does not alter
+the road network or persisted data. Lane Connector and Approach Priority tools
+reuse their existing stores and preserve the selected junction when switching
+between those tools. Contextual selection for signs, markings, and roads is not
+implemented yet.
+
 Interior curve-to-curve crossings are not supported.
 Endpoint connections are supported.
 A curved road chord is never treated as a road crossing.

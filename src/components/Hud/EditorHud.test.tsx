@@ -7,16 +7,20 @@ import { useRoadEditorStore } from '#/state/roadEditorStore';
 import { useHudStore } from '#/state/hudStore';
 import { DEFAULT_LONGITUDINAL_MARKING_TOOL_SETTINGS } from '#/state/longitudinalMarkingEditing';
 import { useLaneConnectorStore } from '#/state/laneConnectorStore';
+import { useApproachPriorityStore } from '#/state/approachPriorityStore';
 
 describe('EditorHud', () => {
     beforeEach(() => {
         useLaneConnectorStore.getState().deactivate();
         useHudStore.setState({
             activeCategory: null,
+            hoveredObject: null,
             isGlobalPanelCollapsed: true,
             isTrafficPanelCollapsed: true,
             lastToolByCategory: {},
+            selectedObject: null,
         });
+        useApproachPriorityStore.getState().deactivate();
         useRoadEditorStore.setState({
             crosswalkEditMode: null,
             draft: null,
@@ -40,17 +44,38 @@ describe('EditorHud', () => {
         });
     });
 
-    it('opens the Lane Connector from Traffic Management', () => {
+    it('opens the Lane Connector from Junctions', () => {
         render(<EditorHud />);
-        fireEvent.click(
-            screen.getByRole('button', { name: 'Traffic Management' }),
+        fireEvent.click(screen.getByRole('button', { name: 'Junctions' }));
+        expect(
+            screen.getByText(
+                'Select an intersection to edit its junction tools.',
+            ),
+        ).toBeInTheDocument();
+        expect(
+            screen.getByRole('button', { name: 'Lane Connector' }),
+        ).toBeDisabled();
+        act(() =>
+            useHudStore.setState({
+                selectedObject: {
+                    category: 'junctions',
+                    id: 'junction-a',
+                    kind: 'junction',
+                },
+            }),
         );
         fireEvent.click(screen.getByRole('button', { name: 'Lane Connector' }));
         expect(useLaneConnectorStore.getState().isActive).toBe(true);
+        expect(useLaneConnectorStore.getState().nodeId).toBe('junction-a');
         expect(useRoadEditorStore.getState().isLaneMovementToolActive).toBe(
             true,
         );
-        expect(screen.getByText('Select a junction.')).toBeInTheDocument();
+
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Approach Priority' }),
+        );
+        expect(useLaneConnectorStore.getState().isActive).toBe(false);
+        expect(useApproachPriorityStore.getState().nodeId).toBe('junction-a');
     });
 
     it('opens one shallow catalogue and closes it from its active category', () => {

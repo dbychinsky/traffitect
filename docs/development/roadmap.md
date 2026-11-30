@@ -3,7 +3,9 @@
 ## Current Status
 
 The `develop/019-mobile-support` branch contains the integrated 019 work.
-Final branch checks are recorded in
+Milestone 020.0 is in progress on `develop/020-traffic-lights`; its current
+implementation covers the Junctions category and intersection selection only.
+Final 019 branch checks are recorded in
 [`branch-019-final-acceptance.md`](./branch-019-final-acceptance.md).
 Physical-device mobile acceptance and representative performance measurements
 remain outstanding; browser viewport emulation does not close those items.
@@ -34,9 +36,9 @@ remain outstanding; browser viewport emulation does not close those items.
 
 ## Next Milestone
 
-- 020 - Traffic Lights: planned next development milestone. It has not been
-  started or authorized by this roadmap. Define its requirements and design
-  separately before implementation.
+- Complete milestone 020.0 before beginning any 020.1 Traffic Lights work.
+  Signs, markings, generalized selection halos, and the full viewport acceptance
+  remain outstanding for 020.0.
 
 ## Deferred Requirements
 

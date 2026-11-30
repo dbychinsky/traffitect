@@ -17,8 +17,10 @@ describe('MobileHud', () => {
     beforeEach(() => {
         useHudStore.setState({
             activeCategory: null,
+            hoveredObject: null,
             isTrafficPanelCollapsed: true,
             lastToolByCategory: {},
+            selectedObject: null,
         });
         useLaneConnectorStore.getState().deactivate();
         useApproachPriorityStore.getState().deactivate();
@@ -43,7 +45,7 @@ describe('MobileHud', () => {
             name: 'Editor tool categories',
         });
         expect(categoryNavigation).toHaveTextContent(
-            'RoadsTraffic ManagementMarkingsSignsRemoveOptions',
+            'RoadsJunctionsSignsMarkingsRemoveOptions',
         );
         expect(
             screen.getByRole('group', { name: 'History controls' }),
@@ -61,9 +63,9 @@ describe('MobileHud', () => {
             network: PERPENDICULAR_T_JUNCTION_NETWORK,
         });
         useHudStore.setState({
-            activeCategory: 'traffic-management',
+            activeCategory: 'junctions',
             lastToolByCategory: {
-                'traffic-management': 'approach-priority',
+                junctions: 'approach-priority',
             },
         });
         useApproachPriorityStore.setState({
@@ -98,9 +100,9 @@ describe('MobileHud', () => {
             network: PERPENDICULAR_T_JUNCTION_NETWORK,
         });
         useHudStore.setState({
-            activeCategory: 'traffic-management',
+            activeCategory: 'junctions',
             lastToolByCategory: {
-                'traffic-management': 'approach-priority',
+                junctions: 'approach-priority',
             },
         });
         useApproachPriorityStore.setState({
@@ -240,11 +242,16 @@ describe('MobileHud', () => {
     });
 
     it('keeps lane connector active while its settings are expanded and collapsed', () => {
+        useHudStore.setState({
+            selectedObject: {
+                category: 'junctions',
+                id: 'junction-a',
+                kind: 'junction',
+            },
+        });
         render(<MobileHud />);
 
-        fireEvent.click(
-            screen.getByRole('button', { name: 'Traffic Management' }),
-        );
+        fireEvent.click(screen.getByRole('button', { name: 'Junctions' }));
         fireEvent.click(screen.getByRole('button', { name: 'Lane Connector' }));
         fireEvent.click(
             screen.getByRole('button', { name: 'Expand tool settings' }),

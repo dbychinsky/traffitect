@@ -1,10 +1,86 @@
 import { create, type StoreApi, type UseBoundStore } from 'zustand';
+import type { TrafficSignType } from '#/roads/trafficSigns';
+import type { TrafficControlMarkingType } from '#/roads/markings/roadMarkingConfiguration';
+import type { SupportedPavementWordTemplateId } from '#/roads/markings/pavementMarkingCatalog';
+import type { LongitudinalMarkingBoundaryId } from '#/roads/markings/longitudinalMarkingBoundaries';
+import type { LaneMovementOwner } from '#/traffic/lanes/laneMovementConfiguration';
+import type { RoadPoint } from '#/roads/model';
 
 /**
  * Identifies one top-level editor tool family exposed by the HUD.
  */
 export type HudToolCategory =
-    'demolition' | 'markings' | 'roads' | 'signs' | 'traffic-management';
+    'demolition' | 'junctions' | 'markings' | 'roads' | 'signs';
+
+/**
+ * Identifies a selectable scene object without duplicating its domain data.
+ */
+export type HudObjectSelection =
+    | {
+          readonly category: 'demolition' | 'roads';
+          readonly id: string;
+          readonly kind: 'road';
+          readonly point: RoadPoint;
+      }
+    | {
+          readonly category: 'junctions';
+          readonly id: string;
+          readonly kind: 'junction';
+      }
+    | {
+          readonly category: 'signs';
+          readonly id: string;
+          readonly kind: 'manual-sign';
+          readonly nodeId: string;
+          readonly segmentId: string;
+          readonly signType: TrafficSignType;
+      }
+    | {
+          readonly category: 'signs';
+          readonly id: string;
+          readonly kind: 'lane-use-sign';
+          readonly nodeId: string;
+          readonly segmentId: string;
+          readonly signType: 'r3-7-left' | 'r3-7-right' | 'r3-8';
+      }
+    | {
+          readonly category: 'signs';
+          readonly crosswalkId: string;
+          readonly id: string;
+          readonly kind: 'pedestrian-sign';
+      }
+    | {
+          readonly category: 'markings';
+          readonly id: string;
+          readonly kind: 'crosswalk';
+      }
+    | {
+          readonly category: 'markings';
+          readonly id: string;
+          readonly kind: 'lane-use-arrow';
+          readonly owner: LaneMovementOwner;
+      }
+    | {
+          readonly category: 'markings';
+          readonly id: string;
+          readonly kind: 'pavement-word';
+          readonly templateId: SupportedPavementWordTemplateId;
+      }
+    | {
+          readonly category: 'markings';
+          readonly id: string;
+          readonly kind: 'traffic-control-marking';
+          readonly nodeId: string;
+          readonly segmentId: string;
+          readonly markingType: TrafficControlMarkingType;
+      }
+    | {
+          readonly boundary: LongitudinalMarkingBoundaryId;
+          readonly category: 'markings';
+          readonly id: string;
+          readonly kind: 'longitudinal-marking';
+          readonly segmentId: string;
+      };
 
 /**
  * Identifies the selected tool within one HUD category.
@@ -37,12 +113,17 @@ export type HudToolId =
  */
 export interface HudState {
     readonly activeCategory: HudToolCategory | null;
+    readonly hoveredObject: HudObjectSelection | null;
     readonly isGlobalPanelCollapsed: boolean;
     readonly isTrafficPanelCollapsed: boolean;
     readonly lastToolByCategory: Readonly<
         Partial<Record<HudToolCategory, HudToolId>>
     >;
+    readonly selectedObject: HudObjectSelection | null;
     closeCatalogue: () => void;
+    clearSelectedObject: () => void;
+    selectObject: (selection: HudObjectSelection | null) => void;
+    setHoveredObject: (selection: HudObjectSelection | null) => void;
     selectCategory: (category: HudToolCategory) => void;
     selectTool: (category: HudToolCategory, tool: HudToolId) => void;
     toggleGlobalPanel: () => void;
@@ -55,15 +136,42 @@ export interface HudState {
 export const useHudStore: UseBoundStore<StoreApi<HudState>> =
     create<HudState>()((set) => ({
         activeCategory: null,
+        hoveredObject: null,
         isGlobalPanelCollapsed: true,
         isTrafficPanelCollapsed: true,
         lastToolByCategory: {},
-        closeCatalogue: () => set({ activeCategory: null }),
+        selectedObject: null,
+        closeCatalogue: () =>
+            set({
+                activeCategory: null,
+                hoveredObject: null,
+                selectedObject: null,
+            }),
+        clearSelectedObject: () =>
+            set({ hoveredObject: null, selectedObject: null }),
+        selectObject: (selectedObject) =>
+            set({ hoveredObject: null, selectedObject }),
+        setHoveredObject: (hoveredObject) => set({ hoveredObject }),
         selectCategory: (category) =>
-            set((state) => ({
-                activeCategory:
-                    state.activeCategory === category ? null : category,
-            })),
+            set((state) => {
+                const isClosingCategory: boolean =
+                    state.activeCategory === category;
+                const lastToolByCategory = { ...state.lastToolByCategory };
+                if (isClosingCategory && category === 'junctions') {
+                    delete lastToolByCategory.junctions;
+                }
+
+                return {
+                    activeCategory: isClosingCategory ? null : category,
+                    hoveredObject: null,
+                    lastToolByCategory,
+                    selectedObject: isClosingCategory
+                        ? null
+                        : state.selectedObject?.category === category
+                          ? state.selectedObject
+                          : null,
+                };
+            }),
         selectTool: (category, tool) =>
             set((state) => ({
                 activeCategory: category,

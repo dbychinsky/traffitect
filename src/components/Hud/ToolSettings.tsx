@@ -115,16 +115,10 @@ export function ToolSettings({
     if (category === 'roads') {
         return <RoadSettings layout={layout} />;
     }
-    if (
-        category === 'traffic-management' &&
-        selectedTool === 'lane-connector'
-    ) {
+    if (category === 'junctions' && selectedTool === 'lane-connector') {
         return <LaneConnectorSettings layout={layout} />;
     }
-    if (
-        category === 'traffic-management' &&
-        selectedTool === 'approach-priority'
-    ) {
+    if (category === 'junctions' && selectedTool === 'approach-priority') {
         return <ApproachPrioritySettings layout={layout} />;
     }
     if (category === 'markings' && selectedTool === 'crosswalk') {

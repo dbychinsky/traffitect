@@ -22,7 +22,7 @@ describe('lane-use sign presentation controls', () => {
     it('exposes Auto and Hidden controls in the desktop signs workflow', () => {
         render(
             <ToolSettings
-                category="traffic-management"
+                category="junctions"
                 selectedTool="approach-priority"
             />,
         );
