@@ -4,7 +4,10 @@ import { buildLaneGraph, type LaneGraph } from '#/traffic/lanes/laneGraph';
 import type { LaneMovementConfiguration } from '#/traffic/lanes/laneMovementConfiguration';
 import { DEFAULT_ROAD_MARKING_STANDARD } from '#/roads/markings/roadMarkingStandards';
 import { resolveLaneUseArrowMarkings } from '#/roads/markings/laneUseArrowMarkings';
-import { setLaneMovementEditorMovements } from '#/state/laneMovementEditing';
+import {
+    setLaneMovementEditorMovements,
+    toggleLaneConnection,
+} from '#/state/laneMovementEditing';
 
 describe('lane-use arrow markings', () => {
     it('renders a supported visible effective movement combination', () => {
@@ -50,6 +53,68 @@ describe('lane-use arrow markings', () => {
             {
                 symbol: {
                     arrow: 'through-left-right',
+                    type: 'lane-use-arrow',
+                },
+            },
+        ]);
+    });
+
+    it('updates the pavement arrow when a lane connection is toggled', () => {
+        const configured: RoadNetwork = createCustomMovementNetwork(['left']);
+        const graph: LaneGraph = buildLaneGraph(configured);
+        const destination = (graph.candidateConnections ?? []).find(
+            (connection) =>
+                connection.sourceLaneId === 'west-road:forward:0' &&
+                connection.movement === 'right' &&
+                !graph.connections.some(
+                    (candidate) => candidate.id === connection.id,
+                ),
+        );
+
+        if (destination === undefined) {
+            throw new Error('Expected an available right-turn connection.');
+        }
+        const lane = graph.lanes.find(
+            (candidate) => candidate.id === destination.targetLaneId,
+        );
+        if (lane === undefined)
+            throw new Error('Expected the destination lane.');
+
+        const updated: RoadNetwork | null = toggleLaneConnection(
+            configured,
+            graph,
+            {
+                direction: 'forward',
+                laneIndex: 0,
+                nodeId: 'center',
+                segmentId: 'west-road',
+            },
+            {
+                direction: lane.direction,
+                laneIndex: lane.index,
+                segmentId: lane.segmentId,
+            },
+        );
+        if (updated === null) throw new Error('Expected a valid lane edit.');
+        const updatedGraph: LaneGraph = buildLaneGraph(updated);
+
+        expect(
+            updatedGraph.connections.some(
+                (connection) => connection.id === destination.id,
+            ),
+        ).toBe(true);
+        expect(
+            resolveLaneUseArrowMarkings(
+                updatedGraph,
+                updated.markingConfiguration?.laneMovements ?? [],
+                DEFAULT_ROAD_MARKING_STANDARD,
+                [],
+                [],
+            ),
+        ).toMatchObject([
+            {
+                symbol: {
+                    arrow: 'left-right',
                     type: 'lane-use-arrow',
                 },
             },

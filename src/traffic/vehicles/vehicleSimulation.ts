@@ -280,10 +280,14 @@ export class VehicleSimulation {
             null,
             { ...this.simulationOptions, ...options },
         );
+        nextSimulation.junctionCoordinator.restoreCourtesySnapshot(
+            this.junctionCoordinator.createCourtesySnapshot(),
+        );
         nextSimulation.accumulatedSeconds = this.accumulatedSeconds;
         nextSimulation.simulationSeconds = this.simulationSeconds;
         nextSimulation.isPausedByUser = this.isPausedByUser;
         nextSimulation.gridlockCheckSeconds = this.gridlockCheckSeconds;
+        nextSimulation.trafficDiagnostics = this.trafficDiagnostics;
         nextSimulation.rerouteCount = this.rerouteCount;
         nextSimulation.blockedExitAdmissionDenials =
             this.blockedExitAdmissionDenials;

@@ -104,6 +104,20 @@ describe('ring of short lanes', () => {
         expect(diagnostics.deadlockGroups).toEqual([]);
         expect(diagnostics.deadlockRecoveryAttempts).toBe(0);
     });
+
+    it('preserves the latest blocking diagnostics across graph reconciliation', () => {
+        const simulation: VehicleSimulation =
+            createSimulationWithBlockedLane(true);
+        advance(simulation, 35);
+        const diagnosticsBefore = simulation.getTrafficDiagnostics();
+
+        const reconciled: VehicleSimulation = simulation.reconcileLaneGraph(
+            buildLaneGraph(CLOSE_JUNCTION_LOOP_NETWORK),
+            {},
+        );
+
+        expect(reconciled.getTrafficDiagnostics()).toEqual(diagnosticsBefore);
+    });
 });
 
 describe('gridlock dependency analysis', () => {

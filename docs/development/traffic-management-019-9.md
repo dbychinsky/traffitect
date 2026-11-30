@@ -2,101 +2,140 @@
 
 ## Status
 
-Milestone 019.9.3 implements Lane Connector and Approach Priority in the
-Traffic Management category.
-`markingConfiguration.approachControls` is authoritative for incoming
-junction/segment pairs; signs are synchronized presentation objects.
-Legacy JSON imports migrate STOP and YIELD signs without changing their
-positions or orientations.
+019.9.4 integration is implemented and verified in the current prototype.
+Lane Connector and Approach Priority share existing network configuration,
+editor history, lane-graph resolution, and active-simulation reconciliation.
+No automatic lane-use signs, traffic lights, new priority algorithm, road
+profile, or gameplay mechanic is included.
 
-Approach Priority controls junction admission through the existing right-of-way
-rules. Control edits use the existing network history and simulation
-reconciliation paths; they do not reset active vehicles or simulation time.
-Manual sign tools write the same approach control configuration.
+Automated checks pass. Browser verification used the running Vite application
+and Chromium viewport emulation. Physical-device and real multi-touch
+verification were not performed.
 
-## 019.9.3 Approach Priority implementation
+## Architecture
 
-Approach Priority is available next to Lane Connector in the Traffic
-Management catalogue. It highlights junctions, then incoming approaches, and
-shows each approach's effective Auto, STOP, or YIELD state on its marker.
-Selecting a control writes one approach-level configuration entry, synchronizes
-the sign presentation, and participates in the existing undo/redo history.
-Auto removes the explicit control and generated sign; existing custom marking
-overrides remain intact.
+`markingConfiguration.laneMovements` stores explicit per-lane destinations and
+arrow visibility. `buildLaneGraph` resolves effective connections; routing,
+simulation, and lane-use arrow presentation use that graph. Arrow markings are
+derived from the effective movement combination, while visibility remains an
+independent marking preference.
 
-Junction conflict resolution reads explicit approach controls when present and
-continues to use legacy signs for older in-memory networks. The existing STOP
-completion, yielding, conflict, and courtesy algorithms remain unchanged.
-Approach control updates also update sign presentation, so the current
-simulation reconciliation path rebuilds priorities without replacing active
-vehicles.
+`markingConfiguration.approachControls` stores explicit STOP or YIELD rules for
+incoming junction/segment pairs. An absent entry means Auto. Traffic signs are
+the synchronized presentation for these rules; manual sign tools update the
+same semantic configuration. JSON import migrates legacy STOP/YIELD signs while
+preserving their placement and orientation.
 
-The editor uses direct scene selection on desktop and the existing mobile
-targeting and camera gesture ownership used by Lane Connector. Physical-device
-verification is not implied by browser checks.
-On mobile, selecting an approach reveals Auto, STOP, and YIELD in the bottom
-dock without opening tool settings.
+Both editors update the Road Editor network through its existing undo/redo
+history. Splitting a segment remaps endpoint-owned configuration to the
+replacement segment that retains that junction. Deleting an owner prunes the
+invalid rule and its presentation. Existing custom marking overrides remain
+separate from approach priority.
 
-## 019.9.3 verification
+Lane Connector edits rebuild the active lane graph through
+`VehicleSystem`. Reconciliation preserves vehicle runtimes and exact positions,
+simulation time, destinations, user pause state, completed vehicles, and
+vehicles waiting for a route. An admitted vehicle may finish a junction
+connection that was removed by the edit; waiting vehicles can resume when a
+valid route returns.
 
-The full Vitest suite passed with 102 test files and 1003 tests using one worker
-and a 15-second test timeout. TypeScript, ESLint, Prettier, `git diff --check`,
-and the production build passed. The build reports the existing large-chunk
-warning.
+Coordinator rebuilds now transfer courtesy agreements, lifecycle timers,
+waiting counters, deterministic opportunity sequences, and accumulated courtesy
+metrics. State is retained only for junctions and receiving connections that
+remain valid in the rebuilt graph. The latest immutable traffic diagnostic
+snapshot is also preserved, along with deadlock counters and first-observed
+times. The existing short intermediate-lane capacity behavior is unchanged.
 
-Browser checks exercised the Traffic Management catalogue, four-way and
-T-junction selection, approach control assignment, control markers, and the
-compact mobile viewport controls. Screenshots are available at
-`artifacts/approach-priority-stop-desktop.png`,
-`artifacts/approach-priority-mobile-selection.png`,
-`artifacts/approach-priority-mobile-bottom-actions.png`, and
-`artifacts/approach-priority-t-junction.png`. No physical-device verification
-was performed.
+## Implemented workflows
 
-## Historical 019.9.4 verification
+- Lane Connector selects a junction, an incoming lane, and valid outgoing lane
+  endpoints. Editing changes effective lane connections and re-resolves the
+  pavement arrow from those connections. Auto restores automatic connections.
+- Approach Priority selects a junction and incoming approach, then assigns
+  Auto, STOP, or YIELD. STOP/YIELD synchronize the semantic rule, sign, and
+  regional control marking. Auto removes the explicit rule and generated sign.
+- Manual sign tools continue to write the shared approach-control configuration.
+- Undo/Redo restore semantic configuration and presentation together.
+- Network JSON export/import preserves lane movement and approach-control
+  settings; legacy sign-only networks migrate on import.
+- Road split/delete behavior remaps valid approach ownership and removes
+  configurations whose owner no longer exists.
+- STOP/YIELD admission uses existing right-of-way, stop completion, yielding,
+  courtesy, and collision-safety rules.
+- Mobile keeps the compact contextual dock and direct scene targeting. A
+  selected approach exposes Auto, STOP, and YIELD without opening tool settings.
 
-The milestone was incomplete at the time of this verification.
-At the time of that verification, the editor catalogue did not expose
-Lane Connector or Approach Priority.
-The authoritative approach-control model and legacy sign migration are not
-implemented.
-The representative traffic management workflow therefore cannot be accepted.
+## Verification
 
-The full Vitest suite passed with 96 test files and 967 tests using one worker.
-TypeScript, ESLint, Prettier, `git diff --check`, and the production build passed.
-The build reported a large chunk warning.
-Browser snapshots at desktop and mobile viewport sizes showed the existing
-editor categories but no Traffic Management category.
-No browser console errors were observed during those snapshots.
-This is not a functional traffic management or physical-device test.
+### Automated
 
-Courtesy agreement and deadlock diagnostic preservation across coordinator
-rebuilds remain unverified.
-No performance measurement or physical-device acceptance was performed.
+The final full test run passed:
 
-## Lane Connector editor
+```text
+npx vitest run --maxWorkers 1 --testTimeout 15000
+Test Files  103 passed (103)
+Tests       1013 passed (1013)
+```
 
-The Traffic Management catalogue exposes the Lane Connector on desktop and
-mobile.
-Activating the tool highlights junctions with validated lane trajectories.
-Select a junction to display its participating lane centerlines and small,
-hollow incoming-lane markers.
-Select an incoming lane to show only valid outgoing endpoints and trajectories.
-The selected incoming endpoint marker is removed to avoid obscuring the choices.
-The mobile crosshair is hidden while junction markers are active so it cannot
-cover the junction target.
-Select an outgoing endpoint to toggle that connection.
-The Auto action restores automatic assignment.
-Back returns to the preceding selection stage.
-Invalid stored connections are reported for the selected incoming lane.
+The new regression coverage verifies courtesy-state and diagnostic preservation
+across coordinator rebuilds, approach-control remapping/pruning on topology
+changes, and lane-use arrow updates after a connection toggle.
+Existing coverage includes route legality, active vehicle preservation,
+STOP/YIELD controls, manual sign synchronization, history, JSON compatibility,
+short intermediate lanes, and route recovery.
 
-Desktop and mobile select junctions and lane endpoints directly in the scene.
-On mobile, a single tap selects a target and multi-touch remains available for
-camera navigation.
-The editor stores no overlay geometry in the network.
-Connection changes use the existing editor history and lane graph resolution.
-Arrow visibility remains independent of lane connections.
+The following checks passed:
 
-The available browser checks cover a desktop connection edit and mobile
-confirmation with a prepared four-way network.
-Manual visual acceptance and physical-device verification remain necessary.
+- `npm run typecheck`
+- `npm run lint`
+- `npm run format:check`
+- `npm run build`
+- `git diff --check`
+
+The production build reports the existing warning for chunks larger than
+500 kB. Vitest emits the existing Three.js CommonJS deprecation warning.
+
+### Browser verification
+
+The application was exercised in the running Vite development server using a
+prepared four-way network. Desktop checks selected a junction and approach,
+assigned STOP, exercised Undo/Redo, edited a lane connection, and inspected the
+exported JSON for explicit destinations and visible arrow configuration.
+Mobile-sized portrait and landscape viewports checked direct junction,
+approach, and lane selection, compact contextual actions, and HUD placement.
+Auto was also checked to remove approach-control and sign data.
+
+Screenshots of actual interactions are in `artifacts/`:
+
+- `approach-priority-stop-desktop.png`
+- `approach-priority-stop-redo-desktop.png`
+- `approach-priority-mobile-selection.png`
+- `approach-priority-mobile-bottom-actions.png`
+- `approach-priority-yield-mobile.png`
+- `lane-connector-desktop-junction-selected.png`
+- `lane-connector-desktop-lane-selected.png`
+- `lane-connector-desktop-connection-edited.png`
+- `lane-connector-mobile-portrait.png`
+- `lane-connector-mobile-landscape-junction.png`
+- `traffic-management-mobile-landscape.png`
+
+These are manual browser interactions and viewport emulation, not a configured
+Playwright E2E suite. The browser context reported `maxTouchPoints=0`; touch
+gestures, Offset Pointer/Fixed Crosshair interaction on a touch device, and
+physical-device layouts remain unverified. The app emitted one existing
+`THREE.Clock` deprecation warning and no runtime console errors during the
+successful interaction flow.
+
+## Manual acceptance checklist
+
+- On a physical phone, verify portrait and landscape layout and contextual
+  action reachability.
+- Verify direct lane/approach selection with single-finger input and camera
+  navigation with the supported multi-touch gesture.
+- Verify Offset Pointer and Fixed Crosshair behavior on the supported device.
+- Visually inspect arrow and STOP/YIELD marking placement on four-way,
+  T-junction, one-way, angled, and closely spaced intersections.
+- Observe active vehicles across edits and confirm STOP/YIELD behavior,
+  courtesy, deadlock prevention, pause state, and route recovery.
+
+No physical-device acceptance or separate performance benchmark is claimed.

@@ -1,6 +1,14 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import type { RoadNetwork, RoadSegment } from '#/roads/network';
-import { getApproachControls } from '#/roads/markings/roadMarkingConfiguration';
+import {
+    insertRoadSegment,
+    removeRoadSection,
+    type RoadNetwork,
+    type RoadSegment,
+} from '#/roads/network';
+import {
+    getApproachControls,
+    setApproachControl,
+} from '#/roads/markings/roadMarkingConfiguration';
 import { buildTrafficControlMarkings } from '#/roads/markings/trafficControlMarkings';
 import { getRoadMarkingStandard } from '#/roads/markings/roadMarkingStandards';
 import { buildLaneGraph } from '#/traffic/lanes/laneGraph';
@@ -160,7 +168,104 @@ describe('approach priority', () => {
         useRoadEditorStore.setState({ network: imported });
         expect(parseRoadNetworkJson(exportRoadNetworkJson())).toEqual(imported);
     });
+
+    it('remaps an approach control to the junction-side split segment', () => {
+        const network: RoadNetwork = withApproachControl(
+            createNetwork(),
+            'west-road',
+            'stop',
+        );
+        const split = insertRoadSegment(
+            network,
+            null,
+            { x: -5, z: -20 },
+            null,
+            { x: -5, z: 20 },
+            'two-lane',
+        );
+        if (!split.success) throw new Error(split.error);
+        const junctionSegment: RoadSegment | undefined =
+            split.network.segments.find(
+                (segment) => segment.endNodeId === 'center',
+            );
+
+        if (junctionSegment === undefined) {
+            throw new Error('Expected a replacement segment at the junction.');
+        }
+
+        expect(getApproachControls(split.network)).toContainEqual({
+            control: 'stop',
+            nodeId: 'center',
+            segmentId: junctionSegment.id,
+        });
+        expect(split.network.trafficSigns).toContainEqual(
+            expect.objectContaining({
+                nodeId: 'center',
+                segmentId: junctionSegment.id,
+                type: 'stop',
+            }),
+        );
+    });
+
+    it('removes approach control when its owning road is deleted', () => {
+        const baseNetwork: RoadNetwork = createNetwork();
+        const network: RoadNetwork = withApproachControl(
+            {
+                ...baseNetwork,
+                nodes: baseNetwork.nodes.map((node) => ({
+                    ...node,
+                    point: {
+                        x: node.point.x * 0.4,
+                        z: node.point.z * 0.4,
+                    },
+                })),
+            },
+            'west-road',
+            'yield',
+        );
+        const removal = removeRoadSection(
+            network,
+            'west-road',
+            { x: -1.5, z: 0 },
+            20,
+        );
+        if (!removal.success) throw new Error(removal.error);
+
+        expect(getApproachControls(removal.network)).toEqual([]);
+        expect(removal.network.trafficSigns).toEqual([]);
+    });
 });
+
+function withApproachControl(
+    network: RoadNetwork,
+    segmentId: string,
+    control: 'stop' | 'yield',
+): RoadNetwork {
+    const networkWithSign: RoadNetwork = {
+        ...network,
+        trafficSigns: [
+            {
+                headingRadians: 0,
+                id: `traffic-sign:center:${segmentId}`,
+                nodeId: 'center',
+                position: { x: -3, z: 2 },
+                segmentId,
+                type: control,
+            },
+        ],
+    };
+    const configured = setApproachControl(
+        networkWithSign,
+        {
+            nodeId: 'center',
+            segmentId,
+        },
+        control,
+    );
+
+    if (configured === null) throw new Error('Expected a valid approach.');
+    return configured;
+}
 
 function createNetwork(): RoadNetwork {
     const segment = (

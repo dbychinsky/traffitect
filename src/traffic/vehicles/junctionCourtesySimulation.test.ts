@@ -91,6 +91,27 @@ describe('VehicleSimulation voluntary courtesy', () => {
         });
     });
 
+    it('preserves active courtesy agreements and metrics across reconciliation', () => {
+        const graph: LaneGraph = createCourtesyGraph();
+        const simulation: VehicleSimulation = createSimulation({
+            averageAcceptanceProbability: 1,
+        });
+        advanceSimulation(simulation, WAITING_DURATION_SECONDS);
+        const diagnosticsBefore = simulation.getTrafficDiagnostics();
+        const metricsBefore = simulation.getJunctionMetrics();
+
+        const reconciled: VehicleSimulation = simulation.reconcileLaneGraph(
+            graph,
+            {},
+        );
+
+        expect(reconciled.getJunctionMetrics()).toEqual(metricsBefore);
+        expect(reconciled.getJunctionMetrics().activeCourtesyAgreements).toBe(
+            1,
+        );
+        expect(reconciled.getTrafficDiagnostics()).toEqual(diagnosticsBefore);
+    });
+
     it('clears active agreements and diagnostics on simulation reset', () => {
         const simulation: VehicleSimulation = createSimulation({
             averageAcceptanceProbability: 1,

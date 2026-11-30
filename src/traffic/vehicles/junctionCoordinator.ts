@@ -15,6 +15,7 @@ import type { IntersectionConflictGraph } from '#/traffic/intersections/intersec
 import type { IntersectionPriorityGraph } from '#/traffic/intersections/priorityModel';
 import { DEFAULT_FIXED_STEP_SECONDS } from '#/traffic/vehicles/fixedStep';
 import {
+    type JunctionCourtesySnapshot,
     JunctionCourtesyController,
     type CourtesyConfiguration,
     type CourtesyDiagnostics,
@@ -256,6 +257,20 @@ export class JunctionCoordinator {
      */
     getCourtesyDiagnostics(): CourtesyDiagnostics {
         return this.courtesyController.getDiagnostics();
+    }
+
+    /**
+     * Captures courtesy lifecycle state for a compatible coordinator rebuild.
+     */
+    createCourtesySnapshot(): JunctionCourtesySnapshot {
+        return this.courtesyController.createSnapshot();
+    }
+
+    /**
+     * Restores courtesy state that remains valid for this coordinator graph.
+     */
+    restoreCourtesySnapshot(snapshot: JunctionCourtesySnapshot): void {
+        this.courtesyController.restoreSnapshot(snapshot);
     }
 
     /**

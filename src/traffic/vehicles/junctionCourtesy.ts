@@ -87,6 +87,32 @@ export interface CourtesyDiagnostics {
 }
 
 /**
+ * Captures deterministic courtesy state while a junction coordinator is rebuilt.
+ */
+export interface JunctionCourtesySnapshot {
+    readonly acceptedOffers: number;
+    readonly agreements: readonly CourtesyAgreement[];
+    readonly completedAgreements: number;
+    readonly cooldownUntilSecondsByNodeId: readonly (readonly [
+        RoadNodeId,
+        number,
+    ])[];
+    readonly expiredOrCancelledAgreements: number;
+    readonly opportunities: number;
+    readonly opportunitySequenceByNodeId: readonly (readonly [
+        RoadNodeId,
+        number,
+    ])[];
+    readonly rejectedOffers: number;
+    readonly simulationSeconds: number;
+    readonly waitingByVehicleId: readonly (readonly [
+        string,
+        LaneConnectionId,
+        number,
+    ])[];
+}
+
+/**
  * Identifies one receiver and one driver that could make an offer.
  */
 export interface CourtesyOpportunity {
@@ -413,6 +439,91 @@ export class JunctionCourtesyController {
             opportunities: this.opportunities,
             rejectedOffers: this.rejectedOffers,
         });
+    }
+
+    /**
+     * Returns the deterministic courtesy state needed to continue simulation.
+     */
+    createSnapshot(): JunctionCourtesySnapshot {
+        return Object.freeze({
+            acceptedOffers: this.acceptedOffers,
+            agreements: Object.freeze(
+                [...this.agreementByNodeId.values()].map(freezeAgreement),
+            ),
+            completedAgreements: this.completedAgreements,
+            cooldownUntilSecondsByNodeId: Object.freeze(
+                [...this.cooldownUntilSecondsByNodeId.entries()].map((entry) =>
+                    Object.freeze(entry),
+                ),
+            ),
+            expiredOrCancelledAgreements: this.expiredOrCancelledAgreements,
+            opportunities: this.opportunities,
+            opportunitySequenceByNodeId: Object.freeze(
+                [...this.opportunitySequenceByNodeId.entries()].map((entry) =>
+                    Object.freeze(entry),
+                ),
+            ),
+            rejectedOffers: this.rejectedOffers,
+            simulationSeconds: this.simulationSeconds,
+            waitingByVehicleId: Object.freeze(
+                [...this.waitingByVehicleId.entries()].map(
+                    ([vehicleId, state]) =>
+                        Object.freeze([
+                            vehicleId,
+                            state.connectionId,
+                            state.ticks,
+                        ] as const),
+                ),
+            ),
+        });
+    }
+
+    /**
+     * Restores courtesy state that still belongs to an eligible junction.
+     */
+    restoreSnapshot(snapshot: JunctionCourtesySnapshot): void {
+        this.simulationSeconds = snapshot.simulationSeconds;
+        this.opportunities = snapshot.opportunities;
+        this.acceptedOffers = snapshot.acceptedOffers;
+        this.rejectedOffers = snapshot.rejectedOffers;
+        this.completedAgreements = snapshot.completedAgreements;
+        this.expiredOrCancelledAgreements =
+            snapshot.expiredOrCancelledAgreements;
+
+        for (const agreement of snapshot.agreements) {
+            if (
+                this.eligibleNodeIds.has(agreement.junctionNodeId) &&
+                this.connectionNodeIds.get(agreement.receivingConnectionId) ===
+                    agreement.junctionNodeId
+            ) {
+                this.agreementByNodeId.set(agreement.junctionNodeId, {
+                    ...agreement,
+                });
+            }
+        }
+
+        for (const [
+            nodeId,
+            untilSeconds,
+        ] of snapshot.cooldownUntilSecondsByNodeId) {
+            if (this.eligibleNodeIds.has(nodeId)) {
+                this.cooldownUntilSecondsByNodeId.set(nodeId, untilSeconds);
+            }
+        }
+        for (const [nodeId, sequence] of snapshot.opportunitySequenceByNodeId) {
+            if (this.eligibleNodeIds.has(nodeId)) {
+                this.opportunitySequenceByNodeId.set(nodeId, sequence);
+            }
+        }
+        for (const [
+            vehicleId,
+            connectionId,
+            ticks,
+        ] of snapshot.waitingByVehicleId) {
+            if (this.connectionNodeIds.has(connectionId)) {
+                this.waitingByVehicleId.set(vehicleId, { connectionId, ticks });
+            }
+        }
     }
 
     /**
