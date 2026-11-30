@@ -7,6 +7,7 @@ import type {
     CourtesyConfiguration,
     CourtesyDiagnostics,
 } from '#/traffic/vehicles/junctionCourtesy';
+import type { JunctionTrafficSignalController } from '#/traffic/signals/trafficSignalProgram';
 
 /**
  * Reports junction admission and clearance events collected by the simulation.
@@ -95,6 +96,7 @@ export interface VehicleSimulationOptions {
      */
     readonly trafficSigns?: readonly TrafficSign[];
     readonly approachControls?: readonly ApproachControl[];
+    readonly trafficSignalControllers?: readonly JunctionTrafficSignalController[];
     /**
      * Pedestrian crossings and painted STOP or YIELD lines in front of which
      * waiting vehicles stop.

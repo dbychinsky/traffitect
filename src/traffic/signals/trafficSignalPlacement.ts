@@ -1,0 +1,230 @@
+import { getRoadWidth, type RoadPoint } from '#/roads/model';
+import type { RoadNetwork } from '#/roads/network';
+import type {
+    Lane,
+    LaneGraph,
+    LaneMovementType,
+} from '#/traffic/lanes/laneGraph';
+import { validateTrafficSignalController } from '#/traffic/signals/trafficSignalProgram';
+
+const SIGNAL_HEAD_DISTANCE: number = 2.8;
+const STOP_LINE_DISTANCE: number = 0.72;
+const SIGNAL_HEAD_HEIGHT: number = 4.1;
+const SIGNAL_SUPPORT_OFFSET: number = 0.72;
+const SUPPORT_CLEARANCE: number = 0.7;
+const SUPPORT_LONGITUDINAL_OFFSETS: readonly number[] = [0, -0.5, 0.5, -1, 1];
+
+export interface TrafficSignalPlacement {
+    readonly connectionId: string;
+    readonly headPosition: RoadPoint & { readonly y: number };
+    readonly isEnabled: boolean;
+    readonly movement: LaneMovementType;
+    readonly nodeId: string;
+    readonly polePosition: RoadPoint;
+    readonly rotationY: number;
+    readonly isSupportPrimary: boolean;
+    readonly isStopLinePrimary: boolean;
+    readonly stopLineEnd: RoadPoint;
+    readonly stopLineStart: RoadPoint;
+}
+
+/**
+ * Places one protected head per incoming lane movement on signalized nodes.
+ */
+export function createTrafficSignalPlacements(
+    network: RoadNetwork,
+    graph: LaneGraph,
+): readonly TrafficSignalPlacement[] {
+    const controllersByNodeId = new Map(
+        (network.trafficSignalControllers ?? [])
+            .filter(
+                (controller) =>
+                    validateTrafficSignalController(graph, controller) === null,
+            )
+            .map((controller) => [controller.nodeId, controller]),
+    );
+    const lanesById: ReadonlyMap<string, Lane> = new Map(
+        graph.lanes.map((lane) => [lane.id, lane]),
+    );
+    const segmentsById = new Map(
+        network.segments.map((segment) => [segment.id, segment]),
+    );
+    const connectionsByApproach = new Map<string, typeof graph.connections>();
+    for (const connection of graph.connections) {
+        const lane = lanesById.get(connection.sourceLaneId);
+        if (lane === undefined || lane.endNodeId !== connection.nodeId) {
+            continue;
+        }
+        const key: string = `${connection.nodeId}|${lane.segmentId}`;
+        connectionsByApproach.set(key, [
+            ...(connectionsByApproach.get(key) ?? []),
+            connection,
+        ]);
+    }
+    const firstConnectionByApproach = new Map(
+        [...connectionsByApproach.entries()].map(([key, connections]) => [
+            key,
+            [...connections].sort((first, second) =>
+                first.id.localeCompare(second.id),
+            )[0]?.id,
+        ]),
+    );
+    const supportPositionsByApproach: Map<string, RoadPoint> = new Map();
+    const occupiedSupportPositions: RoadPoint[] = [];
+    const signPositions: readonly RoadPoint[] = (
+        network.trafficSigns ?? []
+    ).map((sign) => sign.position);
+    const placements: TrafficSignalPlacement[] = [];
+
+    for (const connection of graph.connections) {
+        const controller = controllersByNodeId.get(connection.nodeId);
+        if (controller === undefined) {
+            continue;
+        }
+        const lane = lanesById.get(connection.sourceLaneId);
+        const segment =
+            lane === undefined ? undefined : segmentsById.get(lane.segmentId);
+        if (
+            lane === undefined ||
+            segment === undefined ||
+            lane.endNodeId !== connection.nodeId
+        ) {
+            continue;
+        }
+        const tangent = getIncomingTangent(lane);
+        if (tangent === null) {
+            continue;
+        }
+        const signalPoint = getPointFromEnd(lane, SIGNAL_HEAD_DISTANCE);
+        const stopPoint = getPointFromEnd(lane, STOP_LINE_DISTANCE);
+        if (signalPoint === null || stopPoint === null) {
+            continue;
+        }
+        const halfWidth: number = getRoadWidth(segment.profile) / 2;
+        const rightSide: RoadPoint = { x: tangent.z, z: -tangent.x };
+        const poleOffset: number = halfWidth + SIGNAL_SUPPORT_OFFSET;
+        const halfStopWidth: number = halfWidth - 0.04;
+        const approachKey: string = `${connection.nodeId}|${lane.segmentId}`;
+        const approachConnections = [
+            ...(connectionsByApproach.get(approachKey) ?? []),
+        ].sort((first, second) => first.id.localeCompare(second.id));
+        const movementIndex: number = approachConnections.findIndex(
+            (candidate) => candidate.id === connection.id,
+        );
+        const movementOffset: number =
+            (movementIndex - (approachConnections.length - 1) / 2) * 0.42;
+        const headX: number = signalPoint.x + rightSide.x * movementOffset;
+        const headZ: number = signalPoint.z + rightSide.z * movementOffset;
+        const isPrimary: boolean =
+            firstConnectionByApproach.get(approachKey) === connection.id;
+        let polePosition = supportPositionsByApproach.get(approachKey);
+        if (polePosition === undefined) {
+            polePosition = resolveSupportPosition(
+                signalPoint,
+                rightSide,
+                tangent,
+                poleOffset,
+                [...signPositions, ...occupiedSupportPositions],
+            );
+            supportPositionsByApproach.set(approachKey, polePosition);
+            occupiedSupportPositions.push(polePosition);
+        }
+        placements.push(
+            Object.freeze({
+                connectionId: connection.id,
+                headPosition: Object.freeze({
+                    x: headX,
+                    y: SIGNAL_HEAD_HEIGHT,
+                    z: headZ,
+                }),
+                movement: connection.movement,
+                nodeId: connection.nodeId,
+                isEnabled: controller.enabled,
+                polePosition: Object.freeze(polePosition),
+                rotationY: Math.atan2(-tangent.x, -tangent.z),
+                isSupportPrimary: isPrimary,
+                isStopLinePrimary: isPrimary,
+                stopLineEnd: Object.freeze({
+                    x: stopPoint.x + rightSide.x * halfStopWidth,
+                    z: stopPoint.z + rightSide.z * halfStopWidth,
+                }),
+                stopLineStart: Object.freeze({
+                    x: stopPoint.x - rightSide.x * halfStopWidth,
+                    z: stopPoint.z - rightSide.z * halfStopWidth,
+                }),
+            }),
+        );
+    }
+
+    return Object.freeze(placements);
+}
+
+function resolveSupportPosition(
+    signalPoint: RoadPoint,
+    rightSide: RoadPoint,
+    tangent: RoadPoint,
+    poleOffset: number,
+    obstacles: readonly RoadPoint[],
+): RoadPoint {
+    const candidate = (longitudinalOffset: number): RoadPoint => ({
+        x:
+            signalPoint.x +
+            rightSide.x * poleOffset +
+            tangent.x * longitudinalOffset,
+        z:
+            signalPoint.z +
+            rightSide.z * poleOffset +
+            tangent.z * longitudinalOffset,
+    });
+    return (
+        SUPPORT_LONGITUDINAL_OFFSETS.map(candidate).find((position) =>
+            obstacles.every(
+                (obstacle) =>
+                    Math.hypot(
+                        position.x - obstacle.x,
+                        position.z - obstacle.z,
+                    ) >= SUPPORT_CLEARANCE,
+            ),
+        ) ?? candidate(0)
+    );
+}
+
+function getIncomingTangent(lane: Lane): RoadPoint | null {
+    if (lane.centerline.length < 2) {
+        return null;
+    }
+    const end = lane.centerline.at(-1);
+    const previous = lane.centerline.at(-2);
+    if (end === undefined || previous === undefined) {
+        return null;
+    }
+    const x = end.x - previous.x;
+    const z = end.z - previous.z;
+    const length = Math.hypot(x, z);
+    return length === 0 ? null : { x: x / length, z: z / length };
+}
+
+function getPointFromEnd(lane: Lane, distance: number): RoadPoint | null {
+    let remainingDistance: number = distance;
+    for (
+        let index: number = lane.centerline.length - 1;
+        index > 0;
+        index -= 1
+    ) {
+        const end = lane.centerline[index];
+        const start = lane.centerline[index - 1];
+        const segmentLength: number = Math.hypot(
+            end.x - start.x,
+            end.z - start.z,
+        );
+        if (segmentLength >= remainingDistance) {
+            const ratio: number = remainingDistance / segmentLength;
+            return {
+                x: end.x + (start.x - end.x) * ratio,
+                z: end.z + (start.z - end.z) * ratio,
+            };
+        }
+        remainingDistance -= segmentLength;
+    }
+    return null;
+}

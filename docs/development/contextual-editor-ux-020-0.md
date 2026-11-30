@@ -37,7 +37,8 @@ partial implementation and does not mark the milestone complete.
 - Physical-device mobile acceptance.
 
 These items must be completed and verified before 020.0 can be considered done.
-Do not begin 020.1 Traffic Lights as part of this milestone.
+020.1 Traffic Lights was implemented separately; it does not close these 020.0
+items. See [Traffic Lights](../features/traffic-lights.md).
 
 ## Verification So Far
 

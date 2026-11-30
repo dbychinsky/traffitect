@@ -24,6 +24,12 @@ import type { LaneMovementType } from '#/traffic/lanes/laneGraph';
 import { findLongitudinalMarkingBoundary } from '#/roads/markings/longitudinalMarkingBoundaries';
 import { calculateRoadSegmentPathLength } from '#/roads/roadNetworkPathGeometry';
 import { resolveRoadSegmentPoints } from '#/roads/network';
+import { buildLaneGraph } from '#/traffic/lanes/laneGraph';
+import {
+    validateTrafficSignalController,
+    type JunctionTrafficSignalController,
+    type TrafficSignalPhase,
+} from '#/traffic/signals/trafficSignalProgram';
 
 /**
  * Development helpers exposed on `window.traffitect` for bug reports.
@@ -91,6 +97,10 @@ export function parseRoadNetworkJson(json: string): RoadNetwork {
         nodeIds,
         segmentIds,
     );
+    const trafficSignalControllers = parseTrafficSignalControllers(
+        value.trafficSignalControllers,
+        nodeIds,
+    );
     const approachControls: readonly ApproachControl[] =
         markingConfiguration?.approachControls ??
         trafficSigns.map((sign) => ({
@@ -109,14 +119,100 @@ export function parseRoadNetworkJson(json: string): RoadNetwork {
                       : { approachControls }),
               };
 
-    return {
+    const network: RoadNetwork = {
         nodes,
         segments,
         trafficSigns,
+        ...(trafficSignalControllers.length === 0
+            ? {}
+            : { trafficSignalControllers }),
         ...(resolvedMarkingConfiguration === undefined
             ? {}
             : { markingConfiguration: resolvedMarkingConfiguration }),
     };
+    const laneGraph = buildLaneGraph(network);
+    for (const controller of trafficSignalControllers) {
+        if (!controller.enabled) {
+            continue;
+        }
+        const error = validateTrafficSignalController(laneGraph, controller);
+        if (error !== null) {
+            throw new Error(
+                `Traffic signal controller '${controller.nodeId}' is unsafe: ${error}.`,
+            );
+        }
+    }
+    return network;
+}
+
+function parseTrafficSignalControllers(
+    value: unknown,
+    nodeIds: ReadonlySet<string>,
+): readonly JunctionTrafficSignalController[] {
+    if (value === undefined) {
+        return [];
+    }
+    if (!Array.isArray(value)) {
+        throw new Error('trafficSignalControllers must be an array.');
+    }
+
+    const seenNodeIds: Set<string> = new Set();
+    return value.map((entry, controllerIndex) => {
+        const fieldName = `trafficSignalControllers[${controllerIndex}]`;
+        const controller = requireRecord(entry, fieldName);
+        const nodeId = requireString(controller.nodeId, `${fieldName}.nodeId`);
+        if (!nodeIds.has(nodeId)) {
+            throw new Error(`${fieldName}.nodeId references unknown geometry.`);
+        }
+        if (seenNodeIds.has(nodeId)) {
+            throw new Error(`Duplicate traffic signal controller '${nodeId}'.`);
+        }
+        seenNodeIds.add(nodeId);
+        if (typeof controller.enabled !== 'boolean') {
+            throw new Error(`${fieldName}.enabled must be a boolean.`);
+        }
+        if (!Array.isArray(controller.phases)) {
+            throw new Error(`${fieldName}.phases must be an array.`);
+        }
+        const phases: readonly TrafficSignalPhase[] = controller.phases.map(
+            (phaseValue, phaseIndex) => {
+                const phaseField = `${fieldName}.phases[${phaseIndex}]`;
+                const phase = requireRecord(phaseValue, phaseField);
+                if (!Array.isArray(phase.movementConnectionIds)) {
+                    throw new Error(
+                        `${phaseField}.movementConnectionIds must be an array.`,
+                    );
+                }
+                return {
+                    greenSeconds: requireFiniteNumber(
+                        phase.greenSeconds,
+                        `${phaseField}.greenSeconds`,
+                    ),
+                    id: requireString(phase.id, `${phaseField}.id`),
+                    movementConnectionIds: phase.movementConnectionIds.map(
+                        (id, movementIndex) =>
+                            requireString(
+                                id,
+                                `${phaseField}.movementConnectionIds[${movementIndex}]`,
+                            ),
+                    ),
+                };
+            },
+        );
+        return {
+            allRedSeconds: requireFiniteNumber(
+                controller.allRedSeconds,
+                `${fieldName}.allRedSeconds`,
+            ),
+            enabled: controller.enabled,
+            nodeId,
+            phases,
+            yellowSeconds: requireFiniteNumber(
+                controller.yellowSeconds,
+                `${fieldName}.yellowSeconds`,
+            ),
+        };
+    });
 }
 
 function parseRoadMarkingConfiguration(

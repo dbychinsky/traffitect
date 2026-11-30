@@ -25,6 +25,7 @@ import type { IntersectionConflict } from '#/traffic/intersections/intersectionC
 import type { RoutingResult } from '#/traffic/routing/model';
 import type { TrafficSign } from '#/roads/trafficSigns';
 import { createTrafficSignApproachAnchor } from '#/traffic/signs/trafficSignPlacement';
+import { generateAutomaticSignalProgram } from '#/traffic/signals/trafficSignalProgram';
 
 const NODES = [
     { id: 'west', point: { x: -10, z: 0 } },
@@ -568,6 +569,80 @@ describe('VehicleSimulation', () => {
 
             expect(connectionVehicleCount).toBeLessThanOrEqual(1);
         }
+    });
+
+    it('holds a vehicle at a red signal until its movement receives green', () => {
+        const graph: LaneGraph = createXIntersectionGraph();
+        const generated = generateAutomaticSignalProgram(graph, 'center');
+        if (!generated.success) {
+            throw new Error('Expected a safe automatic signal program.');
+        }
+        const redConnection: LaneConnection | undefined =
+            graph.connections.find(
+                (connection) =>
+                    connection.nodeId === 'center' &&
+                    !generated.controller.phases[0].movementConnectionIds.includes(
+                        connection.id,
+                    ),
+            );
+        if (redConnection === undefined) {
+            throw new Error(
+                'Expected a movement outside the initial green phase.',
+            );
+        }
+        const simulation = new VehicleSimulation(graph, null, {
+            fixedStepSeconds: 0.02,
+            trafficSignalControllers: [generated.controller],
+        });
+        const signalNodeIds = simulation.getTrafficSignalNodeIds();
+        expect(signalNodeIds).toEqual(['center']);
+        expect(simulation.getTrafficSignalNodeIds()).toBe(signalNodeIds);
+        const route = createRouteFromConnection(graph, redConnection.id);
+        expect(simulation.spawn('red-approach', route)).not.toBeNull();
+
+        advanceSimulation(simulation, 8, 0.02);
+
+        expect(simulation.getVehicle('red-approach')?.path?.id).not.toBe(
+            redConnection.id,
+        );
+        expect(simulation.getTrafficSignalSnapshot('center')?.interval).toBe(
+            'green',
+        );
+    });
+
+    it('preserves active vehicles and enters all-red when a live program is added', () => {
+        const graph: LaneGraph = createXIntersectionGraph();
+        const generated = generateAutomaticSignalProgram(graph, 'center');
+        if (!generated.success) {
+            throw new Error('Expected a safe automatic signal program.');
+        }
+        const route = createRouteFromConnection(
+            graph,
+            generated.controller.phases[0].movementConnectionIds[0],
+        );
+        const simulation = new VehicleSimulation(graph, null, {
+            fixedStepSeconds: 0.02,
+        });
+        expect(simulation.spawn('live-edit-vehicle', route)).not.toBeNull();
+        advanceSimulation(simulation, 0.5, 0.02);
+        const beforeEdit = simulation.getVehicle('live-edit-vehicle');
+        expect(beforeEdit).not.toBeNull();
+
+        const editedSimulation = simulation.reconcileLaneGraph(graph, {
+            fixedStepSeconds: 0.02,
+            trafficSignalControllers: [generated.controller],
+        });
+
+        expect(editedSimulation.getVehicle('live-edit-vehicle')).not.toBeNull();
+        expect(
+            editedSimulation.getVehicle('live-edit-vehicle')?.position?.x,
+        ).toBeCloseTo(beforeEdit?.position?.x ?? 0);
+        expect(
+            editedSimulation.getVehicle('live-edit-vehicle')?.position?.z,
+        ).toBeCloseTo(beforeEdit?.position?.z ?? 0);
+        expect(
+            editedSimulation.getTrafficSignalSnapshot('center')?.interval,
+        ).toBe('all-red');
     });
 
     it('keeps vehicles with different destinations independent', () => {

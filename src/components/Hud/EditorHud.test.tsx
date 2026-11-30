@@ -76,6 +76,15 @@ describe('EditorHud', () => {
         );
         expect(useLaneConnectorStore.getState().isActive).toBe(false);
         expect(useApproachPriorityStore.getState().nodeId).toBe('junction-a');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Traffic Lights' }));
+        expect(useHudStore.getState().selectedObject).toMatchObject({
+            id: 'junction-a',
+            kind: 'junction',
+        });
+        expect(useHudStore.getState().lastToolByCategory.junctions).toBe(
+            'traffic-lights',
+        );
     });
 
     it('opens one shallow catalogue and closes it from its active category', () => {

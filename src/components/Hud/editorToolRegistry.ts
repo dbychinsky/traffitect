@@ -24,7 +24,7 @@ export interface HudToolDefinition {
 export const HUD_TOOLS: readonly HudToolDefinition[] = Object.freeze([
     {
         category: 'junctions',
-        icon: 'stop-sign',
+        icon: 'traffic-light',
         id: 'approach-priority',
         label: 'Approach Priority',
         shortLabel: 'Priority',
@@ -35,6 +35,13 @@ export const HUD_TOOLS: readonly HudToolDefinition[] = Object.freeze([
         id: 'lane-connector',
         label: 'Lane Connector',
         shortLabel: 'Connector',
+    },
+    {
+        category: 'junctions',
+        icon: 'stop-sign',
+        id: 'traffic-lights',
+        label: 'Traffic Lights',
+        shortLabel: 'Signals',
     },
     {
         category: 'roads',

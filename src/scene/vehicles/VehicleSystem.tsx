@@ -72,10 +72,19 @@ import {
     buildMapCrosswalks,
     createCrossingStops,
 } from '#/scene/roads/mapCrosswalks';
-import { hasTrafficSignsChangedWithoutGeometry } from '#/scene/vehicles/networkSimulationChanges';
+import {
+    hasTrafficSignalControllersChangedWithoutGeometry,
+    hasTrafficSignsChangedWithoutGeometry,
+} from '#/scene/vehicles/networkSimulationChanges';
+import { getEffectiveTrafficSignalControllers } from '#/traffic/signals/trafficSignalProgram';
+import {
+    clearTrafficSignalPresentation,
+    publishTrafficSignalPresentation,
+} from '#/traffic/signals/trafficSignalPresentation';
 import type { CalculatedRoute, RoutingResult } from '#/traffic/routing/model';
 
 const MAX_RENDER_FRAME_DELTA_SECONDS: number = 0.05;
+const EMPTY_TRAFFIC_SIGNAL_NODE_IDS: readonly string[] = Object.freeze([]);
 const VEHICLE_ELEVATION: number = 0.16;
 const ROUTE_SLOT_IDS: readonly RouteSlotId[] = ['a', 'b'];
 const VEHICLE_SLOT_INDICES: readonly number[] = Array.from(
@@ -112,6 +121,12 @@ export function VehicleSystem(): ReactElement {
     const spawnBatchIdRef: RefObject<number> = useRef(0);
     const automaticTrafficGeneratorRef: RefObject<AutomaticTrafficGenerator | null> =
         useRef<AutomaticTrafficGenerator | null>(null);
+    const presentedSignalNodeIdsRef: RefObject<Set<string>> = useRef<
+        Set<string>
+    >(new Set());
+    const previousSignalNodeIdsRef: RefObject<readonly string[]> = useRef<
+        readonly string[]
+    >(EMPTY_TRAFFIC_SIGNAL_NODE_IDS);
     const laneGraph: LaneGraph = useMemo(
         () => buildLaneGraph(network),
         [network],
@@ -162,6 +177,10 @@ export function VehicleSystem(): ReactElement {
                 network,
             ) ||
                 hasTrafficSignsChangedWithoutGeometry(
+                    previousNetworkRef.current,
+                    network,
+                ) ||
+                hasTrafficSignalControllersChangedWithoutGeometry(
                     previousNetworkRef.current,
                     network,
                 ))
@@ -274,6 +293,9 @@ export function VehicleSystem(): ReactElement {
         let completedVehicleCount: number = 0;
 
         if (simulation === null) {
+            clearTrafficSignalPresentation();
+            presentedSignalNodeIdsRef.current.clear();
+            previousSignalNodeIdsRef.current = EMPTY_TRAFFIC_SIGNAL_NODE_IDS;
             const meshStartMilliseconds: number = isMeasuring
                 ? performance.now()
                 : 0;
@@ -297,6 +319,23 @@ export function VehicleSystem(): ReactElement {
             ? performance.now()
             : 0;
         simulation.advance(Math.min(delta, MAX_RENDER_FRAME_DELTA_SECONDS));
+        const signalNodeIds: readonly string[] =
+            simulation.getTrafficSignalNodeIds();
+        if (previousSignalNodeIdsRef.current !== signalNodeIds) {
+            for (const previousNodeId of presentedSignalNodeIdsRef.current) {
+                if (!signalNodeIds.includes(previousNodeId)) {
+                    publishTrafficSignalPresentation(previousNodeId, null);
+                }
+            }
+            presentedSignalNodeIdsRef.current = new Set(signalNodeIds);
+            previousSignalNodeIdsRef.current = signalNodeIds;
+        }
+        for (const nodeId of signalNodeIds) {
+            publishTrafficSignalPresentation(
+                nodeId,
+                simulation.getTrafficSignalSnapshot(nodeId),
+            );
+        }
         simulationMilliseconds = isMeasuring
             ? performance.now() - simulationStartMilliseconds
             : 0;
@@ -362,6 +401,13 @@ function createSimulationOptions(
         resolveRegionPreset(useRoadEditorStore.getState().mapSettings.regionId)
             .roadMarkingStandardId,
     );
+    const activeSignalControllers = getEffectiveTrafficSignalControllers(
+        laneGraph,
+        network.trafficSignalControllers,
+    );
+    const signalizedNodeIds: ReadonlySet<string> = new Set(
+        activeSignalControllers.map((controller) => controller.nodeId),
+    );
 
     return {
         crossingStops: createCrossingStops(
@@ -376,8 +422,14 @@ function createSimulationOptions(
             standard,
             getTrafficControlMarkingOverrides(network),
         ),
-        trafficSigns: getTrafficSigns(network),
-        approachControls: network.markingConfiguration?.approachControls,
+        trafficSigns: getTrafficSigns(network).filter(
+            (sign) => !signalizedNodeIds.has(sign.nodeId),
+        ),
+        approachControls:
+            network.markingConfiguration?.approachControls?.filter(
+                (control) => !signalizedNodeIds.has(control.nodeId),
+            ),
+        trafficSignalControllers: network.trafficSignalControllers,
     };
 }
 

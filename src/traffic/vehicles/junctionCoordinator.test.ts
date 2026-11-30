@@ -23,6 +23,35 @@ import {
 import { createCourtesyConfiguration } from '#/traffic/vehicles/junctionCourtesy';
 
 describe('JunctionCoordinator', () => {
+    it('never grants a red signal movement or lets courtesy bypass it', () => {
+        const { coordinator, connection } = createStraightJunction();
+        const redApproach: JunctionVehicleState = {
+            ...createApproach(connection, 1, false),
+            signalAdmission: 'stopped',
+        };
+
+        const decision = coordinator.getAdmissionDecision([redApproach]);
+
+        expect(decision.yieldingVehicleIds).toContain('vehicle');
+        expect(decision.deadlockBreakResolutions).toBe(0);
+        expect(decision.courtesyOfferedYieldingVehicleIds).not.toContain(
+            'vehicle',
+        );
+    });
+
+    it('does not apply approach priority between protected signal movements', () => {
+        const { coordinator, connection } = createStraightJunction();
+        const permittedApproach: JunctionVehicleState = {
+            ...createApproach(connection, 1, false),
+            signalAdmission: 'permitted',
+        };
+
+        expect(
+            coordinator.getAdmissionDecision([permittedApproach])
+                .yieldingVehicleIds,
+        ).not.toContain('vehicle');
+    });
+
     it('revokes a grant on a blocked connection while the vehicle can still stop', () => {
         const { coordinator, connection } = createStraightJunction();
 

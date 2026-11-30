@@ -99,6 +99,17 @@ import {
     type VehicleSignalState,
 } from '#/traffic/vehicles/signals/vehicleSignals';
 import { createCourtesyConfiguration } from '#/traffic/vehicles/junctionCourtesy';
+import {
+    TrafficSignalRuntime,
+    type TrafficSignalIndication,
+    type TrafficSignalRuntimeState,
+    type TrafficSignalSnapshot,
+} from '#/traffic/signals/trafficSignalRuntime';
+import {
+    validateTrafficSignalController,
+    type JunctionTrafficSignalController,
+} from '#/traffic/signals/trafficSignalProgram';
+import { resolveTrafficSignalAdmission } from '#/traffic/signals/trafficSignalAdmission';
 import { DEFAULT_FIXED_STEP_SECONDS } from '#/traffic/vehicles/fixedStep';
 import {
     findGridlockGroups,
@@ -168,6 +179,19 @@ export class VehicleSimulation {
     private readonly vehiclesWaitingForRoute: Set<VehicleId> = new Set();
     private readonly graph: LaneGraph;
     private readonly junctionCoordinator: JunctionCoordinator;
+    private readonly trafficSignalRuntimes: ReadonlyMap<
+        string,
+        TrafficSignalRuntime
+    >;
+    private readonly trafficSignalNodeByConnectionId: ReadonlyMap<
+        string,
+        string
+    >;
+    private readonly trafficSignalNodeIds: readonly string[];
+    private readonly trafficSignalControllersByNode: ReadonlyMap<
+        string,
+        JunctionTrafficSignalController
+    >;
     private transientConnectionIds: ReadonlySet<string> = new Set();
     private crossingStopDistancesByConnection: ReadonlyMap<string, number> =
         new Map();
@@ -237,6 +261,30 @@ export class VehicleSimulation {
             createCourtesyConfiguration(options.courtesy),
             options.approachControls,
         );
+        const signalRuntimes: Map<string, TrafficSignalRuntime> = new Map();
+        const signalControllers: Map<string, JunctionTrafficSignalController> =
+            new Map();
+        for (const controller of options.trafficSignalControllers ?? []) {
+            if (
+                controller.enabled &&
+                validateTrafficSignalController(graph, controller) === null
+            ) {
+                signalControllers.set(controller.nodeId, controller);
+                signalRuntimes.set(
+                    controller.nodeId,
+                    new TrafficSignalRuntime(controller),
+                );
+            }
+        }
+        this.trafficSignalRuntimes = signalRuntimes;
+        this.trafficSignalNodeIds = Object.freeze([...signalRuntimes.keys()]);
+        this.trafficSignalControllersByNode = signalControllers;
+        this.trafficSignalNodeByConnectionId = new Map(
+            graph.connections.map((connection) => [
+                connection.id,
+                connection.nodeId,
+            ]),
+        );
         this.updateCrossingStops(options.crossingStops ?? []);
     }
 
@@ -283,6 +331,26 @@ export class VehicleSimulation {
         nextSimulation.junctionCoordinator.restoreCourtesySnapshot(
             this.junctionCoordinator.createCourtesySnapshot(),
         );
+        for (const [nodeId, runtime] of nextSimulation.trafficSignalRuntimes) {
+            const previousController:
+                JunctionTrafficSignalController | undefined =
+                this.trafficSignalControllersByNode.get(nodeId);
+            const nextController: JunctionTrafficSignalController | undefined =
+                nextSimulation.trafficSignalControllersByNode.get(nodeId);
+            const previousRuntime: TrafficSignalRuntime | undefined =
+                this.trafficSignalRuntimes.get(nodeId);
+            if (
+                previousController !== undefined &&
+                previousController === nextController &&
+                previousRuntime !== undefined
+            ) {
+                const snapshot: TrafficSignalRuntimeState =
+                    previousRuntime.createStateSnapshot();
+                runtime.restoreState(snapshot);
+            } else {
+                runtime.replaceController(runtime.getController());
+            }
+        }
         nextSimulation.accumulatedSeconds = this.accumulatedSeconds;
         nextSimulation.simulationSeconds = this.simulationSeconds;
         nextSimulation.isPausedByUser = this.isPausedByUser;
@@ -724,6 +792,14 @@ export class VehicleSimulation {
         });
     }
 
+    getTrafficSignalSnapshot(nodeId: string): TrafficSignalSnapshot | null {
+        return this.trafficSignalRuntimes.get(nodeId)?.getSnapshot() ?? null;
+    }
+
+    getTrafficSignalNodeIds(): readonly string[] {
+        return this.trafficSignalNodeIds;
+    }
+
     /**
      * Returns the connections a vehicle gave up on while waiting on its current
      * lane.
@@ -1029,6 +1105,9 @@ export class VehicleSimulation {
 
     private advanceFixedStepForVehicles(): void {
         this.simulationSeconds += this.fixedStepSeconds;
+        for (const runtime of this.trafficSignalRuntimes.values()) {
+            runtime.advance(this.fixedStepSeconds);
+        }
         this.advanceCourtesySignalTimers();
         this.updateReactionDelays();
 
@@ -1099,12 +1178,52 @@ export class VehicleSimulation {
         const nextPath: VehicleRoutePath | undefined =
             runtime.routePaths[runtime.routeStepIndex + 1];
 
-        return createJunctionVehicleState(
+        const state: JunctionVehicleState | null = createJunctionVehicleState(
             runtime,
             nextPath?.step.kind === 'connection'
-                ? this.junctionCoordinator.getApproachControl(nextPath.step.id)
+                ? this.getApproachControl(nextPath.step.id)
                 : null,
         );
+        return state === null ? null : this.applySignalAdmission(state);
+    }
+
+    private getApproachControl(connectionId: string): TrafficSignType | null {
+        const nodeId: string | undefined =
+            this.trafficSignalNodeByConnectionId.get(connectionId);
+        return nodeId !== undefined && this.trafficSignalRuntimes.has(nodeId)
+            ? null
+            : this.junctionCoordinator.getApproachControl(connectionId);
+    }
+
+    private applySignalAdmission(
+        state: JunctionVehicleState,
+    ): JunctionVehicleState {
+        if (state.isInConnection) {
+            return state;
+        }
+
+        const nodeId: string | undefined =
+            this.trafficSignalNodeByConnectionId.get(state.connectionId);
+        const runtime: TrafficSignalRuntime | undefined =
+            nodeId === undefined
+                ? undefined
+                : this.trafficSignalRuntimes.get(nodeId);
+        if (runtime === undefined) {
+            return state;
+        }
+
+        const indication: TrafficSignalIndication = runtime.getIndication(
+            state.connectionId,
+        );
+        return {
+            ...state,
+            signalAdmission: resolveTrafficSignalAdmission(
+                indication,
+                state.approachDistance ?? 0,
+                state.speed ?? 0,
+                this.comfortableBrakingDeceleration,
+            ),
+        };
     }
 
     /**
@@ -1500,15 +1619,18 @@ export class VehicleSimulation {
                 createJunctionVehicleState(
                     runtime,
                     nextPath?.step.kind === 'connection'
-                        ? this.junctionCoordinator.getApproachControl(
-                              nextPath.step.id,
-                          )
+                        ? this.getApproachControl(nextPath.step.id)
                         : null,
                 );
 
             if (state !== null) {
-                junctionVehicles.push(state);
-                junctionStatesByVehicleId.set(state.id, state);
+                const stateWithSignal: JunctionVehicleState =
+                    this.applySignalAdmission(state);
+                junctionVehicles.push(stateWithSignal);
+                junctionStatesByVehicleId.set(
+                    stateWithSignal.id,
+                    stateWithSignal,
+                );
             }
         }
 

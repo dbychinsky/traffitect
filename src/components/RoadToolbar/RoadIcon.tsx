@@ -36,6 +36,7 @@ export type RoadIconKind =
     | 'settings'
     | 'stop-line'
     | 'stop-sign'
+    | 'traffic-light'
     | 'yield-line'
     | 'yield-sign'
     | 'two-way';
@@ -88,6 +89,17 @@ export function RoadIcon({
         return (
             <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
                 <path d="M14 14l20 20M34 14L14 34" />
+            </svg>
+        );
+    }
+
+    if (kind === 'traffic-light') {
+        return (
+            <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
+                <rect x="14" y="4" width="20" height="40" rx="4" />
+                <circle cx="24" cy="13" r="3" />
+                <circle cx="24" cy="24" r="3" />
+                <circle cx="24" cy="35" r="3" />
             </svg>
         );
     }

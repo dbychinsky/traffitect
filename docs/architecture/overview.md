@@ -390,6 +390,34 @@ vehicle data.
 - The module does not stop vehicles, apply braking, reserve intersection space,
   or implement signs or lights.
 
+### Traffic Signal Programs
+
+- `src/traffic/signals/trafficSignalProgram.ts` generates deterministic
+  conflict-free protected-green groups and validates that enabled programs cover
+  every permitted lane connection. It uses the same resolved trajectories and
+  geometric conflict graph as junction admission; unresolved movement geometry
+  is never interpreted as a safe phase.
+- `trafficSignalRuntime.ts` advances green, yellow, and all-red intervals only
+  through the vehicle simulation's fixed step. `trafficSignalAdmission.ts`
+  applies red/yellow approach admission without replacing conflict, vehicle
+  commitment, or receiving-lane capacity checks in `JunctionCoordinator`.
+- The optional `RoadNetwork.trafficSignalControllers` field is backward
+  compatible with older network JSON. Development JSON import validates enabled
+  controllers against the imported LaneGraph. A road edit may leave an enabled
+  controller stale; such a controller is retained for editing/recovery but is
+  excluded from simulation admission, which falls back to existing approach
+  priority.
+- `VehicleSimulation.reconcileLaneGraph` preserves vehicle state and unchanged
+  signal timers. A changed program starts with all-red. `VehicleSystem` publishes
+  coarse phase snapshots to a scene presentation store; per-frame vehicle and
+  signal state is not placed in React or Zustand state.
+- `TrafficSignalMeshes` renders heads and stop lines from lane placement data.
+  `TrafficSignalMovementOverlay` derives the selected movement view from the same
+  conflict graph. Neither renderer defines traffic behavior.
+- The contextual `Traffic Lights` tool uses the existing Junctions selection,
+  road-network history, and desktop/mobile settings panel. See
+  [Traffic Lights](../features/traffic-lights.md).
+
 ### Vehicle Signals
 
 - `src/traffic/vehicles/signals/` is the signal core.

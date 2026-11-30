@@ -6,6 +6,9 @@ import {
     registerDevNetworkExport,
 } from '#/state/devNetworkExport';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
+import { PERPENDICULAR_T_JUNCTION_NETWORK } from '#/roads/junctionRounding.fixture';
+import { buildLaneGraph } from '#/traffic/lanes/laneGraph';
+import { generateAutomaticSignalProgram } from '#/traffic/signals/trafficSignalProgram';
 
 describe('devNetworkExport', () => {
     afterEach(() => {
@@ -77,6 +80,45 @@ describe('devNetworkExport', () => {
                 crosswalks: [],
             },
         });
+    });
+
+    it('round-trips enabled signal programs and rejects unsafe imported phases', () => {
+        const generated = generateAutomaticSignalProgram(
+            buildLaneGraph(PERPENDICULAR_T_JUNCTION_NETWORK),
+            'junction',
+        );
+        if (!generated.success) {
+            throw new Error(
+                'Expected the fixture junction to be signalizable.',
+            );
+        }
+        const network: RoadNetwork = {
+            ...PERPENDICULAR_T_JUNCTION_NETWORK,
+            trafficSignalControllers: [generated.controller],
+        };
+
+        expect(parseRoadNetworkJson(JSON.stringify(network))).toEqual({
+            ...network,
+            trafficSigns: [],
+        });
+
+        const unsafeNetwork = {
+            ...network,
+            trafficSignalControllers: [
+                {
+                    ...generated.controller,
+                    phases: [
+                        {
+                            ...generated.controller.phases[0],
+                            movementConnectionIds: ['missing-connection'],
+                        },
+                    ],
+                },
+            ],
+        };
+        expect(() =>
+            parseRoadNetworkJson(JSON.stringify(unsafeNetwork)),
+        ).toThrow(/unsafe/);
     });
 
     it('round-trips semantic crosswalk overrides', () => {

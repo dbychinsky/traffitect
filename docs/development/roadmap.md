@@ -3,8 +3,9 @@
 ## Current Status
 
 The `develop/019-mobile-support` branch contains the integrated 019 work.
-Milestone 020.0 is in progress on `develop/020-traffic-lights`; its current
-implementation covers the Junctions category and intersection selection only.
+Milestone 020.0 work on `develop/020-traffic-lights` currently covers the
+Junctions category, intersection selection, Lane Connector, and Approach
+Priority. Its broader contextual editing scope is still incomplete.
 Final 019 branch checks are recorded in
 [`branch-019-final-acceptance.md`](./branch-019-final-acceptance.md).
 Physical-device mobile acceptance and representative performance measurements
@@ -36,9 +37,14 @@ remain outstanding; browser viewport emulation does not close those items.
 
 ## Next Milestone
 
-- Complete milestone 020.0 before beginning any 020.1 Traffic Lights work.
-  Signs, markings, generalized selection halos, and the full viewport acceptance
-  remain outstanding for 020.0.
+- 020.1 Traffic Lights is implemented on `develop/020-traffic-lights`. It adds
+  validated fixed-step signal programs, red/yellow/green admission, contextual
+  desktop/mobile phase editing, scene presentation, and JSON persistence. See
+  [`Traffic Lights`](../features/traffic-lights.md).
+- Complete the remaining broader 020.0 contextual editing work separately.
+  Road/sign/marking contextual workflows, generalized selection halos, and full
+  viewport acceptance remain outstanding; their absence does not imply they are
+  implemented by 020.1.
 
 ## Deferred Requirements
 

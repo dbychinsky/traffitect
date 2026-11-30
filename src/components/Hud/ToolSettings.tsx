@@ -62,6 +62,8 @@ import {
 } from '#/roads/laneUseControlSigns';
 import { getTrafficSigns } from '#/roads/trafficSigns';
 import { CURRENT_MAP_ROADSIDE_TREATMENT } from '#/config/roadsideTreatmentConfig';
+import { useHudStore } from '#/state/hudStore';
+import { TrafficSignalSettings } from '#/components/Hud/TrafficSignalSettings';
 
 interface ToolSettingsProps {
     readonly category: HudToolCategory | null;
@@ -121,6 +123,9 @@ export function ToolSettings({
     if (category === 'junctions' && selectedTool === 'approach-priority') {
         return <ApproachPrioritySettings layout={layout} />;
     }
+    if (category === 'junctions' && selectedTool === 'traffic-lights') {
+        return <SelectedJunctionTrafficSignalSettings layout={layout} />;
+    }
     if (category === 'markings' && selectedTool === 'crosswalk') {
         return <CrosswalkSettings layout={layout} />;
     }
@@ -156,6 +161,20 @@ export function ToolSettings({
         return <SignSettings layout={layout} />;
     }
     return null;
+}
+
+function SelectedJunctionTrafficSignalSettings({
+    layout,
+}: {
+    readonly layout: 'desktop' | 'mobile';
+}): ReactElement {
+    const selection = useHudStore((state) => state.selectedObject);
+    return (
+        <TrafficSignalSettings
+            layout={layout}
+            nodeId={selection?.kind === 'junction' ? selection.id : null}
+        />
+    );
 }
 
 function ApproachPrioritySettings({

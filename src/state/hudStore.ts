@@ -103,6 +103,7 @@ export type HudToolId =
     | 'sign-stop'
     | 'sign-yield'
     | 'stop-line'
+    | 'traffic-lights'
     | 'yield-line';
 
 /**

@@ -122,6 +122,8 @@ export function useEditorToolActions(
         } else if (tool.id === 'approach-priority') {
             useApproachPriorityStore.getState().activate();
             useApproachPriorityStore.getState().selectNode(selectedJunction);
+        } else if (tool.id === 'traffic-lights') {
+            useApproachPriorityStore.getState().deactivate();
         } else if (tool.id === 'lane-arrows') {
             selectLaneMovementTool(true);
         } else if (isHudPavementWordTool(tool.id)) {

@@ -107,6 +107,8 @@ import {
 } from '#/scene/roads/roadRenderGeometry';
 import { createRoadsideGeometry } from '#/scene/roads/roadsideRenderGeometry';
 import { TrafficSignMeshes } from '#/scene/roads/TrafficSignMeshes';
+import { TrafficSignalMeshes } from '#/scene/roads/TrafficSignalMeshes';
+import { TrafficSignalMovementOverlay } from '#/scene/roads/TrafficSignalMovementOverlay';
 import type { RoadsideTreatment } from '#/roads/roadsideTreatment';
 import {
     useRoadEditorStore,
@@ -115,6 +117,7 @@ import {
 } from '#/state/roadEditorStore';
 import type { CrosswalkApproachSelection } from '#/roads/markings/crosswalkPlacement';
 import styles from './RoadNetwork.module.css';
+import { getEffectiveTrafficSignalControllers } from '#/traffic/signals/trafficSignalProgram';
 
 const END_CAP_SEGMENTS: number = 24;
 const MAGNET_MARKER_ELEVATION: number = ROAD_ELEVATION + 0.28;
@@ -182,6 +185,16 @@ export function RoadNetwork(): ReactElement {
     const markingStandard: RoadMarkingStandard = useMemo(
         () => getRoadMarkingStandard(activeRegion.roadMarkingStandardId),
         [activeRegion.roadMarkingStandardId],
+    );
+    const signalizedNodeIds: ReadonlySet<string> = useMemo(
+        () =>
+            new Set(
+                getEffectiveTrafficSignalControllers(
+                    laneGraph,
+                    network.trafficSignalControllers,
+                ).map((controller) => controller.nodeId),
+            ),
+        [laneGraph, network.trafficSignalControllers],
     );
     const crosswalks: readonly RoadCrosswalk[] = useMemo(
         () => buildMapCrosswalks(network, layout, laneGraph, markingStandard),
@@ -307,9 +320,17 @@ export function RoadNetwork(): ReactElement {
     const trafficControlMarkings: readonly RoadMarking[] = useMemo(
         () =>
             markingLayout.markings.filter(
-                (marking) => marking.parent.type === 'approach',
+                (marking) =>
+                    marking.parent.type === 'approach' &&
+                    !(
+                        (marking.kind === 'stop-line' ||
+                            marking.kind === 'yield-line') &&
+                        [...signalizedNodeIds].some((nodeId) =>
+                            marking.parent.id.startsWith(`${nodeId}|`),
+                        )
+                    ),
             ),
-        [markingLayout],
+        [markingLayout, signalizedNodeIds],
     );
     const trafficControlMarkingGeometries: readonly RoadMarkingGeometry[] =
         useMemo(
@@ -373,12 +394,16 @@ export function RoadNetwork(): ReactElement {
                 layout={layout}
                 treatment={CURRENT_MAP_ROADSIDE_TREATMENT}
             />
+            <TrafficSignalMeshes graph={laneGraph} network={network} />
+            <TrafficSignalMovementOverlay graph={laneGraph} network={network} />
             <Suspense fallback={null}>
                 <TrafficSignMeshes
                     hoveredApproach={hoveredTrafficSignApproach}
                     laneUseControlSigns={displayedLaneUseControlSigns}
                     pedestrianSigns={pedestrianSignAssemblies}
-                    signs={getTrafficSigns(network)}
+                    signs={getTrafficSigns(network).filter(
+                        (sign) => !signalizedNodeIds.has(sign.nodeId),
+                    )}
                     standardId={activeRegion.trafficSignStandardId}
                 />
             </Suspense>

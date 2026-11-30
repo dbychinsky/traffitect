@@ -126,6 +126,8 @@ export interface JunctionVehicleState {
      * Current speed of an approaching vehicle.
      */
     readonly speed?: number;
+    /** Admission policy supplied by an active validated signal controller. */
+    readonly signalAdmission?: 'permitted' | 'stopped';
 }
 
 /**
@@ -310,31 +312,53 @@ export class JunctionCoordinator {
             ...approachingVehicles,
             ...vehicles.filter((vehicle) => vehicle.isInConnection),
         ];
+        const hasSignalAdmissions: boolean = allVehicles.some(
+            (vehicle) => vehicle.signalAdmission !== undefined,
+        );
+        const unsignalizedVehicles = hasSignalAdmissions
+            ? allVehicles.filter(
+                  (vehicle) => vehicle.signalAdmission === undefined,
+              )
+            : allVehicles;
+        const unsignalizedApproaches = hasSignalAdmissions
+            ? approachingVehicles.filter(
+                  (vehicle) => vehicle.signalAdmission === undefined,
+              )
+            : approachingVehicles;
+        const oncomingVehicles: readonly JunctionVehicleState[] = [
+            ...distantVehicles,
+            ...approachingVehicles,
+        ];
+        const unsignalizedOncomingVehicles = hasSignalAdmissions
+            ? oncomingVehicles.filter(
+                  (vehicle) => vehicle.signalAdmission === undefined,
+              )
+            : oncomingVehicles;
         const courtesyEvents: MutableCourtesyEvents =
             createMutableCourtesyEvents(
                 this.courtesyController.advance(
-                    approachingVehicles,
-                    allVehicles,
+                    unsignalizedApproaches,
+                    unsignalizedVehicles,
                 ),
             );
 
         // A vehicle that would make a vehicle with priority brake waits for it.
         let yieldingToOncomingIds: ReadonlySet<string> =
             this.findVehiclesYieldingToOncoming(
-                approachingVehicles,
-                [...distantVehicles, ...approachingVehicles],
+                unsignalizedApproaches,
+                unsignalizedOncomingVehicles,
                 blockedConnectionIds,
             );
         this.evaluateCourtesyOpportunities(
-            approachingVehicles,
+            unsignalizedApproaches,
             blockedConnectionIds,
             jammedConnectionIds,
             yieldingToOncomingIds,
             courtesyEvents,
         );
         yieldingToOncomingIds = this.findVehiclesYieldingToOncoming(
-            approachingVehicles,
-            [...distantVehicles, ...approachingVehicles],
+            unsignalizedApproaches,
+            unsignalizedOncomingVehicles,
             blockedConnectionIds,
         );
 
@@ -348,6 +372,7 @@ export class JunctionCoordinator {
 
         for (const vehicle of approachingVehicles) {
             if (
+                vehicle.signalAdmission === 'stopped' ||
                 yieldingToOncomingIds.has(vehicle.id) ||
                 this.requiresMandatoryStop(vehicle) ||
                 blockedConnectionIds.has(vehicle.connectionId) ||
@@ -396,6 +421,7 @@ export class JunctionCoordinator {
             const winner: JunctionVehicleState | undefined = [...cycle]
                 .filter(
                     (candidate) =>
+                        candidate.signalAdmission !== 'stopped' &&
                         !yieldingToOncomingIds.has(candidate.id) &&
                         !this.isGivingWay(candidate, approachingVehicles) &&
                         !blockedConnectionIds.has(candidate.connectionId) &&
@@ -449,6 +475,7 @@ export class JunctionCoordinator {
             approachingVehicles.filter(
                 (vehicle) =>
                     !yieldingToOncomingIds.has(vehicle.id) &&
+                    vehicle.signalAdmission !== 'stopped' &&
                     !this.isGivingWay(vehicle, approachingVehicles),
             );
         // A junction is not deadlocked while a waiting vehicle will be able to
@@ -588,6 +615,7 @@ export class JunctionCoordinator {
 
         for (const vehicle of approachingVehicles) {
             if (
+                vehicle.signalAdmission !== undefined ||
                 vehicle.isCommittedToEntry === true ||
                 vehicle.clearanceSeconds === undefined
             ) {
@@ -672,6 +700,12 @@ export class JunctionCoordinator {
         vehicle: JunctionVehicleState,
         other: JunctionVehicleState,
     ): boolean {
+        if (
+            vehicle.signalAdmission !== undefined ||
+            other.signalAdmission !== undefined
+        ) {
+            return false;
+        }
         const decision: IntersectionPriorityDecisionEntry | undefined =
             this.decisionsByPair.get(
                 createConnectionPairKey(
@@ -1035,6 +1069,7 @@ export class JunctionCoordinator {
         return [...approachingVehicles]
             .filter(
                 (candidate) =>
+                    candidate.signalAdmission !== 'stopped' &&
                     !blockedConnectionIds.has(candidate.connectionId) &&
                     !this.requiresMandatoryStop(candidate) &&
                     !vehicles.some(
@@ -1065,6 +1100,7 @@ export class JunctionCoordinator {
         for (const candidate of approachingVehicles) {
             if (
                 this.activeGrantedConnectionIds.has(candidate.connectionId) ||
+                candidate.signalAdmission === 'stopped' ||
                 yieldingToOncomingIds.has(candidate.id) ||
                 this.requiresMandatoryStop(candidate) ||
                 blockedConnectionIds.has(candidate.connectionId) ||
@@ -1167,6 +1203,7 @@ export class JunctionCoordinator {
                 activeVehicle === undefined ||
                 (!isCommittedToEntry &&
                     (blockedConnectionIds.has(connectionId) ||
+                        activeVehicle.signalAdmission === 'stopped' ||
                         yieldingToOncomingIds.has(activeVehicle.id) ||
                         this.isGivingWay(activeVehicle, approachingVehicles) ||
                         this.hasOlderMergingCompetitor(

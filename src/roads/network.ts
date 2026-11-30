@@ -49,6 +49,7 @@ import {
     remapCrosswalkOverridesForSplitSegment,
     type RoadMarkingConfiguration,
 } from '#/roads/markings/roadMarkingConfiguration';
+import type { JunctionTrafficSignalController } from '#/traffic/signals/trafficSignalProgram';
 
 /**
  * Describes a junction or an end of roads at a fixed position.
@@ -76,6 +77,7 @@ export interface RoadNetwork {
     readonly markingConfiguration?: RoadMarkingConfiguration;
     readonly nodes: readonly RoadNode[];
     readonly segments: readonly RoadSegment[];
+    readonly trafficSignalControllers?: readonly JunctionTrafficSignalController[];
     readonly trafficSigns?: readonly TrafficSign[];
 }
 
@@ -858,6 +860,7 @@ interface MutableRoadInsertion {
     markingConfiguration?: RoadMarkingConfiguration;
     readonly nodes: RoadNode[];
     segments: RoadSegment[];
+    readonly trafficSignalControllers: JunctionTrafficSignalController[];
     trafficSigns: TrafficSign[];
 }
 
@@ -915,6 +918,7 @@ function createMutableRoadInsertion(
         markingConfiguration: network.markingConfiguration,
         nodes: [...network.nodes],
         segments: [...network.segments],
+        trafficSignalControllers: [...(network.trafficSignalControllers ?? [])],
         trafficSigns: [...getTrafficSigns(network)],
     };
 }
@@ -938,6 +942,9 @@ function createNetworkFromInsertion(
             trafficSigns: insertion.trafficSigns,
         }),
         ...(markingConfiguration === undefined ? {} : { markingConfiguration }),
+        ...(insertion.trafficSignalControllers.length === 0
+            ? {}
+            : { trafficSignalControllers: insertion.trafficSignalControllers }),
     };
 }
 
