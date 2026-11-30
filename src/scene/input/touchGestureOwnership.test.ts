@@ -26,6 +26,28 @@ describe('TouchGestureOwnership', () => {
         expect(ownership.isCameraOwner()).toBe(true);
     });
 
+    it('promotes a single editor-targeting drag to camera navigation', () => {
+        const ownership: TouchGestureOwnership = new TouchGestureOwnership();
+
+        ownership.begin(1, true);
+
+        expect(ownership.promoteEditorTargetingToCamera(1)).toBe(
+            'single-camera',
+        );
+        expect(ownership.isCameraOwner()).toBe(true);
+    });
+
+    it('does not promote editor targeting when multiple pointers are active', () => {
+        const ownership: TouchGestureOwnership = new TouchGestureOwnership();
+
+        ownership.begin(1, true);
+        ownership.begin(2, true);
+
+        expect(ownership.promoteEditorTargetingToCamera(1)).toBe(
+            'multi-camera',
+        );
+    });
+
     it('does not restore editor ownership while a remaining finger is down', () => {
         const ownership: TouchGestureOwnership = new TouchGestureOwnership();
 

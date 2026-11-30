@@ -68,6 +68,7 @@ import { useTouchGestureStore } from '#/state/touchGestureStore';
 const BUTTON_DOLLY_DISTANCE: number = 4;
 const BUTTON_ROTATION_RADIANS: number = Math.PI / 12;
 const BUTTON_TRUCK_DISTANCE: number = 4;
+const SINGLE_TOUCH_PAN_THRESHOLD: number = 8;
 
 const CAMERA_KEYS: ReadonlySet<CameraMovementKey> = new Set([
     'KeyW',
@@ -124,6 +125,8 @@ export function MapCameraControls(): ReactElement {
     );
     const singleCameraPointer: RefObject<SingleCameraPointer | null> =
         useRef<SingleCameraPointer | null>(null);
+    const editorTargetingPointer: RefObject<SingleCameraPointer | null> =
+        useRef<SingleCameraPointer | null>(null);
     const constructionMode = useConstructionInputStore((state) => state.mode);
     const isLaneConnectorActive = useLaneConnectorStore(
         (state) => state.isActive,
@@ -136,10 +139,14 @@ export function MapCameraControls(): ReactElement {
         isMobileTargetingActive && constructionMode === 'offset-pointer';
     const canTargetEditor: boolean =
         isOffsetTargeting || isLaneConnectorActive || isApproachPriorityActive;
+    const canPanFromEditorTool: boolean =
+        isLaneConnectorActive || isApproachPriorityActive;
     const isOffsetTargetingRef: RefObject<boolean> =
         useRef<boolean>(isOffsetTargeting);
     const canTargetEditorRef: RefObject<boolean> =
         useRef<boolean>(canTargetEditor);
+    const canPanFromEditorToolRef: RefObject<boolean> =
+        useRef<boolean>(canPanFromEditorTool);
     const mouseButtons: { left: 0; middle: 1; right: 4; wheel: 16 } = useMemo(
         () => ({
             left: CameraControlsImpl.ACTION.NONE,
@@ -153,7 +160,8 @@ export function MapCameraControls(): ReactElement {
     useEffect(() => {
         isOffsetTargetingRef.current = isOffsetTargeting;
         canTargetEditorRef.current = canTargetEditor;
-    }, [canTargetEditor, isOffsetTargeting]);
+        canPanFromEditorToolRef.current = canPanFromEditorTool;
+    }, [canPanFromEditorTool, canTargetEditor, isOffsetTargeting]);
 
     useEffect(() => {
         const onKeyDown: (event: KeyboardEvent) => void = (
@@ -206,6 +214,7 @@ export function MapCameraControls(): ReactElement {
 
     useEffect(() => {
         function onPointerDown(event: PointerEvent): void {
+            useTouchGestureStore.getState().clearEditorClickSuppression();
             if (event.pointerType !== 'touch') {
                 return;
             }
@@ -224,6 +233,18 @@ export function MapCameraControls(): ReactElement {
                     canTargetEditorRef.current,
                 );
             synchronizeTouchGestureOwner(owner);
+
+            if (
+                owner === 'editor-targeting' &&
+                canPanFromEditorToolRef.current
+            ) {
+                editorTargetingPointer.current = {
+                    id: event.pointerId,
+                    point,
+                };
+            } else {
+                editorTargetingPointer.current = null;
+            }
 
             if (
                 previousOwner === 'editor-targeting' &&
@@ -260,8 +281,30 @@ export function MapCameraControls(): ReactElement {
                     event.pointerId,
                     point,
                 );
-            const owner: TouchGestureOwner =
+            let owner: TouchGestureOwner =
                 touchGestureOwnership.current.getOwner();
+
+            if (
+                owner === 'editor-targeting' &&
+                editorTargetingPointer.current?.id === event.pointerId &&
+                hasExceededSingleTouchPanThreshold(
+                    editorTargetingPointer.current.point,
+                    point,
+                )
+            ) {
+                owner =
+                    touchGestureOwnership.current.promoteEditorTargetingToCamera(
+                        event.pointerId,
+                    );
+                if (owner === 'single-camera') {
+                    singleCameraPointer.current =
+                        editorTargetingPointer.current;
+                    editorTargetingPointer.current = null;
+                    synchronizeTouchGestureOwner(owner);
+                    captureTouchPointer(canvas, event.pointerId);
+                    useTouchGestureStore.getState().markEditorClickSuppressed();
+                }
+            }
 
             if (owner === 'single-camera') {
                 updateSinglePointerCamera(
@@ -301,6 +344,9 @@ export function MapCameraControls(): ReactElement {
 
             const previousOwner: TouchGestureOwner =
                 touchGestureOwnership.current.getOwner();
+            if (editorTargetingPointer.current?.id === event.pointerId) {
+                editorTargetingPointer.current = null;
+            }
             touchCameraGesture.current.removePointer(event.pointerId);
             const owner: TouchGestureOwner = touchGestureOwnership.current.end(
                 event.pointerId,
@@ -331,6 +377,7 @@ export function MapCameraControls(): ReactElement {
             touchCameraGesture.current.reset();
             touchGestureOwnership.current.reset();
             singleCameraPointer.current = null;
+            editorTargetingPointer.current = null;
             clearOffsetPointerTargetSnapshot();
             synchronizeTouchGestureOwner('idle');
         }
@@ -518,6 +565,19 @@ function getTouchPoint(event: PointerEvent): TouchCameraPoint {
 function blockEditorTouchEvent(event: PointerEvent): void {
     event.preventDefault();
     event.stopImmediatePropagation();
+}
+
+function hasExceededSingleTouchPanThreshold(
+    startPoint: TouchCameraPoint,
+    currentPoint: TouchCameraPoint,
+): boolean {
+    const movementX: number = currentPoint.x - startPoint.x;
+    const movementY: number = currentPoint.y - startPoint.y;
+
+    return (
+        movementX * movementX + movementY * movementY >
+        SINGLE_TOUCH_PAN_THRESHOLD ** 2
+    );
 }
 
 function captureTouchPointer(

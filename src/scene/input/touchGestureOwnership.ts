@@ -39,6 +39,21 @@ export class TouchGestureOwnership {
     }
 
     /**
+     * Transfers a single editor-targeting pointer to camera navigation.
+     */
+    promoteEditorTargetingToCamera(pointerId: number): TouchGestureOwner {
+        if (
+            this.owner === 'editor-targeting' &&
+            this.pointerIds.size === 1 &&
+            this.pointerIds.has(pointerId)
+        ) {
+            this.owner = 'single-camera';
+        }
+
+        return this.owner;
+    }
+
+    /**
      * Releases a pointer and returns the remaining physical gesture owner.
      */
     end(pointerId: number): TouchGestureOwner {

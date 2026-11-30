@@ -78,6 +78,7 @@ import { applyLaneConnectorSelection } from '#/state/laneConnectorActions';
 import { findLaneConnectorSelection } from '#/state/laneConnectorSelection';
 import { useLaneConnectorStore } from '#/state/laneConnectorStore';
 import { useApproachPriorityStore } from '#/state/approachPriorityStore';
+import { useTouchGestureStore } from '#/state/touchGestureStore';
 import { findApproachPrioritySelection } from '#/state/approachPrioritySelection';
 import { ApproachPriorityOverlay } from '#/scene/roads/ApproachPriorityOverlay';
 
@@ -581,6 +582,10 @@ export function RoadEditorInput(): ReactElement {
 
     function onClick(event: ThreeEvent<MouseEvent>): void {
         event.stopPropagation();
+
+        if (useTouchGestureStore.getState().consumeEditorClickSuppression()) {
+            return;
+        }
 
         if (isTouchClickPending.current) {
             isTouchClickPending.current = false;

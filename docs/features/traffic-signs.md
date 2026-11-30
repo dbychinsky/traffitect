@@ -22,6 +22,7 @@ Approach-level right-of-way is stored in
 `markingConfiguration.approachControls`; signs are presentation objects.
 The Approach Priority tool assigns Auto, STOP, or YIELD to the whole incoming
 road approach and synchronizes the generated sign and regional control marking.
+Approach markers show the control as text inside a color-coded ring.
 Legacy JSON without approach controls migrates its STOP and YIELD signs while
 preserving their positions and orientations.
 

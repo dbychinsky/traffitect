@@ -1,5 +1,5 @@
 import { Line, Text } from '@react-three/drei';
-import type { ReactElement } from 'react';
+import { Suspense, type ReactElement } from 'react';
 import type { RoadNetwork } from '#/roads/network';
 import type { RoadPoint } from '#/roads/model';
 import { sceneColors } from '#/shared/theme/colors';
@@ -15,6 +15,8 @@ interface ApproachPriorityOverlayProps {
 
 const RADIUS: number = 0.38;
 const ELEVATION: number = 0.24;
+
+type ApproachPriorityMarkerControl = 'auto' | 'junction' | 'stop' | 'yield';
 
 /**
  * Shows selectable junctions and approach controls in the road scene.
@@ -49,16 +51,17 @@ export function ApproachPriorityOverlay({
             {placements
                 .filter((placement) => placement.nodeId === nodeId)
                 .map((placement) => {
-                    const control = controls.find(
-                        (item) =>
-                            item.nodeId === nodeId &&
-                            item.segmentId === placement.segmentId,
-                    )?.control;
+                    const control: ApproachPriorityMarkerControl =
+                        controls.find(
+                            (item) =>
+                                item.nodeId === nodeId &&
+                                item.segmentId === placement.segmentId,
+                        )?.control ?? 'auto';
                     return (
                         <Marker
                             key={placement.segmentId}
                             point={placement.position}
-                            control={control?.toUpperCase() ?? 'AUTO'}
+                            control={control}
                         />
                     );
                 })}
@@ -70,13 +73,13 @@ function Marker({
     point,
     control,
 }: {
+    readonly control: ApproachPriorityMarkerControl;
     readonly point: RoadPoint;
-    readonly control: string;
 }): ReactElement {
     const color: string =
-        control === 'STOP'
+        control === 'stop'
             ? sceneColors.approachPriorityStop
-            : control === 'YIELD'
+            : control === 'yield'
               ? sceneColors.approachPriorityYield
               : control === 'junction'
                 ? sceneColors.roadMagnet
@@ -90,18 +93,20 @@ function Marker({
                 raycast={() => {}}
             />
             {control !== 'junction' ? (
-                <Text
-                    position={[0, 0.04, 0]}
-                    fontSize={0.2}
-                    color="#ffffff"
-                    outlineWidth={0.02}
-                    outlineColor="#17202a"
-                    anchorX="center"
-                    anchorY="middle"
-                    raycast={() => {}}
-                >
-                    {control}
-                </Text>
+                <Suspense fallback={null}>
+                    <Text
+                        position={[0, 0.04, 0]}
+                        fontSize={0.2}
+                        color="#ffffff"
+                        outlineWidth={0.02}
+                        outlineColor="#17202a"
+                        anchorX="center"
+                        anchorY="middle"
+                        raycast={() => {}}
+                    >
+                        {control.toUpperCase()}
+                    </Text>
+                </Suspense>
             ) : null}
         </group>
     );

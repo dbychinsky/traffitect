@@ -97,6 +97,9 @@ buttons with 44 CSS pixel targets.
 One-finger touch drags pan the map when no construction adjustment owns the
 gesture.
 
+Lane Connector and Approach Priority preserve tap-to-select behavior. A drag
+past the touch threshold transfers the single pointer to camera panning.
+
 In fixed-crosshair mode, one-finger drags always pan the map underneath the
 crosshair.
 
