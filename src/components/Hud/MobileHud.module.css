@@ -43,6 +43,10 @@
     gap: var(--space-1);
 }
 
+.activeToolRow[data-priority-tool='true'] {
+    grid-template-columns: minmax(0, 1fr) 2.75rem;
+}
+
 .activeToolLabel {
     overflow: hidden;
     color: var(--color-text-primary);

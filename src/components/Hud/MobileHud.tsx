@@ -17,6 +17,7 @@ import { TrafficWindow } from '#/components/Hud/TrafficWindow';
 import { useEditorToolActions } from '#/components/Hud/useEditorToolActions';
 import { useHudStore, type HudToolCategory } from '#/state/hudStore';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
+import { useApproachPriorityStore } from '#/state/approachPriorityStore';
 import mobileStyles from './MobileHud.module.css';
 
 /**
@@ -29,6 +30,9 @@ export function MobileHud(): ReactElement {
     const [areSettingsVisible, setSettingsVisible] = useState(false);
     const isRoadToolActive = useRoadEditorStore(
         (state) => state.isRoadToolActive,
+    );
+    const approachPriorityNodeId = useApproachPriorityStore(
+        (state) => state.nodeId,
     );
     const isToolSelected = useHudStore((state) => {
         const category: HudToolCategory | null = state.activeCategory;
@@ -122,7 +126,12 @@ export function MobileHud(): ReactElement {
                 }
             >
                 {isToolSelected && !isCatalogueVisible ? (
-                    <div className={mobileStyles.activeToolRow}>
+                    <div
+                        className={mobileStyles.activeToolRow}
+                        data-priority-tool={
+                            selectedTool === 'approach-priority'
+                        }
+                    >
                         <span className={mobileStyles.activeToolLabel}>
                             {activeToolLabel ?? 'Editor tool'}
                         </span>
@@ -137,21 +146,23 @@ export function MobileHud(): ReactElement {
                         >
                             <span aria-hidden="true">‹</span>
                         </button>
-                        <button
-                            aria-expanded={areSettingsVisible}
-                            aria-label={
-                                areSettingsVisible
-                                    ? 'Collapse tool settings'
-                                    : 'Expand tool settings'
-                            }
-                            className={mobileStyles.iconButton}
-                            type="button"
-                            onClick={() =>
-                                setSettingsVisible(!areSettingsVisible)
-                            }
-                        >
-                            <span aria-hidden="true">⚙</span>
-                        </button>
+                        {selectedTool === 'approach-priority' ? null : (
+                            <button
+                                aria-expanded={areSettingsVisible}
+                                aria-label={
+                                    areSettingsVisible
+                                        ? 'Collapse tool settings'
+                                        : 'Expand tool settings'
+                                }
+                                className={mobileStyles.iconButton}
+                                type="button"
+                                onClick={() =>
+                                    setSettingsVisible(!areSettingsVisible)
+                                }
+                            >
+                                <span aria-hidden="true">⚙</span>
+                            </button>
+                        )}
                     </div>
                 ) : null}
                 {isRoadToolActive && !isCatalogueVisible ? (
@@ -160,7 +171,9 @@ export function MobileHud(): ReactElement {
                 {!isRoadToolActive && isToolSelected && !isCatalogueVisible ? (
                     <MobileToolActions />
                 ) : null}
-                {areSettingsVisible && isToolSelected ? (
+                {(areSettingsVisible && isToolSelected) ||
+                (selectedTool === 'approach-priority' &&
+                    approachPriorityNodeId !== null) ? (
                     <div className={mobileStyles.contextRow}>
                         <ToolSettings
                             category={activeCategory}

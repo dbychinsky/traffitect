@@ -34,6 +34,8 @@ vehicles.
 The editor uses direct scene selection on desktop and the existing mobile
 targeting and camera gesture ownership used by Lane Connector. Physical-device
 verification is not implied by browser checks.
+On mobile, selecting an approach reveals Auto, STOP, and YIELD in the bottom
+dock without opening tool settings.
 
 ## 019.9.3 verification
 
@@ -46,7 +48,8 @@ Browser checks exercised the Traffic Management catalogue, four-way and
 T-junction selection, approach control assignment, control markers, and the
 compact mobile viewport controls. Screenshots are available at
 `artifacts/approach-priority-stop-desktop.png`,
-`artifacts/approach-priority-mobile-selection.png`, and
+`artifacts/approach-priority-mobile-selection.png`,
+`artifacts/approach-priority-mobile-bottom-actions.png`, and
 `artifacts/approach-priority-t-junction.png`. No physical-device verification
 was performed.
 

@@ -9,6 +9,7 @@ import { MobileHud } from '#/components/Hud/MobileHud';
 import { useHudStore } from '#/state/hudStore';
 import { useLaneConnectorStore } from '#/state/laneConnectorStore';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
+import { useApproachPriorityStore } from '#/state/approachPriorityStore';
 import { useTouchPointerPresentationStore } from '#/state/touchPointerPresentationStore';
 
 describe('MobileHud', () => {
@@ -19,6 +20,7 @@ describe('MobileHud', () => {
             lastToolByCategory: {},
         });
         useLaneConnectorStore.getState().deactivate();
+        useApproachPriorityStore.getState().deactivate();
         useRoadEditorStore.setState({
             draft: null,
             isRoadRemovalToolActive: false,
@@ -50,6 +52,35 @@ describe('MobileHud', () => {
         ).toBeInTheDocument();
         expect(
             screen.queryByRole('region', { name: 'Camera' }),
+        ).not.toBeInTheDocument();
+    });
+
+    it('shows approach controls in the bottom dock after selecting an approach', () => {
+        useHudStore.setState({
+            activeCategory: 'traffic-management',
+            lastToolByCategory: {
+                'traffic-management': 'approach-priority',
+            },
+        });
+        useApproachPriorityStore.setState({
+            isActive: true,
+            nodeId: 'center',
+            segmentId: 'west-road',
+        });
+
+        render(<MobileHud />);
+
+        expect(
+            screen.getByRole('button', { name: 'Set Auto control' }),
+        ).toBeInTheDocument();
+        expect(
+            screen.getByRole('button', { name: 'Set STOP control' }),
+        ).toBeInTheDocument();
+        expect(
+            screen.getByRole('button', { name: 'Set YIELD control' }),
+        ).toBeInTheDocument();
+        expect(
+            screen.queryByRole('button', { name: 'Expand tool settings' }),
         ).not.toBeInTheDocument();
     });
 
