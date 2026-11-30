@@ -65,6 +65,13 @@ set.
 This keeps paint derived from traffic semantics rather than acting as a second
 source of truth.
 
+US R3-8 and eligible R3-7 roadside signs are derived separately from the same
+effective connections. Their visibility override is presentation-only and is
+not read by `buildLaneGraph`, routing, or simulation. See
+[`Junction Traffic Signs`](../features/traffic-signs.md) and
+[`Lane-use Control Signs 019.10`](./lane-use-control-signs-019-10.md) for
+eligibility and placement limitations.
+
 ## Editor and HUD
 
 The Markings catalogue provides the "Lane-use arrows" tool.

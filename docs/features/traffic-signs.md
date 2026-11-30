@@ -2,8 +2,8 @@
 
 ## Scope
 
-The current milestone implements semantic STOP and YIELD signs for the US
-regional preset.
+The current implementation includes semantic STOP and YIELD signs and
+automatically derived US lane-use control signs (R3-8 and eligible R3-7).
 
 Signs are associated with an incoming road approach identified by its junction
 node and road segment. They are not attached to individual lanes.
@@ -25,6 +25,18 @@ road approach and synchronizes the generated sign and regional control marking.
 Approach markers show the control as text inside a color-coded ring.
 Legacy JSON without approach controls migrates its STOP and YIELD signs while
 preserving their positions and orientations.
+
+Lane-use control signs are derived from each approach's effective
+`LaneGraph.connections`; they do not create or alter lane connections. R3-8 is
+shown for supported two- or three-lane approaches with distinct effective
+movement sets. A two-lane approach with an exclusive outer turn lane and an
+adjacent straight movement uses R3-7 instead of a duplicate R3-8. Unsupported
+or unplaceable approaches are omitted rather than guessed.
+
+The Approach Priority settings expose presentation-only `Automatic` and
+`Hidden` modes for generated lane-use signs. Missing configuration means
+Automatic; only a semantic hidden override is persisted. This visibility does
+not change lane connectivity, routing, traffic rules, or simulation state.
 
 ## Traffic behavior
 
@@ -75,17 +87,20 @@ four-lane approaches without changing road geometry or lane dimensions.
 When road insertion splits a signed segment, the sign stays with the resulting
 segment that retains its original approach node.
 
-The renderer uses lightweight US STOP octagons, YIELD triangles, transverse STOP
-lines, and rows of YIELD shark teeth. The semantic model is separate from the
-regional presentation so future regional standards can be added without
-changing routing or simulation contracts.
+The renderer uses lightweight US STOP octagons, YIELD triangles, lane-use sign
+faces, transverse STOP lines, and rows of YIELD shark teeth. The semantic model
+is separate from the regional presentation so future regional standards can
+be added without changing routing or simulation contracts.
 
 STOP and YIELD markings use the synchronized sign presentation and lane graph.
 They are owned by individual signed approaches rather than stored as mutable
 network objects. Rebuilding the road geometry or changing the signs therefore
 rebuilds the markings without leaving orphan geometry.
 
-The milestone deliberately does not implement traffic lights, EU signs,
-priority-road signs, or generic object placement.
+Lane-use sign placement is a game-scale advance roadside approximation. It does
+not model MUTCD engineering studies for advance distance, sight distance,
+visibility, taper, or exact printed sign dimensions. The milestone does not
+implement overhead lane-use signs, traffic lights, EU signs, priority-road
+signs, or generic object placement.
 Automatic urban crosswalks are documented separately in
 [`pedestrian-crosswalks.md`](./pedestrian-crosswalks.md).

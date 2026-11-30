@@ -1,4 +1,5 @@
 import type { TrafficSignType } from '#/roads/trafficSigns';
+import type { LaneUseControlSignType } from '#/roads/laneUseControlSigns';
 
 /**
  * Identifies the regional traffic-sign visual standard.
@@ -14,6 +15,32 @@ export interface TrafficSignPresentation {
     readonly labelColor: string;
     readonly shape: 'octagon' | 'yield-triangle';
 }
+
+export interface LaneUseControlSignPresentation {
+    readonly borderColor: string;
+    readonly faceColor: string;
+    readonly legendColor: string;
+}
+
+const US_LANE_USE_SIGN_PRESENTATIONS: Readonly<
+    Record<LaneUseControlSignType, LaneUseControlSignPresentation>
+> = Object.freeze({
+    'r3-7-left': Object.freeze({
+        borderColor: '#111111',
+        faceColor: '#ffffff',
+        legendColor: '#111111',
+    }),
+    'r3-7-right': Object.freeze({
+        borderColor: '#111111',
+        faceColor: '#ffffff',
+        legendColor: '#111111',
+    }),
+    'r3-8': Object.freeze({
+        borderColor: '#111111',
+        faceColor: '#ffffff',
+        legendColor: '#111111',
+    }),
+});
 
 const US_SIGN_PRESENTATIONS: Readonly<
     Record<TrafficSignType, TrafficSignPresentation>
@@ -44,4 +71,18 @@ export function resolveTrafficSignPresentation(
     }
 
     return US_SIGN_PRESENTATIONS[type];
+}
+
+/**
+ * Resolves the regional color treatment for lane-use control signs.
+ */
+export function resolveLaneUseControlSignPresentation(
+    standardId: TrafficSignStandardId,
+    type: LaneUseControlSignType,
+): LaneUseControlSignPresentation {
+    if (standardId === 'US') {
+        return US_LANE_USE_SIGN_PRESENTATIONS[type];
+    }
+
+    return US_LANE_USE_SIGN_PRESENTATIONS[type];
 }

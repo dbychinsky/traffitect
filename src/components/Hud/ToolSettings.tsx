@@ -52,7 +52,16 @@ import {
 import { useLaneConnectorStore } from '#/state/laneConnectorStore';
 import { useApproachPriorityStore } from '#/state/approachPriorityStore';
 import { assignApproachPriority } from '#/state/approachPriorityActions';
-import { getApproachControls } from '#/roads/markings/roadMarkingConfiguration';
+import {
+    getApproachControls,
+    getLaneUseControlSignOverrides,
+} from '#/roads/markings/roadMarkingConfiguration';
+import {
+    buildLaneUseControlSigns,
+    type LaneUseControlSignPlacementIssue,
+} from '#/roads/laneUseControlSigns';
+import { getTrafficSigns } from '#/roads/trafficSigns';
+import { CURRENT_MAP_ROADSIDE_TREATMENT } from '#/config/roadsideTreatmentConfig';
 
 interface ToolSettingsProps {
     readonly category: HudToolCategory | null;
@@ -168,6 +177,39 @@ function ApproachPrioritySettings({
             candidate.nodeId === nodeId && candidate.segmentId === segmentId,
     )?.control;
     const isApproachSelected: boolean = nodeId !== null && segmentId !== null;
+    const selectedApproach =
+        nodeId === null || segmentId === null ? null : { nodeId, segmentId };
+    const setLaneUseControlSignsVisible = useRoadEditorStore(
+        (state) => state.setLaneUseControlSignsVisible,
+    );
+    const laneUseSignsAreHidden: boolean = getLaneUseControlSignOverrides(
+        network,
+    ).some(
+        (override) =>
+            override.nodeId === nodeId && override.segmentId === segmentId,
+    );
+    const laneUseSignResolution = useMemo(() => {
+        if (nodeId === null || segmentId === null || laneUseSignsAreHidden) {
+            return null;
+        }
+        return buildLaneUseControlSigns(network, buildLaneGraph(network), {
+            obstaclePositions: getTrafficSigns(network).map(
+                (sign) => sign.position,
+            ),
+            sidewalkWidth:
+                CURRENT_MAP_ROADSIDE_TREATMENT === 'sidewalk' ? 0.325 : 0,
+        });
+    }, [laneUseSignsAreHidden, network, nodeId, segmentId]);
+    const laneUseSignDiagnostic: LaneUseControlSignPlacementIssue | null =
+        laneUseSignResolution?.diagnostics.find(
+            (diagnostic) =>
+                diagnostic.nodeId === nodeId &&
+                diagnostic.segmentId === segmentId,
+        )?.reason ?? null;
+    const laneUseSignIsGenerated: boolean =
+        laneUseSignResolution?.signs.some(
+            (sign) => sign.nodeId === nodeId && sign.segmentId === segmentId,
+        ) ?? false;
     return (
         <SettingsPanel layout={layout} title="Approach Priority">
             <p aria-live="polite" className={styles.crosswalkInstruction}>
@@ -178,29 +220,87 @@ function ApproachPrioritySettings({
                       : `Current control: ${control?.toUpperCase() ?? 'AUTO'}.`}
             </p>
             {isApproachSelected ? (
-                <div className={styles.segmented}>
-                    <ActionButton
-                        isActive={control === undefined}
-                        label="Set Auto control"
-                        onClick={() => assignApproachPriority(null)}
-                    >
-                        Auto
-                    </ActionButton>
-                    <ActionButton
-                        isActive={control === 'stop'}
-                        label="Set STOP control"
-                        onClick={() => assignApproachPriority('stop')}
-                    >
-                        STOP
-                    </ActionButton>
-                    <ActionButton
-                        isActive={control === 'yield'}
-                        label="Set YIELD control"
-                        onClick={() => assignApproachPriority('yield')}
-                    >
-                        YIELD
-                    </ActionButton>
-                </div>
+                <>
+                    <div className={styles.segmented}>
+                        <ActionButton
+                            isActive={control === undefined}
+                            label="Set Auto control"
+                            onClick={() => assignApproachPriority(null)}
+                        >
+                            Auto
+                        </ActionButton>
+                        <ActionButton
+                            isActive={control === 'stop'}
+                            label="Set STOP control"
+                            onClick={() => assignApproachPriority('stop')}
+                        >
+                            STOP
+                        </ActionButton>
+                        <ActionButton
+                            isActive={control === 'yield'}
+                            label="Set YIELD control"
+                            onClick={() => assignApproachPriority('yield')}
+                        >
+                            YIELD
+                        </ActionButton>
+                    </div>
+                    {laneUseSignIsGenerated || laneUseSignsAreHidden ? (
+                        <p className={styles.crosswalkInstruction}>
+                            Lane-use signs:{' '}
+                            {laneUseSignsAreHidden ? 'Hidden' : 'Automatic'}
+                        </p>
+                    ) : null}
+                    {laneUseSignDiagnostic === null ? null : (
+                        <p
+                            aria-live="polite"
+                            className={styles.crosswalkInstruction}
+                        >
+                            {getLaneUseSignDiagnosticMessage(
+                                laneUseSignDiagnostic,
+                            )}
+                        </p>
+                    )}
+                    {laneUseSignIsGenerated || laneUseSignsAreHidden ? (
+                        <div className={styles.segmented}>
+                            <ActionButton
+                                isActive={!laneUseSignsAreHidden}
+                                label="Restore automatic lane-use signs"
+                                isDisabled={
+                                    selectedApproach === null ||
+                                    !laneUseSignsAreHidden
+                                }
+                                onClick={() =>
+                                    selectedApproach === null
+                                        ? undefined
+                                        : setLaneUseControlSignsVisible(
+                                              selectedApproach,
+                                              true,
+                                          )
+                                }
+                            >
+                                Restore Auto
+                            </ActionButton>
+                            <ActionButton
+                                isActive={laneUseSignsAreHidden}
+                                label="Hide automatic lane-use signs"
+                                isDisabled={
+                                    selectedApproach === null ||
+                                    laneUseSignsAreHidden
+                                }
+                                onClick={() =>
+                                    selectedApproach === null
+                                        ? undefined
+                                        : setLaneUseControlSignsVisible(
+                                              selectedApproach,
+                                              false,
+                                          )
+                                }
+                            >
+                                Hide signs
+                            </ActionButton>
+                        </div>
+                    ) : null}
+                </>
             ) : null}
             <div className={styles.segmented}>
                 <ActionButton
@@ -223,6 +323,19 @@ function ApproachPrioritySettings({
             </div>
         </SettingsPanel>
     );
+}
+
+function getLaneUseSignDiagnosticMessage(
+    reason: LaneUseControlSignPlacementIssue,
+): string {
+    switch (reason) {
+        case 'approach-too-short':
+            return 'Lane-use sign omitted: not enough approach length.';
+        case 'roadside-conflict':
+            return 'Lane-use sign omitted: roadside placement is blocked.';
+        case 'sign-conflict':
+            return 'Lane-use sign omitted: another sign is too close.';
+    }
 }
 
 function LaneConnectorSettings({

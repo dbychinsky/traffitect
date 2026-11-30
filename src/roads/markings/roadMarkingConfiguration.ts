@@ -1,5 +1,9 @@
 import type { RoadNetwork, RoadSegment, RoadNode } from '#/roads/network';
-import type { RoadPoint, RoadSegmentId } from '#/roads/model';
+import {
+    isOneWayRoadProfile,
+    type RoadPoint,
+    type RoadSegmentId,
+} from '#/roads/model';
 import {
     createRoadCrosswalkId,
     type CrosswalkApproach,
@@ -174,6 +178,15 @@ export interface PavementWordMarking {
 }
 
 /**
+ * Suppresses automatically generated lane-use signs for one approach.
+ */
+export interface HiddenLaneUseControlSignOverride {
+    readonly mode: 'hidden';
+    readonly nodeId: string;
+    readonly segmentId: RoadSegmentId;
+}
+
+/**
  * Shortest interval a longitudinal marking edit accepts.
  */
 export const MINIMUM_LONGITUDINAL_MARKING_INTERVAL: number = 0.05;
@@ -193,6 +206,7 @@ export interface RoadMarkingConfiguration {
     readonly longitudinalMarkings?: readonly LongitudinalMarkingOverride[];
     readonly pavementWords?: readonly PavementWordMarking[];
     readonly approachControls?: readonly ApproachControl[];
+    readonly laneUseControlSigns?: readonly HiddenLaneUseControlSignOverride[];
 }
 
 /**
@@ -256,6 +270,52 @@ export function getPavementWordMarkings(
     network: RoadMarkingConfigurationNetwork,
 ): readonly PavementWordMarking[] {
     return network.markingConfiguration?.pavementWords ?? [];
+}
+
+/**
+ * Returns semantic presentation overrides for generated lane-use signs.
+ */
+export function getLaneUseControlSignOverrides(
+    network: RoadMarkingConfigurationNetwork,
+): readonly HiddenLaneUseControlSignOverride[] {
+    return network.markingConfiguration?.laneUseControlSigns ?? [];
+}
+
+/**
+ * Hides generated lane-use signs for one valid approach.
+ */
+export function hideLaneUseControlSigns(
+    network: RoadNetwork,
+    approach: TrafficControlMarkingApproach,
+): RoadNetwork | null {
+    if (!isValidLaneUseControlSignApproach(network, approach)) {
+        return null;
+    }
+
+    return createNetworkWithMarkingConfiguration(network, {
+        ...getMarkingConfigurationParts(network),
+        laneUseControlSigns: [
+            ...getLaneUseControlSignOverrides(network).filter(
+                (override) => !isSameApproach(override, approach),
+            ),
+            { ...approach, mode: 'hidden' },
+        ],
+    });
+}
+
+/**
+ * Restores automatic lane-use sign presentation on one approach.
+ */
+export function restoreAutomaticLaneUseControlSigns(
+    network: RoadNetwork,
+    approach: TrafficControlMarkingApproach,
+): RoadNetwork {
+    return createNetworkWithMarkingConfiguration(network, {
+        ...getMarkingConfigurationParts(network),
+        laneUseControlSigns: getLaneUseControlSignOverrides(network).filter(
+            (override) => !isSameApproach(override, approach),
+        ),
+    });
 }
 
 /**
@@ -879,6 +939,14 @@ export function pruneRoadMarkingConfiguration(
                 isSameApproach(candidate, control),
             ) === index,
     );
+    const laneUseControlSigns: readonly HiddenLaneUseControlSignOverride[] =
+        getLaneUseControlSignOverrides(network).filter(
+            (override, index, overrides) =>
+                isValidLaneUseControlSignApproach(network, override) &&
+                overrides.findIndex((candidate) =>
+                    isSameApproach(candidate, override),
+                ) === index,
+        );
 
     const longitudinalMarkings: readonly LongitudinalMarkingOverride[] =
         normalizeLongitudinalOverrides(
@@ -940,6 +1008,7 @@ export function pruneRoadMarkingConfiguration(
         segmentCrosswalks,
         trafficControlMarkings,
         approachControls,
+        laneUseControlSigns,
     });
 }
 
@@ -1016,6 +1085,9 @@ export function remapCrosswalkOverridesForSplitSegment(
         approachControls: (configuration.approachControls ?? []).map(
             remapApproach,
         ),
+        laneUseControlSigns: (configuration.laneUseControlSigns ?? []).map(
+            remapApproach,
+        ),
     });
 }
 
@@ -1083,6 +1155,7 @@ export function remapLongitudinalMarkingsForSplitSegment(
         pavementWords: configuration.pavementWords ?? [],
         segmentCrosswalks: configuration.segmentCrosswalks ?? [],
         trafficControlMarkings: configuration.trafficControlMarkings ?? [],
+        laneUseControlSigns: configuration.laneUseControlSigns ?? [],
     });
 }
 
@@ -1166,6 +1239,7 @@ export function remapPavementWordsForSplitSegment(
         pavementWords,
         segmentCrosswalks: configuration.segmentCrosswalks ?? [],
         trafficControlMarkings: configuration.trafficControlMarkings ?? [],
+        laneUseControlSigns: configuration.laneUseControlSigns ?? [],
     });
 }
 
@@ -1333,6 +1407,7 @@ export function remapSegmentCrosswalksForRetainedSegment(
         pavementWords,
         segmentCrosswalks,
         trafficControlMarkings: configuration.trafficControlMarkings ?? [],
+        laneUseControlSigns: configuration.laneUseControlSigns ?? [],
     });
 }
 
@@ -1372,6 +1447,7 @@ interface MarkingConfigurationParts {
     readonly segmentCrosswalks: readonly SegmentCrosswalkMarking[];
     readonly trafficControlMarkings: readonly TrafficControlMarkingOverride[];
     readonly approachControls?: readonly ApproachControl[];
+    readonly laneUseControlSigns: readonly HiddenLaneUseControlSignOverride[];
 }
 
 function getMarkingConfigurationParts(
@@ -1385,6 +1461,7 @@ function getMarkingConfigurationParts(
         segmentCrosswalks: getSegmentCrosswalkMarkings(network),
         trafficControlMarkings: getTrafficControlMarkingOverrides(network),
         approachControls: getApproachControls(network),
+        laneUseControlSigns: getLaneUseControlSignOverrides(network),
     };
 }
 
@@ -1428,6 +1505,9 @@ function createMarkingConfiguration(
     const pavementWords: readonly PavementWordMarking[] = [
         ...parts.pavementWords,
     ].sort(comparePavementWordMarkings);
+    const laneUseControlSigns: readonly HiddenLaneUseControlSignOverride[] = [
+        ...parts.laneUseControlSigns,
+    ].sort(compareApproachOverrides);
 
     if (
         crosswalks.length === 0 &&
@@ -1436,7 +1516,8 @@ function createMarkingConfiguration(
         trafficControlMarkings.length === 0 &&
         approachControls.length === 0 &&
         longitudinalMarkings.length === 0 &&
-        pavementWords.length === 0
+        pavementWords.length === 0 &&
+        laneUseControlSigns.length === 0
     ) {
         return undefined;
     }
@@ -1484,6 +1565,9 @@ function createMarkingConfiguration(
         ...(approachControls.length === 0
             ? {}
             : { approachControls: Object.freeze(approachControls) }),
+        ...(laneUseControlSigns.length === 0
+            ? {}
+            : { laneUseControlSigns: Object.freeze(laneUseControlSigns) }),
         ...(longitudinalMarkings.length === 0
             ? {}
             : {
@@ -1720,6 +1804,22 @@ function isValidCrosswalkOwner(
         hasNode &&
         segment !== undefined &&
         (segment.startNodeId === approach.nodeId ||
+            segment.endNodeId === approach.nodeId)
+    );
+}
+
+function isValidLaneUseControlSignApproach(
+    network: RoadMarkingConfigurationNetwork,
+    approach: TrafficControlMarkingApproach,
+): boolean {
+    const segment: RoadSegment | undefined = network.segments.find(
+        (candidate) => candidate.id === approach.segmentId,
+    );
+
+    return (
+        isValidCrosswalkOwner(network, approach) &&
+        segment !== undefined &&
+        (!isOneWayRoadProfile(segment.profile) ||
             segment.endNodeId === approach.nodeId)
     );
 }

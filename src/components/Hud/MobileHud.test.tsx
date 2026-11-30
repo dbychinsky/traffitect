@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createRoadNetwork } from '#/roads/network';
+import { PERPENDICULAR_T_JUNCTION_NETWORK } from '#/roads/junctionRounding.fixture';
 import {
     getTouchConstructionPoint,
     setTouchConstructionPoint,
@@ -56,6 +57,9 @@ describe('MobileHud', () => {
     });
 
     it('shows approach controls in the bottom dock after selecting an approach', () => {
+        useRoadEditorStore.setState({
+            network: PERPENDICULAR_T_JUNCTION_NETWORK,
+        });
         useHudStore.setState({
             activeCategory: 'traffic-management',
             lastToolByCategory: {
@@ -64,8 +68,8 @@ describe('MobileHud', () => {
         });
         useApproachPriorityStore.setState({
             isActive: true,
-            nodeId: 'center',
-            segmentId: 'west-road',
+            nodeId: 'junction',
+            segmentId: 'main-west',
         });
 
         render(<MobileHud />);
@@ -82,6 +86,50 @@ describe('MobileHud', () => {
         expect(
             screen.queryByRole('button', { name: 'Expand tool settings' }),
         ).not.toBeInTheDocument();
+        expect(
+            screen.getByRole('button', {
+                name: 'Hide automatic lane-use signs',
+            }),
+        ).toBeInTheDocument();
+    });
+
+    it('hides and restores lane-use signs from the mobile approach controls', () => {
+        useRoadEditorStore.setState({
+            network: PERPENDICULAR_T_JUNCTION_NETWORK,
+        });
+        useHudStore.setState({
+            activeCategory: 'traffic-management',
+            lastToolByCategory: {
+                'traffic-management': 'approach-priority',
+            },
+        });
+        useApproachPriorityStore.setState({
+            isActive: true,
+            nodeId: 'junction',
+            segmentId: 'main-west',
+        });
+        render(<MobileHud />);
+
+        fireEvent.click(
+            screen.getByRole('button', {
+                name: 'Hide automatic lane-use signs',
+            }),
+        );
+        expect(
+            useRoadEditorStore.getState().network.markingConfiguration
+                ?.laneUseControlSigns,
+        ).toEqual([
+            { mode: 'hidden', nodeId: 'junction', segmentId: 'main-west' },
+        ]);
+        fireEvent.click(
+            screen.getByRole('button', {
+                name: 'Restore automatic lane-use signs',
+            }),
+        );
+        expect(
+            useRoadEditorStore.getState().network.markingConfiguration
+                ?.laneUseControlSigns,
+        ).toBeUndefined();
     });
 
     it('collapses the category and catalogue after selecting a road profile', () => {

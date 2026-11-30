@@ -5,9 +5,14 @@ import type {
     TrafficSignPresentation,
     TrafficSignStandardId,
 } from '#/config/regions/trafficSignPresentation';
-import { resolveTrafficSignPresentation } from '#/config/regions/trafficSignPresentation';
+import {
+    resolveLaneUseControlSignPresentation,
+    resolveTrafficSignPresentation,
+} from '#/config/regions/trafficSignPresentation';
 import type { TrafficSign } from '#/roads/trafficSigns';
 import type { PedestrianCrossingSignAssembly } from '#/roads/pedestrianCrossingSigns';
+import type { LaneUseControlSign } from '#/roads/laneUseControlSigns';
+import type { LaneMovementType } from '#/traffic/lanes/laneGraph';
 import type { TrafficSignApproachSelection } from '#/traffic/signs/trafficSignPlacement';
 import { sceneColors } from '#/shared/theme/colors';
 
@@ -15,9 +20,22 @@ const TRAFFIC_SIGN_FACE_HEIGHT: number = 1.35;
 const TRAFFIC_SIGN_FACE_RADIUS: number = 0.27;
 const TRAFFIC_SIGN_FACE_OFFSET: number = 0.04;
 const TRAFFIC_SIGN_POLE_HEIGHT: number = 1.42;
+const LANE_USE_SIGN_POLE_HEIGHT: number = 1.62;
+const LANE_USE_FACE_ELEVATION: number = 1.68;
+const LANE_USE_FACE_OFFSET: number = 0.04;
+
+interface LaneUseSignFaceLayout {
+    readonly arrows: readonly (readonly LaneMovementType[])[];
+    readonly height: number;
+    readonly legend: readonly string[];
+    readonly width: number;
+}
+
+const LANE_USE_FACE_CACHE: Map<string, LaneUseSignFaceLayout> = new Map();
 
 interface TrafficSignMeshesProps {
     readonly hoveredApproach: TrafficSignApproachSelection | null;
+    readonly laneUseControlSigns?: readonly LaneUseControlSign[];
     readonly pedestrianSigns?: readonly PedestrianCrossingSignAssembly[];
     readonly signs: readonly TrafficSign[];
     readonly standardId: TrafficSignStandardId;
@@ -28,6 +46,7 @@ interface TrafficSignMeshesProps {
  */
 export function TrafficSignMeshes({
     hoveredApproach,
+    laneUseControlSigns = [],
     pedestrianSigns = [],
     signs,
     standardId,
@@ -44,11 +63,180 @@ export function TrafficSignMeshes({
             {pedestrianSigns.map((sign) => (
                 <PedestrianCrossingSignMesh key={sign.id} sign={sign} />
             ))}
+            {laneUseControlSigns.map((sign) => (
+                <LaneUseControlSignMesh
+                    key={sign.id}
+                    sign={sign}
+                    standardId={standardId}
+                />
+            ))}
             {hoveredApproach === null ? null : (
                 <TrafficSignApproachMarker placement={hoveredApproach} />
             )}
         </group>
     );
+}
+
+function LaneUseControlSignMesh({
+    sign,
+    standardId,
+}: {
+    readonly sign: LaneUseControlSign;
+    readonly standardId: TrafficSignStandardId;
+}): ReactElement {
+    const layout: LaneUseSignFaceLayout = resolveLaneUseSignFaceLayout(sign);
+    const presentation = resolveLaneUseControlSignPresentation(
+        standardId,
+        sign.type,
+    );
+
+    return (
+        <group
+            position={[sign.position.x, 0, sign.position.z]}
+            rotation-y={calculateFaceRotation(sign.headingRadians)}
+        >
+            <mesh position={[0, LANE_USE_SIGN_POLE_HEIGHT / 2, 0]}>
+                <cylinderGeometry
+                    args={[0.025, 0.025, LANE_USE_SIGN_POLE_HEIGHT, 8]}
+                />
+                <meshStandardMaterial color={sceneColors.roadSignPost} />
+            </mesh>
+            <group
+                position={[0, LANE_USE_FACE_ELEVATION, LANE_USE_FACE_OFFSET]}
+            >
+                <mesh>
+                    <planeGeometry args={[layout.width, layout.height]} />
+                    <meshBasicMaterial
+                        color={presentation.borderColor}
+                        side={DoubleSide}
+                    />
+                </mesh>
+                <mesh position={[0, 0, 0.006]}>
+                    <planeGeometry
+                        args={[layout.width - 0.08, layout.height - 0.08]}
+                    />
+                    <meshBasicMaterial
+                        color={presentation.faceColor}
+                        side={DoubleSide}
+                    />
+                </mesh>
+                {sign.type === 'r3-8'
+                    ? layout.arrows.flatMap((laneArrows, laneIndex) =>
+                          laneArrows.map((movement, arrowIndex) => (
+                              <LaneUseArrowMesh
+                                  key={`${laneIndex}:${arrowIndex}:${movement}`}
+                                  color={presentation.legendColor}
+                                  movement={movement}
+                                  position={[
+                                      (laneIndex -
+                                          (layout.arrows.length - 1) / 2) *
+                                          (layout.width / layout.arrows.length),
+                                      ((laneArrows.length - 1) / 2 -
+                                          arrowIndex) *
+                                          0.22,
+                                      0.02,
+                                  ]}
+                              />
+                          )),
+                      )
+                    : layout.legend.map((line, index) => (
+                          <Text
+                              key={line}
+                              anchorX="center"
+                              anchorY="middle"
+                              color={presentation.legendColor}
+                              depthOffset={-0.02}
+                              fontSize={0.105}
+                              position={[0, 0.19 - index * 0.19, 0.02]}
+                          >
+                              {line}
+                          </Text>
+                      ))}
+            </group>
+        </group>
+    );
+}
+
+function LaneUseArrowMesh({
+    color,
+    movement,
+    position,
+}: {
+    readonly color: string;
+    readonly movement: LaneMovementType;
+    readonly position: readonly [number, number, number];
+}): ReactElement {
+    const rotation: number =
+        movement === 'left'
+            ? Math.PI / 2
+            : movement === 'right'
+              ? -Math.PI / 2
+              : 0;
+
+    return (
+        <mesh position={position} rotation-z={rotation}>
+            <shapeGeometry args={[getLaneUseArrowShape()]} />
+            <meshBasicMaterial color={color} side={DoubleSide} />
+        </mesh>
+    );
+}
+
+let laneUseArrowShape: Shape | null = null;
+
+function getLaneUseArrowShape(): Shape {
+    if (laneUseArrowShape !== null) {
+        return laneUseArrowShape;
+    }
+
+    const shape: Shape = new Shape();
+    shape.moveTo(-0.04, -0.14);
+    shape.lineTo(0.04, -0.14);
+    shape.lineTo(0.04, 0.015);
+    shape.lineTo(0.12, 0.015);
+    shape.lineTo(0, 0.14);
+    shape.lineTo(-0.12, 0.015);
+    shape.lineTo(-0.04, 0.015);
+    shape.closePath();
+    laneUseArrowShape = shape;
+    return shape;
+}
+
+function resolveLaneUseSignFaceLayout(
+    sign: LaneUseControlSign,
+): LaneUseSignFaceLayout {
+    const semanticKey: string = `${sign.type}:${sign.lanes
+        .map((movements) => movements.join(','))
+        .join('|')}`;
+    const cached: LaneUseSignFaceLayout | undefined =
+        LANE_USE_FACE_CACHE.get(semanticKey);
+    if (cached !== undefined) {
+        return cached;
+    }
+
+    const layout: LaneUseSignFaceLayout =
+        sign.type === 'r3-8'
+            ? Object.freeze({
+                  arrows: Object.freeze(
+                      sign.lanes.map((movements) =>
+                          Object.freeze([...movements]),
+                      ),
+                  ),
+                  height: 0.74,
+                  legend: Object.freeze([]),
+                  width: sign.lanes.length === 2 ? 0.9 : 1.3,
+              })
+            : Object.freeze({
+                  arrows: Object.freeze([]),
+                  height: 0.94,
+                  legend: Object.freeze(
+                      sign.type === 'r3-7-left'
+                          ? ['LEFT LANE', 'MUST TURN', 'LEFT']
+                          : ['RIGHT LANE', 'MUST TURN', 'RIGHT'],
+                  ),
+                  width: 0.94,
+              });
+    LANE_USE_FACE_CACHE.set(semanticKey, layout);
+    return layout;
 }
 
 function PedestrianCrossingSignMesh({

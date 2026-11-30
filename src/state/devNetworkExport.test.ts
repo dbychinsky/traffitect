@@ -115,6 +115,73 @@ describe('devNetworkExport', () => {
         expect(parseRoadNetworkJson(JSON.stringify(network))).toEqual(network);
     });
 
+    it('round-trips lane-use sign visibility without saving generated signs', () => {
+        const network: RoadNetwork = {
+            nodes: [
+                { id: 'start', point: { x: 0, z: 0 } },
+                { id: 'junction', point: { x: 10, z: 0 } },
+            ],
+            segments: [
+                {
+                    endNodeId: 'junction',
+                    id: 'approach',
+                    profile: 'two-lane',
+                    startNodeId: 'start',
+                },
+            ],
+            markingConfiguration: {
+                crosswalks: [],
+                laneUseControlSigns: [
+                    {
+                        mode: 'hidden',
+                        nodeId: 'junction',
+                        segmentId: 'approach',
+                    },
+                ],
+            },
+            trafficSigns: [],
+        };
+
+        const restored = parseRoadNetworkJson(JSON.stringify(network));
+
+        expect(restored).toEqual(network);
+        expect(Object.keys(restored.markingConfiguration ?? {})).toEqual([
+            'crosswalks',
+            'laneUseControlSigns',
+        ]);
+    });
+
+    it('rejects a lane-use sign override at the outgoing end of a one-way road', () => {
+        const network = {
+            nodes: [
+                { id: 'start', point: { x: 0, z: 0 } },
+                { id: 'junction', point: { x: 10, z: 0 } },
+            ],
+            segments: [
+                {
+                    endNodeId: 'junction',
+                    id: 'approach',
+                    profile: 'one-way-two-lane',
+                    startNodeId: 'start',
+                },
+            ],
+            markingConfiguration: {
+                crosswalks: [],
+                laneUseControlSigns: [
+                    {
+                        mode: 'hidden',
+                        nodeId: 'start',
+                        segmentId: 'approach',
+                    },
+                ],
+            },
+        };
+
+        expect(() => parseRoadNetworkJson(JSON.stringify(network))).toThrow(
+            'must reference a valid road approach',
+        );
+    });
+
     it('round-trips semantic lane-use movement configurations', () => {
         const network: RoadNetwork = {
             nodes: [

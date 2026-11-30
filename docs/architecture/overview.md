@@ -201,6 +201,12 @@ vehicle data.
 - `src/roads/pedestrianCrossingSigns.ts` derives US W11-2/W16-7P assemblies
   for segment crossings. These signs are rendered separately from manually
   configured STOP and YIELD signs and never enter vehicle sign control.
+- `src/roads/laneUseControlSigns.ts` derives US R3-8 and eligible R3-7 sign
+  assemblies from effective `LaneGraph.connections` and lane geometry. It
+  produces presentation diagnostics for approaches that cannot be placed.
+  `RoadMarkingConfiguration.laneUseControlSigns` stores only per-approach
+  `hidden` overrides; absent entries mean Automatic. The renderer filters those
+  derived assemblies without changing the lane graph, routing, or simulation.
 
 ### Roadside Treatments
 

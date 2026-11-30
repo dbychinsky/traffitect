@@ -31,6 +31,7 @@ import {
 } from '#/roads/markings/crosswalkMarkings';
 import {
     getCrosswalkMarkingOverride,
+    getLaneUseControlSignOverrides,
     getLaneMovementConfigurations,
 } from '#/roads/markings/roadMarkingConfiguration';
 import { buildMapCrosswalks } from '#/scene/roads/mapCrosswalks';
@@ -81,6 +82,7 @@ import {
 const LONGITUDINAL_HIGHLIGHT_WIDTH: number = 0.08;
 import type { TrafficControlMarkingEditMode } from '#/state/trafficControlMarkingEditing';
 import { buildPedestrianCrossingSignAssemblies } from '#/roads/pedestrianCrossingSigns';
+import { buildLaneUseControlSigns } from '#/roads/laneUseControlSigns';
 import { buildLaneGraph, type LaneGraph } from '#/traffic/lanes/laneGraph';
 import {
     type Road,
@@ -259,6 +261,37 @@ export function RoadNetwork(): ReactElement {
             ),
         [activeRegion.trafficSignStandardId, crosswalks, network.segments],
     );
+    const laneUseControlSignResolution = useMemo(
+        () =>
+            buildLaneUseControlSigns(network, laneGraph, {
+                obstaclePositions: [
+                    ...getTrafficSigns(network).map((sign) => sign.position),
+                    ...pedestrianSignAssemblies.map((sign) => sign.position),
+                ],
+                sidewalkWidth:
+                    CURRENT_MAP_ROADSIDE_TREATMENT === 'sidewalk' ? 0.325 : 0,
+            }),
+        [laneGraph, network, pedestrianSignAssemblies],
+    );
+    const hiddenLaneUseSignApproaches = useMemo(
+        () =>
+            new Set(
+                getLaneUseControlSignOverrides(network).map(
+                    (override) => `${override.nodeId}|${override.segmentId}`,
+                ),
+            ),
+        [network],
+    );
+    const displayedLaneUseControlSigns = useMemo(
+        () =>
+            laneUseControlSignResolution.signs.filter(
+                (sign) =>
+                    !hiddenLaneUseSignApproaches.has(
+                        `${sign.nodeId}|${sign.segmentId}`,
+                    ),
+            ),
+        [hiddenLaneUseSignApproaches, laneUseControlSignResolution],
+    );
     const crosswalkGeometry: BufferGeometry = useMemo(
         () => createCrosswalkMarkingGeometry(crosswalkStripes),
         [crosswalkStripes],
@@ -343,6 +376,7 @@ export function RoadNetwork(): ReactElement {
             <Suspense fallback={null}>
                 <TrafficSignMeshes
                     hoveredApproach={hoveredTrafficSignApproach}
+                    laneUseControlSigns={displayedLaneUseControlSigns}
                     pedestrianSigns={pedestrianSignAssemblies}
                     signs={getTrafficSigns(network)}
                     standardId={activeRegion.trafficSignStandardId}

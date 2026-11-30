@@ -1,5 +1,9 @@
 import { useRoadEditorStore } from '#/state/roadEditorStore';
-import type { RoadPoint, RoadProfile } from '#/roads/model';
+import {
+    isOneWayRoadProfile,
+    type RoadPoint,
+    type RoadProfile,
+} from '#/roads/model';
 import type { RoadNetwork, RoadNode, RoadSegment } from '#/roads/network';
 import type { TrafficSign } from '#/roads/trafficSigns';
 import type {
@@ -10,6 +14,7 @@ import type {
     TrafficControlMarkingOverride,
     LongitudinalMarkingOverride,
     PavementWordMarking,
+    HiddenLaneUseControlSignOverride,
 } from '#/roads/markings/roadMarkingConfiguration';
 import type {
     LaneConnectionDestination,
@@ -210,6 +215,12 @@ function parseRoadMarkingConfiguration(
         segmentsById,
         nodes,
     );
+    const laneUseControlSigns: readonly HiddenLaneUseControlSignOverride[] =
+        parseLaneUseControlSignOverrides(
+            configuration.laneUseControlSigns,
+            nodeIds,
+            segmentsById,
+        );
 
     return {
         crosswalks,
@@ -221,7 +232,51 @@ function parseRoadMarkingConfiguration(
         ...(approachControls.length === 0 ? {} : { approachControls }),
         ...(longitudinalMarkings.length === 0 ? {} : { longitudinalMarkings }),
         ...(pavementWords.length === 0 ? {} : { pavementWords }),
+        ...(laneUseControlSigns.length === 0 ? {} : { laneUseControlSigns }),
     };
+}
+
+function parseLaneUseControlSignOverrides(
+    value: unknown,
+    nodeIds: ReadonlySet<string>,
+    segmentsById: ReadonlyMap<string, RoadSegment>,
+): readonly HiddenLaneUseControlSignOverride[] {
+    if (value === undefined) {
+        return [];
+    }
+    if (!Array.isArray(value)) {
+        throw new Error(
+            'markingConfiguration.laneUseControlSigns must be an array.',
+        );
+    }
+
+    const seenApproaches: Set<string> = new Set();
+    return value.map((entry, index) => {
+        const path: string = `markingConfiguration.laneUseControlSigns[${index}]`;
+        const override = requireRecord(entry, path);
+        const nodeId: string = requireString(override.nodeId, `${path}.nodeId`);
+        const segmentId: string = requireString(
+            override.segmentId,
+            `${path}.segmentId`,
+        );
+        const segment: RoadSegment | undefined = segmentsById.get(segmentId);
+        const key: string = `${nodeId}:${segmentId}`;
+
+        if (
+            override.mode !== 'hidden' ||
+            !nodeIds.has(nodeId) ||
+            segment === undefined ||
+            (segment.startNodeId !== nodeId && segment.endNodeId !== nodeId) ||
+            (isOneWayRoadProfile(segment.profile) &&
+                segment.endNodeId !== nodeId)
+        ) {
+            throw new Error(`${path} must reference a valid road approach.`);
+        }
+        if (!seenApproaches.add(key)) {
+            throw new Error(`Duplicate lane-use sign override '${key}'.`);
+        }
+        return { mode: 'hidden', nodeId, segmentId };
+    });
 }
 
 function parsePavementWords(

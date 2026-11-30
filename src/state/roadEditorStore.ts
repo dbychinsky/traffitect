@@ -56,6 +56,9 @@ import {
 } from '#/roads/markings/roadMarkingConfiguration';
 import {
     getApproachControls,
+    getLaneUseControlSignOverrides,
+    hideLaneUseControlSigns,
+    restoreAutomaticLaneUseControlSigns,
     setApproachControl,
 } from '#/roads/markings/roadMarkingConfiguration';
 import { findEligibleRoadCrosswalk } from '#/roads/markings/roadMarkingResolution';
@@ -235,6 +238,10 @@ export interface RoadEditorState {
     toggleLaneConnection: (destination: LaneConnectionDestination) => void;
     restoreAutomaticLaneMovement: () => void;
     setLaneUseArrowVisibility: (visibility: LaneUseArrowVisibility) => void;
+    setLaneUseControlSignsVisible: (
+        approach: TrafficControlMarkingApproach,
+        isVisible: boolean,
+    ) => void;
     replaceNetwork: (network: RoadNetwork) => void;
 }
 
@@ -1289,6 +1296,35 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                         ? showLaneUseArrow(state.network, owner)
                         : hideLaneUseArrow(state.network, owner);
 
+                return network === null
+                    ? state
+                    : {
+                          network,
+                          undoStack: [...state.undoStack, state.network],
+                          redoStack: [],
+                      };
+            }),
+        setLaneUseControlSignsVisible: (
+            approach: TrafficControlMarkingApproach,
+            isVisible: boolean,
+        ) =>
+            set((state) => {
+                const currentOverride = getLaneUseControlSignOverrides(
+                    state.network,
+                ).some(
+                    (override) =>
+                        override.nodeId === approach.nodeId &&
+                        override.segmentId === approach.segmentId,
+                );
+                if (currentOverride === !isVisible) {
+                    return state;
+                }
+                const network: RoadNetwork | null = isVisible
+                    ? restoreAutomaticLaneUseControlSigns(
+                          state.network,
+                          approach,
+                      )
+                    : hideLaneUseControlSigns(state.network, approach);
                 return network === null
                     ? state
                     : {
