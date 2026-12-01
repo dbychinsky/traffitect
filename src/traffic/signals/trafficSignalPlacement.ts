@@ -131,14 +131,17 @@ export function createTrafficSignalPlacements(
         const poleOffset: number = halfWidth + SIGNAL_SUPPORT_OFFSET;
         const halfStopWidth: number = lane.width / 2 - 0.02;
         const approachKey: string = `${connection.nodeId}|${lane.segmentId}`;
-        const approachConnections = [
+        const laneConnections = [
             ...(connectionsByApproach.get(approachKey) ?? []),
-        ].sort((first, second) => first.id.localeCompare(second.id));
-        const movementIndex: number = approachConnections.findIndex(
+        ]
+            .filter((candidate) => candidate.sourceLaneId === lane.id)
+            .sort((first, second) => first.id.localeCompare(second.id));
+        const movementIndex: number = laneConnections.findIndex(
             (candidate) => candidate.id === connection.id,
         );
         const movementOffset: number =
-            (movementIndex - (approachConnections.length - 1) / 2) * 0.3;
+            (movementIndex - (laneConnections.length - 1) / 2) *
+            Math.min(0.18, lane.width / laneConnections.length);
         const headX: number = signalPoint.x + rightSide.x * movementOffset;
         const headZ: number = signalPoint.z + rightSide.z * movementOffset;
         const isPrimary: boolean =

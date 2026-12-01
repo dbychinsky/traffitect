@@ -1,8 +1,32 @@
-import type { TrafficSignalSnapshot } from '#/traffic/signals/trafficSignalRuntime';
+import type {
+    TrafficSignalIndication,
+    TrafficSignalSnapshot,
+} from '#/traffic/signals/trafficSignalRuntime';
+import type { JunctionTrafficSignalController } from '#/traffic/signals/trafficSignalProgram';
 
 const listeners: Set<() => void> = new Set();
 const snapshotsByNodeId: Map<string, TrafficSignalSnapshot> = new Map();
 const EMPTY_SNAPSHOT_KEY: string = 'inactive';
+
+/**
+ * Returns the displayed indication for the latest simulation snapshot.
+ */
+export function getDisplayedSignalIndication(
+    controller: JunctionTrafficSignalController,
+    snapshot: TrafficSignalSnapshot | null,
+    connectionId: string,
+): TrafficSignalIndication {
+    if (
+        snapshot === null ||
+        controller.phases[snapshot.phaseIndex]?.id !== snapshot.phaseId ||
+        !controller.phases[snapshot.phaseIndex]?.movementConnectionIds.includes(
+            connectionId,
+        )
+    ) {
+        return 'red';
+    }
+    return snapshot.interval === 'all-red' ? 'red' : snapshot.interval;
+}
 
 export function getTrafficSignalPresentationSnapshot(
     nodeId: string,
@@ -52,7 +76,7 @@ function getDisplayKey(
 ): string {
     return snapshot === null || snapshot === undefined
         ? EMPTY_SNAPSHOT_KEY
-        : `${snapshot.phaseIndex}|${snapshot.interval}|${Math.ceil(snapshot.remainingSeconds)}`;
+        : `${snapshot.phaseId}|${snapshot.phaseIndex}|${snapshot.interval}|${Math.ceil(snapshot.remainingSeconds)}`;
 }
 
 function notifyListeners(): void {

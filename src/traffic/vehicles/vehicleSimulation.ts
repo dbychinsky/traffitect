@@ -1511,6 +1511,14 @@ export class VehicleSimulation {
                 continue;
             }
 
+            if (
+                this.createJunctionStateForRuntime(runtime)?.signalAdmission ===
+                'stopped'
+            ) {
+                runtime.standstillSeconds = 0;
+                continue;
+            }
+
             runtime.standstillSeconds += this.fixedStepSeconds;
 
             if (

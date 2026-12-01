@@ -125,6 +125,70 @@ describe('traffic signal placement', () => {
         }
     });
 
+    it.each(['two-lane', 'four-lane'] as const)(
+        'keeps every movement head within its source lane on %s roads',
+        (profile) => {
+            const offsetsByLane = new Map<string, number[]>();
+            const network = {
+                ...PERPENDICULAR_T_JUNCTION_NETWORK,
+                segments: PERPENDICULAR_T_JUNCTION_NETWORK.segments.map(
+                    (segment) => ({
+                        ...segment,
+                        profile,
+                    }),
+                ),
+            };
+            const graph = buildLaneGraph(network);
+            const generated = generateAutomaticSignalProgram(graph, 'junction');
+            if (!generated.success) throw new Error('Expected signal program.');
+            const placements = createTrafficSignalPlacements(
+                {
+                    ...network,
+                    trafficSignalControllers: [generated.controller],
+                },
+                graph,
+            );
+            for (const placement of placements) {
+                const connection = graph.connections.find(
+                    (item) => item.id === placement.connectionId,
+                );
+                const lane = graph.lanes.find(
+                    (item) => item.id === connection?.sourceLaneId,
+                );
+                const end = lane?.centerline.at(-1);
+                const previous = lane?.centerline.at(-2);
+                if (
+                    lane === undefined ||
+                    end === undefined ||
+                    previous === undefined
+                ) {
+                    throw new Error('Expected incoming lane.');
+                }
+                const dx = end.x - previous.x;
+                const dz = end.z - previous.z;
+                const lateralOffset =
+                    ((placement.headPosition.x - end.x) * dz -
+                        (placement.headPosition.z - end.z) * dx) /
+                    Math.hypot(dx, dz);
+                expect(Math.abs(lateralOffset)).toBeLessThan(lane.width / 2);
+                offsetsByLane.set(lane.id, [
+                    ...(offsetsByLane.get(lane.id) ?? []),
+                    lateralOffset,
+                ]);
+            }
+            expect(
+                [...offsetsByLane.values()].some(
+                    (offsets) => offsets.length > 1,
+                ),
+            ).toBe(true);
+            for (const offsets of offsetsByLane.values()) {
+                expect(
+                    offsets.reduce((sum, offset) => sum + offset, 0),
+                ).toBeCloseTo(0);
+            }
+        },
+    );
+
     it('keeps disabled controllers present with unlit signal placements', () => {
         const graph = buildLaneGraph(PERPENDICULAR_T_JUNCTION_NETWORK);
         const generated = generateAutomaticSignalProgram(graph, 'junction');

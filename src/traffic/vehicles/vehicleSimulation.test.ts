@@ -668,6 +668,77 @@ describe('VehicleSimulation', () => {
         );
     });
 
+    it('lets every individual movement pass during an automatic signal cycle', () => {
+        const graph: LaneGraph = createXIntersectionGraph();
+        const generated = generateAutomaticSignalProgram(graph, 'center');
+        if (!generated.success) throw new Error('Expected signal program.');
+        const cycleSeconds = generated.controller.phases.reduce(
+            (total, phase) =>
+                total +
+                phase.greenSeconds +
+                generated.controller.yellowSeconds +
+                generated.controller.allRedSeconds,
+            0,
+        );
+        for (const connection of graph.connections.filter(
+            (item) => item.nodeId === 'center',
+        )) {
+            const simulation = new VehicleSimulation(graph, null, {
+                fixedStepSeconds: 0.02,
+                trafficSignalControllers: [generated.controller],
+            });
+            simulation.spawn(
+                'vehicle',
+                createRouteFromConnection(graph, connection.id),
+            );
+            advanceSimulation(simulation, cycleSeconds + 15, 0.02);
+            expect(
+                simulation.getVehicle('vehicle')?.movementState,
+                connection.id,
+            ).toBe('completed');
+            expect(simulation.getRerouteCount(), connection.id).toBe(0);
+        }
+    });
+
+    it('clears vehicles waiting on all approaches across signal cycles', () => {
+        const graph: LaneGraph = createXIntersectionGraph();
+        const generated = generateAutomaticSignalProgram(graph, 'center');
+        if (!generated.success) throw new Error('Expected signal program.');
+        const cycleSeconds = generated.controller.phases.reduce(
+            (total, phase) =>
+                total +
+                phase.greenSeconds +
+                generated.controller.yellowSeconds +
+                generated.controller.allRedSeconds,
+            0,
+        );
+        const simulation = new VehicleSimulation(graph, null, {
+            fixedStepSeconds: 0.02,
+            trafficSignalControllers: [generated.controller],
+        });
+        const sourceLaneIds = new Set<string>();
+        for (const connection of graph.connections.filter(
+            (item) => item.nodeId === 'center',
+        )) {
+            if (sourceLaneIds.has(connection.sourceLaneId)) continue;
+            sourceLaneIds.add(connection.sourceLaneId);
+            expect(
+                simulation.spawn(
+                    connection.id,
+                    createRouteFromConnection(graph, connection.id),
+                ),
+            ).not.toBeNull();
+        }
+        advanceSimulation(simulation, cycleSeconds * 2 + 15, 0.02);
+        for (const connection of graph.connections.filter((item) =>
+            sourceLaneIds.has(item.sourceLaneId),
+        )) {
+            const vehicle = simulation.getVehicle(connection.id);
+            if (vehicle !== null)
+                expect(vehicle.movementState, connection.id).toBe('completed');
+        }
+    });
+
     it('preserves active vehicles and enters all-red when a live program is added', () => {
         const graph: LaneGraph = createXIntersectionGraph();
         const generated = generateAutomaticSignalProgram(graph, 'center');

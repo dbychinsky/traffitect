@@ -13,7 +13,10 @@ import type { RoadNetwork } from '#/roads/network';
 import type { LaneGraph } from '#/traffic/lanes/laneGraph';
 import type { JunctionTrafficSignalController } from '#/traffic/signals/trafficSignalProgram';
 import { createTrafficSignalPlacements } from '#/traffic/signals/trafficSignalPlacement';
-import { getTrafficSignalPresentationSnapshot } from '#/traffic/signals/trafficSignalPresentation';
+import {
+    getDisplayedSignalIndication,
+    getTrafficSignalPresentationSnapshot,
+} from '#/traffic/signals/trafficSignalPresentation';
 import type { TrafficSignalInterval } from '#/traffic/signals/trafficSignalRuntime';
 import type { JunctionCrossingStop } from '#/traffic/vehicles/vehicleSimulationTypes';
 import { SIGNAL_HEAD_HEIGHT } from '#/traffic/signals/trafficSignalPlacement';
@@ -115,6 +118,7 @@ function TrafficSignalHead({
               ? RIGHT_ARROW_GEOMETRY
               : STRAIGHT_ARROW_GEOMETRY;
     const lastDisplayPhaseIndex = useRef<number>(-2);
+    const lastDisplayPhaseId = useRef<string | undefined>(undefined);
     const lastDisplayInterval = useRef<TrafficSignalInterval | 'initial'>(
         'initial',
     );
@@ -129,35 +133,27 @@ function TrafficSignalHead({
             lastController.current !== controller;
         if (
             phaseIndex === lastDisplayPhaseIndex.current &&
+            snapshot?.phaseId === lastDisplayPhaseId.current &&
             interval === lastDisplayInterval.current &&
             !controllerChanged
         ) {
             return;
         }
         lastDisplayPhaseIndex.current = phaseIndex;
+        lastDisplayPhaseId.current = snapshot?.phaseId;
         lastDisplayInterval.current = interval;
         lastController.current = controller;
 
         let activeColorIndex: number = 0;
         if (controller.enabled) {
-            const phase = controller.phases[phaseIndex < 0 ? 0 : phaseIndex];
-            const signalInterval: TrafficSignalInterval =
-                controllerChanged || interval === 'initial'
-                    ? 'all-red'
-                    : interval;
-            if (
-                phase?.movementConnectionIds.includes(
-                    placement.connectionId,
-                ) === true &&
-                signalInterval === 'yellow'
-            ) {
+            const indication = getDisplayedSignalIndication(
+                controller,
+                snapshot,
+                placement.connectionId,
+            );
+            if (indication === 'yellow') {
                 activeColorIndex = 1;
-            } else if (
-                phase?.movementConnectionIds.includes(
-                    placement.connectionId,
-                ) === true &&
-                signalInterval === 'green'
-            ) {
+            } else if (indication === 'green') {
                 activeColorIndex = 2;
             }
         }

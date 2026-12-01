@@ -31,6 +31,8 @@ the simulation's fixed step. Red approaches are stopped. Vehicles on yellow stop
 when they have enough comfortable braking distance and continue when stopping
 would risk leaving them in the junction. Vehicles already committed to a
 connection are not stopped by a phase transition.
+Time spent waiting for a red signal does not trigger a route detour.
+Vehicles may still reroute when blocked for other reasons during a green phase.
 
 Signal admission supplements, rather than replaces, the existing junction
 coordinator. Conflict occupancy, vehicle commitment, receiving-lane capacity,
@@ -56,8 +58,12 @@ These minimums are simulation safeguards, not regulatory timing calculations.
 ## Geometry and presentation
 
 Signal heads use circular red, yellow, and green indications with movement
-arrows, supported on roadside poles and short mast arms. Each incoming lane
-movement has a head; a shared approach support is placed once per incoming road.
+arrows, supported on roadside poles and short mast arms.
+Each incoming lane movement has a head, centered with the other heads for the
+same lane.
+The number of heads can exceed the number of lanes when a lane permits multiple
+movements with different signal phases.
+A shared approach support is placed once per incoming road.
 Each incoming lane has a stop line at the simulation's effective crossing or
 control-line stop distance, or the default junction stop distance.
 The selected Traffic Lights tool shows movement trajectories and
