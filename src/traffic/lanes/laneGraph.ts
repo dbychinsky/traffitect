@@ -1,8 +1,9 @@
 import {
-    getRoadWidth,
+    getRoadProfileDescriptor,
     type RoadNodeId,
     type RoadPoint,
     type RoadProfile,
+    type RoadProfileDescriptor,
     type RoadSegmentId,
 } from '#/roads/model';
 import {
@@ -138,11 +139,6 @@ export interface LaneGraph {
     readonly unavailableMovementConfigurationOwnerKeys?: readonly string[];
     /** Explicit destination keys that have no physically valid candidate. */
     readonly unavailableExplicitConnectionKeys?: readonly string[];
-}
-
-interface LaneLayout {
-    readonly forwardLaneCount: number;
-    readonly backwardLaneCount: number;
 }
 
 const MINIMUM_PATH_LENGTH: number = 0.000001;
@@ -525,10 +521,9 @@ function appendSegmentLanes(
             ? renderSection.pathPoints
             : fullCenterPath;
 
-    const layout: LaneLayout = getLaneLayout(segment.profile);
-    const totalLaneCount: number =
-        layout.forwardLaneCount + layout.backwardLaneCount;
-    const laneWidth: number = getRoadWidth(segment.profile) / totalLaneCount;
+    const layout: RoadProfileDescriptor = getRoadProfileDescriptor(
+        segment.profile,
+    );
 
     appendDirectionalLanes(
         lanes,
@@ -536,8 +531,7 @@ function appendSegmentLanes(
         centerPath,
         'forward',
         layout.forwardLaneCount,
-        laneWidth,
-        totalLaneCount,
+        layout,
         fullCenterPath,
     );
     appendDirectionalLanes(
@@ -546,8 +540,7 @@ function appendSegmentLanes(
         centerPath,
         'backward',
         layout.backwardLaneCount,
-        laneWidth,
-        totalLaneCount,
+        layout,
         fullCenterPath,
     );
 }
@@ -581,17 +574,15 @@ function appendDirectionalLanes(
     centerPath: readonly RoadPoint[],
     direction: LaneDirection,
     laneCount: number,
-    laneWidth: number,
-    totalLaneCount: number,
+    layout: RoadProfileDescriptor,
     fullCenterPath: readonly RoadPoint[],
 ): void {
+    const offsets: readonly number[] =
+        direction === 'forward'
+            ? layout.forwardLaneCenterOffsets
+            : layout.backwardLaneCenterOffsets;
     for (let index: number = 0; index < laneCount; index += 1) {
-        const offset: number = calculateLaneOffset(
-            direction,
-            index,
-            laneWidth,
-            totalLaneCount,
-        );
+        const offset: number = offsets[index];
         const centerline: readonly RoadPoint[] = createLaneCenterline(
             centerPath,
             offset,
@@ -601,7 +592,13 @@ function appendDirectionalLanes(
 
         if (isValidCenterPath(centerline)) {
             lanes.push(
-                createLane(segment, index, direction, laneWidth, centerline),
+                createLane(
+                    segment,
+                    index,
+                    direction,
+                    layout.laneWidth,
+                    centerline,
+                ),
             );
         }
     }
@@ -805,39 +802,6 @@ function createLane(
         width,
         connectivity,
     });
-}
-
-function getLaneLayout(profile: RoadProfile): LaneLayout {
-    switch (profile) {
-        case 'one-way-one-lane':
-            return { forwardLaneCount: 1, backwardLaneCount: 0 };
-        case 'one-way-two-lane':
-            return { forwardLaneCount: 2, backwardLaneCount: 0 };
-        case 'one-way-four-lane':
-            return { forwardLaneCount: 4, backwardLaneCount: 0 };
-        case 'two-lane':
-            return { forwardLaneCount: 1, backwardLaneCount: 1 };
-        case 'four-lane':
-            return { forwardLaneCount: 2, backwardLaneCount: 2 };
-    }
-}
-
-function calculateLaneOffset(
-    direction: LaneDirection,
-    laneIndex: number,
-    laneWidth: number,
-    totalLaneCount: number,
-): number {
-    // In the XZ plane, the positive path normal is the vehicle's right side.
-    const rightmostOffset: number =
-        getRoadHalfWidth(totalLaneCount, laneWidth) - laneWidth / 2;
-    const rightRelativeOffset: number = rightmostOffset - laneIndex * laneWidth;
-
-    return direction === 'forward' ? rightRelativeOffset : -rightRelativeOffset;
-}
-
-function getRoadHalfWidth(totalLaneCount: number, laneWidth: number): number {
-    return (totalLaneCount * laneWidth) / 2;
 }
 
 function isValidCenterPath(points: readonly RoadPoint[]): boolean {

@@ -4,13 +4,137 @@ import {
     FOUR_LANE_ROAD_WIDTH,
     getRoadWidth,
     getRoadProfileWithDirection,
+    getRoadProfileDescriptor,
     isOneWayRoadProfile,
     ONE_WAY_ONE_LANE_ROAD_WIDTH,
+    reverseAsymmetricRoadProfile,
     resolveRoadPreview,
     TWO_LANE_ROAD_WIDTH,
     type RoadPoint,
+    type AsymmetricRoadProfile,
+    type RoadProfileDefinition,
+    type RoadProfile,
     type RoadPreview,
 } from '#/roads/model';
+
+describe('road profile descriptors', () => {
+    it.each<[RoadProfileDefinition, number[], number[], number, number]>([
+        ['two-lane', [0.3125], [-0.3125], -0.625, 0.625],
+        ['four-lane', [0.9375, 0.3125], [-0.9375, -0.3125], -1.25, 1.25],
+        ['one-way-one-lane', [0], [], -0.3125, 0.3125],
+        ['one-way-two-lane', [0.3125, -0.3125], [], -0.625, 0.625],
+        [
+            'one-way-four-lane',
+            [0.9375, 0.3125, -0.3125, -0.9375],
+            [],
+            -1.25,
+            1.25,
+        ],
+        [
+            'asymmetric-1-forward-2-backward',
+            [0.3125],
+            [-0.9375, -0.3125],
+            -1.25,
+            0.625,
+        ],
+        [
+            'asymmetric-2-forward-1-backward',
+            [0.9375, 0.3125],
+            [-0.3125],
+            -0.625,
+            1.25,
+        ],
+        [
+            'asymmetric-2-forward-3-backward',
+            [0.9375, 0.3125],
+            [-1.5625, -0.9375, -0.3125],
+            -1.875,
+            1.25,
+        ],
+        [
+            'asymmetric-3-forward-2-backward',
+            [1.5625, 0.9375, 0.3125],
+            [-0.9375, -0.3125],
+            -1.25,
+            1.875,
+        ],
+    ])(
+        'describes the lane centers and signed boundaries of %s',
+        (profile, forward, backward, left, right) => {
+            const descriptor = getRoadProfileDescriptor(profile);
+            expect(descriptor.forwardLaneCenterOffsets).toEqual(forward);
+            expect(descriptor.backwardLaneCenterOffsets).toEqual(backward);
+            expect(descriptor.forwardLaneCount).toBe(forward.length);
+            expect(descriptor.backwardLaneCount).toBe(backward.length);
+            expect(descriptor.totalLaneCount).toBe(
+                forward.length + backward.length,
+            );
+            expect(descriptor.laneWidth).toBe(0.625);
+            expect(descriptor.forwardPavedWidth).toBe(forward.length * 0.625);
+            expect(descriptor.backwardPavedWidth).toBe(backward.length * 0.625);
+            expect(descriptor.pavedWidth).toBe(right - left);
+            expect(descriptor.leftBoundaryOffset).toBe(left);
+            expect(descriptor.rightBoundaryOffset).toBe(right);
+            expect(descriptor.leftPavementOffset).toBe(-left);
+            expect(descriptor.rightPavementOffset).toBe(right);
+            expect(descriptor.directionMode).toBe(
+                backward.length === 0 ? 'one-way' : 'bidirectional',
+            );
+            expect(descriptor.asymmetricOrientation).toBe(
+                backward.length === 0 || forward.length === backward.length
+                    ? null
+                    : forward.length > backward.length
+                      ? 'forward-extra'
+                      : 'backward-extra',
+            );
+        },
+    );
+
+    it.each<[AsymmetricRoadProfile, AsymmetricRoadProfile]>([
+        ['asymmetric-1-forward-2-backward', 'asymmetric-2-forward-1-backward'],
+        ['asymmetric-2-forward-1-backward', 'asymmetric-1-forward-2-backward'],
+        ['asymmetric-2-forward-3-backward', 'asymmetric-3-forward-2-backward'],
+        ['asymmetric-3-forward-2-backward', 'asymmetric-2-forward-3-backward'],
+    ])('reverses %s deterministically', (profile, reversed) => {
+        expect(reverseAsymmetricRoadProfile(profile)).toBe(reversed);
+        expect(reverseAsymmetricRoadProfile(reversed)).toBe(profile);
+    });
+
+    it.each<[RoadProfile, number, number]>([
+        ['two-lane', 1, 1],
+        ['four-lane', 2, 2],
+        ['one-way-one-lane', 1, 0],
+        ['one-way-two-lane', 2, 0],
+        ['one-way-four-lane', 4, 0],
+    ])(
+        'describes %s without shifting its reference path',
+        (profile, forward, backward) => {
+            const descriptor = getRoadProfileDescriptor(profile);
+            expect(descriptor.forwardLaneCount).toBe(forward);
+            expect(descriptor.backwardLaneCount).toBe(backward);
+            expect(descriptor.totalLaneCount).toBe(forward + backward);
+            expect(descriptor.laneWidth).toBe(TWO_LANE_ROAD_WIDTH / 2);
+            expect(descriptor.pavedWidth).toBe(
+                (forward + backward) * descriptor.laneWidth,
+            );
+            expect(descriptor.forwardPavedWidth).toBe(
+                forward * descriptor.laneWidth,
+            );
+            expect(descriptor.backwardPavedWidth).toBe(
+                backward * descriptor.laneWidth,
+            );
+            expect(descriptor.leftPavementOffset).toBe(
+                descriptor.pavedWidth / 2,
+            );
+            expect(descriptor.rightPavementOffset).toBe(
+                descriptor.pavedWidth / 2,
+            );
+            expect(descriptor.directionMode).toBe(
+                backward === 0 ? 'one-way' : 'bidirectional',
+            );
+        },
+    );
+});
 
 describe('one-way road profiles', () => {
     it('keeps the width of the corresponding two-way road', () => {

@@ -25,6 +25,21 @@ export type RoadProfile =
     | 'one-way-four-lane';
 
 /**
+ * Identifies model-only asymmetric bidirectional profiles by forward and
+ * backward lane counts. These profiles are not yet supported by road networks.
+ */
+export type AsymmetricRoadProfile =
+    | 'asymmetric-1-forward-2-backward'
+    | 'asymmetric-2-forward-1-backward'
+    | 'asymmetric-2-forward-3-backward'
+    | 'asymmetric-3-forward-2-backward';
+
+/**
+ * Identifies a supported road profile or a model-only profile definition.
+ */
+export type RoadProfileDefinition = RoadProfile | AsymmetricRoadProfile;
+
+/**
  * Identifies the side of a reference road nearest the construction pointer.
  */
 export type RoadMagnetSide = 'left' | 'right';
@@ -43,27 +58,124 @@ export const FOUR_LANE_ROAD_WIDTH: number = 2.5;
 export const ONE_WAY_ONE_LANE_ROAD_WIDTH: number = TWO_LANE_ROAD_WIDTH / 2;
 
 /**
+ * Describes the directional lanes and pavement of a supported road profile.
+ *
+ * Pavement offsets are positive distances to the left and right of the
+ * reference path when looking in the forward direction.
+ */
+export interface RoadProfileDescriptor {
+    readonly forwardLaneCount: number;
+    readonly backwardLaneCount: number;
+    readonly totalLaneCount: number;
+    readonly laneWidth: number;
+    readonly pavedWidth: number;
+    readonly forwardPavedWidth: number;
+    readonly backwardPavedWidth: number;
+    readonly leftPavementOffset: number;
+    readonly rightPavementOffset: number;
+    /** Signed offsets relative to the forward path's right-hand normal. */
+    readonly leftBoundaryOffset: number;
+    readonly rightBoundaryOffset: number;
+    /** Lane offsets ordered from the outermost lane toward the center. */
+    readonly forwardLaneCenterOffsets: readonly number[];
+    readonly backwardLaneCenterOffsets: readonly number[];
+    readonly directionMode: 'one-way' | 'bidirectional';
+    readonly asymmetricOrientation: 'forward-extra' | 'backward-extra' | null;
+}
+
+const ROAD_PROFILE_LANE_COUNTS: Readonly<
+    Record<RoadProfileDefinition, readonly [number, number]>
+> = {
+    'two-lane': [1, 1],
+    'four-lane': [2, 2],
+    'one-way-one-lane': [1, 0],
+    'one-way-two-lane': [2, 0],
+    'one-way-four-lane': [4, 0],
+    'asymmetric-1-forward-2-backward': [1, 2],
+    'asymmetric-2-forward-1-backward': [2, 1],
+    'asymmetric-2-forward-3-backward': [2, 3],
+    'asymmetric-3-forward-2-backward': [3, 2],
+};
+
+const REVERSED_ASYMMETRIC_PROFILES: Readonly<
+    Record<AsymmetricRoadProfile, AsymmetricRoadProfile>
+> = {
+    'asymmetric-1-forward-2-backward': 'asymmetric-2-forward-1-backward',
+    'asymmetric-2-forward-1-backward': 'asymmetric-1-forward-2-backward',
+    'asymmetric-2-forward-3-backward': 'asymmetric-3-forward-2-backward',
+    'asymmetric-3-forward-2-backward': 'asymmetric-2-forward-3-backward',
+};
+
+/**
+ * Returns the same asymmetric profile with its lane counts exchanged.
+ */
+export function reverseAsymmetricRoadProfile(
+    profile: AsymmetricRoadProfile,
+): AsymmetricRoadProfile {
+    return REVERSED_ASYMMETRIC_PROFILES[profile];
+}
+
+/**
+ * Returns lane counts, offsets and pavement dimensions for a profile definition.
+ */
+export function getRoadProfileDescriptor(
+    profile: RoadProfileDefinition,
+): RoadProfileDescriptor {
+    const [forwardLaneCount, backwardLaneCount] =
+        ROAD_PROFILE_LANE_COUNTS[profile];
+    const laneWidth: number = TWO_LANE_ROAD_WIDTH / 2;
+    const totalLaneCount: number = forwardLaneCount + backwardLaneCount;
+    const pavedWidth: number = totalLaneCount * laneWidth;
+    const isOneWay: boolean = backwardLaneCount === 0;
+    const leftPavementOffset: number = isOneWay
+        ? pavedWidth / 2
+        : backwardLaneCount * laneWidth;
+    const rightPavementOffset: number = isOneWay
+        ? pavedWidth / 2
+        : forwardLaneCount * laneWidth;
+
+    return {
+        forwardLaneCount,
+        backwardLaneCount,
+        totalLaneCount,
+        laneWidth,
+        pavedWidth,
+        forwardPavedWidth: forwardLaneCount * laneWidth,
+        backwardPavedWidth: backwardLaneCount * laneWidth,
+        leftPavementOffset,
+        rightPavementOffset,
+        leftBoundaryOffset: -leftPavementOffset,
+        rightBoundaryOffset: rightPavementOffset,
+        forwardLaneCenterOffsets: Array.from(
+            { length: forwardLaneCount },
+            (_, index) => rightPavementOffset - (index + 0.5) * laneWidth,
+        ),
+        backwardLaneCenterOffsets: Array.from(
+            { length: backwardLaneCount },
+            (_, index) => -leftPavementOffset + (index + 0.5) * laneWidth,
+        ),
+        directionMode: isOneWay ? 'one-way' : 'bidirectional',
+        asymmetricOrientation:
+            isOneWay || forwardLaneCount === backwardLaneCount
+                ? null
+                : forwardLaneCount > backwardLaneCount
+                  ? 'forward-extra'
+                  : 'backward-extra',
+    };
+}
+
+/**
  * Returns the total paved width of a road profile in scene metres.
  */
 export function getRoadWidth(profile: RoadProfile): number {
-    if (profile === 'one-way-one-lane') {
-        return ONE_WAY_ONE_LANE_ROAD_WIDTH;
-    }
-
-    return isWideRoadProfile(profile)
-        ? FOUR_LANE_ROAD_WIDTH
-        : TWO_LANE_ROAD_WIDTH;
+    return getRoadProfileDescriptor(profile).pavedWidth;
 }
 
 /**
  * Returns whether a road profile carries traffic in one direction only.
  */
 export function isOneWayRoadProfile(profile: RoadProfile): boolean {
-    return (
-        profile === 'one-way-one-lane' ||
-        profile === 'one-way-two-lane' ||
-        profile === 'one-way-four-lane'
-    );
+    return getRoadProfileDescriptor(profile).directionMode === 'one-way';
 }
 
 /**

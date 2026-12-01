@@ -15,6 +15,27 @@ import { buildLaneGraph } from '#/traffic/lanes/laneGraph';
 import { generateAutomaticSignalProgram } from '#/traffic/signals/trafficSignalProgram';
 
 describe('devNetworkExport', () => {
+    it.each([
+        'asymmetric-1-forward-2-backward',
+        'asymmetric-2-forward-1-backward',
+        'asymmetric-2-forward-3-backward',
+        'asymmetric-3-forward-2-backward',
+    ])('rejects unsupported asymmetric profile %s on import', (profile) => {
+        const network = {
+            nodes: [
+                { id: 'a', point: { x: 0, z: 0 } },
+                { id: 'b', point: { x: 10, z: 0 } },
+            ],
+            segments: [
+                { id: 'road', startNodeId: 'a', endNodeId: 'b', profile },
+            ],
+        };
+
+        expect(() => parseRoadNetworkJson(JSON.stringify(network))).toThrow(
+            'unknown road profile',
+        );
+    });
+
     beforeEach(() => {
         useRoadEditorStore.setState({ network: createRoadNetwork() });
     });

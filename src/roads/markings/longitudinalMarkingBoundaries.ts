@@ -1,8 +1,7 @@
 import {
-    getRoadWidth,
-    isOneWayRoadProfile,
-    isWideRoadProfile,
+    getRoadProfileDescriptor,
     type RoadProfile,
+    type RoadProfileDescriptor,
 } from '#/roads/model';
 import type {
     LongitudinalMarkingPattern,
@@ -64,21 +63,22 @@ export function getLongitudinalMarkingBoundaries(
     profile: RoadProfile,
     edgeInset: number,
 ): readonly LongitudinalMarkingBoundary[] {
-    const width: number = getRoadWidth(profile);
-    const laneCount: number = getLaneCount(profile);
-    const isOneWay: boolean = isOneWayRoadProfile(profile);
+    const layout: RoadProfileDescriptor = getRoadProfileDescriptor(profile);
     const boundaries: LongitudinalMarkingBoundary[] = [
         {
             id: 'edge:left',
-            offset: -(width / 2 - edgeInset),
+            offset: -layout.leftPavementOffset + edgeInset,
             role: 'road-edge',
         },
     ];
     let dividerIndex: number = 0;
 
-    for (let lane: number = 1; lane < laneCount; lane += 1) {
-        const offset: number = -width / 2 + (lane * width) / laneCount;
-        const isCenter: boolean = !isOneWay && lane * 2 === laneCount;
+    for (let lane: number = 1; lane < layout.totalLaneCount; lane += 1) {
+        const offset: number =
+            -layout.leftPavementOffset + lane * layout.laneWidth;
+        const isCenter: boolean =
+            layout.directionMode === 'bidirectional' &&
+            lane === layout.backwardLaneCount;
 
         boundaries.push(
             isCenter
@@ -96,7 +96,7 @@ export function getLongitudinalMarkingBoundaries(
 
     boundaries.push({
         id: 'edge:right',
-        offset: width / 2 - edgeInset,
+        offset: layout.rightPavementOffset - edgeInset,
         role: 'road-edge',
     });
 
@@ -157,12 +157,4 @@ export function getLongitudinalMarkingSideLines(
                 ? { left: 'solid', right: 'dashed' }
                 : { left: 'dashed', right: 'solid' };
     }
-}
-
-function getLaneCount(profile: RoadProfile): number {
-    if (profile === 'one-way-one-lane') {
-        return 1;
-    }
-
-    return isWideRoadProfile(profile) ? 4 : 2;
 }

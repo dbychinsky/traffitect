@@ -82,6 +82,23 @@ describe('longitudinal marking configuration', () => {
         ).toEqual(['edge:left', 'edge:right']);
     });
 
+    it('keeps directional separators and edges at their existing offsets', () => {
+        expect(getLongitudinalMarkingBoundaries('four-lane', 0.1)).toEqual([
+            { id: 'edge:left', offset: -1.15, role: 'road-edge' },
+            { id: 'divider:0', offset: -0.625, role: 'lane-divider' },
+            { id: 'center', offset: 0, role: 'opposing-direction-divider' },
+            { id: 'divider:1', offset: 0.625, role: 'lane-divider' },
+            { id: 'edge:right', offset: 1.15, role: 'road-edge' },
+        ]);
+        expect(getLongitudinalMarkingBoundaries('one-way-two-lane', 0)).toEqual(
+            [
+                { id: 'edge:left', offset: -0.625, role: 'road-edge' },
+                { id: 'divider:0', offset: 0, role: 'lane-divider' },
+                { id: 'edge:right', offset: 0.625, role: 'road-edge' },
+            ],
+        );
+    });
+
     it('stores one whole-segment interval', () => {
         const network = edit(STRAIGHT_ROAD, {
             ...CENTER_EDIT,
