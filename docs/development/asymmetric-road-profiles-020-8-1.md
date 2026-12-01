@@ -65,7 +65,8 @@ No visual fixture or screenshots have been produced for asymmetric roads.
 - Pavement queries: section triangles now use signed profile boundaries.
   Isolated point-containment tests cover all four asymmetric profiles and the
   existing profiles on straight paths.
-  Junction strip queries still use centered widths.
+  Curved pavement queries remain unverified.
+  Junction strip queries still use centered widths and remain incomplete.
 - Curved road validation: not implemented.
 - Road end caps: not implemented for asymmetric boundaries.
 - Sidewalks and curbs: not implemented for asymmetric boundaries.
