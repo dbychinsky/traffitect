@@ -64,6 +64,7 @@ import {
 import { useMobileTargeting } from '#/scene/input/useMobileTargeting';
 import { useConstructionInputStore } from '#/state/constructionInputStore';
 import { useTouchGestureStore } from '#/state/touchGestureStore';
+import { useHudStore } from '#/state/hudStore';
 
 const BUTTON_DOLLY_DISTANCE: number = 4;
 const BUTTON_ROTATION_RADIANS: number = Math.PI / 12;
@@ -135,12 +136,20 @@ export function MapCameraControls(): ReactElement {
         (state) => state.isActive,
     );
     const isMobileTargetingActive: boolean = useMobileTargeting();
+    const isJunctionSelectionActive: boolean = useHudStore(
+        (state) => state.activeCategory === 'junctions',
+    );
     const isOffsetTargeting: boolean =
         isMobileTargetingActive && constructionMode === 'offset-pointer';
     const canTargetEditor: boolean =
-        isOffsetTargeting || isLaneConnectorActive || isApproachPriorityActive;
+        isOffsetTargeting ||
+        isLaneConnectorActive ||
+        isApproachPriorityActive ||
+        isJunctionSelectionActive;
     const canPanFromEditorTool: boolean =
-        isLaneConnectorActive || isApproachPriorityActive;
+        isLaneConnectorActive ||
+        isApproachPriorityActive ||
+        (isJunctionSelectionActive && !isOffsetTargeting);
     const isOffsetTargetingRef: RefObject<boolean> =
         useRef<boolean>(isOffsetTargeting);
     const canTargetEditorRef: RefObject<boolean> =

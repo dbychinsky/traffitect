@@ -271,6 +271,10 @@ reuse their existing stores and preserve the selected junction when switching
 between those tools. Contextual selection for signs, markings, and roads is not
 implemented yet.
 
+In the Junctions category, a short touch selects a junction.
+Dragging one finger moves the camera, and multi-touch gestures control the camera
+without selecting a junction.
+
 Interior curve-to-curve crossings are not supported.
 Endpoint connections are supported.
 A curved road chord is never treated as a road crossing.
