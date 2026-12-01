@@ -284,7 +284,7 @@ describe('MobileHud', () => {
 
         expect(
             screen.getByRole('button', {
-                name: 'Generate and enable automatic program',
+                name: 'Install traffic lights',
             }),
         ).toBeInTheDocument();
     });

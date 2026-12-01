@@ -63,7 +63,7 @@ import {
 import { getTrafficSigns } from '#/roads/trafficSigns';
 import { CURRENT_MAP_ROADSIDE_TREATMENT } from '#/config/roadsideTreatmentConfig';
 import { useHudStore } from '#/state/hudStore';
-import { TrafficSignalSettings } from '#/components/Hud/TrafficSignalSettings';
+import { AutomaticTrafficSignalSettings } from '#/components/Hud/AutomaticTrafficSignalSettings';
 
 interface ToolSettingsProps {
     readonly category: HudToolCategory | null;
@@ -170,7 +170,7 @@ function SelectedJunctionTrafficSignalSettings({
 }): ReactElement {
     const selection = useHudStore((state) => state.selectedObject);
     return (
-        <TrafficSignalSettings
+        <AutomaticTrafficSignalSettings
             layout={layout}
             nodeId={selection?.kind === 'junction' ? selection.id : null}
         />

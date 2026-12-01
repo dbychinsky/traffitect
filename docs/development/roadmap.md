@@ -39,8 +39,11 @@ remain outstanding; browser viewport emulation does not close those items.
 
 - 020.1 Traffic Lights is implemented on `develop/020-traffic-lights`. It adds
   validated fixed-step signal programs, red/yellow/green admission, contextual
-  desktop/mobile phase editing, scene presentation, and JSON persistence. See
+  desktop/mobile controls, scene presentation, and JSON persistence. The
+  internal phase editor is temporarily hidden from players. See
   [`Traffic Lights`](../features/traffic-lights.md).
+- Automatic program grouping still requires geometry-aware improvement to
+  serve compatible opposing approaches together without excessive cycles.
 - Complete the remaining broader 020.0 contextual editing work separately.
   Road/sign/marking contextual workflows, generalized selection halos, and full
   viewport acceptance remain outstanding; their absence does not imply they are
