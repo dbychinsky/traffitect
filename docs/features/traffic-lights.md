@@ -55,6 +55,8 @@ control-line stop distance, or the default junction stop distance.
 The selected Traffic Lights tool shows movement trajectories and
 their current phase status. The compact settings are available in desktop and
 mobile HUD layouts.
+Selecting the tool on mobile opens the settings and its automatic-program
+creation action without requiring a separate settings-panel tap.
 
 Signal and stop-line positions are game-scale geometry derived from lane
 centerlines and road width. They are illustrative and are not an engineering

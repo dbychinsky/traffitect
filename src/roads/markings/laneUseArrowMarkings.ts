@@ -20,6 +20,7 @@ import {
     createLaneMovementOwnerLaneId,
     normalizeLaneMovementTypes,
     type LaneMovementConfiguration,
+    type LaneMovementOwner,
 } from '#/traffic/lanes/laneMovementConfiguration';
 import type { LaneMovementType, LaneGraph } from '#/traffic/lanes/laneGraph';
 import type { ResolvedTrafficControlMarking } from '#/roads/markings/trafficControlMarkings';
@@ -27,8 +28,8 @@ import type { ResolvedTrafficControlMarking } from '#/roads/markings/trafficCont
 /**
  * Resolves visible lane-use arrows from current effective lane permissions.
  *
- * Missing, hidden, invalid, or regionally unsupported configurations preserve
- * their semantic movement policy but produce no pavement geometry.
+ * Unconfigured lanes use current effective movements, and explicit hidden
+ * configurations remain hidden.
  */
 export function resolveLaneUseArrowMarkings(
     graph: LaneGraph,
@@ -41,87 +42,132 @@ export function resolveLaneUseArrowMarkings(
         graph.trajectories.map((trajectory) => trajectory.connectionId),
     );
 
-    return configurations.flatMap((configuration) => {
-        if (configuration.arrowVisibility === 'hidden') {
-            return [];
-        }
+    return getVisibleArrowConfigurations(graph, configurations).flatMap(
+        (configuration) => {
+            if (configuration.arrowVisibility === 'hidden') {
+                return [];
+            }
 
-        const sourceLaneId: string =
-            createLaneMovementOwnerLaneId(configuration);
-        const lane = graph.lanes.find(
-            (candidate) => candidate.id === sourceLaneId,
-        );
-        if (lane === undefined || lane.endNodeId !== configuration.nodeId) {
-            return [];
-        }
-
-        const movements: readonly LaneMovementType[] =
-            normalizeLaneMovementTypes(
-                graph.connections
-                    .filter(
-                        (connection) =>
-                            connection.sourceLaneId === sourceLaneId &&
-                            trajectoryConnectionIds.has(connection.id),
-                    )
-                    .map((connection) => connection.movement),
+            const sourceLaneId: string =
+                createLaneMovementOwnerLaneId(configuration);
+            const lane = graph.lanes.find(
+                (candidate) => candidate.id === sourceLaneId,
             );
-        const presentation: LaneUseArrowPresentation | undefined =
-            standard.laneUseArrows.presentations.find((candidate) =>
-                hasSameMovements(candidate.movements, movements),
-            );
-        if (presentation === undefined) {
-            return [];
-        }
+            if (lane === undefined || lane.endNodeId !== configuration.nodeId) {
+                return [];
+            }
 
-        const arrowLength: number =
-            measureMarkingDesign(
-                getLaneUseArrowDesign(presentation.arrow).polygons,
-            ).length * MARKING_SCENE_UNITS_PER_METRE;
-        const distanceFromJunction: number = getRequiredDistanceFromJunction(
+            const movements: readonly LaneMovementType[] =
+                normalizeLaneMovementTypes(
+                    graph.connections
+                        .filter(
+                            (connection) =>
+                                connection.sourceLaneId === sourceLaneId &&
+                                trajectoryConnectionIds.has(connection.id),
+                        )
+                        .map((connection) => connection.movement),
+                );
+            const presentation: LaneUseArrowPresentation | undefined =
+                standard.laneUseArrows.presentations.find((candidate) =>
+                    hasSameMovements(candidate.movements, movements),
+                );
+            if (presentation === undefined) {
+                return [];
+            }
+
+            const arrowLength: number =
+                measureMarkingDesign(
+                    getLaneUseArrowDesign(presentation.arrow).polygons,
+                ).length * MARKING_SCENE_UNITS_PER_METRE;
+            const distanceFromJunction: number =
+                getRequiredDistanceFromJunction(
+                    configuration,
+                    standard,
+                    crosswalks,
+                    trafficControlMarkings,
+                );
+            const laneLength: number = calculateRoadPathLength(lane.centerline);
+            const arrowCenterDistance: number =
+                distanceFromJunction + arrowLength / 2;
+
+            if (laneLength < arrowCenterDistance + arrowLength / 2) {
+                return [];
+            }
+
+            const pose = getRoadPathPose(
+                lane.centerline,
+                1 - arrowCenterDistance / laneLength,
+            );
+            if (pose === null) {
+                return [];
+            }
+
+            const parent: RoadMarkingParent = Object.freeze({
+                id: `lane-use:${createLaneMovementOwnerKey(configuration)}`,
+                type: 'approach',
+            });
+
+            return [
+                Object.freeze({
+                    color: standard.directionalArrowColor,
+                    id: `lane-use-arrow:${createLaneMovementOwnerKey(configuration)}`,
+                    kind: 'pavement-symbol' as const,
+                    parent,
+                    polygons: createLaneUseArrowPolygons(presentation.arrow, {
+                        center: pose.point,
+                        direction: pose.direction,
+                    }),
+                    role: 'directional-guidance' as const,
+                    symbol: {
+                        arrow: presentation.arrow,
+                        type: 'lane-use-arrow' as const,
+                    },
+                }),
+            ];
+        },
+    );
+}
+
+function getVisibleArrowConfigurations(
+    graph: LaneGraph,
+    configurations: readonly LaneMovementConfiguration[],
+): readonly LaneMovementConfiguration[] {
+    const configurationsByOwner = new Map(
+        configurations.map((configuration) => [
+            createLaneMovementOwnerKey(configuration),
             configuration,
-            standard,
-            crosswalks,
-            trafficControlMarkings,
-        );
-        const laneLength: number = calculateRoadPathLength(lane.centerline);
-        const arrowCenterDistance: number =
-            distanceFromJunction + arrowLength / 2;
-
-        if (laneLength < arrowCenterDistance + arrowLength / 2) {
-            return [];
-        }
-
-        const pose = getRoadPathPose(
-            lane.centerline,
-            1 - arrowCenterDistance / laneLength,
-        );
-        if (pose === null) {
-            return [];
-        }
-
-        const parent: RoadMarkingParent = Object.freeze({
-            id: `lane-use:${createLaneMovementOwnerKey(configuration)}`,
-            type: 'approach',
+        ]),
+    );
+    const configuredOwners = new Set(configurationsByOwner.keys());
+    const connectedSourceLaneIds = new Set(
+        graph.connections.map((connection) => connection.sourceLaneId),
+    );
+    const defaultConfigurations: LaneMovementConfiguration[] = graph.lanes
+        .filter(
+            (lane) =>
+                lane.endNodeId !== lane.startNodeId &&
+                connectedSourceLaneIds.has(lane.id),
+        )
+        .flatMap((lane) => {
+            const owner: LaneMovementOwner = {
+                direction: lane.direction,
+                laneIndex: lane.index,
+                nodeId: lane.endNodeId,
+                segmentId: lane.segmentId,
+            };
+            if (configuredOwners.has(createLaneMovementOwnerKey(owner))) {
+                return [];
+            }
+            return [
+                {
+                    ...owner,
+                    arrowVisibility: 'visible',
+                    mode: 'automatic',
+                },
+            ];
         });
 
-        return [
-            Object.freeze({
-                color: standard.directionalArrowColor,
-                id: `lane-use-arrow:${createLaneMovementOwnerKey(configuration)}`,
-                kind: 'pavement-symbol' as const,
-                parent,
-                polygons: createLaneUseArrowPolygons(presentation.arrow, {
-                    center: pose.point,
-                    direction: pose.direction,
-                }),
-                role: 'directional-guidance' as const,
-                symbol: {
-                    arrow: presentation.arrow,
-                    type: 'lane-use-arrow' as const,
-                },
-            }),
-        ];
-    });
+    return [...configurations, ...defaultConfigurations];
 }
 
 function getRequiredDistanceFromJunction(

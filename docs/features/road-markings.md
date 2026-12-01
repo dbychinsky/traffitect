@@ -162,6 +162,9 @@ A design reports its source as `shs-traced` or `approximate`.
 MUTCD requires a lane-use arrow to match the permitted movements of the lane.
 The current US presentation resolves supported effective movement sets from
 the lane graph, including the approximate straight-left-right combination.
+Supported arrows are shown for effective incoming-lane movements by default.
+Lane Connector edits update those arrows, while a hidden-arrow override remains
+hidden.
 
 ### Word messages
 

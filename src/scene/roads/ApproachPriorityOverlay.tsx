@@ -27,6 +27,9 @@ export function ApproachPriorityOverlay({
 }: ApproachPriorityOverlayProps): ReactElement | null {
     const isActive = useApproachPriorityStore((state) => state.isActive);
     const nodeId = useApproachPriorityStore((state) => state.nodeId);
+    const selectedSegmentId = useApproachPriorityStore(
+        (state) => state.segmentId,
+    );
     if (!isActive) return null;
     const placements = createTrafficSignPlacements(network, graph);
     if (nodeId === null) {
@@ -62,6 +65,9 @@ export function ApproachPriorityOverlay({
                             key={placement.segmentId}
                             point={placement.position}
                             control={control}
+                            isSelected={
+                                selectedSegmentId === placement.segmentId
+                            }
                         />
                     );
                 })}
@@ -72,8 +78,10 @@ export function ApproachPriorityOverlay({
 function Marker({
     point,
     control,
+    isSelected = false,
 }: {
     readonly control: ApproachPriorityMarkerControl;
+    readonly isSelected?: boolean;
     readonly point: RoadPoint;
 }): ReactElement {
     const color: string =
@@ -86,17 +94,25 @@ function Marker({
                 : sceneColors.approachPriorityAuto;
     return (
         <group position={[point.x, ELEVATION, point.z]}>
+            {isSelected ? (
+                <Line
+                    points={ringPoints(RADIUS * 1.45)}
+                    color={sceneColors.laneHover}
+                    lineWidth={4}
+                    raycast={() => {}}
+                />
+            ) : null}
             <Line
                 points={ringPoints()}
-                color={color}
-                lineWidth={2}
+                color={isSelected ? sceneColors.laneHover : color}
+                lineWidth={isSelected ? 4 : 2}
                 raycast={() => {}}
             />
-            {control !== 'junction' ? (
+            {control !== 'junction' || isSelected ? (
                 <Suspense fallback={null}>
                     <Text
-                        position={[0, 0.04, 0]}
-                        fontSize={0.2}
+                        position={[0, isSelected ? 0.22 : 0.04, 0]}
+                        fontSize={isSelected ? 0.22 : 0.2}
                         color="#ffffff"
                         outlineWidth={0.02}
                         outlineColor="#17202a"
@@ -104,7 +120,7 @@ function Marker({
                         anchorY="middle"
                         raycast={() => {}}
                     >
-                        {control.toUpperCase()}
+                        {isSelected ? 'SELECTED' : control.toUpperCase()}
                     </Text>
                 </Suspense>
             ) : null}
@@ -112,9 +128,11 @@ function Marker({
     );
 }
 
-function ringPoints(): readonly [number, number, number][] {
+function ringPoints(
+    radius: number = RADIUS,
+): readonly [number, number, number][] {
     return Array.from({ length: 33 }, (_, index) => {
         const angle: number = (index / 32) * Math.PI * 2;
-        return [Math.cos(angle) * RADIUS, 0, Math.sin(angle) * RADIUS];
+        return [Math.cos(angle) * radius, 0, Math.sin(angle) * radius];
     });
 }

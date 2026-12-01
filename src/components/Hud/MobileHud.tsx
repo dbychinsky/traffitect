@@ -70,7 +70,7 @@ export function MobileHud(): ReactElement {
 
     function selectTool(tool: HudToolDefinition): void {
         setCatalogueVisible(false);
-        setSettingsVisible(false);
+        setSettingsVisible(tool.id === 'traffic-lights');
         handleSelectTool(tool);
     }
 

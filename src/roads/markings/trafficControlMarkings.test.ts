@@ -129,7 +129,9 @@ describe('traffic-control road markings', () => {
         expect(findYieldLines(yieldMarkings)).toHaveLength(1);
         expect(
             removedMarkings.filter(
-                (marking) => marking.parent.type === 'approach',
+                (marking) =>
+                    marking.kind === 'stop-line' ||
+                    marking.kind === 'yield-line',
             ),
         ).toHaveLength(0);
     });
@@ -253,7 +255,9 @@ describe('traffic-control road markings', () => {
                 'yield',
             );
             const markings: readonly RoadMarking[] = result.markings.filter(
-                (marking) => marking.parent.type === 'approach',
+                (marking) =>
+                    marking.kind === 'stop-line' ||
+                    marking.kind === 'yield-line',
             );
 
             expect(markings.length).toBeLessThanOrEqual(1);

@@ -230,7 +230,7 @@ function ApproachPrioritySettings({
                     ? 'Select a junction.'
                     : segmentId === null
                       ? 'Select an incoming approach.'
-                      : `Current control: ${control?.toUpperCase() ?? 'AUTO'}.`}
+                      : `Approach selected. Current control: ${control?.toUpperCase() ?? 'AUTO'}.`}
             </p>
             {isApproachSelected ? (
                 <>

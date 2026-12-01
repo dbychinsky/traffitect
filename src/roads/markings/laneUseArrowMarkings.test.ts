@@ -10,6 +10,51 @@ import {
 } from '#/state/laneMovementEditing';
 
 describe('lane-use arrow markings', () => {
+    it('renders default arrows before a lane connector configuration exists', () => {
+        const network: RoadNetwork = createCustomMovementNetwork(['left']);
+        const graph: LaneGraph = buildLaneGraph(network);
+
+        expect(
+            resolveLaneUseArrowMarkings(
+                graph,
+                [],
+                DEFAULT_ROAD_MARKING_STANDARD,
+                [],
+                [],
+            ),
+        ).toContainEqual(
+            expect.objectContaining({
+                id: 'lane-use-arrow:center:west-road:forward:0',
+                symbol: { arrow: 'left', type: 'lane-use-arrow' },
+            }),
+        );
+    });
+
+    it('keeps an explicitly hidden arrow hidden', () => {
+        const network: RoadNetwork = createCustomMovementNetwork(['left']);
+        const graph: LaneGraph = buildLaneGraph(network);
+        const configurations = (
+            network.markingConfiguration?.laneMovements ?? []
+        ).map((configuration) => ({
+            ...configuration,
+            arrowVisibility: 'hidden' as const,
+        }));
+
+        const markings = resolveLaneUseArrowMarkings(
+            graph,
+            configurations,
+            DEFAULT_ROAD_MARKING_STANDARD,
+            [],
+            [],
+        );
+
+        expect(markings).not.toContainEqual(
+            expect.objectContaining({
+                id: 'lane-use-arrow:center:west-road:forward:0',
+            }),
+        );
+    });
+
     it('renders a supported visible effective movement combination', () => {
         const network: RoadNetwork = createCustomMovementNetwork(['left']);
         const graph: LaneGraph = buildLaneGraph(network);
@@ -23,14 +68,14 @@ describe('lane-use arrow markings', () => {
                 DEFAULT_ROAD_MARKING_STANDARD,
                 [],
                 [],
+            ).find(
+                (marking) =>
+                    marking.id === 'lane-use-arrow:center:west-road:forward:0',
             ),
-        ).toMatchObject([
-            {
-                id: 'lane-use-arrow:center:west-road:forward:0',
-                kind: 'pavement-symbol',
-                symbol: { arrow: 'left', type: 'lane-use-arrow' },
-            },
-        ]);
+        ).toMatchObject({
+            kind: 'pavement-symbol',
+            symbol: { arrow: 'left', type: 'lane-use-arrow' },
+        });
     });
 
     it('renders the all-direction combination supported by the US profile', () => {
@@ -48,15 +93,16 @@ describe('lane-use arrow markings', () => {
                 DEFAULT_ROAD_MARKING_STANDARD,
                 [],
                 [],
+            ).find(
+                (marking) =>
+                    marking.id === 'lane-use-arrow:center:west-road:forward:0',
             ),
-        ).toMatchObject([
-            {
-                symbol: {
-                    arrow: 'through-left-right',
-                    type: 'lane-use-arrow',
-                },
+        ).toMatchObject({
+            symbol: {
+                arrow: 'through-left-right',
+                type: 'lane-use-arrow',
             },
-        ]);
+        });
     });
 
     it('updates the pavement arrow when a lane connection is toggled', () => {
@@ -110,15 +156,16 @@ describe('lane-use arrow markings', () => {
                 DEFAULT_ROAD_MARKING_STANDARD,
                 [],
                 [],
+            ).find(
+                (marking) =>
+                    marking.id === 'lane-use-arrow:center:west-road:forward:0',
             ),
-        ).toMatchObject([
-            {
-                symbol: {
-                    arrow: 'left-right',
-                    type: 'lane-use-arrow',
-                },
+        ).toMatchObject({
+            symbol: {
+                arrow: 'left-right',
+                type: 'lane-use-arrow',
             },
-        ]);
+        });
     });
 });
 

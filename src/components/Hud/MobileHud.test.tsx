@@ -79,6 +79,7 @@ describe('MobileHud', () => {
         expect(
             screen.getByRole('button', { name: 'Set Auto control' }),
         ).toBeInTheDocument();
+        expect(screen.getByText(/Approach selected/)).toBeInTheDocument();
         expect(
             screen.getByRole('button', { name: 'Set STOP control' }),
         ).toBeInTheDocument();
@@ -266,6 +267,26 @@ describe('MobileHud', () => {
             screen.getByRole('button', { name: 'Collapse tool settings' }),
         );
         expect(useLaneConnectorStore.getState().isActive).toBe(true);
+    });
+
+    it('opens traffic light setup immediately after selecting the tool', () => {
+        useHudStore.setState({
+            selectedObject: {
+                category: 'junctions',
+                id: 'junction',
+                kind: 'junction',
+            },
+        });
+        render(<MobileHud />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Junctions' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Traffic Lights' }));
+
+        expect(
+            screen.getByRole('button', {
+                name: 'Generate and enable automatic program',
+            }),
+        ).toBeInTheDocument();
     });
 
     it('keeps marking actions and settings available as contextual controls', () => {
