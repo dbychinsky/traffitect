@@ -486,7 +486,10 @@ export class VehicleSimulation {
      * Advances every running vehicle by elapsed real time using fixed steps.
      */
     advance(elapsedSeconds: number): void {
-        if (this.isPausedByUser || this.vehicles.size === 0) {
+        if (
+            this.isPausedByUser ||
+            (this.vehicles.size === 0 && this.trafficSignalRuntimes.size === 0)
+        ) {
             return;
         }
 
@@ -502,7 +505,10 @@ export class VehicleSimulation {
                 this.accumulatedSeconds - this.fixedStepSeconds,
             );
 
-            if (!this.hasRunningVehicle()) {
+            if (
+                !this.hasRunningVehicle() &&
+                this.trafficSignalRuntimes.size === 0
+            ) {
                 this.accumulatedSeconds = 0;
                 break;
             }

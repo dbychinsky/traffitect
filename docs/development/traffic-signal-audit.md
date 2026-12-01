@@ -62,9 +62,9 @@ in the graph is correct.
 - Signal arrows previously had the same color as the circular lens behind them.
   The directional arrow is now shown against a dark background.
   Readability at normal camera distances still needs visual acceptance.
-- The runtime does not advance signals when there are no active vehicles.
-  The implications for installed signals and simulation lifecycle require
-  further investigation.
+- An existing running simulation now advances signals without active vehicles.
+  The scene still creates the simulation only after traffic starts or vehicles
+  are spawned, so installed signals do not cycle before that point.
 - The supplied screenshot alone does not establish whether the waiting left
   turn faced a green indication or was blocked by the receiving lane.
 

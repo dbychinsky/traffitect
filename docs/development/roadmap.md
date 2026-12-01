@@ -6,6 +6,8 @@ The `develop/019-mobile-support` branch contains the integrated 019 work.
 Milestone 020.0 work on `develop/020-traffic-lights` currently covers the
 Junctions category, intersection selection, Lane Connector, and Approach
 Priority. Its broader contextual editing scope is still incomplete.
+Branch 020 final acceptance remains open.
+See [`branch-020-final-acceptance.md`](./branch-020-final-acceptance.md).
 Final 019 branch checks are recorded in
 [`branch-019-final-acceptance.md`](./branch-019-final-acceptance.md).
 Physical-device mobile acceptance and representative performance measurements

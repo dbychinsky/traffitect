@@ -31,6 +31,11 @@ the simulation's fixed step. Red approaches are stopped. Vehicles on yellow stop
 when they have enough comfortable braking distance and continue when stopping
 would risk leaving them in the junction. Vehicles already committed to a
 connection are not stopped by a phase transition.
+An existing running simulation advances signal timing even when no vehicles are
+active.
+Pausing the simulation freezes signal timing until it resumes.
+The scene does not create a simulation until traffic is started or vehicles are
+spawned, so signals do not cycle before then.
 Time spent waiting for a red signal does not trigger a route detour.
 Vehicles may still reroute when blocked for other reasons during a green phase.
 

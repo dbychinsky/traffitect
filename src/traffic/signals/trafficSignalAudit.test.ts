@@ -126,6 +126,54 @@ const FIXTURES: readonly [string, RoadNetwork][] = [
 ];
 
 describe('automatic traffic signal audit fixtures', () => {
+    it('keeps advancing after the last vehicle completes its route', () => {
+        const graph = buildLaneGraph(TWO_LANE);
+        const generated = generateAutomaticSignalProgram(graph, 'center');
+        if (!generated.success) throw new Error('Expected signal program.');
+        const simulation = new VehicleSimulation(graph, null, {
+            fixedStepSeconds: 0.02,
+            trafficSignalControllers: [generated.controller],
+        });
+        expect(
+            simulation.spawn('vehicle', {
+                steps: [{ kind: 'lane', id: 'west-road:forward:0' }],
+            }),
+        ).not.toBeNull();
+        simulation.advance(25);
+        expect(simulation.getVehicle('vehicle')?.movementState).toBe(
+            'completed',
+        );
+        expect(simulation.getTrafficSignalSnapshot('center')).toMatchObject({
+            phaseIndex: 1,
+            interval: 'green',
+            remainingSeconds: 15,
+        });
+    });
+
+    it('advances signal timing without vehicles and freezes it while paused', () => {
+        const graph = buildLaneGraph(TWO_LANE);
+        const generated = generateAutomaticSignalProgram(graph, 'center');
+        if (!generated.success) throw new Error('Expected signal program.');
+        const simulation = new VehicleSimulation(graph, null, {
+            fixedStepSeconds: 0.02,
+            trafficSignalControllers: [generated.controller],
+        });
+        simulation.advance(2);
+        expect(
+            simulation.getTrafficSignalSnapshot('center')?.remainingSeconds,
+        ).toBeCloseTo(16);
+        simulation.pause();
+        simulation.advance(3);
+        expect(
+            simulation.getTrafficSignalSnapshot('center')?.remainingSeconds,
+        ).toBeCloseTo(16);
+        simulation.resume();
+        simulation.advance(1);
+        expect(
+            simulation.getTrafficSignalSnapshot('center')?.remainingSeconds,
+        ).toBeCloseTo(15);
+    });
+
     it('uses the restricted lane connections instead of the automatic candidates', () => {
         const fixture = FIXTURES.find(([name]) => name === 'restricted lane');
         if (fixture === undefined)
