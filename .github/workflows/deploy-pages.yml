@@ -4,6 +4,7 @@ on:
     push:
         branches:
             - test
+    workflow_dispatch:
 
 permissions:
     contents: read
@@ -11,7 +12,7 @@ permissions:
     id-token: write
 
 concurrency:
-    group: pages
+    group: pages-${{ github.ref }}
     cancel-in-progress: true
 
 jobs:
@@ -52,6 +53,7 @@ jobs:
                   path: dist
 
     deploy:
+        if: ${{ github.ref == 'refs/heads/test' }}
         environment:
             name: github-pages
             url: ${{ steps.deployment.outputs.page_url }}
