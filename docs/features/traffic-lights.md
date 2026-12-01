@@ -57,8 +57,8 @@ These minimums are simulation safeguards, not regulatory timing calculations.
 
 ## Geometry and presentation
 
-Signal heads use circular red, yellow, and green indications with movement
-arrows, supported on roadside poles and short mast arms.
+Signal heads use red, yellow, and green directional arrow indications on dark
+lenses, supported on roadside poles and short mast arms.
 Each incoming lane movement has a head, centered with the other heads for the
 same lane.
 The number of heads can exceed the number of lanes when a lane permits multiple

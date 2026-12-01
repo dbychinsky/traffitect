@@ -486,7 +486,7 @@ export class VehicleSimulation {
      * Advances every running vehicle by elapsed real time using fixed steps.
      */
     advance(elapsedSeconds: number): void {
-        if (this.vehicles.size === 0) {
+        if (this.isPausedByUser || this.vehicles.size === 0) {
             return;
         }
 

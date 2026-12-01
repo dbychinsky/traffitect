@@ -36,6 +36,7 @@ const LEFT_ARROW_GEOMETRY = createArrowGeometry('left');
 const RIGHT_ARROW_GEOMETRY = createArrowGeometry('right');
 const ACTIVE_COLORS = ['#fa3030', '#ffd447', '#23d36b'] as const;
 const INACTIVE_COLORS = ['#47191b', '#483d18', '#164226'] as const;
+const SIGNAL_LENS_BACKGROUND: string = '#101419';
 
 interface TrafficSignalMeshesProps {
     readonly graph: LaneGraph;
@@ -90,9 +91,6 @@ function TrafficSignalHead({
     controller,
     placement,
 }: TrafficSignalHeadProps): ReactElement {
-    const redMaterial = useRef<MeshBasicMaterialType>(null);
-    const yellowMaterial = useRef<MeshBasicMaterialType>(null);
-    const greenMaterial = useRef<MeshBasicMaterialType>(null);
     const redArrowMaterial = useRef<MeshBasicMaterialType>(null);
     const yellowArrowMaterial = useRef<MeshBasicMaterialType>(null);
     const greenArrowMaterial = useRef<MeshBasicMaterialType>(null);
@@ -172,11 +170,8 @@ function TrafficSignalHead({
             activeColorIndex,
             2,
         );
-        redMaterial.current?.color.set(redColor);
         redArrowMaterial.current?.color.set(redColor);
-        yellowMaterial.current?.color.set(yellowColor);
         yellowArrowMaterial.current?.color.set(yellowColor);
-        greenMaterial.current?.color.set(greenColor);
         greenArrowMaterial.current?.color.set(greenColor);
     });
 
@@ -242,22 +237,15 @@ function TrafficSignalHead({
                         roughness={0.6}
                     />
                 </mesh>
-                {[
-                    { material: redMaterial, y: 0.075 },
-                    { material: yellowMaterial, y: 0 },
-                    { material: greenMaterial, y: -0.075 },
-                ].map(({ material, y }, index) => (
+                {[{ y: 0.075 }, { y: 0 }, { y: -0.075 }].map(({ y }, index) => (
                     <group key={index} position={[0, y, 0.03]}>
                         <mesh geometry={SIGNAL_LENS_GEOMETRY} dispose={null}>
-                            <meshBasicMaterial
-                                ref={material}
-                                color={INACTIVE_COLORS[index]}
-                            />
+                            <meshBasicMaterial color={SIGNAL_LENS_BACKGROUND} />
                         </mesh>
                         <mesh
                             geometry={arrowGeometry}
                             position={[0, 0, 0.03]}
-                            scale={0.03}
+                            scale={0.05}
                             dispose={null}
                         >
                             <meshBasicMaterial
