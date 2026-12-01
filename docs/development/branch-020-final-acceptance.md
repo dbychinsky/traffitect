@@ -3,6 +3,9 @@
 ## Status
 
 Branch 020 is not accepted.
+The signal configuration and placement defects in
+[`traffic-signal-defects-020-6.md`](./traffic-signal-defects-020-6.md) remain
+partially unresolved.
 Browser acceptance, physical-device review, and representative performance
 measurements remain outstanding.
 The broader contextual editing work is deferred and is not included here.

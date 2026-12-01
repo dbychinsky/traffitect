@@ -17,9 +17,19 @@ const SIGNAL_HEAD_DISTANCE: number = 0.3;
 /** Places the signal head at a vehicle-relative scale above the road. */
 export const SIGNAL_HEAD_HEIGHT: number =
     LARGEST_PASSENGER_CAR_DIMENSIONS.length * 0.8;
+/** Half of the signal housing height, in scene metres. */
+export const SIGNAL_HEAD_HALF_HEIGHT: number = 0.135;
+/** Height of the mast arm and its connection to the vertical pole. */
+export const SIGNAL_SUPPORT_HEIGHT: number =
+    SIGNAL_HEAD_HEIGHT + SIGNAL_HEAD_HALF_HEIGHT;
 const SIGNAL_SUPPORT_OFFSET: number = 0.55;
 const SUPPORT_CLEARANCE: number = 0.7;
 const SUPPORT_LONGITUDINAL_OFFSETS: readonly number[] = [0, -0.5, 0.5, -1, 1];
+const MOVEMENT_ORDER: Readonly<Record<LaneMovementType, number>> = {
+    left: 0,
+    straight: 1,
+    right: 2,
+};
 
 export interface TrafficSignalPlacement {
     readonly connectionId: string;
@@ -135,7 +145,11 @@ export function createTrafficSignalPlacements(
             ...(connectionsByApproach.get(approachKey) ?? []),
         ]
             .filter((candidate) => candidate.sourceLaneId === lane.id)
-            .sort((first, second) => first.id.localeCompare(second.id));
+            .sort(
+                (first, second) =>
+                    MOVEMENT_ORDER[first.movement] -
+                    MOVEMENT_ORDER[second.movement],
+            );
         const movementIndex: number = laneConnections.findIndex(
             (candidate) => candidate.id === connection.id,
         );

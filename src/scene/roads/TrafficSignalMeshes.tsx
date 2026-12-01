@@ -19,16 +19,23 @@ import {
 } from '#/traffic/signals/trafficSignalPresentation';
 import type { TrafficSignalInterval } from '#/traffic/signals/trafficSignalRuntime';
 import type { JunctionCrossingStop } from '#/traffic/vehicles/vehicleSimulationTypes';
-import { SIGNAL_HEAD_HEIGHT } from '#/traffic/signals/trafficSignalPlacement';
+import {
+    SIGNAL_HEAD_HALF_HEIGHT,
+    SIGNAL_SUPPORT_HEIGHT,
+} from '#/traffic/signals/trafficSignalPlacement';
 
 const SIGNAL_POLE_GEOMETRY = new CylinderGeometry(
     0.012,
     0.018,
-    SIGNAL_HEAD_HEIGHT,
+    SIGNAL_SUPPORT_HEIGHT,
     8,
 );
 const SIGNAL_ARM_GEOMETRY = new BoxGeometry(1, 0.025, 0.025);
-const SIGNAL_HOUSING_GEOMETRY = new BoxGeometry(0.12, 0.27, 0.055);
+const SIGNAL_HOUSING_GEOMETRY = new BoxGeometry(
+    0.12,
+    SIGNAL_HEAD_HALF_HEIGHT * 2,
+    0.055,
+);
 const SIGNAL_LENS_GEOMETRY = new SphereGeometry(0.027, 12, 8);
 const STOP_LINE_GEOMETRY = new BoxGeometry(1, 0.025, 0.07);
 const STRAIGHT_ARROW_GEOMETRY = createArrowGeometry('straight');
@@ -180,7 +187,7 @@ function TrafficSignalHead({
             {placement.isSupportPrimary ? (
                 <mesh
                     geometry={SIGNAL_POLE_GEOMETRY}
-                    position={[pole.x, SIGNAL_HEAD_HEIGHT / 2, pole.z]}
+                    position={[pole.x, SIGNAL_SUPPORT_HEIGHT / 2, pole.z]}
                     castShadow
                     dispose={null}
                 >
@@ -195,7 +202,7 @@ function TrafficSignalHead({
                 geometry={SIGNAL_ARM_GEOMETRY}
                 position={[
                     (pole.x + head.x) / 2,
-                    head.y + 0.16,
+                    SIGNAL_SUPPORT_HEIGHT,
                     (pole.z + head.z) / 2,
                 ]}
                 rotation-y={armRotation}

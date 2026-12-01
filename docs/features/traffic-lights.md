@@ -66,9 +66,12 @@ Signal heads use red, yellow, and green directional arrow indications on dark
 lenses, supported on roadside poles and short mast arms.
 Each incoming lane movement has a head, centered with the other heads for the
 same lane.
+Heads on a lane are ordered left, straight, then right from the approaching
+driver's perspective.
 The number of heads can exceed the number of lanes when a lane permits multiple
 movements with different signal phases.
 A shared approach support is placed once per incoming road.
+The pole and mast arm meet at the top of the signal housing.
 Each incoming lane has a stop line at the simulation's effective crossing or
 control-line stop distance, or the default junction stop distance.
 The selected Traffic Lights tool shows movement trajectories and

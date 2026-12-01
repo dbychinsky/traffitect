@@ -8,6 +8,8 @@ Junctions category, intersection selection, Lane Connector, and Approach
 Priority. Its broader contextual editing scope is still incomplete.
 Branch 020 final acceptance remains open.
 See [`branch-020-final-acceptance.md`](./branch-020-final-acceptance.md).
+Traffic signal configuration and support placement still have open issues.
+See [`traffic-signal-defects-020-6.md`](./traffic-signal-defects-020-6.md).
 Final 019 branch checks are recorded in
 [`branch-019-final-acceptance.md`](./branch-019-final-acceptance.md).
 Physical-device mobile acceptance and representative performance measurements

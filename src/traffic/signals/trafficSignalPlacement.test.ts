@@ -3,13 +3,65 @@ import { PERPENDICULAR_T_JUNCTION_NETWORK } from '#/roads/junctionRounding.fixtu
 import { buildLaneGraph } from '#/traffic/lanes/laneGraph';
 import { generateAutomaticSignalProgram } from '#/traffic/signals/trafficSignalProgram';
 import { createTrafficSignalPlacements } from '#/traffic/signals/trafficSignalPlacement';
-import { SIGNAL_HEAD_HEIGHT } from '#/traffic/signals/trafficSignalPlacement';
+import {
+    SIGNAL_HEAD_HALF_HEIGHT,
+    SIGNAL_HEAD_HEIGHT,
+    SIGNAL_SUPPORT_HEIGHT,
+} from '#/traffic/signals/trafficSignalPlacement';
 import {
     LARGEST_PASSENGER_CAR_DIMENSIONS,
     VEHICLE_TYPES,
 } from '#/traffic/vehicles/vehicleTypes';
 
 describe('traffic signal placement', () => {
+    it('aligns the pole top and mast arm with the top of each signal housing', () => {
+        expect(SIGNAL_SUPPORT_HEIGHT).toBeCloseTo(
+            SIGNAL_HEAD_HEIGHT + SIGNAL_HEAD_HALF_HEIGHT,
+        );
+    });
+    it('orders movement heads left to right from each incoming lane', () => {
+        const graph = buildLaneGraph(PERPENDICULAR_T_JUNCTION_NETWORK);
+        const generated = generateAutomaticSignalProgram(graph, 'junction');
+        if (!generated.success) throw new Error('Expected signal program.');
+        const placements = createTrafficSignalPlacements(
+            {
+                ...PERPENDICULAR_T_JUNCTION_NETWORK,
+                trafficSignalControllers: [generated.controller],
+            },
+            graph,
+        );
+        const order = { left: 0, straight: 1, right: 2 } as const;
+        let comparisons = 0;
+        for (const lane of graph.lanes) {
+            const heads = placements.filter((placement) =>
+                graph.connections.some(
+                    (connection) =>
+                        connection.id === placement.connectionId &&
+                        connection.sourceLaneId === lane.id,
+                ),
+            );
+            const end = lane.centerline.at(-1);
+            const previous = lane.centerline.at(-2);
+            if (heads.length < 2 || end === undefined || previous === undefined)
+                continue;
+            const tangent = { x: end.x - previous.x, z: end.z - previous.z };
+            for (const first of heads) {
+                for (const second of heads) {
+                    if (order[first.movement] >= order[second.movement])
+                        continue;
+                    const relativeRight =
+                        (second.headPosition.x - first.headPosition.x) *
+                            tangent.z -
+                        (second.headPosition.z - first.headPosition.z) *
+                            tangent.x;
+                    expect(relativeRight).toBeGreaterThan(0);
+                    comparisons += 1;
+                }
+            }
+        }
+        expect(comparisons).toBeGreaterThan(0);
+    });
+
     it('keeps the signal height proportional to passenger cars', () => {
         expect(SIGNAL_HEAD_HEIGHT).toBeLessThan(
             LARGEST_PASSENGER_CAR_DIMENSIONS.length,
