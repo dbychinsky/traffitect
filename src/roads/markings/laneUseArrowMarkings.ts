@@ -25,6 +25,8 @@ import {
 import type { LaneMovementType, LaneGraph } from '#/traffic/lanes/laneGraph';
 import type { ResolvedTrafficControlMarking } from '#/roads/markings/trafficControlMarkings';
 
+const MAX_ARROW_LANE_WIDTH_RATIO: number = 0.88;
+
 /**
  * Resolves visible lane-use arrows from current effective lane permissions.
  *
@@ -75,10 +77,17 @@ export function resolveLaneUseArrowMarkings(
                 return [];
             }
 
+            const arrowDesign = getLaneUseArrowDesign(presentation.arrow);
+            const designSize = measureMarkingDesign(arrowDesign.polygons);
+            const laneFitScale: number = Math.min(
+                1,
+                (lane.width * MAX_ARROW_LANE_WIDTH_RATIO) /
+                    (designSize.width * MARKING_SCENE_UNITS_PER_METRE),
+            );
             const arrowLength: number =
-                measureMarkingDesign(
-                    getLaneUseArrowDesign(presentation.arrow).polygons,
-                ).length * MARKING_SCENE_UNITS_PER_METRE;
+                designSize.length *
+                MARKING_SCENE_UNITS_PER_METRE *
+                laneFitScale;
             const distanceFromJunction: number =
                 getRequiredDistanceFromJunction(
                     configuration,
@@ -113,10 +122,14 @@ export function resolveLaneUseArrowMarkings(
                     id: `lane-use-arrow:${createLaneMovementOwnerKey(configuration)}`,
                     kind: 'pavement-symbol' as const,
                     parent,
-                    polygons: createLaneUseArrowPolygons(presentation.arrow, {
-                        center: pose.point,
-                        direction: pose.direction,
-                    }),
+                    polygons: scalePolygonsAround(
+                        createLaneUseArrowPolygons(presentation.arrow, {
+                            center: pose.point,
+                            direction: pose.direction,
+                        }),
+                        pose.point,
+                        laneFitScale,
+                    ),
                     role: 'directional-guidance' as const,
                     symbol: {
                         arrow: presentation.arrow,
@@ -125,6 +138,22 @@ export function resolveLaneUseArrowMarkings(
                 }),
             ];
         },
+    );
+}
+
+function scalePolygonsAround(
+    polygons: ReturnType<typeof createLaneUseArrowPolygons>,
+    center: { readonly x: number; readonly z: number },
+    scale: number,
+): ReturnType<typeof createLaneUseArrowPolygons> {
+    if (scale === 1) {
+        return polygons;
+    }
+    return polygons.map((polygon) =>
+        polygon.map((point) => ({
+            x: center.x + (point.x - center.x) * scale,
+            z: center.z + (point.z - center.z) * scale,
+        })),
     );
 }
 

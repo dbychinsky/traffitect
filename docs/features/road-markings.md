@@ -165,6 +165,7 @@ the lane graph, including the approximate straight-left-right combination.
 Supported arrows are shown for effective incoming-lane movements by default.
 Lane Connector edits update those arrows, while a hidden-arrow override remains
 hidden.
+Arrow symbols are reduced when needed to remain within the width of their lane.
 
 ### Word messages
 

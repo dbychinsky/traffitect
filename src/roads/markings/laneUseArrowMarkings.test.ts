@@ -4,6 +4,7 @@ import { buildLaneGraph, type LaneGraph } from '#/traffic/lanes/laneGraph';
 import type { LaneMovementConfiguration } from '#/traffic/lanes/laneMovementConfiguration';
 import { DEFAULT_ROAD_MARKING_STANDARD } from '#/roads/markings/roadMarkingStandards';
 import { resolveLaneUseArrowMarkings } from '#/roads/markings/laneUseArrowMarkings';
+import { createLaneMovementOwnerLaneId } from '#/traffic/lanes/laneMovementConfiguration';
 import {
     setLaneMovementEditorMovements,
     toggleLaneConnection,
@@ -28,6 +29,60 @@ describe('lane-use arrow markings', () => {
                 symbol: { arrow: 'left', type: 'lane-use-arrow' },
             }),
         );
+    });
+
+    it('keeps combined movement arrows inside their source lane width', () => {
+        const network = createCustomMovementNetwork([
+            'left',
+            'straight',
+            'right',
+        ]);
+        const graph = buildLaneGraph(network);
+        const markings = resolveLaneUseArrowMarkings(
+            graph,
+            network.markingConfiguration?.laneMovements ?? [],
+            DEFAULT_ROAD_MARKING_STANDARD,
+            [],
+            [],
+        );
+
+        for (const marking of markings) {
+            const lane = graph.lanes.find((candidate) =>
+                marking.id.endsWith(
+                    createLaneMovementOwnerLaneId({
+                        direction: candidate.direction,
+                        laneIndex: candidate.index,
+                        nodeId: 'center',
+                        segmentId: candidate.segmentId,
+                    }),
+                ),
+            );
+            if (lane === undefined) {
+                throw new Error('Expected each arrow to belong to a lane.');
+            }
+            const end = lane.centerline.at(-1);
+            const previous = lane.centerline.at(-2);
+            if (end === undefined || previous === undefined) {
+                throw new Error('Expected a valid lane direction.');
+            }
+            const directionLength = Math.hypot(
+                end.x - previous.x,
+                end.z - previous.z,
+            );
+            const lateral = {
+                x: -(end.z - previous.z) / directionLength,
+                z: (end.x - previous.x) / directionLength,
+            };
+            const offsets = marking.polygons.flatMap((polygon) =>
+                polygon.map(
+                    (point) => point.x * lateral.x + point.z * lateral.z,
+                ),
+            );
+
+            expect(
+                Math.max(...offsets) - Math.min(...offsets),
+            ).toBeLessThanOrEqual(lane.width * 0.88 + 0.000001);
+        }
     });
 
     it('keeps an explicitly hidden arrow hidden', () => {

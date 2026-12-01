@@ -71,3 +71,4 @@ pedestrian signal phases, protected/permissive turn sub-phases, coordination
 between junctions, detector actuation, adaptive timing, or jurisdiction-specific
 signal warrants and clearance calculations. Yellow and all-red durations are
 explicit player-configurable values; defaults are illustrative only.
+Signal supports and heads are scaled relative to the passenger-car models.

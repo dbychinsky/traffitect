@@ -3,8 +3,22 @@ import { PERPENDICULAR_T_JUNCTION_NETWORK } from '#/roads/junctionRounding.fixtu
 import { buildLaneGraph } from '#/traffic/lanes/laneGraph';
 import { generateAutomaticSignalProgram } from '#/traffic/signals/trafficSignalProgram';
 import { createTrafficSignalPlacements } from '#/traffic/signals/trafficSignalPlacement';
+import { SIGNAL_HEAD_HEIGHT } from '#/traffic/signals/trafficSignalPlacement';
+import {
+    LARGEST_PASSENGER_CAR_DIMENSIONS,
+    VEHICLE_TYPES,
+} from '#/traffic/vehicles/vehicleTypes';
 
 describe('traffic signal placement', () => {
+    it('keeps the signal height proportional to passenger cars', () => {
+        expect(SIGNAL_HEAD_HEIGHT).toBeLessThan(
+            LARGEST_PASSENGER_CAR_DIMENSIONS.length,
+        );
+        expect(SIGNAL_HEAD_HEIGHT).toBeGreaterThan(
+            VEHICLE_TYPES.hatchback.height,
+        );
+    });
+
     it('places heads and one stop line/support per incoming road approach', () => {
         const graph = buildLaneGraph(PERPENDICULAR_T_JUNCTION_NETWORK);
         const generated = generateAutomaticSignalProgram(graph, 'junction');

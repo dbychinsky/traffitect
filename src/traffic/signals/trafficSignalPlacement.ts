@@ -11,9 +11,12 @@ import {
     JUNCTION_STOP_LINE_DISTANCE,
 } from '#/traffic/vehicles/vehicleSimulationConstants';
 import type { JunctionCrossingStop } from '#/traffic/vehicles/vehicleSimulationTypes';
+import { LARGEST_PASSENGER_CAR_DIMENSIONS } from '#/traffic/vehicles/vehicleTypes';
 
 const SIGNAL_HEAD_DISTANCE: number = 2.2;
-const SIGNAL_HEAD_HEIGHT: number = 2.8;
+/** Places the signal head at a vehicle-relative scale above the road. */
+export const SIGNAL_HEAD_HEIGHT: number =
+    LARGEST_PASSENGER_CAR_DIMENSIONS.length * 0.8;
 const SIGNAL_SUPPORT_OFFSET: number = 0.55;
 const SUPPORT_CLEARANCE: number = 0.7;
 const SUPPORT_LONGITUDINAL_OFFSETS: readonly number[] = [0, -0.5, 0.5, -1, 1];

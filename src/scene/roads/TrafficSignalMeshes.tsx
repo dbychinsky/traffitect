@@ -16,11 +16,17 @@ import { createTrafficSignalPlacements } from '#/traffic/signals/trafficSignalPl
 import { getTrafficSignalPresentationSnapshot } from '#/traffic/signals/trafficSignalPresentation';
 import type { TrafficSignalInterval } from '#/traffic/signals/trafficSignalRuntime';
 import type { JunctionCrossingStop } from '#/traffic/vehicles/vehicleSimulationTypes';
+import { SIGNAL_HEAD_HEIGHT } from '#/traffic/signals/trafficSignalPlacement';
 
-const SIGNAL_POLE_GEOMETRY = new CylinderGeometry(0.025, 0.04, 2.8, 8);
-const SIGNAL_ARM_GEOMETRY = new BoxGeometry(1, 0.055, 0.055);
-const SIGNAL_HOUSING_GEOMETRY = new BoxGeometry(0.27, 0.62, 0.14);
-const SIGNAL_LENS_GEOMETRY = new SphereGeometry(0.075, 12, 8);
+const SIGNAL_POLE_GEOMETRY = new CylinderGeometry(
+    0.012,
+    0.018,
+    SIGNAL_HEAD_HEIGHT,
+    8,
+);
+const SIGNAL_ARM_GEOMETRY = new BoxGeometry(1, 0.025, 0.025);
+const SIGNAL_HOUSING_GEOMETRY = new BoxGeometry(0.12, 0.27, 0.055);
+const SIGNAL_LENS_GEOMETRY = new SphereGeometry(0.027, 12, 8);
 const STOP_LINE_GEOMETRY = new BoxGeometry(1, 0.025, 0.07);
 const STRAIGHT_ARROW_GEOMETRY = createArrowGeometry('straight');
 const LEFT_ARROW_GEOMETRY = createArrowGeometry('left');
@@ -183,7 +189,7 @@ function TrafficSignalHead({
             {placement.isSupportPrimary ? (
                 <mesh
                     geometry={SIGNAL_POLE_GEOMETRY}
-                    position={[pole.x, 1.4, pole.z]}
+                    position={[pole.x, SIGNAL_HEAD_HEIGHT / 2, pole.z]}
                     castShadow
                     dispose={null}
                 >
@@ -241,11 +247,11 @@ function TrafficSignalHead({
                     />
                 </mesh>
                 {[
-                    { material: redMaterial, y: 0.18 },
+                    { material: redMaterial, y: 0.075 },
                     { material: yellowMaterial, y: 0 },
-                    { material: greenMaterial, y: -0.18 },
+                    { material: greenMaterial, y: -0.075 },
                 ].map(({ material, y }, index) => (
-                    <group key={index} position={[0, y, 0.075]}>
+                    <group key={index} position={[0, y, 0.03]}>
                         <mesh geometry={SIGNAL_LENS_GEOMETRY} dispose={null}>
                             <meshBasicMaterial
                                 ref={material}
@@ -254,8 +260,8 @@ function TrafficSignalHead({
                         </mesh>
                         <mesh
                             geometry={arrowGeometry}
-                            position={[0, 0, 0.08]}
-                            scale={0.05}
+                            position={[0, 0, 0.03]}
+                            scale={0.03}
                             dispose={null}
                         >
                             <meshBasicMaterial
