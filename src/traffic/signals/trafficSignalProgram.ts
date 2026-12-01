@@ -3,6 +3,7 @@ import type {
     LaneConnection,
     LaneConnectionId,
     LaneGraph,
+    Lane,
 } from '#/traffic/lanes/laneGraph';
 import { buildIntersectionConflicts } from '#/traffic/intersections/intersectionConflicts';
 
@@ -49,9 +50,12 @@ export function generateAutomaticSignalProgram(
     graph: LaneGraph,
     nodeId: RoadNodeId,
 ): TrafficSignalProgramResult {
+    const lanesById = new Map(graph.lanes.map((lane) => [lane.id, lane]));
     const movements: readonly LaneConnection[] = graph.connections
         .filter((connection) => connection.nodeId === nodeId)
-        .sort((first, second) => first.id.localeCompare(second.id));
+        .sort((first, second) =>
+            compareAutomaticMovements(first, second, lanesById),
+        );
 
     if (movements.length === 0) {
         return { success: false, error: 'no-permitted-movements' };
@@ -120,6 +124,28 @@ export function generateAutomaticSignalProgram(
             yellowSeconds: DEFAULT_SIGNAL_YELLOW_SECONDS,
         }),
     };
+}
+
+function compareAutomaticMovements(
+    first: LaneConnection,
+    second: LaneConnection,
+    lanesById: ReadonlyMap<string, Lane>,
+): number {
+    const movementOrder = { straight: 0, right: 1, left: 2 } as const;
+    return (
+        movementOrder[first.movement] - movementOrder[second.movement] ||
+        getApproachAngle(lanesById.get(first.sourceLaneId)) -
+            getApproachAngle(lanesById.get(second.sourceLaneId)) ||
+        first.id.localeCompare(second.id)
+    );
+}
+
+function getApproachAngle(lane: Lane | undefined): number {
+    const end = lane?.centerline.at(-1);
+    const previous = lane?.centerline.at(-2);
+    return end === undefined || previous === undefined
+        ? 0
+        : Math.atan2(end.z - previous.z, end.x - previous.x);
 }
 
 /**

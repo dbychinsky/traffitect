@@ -62,6 +62,27 @@ describe('traffic signal placement', () => {
                     Number.isFinite(placement.rotationY),
             ),
         ).toBe(true);
+        for (const placement of placements) {
+            const connection = graph.connections.find(
+                (candidate) => candidate.id === placement.connectionId,
+            );
+            const lane = graph.lanes.find(
+                (candidate) => candidate.id === connection?.sourceLaneId,
+            );
+            const end = lane?.centerline.at(-1);
+            const previous = lane?.centerline.at(-2);
+            if (end === undefined || previous === undefined) {
+                throw new Error('Expected an incoming lane.');
+            }
+            const dx = end.x - previous.x;
+            const dz = end.z - previous.z;
+            const length = Math.hypot(dx, dz);
+            const setback =
+                ((end.x - placement.headPosition.x) * dx +
+                    (end.z - placement.headPosition.z) * dz) /
+                length;
+            expect(setback).toBeCloseTo(0.3);
+        }
     });
 
     it('aligns stop lines to each incoming lane and the crossing stop distance', () => {

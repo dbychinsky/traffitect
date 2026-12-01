@@ -25,7 +25,8 @@ import {
 import type { LaneMovementType, LaneGraph } from '#/traffic/lanes/laneGraph';
 import type { ResolvedTrafficControlMarking } from '#/roads/markings/trafficControlMarkings';
 
-const MAX_ARROW_LANE_WIDTH_RATIO: number = 0.88;
+const MAX_ARROW_LANE_WIDTH_RATIO: number = 0.5;
+const MAX_ARROW_LANE_LENGTH_RATIO: number = 1.1;
 
 /**
  * Resolves visible lane-use arrows from current effective lane permissions.
@@ -83,6 +84,8 @@ export function resolveLaneUseArrowMarkings(
                 1,
                 (lane.width * MAX_ARROW_LANE_WIDTH_RATIO) /
                     (designSize.width * MARKING_SCENE_UNITS_PER_METRE),
+                (lane.width * MAX_ARROW_LANE_LENGTH_RATIO) /
+                    (designSize.length * MARKING_SCENE_UNITS_PER_METRE),
             );
             const arrowLength: number =
                 designSize.length *

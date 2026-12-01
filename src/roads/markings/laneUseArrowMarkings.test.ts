@@ -81,7 +81,17 @@ describe('lane-use arrow markings', () => {
 
             expect(
                 Math.max(...offsets) - Math.min(...offsets),
-            ).toBeLessThanOrEqual(lane.width * 0.88 + 0.000001);
+            ).toBeLessThanOrEqual(lane.width * 0.5 + 0.000001);
+            const longitudinal = { x: lateral.z, z: -lateral.x };
+            const distances = marking.polygons.flatMap((polygon) =>
+                polygon.map(
+                    (point) =>
+                        point.x * longitudinal.x + point.z * longitudinal.z,
+                ),
+            );
+            expect(
+                Math.max(...distances) - Math.min(...distances),
+            ).toBeLessThanOrEqual(lane.width * 1.1 + 0.000001);
         }
     });
 

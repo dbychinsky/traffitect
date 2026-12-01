@@ -17,6 +17,12 @@ cannot receive a generated active program. Manual programs are validated before
 an enabled edit is saved; every permitted movement must be covered, and
 conflicting movements cannot share a protected-green phase. Imported enabled
 programs are subject to the same validation.
+Automatic generation prioritizes straight movements before turns and orders
+approaches by their lane geometry, allowing compatible opposing straight
+movements to share a phase.
+On narrow two-lane crossings, conflicting left turns can require separate
+protected phases and a longer cycle.
+Existing programs remain unchanged until Restore automatic is selected.
 
 ## Traffic behavior
 
@@ -72,3 +78,4 @@ between junctions, detector actuation, adaptive timing, or jurisdiction-specific
 signal warrants and clearance calculations. Yellow and all-red durations are
 explicit player-configurable values; defaults are illustrative only.
 Signal supports and heads are scaled relative to the passenger-car models.
+Signal heads are placed close to the junction end of each incoming lane.

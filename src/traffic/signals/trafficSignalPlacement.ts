@@ -13,7 +13,7 @@ import {
 import type { JunctionCrossingStop } from '#/traffic/vehicles/vehicleSimulationTypes';
 import { LARGEST_PASSENGER_CAR_DIMENSIONS } from '#/traffic/vehicles/vehicleTypes';
 
-const SIGNAL_HEAD_DISTANCE: number = 2.2;
+const SIGNAL_HEAD_DISTANCE: number = 0.3;
 /** Places the signal head at a vehicle-relative scale above the road. */
 export const SIGNAL_HEAD_HEIGHT: number =
     LARGEST_PASSENGER_CAR_DIMENSIONS.length * 0.8;

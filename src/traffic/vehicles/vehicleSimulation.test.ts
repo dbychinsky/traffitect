@@ -571,6 +571,64 @@ describe('VehicleSimulation', () => {
         }
     });
 
+    it('lets opposing straight vehicles enter together under automatic signals', () => {
+        const graph: LaneGraph = createXIntersectionGraph();
+        const generated = generateAutomaticSignalProgram(graph, 'center');
+        if (!generated.success) throw new Error('Expected signal program.');
+        const phase = generated.controller.phases.find(
+            (candidate) =>
+                graph.connections.filter(
+                    (connection) =>
+                        candidate.movementConnectionIds.includes(
+                            connection.id,
+                        ) && connection.movement === 'straight',
+                ).length >= 2,
+        );
+        if (phase === undefined)
+            throw new Error('Expected opposing green movements.');
+        const connections = graph.connections
+            .filter(
+                (connection) =>
+                    phase.movementConnectionIds.includes(connection.id) &&
+                    connection.movement === 'straight',
+            )
+            .slice(0, 2);
+        const controller = {
+            ...generated.controller,
+            phases: [
+                phase,
+                ...generated.controller.phases.filter(
+                    (item) => item.id !== phase.id,
+                ),
+            ],
+        };
+        const simulation = new VehicleSimulation(graph, null, {
+            fixedStepSeconds: 0.02,
+            trafficSignalControllers: [controller],
+        });
+        for (const [index, connection] of connections.entries()) {
+            expect(
+                simulation.spawn(
+                    `opposing-${index}`,
+                    createRouteFromConnection(graph, connection.id),
+                ),
+            ).not.toBeNull();
+        }
+        let bothInside = false;
+        for (let step = 0; step < 500; step += 1) {
+            simulation.advance(0.02);
+            if (
+                connections.every(
+                    (connection, index) =>
+                        simulation.getVehicle(`opposing-${index}`)?.path?.id ===
+                        connection.id,
+                )
+            )
+                bothInside = true;
+        }
+        expect(bothInside).toBe(true);
+    });
+
     it('holds a vehicle at a red signal until its movement receives green', () => {
         const graph: LaneGraph = createXIntersectionGraph();
         const generated = generateAutomaticSignalProgram(graph, 'center');

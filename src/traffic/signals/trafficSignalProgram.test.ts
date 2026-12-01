@@ -13,6 +13,7 @@ import {
     validateTrafficSignalController,
     type JunctionTrafficSignalController,
 } from '#/traffic/signals/trafficSignalProgram';
+import { TrafficSignalRuntime } from '#/traffic/signals/trafficSignalRuntime';
 
 const NODES: RoadNetwork['nodes'] = [
     { id: 'west', point: { x: -12, z: 0 } },
@@ -23,6 +24,58 @@ const NODES: RoadNetwork['nodes'] = [
 ];
 
 describe('traffic signal program generation', () => {
+    it('gives opposing straight movements green together while perpendicular traffic remains red', () => {
+        const graph = buildLaneGraph({
+            nodes: NODES,
+            segments: [
+                createSegment('west-road', 'west', 'center'),
+                createSegment('east-road', 'center', 'east'),
+                createSegment('north-road', 'center', 'north'),
+                createSegment('south-road', 'center', 'south'),
+            ],
+        });
+        const generated = generateAutomaticSignalProgram(graph, 'center');
+        if (!generated.success) throw new Error('Expected signal program.');
+        const straight = graph.connections.filter(
+            (connection) =>
+                connection.nodeId === 'center' &&
+                connection.movement === 'straight',
+        );
+        expect(straight).toHaveLength(4);
+        const pairs = [
+            ['west-road', 'east-road'],
+            ['north-road', 'south-road'],
+        ];
+        for (const pair of pairs) {
+            const opposing = straight.filter((connection) =>
+                pair.some((segment) =>
+                    connection.sourceLaneId.startsWith(`${segment}:`),
+                ),
+            );
+            expect(opposing).toHaveLength(2);
+            const phaseIndex = generated.controller.phases.findIndex((phase) =>
+                opposing.every((connection) =>
+                    phase.movementConnectionIds.includes(connection.id),
+                ),
+            );
+            expect(phaseIndex).toBeGreaterThanOrEqual(0);
+            const runtime = new TrafficSignalRuntime(generated.controller);
+            runtime.restoreState({
+                elapsedSeconds: 0,
+                interval: 'green',
+                phaseIndex,
+            });
+            for (const connection of straight) {
+                expect(runtime.getIndication(connection.id)).toBe(
+                    opposing.includes(connection) ? 'green' : 'red',
+                );
+            }
+        }
+        expect(
+            validateTrafficSignalController(graph, generated.controller),
+        ).toBeNull();
+    });
+
     it.each([
         [
             'T-junction',
