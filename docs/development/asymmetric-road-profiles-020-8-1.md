@@ -57,7 +57,10 @@ The four left and right offsets are -1.25 and 0.625, -0.625 and 1.25,
 
 Tests cover the strip vertices on straight and sampled curved paths and compare
 the existing profile strips with the previous centered strip implementation.
-This does not validate the complete road surface or reject invalid curves.
+Asymmetric strips are validated before rendering or point containment queries.
+The validator rejects non-finite coordinates, degenerate paths, intersecting
+boundaries and inverted or degenerate strip triangles with explicit reasons.
+It checks the sampled geometry and does not certify the unsampled analytic curve.
 No visual fixture or screenshots have been produced for asymmetric roads.
 
 ## Geometry implementation steps
@@ -65,9 +68,9 @@ No visual fixture or screenshots have been produced for asymmetric roads.
 - Pavement queries: section triangles now use signed profile boundaries.
   Isolated point-containment tests cover all four asymmetric profiles and the
   existing profiles on straight paths.
-  Curved pavement queries remain unverified.
+  Curved point-containment tests compare against rendered triangle interiors.
   Junction strip queries still use centered widths and remain incomplete.
-- Curved road validation: not implemented.
+- Curved road validation: implemented for sampled asymmetric strips.
 - Road end caps: not implemented for asymmetric boundaries.
 - Sidewalks and curbs: not implemented for asymmetric boundaries.
 - Junction geometry: not implemented for asymmetric boundaries.
@@ -77,9 +80,8 @@ No visual fixture or screenshots have been produced for asymmetric roads.
 
 Road surfaces, junctions, curbs, markings, crossings and traffic control
 infrastructure must use those offsets consistently.
-Junction trimming and surfaces, end caps, curbs, sidewalks, junction pavement
-queries and invalid-curve rejection are not yet integrated with asymmetric
-offsets.
+Junction trimming and surfaces, end caps, curbs, sidewalks and junction
+pavement queries are not yet integrated with asymmetric offsets.
 The road network, lane connectivity, preview rendering, editing and import
 validation also need support for the new profiles and orientations.
 The implementation must be tested with actual vehicle movement, mixed-profile

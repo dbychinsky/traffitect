@@ -28,6 +28,10 @@ import {
     type YieldLineRoadMarking,
 } from '#/roads/markings/roadMarkings';
 import type { CrosswalkStripeMarking } from '#/roads/markings/crosswalkMarkings';
+import {
+    InvalidRoadStripError,
+    validateProfileRoadStrip,
+} from '#/roads/roadStripValidation';
 
 export const ROAD_ELEVATION: number = 0.04;
 export const ROAD_MARKING_ELEVATION: number = 0.012;
@@ -99,6 +103,12 @@ export function createProfileRoadStripGeometry(
     elevation: number,
 ): BufferGeometry {
     const descriptor = getRoadProfileDescriptor(profile);
+    if (descriptor.asymmetricOrientation !== null) {
+        const validation = validateProfileRoadStrip(points, profile);
+        if (!validation.valid) {
+            throw new InvalidRoadStripError(validation.reason);
+        }
+    }
     return createRoadStripBetweenOffsets(
         points,
         descriptor.rightBoundaryOffset,

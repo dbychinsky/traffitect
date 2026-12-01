@@ -15,6 +15,7 @@ import type {
     RoadRenderLayout,
     VehiclePavementViolation,
 } from '#/roads/roadGeometryTypes';
+import { validateProfileRoadStrip } from '#/roads/roadStripValidation';
 
 const POINT_EQUALITY_EPSILON: number = 0.000001;
 
@@ -27,6 +28,12 @@ export function isPointWithinProfilePavement(
     point: RoadPoint,
 ): boolean {
     const descriptor = getRoadProfileDescriptor(profile);
+    if (
+        descriptor.asymmetricOrientation !== null &&
+        !validateProfileRoadStrip(path, profile).valid
+    ) {
+        return false;
+    }
     const triangles: PavementTriangle[] = [];
     appendRoadStripTriangles(
         triangles,
