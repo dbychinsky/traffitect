@@ -53,6 +53,12 @@ npm run build
 npm run preview
 ```
 
+## GitHub Pages
+
+GitHub Pages deployments use the `test` branch.
+The `github-pages` environment permits deployments only from that branch.
+The Pages workflow runs on pushes to `test`.
+
 ## Checks
 
 ```bash

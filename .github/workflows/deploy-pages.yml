@@ -3,8 +3,7 @@ name: Deploy GitHub Pages
 on:
     push:
         branches:
-            - develop/020-traffic-lights
-    workflow_dispatch:
+            - test
 
 permissions:
     contents: read
@@ -17,6 +16,7 @@ concurrency:
 
 jobs:
     build:
+        if: ${{ github.ref == 'refs/heads/test' }}
         runs-on: ubuntu-latest
         steps:
             - name: Checkout
