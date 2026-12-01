@@ -60,8 +60,15 @@ export class TrafficSignalRuntime {
             }
             transitions += 1;
             if (transitions > this.controller.phases.length * 3 + 3) {
-                this.elapsedSeconds = 0;
-                break;
+                const cycleDuration: number = this.getCycleDuration();
+                if (!Number.isFinite(cycleDuration) || cycleDuration <= 0) {
+                    this.elapsedSeconds = 0;
+                    break;
+                }
+                this.elapsedSeconds = normalizeSeconds(
+                    this.elapsedSeconds % cycleDuration,
+                );
+                transitions = 0;
             }
         }
     }
@@ -159,6 +166,17 @@ export class TrafficSignalRuntime {
             case 'all-red':
                 return this.controller.allRedSeconds;
         }
+    }
+
+    private getCycleDuration(): number {
+        return this.controller.phases.reduce(
+            (duration, phase) =>
+                duration +
+                phase.greenSeconds +
+                this.controller.yellowSeconds +
+                this.controller.allRedSeconds,
+            0,
+        );
     }
 
     private transition(): void {

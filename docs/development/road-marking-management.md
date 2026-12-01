@@ -57,6 +57,8 @@ exists.
 
 Undo and redo restore full immutable network snapshots.
 Network JSON import and export include marking configuration.
+Import rejects duplicate node and segment IDs, duplicate marking owners and
+IDs, and approach controls that do not reference an endpoint of their segment.
 Older JSON files without `markingConfiguration` parse without overrides and
 therefore retain automatic behavior.
 

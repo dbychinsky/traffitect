@@ -1,5 +1,9 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { insertRoadSegment, type RoadNetwork } from '#/roads/network';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import {
+    createRoadNetwork,
+    insertRoadSegment,
+    type RoadNetwork,
+} from '#/roads/network';
 import {
     exportRoadNetworkJson,
     parseRoadNetworkJson,
@@ -11,8 +15,13 @@ import { buildLaneGraph } from '#/traffic/lanes/laneGraph';
 import { generateAutomaticSignalProgram } from '#/traffic/signals/trafficSignalProgram';
 
 describe('devNetworkExport', () => {
+    beforeEach(() => {
+        useRoadEditorStore.setState({ network: createRoadNetwork() });
+    });
+
     afterEach(() => {
         delete window.traffitect;
+        useRoadEditorStore.setState({ network: createRoadNetwork() });
     });
 
     it('serializes the current network so it can be restored exactly', () => {

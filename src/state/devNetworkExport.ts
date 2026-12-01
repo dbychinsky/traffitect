@@ -382,9 +382,10 @@ function parseLaneUseControlSignOverrides(
         ) {
             throw new Error(`${path} must reference a valid road approach.`);
         }
-        if (!seenApproaches.add(key)) {
+        if (seenApproaches.has(key)) {
             throw new Error(`Duplicate lane-use sign override '${key}'.`);
         }
+        seenApproaches.add(key);
         return { mode: 'hidden', nodeId, segmentId };
     });
 }
@@ -443,7 +444,7 @@ function parsePavementWords(
             direction === 'forward' ? segment?.endNodeId : segment?.startNodeId;
 
         if (
-            !ids.add(id) ||
+            ids.has(id) ||
             segment === undefined ||
             (direction !== 'forward' && direction !== 'backward') ||
             !Number.isInteger(laneIndex) ||
@@ -461,6 +462,8 @@ function parsePavementWords(
                 `${path} does not describe a valid lane placement.`,
             );
         }
+
+        ids.add(id);
 
         return {
             distanceAlongSegment,
@@ -525,11 +528,12 @@ function parseLaneMovementConfigurations(
         }
 
         const ownerKey: string = `${nodeId}:${segmentId}:${direction}:${laneIndex}`;
-        if (!ownerKeys.add(ownerKey)) {
+        if (ownerKeys.has(ownerKey)) {
             throw new Error(
                 `Duplicate lane movement configuration '${ownerKey}'.`,
             );
         }
+        ownerKeys.add(ownerKey);
         if (configuration.mode === 'automatic') {
             if (configuration.allowedMovements !== undefined) {
                 throw new Error(
@@ -860,11 +864,12 @@ function parseTrafficControlMarkings(
                 `Traffic-control marking override '${key}' does not own a road approach.`,
             );
         }
-        if (!seenApproaches.add(key)) {
+        if (seenApproaches.has(key)) {
             throw new Error(
                 `Duplicate traffic-control marking override '${key}'.`,
             );
         }
+        seenApproaches.add(key);
         if (override.mode === 'disabled') {
             return { mode: 'disabled', nodeId, segmentId };
         }
@@ -914,7 +919,12 @@ function parseApproachControls(
         if (control.control !== 'stop' && control.control !== 'yield') {
             throw new Error(`${path}.control must be stop or yield.`);
         }
-        if (!nodeIds.has(nodeId) || !segmentsById.has(segmentId)) {
+        const segment: RoadSegment | undefined = segmentsById.get(segmentId);
+        if (
+            !nodeIds.has(nodeId) ||
+            segment === undefined ||
+            (segment.startNodeId !== nodeId && segment.endNodeId !== nodeId)
+        ) {
             throw new Error(`${path} must reference an existing approach.`);
         }
         const key = `${nodeId}:${segmentId}`;
@@ -968,9 +978,10 @@ function parseSegmentCrosswalks(
                 `markingConfiguration.segmentCrosswalks[${index}].distanceAlongSegment must not be negative.`,
             );
         }
-        if (!seenIds.add(id)) {
+        if (seenIds.has(id)) {
             throw new Error(`Duplicate segment crosswalk '${id}'.`);
         }
+        seenIds.add(id);
 
         return { distanceAlongSegment, id, segmentId };
     });
@@ -987,9 +998,10 @@ function parseNodes(value: unknown): readonly RoadNode[] {
         const node = requireRecord(entry, `nodes[${index}]`);
         const id = requireString(node.id, `nodes[${index}].id`);
 
-        if (!ids.add(id)) {
+        if (ids.has(id)) {
             throw new Error(`Duplicate node id '${id}'.`);
         }
+        ids.add(id);
 
         return {
             id,
@@ -1024,9 +1036,10 @@ function parseSegments(
             `segments[${index}].profile`,
         );
 
-        if (!ids.add(id)) {
+        if (ids.has(id)) {
             throw new Error(`Duplicate segment id '${id}'.`);
         }
+        ids.add(id);
         if (!nodeIds.has(startNodeId) || !nodeIds.has(endNodeId)) {
             throw new Error(`Segment '${id}' references an unknown node.`);
         }
