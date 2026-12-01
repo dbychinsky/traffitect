@@ -103,6 +103,7 @@ import {
     createPolygonGeometry,
     createRoadMarkingGeometries,
     createRoadStripGeometry,
+    createProfileRoadStripGeometry,
     getPreviewRoadMarkingLayout,
     ROAD_ELEVATION,
     ROAD_MARKING_ELEVATION,
@@ -533,9 +534,9 @@ function CommittedRoadSection({
 }: CommittedRoadSectionProps): ReactElement {
     const geometry: BufferGeometry = useMemo(
         () =>
-            createRoadStripGeometry(
+            createProfileRoadStripGeometry(
                 section.pathPoints,
-                getRoadWidth(section.profile),
+                section.profile,
                 ROAD_ELEVATION,
             ),
         [section],

@@ -1,0 +1,46 @@
+import { describe, expect, it } from 'vitest';
+import { isPointWithinProfilePavement } from '#/roads/roadPavement';
+import type { RoadProfileDefinition } from '#/roads/model';
+
+describe('profile pavement containment', () => {
+    it.each<[RoadProfileDefinition, number, number]>([
+        ['asymmetric-1-forward-2-backward', -1.25, 0.625],
+        ['asymmetric-2-forward-1-backward', -0.625, 1.25],
+        ['asymmetric-2-forward-3-backward', -1.875, 1.25],
+        ['asymmetric-3-forward-2-backward', -1.25, 1.875],
+        ['two-lane', -0.625, 0.625],
+        ['four-lane', -1.25, 1.25],
+        ['one-way-one-lane', -0.3125, 0.3125],
+        ['one-way-two-lane', -0.625, 0.625],
+        ['one-way-four-lane', -1.25, 1.25],
+    ])('uses the rendered strip boundaries for %s', (profile, left, right) => {
+        const path = [
+            { x: 0, z: 0 },
+            { x: 10, z: 0 },
+        ];
+        expect(
+            isPointWithinProfilePavement(path, profile, {
+                x: 5,
+                z: left + 0.01,
+            }),
+        ).toBe(true);
+        expect(
+            isPointWithinProfilePavement(path, profile, {
+                x: 5,
+                z: right - 0.01,
+            }),
+        ).toBe(true);
+        expect(
+            isPointWithinProfilePavement(path, profile, {
+                x: 5,
+                z: left - 0.01,
+            }),
+        ).toBe(false);
+        expect(
+            isPointWithinProfilePavement(path, profile, {
+                x: 5,
+                z: right + 0.01,
+            }),
+        ).toBe(false);
+    });
+});

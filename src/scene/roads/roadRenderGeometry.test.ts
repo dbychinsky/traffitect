@@ -11,15 +11,112 @@ import {
 } from '#/roads/markings/crosswalkMarkings';
 import { DEFAULT_ROAD_MARKING_STANDARD } from '#/roads/markings/roadMarkingStandards';
 import { PERPENDICULAR_T_JUNCTION_NETWORK } from '#/roads/junctionRounding.fixture';
+import {
+    getRoadProfileDescriptor,
+    type RoadProfileDefinition,
+} from '#/roads/model';
+import { createCurvedRoadPath } from '#/roads/roadCurveGeometry';
+import { calculatePathOffsetPoint } from '#/roads/roadGeometryPrimitives';
 import { buildLaneGraph } from '#/traffic/lanes/laneGraph';
 import {
     createAsphaltTexture,
+    createProfileRoadStripGeometry,
+    createRoadStripGeometry,
     createCrosswalkMarkingGeometry,
     createRoadMarkingGeometries,
     getRoadJunctionSurfaceRendering,
     getPreviewRoadMarkingLayout,
 } from '#/scene/roads/roadRenderGeometry';
 import { createRoadRenderLayout } from '#/roads/roadGeometry';
+
+describe('profile road strip geometry', () => {
+    it.each<[RoadProfileDefinition, number, number]>([
+        ['asymmetric-1-forward-2-backward', -1.25, 0.625],
+        ['asymmetric-2-forward-1-backward', -0.625, 1.25],
+        ['asymmetric-2-forward-3-backward', -1.875, 1.25],
+        ['asymmetric-3-forward-2-backward', -1.25, 1.875],
+    ])('uses the signed boundaries of %s', (profile, left, right) => {
+        const path = [
+            { x: 0, z: 0 },
+            { x: 10, z: 0 },
+        ];
+        const geometry = createProfileRoadStripGeometry(path, profile, 0);
+        const position = geometry.getAttribute('position');
+
+        expect(position.count).toBe(4);
+        expect(position.getZ(0)).toBe(right);
+        expect(position.getZ(1)).toBe(left);
+        expect(position.getZ(2)).toBe(right);
+        expect(position.getZ(3)).toBe(left);
+        expect(geometry.getIndex()?.count).toBe(6);
+        geometry.dispose();
+    });
+
+    it.each<RoadProfileDefinition>([
+        'asymmetric-1-forward-2-backward',
+        'asymmetric-2-forward-1-backward',
+        'asymmetric-2-forward-3-backward',
+        'asymmetric-3-forward-2-backward',
+    ])(
+        'uses both profile boundaries along the sampled curve for %s',
+        (profile) => {
+            const path = createCurvedRoadPath([
+                { x: 0, z: 0 },
+                { x: 5, z: 0 },
+                { x: 10, z: 5 },
+            ]);
+            const geometry = createProfileRoadStripGeometry(path, profile, 0);
+            const position = geometry.getAttribute('position');
+            const descriptor = getRoadProfileDescriptor(profile);
+
+            path.forEach((_point, index) => {
+                const right = calculatePathOffsetPoint(
+                    path,
+                    index,
+                    descriptor.rightBoundaryOffset,
+                );
+                const left = calculatePathOffsetPoint(
+                    path,
+                    index,
+                    descriptor.leftBoundaryOffset,
+                );
+                expect(position.getX(index * 2)).toBeCloseTo(right.x, 5);
+                expect(position.getZ(index * 2)).toBeCloseTo(right.z, 5);
+                expect(position.getX(index * 2 + 1)).toBeCloseTo(left.x, 5);
+                expect(position.getZ(index * 2 + 1)).toBeCloseTo(left.z, 5);
+            });
+            geometry.dispose();
+        },
+    );
+
+    it.each<RoadProfileDefinition>([
+        'two-lane',
+        'four-lane',
+        'one-way-one-lane',
+        'one-way-two-lane',
+        'one-way-four-lane',
+    ])('preserves the existing strip for %s', (profile) => {
+        const path = [
+            { x: 0, z: 0 },
+            { x: 3, z: 2 },
+            { x: 8, z: 4 },
+        ];
+        const actual = createProfileRoadStripGeometry(path, profile, 0.04);
+        const previous = createRoadStripGeometry(
+            path,
+            getRoadProfileDescriptor(profile).pavedWidth,
+            0.04,
+        );
+        expect(Array.from(actual.getAttribute('position').array)).toEqual(
+            Array.from(previous.getAttribute('position').array),
+        );
+        expect(Array.from(actual.getIndex()!.array)).toEqual(
+            Array.from(previous.getIndex()!.array),
+        );
+        actual.dispose();
+        previous.dispose();
+    });
+});
 
 describe('getPreviewRoadMarkingLayout', () => {
     it('uses the same explicitly selected US standard as a committed road', () => {

@@ -5,6 +5,7 @@
 The 020.8.1a profile model is implemented.
 The wider 020.8.1 feature remains incomplete.
 Asymmetric road profiles are not available for construction or import.
+The 020.8.1b geometry milestone is also incomplete.
 
 ## Profile model
 
@@ -44,10 +45,40 @@ travel forward.
 Their lane centers are ordered from right to left.
 Existing profile identifiers, dimensions and offsets are unchanged.
 
+## Road strip rendering
+
+`createProfileRoadStripGeometry` creates a strip from the descriptor's signed
+boundary offsets along a sampled path.
+The committed road section renderer uses the same function for existing roads.
+The model-only asymmetric definitions can be passed directly to this function
+for isolated geometry tests, but cannot be used in a road network.
+The four left and right offsets are -1.25 and 0.625, -0.625 and 1.25,
+-1.875 and 1.25, and -1.25 and 1.875 world units respectively.
+
+Tests cover the strip vertices on straight and sampled curved paths and compare
+the existing profile strips with the previous centered strip implementation.
+This does not validate the complete road surface or reject invalid curves.
+No visual fixture or screenshots have been produced for asymmetric roads.
+
+## Geometry implementation steps
+
+- Pavement queries: section triangles now use signed profile boundaries.
+  Isolated point-containment tests cover all four asymmetric profiles and the
+  existing profiles on straight paths.
+  Junction strip queries still use centered widths.
+- Curved road validation: not implemented.
+- Road end caps: not implemented for asymmetric boundaries.
+- Sidewalks and curbs: not implemented for asymmetric boundaries.
+- Junction geometry: not implemented for asymmetric boundaries.
+- Development fixtures: not implemented.
+
 ## Remaining work
 
 Road surfaces, junctions, curbs, markings, crossings and traffic control
 infrastructure must use those offsets consistently.
+Junction trimming and surfaces, end caps, curbs, sidewalks, junction pavement
+queries and invalid-curve rejection are not yet integrated with asymmetric
+offsets.
 The road network, lane connectivity, preview rendering, editing and import
 validation also need support for the new profiles and orientations.
 The implementation must be tested with actual vehicle movement, mixed-profile

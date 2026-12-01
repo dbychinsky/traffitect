@@ -11,7 +11,12 @@ import {
     calculatePathOffsetPoint,
     triangulateRoadPolygon,
 } from '#/roads/roadGeometry';
-import type { RoadPoint, RoadProfile } from '#/roads/model';
+import {
+    getRoadProfileDescriptor,
+    type RoadPoint,
+    type RoadProfile,
+    type RoadProfileDefinition,
+} from '#/roads/model';
 import type { RoadMarkingStandardId } from '#/roads/markings/roadMarkingStandards';
 import {
     buildRoadMarkings,
@@ -75,6 +80,43 @@ export function createRoadStripGeometry(
     elevation: number,
     endWidth: number = startWidth,
 ): BufferGeometry {
+    return createRoadStripBetweenOffsets(
+        points,
+        startWidth / 2,
+        -startWidth / 2,
+        elevation,
+        endWidth / 2,
+        -endWidth / 2,
+    );
+}
+
+/**
+ * Creates a road strip using the signed pavement boundaries of a profile.
+ */
+export function createProfileRoadStripGeometry(
+    points: readonly RoadPoint[],
+    profile: RoadProfileDefinition,
+    elevation: number,
+): BufferGeometry {
+    const descriptor = getRoadProfileDescriptor(profile);
+    return createRoadStripBetweenOffsets(
+        points,
+        descriptor.rightBoundaryOffset,
+        descriptor.leftBoundaryOffset,
+        elevation,
+        descriptor.rightBoundaryOffset,
+        descriptor.leftBoundaryOffset,
+    );
+}
+
+function createRoadStripBetweenOffsets(
+    points: readonly RoadPoint[],
+    startRight: number,
+    startLeft: number,
+    elevation: number,
+    endRight: number,
+    endLeft: number,
+): BufferGeometry {
     const geometry = new BufferGeometry();
 
     if (points.length < 2) {
@@ -89,8 +131,10 @@ export function createRoadStripGeometry(
         positions,
         textureCoordinates,
         points,
-        startWidth,
-        endWidth,
+        startRight,
+        startLeft,
+        endRight,
+        endLeft,
         elevation,
     );
     appendRoadStripIndices(indices, points.length);
@@ -103,28 +147,35 @@ function appendRoadStripVertices(
     positions: number[],
     textureCoordinates: number[],
     points: readonly RoadPoint[],
-    startWidth: number,
-    endWidth: number,
+    startRight: number,
+    startLeft: number,
+    endRight: number,
+    endLeft: number,
     elevation: number,
 ): void {
     const pathProgresses: readonly number[] = calculatePathProgresses(points);
 
     points.forEach((point, pointIndex) => {
-        const width: number = interpolateNumber(
-            startWidth,
-            endWidth,
-            smoothStep(pathProgresses[pointIndex]),
+        const progress: number = smoothStep(pathProgresses[pointIndex]);
+        const rightOffset: number = interpolateNumber(
+            startRight,
+            endRight,
+            progress,
         );
-        const halfWidth: number = width / 2;
+        const leftOffset: number = interpolateNumber(
+            startLeft,
+            endLeft,
+            progress,
+        );
         const leftPoint: RoadPoint = calculatePathOffsetPoint(
             points,
             pointIndex,
-            halfWidth,
+            rightOffset,
         );
         const rightPoint: RoadPoint = calculatePathOffsetPoint(
             points,
             pointIndex,
-            -halfWidth,
+            leftOffset,
         );
 
         appendVertex(positions, textureCoordinates, leftPoint, elevation);
