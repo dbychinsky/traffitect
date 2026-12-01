@@ -170,7 +170,7 @@ export const ROAD_DIRECTION_SNAP_DISTANCE: number = 4;
 /**
  * Length of road that one removal action deletes, in scene metres.
  */
-export const DEFAULT_ROAD_DELETION_LENGTH: number = 4;
+export const DEFAULT_ROAD_DELETION_LENGTH: number = 6;
 /**
  * Safety limit for the length of road that one removal may delete.
  */
