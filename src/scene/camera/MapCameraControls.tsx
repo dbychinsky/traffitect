@@ -16,6 +16,7 @@ import {
     CAMERA_BOUNDARY_FRICTION,
     CAMERA_BOUNDARY_MARGIN,
     CAMERA_INITIAL_TARGET,
+    CAMERA_KEYBOARD_ROTATION_SPEED,
     CAMERA_MAX_DISTANCE,
     CAMERA_MAX_FRAME_DELTA,
     CAMERA_MAX_POLAR_ANGLE,
@@ -28,6 +29,7 @@ import {
 import {
     approachValue,
     getCameraMovement,
+    getCameraKeyboardRotation,
     getCameraMoveSpeed,
     type CameraMovementKey,
     type CameraMovementInput,
@@ -76,6 +78,8 @@ const CAMERA_KEYS: ReadonlySet<CameraMovementKey> = new Set([
     'KeyS',
     'KeyA',
     'KeyD',
+    'KeyQ',
+    'KeyE',
     'ArrowUp',
     'ArrowDown',
     'ArrowLeft',
@@ -466,6 +470,15 @@ export function MapCameraControls(): ReactElement {
         );
 
         const frameDelta: number = Math.min(delta, CAMERA_MAX_FRAME_DELTA);
+
+        const rotation: number = getCameraKeyboardRotation(pressedKeys.current);
+        if (rotation !== 0) {
+            void controls.rotate(
+                rotation * CAMERA_KEYBOARD_ROTATION_SPEED * frameDelta,
+                0,
+                false,
+            );
+        }
 
         if (Math.abs(velocity.current.horizontal) > 0.001) {
             controls.truck(velocity.current.horizontal * frameDelta, 0, false);

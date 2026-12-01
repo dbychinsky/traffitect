@@ -75,6 +75,17 @@ describe('MapCameraControls junction touch ownership', () => {
         expect(scenePointerUp).not.toHaveBeenCalled();
         expect(useTouchGestureStore.getState().owner).toBe('idle');
     });
+
+    it('handles rotation keys without intercepting text input', () => {
+        render(<MapCameraControls />);
+        expect(fireEvent.keyDown(window, { code: 'KeyQ' })).toBe(false);
+        expect(fireEvent.keyDown(window, { code: 'KeyE' })).toBe(false);
+
+        const input = document.createElement('input');
+        document.body.append(input);
+        expect(fireEvent.keyDown(input, { code: 'KeyQ' })).toBe(true);
+        input.remove();
+    });
 });
 
 function fireTouch(

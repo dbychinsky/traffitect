@@ -12,6 +12,8 @@ export type CameraMovementKey =
     | 'KeyS'
     | 'KeyA'
     | 'KeyD'
+    | 'KeyQ'
+    | 'KeyE'
     | 'ArrowUp'
     | 'ArrowDown'
     | 'ArrowLeft'
@@ -40,6 +42,15 @@ export function getCameraMovement(
         Number(pressedKeys.has('KeyS') || pressedKeys.has('ArrowDown'));
 
     return { horizontal, forward };
+}
+
+/**
+ * Returns the requested horizontal rotation direction from the keyboard.
+ */
+export function getCameraKeyboardRotation(
+    pressedKeys: ReadonlySet<CameraMovementKey>,
+): number {
+    return Number(pressedKeys.has('KeyE')) - Number(pressedKeys.has('KeyQ'));
 }
 
 /**

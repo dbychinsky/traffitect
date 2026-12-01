@@ -59,6 +59,10 @@ export const CAMERA_MAX_FRAME_DELTA: number = 0.05;
  */
 export const CAMERA_MOVEMENT_RESPONSE_TIME: number = 0.12;
 /**
+ * Horizontal keyboard rotation speed in radians per second.
+ */
+export const CAMERA_KEYBOARD_ROTATION_SPEED: number = Math.PI / 2;
+/**
  * Highest keyboard movement speed in scene metres per second.
  */
 export const CAMERA_MAX_MOVE_SPEED: number = 12;

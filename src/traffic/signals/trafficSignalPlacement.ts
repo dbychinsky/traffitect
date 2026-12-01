@@ -138,6 +138,7 @@ export function createTrafficSignalPlacements(
         }
         const halfWidth: number = getRoadWidth(segment.profile) / 2;
         const rightSide: RoadPoint = { x: tangent.z, z: -tangent.x };
+        const driverRight: RoadPoint = { x: -tangent.z, z: tangent.x };
         const poleOffset: number = halfWidth + SIGNAL_SUPPORT_OFFSET;
         const halfStopWidth: number = lane.width / 2 - 0.02;
         const approachKey: string = `${connection.nodeId}|${lane.segmentId}`;
@@ -156,8 +157,8 @@ export function createTrafficSignalPlacements(
         const movementOffset: number =
             (movementIndex - (laneConnections.length - 1) / 2) *
             Math.min(0.18, lane.width / laneConnections.length);
-        const headX: number = signalPoint.x + rightSide.x * movementOffset;
-        const headZ: number = signalPoint.z + rightSide.z * movementOffset;
+        const headX: number = signalPoint.x + driverRight.x * movementOffset;
+        const headZ: number = signalPoint.z + driverRight.z * movementOffset;
         const isPrimary: boolean =
             firstConnectionByApproach.get(approachKey) === connection.id;
         let polePosition = supportPositionsByApproach.get(approachKey);

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
     approachValue,
     getCameraMovement,
+    getCameraKeyboardRotation,
     getCameraMoveSpeed,
 } from '#/scene/camera/cameraMovement';
 
@@ -22,6 +23,15 @@ describe('getCameraMovement', () => {
             horizontal: 0,
             forward: 0,
         });
+    });
+});
+
+describe('getCameraKeyboardRotation', () => {
+    it('maps Q and E to opposing rotation directions', () => {
+        expect(getCameraKeyboardRotation(new Set(['KeyQ']))).toBe(-1);
+        expect(getCameraKeyboardRotation(new Set(['KeyE']))).toBe(1);
+        expect(getCameraKeyboardRotation(new Set(['KeyQ', 'KeyE']))).toBe(0);
+        expect(getCameraKeyboardRotation(new Set())).toBe(0);
     });
 });
 

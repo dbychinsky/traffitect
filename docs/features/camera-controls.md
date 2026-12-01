@@ -8,6 +8,7 @@ The browser prototype uses a perspective camera with smooth map navigation.
 - `S` / `ArrowDown` moves backward on the screen.
 - `A` / `ArrowLeft` moves left on the screen.
 - `D` / `ArrowRight` moves right on the screen.
+- Hold `Q` to rotate left or `E` to rotate right around the camera target.
 
 Movement is relative to the current camera rotation.
 Holding a key moves the camera continuously with acceleration.
