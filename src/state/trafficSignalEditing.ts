@@ -58,6 +58,27 @@ export function restoreAutomaticTrafficSignalProgram(
     return generateAndEnableTrafficSignals(nodeId);
 }
 
+/** Validates and commits one complete phase editor draft as a history action. */
+export function saveTrafficSignalControllerDraft(
+    controller: JunctionTrafficSignalController,
+): TrafficSignalEditResult {
+    const network = useRoadEditorStore.getState().network;
+    if (getController(network, controller.nodeId) === null) {
+        return {
+            success: false,
+            error: 'The signal controller no longer exists.',
+        };
+    }
+    const error = validateTrafficSignalController(
+        buildLaneGraph(network),
+        controller,
+    );
+    if (error !== null) {
+        return { success: false, error: explainValidationError(error) };
+    }
+    return saveController(network, controller);
+}
+
 export function setTrafficSignalPhaseDuration(
     nodeId: RoadNodeId,
     phaseId: string,

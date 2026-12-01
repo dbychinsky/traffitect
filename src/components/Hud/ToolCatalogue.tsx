@@ -44,7 +44,7 @@ export function ToolCatalogue({
     const content = (
         <div className={styles.catalogueGrid}>
             {category === 'junctions' && !isJunctionSelected ? (
-                <p>Select an intersection to edit its junction tools.</p>
+                <p>Tap or click an intersection on the map to select it.</p>
             ) : null}
             {tools.map((tool) => (
                 <button

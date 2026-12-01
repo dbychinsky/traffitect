@@ -41,6 +41,20 @@ describe('TrafficSignalSettings', () => {
             expect(controller?.phases.length).toBeGreaterThan(0);
             expect(useRoadEditorStore.getState().undoStack).toHaveLength(1);
 
+            fireEvent.click(
+                screen.getByRole('button', {
+                    name: 'Edit phases and green movements',
+                }),
+            );
+            expect(
+                screen.getByText(
+                    'Choose the movements that get a green light in this phase.',
+                ),
+            ).toBeInTheDocument();
+            expect(
+                screen.getAllByText(/approach · Lane/).length,
+            ).toBeGreaterThan(0);
+
             const greenDuration = screen.getByRole('spinbutton', {
                 name: 'Green duration in seconds',
             });
@@ -48,7 +62,37 @@ describe('TrafficSignalSettings', () => {
             expect(
                 useRoadEditorStore.getState().network
                     .trafficSignalControllers?.[0].phases[0].greenSeconds,
+            ).toBe(18);
+            fireEvent.click(
+                screen.getByRole('button', { name: 'Save changes' }),
+            );
+            expect(
+                useRoadEditorStore.getState().network
+                    .trafficSignalControllers?.[0].phases[0].greenSeconds,
             ).toBe(24);
+
+            fireEvent.click(
+                screen.getByRole('button', {
+                    name: 'Edit phases and green movements',
+                }),
+            );
+            fireEvent.click(screen.getByRole('button', { name: 'Phase 1' }));
+            const phaseOneMovement = screen.getAllByRole('checkbox')[0];
+            fireEvent.click(phaseOneMovement);
+            fireEvent.click(
+                screen.getByRole('button', { name: 'Save changes' }),
+            );
+            expect(
+                screen.getByText(
+                    'Every permitted movement needs a green phase.',
+                ),
+            ).toBeInTheDocument();
+            expect(
+                useRoadEditorStore.getState().network
+                    .trafficSignalControllers?.[0].phases[0]
+                    .movementConnectionIds,
+            ).toEqual(controller?.phases[0].movementConnectionIds);
+            fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
             fireEvent.click(
                 screen.getByRole('button', { name: 'Disable signals' }),

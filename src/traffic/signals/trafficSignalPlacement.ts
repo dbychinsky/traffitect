@@ -12,9 +12,9 @@ import {
 } from '#/traffic/vehicles/vehicleSimulationConstants';
 import type { JunctionCrossingStop } from '#/traffic/vehicles/vehicleSimulationTypes';
 
-const SIGNAL_HEAD_DISTANCE: number = 2.8;
-const SIGNAL_HEAD_HEIGHT: number = 4.1;
-const SIGNAL_SUPPORT_OFFSET: number = 0.72;
+const SIGNAL_HEAD_DISTANCE: number = 2.2;
+const SIGNAL_HEAD_HEIGHT: number = 2.8;
+const SIGNAL_SUPPORT_OFFSET: number = 0.55;
 const SUPPORT_CLEARANCE: number = 0.7;
 const SUPPORT_LONGITUDINAL_OFFSETS: readonly number[] = [0, -0.5, 0.5, -1, 1];
 
@@ -135,7 +135,7 @@ export function createTrafficSignalPlacements(
             (candidate) => candidate.id === connection.id,
         );
         const movementOffset: number =
-            (movementIndex - (approachConnections.length - 1) / 2) * 0.42;
+            (movementIndex - (approachConnections.length - 1) / 2) * 0.3;
         const headX: number = signalPoint.x + rightSide.x * movementOffset;
         const headZ: number = signalPoint.z + rightSide.z * movementOffset;
         const isPrimary: boolean =

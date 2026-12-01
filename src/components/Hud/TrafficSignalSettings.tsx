@@ -8,15 +8,11 @@ import { buildLaneGraph } from '#/traffic/lanes/laneGraph';
 import type { RoadNodeId } from '#/roads/model';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 import {
-    addTrafficSignalPhase,
     generateAndEnableTrafficSignals,
     removeTrafficSignalController,
-    removeTrafficSignalPhase,
     restoreAutomaticTrafficSignalProgram,
+    saveTrafficSignalControllerDraft,
     setTrafficSignalControllerEnabled,
-    setTrafficSignalPhaseDuration,
-    setTrafficSignalTransitionDurations,
-    toggleTrafficSignalPhaseMovement,
 } from '#/state/trafficSignalEditing';
 import {
     validateTrafficSignalController,
@@ -29,10 +25,23 @@ import {
     getTrafficSignalPresentationSnapshot,
     subscribeToTrafficSignalPresentation,
 } from '#/traffic/signals/trafficSignalPresentation';
+import type { LaneConnection, Lane } from '#/traffic/lanes/laneGraph';
 
 interface TrafficSignalSettingsProps {
     readonly layout: 'desktop' | 'mobile';
     readonly nodeId: RoadNodeId | null;
+}
+
+interface SignalMovementGroup {
+    readonly approach: string;
+    readonly connections: readonly LaneConnection[];
+    readonly laneIndex: number;
+}
+
+interface SignalProgramDraft {
+    readonly baseController: JunctionTrafficSignalController;
+    readonly controller: JunctionTrafficSignalController;
+    readonly nodeId: RoadNodeId;
 }
 
 export function TrafficSignalSettings({
@@ -53,16 +62,22 @@ export function TrafficSignalSettings({
         network.trafficSignalControllers?.find(
             (candidate) => candidate.nodeId === nodeId,
         );
-    const phases = useMemo(
-        () => controller?.phases ?? [],
-        [controller?.phases],
-    );
     const validationError =
         controller === undefined
             ? null
             : validateTrafficSignalController(graph, controller);
     const [selectedPhaseId, setSelectedPhaseId] = useState<string | null>(null);
     const [editError, setEditError] = useState<string | null>(null);
+    const [programDraft, setProgramDraft] = useState<SignalProgramDraft | null>(
+        null,
+    );
+    const currentDraft =
+        programDraft?.nodeId === nodeId &&
+        programDraft.baseController === controller
+            ? programDraft.controller
+            : null;
+    const editableController = currentDraft ?? controller;
+    const phases = editableController?.phases ?? [];
     const selectedPhase =
         phases.find((phase) => phase.id === selectedPhaseId) ?? phases[0];
     const nodeMovements = useMemo(
@@ -73,6 +88,10 @@ export function TrafficSignalSettings({
                       (connection) => connection.nodeId === nodeId,
                   ),
         [graph.connections, nodeId],
+    );
+    const movementGroups = useMemo(
+        () => groupMovementsByIncomingLane(nodeMovements, graph.lanes),
+        [graph.lanes, nodeMovements],
     );
 
     function showEditResult(result: {
@@ -104,9 +123,11 @@ export function TrafficSignalSettings({
                       : controller.enabled
                         ? validationError !== null
                             ? 'Signal program invalid; the junction falls back to approach priority.'
-                            : activeSnapshot === null
-                              ? `Signal control enabled at ${nodeId}. Start traffic to run the program.`
-                              : `Phase ${activeSnapshot.phaseIndex + 1} ${activeSnapshot.interval}; ${Math.ceil(activeSnapshot.remainingSeconds)} s remaining.`
+                            : currentDraft !== null
+                              ? 'Unsaved phase changes. Save to apply them safely.'
+                              : activeSnapshot === null
+                                ? `Signal control enabled at ${nodeId}. Start traffic to run the program.`
+                                : `Phase ${activeSnapshot.phaseIndex + 1} ${activeSnapshot.interval}; ${Math.ceil(activeSnapshot.remainingSeconds)} s remaining.`
                         : `Signal control disabled at ${nodeId}. Approach priority remains in effect.`}
             </p>
             {nodeId === null ? null : controller === undefined ? (
@@ -126,6 +147,7 @@ export function TrafficSignalSettings({
                             aria-pressed={controller.enabled}
                             className={styles.segment}
                             type="button"
+                            disabled={currentDraft !== null}
                             onClick={() =>
                                 showEditResult(
                                     setTrafficSignalControllerEnabled(
@@ -141,6 +163,7 @@ export function TrafficSignalSettings({
                         </button>
                         <button
                             className={styles.segment}
+                            disabled={currentDraft !== null}
                             type="button"
                             onClick={() =>
                                 showEditResult(
@@ -154,6 +177,7 @@ export function TrafficSignalSettings({
                         </button>
                         <button
                             className={styles.segment}
+                            disabled={currentDraft !== null}
                             type="button"
                             onClick={() =>
                                 removeTrafficSignalController(nodeId)
@@ -162,138 +186,265 @@ export function TrafficSignalSettings({
                             Remove controller
                         </button>
                     </div>
-                    <div
-                        aria-label="Signal phases"
-                        className={styles.segmented}
-                    >
-                        {phases.map((phase, index) => (
-                            <button
-                                key={phase.id}
-                                aria-pressed={selectedPhase?.id === phase.id}
-                                className={styles.segment}
-                                type="button"
-                                onClick={() => setSelectedPhaseId(phase.id)}
-                            >
-                                Phase {index + 1}
-                            </button>
-                        ))}
+                    {currentDraft === null ? (
                         <button
                             className={styles.segment}
+                            disabled={currentDraft !== null}
                             type="button"
-                            onClick={() =>
-                                showEditResult(addTrafficSignalPhase(nodeId))
-                            }
+                            onClick={() => {
+                                setProgramDraft({
+                                    baseController: controller,
+                                    controller,
+                                    nodeId,
+                                });
+                                setEditError(null);
+                            }}
                         >
-                            Add phase
+                            Edit phases and green movements
                         </button>
-                    </div>
-                    <label className={styles.crosswalkInstruction}>
-                        Yellow transition (seconds)
-                        <input
-                            aria-label="Yellow duration in seconds"
-                            max={10}
-                            min={MIN_SIGNAL_YELLOW_SECONDS}
-                            step={0.1}
-                            type="number"
-                            value={controller.yellowSeconds}
-                            onChange={(event) =>
-                                showEditResult(
-                                    setTrafficSignalTransitionDurations(
-                                        nodeId,
-                                        Number(event.currentTarget.value),
-                                        controller.allRedSeconds,
-                                    ),
-                                )
-                            }
-                        />
-                    </label>
-                    <label className={styles.crosswalkInstruction}>
-                        All-red clearance (seconds)
-                        <input
-                            aria-label="All-red duration in seconds"
-                            max={10}
-                            min={MIN_SIGNAL_ALL_RED_SECONDS}
-                            step={0.1}
-                            type="number"
-                            value={controller.allRedSeconds}
-                            onChange={(event) =>
-                                showEditResult(
-                                    setTrafficSignalTransitionDurations(
-                                        nodeId,
-                                        controller.yellowSeconds,
-                                        Number(event.currentTarget.value),
-                                    ),
-                                )
-                            }
-                        />
-                    </label>
-                    {selectedPhase === undefined ? null : (
+                    ) : (
                         <>
-                            <label className={styles.crosswalkInstruction}>
-                                Green duration (seconds)
+                            <div
+                                aria-label="Signal phases"
+                                className={styles.segmented}
+                            >
+                                {editableController?.phases.map(
+                                    (phase, index) => (
+                                        <button
+                                            key={phase.id}
+                                            aria-pressed={
+                                                selectedPhase?.id === phase.id
+                                            }
+                                            className={styles.segment}
+                                            type="button"
+                                            onClick={() =>
+                                                setSelectedPhaseId(phase.id)
+                                            }
+                                        >
+                                            Phase {index + 1}
+                                        </button>
+                                    ),
+                                )}
+                                <button
+                                    className={styles.segment}
+                                    type="button"
+                                    onClick={() =>
+                                        updateDraft((draft) => ({
+                                            ...draft,
+                                            phases: [
+                                                ...draft.phases,
+                                                {
+                                                    id: createDraftPhaseId(
+                                                        nodeId,
+                                                        draft.phases,
+                                                    ),
+                                                    greenSeconds: 18,
+                                                    movementConnectionIds: [],
+                                                },
+                                            ],
+                                        }))
+                                    }
+                                >
+                                    Add phase
+                                </button>
+                            </div>
+                            <p className={styles.crosswalkInstruction}>
+                                Choose the movements that get a green light in
+                                this phase.
+                            </p>
+                            <label className={styles.settingGroup}>
+                                Green time
                                 <input
                                     aria-label="Green duration in seconds"
                                     max={120}
                                     min={1}
                                     type="number"
-                                    value={selectedPhase.greenSeconds}
+                                    value={selectedPhase?.greenSeconds ?? 18}
                                     onChange={(event) =>
-                                        showEditResult(
-                                            setTrafficSignalPhaseDuration(
-                                                nodeId,
-                                                selectedPhase.id,
-                                                Number(
-                                                    event.currentTarget.value,
-                                                ),
+                                        selectedPhase &&
+                                        updateDraft((draft) => ({
+                                            ...draft,
+                                            phases: draft.phases.map((phase) =>
+                                                phase.id === selectedPhase.id
+                                                    ? {
+                                                          ...phase,
+                                                          greenSeconds: Number(
+                                                              event
+                                                                  .currentTarget
+                                                                  .value,
+                                                          ),
+                                                      }
+                                                    : phase,
                                             ),
-                                        )
+                                        }))
                                     }
                                 />
+                                seconds
                             </label>
-                            <div aria-label="Permitted lane movements">
-                                {nodeMovements.map((connection) => {
-                                    const sourceLane = graph.lanes.find(
-                                        (lane) =>
-                                            lane.id === connection.sourceLaneId,
-                                    );
-                                    const movementLabel = `${sourceLane?.segmentId ?? 'Lane'} ${sourceLane === undefined ? '' : sourceLane.index + 1} ${connection.movement}`;
-                                    return (
-                                        <label key={connection.id}>
-                                            <input
-                                                aria-label={movementLabel}
-                                                checked={selectedPhase.movementConnectionIds.includes(
-                                                    connection.id,
-                                                )}
-                                                type="checkbox"
-                                                onChange={() =>
-                                                    showEditResult(
-                                                        toggleTrafficSignalPhaseMovement(
-                                                            nodeId,
-                                                            selectedPhase.id,
-                                                            connection.id,
-                                                        ),
-                                                    )
+                            <label className={styles.settingGroup}>
+                                Yellow time
+                                <input
+                                    aria-label="Yellow duration in seconds"
+                                    max={10}
+                                    min={MIN_SIGNAL_YELLOW_SECONDS}
+                                    step={0.1}
+                                    type="number"
+                                    value={
+                                        editableController?.yellowSeconds ??
+                                        controller.yellowSeconds
+                                    }
+                                    onChange={(event) =>
+                                        updateDraft((draft) => ({
+                                            ...draft,
+                                            yellowSeconds: Number(
+                                                event.currentTarget.value,
+                                            ),
+                                        }))
+                                    }
+                                />
+                                seconds
+                            </label>
+                            <label className={styles.settingGroup}>
+                                All-red time
+                                <input
+                                    aria-label="All-red duration in seconds"
+                                    max={10}
+                                    min={MIN_SIGNAL_ALL_RED_SECONDS}
+                                    step={0.1}
+                                    type="number"
+                                    value={
+                                        editableController?.allRedSeconds ??
+                                        controller.allRedSeconds
+                                    }
+                                    onChange={(event) =>
+                                        updateDraft((draft) => ({
+                                            ...draft,
+                                            allRedSeconds: Number(
+                                                event.currentTarget.value,
+                                            ),
+                                        }))
+                                    }
+                                />
+                                seconds
+                            </label>
+                            <div
+                                aria-label="Permitted lane movements"
+                                className={styles.signalMovementGroups}
+                            >
+                                {movementGroups.map((group) => (
+                                    <fieldset
+                                        key={`${group.approach}-${group.laneIndex}`}
+                                        className={styles.signalMovementGroup}
+                                    >
+                                        <legend>
+                                            {group.approach} approach · Lane{' '}
+                                            {group.laneIndex}
+                                        </legend>
+                                        {group.connections.map((connection) => (
+                                            <label
+                                                key={connection.id}
+                                                className={
+                                                    styles.signalMovementOption
                                                 }
-                                            />
-                                            {movementLabel}
-                                        </label>
-                                    );
-                                })}
+                                            >
+                                                <input
+                                                    aria-label={`${group.approach} lane ${group.laneIndex} ${connection.movement}`}
+                                                    checked={
+                                                        selectedPhase?.movementConnectionIds.includes(
+                                                            connection.id,
+                                                        ) ?? false
+                                                    }
+                                                    type="checkbox"
+                                                    onChange={() =>
+                                                        selectedPhase &&
+                                                        updateDraft(
+                                                            (draft) => ({
+                                                                ...draft,
+                                                                phases: draft.phases.map(
+                                                                    (phase) =>
+                                                                        phase.id !==
+                                                                        selectedPhase.id
+                                                                            ? phase
+                                                                            : {
+                                                                                  ...phase,
+                                                                                  movementConnectionIds:
+                                                                                      phase.movementConnectionIds.includes(
+                                                                                          connection.id,
+                                                                                      )
+                                                                                          ? phase.movementConnectionIds.filter(
+                                                                                                (
+                                                                                                    id,
+                                                                                                ) =>
+                                                                                                    id !==
+                                                                                                    connection.id,
+                                                                                            )
+                                                                                          : [
+                                                                                                ...phase.movementConnectionIds,
+                                                                                                connection.id,
+                                                                                            ],
+                                                                              },
+                                                                ),
+                                                            }),
+                                                        )
+                                                    }
+                                                />
+                                                {connection.movement ===
+                                                'straight'
+                                                    ? 'Straight'
+                                                    : `${connection.movement === 'left' ? 'Left' : 'Right'} turn`}
+                                            </label>
+                                        ))}
+                                    </fieldset>
+                                ))}
+                            </div>
+                            <div className={styles.segmented}>
+                                <button
+                                    className={styles.segment}
+                                    type="button"
+                                    onClick={() => {
+                                        if (currentDraft !== null) {
+                                            const result =
+                                                saveTrafficSignalControllerDraft(
+                                                    currentDraft,
+                                                );
+                                            showEditResult(result);
+                                            if (result.success)
+                                                setProgramDraft(null);
+                                        }
+                                    }}
+                                >
+                                    Save changes
+                                </button>
+                                <button
+                                    className={styles.segment}
+                                    type="button"
+                                    onClick={() => {
+                                        setProgramDraft(null);
+                                        setEditError(null);
+                                    }}
+                                >
+                                    Cancel
+                                </button>
                             </div>
                             <button
                                 className={styles.segment}
-                                disabled={phases.length <= 1}
+                                disabled={
+                                    (editableController?.phases.length ?? 0) <=
+                                        1 || selectedPhase === undefined
+                                }
                                 type="button"
                                 onClick={() =>
-                                    showEditResult(
-                                        removeTrafficSignalPhase(
-                                            nodeId,
-                                            selectedPhase.id,
+                                    selectedPhase &&
+                                    updateDraft((draft) => ({
+                                        ...draft,
+                                        phases: draft.phases.filter(
+                                            (phase) =>
+                                                phase.id !== selectedPhase.id,
                                         ),
-                                    )
+                                    }))
                                 }
                             >
-                                Remove selected phase
+                                Remove this phase
                             </button>
                         </>
                     )}
@@ -309,4 +460,70 @@ export function TrafficSignalSettings({
             )}
         </section>
     );
+
+    function updateDraft(
+        update: (
+            controller: JunctionTrafficSignalController,
+        ) => JunctionTrafficSignalController,
+    ): void {
+        if (
+            currentDraft === null ||
+            nodeId === null ||
+            controller === undefined
+        )
+            return;
+        setProgramDraft({
+            baseController: controller,
+            controller: update(currentDraft),
+            nodeId,
+        });
+        setEditError(null);
+    }
+}
+
+function groupMovementsByIncomingLane(
+    connections: readonly LaneConnection[],
+    lanes: readonly Lane[],
+): readonly SignalMovementGroup[] {
+    const groups = new Map<string, SignalMovementGroup>();
+    for (const connection of connections) {
+        const lane = lanes.find(
+            (candidate) => candidate.id === connection.sourceLaneId,
+        );
+        if (lane === undefined) continue;
+        const approach = getApproachDirection(lane);
+        const key = `${approach}|${lane.id}`;
+        const previous = groups.get(key);
+        groups.set(key, {
+            approach,
+            laneIndex: lane.index + 1,
+            connections: [...(previous?.connections ?? []), connection],
+        });
+    }
+    return [...groups.values()];
+}
+
+function getApproachDirection(lane: Lane): string {
+    const end = lane.centerline.at(-1);
+    const previous = lane.centerline.at(-2);
+    if (end === undefined || previous === undefined) return 'Road';
+    const dx = previous.x - end.x;
+    const dz = previous.z - end.z;
+    if (Math.abs(dx) > Math.abs(dz)) return dx > 0 ? 'East' : 'West';
+    return dz > 0 ? 'North' : 'South';
+}
+
+function createDraftPhaseId(
+    nodeId: RoadNodeId,
+    phases: JunctionTrafficSignalController['phases'],
+): string {
+    let phaseNumber: number = phases.length + 1;
+    while (
+        phases.some(
+            (phase) => phase.id === `${nodeId}:manual-phase:${phaseNumber}`,
+        )
+    ) {
+        phaseNumber += 1;
+    }
+    return `${nodeId}:manual-phase:${phaseNumber}`;
 }

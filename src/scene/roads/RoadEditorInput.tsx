@@ -614,12 +614,20 @@ export function RoadEditorInput(): ReactElement {
     function onClick(event: ThreeEvent<MouseEvent>): void {
         event.stopPropagation();
 
+        const isTouchClick: boolean = isTouchClickPending.current;
+        isTouchClickPending.current = false;
+
         if (useTouchGestureStore.getState().consumeEditorClickSuppression()) {
             return;
         }
 
-        if (isTouchClickPending.current) {
-            isTouchClickPending.current = false;
+        if (
+            isTouchClick &&
+            (activeCategory !== 'junctions' ||
+                isLaneConnectorActive ||
+                isApproachPriorityActive ||
+                selectionMode !== 'none')
+        ) {
             return;
         }
 

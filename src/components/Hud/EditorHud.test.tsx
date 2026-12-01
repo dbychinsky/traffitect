@@ -49,7 +49,7 @@ describe('EditorHud', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Junctions' }));
         expect(
             screen.getByText(
-                'Select an intersection to edit its junction tools.',
+                'Tap or click an intersection on the map to select it.',
             ),
         ).toBeInTheDocument();
         expect(
