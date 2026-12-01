@@ -942,9 +942,19 @@ function createNetworkFromInsertion(
             trafficSigns: insertion.trafficSigns,
         }),
         ...(markingConfiguration === undefined ? {} : { markingConfiguration }),
-        ...(insertion.trafficSignalControllers.length === 0
+        ...(insertion.trafficSignalControllers.every(
+            (controller) =>
+                !insertion.nodes.some((node) => node.id === controller.nodeId),
+        )
             ? {}
-            : { trafficSignalControllers: insertion.trafficSignalControllers }),
+            : {
+                  trafficSignalControllers:
+                      insertion.trafficSignalControllers.filter((controller) =>
+                          insertion.nodes.some(
+                              (node) => node.id === controller.nodeId,
+                          ),
+                      ),
+              }),
     };
 }
 

@@ -9,6 +9,8 @@ import { buildIntersectionConflicts } from '#/traffic/intersections/intersection
 export const DEFAULT_SIGNAL_GREEN_SECONDS: number = 18;
 export const DEFAULT_SIGNAL_YELLOW_SECONDS: number = 3;
 export const DEFAULT_SIGNAL_ALL_RED_SECONDS: number = 1;
+export const MIN_SIGNAL_YELLOW_SECONDS: number = 1;
+export const MIN_SIGNAL_ALL_RED_SECONDS: number = 1;
 
 export interface TrafficSignalPhase {
     readonly id: string;
@@ -188,9 +190,9 @@ export function validateTrafficSignalController(
 
     if (
         !Number.isFinite(controller.yellowSeconds) ||
-        controller.yellowSeconds < 0 ||
+        controller.yellowSeconds < MIN_SIGNAL_YELLOW_SECONDS ||
         !Number.isFinite(controller.allRedSeconds) ||
-        controller.allRedSeconds < 0 ||
+        controller.allRedSeconds < MIN_SIGNAL_ALL_RED_SECONDS ||
         controller.phases.length === 0
     ) {
         return 'invalid-phase';

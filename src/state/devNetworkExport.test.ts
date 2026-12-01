@@ -121,6 +121,33 @@ describe('devNetworkExport', () => {
         ).toThrow(/unsafe/);
     });
 
+    it('exports a stale controller disabled so the edited network can be imported', () => {
+        const network = PERPENDICULAR_T_JUNCTION_NETWORK;
+        const generated = generateAutomaticSignalProgram(
+            buildLaneGraph(network),
+            'junction',
+        );
+        if (!generated.success) throw new Error('Expected signal program.');
+        const edited = insertRoadSegment(
+            { ...network, trafficSignalControllers: [generated.controller] },
+            'junction',
+            { x: 0, z: 0 },
+            null,
+            { x: 8, z: 8 },
+        );
+        if (!edited.success) throw new Error(edited.error);
+        useRoadEditorStore.setState({ network: edited.network });
+        const restored = parseRoadNetworkJson(exportRoadNetworkJson());
+        expect(restored.trafficSignalControllers?.[0]).toEqual({
+            ...generated.controller,
+            enabled: false,
+        });
+        expect(
+            useRoadEditorStore.getState().network.trafficSignalControllers?.[0]
+                .enabled,
+        ).toBe(true);
+    });
+
     it('round-trips semantic crosswalk overrides', () => {
         const network: RoadNetwork = {
             nodes: [

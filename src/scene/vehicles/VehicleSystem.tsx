@@ -66,7 +66,6 @@ import { createRoadRenderLayout } from '#/roads/roadGeometry';
 import {
     getTrafficControlMarkingOverrides,
     hasLaneMovementConfigurationChanged,
-    hasOnlyMarkingConfigurationChanged,
 } from '#/roads/markings/roadMarkingConfiguration';
 import {
     buildMapCrosswalks,
@@ -75,6 +74,7 @@ import {
 import {
     hasTrafficSignalControllersChangedWithoutGeometry,
     hasTrafficSignsChangedWithoutGeometry,
+    hasOnlyNonSignalMarkingChanges,
 } from '#/scene/vehicles/networkSimulationChanges';
 import { getEffectiveTrafficSignalControllers } from '#/traffic/signals/trafficSignalProgram';
 import {
@@ -152,7 +152,7 @@ export function VehicleSystem(): ReactElement {
     useEffect(() => {
         if (
             simulationRef.current !== null &&
-            hasOnlyMarkingConfigurationChanged(
+            hasOnlyNonSignalMarkingChanges(
                 previousNetworkRef.current,
                 network,
             ) &&
@@ -189,8 +189,15 @@ export function VehicleSystem(): ReactElement {
                 laneGraph,
                 createSimulationOptions(network, laneGraph),
             );
-            automaticTrafficGeneratorRef.current =
-                createAutomaticTrafficGenerator(laneGraph);
+            if (
+                hasLaneMovementConfigurationChanged(
+                    previousNetworkRef.current,
+                    network,
+                )
+            ) {
+                automaticTrafficGeneratorRef.current =
+                    createAutomaticTrafficGenerator(laneGraph);
+            }
             previousNetworkRef.current = network;
             return;
         }

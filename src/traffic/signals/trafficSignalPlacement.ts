@@ -6,9 +6,13 @@ import type {
     LaneMovementType,
 } from '#/traffic/lanes/laneGraph';
 import { validateTrafficSignalController } from '#/traffic/signals/trafficSignalProgram';
+import {
+    JUNCTION_CROSSING_STOP_GAP,
+    JUNCTION_STOP_LINE_DISTANCE,
+} from '#/traffic/vehicles/vehicleSimulationConstants';
+import type { JunctionCrossingStop } from '#/traffic/vehicles/vehicleSimulationTypes';
 
 const SIGNAL_HEAD_DISTANCE: number = 2.8;
-const STOP_LINE_DISTANCE: number = 0.72;
 const SIGNAL_HEAD_HEIGHT: number = 4.1;
 const SIGNAL_SUPPORT_OFFSET: number = 0.72;
 const SUPPORT_CLEARANCE: number = 0.7;
@@ -34,7 +38,14 @@ export interface TrafficSignalPlacement {
 export function createTrafficSignalPlacements(
     network: RoadNetwork,
     graph: LaneGraph,
+    crossingStops: readonly JunctionCrossingStop[] = [],
 ): readonly TrafficSignalPlacement[] {
+    const stopDistancesByApproach = new Map(
+        crossingStops.map((stop) => [
+            `${stop.nodeId}|${stop.segmentId}`,
+            stop.distance + JUNCTION_CROSSING_STOP_GAP,
+        ]),
+    );
     const controllersByNodeId = new Map(
         (network.trafficSignalControllers ?? [])
             .filter(
@@ -69,6 +80,14 @@ export function createTrafficSignalPlacements(
             )[0]?.id,
         ]),
     );
+    const firstConnectionByLane = new Map<string, string>();
+    for (const connection of [...graph.connections].sort((a, b) =>
+        a.id.localeCompare(b.id),
+    )) {
+        if (!firstConnectionByLane.has(connection.sourceLaneId)) {
+            firstConnectionByLane.set(connection.sourceLaneId, connection.id);
+        }
+    }
     const supportPositionsByApproach: Map<string, RoadPoint> = new Map();
     const occupiedSupportPositions: RoadPoint[] = [];
     const signPositions: readonly RoadPoint[] = (
@@ -96,14 +115,18 @@ export function createTrafficSignalPlacements(
             continue;
         }
         const signalPoint = getPointFromEnd(lane, SIGNAL_HEAD_DISTANCE);
-        const stopPoint = getPointFromEnd(lane, STOP_LINE_DISTANCE);
+        const stopDistance =
+            stopDistancesByApproach.get(
+                `${connection.nodeId}|${lane.segmentId}`,
+            ) ?? JUNCTION_STOP_LINE_DISTANCE;
+        const stopPoint = getPointFromEnd(lane, stopDistance);
         if (signalPoint === null || stopPoint === null) {
             continue;
         }
         const halfWidth: number = getRoadWidth(segment.profile) / 2;
         const rightSide: RoadPoint = { x: tangent.z, z: -tangent.x };
         const poleOffset: number = halfWidth + SIGNAL_SUPPORT_OFFSET;
-        const halfStopWidth: number = halfWidth - 0.04;
+        const halfStopWidth: number = lane.width / 2 - 0.02;
         const approachKey: string = `${connection.nodeId}|${lane.segmentId}`;
         const approachConnections = [
             ...(connectionsByApproach.get(approachKey) ?? []),
@@ -143,7 +166,8 @@ export function createTrafficSignalPlacements(
                 polePosition: Object.freeze(polePosition),
                 rotationY: Math.atan2(-tangent.x, -tangent.z),
                 isSupportPrimary: isPrimary,
-                isStopLinePrimary: isPrimary,
+                isStopLinePrimary:
+                    firstConnectionByLane.get(lane.id) === connection.id,
                 stopLineEnd: Object.freeze({
                     x: stopPoint.x + rightSide.x * halfStopWidth,
                     z: stopPoint.z + rightSide.z * halfStopWidth,

@@ -51,7 +51,21 @@ declare global {
  * Serializes the current road network so a scene can be reproduced in tests.
  */
 export function exportRoadNetworkJson(): string {
-    return JSON.stringify(useRoadEditorStore.getState().network, null, 2);
+    const network = useRoadEditorStore.getState().network;
+    if (network.trafficSignalControllers === undefined) {
+        return JSON.stringify(network, null, 2);
+    }
+    const graph = buildLaneGraph(network);
+    const nodeIds = new Set(network.nodes.map((node) => node.id));
+    const trafficSignalControllers = network.trafficSignalControllers
+        .filter((controller) => nodeIds.has(controller.nodeId))
+        .map((controller) =>
+            controller.enabled &&
+            validateTrafficSignalController(graph, controller) !== null
+                ? { ...controller, enabled: false }
+                : controller,
+        );
+    return JSON.stringify({ ...network, trafficSignalControllers }, null, 2);
 }
 
 /**

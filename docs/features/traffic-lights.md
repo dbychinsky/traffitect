@@ -32,18 +32,27 @@ disabled, removed, or invalidated controller uses the existing approach-priority
 behavior. Road edits retain stored controller data for recovery, but a program
 whose connection IDs no longer cover the junction is not admitted by the
 simulation.
+When a junction node is removed, its controller is removed with it.
+Development JSON export preserves invalid programs as disabled controllers so
+they can be imported and repaired without activating them.
+This changes only the exported copy, not the current editor state.
 
 Editing a live program reconciles the simulation without resetting vehicles and
 places the changed controller in an all-red interval before its edited program
 starts. Unchanged programs retain their phase timing when the simulation is
 reconciled.
+Yellow and all-red intervals must each be at least one second, including in
+imported enabled programs.
+These minimums are simulation safeguards, not regulatory timing calculations.
 
 ## Geometry and presentation
 
 Signal heads use circular red, yellow, and green indications with movement
 arrows, supported on roadside poles and short mast arms. Each incoming lane
-movement has a head; a shared approach support and stop line are placed once per
-incoming road. The selected Traffic Lights tool shows movement trajectories and
+movement has a head; a shared approach support is placed once per incoming road.
+Each incoming lane has a stop line at the simulation's effective crossing or
+control-line stop distance, or the default junction stop distance.
+The selected Traffic Lights tool shows movement trajectories and
 their current phase status. The compact settings are available in desktop and
 mobile HUD layouts.
 

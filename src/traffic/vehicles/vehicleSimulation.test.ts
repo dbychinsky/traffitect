@@ -645,6 +645,55 @@ describe('VehicleSimulation', () => {
         ).toBe('all-red');
     });
 
+    it('validates a new signal program against the current graph while an old connection is occupied', () => {
+        const graph = createXIntersectionGraph();
+        const oldConnection = graph.connections.find(
+            (connection) => connection.nodeId === 'center',
+        );
+        if (oldConnection === undefined)
+            throw new Error('Expected connection.');
+        const simulation = new VehicleSimulation(graph, null, {
+            fixedStepSeconds: 0.02,
+        });
+        const route = createRouteFromConnection(graph, oldConnection.id);
+        expect(simulation.spawn('occupant', route)).not.toBeNull();
+        for (
+            let step = 0;
+            step < 1000 &&
+            simulation.getVehicle('occupant')?.path?.kind !== 'connection';
+            step += 1
+        ) {
+            simulation.advance(0.02);
+        }
+        expect(simulation.getVehicle('occupant')?.path?.id).toBe(
+            oldConnection.id,
+        );
+        const nextGraph = {
+            ...graph,
+            connections: graph.connections.filter(
+                (connection) => connection.id !== oldConnection.id,
+            ),
+            trajectories: graph.trajectories.filter(
+                (trajectory) => trajectory.connectionId !== oldConnection.id,
+            ),
+        };
+        const generated = generateAutomaticSignalProgram(nextGraph, 'center');
+        if (!generated.success)
+            throw new Error(`Expected signal program: ${generated.error}`);
+        const reconciled = simulation.reconcileLaneGraph(nextGraph, {
+            trafficSignalControllers: [generated.controller],
+        });
+        expect(reconciled.getVehicle('occupant')?.path?.id).toBe(
+            oldConnection.id,
+        );
+        expect(reconciled.getTrafficSignalNodeIds()).toContain('center');
+        expect(reconciled.getTrafficSignalSnapshot('center')?.interval).toBe(
+            'all-red',
+        );
+        advanceSimulation(reconciled, 5, 0.02);
+        expect(reconciled.getTrafficSignalNodeIds()).toContain('center');
+    });
+
     it('keeps vehicles with different destinations independent', () => {
         const graph: LaneGraph = buildLaneGraph(
             createNetwork([

@@ -34,7 +34,10 @@ import {
     getLaneUseControlSignOverrides,
     getLaneMovementConfigurations,
 } from '#/roads/markings/roadMarkingConfiguration';
-import { buildMapCrosswalks } from '#/scene/roads/mapCrosswalks';
+import {
+    buildMapCrosswalks,
+    createCrossingStops,
+} from '#/scene/roads/mapCrosswalks';
 import {
     calculateCurveGuideLabelPoint,
     createPreviewRoad,
@@ -199,6 +202,17 @@ export function RoadNetwork(): ReactElement {
     const crosswalks: readonly RoadCrosswalk[] = useMemo(
         () => buildMapCrosswalks(network, layout, laneGraph, markingStandard),
         [laneGraph, layout, markingStandard, network],
+    );
+    const signalCrossingStops = useMemo(
+        () =>
+            createCrossingStops(
+                crosswalks,
+                laneGraph,
+                getTrafficSigns(network),
+                markingStandard,
+                getTrafficControlMarkingOverrides(network),
+            ),
+        [crosswalks, laneGraph, network, markingStandard],
     );
     const pavementWordPlacements = useMemo(
         () =>
@@ -394,7 +408,11 @@ export function RoadNetwork(): ReactElement {
                 layout={layout}
                 treatment={CURRENT_MAP_ROADSIDE_TREATMENT}
             />
-            <TrafficSignalMeshes graph={laneGraph} network={network} />
+            <TrafficSignalMeshes
+                graph={laneGraph}
+                network={network}
+                crossingStops={signalCrossingStops}
+            />
             <TrafficSignalMovementOverlay graph={laneGraph} network={network} />
             <Suspense fallback={null}>
                 <TrafficSignMeshes

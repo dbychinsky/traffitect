@@ -219,6 +219,7 @@ export class VehicleSimulation {
         graph: LaneGraph,
         route: VehicleRoute | null = null,
         options: VehicleSimulationOptions = {},
+        signalValidationGraph: LaneGraph = graph,
     ) {
         this.simulationOptions = { ...options };
         this.fixedStepSeconds = resolveFixedStepSeconds(
@@ -267,7 +268,10 @@ export class VehicleSimulation {
         for (const controller of options.trafficSignalControllers ?? []) {
             if (
                 controller.enabled &&
-                validateTrafficSignalController(graph, controller) === null
+                validateTrafficSignalController(
+                    signalValidationGraph,
+                    controller,
+                ) === null
             ) {
                 signalControllers.set(controller.nodeId, controller);
                 signalRuntimes.set(
@@ -327,6 +331,7 @@ export class VehicleSimulation {
             admittedConnectionGraph,
             null,
             { ...this.simulationOptions, ...options },
+            nextGraph,
         );
         nextSimulation.junctionCoordinator.restoreCourtesySnapshot(
             this.junctionCoordinator.createCourtesySnapshot(),
@@ -1222,6 +1227,7 @@ export class VehicleSimulation {
                 state.approachDistance ?? 0,
                 state.speed ?? 0,
                 this.comfortableBrakingDeceleration,
+                this.getYieldStopDistance(state.connectionId),
             ),
         };
     }

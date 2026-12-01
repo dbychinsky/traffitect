@@ -14,6 +14,7 @@ export function resolveTrafficSignalAdmission(
     approachDistance: number,
     speed: number,
     comfortableBrakingDeceleration: number,
+    stopLineDistance: number = JUNCTION_STOP_LINE_DISTANCE,
 ): TrafficSignalAdmission {
     if (indication === 'red') {
         return 'stopped';
@@ -25,7 +26,7 @@ export function resolveTrafficSignalAdmission(
     const brakingDistance: number =
         (speed * speed) / (2 * comfortableBrakingDeceleration);
     const distanceToStopLine: number = Math.max(
-        approachDistance - JUNCTION_STOP_LINE_DISTANCE,
+        approachDistance - stopLineDistance,
         0,
     );
     return brakingDistance > distanceToStopLine + DISTANCE_EPSILON

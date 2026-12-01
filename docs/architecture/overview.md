@@ -406,7 +406,8 @@ vehicle data.
   controllers against the imported LaneGraph. A road edit may leave an enabled
   controller stale; such a controller is retained for editing/recovery but is
   excluded from simulation admission, which falls back to existing approach
-  priority.
+  priority. Export marks stale controllers disabled so the network can be
+  imported safely. Controllers whose nodes are removed are pruned.
 - `VehicleSimulation.reconcileLaneGraph` preserves vehicle state and unchanged
   signal timers. A changed program starts with all-red. `VehicleSystem` publishes
   coarse phase snapshots to a scene presentation store; per-frame vehicle and

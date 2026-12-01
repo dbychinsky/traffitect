@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { createRoadNetwork } from '#/roads/network';
-import { hasTrafficSignsChangedWithoutGeometry } from '#/scene/vehicles/networkSimulationChanges';
+import {
+    hasOnlyNonSignalMarkingChanges,
+    hasTrafficSignalControllersChangedWithoutGeometry,
+    hasTrafficSignsChangedWithoutGeometry,
+} from '#/scene/vehicles/networkSimulationChanges';
 
 describe('hasTrafficSignsChangedWithoutGeometry', () => {
     it('detects a sign edit with unchanged road geometry', () => {
@@ -26,5 +30,16 @@ describe('hasTrafficSignsChangedWithoutGeometry', () => {
         expect(hasTrafficSignsChangedWithoutGeometry(network, network)).toBe(
             false,
         );
+    });
+});
+
+describe('signal control changes', () => {
+    it('does not classify a signal edit as a marking-only edit', () => {
+        const network = createRoadNetwork();
+        const edited = { ...network, trafficSignalControllers: [] };
+        expect(
+            hasTrafficSignalControllersChangedWithoutGeometry(network, edited),
+        ).toBe(true);
+        expect(hasOnlyNonSignalMarkingChanges(network, edited)).toBe(false);
     });
 });

@@ -15,6 +15,7 @@ import type { JunctionTrafficSignalController } from '#/traffic/signals/trafficS
 import { createTrafficSignalPlacements } from '#/traffic/signals/trafficSignalPlacement';
 import { getTrafficSignalPresentationSnapshot } from '#/traffic/signals/trafficSignalPresentation';
 import type { TrafficSignalInterval } from '#/traffic/signals/trafficSignalRuntime';
+import type { JunctionCrossingStop } from '#/traffic/vehicles/vehicleSimulationTypes';
 
 const SIGNAL_POLE_GEOMETRY = new CylinderGeometry(0.035, 0.06, 4.1, 8);
 const SIGNAL_ARM_GEOMETRY = new BoxGeometry(1, 0.085, 0.085);
@@ -30,15 +31,17 @@ const INACTIVE_COLORS = ['#47191b', '#483d18', '#164226'] as const;
 interface TrafficSignalMeshesProps {
     readonly graph: LaneGraph;
     readonly network: RoadNetwork;
+    readonly crossingStops: readonly JunctionCrossingStop[];
 }
 
 export function TrafficSignalMeshes({
     graph,
     network,
+    crossingStops,
 }: TrafficSignalMeshesProps): ReactElement {
     const placements = useMemo(
-        () => createTrafficSignalPlacements(network, graph),
-        [graph, network],
+        () => createTrafficSignalPlacements(network, graph, crossingStops),
+        [graph, network, crossingStops],
     );
     const controllersByNodeId = useMemo(
         () =>

@@ -20,6 +20,8 @@ import {
 } from '#/state/trafficSignalEditing';
 import {
     validateTrafficSignalController,
+    MIN_SIGNAL_ALL_RED_SECONDS,
+    MIN_SIGNAL_YELLOW_SECONDS,
     type JunctionTrafficSignalController,
 } from '#/traffic/signals/trafficSignalProgram';
 import styles from './EditorHud.module.css';
@@ -190,7 +192,7 @@ export function TrafficSignalSettings({
                         <input
                             aria-label="Yellow duration in seconds"
                             max={10}
-                            min={0}
+                            min={MIN_SIGNAL_YELLOW_SECONDS}
                             step={0.1}
                             type="number"
                             value={controller.yellowSeconds}
@@ -210,7 +212,7 @@ export function TrafficSignalSettings({
                         <input
                             aria-label="All-red duration in seconds"
                             max={10}
-                            min={0}
+                            min={MIN_SIGNAL_ALL_RED_SECONDS}
                             step={0.1}
                             type="number"
                             value={controller.allRedSeconds}

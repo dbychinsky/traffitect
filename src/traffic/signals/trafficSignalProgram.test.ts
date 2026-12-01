@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
     insertRoadSegment,
+    removeRoadSection,
     type RoadNetwork,
     type RoadSegment,
 } from '#/roads/network';
@@ -114,6 +115,31 @@ describe('traffic signal program generation', () => {
         );
     });
 
+    it('rejects zero yellow or all-red clearance', () => {
+        const graph = buildLaneGraph({
+            nodes: NODES,
+            segments: [
+                createSegment('west-road', 'west', 'center'),
+                createSegment('east-road', 'center', 'east'),
+                createSegment('north-road', 'center', 'north'),
+            ],
+        });
+        const result = generateAutomaticSignalProgram(graph, 'center');
+        if (!result.success) throw new Error('Expected signal program.');
+        expect(
+            validateTrafficSignalController(graph, {
+                ...result.controller,
+                yellowSeconds: 0,
+            }),
+        ).toBe('invalid-phase');
+        expect(
+            validateTrafficSignalController(graph, {
+                ...result.controller,
+                allRedSeconds: 0,
+            }),
+        ).toBe('invalid-phase');
+    });
+
     it('does not generate a program for movements without validated trajectories', () => {
         const graph = buildLaneGraph({
             nodes: [
@@ -177,6 +203,29 @@ describe('traffic signal program generation', () => {
                 split.network.trafficSignalControllers,
             ),
         ).toEqual([]);
+    });
+
+    it('removes a controller when its road node is removed', () => {
+        const network = {
+            nodes: [
+                { id: 'a', point: { x: 0, z: 0 } },
+                { id: 'b', point: { x: 1, z: 0 } },
+            ],
+            segments: [createSegment('road', 'a', 'b')],
+            trafficSignalControllers: [
+                {
+                    nodeId: 'a',
+                    enabled: false,
+                    phases: [],
+                    yellowSeconds: 1,
+                    allRedSeconds: 1,
+                },
+            ],
+        };
+        const result = removeRoadSection(network, 'road', { x: 0.5, z: 0 });
+        if (!result.success) throw new Error(result.error);
+        expect(result.network.nodes).toEqual([]);
+        expect(result.network.trafficSignalControllers ?? []).toEqual([]);
     });
 });
 

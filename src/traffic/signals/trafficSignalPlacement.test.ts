@@ -30,7 +30,13 @@ describe('traffic signal placement', () => {
         expect(placements.length).toBeGreaterThan(incomingApproachCount);
         expect(
             placements.filter((placement) => placement.isStopLinePrimary),
-        ).toHaveLength(incomingApproachCount);
+        ).toHaveLength(
+            new Set(
+                graph.connections
+                    .filter((connection) => connection.nodeId === 'junction')
+                    .map((connection) => connection.sourceLaneId),
+            ).size,
+        );
         expect(
             placements.filter((placement) => placement.isSupportPrimary),
         ).toHaveLength(incomingApproachCount);
@@ -42,6 +48,46 @@ describe('traffic signal placement', () => {
                     Number.isFinite(placement.rotationY),
             ),
         ).toBe(true);
+    });
+
+    it('aligns stop lines to each incoming lane and the crossing stop distance', () => {
+        const graph = buildLaneGraph(PERPENDICULAR_T_JUNCTION_NETWORK);
+        const generated = generateAutomaticSignalProgram(graph, 'junction');
+        if (!generated.success) throw new Error('Expected signal program.');
+        const placements = createTrafficSignalPlacements(
+            {
+                ...PERPENDICULAR_T_JUNCTION_NETWORK,
+                trafficSignalControllers: [generated.controller],
+            },
+            graph,
+            [{ nodeId: 'junction', segmentId: 'side-north', distance: 1 }],
+        );
+        for (const placement of placements.filter(
+            (item) => item.isStopLinePrimary,
+        )) {
+            const connection = graph.connections.find(
+                (item) => item.id === placement.connectionId,
+            );
+            const lane = graph.lanes.find(
+                (item) => item.id === connection?.sourceLaneId,
+            );
+            if (lane === undefined) throw new Error('Expected lane.');
+            const end = lane.centerline.at(-1);
+            if (end === undefined) throw new Error('Expected lane end.');
+            const midpoint = {
+                x: (placement.stopLineStart.x + placement.stopLineEnd.x) / 2,
+                z: (placement.stopLineStart.z + placement.stopLineEnd.z) / 2,
+            };
+            expect(
+                Math.hypot(midpoint.x - end.x, midpoint.z - end.z),
+            ).toBeCloseTo(lane.segmentId === 'side-north' ? 1.02 : 0.5);
+            expect(
+                Math.hypot(
+                    placement.stopLineEnd.x - placement.stopLineStart.x,
+                    placement.stopLineEnd.z - placement.stopLineStart.z,
+                ),
+            ).toBeCloseTo(lane.width - 0.04);
+        }
     });
 
     it('keeps disabled controllers present with unlit signal placements', () => {
