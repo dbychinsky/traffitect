@@ -55,6 +55,12 @@ control-line stop distance, or the default junction stop distance.
 The selected Traffic Lights tool shows movement trajectories and
 their current phase status. The compact settings are available in desktop and
 mobile HUD layouts.
+While a phase draft is open, the movement overlay previews the selected draft
+phase rather than the live phase.
+Green lines indicate included movements, red lines indicate conflicts, and
+neutral lines indicate other available movements.
+The traffic signal heads and simulation continue to use the committed program.
+Closing or cancelling the draft returns the overlay to the live presentation.
 Selecting the tool on mobile opens the settings and its automatic-program
 creation action without requiring a separate settings-panel tap.
 

@@ -4,9 +4,11 @@ import { TrafficSignalSettings } from '#/components/Hud/TrafficSignalSettings';
 import { PERPENDICULAR_T_JUNCTION_NETWORK } from '#/roads/junctionRounding.fixture';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 import { useHudStore } from '#/state/hudStore';
+import { useTrafficSignalPreviewStore } from '#/state/trafficSignalPreviewStore';
 
 describe('TrafficSignalSettings', () => {
     beforeEach(() => {
+        useTrafficSignalPreviewStore.getState().setPreview(null);
         useHudStore.setState({
             activeCategory: 'junctions',
             lastToolByCategory: { junctions: 'traffic-lights' },
@@ -21,6 +23,47 @@ describe('TrafficSignalSettings', () => {
             redoStack: [],
             undoStack: [],
         });
+    });
+
+    it('previews the selected draft phase without changing the committed program', () => {
+        const view = render(
+            <TrafficSignalSettings layout="desktop" nodeId="junction" />,
+        );
+        fireEvent.click(
+            screen.getByRole('button', {
+                name: 'Generate and enable automatic program',
+            }),
+        );
+        const controller =
+            useRoadEditorStore.getState().network.trafficSignalControllers?.[0];
+        fireEvent.click(
+            screen.getByRole('button', {
+                name: 'Edit phases and green movements',
+            }),
+        );
+        expect(useTrafficSignalPreviewStore.getState().preview?.phase.id).toBe(
+            controller?.phases[0].id,
+        );
+        if ((controller?.phases.length ?? 0) > 1) {
+            fireEvent.click(screen.getByRole('button', { name: 'Phase 2' }));
+            expect(
+                useTrafficSignalPreviewStore.getState().preview?.phase.id,
+            ).toBe(controller?.phases[1].id);
+        }
+        fireEvent.change(
+            screen.getByRole('spinbutton', {
+                name: 'Green duration in seconds',
+            }),
+            { target: { value: '24' } },
+        );
+        expect(
+            useRoadEditorStore.getState().network.trafficSignalControllers?.[0],
+        ).toBe(controller);
+        expect(
+            useTrafficSignalPreviewStore.getState().preview?.phase.greenSeconds,
+        ).toBe(24);
+        view.unmount();
+        expect(useTrafficSignalPreviewStore.getState().preview).toBeNull();
     });
 
     it.each(['desktop', 'mobile'] as const)(

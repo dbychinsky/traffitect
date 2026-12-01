@@ -1,4 +1,5 @@
 import {
+    useEffect,
     useMemo,
     useState,
     useSyncExternalStore,
@@ -26,6 +27,7 @@ import {
     subscribeToTrafficSignalPresentation,
 } from '#/traffic/signals/trafficSignalPresentation';
 import type { LaneConnection, Lane } from '#/traffic/lanes/laneGraph';
+import { useTrafficSignalPreviewStore } from '#/state/trafficSignalPreviewStore';
 
 interface TrafficSignalSettingsProps {
     readonly layout: 'desktop' | 'mobile';
@@ -80,6 +82,19 @@ export function TrafficSignalSettings({
     const phases = editableController?.phases ?? [];
     const selectedPhase =
         phases.find((phase) => phase.id === selectedPhaseId) ?? phases[0];
+    useEffect(() => {
+        const setPreview = useTrafficSignalPreviewStore.getState().setPreview;
+        if (
+            currentDraft === null ||
+            nodeId === null ||
+            selectedPhase === undefined
+        ) {
+            setPreview(null);
+            return;
+        }
+        setPreview({ nodeId, phase: selectedPhase });
+        return () => setPreview(null);
+    }, [currentDraft, nodeId, selectedPhase]);
     const nodeMovements = useMemo(
         () =>
             nodeId === null
@@ -248,6 +263,11 @@ export function TrafficSignalSettings({
                                     Add phase
                                 </button>
                             </div>
+                            <p className={styles.crosswalkInstruction}>
+                                Preview: the map shows this draft phase. Signal
+                                heads and traffic continue to show the live
+                                program.
+                            </p>
                             <p className={styles.crosswalkInstruction}>
                                 Choose the movements that get a green light in
                                 this phase.

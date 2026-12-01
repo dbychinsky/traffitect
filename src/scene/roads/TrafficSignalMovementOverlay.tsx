@@ -8,9 +8,11 @@ import { getTrafficSignalPresentationSnapshot } from '#/traffic/signals/trafficS
 import { useHudStore } from '#/state/hudStore';
 import { useSyncExternalStore } from 'react';
 import { subscribeToTrafficSignalPresentation } from '#/traffic/signals/trafficSignalPresentation';
+import { useTrafficSignalPreviewStore } from '#/state/trafficSignalPreviewStore';
 
 const MOVEMENT_COLORS = Object.freeze({
     conflicting: '#ff9d39',
+    inactive: '#aeb8c2',
     permitted: '#3fe080',
     stopped: '#ff5959',
     transition: '#ffdc56',
@@ -38,6 +40,7 @@ export function TrafficSignalMovementOverlay({
     const selectedTool = useHudStore(
         (state) => state.lastToolByCategory.junctions,
     );
+    const preview = useTrafficSignalPreviewStore((state) => state.preview);
     const nodeId = selection?.kind === 'junction' ? selection.id : null;
     const isVisible =
         category === 'junctions' && selectedTool === 'traffic-lights';
@@ -57,7 +60,11 @@ export function TrafficSignalMovementOverlay({
         [graph],
     );
     const lines: readonly MovementLine[] = useMemo(() => {
-        if (!isVisible || nodeId === null || controller === undefined) {
+        if (
+            !isVisible ||
+            nodeId === null ||
+            (controller === undefined && preview?.nodeId !== nodeId)
+        ) {
             return [];
         }
         const trajectories = new Map(
@@ -96,7 +103,7 @@ export function TrafficSignalMovementOverlay({
                     },
                 ];
             });
-    }, [controller, graph, isVisible, nodeId]);
+    }, [controller, graph, isVisible, nodeId, preview?.nodeId]);
     useEffect(
         () => () => {
             for (const line of lines) {
@@ -107,10 +114,11 @@ export function TrafficSignalMovementOverlay({
         [lines],
     );
 
+    const selectedPreview = preview?.nodeId === nodeId ? preview : null;
     const phase: TrafficSignalPhase | undefined =
-        controller?.phases[snapshot?.phaseIndex ?? 0];
+        selectedPreview?.phase ?? controller?.phases[snapshot?.phaseIndex ?? 0];
     const greenConnectionIds: ReadonlySet<string> = new Set(
-        snapshot?.interval === 'green'
+        selectedPreview !== null || snapshot?.interval === 'green'
             ? (phase?.movementConnectionIds ?? [])
             : [],
     );
@@ -118,6 +126,7 @@ export function TrafficSignalMovementOverlay({
     const displayedLines = lines.map((line) => {
         const isCurrentGreen = greenConnectionIds.has(line.connectionId);
         const isYellow =
+            selectedPreview === null &&
             snapshot?.interval === 'yellow' &&
             phase?.movementConnectionIds.includes(line.connectionId) === true;
         const conflictsWithGreen = conflicts.some(
@@ -133,8 +142,12 @@ export function TrafficSignalMovementOverlay({
             : isYellow
               ? MOVEMENT_COLORS.transition
               : conflictsWithGreen
-                ? MOVEMENT_COLORS.conflicting
-                : MOVEMENT_COLORS.stopped;
+                ? selectedPreview === null
+                    ? MOVEMENT_COLORS.conflicting
+                    : MOVEMENT_COLORS.stopped
+                : selectedPreview === null
+                  ? MOVEMENT_COLORS.stopped
+                  : MOVEMENT_COLORS.inactive;
         return { color, line };
     });
 
