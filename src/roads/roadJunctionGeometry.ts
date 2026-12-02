@@ -627,12 +627,12 @@ function calculateAdjacentRoadEdgeIntersection(
     const firstEdge: RoadPoint = offsetPoint(
         firstRoad.pathPoints[0],
         firstNormal,
-        -firstRoad.leftBoundaryOffset,
+        firstRoad.rightBoundaryOffset,
     );
     const secondEdge: RoadPoint = offsetPoint(
         secondRoad.pathPoints[0],
         secondNormal,
-        -secondRoad.rightBoundaryOffset,
+        secondRoad.leftBoundaryOffset,
     );
 
     return calculateForwardLineIntersection(
@@ -749,13 +749,13 @@ function createRoadBoundaryEndpoints(
         {
             segmentId: road.segmentId,
             side: 'right',
-            point: offsetPoint(centrePoint, normal, -road.rightBoundaryOffset),
+            point: offsetPoint(centrePoint, normal, road.leftBoundaryOffset),
             direction,
         },
         {
             segmentId: road.segmentId,
             side: 'left',
-            point: offsetPoint(centrePoint, normal, -road.leftBoundaryOffset),
+            point: offsetPoint(centrePoint, normal, road.rightBoundaryOffset),
             direction,
         },
     ];

@@ -15,6 +15,10 @@ const CityScene = lazy(() =>
         default: scene,
     })),
 );
+const DevAsymmetricGeometryFixturePage = import.meta.env.DEV
+    ? lazy(() => import('#/scene/dev/AsymmetricGeometryFixturePage'))
+    : null;
+const DEV_ASYMMETRIC_GEOMETRY_PATH: string = '/dev/asymmetric-geometry';
 
 /**
  * Renders the application shell with the city scene and its controls.
@@ -22,6 +26,24 @@ const CityScene = lazy(() =>
 export default function App(): ReactElement {
     const [isLaneOverlayVisible, setLaneOverlayVisible] = useState(false);
     const interfaceLayout = useInterfaceLayout();
+
+    if (
+        import.meta.env.DEV &&
+        window.location.pathname === DEV_ASYMMETRIC_GEOMETRY_PATH &&
+        DevAsymmetricGeometryFixturePage !== null
+    ) {
+        return (
+            <Suspense
+                fallback={
+                    <div className={styles.sceneLoading} role="status">
+                        Loading geometry fixtures…
+                    </div>
+                }
+            >
+                <DevAsymmetricGeometryFixturePage />
+            </Suspense>
+        );
+    }
 
     return (
         <div className={styles.app}>

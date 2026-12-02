@@ -7,6 +7,7 @@ The wider 020.8.1 feature remains incomplete.
 Asymmetric road profiles are not available for construction or import.
 The 020.8.1b.4 road-section sidewalk and curb geometry checkpoint is complete.
 The 020.8.1b.5 asymmetric multi-road junction geometry checkpoint is complete.
+The 020.8.1b.6 development-only visual fixture checkpoint is complete.
 
 ## Profile model
 
@@ -62,7 +63,6 @@ Asymmetric strips are validated before rendering or point containment queries.
 The validator rejects non-finite coordinates, degenerate paths, intersecting
 boundaries and inverted or degenerate strip triangles with explicit reasons.
 It checks the sampled geometry and does not certify the unsampled analytic curve.
-No visual fixture or screenshots have been produced for asymmetric roads.
 
 ## Geometry implementation steps
 
@@ -118,6 +118,20 @@ No visual fixture or screenshots have been produced for asymmetric roads.
   profiles out of `RoadNetwork` and the editor.
 - Junction polygon consumers continue to use shared `RoadJunctionPolygon`
   points for rendering, pavement containment, and roadside union.
+- Development visual fixtures: available at
+  `http://localhost:5173/dev/asymmetric-geometry` while running `npm run dev`.
+  The page is omitted from production builds and does not route fixtures
+  through `RoadNetwork`, the editor, or import validation.
+  It shows straight 1+2 and 2+3 profile pairs in both orientations, sampled
+  curves, rounded road ends, asymmetric T-junctions, a mixed-profile four-way
+  junction, and rotated/angled approaches.
+  Fixture road strips, rounded caps, junction polygons, pavement containment,
+  curbs, and sidewalks use production geometry builders.
+  The cyan reference paths indicate geometry paths and are not lane markings.
+  Automated fixture tests cover rendered strip widths, cap dimensions,
+  junction mouth continuity, pavement containment, and finite roadside meshes.
+  The visual page is an inspection aid, not acceptance of lane markings,
+  traffic behavior, editing, import, persistence, or mobile construction.
 
 ## Remaining work
 

@@ -108,8 +108,8 @@ describe('asymmetric multi-road junction geometry', () => {
                 z: direction.x,
             };
             const expectedMouthPoints: readonly RoadPoint[] = [
-                offsetPoint(centrePoint, leftNormal, -road.leftBoundaryOffset),
-                offsetPoint(centrePoint, leftNormal, -road.rightBoundaryOffset),
+                offsetPoint(centrePoint, leftNormal, road.leftBoundaryOffset),
+                offsetPoint(centrePoint, leftNormal, road.rightBoundaryOffset),
             ];
             const actualOpeningPoints: readonly RoadPoint[] =
                 junction?.boundarySegments

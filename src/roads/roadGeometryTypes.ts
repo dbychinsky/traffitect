@@ -1,4 +1,8 @@
-import type { RoadPoint, RoadProfile } from '#/roads/model';
+import type {
+    RoadPoint,
+    RoadProfile,
+    RoadProfileDefinition,
+} from '#/roads/model';
 
 /**
  * Describes one visible road section trimmed to meet intersection geometry.
@@ -87,6 +91,34 @@ export interface JunctionBoundaryBezier {
 export interface RoadRenderLayout {
     readonly sections: readonly RoadRenderSection[];
     readonly junctions: readonly RoadJunctionPolygon[];
+}
+
+/**
+ * Contains the geometry required to test paved surface containment.
+ */
+export interface RoadPavementLayout {
+    readonly sections: readonly RoadPavementSection[];
+    readonly junctions: readonly RoadPavementJunction[];
+}
+
+/**
+ * Describes a paved section without network or editor state.
+ */
+export interface RoadPavementSection {
+    readonly profile: RoadProfileDefinition;
+    readonly pathPoints: readonly RoadPoint[];
+    readonly hasStartCap: boolean;
+    readonly hasEndCap: boolean;
+}
+
+/**
+ * Describes polygon or strip geometry used as junction pavement.
+ */
+export interface RoadPavementJunction {
+    readonly points: readonly RoadPoint[];
+    readonly pathPoints: readonly RoadPoint[] | null;
+    readonly pathProfiles:
+        readonly [RoadProfileDefinition, RoadProfileDefinition] | null;
 }
 
 /**

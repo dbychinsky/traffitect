@@ -20,15 +20,13 @@ import {
 } from '#/roads/roadGeometryPrimitives';
 import { getRoadEndCap, ROAD_END_CAP_SEGMENTS } from '#/roads/roadEndCaps';
 import type {
-    RoadJunctionPolygon,
-    RoadRenderLayout,
-    RoadRenderSection,
+    RoadPavementJunction,
+    RoadPavementLayout,
+    RoadPavementSection,
 } from '#/roads/roadGeometry';
 import {
     getRoadProfileDescriptor,
-    getRoadWidth,
     type RoadPoint,
-    type RoadProfile,
     type RoadProfileDefinition,
 } from '#/roads/model';
 import type { RoadsideTreatment } from '#/roads/roadsideTreatment';
@@ -76,14 +74,6 @@ interface RoadsideGeometryBuilder {
     readonly positions: number[];
 }
 
-type RoadsideRenderSection = Omit<RoadRenderSection, 'profile'> & {
-    readonly profile: RoadProfileDefinition;
-};
-
-type RoadsideRenderLayout = Omit<RoadRenderLayout, 'sections'> & {
-    readonly sections: readonly RoadsideRenderSection[];
-};
-
 /**
  * Creates one batched roadside geometry from the exterior pavement union.
  *
@@ -92,7 +82,7 @@ type RoadsideRenderLayout = Omit<RoadRenderLayout, 'sections'> & {
  * The sidewalk replaces the curb: its raised edge meets the asphalt directly.
  */
 export function createRoadsideGeometry(
-    layout: RoadsideRenderLayout,
+    layout: RoadPavementLayout,
     treatment: RoadsideTreatment,
 ): BufferGeometry {
     const geometry: BufferGeometry = new BufferGeometry();
@@ -131,12 +121,12 @@ export function createRoadsideGeometry(
  * Hole contours are omitted. Roadside bands are still built around holes.
  */
 export function createExteriorPavementContours(
-    layout: RoadsideRenderLayout,
+    layout: RoadPavementLayout,
 ): readonly (readonly RoadPoint[])[] {
     return createExteriorContoursFromUnion(createPavementUnion(layout));
 }
 
-function createPavementUnion(layout: RoadsideRenderLayout): MultiPolygon {
+function createPavementUnion(layout: RoadPavementLayout): MultiPolygon {
     const pavementPolygons: readonly Polygon[] = [
         ...layout.sections.map(createSectionPavementPolygon),
         ...layout.junctions.flatMap(createJunctionPavementPolygons),
@@ -220,7 +210,7 @@ function removeShortContourEdges(
     return result;
 }
 
-function createSectionPavementPolygon(section: RoadsideRenderSection): Polygon {
+function createSectionPavementPolygon(section: RoadPavementSection): Polygon {
     const descriptor = getRoadProfileDescriptor(section.profile);
 
     return [
@@ -235,7 +225,7 @@ function createSectionPavementPolygon(section: RoadsideRenderSection): Polygon {
 }
 
 function createSectionEndCapPolygons(
-    section: RoadsideRenderSection,
+    section: RoadPavementSection,
 ): readonly Polygon[] {
     const startCap = section.hasStartCap
         ? getRoadEndCap(section.pathPoints, section.profile, 'start')
@@ -267,7 +257,7 @@ function createSectionEndCapPolygons(
 }
 
 function createJunctionPavementPolygons(
-    junction: RoadJunctionPolygon,
+    junction: RoadPavementJunction,
 ): readonly Polygon[] {
     if (junction.pathPoints === null || junction.pathProfiles === null) {
         return createJunctionTrianglePolygons(junction.points);
@@ -996,8 +986,8 @@ function toVector2(point: RoadPoint): Vector2 {
     return new Vector2(point.x, point.z);
 }
 
-function getRoadWidthFromProfile(profile: RoadProfile): number {
-    return getRoadWidth(profile);
+function getRoadWidthFromProfile(profile: RoadProfileDefinition): number {
+    return getRoadProfileDescriptor(profile).pavedWidth;
 }
 
 function calculateDistance(first: RoadPoint, second: RoadPoint): number {

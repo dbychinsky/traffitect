@@ -45,6 +45,9 @@ import type {
 } from '#/roads/roadGeometryTypes';
 export type {
     JunctionBoundarySegment,
+    RoadPavementJunction,
+    RoadPavementLayout,
+    RoadPavementSection,
     RoadJunctionPolygon,
     RoadRenderLayout,
     RoadRenderSection,
@@ -194,7 +197,10 @@ function createSegmentPath(
         : createCurvedRoadPath([points[0], segment.controlPoint, points[1]]);
 }
 
-function trimRoadPath(
+/**
+ * Trims a sampled road path by distances measured from its two endpoints.
+ */
+export function trimRoadPath(
     points: readonly RoadPoint[],
     startTrim: number,
     endTrim: number,

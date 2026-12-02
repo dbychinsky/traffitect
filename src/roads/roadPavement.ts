@@ -1,6 +1,5 @@
 import {
     getRoadProfileDescriptor,
-    getRoadWidth,
     type RoadPoint,
     type RoadProfileDefinition,
 } from '#/roads/model';
@@ -12,7 +11,7 @@ import {
     triangulateRoadPolygon,
 } from '#/roads/roadGeometryPrimitives';
 import type {
-    RoadRenderLayout,
+    RoadPavementLayout,
     VehiclePavementViolation,
 } from '#/roads/roadGeometryTypes';
 import { validateProfileRoadStrip } from '#/roads/roadStripValidation';
@@ -66,7 +65,7 @@ function appendEndCapTriangles(
  * Checks whether every sampled vehicle footprint stays on rendered pavement.
  */
 export function isVehiclePathWithinPavement(
-    layout: RoadRenderLayout,
+    layout: RoadPavementLayout,
     pathPoints: readonly RoadPoint[],
     vehicleLength: number,
     vehicleWidth: number,
@@ -89,7 +88,7 @@ export function isVehiclePathWithinPavement(
  * Returns the first sampled footprint corner outside rendered pavement.
  */
 export function findFirstVehiclePavementViolation(
-    layout: RoadRenderLayout,
+    layout: RoadPavementLayout,
     pathPoints: readonly RoadPoint[],
     vehicleLength: number,
     vehicleWidth: number,
@@ -192,7 +191,7 @@ function getPathTangent(
 }
 
 function findOutsideVehicleCorner(
-    layout: RoadRenderLayout,
+    layout: RoadPavementLayout,
     centre: RoadPoint,
     tangent: RoadPoint,
     vehicleLength: number,
@@ -250,11 +249,11 @@ const PAVEMENT_INDEX_ROW_STRIDE: number = 1_000_003;
  * offsets and polygon triangulations, or scanning every road section per point,
  * would make lane graph construction quadratic in the number of road sections.
  */
-const pavementIndexByLayout: WeakMap<RoadRenderLayout, PavementIndex> =
+const pavementIndexByLayout: WeakMap<RoadPavementLayout, PavementIndex> =
     new WeakMap();
 
 function isPointOnRenderedPavement(
-    layout: RoadRenderLayout,
+    layout: RoadPavementLayout,
     point: RoadPoint,
 ): boolean {
     const index: PavementIndex = getPavementIndex(layout);
@@ -288,7 +287,7 @@ function isPointInsideAnyTriangle(
     return false;
 }
 
-function getPavementIndex(layout: RoadRenderLayout): PavementIndex {
+function getPavementIndex(layout: RoadPavementLayout): PavementIndex {
     const cachedIndex: PavementIndex | undefined =
         pavementIndexByLayout.get(layout);
 
@@ -330,13 +329,19 @@ function getPavementIndex(layout: RoadRenderLayout): PavementIndex {
         if (junction.pathPoints === null) {
             appendPolygonTriangles(triangles, junction.points);
         } else if (junction.pathProfiles !== null) {
+            const startDescriptor = getRoadProfileDescriptor(
+                junction.pathProfiles[0],
+            );
+            const endDescriptor = getRoadProfileDescriptor(
+                junction.pathProfiles[1],
+            );
             appendRoadStripTriangles(
                 triangles,
                 junction.pathPoints,
-                getRoadWidth(junction.pathProfiles[0]) / 2,
-                -getRoadWidth(junction.pathProfiles[0]) / 2,
-                getRoadWidth(junction.pathProfiles[1]) / 2,
-                -getRoadWidth(junction.pathProfiles[1]) / 2,
+                startDescriptor.rightBoundaryOffset,
+                startDescriptor.leftBoundaryOffset,
+                endDescriptor.rightBoundaryOffset,
+                endDescriptor.leftBoundaryOffset,
             );
         }
     }
