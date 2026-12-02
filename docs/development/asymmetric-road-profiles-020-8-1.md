@@ -81,16 +81,29 @@ No visual fixture or screenshots have been produced for asymmetric roads.
   unconnected endpoints; junction endpoints remain uncapped.
   Symmetric and one-way profiles retain their centered caps and existing
   dimensions.
-- Sidewalks and curbs: not implemented for asymmetric boundaries.
+- Sidewalks and curbs: implemented for asymmetric road sections.
+  Section pavement contours use the descriptor's signed left and right
+  boundaries, matching the rendered strip and point-containment geometry.
+  The existing polygon union, dilation, difference and sidewalk corner
+  smoothing pipeline builds the roadside bands from those contours.
+  Rounded section ends reuse `getRoadEndCap` and its shared 24-segment circle
+  tessellation; connected endpoints do not add a cap polygon.
+  The existing curb width (0.08), curb height (0.07), sidewalk width (0.325)
+  and sidewalk height (0.03) are unchanged.
+  Sidewalks continue to replace curbs rather than adding a second band.
+  Symmetric and one-way roadside geometry remains compatible.
 - Junction geometry: not implemented for asymmetric boundaries.
 - Development fixtures: not implemented.
 
 ## Remaining work
 
-Road surfaces, junctions, curbs, markings, crossings and traffic control
-infrastructure must use those offsets consistently.
-Junction trimming and surfaces, curbs, sidewalks and junction pavement queries
-are not yet integrated with asymmetric offsets.
+Asymmetric junction pavement, roadside geometry and pavement queries are not
+implemented. Existing junction roadside geometry remains centered and is
+unchanged by the section-level roadside support.
+Markings, crossings and traffic control infrastructure must also use the
+asymmetric offsets consistently.
+Junction trimming and surfaces, sidewalks and junction pavement queries are
+not yet integrated with asymmetric offsets.
 The road network, lane connectivity, preview rendering, editing and import
 validation also need support for the new profiles and orientations.
 The implementation must be tested with actual vehicle movement, mixed-profile

@@ -18,12 +18,19 @@ import {
     calculatePolygonSignedArea,
     triangulateRoadPolygon,
 } from '#/roads/roadGeometryPrimitives';
+import { getRoadEndCap, ROAD_END_CAP_SEGMENTS } from '#/roads/roadEndCaps';
 import type {
     RoadJunctionPolygon,
     RoadRenderLayout,
     RoadRenderSection,
 } from '#/roads/roadGeometry';
-import { getRoadWidth, type RoadPoint, type RoadProfile } from '#/roads/model';
+import {
+    getRoadProfileDescriptor,
+    getRoadWidth,
+    type RoadPoint,
+    type RoadProfile,
+    type RoadProfileDefinition,
+} from '#/roads/model';
 import type { RoadsideTreatment } from '#/roads/roadsideTreatment';
 import { ROAD_ELEVATION } from '#/scene/roads/roadRenderGeometry';
 import { sceneColors } from '#/shared/theme/colors';
@@ -59,7 +66,6 @@ const ROAD_SIDEWALK_FILLET_STEP: number = Math.PI / 12;
 const ROAD_SIDEWALK_ELEVATION: number = ROAD_ELEVATION + ROAD_SIDEWALK_HEIGHT;
 const ROAD_WEDGE_MINIMUM_TURN: number = 0.002;
 const ROAD_MINIMUM_CONTOUR_EDGE_LENGTH: number = 0.02;
-const ROAD_END_CAP_SEGMENTS: number = 24;
 const ROAD_SIDEWALK_CORNER_SEGMENTS: number = 12;
 const ROAD_GEOMETRY_EPSILON: number = 0.000001;
 const ROAD_PAVEMENT_SNAP_PRECISION: number = 1_000;
@@ -70,6 +76,14 @@ interface RoadsideGeometryBuilder {
     readonly positions: number[];
 }
 
+type RoadsideRenderSection = Omit<RoadRenderSection, 'profile'> & {
+    readonly profile: RoadProfileDefinition;
+};
+
+type RoadsideRenderLayout = Omit<RoadRenderLayout, 'sections'> & {
+    readonly sections: readonly RoadsideRenderSection[];
+};
+
 /**
  * Creates one batched roadside geometry from the exterior pavement union.
  *
@@ -78,7 +92,7 @@ interface RoadsideGeometryBuilder {
  * The sidewalk replaces the curb: its raised edge meets the asphalt directly.
  */
 export function createRoadsideGeometry(
-    layout: RoadRenderLayout,
+    layout: RoadsideRenderLayout,
     treatment: RoadsideTreatment,
 ): BufferGeometry {
     const geometry: BufferGeometry = new BufferGeometry();
@@ -117,12 +131,12 @@ export function createRoadsideGeometry(
  * Hole contours are omitted. Roadside bands are still built around holes.
  */
 export function createExteriorPavementContours(
-    layout: RoadRenderLayout,
+    layout: RoadsideRenderLayout,
 ): readonly (readonly RoadPoint[])[] {
     return createExteriorContoursFromUnion(createPavementUnion(layout));
 }
 
-function createPavementUnion(layout: RoadRenderLayout): MultiPolygon {
+function createPavementUnion(layout: RoadsideRenderLayout): MultiPolygon {
     const pavementPolygons: readonly Polygon[] = [
         ...layout.sections.map(createSectionPavementPolygon),
         ...layout.junctions.flatMap(createJunctionPavementPolygons),
@@ -206,24 +220,49 @@ function removeShortContourEdges(
     return result;
 }
 
-function createSectionPavementPolygon(section: RoadRenderSection): Polygon {
-    const width: number = getRoadWidth(section.profile);
+function createSectionPavementPolygon(section: RoadsideRenderSection): Polygon {
+    const descriptor = getRoadProfileDescriptor(section.profile);
 
-    return [createRoadPavementRing(section.pathPoints, width, width)];
+    return [
+        createRoadPavementRing(
+            section.pathPoints,
+            descriptor.rightBoundaryOffset,
+            descriptor.rightBoundaryOffset,
+            descriptor.leftBoundaryOffset,
+            descriptor.leftBoundaryOffset,
+        ),
+    ];
 }
 
 function createSectionEndCapPolygons(
-    section: RoadRenderSection,
+    section: RoadsideRenderSection,
 ): readonly Polygon[] {
-    const radius: number = getRoadWidth(section.profile) / 2;
+    const startCap = section.hasStartCap
+        ? getRoadEndCap(section.pathPoints, section.profile, 'start')
+        : null;
+    const endCap = section.hasEndCap
+        ? getRoadEndCap(section.pathPoints, section.profile, 'end')
+        : null;
 
     return [
-        ...(section.hasStartCap
-            ? [createCirclePolygon(section.startPoint, radius)]
-            : []),
-        ...(section.hasEndCap
-            ? [createCirclePolygon(section.endPoint, radius)]
-            : []),
+        ...(startCap === null
+            ? []
+            : [
+                  createCirclePolygon(
+                      startCap.center,
+                      startCap.radius,
+                      ROAD_END_CAP_SEGMENTS,
+                  ),
+              ]),
+        ...(endCap === null
+            ? []
+            : [
+                  createCirclePolygon(
+                      endCap.center,
+                      endCap.radius,
+                      ROAD_END_CAP_SEGMENTS,
+                  ),
+              ]),
     ];
 }
 
@@ -238,8 +277,10 @@ function createJunctionPavementPolygons(
         [
             createRoadPavementRing(
                 junction.pathPoints,
-                getRoadWidthFromProfile(junction.pathProfiles[0]),
-                getRoadWidthFromProfile(junction.pathProfiles[1]),
+                getRoadWidthFromProfile(junction.pathProfiles[0]) / 2,
+                getRoadWidthFromProfile(junction.pathProfiles[1]) / 2,
+                -getRoadWidthFromProfile(junction.pathProfiles[0]) / 2,
+                -getRoadWidthFromProfile(junction.pathProfiles[1]) / 2,
             ),
         ],
     ];
@@ -266,49 +307,44 @@ function createJunctionTrianglePolygons(
 
 function createRoadPavementRing(
     pathPoints: readonly RoadPoint[],
-    startWidth: number,
-    endWidth: number,
+    startRightOffset: number,
+    endRightOffset: number,
+    startLeftOffset: number,
+    endLeftOffset: number,
 ): Ring {
     if (pathPoints.length < 2) {
         return [];
     }
 
-    const leftEdge: readonly RoadPoint[] = createRoadEdgePath(
-        pathPoints,
-        startWidth,
-        endWidth,
-        1,
-    );
     const rightEdge: readonly RoadPoint[] = createRoadEdgePath(
         pathPoints,
-        startWidth,
-        endWidth,
-        -1,
+        startRightOffset,
+        endRightOffset,
+    );
+    const leftEdge: readonly RoadPoint[] = createRoadEdgePath(
+        pathPoints,
+        startLeftOffset,
+        endLeftOffset,
     );
 
-    return createClosedRing([...leftEdge, ...[...rightEdge].reverse()]);
+    return createClosedRing([...rightEdge, ...[...leftEdge].reverse()]);
 }
 
 function createRoadEdgePath(
     pathPoints: readonly RoadPoint[],
-    startWidth: number,
-    endWidth: number,
-    side: 1 | -1,
+    startOffset: number,
+    endOffset: number,
 ): readonly RoadPoint[] {
     const progresses: readonly number[] = calculateProgresses(pathPoints);
 
     return pathPoints.map((_point: RoadPoint, pointIndex: number) => {
         const width: number = interpolateNumber(
-            startWidth,
-            endWidth,
+            startOffset,
+            endOffset,
             smoothStep(progresses[pointIndex]),
         );
 
-        return calculatePathOffsetPoint(
-            pathPoints,
-            pointIndex,
-            (width / 2) * side,
-        );
+        return calculatePathOffsetPoint(pathPoints, pointIndex, width);
     });
 }
 
@@ -739,7 +775,8 @@ function appendPolygonTop(
     }
 
     for (const triangle of triangles) {
-        builder.indices.push(
+        appendNondegenerateTriangle(
+            builder,
             firstVertexIndex + triangle[0],
             firstVertexIndex + triangle[1],
             firstVertexIndex + triangle[2],
@@ -781,15 +818,67 @@ function appendContourFaces(
         appendRoadsideVertex(builder, end, topElevation, color);
         appendRoadsideVertex(builder, start, baseElevation, color);
         appendRoadsideVertex(builder, end, baseElevation, color);
-        builder.indices.push(
+        appendNondegenerateTriangle(
+            builder,
             firstVertexIndex,
             firstVertexIndex + 1,
             firstVertexIndex + 3,
+        );
+        appendNondegenerateTriangle(
+            builder,
             firstVertexIndex,
             firstVertexIndex + 3,
             firstVertexIndex + 2,
         );
     }
+}
+
+function appendNondegenerateTriangle(
+    builder: RoadsideGeometryBuilder,
+    firstIndex: number,
+    secondIndex: number,
+    thirdIndex: number,
+): void {
+    const firstEdge: RoadPoint3D = subtractPosition(
+        builder.positions,
+        secondIndex,
+        firstIndex,
+    );
+    const secondEdge: RoadPoint3D = subtractPosition(
+        builder.positions,
+        thirdIndex,
+        firstIndex,
+    );
+    const doubleArea: number = Math.hypot(
+        firstEdge.y * secondEdge.z - firstEdge.z * secondEdge.y,
+        firstEdge.z * secondEdge.x - firstEdge.x * secondEdge.z,
+        firstEdge.x * secondEdge.y - firstEdge.y * secondEdge.x,
+    );
+
+    if (doubleArea > ROAD_GEOMETRY_EPSILON) {
+        builder.indices.push(firstIndex, secondIndex, thirdIndex);
+    }
+}
+
+interface RoadPoint3D {
+    readonly x: number;
+    readonly y: number;
+    readonly z: number;
+}
+
+function subtractPosition(
+    positions: readonly number[],
+    pointIndex: number,
+    originIndex: number,
+): RoadPoint3D {
+    const pointOffset: number = pointIndex * 3;
+    const originOffset: number = originIndex * 3;
+
+    return {
+        x: positions[pointOffset] - positions[originOffset],
+        y: positions[pointOffset + 1] - positions[originOffset + 1],
+        z: positions[pointOffset + 2] - positions[originOffset + 2],
+    };
 }
 
 function createClosedRing(points: readonly RoadPoint[]): Ring {

@@ -9,9 +9,18 @@ import {
     SHORT_SECTION_BETWEEN_JUNCTIONS_NETWORK,
 } from '#/roads/junctionRounding.fixture';
 import type { BufferGeometry } from 'three';
-import { getRoadWidth, type RoadPoint } from '#/roads/model';
+import {
+    getRoadProfileDescriptor,
+    getRoadWidth,
+    reverseAsymmetricRoadProfile,
+    type RoadPoint,
+    type RoadProfile,
+    type RoadProfileDefinition,
+} from '#/roads/model';
+import { calculatePathOffsetPoint } from '#/roads/roadGeometryPrimitives';
 import {
     createRoadRenderLayout,
+    type RoadRenderSection,
     type RoadRenderLayout,
 } from '#/roads/roadGeometry';
 import type { RoadNetwork } from '#/roads/network';
@@ -20,9 +29,25 @@ import {
     filletReflexVertices,
     createExteriorPavementContours,
     ROAD_CURB_HEIGHT,
+    ROAD_CURB_WIDTH,
     ROAD_SIDEWALK_HEIGHT,
     ROAD_SIDEWALK_WIDTH,
 } from './roadsideRenderGeometry';
+
+const ASYMMETRIC_PROFILES: readonly RoadProfileDefinition[] = [
+    'asymmetric-1-forward-2-backward',
+    'asymmetric-2-forward-1-backward',
+    'asymmetric-2-forward-3-backward',
+    'asymmetric-3-forward-2-backward',
+];
+
+type TestRoadsideSection = Omit<RoadRenderSection, 'profile'> & {
+    readonly profile: RoadProfileDefinition;
+};
+
+type TestRoadsideLayout = Omit<RoadRenderLayout, 'sections'> & {
+    readonly sections: readonly TestRoadsideSection[];
+};
 
 const NETWORK_CASES: readonly (readonly [string, RoadNetwork])[] = [
     ['straight two-lane road', createStraightNetwork('two-lane')],
@@ -44,6 +69,13 @@ const NETWORK_CASES: readonly (readonly [string, RoadNetwork])[] = [
 ];
 
 describe('createRoadsideGeometry', () => {
+    it('preserves curb and sidewalk dimensions', () => {
+        expect(ROAD_CURB_WIDTH).toBe(0.08);
+        expect(ROAD_CURB_HEIGHT).toBe(0.07);
+        expect(ROAD_SIDEWALK_WIDTH).toBe(0.325);
+        expect(ROAD_SIDEWALK_HEIGHT).toBe(0.03);
+    });
+
     describe.each(['curb', 'sidewalk'] as const)(
         '%s treatment',
         (treatment) => {
@@ -196,6 +228,343 @@ describe('createRoadsideGeometry', () => {
             secondGeometry.getIndex()?.array,
         );
     });
+
+    it.each(ASYMMETRIC_PROFILES)(
+        'uses the signed pavement edges for %s roadside bands',
+        (profile) => {
+            const layout = createRoadsideLayout(
+                [
+                    { x: 0, z: 0 },
+                    { x: 10, z: 0 },
+                ],
+                profile,
+            );
+            const descriptor = getRoadProfileDescriptor(profile);
+
+            for (const treatment of ['curb', 'sidewalk'] as const) {
+                const width: number =
+                    treatment === 'curb'
+                        ? ROAD_CURB_WIDTH
+                        : ROAD_SIDEWALK_WIDTH;
+                const geometry = createRoadsideGeometry(layout, treatment);
+
+                expect(
+                    isPointCoveredByTopSurface(
+                        geometry,
+                        5,
+                        descriptor.leftBoundaryOffset - width / 2,
+                        treatment,
+                    ),
+                ).toBe(true);
+                expect(
+                    isPointCoveredByTopSurface(
+                        geometry,
+                        5,
+                        descriptor.rightBoundaryOffset + width / 2,
+                        treatment,
+                    ),
+                ).toBe(true);
+                expect(
+                    isPointCoveredByTopSurface(
+                        geometry,
+                        5,
+                        descriptor.leftBoundaryOffset + 0.01,
+                        treatment,
+                    ),
+                ).toBe(false);
+                expect(
+                    isPointCoveredByTopSurface(
+                        geometry,
+                        5,
+                        descriptor.rightBoundaryOffset - 0.01,
+                        treatment,
+                    ),
+                ).toBe(false);
+                expect(
+                    isPointCoveredByTopSurface(
+                        geometry,
+                        5,
+                        descriptor.leftBoundaryOffset - width - 0.02,
+                        treatment,
+                    ),
+                ).toBe(false);
+                expect(
+                    isPointCoveredByTopSurface(
+                        geometry,
+                        5,
+                        descriptor.rightBoundaryOffset + width + 0.02,
+                        treatment,
+                    ),
+                ).toBe(false);
+                expectGeometryHasNoDegenerateTriangles(geometry);
+            }
+        },
+    );
+
+    it.each(ASYMMETRIC_PROFILES)(
+        'keeps %s pavement contours on the signed exterior boundaries',
+        (profile) => {
+            const layout = createRoadsideLayout(
+                [
+                    { x: 0, z: 0 },
+                    { x: 10, z: 0 },
+                ],
+                profile,
+            );
+            const descriptor = getRoadProfileDescriptor(profile);
+            const contour = createExteriorPavementContours(layout)[0];
+            const crossingZ = getContourCrossingsAtX(contour, 5);
+
+            expect(Math.min(...crossingZ)).toBeCloseTo(
+                descriptor.leftBoundaryOffset,
+                3,
+            );
+            expect(Math.max(...crossingZ)).toBeCloseTo(
+                descriptor.rightBoundaryOffset,
+                3,
+            );
+        },
+    );
+
+    it.each(ASYMMETRIC_PROFILES)(
+        'wraps %s sidewalk geometry around shared rounded caps',
+        (profile) => {
+            const layout = createRoadsideLayout(
+                [
+                    { x: 0, z: 0 },
+                    { x: 10, z: 0 },
+                ],
+                profile,
+            );
+            const descriptor = getRoadProfileDescriptor(profile);
+
+            expect(createExteriorPavementContours(layout)).toHaveLength(1);
+
+            for (const treatment of ['curb', 'sidewalk'] as const) {
+                const bandWidth: number =
+                    treatment === 'curb'
+                        ? ROAD_CURB_WIDTH
+                        : ROAD_SIDEWALK_WIDTH;
+                const geometry = createRoadsideGeometry(layout, treatment);
+                const box = getBoundingBox(geometry);
+
+                expect(box.minimumX).toBeCloseTo(
+                    -descriptor.pavedWidth / 2 - bandWidth,
+                    2,
+                );
+                expect(box.maximumX).toBeCloseTo(
+                    10 + descriptor.pavedWidth / 2 + bandWidth,
+                    2,
+                );
+            }
+        },
+    );
+
+    it('does not add a rounded cap at a connected asymmetric endpoint', () => {
+        const path = [
+            { x: 0, z: 0 },
+            { x: 10, z: 0 },
+        ];
+        const cappedLayout = createRoadsideLayout(
+            path,
+            'asymmetric-1-forward-2-backward',
+        );
+        const connectedLayout: TestRoadsideLayout = {
+            junctions: [],
+            sections: [
+                {
+                    ...cappedLayout.sections[0],
+                    hasStartCap: false,
+                    hasStartJunction: true,
+                },
+            ],
+        };
+        const cappedContour = createExteriorPavementContours(cappedLayout)[0];
+        const connectedContour =
+            createExteriorPavementContours(connectedLayout)[0];
+
+        expect(Math.min(...cappedContour.map(({ x }) => x))).toBeCloseTo(
+            -0.9375,
+            3,
+        );
+        expect(Math.min(...connectedContour.map(({ x }) => x))).toBeCloseTo(
+            0,
+            3,
+        );
+    });
+
+    it.each(ASYMMETRIC_PROFILES)(
+        'places curb bands on both sides of rotated %s roads',
+        (profile) => {
+            const layout = createRoadsideLayout(
+                [
+                    { x: 0, z: 0 },
+                    { x: 0, z: 10 },
+                ],
+                profile,
+            );
+            const descriptor = getRoadProfileDescriptor(profile);
+
+            for (const treatment of ['curb', 'sidewalk'] as const) {
+                const width: number =
+                    treatment === 'curb'
+                        ? ROAD_CURB_WIDTH
+                        : ROAD_SIDEWALK_WIDTH;
+                const geometry = createRoadsideGeometry(layout, treatment);
+
+                expect(
+                    isPointCoveredByTopSurface(
+                        geometry,
+                        -descriptor.rightBoundaryOffset - width / 2,
+                        5,
+                        treatment,
+                    ),
+                ).toBe(true);
+                expect(
+                    isPointCoveredByTopSurface(
+                        geometry,
+                        -descriptor.leftBoundaryOffset + width / 2,
+                        5,
+                        treatment,
+                    ),
+                ).toBe(true);
+                expectGeometryHasNoDegenerateTriangles(geometry);
+            }
+        },
+    );
+
+    it.each([
+        ['asymmetric-1-forward-2-backward', 'asymmetric-2-forward-1-backward'],
+        ['asymmetric-2-forward-3-backward', 'asymmetric-3-forward-2-backward'],
+    ] as const)(
+        'mirrors sidewalk boundaries when reversing %s to %s',
+        (profile, reversedProfile) => {
+            const descriptor = getRoadProfileDescriptor(profile);
+            const reversedDescriptor = getRoadProfileDescriptor(
+                reverseAsymmetricRoadProfile(profile),
+            );
+            const sectionLayout = createRoadsideLayout(
+                [
+                    { x: 0, z: 0 },
+                    { x: 10, z: 0 },
+                ],
+                profile,
+            );
+            const reversedLayout = createRoadsideLayout(
+                [
+                    { x: 0, z: 0 },
+                    { x: 10, z: 0 },
+                ],
+                reversedProfile,
+            );
+            const sidewalk = createRoadsideGeometry(sectionLayout, 'sidewalk');
+            const reversedSidewalk = createRoadsideGeometry(
+                reversedLayout,
+                'sidewalk',
+            );
+
+            expect(reversedDescriptor.leftBoundaryOffset).toBe(
+                -descriptor.rightBoundaryOffset,
+            );
+            expect(reversedDescriptor.rightBoundaryOffset).toBe(
+                -descriptor.leftBoundaryOffset,
+            );
+            expect(getBoundingBox(reversedSidewalk).minimumZ).toBeCloseTo(
+                -getBoundingBox(sidewalk).maximumZ,
+                3,
+            );
+            expect(getBoundingBox(reversedSidewalk).maximumZ).toBeCloseTo(
+                -getBoundingBox(sidewalk).minimumZ,
+                3,
+            );
+        },
+    );
+
+    it.each(ASYMMETRIC_PROFILES)(
+        'creates valid curb and sidewalk meshes along curved %s roads',
+        (profile) => {
+            const layout = createRoadsideLayout(
+                [
+                    { x: 0, z: 0 },
+                    { x: 4, z: 0 },
+                    { x: 8, z: 4 },
+                ],
+                profile,
+            );
+
+            for (const treatment of ['curb', 'sidewalk'] as const) {
+                const geometry = createRoadsideGeometry(layout, treatment);
+                const positions = geometry.getAttribute('position');
+                const descriptor = getRoadProfileDescriptor(profile);
+                const width: number =
+                    treatment === 'curb'
+                        ? ROAD_CURB_WIDTH
+                        : ROAD_SIDEWALK_WIDTH;
+                const leftExterior = calculatePathOffsetPoint(
+                    layout.sections[0].pathPoints,
+                    1,
+                    descriptor.leftBoundaryOffset - width / 2,
+                );
+                const rightExterior = calculatePathOffsetPoint(
+                    layout.sections[0].pathPoints,
+                    1,
+                    descriptor.rightBoundaryOffset + width / 2,
+                );
+
+                expect(positions.count).toBeGreaterThan(0);
+                expect(Array.from(positions.array).every(Number.isFinite)).toBe(
+                    true,
+                );
+                expect(
+                    isPointCoveredByTopSurface(
+                        geometry,
+                        leftExterior.x,
+                        leftExterior.z,
+                        treatment,
+                    ),
+                ).toBe(true);
+                expect(
+                    isPointCoveredByTopSurface(
+                        geometry,
+                        rightExterior.x,
+                        rightExterior.z,
+                        treatment,
+                    ),
+                ).toBe(true);
+                expectGeometryHasNoDegenerateTriangles(geometry);
+            }
+        },
+    );
+
+    it.each<RoadProfile>([
+        'two-lane',
+        'four-lane',
+        'one-way-one-lane',
+        'one-way-two-lane',
+        'one-way-four-lane',
+    ])('preserves existing roadside geometry for %s', (profile) => {
+        const layout = createRoadRenderLayout(createStraightNetwork(profile));
+        const section = layout.sections[0];
+        const equivalentLayout: TestRoadsideLayout = {
+            junctions: layout.junctions,
+            sections: [{ ...section, profile }],
+        };
+
+        for (const treatment of ['curb', 'sidewalk'] as const) {
+            const currentGeometry = createRoadsideGeometry(layout, treatment);
+            const equivalentGeometry = createRoadsideGeometry(
+                equivalentLayout,
+                treatment,
+            );
+
+            expect(equivalentGeometry.getAttribute('position').array).toEqual(
+                currentGeometry.getAttribute('position').array,
+            );
+            expect(equivalentGeometry.getIndex()?.array).toEqual(
+                currentGeometry.getIndex()?.array,
+            );
+        }
+    });
 });
 
 describe('filletReflexVertices', () => {
@@ -256,9 +625,13 @@ function isPointCoveredByTopSurface(
     geometry: BufferGeometry,
     x: number,
     z: number,
+    treatment: 'curb' | 'sidewalk' = 'sidewalk',
 ): boolean {
     const positions = geometry.getAttribute('position');
     const indices = geometry.getIndex();
+    const topElevation: number =
+        0.04 +
+        (treatment === 'sidewalk' ? ROAD_SIDEWALK_HEIGHT : ROAD_CURB_HEIGHT);
 
     if (indices === null) {
         return false;
@@ -272,9 +645,7 @@ function isPointCoveredByTopSurface(
         if (
             corners.every(
                 (corner: number) =>
-                    Math.abs(
-                        positions.getY(corner) - (0.04 + ROAD_SIDEWALK_HEIGHT),
-                    ) < 0.0001,
+                    Math.abs(positions.getY(corner) - topElevation) < 0.0001,
             ) &&
             isPointInTriangle(
                 x,
@@ -290,6 +661,40 @@ function isPointCoveredByTopSurface(
     }
 
     return false;
+}
+
+function expectGeometryHasNoDegenerateTriangles(
+    geometry: BufferGeometry,
+): void {
+    const positions = geometry.getAttribute('position');
+    const indices = geometry.getIndex();
+
+    if (indices === null) {
+        throw new Error('Roadside geometry has no triangle indices.');
+    }
+
+    for (let index: number = 0; index < indices.count; index += 3) {
+        const firstIndex: number = indices.getX(index);
+        const secondIndex: number = indices.getX(index + 1);
+        const thirdIndex: number = indices.getX(index + 2);
+        const firstEdge: readonly [number, number, number] = [
+            positions.getX(secondIndex) - positions.getX(firstIndex),
+            positions.getY(secondIndex) - positions.getY(firstIndex),
+            positions.getZ(secondIndex) - positions.getZ(firstIndex),
+        ];
+        const secondEdge: readonly [number, number, number] = [
+            positions.getX(thirdIndex) - positions.getX(firstIndex),
+            positions.getY(thirdIndex) - positions.getY(firstIndex),
+            positions.getZ(thirdIndex) - positions.getZ(firstIndex),
+        ];
+        const doubleArea: number = Math.hypot(
+            firstEdge[1] * secondEdge[2] - firstEdge[2] * secondEdge[1],
+            firstEdge[2] * secondEdge[0] - firstEdge[0] * secondEdge[2],
+            firstEdge[0] * secondEdge[1] - firstEdge[1] * secondEdge[0],
+        );
+
+        expect(doubleArea).toBeGreaterThan(0.000001);
+    }
 }
 
 function isPointInTriangle(
@@ -309,13 +714,41 @@ function isPointInTriangle(
     return signs.every((sign) => sign >= 0) || signs.every((sign) => sign <= 0);
 }
 
+function getContourCrossingsAtX(
+    contour: readonly RoadPoint[],
+    x: number,
+): readonly number[] {
+    const crossingZ: number[] = [];
+
+    for (let index: number = 0; index < contour.length; index += 1) {
+        const start: RoadPoint = contour[index];
+        const end: RoadPoint = contour[(index + 1) % contour.length];
+
+        if ((start.x <= x && x <= end.x) || (end.x <= x && x <= start.x)) {
+            if (start.x === end.x) {
+                if (start.x === x) {
+                    crossingZ.push(start.z, end.z);
+                }
+                continue;
+            }
+
+            const progress: number = (x - start.x) / (end.x - start.x);
+            crossingZ.push(start.z + (end.z - start.z) * progress);
+        }
+    }
+
+    return crossingZ;
+}
+
 function getBoundingBox(geometry: BufferGeometry): {
     readonly maximumX: number;
+    readonly maximumZ: number;
     readonly minimumX: number;
     readonly minimumZ: number;
 } {
     const positions = geometry.getAttribute('position');
     let maximumX: number = -Infinity;
+    let maximumZ: number = -Infinity;
     let minimumX: number = Infinity;
     let minimumZ: number = Infinity;
 
@@ -323,9 +756,10 @@ function getBoundingBox(geometry: BufferGeometry): {
         maximumX = Math.max(maximumX, positions.getX(index));
         minimumX = Math.min(minimumX, positions.getX(index));
         minimumZ = Math.min(minimumZ, positions.getZ(index));
+        maximumZ = Math.max(maximumZ, positions.getZ(index));
     }
 
-    return { maximumX, minimumX, minimumZ };
+    return { maximumX, maximumZ, minimumX, minimumZ };
 }
 
 function getDistinctElevations(
@@ -370,6 +804,37 @@ function createStraightNetwork(
                 startNodeId: 'start',
                 endNodeId: 'end',
                 profile,
+            },
+        ],
+    };
+}
+
+function createRoadsideLayout(
+    pathPoints: readonly RoadPoint[],
+    profile: RoadProfileDefinition,
+    hasStartCap: boolean = true,
+    hasEndCap: boolean = true,
+): TestRoadsideLayout {
+    const startPoint: RoadPoint = pathPoints[0];
+    const endPoint: RoadPoint = pathPoints.at(-1)!;
+
+    return {
+        junctions: [],
+        sections: [
+            {
+                endJunctionId: null,
+                endPoint,
+                hasEndCap,
+                hasEndCurvedJunction: false,
+                hasEndJunction: false,
+                hasStartCap,
+                hasStartCurvedJunction: false,
+                hasStartJunction: false,
+                id: 'asymmetric-test-section',
+                pathPoints,
+                profile,
+                startJunctionId: null,
+                startPoint,
             },
         ],
     };
