@@ -5,7 +5,8 @@
 The 020.8.1a profile model is implemented.
 The wider 020.8.1 feature remains incomplete.
 Asymmetric road profiles are not available for construction or import.
-The 020.8.1b geometry milestone is also incomplete.
+The 020.8.1b.4 road-section sidewalk and curb geometry checkpoint is complete.
+The 020.8.1b.5 asymmetric multi-road junction geometry checkpoint is complete.
 
 ## Profile model
 
@@ -69,7 +70,8 @@ No visual fixture or screenshots have been produced for asymmetric roads.
   Isolated point-containment tests cover all four asymmetric profiles and the
   existing profiles on straight paths.
   Curved point-containment tests compare against rendered triangle interiors.
-  Junction strip queries still use centered widths and remain incomplete.
+  Junction strip queries still depend on asymmetric profiles being enabled in
+  network layouts.
 - Curved road validation: implemented for sampled asymmetric strips.
 - Road end caps: implemented for asymmetric boundaries.
   Their diameter is the descriptor's total paved width, and their center is
@@ -92,18 +94,41 @@ No visual fixture or screenshots have been produced for asymmetric roads.
   and sidewalk height (0.03) are unchanged.
   Sidewalks continue to replace curbs rather than adding a second band.
   Symmetric and one-way roadside geometry remains compatible.
-- Junction geometry: not implemented for asymmetric boundaries.
-- Development fixtures: not implemented.
+- Junction geometry: implemented for asymmetric multi-road contours.
+  Incident roads are oriented outward from their junction node.
+  When an incident path reverses the segment direction, the left boundary is
+  the negated original right boundary and the right boundary is the negated
+  original left boundary.
+  Road mouths, adjacent-edge intersections, and road-strip trim endpoints use
+  those signed oriented boundaries rather than a symmetric half-width.
+  Width-based trim limits use the sum of the absolute boundary offsets.
+  Corner returns use the resulting mouth endpoints and preserve the existing
+  arc, constrained-curve, rounded-contour, and validation pipeline.
+  Four-way, T-junction, mixed-profile, rotated, angled, reversed and sampled
+  curved fixtures are covered by production geometry tests.
+  The focused junction suite contains 17 regression tests for boundary
+  orientation, mouth continuity, triangulation, containment and invalid input.
+  Existing symmetric, one-way, acute and compact junction behavior remains
+  covered by the road geometry regression suite.
+  Full Vitest validation passed: 121 files and 1,228 tests.
+- Junction geometry fixtures: implemented through
+  `createJunctionGeometryFromIncidentRoads`.
+  This calls the production trimming, boundary construction, corner-return,
+  contour validation and tessellation pipeline while keeping model-only
+  profiles out of `RoadNetwork` and the editor.
+- Junction polygon consumers continue to use shared `RoadJunctionPolygon`
+  points for rendering, pavement containment, and roadside union.
 
 ## Remaining work
 
-Asymmetric junction pavement, roadside geometry and pavement queries are not
-implemented. Existing junction roadside geometry remains centered and is
-unchanged by the section-level roadside support.
+Asymmetric profiles still cannot be committed to a road network, so complete
+asymmetric junction layouts cannot yet be rendered or queried through normal
+gameplay.
+The geometry checkpoint validates junction contours and triangulation in
+isolation; it does not add profile transitions, lane graph changes, markings,
+or traffic-control support.
 Markings, crossings and traffic control infrastructure must also use the
 asymmetric offsets consistently.
-Junction trimming and surfaces, sidewalks and junction pavement queries are
-not yet integrated with asymmetric offsets.
 The road network, lane connectivity, preview rendering, editing and import
 validation also need support for the new profiles and orientations.
 The implementation must be tested with actual vehicle movement, mixed-profile

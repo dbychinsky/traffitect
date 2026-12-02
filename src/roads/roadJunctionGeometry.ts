@@ -1,8 +1,8 @@
 import {
-    getRoadWidth,
-    isWideRoadProfile,
+    getRoadProfileDescriptor,
     type RoadPoint,
     type RoadProfile,
+    type RoadProfileDefinition,
 } from '#/roads/model';
 import {
     resolveRoadSegmentPoints,
@@ -60,13 +60,42 @@ const ARC_SAMPLE_LENGTH: number = 0.18;
 const MAXIMUM_ARC_SAMPLES: number = 8;
 const MAXIMUM_CORNER_RETURN_CONTROL_FACTOR: number = 3;
 
+/**
+ * Describes one approach whose path starts at its junction node.
+ */
 export interface IncidentRoad {
     readonly segmentId: string;
     readonly isCurve: boolean;
     readonly direction: RoadPoint;
     readonly length: number;
     readonly pathPoints: readonly RoadPoint[];
+    readonly profile: RoadProfileDefinition;
+    readonly leftBoundaryOffset: number;
+    readonly rightBoundaryOffset: number;
+}
+
+interface NetworkIncidentRoad extends IncidentRoad {
     readonly profile: RoadProfile;
+}
+
+/**
+ * Returns signed pavement boundaries oriented from a segment endpoint.
+ */
+export function getOrientedRoadBoundaryOffsets(
+    profile: RoadProfileDefinition,
+    isStartingAtNode: boolean,
+): Pick<IncidentRoad, 'leftBoundaryOffset' | 'rightBoundaryOffset'> {
+    const descriptor = getRoadProfileDescriptor(profile);
+
+    return isStartingAtNode
+        ? {
+              leftBoundaryOffset: descriptor.leftBoundaryOffset,
+              rightBoundaryOffset: descriptor.rightBoundaryOffset,
+          }
+        : {
+              leftBoundaryOffset: -descriptor.rightBoundaryOffset,
+              rightBoundaryOffset: -descriptor.leftBoundaryOffset,
+          };
 }
 
 export interface MultiRoadJunction {
@@ -143,6 +172,85 @@ export function createMultiRoadJunctions(
     return junctions;
 }
 
+/**
+ * Creates production junction geometry from roads already oriented outward.
+ *
+ * This entry point supports deterministic geometry fixtures without extending
+ * the road-network profile type.
+ */
+export function createJunctionGeometryFromIncidentRoads(
+    nodePoint: RoadPoint,
+    roads: readonly IncidentRoad[],
+): MultiRoadJunction | null {
+    if (
+        roads.length < 3 ||
+        !isFinitePoint(nodePoint) ||
+        roads.some((road) => !isValidIncidentRoad(nodePoint, road))
+    ) {
+        return null;
+    }
+
+    const orderedRoads: readonly IncidentRoad[] = [...roads].sort(
+        compareIncidentRoadAngles,
+    );
+
+    for (const capScale of JUNCTION_TRIM_CAP_SCALES) {
+        const junction: MultiRoadJunction | null = createJunctionWithTrims(
+            nodePoint,
+            orderedRoads,
+            false,
+            capScale,
+            new Set(),
+        );
+
+        if (
+            junction !== null &&
+            countRoadOpenings(junction.boundarySegments) === orderedRoads.length
+        ) {
+            return junction;
+        }
+    }
+
+    return null;
+}
+
+function isValidIncidentRoad(
+    nodePoint: RoadPoint,
+    road: IncidentRoad,
+): boolean {
+    return (
+        road.pathPoints.length >= 2 &&
+        road.pathPoints[0].x === nodePoint.x &&
+        road.pathPoints[0].z === nodePoint.z &&
+        road.length > POINT_EQUALITY_EPSILON &&
+        Number.isFinite(road.length) &&
+        Number.isFinite(road.leftBoundaryOffset) &&
+        Number.isFinite(road.rightBoundaryOffset) &&
+        isFinitePoint(road.direction) &&
+        Math.abs(Math.hypot(road.direction.x, road.direction.z) - 1) <=
+            POINT_EQUALITY_EPSILON &&
+        road.pathPoints.every(isFinitePoint) &&
+        hasDistinctPathPoints(road.pathPoints)
+    );
+}
+
+function hasDistinctPathPoints(points: readonly RoadPoint[]): boolean {
+    for (let index: number = 1; index < points.length; index += 1) {
+        if (
+            calculateDistance(points[index - 1], points[index]) <=
+            POINT_EQUALITY_EPSILON
+        ) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+function isFinitePoint(point: RoadPoint): boolean {
+    return Number.isFinite(point.x) && Number.isFinite(point.z);
+}
+
 function createMultiRoadJunction(
     network: RoadNetwork,
     node: RoadNode,
@@ -150,7 +258,7 @@ function createMultiRoadJunction(
     roads: readonly IncidentRoad[],
 ): MultiRoadJunction | null {
     if (isCompactJunction(network, node, nodeDegrees, roads)) {
-        return createJunctionWithTrims(node, roads, true, 1, new Set());
+        return createJunctionWithTrims(node.point, roads, true, 1, new Set());
     }
 
     const deadEndSegmentIds: ReadonlySet<string> = findDeadEndSegmentIds(
@@ -169,7 +277,7 @@ function createMultiRoadJunction(
     for (const relaxedSegmentIds of [new Set<string>(), deadEndSegmentIds]) {
         for (const capScale of JUNCTION_TRIM_CAP_SCALES) {
             const junction: MultiRoadJunction | null = createJunctionWithTrims(
-                node,
+                node.point,
                 roads,
                 false,
                 capScale,
@@ -191,7 +299,7 @@ function createMultiRoadJunction(
 }
 
 function createJunctionWithTrims(
-    node: RoadNode,
+    nodePoint: RoadPoint,
     roads: readonly IncidentRoad[],
     compact: boolean,
     capScale: number,
@@ -207,7 +315,7 @@ function createJunctionWithTrims(
         (road) => createRoadBoundaryEndpoints(road, trimsBySegmentId),
     );
     const boundary: JunctionBoundary | null = createJunctionBoundary(
-        node.point,
+        nodePoint,
         boundaryEndpoints,
     );
 
@@ -271,8 +379,8 @@ function isCompactJunction(
         return false;
     }
 
-    const wideRoadCount: number = roads.filter((road) =>
-        isWideRoadProfile(road.profile),
+    const wideRoadCount: number = roads.filter(
+        (road) => getRoadProfileDescriptor(road.profile).totalLaneCount >= 4,
     ).length;
 
     if (wideRoadCount < 4) {
@@ -281,7 +389,7 @@ function isCompactJunction(
 
     return roads.some((road) => {
         if (
-            !isWideRoadProfile(road.profile) ||
+            getRoadProfileDescriptor(road.profile).totalLaneCount < 4 ||
             road.length > COMPACT_JUNCTION_MAX_ROAD_LENGTH
         ) {
             return false;
@@ -337,7 +445,7 @@ function createJunctionTrims(
             Math.min(
                 calculateMinimumJunctionTrim(
                     Math.min(
-                        getRoadWidth(road.profile),
+                        getIncidentRoadWidth(road),
                         calculateWidestAdjacentRoadWidth(roads, index),
                     ),
                     road.length,
@@ -402,10 +510,10 @@ function calculateWidestAdjacentRoadWidth(
                     neighbour.direction.z * road.direction.z >
                 STRAIGHT_CONTINUATION_COSINE,
         )
-        .map((neighbour) => getRoadWidth(neighbour.profile));
+        .map(getIncidentRoadWidth);
 
     return crossingWidths.length === 0
-        ? getRoadWidth(road.profile)
+        ? getIncidentRoadWidth(road)
         : Math.max(...crossingWidths);
 }
 
@@ -480,8 +588,8 @@ function calculateCornerReturnRadius(
     );
     const desiredRadius: number =
         Math.min(
-            getRoadWidth(firstRoad.profile),
-            getRoadWidth(secondRoad.profile),
+            getIncidentRoadWidth(firstRoad),
+            getIncidentRoadWidth(secondRoad),
         ) * CORNER_RETURN_WIDTH_FACTOR;
     const currentFirstTrim: number =
         trimsBySegmentId.get(firstRoad.segmentId) ?? 0;
@@ -519,12 +627,12 @@ function calculateAdjacentRoadEdgeIntersection(
     const firstEdge: RoadPoint = offsetPoint(
         firstRoad.pathPoints[0],
         firstNormal,
-        getRoadWidth(firstRoad.profile) / 2,
+        -firstRoad.leftBoundaryOffset,
     );
     const secondEdge: RoadPoint = offsetPoint(
         secondRoad.pathPoints[0],
         secondNormal,
-        -getRoadWidth(secondRoad.profile) / 2,
+        -secondRoad.rightBoundaryOffset,
     );
 
     return calculateForwardLineIntersection(
@@ -600,7 +708,7 @@ function calculateMaximumJunctionTrim(
     capScale: number,
     isDeadEndRoad: boolean,
 ): number {
-    const width: number = getRoadWidth(road.profile);
+    const width: number = getIncidentRoadWidth(road);
 
     if (compact) {
         return Math.min(
@@ -637,19 +745,17 @@ function createRoadBoundaryEndpoints(
         trim,
     );
     const normal: RoadPoint = createLeftNormal(direction);
-    const halfWidth: number = getRoadWidth(road.profile) / 2;
-
     return [
         {
             segmentId: road.segmentId,
             side: 'right',
-            point: offsetPoint(centrePoint, normal, -halfWidth),
+            point: offsetPoint(centrePoint, normal, -road.rightBoundaryOffset),
             direction,
         },
         {
             segmentId: road.segmentId,
             side: 'left',
-            point: offsetPoint(centrePoint, normal, halfWidth),
+            point: offsetPoint(centrePoint, normal, -road.leftBoundaryOffset),
             direction,
         },
     ];
@@ -1381,12 +1487,15 @@ function hasOnlyNonDegenerateTriangles(points: readonly RoadPoint[]): boolean {
     return true;
 }
 
+/**
+ * Returns all segments incident to a network node as outward-oriented roads.
+ */
 export function getIncidentRoads(
     network: RoadNetwork,
     node: RoadNode,
-): readonly IncidentRoad[] {
+): readonly NetworkIncidentRoad[] {
     return network.segments.flatMap((segment) => {
-        const incidentRoad: IncidentRoad | null = createIncidentRoad(
+        const incidentRoad: NetworkIncidentRoad | null = createIncidentRoad(
             network,
             node,
             segment,
@@ -1400,7 +1509,7 @@ function createIncidentRoad(
     network: RoadNetwork,
     node: RoadNode,
     segment: RoadSegment,
-): IncidentRoad | null {
+): NetworkIncidentRoad | null {
     if (getOppositeNodeId(segment, node.id) === null) {
         return null;
     }
@@ -1428,6 +1537,8 @@ function createIncidentRoad(
             ? segment.controlPoint
             : pathPoints[1],
     );
+    const { leftBoundaryOffset, rightBoundaryOffset } =
+        getOrientedRoadBoundaryOffsets(segment.profile, isStartingAtNode);
 
     return {
         segmentId: segment.id,
@@ -1436,7 +1547,15 @@ function createIncidentRoad(
         length: calculateRoadPathLength(pathPoints),
         pathPoints,
         profile: segment.profile,
+        leftBoundaryOffset,
+        rightBoundaryOffset,
     };
+}
+
+function getIncidentRoadWidth(road: IncidentRoad): number {
+    return (
+        Math.abs(road.leftBoundaryOffset) + Math.abs(road.rightBoundaryOffset)
+    );
 }
 
 function getOppositeNodeId(

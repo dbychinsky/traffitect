@@ -363,7 +363,7 @@ function resolveJunctionProfile(
 }
 
 function createRoadJoin(network: RoadNetwork, node: RoadNode): RoadJoin | null {
-    const incidentRoads: readonly IncidentRoad[] = getIncidentRoads(
+    const incidentRoads: ReturnType<typeof getIncidentRoads> = getIncidentRoads(
         network,
         node,
     );
