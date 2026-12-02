@@ -16,6 +16,7 @@ import type {
     VehiclePavementViolation,
 } from '#/roads/roadGeometryTypes';
 import { validateProfileRoadStrip } from '#/roads/roadStripValidation';
+import { createRoadEndCapTriangles, getRoadEndCap } from '#/roads/roadEndCaps';
 
 const POINT_EQUALITY_EPSILON: number = 0.000001;
 
@@ -43,7 +44,22 @@ export function isPointWithinProfilePavement(
         descriptor.rightBoundaryOffset,
         descriptor.leftBoundaryOffset,
     );
+    appendEndCapTriangles(triangles, path, profile, 'start');
+    appendEndCapTriangles(triangles, path, profile, 'end');
     return isPointInsideAnyTriangle(point, triangles);
+}
+
+function appendEndCapTriangles(
+    triangles: PavementTriangle[],
+    path: readonly RoadPoint[],
+    profile: RoadProfileDefinition,
+    endpoint: 'start' | 'end',
+): void {
+    const cap = getRoadEndCap(path, profile, endpoint);
+
+    if (cap !== null) {
+        triangles.push(...createRoadEndCapTriangles(cap));
+    }
 }
 
 /**
@@ -292,6 +308,22 @@ function getPavementIndex(layout: RoadRenderLayout): PavementIndex {
             descriptor.rightBoundaryOffset,
             descriptor.leftBoundaryOffset,
         );
+        if (section.hasStartCap) {
+            appendLayoutEndCapTriangles(
+                triangles,
+                section.pathPoints,
+                section.profile,
+                'start',
+            );
+        }
+        if (section.hasEndCap) {
+            appendLayoutEndCapTriangles(
+                triangles,
+                section.pathPoints,
+                section.profile,
+                'end',
+            );
+        }
     }
 
     for (const junction of layout.junctions) {
@@ -313,6 +345,15 @@ function getPavementIndex(layout: RoadRenderLayout): PavementIndex {
     pavementIndexByLayout.set(layout, index);
 
     return index;
+}
+
+function appendLayoutEndCapTriangles(
+    triangles: PavementTriangle[],
+    path: readonly RoadPoint[],
+    profile: RoadProfileDefinition,
+    endpoint: 'start' | 'end',
+): void {
+    appendEndCapTriangles(triangles, path, profile, endpoint);
 }
 
 function createPavementIndex(

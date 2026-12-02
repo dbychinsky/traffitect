@@ -95,6 +95,7 @@ import {
     type RoadProfile,
 } from '#/roads/model';
 import { sceneColors } from '#/shared/theme/colors';
+import { getRoadEndCap, ROAD_END_CAP_SEGMENTS } from '#/roads/roadEndCaps';
 import {
     createAsphaltTexture,
     createCrosswalkMarkingGeometry,
@@ -123,7 +124,7 @@ import type { CrosswalkApproachSelection } from '#/roads/markings/crosswalkPlace
 import styles from './RoadNetwork.module.css';
 import { getEffectiveTrafficSignalControllers } from '#/traffic/signals/trafficSignalProgram';
 
-const END_CAP_SEGMENTS: number = 24;
+const END_CAP_SEGMENTS: number = ROAD_END_CAP_SEGMENTS;
 const MAGNET_MARKER_ELEVATION: number = ROAD_ELEVATION + 0.28;
 const MAGNET_MARKER_OFFSET: number = 0.42;
 const GUIDE_LABEL_GROUND_OFFSET: RoadPoint = { x: -2, z: -2 };
@@ -821,14 +822,18 @@ function RoadSectionCaps({ section }: RoadSectionCapsProps): ReactElement {
         <>
             {section.hasStartCap ? (
                 <BuiltRoadEndCap
+                    pathPoints={section.pathPoints}
                     point={section.startPoint}
                     profile={section.profile}
+                    endpoint="start"
                 />
             ) : null}
             {section.hasEndCap ? (
                 <BuiltRoadEndCap
+                    pathPoints={section.pathPoints}
                     point={section.endPoint}
                     profile={section.profile}
+                    endpoint="end"
                 />
             ) : null}
         </>
@@ -836,21 +841,31 @@ function RoadSectionCaps({ section }: RoadSectionCapsProps): ReactElement {
 }
 
 interface BuiltRoadEndCapProps {
+    readonly pathPoints: readonly RoadPoint[];
     readonly point: RoadPoint;
     readonly profile: RoadProfile;
+    readonly endpoint: 'start' | 'end';
 }
 
 function BuiltRoadEndCap({
+    pathPoints,
     point,
     profile,
+    endpoint,
 }: BuiltRoadEndCapProps): ReactElement {
+    const cap = getRoadEndCap(pathPoints, profile, endpoint);
+    const center: RoadPoint = cap?.center ?? point;
+
     return (
         <mesh
-            position={[point.x, ROAD_ELEVATION, point.z]}
+            position={[center.x, ROAD_ELEVATION, center.z]}
             rotation-x={-Math.PI / 2}
         >
             <circleGeometry
-                args={[getRoadWidth(profile) / 2, END_CAP_SEGMENTS]}
+                args={[
+                    cap?.radius ?? getRoadWidth(profile) / 2,
+                    END_CAP_SEGMENTS,
+                ]}
             />
             <AsphaltMaterial />
         </mesh>

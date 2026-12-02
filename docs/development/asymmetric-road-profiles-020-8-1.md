@@ -71,7 +71,16 @@ No visual fixture or screenshots have been produced for asymmetric roads.
   Curved point-containment tests compare against rendered triangle interiors.
   Junction strip queries still use centered widths and remain incomplete.
 - Curved road validation: implemented for sampled asymmetric strips.
-- Road end caps: not implemented for asymmetric boundaries.
+- Road end caps: implemented for asymmetric boundaries.
+  Their diameter is the descriptor's total paved width, and their center is
+  offset from the reference path to the midpoint of the signed pavement edges.
+  The local sampled endpoint tangent determines that lateral offset at both
+  the start and end, including rotated and curved road paths.
+  Rendered caps and pavement containment use the same cap dimensions and
+  24-segment circle tessellation. Pavement containment includes caps only at
+  unconnected endpoints; junction endpoints remain uncapped.
+  Symmetric and one-way profiles retain their centered caps and existing
+  dimensions.
 - Sidewalks and curbs: not implemented for asymmetric boundaries.
 - Junction geometry: not implemented for asymmetric boundaries.
 - Development fixtures: not implemented.
@@ -80,8 +89,8 @@ No visual fixture or screenshots have been produced for asymmetric roads.
 
 Road surfaces, junctions, curbs, markings, crossings and traffic control
 infrastructure must use those offsets consistently.
-Junction trimming and surfaces, end caps, curbs, sidewalks and junction
-pavement queries are not yet integrated with asymmetric offsets.
+Junction trimming and surfaces, curbs, sidewalks and junction pavement queries
+are not yet integrated with asymmetric offsets.
 The road network, lane connectivity, preview rendering, editing and import
 validation also need support for the new profiles and orientations.
 The implementation must be tested with actual vehicle movement, mixed-profile

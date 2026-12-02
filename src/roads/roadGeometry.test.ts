@@ -453,9 +453,13 @@ describe('createRoadRenderLayout', () => {
         ).toHaveLength(4);
         expect(isValidContour(layout.junctions[0].points)).toBe(true);
         expect(
-            layout.sections.every(
-                (section) => section.hasStartCap !== section.hasEndCap,
-            ),
+            layout.sections.every((section) => {
+                return (
+                    section.hasStartCap !== section.hasEndCap &&
+                    section.hasStartCap === !section.hasStartJunction &&
+                    section.hasEndCap === !section.hasEndJunction
+                );
+            }),
         ).toBe(true);
     });
 
