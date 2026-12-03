@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { RoadProfile } from '#/roads/model';
+import type { RoadProfile, RoadProfileDefinition } from '#/roads/model';
 import type { Lane, LaneConnection } from '#/traffic/lanes/laneGraph';
 import type { IntersectionConflict } from '#/traffic/intersections/intersectionConflicts';
 import {
@@ -25,8 +25,27 @@ describe('road priority weights', () => {
         expect(getRoadPriorityWeight('one-way-four-lane')).toBe(4);
     });
 
-    it('is immutable and covers every road profile', () => {
-        const profiles: readonly RoadProfile[] = [
+    it('weighs an asymmetric road by its total lane count', () => {
+        expect(getRoadPriorityWeight('asymmetric-1-forward-2-backward')).toBe(
+            3,
+        );
+        expect(getRoadPriorityWeight('asymmetric-2-forward-1-backward')).toBe(
+            3,
+        );
+        expect(getRoadPriorityWeight('asymmetric-2-forward-3-backward')).toBe(
+            5,
+        );
+        expect(getRoadPriorityWeight('asymmetric-3-forward-2-backward')).toBe(
+            5,
+        );
+    });
+
+    it('is immutable and covers every road profile definition', () => {
+        const profiles: readonly RoadProfileDefinition[] = [
+            'asymmetric-1-forward-2-backward',
+            'asymmetric-2-forward-1-backward',
+            'asymmetric-2-forward-3-backward',
+            'asymmetric-3-forward-2-backward',
             'four-lane',
             'one-way-four-lane',
             'one-way-one-lane',

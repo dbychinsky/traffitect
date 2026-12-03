@@ -1,0 +1,63 @@
+import {
+    hideVehicleModel,
+    setVehicleModelSignals,
+    setVehicleModelType,
+    type VehicleModelSlot,
+} from '#/scene/vehicles/models/vehicleModelFactory';
+import type { Vehicle } from '#/traffic/vehicles/vehicleModel';
+import {
+    SIGNALS_OFF,
+    type VehicleSignalState,
+} from '#/traffic/vehicles/signals/vehicleSignals';
+
+const VEHICLE_ELEVATION: number = 0.16;
+
+/**
+ * Places the pooled vehicle models on the latest vehicle snapshots and hides
+ * unused slots.
+ */
+export function updateVehicleMeshes(
+    slots: readonly VehicleModelSlot[],
+    vehicles: readonly Vehicle[],
+    signals: ReadonlyMap<string, VehicleSignalState>,
+    timeSeconds: number,
+): void {
+    for (let index: number = 0; index < slots.length; index += 1) {
+        updateVehicleMesh(
+            slots[index],
+            vehicles[index] ?? null,
+            signals,
+            timeSeconds,
+        );
+    }
+}
+
+function updateVehicleMesh(
+    slot: VehicleModelSlot,
+    vehicle: Vehicle | null,
+    signals: ReadonlyMap<string, VehicleSignalState>,
+    timeSeconds: number,
+): void {
+    if (
+        vehicle === null ||
+        vehicle.position === null ||
+        vehicle.movementState === 'unavailable'
+    ) {
+        hideVehicleModel(slot);
+        return;
+    }
+
+    setVehicleModelType(slot, vehicle.vehicleTypeId);
+    slot.group.position.set(
+        vehicle.position.x,
+        VEHICLE_ELEVATION,
+        vehicle.position.z,
+    );
+    slot.group.rotation.y = -vehicle.headingRadians;
+    setVehicleModelSignals(
+        slot,
+        vehicle.vehicleTypeId,
+        signals.get(vehicle.id) ?? SIGNALS_OFF,
+        timeSeconds,
+    );
+}

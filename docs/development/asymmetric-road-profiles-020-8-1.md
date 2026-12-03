@@ -11,6 +11,7 @@ The 020.8.1b.6 development-only visual fixture checkpoint is complete.
 The 020.8.1c.1 asymmetric physical lane generation checkpoint is complete.
 The 020.8.1c.2 asymmetric junction lane connectivity checkpoint is complete.
 The 020.8.1c.2.1 asymmetric junction trajectory corrections are complete.
+The 020.8.1c.3 asymmetric road routing and vehicle simulation checkpoint is complete for the development fixtures only.
 
 ## Profile model
 
@@ -361,6 +362,153 @@ fixture counts, and checks that a reduced junction polygon still rejects
 connections.
 `laneTrajectories.test.ts` covers the heading envelope with synthetic lanes.
 
+## Routing and vehicle simulation (020.8.1c.3)
+
+Vehicles route and drive on the asymmetric development fixtures with the
+production routing and simulation.
+No fixture-only traffic engine exists.
+The feature is limited to `/dev/asymmetric-geometry`; asymmetric profiles
+remain unavailable for construction and import.
+
+### Integration
+
+- `Lane.roadProfile` now has the `RoadProfileDefinition` type of
+  `PhysicalLane`, so a `LaneGraph` can hold lanes of asymmetric profiles.
+  `createLaneGraphFromConnectivity` in `laneGraph.ts` builds the graph shape
+  from physical lanes and their resolved connectivity; `buildLaneGraph` and
+  the fixtures share it.
+  No symmetric profile identifier replaces an asymmetric one.
+- `createAsymmetricFixtureLaneGraph` in `asymmetricFixtureLanes.ts` combines
+  all fixtures into one `LaneGraph` with 65 lanes, 34 effective connections and
+  34 validated trajectories.
+  Fixture section IDs are unique, so lane and node IDs do not collide.
+- Junction right of way reads the road priority weight.
+  `ROAD_PRIORITY_WEIGHTS` now covers asymmetric profiles and weighs every
+  profile by its total lane count: 3 for the 1 + 2 and 2 + 1 profiles and 5
+  for the 2 + 3 and 3 + 2 profiles.
+  The weights of the supported profiles are unchanged.
+- `createConnectionCoverageRoutes` in `src/traffic/routing/coverageRoutes.ts`
+  builds the route plan from `findShortestRoute`.
+  Each effective connection that has a validated trajectory gets one route from
+  the start of its source lane to the end of its target lane.
+  Lanes that no such route covers get a whole-lane route.
+  The fixtures produce 60 routes: 34 connection routes and 26 lane routes.
+  The order is deterministic (connection ID, then lane ID).
+- `AutomaticTrafficGenerator` has an optional `routePlan`.
+  It spawns the plan in order and wraps around.
+  A route whose entry is occupied is skipped for this spawn and returns on the
+  next lap, so the order never stalls.
+  Without a plan, route selection is unchanged.
+- `RoutePlanTrafficSession` in `src/traffic/vehicles/` owns one
+  `VehicleSimulation` and one generator, and offers start, pause, resume,
+  reset and advance.
+  `createAsymmetricFixtureTraffic` creates it for the fixtures with at most
+  12 active vehicles and one spawn every 1.5 simulated seconds.
+- Rendering reuses the production vehicle models.
+  `updateVehicleMeshes` moved from `VehicleSystem.tsx` to
+  `src/scene/vehicles/vehicleMeshUpdates.ts` and is shared by both scenes.
+  `AsymmetricGeometryFixtureTraffic.tsx` advances the session in `useFrame`
+  without React state per vehicle.
+
+### Routing behavior
+
+- Routes use only effective connections that have a validated trajectory.
+  `findShortestRoute` skips a connection without a trajectory or with a
+  trajectory issue, and `VehicleSimulation.spawn` rejects a route over such a
+  connection.
+- Route selection stays deterministic.
+- Tests cover all four asymmetric profiles, unequal directional lane counts,
+  mixed-profile intersections, straight, left and right movements, several
+  incoming lanes sharing a receiving lane, both asymmetric orientations and
+  the curved approach of the angled junction.
+
+### Simulation behavior
+
+Vehicles use the existing fixed step, acceleration and braking, following
+gaps, junction admission, conflict handling, yielding and deadlock
+diagnostics.
+Vehicles are never teleported, removed or admitted around the junction
+coordinator.
+A 200 simulated second run with the default seed and the default fixed step
+(1/60 s) gave:
+
+| Result                                            | Value       |
+| ------------------------------------------------- | ----------- |
+| Vehicles spawned                                  | 133         |
+| Vehicles that reached their destination           | 127         |
+| Vehicles still driving                            | 6           |
+| Effective connections driven                      | 34 of 34    |
+| Lanes driven                                      | 65 of 65    |
+| Physical vehicle overlaps                         | 0           |
+| Largest distance between two consecutive steps    | 0.0333      |
+| Largest distance from the lane or trajectory path | below 1e-14 |
+| Deadlocked vehicles                               | 0           |
+
+Per junction, the run drove 6 of 6 connections on the asymmetric T-junction,
+12 of 12 on the mixed-profile four-way junction (including the two straight
+movements that 020.8.1c.2 rejected) and 16 of 16 on the angled four-way
+junction.
+Every vehicle body stayed on the paved surface of its fixture after its rear
+cleared the start of its first lane.
+
+Concurrent traffic: tests spawn one vehicle on every approach lane of each
+junction so that all arrive together, and one vehicle on every source lane of
+each shared receiving lane.
+All vehicles complete, no bodies overlap and no deadlock is reported.
+Conflicting movements wait for each other.
+
+### Fixture controls
+
+`/dev/asymmetric-geometry` has a "Traffic" group in the panel:
+
+- "Start traffic" starts spawning and moving vehicles.
+- "Pause" and "Resume" freeze and continue vehicles and spawning from the
+  exact paused state.
+- "Reset traffic" removes every vehicle and restores the seeded route order.
+  Traffic starts again with "Start traffic".
+- The panel shows the active vehicle count, the completed vehicle count and
+  the number of routes in the plan.
+  The counts refresh every 250 ms.
+
+The lane and connection diagnostic overlays stay available.
+
+### Supported movements
+
+All 34 automatic connections: straight, left and right movements between
+lanes of the four asymmetric profiles, the one-way profile and the balanced
+two-lane and four-lane profiles, on straight, rotated and curved approaches.
+Vehicles also drive both directions of every standalone straight and curved
+asymmetric road.
+
+### Safety verification
+
+Existing geometry validation, trajectory validation and simulation safety
+checks are unchanged.
+`asymmetricFixtureTraffic.test.ts` audits every fixed step for overlapping
+vehicle bodies, checks the distance of every vehicle from its lane or
+trajectory path, checks step-to-step jumps, and checks the vehicle footprint
+against the fixture pavement.
+`routePlanTrafficSession.test.ts` covers start, pause, resume and reset,
+determinism and a symmetric and one-way network.
+`coverageRoutes.test.ts` covers the route plan and the exclusion of an
+invalid trajectory.
+`automaticTrafficGenerator.test.ts` covers the route plan option.
+
+### Limitations
+
+- Traffic runs only on the development fixtures.
+  Fixtures are separate roads, so vehicles do not drive from one fixture to
+  another.
+- A new vehicle starts on the first lane with its center at the lane start, as
+  in every network, so its rear can overhang an end of the road without a cap
+  for a moment.
+- Fixtures have no traffic signs, signals, crosswalks, markings or lane
+  movement configurations.
+- The fixture session is limited to 12 active vehicles for visual inspection.
+  Performance with larger fleets was not measured.
+- Mid-segment lane changes, profile transitions, auxiliary turn lanes, the
+  production vehicle HUD and player construction are not implemented.
+
 ## Remaining work
 
 Asymmetric profiles still cannot be committed to a road network, so complete
@@ -369,11 +517,11 @@ gameplay.
 The geometry checkpoint validates junction contours and triangulation in
 isolation; it does not add profile transitions, markings, or traffic-control
 support.
-Physical lanes and junction connections exist for asymmetric profiles, but
-routing and vehicle movement do not use them yet.
+Physical lanes, junction connections, routing and vehicle movement work for
+asymmetric profiles on the development fixtures only.
 Markings, crossings and traffic control infrastructure must also use the
 asymmetric offsets consistently.
 The road network, Lane Connector, preview rendering, editing and import
 validation also need support for the new profiles and orientations.
-The implementation must be tested with actual vehicle movement, mixed-profile
-junctions, persistence and desktop and mobile construction before exposure.
+The implementation must be tested with persistence, traffic signs and
+signals, and desktop and mobile construction before exposure.

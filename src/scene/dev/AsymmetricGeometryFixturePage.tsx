@@ -1,18 +1,22 @@
 import { Canvas } from '@react-three/fiber';
-import { useMemo, useState, type ReactElement } from 'react';
+import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import { MapCameraControls } from '#/scene/camera/MapCameraControls';
 import {
     CAMERA_FAR_CLIP,
     CAMERA_FIELD_OF_VIEW,
 } from '#/scene/camera/cameraConstants';
 import { AsymmetricGeometryFixtureMeshes } from '#/scene/dev/AsymmetricGeometryFixtureMeshes';
+import { AsymmetricGeometryFixtureTraffic } from '#/scene/dev/AsymmetricGeometryFixtureTraffic';
 import { LANE_MOVEMENT_COLORS } from '#/scene/dev/laneMovementColors';
 import { createAsymmetricGeometryFixtures } from '#/roads/asymmetricGeometryFixtures';
 import { sceneColors } from '#/shared/theme/colors';
+import { createAsymmetricFixtureTraffic } from '#/traffic/vehicles/asymmetricFixtureTraffic';
+import type { RoutePlanTrafficStatus } from '#/traffic/vehicles/routePlanTrafficSession';
 import styles from './AsymmetricGeometryFixturePage.module.css';
 
 const FIXTURE_CAMERA_POSITION: readonly [number, number, number] = [0, 62, 34];
 const FIXTURE_GROUND_SIZE: number = 600;
+const TRAFFIC_COUNT_REFRESH_MILLISECONDS: number = 250;
 const MOVEMENT_LEGEND: readonly {
     readonly label: string;
     readonly color: string;
@@ -28,6 +32,29 @@ const MOVEMENT_LEGEND: readonly {
 export default function AsymmetricGeometryFixturePage(): ReactElement {
     const fixtures = useMemo(() => createAsymmetricGeometryFixtures(), []);
     const [showConnections, setShowConnections] = useState<boolean>(true);
+    const { session, routePlan } = useMemo(
+        () => createAsymmetricFixtureTraffic(fixtures),
+        [fixtures],
+    );
+    const [trafficStatus, setTrafficStatus] =
+        useState<RoutePlanTrafficStatus>('idle');
+    const [activeVehicleCount, setActiveVehicleCount] = useState<number>(0);
+    const [completedVehicleCount, setCompletedVehicleCount] =
+        useState<number>(0);
+    const syncTrafficState = (): void => {
+        setTrafficStatus(session.getStatus());
+        setActiveVehicleCount(session.getActiveVehicleCount());
+        setCompletedVehicleCount(session.getCompletedVehicleCount());
+    };
+
+    useEffect(() => {
+        const interval: number = window.setInterval(() => {
+            setActiveVehicleCount(session.getActiveVehicleCount());
+            setCompletedVehicleCount(session.getCompletedVehicleCount());
+        }, TRAFFIC_COUNT_REFRESH_MILLISECONDS);
+
+        return () => window.clearInterval(interval);
+    }, [session]);
 
     return (
         <main className={styles.page} aria-label="Asymmetric geometry fixtures">
@@ -53,6 +80,7 @@ export default function AsymmetricGeometryFixturePage(): ReactElement {
                     fixtures={fixtures}
                     showConnections={showConnections}
                 />
+                <AsymmetricGeometryFixtureTraffic session={session} />
                 <MapCameraControls />
             </Canvas>
             <header className={styles.panel}>
@@ -76,6 +104,60 @@ export default function AsymmetricGeometryFixturePage(): ReactElement {
                     />
                     Show junction lane connections
                 </label>
+                <h2 className={styles.legendHeading}>Traffic</h2>
+                <div className={styles.trafficControls}>
+                    {trafficStatus === 'idle' ? (
+                        <button
+                            className={styles.trafficButton}
+                            onClick={() => {
+                                session.start();
+                                syncTrafficState();
+                            }}
+                            type="button"
+                        >
+                            Start traffic
+                        </button>
+                    ) : null}
+                    {trafficStatus === 'running' ? (
+                        <button
+                            className={styles.trafficButton}
+                            onClick={() => {
+                                session.pause();
+                                syncTrafficState();
+                            }}
+                            type="button"
+                        >
+                            Pause
+                        </button>
+                    ) : null}
+                    {trafficStatus === 'paused' ? (
+                        <button
+                            className={styles.trafficButton}
+                            onClick={() => {
+                                session.resume();
+                                syncTrafficState();
+                            }}
+                            type="button"
+                        >
+                            Resume
+                        </button>
+                    ) : null}
+                    <button
+                        className={styles.trafficButton}
+                        onClick={() => {
+                            session.reset();
+                            syncTrafficState();
+                        }}
+                        type="button"
+                    >
+                        Reset traffic
+                    </button>
+                </div>
+                <p className={styles.trafficCounts} role="status">
+                    <span>Active vehicles: {activeVehicleCount}</span>
+                    <span>Completed vehicles: {completedVehicleCount}</span>
+                    <span>Routes in plan: {routePlan.length}</span>
+                </p>
                 <ul
                     aria-label="Lane connection movement colours"
                     className={styles.movementLegend}

@@ -75,6 +75,37 @@
     border-radius: 0.1rem;
 }
 
+.trafficControls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+.trafficButton {
+    padding: var(--space-1) var(--space-4);
+    color: var(--color-text-primary);
+    font: inherit;
+    font-size: 0.8rem;
+    cursor: pointer;
+    background: transparent;
+    border: 1px solid var(--color-panel-border);
+    border-radius: var(--radius-panel);
+}
+
+.trafficButton:hover,
+.trafficButton:focus-visible {
+    border-color: var(--color-road-tool-accent);
+}
+
+.trafficCounts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-4);
+    margin: var(--space-2) 0 0;
+    color: var(--color-text-muted);
+    font-size: 0.75rem;
+}
+
 .legendHeading {
     margin: var(--space-4) 0 var(--space-2);
     font-size: 0.8rem;

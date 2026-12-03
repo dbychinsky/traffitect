@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { createAsymmetricGeometryFixtures } from '#/roads/asymmetricGeometryFixtures';
+import { createAsymmetricFixtureLaneGraph } from '#/traffic/lanes/asymmetricFixtureLanes';
+import { createConnectionCoverageRoutes } from '#/traffic/routing/coverageRoutes';
 import type { RoadProfile } from '#/roads/model';
 import type { RoadNetwork, RoadSegment } from '#/roads/network';
 import {
@@ -662,3 +665,147 @@ function createSegment(
 ): RoadSegment {
     return { endNodeId, id, profile, startNodeId };
 }
+
+describe('AutomaticTrafficGenerator route plan', () => {
+    const graph: LaneGraph = createAsymmetricFixtureLaneGraph(
+        createAsymmetricGeometryFixtures(),
+    );
+    const routePlan: readonly CalculatedRoute[] =
+        createConnectionCoverageRoutes(graph);
+    const planStartLaneIds: readonly string[] = routePlan.map(
+        (route) => route.start.laneId,
+    );
+
+    function createSimulation(): VehicleSimulation {
+        return new VehicleSimulation(graph, null, { fixedStepSeconds: 0.5 });
+    }
+
+    function spawnNext(
+        generator: AutomaticTrafficGenerator,
+        simulation: VehicleSimulation,
+        elapsedSeconds: number,
+    ): AutomaticTrafficGenerationResult {
+        simulation.advance(elapsedSeconds);
+        return generator.advance(elapsedSeconds, simulation);
+    }
+
+    it('spawns the planned routes in order and wraps around', () => {
+        const plan: readonly CalculatedRoute[] = routePlan.slice(0, 3);
+        const generator: AutomaticTrafficGenerator =
+            new AutomaticTrafficGenerator(graph, {
+                fixedStepSeconds: 0.5,
+                routePlan: plan,
+                spawnIntervalSeconds: 5,
+            });
+        const simulation: VehicleSimulation = createSimulation();
+        const startLaneIds: string[] = [];
+
+        for (let spawn: number = 0; spawn < 4; spawn += 1) {
+            const result: AutomaticTrafficGenerationResult = spawnNext(
+                generator,
+                simulation,
+                5,
+            );
+
+            expect(result.reason).toBe('spawned');
+            startLaneIds.push(result.vehicle!.path!.id);
+        }
+
+        expect(startLaneIds).toEqual([
+            plan[0].start.laneId,
+            plan[1].start.laneId,
+            plan[2].start.laneId,
+            plan[0].start.laneId,
+        ]);
+    });
+
+    it('tries the next planned route when the start of a route is occupied', () => {
+        const blockedRoute: CalculatedRoute = routePlan[0];
+        const duplicateRoute: CalculatedRoute | undefined = routePlan.find(
+            (route) =>
+                route !== blockedRoute &&
+                route.start.laneId === blockedRoute.start.laneId,
+        );
+        const otherRoute: CalculatedRoute = routePlan.find(
+            (route) => route.start.laneId !== blockedRoute.start.laneId,
+        )!;
+
+        expect(duplicateRoute).toBeDefined();
+
+        const generator: AutomaticTrafficGenerator =
+            new AutomaticTrafficGenerator(graph, {
+                fixedStepSeconds: 0.01,
+                routePlan: [blockedRoute, duplicateRoute!, otherRoute],
+                spawnIntervalSeconds: 0.01,
+            });
+        const simulation: VehicleSimulation = new VehicleSimulation(
+            graph,
+            null,
+            { fixedStepSeconds: 0.01 },
+        );
+        const first: AutomaticTrafficGenerationResult = generator.advance(
+            0.01,
+            simulation,
+        );
+        const second: AutomaticTrafficGenerationResult = generator.advance(
+            0.01,
+            simulation,
+        );
+
+        expect(first.reason).toBe('spawned');
+        expect(second.reason).toBe('spawned');
+        expect(first.vehicle!.path!.id).toBe(blockedRoute.start.laneId);
+        expect(second.vehicle!.path!.id).toBe(otherRoute.start.laneId);
+    });
+
+    it('restarts the plan from its first route after a reset', () => {
+        const generator: AutomaticTrafficGenerator =
+            new AutomaticTrafficGenerator(graph, {
+                fixedStepSeconds: 0.5,
+                routePlan,
+                spawnIntervalSeconds: 5,
+            });
+
+        spawnNext(generator, createSimulation(), 5);
+        spawnNext(generator, createSimulation(), 5);
+        generator.reset();
+
+        const result: AutomaticTrafficGenerationResult = spawnNext(
+            generator,
+            createSimulation(),
+            5,
+        );
+
+        expect(result.vehicle!.path!.id).toBe(planStartLaneIds[0]);
+        expect(result.vehicle!.id).toBe('automatic-1');
+    });
+
+    it('reports no valid route for an empty plan', () => {
+        const generator: AutomaticTrafficGenerator =
+            new AutomaticTrafficGenerator(graph, {
+                fixedStepSeconds: 0.5,
+                routePlan: [],
+                spawnIntervalSeconds: 5,
+            });
+
+        expect(spawnNext(generator, createSimulation(), 5).reason).toBe(
+            'no-valid-route',
+        );
+    });
+
+    it('respects the maximum active vehicle count', () => {
+        const generator: AutomaticTrafficGenerator =
+            new AutomaticTrafficGenerator(graph, {
+                fixedStepSeconds: 0.5,
+                maximumActiveVehicleCount: 1,
+                routePlan,
+                spawnIntervalSeconds: 5,
+            });
+        const simulation: VehicleSimulation = createSimulation();
+
+        expect(spawnNext(generator, simulation, 5).reason).toBe('spawned');
+        expect(spawnNext(generator, simulation, 5).reason).toBe(
+            'maximum-active-vehicles',
+        );
+    });
+});

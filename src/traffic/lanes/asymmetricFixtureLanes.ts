@@ -5,8 +5,10 @@ import type {
 } from '#/roads/asymmetricGeometryFixtures';
 import type { RoadNodeId } from '#/roads/model';
 import {
+    createLaneGraphFromConnectivity,
     createPhysicalSegmentLanes,
     resolvePhysicalLaneConnectivity,
+    type LaneGraph,
     type PhysicalLane,
     type PhysicalLaneConnectivity,
 } from '#/traffic/lanes/laneGraph';
@@ -91,4 +93,49 @@ export function resolveAsymmetricFixtureLaneConnectivity(
         }),
         lanes,
     });
+}
+
+/**
+ * Builds one lane graph for all fixtures, so routing and vehicle simulation
+ * run on the same validated lanes, connections and trajectories.
+ *
+ * Fixture section IDs are unique, so lane and node IDs never collide.
+ * Lanes keep the profile definition of their section, including asymmetric
+ * profiles that road networks do not support yet.
+ */
+export function createAsymmetricFixtureLaneGraph(
+    fixtures: readonly AsymmetricGeometryFixture[],
+): LaneGraph {
+    const results: readonly AsymmetricFixtureLaneConnectivity[] = fixtures.map(
+        resolveAsymmetricFixtureLaneConnectivity,
+    );
+
+    return createLaneGraphFromConnectivity(
+        results.flatMap((result) => result.lanes),
+        {
+            automaticConnections: results.flatMap(
+                (result) => result.automaticConnections,
+            ),
+            candidateConnections: results.flatMap(
+                (result) => result.candidateConnections,
+            ),
+            candidateTrajectories: results.flatMap(
+                (result) => result.candidateTrajectories,
+            ),
+            connections: results.flatMap((result) => result.connections),
+            excludedByMovementRestrictionConnectionIds: results.flatMap(
+                (result) => result.excludedByMovementRestrictionConnectionIds,
+            ),
+            trajectories: results.flatMap((result) => result.trajectories),
+            trajectoryIssues: results.flatMap(
+                (result) => result.trajectoryIssues,
+            ),
+            unavailableExplicitConnectionKeys: results.flatMap(
+                (result) => result.unavailableExplicitConnectionKeys,
+            ),
+            unavailableMovementConfigurationOwnerKeys: results.flatMap(
+                (result) => result.unavailableMovementConfigurationOwnerKeys,
+            ),
+        },
+    );
 }

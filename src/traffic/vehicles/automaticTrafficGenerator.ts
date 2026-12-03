@@ -29,6 +29,13 @@ export interface AutomaticTrafficGeneratorOptions {
     readonly maximumActiveVehicleCount?: number;
     readonly maximumRouteAttempts?: number;
     readonly minimumRouteDistance?: number;
+    /**
+     * Replaces random route selection with this ordered list.
+     * The generator spawns the routes in order and starts over after the last
+     * one. A route whose entry is blocked is skipped for this spawn and tried
+     * again on the next lap, so the order never stalls.
+     */
+    readonly routePlan?: readonly CalculatedRoute[];
     readonly seed?: number;
     readonly spawnIntervalSeconds?: number;
     readonly vehicleTypeId?: VehicleTypeId;
@@ -73,6 +80,8 @@ export class AutomaticTrafficGenerator {
     private readonly minimumRouteDistance: number;
     private readonly fixedStepSeconds: number;
     private readonly recentRouteKeys: string[] = [];
+    private readonly routePlan: readonly CalculatedRoute[] | null;
+    private routePlanCursor: number = 0;
     private readonly seed: number;
     private spawnIntervalSeconds: number;
     private readonly entryLanes: readonly LaneEndpoint[];
@@ -106,6 +115,7 @@ export class AutomaticTrafficGenerator {
             DEFAULT_SPAWN_INTERVAL_SECONDS,
         );
         this.vehicleTypeId = options.vehicleTypeId;
+        this.routePlan = options.routePlan ?? null;
         this.entryLanes = findEntryLaneEndpoints(graph);
         this.exitLanes = findExitLaneEndpoints(graph);
     }
@@ -220,6 +230,7 @@ export class AutomaticTrafficGenerator {
         this.nextVehicleSequence = 1;
         this.randomState = this.seed;
         this.recentRouteKeys.length = 0;
+        this.routePlanCursor = 0;
     }
 
     private spawnVehicle(
@@ -227,6 +238,10 @@ export class AutomaticTrafficGenerator {
     ): AutomaticTrafficGenerationResult {
         if (simulation.getVehicles().length >= this.maximumActiveVehicleCount) {
             return createGenerationResult('maximum-active-vehicles');
+        }
+
+        if (this.routePlan !== null) {
+            return this.spawnPlannedVehicle(simulation, this.routePlan);
         }
 
         if (this.entryLanes.length === 0 || this.exitLanes.length === 0) {
@@ -300,6 +315,79 @@ export class AutomaticTrafficGenerator {
         return createGenerationResult(
             hasSelectedRoute ? 'spawn-blocked' : 'no-valid-route',
         );
+    }
+
+    private spawnPlannedVehicle(
+        simulation: VehicleSimulation,
+        routePlan: readonly CalculatedRoute[],
+    ): AutomaticTrafficGenerationResult {
+        if (routePlan.length === 0) {
+            return createGenerationResult('no-valid-route');
+        }
+
+        const attemptCount: number = Math.min(
+            routePlan.length,
+            MAXIMUM_SPAWN_ROUTE_ATTEMPTS,
+        );
+
+        for (let attempt: number = 0; attempt < attemptCount; attempt += 1) {
+            const routeIndex: number =
+                (this.routePlanCursor + attempt) % routePlan.length;
+            const vehicle: Vehicle | null = this.spawnRoute(
+                simulation,
+                createVehicleRouteSnapshot(routePlan[routeIndex]),
+            );
+
+            if (vehicle !== null) {
+                this.routePlanCursor = (routeIndex + 1) % routePlan.length;
+                return { isAttempted: true, reason: 'spawned', vehicle };
+            }
+        }
+
+        return createGenerationResult('spawn-blocked');
+    }
+
+    /**
+     * Spawns one route with the configured or a random automatic vehicle type,
+     * then with the alternate type when the first one does not fit.
+     */
+    private spawnRoute(
+        simulation: VehicleSimulation,
+        route: VehicleRoute,
+    ): Vehicle | null {
+        const vehicleTypeId: VehicleTypeId =
+            this.vehicleTypeId ?? this.selectAutomaticVehicleType();
+        const vehicle: Vehicle | null = simulation.spawn(
+            `automatic-${this.nextVehicleSequence}`,
+            route,
+            0,
+            undefined,
+            undefined,
+            vehicleTypeId,
+        );
+
+        if (vehicle === null && this.vehicleTypeId === undefined) {
+            const fallbackVehicle: Vehicle | null = simulation.spawn(
+                `automatic-${this.nextVehicleSequence}`,
+                route,
+                0,
+                undefined,
+                undefined,
+                getAlternateVehicleTypeId(vehicleTypeId),
+            );
+
+            if (fallbackVehicle !== null) {
+                this.nextVehicleSequence += 1;
+            }
+
+            return fallbackVehicle;
+        }
+
+        if (vehicle !== null) {
+            this.nextVehicleSequence += 1;
+        }
+
+        return vehicle;
     }
 
     private restoreRouteHistory(

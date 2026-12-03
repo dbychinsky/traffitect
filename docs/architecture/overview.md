@@ -275,6 +275,12 @@ vehicle data.
 - `resolvePhysicalLaneConnectivity` resolves candidate, automatic and effective
   connections and validated trajectories for physical lanes and a pavement
   layout; `buildLaneGraph` and the asymmetric development fixtures share it.
+  `createLaneGraphFromConnectivity` builds the `LaneGraph` from the result, and
+  `Lane.roadProfile` accepts any `RoadProfileDefinition`.
+- `src/traffic/routing/coverageRoutes.ts` builds a deterministic route plan that
+  covers every effective connection and lane.
+  `RoutePlanTrafficSession` runs it through `AutomaticTrafficGenerator` and
+  `VehicleSimulation`; only the asymmetric development fixtures use it.
 - `src/traffic/lanes/laneTrajectories.ts` creates immutable physical connection
   paths with cubic Bezier curves that match lane endpoint tangents.
 - It reuses the road network and pure road geometry utilities without depending

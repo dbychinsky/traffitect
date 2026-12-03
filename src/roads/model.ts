@@ -174,7 +174,7 @@ export function getRoadWidth(profile: RoadProfile): number {
 /**
  * Returns whether a road profile carries traffic in one direction only.
  */
-export function isOneWayRoadProfile(profile: RoadProfile): boolean {
+export function isOneWayRoadProfile(profile: RoadProfileDefinition): boolean {
     return getRoadProfileDescriptor(profile).directionMode === 'one-way';
 }
 

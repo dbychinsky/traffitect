@@ -1,9 +1,5 @@
 import { addAfterEffect, addEffect, useFrame } from '@react-three/fiber';
 import {
-    SIGNALS_OFF,
-    type VehicleSignalState,
-} from '#/traffic/vehicles/signals/vehicleSignals';
-import {
     useEffect,
     useMemo,
     useRef,
@@ -33,7 +29,6 @@ import {
 } from '#/state/vehicleRoutingStore';
 import { buildLaneGraph, type LaneGraph } from '#/traffic/lanes/laneGraph';
 import { findShortestRoute } from '#/traffic/routing/routeFinder';
-import type { Vehicle } from '#/traffic/vehicles/vehicleModel';
 import { AutomaticTrafficGenerator } from '#/traffic/vehicles/automaticTrafficGenerator';
 import {
     VehicleSimulation,
@@ -49,12 +44,10 @@ import {
 } from '#/traffic/vehicles/vehicleSpawning';
 import {
     createVehicleModelPool,
-    hideVehicleModel,
-    setVehicleModelSignals,
-    setVehicleModelType,
     type VehicleModelPool,
     type VehicleModelSlot,
 } from '#/scene/vehicles/models/vehicleModelFactory';
+import { updateVehicleMeshes } from '#/scene/vehicles/vehicleMeshUpdates';
 import type { RoadNetwork } from '#/roads/network';
 import { getTrafficSigns } from '#/roads/trafficSigns';
 import { resolveRegionPreset } from '#/config/regions/regionConfig';
@@ -85,7 +78,6 @@ import type { CalculatedRoute, RoutingResult } from '#/traffic/routing/model';
 
 const MAX_RENDER_FRAME_DELTA_SECONDS: number = 0.05;
 const EMPTY_TRAFFIC_SIGNAL_NODE_IDS: readonly string[] = Object.freeze([]);
-const VEHICLE_ELEVATION: number = 0.16;
 const ROUTE_SLOT_IDS: readonly RouteSlotId[] = ['a', 'b'];
 const VEHICLE_SLOT_INDICES: readonly number[] = Array.from(
     { length: MAX_ROUTE_VEHICLE_COUNT * ROUTE_SLOT_IDS.length },
@@ -717,52 +709,6 @@ function setConfiguredRouteStatuses(status: VehicleRoutingStatus): void {
             routing.setStatusForSlot(slotId, status);
         }
     }
-}
-
-function updateVehicleMeshes(
-    slots: readonly VehicleModelSlot[],
-    vehicles: readonly Vehicle[],
-    signals: ReadonlyMap<string, VehicleSignalState>,
-    timeSeconds: number,
-): void {
-    for (let index: number = 0; index < slots.length; index += 1) {
-        updateVehicleMesh(
-            slots[index],
-            vehicles[index] ?? null,
-            signals,
-            timeSeconds,
-        );
-    }
-}
-
-function updateVehicleMesh(
-    slot: VehicleModelSlot,
-    vehicle: Vehicle | null,
-    signals: ReadonlyMap<string, VehicleSignalState>,
-    timeSeconds: number,
-): void {
-    if (
-        vehicle === null ||
-        vehicle.position === null ||
-        vehicle.movementState === 'unavailable'
-    ) {
-        hideVehicleModel(slot);
-        return;
-    }
-
-    setVehicleModelType(slot, vehicle.vehicleTypeId);
-    slot.group.position.set(
-        vehicle.position.x,
-        VEHICLE_ELEVATION,
-        vehicle.position.z,
-    );
-    slot.group.rotation.y = -vehicle.headingRadians;
-    setVehicleModelSignals(
-        slot,
-        vehicle.vehicleTypeId,
-        signals.get(vehicle.id) ?? SIGNALS_OFF,
-        timeSeconds,
-    );
 }
 
 function updateCompletedStatus(simulation: VehicleSimulation): void {

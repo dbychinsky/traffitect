@@ -2,7 +2,6 @@ import {
     getRoadProfileDescriptor,
     type RoadNodeId,
     type RoadPoint,
-    type RoadProfile,
     type RoadProfileDefinition,
     type RoadProfileDescriptor,
     type RoadSegmentId,
@@ -126,10 +125,6 @@ export interface PhysicalLane {
  * Represents one physical directed traffic lane.
  */
 export interface Lane extends PhysicalLane {
-    /**
-     * Profile of the road that owns the lane, used for junction right of way.
-     */
-    readonly roadProfile: RoadProfile;
     readonly connectivity: LaneConnectivity;
 }
 
@@ -218,7 +213,7 @@ export interface PhysicalLaneConnectivity {
  * Lane links are resolved only across shared road nodes.
  */
 export function buildLaneGraph(network: RoadNetwork): LaneGraph {
-    const lanes: Lane[] = [];
+    const lanes: PhysicalLane[] = [];
     const segments: readonly RoadSegment[] = [...network.segments].sort(
         compareRoadSegments,
     );
@@ -252,13 +247,29 @@ export function buildLaneGraph(network: RoadNetwork): LaneGraph {
             movementConfigurations: getLaneMovementConfigurations(network),
         });
 
+    return createLaneGraphFromConnectivity(lanes, connectivity);
+}
+
+/**
+ * Builds a lane graph from physical lanes and their resolved connectivity.
+ *
+ * `buildLaneGraph` and the development geometry fixtures share it, so
+ * routing and vehicle simulation read the same graph shape for both.
+ */
+export function createLaneGraphFromConnectivity(
+    lanes: readonly PhysicalLane[],
+    connectivity: PhysicalLaneConnectivity,
+): LaneGraph {
     return Object.freeze({
         automaticConnections: connectivity.automaticConnections,
         candidateConnections: connectivity.candidateConnections,
         candidateTrajectories: connectivity.candidateTrajectories,
         excludedByMovementRestrictionConnectionIds:
             connectivity.excludedByMovementRestrictionConnectionIds,
-        lanes: createLanesWithConnectivity(lanes, connectivity.connections),
+        lanes: createLanesWithConnectivity(
+            lanes.map(createLane),
+            connectivity.connections,
+        ),
         connections: connectivity.connections,
         trajectories: connectivity.trajectories,
         trajectoryIssues: connectivity.trajectoryIssues,
@@ -593,7 +604,7 @@ function isTrajectoryVehicleFootprintSafe(
 }
 
 function appendSegmentLanes(
-    lanes: Lane[],
+    lanes: PhysicalLane[],
     network: RoadNetwork,
     segment: RoadSegment,
     renderSection: RoadRenderSection | undefined,
@@ -621,7 +632,7 @@ function appendSegmentLanes(
         referencePath: fullCenterPath,
         trimmedReferencePath: centerPath,
     })) {
-        lanes.push(createLane(physicalLane, segment.profile));
+        lanes.push(physicalLane);
     }
 }
 
@@ -918,17 +929,14 @@ function createPhysicalLane(
     });
 }
 
-/** Adds the network road profile and empty connectivity to a physical lane. */
-function createLane(
-    physicalLane: PhysicalLane,
-    roadProfile: RoadProfile,
-): Lane {
+/** Adds empty connectivity to a physical lane. */
+function createLane(physicalLane: PhysicalLane): Lane {
     const connectivity: LaneConnectivity = Object.freeze({
         incomingLaneIds: Object.freeze([]),
         outgoingLaneIds: Object.freeze([]),
     });
 
-    return Object.freeze({ ...physicalLane, roadProfile, connectivity });
+    return Object.freeze({ ...physicalLane, connectivity });
 }
 
 function isValidCenterPath(points: readonly RoadPoint[]): boolean {
