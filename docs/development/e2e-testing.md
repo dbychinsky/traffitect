@@ -2,15 +2,21 @@
 
 ## Purpose and Scope
 
-Use Playwright to verify critical browser scenarios through the real UI when those scenarios are implemented. E2E tests complement domain unit tests and do not replace manual visual review or performance profiling.
+Use Playwright to verify critical browser scenarios through the real UI.
+E2E tests complement domain unit tests and do not replace manual visual review
+or performance profiling.
 
-This document defines testing rules, not an assertion that Playwright or any E2E command is currently installed on `main`. Inspect `package.json`, Playwright configuration, and existing scenarios before proposing or running commands.
+The repository includes an independently runnable Playwright Test suite.
+Playwright MCP remains available for manual exploration and visual inspection.
+It is a separate tool and is not required to run the project E2E tests.
 
 ## Execution Policy
 
-- Run Smoke and Full Playwright suites only when the developer explicitly requests them.
+- Run Playwright E2E tests for relevant editor, Canvas interaction, and road
+  construction changes.
+- Do not run E2E tests for unrelated changes.
 - Never attach these suites to pre-commit, pre-push, build, CI, or deployment workflows.
-- Do not silently install Playwright or browser binaries.
+- Install Playwright and its browser binaries only as documented below.
 - Prefer targeted Vitest tests and static checks during normal development.
 - Do not claim tests passed unless the commands were actually run.
 - Do not use Playwright as the primary FPS or simulation benchmark.
@@ -24,6 +30,71 @@ This document defines testing rules, not an assertion that Playwright or any E2E
 - Test domain invariants separately from UI effects and visual appearance.
 - A test that verifies graph connections alone must not be described as proving vehicle safety or visual geometry.
 - Never modify domain mechanics just to make an incorrect test expectation pass.
+
+## Installation and Commands
+
+Install project dependencies and Chromium once:
+
+```bash
+npm install
+npx playwright install chromium
+```
+
+The configured Vite server starts on `127.0.0.1:5187`.
+The port is dedicated to E2E runs and fails fast if already occupied.
+
+Available commands:
+
+```bash
+npm run test:e2e
+npm run test:e2e:headed
+npm run test:e2e:ui
+npm run test:e2e:report
+```
+
+Run one scenario by title:
+
+```bash
+npx playwright test e2e/asymmetric-roads.desktop.spec.ts \
+  --project=chromium-desktop -g "A01"
+```
+
+The default command runs only the desktop project.
+Mobile portrait and landscape projects are configured for later mobile specs.
+They are not part of the current seven-scenario suite.
+
+## Directory Structure and Artifacts
+
+- `playwright.config.ts` defines browser projects, reporters, artifacts, and the
+  development server.
+- `e2e/` contains Playwright Test scenarios and reusable browser helpers.
+- `test-results/` contains per-test output, screenshots, traces, and videos.
+- `playwright-report/` contains the HTML report.
+
+Generated test output and browser binaries are excluded from Git.
+The HTML and terminal reporters run for each E2E invocation.
+Scenario screenshots are attached to the HTML report.
+Failure screenshots, traces, and videos are retained on failure.
+
+Open the latest HTML report with `npm run test:e2e:report`.
+Open a failed test trace with:
+
+```bash
+npx playwright show-trace test-results/<test-folder>/trace.zip
+```
+
+## Playwright MCP and Playwright Test
+
+Playwright MCP is an agent-connected browser for interactive exploration,
+debugging, and visual inspection.
+It is useful for investigation but depends on the connected MCP environment.
+
+Playwright Test runs from the repository with Node.js, its checked-in
+configuration, and installed Chromium.
+It provides deterministic assertions, isolated browser contexts, and
+reproducible reports without an AI agent or MCP connection.
+Use Playwright Test for regression coverage and MCP as a complementary manual
+inspection tool.
 
 ## Diagnostics
 

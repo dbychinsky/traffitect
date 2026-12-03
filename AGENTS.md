@@ -155,6 +155,19 @@ Run relevant checks before completing a task. Never disable tests, TypeScript, o
 
 Do not use Playwright as the primary performance benchmark. Measure FPS and simulation timing with a dedicated measurement scenario or profiling tool.
 
+Playwright E2E tests are required for relevant editor, Canvas interaction, and
+road construction changes, but not for unrelated changes.
+Do not add them to pre-commit, pre-push, build, CI, or deployment workflows.
+
+Install Chromium with `npx playwright install chromium`.
+Run the desktop suite with `npm run test:e2e`.
+Run one scenario with
+`npx playwright test e2e/asymmetric-roads.desktop.spec.ts --project=chromium-desktop -g "A01"`.
+Open the report with `npm run test:e2e:report`.
+Inspect a retained failure with `npx playwright show-trace <trace.zip>`.
+Use Playwright MCP for manual exploration and visual review.
+MCP does not replace the independently runnable Playwright Test suite.
+
 ## Documentation
 
 Documentation is part of development and must remain current. The expected structure is:

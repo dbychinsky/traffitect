@@ -5,6 +5,7 @@ import {
     type RoadPoint,
     type RoadProfile,
 } from '#/roads/model';
+import type { RoadShape } from '#/state/roadEditorStore';
 import type { RoadNetwork, RoadNode, RoadSegment } from '#/roads/network';
 import {
     findRoadProfileSupportIssues,
@@ -44,6 +45,40 @@ export interface TraffitectDevTools {
      * Returns the current road network, including traffic signs, as JSON.
      */
     readonly exportNetwork: () => string;
+    /**
+     * Projects a road point to CSS pixels in the current Canvas.
+     */
+    readonly projectRoadPoint: (point: RoadPoint) => DevScreenPoint | null;
+    /**
+     * Returns detached read-only editor state for browser assertions.
+     */
+    readonly inspectRoadEditor: () => DevRoadEditorSnapshot;
+}
+
+/**
+ * Describes a projected Canvas position in CSS pixels.
+ */
+export interface DevScreenPoint {
+    readonly x: number;
+    readonly y: number;
+}
+
+/**
+ * Describes the editor fields required to assert a road preview.
+ */
+export interface DevRoadEditorSnapshot {
+    readonly selectedRoadProfile: RoadProfile;
+    readonly selectedRoadShape: RoadShape;
+    readonly draft: {
+        readonly points: readonly RoadPoint[];
+        readonly profile: RoadProfile;
+        readonly previewPoint: RoadPoint | null;
+        readonly isPreviewValid: boolean | null;
+    } | null;
+    readonly segments: readonly {
+        readonly id: string;
+        readonly profile: RoadProfile;
+    }[];
 }
 
 declare global {
@@ -51,6 +86,9 @@ declare global {
         traffitect?: TraffitectDevTools;
     }
 }
+
+let roadPointProjector: ((point: RoadPoint) => DevScreenPoint | null) | null =
+    null;
 
 /**
  * Serializes the current road network so a scene can be reproduced in tests.
@@ -1216,5 +1254,52 @@ export function registerDevNetworkExport(): void {
         return;
     }
 
-    window.traffitect = { exportNetwork: exportRoadNetworkJson };
+    window.traffitect = {
+        exportNetwork: exportRoadNetworkJson,
+        projectRoadPoint: (point: RoadPoint) =>
+            roadPointProjector?.(point) ?? null,
+        inspectRoadEditor: (): DevRoadEditorSnapshot => {
+            const state = useRoadEditorStore.getState();
+
+            return {
+                selectedRoadProfile: state.selectedRoadProfile,
+                selectedRoadShape: state.selectedRoadShape,
+                draft:
+                    state.draft === null
+                        ? null
+                        : {
+                              points: state.draft.points.map((point) => ({
+                                  x: point.x,
+                                  z: point.z,
+                              })),
+                              profile: state.draft.profile,
+                              previewPoint:
+                                  state.draft.previewPoint === null
+                                      ? null
+                                      : {
+                                            x: state.draft.previewPoint.x,
+                                            z: state.draft.previewPoint.z,
+                                        },
+                              isPreviewValid:
+                                  state.draft.previewValidation?.isValid ??
+                                  null,
+                          },
+                segments: state.network.segments.map((segment) => ({
+                    id: segment.id,
+                    profile: segment.profile,
+                })),
+            };
+        },
+    };
+}
+
+/**
+ * Registers the active Canvas projection for development-only browser tests.
+ */
+export function setDevRoadPointProjector(
+    projector: ((point: RoadPoint) => DevScreenPoint | null) | null,
+): void {
+    if (import.meta.env.DEV) {
+        roadPointProjector = projector;
+    }
 }

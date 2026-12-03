@@ -1,6 +1,6 @@
 import react from '@vitejs/plugin-react';
 import { mergeConfig } from 'vite';
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 import viteConfig from './vite.config.ts';
 
 export default mergeConfig(
@@ -11,6 +11,7 @@ export default mergeConfig(
             environment: 'jsdom',
             globals: true,
             setupFiles: ['./src/test/setup.ts'],
+            exclude: [...configDefaults.exclude, 'e2e/**'],
         },
     }),
 );

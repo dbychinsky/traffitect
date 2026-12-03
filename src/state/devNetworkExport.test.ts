@@ -8,6 +8,7 @@ import {
     exportRoadNetworkJson,
     parseRoadNetworkJson,
     registerDevNetworkExport,
+    setDevRoadPointProjector,
 } from '#/state/devNetworkExport';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 import { PERPENDICULAR_T_JUNCTION_NETWORK } from '#/roads/junctionRounding.fixture';
@@ -41,6 +42,7 @@ describe('devNetworkExport', () => {
     });
 
     afterEach(() => {
+        setDevRoadPointProjector(null);
         delete window.traffitect;
         useRoadEditorStore.setState({ network: createRoadNetwork() });
     });
@@ -72,6 +74,37 @@ describe('devNetworkExport', () => {
         expect(window.traffitect?.exportNetwork()).toBe(
             exportRoadNetworkJson(),
         );
+    });
+
+    it('exposes detached read-only editor diagnostics', () => {
+        registerDevNetworkExport();
+        const snapshot = window.traffitect?.inspectRoadEditor();
+
+        expect(snapshot).toMatchObject({
+            selectedRoadProfile: 'two-lane',
+            selectedRoadShape: 'straight',
+            draft: null,
+            segments: [],
+        });
+        expect(snapshot?.segments).not.toBe(
+            useRoadEditorStore.getState().network.segments,
+        );
+    });
+
+    it('projects road points through the registered scene projector', () => {
+        registerDevNetworkExport();
+        setDevRoadPointProjector((point) => ({
+            x: point.x * 2,
+            y: point.z * 3,
+        }));
+
+        expect(window.traffitect?.projectRoadPoint({ x: 4, z: 5 })).toEqual({
+            x: 8,
+            y: 15,
+        });
+
+        setDevRoadPointProjector(null);
+        expect(window.traffitect?.projectRoadPoint({ x: 4, z: 5 })).toBeNull();
     });
 
     it('parses an exported network with curved segments and signs', () => {

@@ -6,15 +6,20 @@
     "scripts": {
         "tokens:build": "node design-tokens.mjs",
         "dev": "vite",
+        "dev:e2e": "vite --host 127.0.0.1 --port 5187 --strictPort",
         "prebuild": "npm run tokens:build",
         "build": "vite build",
         "preview": "vite preview",
         "lint": "eslint .",
-        "typecheck": "tsc --noEmit",
+        "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.e2e.json",
         "format": "prettier --write .",
         "format:check": "prettier --check .",
         "test": "vitest run",
-        "test:watch": "vitest"
+        "test:watch": "vitest",
+        "test:e2e": "playwright test --project=chromium-desktop",
+        "test:e2e:headed": "playwright test --project=chromium-desktop --headed",
+        "test:e2e:ui": "playwright test --project=chromium-desktop --ui",
+        "test:e2e:report": "playwright show-report playwright-report"
     },
     "dependencies": {
         "@react-three/drei": "10.7.9",
@@ -28,6 +33,7 @@
     "devDependencies": {
         "@design-token-kit/core": "3.2.0",
         "@eslint/js": "10.0.1",
+        "@playwright/test": "1.65.2",
         "@testing-library/jest-dom": "7.0.1",
         "@testing-library/react": "16.3.3",
         "@testing-library/user-event": "14.6.7",

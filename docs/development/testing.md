@@ -10,13 +10,12 @@
 - ESLint checks source code quality.
 - Prettier checks repository formatting.
 
-Playwright covers explicitly requested browser-level scenarios when installed
-and configured.
+Playwright covers browser-level scenarios for relevant editor, Canvas
+interaction, and road construction changes.
 See [`e2e-testing.md`](./e2e-testing.md) for scope, diagnostic rules, and visual
 review limitations.
-Smoke and Full E2E suites are manual, never part of pre-commit, pre-push, build,
-or CI.
-Do not assume Playwright or specific E2E scripts exist on the current branch.
+Do not run E2E tests for unrelated changes or attach them to hooks, builds, or
+CI.
 
 ## Commands
 
@@ -40,7 +39,15 @@ npm run lint
 npm run format:check
 npm run tokens:build
 npm run build
+npm run test:e2e
 ```
+
+Use `npm run test:e2e:headed` for a visible browser,
+`npm run test:e2e:ui` for Playwright UI mode, and
+`npm run test:e2e:report` to open the latest HTML report.
+Install Chromium with `npx playwright install chromium`.
+See [`e2e-testing.md`](./e2e-testing.md) for running one scenario and inspecting
+traces.
 
 ## Current Tests
 

@@ -102,6 +102,24 @@ No browser runtime errors were observed.
 One warning was reported: `THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.`
 No defect was confirmed; no production fix or regression test was needed.
 
+## Follow-up to the A03/A04 profile discrepancy
+
+The later isolated Playwright Test suite reproduced the expected profiles:
+A03 exported `asymmetric-2-forward-3-backward`, and A04 exported
+`asymmetric-3-forward-2-backward`.
+
+The earlier manual sequence carried orientation from A02 into A03.
+The 2+1 selection from A02 remained reversed when the catalogue switched to the
+five-lane family, because changing profile families intentionally preserves the
+selected orientation.
+Therefore that manual A03 exported 3+2.
+The subsequent Reverse action switched it back to 2+3, which explains the
+earlier A04 export.
+This was acceptance-sequence state leakage, not a production profile reversal
+defect.
+The E2E scenarios use independent browser contexts and assert the profile
+labels and exported identifiers.
+
 ## Screenshots
 
 - [1+2 preview](./images/asymmetric-acceptance-1+2-preview.png)

@@ -1,5 +1,6 @@
-import { Canvas } from '@react-three/fiber';
+import { Canvas, useThree } from '@react-three/fiber';
 import { useEffect, type ReactElement } from 'react';
+import { Vector3 } from 'three';
 import { BuildAreaBoundary } from '#/scene/BuildAreaBoundary';
 import { MapCameraControls } from '#/scene/camera/MapCameraControls';
 import { LaneOverlay } from '#/scene/lanes/LaneOverlay';
@@ -16,6 +17,7 @@ import { SCENE_VISUAL_SURFACE_SIZE } from '#/scene/sceneConstants';
 import { sceneColors } from '#/shared/theme/colors';
 import { useViewStore } from '#/state/viewStore';
 import { TouchConstructionInput } from '#/scene/input/TouchConstructionInput';
+import { setDevRoadPointProjector } from '#/state/devNetworkExport';
 import styles from './CityScene.module.css';
 
 interface SceneContentProps {
@@ -47,6 +49,7 @@ function SceneContent({
             <RoadNetwork />
             <RouteOverlay />
             <VehicleSystem />
+            {import.meta.env.DEV ? <SceneDevDiagnostics /> : null}
             {import.meta.env.DEV && isLaneOverlayVisible ? (
                 <LaneOverlay />
             ) : null}
@@ -55,6 +58,41 @@ function SceneContent({
             <TouchConstructionInput />
         </>
     );
+}
+
+function SceneDevDiagnostics(): null {
+    const camera = useThree((state) => state.camera);
+    const canvas = useThree((state) => state.gl.domElement);
+
+    useEffect(() => {
+        setDevRoadPointProjector((point) => {
+            camera.updateWorldMatrix(true, false);
+            camera.updateProjectionMatrix();
+
+            const projectedPoint = new Vector3(point.x, 0.01, point.z).project(
+                camera,
+            );
+            const bounds = canvas.getBoundingClientRect();
+
+            if (
+                projectedPoint.z < -1 ||
+                projectedPoint.z > 1 ||
+                bounds.width === 0 ||
+                bounds.height === 0
+            ) {
+                return null;
+            }
+
+            return {
+                x: bounds.left + ((projectedPoint.x + 1) * bounds.width) / 2,
+                y: bounds.top + ((1 - projectedPoint.y) * bounds.height) / 2,
+            };
+        });
+
+        return () => setDevRoadPointProjector(null);
+    }, [camera, canvas]);
+
+    return null;
 }
 
 interface CitySceneProps {
