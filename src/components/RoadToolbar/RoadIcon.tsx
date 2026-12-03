@@ -3,6 +3,10 @@ import styles from './RoadToolbar.module.css';
 
 /** Identifies the icon rendered by a road toolbar control. */
 export type RoadIconKind =
+    | 'asymmetric-1-2'
+    | 'asymmetric-2-1'
+    | 'asymmetric-2-3'
+    | 'asymmetric-3-2'
     | 'arrow-left'
     | 'arrow-right'
     | 'camera'
@@ -69,6 +73,15 @@ export function RoadIcon({
                 <path d={arrowPath} />
             </svg>
         );
+    }
+
+    if (
+        kind === 'asymmetric-1-2' ||
+        kind === 'asymmetric-2-1' ||
+        kind === 'asymmetric-2-3' ||
+        kind === 'asymmetric-3-2'
+    ) {
+        return <AsymmetricRoadIcon kind={kind} />;
     }
 
     if (kind === 'chevron-down' || kind === 'chevron-up') {
@@ -393,6 +406,73 @@ function SectionIcon({
         >
             <path d="M11 24a13 13 0 1 0 5-10" />
             <path d="M11 9v7h7M24 16v9l6 3" />
+        </svg>
+    );
+}
+
+const ASYMMETRIC_ICON_TOP: number = 6;
+const ASYMMETRIC_ICON_HEIGHT: number = 36;
+
+/**
+ * Draws a road read from left to right.
+ *
+ * The first number of the kind is the count of forward lanes, drawn below the
+ * center line with right-pointing arrows. The second number is the count of
+ * backward lanes, drawn above it with left-pointing arrows.
+ */
+function AsymmetricRoadIcon({
+    kind,
+}: {
+    readonly kind:
+        | 'asymmetric-1-2'
+        | 'asymmetric-2-1'
+        | 'asymmetric-2-3'
+        | 'asymmetric-3-2';
+}): ReactElement {
+    const [forwardCount, backwardCount] = kind
+        .replace('asymmetric-', '')
+        .split('-')
+        .map(Number);
+    const laneCount: number = forwardCount + backwardCount;
+    const laneHeight: number = ASYMMETRIC_ICON_HEIGHT / laneCount;
+    const arrowHead: number = Math.min(3, laneHeight / 3);
+    const dividers: number[] = Array.from(
+        { length: laneCount - 1 },
+        (_, index) => index + 1,
+    );
+    const lanes: number[] = Array.from(
+        { length: laneCount },
+        (_, index) => index,
+    );
+
+    return (
+        <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
+            <path d={`M6 ${ASYMMETRIC_ICON_TOP}h36`} />
+            <path d={`M6 ${ASYMMETRIC_ICON_TOP + ASYMMETRIC_ICON_HEIGHT}h36`} />
+            {dividers.map((divider) => (
+                <path
+                    key={divider}
+                    d={`M6 ${ASYMMETRIC_ICON_TOP + divider * laneHeight}h36`}
+                    strokeDasharray={
+                        divider === backwardCount ? undefined : '4 4'
+                    }
+                />
+            ))}
+            {lanes.map((lane) => {
+                const isBackward: boolean = lane < backwardCount;
+                const y: number =
+                    ASYMMETRIC_ICON_TOP + (lane + 0.5) * laneHeight;
+                const tip: number = isBackward ? 14 : 34;
+                const tail: number = isBackward ? 34 : 14;
+                const back: number = isBackward ? arrowHead : -arrowHead;
+
+                return (
+                    <path
+                        key={lane}
+                        d={`M${tail} ${y}H${tip}m${back} ${-arrowHead}l${-back} ${arrowHead}l${back} ${arrowHead}`}
+                    />
+                );
+            })}
         </svg>
     );
 }

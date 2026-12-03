@@ -6,7 +6,10 @@ import {
     type RoadProfile,
 } from '#/roads/model';
 import type { RoadNetwork, RoadNode, RoadSegment } from '#/roads/network';
-import { findRoadProfileSupportIssues } from '#/roads/roadProfileSupport';
+import {
+    findRoadProfileSupportIssues,
+    findSignalizedAsymmetricNodeIds,
+} from '#/roads/roadProfileSupport';
 import type { TrafficSign } from '#/roads/trafficSigns';
 import type {
     ApproachControl,
@@ -167,6 +170,11 @@ export function parseRoadNetworkJson(
     const profileIssues = findRoadProfileSupportIssues(network);
     if (profileIssues.length > 0) {
         throw new Error(profileIssues[0].message);
+    }
+    if (findSignalizedAsymmetricNodeIds(network).length > 0) {
+        throw new Error(
+            'Traffic signals are not supported at junctions with asymmetric roads yet.',
+        );
     }
     const laneGraph = buildLaneGraph(network);
     for (const controller of trafficSignalControllers) {

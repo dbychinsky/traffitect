@@ -284,7 +284,9 @@ vehicle data.
 - `RoadProfile` includes the asymmetric profiles, so road networks, geometry,
   lane graphs and the JSON persistence handle them.
   `src/roads/roadProfileSupport.ts` reports geometry that asymmetric profiles
-  cannot represent, and the public import and the road catalogue still offer the
+  cannot represent.
+  Development builds offer the asymmetric profiles in the road catalogue and the
+  import (`src/config/asymmetricRoadFeature.ts`); public builds offer the
   standard profiles only.
   See `docs/development/asymmetric-road-profiles-020-8-1.md`.
 - `src/traffic/lanes/laneTrajectories.ts` creates immutable physical connection

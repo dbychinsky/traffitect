@@ -88,6 +88,7 @@ import { buildPedestrianCrossingSignAssemblies } from '#/roads/pedestrianCrossin
 import { buildLaneUseControlSigns } from '#/roads/laneUseControlSigns';
 import { buildLaneGraph, type LaneGraph } from '#/traffic/lanes/laneGraph';
 import {
+    getRoadMaximumPavementOffset,
     isAsymmetricRoadProfile,
     type Road,
     type RoadDraft,
@@ -96,7 +97,11 @@ import {
     type RoadProfile,
 } from '#/roads/model';
 import { sceneColors } from '#/shared/theme/colors';
-import { getRoadEndCap, ROAD_END_CAP_SEGMENTS } from '#/roads/roadEndCaps';
+import {
+    getRoadEndCap,
+    ROAD_END_CAP_SEGMENTS,
+    type RoadEndCap,
+} from '#/roads/roadEndCaps';
 import { asphaltTint, loadAsphaltTextures } from '#/scene/roads/asphaltTexture';
 import {
     createCrosswalkMarkingGeometry,
@@ -104,6 +109,7 @@ import {
     getRoadJunctionSurfaceRendering,
     createPolygonGeometry,
     createRoadMarkingGeometries,
+    createPreviewRoadStripGeometry,
     createRoadStripGeometry,
     createProfileRoadStripGeometry,
     getPreviewRoadMarkingLayout,
@@ -739,11 +745,11 @@ function RoadPathSurface({
                 : createRoundedRoadPath(points),
         [isCurved, points],
     );
-    const geometry: BufferGeometry = useMemo(
+    const geometry: BufferGeometry | null = useMemo(
         () =>
-            createRoadStripGeometry(
+            createPreviewRoadStripGeometry(
                 renderPoints,
-                getRoadWidth(profile),
+                profile,
                 ROAD_ELEVATION,
             ),
         [profile, renderPoints],
@@ -763,22 +769,28 @@ function RoadPathSurface({
 
     return (
         <group>
-            <mesh geometry={geometry} receiveShadow>
-                <meshStandardMaterial
-                    color={mode === 'built' ? asphaltTint : color}
-                    map={mode === 'built' ? asphaltTextures.map : null}
-                    normalMap={
-                        mode === 'built' ? asphaltTextures.normalMap : null
-                    }
-                    opacity={mode === 'blueprint' ? ROAD_BLUEPRINT_OPACITY : 1}
-                    roughness={mode === 'built' ? 1 : 0.94}
-                    roughnessMap={
-                        mode === 'built' ? asphaltTextures.roughnessMap : null
-                    }
-                    side={DoubleSide}
-                    transparent={mode === 'blueprint'}
-                />
-            </mesh>
+            {geometry === null ? null : (
+                <mesh geometry={geometry} receiveShadow>
+                    <meshStandardMaterial
+                        color={mode === 'built' ? asphaltTint : color}
+                        map={mode === 'built' ? asphaltTextures.map : null}
+                        normalMap={
+                            mode === 'built' ? asphaltTextures.normalMap : null
+                        }
+                        opacity={
+                            mode === 'blueprint' ? ROAD_BLUEPRINT_OPACITY : 1
+                        }
+                        roughness={mode === 'built' ? 1 : 0.94}
+                        roughnessMap={
+                            mode === 'built'
+                                ? asphaltTextures.roughnessMap
+                                : null
+                        }
+                        side={DoubleSide}
+                        transparent={mode === 'blueprint'}
+                    />
+                </mesh>
+            )}
             <RoadMarkingMeshes
                 markingGeometries={markingGeometries}
                 opacity={
@@ -787,12 +799,14 @@ function RoadPathSurface({
                 standard={markingLayout.standard}
                 isTransparent={mode === 'blueprint'}
             />
-            <LegacyRoadEndCaps
-                color={color}
-                mode={mode}
-                points={renderPoints}
-                profile={profile}
-            />
+            {geometry === null ? null : (
+                <LegacyRoadEndCaps
+                    color={color}
+                    mode={mode}
+                    points={renderPoints}
+                    profile={profile}
+                />
+            )}
         </group>
     );
 }
@@ -869,21 +883,23 @@ function LegacyRoadEndCaps({
     points,
     profile,
 }: LegacyRoadEndCapsProps): ReactElement {
-    const firstPoint: RoadPoint = points[0];
-    const lastPoint: RoadPoint = points.at(-1)!;
+    const startCap: RoadEndCap | null = getRoadEndCap(points, profile, 'start');
+    const endCap: RoadEndCap | null = getRoadEndCap(points, profile, 'end');
 
     return (
         <>
             <LegacyRoadEndCap
+                cap={startCap}
                 color={color}
                 mode={mode}
-                point={firstPoint}
+                point={points[0]}
                 profile={profile}
             />
             <LegacyRoadEndCap
+                cap={endCap}
                 color={color}
                 mode={mode}
-                point={lastPoint}
+                point={points.at(-1)!}
                 profile={profile}
             />
         </>
@@ -891,6 +907,7 @@ function LegacyRoadEndCaps({
 }
 
 interface LegacyRoadEndCapProps {
+    readonly cap: RoadEndCap | null;
     readonly color: string;
     readonly mode: 'blueprint' | 'built';
     readonly point: RoadPoint;
@@ -898,18 +915,24 @@ interface LegacyRoadEndCapProps {
 }
 
 function LegacyRoadEndCap({
+    cap,
     color,
     mode,
     point,
     profile,
 }: LegacyRoadEndCapProps): ReactElement {
+    const center: RoadPoint = cap?.center ?? point;
+
     return (
         <mesh
-            position={[point.x, ROAD_ELEVATION, point.z]}
+            position={[center.x, ROAD_ELEVATION, center.z]}
             rotation-x={-Math.PI / 2}
         >
             <circleGeometry
-                args={[getRoadWidth(profile) / 2, END_CAP_SEGMENTS]}
+                args={[
+                    cap?.radius ?? getRoadWidth(profile) / 2,
+                    END_CAP_SEGMENTS,
+                ]}
             />
             <meshStandardMaterial
                 color={mode === 'built' ? asphaltTint : color}
@@ -1039,7 +1062,11 @@ function RoadDraftStartMarker({
             rotation-x={-Math.PI / 2}
         >
             <ringGeometry
-                args={[0.16, getRoadWidth(profile) / 2, END_CAP_SEGMENTS]}
+                args={[
+                    0.16,
+                    getRoadMaximumPavementOffset(profile),
+                    END_CAP_SEGMENTS,
+                ]}
             />
             <meshBasicMaterial
                 color={sceneColors.roadPreviewValid}
@@ -1410,8 +1437,8 @@ function RoadConnectionMarker({
         >
             <ringGeometry
                 args={[
-                    getRoadWidth(profile) * 0.42,
-                    getRoadWidth(profile) * 0.5,
+                    getRoadMaximumPavementOffset(profile) * 0.84,
+                    getRoadMaximumPavementOffset(profile),
                     END_CAP_SEGMENTS,
                 ]}
             />
@@ -1440,7 +1467,7 @@ function RoadMagnetMarker({
 }: RoadMagnetMarkerProps): ReactElement {
     const lateralOffset: number =
         (side === 'left' ? 1 : -1) *
-        (getRoadWidth(profile) / 2 + MAGNET_MARKER_OFFSET);
+        (getRoadMaximumPavementOffset(profile) + MAGNET_MARKER_OFFSET);
     const markerPoint: RoadPoint = {
         x: point.x - Math.sin(angle) * lateralOffset,
         z: point.z + Math.cos(angle) * lateralOffset,

@@ -1,5 +1,6 @@
 import {
     getRoadWidth,
+    isAsymmetricRoadProfile,
     isOneWayRoadProfile,
     type RoadPoint,
     type RoadProfile,
@@ -43,7 +44,9 @@ export function buildPedestrianCrossingSignAssemblies(
                 const profile = profilesBySegmentId.get(
                     crosswalk.approach.segmentId,
                 );
-                return profile === undefined
+                // The sign is placed from the balanced pavement edge, so an
+                // asymmetric road gets no sign until sign integration.
+                return profile === undefined || isAsymmetricRoadProfile(profile)
                     ? []
                     : createAssemblies(crosswalk, profile);
             })

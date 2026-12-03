@@ -2,6 +2,7 @@ import { useState, type ReactElement } from 'react';
 import { FixedConstructionCrosshair } from '#/components/Hud/FixedConstructionCrosshair';
 import { HistoryPanel } from '#/components/Hud/HistoryPanel';
 import { MobileConstructionActions } from '#/components/Hud/MobileConstructionActions';
+import { RoadEditNotice } from '#/components/Hud/RoadEditNotice';
 import { MobileEditorControls } from '#/components/Hud/MobileEditorControls';
 import { MobileOptionsPanel } from '#/components/Hud/MobileOptionsPanel';
 import { MobileToolActions } from '#/components/Hud/MobileToolActions';
@@ -164,6 +165,9 @@ export function MobileHud(): ReactElement {
                             </button>
                         )}
                     </div>
+                ) : null}
+                {isToolSelected && !isCatalogueVisible ? (
+                    <RoadEditNotice layout="mobile" />
                 ) : null}
                 {isRoadToolActive && !isCatalogueVisible ? (
                     <MobileConstructionActions />

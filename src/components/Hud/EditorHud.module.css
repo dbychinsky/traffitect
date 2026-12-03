@@ -269,6 +269,12 @@
     border-color: var(--color-hud-control-border);
 }
 
+.asymmetryLaneCounts {
+    color: var(--color-text-primary);
+    font-size: 0.7rem;
+    white-space: nowrap;
+}
+
 .crosswalkInstruction {
     margin: 0;
     color: var(--color-text-muted);

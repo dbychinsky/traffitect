@@ -319,6 +319,7 @@ export type RoadPreviewValidationReason =
     | 'invalid-node'
     | 'invalid-route'
     | 'same-road-segment'
+    | 'unsupported-infrastructure'
     | 'unsupported-profile-geometry'
     | 'zero-length-segment';
 

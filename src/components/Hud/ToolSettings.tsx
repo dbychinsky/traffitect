@@ -1,7 +1,12 @@
 import { useMemo, type ReactElement, type ReactNode } from 'react';
 import { HudIconButton } from '#/components/Hud/HudIconButton';
 import { HudPanel } from '#/components/Hud/HudPanel';
-import { isOneWayRoadProfile, type RoadProfile } from '#/roads/model';
+import {
+    getRoadProfileLaneCount,
+    isAsymmetricRoadProfile,
+    isOneWayRoadProfile,
+    type RoadProfile,
+} from '#/roads/model';
 import {
     useRoadEditorStore,
     type CrosswalkEditMode,
@@ -9,7 +14,10 @@ import {
     type TrafficSignEditMode,
 } from '#/state/roadEditorStore';
 import type { HudToolCategory, HudToolId } from '#/state/hudStore';
-import { isHudTrafficControlMarkingTool } from '#/components/Hud/editorToolRegistry';
+import {
+    getAsymmetricRoadIconKind,
+    isHudTrafficControlMarkingTool,
+} from '#/components/Hud/editorToolRegistry';
 import type { RoadIconKind } from '#/components/RoadToolbar/RoadIcon';
 import {
     resolveRegionPreset,
@@ -611,6 +619,9 @@ function RoadSettings({
     const toggleOneWayRoad: () => void = useRoadEditorStore(
         (state) => state.toggleOneWayRoad,
     );
+    const reverseSelectedRoadAsymmetry: () => void = useRoadEditorStore(
+        (state) => state.reverseSelectedRoadAsymmetry,
+    );
     const isRoadMagnetEnabled: boolean = useRoadEditorStore(
         (state) => state.isRoadMagnetEnabled,
     );
@@ -659,11 +670,33 @@ function RoadSettings({
                         ariaLabel="One-way road"
                         icon="one-way"
                         isActive={isOneWayRoadProfile(selectedRoadProfile)}
-                        isDisabled={selectedRoadProfile === 'one-way-one-lane'}
+                        isDisabled={
+                            selectedRoadProfile === 'one-way-one-lane' ||
+                            isAsymmetricRoadProfile(selectedRoadProfile)
+                        }
                         onClick={toggleOneWayRoad}
                     />
                 </div>
             </div>
+            {isAsymmetricRoadProfile(selectedRoadProfile) ? (
+                <div
+                    aria-label="Road asymmetry"
+                    className={styles.settingGroup}
+                    role="group"
+                >
+                    <span
+                        aria-live="polite"
+                        className={styles.asymmetryLaneCounts}
+                    >
+                        {`Forward ${getRoadProfileLaneCount(selectedRoadProfile, 'forward')} · Backward ${getRoadProfileLaneCount(selectedRoadProfile, 'backward')}`}
+                    </span>
+                    <HudIconButton
+                        ariaLabel="Reverse asymmetry"
+                        icon={getAsymmetricRoadIconKind(selectedRoadProfile)}
+                        onClick={reverseSelectedRoadAsymmetry}
+                    />
+                </div>
+            ) : null}
             <SnappingControl
                 enabled={isRoadMagnetEnabled}
                 onToggle={() => setRoadMagnetEnabled(!isRoadMagnetEnabled)}

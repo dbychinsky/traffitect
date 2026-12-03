@@ -19,6 +19,10 @@ The road editing tools include removal of six metres from a road toward the
 nearest node.
 The network operation has a hard six-metre safety limit.
 
+In development builds only, it also creates the asymmetric three-lane (1+2) and
+five-lane (2+3) roads, straight and curved, with an orientation control.
+See `docs/development/asymmetric-road-profiles-020-8-1.md`.
+
 It does not create grade-separated crossings.
 The derived lane graph, vehicle routing, and traffic simulation are documented
 separately and do not mutate the road network.
@@ -32,6 +36,9 @@ separately and do not mutate the road network.
 3. Use the "Two-way road" and "One-way road" buttons in Settings to switch
    two-lane and four-lane roads between directions.
    This does not change their lane count.
+   In development builds, the "Three-lane 1+2" and "Five-lane 2+3" roads have
+   no one-way variant; "Reverse asymmetry" switches 1+2 with 2+1 and 2+3 with
+   3+2 along the construction direction.
 4. Click the terrain with the left mouse button to set the start point, or press
    `R` and then click.
 5. Move the mouse to preview the next road section.

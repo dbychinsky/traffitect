@@ -1,9 +1,13 @@
 import type { RoadIconKind } from '#/components/RoadToolbar/RoadIcon';
 import {
+    getRoadProfileLaneCount,
+    isAsymmetricRoadProfile,
     getRoadProfileWithDirection,
     isOneWayRoadProfile,
+    type AsymmetricRoadProfile,
     type RoadProfile,
 } from '#/roads/model';
+import { isAsymmetricRoadToolsEnabled } from '#/config/asymmetricRoadFeature';
 import type { HudToolCategory, HudToolId } from '#/state/hudStore';
 
 /**
@@ -63,6 +67,20 @@ export const HUD_TOOLS: readonly HudToolDefinition[] = Object.freeze([
         id: 'road-four-lane',
         label: 'Four-lane road',
         shortLabel: 'Four-lane',
+    },
+    {
+        category: 'roads',
+        icon: 'asymmetric-1-2',
+        id: 'road-asymmetric-three-lane',
+        label: 'Three-lane road 1+2',
+        shortLabel: 'Three-lane 1+2',
+    },
+    {
+        category: 'roads',
+        icon: 'asymmetric-2-3',
+        id: 'road-asymmetric-five-lane',
+        label: 'Five-lane road 2+3',
+        shortLabel: 'Five-lane 2+3',
     },
     {
         category: 'markings',
@@ -176,14 +194,37 @@ export function getHudCategoryLabel(category: HudToolCategory): string {
 }
 
 /**
+ * Narrows an editor tool to one of the asymmetric road families.
+ */
+export function isHudAsymmetricRoadTool(
+    tool: HudToolId,
+): tool is Extract<
+    HudToolId,
+    'road-asymmetric-five-lane' | 'road-asymmetric-three-lane'
+> {
+    return (
+        tool === 'road-asymmetric-five-lane' ||
+        tool === 'road-asymmetric-three-lane'
+    );
+}
+
+/**
  * Returns tools available in a selected HUD category.
+ *
+ * Asymmetric road families are hidden when the development acceptance tools
+ * are not enabled.
  */
 export function getHudTools(
     category: HudToolCategory,
 ): readonly HudToolDefinition[] {
-    return HUD_TOOLS.filter((tool) => tool.category === category);
-}
+    const areAsymmetricRoadsEnabled: boolean = isAsymmetricRoadToolsEnabled();
 
+    return HUD_TOOLS.filter(
+        (tool) =>
+            tool.category === category &&
+            (areAsymmetricRoadsEnabled || !isHudAsymmetricRoadTool(tool.id)),
+    );
+}
 /**
  * Narrows an editor tool to a STOP or YIELD marking tool.
  */
@@ -200,9 +241,14 @@ export function isHudRoadTool(
     tool: HudToolId,
 ): tool is Extract<
     HudToolId,
-    'road-four-lane' | 'road-one-lane' | 'road-two-lane'
+    | 'road-asymmetric-five-lane'
+    | 'road-asymmetric-three-lane'
+    | 'road-four-lane'
+    | 'road-one-lane'
+    | 'road-two-lane'
 > {
     return (
+        isHudAsymmetricRoadTool(tool) ||
         tool === 'road-four-lane' ||
         tool === 'road-one-lane' ||
         tool === 'road-two-lane'
@@ -210,19 +256,104 @@ export function isHudRoadTool(
 }
 
 /**
+ * Names the two orientations of each asymmetric road family.
+ *
+ * The orientation is read along the construction direction, from the start
+ * node to the end node.
+ */
+const ASYMMETRIC_FAMILY_PROFILES: Readonly<
+    Record<
+        'road-asymmetric-five-lane' | 'road-asymmetric-three-lane',
+        {
+            readonly forwardHeavy: AsymmetricRoadProfile;
+            readonly forwardLight: AsymmetricRoadProfile;
+        }
+    >
+> = {
+    'road-asymmetric-five-lane': {
+        forwardHeavy: 'asymmetric-3-forward-2-backward',
+        forwardLight: 'asymmetric-2-forward-3-backward',
+    },
+    'road-asymmetric-three-lane': {
+        forwardHeavy: 'asymmetric-2-forward-1-backward',
+        forwardLight: 'asymmetric-1-forward-2-backward',
+    },
+};
+
+/**
  * Resolves a selected road catalogue item while preserving its current direction.
+ *
+ * An asymmetric family keeps the orientation of the current asymmetric
+ * profile, so the choice survives a switch between the two families.
  */
 export function getRoadProfileForHudTool(
     selectedProfile: RoadProfile,
     tool: Extract<
         HudToolId,
-        'road-four-lane' | 'road-one-lane' | 'road-two-lane'
+        | 'road-asymmetric-five-lane'
+        | 'road-asymmetric-three-lane'
+        | 'road-four-lane'
+        | 'road-one-lane'
+        | 'road-two-lane'
     >,
 ): RoadProfile {
+    if (isHudAsymmetricRoadTool(tool)) {
+        const family = ASYMMETRIC_FAMILY_PROFILES[tool];
+
+        return isAsymmetricRoadProfile(selectedProfile) &&
+            getRoadProfileLaneCount(selectedProfile, 'forward') >
+                getRoadProfileLaneCount(selectedProfile, 'backward')
+            ? family.forwardHeavy
+            : family.forwardLight;
+    }
+
     return tool === 'road-one-lane'
         ? 'one-way-one-lane'
         : getRoadProfileWithDirection(
               tool === 'road-four-lane' ? 'four-lane' : 'two-lane',
               isOneWayRoadProfile(selectedProfile),
           );
+}
+
+const ASYMMETRIC_ROAD_ICONS: Readonly<
+    Record<AsymmetricRoadProfile, RoadIconKind>
+> = {
+    'asymmetric-1-forward-2-backward': 'asymmetric-1-2',
+    'asymmetric-2-forward-1-backward': 'asymmetric-2-1',
+    'asymmetric-2-forward-3-backward': 'asymmetric-2-3',
+    'asymmetric-3-forward-2-backward': 'asymmetric-3-2',
+};
+
+/**
+ * Returns the icon that shows the directional lane counts of a profile.
+ *
+ * The first count is the number of forward lanes, read along the construction
+ * direction.
+ */
+export function getAsymmetricRoadIconKind(
+    profile: AsymmetricRoadProfile,
+): RoadIconKind {
+    return ASYMMETRIC_ROAD_ICONS[profile];
+}
+
+/**
+ * Returns the icon of a catalogue card, following the selected orientation of
+ * the asymmetric road families.
+ */
+export function getHudToolIcon(
+    tool: HudToolDefinition,
+    selectedProfile: RoadProfile,
+): RoadIconKind {
+    if (!isHudAsymmetricRoadTool(tool.id)) {
+        return tool.icon;
+    }
+
+    const profile: RoadProfile = getRoadProfileForHudTool(
+        selectedProfile,
+        tool.id,
+    );
+
+    return isAsymmetricRoadProfile(profile)
+        ? getAsymmetricRoadIconKind(profile)
+        : tool.icon;
 }

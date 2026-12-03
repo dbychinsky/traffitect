@@ -29,13 +29,23 @@ import {
 import {
     canAppendRoadPoint,
     getRoadProfileWithDirection,
+    isAsymmetricRoadProfile,
     isOneWayRoadProfile,
+    reverseAsymmetricRoadProfile,
     type RoadDraft,
     type RoadNodeId,
     type RoadPoint,
     type RoadProfile,
 } from '#/roads/model';
-import { findRoadProfileSupportIssues } from '#/roads/roadProfileSupport';
+import {
+    findRoadProfileSupportIssues,
+    isAsymmetricSegment,
+    type RoadProfileSupportIssue,
+} from '#/roads/roadProfileSupport';
+import {
+    ASYMMETRIC_INFRASTRUCTURE_UNSUPPORTED_MESSAGE,
+    describeRoadRemovalRejection,
+} from '#/state/roadEditMessages';
 import {
     createTrafficSignId,
     removeTrafficSign,
@@ -161,6 +171,11 @@ export interface RoadEditorState {
     readonly selectedRoadProfile: RoadProfile;
     readonly hoveredRoadConnection: RoadConnection | null;
     readonly hoveredRoadSegment: RoadSegmentHit | null;
+    /**
+     * Explains the last road edit that was rejected without a preview, or
+     * null.
+     */
+    readonly roadEditNotice: string | null;
     activateRoadTool: () => void;
     selectRoadRemovalTool: () => void;
     deactivateRoadTool: () => void;
@@ -171,6 +186,13 @@ export interface RoadEditorState {
     selectRoadShape: (shape: RoadShape) => void;
     selectRoadTool: (profile: RoadProfile, shape: RoadShape) => void;
     toggleOneWayRoad: () => void;
+    /**
+     * Switches the selected asymmetric profile between its two orientations.
+     * The orientation is read along the construction direction. Committed
+     * roads are never changed; a draft in progress is revalidated.
+     */
+    reverseSelectedRoadAsymmetry: () => void;
+    clearRoadEditNotice: () => void;
     setHoveredRoadConnection: (connection: RoadConnection | null) => void;
     setHoveredRoadSegment: (segment: RoadSegmentHit | null) => void;
     removeRoadAtPoint: (pointerPoint: RoadPoint) => void;
@@ -303,6 +325,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
         selectedRoadProfile: 'two-lane',
         hoveredRoadConnection: null,
         hoveredRoadSegment: null,
+        roadEditNotice: null,
         activateRoadTool: () =>
             set({
                 isRoadToolActive: true,
@@ -319,6 +342,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
         selectRoadRemovalTool: () =>
             set({
                 draft: null,
+                roadEditNotice: null,
                 isRoadToolActive: false,
                 isRoadRemovalToolActive: true,
                 trafficSignEditMode: null,
@@ -334,6 +358,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
         deactivateRoadTool: () =>
             set({
                 draft: null,
+                roadEditNotice: null,
                 isRoadToolActive: false,
                 isRoadRemovalToolActive: false,
                 trafficSignEditMode: null,
@@ -809,21 +834,33 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                     hit.point,
                 );
 
+                if (!result.success) {
+                    return state;
+                }
+
                 // A deletion must not leave asymmetric roads that the network
                 // cannot represent, for example an unequal profile join.
-                return result.success &&
-                    findRoadProfileSupportIssues(result.network).length === 0
+                const issues: readonly RoadProfileSupportIssue[] =
+                    findRoadProfileSupportIssues(result.network);
+
+                return issues.length === 0
                     ? {
                           network: result.network,
                           undoStack: [...state.undoStack, state.network],
                           redoStack: [],
                           hoveredRoadSegment: null,
+                          roadEditNotice: null,
                       }
-                    : state;
+                    : {
+                          roadEditNotice: describeRoadRemovalRejection(
+                              issues[0].reason,
+                          ),
+                      };
             }),
         toggleOneWayRoad: () =>
             set((state) =>
-                state.selectedRoadProfile === 'one-way-one-lane'
+                state.selectedRoadProfile === 'one-way-one-lane' ||
+                isAsymmetricRoadProfile(state.selectedRoadProfile)
                     ? state
                     : {
                           selectedRoadProfile: getRoadProfileWithDirection(
@@ -842,6 +879,48 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                           selectedSegmentCrosswalkId: null,
                       },
             ),
+        reverseSelectedRoadAsymmetry: () =>
+            set((state) => {
+                if (!isAsymmetricRoadProfile(state.selectedRoadProfile)) {
+                    return state;
+                }
+
+                const selectedRoadProfile: RoadProfile =
+                    reverseAsymmetricRoadProfile(state.selectedRoadProfile);
+
+                if (state.draft === null) {
+                    return { selectedRoadProfile };
+                }
+
+                const reversedDraft: RoadDraft = {
+                    ...state.draft,
+                    profile: selectedRoadProfile,
+                };
+                const nextState: RoadEditorState = {
+                    ...state,
+                    draft: reversedDraft,
+                    selectedRoadProfile,
+                };
+
+                if (reversedDraft.previewPoint === null) {
+                    return { draft: reversedDraft, selectedRoadProfile };
+                }
+
+                const preview: ConstructionPoint = resolveConstructionPoint(
+                    nextState,
+                    reversedDraft.previewPoint,
+                );
+
+                return {
+                    draft: createPreviewDraft(
+                        reversedDraft,
+                        preview,
+                        getPreviewValidation(nextState, preview),
+                    ),
+                    selectedRoadProfile,
+                };
+            }),
+        clearRoadEditNotice: () => set({ roadEditNotice: null }),
         updateRoadPreview: (pointerPoint: RoadPoint, shouldValidate = true) =>
             set((state) => {
                 if (state.draft === null) {
@@ -1172,6 +1251,15 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
             set((state) => {
                 if (!state.isLongitudinalMarkingToolActive) {
                     return state;
+                }
+
+                // Lane lines of asymmetric roads are not drawn yet, so an
+                // edit would configure lines that nobody can see.
+                if (isAsymmetricSegment(state.network, selection.segmentId)) {
+                    return {
+                        roadEditNotice:
+                            ASYMMETRIC_INFRASTRUCTURE_UNSUPPORTED_MESSAGE,
+                    };
                 }
 
                 const result = applyLongitudinalMarkingClick(

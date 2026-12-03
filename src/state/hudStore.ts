@@ -97,6 +97,8 @@ export type HudToolId =
     | 'word-slow'
     | 'word-only'
     | 'demolish-road'
+    | 'road-asymmetric-five-lane'
+    | 'road-asymmetric-three-lane'
     | 'road-four-lane'
     | 'road-one-lane'
     | 'road-two-lane'

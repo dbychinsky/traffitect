@@ -7,6 +7,7 @@ import {
 } from '#/scene/input/fixedCrosshairPosition';
 import { editorConstructionController } from '#/scene/input/editorConstructionController';
 import { RoadIcon } from '#/components/RoadToolbar/RoadIcon';
+import { describeRoadPreviewRejection } from '#/state/roadEditMessages';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 import { useTouchPointerPresentationStore } from '#/state/touchPointerPresentationStore';
 import styles from './MobileConstructionActions.module.css';
@@ -144,7 +145,7 @@ function getValidationMessage(
     draft: ReturnType<typeof useRoadEditorStore.getState>['draft'],
 ): string | null {
     if (draft?.previewValidation?.isValid === false) {
-        return draft.previewValidation.reason ?? 'Invalid placement';
+        return describeRoadPreviewRejection(draft.previewValidation.reason);
     }
 
     return null;

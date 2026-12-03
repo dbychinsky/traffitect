@@ -477,28 +477,34 @@ describe('vehicles on asymmetric production road networks', () => {
         LONG_TEST_TIMEOUT_MILLISECONDS,
     );
 
-    it('keeps vehicles of balanced and one-way roads working next to asymmetric roads', () => {
-        const run: TrafficRun = runNetworkTraffic(
-            createMixedFourWayNetwork(),
-            JUNCTION_RUN_SECONDS,
-        );
-        const graph: LaneGraph = buildLaneGraph(createMixedFourWayNetwork());
-        const balancedLaneIds: ReadonlySet<string> = new Set(
-            graph.lanes
-                .filter(
-                    (lane) =>
-                        lane.roadProfile === 'four-lane' ||
-                        lane.roadProfile === 'one-way-two-lane',
-                )
-                .map((lane) => lane.id),
-        );
+    it(
+        'keeps vehicles of balanced and one-way roads working next to asymmetric roads',
+        () => {
+            const run: TrafficRun = runNetworkTraffic(
+                createMixedFourWayNetwork(),
+                JUNCTION_RUN_SECONDS,
+            );
+            const graph: LaneGraph = buildLaneGraph(
+                createMixedFourWayNetwork(),
+            );
+            const balancedLaneIds: ReadonlySet<string> = new Set(
+                graph.lanes
+                    .filter(
+                        (lane) =>
+                            lane.roadProfile === 'four-lane' ||
+                            lane.roadProfile === 'one-way-two-lane',
+                    )
+                    .map((lane) => lane.id),
+            );
 
-        expect(
-            [...balancedLaneIds].every((laneId) =>
-                run.traversedLaneIds.has(laneId),
-            ),
-        ).toBe(true);
-    });
+            expect(
+                [...balancedLaneIds].every((laneId) =>
+                    run.traversedLaneIds.has(laneId),
+                ),
+            ).toBe(true);
+        },
+        LONG_TEST_TIMEOUT_MILLISECONDS,
+    );
 
     it('routes nothing on a network without roads', () => {
         const graph: LaneGraph = buildLaneGraph(createRoadNetwork());

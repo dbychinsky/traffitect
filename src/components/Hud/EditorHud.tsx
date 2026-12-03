@@ -1,5 +1,6 @@
 import { useEffect, type ReactElement } from 'react';
 import { HistoryPanel } from '#/components/Hud/HistoryPanel';
+import { RoadEditNotice } from '#/components/Hud/RoadEditNotice';
 import { ToolSettings } from '#/components/Hud/ToolSettings';
 import { ToolCatalogue } from '#/components/Hud/ToolCatalogue';
 import { ToolCategoryRail } from '#/components/Hud/ToolCategoryRail';
@@ -46,6 +47,7 @@ export function EditorHud(): ReactElement {
                 category={activeCategory}
                 selectedTool={selectedTool}
             />
+            <RoadEditNotice layout="desktop" />
             <HistoryPanel />
         </div>
     );

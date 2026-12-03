@@ -1,4 +1,5 @@
 import { useState, type FormEvent, type ReactElement } from 'react';
+import { isAsymmetricRoadToolsEnabled } from '#/config/asymmetricRoadFeature';
 import { parseRoadNetworkJson } from '#/state/devNetworkExport';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 import styles from './NetworkImportButton.module.css';
@@ -16,7 +17,11 @@ export function NetworkImportButton(): ReactElement {
         event.preventDefault();
 
         try {
-            replaceNetwork(parseRoadNetworkJson(json));
+            replaceNetwork(
+                parseRoadNetworkJson(json, {
+                    allowAsymmetricProfiles: isAsymmetricRoadToolsEnabled(),
+                }),
+            );
             setJson('');
             setError(null);
             setIsOpen(false);

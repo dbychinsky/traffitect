@@ -195,6 +195,50 @@ function findMissingJunctionIssues(
     );
 }
 
+/**
+ * Returns whether the segment has an asymmetric profile.
+ */
+export function isAsymmetricSegment(
+    network: RoadNetwork,
+    segmentId: string,
+): boolean {
+    return network.segments.some(
+        (segment) =>
+            segment.id === segmentId &&
+            isAsymmetricRoadProfile(segment.profile),
+    );
+}
+
+/**
+ * Returns whether at least one road that meets at the node has an asymmetric
+ * profile.
+ */
+export function nodeTouchesAsymmetricRoad(
+    network: RoadNetwork,
+    nodeId: string,
+): boolean {
+    return touchesAsymmetricProfile(network, nodeId);
+}
+
+/**
+ * Returns the nodes that have an enabled traffic signal controller and an
+ * asymmetric road.
+ *
+ * Signal heads and poles are placed from the balanced pavement edge, so the
+ * combination is rejected until the signal integration checkpoint.
+ */
+export function findSignalizedAsymmetricNodeIds(
+    network: RoadNetwork,
+): readonly string[] {
+    return (network.trafficSignalControllers ?? [])
+        .filter(
+            (controller) =>
+                controller.enabled &&
+                touchesAsymmetricProfile(network, controller.nodeId),
+        )
+        .map((controller) => controller.nodeId);
+}
+
 function touchesAsymmetricProfile(
     network: RoadNetwork,
     nodeId: string,

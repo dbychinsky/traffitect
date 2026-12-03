@@ -5,6 +5,7 @@ import {
 } from '#/roads/roadGeometry';
 import {
     getRoadProfileDescriptor,
+    isAsymmetricRoadProfile,
     type RoadPoint,
     type RoadProfile,
     type RoadProfileDefinition,
@@ -108,6 +109,31 @@ export function createProfileRoadStripGeometry(
         descriptor.rightBoundaryOffset,
         descriptor.leftBoundaryOffset,
     );
+}
+
+/**
+ * Creates the strip of an uncommitted road preview from the production signed
+ * pavement offsets.
+ *
+ * Returns null for an asymmetric strip that cannot be built, such as a
+ * hairpin curve; the editor rejects the same geometry on commit.
+ */
+export function createPreviewRoadStripGeometry(
+    points: readonly RoadPoint[],
+    profile: RoadProfileDefinition,
+    elevation: number,
+): BufferGeometry | null {
+    if (!isAsymmetricRoadProfile(profile)) {
+        return createRoadStripGeometry(
+            points,
+            getRoadProfileDescriptor(profile).pavedWidth,
+            elevation,
+        );
+    }
+
+    return validateProfileRoadStrip(points, profile).valid
+        ? createProfileRoadStripGeometry(points, profile, elevation)
+        : null;
 }
 
 function createRoadStripBetweenOffsets(

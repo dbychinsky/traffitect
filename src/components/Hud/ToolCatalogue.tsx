@@ -1,12 +1,14 @@
 import type { ReactElement } from 'react';
 import {
     getHudCategoryLabel,
+    getHudToolIcon,
     getHudTools,
     type HudToolDefinition,
 } from '#/components/Hud/editorToolRegistry';
 import { HudIconButton } from '#/components/Hud/HudIconButton';
 import { HudPanel } from '#/components/Hud/HudPanel';
 import { RoadIcon } from '#/components/RoadToolbar/RoadIcon';
+import { useRoadEditorStore } from '#/state/roadEditorStore';
 import {
     useHudStore,
     type HudToolCategory,
@@ -35,6 +37,9 @@ export function ToolCatalogue({
     onSelectTool,
 }: ToolCatalogueProps): ReactElement {
     const selectedObject = useHudStore((state) => state.selectedObject);
+    const selectedRoadProfile = useRoadEditorStore(
+        (state) => state.selectedRoadProfile,
+    );
     const isJunctionSelected: boolean =
         selectedObject?.kind === 'junction' &&
         selectedObject.category === 'junctions';
@@ -57,7 +62,9 @@ export function ToolCatalogue({
                     type="button"
                     onClick={() => onSelectTool(tool)}
                 >
-                    <RoadIcon kind={tool.icon} />
+                    <RoadIcon
+                        kind={getHudToolIcon(tool, selectedRoadProfile)}
+                    />
                     <span aria-hidden="true">{tool.shortLabel}</span>
                 </button>
             ))}
