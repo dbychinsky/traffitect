@@ -41,6 +41,11 @@ const CURVE_HANDLE_FACTORS: readonly number[] = [1, 0.5, 0.25, 0.125, 0.0625];
 const LEGACY_HANDLE_FACTORS: readonly number[] = [
     1, 0.5, 0.25, 0.125, 0.0625, 0.03125,
 ];
+/**
+ * Handle factors above 1 let a tight turn use handles longer than a third of
+ * the endpoint distance. They are tried only after every shorter pair.
+ */
+const EXTENDED_HANDLE_FACTORS: readonly number[] = [1.5, 2, 3];
 const TRAJECTORY_TANGENT_DOT_PRODUCT: number = 0.96;
 const TRAJECTORY_TANGENT_ANGLE_TOLERANCE: number = 0.15;
 const MAXIMUM_SAFE_TURN_ANGLE: number = (Math.PI * 5) / 6;
@@ -161,8 +166,8 @@ function createTrajectoryFromEndpoints(
         CURVE_MAX_HANDLE_LENGTH,
     );
 
-    const candidates: readonly LaneConnectionTrajectory[] =
-        createTrajectoryCandidates(
+    const candidates: Iterable<LaneConnectionTrajectory> =
+        iterateTrajectoryCandidates(
             connection,
             startPoint,
             endPoint,
@@ -181,7 +186,11 @@ function createTrajectoryFromEndpoints(
     return createTrajectoryIssue(connection, 'invalid-trajectory');
 }
 
-function createTrajectoryCandidates(
+/**
+ * Yields valid candidates lazily in selection order, so a caller that stops at
+ * the first pavement-safe candidate does not build the rest.
+ */
+function* iterateTrajectoryCandidates(
     connection: LaneConnection,
     startPoint: RoadPoint,
     endPoint: RoadPoint,
@@ -189,35 +198,87 @@ function createTrajectoryCandidates(
     targetTangent: LaneTangent,
     baseHandleLength: number,
     shouldOptimizeForPavement: boolean,
-): readonly LaneConnectionTrajectory[] {
-    const candidates: LaneConnectionTrajectory[] = [];
+): Generator<LaneConnectionTrajectory> {
     const handleFactorPairs: readonly (readonly [number, number])[] =
         shouldOptimizeForPavement
-            ? CURVE_HANDLE_FACTORS.flatMap((startFactor) =>
-                  CURVE_HANDLE_FACTORS.map(
-                      (endFactor) => [startFactor, endFactor] as const,
-                  ),
-              )
+            ? createPavementHandleFactorPairs()
             : LEGACY_HANDLE_FACTORS.map((factor) => [factor, factor] as const);
+    const chordAngle: number = normalizeAngle(
+        Math.atan2(endPoint.z - startPoint.z, endPoint.x - startPoint.x) -
+            Math.atan2(sourceTangent.z, sourceTangent.x),
+    );
+    const envelopes: readonly (number | null)[] = shouldOptimizeForPavement
+        ? [null, chordAngle]
+        : [null];
 
-    for (const [startFactor, endFactor] of handleFactorPairs) {
-        const points: readonly RoadPoint[] = sampleCubicBezier(
-            startPoint,
-            offsetPoint(
+    for (const envelopeChordAngle of envelopes) {
+        for (const [startFactor, endFactor] of handleFactorPairs) {
+            const points: readonly RoadPoint[] = sampleCubicBezier(
                 startPoint,
-                sourceTangent,
-                baseHandleLength * startFactor,
-            ),
-            offsetPoint(endPoint, targetTangent, -baseHandleLength * endFactor),
-            endPoint,
-        );
+                offsetPoint(
+                    startPoint,
+                    sourceTangent,
+                    baseHandleLength * startFactor,
+                ),
+                offsetPoint(
+                    endPoint,
+                    targetTangent,
+                    -baseHandleLength * endFactor,
+                ),
+                endPoint,
+            );
 
-        if (isValidTrajectory(points, sourceTangent, targetTangent)) {
-            candidates.push(createTrajectory(connection, points));
+            if (
+                isValidTrajectory(
+                    points,
+                    sourceTangent,
+                    targetTangent,
+                    envelopeChordAngle,
+                ) &&
+                (envelopeChordAngle === null ||
+                    !isValidTrajectory(
+                        points,
+                        sourceTangent,
+                        targetTangent,
+                        null,
+                    ))
+            ) {
+                yield createTrajectory(connection, points);
+            }
         }
     }
+}
 
-    return candidates;
+/**
+ * Lists handle factor pairs for pavement-aware search.
+ * Pairs that need only handles up to a third of the endpoint distance come
+ * first, so earlier valid selections are never replaced.
+ */
+function createPavementHandleFactorPairs(): readonly (readonly [
+    number,
+    number,
+])[] {
+    const factors: readonly number[] = [
+        ...CURVE_HANDLE_FACTORS,
+        ...EXTENDED_HANDLE_FACTORS,
+    ];
+    const isStandardFactor = (factor: number): boolean =>
+        CURVE_HANDLE_FACTORS.includes(factor);
+    const pairs: (readonly [number, number])[] = factors.flatMap(
+        (startFactor) =>
+            factors.map((endFactor) => [startFactor, endFactor] as const),
+    );
+
+    return [
+        ...pairs.filter(
+            ([startFactor, endFactor]) =>
+                isStandardFactor(startFactor) && isStandardFactor(endFactor),
+        ),
+        ...pairs.filter(
+            ([startFactor, endFactor]) =>
+                !isStandardFactor(startFactor) || !isStandardFactor(endFactor),
+        ),
+    ];
 }
 
 function isCandidateWithinPavement(
@@ -243,23 +304,32 @@ function isCandidateWithinPavement(
     );
 }
 
+/**
+ * Selects the first candidate inside the pavement, or the first valid
+ * candidate when none fits, so the caller can report an unsafe footprint.
+ */
 function selectTrajectoryCandidate(
-    candidates: readonly LaneConnectionTrajectory[],
+    candidates: Iterable<LaneConnectionTrajectory>,
     options: LaneTrajectoryResolutionOptions,
 ): LaneConnectionTrajectory | undefined {
-    if (options.pavement === undefined) {
-        return candidates[0];
-    }
+    let firstCandidate: LaneConnectionTrajectory | undefined;
 
-    return (
-        candidates.find((candidate) =>
+    for (const candidate of candidates) {
+        if (
+            options.pavement === undefined ||
             isCandidateWithinPavement(
                 options,
                 candidate.connectionId,
                 candidate.points,
-            ),
-        ) ?? candidates[0]
-    );
+            )
+        ) {
+            return candidate;
+        }
+
+        firstCandidate ??= candidate;
+    }
+
+    return firstCandidate;
 }
 
 function createCoincidentTrajectory(
@@ -337,10 +407,18 @@ function calculateCubicBezierPoint(
     };
 }
 
+/**
+ * Checks tangent alignment, self-intersection and the heading envelope.
+ *
+ * Headings must stay between the source heading and the target heading. For a
+ * lateral shift, `chordAngle` (the relative angle of the line between the
+ * endpoints) widens that envelope so an S-shaped path can follow the chord.
+ */
 function isValidTrajectory(
     points: readonly RoadPoint[],
     sourceTangent: LaneTangent,
     targetTangent: LaneTangent,
+    chordAngle: number | null,
 ): boolean {
     if (
         points.length < 2 ||
@@ -379,8 +457,8 @@ function isValidTrajectory(
         const relativeAngle: number = normalizeAngle(
             Math.atan2(direction.z, direction.x) - sourceAngle,
         );
-        const lowerBound: number = Math.min(0, signedTurn);
-        const upperBound: number = Math.max(0, signedTurn);
+        const lowerBound: number = Math.min(0, signedTurn, chordAngle ?? 0);
+        const upperBound: number = Math.max(0, signedTurn, chordAngle ?? 0);
 
         return (
             relativeAngle >= lowerBound - TRAJECTORY_TANGENT_ANGLE_TOLERANCE &&

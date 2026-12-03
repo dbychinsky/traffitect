@@ -37,7 +37,10 @@ import {
     resolveLaneConnectionTrajectories,
     type ResolvedLaneConnectionTrajectories,
 } from '#/traffic/lanes/laneTrajectories';
-import { VEHICLE_TYPES } from '#/traffic/vehicles/vehicleTypes';
+import {
+    LARGEST_VEHICLE_DIMENSIONS,
+    VEHICLE_TYPES,
+} from '#/traffic/vehicles/vehicleTypes';
 
 const START_POINT: RoadPoint = { x: 0, z: 0 };
 const END_POINT: RoadPoint = { x: 10, z: 0 };
@@ -235,7 +238,7 @@ describe('buildLaneGraph', () => {
         ).toBe(false);
     });
 
-    it('rejects a straight multi-road connector that leaves junction pavement', () => {
+    it('replaces a connector that leaves junction pavement with a contained trajectory', () => {
         const network: RoadNetwork = {
             nodes: [
                 { id: 'center', point: { x: 0, z: 0 } },
@@ -284,15 +287,26 @@ describe('buildLaneGraph', () => {
                 VEHICLE_TYPES.sedan.width,
             ),
         ).toBe(false);
-        expect(graph.trajectoryIssues).toContainEqual({
+        expect(graph.trajectoryIssues).not.toContainEqual({
             connectionId,
             reason: 'unsafe-vehicle-footprint',
         });
+
+        const trajectory: LaneConnectionTrajectory | undefined =
+            graph.trajectories.find(
+                (candidate) => candidate.connectionId === connectionId,
+            );
+
+        expect(trajectory).toBeDefined();
+        expect(trajectory!.points).not.toEqual(rawTrajectory!.points);
         expect(
-            graph.trajectories.some(
-                (trajectory) => trajectory.connectionId === connectionId,
+            isVehiclePathWithinPavement(
+                layout,
+                trajectory!.points,
+                LARGEST_VEHICLE_DIMENSIONS.length,
+                LARGEST_VEHICLE_DIMENSIONS.width,
             ),
-        ).toBe(false);
+        ).toBe(true);
     });
 
     it('recovers sedan turns in the editor acute junction fixture', () => {

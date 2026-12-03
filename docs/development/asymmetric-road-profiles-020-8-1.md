@@ -10,6 +10,7 @@ The 020.8.1b.5 asymmetric multi-road junction geometry checkpoint is complete.
 The 020.8.1b.6 development-only visual fixture checkpoint is complete.
 The 020.8.1c.1 asymmetric physical lane generation checkpoint is complete.
 The 020.8.1c.2 asymmetric junction lane connectivity checkpoint is complete.
+The 020.8.1c.2.1 asymmetric junction trajectory corrections are complete.
 
 ## Profile model
 
@@ -256,9 +257,12 @@ Fixture results:
 
 | Fixture                 | Lanes | Candidates | Automatic | Trajectories | Rejected |
 | ----------------------- | ----- | ---------- | --------- | ------------ | -------- |
-| `asymmetric-t-junction` | 11    | 19         | 6         | 5            | 1        |
-| `mixed-four-way`        | 14    | 33         | 12        | 10           | 2        |
-| `angled-four-way`       | 16    | 46         | 16        | 16           | 0        |
+| `asymmetric-t-junction` | 11    | 20         | 6         | 6            | 0        |
+| `mixed-four-way`        | 14    | 36         | 12        | 12           | 0        |
+| `angled-four-way`       | 16    | 48         | 16        | 16           | 0        |
+
+Before the 020.8.1c.2.1 corrections these fixtures had 19, 33 and 46
+candidates and 5, 10 and 16 trajectories (31 of 34 automatic connections).
 
 Supported configurations covered by tests: all four asymmetric profiles,
 T-junctions and four-way junctions, mixed symmetric, one-way and asymmetric
@@ -286,18 +290,76 @@ toggle and legend.
 
 Limitations:
 
-- `asymmetric-t-junction`: the automatic right turn
-  `t-west:forward:0 -> t-north:forward:0` is rejected with
-  `unsafe-vehicle-footprint`, because the footprint of the largest vehicle
-  leaves the junction pavement on that turn.
-- `mixed-four-way`: the straight movements `arm-4:forward:0` and
-  `arm-4:forward:1` from the one-way approach to `arm-2:backward:0` and
-  `arm-2:backward:1` on the curved approach are rejected with
-  `invalid-trajectory`.
-- These rejections come from the existing validation and indicate junction
-  geometry limits; validation was not weakened to accept them.
+- A connection is rejected when no trajectory in the search space keeps the
+  largest vehicle footprint on pavement.
+  The "Trajectory corrections" section lists the search space.
+  The fixtures have no such connection; tests reduce a junction polygon to
+  confirm that unsafe connections still get an `unsafe-vehicle-footprint` or
+  `invalid-trajectory` issue and no trajectory.
 - There is no Lane Connector support, auxiliary turn lane, lane change,
   routing or vehicle movement for asymmetric profiles.
+
+## Trajectory corrections (020.8.1c.2.1)
+
+Three automatic connections were rejected in 020.8.1c.2.
+Measurements of the actual lane endpoints, tangents and junction polygons
+showed that none was geometrically impossible; the search in
+`src/traffic/lanes/laneTrajectories.ts` could not express a valid path.
+
+Root causes:
+
+- `asymmetric-t-junction`, `t-west:forward:0 -> t-north:forward:0` (right
+  turn, `unsafe-vehicle-footprint`): the lane endpoints are 3.18 units apart
+  (2.26 along the incoming tangent, 2.24 sideways) and the turn is 87
+  degrees.
+  Cubic Bezier handles were limited to a third of the endpoint distance
+  (1.06 units) times a factor of at most 1.
+  Every such curve cut the rounded junction corner.
+  Footprint-safe curves exist only with handles of about 1.5 units or more.
+- `mixed-four-way`, `arm-4:forward:{0,1} -> arm-2:backward:{0,1}` (straight,
+  `invalid-trajectory`): the curved asymmetric approach leaves its lanes
+  about 1.4 units beside the incoming lane axis, over about 4.9 units of
+  travel.
+  Such a lateral shift needs an S-shaped path.
+  The heading envelope allowed headings only between the incoming heading and
+  the outgoing heading (plus 0.15 radians), so every S-shaped path was
+  rejected before the footprint was checked.
+  The footprint check accepted 46 and 49 of 49 sampled handle pairs.
+
+Corrections, both limited to pavement-aware (vehicle-aware) connections:
+
+- Handle factors 1.5, 2 and 3 are tried after all previous factor pairs.
+- When a path is not valid under the previous heading envelope, the envelope
+  also includes the heading of the chord between the lane endpoints, plus the
+  same 0.15 radian tolerance.
+  Self-intersection, tangent alignment (dot product of at least 0.96) and the
+  maximum turn angle checks are unchanged.
+- The new candidates are appended after the previous ones, and the first
+  candidate inside the pavement is still selected.
+  Comparing the trajectories before and after on all fixtures showed no
+  change to an existing trajectory; only the three rejected connections and
+  a few extra candidates were added.
+  Connections that are not pavement-aware use the previous search.
+- The footprint check, the largest vehicle dimensions and the tolerances are
+  unchanged.
+
+Effects on existing behavior:
+
+- A network with a four-lane one-way approach, a one-lane one-way road and a
+  two-lane one-way road (`laneTrajectories.test.ts`) now connects all five
+  automatic connections.
+  Before, one trajectory was built and four connections reported
+  `invalid-trajectory`, because the lateral shifts needed S-shaped paths.
+  Every new trajectory passes the footprint check.
+- The acute three-road junction in `laneGraph.test.ts` now builds a
+  contained trajectory for
+  `center:east-road:forward:0:north-east-road:backward:0:left` instead of
+  reporting `unsafe-vehicle-footprint`.
+
+Tests: `asymmetricConnectivity.test.ts` covers the three connections and the
+fixture counts, and checks that a reduced junction polygon still rejects
+connections.
+`laneTrajectories.test.ts` covers the heading envelope with synthetic lanes.
 
 ## Remaining work
 

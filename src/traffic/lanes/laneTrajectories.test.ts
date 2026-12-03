@@ -7,6 +7,7 @@ import {
     type Lane,
     type LaneConnectionTrajectory,
     type LaneGraph,
+    type PhysicalLane,
 } from '#/traffic/lanes/laneGraph';
 import {
     resolveLaneConnectionTrajectories,
@@ -129,7 +130,7 @@ describe('lane connection trajectories', () => {
         expectAllTrajectoriesEnterOutgoingLanes(graph);
     });
 
-    it('rejects unsafe mixed-width connectors without changing target direction', () => {
+    it('connects mixed-width connectors with footprint-safe lateral shifts', () => {
         const graph: LaneGraph = buildLaneGraph(
             createNetwork([
                 createSegment(
@@ -153,15 +154,11 @@ describe('lane connection trajectories', () => {
             ]),
         );
 
-        // Narrowing remains physically constrained even after endpoint
-        // alignment.
-        expect(graph.trajectories).toHaveLength(1);
-        expect(graph.trajectoryIssues).toHaveLength(4);
-        expect(
-            graph.trajectoryIssues.every(
-                (issue) => issue.reason === 'invalid-trajectory',
-            ),
-        ).toBe(true);
+        // Every lane of the four-lane approach reaches its outgoing lane through
+        // an S-shaped path that the pavement footprint check accepts.
+        expect(graph.trajectories).toHaveLength(5);
+        expect(graph.trajectoryIssues).toEqual([]);
+        expect(graph.connections).toHaveLength(5);
         expectAllTrajectoryEndpointsMatchLanes(graph);
         expectAllTrajectoriesEnterOutgoingLanes(graph);
     });
@@ -703,3 +700,114 @@ function findConnection(
 
     return connection;
 }
+
+describe('pavement-aware lateral shifts and tight turns', () => {
+    const SHIFT_CONNECTION_ID: string = 'node:source:target:straight';
+    const SHIFT_CONNECTION: LaneConnection = {
+        id: SHIFT_CONNECTION_ID,
+        sourceLaneId: 'source',
+        targetLaneId: 'target',
+        nodeId: 'node',
+        movement: 'straight',
+    };
+    const SHIFT_HEADING_TOLERANCE: number = 0.15;
+
+    function createShiftLanes(
+        lateralShift: number,
+        distance: number,
+    ): readonly PhysicalLane[] {
+        return [
+            createSyntheticLane('source', [
+                { x: 0, z: -10 },
+                { x: 0, z: 0 },
+            ]),
+            createSyntheticLane('target', [
+                { x: lateralShift, z: distance },
+                { x: lateralShift, z: distance + 10 },
+            ]),
+        ];
+    }
+
+    function createSyntheticLane(
+        id: string,
+        centerline: readonly RoadPoint[],
+    ): PhysicalLane {
+        return {
+            id,
+            segmentId: id,
+            roadProfile: 'two-lane',
+            index: 0,
+            direction: 'forward',
+            startNodeId: 'node',
+            endNodeId: 'node',
+            centerline,
+            width: 0.625,
+        };
+    }
+
+    function getMaximumHeadingDeviation(points: readonly RoadPoint[]): number {
+        let maximum: number = 0;
+
+        for (let index: number = 1; index < points.length; index += 1) {
+            const deviation: number = Math.abs(
+                Math.atan2(
+                    points[index].x - points[index - 1].x,
+                    points[index].z - points[index - 1].z,
+                ),
+            );
+
+            maximum = Math.max(maximum, deviation);
+        }
+
+        return maximum;
+    }
+
+    it('rejects a lateral shift outside pavement-aware search', () => {
+        const result: ResolvedLaneConnectionTrajectories =
+            resolveLaneConnectionTrajectories(
+                createShiftLanes(1.4, 5),
+                [SHIFT_CONNECTION],
+                {},
+            );
+
+        expect(result.trajectories).toEqual([]);
+        expect(result.issues).toEqual([
+            { connectionId: SHIFT_CONNECTION_ID, reason: 'invalid-trajectory' },
+        ]);
+    });
+
+    it('builds an S-shaped trajectory for a lateral shift in pavement-aware search', () => {
+        const result: ResolvedLaneConnectionTrajectories =
+            resolveLaneConnectionTrajectories(
+                createShiftLanes(1.4, 5),
+                [SHIFT_CONNECTION],
+                { connectionIdsToOptimize: new Set([SHIFT_CONNECTION_ID]) },
+            );
+        const points: readonly RoadPoint[] = result.trajectories[0].points;
+        const chordAngle: number = Math.atan2(1.4, 5);
+
+        expect(result.issues).toEqual([]);
+        expect(points[0]).toEqual({ x: 0, z: 0 });
+        expect(points.at(-1)).toEqual({ x: 1.4, z: 5 });
+        expect(getMaximumHeadingDeviation(points)).toBeLessThanOrEqual(
+            chordAngle + SHIFT_HEADING_TOLERANCE,
+        );
+        expect(points.every((point) => point.x >= 0 && point.x <= 1.4)).toBe(
+            true,
+        );
+    });
+
+    it('still rejects a shift that would need a heading beyond the chord', () => {
+        const result: ResolvedLaneConnectionTrajectories =
+            resolveLaneConnectionTrajectories(
+                createShiftLanes(4, 0.5),
+                [SHIFT_CONNECTION],
+                { connectionIdsToOptimize: new Set([SHIFT_CONNECTION_ID]) },
+            );
+
+        expect(result.trajectories).toEqual([]);
+        expect(result.issues).toEqual([
+            { connectionId: SHIFT_CONNECTION_ID, reason: 'invalid-trajectory' },
+        ]);
+    });
+});

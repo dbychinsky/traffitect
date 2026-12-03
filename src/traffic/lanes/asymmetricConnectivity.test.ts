@@ -42,6 +42,8 @@ const TANGENT_DOT_PRODUCT: number = 0.96;
 /** Largest distance between consecutive trajectory points. */
 const MAXIMUM_TRAJECTORY_STEP: number = 1;
 const POINT_PRECISION: number = 6;
+/** Scale that makes a junction polygon too small for the largest vehicle. */
+const REDUCED_SCALE: number = 0.5;
 
 const FIXTURES: readonly AsymmetricGeometryFixture[] =
     createAsymmetricGeometryFixtures();
@@ -583,32 +585,164 @@ describe('asymmetric junction lane connectivity', () => {
         ).toEqual(new Set(['left', 'right', 'straight']));
     });
 
-    it('rejects unsafe automatic connections with existing diagnostics', () => {
-        const result = resolveAsymmetricFixtureLaneConnectivity(
-            getFixture('asymmetric-t-junction'),
-        );
-        const rejectedId: string =
-            'asymmetric-t-junction:t-west:forward:0:t-north:forward:0:right';
+    it.each([
+        ['asymmetric-t-junction', 6],
+        ['mixed-four-way', 12],
+        ['angled-four-way', 16],
+    ])(
+        'builds a valid trajectory for every automatic connection of %s',
+        (fixtureId, automaticCount) => {
+            const result = resolveAsymmetricFixtureLaneConnectivity(
+                getFixture(fixtureId),
+            );
 
-        expect(result.trajectoryIssues).toContainEqual({
-            connectionId: rejectedId,
-            reason: 'unsafe-vehicle-footprint',
-        });
+            expect(result.automaticConnections).toHaveLength(automaticCount);
+            expect(result.trajectories).toHaveLength(automaticCount);
+            expect(result.trajectoryIssues).toEqual([]);
+        },
+    );
+
+    it('builds the tight right turn of the asymmetric T-junction', () => {
+        const fixture = getFixture('asymmetric-t-junction');
+        const result = resolveAsymmetricFixtureLaneConnectivity(fixture);
+        const connectionId: string =
+            'asymmetric-t-junction:t-west:forward:0:t-north:forward:0:right';
+        const trajectory = getTrajectoriesById(result.trajectories).get(
+            connectionId,
+        );
+
         expect(
             result.automaticConnections.some(
-                (connection) => connection.id === rejectedId,
+                (connection) => connection.id === connectionId,
             ),
         ).toBe(true);
+        expect(trajectory).toBeDefined();
+        expectValidTrajectory(
+            trajectory!,
+            result.connections.find(
+                (connection) => connection.id === connectionId,
+            )!,
+            getLanesById(result.lanes),
+        );
         expect(
-            result.trajectories.some(
-                (trajectory) => trajectory.connectionId === rejectedId,
+            isVehiclePathWithinPavement(
+                fixture,
+                trajectory!.points,
+                LARGEST_VEHICLE_DIMENSIONS.length,
+                LARGEST_VEHICLE_DIMENSIONS.width,
             ),
-        ).toBe(false);
-        expect(
-            result.candidateConnections.some(
-                (connection) => connection.id === rejectedId,
-            ),
-        ).toBe(false);
+        ).toBe(true);
+    });
+
+    it('builds shifted straight trajectories between the one-way and the curved approach', () => {
+        const fixture = getFixture('mixed-four-way');
+        const result = resolveAsymmetricFixtureLaneConnectivity(fixture);
+        const lanesById = getLanesById(result.lanes);
+        const trajectoriesById = getTrajectoriesById(result.trajectories);
+
+        for (const index of [0, 1]) {
+            const connection = result.connections.find(
+                (candidate) =>
+                    candidate.sourceLaneId.endsWith(`arm-4:forward:${index}`) &&
+                    candidate.targetLaneId.endsWith(`arm-2:backward:${index}`),
+            )!;
+            const source = getLane(lanesById, connection.sourceLaneId);
+            const target = getLane(lanesById, connection.targetLaneId);
+            const trajectory = trajectoriesById.get(connection.id);
+            const sourceTangent = getLaneEndTangent(source)!;
+            const start = source.centerline.at(-1)!;
+            const end = target.centerline[0];
+            const along: number =
+                (end.x - start.x) * sourceTangent.x +
+                (end.z - start.z) * sourceTangent.z;
+            const lateral: number = Math.abs(
+                (end.x - start.x) * -sourceTangent.z +
+                    (end.z - start.z) * sourceTangent.x,
+            );
+
+            expect(connection.movement).toBe('straight');
+            expect(lateral).toBeGreaterThan(1);
+            expect(trajectory).toBeDefined();
+            expectValidTrajectory(trajectory!, connection, lanesById);
+            expect(
+                isVehiclePathWithinPavement(
+                    fixture,
+                    trajectory!.points,
+                    LARGEST_VEHICLE_DIMENSIONS.length,
+                    LARGEST_VEHICLE_DIMENSIONS.width,
+                ),
+            ).toBe(true);
+
+            for (const point of trajectory!.points) {
+                const pointAlong: number =
+                    (point.x - start.x) * sourceTangent.x +
+                    (point.z - start.z) * sourceTangent.z;
+
+                expect(pointAlong).toBeGreaterThanOrEqual(-1e-6);
+                expect(pointAlong).toBeLessThanOrEqual(along + 1e-6);
+            }
+        }
+    });
+
+    it('rejects automatic connections that leave a reduced junction pavement', () => {
+        const fixture = getFixture('angled-four-way');
+        const connected = resolveAsymmetricFixtureLaneConnectivity(fixture);
+        const reducedFixture: AsymmetricGeometryFixture = {
+            ...fixture,
+            junctions: fixture.junctions.map((junction) => {
+                const centre: RoadPoint = {
+                    x:
+                        junction.points.reduce(
+                            (sum, point) => sum + point.x,
+                            0,
+                        ) / junction.points.length,
+                    z:
+                        junction.points.reduce(
+                            (sum, point) => sum + point.z,
+                            0,
+                        ) / junction.points.length,
+                };
+
+                return {
+                    ...junction,
+                    points: junction.points.map((point) => ({
+                        x: centre.x + (point.x - centre.x) * REDUCED_SCALE,
+                        z: centre.z + (point.z - centre.z) * REDUCED_SCALE,
+                    })),
+                };
+            }),
+        };
+        const result = resolvePhysicalLaneConnectivity({
+            lanes: connected.lanes,
+            pavement: reducedFixture,
+            multiRoadJunctionNodeIds: new Set([fixture.id]),
+            curvedSegmentIds: new Set(),
+            movementConfigurations: [],
+        });
+        const rejectedIds: ReadonlySet<string> = new Set(
+            result.trajectoryIssues.map((issue) => issue.connectionId),
+        );
+
+        expect(rejectedIds.size).toBeGreaterThan(0);
+        expect(result.automaticConnections).toEqual(
+            connected.automaticConnections,
+        );
+
+        for (const trajectory of result.trajectories) {
+            expect(rejectedIds.has(trajectory.connectionId)).toBe(false);
+            expect(
+                isVehiclePathWithinPavement(
+                    reducedFixture,
+                    trajectory.points,
+                    LARGEST_VEHICLE_DIMENSIONS.length,
+                    LARGEST_VEHICLE_DIMENSIONS.width,
+                ),
+            ).toBe(true);
+        }
+
+        expect(result.trajectories.length + rejectedIds.size).toBe(
+            result.automaticConnections.length,
+        );
     });
 
     it('rejects every junction trajectory when the junction pavement is missing', () => {
