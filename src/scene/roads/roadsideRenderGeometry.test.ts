@@ -32,7 +32,306 @@ import {
     ROAD_CURB_WIDTH,
     ROAD_SIDEWALK_HEIGHT,
     ROAD_SIDEWALK_WIDTH,
+    ROADSIDE_FACE_MATERIAL_INDEX,
+    ROADSIDE_TOP_MATERIAL_INDEX,
+    ROADSIDE_TOP_MAX_STRETCH,
 } from './roadsideRenderGeometry';
+import {
+    ROAD_CURB_TEXTURE_TILE_SIZE,
+    ROAD_SIDEWALK_TEXTURE_TILE_LENGTH,
+    ROAD_SIDEWALK_TEXTURE_TILE_WIDTH,
+} from './roadsideTexture';
+
+/** Half of the straight test road length used by the texture mapping tests. */
+const STRAIGHT_ROAD_HALF_LENGTH: number = 8;
+
+/** Guards against runaway refinement: a straight road with a sidewalk. */
+const MAX_STRAIGHT_TOP_TRIANGLES: number = 1200;
+
+/** Texture coordinates are stored as 32-bit floats, which limits precision. */
+const UV_FLOAT_TOLERANCE: number = 1e-4;
+
+describe('createRoadsideGeometry texture mapping', () => {
+    const layout: RoadRenderLayout = createRoadRenderLayout(
+        createStraightNetwork('two-lane'),
+    );
+
+    describe.each(['curb', 'sidewalk'] as const)(
+        '%s treatment',
+        (treatment) => {
+            const geometry = createRoadsideGeometry(layout, treatment);
+            const positions = geometry.getAttribute('position');
+            const uvs = geometry.getAttribute('uv');
+            const indices = geometry.getIndex();
+
+            it('has one finite texture coordinate pair per vertex', () => {
+                expect(uvs.count).toBe(positions.count);
+                expect(uvs.itemSize).toBe(2);
+                expect(
+                    Array.from(uvs.array).every((value) =>
+                        Number.isFinite(value),
+                    ),
+                ).toBe(true);
+            });
+
+            it('has no vertex colors', () => {
+                expect(geometry.getAttribute('color')).toBeUndefined();
+            });
+
+            it('splits indices into a top group and a face group', () => {
+                const groups = geometry.groups;
+
+                expect(indices).not.toBeNull();
+                expect(groups.map((group) => group.materialIndex)).toEqual([
+                    ROADSIDE_TOP_MATERIAL_INDEX,
+                    ROADSIDE_FACE_MATERIAL_INDEX,
+                ]);
+                expect(groups[0].start).toBe(0);
+                expect(groups[0].start + groups[0].count).toBe(groups[1].start);
+                expect(groups[1].start + groups[1].count).toBe(indices?.count);
+                expect(groups[0].count).toBeGreaterThan(0);
+                expect(groups[1].count).toBeGreaterThan(0);
+            });
+
+            it('keeps top triangles flat and face triangles vertical', () => {
+                const [topGroup, faceGroup] = geometry.groups;
+
+                for (const triangle of getGroupTriangles(geometry, topGroup)) {
+                    const elevations = triangle.map((index) =>
+                        positions.getY(index),
+                    );
+
+                    expect(Math.max(...elevations)).toBeCloseTo(
+                        Math.min(...elevations),
+                        6,
+                    );
+                }
+
+                for (const triangle of getGroupTriangles(geometry, faceGroup)) {
+                    const elevations = triangle.map((index) =>
+                        positions.getY(index),
+                    );
+
+                    expect(Math.max(...elevations)).toBeGreaterThan(
+                        Math.min(...elevations) + 0.001,
+                    );
+                }
+            });
+        },
+    );
+
+    it('aligns top surfaces to the asphalt edge', () => {
+        const halfWidth: number = getRoadWidth('two-lane') / 2;
+
+        for (const [treatment, tileLength, tileWidth] of [
+            ['curb', ROAD_CURB_TEXTURE_TILE_SIZE, ROAD_CURB_TEXTURE_TILE_SIZE],
+            [
+                'sidewalk',
+                ROAD_SIDEWALK_TEXTURE_TILE_LENGTH,
+                ROAD_SIDEWALK_TEXTURE_TILE_WIDTH,
+            ],
+        ] as const) {
+            const geometry = createRoadsideGeometry(layout, treatment);
+            const positions = geometry.getAttribute('position');
+            const uvs = geometry.getAttribute('uv');
+            let checkedTriangleCount: number = 0;
+
+            for (const triangle of getGroupTriangles(
+                geometry,
+                geometry.groups[0],
+            )) {
+                const centroidX: number =
+                    triangle.reduce(
+                        (sum, index) => sum + positions.getX(index),
+                        0,
+                    ) / 3;
+                const alongStraightEdge: boolean =
+                    Math.abs(centroidX) < STRAIGHT_ROAD_HALF_LENGTH - 1 &&
+                    triangle.every(
+                        (index) =>
+                            Math.abs(positions.getZ(index)) >= halfWidth - 1e-6,
+                    );
+
+                if (!alongStraightEdge) {
+                    continue;
+                }
+
+                checkedTriangleCount += 1;
+
+                const isBesideRoad = (index: number): boolean =>
+                    Math.abs(positions.getX(index)) <=
+                    STRAIGHT_ROAD_HALF_LENGTH + 1e-6;
+
+                for (const index of triangle.filter(isBesideRoad)) {
+                    expect(uvs.getY(index) * tileWidth).toBeCloseTo(
+                        Math.abs(positions.getZ(index)) - halfWidth,
+                        5,
+                    );
+                }
+
+                for (let corner = 0; corner < 3; corner += 1) {
+                    const first: number = triangle[corner];
+                    const second: number = triangle[(corner + 1) % 3];
+
+                    if (!isBesideRoad(first) || !isBesideRoad(second)) {
+                        continue;
+                    }
+
+                    expect(
+                        Math.abs(uvs.getX(second) - uvs.getX(first)) *
+                            tileLength,
+                    ).toBeCloseTo(
+                        Math.abs(
+                            positions.getX(second) - positions.getX(first),
+                        ),
+                        5,
+                    );
+                }
+            }
+
+            expect(checkedTriangleCount).toBeGreaterThan(0);
+        }
+    });
+
+    it('keeps the top triangle count bounded on a straight road', () => {
+        const geometry = createRoadsideGeometry(layout, 'sidewalk');
+        const [topGroup] = geometry.groups;
+
+        expect(topGroup.count / 3).toBeLessThan(MAX_STRAIGHT_TOP_TRIANGLES);
+    });
+
+    it('keeps top coordinates finite and continuous in a T-junction', () => {
+        const junctionLayout: RoadRenderLayout = createRoadRenderLayout(
+            PERPENDICULAR_T_JUNCTION_NETWORK,
+        );
+        const geometry = createRoadsideGeometry(junctionLayout, 'sidewalk');
+        const positions = geometry.getAttribute('position');
+        const uvs = geometry.getAttribute('uv');
+        const [topGroup] = geometry.groups;
+
+        for (const triangle of getGroupTriangles(geometry, topGroup)) {
+            const values: readonly number[] = triangle.flatMap((index) => [
+                uvs.getX(index),
+                uvs.getY(index),
+            ]);
+
+            expect(values.every((value) => Number.isFinite(value))).toBe(true);
+
+            const columns: readonly number[] = triangle.map((index) =>
+                uvs.getX(index),
+            );
+            const rows: readonly number[] = triangle.map((index) =>
+                uvs.getY(index),
+            );
+
+            const longestEdge: number = Math.max(
+                ...[0, 1, 2].map((corner) => {
+                    const first: number = triangle[corner];
+                    const second: number = triangle[(corner + 1) % 3];
+
+                    return Math.hypot(
+                        positions.getX(second) - positions.getX(first),
+                        positions.getZ(second) - positions.getZ(first),
+                    );
+                }),
+            );
+
+            expect(
+                (Math.max(...columns) - Math.min(...columns)) *
+                    ROAD_SIDEWALK_TEXTURE_TILE_LENGTH,
+            ).toBeLessThanOrEqual(
+                longestEdge * ROADSIDE_TOP_MAX_STRETCH + UV_FLOAT_TOLERANCE,
+            );
+            expect(Math.min(...rows)).toBeGreaterThanOrEqual(-1e-6);
+        }
+    });
+
+    it('advances face coordinates by the distance along the road edge', () => {
+        const geometry = createRoadsideGeometry(layout, 'curb');
+        const positions = geometry.getAttribute('position');
+        const uvs = geometry.getAttribute('uv');
+        let measuredEdgeCount: number = 0;
+
+        for (const triangle of getGroupTriangles(
+            geometry,
+            geometry.groups[1],
+        )) {
+            for (let first = 0; first < 3; first += 1) {
+                const startIndex: number = triangle[first];
+                const endIndex: number = triangle[(first + 1) % 3];
+                const isHorizontalEdge: boolean =
+                    Math.abs(
+                        positions.getY(startIndex) - positions.getY(endIndex),
+                    ) < 1e-9;
+                const length: number = Math.hypot(
+                    positions.getX(endIndex) - positions.getX(startIndex),
+                    positions.getZ(endIndex) - positions.getZ(startIndex),
+                );
+
+                if (!isHorizontalEdge || length < 1e-6) {
+                    continue;
+                }
+
+                measuredEdgeCount += 1;
+                expect(
+                    Math.abs(uvs.getX(endIndex) - uvs.getX(startIndex)),
+                ).toBeCloseTo(length / ROAD_CURB_TEXTURE_TILE_SIZE, 5);
+            }
+        }
+
+        expect(measuredEdgeCount).toBeGreaterThan(0);
+    });
+
+    it('scales face height with the same texel density as the length', () => {
+        const geometry = createRoadsideGeometry(layout, 'curb');
+        const positions = geometry.getAttribute('position');
+        const uvs = geometry.getAttribute('uv');
+        const faceVertexIndices: readonly number[] = getGroupTriangles(
+            geometry,
+            geometry.groups[1],
+        ).flat();
+        const topV: readonly number[] = faceVertexIndices
+            .filter((index) => positions.getY(index) > 0.04 + 1e-6)
+            .map((index) => uvs.getY(index));
+        const baseV: readonly number[] = faceVertexIndices
+            .filter((index) => positions.getY(index) <= 0.04 + 1e-6)
+            .map((index) => uvs.getY(index));
+
+        expect(Math.min(...baseV)).toBe(0);
+        expect(Math.max(...baseV)).toBe(0);
+        expect(Math.min(...topV)).toBeCloseTo(
+            ROAD_CURB_HEIGHT / ROAD_CURB_TEXTURE_TILE_SIZE,
+            5,
+        );
+    });
+});
+
+function getGroupTriangles(
+    geometry: BufferGeometry,
+    group: { readonly start: number; readonly count: number },
+): readonly (readonly [number, number, number])[] {
+    const indices = geometry.getIndex();
+
+    if (indices === null) {
+        throw new Error('Roadside geometry has no index.');
+    }
+
+    const triangles: [number, number, number][] = [];
+
+    for (
+        let offset: number = group.start;
+        offset < group.start + group.count;
+        offset += 3
+    ) {
+        triangles.push([
+            indices.getX(offset),
+            indices.getX(offset + 1),
+            indices.getX(offset + 2),
+        ]);
+    }
+
+    return triangles;
+}
 
 const ASYMMETRIC_PROFILES: readonly RoadProfileDefinition[] = [
     'asymmetric-1-forward-2-backward',

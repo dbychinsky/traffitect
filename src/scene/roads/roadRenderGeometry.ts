@@ -1,12 +1,4 @@
-import {
-    BufferGeometry,
-    DataTexture,
-    Float32BufferAttribute,
-    LinearFilter,
-    RepeatWrapping,
-    RGBAFormat,
-    SRGBColorSpace,
-} from 'three';
+import { BufferGeometry, Float32BufferAttribute } from 'three';
 import {
     calculatePathOffsetPoint,
     triangulateRoadPolygon,
@@ -28,6 +20,7 @@ import {
     type YieldLineRoadMarking,
 } from '#/roads/markings/roadMarkings';
 import type { CrosswalkStripeMarking } from '#/roads/markings/crosswalkMarkings';
+import { ASPHALT_TEXTURE_TILE_SIZE } from '#/scene/roads/asphaltTexture';
 import {
     InvalidRoadStripError,
     validateProfileRoadStrip,
@@ -40,8 +33,6 @@ const TRAJECTORY_DASH_LENGTH: number = 0.32;
 const TRAJECTORY_GAP_LENGTH: number = 0.42;
 const TRAJECTORY_WIDTH: number = 0.06;
 const TRAJECTORY_ELEVATION: number = ROAD_ELEVATION + 0.08;
-const ASPHALT_TEXTURE_SIZE: number = 64;
-const ASPHALT_TEXTURE_SCALE: number = 1.6;
 const ROAD_MARKING_COLORS: readonly RoadMarkingColor[] = ['white', 'yellow'];
 
 /** Contains one generated mesh for all markings of one paint color. */
@@ -777,8 +768,8 @@ function appendVertex(
 ): void {
     positions.push(point.x, elevation, point.z);
     textureCoordinates.push(
-        point.x / ASPHALT_TEXTURE_SCALE,
-        point.z / ASPHALT_TEXTURE_SCALE,
+        point.x / ASPHALT_TEXTURE_TILE_SIZE,
+        point.z / ASPHALT_TEXTURE_TILE_SIZE,
     );
 }
 
@@ -824,63 +815,4 @@ function offsetPoint(
     distance: number,
 ): RoadPoint {
     return movePoint(point, direction, distance);
-}
-
-/** Creates the deterministic asphalt texture used by rendered road surfaces. */
-export function createAsphaltTexture(): DataTexture {
-    const pixelCount: number = ASPHALT_TEXTURE_SIZE * ASPHALT_TEXTURE_SIZE;
-    const pixels: Uint8Array = new Uint8Array(pixelCount * 4);
-
-    for (let pixelIndex: number = 0; pixelIndex < pixelCount; pixelIndex += 1) {
-        const noise: number = calculateAsphaltNoise(pixelIndex);
-        const offset: number = pixelIndex * 4;
-
-        pixels[offset] = noise;
-        pixels[offset + 1] = noise;
-        pixels[offset + 2] = noise;
-        pixels[offset + 3] = 255;
-    }
-
-    const texture = new DataTexture(
-        pixels,
-        ASPHALT_TEXTURE_SIZE,
-        ASPHALT_TEXTURE_SIZE,
-        RGBAFormat,
-    );
-    texture.colorSpace = SRGBColorSpace;
-    texture.magFilter = LinearFilter;
-    texture.minFilter = LinearFilter;
-    texture.wrapS = RepeatWrapping;
-    texture.wrapT = RepeatWrapping;
-    texture.needsUpdate = true;
-
-    return texture;
-}
-
-function calculateAsphaltNoise(pixelIndex: number): number {
-    const x: number = pixelIndex % ASPHALT_TEXTURE_SIZE;
-    const y: number = Math.floor(pixelIndex / ASPHALT_TEXTURE_SIZE);
-    const fineHash: number = createAsphaltHash(x + 1, y + 1);
-    const coarseHash: number = createAsphaltHash(
-        Math.floor(x / 4) + 1,
-        Math.floor(y / 4) + 1,
-    );
-    const fineGrain: number = ((fineHash >>> 16) & 15) - 7;
-    const coarseGrain: number = ((coarseHash >>> 16) & 15) - 7;
-    const rareAggregateVariation: number = (fineHash & 255) === 0 ? -6 : 0;
-
-    return (
-        236 + fineGrain + Math.round(coarseGrain * 0.6) + rareAggregateVariation
-    );
-}
-
-function createAsphaltHash(x: number, y: number): number {
-    const positionHash: number =
-        Math.imul(x, 374_761_393) + Math.imul(y, 668_265_263);
-    const mixedHash: number = Math.imul(
-        positionHash ^ (positionHash >>> 13),
-        1_274_126_177,
-    );
-
-    return mixedHash ^ (mixedHash >>> 16);
 }

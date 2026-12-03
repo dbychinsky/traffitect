@@ -247,7 +247,37 @@ The four-lane dividers merge into the centre marking inside the transition.
 Transitions between two one-way profiles do not add an opposing-direction centre
 marking.
 
-Committed road surfaces use a deterministic repeating asphalt texture.
+Committed road surfaces use the scanned `Clean Asphalt` material from Poly Haven
+(CC0), stored as 2K JPG colour, OpenGL normal, and roughness maps in
+`public/textures/asphalt/`.
+The maps tile every 2.1 scene units (about 12 m, since one unit is about
+5.85 m), so the scanned grain is magnified compared with real asphalt.
+They use mipmaps with anisotropic filtering.
+The `roadAsphaltTint` scene colour token tints the colour map.
+The scan is very dark, so `ASPHALT_BRIGHTNESS` in
+`src/scene/roads/asphaltTexture.ts` multiplies the tint above white to reach a
+mid-grey road; raise or lower it to adjust the road brightness.
+Blueprint previews remain untextured and use the `road` colour token.
+Limitations: the textures load asynchronously, so road surfaces render without
+detail for a moment after start-up; the maps add about 10 MB to the repository;
+the short tile can repeat visibly on very large paved areas.
+Sidewalks and curbs use procedural textures generated in code.
+Sidewalk tops show long paving slabs.
+Slab joints run only across the sidewalk, about every 0.8 scene units along the
+road edge.
+Curb tops and every vertical roadside face show curb stones with a joint every
+0.1 scene units along the road edge.
+Top textures follow the asphalt boundary, so joints stay perpendicular to the
+road on rotated and curved roads and fan out around rounded corners.
+Limitations: at concave corners and at the start of a boundary ring the
+pattern can jump or bend because those triangles use a single straight edge;
+adaptive triangle splitting increases the roadside vertex count (a rounded end
+cap alone adds hundreds of triangles; an ad-hoc test on a 9 by 9 grid of 144
+road segments built the sidewalk geometry in about 0.9 s with about 280 thousand
+vertices on the development machine, which is not a benchmark); the textures
+have colour only, without normal or roughness maps; the sidewalk is grey and
+does not yet match the warm beige of the reference mock-up; the sidewalk has no
+separate curb stone row next to the asphalt.
 The centre marking is dashed and stops before a junction.
 Construction previews use the same road-marking layout as committed roads with a
 translucent material.

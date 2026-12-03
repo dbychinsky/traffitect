@@ -1,6 +1,5 @@
 import {
     BufferGeometry,
-    Color,
     Float32BufferAttribute,
     ShapeUtils,
     Vector2,
@@ -31,7 +30,11 @@ import {
 } from '#/roads/model';
 import type { RoadsideTreatment } from '#/roads/roadsideTreatment';
 import { ROAD_ELEVATION } from '#/scene/roads/roadRenderGeometry';
-import { sceneColors } from '#/shared/theme/colors';
+import {
+    ROAD_CURB_TEXTURE_TILE_SIZE,
+    ROAD_SIDEWALK_TEXTURE_TILE_LENGTH,
+    ROAD_SIDEWALK_TEXTURE_TILE_WIDTH,
+} from '#/scene/roads/roadsideTexture';
 
 /**
  * Width of the raised curb at the pavement edge.
@@ -68,14 +71,111 @@ const ROAD_SIDEWALK_CORNER_SEGMENTS: number = 12;
 const ROAD_GEOMETRY_EPSILON: number = 0.000001;
 const ROAD_PAVEMENT_SNAP_PRECISION: number = 1_000;
 
+/** Material slot of horizontal roadside surfaces. */
+export const ROADSIDE_TOP_MATERIAL_INDEX: number = 0;
+
+/** Material slot of vertical roadside faces. */
+export const ROADSIDE_FACE_MATERIAL_INDEX: number = 1;
+
+/**
+ * One straight edge of the asphalt boundary used to align top textures.
+ * `offset` is the distance along the boundary ring up to the edge start.
+ */
+interface PavementEdgeFrame {
+    readonly directionX: number;
+    readonly directionZ: number;
+    readonly length: number;
+    readonly offset: number;
+    readonly ringIndex: number;
+    readonly startX: number;
+    readonly startZ: number;
+}
+
+/**
+ * Cell size of the spatial grid over the asphalt boundary edges.
+ * A cell lists every edge within `EDGE_SEARCH_RADIUS` of the cell, so a nearest
+ * edge closer than that radius is found from one cell.
+ */
+const EDGE_GRID_CELL_SIZE: number = 2;
+const EDGE_SEARCH_RADIUS: number = 1;
+
+/** Straight edges of every asphalt boundary ring and the ring perimeters. */
+interface PavementEdges {
+    /** Edges listed per grid cell, see `EDGE_GRID_CELL_SIZE`. */
+    readonly cells: ReadonlyMap<number, readonly PavementEdgeFrame[]>;
+    readonly frames: readonly PavementEdgeFrame[];
+    readonly ringLengths: readonly number[];
+}
+
+/** Nearest point of the asphalt boundary for one position. */
+interface PavementEdgeProjection {
+    /** Distance along the boundary ring up to the nearest point. */
+    readonly along: number;
+    /** Distance from the position to the nearest point. */
+    readonly distance: number;
+    readonly frame: PavementEdgeFrame;
+}
+
+/** Texture tile size along and across the road edge. */
+interface TopTextureTile {
+    readonly length: number;
+    readonly width: number;
+}
+
+const SIDEWALK_TOP_TEXTURE_TILE: TopTextureTile = {
+    length: ROAD_SIDEWALK_TEXTURE_TILE_LENGTH,
+    width: ROAD_SIDEWALK_TEXTURE_TILE_WIDTH,
+};
+
+const CURB_TOP_TEXTURE_TILE: TopTextureTile = {
+    length: ROAD_CURB_TEXTURE_TILE_SIZE,
+    width: ROAD_CURB_TEXTURE_TILE_SIZE,
+};
+
+/**
+ * Largest distance in scene units that texture coordinates of a top triangle
+ * may deviate from the exact boundary projection at its centroid.
+ * Triangles above this error are split so joints follow the asphalt boundary.
+ */
+export const ROADSIDE_TOP_UV_TOLERANCE: number = 0.01;
+
+/**
+ * Largest ratio between the distance along the boundary and the longest edge of
+ * a top triangle. Arcs make the boundary longer than the chords of triangles
+ * that follow it; larger ratios point to a ring start or a concave corner.
+ */
+export const ROADSIDE_TOP_MAX_STRETCH: number = 2;
+
+/** Shortest edge in scene units that a top triangle is split down to. */
+export const ROADSIDE_TOP_MIN_TRIANGLE_EDGE: number = 0.05;
+
+/** Texture coordinates of the three corners of a top triangle. */
+interface TriangleUvs {
+    /** Whether the coordinates follow the boundary projection closely. */
+    readonly isAccurate: boolean;
+    readonly uvs: readonly (readonly [number, number])[];
+}
+
 interface RoadsideGeometryBuilder {
-    readonly colors: number[];
-    readonly indices: number[];
+    readonly faceIndices: number[];
     readonly positions: number[];
+    readonly topIndices: number[];
+    readonly uvs: number[];
 }
 
 /**
  * Creates one batched roadside geometry from the exterior pavement union.
+ *
+ * The geometry has two material groups. Group `ROADSIDE_TOP_MATERIAL_INDEX`
+ * holds the horizontal top surfaces and group `ROADSIDE_FACE_MATERIAL_INDEX`
+ * holds the vertical side faces.
+ * Top surfaces are aligned to the asphalt boundary: every vertex is projected
+ * onto its nearest boundary point. The horizontal coordinate is the distance
+ * along the boundary up to that point and the vertical coordinate is the
+ * distance from it, so joints cross the band at right angles and fan out
+ * around rounded corners.
+ * Side faces use the distance along the contour as the horizontal coordinate,
+ * so curb stone joints follow the road edge.
  *
  * The curb or sidewalk band is derived with boolean polygon operations.
  * This avoids self-intersecting offsets at concave junction corners.
@@ -92,21 +192,25 @@ export function createRoadsideGeometry(
     }
 
     const builder: RoadsideGeometryBuilder = {
-        colors: [],
-        indices: [],
+        faceIndices: [],
         positions: [],
+        topIndices: [],
+        uvs: [],
     };
     const pavementUnion: MultiPolygon = createPavementUnion(layout);
+    const edgeFrames: PavementEdges = createPavementEdges(pavementUnion);
 
     if (treatment === 'sidewalk') {
         appendSidewalkPolygons(
             builder,
             createSmoothedSidewalkPolygons(pavementUnion),
+            edgeFrames,
         );
     } else {
         appendCurbPolygons(
             builder,
             createPavementBandPolygons(pavementUnion, ROAD_CURB_WIDTH),
+            edgeFrames,
         );
     }
 
@@ -685,9 +789,295 @@ function createCirclePolygon(
     return [ring];
 }
 
+/**
+ * Splits the asphalt boundary rings into straight edges with running offsets.
+ * Rings of the pavement union include enclosed holes.
+ */
+function createPavementEdges(pavementUnion: MultiPolygon): PavementEdges {
+    const frames: PavementEdgeFrame[] = [];
+    const ringLengths: number[] = [];
+
+    for (const polygon of pavementUnion) {
+        for (const ring of polygon) {
+            const contour: readonly RoadPoint[] = createOpenContour(ring);
+            const ringIndex: number = ringLengths.length;
+            let offset: number = 0;
+
+            for (let index: number = 0; index < contour.length; index += 1) {
+                const start: RoadPoint = contour[index];
+                const end: RoadPoint = contour[(index + 1) % contour.length];
+                const length: number = calculateDistance(start, end);
+
+                if (length <= ROAD_GEOMETRY_EPSILON) {
+                    continue;
+                }
+
+                frames.push({
+                    directionX: (end.x - start.x) / length,
+                    directionZ: (end.z - start.z) / length,
+                    length,
+                    offset,
+                    ringIndex,
+                    startX: start.x,
+                    startZ: start.z,
+                });
+                offset += length;
+            }
+
+            ringLengths.push(offset);
+        }
+    }
+
+    return { cells: createEdgeGrid(frames), frames, ringLengths };
+}
+
+function getEdgeCellKey(cellX: number, cellZ: number): number {
+    return cellX * 65536 + cellZ;
+}
+
+function createEdgeGrid(
+    frames: readonly PavementEdgeFrame[],
+): ReadonlyMap<number, PavementEdgeFrame[]> {
+    const cells: Map<number, PavementEdgeFrame[]> = new Map();
+
+    for (const frame of frames) {
+        const endX: number = frame.startX + frame.directionX * frame.length;
+        const endZ: number = frame.startZ + frame.directionZ * frame.length;
+        const firstCellX: number = Math.floor(
+            (Math.min(frame.startX, endX) - EDGE_SEARCH_RADIUS) /
+                EDGE_GRID_CELL_SIZE,
+        );
+        const lastCellX: number = Math.floor(
+            (Math.max(frame.startX, endX) + EDGE_SEARCH_RADIUS) /
+                EDGE_GRID_CELL_SIZE,
+        );
+        const firstCellZ: number = Math.floor(
+            (Math.min(frame.startZ, endZ) - EDGE_SEARCH_RADIUS) /
+                EDGE_GRID_CELL_SIZE,
+        );
+        const lastCellZ: number = Math.floor(
+            (Math.max(frame.startZ, endZ) + EDGE_SEARCH_RADIUS) /
+                EDGE_GRID_CELL_SIZE,
+        );
+
+        for (let cellX: number = firstCellX; cellX <= lastCellX; cellX += 1) {
+            for (
+                let cellZ: number = firstCellZ;
+                cellZ <= lastCellZ;
+                cellZ += 1
+            ) {
+                const key: number = getEdgeCellKey(cellX, cellZ);
+                const cell: PavementEdgeFrame[] | undefined = cells.get(key);
+
+                if (cell === undefined) {
+                    cells.set(key, [frame]);
+                } else {
+                    cell.push(frame);
+                }
+            }
+        }
+    }
+
+    return cells;
+}
+
+/**
+ * Finds the nearest point of the asphalt boundary for a position.
+ * Only the edges of the position's grid cell are searched. All edges are
+ * searched when no edge lies within `EDGE_SEARCH_RADIUS`.
+ */
+function projectOntoPavementEdges(
+    edges: PavementEdges,
+    x: number,
+    z: number,
+): PavementEdgeProjection | null {
+    const cell: readonly PavementEdgeFrame[] | undefined = edges.cells.get(
+        getEdgeCellKey(
+            Math.floor(x / EDGE_GRID_CELL_SIZE),
+            Math.floor(z / EDGE_GRID_CELL_SIZE),
+        ),
+    );
+    const nearest: PavementEdgeProjection | null =
+        cell === undefined ? null : findNearestEdge(cell, x, z);
+
+    if (nearest !== null && nearest.distance <= EDGE_SEARCH_RADIUS) {
+        return nearest;
+    }
+
+    return findNearestEdge(edges.frames, x, z);
+}
+
+function findNearestEdge(
+    frames: readonly PavementEdgeFrame[],
+    x: number,
+    z: number,
+): PavementEdgeProjection | null {
+    let nearest: PavementEdgeProjection | null = null;
+
+    for (const frame of frames) {
+        const offsetX: number = x - frame.startX;
+        const offsetZ: number = z - frame.startZ;
+        const projection: number =
+            offsetX * frame.directionX + offsetZ * frame.directionZ;
+        const clampedProjection: number = Math.min(
+            frame.length,
+            Math.max(0, projection),
+        );
+        const perpendicular: number =
+            offsetX * frame.directionZ - offsetZ * frame.directionX;
+        const distance: number = Math.hypot(
+            projection - clampedProjection,
+            perpendicular,
+        );
+
+        if (nearest === null || distance < nearest.distance) {
+            nearest = {
+                along: frame.offset + clampedProjection,
+                distance,
+                frame,
+            };
+        }
+    }
+
+    return nearest;
+}
+
+/**
+ * Returns texture coordinates aligned to one straight asphalt edge.
+ * Used where vertex projections cannot describe a triangle consistently.
+ */
+function calculateFrameUv(
+    frame: PavementEdgeFrame,
+    x: number,
+    z: number,
+    tile: TopTextureTile,
+): readonly [number, number] {
+    const offsetX: number = x - frame.startX;
+    const offsetZ: number = z - frame.startZ;
+    const along: number =
+        frame.offset + offsetX * frame.directionX + offsetZ * frame.directionZ;
+    const across: number = Math.abs(
+        offsetX * frame.directionZ - offsetZ * frame.directionX,
+    );
+
+    return [along / tile.length, across / tile.width];
+}
+
+/**
+ * Returns texture coordinates for the three corners of a top triangle.
+ *
+ * Each corner uses its own projection onto the asphalt boundary, so joints
+ * follow the boundary smoothly around curves. The projections are used only
+ * when they lie on one ring and do not stretch the texture beyond the longest
+ * triangle edge, as happens at concave corners and across the ring start.
+ * Other triangles use the straight edge nearest to the triangle centroid and
+ * are reported as inaccurate, like projections that differ from the exact
+ * centroid projection by more than `ROADSIDE_TOP_UV_TOLERANCE`.
+ */
+function calculateTriangleUvs(
+    edges: PavementEdges,
+    corners: readonly RoadPoint[],
+    tile: TopTextureTile,
+): TriangleUvs {
+    const centroidX: number = (corners[0].x + corners[1].x + corners[2].x) / 3;
+    const centroidZ: number = (corners[0].z + corners[1].z + corners[2].z) / 3;
+    const centroid: PavementEdgeProjection | null = projectOntoPavementEdges(
+        edges,
+        centroidX,
+        centroidZ,
+    );
+
+    if (centroid === null) {
+        return {
+            isAccurate: true,
+            uvs: corners.map((corner: RoadPoint) => [
+                corner.x / tile.length,
+                corner.z / tile.width,
+            ]),
+        };
+    }
+
+    const projections: readonly PavementEdgeProjection[] = corners.map(
+        (corner: RoadPoint): PavementEdgeProjection =>
+            projectOntoPavementEdges(edges, corner.x, corner.z) ?? centroid,
+    );
+    const ringIndex: number = projections[0].frame.ringIndex;
+
+    if (
+        projections.every(
+            (projection: PavementEdgeProjection) =>
+                projection.frame.ringIndex === ringIndex,
+        )
+    ) {
+        const ringLength: number = edges.ringLengths[ringIndex];
+        const firstAlong: number = projections[0].along;
+        const alongValues: readonly number[] = projections.map(
+            (projection: PavementEdgeProjection): number => {
+                const difference: number = projection.along - firstAlong;
+
+                return (
+                    firstAlong +
+                    difference -
+                    ringLength * Math.round(difference / ringLength)
+                );
+            },
+        );
+        const longestEdge: number = Math.max(
+            calculateDistance(corners[0], corners[1]),
+            calculateDistance(corners[1], corners[2]),
+            calculateDistance(corners[2], corners[0]),
+        );
+
+        if (
+            Math.max(...alongValues) - Math.min(...alongValues) <=
+            longestEdge * ROADSIDE_TOP_MAX_STRETCH
+        ) {
+            const centroidDifference: number = centroid.along - firstAlong;
+            const centroidAlong: number =
+                firstAlong +
+                centroidDifference -
+                ringLength * Math.round(centroidDifference / ringLength);
+            const alongError: number = Math.abs(
+                centroidAlong -
+                    (alongValues[0] + alongValues[1] + alongValues[2]) / 3,
+            );
+            const distanceError: number = Math.abs(
+                centroid.distance -
+                    (projections[0].distance +
+                        projections[1].distance +
+                        projections[2].distance) /
+                        3,
+            );
+
+            return {
+                isAccurate:
+                    Math.max(alongError, distanceError) <=
+                    ROADSIDE_TOP_UV_TOLERANCE,
+                uvs: projections.map(
+                    (
+                        projection: PavementEdgeProjection,
+                        index: number,
+                    ): readonly [number, number] => [
+                        alongValues[index] / tile.length,
+                        projection.distance / tile.width,
+                    ],
+                ),
+            };
+        }
+    }
+
+    return {
+        isAccurate: false,
+        uvs: corners.map((corner: RoadPoint) =>
+            calculateFrameUv(centroid.frame, corner.x, corner.z, tile),
+        ),
+    };
+}
+
 function appendSidewalkPolygons(
     builder: RoadsideGeometryBuilder,
     polygons: MultiPolygon,
+    edgeFrames: PavementEdges,
 ): void {
     for (const polygon of polygons) {
         appendRaisedPolygon(
@@ -695,8 +1085,8 @@ function appendSidewalkPolygons(
             polygon,
             ROAD_SIDEWALK_ELEVATION,
             ROAD_ELEVATION,
-            sceneColors.roadSidewalkTop,
-            sceneColors.roadSidewalkFace,
+            SIDEWALK_TOP_TEXTURE_TILE,
+            edgeFrames,
         );
     }
 }
@@ -704,6 +1094,7 @@ function appendSidewalkPolygons(
 function appendCurbPolygons(
     builder: RoadsideGeometryBuilder,
     polygons: MultiPolygon,
+    edgeFrames: PavementEdges,
 ): void {
     for (const polygon of polygons) {
         appendRaisedPolygon(
@@ -711,8 +1102,8 @@ function appendCurbPolygons(
             polygon,
             ROAD_ELEVATION + ROAD_CURB_HEIGHT,
             ROAD_ELEVATION,
-            sceneColors.roadCurbTop,
-            sceneColors.roadCurbFace,
+            CURB_TOP_TEXTURE_TILE,
+            edgeFrames,
         );
     }
 }
@@ -722,8 +1113,8 @@ function appendRaisedPolygon(
     polygon: Polygon,
     topElevation: number,
     baseElevation: number,
-    topColorValue: string,
-    faceColorValue: string,
+    topTextureTile: TopTextureTile,
+    edgeFrames: PavementEdges,
 ): void {
     const contours: readonly (readonly RoadPoint[])[] = polygon
         .map(createOpenContour)
@@ -733,21 +1124,22 @@ function appendRaisedPolygon(
         return;
     }
 
-    appendPolygonTop(builder, contours, topElevation, new Color(topColorValue));
-    appendPolygonFaces(
+    appendPolygonTop(
         builder,
         contours,
         topElevation,
-        baseElevation,
-        new Color(faceColorValue),
+        topTextureTile,
+        edgeFrames,
     );
+    appendPolygonFaces(builder, contours, topElevation, baseElevation);
 }
 
 function appendPolygonTop(
     builder: RoadsideGeometryBuilder,
     contours: readonly (readonly RoadPoint[])[],
     elevation: number,
-    color: Color,
+    textureTile: TopTextureTile,
+    edgeFrames: PavementEdges,
 ): void {
     const outerContour: readonly RoadPoint[] = contours[0];
     const holeContours: readonly (readonly RoadPoint[])[] = contours.slice(1);
@@ -758,20 +1150,97 @@ function appendPolygonTop(
             contour.map(toVector2),
         ),
     );
-    const firstVertexIndex: number = builder.positions.length / 3;
 
-    for (const point of vertices) {
-        appendRoadsideVertex(builder, point, elevation, color);
-    }
+    const pendingTriangles: (readonly RoadPoint[])[] = triangles
+        .map((triangle: readonly number[]) =>
+            triangle.map((vertexIndex: number) => vertices[vertexIndex]),
+        )
+        .reverse();
 
-    for (const triangle of triangles) {
+    while (pendingTriangles.length > 0) {
+        const corners: readonly RoadPoint[] | undefined =
+            pendingTriangles.pop();
+
+        if (corners === undefined) {
+            break;
+        }
+
+        const { isAccurate, uvs } = calculateTriangleUvs(
+            edgeFrames,
+            corners,
+            textureTile,
+        );
+
+        if (!isAccurate) {
+            const halves: readonly (readonly RoadPoint[])[] | null =
+                splitTriangleAcrossLongestEdge(
+                    corners,
+                    ROADSIDE_TOP_MIN_TRIANGLE_EDGE,
+                );
+
+            if (halves !== null) {
+                pendingTriangles.push(halves[1], halves[0]);
+                continue;
+            }
+        }
+
+        const firstVertexIndex: number = builder.positions.length / 3;
+
+        corners.forEach((corner: RoadPoint, index: number) => {
+            const [u, v] = uvs[index];
+
+            appendRoadsideVertex(builder, corner, elevation, u, v);
+        });
+
         appendNondegenerateTriangle(
             builder,
-            firstVertexIndex + triangle[0],
-            firstVertexIndex + triangle[1],
-            firstVertexIndex + triangle[2],
+            builder.topIndices,
+            firstVertexIndex,
+            firstVertexIndex + 1,
+            firstVertexIndex + 2,
         );
     }
+}
+
+/**
+ * Splits a triangle across its longest edge when that edge is longer than the
+ * minimum length. The corner order, and therefore the winding, is preserved.
+ */
+function splitTriangleAcrossLongestEdge(
+    corners: readonly RoadPoint[],
+    minEdgeLength: number,
+): readonly (readonly RoadPoint[])[] | null {
+    let longestIndex: number = 0;
+    let longestLength: number = 0;
+
+    for (let index: number = 0; index < 3; index += 1) {
+        const length: number = calculateDistance(
+            corners[index],
+            corners[(index + 1) % 3],
+        );
+
+        if (length > longestLength) {
+            longestLength = length;
+            longestIndex = index;
+        }
+    }
+
+    if (longestLength <= minEdgeLength) {
+        return null;
+    }
+
+    const start: RoadPoint = corners[longestIndex];
+    const end: RoadPoint = corners[(longestIndex + 1) % 3];
+    const opposite: RoadPoint = corners[(longestIndex + 2) % 3];
+    const middle: RoadPoint = {
+        x: (start.x + end.x) / 2,
+        z: (start.z + end.z) / 2,
+    };
+
+    return [
+        [start, middle, opposite],
+        [middle, end, opposite],
+    ];
 }
 
 function appendPolygonFaces(
@@ -779,16 +1248,9 @@ function appendPolygonFaces(
     contours: readonly (readonly RoadPoint[])[],
     topElevation: number,
     baseElevation: number,
-    color: Color,
 ): void {
     for (const contour of contours) {
-        appendContourFaces(
-            builder,
-            contour,
-            topElevation,
-            baseElevation,
-            color,
-        );
+        appendContourFaces(builder, contour, topElevation, baseElevation);
     }
 }
 
@@ -797,25 +1259,36 @@ function appendContourFaces(
     contour: readonly RoadPoint[],
     topElevation: number,
     baseElevation: number,
-    color: Color,
 ): void {
+    const topV: number =
+        (topElevation - baseElevation) / ROAD_CURB_TEXTURE_TILE_SIZE;
+    let distanceAlongContour: number = 0;
+
     for (let index: number = 0; index < contour.length; index += 1) {
         const start: RoadPoint = contour[index];
         const end: RoadPoint = contour[(index + 1) % contour.length];
         const firstVertexIndex: number = builder.positions.length / 3;
+        const startU: number =
+            distanceAlongContour / ROAD_CURB_TEXTURE_TILE_SIZE;
 
-        appendRoadsideVertex(builder, start, topElevation, color);
-        appendRoadsideVertex(builder, end, topElevation, color);
-        appendRoadsideVertex(builder, start, baseElevation, color);
-        appendRoadsideVertex(builder, end, baseElevation, color);
+        distanceAlongContour += calculateDistance(start, end);
+
+        const endU: number = distanceAlongContour / ROAD_CURB_TEXTURE_TILE_SIZE;
+
+        appendRoadsideVertex(builder, start, topElevation, startU, topV);
+        appendRoadsideVertex(builder, end, topElevation, endU, topV);
+        appendRoadsideVertex(builder, start, baseElevation, startU, 0);
+        appendRoadsideVertex(builder, end, baseElevation, endU, 0);
         appendNondegenerateTriangle(
             builder,
+            builder.faceIndices,
             firstVertexIndex,
             firstVertexIndex + 1,
             firstVertexIndex + 3,
         );
         appendNondegenerateTriangle(
             builder,
+            builder.faceIndices,
             firstVertexIndex,
             firstVertexIndex + 3,
             firstVertexIndex + 2,
@@ -825,6 +1298,7 @@ function appendContourFaces(
 
 function appendNondegenerateTriangle(
     builder: RoadsideGeometryBuilder,
+    indices: number[],
     firstIndex: number,
     secondIndex: number,
     thirdIndex: number,
@@ -846,7 +1320,7 @@ function appendNondegenerateTriangle(
     );
 
     if (doubleArea > ROAD_GEOMETRY_EPSILON) {
-        builder.indices.push(firstIndex, secondIndex, thirdIndex);
+        indices.push(firstIndex, secondIndex, thirdIndex);
     }
 }
 
@@ -899,10 +1373,11 @@ function appendRoadsideVertex(
     builder: RoadsideGeometryBuilder,
     point: RoadPoint,
     elevation: number,
-    color: Color,
+    u: number,
+    v: number,
 ): void {
     builder.positions.push(point.x, elevation, point.z);
-    builder.colors.push(color.r, color.g, color.b);
+    builder.uvs.push(u, v);
 }
 
 function setRoadsideGeometryAttributes(
@@ -913,11 +1388,18 @@ function setRoadsideGeometryAttributes(
         'position',
         new Float32BufferAttribute(builder.positions, 3),
     );
-    geometry.setAttribute(
-        'color',
-        new Float32BufferAttribute(builder.colors, 3),
+    geometry.setAttribute('uv', new Float32BufferAttribute(builder.uvs, 2));
+    geometry.setIndex([...builder.topIndices, ...builder.faceIndices]);
+    geometry.addGroup(
+        0,
+        builder.topIndices.length,
+        ROADSIDE_TOP_MATERIAL_INDEX,
     );
-    geometry.setIndex(builder.indices);
+    geometry.addGroup(
+        builder.topIndices.length,
+        builder.faceIndices.length,
+        ROADSIDE_FACE_MATERIAL_INDEX,
+    );
     geometry.computeVertexNormals();
 }
 

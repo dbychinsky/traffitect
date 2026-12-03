@@ -8,18 +8,18 @@ import type {
 } from '#/roads/asymmetricGeometryFixtures';
 import { ROAD_END_CAP_SEGMENTS, getRoadEndCap } from '#/roads/roadEndCaps';
 import {
-    createAsphaltTexture,
     createPolygonGeometry,
     createProfileRoadStripGeometry,
     getRoadJunctionSurfaceRendering,
     ROAD_ELEVATION,
 } from '#/scene/roads/roadRenderGeometry';
-import { createRoadsideGeometry } from '#/scene/roads/roadsideRenderGeometry';
+import { asphaltTint, loadAsphaltTextures } from '#/scene/roads/asphaltTexture';
+import { RoadsideSurfaceMesh } from '#/scene/roads/RoadsideSurfaceMesh';
 import { calculatePathOffsetPoint } from '#/roads/roadGeometryPrimitives';
 import { getRoadProfileDescriptor, type RoadPoint } from '#/roads/model';
 import { sceneColors } from '#/shared/theme/colors';
 
-const asphaltTexture = createAsphaltTexture();
+const asphaltTextures = loadAsphaltTextures();
 const REFERENCE_PATH_ELEVATION: number = ROAD_ELEVATION + 0.025;
 const DIAGNOSTIC_CENTERLINE_ELEVATION: number = ROAD_ELEVATION + 0.04;
 const FIXTURE_LABEL_ELEVATION: number = 3.5;
@@ -48,11 +48,6 @@ interface FixtureMeshesProps {
 }
 
 function FixtureMeshes({ fixture }: FixtureMeshesProps): ReactElement {
-    const roadsideGeometry: BufferGeometry = useMemo(
-        () => createRoadsideGeometry(fixture, fixture.roadsideTreatment),
-        [fixture],
-    );
-
     return (
         <>
             {fixture.sections.map((section) => (
@@ -62,13 +57,10 @@ function FixtureMeshes({ fixture }: FixtureMeshesProps): ReactElement {
                 <JunctionMesh key={junction.id} junction={junction} />
             ))}
             <FixtureLabel fixture={fixture} />
-            <mesh castShadow geometry={roadsideGeometry} receiveShadow>
-                <meshStandardMaterial
-                    roughness={0.82}
-                    side={DoubleSide}
-                    vertexColors
-                />
-            </mesh>
+            <RoadsideSurfaceMesh
+                layout={fixture}
+                treatment={fixture.roadsideTreatment}
+            />
         </>
     );
 }
@@ -128,12 +120,13 @@ function RoadSectionMeshes({ section }: RoadSectionMeshesProps): ReactElement {
         <>
             <mesh castShadow geometry={geometry} receiveShadow>
                 <meshStandardMaterial
-                    color={sceneColors.road}
-                    map={asphaltTexture}
+                    color={asphaltTint}
+                    map={asphaltTextures.map}
+                    normalMap={asphaltTextures.normalMap}
                     polygonOffset
                     polygonOffsetFactor={-1}
                     polygonOffsetUnits={-1}
-                    roughness={0.94}
+                    roughnessMap={asphaltTextures.roughnessMap}
                     side={DoubleSide}
                 />
             </mesh>
@@ -196,12 +189,13 @@ function RoadEndCapMesh({
             rotation-x={-Math.PI / 2}
         >
             <meshStandardMaterial
-                color={sceneColors.road}
-                map={asphaltTexture}
+                color={asphaltTint}
+                map={asphaltTextures.map}
+                normalMap={asphaltTextures.normalMap}
                 polygonOffset
                 polygonOffsetFactor={-1}
                 polygonOffsetUnits={-1}
-                roughness={0.94}
+                roughnessMap={asphaltTextures.roughnessMap}
                 side={DoubleSide}
             />
         </mesh>
@@ -271,12 +265,13 @@ function JunctionMesh({ junction }: JunctionMeshProps): ReactElement {
             renderOrder={surfaceRendering.renderOrder}
         >
             <meshStandardMaterial
-                color={sceneColors.road}
-                map={asphaltTexture}
+                color={asphaltTint}
+                map={asphaltTextures.map}
+                normalMap={asphaltTextures.normalMap}
                 polygonOffset={surfaceRendering.shouldUsePolygonOffset}
                 polygonOffsetFactor={-1}
                 polygonOffsetUnits={-1}
-                roughness={0.94}
+                roughnessMap={asphaltTextures.roughnessMap}
                 side={DoubleSide}
             />
         </mesh>

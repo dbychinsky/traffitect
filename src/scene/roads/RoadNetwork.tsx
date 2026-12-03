@@ -96,8 +96,8 @@ import {
 } from '#/roads/model';
 import { sceneColors } from '#/shared/theme/colors';
 import { getRoadEndCap, ROAD_END_CAP_SEGMENTS } from '#/roads/roadEndCaps';
+import { asphaltTint, loadAsphaltTextures } from '#/scene/roads/asphaltTexture';
 import {
-    createAsphaltTexture,
     createCrosswalkMarkingGeometry,
     createDashedTrajectoryGeometry,
     getRoadJunctionSurfaceRendering,
@@ -110,11 +110,10 @@ import {
     ROAD_MARKING_ELEVATION,
     type RoadMarkingGeometry,
 } from '#/scene/roads/roadRenderGeometry';
-import { createRoadsideGeometry } from '#/scene/roads/roadsideRenderGeometry';
+import { RoadsideSurfaceMesh } from '#/scene/roads/RoadsideSurfaceMesh';
 import { TrafficSignMeshes } from '#/scene/roads/TrafficSignMeshes';
 import { TrafficSignalMeshes } from '#/scene/roads/TrafficSignalMeshes';
 import { TrafficSignalMovementOverlay } from '#/scene/roads/TrafficSignalMovementOverlay';
-import type { RoadsideTreatment } from '#/roads/roadsideTreatment';
 import {
     useRoadEditorStore,
     type CrosswalkEditMode,
@@ -132,7 +131,7 @@ const ANGLE_LABEL_GROUND_OFFSET: RoadPoint = { x: 0, z: 0 };
 const ROAD_LENGTH_LABEL_PROGRESS: number = 1;
 const ROAD_BLUEPRINT_OPACITY: number = 0.48;
 const ROAD_BLUEPRINT_MARKING_OPACITY: number = 0.9;
-const asphaltTexture = createAsphaltTexture();
+const asphaltTextures = loadAsphaltTextures();
 const EMPTY_ROAD_MARKINGS: readonly RoadMarking[] = Object.freeze([]);
 
 /**
@@ -406,7 +405,7 @@ export function RoadNetwork(): ReactElement {
                 crosswalk={previewCrosswalk}
                 standard={markingLayout.standard}
             />
-            <RoadsideTreatmentMesh
+            <RoadsideSurfaceMesh
                 layout={layout}
                 treatment={CURRENT_MAP_ROADSIDE_TREATMENT}
             />
@@ -489,36 +488,6 @@ export function RoadNetwork(): ReactElement {
                 />
             ) : null}
         </group>
-    );
-}
-
-interface RoadsideTreatmentMeshProps {
-    readonly layout: RoadRenderLayout;
-    readonly treatment: RoadsideTreatment;
-}
-
-function RoadsideTreatmentMesh({
-    layout,
-    treatment,
-}: RoadsideTreatmentMeshProps): ReactElement | null {
-    const geometry: BufferGeometry = useMemo(
-        () => createRoadsideGeometry(layout, treatment),
-        [layout, treatment],
-    );
-
-    if (treatment === 'none') {
-        return null;
-    }
-
-    return (
-        <mesh castShadow geometry={geometry} position={[0, 0, 0]} receiveShadow>
-            <meshStandardMaterial
-                side={DoubleSide}
-                color="#ffffff"
-                roughness={0.82}
-                vertexColors
-            />
-        </mesh>
     );
 }
 
@@ -725,9 +694,10 @@ function AsphaltMaterial({
 }: AsphaltMaterialProps): ReactElement {
     return (
         <meshStandardMaterial
-            color={sceneColors.road}
-            map={asphaltTexture}
-            roughness={0.94}
+            color={asphaltTint}
+            map={asphaltTextures.map}
+            normalMap={asphaltTextures.normalMap}
+            roughnessMap={asphaltTextures.roughnessMap}
             side={DoubleSide}
             polygonOffset={usePolygonOffset}
             polygonOffsetFactor={usePolygonOffset ? -1 : 0}
@@ -787,10 +757,16 @@ function RoadPathSurface({
         <group>
             <mesh geometry={geometry} receiveShadow>
                 <meshStandardMaterial
-                    color={color}
-                    map={mode === 'built' ? asphaltTexture : null}
+                    color={mode === 'built' ? asphaltTint : color}
+                    map={mode === 'built' ? asphaltTextures.map : null}
+                    normalMap={
+                        mode === 'built' ? asphaltTextures.normalMap : null
+                    }
                     opacity={mode === 'blueprint' ? ROAD_BLUEPRINT_OPACITY : 1}
-                    roughness={0.94}
+                    roughness={mode === 'built' ? 1 : 0.94}
+                    roughnessMap={
+                        mode === 'built' ? asphaltTextures.roughnessMap : null
+                    }
                     side={DoubleSide}
                     transparent={mode === 'blueprint'}
                 />
@@ -928,10 +904,14 @@ function LegacyRoadEndCap({
                 args={[getRoadWidth(profile) / 2, END_CAP_SEGMENTS]}
             />
             <meshStandardMaterial
-                color={color}
-                map={mode === 'built' ? asphaltTexture : null}
+                color={mode === 'built' ? asphaltTint : color}
+                map={mode === 'built' ? asphaltTextures.map : null}
+                normalMap={mode === 'built' ? asphaltTextures.normalMap : null}
                 opacity={mode === 'blueprint' ? ROAD_BLUEPRINT_OPACITY : 1}
-                roughness={0.94}
+                roughness={mode === 'built' ? 1 : 0.94}
+                roughnessMap={
+                    mode === 'built' ? asphaltTextures.roughnessMap : null
+                }
                 side={DoubleSide}
                 transparent={mode === 'blueprint'}
             />

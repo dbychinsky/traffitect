@@ -55,8 +55,10 @@ vehicle data.
 - `src/scene/roads/RoadEditorInput.tsx` converts terrain pointer input into
   editor actions.
 - `src/scene/roads/RoadNetwork.tsx` renders committed and preview road surfaces.
-  `src/scene/roads/roadRenderGeometry.ts` owns Three.js mesh and texture
-  builders, keeping rendering geometry separate from React composition.
+  `src/scene/roads/roadRenderGeometry.ts` owns Three.js mesh builders,
+  keeping rendering geometry separate from React composition.
+  `src/scene/roads/asphaltTexture.ts` loads the asphalt texture maps from
+  `public/textures/asphalt/` and defines their world-space tile size.
   `src/scene/roads/roadNetworkSceneHelpers.ts` owns pure preview, marking-group,
   and label-position helpers used by the R3F composition.
 - `src/roads/model.ts` contains pure road-point and angle-snap logic.
@@ -229,6 +231,28 @@ vehicle data.
   The radius shrinks where adjacent edges are too short.
   The sidewalk follows the asphalt edge, so sharp asphalt corners produced by
   junction geometry are not smoothed by this step.
+  The geometry carries texture coordinates and two material groups: horizontal
+  top surfaces and vertical side faces.
+  Top surfaces are aligned to the asphalt boundary: each vertex is projected
+  onto its nearest boundary point, the first coordinate is the distance along
+  the boundary and the second is the distance from it, so texture joints cross
+  the band at right angles and fan out around rounded corners.
+  Triangles whose projected coordinates deviate from the exact projection at
+  their centroid by more than `ROADSIDE_TOP_UV_TOLERANCE` are split across
+  their longest edge, down to `ROADSIDE_TOP_MIN_TRIANGLE_EDGE`, so joints follow
+  curves without bending.
+  Triangles that cannot be projected consistently (different rings, ring start,
+  concave corners) use the straight edge nearest to the triangle centroid.
+  A spatial grid limits the nearest-edge search to nearby boundary edges.
+  Side faces use the distance along the contour, so curb stone joints follow
+  the road edge.
+- `src/scene/roads/roadsideTexture.ts` generates the sidewalk paving and curb
+  stone textures procedurally from fixed seeds and caches them for reuse.
+  `src/scene/roads/RoadsideSurfaceMesh.tsx` renders the roadside geometry for
+  both the game scene and the geometry fixture page.
+  Sidewalk tops use long paving slabs; curb tops and all side faces use curb
+  stones.
+  The `roadSidewalk*` and `roadCurb*` colour tokens tint the textures.
 - Roadside geometry is rendering-only.
   It does not alter road topology, lane geometry, markings, pavement
   containment, routing, or vehicle simulation.

@@ -5,6 +5,7 @@ export const sceneColors = {
     background: '#18232d',
     ground: '#53616a',
     road: '#585858',
+    roadAsphaltTint: '#ffffff',
     roadCurbFace: '#777972',
     roadCurbTop: '#a5a69e',
     roadSidewalkFace: '#777777',

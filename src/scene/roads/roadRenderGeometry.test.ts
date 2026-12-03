@@ -19,7 +19,6 @@ import { createCurvedRoadPath } from '#/roads/roadCurveGeometry';
 import { calculatePathOffsetPoint } from '#/roads/roadGeometryPrimitives';
 import { buildLaneGraph } from '#/traffic/lanes/laneGraph';
 import {
-    createAsphaltTexture,
     createProfileRoadStripGeometry,
     createRoadStripGeometry,
     createCrosswalkMarkingGeometry,
@@ -235,24 +234,6 @@ describe('getPreviewRoadMarkingLayout', () => {
         expect(geometries[1].geometry.getIndex()?.count).toBe(
             triangleIndexCount(island),
         );
-    });
-
-    it('creates subtle grayscale asphalt grain without dark outliers', () => {
-        const texture = createAsphaltTexture();
-        const pixels = texture.image.data;
-
-        expect(pixels).not.toBeNull();
-        if (pixels === null) {
-            throw new Error('Asphalt texture has no pixel data.');
-        }
-
-        const colorValues: readonly number[] = Array.from(pixels).filter(
-            (_, index: number) => index % 4 !== 3,
-        );
-
-        expect(Math.min(...colorValues)).toBeGreaterThanOrEqual(220);
-        expect(Math.max(...colorValues)).toBeLessThanOrEqual(249);
-        expect(new Set(colorValues).size).toBeGreaterThan(8);
     });
 });
 

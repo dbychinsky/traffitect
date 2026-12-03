@@ -1,0 +1,68 @@
+import { useMemo, type ReactElement } from 'react';
+import { DoubleSide, type BufferGeometry } from 'three';
+import type { RoadsideTreatment } from '#/roads/roadsideTreatment';
+import {
+    createRoadsideGeometry,
+    ROADSIDE_FACE_MATERIAL_INDEX,
+    ROADSIDE_TOP_MATERIAL_INDEX,
+} from '#/scene/roads/roadsideRenderGeometry';
+import { getRoadsideTextures } from '#/scene/roads/roadsideTexture';
+import type { RoadPavementLayout } from '#/roads/roadGeometry';
+import { sceneColors } from '#/shared/theme/colors';
+
+const ROADSIDE_ROUGHNESS: number = 0.88;
+
+interface RoadsideSurfaceMeshProps {
+    readonly layout: RoadPavementLayout;
+    readonly treatment: RoadsideTreatment;
+}
+
+/**
+ * Renders the curb or sidewalk of one road layout with textured materials.
+ *
+ * Sidewalk tops use paving slabs. Curb tops and all vertical faces use curb
+ * stones, so a sidewalk edge reads as a curb stone against the asphalt.
+ */
+export function RoadsideSurfaceMesh({
+    layout,
+    treatment,
+}: RoadsideSurfaceMeshProps): ReactElement | null {
+    const geometry: BufferGeometry = useMemo(
+        () => createRoadsideGeometry(layout, treatment),
+        [layout, treatment],
+    );
+
+    if (treatment === 'none') {
+        return null;
+    }
+
+    const textures = getRoadsideTextures();
+    const isSidewalk: boolean = treatment === 'sidewalk';
+
+    return (
+        <mesh castShadow geometry={geometry} receiveShadow>
+            <meshStandardMaterial
+                attach={`material-${ROADSIDE_TOP_MATERIAL_INDEX}`}
+                color={
+                    isSidewalk
+                        ? sceneColors.roadSidewalkTop
+                        : sceneColors.roadCurbTop
+                }
+                map={isSidewalk ? textures.sidewalk : textures.curb}
+                roughness={ROADSIDE_ROUGHNESS}
+                side={DoubleSide}
+            />
+            <meshStandardMaterial
+                attach={`material-${ROADSIDE_FACE_MATERIAL_INDEX}`}
+                color={
+                    isSidewalk
+                        ? sceneColors.roadSidewalkFace
+                        : sceneColors.roadCurbFace
+                }
+                map={textures.curb}
+                roughness={ROADSIDE_ROUGHNESS}
+                side={DoubleSide}
+            />
+        </mesh>
+    );
+}
