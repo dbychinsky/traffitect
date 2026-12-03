@@ -866,6 +866,59 @@ Run `npm run dev` and open the printed URL.
   Mobile touch construction is covered by the shared components and automated
   tests; it has not been repeated on a physical device.
 
+## Browser acceptance and regression tests (020.8.1d.3)
+
+Manual browser acceptance was run on 2026-12-03 against the actual game editor
+at the Vite URL `http://localhost:5176/`.
+The development server selected port 5176 because ports 5173 through 5175 were
+already in use.
+All road additions used Roads catalogue buttons followed by real Canvas mouse
+input.
+Orientation changes used the "Reverse asymmetry" control.
+The development-only `window.traffitect.exportNetwork()` was used only to read
+the resulting network and confirm profiles; it did not create or modify roads.
+The geometry fixture page was not used.
+
+The manually executed browser acceptance script is recorded in
+[`asymmetric-road-browser-acceptance-020-8-1d-3.md`](./asymmetric-road-browser-acceptance-020-8-1d-3.md).
+Representative screenshots are in
+[`development/images`](./images/) and are linked from that record.
+The 1+2 preview and committed road screenshots were reviewed visually.
+The preview shows rounded ends and the committed scene shows the resulting
+pavement; no gap, wedge, overlap or change to an existing road was observed in
+that pair.
+The curved-road preview was also visually reviewed, but its committed geometry
+was not captured for comparison.
+The screenshots do not establish numeric pavement-width accuracy or vehicle
+safety.
+
+| ID  | Result  | Browser result                                                                                                                                                        |
+| --- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A01 | PASS    | Built 1+2; export reported `asymmetric-1-forward-2-backward`. Preview and committed screenshots reviewed.                                                             |
+| A02 | BLOCKED | Reversed asymmetry and built 2+1; export reported `asymmetric-2-forward-1-backward`. Committed geometry was not captured for comparison.                              |
+| A03 | BLOCKED | Built 2+3; export reported `asymmetric-3-forward-2-backward`. Committed geometry was not captured for comparison.                                                     |
+| A04 | BLOCKED | Reversed asymmetry and built 3+2; export reported `asymmetric-2-forward-3-backward`. Committed geometry was not captured for comparison.                              |
+| A05 | BLOCKED | Curved 1+2 was previewed and committed, but committed curvature was not visually compared with the preview.                                                           |
+| A06 | NOT RUN | Continuing an existing asymmetric road was not tested.                                                                                                                |
+| A07 | NOT RUN | Continuing from the opposite endpoint was not tested.                                                                                                                 |
+| A08 | NOT RUN | A mixed-profile T-junction was not constructed.                                                                                                                       |
+| A09 | NOT RUN | A mixed-profile four-way intersection was not constructed.                                                                                                            |
+| A10 | BLOCKED | Automatic traffic was started through Traffic; the isolated test network had 0 active vehicles after 5 seconds, so movement and junction behavior were not exercised. |
+| A11 | PASS    | Undo reduced the network from 4 to 3 segments; Redo restored it to 4.                                                                                                 |
+| A12 | PASS    | Exported JSON was entered through the Paste network JSON control and loaded; all 6 segment profiles survived the round trip.                                          |
+| A13 | PASS    | Attempting a two-lane road at an asymmetric endpoint left the segment count unchanged and displayed the documented unsupported-geometry message.                      |
+| A14 | NOT RUN | Road removal and its rejection feedback were not tested.                                                                                                              |
+| A15 | NOT RUN | Mobile portrait construction was not tested.                                                                                                                          |
+| A16 | NOT RUN | Mobile landscape construction was not tested.                                                                                                                         |
+| A17 | PASS    | A standard one-way two-lane road was built separately and exported as `one-way-two-lane`.                                                                             |
+
+No browser runtime errors were observed.
+The browser reported the existing warning
+`THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.`
+No defect was confirmed, so no production fix or regression test was added.
+Traffic traversal, mixed-profile junctions, removal behavior and mobile touch
+construction remain unaccepted by this browser run.
+
 ## Remaining work
 
 The next checkpoint, 020.8.1e, integrates asymmetric markings, signs and
