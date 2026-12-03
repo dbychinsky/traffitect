@@ -49,8 +49,9 @@ export default function AsymmetricGeometryFixturePage(): ReactElement {
                 <p className={styles.description}>
                     Development-only inspection. Drag with the right mouse
                     button to pan, the middle button to rotate, and use the
-                    wheel to zoom. Cyan paths and white lane centerlines are
-                    diagnostic overlays, not road markings.
+                    wheel to zoom. Cyan reference paths and white centerlines of
+                    the generated physical lanes are diagnostic overlays, not
+                    road markings.
                 </p>
                 <h2 className={styles.legendHeading}>Fixture index</h2>
                 <ul className={styles.fixtureList}>

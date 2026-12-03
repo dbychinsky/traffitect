@@ -15,8 +15,8 @@ import {
 } from '#/scene/roads/roadRenderGeometry';
 import { asphaltTint, loadAsphaltTextures } from '#/scene/roads/asphaltTexture';
 import { RoadsideSurfaceMesh } from '#/scene/roads/RoadsideSurfaceMesh';
-import { calculatePathOffsetPoint } from '#/roads/roadGeometryPrimitives';
-import { getRoadProfileDescriptor, type RoadPoint } from '#/roads/model';
+import { getRoadProfileDescriptor } from '#/roads/model';
+import { createFixtureSectionLanes } from '#/traffic/lanes/asymmetricFixtureLanes';
 import { sceneColors } from '#/shared/theme/colors';
 
 const asphaltTextures = loadAsphaltTextures();
@@ -70,10 +70,6 @@ interface RoadSectionMeshesProps {
 }
 
 function RoadSectionMeshes({ section }: RoadSectionMeshesProps): ReactElement {
-    const profileDescriptor = useMemo(
-        () => getRoadProfileDescriptor(section.profile),
-        [section.profile],
-    );
     const geometry: BufferGeometry = useMemo(
         () =>
             createProfileRoadStripGeometry(
@@ -95,25 +91,14 @@ function RoadSectionMeshes({ section }: RoadSectionMeshesProps): ReactElement {
     const laneCenterlines: readonly (readonly [number, number, number][])[] =
         useMemo(
             () =>
-                [
-                    ...profileDescriptor.forwardLaneCenterOffsets,
-                    ...profileDescriptor.backwardLaneCenterOffsets,
-                ].map((offset) =>
-                    section.pathPoints.map((_, pointIndex) => {
-                        const point: RoadPoint = calculatePathOffsetPoint(
-                            section.pathPoints,
-                            pointIndex,
-                            offset,
-                        );
-
-                        return [
-                            point.x,
-                            DIAGNOSTIC_CENTERLINE_ELEVATION,
-                            point.z,
-                        ];
-                    }),
+                createFixtureSectionLanes(section).map((lane) =>
+                    lane.centerline.map((point) => [
+                        point.x,
+                        DIAGNOSTIC_CENTERLINE_ELEVATION,
+                        point.z,
+                    ]),
                 ),
-            [profileDescriptor, section.pathPoints],
+            [section],
         );
 
     return (

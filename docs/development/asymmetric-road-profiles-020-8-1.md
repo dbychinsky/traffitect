@@ -8,6 +8,7 @@ Asymmetric road profiles are not available for construction or import.
 The 020.8.1b.4 road-section sidewalk and curb geometry checkpoint is complete.
 The 020.8.1b.5 asymmetric multi-road junction geometry checkpoint is complete.
 The 020.8.1b.6 development-only visual fixture checkpoint is complete.
+The 020.8.1c.1 asymmetric physical lane generation checkpoint is complete.
 
 ## Profile model
 
@@ -133,14 +134,80 @@ It checks the sampled geometry and does not certify the unsampled analytic curve
   The visual page is an inspection aid, not acceptance of lane markings,
   traffic behavior, editing, import, persistence, or mobile construction.
 
+## Physical lane generation (020.8.1c.1)
+
+`createPhysicalSegmentLanes` in `src/traffic/lanes/laneGraph.ts` generates the
+physical lanes of one road segment.
+Its `PhysicalLaneSegment` input holds the segment ID, start and end node IDs, a
+`RoadProfileDefinition`, the untrimmed reference path and the reference path
+trimmed at junction approaches.
+Because it accepts profile definitions, asymmetric profiles produce lanes
+without entering `RoadNetwork`, the editor or JSON import.
+`buildLaneGraph` uses the same function for network segments, then adds the
+network `RoadProfile` and connectivity to form `Lane`, which extends
+`PhysicalLane`.
+Existing symmetric and one-way lanes are unchanged.
+
+- Lane counts and offsets come from `getRoadProfileDescriptor`.
+  Forward lane centers lie at `rightBoundaryOffset - (index + 0.5) * laneWidth`
+  and backward lane centers at `leftBoundaryOffset + (index + 0.5) * laneWidth`,
+  relative to the right-hand normal of the reference path.
+  The lane width remains 0.625 world units.
+- Center offsets for the four profiles:
+
+    | Profile                           | Forward                | Backward                  |
+    | --------------------------------- | ---------------------- | ------------------------- |
+    | `asymmetric-1-forward-2-backward` | 0.3125                 | -0.9375, -0.3125          |
+    | `asymmetric-2-forward-1-backward` | 0.9375, 0.3125         | -0.3125                   |
+    | `asymmetric-2-forward-3-backward` | 0.9375, 0.3125         | -1.5625, -0.9375, -0.3125 |
+    | `asymmetric-3-forward-2-backward` | 1.5625, 0.9375, 0.3125 | -0.9375, -0.3125          |
+
+- Lane identity: `<segment id>:<direction>:<index>`.
+  Forward lanes are listed before backward lanes.
+  Index 0 is the outermost lane of its direction and indices increase toward
+  the reference path.
+  Forward lanes run from the start node to the end node; backward lanes run
+  from the end node to the start node, with reversed centerlines.
+  IDs depend only on the segment ID, direction and index.
+- Centerlines offset every reference path point, so they follow straight and
+  sampled curved sections.
+  At trimmed junction approaches the lane endpoint is the offset point of the
+  trimmed path end, and the existing tangent transition aligns the end
+  tangent with the untrimmed path.
+- A reversed asymmetric orientation (the reversed profile on the reversed path)
+  produces the same directed centerlines.
+- Fixture integration: `src/traffic/lanes/asymmetricFixtureLanes.ts` builds
+  `PhysicalLaneSegment` inputs from fixture sections.
+  A junction endpoint uses the fixture junction ID as its node ID; a free
+  endpoint uses `<section id>:start` or `<section id>:end`.
+  The white diagnostic centerlines on `/dev/asymmetric-geometry` now draw these
+  generated lanes instead of display-only offsets.
+- Tests: `src/traffic/lanes/asymmetricLanes.test.ts` covers lane counts,
+  widths, offsets, IDs, ordering, travel direction, straight and curved
+  centerlines, reversed orientation, rotated roads, trimmed approaches, fixture
+  junction nodes and containment in the fixture pavement.
+  It also compares `createPhysicalSegmentLanes` with `buildLaneGraph` for all
+  existing symmetric and one-way profiles.
+
+Limitations:
+
+- Lane connectivity across asymmetric junctions is not resolved, and no
+  routing, vehicles, markings or traffic control use these lanes.
+- The outer edge of an outermost lane coincides with the pavement boundary.
+  The 24-segment end caps and the tangent transition at curved junction
+  approaches cut that boundary by up to about 0.01 world units, so the
+  containment test allows 0.04 world units of total width tolerance.
+
 ## Remaining work
 
 Asymmetric profiles still cannot be committed to a road network, so complete
 asymmetric junction layouts cannot yet be rendered or queried through normal
 gameplay.
 The geometry checkpoint validates junction contours and triangulation in
-isolation; it does not add profile transitions, lane graph changes, markings,
-or traffic-control support.
+isolation; it does not add profile transitions, markings, or traffic-control
+support.
+Physical lanes exist for asymmetric profiles, but lane connectivity, routing
+and vehicle movement do not use them yet.
 Markings, crossings and traffic control infrastructure must also use the
 asymmetric offsets consistently.
 The road network, lane connectivity, preview rendering, editing and import

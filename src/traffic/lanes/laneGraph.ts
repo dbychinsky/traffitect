@@ -3,6 +3,7 @@ import {
     type RoadNodeId,
     type RoadPoint,
     type RoadProfile,
+    type RoadProfileDefinition,
     type RoadProfileDescriptor,
     type RoadSegmentId,
 } from '#/roads/model';
@@ -98,22 +99,56 @@ export interface LaneConnectionTrajectoryIssue {
 }
 
 /**
- * Represents one physical directed traffic lane.
+ * Describes the geometry and identity of one physical directed lane before
+ * junction connectivity is resolved.
  */
-export interface Lane {
+export interface PhysicalLane {
+    /** Stable identifier: `<segment id>:<direction>:<index>`. */
     readonly id: LaneId;
     readonly segmentId: RoadSegmentId;
+    /** Profile definition of the road that owns the lane. */
+    readonly roadProfile: RoadProfileDefinition;
     /**
-     * Profile of the road that owns the lane, used for junction right of way.
+     * Position within the lanes of one direction, from the outermost lane
+     * (`0`) toward the reference path.
      */
-    readonly roadProfile: RoadProfile;
     readonly index: number;
     readonly direction: LaneDirection;
     readonly startNodeId: RoadNodeId;
     readonly endNodeId: RoadNodeId;
+    /** Centerline ordered in the direction of travel. */
     readonly centerline: readonly RoadPoint[];
     readonly width: number;
+}
+
+/**
+ * Represents one physical directed traffic lane.
+ */
+export interface Lane extends PhysicalLane {
+    /**
+     * Profile of the road that owns the lane, used for junction right of way.
+     */
+    readonly roadProfile: RoadProfile;
     readonly connectivity: LaneConnectivity;
+}
+
+/**
+ * Describes one road segment for physical lane generation without a road
+ * network. It also accepts model-only profile definitions, so geometry
+ * fixtures can generate lanes for profiles that networks do not support yet.
+ */
+export interface PhysicalLaneSegment {
+    readonly id: RoadSegmentId;
+    readonly startNodeId: RoadNodeId;
+    readonly endNodeId: RoadNodeId;
+    readonly profile: RoadProfileDefinition;
+    /** Untrimmed reference path from the start node to the end node. */
+    readonly referencePath: readonly RoadPoint[];
+    /**
+     * Reference path trimmed at junction approaches. It equals
+     * `referencePath` when no endpoint meets a multi-road junction.
+     */
+    readonly trimmedReferencePath: readonly RoadPoint[];
 }
 
 /**
@@ -521,6 +556,37 @@ function appendSegmentLanes(
             ? renderSection.pathPoints
             : fullCenterPath;
 
+    for (const physicalLane of createPhysicalSegmentLanes({
+        id: segment.id,
+        startNodeId: segment.startNodeId,
+        endNodeId: segment.endNodeId,
+        profile: segment.profile,
+        referencePath: fullCenterPath,
+        trimmedReferencePath: centerPath,
+    })) {
+        lanes.push(createLane(physicalLane, segment.profile));
+    }
+}
+
+/**
+ * Generates the physical lanes of one road segment from its profile.
+ *
+ * Forward lanes are created before backward lanes. Within each direction the
+ * lanes are ordered from the outermost lane toward the reference path, at the
+ * signed center offsets of the profile descriptor. Invalid or degenerate paths
+ * produce no lanes.
+ */
+export function createPhysicalSegmentLanes(
+    segment: PhysicalLaneSegment,
+): readonly PhysicalLane[] {
+    if (
+        !isValidCenterPath(segment.referencePath) ||
+        !isValidCenterPath(segment.trimmedReferencePath)
+    ) {
+        return Object.freeze([]);
+    }
+
+    const lanes: PhysicalLane[] = [];
     const layout: RoadProfileDescriptor = getRoadProfileDescriptor(
         segment.profile,
     );
@@ -528,21 +594,19 @@ function appendSegmentLanes(
     appendDirectionalLanes(
         lanes,
         segment,
-        centerPath,
         'forward',
         layout.forwardLaneCount,
         layout,
-        fullCenterPath,
     );
     appendDirectionalLanes(
         lanes,
         segment,
-        centerPath,
         'backward',
         layout.backwardLaneCount,
         layout,
-        fullCenterPath,
     );
+
+    return Object.freeze(lanes);
 }
 
 function createSegmentCenterPath(
@@ -569,13 +633,11 @@ function createSegmentCenterPath(
 }
 
 function appendDirectionalLanes(
-    lanes: Lane[],
-    segment: RoadSegment,
-    centerPath: readonly RoadPoint[],
+    lanes: PhysicalLane[],
+    segment: PhysicalLaneSegment,
     direction: LaneDirection,
     laneCount: number,
     layout: RoadProfileDescriptor,
-    fullCenterPath: readonly RoadPoint[],
 ): void {
     const offsets: readonly number[] =
         direction === 'forward'
@@ -584,15 +646,15 @@ function appendDirectionalLanes(
     for (let index: number = 0; index < laneCount; index += 1) {
         const offset: number = offsets[index];
         const centerline: readonly RoadPoint[] = createLaneCenterline(
-            centerPath,
+            segment.trimmedReferencePath,
             offset,
             direction,
-            fullCenterPath,
+            segment.referencePath,
         );
 
         if (isValidCenterPath(centerline)) {
             lanes.push(
-                createLane(
+                createPhysicalLane(
                     segment,
                     index,
                     direction,
@@ -773,20 +835,16 @@ function calculateDistance(first: RoadPoint, second: RoadPoint): number {
     return Math.hypot(second.x - first.x, second.z - first.z);
 }
 
-function createLane(
-    segment: RoadSegment,
+function createPhysicalLane(
+    segment: PhysicalLaneSegment,
     index: number,
     direction: LaneDirection,
     width: number,
     centerline: readonly RoadPoint[],
-): Lane {
+): PhysicalLane {
     const immutableCenterline: readonly RoadPoint[] = Object.freeze(
         centerline.map((point: RoadPoint) => Object.freeze({ ...point })),
     );
-    const connectivity: LaneConnectivity = Object.freeze({
-        incomingLaneIds: Object.freeze([]),
-        outgoingLaneIds: Object.freeze([]),
-    });
 
     return Object.freeze({
         id: `${segment.id}:${direction}:${index}`,
@@ -800,8 +858,20 @@ function createLane(
             direction === 'forward' ? segment.endNodeId : segment.startNodeId,
         centerline: immutableCenterline,
         width,
-        connectivity,
     });
+}
+
+/** Adds the network road profile and empty connectivity to a physical lane. */
+function createLane(
+    physicalLane: PhysicalLane,
+    roadProfile: RoadProfile,
+): Lane {
+    const connectivity: LaneConnectivity = Object.freeze({
+        incomingLaneIds: Object.freeze([]),
+        outgoingLaneIds: Object.freeze([]),
+    });
+
+    return Object.freeze({ ...physicalLane, roadProfile, connectivity });
 }
 
 function isValidCenterPath(points: readonly RoadPoint[]): boolean {

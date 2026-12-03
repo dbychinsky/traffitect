@@ -267,6 +267,9 @@ vehicle data.
 
 - `src/traffic/lanes/laneGraph.ts` builds immutable directed lane data from a
   `RoadNetwork` snapshot.
+  `createPhysicalSegmentLanes` generates the physical lanes of one segment from
+  its profile definition and its full and trimmed reference paths; the network
+  lane graph and the development geometry fixtures share it.
 - `src/traffic/lanes/laneConnectivity.ts` resolves immutable permitted lane
   connections through shared road nodes.
 - `src/traffic/lanes/laneTrajectories.ts` creates immutable physical connection
