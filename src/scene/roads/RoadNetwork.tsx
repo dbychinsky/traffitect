@@ -88,6 +88,7 @@ import { buildPedestrianCrossingSignAssemblies } from '#/roads/pedestrianCrossin
 import { buildLaneUseControlSigns } from '#/roads/laneUseControlSigns';
 import { buildLaneGraph, type LaneGraph } from '#/traffic/lanes/laneGraph';
 import {
+    isAsymmetricRoadProfile,
     type Road,
     type RoadDraft,
     type RoadMagnetSide,
@@ -551,12 +552,19 @@ function RoadJunction({
         () =>
             junction.pathPoints === null
                 ? createPolygonGeometry(junction.points, ROAD_ELEVATION)
-                : createRoadStripGeometry(
-                      junction.pathPoints,
-                      getRoadWidth(pathStartProfile),
-                      ROAD_ELEVATION,
-                      getRoadWidth(pathEndProfile),
-                  ),
+                : isAsymmetricRoadProfile(pathStartProfile) &&
+                    pathStartProfile === pathEndProfile
+                  ? createProfileRoadStripGeometry(
+                        junction.pathPoints,
+                        pathStartProfile,
+                        ROAD_ELEVATION,
+                    )
+                  : createRoadStripGeometry(
+                        junction.pathPoints,
+                        getRoadWidth(pathStartProfile),
+                        ROAD_ELEVATION,
+                        getRoadWidth(pathEndProfile),
+                    ),
         [junction, pathEndProfile, pathStartProfile],
     );
     const markingGeometries: readonly RoadMarkingGeometry[] = useMemo(

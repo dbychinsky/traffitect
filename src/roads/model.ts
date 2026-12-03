@@ -15,9 +15,10 @@ export type RoadNodeId = string;
  */
 export type RoadSegmentId = string;
 /**
- * Names the supported road cross sections by lane count and direction.
+ * Names the road cross sections that the road editor offers: balanced
+ * bidirectional roads and one-way roads.
  */
-export type RoadProfile =
+export type StandardRoadProfile =
     | 'two-lane'
     | 'four-lane'
     | 'one-way-one-lane'
@@ -25,8 +26,12 @@ export type RoadProfile =
     | 'one-way-four-lane';
 
 /**
- * Identifies model-only asymmetric bidirectional profiles by forward and
- * backward lane counts. These profiles are not yet supported by road networks.
+ * Identifies asymmetric bidirectional profiles by forward and backward lane
+ * counts.
+ *
+ * The forward direction follows the segment from its start node to its end
+ * node. Road networks accept these profiles internally; the road editor does
+ * not offer them yet.
  */
 export type AsymmetricRoadProfile =
     | 'asymmetric-1-forward-2-backward'
@@ -35,9 +40,15 @@ export type AsymmetricRoadProfile =
     | 'asymmetric-3-forward-2-backward';
 
 /**
- * Identifies a supported road profile or a model-only profile definition.
+ * Names every road cross section that a road network segment can use.
  */
-export type RoadProfileDefinition = RoadProfile | AsymmetricRoadProfile;
+export type RoadProfile = StandardRoadProfile | AsymmetricRoadProfile;
+
+/**
+ * Identifies a road profile whose lane counts and pavement are described by
+ * `getRoadProfileDescriptor`. It is the same type as `RoadProfile`.
+ */
+export type RoadProfileDefinition = RoadProfile;
 
 /**
  * Identifies the side of a reference road nearest the construction pointer.
@@ -107,6 +118,31 @@ const REVERSED_ASYMMETRIC_PROFILES: Readonly<
 };
 
 /**
+ * Returns whether a profile has different forward and backward lane counts.
+ */
+export function isAsymmetricRoadProfile(
+    profile: RoadProfile,
+): profile is AsymmetricRoadProfile {
+    return profile in REVERSED_ASYMMETRIC_PROFILES;
+}
+
+/**
+ * Returns a profile as seen by a traveller who follows a segment against its
+ * start-to-end direction.
+ *
+ * Only an asymmetric profile changes: its forward and backward lane counts
+ * are exchanged. Balanced and one-way profiles are returned unchanged.
+ */
+export function orientRoadProfile(
+    profile: RoadProfile,
+    isTravelledAgainstSegment: boolean,
+): RoadProfile {
+    return isTravelledAgainstSegment && isAsymmetricRoadProfile(profile)
+        ? reverseAsymmetricRoadProfile(profile)
+        : profile;
+}
+
+/**
  * Returns the same asymmetric profile with its lane counts exchanged.
  */
 export function reverseAsymmetricRoadProfile(
@@ -165,10 +201,39 @@ export function getRoadProfileDescriptor(
 }
 
 /**
+ * Returns the number of lanes a profile has in one travel direction.
+ *
+ * The forward direction follows the segment from its start node to its end
+ * node.
+ */
+export function getRoadProfileLaneCount(
+    profile: RoadProfile,
+    direction: 'forward' | 'backward',
+): number {
+    const [forwardLaneCount, backwardLaneCount] =
+        ROAD_PROFILE_LANE_COUNTS[profile];
+
+    return direction === 'forward' ? forwardLaneCount : backwardLaneCount;
+}
+
+/**
  * Returns the total paved width of a road profile in scene metres.
  */
 export function getRoadWidth(profile: RoadProfile): number {
     return getRoadProfileDescriptor(profile).pavedWidth;
+}
+
+/**
+ * Returns the largest distance from the reference path to either pavement edge
+ * in scene metres. It equals half the paved width for a balanced profile.
+ */
+export function getRoadMaximumPavementOffset(profile: RoadProfile): number {
+    const descriptor: RoadProfileDescriptor = getRoadProfileDescriptor(profile);
+
+    return Math.max(
+        descriptor.leftPavementOffset,
+        descriptor.rightPavementOffset,
+    );
 }
 
 /**
@@ -179,7 +244,9 @@ export function isOneWayRoadProfile(profile: RoadProfileDefinition): boolean {
 }
 
 /**
- * Returns whether a road profile has four lanes.
+ * Returns whether a road profile is one of the two four-lane profiles.
+ *
+ * Asymmetric profiles are never wide, even when they have five lanes.
  */
 export function isWideRoadProfile(profile: RoadProfile): boolean {
     return profile === 'four-lane' || profile === 'one-way-four-lane';
@@ -188,11 +255,18 @@ export function isWideRoadProfile(profile: RoadProfile): boolean {
 /**
  * Returns the profile with the same lane count and the requested direction
  * mode.
+ *
+ * An asymmetric profile has no one-way variant, so it is returned unchanged
+ * and never becomes a balanced or one-way profile.
  */
 export function getRoadProfileWithDirection(
     profile: RoadProfile,
     isOneWay: boolean,
 ): RoadProfile {
+    if (isAsymmetricRoadProfile(profile)) {
+        return profile;
+    }
+
     if (isWideRoadProfile(profile)) {
         return isOneWay ? 'one-way-four-lane' : 'four-lane';
     }
@@ -245,6 +319,7 @@ export type RoadPreviewValidationReason =
     | 'invalid-node'
     | 'invalid-route'
     | 'same-road-segment'
+    | 'unsupported-profile-geometry'
     | 'zero-length-segment';
 
 /**

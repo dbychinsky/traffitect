@@ -2,6 +2,7 @@ import {
     FOUR_LANE_ROAD_WIDTH,
     getRoadWidth,
     isWideRoadProfile,
+    orientRoadProfile,
     TWO_LANE_ROAD_WIDTH,
     type RoadPoint,
     type RoadProfile,
@@ -389,12 +390,19 @@ function createRoadJoin(network: RoadNetwork, node: RoadNode): RoadJoin | null {
 
     const maximumTangentDistance: number =
         Math.min(incidentRoads[0].length, incidentRoads[1].length) * 0.4;
-    const hasProfileTransition: boolean =
-        incidentRoads[0].profile !== incidentRoads[1].profile;
+    // The connector runs from the first road through the node to the second
+    // road, so an asymmetric profile is read in that travel direction.
     const pathProfiles: readonly [RoadProfile, RoadProfile] = [
-        incidentRoads[0].profile,
-        incidentRoads[1].profile,
+        orientRoadProfile(
+            incidentRoads[0].profile,
+            incidentRoads[0].isStartingAtNode,
+        ),
+        orientRoadProfile(
+            incidentRoads[1].profile,
+            !incidentRoads[1].isStartingAtNode,
+        ),
     ];
+    const hasProfileTransition: boolean = pathProfiles[0] !== pathProfiles[1];
 
     if (incidentRoads.some((road) => road.isCurve)) {
         const tangentDistance: number = Math.min(

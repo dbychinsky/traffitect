@@ -4,7 +4,8 @@
 
 The 020.8.1a profile model is implemented.
 The wider 020.8.1 feature remains incomplete.
-Asymmetric road profiles are not available for construction or import.
+Road networks accept asymmetric profiles internally, but the profiles are not
+available for player construction or public import.
 The 020.8.1b.4 road-section sidewalk and curb geometry checkpoint is complete.
 The 020.8.1b.5 asymmetric multi-road junction geometry checkpoint is complete.
 The 020.8.1b.6 development-only visual fixture checkpoint is complete.
@@ -12,6 +13,7 @@ The 020.8.1c.1 asymmetric physical lane generation checkpoint is complete.
 The 020.8.1c.2 asymmetric junction lane connectivity checkpoint is complete.
 The 020.8.1c.2.1 asymmetric junction trajectory corrections are complete.
 The 020.8.1c.3 asymmetric road routing and vehicle simulation checkpoint is complete for the development fixtures only.
+The 020.8.1d.1 asymmetric road network and persistence integration checkpoint is complete at the model level.
 
 ## Profile model
 
@@ -22,7 +24,7 @@ Road width lookup, lane graph offsets and longitudinal marking boundaries use
 this descriptor.
 The existing lane width is 0.625 world units.
 
-The model-only `AsymmetricRoadProfile` type defines four identifiers.
+The `AsymmetricRoadProfile` type defines four identifiers.
 The first count is forward and the second is backward.
 
 - `asymmetric-1-forward-2-backward`
@@ -30,8 +32,11 @@ The first count is forward and the second is backward.
 - `asymmetric-2-forward-3-backward`
 - `asymmetric-3-forward-2-backward`
 
-`RoadProfileDefinition` includes the model-only identifiers, but `RoadProfile`,
-road network segments, the editor and the JSON parser do not accept them.
+Since 020.8.1d.1, `RoadProfile` is the union of `StandardRoadProfile` (the five
+profiles of the road editor) and `AsymmetricRoadProfile`, and
+`RoadProfileDefinition` is an alias of `RoadProfile`.
+Road network segments accept every `RoadProfile`; the editor catalogue and the
+public JSON import still accept `StandardRoadProfile` values only.
 The exhaustive reversal mapping exchanges the counts within each pair.
 Reversing twice restores the original identifier.
 
@@ -56,8 +61,7 @@ Existing profile identifiers, dimensions and offsets are unchanged.
 `createProfileRoadStripGeometry` creates a strip from the descriptor's signed
 boundary offsets along a sampled path.
 The committed road section renderer uses the same function for existing roads.
-The model-only asymmetric definitions can be passed directly to this function
-for isolated geometry tests, but cannot be used in a road network.
+The same function renders asymmetric sections of a road network.
 The four left and right offsets are -1.25 and 0.625, -0.625 and 1.25,
 -1.875 and 1.25, and -1.25 and 1.875 world units respectively.
 
@@ -118,8 +122,8 @@ It checks the sampled geometry and does not certify the unsampled analytic curve
 - Junction geometry fixtures: implemented through
   `createJunctionGeometryFromIncidentRoads`.
   This calls the production trimming, boundary construction, corner-return,
-  contour validation and tessellation pipeline while keeping model-only
-  profiles out of `RoadNetwork` and the editor.
+  contour validation and tessellation pipeline.
+  `getIncidentRoads` feeds the same pipeline from a road network.
 - Junction polygon consumers continue to use shared `RoadJunctionPolygon`
   points for rendering, pavement containment, and roadside union.
 - Development visual fixtures: available at
@@ -509,19 +513,162 @@ invalid trajectory.
 - Mid-segment lane changes, profile transitions, auxiliary turn lanes, the
   production vehicle HUD and player construction are not implemented.
 
+## Road network and persistence integration (020.8.1d.1)
+
+Asymmetric profiles are supported internal road network profiles.
+The checkpoint changes no player-facing behavior: the road catalogue offers no
+asymmetric entry, the toolbar has no orientation control, and the public JSON
+import rejects the profiles.
+
+### Profile handling
+
+- `RoadProfile` now includes the four asymmetric identifiers.
+  `StandardRoadProfile` names the five profiles of the road editor.
+  `RoadProfileDefinition` is an alias of `RoadProfile`; no second profile
+  configuration exists.
+- `getRoadProfileDescriptor` stays the only source of lane counts and offsets.
+  `getRoadProfileLaneCount` reads one direction of it and replaces the lane
+  count tables that marking configuration and JSON parsing kept for
+  themselves.
+  `getRoadMaximumPavementOffset` returns the distance to the farther pavement
+  edge, which equals half the paved width for balanced profiles; road snapping
+  and longitudinal marking placement use it.
+- `isAsymmetricRoadProfile` and `orientRoadProfile` identify asymmetric
+  profiles and read them against the segment direction.
+- `isWideRoadProfile` stays true only for the two four-lane profiles, so a
+  five-lane asymmetric profile is never wide.
+- `getRoadProfileWithDirection` returns an asymmetric profile unchanged.
+  An asymmetric profile has no one-way variant, so the one-way toggle can
+  neither convert it to a balanced profile nor create an asymmetric one-way
+  profile.
+
+### Orientation
+
+The forward direction of a profile follows the segment from its start node to
+its end node.
+Segment splitting, road continuation, deletion and Undo keep `startNodeId`,
+`endNodeId` and `profile` unchanged, so the orientation of every piece stays
+the one of the original segment.
+A segment that runs against another one reads as the reversed profile.
+For a join of two roads at a node, `createRoadJoin` reads both profiles in the
+direction of travel with `orientRoadProfile`.
+A road of `asymmetric-2-forward-3-backward` that ends at a node continues
+without a transition into a road of `asymmetric-3-forward-2-backward` that
+also ends there, because a traveller sees the same profile on both.
+The same identifier in opposite orientations is a profile change.
+The comparison does not change for balanced and one-way profiles.
+
+### Geometry, lanes and routing
+
+The production pipeline already handled the signed offsets:
+`createRoadRenderLayout` uses `getIncidentRoads`, which orients the signed
+boundaries from the node, and `buildLaneGraph` creates physical lanes,
+effective connections and validated trajectories through the functions that
+the fixtures verified.
+No separate production and fixture algorithms exist.
+Production networks of the fixture profiles give the same results as the
+fixtures: 6 connections at the T-junction, 12 at the mixed-profile four-way
+intersection and 16 at the angled four-way intersection, all with validated
+trajectories.
+The built scene draws the strip of an equal-profile road join with
+`createProfileRoadStripGeometry`, and the roadside geometry builds the join
+pavement from the signed offsets.
+Crosswalk stripes span the signed pavement boundaries.
+
+### Unsupported geometry
+
+`findRoadProfileSupportIssues` in `src/roads/roadProfileSupport.ts` returns no
+issue for a network without asymmetric profiles.
+Otherwise it reports:
+
+- `unsupported-profile-transition`: two roads of different profiles meet at a
+  node where only two roads meet, and one of the profiles is asymmetric.
+  Smooth transitions between unequal profiles are not implemented.
+- `invalid-road-strip`: the strip of an asymmetric road or of a road join is
+  degenerate, inverted or self-intersecting, for example in a hairpin curve.
+- `invalid-junction`: a junction of three or more roads that touches an
+  asymmetric profile has no contour, is compact, or has no opening for one of
+  its roads.
+
+Junctions of three or more roads accept any mix of profiles that has a valid
+contour; the fixtures verified such mixes.
+The issues are used at three places and each rejects the whole change:
+
+- `validateRoadConstruction` returns the preview reason
+  `unsupported-profile-geometry` and the road editor does not commit the road.
+- A road removal that would leave an issue does not change the network or the
+  Undo history.
+- The development JSON import throws the message of the first issue.
+
+### Persistence
+
+`parseRoadNetworkJson(json, options)` accepts the asymmetric identifiers only
+with `allowAsymmetricProfiles: true`.
+The public import buttons do not pass the option, so they reject the
+identifiers with an explicit message until the editor supports the profiles.
+An unknown identifier is rejected in both modes.
+The exported JSON stores the profile identifier as before, so the orientation
+survives a round trip.
+Imported networks with asymmetric profiles must pass
+`findRoadProfileSupportIssues`.
+Lane movement, lane placement and longitudinal marking records are validated
+against the lane counts of the descriptor.
+Files saved before this checkpoint have no asymmetric profile and parse
+unchanged.
+Lane and connection identifiers come from the segment ID, the travel direction
+and the lane index, so they are identical after a reload.
+
+### Road markings
+
+The marking builder generates no markings for an asymmetric section or for a
+road join that includes an asymmetric profile.
+Painting the lines of a balanced profile would place them off the pavement.
+Marking configuration records, traffic signs, crosswalk overrides and signal
+controllers of an asymmetric road are still validated and persisted.
+
+### Tests
+
+- `src/roads/asymmetricNetwork.test.ts`: profile helpers, straight and curved
+  roads of all four profiles, orientation, splitting, deletion, junction
+  contours, roadside geometry, joins of two roads, unsupported geometry and
+  markings, on networks built with `addRoadSegment`, `addCurvedRoadSegment`,
+  `insertRoadSegment` and `insertCurvedRoadSegment`.
+- `src/traffic/vehicles/asymmetricNetworkTraffic.test.ts`: physical lanes,
+  validated connections, stable identifiers, 120 simulated seconds of the
+  coverage route plan with the production simulation (every lane and connection
+  driven, no overlap, no deadlock, bodies on the pavement) and single-vehicle
+  route completion for every connection.
+- `src/state/asymmetricNetworkEditing.test.ts`: construction, Undo and Redo,
+  splitting, deletion and atomic rejection in the editor store.
+- `src/state/asymmetricNetworkPersistence.test.ts`: import gate, round trips,
+  orientation, stable identifiers and rejected input.
+- `src/roads/asymmetricNetwork.fixture.ts` builds the test networks through the
+  production network operations.
+
+### Limitations
+
+- Asymmetric roads cannot be constructed or imported by players.
+  No manual acceptance test of the player-facing workflow has been done.
+- Transitions between unequal profiles and joins of two roads with different
+  profiles are reported as unsupported.
+- Compact multi-road junctions with an asymmetric profile are reported as
+  unsupported.
+- Road markings, pedestrian crossing signs, traffic signal heads and
+  automatic traffic-control markings assume balanced pavement and are not
+  adapted to asymmetric roads.
+- The built scene draws no markings on asymmetric roads.
+- A road removal that would leave an unsupported join is ignored without a
+  message.
+- Auxiliary right-turn lanes, mid-segment lane changes and traffic signal
+  redesign are out of scope.
+
 ## Remaining work
 
-Asymmetric profiles still cannot be committed to a road network, so complete
-asymmetric junction layouts cannot yet be rendered or queried through normal
-gameplay.
-The geometry checkpoint validates junction contours and triangulation in
-isolation; it does not add profile transitions, markings, or traffic-control
-support.
-Physical lanes, junction connections, routing and vehicle movement work for
-asymmetric profiles on the development fixtures only.
-Markings, crossings and traffic control infrastructure must also use the
-asymmetric offsets consistently.
-The road network, Lane Connector, preview rendering, editing and import
-validation also need support for the new profiles and orientations.
-The implementation must be tested with persistence, traffic signs and
-signals, and desktop and mobile construction before exposure.
+The next checkpoint introduces the player-facing construction workflow: the
+catalogue entries, orientation controls, preview and mobile and desktop
+construction.
+Markings, crossings, pedestrian signs and traffic signals must use the
+asymmetric offsets consistently before the profiles are exposed.
+The Lane Connector, traffic signs and signals need testing on asymmetric
+roads, and the feature needs manual acceptance testing in the editor.
+Transitions between unequal profiles are not planned yet.

@@ -20,7 +20,7 @@ describe('devNetworkExport', () => {
         'asymmetric-2-forward-1-backward',
         'asymmetric-2-forward-3-backward',
         'asymmetric-3-forward-2-backward',
-    ])('rejects unsupported asymmetric profile %s on import', (profile) => {
+    ])('rejects asymmetric profile %s on the public import', (profile) => {
         const network = {
             nodes: [
                 { id: 'a', point: { x: 0, z: 0 } },
@@ -32,7 +32,7 @@ describe('devNetworkExport', () => {
         };
 
         expect(() => parseRoadNetworkJson(JSON.stringify(network))).toThrow(
-            'unknown road profile',
+            'cannot be imported yet',
         );
     });
 

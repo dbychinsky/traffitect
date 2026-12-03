@@ -58,7 +58,7 @@ export function resolveLaneConnectivity(
 
 /**
  * Resolves candidate and automatically assigned connections between physical
- * lanes that share road nodes. Lanes of model-only profiles are supported.
+ * lanes that share road nodes. Lanes of asymmetric profiles are supported.
  *
  * Movements are classified from the actual lane end and start tangents, and
  * the automatic policy uses the lane counts of each directional lane group.

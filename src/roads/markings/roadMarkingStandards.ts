@@ -1,4 +1,4 @@
-import type { RoadProfile } from '#/roads/model';
+import type { StandardRoadProfile } from '#/roads/model';
 import { VEHICLE_TYPES } from '#/traffic/vehicles/vehicleTypes';
 import {
     markingFeetToScene,
@@ -139,7 +139,7 @@ export interface RoadMarkingStandard {
         Record<LongitudinalMarkingRole, readonly LongitudinalMarkingPattern[]>
     >;
     readonly profileMarkings: Readonly<
-        Record<RoadProfile, RoadProfileMarkingPresentation>
+        Record<StandardRoadProfile, RoadProfileMarkingPresentation>
     >;
     readonly profileTransition: RoadProfileTransitionPresentation;
     readonly shouldSuppressShortJunctionDash: boolean;

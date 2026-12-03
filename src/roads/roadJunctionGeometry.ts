@@ -76,6 +76,8 @@ export interface IncidentRoad {
 
 interface NetworkIncidentRoad extends IncidentRoad {
     readonly profile: RoadProfile;
+    /** True when the segment starts at the node, so its path leaves it. */
+    readonly isStartingAtNode: boolean;
 }
 
 /**
@@ -175,8 +177,8 @@ export function createMultiRoadJunctions(
 /**
  * Creates production junction geometry from roads already oriented outward.
  *
- * This entry point supports deterministic geometry fixtures without extending
- * the road-network profile type.
+ * The road network pipeline and the deterministic geometry fixtures share
+ * this entry point.
  */
 export function createJunctionGeometryFromIncidentRoads(
     nodePoint: RoadPoint,
@@ -1547,6 +1549,7 @@ function createIncidentRoad(
         length: calculateRoadPathLength(pathPoints),
         pathPoints,
         profile: segment.profile,
+        isStartingAtNode,
         leftBoundaryOffset,
         rightBoundaryOffset,
     };

@@ -35,6 +35,7 @@ import {
     type RoadPoint,
     type RoadProfile,
 } from '#/roads/model';
+import { findRoadProfileSupportIssues } from '#/roads/roadProfileSupport';
 import {
     createTrafficSignId,
     removeTrafficSign,
@@ -808,7 +809,10 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                     hit.point,
                 );
 
-                return result.success
+                // A deletion must not leave asymmetric roads that the network
+                // cannot represent, for example an unequal profile join.
+                return result.success &&
+                    findRoadProfileSupportIssues(result.network).length === 0
                     ? {
                           network: result.network,
                           undoStack: [...state.undoStack, state.network],

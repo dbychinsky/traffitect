@@ -1,6 +1,6 @@
 import {
     canAppendRoadPoint,
-    getRoadWidth,
+    getRoadMaximumPavementOffset,
     type RoadNodeId,
     type RoadPoint,
     type RoadProfile,
@@ -479,7 +479,7 @@ export function findNearestRoadConnection(
         );
 
         const segmentSnapDistance: number =
-            maxDistance + getRoadWidth(segment.profile) / 2;
+            maxDistance + getRoadMaximumPavementOffset(segment.profile);
 
         if (distance < nearestDistance && distance <= segmentSnapDistance) {
             nearestConnection = { point: projectedPoint, nodeId: null };
@@ -672,7 +672,7 @@ export function findNearestRoadSegment(
             projection.point,
         );
         const segmentSnapDistance: number =
-            maxDistance + getRoadWidth(segment.profile) / 2;
+            maxDistance + getRoadMaximumPavementOffset(segment.profile);
 
         if (
             distance <= segmentSnapDistance &&

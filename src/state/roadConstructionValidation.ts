@@ -16,6 +16,7 @@ import type {
     RoadNodeId,
 } from '#/roads/model';
 import { calculateRoadPathLength } from '#/roads/roadGeometry';
+import { findRoadProfileSupportIssues } from '#/roads/roadProfileSupport';
 import {
     buildLaneGraph,
     type Lane,
@@ -62,6 +63,10 @@ export function validateRoadConstruction(
 
     if (!insertion.success) {
         return { isValid: false, reason: insertion.error };
+    }
+
+    if (findRoadProfileSupportIssues(insertion.network).length > 0) {
+        return { isValid: false, reason: 'unsupported-profile-geometry' };
     }
 
     const laneGraph: LaneGraph = buildLaneGraph(insertion.network);

@@ -130,8 +130,8 @@ export interface Lane extends PhysicalLane {
 
 /**
  * Describes one road segment for physical lane generation without a road
- * network. It also accepts model-only profile definitions, so geometry
- * fixtures can generate lanes for profiles that networks do not support yet.
+ * network, so geometry fixtures can generate lanes without road network
+ * segments.
  */
 export interface PhysicalLaneSegment {
     readonly id: RoadSegmentId;
@@ -178,7 +178,7 @@ const MAXIMUM_VEHICLE_WIDTH: number = LARGEST_VEHICLE_DIMENSIONS.width;
 
 /**
  * Describes physical lanes and the pavement between them without a road
- * network. Lanes of model-only profiles are supported.
+ * network. Lanes of asymmetric profiles are supported.
  */
 export interface PhysicalLaneNetwork {
     readonly lanes: readonly PhysicalLane[];

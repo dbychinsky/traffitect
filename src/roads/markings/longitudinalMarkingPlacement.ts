@@ -7,7 +7,7 @@ import type {
     LongitudinalMarkingRole,
     RoadMarkingStandard,
 } from '#/roads/markings/roadMarkingStandards';
-import { getRoadWidth, type RoadPoint } from '#/roads/model';
+import { getRoadMaximumPavementOffset, type RoadPoint } from '#/roads/model';
 import {
     findNearestRoadSegment,
     resolveRoadSegmentPoints,
@@ -104,7 +104,7 @@ export function findLongitudinalMarkingSelection(
         boundary === undefined ||
         (fixedLine === null &&
             Math.abs(boundary.offset - lateral) >
-                getRoadWidth(segment.profile) / 2)
+                getRoadMaximumPavementOffset(segment.profile))
     ) {
         return null;
     }

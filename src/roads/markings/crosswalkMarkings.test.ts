@@ -16,6 +16,7 @@ import {
 import {
     buildRoadCrosswalks,
     createCrosswalkStripeMarkings,
+    createSegmentRoadCrosswalk,
     type CrosswalkStripeMarking,
     type RoadCrosswalk,
 } from '#/roads/markings/crosswalkMarkings';
@@ -656,4 +657,41 @@ describe('crosswalks at acute crossings with capped trims', () => {
             ).toHaveLength(4);
         }
     });
+});
+
+describe('segment crosswalks of asymmetric roads', () => {
+    it.each([
+        ['asymmetric-1-forward-2-backward', -1.25, 0.625],
+        ['asymmetric-2-forward-1-backward', -0.625, 1.25],
+        ['asymmetric-2-forward-3-backward', -1.875, 1.25],
+        ['asymmetric-3-forward-2-backward', -1.25, 1.875],
+        ['two-lane', -0.625, 0.625],
+        ['four-lane', -1.25, 1.25],
+    ] as const)(
+        'spans the signed pavement boundaries of %s',
+        (profile, leftOffset, rightOffset) => {
+            const crosswalk: RoadCrosswalk | null = createSegmentRoadCrosswalk(
+                'crosswalk',
+                'segment',
+                profile,
+                [
+                    { x: 0, z: 0 },
+                    { x: 10, z: 0 },
+                ],
+                5,
+                DEFAULT_ROAD_MARKING_STANDARD,
+            );
+
+            expect(crosswalk?.roadEdgeOffsets).toEqual([
+                leftOffset,
+                rightOffset,
+            ]);
+
+            const zValues: readonly number[] =
+                crosswalk?.crossingPolygon.map((point) => point.z) ?? [];
+
+            expect(Math.min(...zValues)).toBeCloseTo(leftOffset, 6);
+            expect(Math.max(...zValues)).toBeCloseTo(rightOffset, 6);
+        },
+    );
 });

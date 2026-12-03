@@ -23,11 +23,7 @@ import type {
     RoadPavementLayout,
     RoadPavementSection,
 } from '#/roads/roadGeometry';
-import {
-    getRoadProfileDescriptor,
-    type RoadPoint,
-    type RoadProfileDefinition,
-} from '#/roads/model';
+import { getRoadProfileDescriptor, type RoadPoint } from '#/roads/model';
 import type { RoadsideTreatment } from '#/roads/roadsideTreatment';
 import { ROAD_ELEVATION } from '#/scene/roads/roadRenderGeometry';
 import {
@@ -367,14 +363,17 @@ function createJunctionPavementPolygons(
         return createJunctionTrianglePolygons(junction.points);
     }
 
+    const startDescriptor = getRoadProfileDescriptor(junction.pathProfiles[0]);
+    const endDescriptor = getRoadProfileDescriptor(junction.pathProfiles[1]);
+
     return [
         [
             createRoadPavementRing(
                 junction.pathPoints,
-                getRoadWidthFromProfile(junction.pathProfiles[0]) / 2,
-                getRoadWidthFromProfile(junction.pathProfiles[1]) / 2,
-                -getRoadWidthFromProfile(junction.pathProfiles[0]) / 2,
-                -getRoadWidthFromProfile(junction.pathProfiles[1]) / 2,
+                startDescriptor.rightBoundaryOffset,
+                endDescriptor.rightBoundaryOffset,
+                startDescriptor.leftBoundaryOffset,
+                endDescriptor.leftBoundaryOffset,
             ),
         ],
     ];
@@ -1466,10 +1465,6 @@ function snapPavementCoordinate(coordinate: number): number {
 
 function toVector2(point: RoadPoint): Vector2 {
     return new Vector2(point.x, point.z);
-}
-
-function getRoadWidthFromProfile(profile: RoadProfileDefinition): number {
-    return getRoadProfileDescriptor(profile).pavedWidth;
 }
 
 function calculateDistance(first: RoadPoint, second: RoadPoint): number {

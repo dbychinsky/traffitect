@@ -1,7 +1,8 @@
 import {
-    getRoadWidth,
+    getRoadProfileDescriptor,
     isOneWayRoadProfile,
     type RoadPoint,
+    type RoadProfileDescriptor,
     type RoadProfile,
 } from '#/roads/model';
 import type {
@@ -215,9 +216,10 @@ export function createSegmentRoadCrosswalk(
         x: -pose.direction.z,
         z: pose.direction.x,
     };
+    const descriptor: RoadProfileDescriptor = getRoadProfileDescriptor(profile);
     const roadEdgeOffsets: readonly [number, number] = [
-        -getRoadWidth(profile) / 2,
-        getRoadWidth(profile) / 2,
+        descriptor.leftBoundaryOffset,
+        descriptor.rightBoundaryOffset,
     ];
     const nearEdgeDistance: number = crossingDepth / 2;
     const farEdgeDistance: number = -crossingDepth / 2;

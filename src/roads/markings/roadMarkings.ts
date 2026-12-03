@@ -21,10 +21,11 @@ import {
 } from '#/roads/roadGeometry';
 import {
     getRoadWidth,
+    isAsymmetricRoadProfile,
     isOneWayRoadProfile,
     isWideRoadProfile,
     type RoadPoint,
-    type RoadProfile,
+    type StandardRoadProfile,
 } from '#/roads/model';
 import {
     DEFAULT_ROAD_MARKING_STANDARD,
@@ -479,6 +480,12 @@ function buildSectionMarkings(
     trafficControlMarkings: readonly ResolvedTrafficControlMarking[],
     longitudinalOverrides: readonly SectionLongitudinalOverride[] = [],
 ): readonly RoadMarking[] {
+    // Markings of asymmetric roads are not implemented. Painting the balanced
+    // lines of another profile would misplace them on the pavement.
+    if (isAsymmetricRoadProfile(section.profile)) {
+        return [];
+    }
+
     // Lane lines end at the junction-side edge of an effective STOP or YIELD
     // marking. An automatic marking sits one regional gap behind the
     // crosswalk, a custom marking at its own distance.
@@ -727,11 +734,20 @@ function buildJunctionMarkings(
         return [];
     }
 
+    const [startProfile, endProfile] = junction.pathProfiles;
+
+    // Markings of asymmetric roads are not implemented.
+    if (
+        isAsymmetricRoadProfile(startProfile) ||
+        isAsymmetricRoadProfile(endProfile)
+    ) {
+        return [];
+    }
+
     const parent: RoadMarkingParent = Object.freeze({
         type: 'junction',
         id: junction.nodeId,
     });
-    const [startProfile, endProfile] = junction.pathProfiles;
 
     return startProfile === endProfile
         ? buildProfileLineMarkings(
@@ -762,7 +778,7 @@ function buildProfileLineMarkings(
     parent: RoadMarkingParent,
     parentId: string,
     points: readonly RoadPoint[],
-    profile: RoadProfile,
+    profile: StandardRoadProfile,
     startInset: number,
     endInset: number,
     idPrefix: 'junction' | 'section',
@@ -1046,8 +1062,8 @@ function buildProfileTransitionMarkings(
     parent: RoadMarkingParent,
     junctionId: string,
     points: readonly RoadPoint[],
-    startProfile: RoadProfile,
-    endProfile: RoadProfile,
+    startProfile: StandardRoadProfile,
+    endProfile: StandardRoadProfile,
     standard: RoadMarkingStandard,
     additionalBoundarySets: readonly JunctionBoundarySet[] = [],
 ): readonly RoadMarking[] {
@@ -1170,7 +1186,7 @@ function buildRoadEdgeMarkings(
     parent: RoadMarkingParent,
     parentId: string,
     path: readonly RoadPoint[],
-    profile: RoadProfile,
+    profile: StandardRoadProfile,
     startDistance: number,
     endDistance: number,
     idPrefix: 'junction' | 'section',
@@ -1515,8 +1531,8 @@ function buildProfileTransitionEdgeMarkings(
     parent: RoadMarkingParent,
     junctionId: string,
     path: readonly RoadPoint[],
-    startProfile: RoadProfile,
-    endProfile: RoadProfile,
+    startProfile: StandardRoadProfile,
+    endProfile: StandardRoadProfile,
     endDistance: number,
     standard: RoadMarkingStandard,
     additionalBoundarySets: readonly JunctionBoundarySet[] = [],
@@ -1552,8 +1568,8 @@ function createTransitionRoadEdgeMarkings(
     parent: RoadMarkingParent,
     junctionId: string,
     edgePath: readonly RoadPoint[],
-    startProfile: RoadProfile,
-    endProfile: RoadProfile,
+    startProfile: StandardRoadProfile,
+    endProfile: StandardRoadProfile,
     side: -1 | 1,
     index: number,
     endDistance: number,
@@ -1625,7 +1641,7 @@ function createTransitionRoadEdgeMarkings(
 }
 
 function getRoadEdgeColor(
-    profile: RoadProfile,
+    profile: StandardRoadProfile,
     side: -1 | 1,
     standard: RoadMarkingStandard,
 ): RoadMarkingColor {
@@ -1636,7 +1652,7 @@ function buildDirectionalArrowMarkings(
     parent: RoadMarkingParent,
     sectionId: string,
     points: readonly RoadPoint[],
-    profile: RoadProfile,
+    profile: StandardRoadProfile,
     startInset: number,
     endInset: number,
     startBoundarySegments: readonly JunctionBoundarySegment[],
@@ -1901,13 +1917,15 @@ function createDirectionalArrowMarking(
 }
 
 function getDividerOffset(
-    profile: RoadProfile,
+    profile: StandardRoadProfile,
     divider: RoadDividerPresentation,
 ): number {
     return getRoadWidth(profile) * divider.offsetFactor;
 }
 
-function getDirectionalArrowOffsets(profile: RoadProfile): readonly number[] {
+function getDirectionalArrowOffsets(
+    profile: StandardRoadProfile,
+): readonly number[] {
     const width: number = getRoadWidth(profile);
 
     if (profile === 'one-way-one-lane') {

@@ -1,5 +1,6 @@
 import type { RoadNetwork, RoadSegment, RoadNode } from '#/roads/network';
 import {
+    getRoadProfileLaneCount,
     isOneWayRoadProfile,
     type RoadPoint,
     type RoadSegmentId,
@@ -1889,18 +1890,7 @@ function getLaneCount(
     profile: RoadSegment['profile'],
     direction: LaneMovementOwner['direction'],
 ): number {
-    switch (profile) {
-        case 'one-way-one-lane':
-            return direction === 'forward' ? 1 : 0;
-        case 'one-way-two-lane':
-            return direction === 'forward' ? 2 : 0;
-        case 'one-way-four-lane':
-            return direction === 'forward' ? 4 : 0;
-        case 'two-lane':
-            return 1;
-        case 'four-lane':
-            return 2;
-    }
+    return getRoadProfileLaneCount(profile, direction);
 }
 
 function compareApproachOverrides(
