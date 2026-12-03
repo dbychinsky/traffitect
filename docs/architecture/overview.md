@@ -272,6 +272,9 @@ vehicle data.
   lane graph and the development geometry fixtures share it.
 - `src/traffic/lanes/laneConnectivity.ts` resolves immutable permitted lane
   connections through shared road nodes.
+- `resolvePhysicalLaneConnectivity` resolves candidate, automatic and effective
+  connections and validated trajectories for physical lanes and a pavement
+  layout; `buildLaneGraph` and the asymmetric development fixtures share it.
 - `src/traffic/lanes/laneTrajectories.ts` creates immutable physical connection
   paths with cubic Bezier curves that match lane endpoint tangents.
 - It reuses the road network and pure road geometry utilities without depending

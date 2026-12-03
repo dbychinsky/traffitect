@@ -9,6 +9,7 @@ The 020.8.1b.4 road-section sidewalk and curb geometry checkpoint is complete.
 The 020.8.1b.5 asymmetric multi-road junction geometry checkpoint is complete.
 The 020.8.1b.6 development-only visual fixture checkpoint is complete.
 The 020.8.1c.1 asymmetric physical lane generation checkpoint is complete.
+The 020.8.1c.2 asymmetric junction lane connectivity checkpoint is complete.
 
 ## Profile model
 
@@ -191,12 +192,112 @@ Existing symmetric and one-way lanes are unchanged.
 
 Limitations:
 
-- Lane connectivity across asymmetric junctions is not resolved, and no
-  routing, vehicles, markings or traffic control use these lanes.
+- No routing, vehicles, markings or traffic control use these lanes.
+  Junction connectivity is described in the next section.
 - The outer edge of an outermost lane coincides with the pavement boundary.
   The 24-segment end caps and the tangent transition at curved junction
   approaches cut that boundary by up to about 0.01 world units, so the
   containment test allows 0.04 world units of total width tolerance.
+
+## Junction lane connectivity (020.8.1c.2)
+
+`resolvePhysicalLaneConnectivity` in `src/traffic/lanes/laneGraph.ts` runs the
+production connectivity and trajectory pipeline on `PhysicalLane` values.
+Its `PhysicalLaneNetwork` input holds the lanes, the pavement layout used for
+footprint validation, the IDs of multi-road junction nodes, the IDs of curved
+segments and the lane movement configurations.
+`buildLaneGraph` calls it for road networks, so network lanes and asymmetric
+fixture lanes share one implementation.
+`resolvePhysicalLaneConnections` in `src/traffic/lanes/laneConnectivity.ts`
+provides the candidate and automatic connections for physical lanes;
+`resolveLaneConnectivity` remains a wrapper for `Lane` values.
+`getLaneEndTangent`, `getLaneStartTangent` and
+`resolveLaneConnectionTrajectories` accept `PhysicalLane` values.
+
+- Automatic assignment is unchanged.
+  Movements are classified from the actual incoming lane end tangent and
+  outgoing lane start tangent; U-turns and connections within one segment are
+  not created.
+  A right turn starts from incoming index 0 and enters outgoing index 0.
+  A left turn starts from the highest incoming index and enters the highest
+  outgoing index.
+  A straight movement keeps the incoming index, capped by the outgoing lane
+  count, so several incoming lanes may share one outgoing lane.
+  One incoming lane may have several movements.
+  Lane counts come from each directional lane group, so asymmetric profiles
+  use their own forward and backward counts.
+- Candidate connections are every directionally legal movement between lanes
+  of different segments at a shared node.
+  For vehicle-aware connections (at multi-road junction nodes or touching
+  curved segments), only candidates with a footprint-safe trajectory remain.
+- Effective connections come from the automatic connections and the movement
+  configurations, as for network lanes.
+  Custom and explicit configurations select only from the physically valid
+  candidates; unavailable configurations and destinations are reported with
+  the existing keys.
+- Connection IDs are `<node id>:<source lane id>:<target lane id>:<movement>`
+  and depend only on the lane IDs and the movement.
+- Trajectories use the production cubic Bezier builder and pavement
+  optimization.
+  Each trajectory starts at the incoming lane end and ends at the outgoing lane
+  start, aligned with both lane tangents.
+  `isVehiclePathWithinPavement` with `LARGEST_VEHICLE_DIMENSIONS` validates the
+  footprint with unchanged tolerances.
+  An automatic connection without a valid trajectory remains assigned but has
+  no trajectory and reports an `invalid-trajectory` or
+  `unsafe-vehicle-footprint` issue.
+- Fixture integration: `resolveAsymmetricFixtureLaneConnectivity` in
+  `src/traffic/lanes/asymmetricFixtureLanes.ts` connects fixture lanes.
+  Fixture junction IDs are the multi-road junction nodes, sections with more
+  than two reference points are curved, the fixture is the pavement and no
+  movement configurations are applied.
+
+Fixture results:
+
+| Fixture                 | Lanes | Candidates | Automatic | Trajectories | Rejected |
+| ----------------------- | ----- | ---------- | --------- | ------------ | -------- |
+| `asymmetric-t-junction` | 11    | 19         | 6         | 5            | 1        |
+| `mixed-four-way`        | 14    | 33         | 12        | 10           | 2        |
+| `angled-four-way`       | 16    | 46         | 16        | 16           | 0        |
+
+Supported configurations covered by tests: all four asymmetric profiles,
+T-junctions and four-way junctions, mixed symmetric, one-way and asymmetric
+approaches, different incoming and outgoing lane counts, reversed road
+orientations, rotated approaches and curved approaches.
+
+Fixture controls on `/dev/asymmetric-geometry`:
+
+- The "Show junction lane connections" checkbox shows or hides the
+  connection trajectories; it is enabled by default.
+- Straight, left and right trajectories use the `laneMovementStraight`,
+  `laneMovementLeft` and `laneMovementRight` scene colour tokens, shown in
+  the panel legend.
+- Only effective connections with a validated trajectory are drawn; rejected
+  connections and candidates are not drawn.
+- Road textures, geometry and lane centerlines are unchanged; no vehicles are
+  simulated.
+
+Tests: `src/traffic/lanes/asymmetricConnectivity.test.ts` covers the automatic
+policy, stable IDs, candidate generation, trajectory endpoints, tangents and
+continuity, footprint containment, rejection diagnostics, movement
+configurations and the compatibility of symmetric and one-way networks.
+`src/scene/dev/AsymmetricGeometryFixturePage.test.tsx` covers the fixture
+toggle and legend.
+
+Limitations:
+
+- `asymmetric-t-junction`: the automatic right turn
+  `t-west:forward:0 -> t-north:forward:0` is rejected with
+  `unsafe-vehicle-footprint`, because the footprint of the largest vehicle
+  leaves the junction pavement on that turn.
+- `mixed-four-way`: the straight movements `arm-4:forward:0` and
+  `arm-4:forward:1` from the one-way approach to `arm-2:backward:0` and
+  `arm-2:backward:1` on the curved approach are rejected with
+  `invalid-trajectory`.
+- These rejections come from the existing validation and indicate junction
+  geometry limits; validation was not weakened to accept them.
+- There is no Lane Connector support, auxiliary turn lane, lane change,
+  routing or vehicle movement for asymmetric profiles.
 
 ## Remaining work
 
@@ -206,11 +307,11 @@ gameplay.
 The geometry checkpoint validates junction contours and triangulation in
 isolation; it does not add profile transitions, markings, or traffic-control
 support.
-Physical lanes exist for asymmetric profiles, but lane connectivity, routing
-and vehicle movement do not use them yet.
+Physical lanes and junction connections exist for asymmetric profiles, but
+routing and vehicle movement do not use them yet.
 Markings, crossings and traffic control infrastructure must also use the
 asymmetric offsets consistently.
-The road network, lane connectivity, preview rendering, editing and import
+The road network, Lane Connector, preview rendering, editing and import
 validation also need support for the new profiles and orientations.
 The implementation must be tested with actual vehicle movement, mixed-profile
 junctions, persistence and desktop and mobile construction before exposure.

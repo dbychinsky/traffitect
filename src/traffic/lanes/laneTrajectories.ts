@@ -1,15 +1,13 @@
 import type { RoadPoint } from '#/roads/model';
-import {
-    isVehiclePathWithinPavement,
-    type RoadRenderLayout,
-} from '#/roads/roadGeometry';
+import { isVehiclePathWithinPavement } from '#/roads/roadGeometry';
+import type { RoadPavementLayout } from '#/roads/roadGeometryTypes';
 import type {
-    Lane,
     LaneConnection,
     LaneConnectionId,
     LaneConnectionTrajectory,
     LaneConnectionTrajectoryIssue,
     LaneId,
+    PhysicalLane,
 } from '#/traffic/lanes/laneGraph';
 import {
     getLaneEndTangent,
@@ -30,7 +28,7 @@ export interface ResolvedLaneConnectionTrajectories {
  */
 export interface LaneTrajectoryResolutionOptions {
     readonly connectionIdsToOptimize?: ReadonlySet<LaneConnectionId>;
-    readonly pavement?: RoadRenderLayout;
+    readonly pavement?: RoadPavementLayout;
     readonly vehicleLength?: number;
     readonly vehicleWidth?: number;
 }
@@ -54,12 +52,12 @@ const STRAIGHT_TANGENT_DOT_PRODUCT: number = Math.cos(Math.PI / 6);
  * Coincident straight endpoints need no geometric bridge and use one point.
  */
 export function resolveLaneConnectionTrajectories(
-    lanes: readonly Lane[],
+    lanes: readonly PhysicalLane[],
     connections: readonly LaneConnection[],
     options: LaneTrajectoryResolutionOptions = {},
 ): ResolvedLaneConnectionTrajectories {
-    const lanesById: ReadonlyMap<LaneId, Lane> = new Map(
-        lanes.map((lane: Lane) => [lane.id, lane]),
+    const lanesById: ReadonlyMap<LaneId, PhysicalLane> = new Map(
+        lanes.map((lane: PhysicalLane) => [lane.id, lane]),
     );
     const trajectories: LaneConnectionTrajectory[] = [];
     const issues: LaneConnectionTrajectoryIssue[] = [];
@@ -83,12 +81,16 @@ export function resolveLaneConnectionTrajectories(
 function appendConnectionTrajectory(
     trajectories: LaneConnectionTrajectory[],
     issues: LaneConnectionTrajectoryIssue[],
-    lanesById: ReadonlyMap<LaneId, Lane>,
+    lanesById: ReadonlyMap<LaneId, PhysicalLane>,
     connection: LaneConnection,
     options: LaneTrajectoryResolutionOptions,
 ): void {
-    const sourceLane: Lane | undefined = lanesById.get(connection.sourceLaneId);
-    const targetLane: Lane | undefined = lanesById.get(connection.targetLaneId);
+    const sourceLane: PhysicalLane | undefined = lanesById.get(
+        connection.sourceLaneId,
+    );
+    const targetLane: PhysicalLane | undefined = lanesById.get(
+        connection.targetLaneId,
+    );
 
     if (sourceLane === undefined || targetLane === undefined) {
         issues.push(createTrajectoryIssue(connection, 'missing-lane'));
@@ -107,8 +109,8 @@ function appendConnectionTrajectory(
 
 function createConnectionTrajectory(
     connection: LaneConnection,
-    sourceLane: Lane,
-    targetLane: Lane,
+    sourceLane: PhysicalLane,
+    targetLane: PhysicalLane,
     options: LaneTrajectoryResolutionOptions,
 ): LaneConnectionTrajectory | LaneConnectionTrajectoryIssue {
     const startPoint: RoadPoint | undefined = sourceLane.centerline.at(-1);

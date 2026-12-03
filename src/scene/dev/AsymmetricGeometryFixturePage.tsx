@@ -1,23 +1,33 @@
 import { Canvas } from '@react-three/fiber';
-import { useMemo, type ReactElement } from 'react';
+import { useMemo, useState, type ReactElement } from 'react';
 import { MapCameraControls } from '#/scene/camera/MapCameraControls';
 import {
     CAMERA_FAR_CLIP,
     CAMERA_FIELD_OF_VIEW,
 } from '#/scene/camera/cameraConstants';
 import { AsymmetricGeometryFixtureMeshes } from '#/scene/dev/AsymmetricGeometryFixtureMeshes';
+import { LANE_MOVEMENT_COLORS } from '#/scene/dev/laneMovementColors';
 import { createAsymmetricGeometryFixtures } from '#/roads/asymmetricGeometryFixtures';
 import { sceneColors } from '#/shared/theme/colors';
 import styles from './AsymmetricGeometryFixturePage.module.css';
 
 const FIXTURE_CAMERA_POSITION: readonly [number, number, number] = [0, 62, 34];
 const FIXTURE_GROUND_SIZE: number = 600;
+const MOVEMENT_LEGEND: readonly {
+    readonly label: string;
+    readonly color: string;
+}[] = [
+    { label: 'Straight', color: LANE_MOVEMENT_COLORS.straight },
+    { label: 'Left', color: LANE_MOVEMENT_COLORS.left },
+    { label: 'Right', color: LANE_MOVEMENT_COLORS.right },
+];
 
 /**
  * Renders the development-only asymmetric geometry inspection scene.
  */
 export default function AsymmetricGeometryFixturePage(): ReactElement {
     const fixtures = useMemo(() => createAsymmetricGeometryFixtures(), []);
+    const [showConnections, setShowConnections] = useState<boolean>(true);
 
     return (
         <main className={styles.page} aria-label="Asymmetric geometry fixtures">
@@ -39,7 +49,10 @@ export default function AsymmetricGeometryFixturePage(): ReactElement {
                     />
                     <meshBasicMaterial color={sceneColors.ground} />
                 </mesh>
-                <AsymmetricGeometryFixtureMeshes fixtures={fixtures} />
+                <AsymmetricGeometryFixtureMeshes
+                    fixtures={fixtures}
+                    showConnections={showConnections}
+                />
                 <MapCameraControls />
             </Canvas>
             <header className={styles.panel}>
@@ -53,6 +66,31 @@ export default function AsymmetricGeometryFixturePage(): ReactElement {
                     the generated physical lanes are diagnostic overlays, not
                     road markings.
                 </p>
+                <label className={styles.toggle}>
+                    <input
+                        checked={showConnections}
+                        onChange={(event) =>
+                            setShowConnections(event.target.checked)
+                        }
+                        type="checkbox"
+                    />
+                    Show junction lane connections
+                </label>
+                <ul
+                    aria-label="Lane connection movement colours"
+                    className={styles.movementLegend}
+                >
+                    {MOVEMENT_LEGEND.map((item) => (
+                        <li className={styles.movementItem} key={item.label}>
+                            <span
+                                aria-hidden="true"
+                                className={styles.movementSwatch}
+                                style={{ background: item.color }}
+                            />
+                            {item.label}
+                        </li>
+                    ))}
+                </ul>
                 <h2 className={styles.legendHeading}>Fixture index</h2>
                 <ul className={styles.fixtureList}>
                     {fixtures.map((fixture) => (

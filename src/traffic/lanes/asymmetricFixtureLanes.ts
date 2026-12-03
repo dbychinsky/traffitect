@@ -6,8 +6,18 @@ import type {
 import type { RoadNodeId } from '#/roads/model';
 import {
     createPhysicalSegmentLanes,
+    resolvePhysicalLaneConnectivity,
     type PhysicalLane,
+    type PhysicalLaneConnectivity,
 } from '#/traffic/lanes/laneGraph';
+
+/**
+ * Contains the physical lanes of a fixture and their validated junction
+ * connections and trajectories.
+ */
+export interface AsymmetricFixtureLaneConnectivity extends PhysicalLaneConnectivity {
+    readonly lanes: readonly PhysicalLane[];
+}
 
 /**
  * Returns the node ID of one fixture section endpoint.
@@ -43,10 +53,42 @@ export function createFixtureSectionLanes(
 
 /**
  * Generates the physical lanes of every section in a fixture.
- * Lane connectivity across fixture junctions is not resolved.
+ * See `resolveAsymmetricFixtureLaneConnectivity` for junction connections.
  */
 export function createAsymmetricFixtureLanes(
     fixture: AsymmetricGeometryFixture,
 ): readonly PhysicalLane[] {
     return Object.freeze(fixture.sections.flatMap(createFixtureSectionLanes));
+}
+
+/**
+ * Connects the physical lanes of a fixture across its junctions with the
+ * production connectivity and trajectory pipeline.
+ *
+ * The fixture pavement validates vehicle footprints. Fixtures have no
+ * movement configurations, so the effective connections are the automatic
+ * connections.
+ */
+export function resolveAsymmetricFixtureLaneConnectivity(
+    fixture: AsymmetricGeometryFixture,
+): AsymmetricFixtureLaneConnectivity {
+    const lanes: readonly PhysicalLane[] =
+        createAsymmetricFixtureLanes(fixture);
+
+    return Object.freeze({
+        ...resolvePhysicalLaneConnectivity({
+            lanes,
+            pavement: fixture,
+            multiRoadJunctionNodeIds: new Set(
+                fixture.junctions.map((junction) => junction.id),
+            ),
+            curvedSegmentIds: new Set(
+                fixture.sections
+                    .filter((section) => section.referencePathPoints.length > 2)
+                    .map((section) => section.id),
+            ),
+            movementConfigurations: [],
+        }),
+        lanes,
+    });
 }

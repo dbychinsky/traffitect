@@ -4,6 +4,7 @@ import type {
     LaneConnectivity,
     LaneId,
     LaneMovementType,
+    PhysicalLane,
 } from '#/traffic/lanes/laneGraph';
 import {
     getLaneEndTangent,
@@ -20,8 +21,17 @@ export interface ResolvedLaneConnectivity {
     readonly connections: readonly LaneConnection[];
 }
 
+/**
+ * Contains directionally legal candidate connections and the automatic
+ * assignment for physical lanes, before trajectories are validated.
+ */
+export interface PhysicalLaneConnections {
+    readonly candidateConnections: readonly LaneConnection[];
+    readonly connections: readonly LaneConnection[];
+}
+
 interface LaneGroup {
-    readonly lanes: readonly Lane[];
+    readonly lanes: readonly PhysicalLane[];
     readonly segmentId: string;
 }
 
@@ -36,14 +46,29 @@ const U_TURN_ANGLE_TOLERANCE: number = Math.PI - STRAIGHT_ANGLE_TOLERANCE;
 export function resolveLaneConnectivity(
     lanes: readonly Lane[],
 ): ResolvedLaneConnectivity {
-    const connections: readonly LaneConnection[] = createConnections(lanes);
-    const candidateConnections: readonly LaneConnection[] =
-        createConnectionCandidates(lanes);
+    const { candidateConnections, connections } =
+        resolvePhysicalLaneConnections(lanes);
 
     return Object.freeze({
         candidateConnections,
         lanes: createLanesWithConnectivity(lanes, connections),
-        connections: Object.freeze(connections),
+        connections,
+    });
+}
+
+/**
+ * Resolves candidate and automatically assigned connections between physical
+ * lanes that share road nodes. Lanes of model-only profiles are supported.
+ *
+ * Movements are classified from the actual lane end and start tangents, and
+ * the automatic policy uses the lane counts of each directional lane group.
+ */
+export function resolvePhysicalLaneConnections(
+    lanes: readonly PhysicalLane[],
+): PhysicalLaneConnections {
+    return Object.freeze({
+        candidateConnections: createConnectionCandidates(lanes),
+        connections: Object.freeze(createConnections(lanes)),
     });
 }
 
@@ -52,7 +77,7 @@ export function resolveLaneConnectivity(
  * automatic assignment policy or custom movement restrictions are applied.
  */
 function createConnectionCandidates(
-    lanes: readonly Lane[],
+    lanes: readonly PhysicalLane[],
 ): readonly LaneConnection[] {
     const incomingByNode: ReadonlyMap<string, readonly LaneGroup[]> =
         groupLanesByNode(lanes, getLaneEndNodeId);
@@ -85,7 +110,9 @@ function createConnectionCandidates(
     return Object.freeze(connections.sort(compareConnections));
 }
 
-function createConnections(lanes: readonly Lane[]): readonly LaneConnection[] {
+function createConnections(
+    lanes: readonly PhysicalLane[],
+): readonly LaneConnection[] {
     const incomingByNode: ReadonlyMap<string, readonly LaneGroup[]> =
         groupLanesByNode(lanes, getLaneEndNodeId);
     const outgoingByNode: ReadonlyMap<string, readonly LaneGroup[]> =
@@ -112,16 +139,19 @@ function createConnections(lanes: readonly Lane[]): readonly LaneConnection[] {
 }
 
 function groupLanesByNode(
-    lanes: readonly Lane[],
-    getNodeId: (lane: Lane) => string,
+    lanes: readonly PhysicalLane[],
+    getNodeId: (lane: PhysicalLane) => string,
 ): ReadonlyMap<string, readonly LaneGroup[]> {
-    const lanesByNodeAndSegment: Map<string, Map<string, Lane[]>> = new Map();
+    const lanesByNodeAndSegment: Map<
+        string,
+        Map<string, PhysicalLane[]>
+    > = new Map();
 
     for (const lane of lanes) {
         const nodeId: string = getNodeId(lane);
-        const lanesBySegment: Map<string, Lane[]> =
+        const lanesBySegment: Map<string, PhysicalLane[]> =
             lanesByNodeAndSegment.get(nodeId) ?? new Map();
-        const laneGroup: Lane[] | undefined = lanesBySegment.get(
+        const laneGroup: PhysicalLane[] | undefined = lanesBySegment.get(
             lane.segmentId,
         );
 
@@ -140,21 +170,26 @@ function groupLanesByNode(
 function createNodeLaneGroups(
     lanesByNodeAndSegment: ReadonlyMap<
         string,
-        ReadonlyMap<string, readonly Lane[]>
+        ReadonlyMap<string, readonly PhysicalLane[]>
     >,
 ): ReadonlyMap<string, readonly LaneGroup[]> {
     return new Map(
         [...lanesByNodeAndSegment.entries()].map(
             ([nodeId, lanesBySegment]: [
                 string,
-                ReadonlyMap<string, readonly Lane[]>,
+                ReadonlyMap<string, readonly PhysicalLane[]>,
             ]) => [
                 nodeId,
                 [...lanesBySegment.entries()]
-                    .map(([segmentId, lanes]: [string, readonly Lane[]]) => ({
-                        lanes: [...lanes].sort(compareLanes),
-                        segmentId,
-                    }))
+                    .map(
+                        ([segmentId, lanes]: [
+                            string,
+                            readonly PhysicalLane[],
+                        ]) => ({
+                            lanes: [...lanes].sort(compareLanes),
+                            segmentId,
+                        }),
+                    )
                     .sort(compareLaneGroups),
             ],
         ),
@@ -202,7 +237,10 @@ function appendGroupConnections(
     }
 
     for (const sourceLane of incomingGroup.lanes) {
-        const mappedLane: Lane = getMappedTargetLane(sourceLane, outgoingGroup);
+        const mappedLane: PhysicalLane = getMappedTargetLane(
+            sourceLane,
+            outgoingGroup,
+        );
         const movement: LaneMovementType | null = classifyLaneMovement(
             sourceLane,
             mappedLane,
@@ -210,7 +248,7 @@ function appendGroupConnections(
         // A left turn ends in the leftmost lane, next to the median, and a
         // right turn in the rightmost lane (index 0).
         // At a bend every lane keeps its index instead.
-        const targetLane: Lane =
+        const targetLane: PhysicalLane =
             movement === 'left' && !isBend
                 ? outgoingGroup.lanes[outgoingGroup.lanes.length - 1]
                 : mappedLane;
@@ -264,7 +302,10 @@ function appendCandidateGroupConnections(
     }
 }
 
-function getMappedTargetLane(sourceLane: Lane, targetGroup: LaneGroup): Lane {
+function getMappedTargetLane(
+    sourceLane: PhysicalLane,
+    targetGroup: LaneGroup,
+): PhysicalLane {
     const lastTargetIndex: number = targetGroup.lanes.length - 1;
     const targetIndex: number = Math.min(sourceLane.index, lastTargetIndex);
 
@@ -272,8 +313,8 @@ function getMappedTargetLane(sourceLane: Lane, targetGroup: LaneGroup): Lane {
 }
 
 function classifyLaneMovement(
-    sourceLane: Lane,
-    targetLane: Lane,
+    sourceLane: PhysicalLane,
+    targetLane: PhysicalLane,
 ): LaneMovementType | null {
     const incomingTangent: LaneTangent | null = getLaneEndTangent(sourceLane);
     const outgoingTangent: LaneTangent | null = getLaneStartTangent(targetLane);
@@ -304,7 +345,7 @@ function classifyLaneMovement(
 }
 
 function isCompatibleSourceLane(
-    sourceLane: Lane,
+    sourceLane: PhysicalLane,
     sourceGroup: LaneGroup,
     movement: LaneMovementType,
 ): boolean {
@@ -321,8 +362,8 @@ function appendConnection(
     connections: LaneConnection[],
     connectionKeys: Set<string>,
     nodeId: string,
-    sourceLane: Lane,
-    targetLane: Lane,
+    sourceLane: PhysicalLane,
+    targetLane: PhysicalLane,
     movement: LaneMovementType,
 ): void {
     const key: string = `${nodeId}:${sourceLane.id}:${targetLane.id}`;
@@ -408,15 +449,15 @@ function createSortedLaneIds(
     return Object.freeze([...(laneIds ?? [])].sort());
 }
 
-function getLaneEndNodeId(lane: Lane): string {
+function getLaneEndNodeId(lane: PhysicalLane): string {
     return lane.endNodeId;
 }
 
-function getLaneStartNodeId(lane: Lane): string {
+function getLaneStartNodeId(lane: PhysicalLane): string {
     return lane.startNodeId;
 }
 
-function compareLanes(first: Lane, second: Lane): number {
+function compareLanes(first: PhysicalLane, second: PhysicalLane): number {
     return first.index - second.index || first.id.localeCompare(second.id);
 }
 

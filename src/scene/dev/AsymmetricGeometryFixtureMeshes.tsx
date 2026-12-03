@@ -16,16 +16,23 @@ import {
 import { asphaltTint, loadAsphaltTextures } from '#/scene/roads/asphaltTexture';
 import { RoadsideSurfaceMesh } from '#/scene/roads/RoadsideSurfaceMesh';
 import { getRoadProfileDescriptor } from '#/roads/model';
-import { createFixtureSectionLanes } from '#/traffic/lanes/asymmetricFixtureLanes';
+import {
+    createFixtureSectionLanes,
+    resolveAsymmetricFixtureLaneConnectivity,
+} from '#/traffic/lanes/asymmetricFixtureLanes';
+import type { LaneMovementType } from '#/traffic/lanes/laneGraph';
+import { LANE_MOVEMENT_COLORS } from '#/scene/dev/laneMovementColors';
 import { sceneColors } from '#/shared/theme/colors';
 
 const asphaltTextures = loadAsphaltTextures();
 const REFERENCE_PATH_ELEVATION: number = ROAD_ELEVATION + 0.025;
 const DIAGNOSTIC_CENTERLINE_ELEVATION: number = ROAD_ELEVATION + 0.04;
+const CONNECTION_TRAJECTORY_ELEVATION: number = ROAD_ELEVATION + 0.055;
 const FIXTURE_LABEL_ELEVATION: number = 3.5;
 
 interface AsymmetricGeometryFixtureMeshesProps {
     readonly fixtures: readonly AsymmetricGeometryFixture[];
+    readonly showConnections: boolean;
 }
 
 /**
@@ -33,11 +40,16 @@ interface AsymmetricGeometryFixtureMeshesProps {
  */
 export function AsymmetricGeometryFixtureMeshes({
     fixtures,
+    showConnections,
 }: AsymmetricGeometryFixtureMeshesProps): ReactElement {
     return (
         <>
             {fixtures.map((fixture) => (
-                <FixtureMeshes key={fixture.id} fixture={fixture} />
+                <FixtureMeshes
+                    key={fixture.id}
+                    fixture={fixture}
+                    showConnections={showConnections}
+                />
             ))}
         </>
     );
@@ -45,9 +57,13 @@ export function AsymmetricGeometryFixtureMeshes({
 
 interface FixtureMeshesProps {
     readonly fixture: AsymmetricGeometryFixture;
+    readonly showConnections: boolean;
 }
 
-function FixtureMeshes({ fixture }: FixtureMeshesProps): ReactElement {
+function FixtureMeshes({
+    fixture,
+    showConnections,
+}: FixtureMeshesProps): ReactElement {
     return (
         <>
             {fixture.sections.map((section) => (
@@ -56,6 +72,9 @@ function FixtureMeshes({ fixture }: FixtureMeshesProps): ReactElement {
             {fixture.junctions.map((junction) => (
                 <JunctionMesh key={junction.id} junction={junction} />
             ))}
+            {showConnections && fixture.junctions.length > 0 ? (
+                <FixtureConnectionTrajectories fixture={fixture} />
+            ) : null}
             <FixtureLabel fixture={fixture} />
             <RoadsideSurfaceMesh
                 layout={fixture}
@@ -138,6 +157,72 @@ function RoadSectionMeshes({ section }: RoadSectionMeshesProps): ReactElement {
             {section.hasEndCap ? (
                 <RoadEndCapMesh section={section} endpoint="end" />
             ) : null}
+        </>
+    );
+}
+
+interface FixtureConnectionTrajectoriesProps {
+    readonly fixture: AsymmetricGeometryFixture;
+}
+
+interface ConnectionTrajectoryLine {
+    readonly id: string;
+    readonly color: string;
+    readonly points: readonly [number, number, number][];
+}
+
+/**
+ * Draws the validated trajectories of effective junction connections.
+ * Connections rejected by trajectory validation have no trajectory and are
+ * not drawn.
+ */
+function FixtureConnectionTrajectories({
+    fixture,
+}: FixtureConnectionTrajectoriesProps): ReactElement {
+    const lines: readonly ConnectionTrajectoryLine[] = useMemo(() => {
+        const connectivity = resolveAsymmetricFixtureLaneConnectivity(fixture);
+        const movementsById: ReadonlyMap<string, LaneMovementType> = new Map(
+            connectivity.connections.map((connection) => [
+                connection.id,
+                connection.movement,
+            ]),
+        );
+
+        return connectivity.trajectories.flatMap((trajectory) => {
+            const movement: LaneMovementType | undefined = movementsById.get(
+                trajectory.connectionId,
+            );
+
+            return movement === undefined
+                ? []
+                : [
+                      {
+                          id: trajectory.connectionId,
+                          color: LANE_MOVEMENT_COLORS[movement],
+                          points: trajectory.points.map(
+                              (point): [number, number, number] => [
+                                  point.x,
+                                  CONNECTION_TRAJECTORY_ELEVATION,
+                                  point.z,
+                              ],
+                          ),
+                      },
+                  ];
+        });
+    }, [fixture]);
+
+    return (
+        <>
+            {lines.map((line) => (
+                <Line
+                    key={line.id}
+                    color={line.color}
+                    lineWidth={2}
+                    opacity={0.95}
+                    points={line.points}
+                    transparent
+                />
+            ))}
         </>
     );
 }

@@ -16,6 +16,7 @@ import {
     type RoadRenderSection,
     type RoadRenderLayout,
 } from '#/roads/roadGeometry';
+import type { RoadPavementLayout } from '#/roads/roadGeometryTypes';
 import {
     resolveRoadSegmentPoints,
     type RoadNetwork,
@@ -23,8 +24,8 @@ import {
 } from '#/roads/network';
 import {
     createLanesWithConnectivity,
-    resolveLaneConnectivity,
-    type ResolvedLaneConnectivity,
+    resolvePhysicalLaneConnections,
+    type PhysicalLaneConnections,
 } from '#/traffic/lanes/laneConnectivity';
 import {
     resolveLaneConnectionTrajectories,
@@ -181,6 +182,37 @@ const MAXIMUM_VEHICLE_LENGTH: number = LARGEST_VEHICLE_DIMENSIONS.length;
 const MAXIMUM_VEHICLE_WIDTH: number = LARGEST_VEHICLE_DIMENSIONS.width;
 
 /**
+ * Describes physical lanes and the pavement between them without a road
+ * network. Lanes of model-only profiles are supported.
+ */
+export interface PhysicalLaneNetwork {
+    readonly lanes: readonly PhysicalLane[];
+    /** Pavement used to validate vehicle footprints along trajectories. */
+    readonly pavement: RoadPavementLayout;
+    /** Nodes where three or more roads meet at a junction polygon. */
+    readonly multiRoadJunctionNodeIds: ReadonlySet<RoadNodeId>;
+    /** Segments whose reference path is curved. */
+    readonly curvedSegmentIds: ReadonlySet<RoadSegmentId>;
+    readonly movementConfigurations: readonly LaneMovementConfiguration[];
+}
+
+/**
+ * Contains validated connections and trajectories between physical lanes.
+ * The fields have the same meaning as the matching `LaneGraph` fields.
+ */
+export interface PhysicalLaneConnectivity {
+    readonly candidateConnections: readonly LaneConnection[];
+    readonly candidateTrajectories: readonly LaneConnectionTrajectory[];
+    readonly automaticConnections: readonly LaneConnection[];
+    readonly connections: readonly LaneConnection[];
+    readonly trajectories: readonly LaneConnectionTrajectory[];
+    readonly trajectoryIssues: readonly LaneConnectionTrajectoryIssue[];
+    readonly excludedByMovementRestrictionConnectionIds: readonly LaneConnectionId[];
+    readonly unavailableMovementConfigurationOwnerKeys: readonly string[];
+    readonly unavailableExplicitConnectionKeys: readonly string[];
+}
+
+/**
  * Builds immutable physical lanes for the current road network.
  *
  * Lane links are resolved only across shared road nodes.
@@ -203,30 +235,69 @@ export function buildLaneGraph(network: RoadNetwork): LaneGraph {
         );
     }
 
-    const connectivity: ResolvedLaneConnectivity =
-        resolveLaneConnectivity(lanes);
-    const segmentsById: ReadonlyMap<RoadSegmentId, RoadSegment> = new Map(
-        segments.map((segment) => [segment.id, segment]),
-    );
-    const multiRoadJunctionNodeIds: ReadonlySet<RoadNodeId> = new Set(
-        renderLayout.junctions
-            .filter((junction) => junction.pathPoints === null)
-            .map((junction) => junction.nodeId),
-    );
+    const connectivity: PhysicalLaneConnectivity =
+        resolvePhysicalLaneConnectivity({
+            lanes,
+            pavement: renderLayout,
+            multiRoadJunctionNodeIds: new Set(
+                renderLayout.junctions
+                    .filter((junction) => junction.pathPoints === null)
+                    .map((junction) => junction.nodeId),
+            ),
+            curvedSegmentIds: new Set(
+                segments
+                    .filter((segment) => segment.controlPoint !== undefined)
+                    .map((segment) => segment.id),
+            ),
+            movementConfigurations: getLaneMovementConfigurations(network),
+        });
+
+    return Object.freeze({
+        automaticConnections: connectivity.automaticConnections,
+        candidateConnections: connectivity.candidateConnections,
+        candidateTrajectories: connectivity.candidateTrajectories,
+        excludedByMovementRestrictionConnectionIds:
+            connectivity.excludedByMovementRestrictionConnectionIds,
+        lanes: createLanesWithConnectivity(lanes, connectivity.connections),
+        connections: connectivity.connections,
+        trajectories: connectivity.trajectories,
+        trajectoryIssues: connectivity.trajectoryIssues,
+        unavailableMovementConfigurationOwnerKeys:
+            connectivity.unavailableMovementConfigurationOwnerKeys,
+        unavailableExplicitConnectionKeys:
+            connectivity.unavailableExplicitConnectionKeys,
+    });
+}
+
+/**
+ * Resolves candidate, automatic and effective connections between physical
+ * lanes and validates their trajectories against the pavement.
+ *
+ * Candidate connections keep only trajectories whose vehicle footprint stays
+ * on the pavement. Automatic connections remain assigned when their
+ * trajectory is unsafe, but they get no trajectory and report an issue.
+ * Movement configurations then select the effective connections.
+ */
+export function resolvePhysicalLaneConnectivity(
+    network: PhysicalLaneNetwork,
+): PhysicalLaneConnectivity {
+    const { lanes, pavement, movementConfigurations } = network;
+    const connectivity: PhysicalLaneConnections =
+        resolvePhysicalLaneConnections(lanes);
     const connectionIdsToOptimize: ReadonlySet<LaneConnectionId> =
         createVehicleAwareConnectionIds(
             connectivity.candidateConnections,
             lanes,
-            segmentsById,
-            multiRoadJunctionNodeIds,
+            network.curvedSegmentIds,
+            network.multiRoadJunctionNodeIds,
         );
     const resolvedCandidateTrajectories: ResolvedLaneConnectionTrajectories =
         resolveLaneConnectionTrajectories(
-            connectivity.lanes,
+            lanes,
             connectivity.candidateConnections,
             {
                 connectionIdsToOptimize,
-                pavement: renderLayout,
+                pavement,
                 vehicleLength: MAXIMUM_VEHICLE_LENGTH,
                 vehicleWidth: MAXIMUM_VEHICLE_WIDTH,
             },
@@ -236,26 +307,22 @@ export function buildLaneGraph(network: RoadNetwork): LaneGraph {
             isTrajectoryVehicleFootprintSafe(
                 trajectory,
                 connectionIdsToOptimize,
-                renderLayout,
+                pavement,
             ),
         );
     const resolvedAutomaticTrajectories: ResolvedLaneConnectionTrajectories =
-        resolveLaneConnectionTrajectories(
-            connectivity.lanes,
-            connectivity.connections,
-            {
-                connectionIdsToOptimize,
-                pavement: renderLayout,
-                vehicleLength: MAXIMUM_VEHICLE_LENGTH,
-                vehicleWidth: MAXIMUM_VEHICLE_WIDTH,
-            },
-        );
+        resolveLaneConnectionTrajectories(lanes, connectivity.connections, {
+            connectionIdsToOptimize,
+            pavement,
+            vehicleLength: MAXIMUM_VEHICLE_LENGTH,
+            vehicleWidth: MAXIMUM_VEHICLE_WIDTH,
+        });
     const safeAutomaticTrajectories: readonly LaneConnectionTrajectory[] =
         resolvedAutomaticTrajectories.trajectories.filter((trajectory) =>
             isTrajectoryVehicleFootprintSafe(
                 trajectory,
                 connectionIdsToOptimize,
-                renderLayout,
+                pavement,
             ),
         );
     const unsafeAutomaticTrajectoryIssues: readonly LaneConnectionTrajectoryIssue[] =
@@ -281,7 +348,7 @@ export function buildLaneGraph(network: RoadNetwork): LaneGraph {
         connectivity.connections;
     const effectiveResolution: EffectiveLaneConnectionResolution =
         resolveEffectiveLaneConnections(
-            network,
+            movementConfigurations,
             lanes,
             candidateConnections,
             automaticConnections,
@@ -305,10 +372,6 @@ export function buildLaneGraph(network: RoadNetwork): LaneGraph {
         excludedByMovementRestrictionConnectionIds: Object.freeze(
             effectiveResolution.excludedConnectionIds,
         ),
-        lanes: createLanesWithConnectivity(
-            lanes,
-            effectiveResolution.connections,
-        ),
         connections: Object.freeze(effectiveResolution.connections),
         trajectories: Object.freeze(
             [...effectiveConnectionIds]
@@ -328,7 +391,7 @@ export function buildLaneGraph(network: RoadNetwork): LaneGraph {
             effectiveResolution.unavailableConfigurationOwnerKeys,
         ),
         unavailableExplicitConnectionKeys: Object.freeze(
-            getLaneMovementConfigurations(network)
+            movementConfigurations
                 .flatMap((configuration) =>
                     configuration.mode !== 'explicit'
                         ? []
@@ -369,8 +432,8 @@ interface EffectiveLaneConnectionResolution {
 }
 
 function resolveEffectiveLaneConnections(
-    network: RoadNetwork,
-    lanes: readonly Lane[],
+    movementConfigurations: readonly LaneMovementConfiguration[],
+    lanes: readonly PhysicalLane[],
     candidateConnections: readonly LaneConnection[],
     automaticConnections: readonly LaneConnection[],
 ): EffectiveLaneConnectionResolution {
@@ -378,19 +441,19 @@ function resolveEffectiveLaneConnections(
         string,
         LaneMovementConfiguration
     > = new Map(
-        getLaneMovementConfigurations(network).map((configuration) => [
+        movementConfigurations.map((configuration) => [
             createLaneMovementOwnerKey(configuration),
             configuration,
         ]),
     );
-    const lanesById: ReadonlyMap<LaneId, Lane> = new Map(
+    const lanesById: ReadonlyMap<LaneId, PhysicalLane> = new Map(
         lanes.map((lane) => [lane.id, lane]),
     );
     const excludedConnectionIds: LaneConnectionId[] = [];
     const connections: LaneConnection[] = [];
 
     for (const connection of automaticConnections) {
-        const sourceLane: Lane | undefined = lanesById.get(
+        const sourceLane: PhysicalLane | undefined = lanesById.get(
             connection.sourceLaneId,
         );
         const configuration: LaneMovementConfiguration | undefined =
@@ -407,7 +470,7 @@ function resolveEffectiveLaneConnections(
     }
 
     for (const connection of candidateConnections) {
-        const sourceLane: Lane | undefined = lanesById.get(
+        const sourceLane: PhysicalLane | undefined = lanesById.get(
             connection.sourceLaneId,
         );
         const configuration: LaneMovementConfiguration | undefined =
@@ -440,7 +503,7 @@ function resolveEffectiveLaneConnections(
     }
 
     const unavailableConfigurationOwnerKeys: readonly string[] =
-        getLaneMovementConfigurations(network)
+        movementConfigurations
             .filter(
                 (configuration) =>
                     configuration.mode !== 'automatic' &&
@@ -463,7 +526,7 @@ function resolveEffectiveLaneConnections(
     };
 }
 
-function createLaneMovementOwner(lane: Lane): LaneMovementOwner {
+function createLaneMovementOwner(lane: PhysicalLane): LaneMovementOwner {
     return {
         direction: lane.direction,
         laneIndex: lane.index,
@@ -478,35 +541,29 @@ function createLaneMovementOwnerLaneId(owner: LaneMovementOwner): LaneId {
 
 function createVehicleAwareConnectionIds(
     connections: readonly LaneConnection[],
-    lanes: readonly Lane[],
-    segmentsById: ReadonlyMap<RoadSegmentId, RoadSegment>,
+    lanes: readonly PhysicalLane[],
+    curvedSegmentIds: ReadonlySet<RoadSegmentId>,
     multiRoadJunctionNodeIds: ReadonlySet<RoadNodeId>,
 ): ReadonlySet<LaneConnectionId> {
-    const lanesById: ReadonlyMap<LaneId, Lane> = new Map(
+    const lanesById: ReadonlyMap<LaneId, PhysicalLane> = new Map(
         lanes.map((lane) => [lane.id, lane]),
     );
     const connectionIds: Set<LaneConnectionId> = new Set();
 
     for (const connection of connections) {
-        const sourceLane: Lane | undefined = lanesById.get(
+        const sourceLane: PhysicalLane | undefined = lanesById.get(
             connection.sourceLaneId,
         );
-        const targetLane: Lane | undefined = lanesById.get(
+        const targetLane: PhysicalLane | undefined = lanesById.get(
             connection.targetLaneId,
         );
-        const sourceSegment: RoadSegment | undefined =
-            sourceLane === undefined
-                ? undefined
-                : segmentsById.get(sourceLane.segmentId);
-        const targetSegment: RoadSegment | undefined =
-            targetLane === undefined
-                ? undefined
-                : segmentsById.get(targetLane.segmentId);
 
         if (
             multiRoadJunctionNodeIds.has(connection.nodeId) ||
-            sourceSegment?.controlPoint !== undefined ||
-            targetSegment?.controlPoint !== undefined
+            (sourceLane !== undefined &&
+                curvedSegmentIds.has(sourceLane.segmentId)) ||
+            (targetLane !== undefined &&
+                curvedSegmentIds.has(targetLane.segmentId))
         ) {
             connectionIds.add(connection.id);
         }
@@ -518,7 +575,7 @@ function createVehicleAwareConnectionIds(
 function isTrajectoryVehicleFootprintSafe(
     trajectory: LaneConnectionTrajectory,
     vehicleAwareConnectionIds: ReadonlySet<LaneConnectionId>,
-    renderLayout: ReturnType<typeof createRoadRenderLayout>,
+    pavement: RoadPavementLayout,
 ): boolean {
     if (
         trajectory.points.length < 2 ||
@@ -528,7 +585,7 @@ function isTrajectoryVehicleFootprintSafe(
     }
 
     return isVehiclePathWithinPavement(
-        renderLayout,
+        pavement,
         trajectory.points,
         MAXIMUM_VEHICLE_LENGTH,
         MAXIMUM_VEHICLE_WIDTH,
