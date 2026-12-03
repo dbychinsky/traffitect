@@ -10,7 +10,7 @@ import { createAsymmetricGeometryFixtures } from '#/roads/asymmetricGeometryFixt
 import { sceneColors } from '#/shared/theme/colors';
 import styles from './AsymmetricGeometryFixturePage.module.css';
 
-const FIXTURE_CAMERA_POSITION: readonly [number, number, number] = [0, 76, 43];
+const FIXTURE_CAMERA_POSITION: readonly [number, number, number] = [0, 62, 34];
 const FIXTURE_GROUND_SIZE: number = 600;
 
 /**
@@ -49,8 +49,8 @@ export default function AsymmetricGeometryFixturePage(): ReactElement {
                 <p className={styles.description}>
                     Development-only inspection. Drag with the right mouse
                     button to pan, the middle button to rotate, and use the
-                    wheel to zoom. Cyan paths show reference lines, not road
-                    markings.
+                    wheel to zoom. Cyan paths and white lane centerlines are
+                    diagnostic overlays, not road markings.
                 </p>
                 <h2 className={styles.legendHeading}>Fixture index</h2>
                 <ul className={styles.fixtureList}>

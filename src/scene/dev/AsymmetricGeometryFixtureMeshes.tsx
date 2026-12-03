@@ -1,4 +1,4 @@
-import { Line } from '@react-three/drei';
+import { Billboard, Line, Text } from '@react-three/drei';
 import { useMemo, type ReactElement } from 'react';
 import { BufferGeometry, CircleGeometry, DoubleSide } from 'three';
 import type {
@@ -15,10 +15,14 @@ import {
     ROAD_ELEVATION,
 } from '#/scene/roads/roadRenderGeometry';
 import { createRoadsideGeometry } from '#/scene/roads/roadsideRenderGeometry';
+import { calculatePathOffsetPoint } from '#/roads/roadGeometryPrimitives';
+import { getRoadProfileDescriptor, type RoadPoint } from '#/roads/model';
 import { sceneColors } from '#/shared/theme/colors';
 
 const asphaltTexture = createAsphaltTexture();
 const REFERENCE_PATH_ELEVATION: number = ROAD_ELEVATION + 0.025;
+const DIAGNOSTIC_CENTERLINE_ELEVATION: number = ROAD_ELEVATION + 0.04;
+const FIXTURE_LABEL_ELEVATION: number = 3.5;
 
 interface AsymmetricGeometryFixtureMeshesProps {
     readonly fixtures: readonly AsymmetricGeometryFixture[];
@@ -57,6 +61,7 @@ function FixtureMeshes({ fixture }: FixtureMeshesProps): ReactElement {
             {fixture.junctions.map((junction) => (
                 <JunctionMesh key={junction.id} junction={junction} />
             ))}
+            <FixtureLabel fixture={fixture} />
             <mesh castShadow geometry={roadsideGeometry} receiveShadow>
                 <meshStandardMaterial
                     roughness={0.82}
@@ -73,6 +78,10 @@ interface RoadSectionMeshesProps {
 }
 
 function RoadSectionMeshes({ section }: RoadSectionMeshesProps): ReactElement {
+    const profileDescriptor = useMemo(
+        () => getRoadProfileDescriptor(section.profile),
+        [section.profile],
+    );
     const geometry: BufferGeometry = useMemo(
         () =>
             createProfileRoadStripGeometry(
@@ -91,11 +100,35 @@ function RoadSectionMeshes({ section }: RoadSectionMeshesProps): ReactElement {
             ]),
         [section.referencePathPoints],
     );
+    const laneCenterlines: readonly (readonly [number, number, number][])[] =
+        useMemo(
+            () =>
+                [
+                    ...profileDescriptor.forwardLaneCenterOffsets,
+                    ...profileDescriptor.backwardLaneCenterOffsets,
+                ].map((offset) =>
+                    section.pathPoints.map((_, pointIndex) => {
+                        const point: RoadPoint = calculatePathOffsetPoint(
+                            section.pathPoints,
+                            pointIndex,
+                            offset,
+                        );
+
+                        return [
+                            point.x,
+                            DIAGNOSTIC_CENTERLINE_ELEVATION,
+                            point.z,
+                        ];
+                    }),
+                ),
+            [profileDescriptor, section.pathPoints],
+        );
 
     return (
         <>
             <mesh castShadow geometry={geometry} receiveShadow>
                 <meshStandardMaterial
+                    color={sceneColors.road}
                     map={asphaltTexture}
                     polygonOffset
                     polygonOffsetFactor={-1}
@@ -105,12 +138,22 @@ function RoadSectionMeshes({ section }: RoadSectionMeshesProps): ReactElement {
                 />
             </mesh>
             <Line
-                color={sceneColors.laneCenterline}
-                lineWidth={1.25}
-                opacity={0.65}
+                color={sceneColors.laneHover}
+                lineWidth={2.5}
+                opacity={1}
                 points={referencePath}
                 transparent
             />
+            {laneCenterlines.map((points, index) => (
+                <Line
+                    key={`${section.id}-lane-centerline-${index}`}
+                    color={sceneColors.roadMarking}
+                    lineWidth={0.8}
+                    opacity={0.9}
+                    points={points}
+                    transparent
+                />
+            ))}
             {section.hasStartCap ? (
                 <RoadEndCapMesh section={section} endpoint="start" />
             ) : null}
@@ -153,6 +196,7 @@ function RoadEndCapMesh({
             rotation-x={-Math.PI / 2}
         >
             <meshStandardMaterial
+                color={sceneColors.road}
                 map={asphaltTexture}
                 polygonOffset
                 polygonOffsetFactor={-1}
@@ -161,6 +205,50 @@ function RoadEndCapMesh({
                 side={DoubleSide}
             />
         </mesh>
+    );
+}
+
+interface FixtureLabelProps {
+    readonly fixture: AsymmetricGeometryFixture;
+}
+
+function FixtureLabel({ fixture }: FixtureLabelProps): ReactElement {
+    const profileDescriptions: readonly string[] = [
+        ...new Set(
+            fixture.sections.map((section) => {
+                const descriptor = getRoadProfileDescriptor(section.profile);
+                const orientation: string =
+                    descriptor.asymmetricOrientation ??
+                    (descriptor.directionMode === 'one-way'
+                        ? 'one-way'
+                        : 'balanced');
+
+                return `${descriptor.forwardLaneCount}F/${descriptor.backwardLaneCount}B · ${orientation}`;
+            }),
+        ),
+    ];
+
+    return (
+        <Billboard
+            position={[
+                fixture.origin.x,
+                FIXTURE_LABEL_ELEVATION,
+                fixture.origin.z,
+            ]}
+        >
+            <Text
+                anchorX="center"
+                anchorY="bottom"
+                color={sceneColors.roadMarking}
+                fontSize={0.8}
+                maxWidth={8.5}
+                outlineColor={sceneColors.background}
+                outlineWidth={0.04}
+                textAlign="center"
+            >
+                {`${fixture.title}\n${profileDescriptions.join('\n')}`}
+            </Text>
+        </Billboard>
     );
 }
 
@@ -183,6 +271,7 @@ function JunctionMesh({ junction }: JunctionMeshProps): ReactElement {
             renderOrder={surfaceRendering.renderOrder}
         >
             <meshStandardMaterial
+                color={sceneColors.road}
                 map={asphaltTexture}
                 polygonOffset={surfaceRendering.shouldUsePolygonOffset}
                 polygonOffsetFactor={-1}
