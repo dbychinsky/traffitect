@@ -79,3 +79,40 @@ An earlier manual browser run reported a temporary A03/A04 profile discrepancy.
 The isolated tests verified both expected profiles.
 The earlier result came from carrying a reversed orientation between manual
 actions, not from a production profile reversal defect.
+
+## Mobile browser acceptance (020.8.1d.7)
+
+The mobile acceptance used both configured Playwright emulation projects:
+
+| Project                     | Emulated device | Viewport             |
+| --------------------------- | --------------- | -------------------- |
+| `chromium-mobile-portrait`  | Pixel 7         | 412 x 915 CSS pixels |
+| `chromium-mobile-landscape` | Pixel 7         | 915 x 412 CSS pixels |
+
+Run command:
+
+```bash
+npm run test:e2e:mobile
+```
+
+Result: 8 passed, 0 failed in portrait and 8 passed, 0 failed in landscape.
+The suite uses emulated touch for Canvas targeting and the mobile HUD
+confirmation controls. It does not use desktop mouse input or mutate editor
+state through diagnostics.
+
+| ID  | Result | Browser result                                                                                                                                                                                                                                       |
+| --- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A15 | PASS   | Portrait emulation built all four asymmetric profiles, exercised curved previews and cancellation, continued a road into a mixed-profile T-junction, checked Undo/Redo and unsupported-transition feedback, and verified automatic traffic movement. |
+| A16 | PASS   | Landscape emulation repeated the same construction and traffic scenarios, changed viewport orientation during an active draft, and checked camera controls and viewport-fit of mobile actions.                                                       |
+
+Detached diagnostics verified profile lane counts, network topology,
+connections, trajectory issues and traffic snapshots. Screenshots of straight
+and curved previews, committed roads, junctions and traffic are attached to the
+HTML report. The browser reported no console errors or uncaught page exceptions;
+Vite emitted the existing `THREE.Clock` deprecation warning.
+
+The current UI exposes fixed-crosshair construction only; the retired
+offset-pointer mode is not selectable and was not forced through internal
+state. These results establish Chromium device emulation, not acceptance on
+physical Android or iOS devices. No production defect was reproduced, so no
+production code change was required.

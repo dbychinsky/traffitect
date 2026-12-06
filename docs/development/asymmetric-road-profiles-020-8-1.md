@@ -17,6 +17,8 @@ The 020.8.1c.2.1 asymmetric junction trajectory corrections are complete.
 The 020.8.1c.3 asymmetric road routing and vehicle simulation checkpoint is complete for the development fixtures only.
 The 020.8.1d.1 asymmetric road network and persistence integration checkpoint is complete at the model level.
 The 020.8.1d.2 asymmetric road construction tools checkpoint is complete for development builds.
+The 020.8.1d.7 mobile portrait and landscape browser acceptance checkpoint is
+complete for Chromium device emulation.
 
 ## Profile model
 
@@ -941,9 +943,22 @@ Browser snapshots do not establish collision safety between samples.
 No browser runtime errors were observed.
 Vite reported the existing warning
 `THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.`
-Mobile construction A15-A16 remains unaccepted.
 No production defect was reproduced, so no production fix was required.
-A15-A16 mobile construction remains out of scope.
+
+## Mobile browser acceptance (020.8.1d.7)
+
+The mobile browser acceptance matrix is recorded in
+[`asymmetric-road-browser-acceptance-020-8-1d-3.md`](./asymmetric-road-browser-acceptance-020-8-1d-3.md).
+The `chromium-mobile-portrait` and `chromium-mobile-landscape` Playwright
+projects each passed all eight scenarios.
+The suite exercised all four asymmetric profiles through real emulated touch,
+curved preview and cancellation, road continuation, a mixed-profile
+T-junction, Undo/Redo, unsupported-transition feedback, mobile camera
+interaction, orientation changes during an active draft, and automatic traffic.
+No production defect was reproduced, so no production fix was needed.
+
+This acceptance covers Chromium emulation only; physical Android and iOS devices
+were not tested.
 
 ## Remaining work
 

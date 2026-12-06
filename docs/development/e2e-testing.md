@@ -47,6 +47,7 @@ Available commands:
 
 ```bash
 npm run test:e2e
+npm run test:e2e:mobile
 npm run test:e2e:headed
 npm run test:e2e:ui
 npm run test:e2e:report
@@ -69,8 +70,13 @@ and standard road compatibility.
 A10 covers both straight asymmetric orientations, curved roads, mixed-profile
 T-junction and four-way traversal, concurrent four-way approaches, and traffic
 pause, resume and reset controls.
-A15-A16 mobile construction remain out of scope.
-Mobile portrait and landscape projects are configured for later mobile specs.
+The mobile command runs the `chromium-mobile-portrait` and
+`chromium-mobile-landscape` projects against `e2e/asymmetric-roads.mobile.spec.ts`.
+Each project runs eight scenarios for A15-A16 using emulated touch: all four
+asymmetric profiles, curved drafts and cancellation, continuation and a
+mixed-profile T-junction, unsupported-transition feedback, mobile camera
+interaction, and automatic traffic.
+These browser projects are device emulations, not physical-device acceptance.
 
 ## Directory Structure and Artifacts
 
@@ -124,6 +130,8 @@ or production-only internals.
 Use diagnostics to confirm setup and domain outcomes, but use actual browser interaction to exercise user-facing behavior.
 Road construction scenarios must select tools through the catalogue and use
 Canvas pointer input.
+Mobile Canvas confirmation scenarios use emulated touch input and the
+user-facing construction controls.
 Representative preview and committed Canvas screenshots are attached to the
 HTML report for visual review.
 
