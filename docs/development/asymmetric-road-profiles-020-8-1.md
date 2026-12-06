@@ -866,7 +866,7 @@ Run `npm run dev` and open the printed URL.
   Mobile touch construction is covered by the shared components and automated
   tests; it has not been repeated on a physical device.
 
-## Browser acceptance and regression tests (020.8.1d.3)
+## Historical manual browser acceptance (020.8.1d.3)
 
 Manual browser acceptance was run on 2026-12-03 against the actual game editor
 at the Vite URL `http://localhost:5176/`.
@@ -918,6 +918,30 @@ The browser reported the existing warning
 No defect was confirmed, so no production fix or regression test was added.
 Traffic traversal, mixed-profile junctions, removal behavior and mobile touch
 construction remain unaccepted by this browser run.
+
+## Automated browser acceptance (020.8.1d.5)
+
+The current automated desktop acceptance matrix is recorded in
+[`asymmetric-road-browser-acceptance-020-8-1d-3.md`](./asymmetric-road-browser-acceptance-020-8-1d-3.md).
+The desktop suite ran on baseline commit
+`4ceb16bc9b1cc692265cd94eb920a3a97dbd13fa` before changes and passed all seven
+existing scenarios.
+After the checkpoint changes, all 14 desktop scenarios passed.
+
+The suite exercises the actual editor with catalogue controls and Canvas
+pointer input.
+Read-only development diagnostics verify topology and lane connections.
+The HTML report contains preview and committed screenshots for visual review.
+Curved construction, road continuations, the mixed-profile T-junction and the
+four-way intersection were reviewed.
+No visible pavement gap, wedge or deformation was observed in the captured
+screenshots.
+
+No browser runtime errors were observed.
+Vite reported the existing warning
+`THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.`
+No production defect was reproduced, so no production fix was required.
+A10 traffic behavior and A15-A16 mobile construction remain out of scope.
 
 ## Remaining work
 

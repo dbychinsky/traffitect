@@ -26,7 +26,12 @@ import type {
     LaneConnectionDestination,
     LaneMovementConfiguration,
 } from '#/traffic/lanes/laneMovementConfiguration';
-import type { LaneMovementType } from '#/traffic/lanes/laneGraph';
+import type {
+    LaneConnection,
+    LaneConnectionTrajectoryIssue,
+    LaneDirection,
+    LaneMovementType,
+} from '#/traffic/lanes/laneGraph';
 import { findLongitudinalMarkingBoundary } from '#/roads/markings/longitudinalMarkingBoundaries';
 import { calculateRoadSegmentPathLength } from '#/roads/roadNetworkPathGeometry';
 import { resolveRoadSegmentPoints } from '#/roads/network';
@@ -53,6 +58,50 @@ export interface TraffitectDevTools {
      * Returns detached read-only editor state for browser assertions.
      */
     readonly inspectRoadEditor: () => DevRoadEditorSnapshot;
+    /**
+     * Returns detached road topology and lane graph data for browser assertions.
+     */
+    readonly inspectRoadNetwork: () => DevRoadNetworkSnapshot;
+}
+
+/**
+ * Describes a detached snapshot of road topology and effective lane routing.
+ */
+export interface DevRoadNetworkSnapshot {
+    readonly nodes: readonly {
+        readonly id: string;
+        readonly point: RoadPoint;
+    }[];
+    readonly segments: readonly {
+        readonly id: string;
+        readonly startNodeId: string;
+        readonly endNodeId: string;
+        readonly profile: RoadProfile;
+        readonly controlPoint: RoadPoint | null;
+    }[];
+    readonly lanes: readonly {
+        readonly id: string;
+        readonly segmentId: string;
+        readonly direction: LaneDirection;
+        readonly startNodeId: string;
+        readonly endNodeId: string;
+    }[];
+    readonly candidateConnections: readonly DevLaneConnectionSnapshot[];
+    readonly connections: readonly DevLaneConnectionSnapshot[];
+    readonly trajectoryIssues: readonly LaneConnectionTrajectoryIssue[];
+    readonly unavailableMovementConfigurationOwnerKeys: readonly string[];
+    readonly unavailableExplicitConnectionKeys: readonly string[];
+}
+
+/**
+ * Describes one detached permitted lane transition.
+ */
+export interface DevLaneConnectionSnapshot {
+    readonly id: string;
+    readonly sourceLaneId: string;
+    readonly targetLaneId: string;
+    readonly nodeId: string;
+    readonly movement: LaneMovementType;
 }
 
 /**
@@ -1258,6 +1307,51 @@ export function registerDevNetworkExport(): void {
         exportNetwork: exportRoadNetworkJson,
         projectRoadPoint: (point: RoadPoint) =>
             roadPointProjector?.(point) ?? null,
+        inspectRoadNetwork: (): DevRoadNetworkSnapshot => {
+            const network = useRoadEditorStore.getState().network;
+            const graph = buildLaneGraph(network);
+
+            return {
+                nodes: network.nodes.map((node) => ({
+                    id: node.id,
+                    point: { x: node.point.x, z: node.point.z },
+                })),
+                segments: network.segments.map((segment) => ({
+                    id: segment.id,
+                    startNodeId: segment.startNodeId,
+                    endNodeId: segment.endNodeId,
+                    profile: segment.profile,
+                    controlPoint:
+                        segment.controlPoint === undefined
+                            ? null
+                            : {
+                                  x: segment.controlPoint.x,
+                                  z: segment.controlPoint.z,
+                              },
+                })),
+                lanes: graph.lanes.map((lane) => ({
+                    id: lane.id,
+                    segmentId: lane.segmentId,
+                    direction: lane.direction,
+                    startNodeId: lane.startNodeId,
+                    endNodeId: lane.endNodeId,
+                })),
+                candidateConnections: (graph.candidateConnections ?? []).map(
+                    copyLaneConnection,
+                ),
+                connections: graph.connections.map(copyLaneConnection),
+                trajectoryIssues: graph.trajectoryIssues.map((issue) => ({
+                    connectionId: issue.connectionId,
+                    reason: issue.reason,
+                })),
+                unavailableMovementConfigurationOwnerKeys: [
+                    ...(graph.unavailableMovementConfigurationOwnerKeys ?? []),
+                ],
+                unavailableExplicitConnectionKeys: [
+                    ...(graph.unavailableExplicitConnectionKeys ?? []),
+                ],
+            };
+        },
         inspectRoadEditor: (): DevRoadEditorSnapshot => {
             const state = useRoadEditorStore.getState();
 
@@ -1290,6 +1384,18 @@ export function registerDevNetworkExport(): void {
                 })),
             };
         },
+    };
+}
+
+function copyLaneConnection(
+    connection: LaneConnection,
+): DevLaneConnectionSnapshot {
+    return {
+        id: connection.id,
+        sourceLaneId: connection.sourceLaneId,
+        targetLaneId: connection.targetLaneId,
+        nodeId: connection.nodeId,
+        movement: connection.movement,
     };
 }
 

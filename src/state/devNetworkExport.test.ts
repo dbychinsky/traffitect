@@ -91,6 +91,44 @@ describe('devNetworkExport', () => {
         );
     });
 
+    it('exposes detached road topology and lane graph diagnostics', () => {
+        const result = insertRoadSegment(
+            useRoadEditorStore.getState().network,
+            null,
+            { x: -5, z: 0 },
+            null,
+            { x: 5, z: 0 },
+            'asymmetric-1-forward-2-backward',
+        );
+
+        if (!result.success) {
+            throw new Error(result.error);
+        }
+
+        useRoadEditorStore.setState({ network: result.network });
+        registerDevNetworkExport();
+
+        const snapshot = window.traffitect?.inspectRoadNetwork();
+
+        expect(snapshot?.segments).toMatchObject([
+            {
+                startNodeId: result.network.segments[0]?.startNodeId,
+                endNodeId: result.network.segments[0]?.endNodeId,
+                profile: 'asymmetric-1-forward-2-backward',
+                controlPoint: null,
+            },
+        ]);
+        expect(snapshot?.lanes).toHaveLength(3);
+        expect(snapshot?.candidateConnections).toEqual([]);
+        expect(snapshot?.connections).toEqual([]);
+        expect(snapshot?.trajectoryIssues).toEqual([]);
+        expect(snapshot?.nodes).not.toBe(result.network.nodes);
+        expect(snapshot?.segments).not.toBe(result.network.segments);
+        expect(snapshot?.nodes[0]?.point).not.toBe(
+            result.network.nodes[0]?.point,
+        );
+    });
+
     it('projects road points through the registered scene projector', () => {
         registerDevNetworkExport();
         setDevRoadPointProjector((point) => ({

@@ -4,6 +4,8 @@ import { expect, type Page, type TestInfo } from '@playwright/test';
  * Selects an asymmetric profile from the road catalogue.
  */
 export type AsymmetricRoadTool = 'Three-lane road 1+2' | 'Five-lane road 2+3';
+export type StandardRoadTool =
+    'One-lane road' | 'Two-lane road' | 'Four-lane road';
 
 /**
  * Captures a console error or uncaught browser exception.
@@ -34,12 +36,29 @@ export async function openCleanEditor(page: Page): Promise<void> {
  */
 export async function selectRoadTool(
     page: Page,
-    tool: AsymmetricRoadTool | 'Two-lane road',
+    tool: AsymmetricRoadTool | StandardRoadTool,
 ): Promise<void> {
     const toolCard = page.getByRole('button', { name: tool, exact: true });
 
     if (!(await toolCard.isVisible())) {
         await page.getByRole('button', { name: 'Roads', exact: true }).click();
+    }
+
+    await toolCard.click();
+    await expect(toolCard).toHaveAttribute('aria-pressed', 'true');
+}
+
+/**
+ * Selects the road removal tool through the demolition catalogue.
+ */
+export async function selectRoadRemovalTool(page: Page): Promise<void> {
+    const toolCard = page.getByRole('button', {
+        name: 'Remove road section',
+        exact: true,
+    });
+
+    if (!(await toolCard.isVisible())) {
+        await page.getByRole('button', { name: 'Remove', exact: true }).click();
     }
 
     await toolCard.click();
@@ -136,6 +155,65 @@ export async function constructRoad(
 }
 
 /**
+ * Constructs a curved road with real Canvas pointer input.
+ */
+export async function constructCurvedRoad(
+    page: Page,
+    testInfo: TestInfo,
+    start: E2ERoadPoint,
+    controlPoint: E2ERoadPoint,
+    end: E2ERoadPoint,
+    expectedProfile: string,
+): Promise<void> {
+    const startPoint = await worldToCanvasPoint(page, start);
+    const controlScreenPoint = await worldToCanvasPoint(page, controlPoint);
+    const endPoint = await worldToCanvasPoint(page, end);
+
+    await page.mouse.click(startPoint.x, startPoint.y);
+    await page.mouse.click(controlScreenPoint.x, controlScreenPoint.y);
+    await page.mouse.move(endPoint.x, endPoint.y);
+    await expect
+        .poll(async () => {
+            const draft = (await inspectRoadEditor(page)).draft;
+
+            if (draft === null) {
+                return null;
+            }
+
+            return {
+                profile: draft.profile,
+                pointCount: draft.points.length,
+                controlPoint: {
+                    x: Math.round(draft.points[1]?.x ?? Number.NaN),
+                    z: Math.round(draft.points[1]?.z ?? Number.NaN),
+                },
+                hasPreviewPoint: draft.previewPoint !== null,
+                isPreviewValid: draft.isPreviewValid,
+            };
+        })
+        .toEqual({
+            profile: expectedProfile,
+            pointCount: 2,
+            controlPoint: { x: controlPoint.x, z: controlPoint.z },
+            hasPreviewPoint: true,
+            isPreviewValid: true,
+        });
+
+    await attachCanvasScreenshot(page, testInfo, 'curved-road-preview');
+    await page.mouse.click(endPoint.x, endPoint.y);
+    await expect
+        .poll(async () => (await inspectRoadNetwork(page)).segments.length)
+        .toBeGreaterThan(0);
+
+    const network = await inspectRoadNetwork(page);
+    const segment = network.segments.at(-1);
+    expect(segment?.profile).toBe(expectedProfile);
+    expect(segment?.controlPoint?.x).toBeCloseTo(controlPoint.x, 1);
+    expect(segment?.controlPoint?.z).toBeCloseTo(controlPoint.z, 1);
+    await attachCanvasScreenshot(page, testInfo, 'curved-road-committed');
+}
+
+/**
  * Uses touch input and the editor's confirmation controls on mobile layouts.
  */
 export async function constructRoadByTouch(
@@ -192,6 +270,25 @@ export async function inspectRoadEditor(
     if (snapshot === null) {
         throw new Error(
             'The development road editor inspector is unavailable.',
+        );
+    }
+
+    return snapshot;
+}
+
+/**
+ * Reads detached road topology and lane routing diagnostics.
+ */
+export async function inspectRoadNetwork(
+    page: Page,
+): Promise<E2ERoadNetworkSnapshot> {
+    const snapshot = await page.evaluate(
+        () => window.traffitect?.inspectRoadNetwork() ?? null,
+    );
+
+    if (snapshot === null) {
+        throw new Error(
+            'The development road network inspector is unavailable.',
         );
     }
 

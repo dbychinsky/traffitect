@@ -60,8 +60,14 @@ npx playwright test e2e/asymmetric-roads.desktop.spec.ts \
 ```
 
 The default command runs only the desktop project.
+The desktop regression suite contains at least 14 independent road-construction
+scenarios: A01-A09, A11-A14 and A17.
+It covers asymmetric profiles, curved construction, road continuation,
+mixed-profile junctions, removal, Undo/Redo, network import/export and standard
+road compatibility.
+A10 traffic simulation acceptance and A15-A16 mobile construction remain out of
+scope.
 Mobile portrait and landscape projects are configured for later mobile specs.
-They are not part of the current seven-scenario suite.
 
 ## Directory Structure and Artifacts
 
@@ -98,9 +104,21 @@ inspection tool.
 
 ## Diagnostics
 
-When UI scenarios require internal inspection, a development-only, read-only diagnostic interface may expose detached snapshots. Do not expose mutable collections, state setters, privileged mutation methods, or production-only internals.
+When UI scenarios require internal inspection, a development-only, read-only
+diagnostic interface may expose detached snapshots.
+`window.traffitect.inspectRoadEditor()` reports editor selection and preview
+state.
+`window.traffitect.inspectRoadNetwork()` reports detached node and segment
+topology, physical lanes, candidate and effective lane connections, trajectory
+issues, and unavailable movement configuration keys.
+Do not expose mutable collections, state setters, privileged mutation methods,
+or production-only internals.
 
 Use diagnostics to confirm setup and domain outcomes, but use actual browser interaction to exercise user-facing behavior.
+Road construction scenarios must select tools through the catalogue and use
+Canvas pointer input.
+Representative preview and committed Canvas screenshots are attached to the
+HTML report for visual review.
 
 ## Evidence and Failure Analysis
 

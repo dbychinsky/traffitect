@@ -1,11 +1,14 @@
 import { expect, test } from '@playwright/test';
 import {
     collectBrowserErrors,
+    constructCurvedRoad,
     constructRoad,
     inspectRoadEditor,
+    inspectRoadNetwork,
     openCleanEditor,
     readExportedNetwork,
     reverseAsymmetricOrientation,
+    selectRoadRemovalTool,
     selectConstructionShape,
     selectRoadTool,
     worldToCanvasPoint,
@@ -224,3 +227,438 @@ test('A13 rejects an unsupported asymmetric profile transition', async ({
         'asymmetric-1-forward-2-backward',
     );
 });
+
+test('A05 constructs curved three-lane and five-lane asymmetric roads', async ({
+    page,
+}, testInfo) => {
+    await selectRoadTool(page, 'Three-lane road 1+2');
+    await selectConstructionShape(page, 'Curved construction');
+    await constructCurvedRoad(
+        page,
+        testInfo,
+        { x: -6, z: 0 },
+        { x: 0, z: 3 },
+        { x: 6, z: 0 },
+        'asymmetric-1-forward-2-backward',
+    );
+
+    const threeLaneNetwork = await inspectRoadNetwork(page);
+    expect(threeLaneNetwork.segments).toHaveLength(1);
+    expect(threeLaneNetwork.segments[0]?.controlPoint?.x).toBeCloseTo(0, 1);
+    expect(threeLaneNetwork.segments[0]?.controlPoint?.z).toBeCloseTo(3, 1);
+
+    await page.getByRole('button', { name: 'Undo last road action' }).click();
+    await expect
+        .poll(async () => (await inspectRoadNetwork(page)).segments.length)
+        .toBe(0);
+
+    await selectRoadTool(page, 'Five-lane road 2+3');
+    await constructCurvedRoad(
+        page,
+        testInfo,
+        { x: -6, z: 0 },
+        { x: 0, z: 3 },
+        { x: 6, z: 0 },
+        'asymmetric-2-forward-3-backward',
+    );
+
+    const fiveLaneNetwork = await inspectRoadNetwork(page);
+    expect(fiveLaneNetwork.segments).toHaveLength(1);
+    expect(fiveLaneNetwork.segments[0]?.controlPoint?.x).toBeCloseTo(0, 1);
+    expect(fiveLaneNetwork.segments[0]?.controlPoint?.z).toBeCloseTo(3, 1);
+});
+
+test('A06 continues an asymmetric road with a matching profile and pavement', async ({
+    page,
+}, testInfo) => {
+    await selectRoadTool(page, 'Three-lane road 1+2');
+    await constructRoad(
+        page,
+        testInfo,
+        { x: -6, z: 0 },
+        { x: 0, z: 0 },
+        'asymmetric-1-forward-2-backward',
+        1,
+    );
+    const existingNetwork = await inspectRoadNetwork(page);
+    const existingSegment = existingNetwork.segments[0];
+    expect(existingSegment).toBeDefined();
+
+    await constructRoad(
+        page,
+        testInfo,
+        { x: 0, z: 0 },
+        { x: 6, z: 0 },
+        'asymmetric-1-forward-2-backward',
+        2,
+    );
+
+    const network = await inspectRoadNetwork(page);
+    const continuedSegment = network.segments.find(
+        (segment) => segment.id !== existingSegment?.id,
+    );
+    expect(continuedSegment?.profile).toBe('asymmetric-1-forward-2-backward');
+    expect(continuedSegment?.startNodeId).toBe(existingSegment?.endNodeId);
+    expect(
+        network.connections.filter(
+            (connection) => connection.nodeId === existingSegment?.endNodeId,
+        ),
+    ).toHaveLength(3);
+    expect(network.lanes).toHaveLength(6);
+});
+
+test('A07 continues from the opposite endpoint without changing existing lane orientation', async ({
+    page,
+}, testInfo) => {
+    await selectRoadTool(page, 'Three-lane road 1+2');
+    await constructRoad(
+        page,
+        testInfo,
+        { x: 0, z: 0 },
+        { x: 6, z: 0 },
+        'asymmetric-1-forward-2-backward',
+        1,
+    );
+    const originalNetwork = await inspectRoadNetwork(page);
+    const originalSegment = originalNetwork.segments[0];
+    expect(originalSegment).toBeDefined();
+
+    await reverseAsymmetricOrientation(page);
+    await expect(page.getByText('Forward 2 · Backward 1')).toBeVisible();
+    await constructRoad(
+        page,
+        testInfo,
+        { x: 0, z: 0 },
+        { x: -6, z: 0 },
+        'asymmetric-2-forward-1-backward',
+        2,
+    );
+
+    const network = await inspectRoadNetwork(page);
+    await testInfo.attach('opposite-endpoint-network', {
+        body: JSON.stringify(network, null, 2),
+        contentType: 'application/json',
+    });
+    const continuedSegment = network.segments.find(
+        (segment) => segment.id !== originalSegment?.id,
+    );
+    expect(continuedSegment?.profile).toBe('asymmetric-2-forward-1-backward');
+    const sharedNodeId = [
+        originalSegment?.startNodeId,
+        originalSegment?.endNodeId,
+    ].find(
+        (nodeId) =>
+            nodeId === continuedSegment?.startNodeId ||
+            nodeId === continuedSegment?.endNodeId,
+    );
+    expect(sharedNodeId).toBe(originalSegment?.startNodeId);
+    expect(
+        network.segments.find((segment) => segment.id === originalSegment?.id),
+    ).toEqual(originalSegment);
+
+    const connectionsAtJunction = network.connections.filter(
+        (connection) => connection.nodeId === sharedNodeId,
+    );
+    const eastboundConnection = connectionsAtJunction.find((connection) => {
+        const sourceLane = network.lanes.find(
+            (lane) => lane.id === connection.sourceLaneId,
+        );
+        const targetLane = network.lanes.find(
+            (lane) => lane.id === connection.targetLaneId,
+        );
+
+        return (
+            sourceLane?.segmentId === continuedSegment?.id &&
+            targetLane?.segmentId === originalSegment?.id &&
+            sourceLane?.direction === 'backward' &&
+            targetLane?.direction === 'forward'
+        );
+    });
+    const westboundConnections = connectionsAtJunction.filter((connection) => {
+        const sourceLane = network.lanes.find(
+            (lane) => lane.id === connection.sourceLaneId,
+        );
+        const targetLane = network.lanes.find(
+            (lane) => lane.id === connection.targetLaneId,
+        );
+
+        return (
+            sourceLane?.segmentId === originalSegment?.id &&
+            targetLane?.segmentId === continuedSegment?.id &&
+            sourceLane?.direction === 'backward' &&
+            targetLane?.direction === 'forward'
+        );
+    });
+    expect(eastboundConnection).toBeDefined();
+    expect(westboundConnections).toHaveLength(2);
+});
+
+test('A08 builds a mixed-profile T-junction with connected lanes', async ({
+    page,
+}, testInfo) => {
+    await selectRoadTool(page, 'Two-lane road');
+    await constructRoad(
+        page,
+        testInfo,
+        { x: -6, z: 0 },
+        { x: 6, z: 0 },
+        'two-lane',
+        1,
+    );
+
+    await selectRoadTool(page, 'Three-lane road 1+2');
+    await constructRoad(
+        page,
+        testInfo,
+        { x: 0, z: -6 },
+        { x: 0, z: 0 },
+        'asymmetric-1-forward-2-backward',
+        3,
+    );
+
+    const network = await inspectRoadNetwork(page);
+    await testInfo.attach('mixed-t-junction-network', {
+        body: JSON.stringify(network, null, 2),
+        contentType: 'application/json',
+    });
+    const junction = findNodeNear(network, { x: 0, z: 0 });
+    expect(junction).toBeDefined();
+    expect(
+        network.segments.filter(
+            (segment) =>
+                segment.startNodeId === junction?.id ||
+                segment.endNodeId === junction?.id,
+        ),
+    ).toHaveLength(3);
+    const junctionConnections = network.connections.filter(
+        (connection) => connection.nodeId === junction?.id,
+    );
+    const junctionCandidateConnections = network.candidateConnections.filter(
+        (connection) => connection.nodeId === junction?.id,
+    );
+    const junctionConnectionIds = new Set(
+        junctionConnections.map((connection) => connection.id),
+    );
+    expect(junctionConnections.length).toBeGreaterThan(0);
+    expect(junctionCandidateConnections.length).toBeGreaterThan(0);
+    expect(
+        network.trajectoryIssues.filter((issue) =>
+            junctionConnectionIds.has(issue.connectionId),
+        ),
+    ).toEqual([]);
+    expect(network.unavailableMovementConfigurationOwnerKeys).toEqual([]);
+    expect(network.unavailableExplicitConnectionKeys).toEqual([]);
+});
+
+test('A09 builds a mixed-profile four-way intersection without rejected routes', async ({
+    page,
+}, testInfo) => {
+    await selectRoadTool(page, 'Three-lane road 1+2');
+    await constructRoad(
+        page,
+        testInfo,
+        { x: -6, z: 0 },
+        { x: 6, z: 0 },
+        'asymmetric-1-forward-2-backward',
+        1,
+    );
+
+    await selectRoadTool(page, 'Four-lane road');
+    await constructRoad(
+        page,
+        testInfo,
+        { x: 0, z: -6 },
+        { x: 0, z: 6 },
+        'four-lane',
+        4,
+    );
+
+    const network = await inspectRoadNetwork(page);
+    await testInfo.attach('mixed-four-way-network', {
+        body: JSON.stringify(network, null, 2),
+        contentType: 'application/json',
+    });
+    const junction = findNodeNear(network, { x: 0, z: 0 });
+    expect(junction).toBeDefined();
+    const incidentSegments = network.segments.filter(
+        (segment) =>
+            segment.startNodeId === junction?.id ||
+            segment.endNodeId === junction?.id,
+    );
+    expect(incidentSegments).toHaveLength(4);
+    expect(incidentSegments.map((segment) => segment.profile).sort()).toEqual([
+        'asymmetric-1-forward-2-backward',
+        'asymmetric-1-forward-2-backward',
+        'four-lane',
+        'four-lane',
+    ]);
+
+    const junctionConnections = network.connections.filter(
+        (connection) => connection.nodeId === junction?.id,
+    );
+    const junctionCandidateConnections = network.candidateConnections.filter(
+        (connection) => connection.nodeId === junction?.id,
+    );
+    const junctionConnectionIds = new Set(
+        junctionConnections.map((connection) => connection.id),
+    );
+    expect(junctionConnections.length).toBeGreaterThan(0);
+    expect(junctionCandidateConnections.length).toBeGreaterThan(0);
+    expect(
+        network.trajectoryIssues.filter((issue) =>
+            junctionConnectionIds.has(issue.connectionId),
+        ),
+    ).toEqual([]);
+    expect(network.unavailableMovementConfigurationOwnerKeys).toEqual([]);
+    expect(network.unavailableExplicitConnectionKeys).toEqual([]);
+});
+
+test('A14 removes an asymmetric section with Undo and Redo and rejects an unsupported transition atomically', async ({
+    page,
+}, testInfo) => {
+    await selectRoadTool(page, 'Five-lane road 2+3');
+    await constructRoad(
+        page,
+        testInfo,
+        { x: -5, z: 0 },
+        { x: 5, z: 0 },
+        'asymmetric-2-forward-3-backward',
+        1,
+    );
+
+    await selectRoadTool(page, 'Two-lane road');
+    await constructRoad(
+        page,
+        testInfo,
+        { x: 0, z: -5 },
+        { x: 0, z: 5 },
+        'two-lane',
+        4,
+    );
+
+    await selectRoadRemovalTool(page);
+    const removablePoint = await worldToCanvasPoint(page, { x: 5, z: 0 });
+    await page.mouse.click(removablePoint.x, removablePoint.y);
+    await expect
+        .poll(async () => (await inspectRoadNetwork(page)).segments.length)
+        .toBe(3);
+
+    await page.getByRole('button', { name: 'Undo last road action' }).click();
+    await expect
+        .poll(async () => (await inspectRoadNetwork(page)).segments.length)
+        .toBe(4);
+    await page.getByRole('button', { name: 'Redo last road action' }).click();
+    await expect
+        .poll(async () => (await inspectRoadNetwork(page)).segments.length)
+        .toBe(3);
+
+    await selectRoadTool(page, 'Five-lane road 2+3');
+    await reverseAsymmetricOrientation(page);
+    await constructRoad(
+        page,
+        testInfo,
+        { x: 0, z: 0 },
+        { x: 5, z: 0 },
+        'asymmetric-3-forward-2-backward',
+        4,
+    );
+
+    await selectRoadRemovalTool(page);
+    const firstBranchPoint = await worldToCanvasPoint(page, { x: 0, z: 5 });
+    await page.mouse.click(firstBranchPoint.x, firstBranchPoint.y);
+    await expect
+        .poll(async () => (await inspectRoadNetwork(page)).segments.length)
+        .toBe(3);
+    await page.getByRole('button', { name: 'Undo last road action' }).click();
+    await expect
+        .poll(async () => (await inspectRoadNetwork(page)).segments.length)
+        .toBe(4);
+    await page.getByRole('button', { name: 'Redo last road action' }).click();
+    await expect
+        .poll(async () => (await inspectRoadNetwork(page)).segments.length)
+        .toBe(3);
+
+    const beforeRejectedRemoval = await readExportedNetwork(page);
+    const rejectedRemovalPoint = await worldToCanvasPoint(page, {
+        x: 0,
+        z: -5,
+    });
+    await page.mouse.click(rejectedRemovalPoint.x, rejectedRemovalPoint.y);
+    await expect(page.getByTestId('road-edit-notice')).toContainText(
+        'This section cannot be removed: the remaining roads would join with unequal profiles.',
+    );
+    expect(await readExportedNetwork(page)).toEqual(beforeRejectedRemoval);
+});
+
+test('A17 constructs standard two-lane, four-lane and one-way roads', async ({
+    page,
+}, testInfo) => {
+    const standardRoads: readonly {
+        readonly tool: 'Two-lane road' | 'Four-lane road' | 'One-lane road';
+        readonly profile:
+            'two-lane' | 'four-lane' | 'one-way-one-lane' | 'one-way-two-lane';
+        readonly isOneWayTwoLane?: boolean;
+    }[] = [
+        { tool: 'Two-lane road', profile: 'two-lane' },
+        { tool: 'Four-lane road', profile: 'four-lane' },
+        { tool: 'One-lane road', profile: 'one-way-one-lane' },
+        {
+            tool: 'Two-lane road',
+            profile: 'one-way-two-lane',
+            isOneWayTwoLane: true,
+        },
+    ];
+
+    for (const [index, road] of standardRoads.entries()) {
+        await selectRoadTool(page, road.tool);
+        if (road.isOneWayTwoLane === true) {
+            const selectedProfile = (await inspectRoadEditor(page))
+                .selectedRoadProfile;
+
+            if (selectedProfile === 'two-lane') {
+                await page
+                    .getByRole('button', { name: 'One-way road' })
+                    .click();
+            }
+        }
+
+        await expect
+            .poll(
+                async () => (await inspectRoadEditor(page)).selectedRoadProfile,
+            )
+            .toBe(road.profile);
+        await constructRoad(
+            page,
+            testInfo,
+            { x: -6, z: 0 },
+            { x: 6, z: 0 },
+            road.profile,
+            1,
+        );
+        expect((await inspectRoadNetwork(page)).segments[0]?.profile).toBe(
+            road.profile,
+        );
+
+        if (index < standardRoads.length - 1) {
+            await page
+                .getByRole('button', { name: 'Undo last road action' })
+                .click();
+            await expect
+                .poll(
+                    async () =>
+                        (await inspectRoadNetwork(page)).segments.length,
+                )
+                .toBe(0);
+        }
+    }
+});
+
+function findNodeNear(
+    network: E2ERoadNetworkSnapshot,
+    point: E2ERoadPoint,
+): E2ERoadNetworkSnapshot['nodes'][number] | undefined {
+    return network.nodes.find(
+        (node) =>
+            Math.hypot(node.point.x - point.x, node.point.z - point.z) <= 0.5,
+    );
+}
