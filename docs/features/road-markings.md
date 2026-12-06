@@ -3,6 +3,8 @@
 This document describes the US road-marking profile: the physical dimensions,
 how they map to the scene, which markings are generated, and which markings are
 prepared for later rules.
+The same US presentation now supports longitudinal markings on all four
+asymmetric bidirectional road profiles.
 
 ## Status
 
@@ -138,6 +140,14 @@ Edge lines still run to the crosswalk.
 The length is an application value: MUTCD leaves it to engineering
 judgment.
 
+Asymmetric profiles derive directional dividers from their lane counts and
+place edge lines at the signed pavement boundaries.
+Their opposing-direction divider follows the reference path.
+The same sampled-path, junction-boundary, crosswalk, and traffic-control
+clipping pipeline is used as for balanced profiles.
+The longitudinal marking editor stores overrides against the existing
+profile-aware line identities.
+
 ### Crosswalks
 
 A crosswalk has at least three full bars of the selected width.
@@ -238,6 +248,8 @@ Overlapping polygons of one symbol are allowed.
 - The crosshatch section number of the 11th edition was not verified; the
   catalog names the section by its title.
 - No rule places turn arrows or islands yet.
+- Asymmetric profile transitions and profile-transition markings through
+  mixed-profile junction interiors are not implemented.
 - SCHOOL, BUMP, and HUMP remain catalog templates without editor or gameplay
   semantics.
 - The 12 ft reference lane fixes the scale.

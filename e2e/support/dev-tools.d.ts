@@ -65,6 +65,14 @@ interface E2EExportedRoadNetwork {
         readonly id: string;
         readonly profile: string;
     }[];
+    readonly markingConfiguration?: {
+        readonly longitudinalMarkings?: readonly {
+            readonly boundary: string;
+            readonly pattern: string;
+            readonly role: string;
+            readonly segmentId: string;
+        }[];
+    };
 }
 
 interface E2ETrafficVehicle {

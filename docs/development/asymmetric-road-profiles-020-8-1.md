@@ -19,6 +19,7 @@ The 020.8.1d.1 asymmetric road network and persistence integration checkpoint is
 The 020.8.1d.2 asymmetric road construction tools checkpoint is complete for development builds.
 The 020.8.1d.7 mobile portrait and landscape browser acceptance checkpoint is
 complete for Chromium device emulation.
+The 020.8.1e.1 asymmetric longitudinal road-marking checkpoint is complete.
 
 ## Profile model
 
@@ -626,11 +627,17 @@ and the lane index, so they are identical after a reload.
 
 ### Road markings
 
-The marking builder generates no markings for an asymmetric section or for a
-road join that includes an asymmetric profile.
-Painting the lines of a balanced profile would place them off the pavement.
-Marking configuration records, traffic signs, crosswalk overrides and signal
-controllers of an asymmetric road are still validated and persisted.
+The 020.8.1e.1 marking builder generates US longitudinal lane dividers,
+opposing-direction dividers, and road edges for all four asymmetric profiles.
+It reads directional lane counts and pavement boundaries from
+`getRoadProfileDescriptor`; edge lines follow the actual signed pavement edges.
+The existing regional profile presentation supplies colors and patterns.
+Curved paths use the shared offset and clipping pipeline, including junction,
+crosswalk, STOP, and YIELD termination.
+The existing longitudinal marking editor, persisted overrides, splitting, Undo,
+Redo, export, and import support asymmetric road lines.
+Unequal profile transitions are still unsupported, and the construction
+development gate remains enabled.
 
 ### Tests
 
@@ -659,10 +666,11 @@ controllers of an asymmetric road are still validated and persisted.
   profiles are reported as unsupported.
 - Compact multi-road junctions with an asymmetric profile are reported as
   unsupported.
-- Road markings, pedestrian crossing signs, traffic signal heads and
-  automatic traffic-control markings assume balanced pavement and are not
-  adapted to asymmetric roads.
-- The built scene draws no markings on asymmetric roads.
+- Pedestrian crossing signs, traffic signal heads, and signal admission are
+  still not adapted to asymmetric roads.
+- Mixed-profile junction interiors do not generate profile-transition
+  markings when either side is asymmetric; each road approach clips its own
+  longitudinal lines at the junction boundary.
 - A road removal that would leave an unsupported join leaves the network
   unchanged; since 020.8.1d.2 the editor shows the reason.
 - Auxiliary right-turn lanes, mid-segment lane changes and traffic signal
@@ -746,8 +754,8 @@ The preview strip is built from the production signed pavement offsets:
 - A strip that cannot be built, for example a hairpin curve, is not drawn; the
   editor rejects the same geometry on commit.
 - The preview never changes existing roads.
-  The built scene draws no markings on asymmetric roads, and neither does the
-  preview.
+  The preview and committed scene share the profile-aware longitudinal marking
+  builder.
 
 ### Rejected construction and removal
 
@@ -789,8 +797,8 @@ Markings, signs and signals on asymmetric roads belong to 020.8.1e.
 The tools stay available for unaffected standard roads.
 For asymmetric roads the editor refuses or hides what would be misplaced:
 
-- The lane lines tool does nothing on an asymmetric segment and shows
-  "This operation is not supported on asymmetric roads yet."
+- The lane lines tool supports asymmetric longitudinal line selection and
+  overrides through the existing profile-aware line identities.
 - Traffic signals cannot be created or enabled at a junction with an asymmetric
   road (`generateAndEnableTrafficSignals` and `saveController` return an error).
   `validateRoadConstruction` rejects an asymmetric road that would join a
@@ -855,9 +863,10 @@ Run `npm run dev` and open the printed URL.
 ### Limitations
 
 - The tools are available in development builds only.
-- Asymmetric roads show no lane or edge markings.
-- Pedestrian crossing signs, signal heads and lane lines are not supported on
-  asymmetric roads (see the guards above).
+- Asymmetric roads show US longitudinal lane, opposing-direction, and edge
+  markings. Other infrastructure restrictions remain as listed above.
+- Pedestrian crossing signs and signal heads are not supported on asymmetric
+  roads (see the guards above).
 - Roads of different profiles cannot be joined in a two-road join and no
   automatic transition exists.
 - Lane connectivity can leave a lane without a connection in some mixed
@@ -960,10 +969,41 @@ No production defect was reproduced, so no production fix was needed.
 This acceptance covers Chromium emulation only; physical Android and iOS devices
 were not tested.
 
+## Asymmetric longitudinal markings (020.8.1e.1)
+
+The renderer uses `getRoadProfileDescriptor` through
+`getLongitudinalMarkingBoundaries` to resolve the divider and actual signed
+pavement-edge offsets.
+Opposing-direction dividers follow the reference path, same-direction lane
+dividers follow adjacent lane boundaries, and edge lines use the US regional
+profile colors and patterns.
+All lines use the existing sampled-path geometry and clipping rules, including
+curves, junction boundaries, crosswalks, and STOP or YIELD limits.
+
+The existing line-selection tool, semantic overrides, history, JSON
+serialization, and segment-split remapping remain in use.
+Construction preview markings use the same rendered marking builder as
+committed roads and do not mutate existing segments.
+Tests cover all four profiles, signed edge placement, curved paths, selection,
+editing, persistence, splitting, and existing symmetric and one-way profiles.
+
+The desktop Playwright A18 scenario constructs an asymmetric road through the
+editor, captures preview and committed screenshots in the HTML report, edits
+the opposing-direction divider, and exercises Undo and Redo.
+The checked-in screenshots were inspected; they show matching lane and edge
+marking geometry before and after commit.
+
+![Asymmetric longitudinal markings in the construction preview](./images/asymmetric-markings-A18-preview.png)
+
+![Committed asymmetric longitudinal markings](./images/asymmetric-markings-A18-committed.png)
+
+The development construction gate remains enabled.
+Pedestrian crossing signs, signal heads, signal admission, and asymmetric
+profile transitions remain unsupported.
+
 ## Remaining work
 
-The next checkpoint, 020.8.1e, integrates asymmetric markings, signs and
-signals: lane lines and edges, pedestrian crossing signs, signal heads and poles,
-and the signal admission rules.
-The development gate of the construction tools is removed after that checkpoint.
-Transitions between unequal profiles are not planned yet.
+The 020.8.1e.1 checkpoint implements asymmetric longitudinal markings only.
+Pedestrian crossing sign placement, signal heads and poles, and signal
+admission remain future work; the development gate stays enabled.
+Transitions between unequal profiles are not implemented.

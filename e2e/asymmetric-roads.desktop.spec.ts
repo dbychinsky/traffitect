@@ -8,6 +8,7 @@ import {
     openCleanEditor,
     readExportedNetwork,
     reverseAsymmetricOrientation,
+    type RoadConstructionScreenshotPaths,
     selectRoadRemovalTool,
     selectConstructionShape,
     selectRoadTool,
@@ -116,6 +117,71 @@ test('A04 reverses the five-lane tool and constructs 3+2', async ({
     expect(network.segments[0]?.profile).toBe(
         'asymmetric-3-forward-2-backward',
     );
+});
+
+test('A18 constructs and edits asymmetric longitudinal markings', async ({
+    page,
+}, testInfo) => {
+    await selectRoadTool(page, 'Three-lane road 1+2');
+    const screenshots: RoadConstructionScreenshotPaths = {
+        committedPath:
+            'docs/development/images/asymmetric-markings-A18-committed.png',
+        previewPath:
+            'docs/development/images/asymmetric-markings-A18-preview.png',
+    };
+    await constructRoad(
+        page,
+        testInfo,
+        ROAD_START,
+        ROAD_END,
+        'asymmetric-1-forward-2-backward',
+        1,
+        screenshots,
+    );
+
+    const laneLinesTool = page.getByRole('button', {
+        name: 'Lane lines',
+        exact: true,
+    });
+    if (!(await laneLinesTool.isVisible())) {
+        await page
+            .getByRole('button', { name: 'Markings', exact: true })
+            .click();
+    }
+    await laneLinesTool.click();
+    await page.getByRole('button', { name: 'Double solid line' }).click();
+    const center = await worldToCanvasPoint(page, { x: 0, z: 0 });
+    await page.mouse.move(center.x, center.y);
+    await page.mouse.click(center.x, center.y);
+
+    await expect
+        .poll(async () => {
+            const network = await readExportedNetwork(page);
+            return network.markingConfiguration?.longitudinalMarkings ?? [];
+        })
+        .toEqual([
+            expect.objectContaining({
+                boundary: 'center',
+                pattern: 'double-solid',
+                role: 'opposing-direction-divider',
+            }),
+        ]);
+
+    await page.getByRole('button', { name: 'Undo last road action' }).click();
+    await expect
+        .poll(async () => {
+            const network = await readExportedNetwork(page);
+            return network.markingConfiguration?.longitudinalMarkings ?? [];
+        })
+        .toHaveLength(0);
+
+    await page.getByRole('button', { name: 'Redo last road action' }).click();
+    await expect
+        .poll(async () => {
+            const network = await readExportedNetwork(page);
+            return network.markingConfiguration?.longitudinalMarkings ?? [];
+        })
+        .toHaveLength(1);
 });
 
 test('A11 Undo and Redo restore the road network', async ({

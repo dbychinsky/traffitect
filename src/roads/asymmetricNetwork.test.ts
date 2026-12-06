@@ -8,7 +8,10 @@ import {
     createMixedFourWayNetwork,
     createStraightAsymmetricNetwork,
 } from '#/roads/asymmetricNetwork.fixture';
-import { buildRoadMarkings } from '#/roads/markings/roadMarkings';
+import {
+    buildRoadMarkings,
+    type DoubleSolidRoadLineMarking,
+} from '#/roads/markings/roadMarkings';
 import {
     getRoadMaximumPavementOffset,
     getRoadProfileDescriptor,
@@ -594,12 +597,53 @@ describe('asymmetric profile joins at nodes of two roads', () => {
 });
 
 describe('road markings of asymmetric roads', () => {
-    it('does not generate markings for asymmetric roads', () => {
+    it('keeps longitudinal lines continuous across compatible asymmetric joins', () => {
+        let network = connectRoad(
+            createRoadNetwork(),
+            { x: -10, z: 0 },
+            { x: 0, z: 0 },
+            'asymmetric-1-forward-2-backward',
+        );
+        network = connectRoad(
+            network,
+            { x: 10, z: 0 },
+            { x: 0, z: 0 },
+            'asymmetric-2-forward-1-backward',
+        );
+        const markings = buildRoadMarkings(
+            createRoadRenderLayout(network),
+        ).markings;
+        const opposingDividers = markings.filter(
+            (marking): marking is DoubleSolidRoadLineMarking =>
+                marking.role === 'opposing-direction-divider' &&
+                marking.parent.type === 'section' &&
+                marking.kind === 'double-solid-line',
+        );
+
+        expect(opposingDividers).toHaveLength(2);
+        for (const marking of opposingDividers) {
+            for (const path of marking.paths) {
+                const endpoint = path.points.find(
+                    (point) => Math.abs(point.x) < 0.000001,
+                );
+                expect(endpoint).toBeDefined();
+            }
+        }
+    });
+
+    it('generates longitudinal markings for asymmetric junction approaches', () => {
         const layout: RoadRenderLayout = createRoadRenderLayout(
             createAsymmetricTJunctionNetwork(),
         );
 
-        expect(buildRoadMarkings(layout).markings).toEqual([]);
+        const markings = buildRoadMarkings(layout).markings;
+
+        expect(markings.length).toBeGreaterThan(0);
+        expect(
+            markings
+                .filter((marking) => marking.role === 'road-edge')
+                .every((marking) => marking.parent.type === 'section'),
+        ).toBe(true);
     });
 
     it('still generates markings for balanced roads', () => {

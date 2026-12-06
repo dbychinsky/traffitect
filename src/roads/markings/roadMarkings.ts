@@ -25,6 +25,7 @@ import {
     isOneWayRoadProfile,
     isWideRoadProfile,
     type RoadPoint,
+    type RoadProfile,
     type StandardRoadProfile,
 } from '#/roads/model';
 import {
@@ -480,12 +481,6 @@ function buildSectionMarkings(
     trafficControlMarkings: readonly ResolvedTrafficControlMarking[],
     longitudinalOverrides: readonly SectionLongitudinalOverride[] = [],
 ): readonly RoadMarking[] {
-    // Markings of asymmetric roads are not implemented. Painting the balanced
-    // lines of another profile would misplace them on the pavement.
-    if (isAsymmetricRoadProfile(section.profile)) {
-        return [];
-    }
-
     // Lane lines end at the junction-side edge of an effective STOP or YIELD
     // marking. An automatic marking sits one regional gap behind the
     // crosswalk, a custom marking at its own distance.
@@ -736,49 +731,50 @@ function buildJunctionMarkings(
 
     const [startProfile, endProfile] = junction.pathProfiles;
 
-    // Markings of asymmetric roads are not implemented.
-    if (
-        isAsymmetricRoadProfile(startProfile) ||
-        isAsymmetricRoadProfile(endProfile)
-    ) {
-        return [];
-    }
-
     const parent: RoadMarkingParent = Object.freeze({
         type: 'junction',
         id: junction.nodeId,
     });
 
-    return startProfile === endProfile
-        ? buildProfileLineMarkings(
-              parent,
-              junction.nodeId,
-              junction.pathPoints,
-              startProfile,
-              0,
-              0,
-              'junction',
-              standard,
-              [],
-              [],
-              additionalBoundarySets,
-          )
-        : buildProfileTransitionMarkings(
-              parent,
-              junction.nodeId,
-              junction.pathPoints,
-              startProfile,
-              endProfile,
-              standard,
-              additionalBoundarySets,
-          );
+    if (startProfile !== endProfile) {
+        if (
+            isAsymmetricRoadProfile(startProfile) ||
+            isAsymmetricRoadProfile(endProfile)
+        ) {
+            return [];
+        }
+
+        return buildProfileTransitionMarkings(
+            parent,
+            junction.nodeId,
+            junction.pathPoints,
+            startProfile,
+            endProfile,
+            standard,
+            additionalBoundarySets,
+        );
+    }
+
+    return buildProfileLineMarkings(
+        parent,
+        junction.nodeId,
+        junction.pathPoints,
+        startProfile,
+        0,
+        0,
+        'junction',
+        standard,
+        [],
+        [],
+        additionalBoundarySets,
+    );
 }
 
 function buildProfileLineMarkings(
     parent: RoadMarkingParent,
     parentId: string,
     points: readonly RoadPoint[],
-    profile: StandardRoadProfile,
+    profile: RoadProfile,
     startInset: number,
     endInset: number,
     idPrefix: 'junction' | 'section',
@@ -870,7 +866,7 @@ function buildProfileLineMarkings(
     for (const [index, divider] of dashedDividers.entries()) {
         const dividerPath: readonly RoadPoint[] = offsetRoadPath(
             path,
-            getDividerOffset(profile, divider),
+            getDividerOffset(profile, divider, dividerPresentations),
         );
         const markingPath: RoadMarkingPath | null = createSectionMarkingPath(
             dividerPath,
@@ -913,7 +909,7 @@ function buildProfileLineMarkings(
         ];
         const dividerOverrides: readonly PatternInterval[] =
             getBoundaryOverrides(
-                getDividerOffset(profile, divider),
+                getDividerOffset(profile, divider, dividerPresentations),
                 dividerPath,
             );
 
@@ -993,7 +989,11 @@ function buildProfileLineMarkings(
         doubleSolidDivider === undefined
             ? []
             : getBoundaryOverrides(
-                  getDividerOffset(profile, doubleSolidDivider),
+                  getDividerOffset(
+                      profile,
+                      doubleSolidDivider,
+                      dividerPresentations,
+                  ),
                   path,
               );
 
@@ -1186,7 +1186,7 @@ function buildRoadEdgeMarkings(
     parent: RoadMarkingParent,
     parentId: string,
     path: readonly RoadPoint[],
-    profile: StandardRoadProfile,
+    profile: RoadProfile,
     startDistance: number,
     endDistance: number,
     idPrefix: 'junction' | 'section',
@@ -1200,17 +1200,25 @@ function buildRoadEdgeMarkings(
     ) => readonly PatternInterval[] = () => [],
     shouldSuppressShortDash: boolean = false,
 ): readonly RoadMarking[] {
-    const edgeOffset: number = getRoadWidth(profile) / 2 - standard.edgeInset;
+    const edgeBoundaries: readonly LongitudinalMarkingBoundary[] =
+        getLongitudinalMarkingBoundaries(profile, standard.edgeInset).filter(
+            (boundary) => boundary.role === 'road-edge',
+        );
     const centerPathLength: number = calculateRoadPathLength(path);
 
     return ROAD_EDGE_SIDES.flatMap((side: -1 | 1, index: number) => {
+        const boundary: LongitudinalMarkingBoundary | undefined =
+            edgeBoundaries[index];
+        if (boundary === undefined) {
+            return [];
+        }
         const edgePath: readonly RoadPoint[] = offsetRoadPath(
             path,
-            edgeOffset * side,
+            boundary.offset,
         );
         const edgePathLength: number = calculateRoadPathLength(edgePath);
         const edgeOverrides: readonly PatternInterval[] = getBoundaryOverrides(
-            edgeOffset * side,
+            boundary.offset,
             edgePath,
         );
 
@@ -1641,7 +1649,7 @@ function createTransitionRoadEdgeMarkings(
 }
 
 function getRoadEdgeColor(
-    profile: StandardRoadProfile,
+    profile: RoadProfile,
     side: -1 | 1,
     standard: RoadMarkingStandard,
 ): RoadMarkingColor {
@@ -1652,7 +1660,7 @@ function buildDirectionalArrowMarkings(
     parent: RoadMarkingParent,
     sectionId: string,
     points: readonly RoadPoint[],
-    profile: StandardRoadProfile,
+    profile: RoadProfile,
     startInset: number,
     endInset: number,
     startBoundarySegments: readonly JunctionBoundarySegment[],
@@ -1917,15 +1925,26 @@ function createDirectionalArrowMarking(
 }
 
 function getDividerOffset(
-    profile: StandardRoadProfile,
+    profile: RoadProfile,
     divider: RoadDividerPresentation,
+    presentations: readonly RoadDividerPresentation[],
 ): number {
-    return getRoadWidth(profile) * divider.offsetFactor;
+    if (!isAsymmetricRoadProfile(profile)) {
+        return getRoadWidth(profile) * divider.offsetFactor;
+    }
+
+    const roleIndex: number = presentations
+        .slice(0, presentations.indexOf(divider))
+        .filter((candidate) => candidate.role === divider.role).length;
+    const roleBoundaries: readonly LongitudinalMarkingBoundary[] =
+        getLongitudinalMarkingBoundaries(profile, 0).filter(
+            (boundary) => boundary.role === divider.role,
+        );
+
+    return roleBoundaries[roleIndex]?.offset ?? 0;
 }
 
-function getDirectionalArrowOffsets(
-    profile: StandardRoadProfile,
-): readonly number[] {
+function getDirectionalArrowOffsets(profile: RoadProfile): readonly number[] {
     const width: number = getRoadWidth(profile);
 
     if (profile === 'one-way-one-lane') {

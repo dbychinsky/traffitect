@@ -30,6 +30,9 @@ The lines come from the lane layout, not from the regional presentation, so a
 stored line keeps its identity in another region.
 `getLongitudinalMarkingBoundaries` in
 `src/roads/markings/longitudinalMarkingBoundaries.ts` defines them.
+For asymmetric bidirectional profiles, its lane counts and pavement boundaries
+come from `getRoadProfileDescriptor`; the reference path is the opposing-flow
+divider and the two edges retain their signed offsets.
 
 ## Interval configuration
 
@@ -68,8 +71,8 @@ interval stays stored, and the line keeps its automatic pattern.
 `buildRoadMarkings` receives the section intervals.
 For each line with an interval, it builds the automatic pattern of that line as
 intervals: approach solid, dashed middle, and approach solid for a dashed lane
-line; one double-solid interval for a four-lane centre line; one solid interval
-for an edge.
+line; one double-solid interval for an opposing-direction divider; one solid
+interval for an edge.
 The overrides replace these intervals within the same clipping limits that the
 automatic line uses:
 
@@ -87,6 +90,8 @@ from the standard and are never exposed.
 
 Overrides apply to road sections only. Lines inside a curved junction path or
 a profile transition remain automatic.
+Asymmetric lines use the same override and clipping pipeline as symmetric and
+one-way lines.
 
 ## Regional marking compatibility
 

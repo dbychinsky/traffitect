@@ -1,4 +1,4 @@
-import type { StandardRoadProfile } from '#/roads/model';
+import type { RoadProfile } from '#/roads/model';
 import { VEHICLE_TYPES } from '#/traffic/vehicles/vehicleTypes';
 import {
     markingFeetToScene,
@@ -139,7 +139,7 @@ export interface RoadMarkingStandard {
         Record<LongitudinalMarkingRole, readonly LongitudinalMarkingPattern[]>
     >;
     readonly profileMarkings: Readonly<
-        Record<StandardRoadProfile, RoadProfileMarkingPresentation>
+        Record<RoadProfile, RoadProfileMarkingPresentation>
     >;
     readonly profileTransition: RoadProfileTransitionPresentation;
     readonly shouldSuppressShortJunctionDash: boolean;
@@ -237,6 +237,98 @@ export const ROAD_MARKING_STANDARDS: Readonly<
                         offsetFactor: 0,
                         pattern: 'double-solid',
                         role: 'opposing-direction-divider',
+                    }),
+                ]),
+                edgeColors: Object.freeze(['white', 'white'] as const),
+            }),
+            'asymmetric-1-forward-2-backward': Object.freeze({
+                dividerPresentations: Object.freeze([
+                    Object.freeze({
+                        color: 'white',
+                        offsetFactor: 0,
+                        pattern: 'dashed',
+                        role: 'lane-divider',
+                    }),
+                    Object.freeze({
+                        color: 'yellow',
+                        offsetFactor: 0,
+                        pattern: 'double-solid',
+                        role: 'opposing-direction-divider',
+                    }),
+                ]),
+                edgeColors: Object.freeze(['white', 'white'] as const),
+            }),
+            'asymmetric-2-forward-1-backward': Object.freeze({
+                dividerPresentations: Object.freeze([
+                    Object.freeze({
+                        color: 'white',
+                        offsetFactor: 0,
+                        pattern: 'dashed',
+                        role: 'lane-divider',
+                    }),
+                    Object.freeze({
+                        color: 'yellow',
+                        offsetFactor: 0,
+                        pattern: 'double-solid',
+                        role: 'opposing-direction-divider',
+                    }),
+                ]),
+                edgeColors: Object.freeze(['white', 'white'] as const),
+            }),
+            'asymmetric-2-forward-3-backward': Object.freeze({
+                dividerPresentations: Object.freeze([
+                    Object.freeze({
+                        color: 'white',
+                        offsetFactor: 0,
+                        pattern: 'dashed',
+                        role: 'lane-divider',
+                    }),
+                    Object.freeze({
+                        color: 'white',
+                        offsetFactor: 0,
+                        pattern: 'dashed',
+                        role: 'lane-divider',
+                    }),
+                    Object.freeze({
+                        color: 'yellow',
+                        offsetFactor: 0,
+                        pattern: 'double-solid',
+                        role: 'opposing-direction-divider',
+                    }),
+                    Object.freeze({
+                        color: 'white',
+                        offsetFactor: 0,
+                        pattern: 'dashed',
+                        role: 'lane-divider',
+                    }),
+                ]),
+                edgeColors: Object.freeze(['white', 'white'] as const),
+            }),
+            'asymmetric-3-forward-2-backward': Object.freeze({
+                dividerPresentations: Object.freeze([
+                    Object.freeze({
+                        color: 'white',
+                        offsetFactor: 0,
+                        pattern: 'dashed',
+                        role: 'lane-divider',
+                    }),
+                    Object.freeze({
+                        color: 'yellow',
+                        offsetFactor: 0,
+                        pattern: 'double-solid',
+                        role: 'opposing-direction-divider',
+                    }),
+                    Object.freeze({
+                        color: 'white',
+                        offsetFactor: 0,
+                        pattern: 'dashed',
+                        role: 'lane-divider',
+                    }),
+                    Object.freeze({
+                        color: 'white',
+                        offsetFactor: 0,
+                        pattern: 'dashed',
+                        role: 'lane-divider',
                     }),
                 ]),
                 edgeColors: Object.freeze(['white', 'white'] as const),

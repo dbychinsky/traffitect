@@ -8,6 +8,14 @@ export type StandardRoadTool =
     'One-lane road' | 'Two-lane road' | 'Four-lane road';
 
 /**
+ * Names tracked screenshots captured during real road construction.
+ */
+export interface RoadConstructionScreenshotPaths {
+    readonly committedPath: string;
+    readonly previewPath: string;
+}
+
+/**
  * Captures a console error or uncaught browser exception.
  */
 export interface BrowserError {
@@ -117,6 +125,7 @@ export async function constructRoad(
     end: E2ERoadPoint,
     expectedProfile: string,
     expectedSegmentCount: number,
+    screenshotPaths?: RoadConstructionScreenshotPaths,
 ): Promise<void> {
     const startPoint = await worldToCanvasPoint(page, start);
     const endPoint = await worldToCanvasPoint(page, end);
@@ -144,6 +153,9 @@ export async function constructRoad(
         });
 
     await attachCanvasScreenshot(page, testInfo, 'road-preview');
+    if (screenshotPaths !== undefined) {
+        await page.screenshot({ path: screenshotPaths.previewPath });
+    }
     await page.mouse.click(endPoint.x, endPoint.y);
     await expect
         .poll(async () => (await readExportedNetwork(page)).segments.length)
@@ -152,6 +164,9 @@ export async function constructRoad(
     const network = await readExportedNetwork(page);
     expect(network.segments.at(-1)?.profile).toBe(expectedProfile);
     await attachCanvasScreenshot(page, testInfo, 'road-committed');
+    if (screenshotPaths !== undefined) {
+        await page.screenshot({ path: screenshotPaths.committedPath });
+    }
 }
 
 /**

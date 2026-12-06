@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createStraightAsymmetricNetwork } from '#/roads/asymmetricNetwork.fixture';
 import { PERPENDICULAR_T_JUNCTION_NETWORK } from '#/roads/junctionRounding.fixture';
 import {
     applyLongitudinalMarkingEdit,
@@ -23,6 +24,7 @@ import {
     buildRoadMarkings,
     type RoadMarking,
 } from '#/roads/markings/roadMarkings';
+import { findLongitudinalMarkingSelection } from '#/roads/markings/longitudinalMarkingPlacement';
 import { DEFAULT_ROAD_MARKING_STANDARD } from '#/roads/markings/roadMarkingStandards';
 import {
     insertRoadSegment,
@@ -55,6 +57,29 @@ const CENTER_EDIT: Omit<LongitudinalMarkingEdit, 'configuration'> = {
 };
 
 describe('longitudinal marking configuration', () => {
+    it.each([
+        ['asymmetric-1-forward-2-backward', 'center', 0],
+        ['asymmetric-2-forward-1-backward', 'center', 0],
+        ['asymmetric-2-forward-3-backward', 'divider:1', -0.625],
+        ['asymmetric-3-forward-2-backward', 'divider:1', 0.625],
+    ] as const)(
+        'selects the profile-aware line on %s',
+        (profile, expectedBoundary, expectedOffset) => {
+            const network = createStraightAsymmetricNetwork(profile);
+            const selection = findLongitudinalMarkingSelection(
+                network,
+                STANDARD,
+                { x: 5, z: expectedOffset },
+            );
+
+            expect(selection).toMatchObject({
+                boundary: expectedBoundary,
+                offset: expectedOffset,
+                segmentId: network.segments[0].id,
+            });
+        },
+    );
+
     it('describes the logical lines of every road profile', () => {
         expect(
             getLongitudinalMarkingBoundaries('two-lane', 0).map(({ id }) => id),
@@ -419,6 +444,52 @@ describe('longitudinal marking rendering', () => {
         );
     });
 
+    it('remaps asymmetric longitudinal overrides when a segment is split', () => {
+        const asymmetricNetwork = createStraightAsymmetricNetwork(
+            'asymmetric-1-forward-2-backward',
+        );
+        const segment = asymmetricNetwork.segments[0];
+        const configured = edit(asymmetricNetwork, {
+            boundary: 'center',
+            configuration: { pattern: 'double-solid' },
+            endDistance: 16,
+            role: 'opposing-direction-divider',
+            segmentId: segment.id,
+            startDistance: 2,
+        });
+        const crossing = insertRoadSegment(
+            configured,
+            null,
+            { x: 0, z: -5 },
+            null,
+            { x: 0, z: 5 },
+            'two-lane',
+        );
+
+        if (!crossing.success) {
+            throw new Error('Expected the crossing road to split the segment.');
+        }
+
+        const overrides = getLongitudinalMarkingOverrides(crossing.network);
+        expect(overrides).toHaveLength(2);
+        expect(
+            overrides.map(
+                ({ boundary, endDistance, pattern, startDistance }) => [
+                    boundary,
+                    Number(startDistance.toFixed(3)),
+                    Number(endDistance.toFixed(3)),
+                    pattern,
+                ],
+            ),
+        ).toEqual([
+            ['center', 2, 10, 'double-solid'],
+            ['center', 0, 6, 'double-solid'],
+        ]);
+        expect(new Set(overrides.map(({ segmentId }) => segmentId)).size).toBe(
+            2,
+        );
+    });
+
     it('paints a whole-segment double solid centre line in the regional colour', () => {
         const markings = findLine(
             buildMarkings(
@@ -557,6 +628,40 @@ describe('longitudinal marking rendering', () => {
         const center = findLine(
             buildMarkings(network),
             'section:road:lane-divider:0',
+        );
+
+        expect(center.map(({ kind }) => kind)).toEqual([
+            'double-solid-line',
+            'double-solid-line',
+        ]);
+    });
+
+    it('preserves crosswalk clipping for asymmetric longitudinal overrides', () => {
+        const networkWithCrosswalk: RoadNetwork = {
+            ...STRAIGHT_ROAD,
+            segments: [
+                {
+                    ...STRAIGHT_ROAD.segments[0],
+                    profile: 'asymmetric-1-forward-2-backward',
+                },
+            ],
+        };
+        const network = edit(
+            requireNetwork(
+                setSegmentCrosswalkMarking(networkWithCrosswalk, 'road', 6),
+            ),
+            {
+                boundary: 'center',
+                configuration: { pattern: 'double-solid' },
+                endDistance: 12,
+                role: 'opposing-direction-divider',
+                segmentId: 'road',
+                startDistance: 0,
+            },
+        );
+        const center = findLine(
+            buildMarkings(network),
+            'section:road:opposing-divider',
         );
 
         expect(center.map(({ kind }) => kind)).toEqual([

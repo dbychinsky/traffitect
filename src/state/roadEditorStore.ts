@@ -39,13 +39,9 @@ import {
 } from '#/roads/model';
 import {
     findRoadProfileSupportIssues,
-    isAsymmetricSegment,
     type RoadProfileSupportIssue,
 } from '#/roads/roadProfileSupport';
-import {
-    ASYMMETRIC_INFRASTRUCTURE_UNSUPPORTED_MESSAGE,
-    describeRoadRemovalRejection,
-} from '#/state/roadEditMessages';
+import { describeRoadRemovalRejection } from '#/state/roadEditMessages';
 import {
     createTrafficSignId,
     removeTrafficSign,
@@ -1303,15 +1299,6 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
             set((state) => {
                 if (!state.isLongitudinalMarkingToolActive) {
                     return state;
-                }
-
-                // Lane lines of asymmetric roads are not drawn yet, so an
-                // edit would configure lines that nobody can see.
-                if (isAsymmetricSegment(state.network, selection.segmentId)) {
-                    return {
-                        roadEditNotice:
-                            ASYMMETRIC_INFRASTRUCTURE_UNSUPPORTED_MESSAGE,
-                    };
                 }
 
                 const result = applyLongitudinalMarkingClick(

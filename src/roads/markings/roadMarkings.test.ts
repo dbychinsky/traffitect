@@ -124,6 +124,59 @@ describe('buildRoadMarkings', () => {
         },
     );
 
+    it.each([
+        ['asymmetric-1-forward-2-backward', [-1.18, 0.555], [-0.625]],
+        ['asymmetric-2-forward-1-backward', [-0.555, 1.18], [0.625]],
+        [
+            'asymmetric-2-forward-3-backward',
+            [-1.805, 1.18],
+            [-1.25, -0.625, 0.625],
+        ],
+        [
+            'asymmetric-3-forward-2-backward',
+            [-1.18, 1.805],
+            [-0.625, 0.625, 1.25],
+        ],
+    ] as const)(
+        'places all US longitudinal lines on the signed boundaries of %s',
+        (profile, expectedEdges, expectedLaneDividers) => {
+            const markings: RoadMarkingLayout = buildRoadMarkings(
+                createLayout([createSection('road', profile)]),
+            );
+            const edges: readonly SolidRoadLineMarking[] = findMarkings(
+                markings,
+                'solid-line',
+            ).filter((marking) => marking.role === 'road-edge');
+            const laneDividers: readonly DashedRoadLineMarking[] = findMarkings(
+                markings,
+                'dashed-line',
+            ).filter((marking) => marking.role === 'lane-divider');
+            const opposingDivider: DoubleSolidRoadLineMarking = findMarkings(
+                markings,
+                'double-solid-line',
+            ).find((marking) => marking.role === 'opposing-direction-divider')!;
+
+            expect(
+                edges.map((marking) =>
+                    Number(marking.path.points[0].z.toFixed(3)),
+                ),
+            ).toEqual(expectedEdges);
+            expect(
+                laneDividers.map((marking) => marking.path.points[0].z),
+            ).toEqual(expectedLaneDividers);
+            expect(
+                opposingDivider.paths.map((path) => path.points[0].z),
+            ).toEqual([
+                -DEFAULT_ROAD_MARKING_STANDARD.doubleSolidLineGap / 2,
+                DEFAULT_ROAD_MARKING_STANDARD.doubleSolidLineGap / 2,
+            ]);
+            expect(edges.every((marking) => marking.color === 'white')).toBe(
+                true,
+            );
+            expect(opposingDivider.color).toBe('yellow');
+        },
+    );
+
     it('uses yellow opposing-direction markings and white same-direction dividers', () => {
         const markings: RoadMarkingLayout = buildRoadMarkings(
             createLayout([
@@ -451,6 +504,98 @@ describe('buildRoadMarkings', () => {
             );
             expect(hasSelfIntersection(marking.path.points)).toBe(false);
         }
+    });
+
+    it('follows a curved asymmetric profile with signed divider and edge offsets', () => {
+        const path: readonly RoadPoint[] = createCurvedRoadPath([
+            { x: 0, z: 0 },
+            { x: 2, z: 5 },
+            { x: 8, z: 4 },
+        ]);
+        const markings: RoadMarkingLayout = buildRoadMarkings(
+            createLayout([
+                createSection('curve', 'asymmetric-2-forward-3-backward', path),
+            ]),
+        );
+        const divider: DashedRoadLineMarking = findMarkings(
+            markings,
+            'dashed-line',
+        ).find((marking) => marking.role === 'lane-divider')!;
+        const edges: readonly SolidRoadLineMarking[] = findMarkings(
+            markings,
+            'solid-line',
+        ).filter((marking) => marking.role === 'road-edge');
+        const expectedOffsets: readonly number[] = [-1.805, 1.18];
+
+        expect(edges).toHaveLength(2);
+        for (const [edgeIndex, edge] of edges.entries()) {
+            edge.path.points.forEach((point, pointIndex) => {
+                const expected: RoadPoint = calculatePathOffsetPoint(
+                    path,
+                    pointIndex,
+                    expectedOffsets[edgeIndex],
+                );
+                expect(point.x).toBeCloseTo(expected.x);
+                expect(point.z).toBeCloseTo(expected.z);
+            });
+        }
+        divider.path.points.forEach((point, pointIndex) => {
+            const expected: RoadPoint = calculatePathOffsetPoint(
+                path,
+                pointIndex,
+                -1.25,
+            );
+            expect(point.x).toBeCloseTo(expected.x);
+            expect(point.z).toBeCloseTo(expected.z);
+        });
+    });
+
+    it('orients reversed and rotated asymmetric markings with the road path', () => {
+        const reversed: RoadMarkingLayout = buildRoadMarkings(
+            createLayout([
+                createSection('reversed', 'asymmetric-2-forward-1-backward', [
+                    { x: 10, z: 0 },
+                    { x: 0, z: 0 },
+                ]),
+            ]),
+        );
+        const reversedEdges: readonly SolidRoadLineMarking[] = findMarkings(
+            reversed,
+            'solid-line',
+        ).filter((marking) => marking.role === 'road-edge');
+        const reversedLaneDivider: DashedRoadLineMarking = findMarkings(
+            reversed,
+            'dashed-line',
+        ).find((marking) => marking.role === 'lane-divider')!;
+        const rotated: RoadMarkingLayout = buildRoadMarkings(
+            createLayout([
+                createSection('rotated', 'asymmetric-2-forward-3-backward', [
+                    { x: 0, z: 0 },
+                    { x: 0, z: 10 },
+                ]),
+            ]),
+        );
+        const rotatedEdges: readonly SolidRoadLineMarking[] = findMarkings(
+            rotated,
+            'solid-line',
+        ).filter((marking) => marking.role === 'road-edge');
+        const rotatedLaneDivider: DashedRoadLineMarking = findMarkings(
+            rotated,
+            'dashed-line',
+        ).find((marking) => marking.role === 'lane-divider')!;
+
+        expect(
+            reversedEdges.map((marking) =>
+                Number(marking.path.points[0].z.toFixed(3)),
+            ),
+        ).toEqual([0.555, -1.18]);
+        expect(reversedLaneDivider.path.points[0].z).toBeCloseTo(-0.625);
+        expect(
+            rotatedEdges.map((marking) =>
+                Number(marking.path.points[0].x.toFixed(3)),
+            ),
+        ).toEqual([1.805, -1.18]);
+        expect(rotatedLaneDivider.path.points[0].x).toBeCloseTo(1.25);
     });
 
     it('reverses directional arrow orientation with its road path', () => {

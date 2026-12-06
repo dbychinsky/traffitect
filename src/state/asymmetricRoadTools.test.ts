@@ -23,6 +23,10 @@ import {
     describeRoadRemovalRejection,
 } from '#/state/roadEditMessages';
 import {
+    applyLongitudinalMarkingEdit,
+    getLongitudinalMarkingOverrides,
+} from '#/roads/markings/roadMarkingConfiguration';
+import {
     exportRoadNetworkJson,
     parseRoadNetworkJson,
 } from '#/state/devNetworkExport';
@@ -537,13 +541,20 @@ describe('removing sections of asymmetric roads through the editor', () => {
 describe('unsupported infrastructure on asymmetric roads', () => {
     beforeEach(() => resetEditor());
 
-    it('rejects a longitudinal marking edit on an asymmetric road and explains it', () => {
+    it('edits an asymmetric opposing-direction divider', () => {
         const network = createStraightAsymmetricNetwork(
             'asymmetric-1-forward-2-backward',
         );
 
         resetEditor(network);
-        useRoadEditorStore.setState({ isLongitudinalMarkingToolActive: true });
+        useRoadEditorStore.setState({
+            isLongitudinalMarkingToolActive: true,
+            longitudinalMarkingSettings: {
+                choice: 'double-solid',
+                scope: 'segment',
+                solidSide: 'left',
+            },
+        });
         getEditor().editLongitudinalMarking({
             boundary: 'center',
             distanceAlongSegment: 5,
@@ -554,9 +565,18 @@ describe('unsupported infrastructure on asymmetric roads', () => {
             segmentLength: 20,
         });
 
-        expect(getEditor().network).toBe(network);
-        expect(getEditor().undoStack).toEqual([]);
-        expect(getEditor().roadEditNotice).not.toBeNull();
+        expect(getEditor().network).not.toBe(network);
+        expect(getLongitudinalMarkingOverrides(getEditor().network)).toEqual([
+            {
+                boundary: 'center',
+                endDistance: 20,
+                pattern: 'double-solid',
+                role: 'opposing-direction-divider',
+                segmentId: network.segments[0].id,
+                startDistance: 0,
+            },
+        ]);
+        expect(getEditor().undoStack).toHaveLength(1);
     });
 
     it('does not create traffic signals at a junction with an asymmetric road', () => {
@@ -725,6 +745,33 @@ describe('exporting and importing asymmetric networks built in the editor', () =
             before.connections.map((connection) => connection.id),
         );
         expect(after.trajectoryIssues).toEqual([]);
+    });
+
+    it('persists asymmetric longitudinal line overrides through JSON round trips', () => {
+        const network = createStraightAsymmetricNetwork(
+            'asymmetric-1-forward-2-backward',
+        );
+        const configured = applyLongitudinalMarkingEdit(network, {
+            boundary: 'center',
+            configuration: { pattern: 'double-solid' },
+            endDistance: 20,
+            role: 'opposing-direction-divider',
+            segmentId: network.segments[0].id,
+            startDistance: 0,
+        });
+
+        if (configured === null) {
+            throw new Error('Expected the asymmetric line override.');
+        }
+
+        resetEditor(configured);
+        const restored = parseRoadNetworkJson(exportRoadNetworkJson(), {
+            allowAsymmetricProfiles: true,
+        });
+
+        expect(restored.markingConfiguration).toEqual(
+            configured.markingConfiguration,
+        );
     });
 });
 
