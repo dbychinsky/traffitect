@@ -64,7 +64,7 @@ import {
     type LongitudinalMarkingSelection,
 } from '#/roads/markings/longitudinalMarkingPlacement';
 import type { LaneMovementOwner } from '#/traffic/lanes/laneMovementConfiguration';
-import { getLaneMovementEditorSelection } from '#/state/laneMovementEditing';
+import { findEditableLaneMovementOwner } from '#/state/laneMovementEditing';
 import { editorConstructionController } from '#/scene/input/editorConstructionController';
 import { useInterfaceLayout } from '#/components/Hud/useInterfaceLayout';
 import { useTouchPointerPresentationStore } from '#/state/touchPointerPresentationStore';
@@ -293,20 +293,15 @@ export function RoadEditorInput(): ReactElement {
         [longitudinalMarkingAnchor, network, roadMarkingStandard],
     );
 
-    const findPavementWord = useCallback(
-        (pointerPoint: RoadPoint): PavementWordSelection | null =>
+    const pavementWordPlacementContext = useMemo(
+        () =>
             pavementWordEditMode === null
                 ? null
-                : findPavementWordSelection(
-                      createPavementWordPlacementContext(
-                          network,
-                          layout,
-                          roadMarkingStandard,
-                          crosswalks,
-                      ),
-                      pavementWordEditMode,
-                      pointerPoint,
-                      selectedPavementWordId,
+                : createPavementWordPlacementContext(
+                      network,
+                      layout,
+                      roadMarkingStandard,
+                      crosswalks,
                   ),
         [
             crosswalks,
@@ -314,6 +309,22 @@ export function RoadEditorInput(): ReactElement {
             network,
             pavementWordEditMode,
             roadMarkingStandard,
+        ],
+    );
+    const findPavementWord = useCallback(
+        (pointerPoint: RoadPoint): PavementWordSelection | null =>
+            pavementWordEditMode === null ||
+            pavementWordPlacementContext === null
+                ? null
+                : findPavementWordSelection(
+                      pavementWordPlacementContext,
+                      pavementWordEditMode,
+                      pointerPoint,
+                      selectedPavementWordId,
+                  ),
+        [
+            pavementWordEditMode,
+            pavementWordPlacementContext,
             selectedPavementWordId,
         ],
     );
@@ -325,24 +336,8 @@ export function RoadEditorInput(): ReactElement {
             laneGraph.lanes,
             pointerPoint,
         );
-        const lane = laneGraph.lanes.find(
-            (candidate) => candidate.id === position?.laneId,
-        );
 
-        if (lane === undefined) {
-            return null;
-        }
-        const owner: LaneMovementOwner = {
-            direction: lane.direction,
-            laneIndex: lane.index,
-            nodeId: lane.endNodeId,
-            segmentId: lane.segmentId,
-        };
-
-        return getLaneMovementEditorSelection(laneGraph, owner)
-            .availableMovements.length > 0
-            ? owner
-            : null;
+        return findEditableLaneMovementOwner(laneGraph, position?.laneId);
     }
 
     const updateHoveredSelection = useCallback(

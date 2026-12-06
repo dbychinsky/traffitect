@@ -188,6 +188,35 @@ function hasRepresentableEffectiveConnections(
 }
 
 /**
+ * Returns the movement owner of an incoming lane that has editable movements.
+ *
+ * The lane is identified by its ID, for example from a picked lane position.
+ * Returns null for an unknown lane or a lane without safe movements.
+ */
+export function findEditableLaneMovementOwner(
+    graph: LaneGraph,
+    laneId: string | null | undefined,
+): LaneMovementOwner | null {
+    const lane = graph.lanes.find((candidate) => candidate.id === laneId);
+
+    if (lane === undefined) {
+        return null;
+    }
+
+    const owner: LaneMovementOwner = {
+        direction: lane.direction,
+        laneIndex: lane.index,
+        nodeId: lane.endNodeId,
+        segmentId: lane.segmentId,
+    };
+
+    return getLaneMovementEditorSelection(graph, owner).availableMovements
+        .length > 0
+        ? owner
+        : null;
+}
+
+/**
  * Returns the movements that are safe physical candidates for a lane owner.
  */
 export function getLaneMovementEditorSelection(

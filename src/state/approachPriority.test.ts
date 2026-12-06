@@ -207,6 +207,55 @@ describe('approach priority', () => {
         );
     });
 
+    it('keeps approach controls when a split remaps longitudinal markings', () => {
+        const network: RoadNetwork = withLongitudinalMarking(
+            withApproachControl(createNetwork(), 'west-road', 'stop'),
+            'east-road',
+        );
+        const split = insertRoadSegment(
+            network,
+            null,
+            { x: -5, z: -20 },
+            null,
+            { x: -5, z: 20 },
+            'two-lane',
+        );
+        if (!split.success) throw new Error(split.error);
+        const junctionSegment: RoadSegment | undefined =
+            split.network.segments.find(
+                (segment) => segment.endNodeId === 'center',
+            );
+
+        if (junctionSegment === undefined) {
+            throw new Error('Expected a replacement segment at the junction.');
+        }
+
+        expect(getApproachControls(split.network)).toContainEqual({
+            control: 'stop',
+            nodeId: 'center',
+            segmentId: junctionSegment.id,
+        });
+    });
+
+    it('keeps approach controls of other roads after a partial road removal', () => {
+        const network: RoadNetwork = withApproachControl(
+            createNetwork(),
+            'west-road',
+            'yield',
+        );
+        const removal = removeRoadSection(
+            network,
+            'east-road',
+            { x: 8, z: 0 },
+            2,
+        );
+        if (!removal.success) throw new Error(removal.error);
+
+        expect(getApproachControls(removal.network)).toEqual([
+            { control: 'yield', nodeId: 'center', segmentId: 'west-road' },
+        ]);
+    });
+
     it('removes approach control when its owning road is deleted', () => {
         const baseNetwork: RoadNetwork = createNetwork();
         const network: RoadNetwork = withApproachControl(
@@ -265,6 +314,32 @@ function withApproachControl(
 
     if (configured === null) throw new Error('Expected a valid approach.');
     return configured;
+}
+
+function withLongitudinalMarking(
+    network: RoadNetwork,
+    segmentId: string,
+): RoadNetwork {
+    if (network.markingConfiguration === undefined) {
+        throw new Error('Expected an existing marking configuration.');
+    }
+
+    return {
+        ...network,
+        markingConfiguration: {
+            ...network.markingConfiguration,
+            longitudinalMarkings: [
+                {
+                    boundary: 'center',
+                    endDistance: 6,
+                    pattern: 'solid',
+                    role: 'opposing-direction-divider',
+                    segmentId,
+                    startDistance: 4,
+                },
+            ],
+        },
+    };
 }
 
 function createNetwork(): RoadNetwork {

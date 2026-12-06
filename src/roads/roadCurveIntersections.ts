@@ -16,6 +16,13 @@ export interface CurveStraightCrossing {
     readonly progress: number;
 }
 
+/**
+ * Describes a curve crossing with a straight line and its progress on both.
+ */
+export interface CurveLineCrossing extends CurveStraightCrossing {
+    readonly lineProgress: number;
+}
+
 export interface QuadraticCurve {
     readonly startPoint: RoadPoint;
     readonly controlPoint: RoadPoint;
@@ -109,7 +116,7 @@ export function findQuadraticLineCrossings(
     curve: QuadraticCurve,
     lineStart: RoadPoint,
     lineEnd: RoadPoint,
-): readonly CurveStraightCrossing[] {
+): readonly CurveLineCrossing[] {
     const lineDirection: RoadPoint = subtractPoints(lineEnd, lineStart);
     const quadratic: RoadPoint = {
         x: curve.startPoint.x - 2 * curve.controlPoint.x + curve.endPoint.x,
@@ -139,7 +146,13 @@ export function findQuadraticLineCrossings(
 
             return lineProgress >= -GEOMETRY_EPSILON &&
                 lineProgress <= 1 + GEOMETRY_EPSILON
-                ? [{ point, progress }]
+                ? [
+                      {
+                          lineProgress: clampProgress(lineProgress),
+                          point,
+                          progress,
+                      },
+                  ]
                 : [];
         }),
     );
@@ -168,12 +181,12 @@ function solveQuadraticEquation(
     ];
 }
 
-function deduplicateCurveCrossings(
-    crossings: readonly CurveStraightCrossing[],
-): readonly CurveStraightCrossing[] {
-    const sortedCrossings: readonly CurveStraightCrossing[] = [
-        ...crossings,
-    ].sort((first, second) => first.progress - second.progress);
+function deduplicateCurveCrossings<TCrossing extends CurveStraightCrossing>(
+    crossings: readonly TCrossing[],
+): readonly TCrossing[] {
+    const sortedCrossings: readonly TCrossing[] = [...crossings].sort(
+        (first, second) => first.progress - second.progress,
+    );
 
     return sortedCrossings.filter(
         (crossing, index) =>

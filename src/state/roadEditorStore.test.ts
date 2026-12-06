@@ -8,6 +8,7 @@ import {
 } from '#/roads/network';
 import { DEFAULT_MAP_SETTINGS } from '#/config/regions/regionConfig';
 import {
+    MAXIMUM_HISTORY_ENTRIES,
     useRoadEditorStore,
     type RoadEditorState,
 } from '#/state/roadEditorStore';
@@ -78,6 +79,28 @@ describe('useRoadEditorStore', () => {
         ).toEqual([{ x: 0, z: 0 }, previewPoint]);
     });
 
+    it('drops the oldest Undo snapshots beyond the history limit', () => {
+        const marker: RoadNetwork = createRoadNetwork();
+        const fullStack: readonly RoadNetwork[] = Array.from(
+            { length: MAXIMUM_HISTORY_ENTRIES },
+            () => marker,
+        );
+
+        useRoadEditorStore.setState({ undoStack: fullStack });
+
+        const roadEditor: RoadEditorState = useRoadEditorStore.getState();
+
+        roadEditor.activateRoadTool();
+        roadEditor.placeRoadPoint({ x: 0, z: 0 });
+        roadEditor.placeRoadPoint({ x: 5, z: 0 });
+
+        const { undoStack } = useRoadEditorStore.getState();
+
+        expect(undoStack).toHaveLength(MAXIMUM_HISTORY_ENTRIES);
+        expect(undoStack.at(-1)).not.toBe(marker);
+        expect(undoStack.at(-2)).toBe(marker);
+    });
+
     it('undoes and redoes committed road actions in order', () => {
         const roadEditor: RoadEditorState = useRoadEditorStore.getState();
 
@@ -130,6 +153,46 @@ describe('useRoadEditorStore', () => {
         expect(useRoadEditorStore.getState().network).toEqual(
             networkAfterRemoval,
         );
+    });
+
+    it.each(['undo', 'redo'] as const)(
+        'clears picked-up persisted marking selections on %s',
+        (action) => {
+            const roadEditor: RoadEditorState = useRoadEditorStore.getState();
+            roadEditor.activateRoadTool();
+            roadEditor.placeRoadPoint({ x: 0, z: 0 });
+            roadEditor.placeRoadPoint({ x: 5, z: 0 });
+            if (action === 'redo') {
+                roadEditor.undo();
+            }
+            useRoadEditorStore.setState({
+                crosswalkEditMode: 'move-crosswalk',
+                selectedSegmentCrosswalkId: 'segment-crosswalk:stale',
+                selectedPavementWordId: 'pavement-word:stale',
+            });
+
+            roadEditor[action]();
+
+            const state: RoadEditorState = useRoadEditorStore.getState();
+            expect(state.crosswalkEditMode).toBe('move-crosswalk');
+            expect(state.selectedSegmentCrosswalkId).toBeNull();
+            expect(state.selectedPavementWordId).toBeNull();
+            expect(state.hoveredPavementWord).toBeNull();
+            expect(state.hoveredTrafficSignApproach).toBeNull();
+        },
+    );
+
+    it('stops pavement-word editing when the network is replaced', () => {
+        useRoadEditorStore.setState({
+            pavementWordEditMode: { action: 'move', templateId: 'STOP' },
+            selectedPavementWordId: 'pavement-word:stale',
+        });
+
+        useRoadEditorStore.getState().replaceNetwork(createRoadNetwork());
+
+        const state: RoadEditorState = useRoadEditorStore.getState();
+        expect(state.pavementWordEditMode).toBeNull();
+        expect(state.selectedPavementWordId).toBeNull();
     });
 
     it('clears redo history after a new road action', () => {

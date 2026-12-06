@@ -47,6 +47,14 @@ const END_POINT: RoadPoint = { x: 10, z: 0 };
 const LANE_WIDTH: number = 0.625;
 
 describe('buildLaneGraph', () => {
+    it('shares one graph between calls for the same network object', () => {
+        const network: RoadNetwork = createSingleRoad('two-lane');
+        const replacement: RoadNetwork = { ...network };
+
+        expect(buildLaneGraph(network)).toBe(buildLaneGraph(network));
+        expect(buildLaneGraph(replacement)).not.toBe(buildLaneGraph(network));
+    });
+
     it.each([
         ['one-way-one-lane', 1, 1, 0],
         ['one-way-two-lane', 2, 2, 0],

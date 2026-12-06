@@ -113,9 +113,9 @@ function Marker({
                     <Text
                         position={[0, isSelected ? 0.22 : 0.04, 0]}
                         fontSize={isSelected ? 0.22 : 0.2}
-                        color="#ffffff"
+                        color={sceneColors.approachPriorityLabel}
                         outlineWidth={0.02}
-                        outlineColor="#17202a"
+                        outlineColor={sceneColors.approachPriorityLabelOutline}
                         anchorX="center"
                         anchorY="middle"
                         raycast={() => {}}

@@ -34,6 +34,7 @@ import { LARGEST_VEHICLE_DIMENSIONS } from '#/traffic/vehicles/vehicleTypes';
 import { getLaneMovementConfigurations } from '#/roads/markings/roadMarkingConfiguration';
 import {
     createLaneMovementOwnerKey,
+    createLaneMovementOwnerLaneId,
     type LaneMovementConfiguration,
     type LaneMovementOwner,
 } from '#/traffic/lanes/laneMovementConfiguration';
@@ -207,12 +208,31 @@ export interface PhysicalLaneConnectivity {
     readonly unavailableExplicitConnectionKeys: readonly string[];
 }
 
+const laneGraphsByNetwork: WeakMap<RoadNetwork, LaneGraph> = new WeakMap();
+
 /**
  * Builds immutable physical lanes for the current road network.
  *
  * Lane links are resolved only across shared road nodes.
+ * The result is cached per network object, so UI, scene, and simulation code
+ * that read the same network share one graph. Road networks are replaced, not
+ * mutated, on every edit; a mutated network object would return a stale graph.
  */
 export function buildLaneGraph(network: RoadNetwork): LaneGraph {
+    const cached: LaneGraph | undefined = laneGraphsByNetwork.get(network);
+
+    if (cached !== undefined) {
+        return cached;
+    }
+
+    const graph: LaneGraph = createLaneGraph(network);
+
+    laneGraphsByNetwork.set(network, graph);
+
+    return graph;
+}
+
+function createLaneGraph(network: RoadNetwork): LaneGraph {
     const lanes: PhysicalLane[] = [];
     const segments: readonly RoadSegment[] = [...network.segments].sort(
         compareRoadSegments,
@@ -544,10 +564,6 @@ function createLaneMovementOwner(lane: PhysicalLane): LaneMovementOwner {
         nodeId: lane.endNodeId,
         segmentId: lane.segmentId,
     };
-}
-
-function createLaneMovementOwnerLaneId(owner: LaneMovementOwner): LaneId {
-    return `${owner.segmentId}:${owner.direction}:${owner.laneIndex}`;
 }
 
 function createVehicleAwareConnectionIds(

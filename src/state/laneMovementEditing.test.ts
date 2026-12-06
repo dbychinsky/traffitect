@@ -17,6 +17,7 @@ import {
 import { buildLaneGraph, type LaneGraph } from '#/traffic/lanes/laneGraph';
 import type { LaneMovementOwner } from '#/traffic/lanes/laneMovementConfiguration';
 import {
+    findEditableLaneMovementOwner,
     getLaneMovementEditorSelection,
     initializeExplicitLaneConnections,
     setLaneMovementEditorMovements,
@@ -35,6 +36,19 @@ const OWNER: LaneMovementOwner = {
 };
 
 describe('lane movement editing', () => {
+    it('finds the owner of an incoming lane that has editable movements', () => {
+        const graph = buildLaneGraph(createCrossNetwork());
+
+        expect(
+            findEditableLaneMovementOwner(graph, 'west-road:forward:0'),
+        ).toEqual(OWNER);
+        expect(
+            findEditableLaneMovementOwner(graph, 'missing:forward:0'),
+        ).toBeNull();
+        expect(findEditableLaneMovementOwner(graph, null)).toBeNull();
+        expect(findEditableLaneMovementOwner(graph, undefined)).toBeNull();
+    });
+
     it('initializes explicit connections without changing the effective lane graph', () => {
         const network = createCrossNetwork();
         const graph = buildLaneGraph(network);

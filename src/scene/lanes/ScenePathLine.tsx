@@ -1,6 +1,10 @@
 import { useMemo, type ReactElement } from 'react';
 import { BufferGeometry, Float32BufferAttribute } from 'three';
 import type { RoadPoint } from '#/roads/model';
+import {
+    disposeResource,
+    useResourceDisposal,
+} from '#/scene/useResourceDisposal';
 
 /**
  * Renders a polyline as independent Three.js line segments above the road
@@ -16,6 +20,7 @@ export function ScenePathLine({
         () => createLineGeometry(points, elevation),
         [elevation, points],
     );
+    useResourceDisposal(geometry, disposeResource);
 
     if (geometry === null) {
         return null;

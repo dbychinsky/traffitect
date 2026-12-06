@@ -1,8 +1,11 @@
-import { useState, type ReactElement } from 'react';
+import { useEffect, useState, type ReactElement } from 'react';
 import { exportRoadNetworkJson } from '#/state/devNetworkExport';
 import styles from './NetworkExportButton.module.css';
 
 type CopyStatus = 'idle' | 'copied' | 'failed';
+
+/** How long a copy result stays visible before the button resets. */
+const STATUS_RESET_DELAY_MS: number = 2000;
 
 const STATUS_LABELS: Readonly<Record<CopyStatus, string>> = {
     copied: 'Network copied',
@@ -17,6 +20,19 @@ const STATUS_LABELS: Readonly<Record<CopyStatus, string>> = {
  */
 export function NetworkExportButton(): ReactElement {
     const [status, setStatus] = useState<CopyStatus>('idle');
+
+    useEffect(() => {
+        if (status === 'idle') {
+            return undefined;
+        }
+
+        const timer: ReturnType<typeof setTimeout> = setTimeout(
+            () => setStatus('idle'),
+            STATUS_RESET_DELAY_MS,
+        );
+
+        return () => clearTimeout(timer);
+    }, [status]);
 
     async function copyNetwork(): Promise<void> {
         try {

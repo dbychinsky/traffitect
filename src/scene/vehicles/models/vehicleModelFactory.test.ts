@@ -102,6 +102,24 @@ describe('vehicleModelFactory', () => {
         );
     });
 
+    it('shares signal lamp geometries between models of the same type', () => {
+        const pool: VehicleModelPool = createVehicleModelPool(2);
+        const [first, second] = pool.slots;
+
+        expect(second.lamps.sedan.frontLeft.geometry).toBe(
+            first.lamps.sedan.frontLeft.geometry,
+        );
+        expect(second.lamps.sedan.brake[0].geometry).toBe(
+            first.lamps.sedan.brake[0].geometry,
+        );
+        expect(second.lamps.hatchback.headlightFlash[0].geometry).toBe(
+            first.lamps.hatchback.headlightFlash[0].geometry,
+        );
+        expect(first.lamps.hatchback.frontLeft.geometry).not.toBe(
+            first.lamps.sedan.frontLeft.geometry,
+        );
+    });
+
     it('creates a reusable pool with shared geometry and materials', () => {
         const pool: VehicleModelPool = createVehicleModelPool(2);
         const firstBody: Mesh = getMesh(

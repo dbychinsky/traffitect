@@ -1156,6 +1156,7 @@ export function remapLongitudinalMarkingsForSplitSegment(
         pavementWords: configuration.pavementWords ?? [],
         segmentCrosswalks: configuration.segmentCrosswalks ?? [],
         trafficControlMarkings: configuration.trafficControlMarkings ?? [],
+        approachControls: configuration.approachControls ?? [],
         laneUseControlSigns: configuration.laneUseControlSigns ?? [],
     });
 }
@@ -1240,6 +1241,7 @@ export function remapPavementWordsForSplitSegment(
         pavementWords,
         segmentCrosswalks: configuration.segmentCrosswalks ?? [],
         trafficControlMarkings: configuration.trafficControlMarkings ?? [],
+        approachControls: configuration.approachControls ?? [],
         laneUseControlSigns: configuration.laneUseControlSigns ?? [],
     });
 }
@@ -1408,6 +1410,7 @@ export function remapSegmentCrosswalksForRetainedSegment(
         pavementWords,
         segmentCrosswalks,
         trafficControlMarkings: configuration.trafficControlMarkings ?? [],
+        approachControls: configuration.approachControls ?? [],
         laneUseControlSigns: configuration.laneUseControlSigns ?? [],
     });
 }
@@ -1447,7 +1450,7 @@ interface MarkingConfigurationParts {
     readonly pavementWords: readonly PavementWordMarking[];
     readonly segmentCrosswalks: readonly SegmentCrosswalkMarking[];
     readonly trafficControlMarkings: readonly TrafficControlMarkingOverride[];
-    readonly approachControls?: readonly ApproachControl[];
+    readonly approachControls: readonly ApproachControl[];
     readonly laneUseControlSigns: readonly HiddenLaneUseControlSignOverride[];
 }
 
@@ -1498,7 +1501,7 @@ function createMarkingConfiguration(
         ...parts.trafficControlMarkings,
     ].sort(compareApproachOverrides);
     const approachControls: readonly ApproachControl[] = [
-        ...(parts.approachControls ?? []),
+        ...parts.approachControls,
     ].sort(compareApproachOverrides);
     const longitudinalMarkings: readonly LongitudinalMarkingOverride[] = [
         ...parts.longitudinalMarkings,

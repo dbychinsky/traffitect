@@ -33,6 +33,7 @@ import {
     getCrosswalkMarkingOverride,
     getLaneUseControlSignOverrides,
     getLaneMovementConfigurations,
+    getTrafficControlMarkingOverrides,
 } from '#/roads/markings/roadMarkingConfiguration';
 import {
     buildMapCrosswalks,
@@ -58,7 +59,6 @@ import {
     type RoadSegmentHit,
 } from '#/roads/network';
 import { getTrafficSigns } from '#/roads/trafficSigns';
-import { getTrafficControlMarkingOverrides } from '#/roads/markings/roadMarkingConfiguration';
 import type { TrafficControlMarkingSelection } from '#/roads/markings/trafficControlMarkingPlacement';
 import { resolveSectionLongitudinalOverrides } from '#/roads/markings/longitudinalMarkingResolution';
 import type { LongitudinalMarkingSelection } from '#/roads/markings/longitudinalMarkingPlacement';
@@ -80,12 +80,10 @@ import {
     createMarkingPath,
     offsetRoadPath,
 } from '#/roads/markings/roadMarkingPathGeometry';
-
-/** Width of the editor stroke that marks the selected longitudinal line. */
-const LONGITUDINAL_HIGHLIGHT_WIDTH: number = 0.08;
 import type { TrafficControlMarkingEditMode } from '#/state/trafficControlMarkingEditing';
 import { buildPedestrianCrossingSignAssemblies } from '#/roads/pedestrianCrossingSigns';
 import { buildLaneUseControlSigns } from '#/roads/laneUseControlSigns';
+import { createLaneUseControlSignContext } from '#/scene/roads/laneUseControlSignResolution';
 import { buildLaneGraph, type LaneGraph } from '#/traffic/lanes/laneGraph';
 import {
     getRoadMaximumPavementOffset,
@@ -112,12 +110,17 @@ import {
     createPreviewRoadStripGeometry,
     createRoadStripGeometry,
     createProfileRoadStripGeometry,
+    disposeRoadMarkingGeometries,
     getPreviewRoadMarkingLayout,
     ROAD_ELEVATION,
     ROAD_MARKING_ELEVATION,
     type RoadMarkingGeometry,
 } from '#/scene/roads/roadRenderGeometry';
 import { RoadsideSurfaceMesh } from '#/scene/roads/RoadsideSurfaceMesh';
+import {
+    disposeResource,
+    useResourceDisposal,
+} from '#/scene/useResourceDisposal';
 import { TrafficSignMeshes } from '#/scene/roads/TrafficSignMeshes';
 import { TrafficSignalMeshes } from '#/scene/roads/TrafficSignalMeshes';
 import { TrafficSignalMovementOverlay } from '#/scene/roads/TrafficSignalMovementOverlay';
@@ -131,6 +134,8 @@ import styles from './RoadNetwork.module.css';
 import { getEffectiveTrafficSignalControllers } from '#/traffic/signals/trafficSignalProgram';
 
 const END_CAP_SEGMENTS: number = ROAD_END_CAP_SEGMENTS;
+/** Width of the editor stroke that marks the selected longitudinal line. */
+const LONGITUDINAL_HIGHLIGHT_WIDTH: number = 0.08;
 const MAGNET_MARKER_ELEVATION: number = ROAD_ELEVATION + 0.28;
 const MAGNET_MARKER_OFFSET: number = 0.42;
 const GUIDE_LABEL_GROUND_OFFSET: RoadPoint = { x: -2, z: -2 };
@@ -298,14 +303,14 @@ export function RoadNetwork(): ReactElement {
     );
     const laneUseControlSignResolution = useMemo(
         () =>
-            buildLaneUseControlSigns(network, laneGraph, {
-                obstaclePositions: [
-                    ...getTrafficSigns(network).map((sign) => sign.position),
-                    ...pedestrianSignAssemblies.map((sign) => sign.position),
-                ],
-                sidewalkWidth:
-                    CURRENT_MAP_ROADSIDE_TREATMENT === 'sidewalk' ? 0.325 : 0,
-            }),
+            buildLaneUseControlSigns(
+                network,
+                laneGraph,
+                createLaneUseControlSignContext(
+                    network,
+                    pedestrianSignAssemblies.map((sign) => sign.position),
+                ),
+            ),
         [laneGraph, network, pedestrianSignAssemblies],
     );
     const hiddenLaneUseSignApproaches = useMemo(
@@ -331,6 +336,7 @@ export function RoadNetwork(): ReactElement {
         () => createCrosswalkMarkingGeometry(crosswalkStripes),
         [crosswalkStripes],
     );
+    useResourceDisposal(crosswalkGeometry, disposeResource);
     const previewCrosswalk: RoadCrosswalk | null = shouldPreviewCrosswalk(
         network,
         crosswalkEditMode,
@@ -339,26 +345,32 @@ export function RoadNetwork(): ReactElement {
     )
         ? (hoveredCrosswalkApproach?.crosswalk ?? null)
         : null;
-    const trafficControlMarkings: readonly RoadMarking[] = useMemo(
-        () =>
-            markingLayout.markings.filter(
-                (marking) =>
-                    marking.parent.type === 'approach' &&
-                    !(
-                        (marking.kind === 'stop-line' ||
-                            marking.kind === 'yield-line') &&
-                        [...signalizedNodeIds].some((nodeId) =>
-                            marking.parent.id.startsWith(`${nodeId}|`),
-                        )
-                    ),
-            ),
-        [markingLayout, signalizedNodeIds],
-    );
+    const trafficControlMarkings: readonly RoadMarking[] = useMemo(() => {
+        const signalizedApproachPrefixes: readonly string[] = [
+            ...signalizedNodeIds,
+        ].map((nodeId) => `${nodeId}|`);
+
+        return markingLayout.markings.filter(
+            (marking) =>
+                marking.parent.type === 'approach' &&
+                !(
+                    (marking.kind === 'stop-line' ||
+                        marking.kind === 'yield-line') &&
+                    signalizedApproachPrefixes.some((prefix) =>
+                        marking.parent.id.startsWith(prefix),
+                    )
+                ),
+        );
+    }, [markingLayout, signalizedNodeIds]);
     const trafficControlMarkingGeometries: readonly RoadMarkingGeometry[] =
         useMemo(
             () => createRoadMarkingGeometries(trafficControlMarkings),
             [trafficControlMarkings],
         );
+    useResourceDisposal(
+        trafficControlMarkingGeometries,
+        disposeRoadMarkingGeometries,
+    );
     const markingsByParentId: ReadonlyMap<string, readonly RoadMarking[]> =
         useMemo(
             () => createRoadMarkingsByParentId(markingLayout),
@@ -518,10 +530,12 @@ function CommittedRoadSection({
             ),
         [section],
     );
+    useResourceDisposal(geometry, disposeResource);
     const markingGeometries: readonly RoadMarkingGeometry[] = useMemo(
         () => createRoadMarkingGeometries(markings),
         [markings],
     );
+    useResourceDisposal(markingGeometries, disposeRoadMarkingGeometries);
 
     return (
         <group>
@@ -573,6 +587,7 @@ function RoadJunction({
                     ),
         [junction, pathEndProfile, pathStartProfile],
     );
+    useResourceDisposal(geometry, disposeResource);
     const markingGeometries: readonly RoadMarkingGeometry[] = useMemo(
         () =>
             junction.pathPoints === null
@@ -580,6 +595,7 @@ function RoadJunction({
                 : createRoadMarkingGeometries(markings),
         [junction.pathPoints, markings],
     );
+    useResourceDisposal(markingGeometries, disposeRoadMarkingGeometries);
 
     return (
         <group>
@@ -684,6 +700,7 @@ function CrosswalkPreview({
         () => createCrosswalkMarkingGeometry(stripes),
         [stripes],
     );
+    useResourceDisposal(geometry, disposeResource);
 
     return crosswalk === null ? null : (
         <mesh geometry={geometry} renderOrder={3}>
@@ -754,6 +771,7 @@ function RoadPathSurface({
             ),
         [profile, renderPoints],
     );
+    useResourceDisposal(geometry, disposeResource);
     const markingLayout: RoadMarkingLayout = useMemo(
         () => getPreviewRoadMarkingLayout(renderPoints, profile, standardId),
         [profile, renderPoints, standardId],
@@ -762,6 +780,7 @@ function RoadPathSurface({
         () => createRoadMarkingGeometries(markingLayout.markings),
         [markingLayout],
     );
+    useResourceDisposal(markingGeometries, disposeRoadMarkingGeometries);
 
     if (points.length < 2) {
         return <></>;
@@ -1012,13 +1031,14 @@ function CurvedRoadTrajectory({
             ]),
         [guide],
     );
+    useResourceDisposal(trajectoryGeometry, disposeResource);
     const labelPoint: RoadPoint = calculateCurveGuideLabelPoint(guide);
 
     return (
         <>
             <mesh geometry={trajectoryGeometry} renderOrder={4}>
                 <meshBasicMaterial
-                    color="#ffffff"
+                    color={sceneColors.roadCurveGuide}
                     depthTest={false}
                     side={DoubleSide}
                     toneMapped={false}
@@ -1137,6 +1157,7 @@ function LongitudinalMarkingEditorPreview({
             createRoadMarkingGeometries(highlight === null ? [] : [highlight]),
         [highlight],
     );
+    useResourceDisposal(geometries, disposeRoadMarkingGeometries);
 
     if (!isActive || selection === null) {
         return null;
@@ -1281,6 +1302,7 @@ function TrafficControlMarkingEditorPreview({
             createRoadMarkingGeometries(candidate === null ? [] : [candidate]),
         [candidate],
     );
+    useResourceDisposal(candidateGeometries, disposeRoadMarkingGeometries);
     const highlightedGeometries: readonly RoadMarkingGeometry[] = useMemo(
         () =>
             createRoadMarkingGeometries(
@@ -1288,6 +1310,7 @@ function TrafficControlMarkingEditorPreview({
             ),
         [highlighted],
     );
+    useResourceDisposal(highlightedGeometries, disposeRoadMarkingGeometries);
 
     if (mode === null || selection === null) {
         return null;

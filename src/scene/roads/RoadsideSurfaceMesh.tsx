@@ -9,6 +9,10 @@ import {
 import { getRoadsideTextures } from '#/scene/roads/roadsideTexture';
 import type { RoadPavementLayout } from '#/roads/roadGeometry';
 import { sceneColors } from '#/shared/theme/colors';
+import {
+    disposeResource,
+    useResourceDisposal,
+} from '#/scene/useResourceDisposal';
 
 const ROADSIDE_ROUGHNESS: number = 0.88;
 
@@ -31,6 +35,7 @@ export function RoadsideSurfaceMesh({
         () => createRoadsideGeometry(layout, treatment),
         [layout, treatment],
     );
+    useResourceDisposal(geometry, disposeResource);
 
     if (treatment === 'none') {
         return null;

@@ -340,6 +340,17 @@ export function createRoadMarkingGeometries(
 /**
  * Creates one batched geometry for all white crosswalk stripe bars.
  */
+/**
+ * Disposes every geometry created by `createRoadMarkingGeometries`.
+ */
+export function disposeRoadMarkingGeometries(
+    markingGeometries: readonly RoadMarkingGeometry[],
+): void {
+    for (const markingGeometry of markingGeometries) {
+        markingGeometry.geometry.dispose();
+    }
+}
+
 export function createCrosswalkMarkingGeometry(
     stripes: readonly CrosswalkStripeMarking[],
 ): BufferGeometry {

@@ -56,18 +56,14 @@ import {
     type RoadMarkingStandard,
 } from '#/roads/markings/roadMarkingStandards';
 import { createRoadRenderLayout } from '#/roads/roadGeometry';
-import {
-    getTrafficControlMarkingOverrides,
-    hasLaneMovementConfigurationChanged,
-} from '#/roads/markings/roadMarkingConfiguration';
+import { getTrafficControlMarkingOverrides } from '#/roads/markings/roadMarkingConfiguration';
 import {
     buildMapCrosswalks,
     createCrossingStops,
 } from '#/scene/roads/mapCrosswalks';
 import {
-    hasTrafficSignalControllersChangedWithoutGeometry,
-    hasTrafficSignsChangedWithoutGeometry,
-    hasOnlyNonSignalMarkingChanges,
+    classifyNetworkSimulationChange,
+    type NetworkSimulationChange,
 } from '#/scene/vehicles/networkSimulationChanges';
 import { getEffectiveTrafficSignalControllers } from '#/traffic/signals/trafficSignalProgram';
 import {
@@ -142,73 +138,52 @@ export function VehicleSystem(): ReactElement {
     ]);
 
     useEffect(() => {
-        if (
-            simulationRef.current !== null &&
-            hasOnlyNonSignalMarkingChanges(
-                previousNetworkRef.current,
-                network,
-            ) &&
-            !hasLaneMovementConfigurationChanged(
-                previousNetworkRef.current,
-                network,
-            )
-        ) {
-            // A marking edit only moves stop positions. Running vehicles keep
-            // going on the unchanged lane graph.
-            simulationRef.current.updateCrossingStops(
-                createSimulationOptions(network, laneGraph).crossingStops ?? [],
-            );
-            previousNetworkRef.current = network;
-            return;
-        }
+        const change: NetworkSimulationChange = classifyNetworkSimulationChange(
+            previousNetworkRef.current,
+            network,
+        );
+        previousNetworkRef.current = network;
 
-        if (
-            simulationRef.current !== null &&
-            (hasLaneMovementConfigurationChanged(
-                previousNetworkRef.current,
-                network,
-            ) ||
-                hasTrafficSignsChangedWithoutGeometry(
-                    previousNetworkRef.current,
-                    network,
-                ) ||
-                hasTrafficSignalControllersChangedWithoutGeometry(
-                    previousNetworkRef.current,
-                    network,
-                ))
-        ) {
-            simulationRef.current = simulationRef.current.reconcileLaneGraph(
-                laneGraph,
-                createSimulationOptions(network, laneGraph),
-            );
-            if (
-                hasLaneMovementConfigurationChanged(
-                    previousNetworkRef.current,
-                    network,
-                )
-            ) {
+        switch (change) {
+            case 'none':
+                return;
+            case 'crossing-stops':
+                // A marking edit only moves stop positions. Running vehicles
+                // keep going on the unchanged lane graph.
+                simulationRef.current?.updateCrossingStops(
+                    createSimulationOptions(network, laneGraph).crossingStops ??
+                        [],
+                );
+                return;
+            case 'controls':
+            case 'lane-movements':
+                if (simulationRef.current !== null) {
+                    simulationRef.current =
+                        simulationRef.current.reconcileLaneGraph(
+                            laneGraph,
+                            createSimulationOptions(network, laneGraph),
+                        );
+                }
+                if (change === 'lane-movements') {
+                    automaticTrafficGeneratorRef.current =
+                        createAutomaticTrafficGenerator(laneGraph);
+                }
+                return;
+            case 'reset':
+                simulationRef.current = null;
                 automaticTrafficGeneratorRef.current =
                     createAutomaticTrafficGenerator(laneGraph);
-            }
-            previousNetworkRef.current = network;
-            return;
-        }
-
-        if (previousNetworkRef.current !== network) {
-            simulationRef.current = null;
-            automaticTrafficGeneratorRef.current =
-                createAutomaticTrafficGenerator(laneGraph);
-            previousNetworkRef.current = network;
-            useVehicleDemoStore.getState().setLeaderStopped(false);
-            useVehicleDemoStore.getState().setActiveVehicleCount(0);
-            useVehicleDemoStore
-                .getState()
-                .setStatus(
-                    useVehicleDemoStore.getState().automaticTrafficEnabled
-                        ? 'running'
-                        : 'idle',
-                );
-            useVehicleRoutingStore.getState().invalidateRoute();
+                useVehicleDemoStore.getState().setLeaderStopped(false);
+                useVehicleDemoStore.getState().setActiveVehicleCount(0);
+                useVehicleDemoStore
+                    .getState()
+                    .setStatus(
+                        useVehicleDemoStore.getState().automaticTrafficEnabled
+                            ? 'running'
+                            : 'idle',
+                    );
+                useVehicleRoutingStore.getState().invalidateRoute();
+                return;
         }
     }, [laneGraph, network]);
 

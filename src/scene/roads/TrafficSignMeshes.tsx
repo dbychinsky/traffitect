@@ -260,12 +260,15 @@ function PedestrianCrossingSignMesh({
             <group position={[0, TRAFFIC_SIGN_FACE_HEIGHT, 0.04]}>
                 <mesh>
                     <shapeGeometry args={[diamond]} />
-                    <meshBasicMaterial color="#f7c948" side={DoubleSide} />
+                    <meshBasicMaterial
+                        color={sceneColors.pedestrianSignFace}
+                        side={DoubleSide}
+                    />
                 </mesh>
                 <Text
                     anchorX="center"
                     anchorY="middle"
-                    color="#111827"
+                    color={sceneColors.pedestrianSignLegend}
                     depthOffset={-0.02}
                     fontSize={0.12}
                     position={[0, 0, 0.02]}
@@ -274,12 +277,15 @@ function PedestrianCrossingSignMesh({
                 </Text>
                 <mesh position={[0, -0.46, 0]}>
                     <planeGeometry args={[0.42, 0.18]} />
-                    <meshBasicMaterial color="#ffffff" side={DoubleSide} />
+                    <meshBasicMaterial
+                        color={sceneColors.pedestrianSignPlate}
+                        side={DoubleSide}
+                    />
                 </mesh>
                 <Text
                     anchorX="center"
                     anchorY="middle"
-                    color="#111827"
+                    color={sceneColors.pedestrianSignLegend}
                     depthOffset={-0.02}
                     fontSize={0.13}
                     position={[0, -0.46, 0.02]}

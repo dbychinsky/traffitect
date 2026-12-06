@@ -72,6 +72,7 @@ Undo and redo operate on committed road actions.
 Undo restores the previous road network snapshot, including its nodes and
 connections.
 A new road action after undo clears the redo history.
+Undo and Redo each keep at most 200 snapshots; the oldest are dropped.
 
 The curved road tool uses three clicks for one road: the first sets the start,
 the second sets the control point, and the third sets the end and commits the

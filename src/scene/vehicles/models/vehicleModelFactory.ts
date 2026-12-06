@@ -12,8 +12,10 @@ import { sceneColors } from '#/shared/theme/colors';
 import {
     addVehicleSignalLamps,
     applyVehicleSignalLamps,
+    createVehicleSignalLampGeometries,
     createVehicleSignalLampMaterials,
     turnVehicleSignalLampsOff,
+    type VehicleSignalLampGeometries,
     type VehicleSignalLampMaterials,
     type VehicleSignalLamps,
 } from '#/scene/vehicles/models/vehicleSignalLamps';
@@ -84,6 +86,12 @@ export function createVehicleModelPool(slotCount: number): VehicleModelPool {
         createHatchbackGeometries(hatchbackDefinition);
     const sedanGeometries: VehicleModelGeometries =
         createSedanGeometries(sedanDefinition);
+    const lampGeometries: Readonly<
+        Record<VehicleTypeId, VehicleSignalLampGeometries>
+    > = {
+        hatchback: createVehicleSignalLampGeometries(hatchbackDefinition),
+        sedan: createVehicleSignalLampGeometries(sedanDefinition),
+    };
     const slots: readonly VehicleModelSlot[] = Array.from(
         { length: Math.max(slotCount, 0) },
         () =>
@@ -92,6 +100,7 @@ export function createVehicleModelPool(slotCount: number): VehicleModelPool {
                 sedanGeometries,
                 materials,
                 lampMaterials,
+                lampGeometries,
             ),
     );
 
@@ -138,6 +147,9 @@ function createVehicleModelSlot(
     sedanGeometries: VehicleModelGeometries,
     materials: VehicleModelMaterials,
     lampMaterials: VehicleSignalLampMaterials,
+    lampGeometries: Readonly<
+        Record<VehicleTypeId, VehicleSignalLampGeometries>
+    >,
 ): VehicleModelSlot {
     const hatchback: Group = createHatchbackModel(
         hatchbackGeometries,
@@ -155,11 +167,13 @@ function createVehicleModelSlot(
             hatchback,
             getVehicleTypeDefinition('hatchback'),
             lampMaterials,
+            lampGeometries.hatchback,
         ),
         sedan: addVehicleSignalLamps(
             sedan,
             getVehicleTypeDefinition('sedan'),
             lampMaterials,
+            lampGeometries.sedan,
         ),
     };
 

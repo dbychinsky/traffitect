@@ -298,6 +298,37 @@ const INACTIVE_PAVEMENT_WORD_EDITING = Object.freeze({
     selectedPavementWordId: null,
 });
 
+/** Maximum number of Undo and Redo snapshots kept in memory. */
+export const MAXIMUM_HISTORY_ENTRIES: number = 200;
+
+/**
+ * Appends a snapshot to a history stack and drops the oldest ones beyond the
+ * limit.
+ */
+function pushHistoryEntry(
+    stack: readonly RoadNetwork[],
+    network: RoadNetwork,
+): readonly RoadNetwork[] {
+    const next: readonly RoadNetwork[] = [...stack, network];
+
+    return next.length > MAXIMUM_HISTORY_ENTRIES
+        ? next.slice(next.length - MAXIMUM_HISTORY_ENTRIES)
+        : next;
+}
+
+/**
+ * Clears selections and previews that refer to persisted network objects.
+ *
+ * Undo and Redo replace the network, so a picked-up crosswalk or pavement word
+ * may no longer exist. The active editing tool stays selected.
+ */
+const CLEARED_HISTORY_SELECTIONS = Object.freeze({
+    hoveredTrafficSignApproach: null,
+    selectedSegmentCrosswalkId: null,
+    hoveredPavementWord: null,
+    selectedPavementWordId: null,
+});
+
 /**
  * Provides the state and the actions of the road editor.
  */
@@ -383,7 +414,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                 return {
                     network: previousNetwork,
                     undoStack: state.undoStack.slice(0, -1),
-                    redoStack: [...state.redoStack, state.network],
+                    redoStack: pushHistoryEntry(state.redoStack, state.network),
                     draft: null,
                     hoveredRoadConnection: null,
                     hoveredRoadSegment: null,
@@ -392,6 +423,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                     selectedTrafficControlMarkingApproach: null,
                     hoveredLongitudinalMarking: null,
                     longitudinalMarkingAnchor: null,
+                    ...CLEARED_HISTORY_SELECTIONS,
                 };
             }),
         redo: () =>
@@ -405,7 +437,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
 
                 return {
                     network: nextNetwork,
-                    undoStack: [...state.undoStack, state.network],
+                    undoStack: pushHistoryEntry(state.undoStack, state.network),
                     redoStack: state.redoStack.slice(0, -1),
                     draft: null,
                     hoveredRoadConnection: null,
@@ -415,6 +447,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                     selectedTrafficControlMarkingApproach: null,
                     hoveredLongitudinalMarking: null,
                     longitudinalMarkingAnchor: null,
+                    ...CLEARED_HISTORY_SELECTIONS,
                 };
             }),
         setRoadMagnetEnabled: (isEnabled: boolean) =>
@@ -572,7 +605,10 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                     );
                     return {
                         network: network ?? withoutSign,
-                        undoStack: [...state.undoStack, state.network],
+                        undoStack: pushHistoryEntry(
+                            state.undoStack,
+                            state.network,
+                        ),
                         redoStack: [],
                     };
                 }
@@ -613,7 +649,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
 
                 return {
                     network,
-                    undoStack: [...state.undoStack, state.network],
+                    undoStack: pushHistoryEntry(state.undoStack, state.network),
                     redoStack: [],
                 };
             }),
@@ -714,7 +750,10 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                     ? state
                     : {
                           network,
-                          undoStack: [...state.undoStack, state.network],
+                          undoStack: pushHistoryEntry(
+                              state.undoStack,
+                              state.network,
+                          ),
                           redoStack: [],
                       };
             }),
@@ -760,7 +799,10 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                             state.network,
                             selection.marking.id,
                         ),
-                        undoStack: [...state.undoStack, state.network],
+                        undoStack: pushHistoryEntry(
+                            state.undoStack,
+                            state.network,
+                        ),
                         redoStack: [],
                         hoveredPavementWord: null,
                     };
@@ -809,7 +851,10 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                     ? state
                     : {
                           network,
-                          undoStack: [...state.undoStack, state.network],
+                          undoStack: pushHistoryEntry(
+                              state.undoStack,
+                              state.network,
+                          ),
                           redoStack: [],
                           hoveredPavementWord: null,
                           selectedPavementWordId: null,
@@ -846,7 +891,10 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                 return issues.length === 0
                     ? {
                           network: result.network,
-                          undoStack: [...state.undoStack, state.network],
+                          undoStack: pushHistoryEntry(
+                              state.undoStack,
+                              state.network,
+                          ),
                           redoStack: [],
                           hoveredRoadSegment: null,
                           roadEditNotice: null,
@@ -875,6 +923,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                           crosswalkEditMode: null,
                           ...INACTIVE_TRAFFIC_CONTROL_MARKING_EDITING,
                           ...INACTIVE_LONGITUDINAL_MARKING_EDITING,
+                          ...INACTIVE_PAVEMENT_WORD_EDITING,
                           hoveredCrosswalkApproach: null,
                           selectedSegmentCrosswalkId: null,
                       },
@@ -1009,7 +1058,10 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
 
                     return {
                         network: result.network,
-                        undoStack: [...state.undoStack, state.network],
+                        undoStack: pushHistoryEntry(
+                            state.undoStack,
+                            state.network,
+                        ),
                         redoStack: [],
                         draft: null,
                         isRoadToolActive: true,
@@ -1051,7 +1103,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
 
                 return {
                     network: result.network,
-                    undoStack: [...state.undoStack, state.network],
+                    undoStack: pushHistoryEntry(state.undoStack, state.network),
                     redoStack: [],
                     draft: null,
                     isRoadToolActive: true,
@@ -1195,7 +1247,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
 
                 return {
                     network: result.network,
-                    undoStack: [...state.undoStack, state.network],
+                    undoStack: pushHistoryEntry(state.undoStack, state.network),
                     redoStack: [],
                     hoveredTrafficControlMarking: null,
                     selectedTrafficControlMarkingApproach:
@@ -1281,7 +1333,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
 
                 return {
                     network: result.network,
-                    undoStack: [...state.undoStack, state.network],
+                    undoStack: pushHistoryEntry(state.undoStack, state.network),
                     redoStack: [],
                     longitudinalMarkingAnchor: result.anchor,
                 };
@@ -1331,7 +1383,10 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                     ? state
                     : {
                           network,
-                          undoStack: [...state.undoStack, state.network],
+                          undoStack: pushHistoryEntry(
+                              state.undoStack,
+                              state.network,
+                          ),
                           redoStack: [],
                       };
             }),
@@ -1351,7 +1406,10 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                     ? state
                     : {
                           network,
-                          undoStack: [...state.undoStack, state.network],
+                          undoStack: pushHistoryEntry(
+                              state.undoStack,
+                              state.network,
+                          ),
                           redoStack: [],
                       };
             }),
@@ -1372,7 +1430,10 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                     ? state
                     : {
                           network,
-                          undoStack: [...state.undoStack, state.network],
+                          undoStack: pushHistoryEntry(
+                              state.undoStack,
+                              state.network,
+                          ),
                           redoStack: [],
                       };
             }),
@@ -1392,7 +1453,10 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                     ? state
                     : {
                           network,
-                          undoStack: [...state.undoStack, state.network],
+                          undoStack: pushHistoryEntry(
+                              state.undoStack,
+                              state.network,
+                          ),
                           redoStack: [],
                       };
             }),
@@ -1421,14 +1485,17 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                     ? state
                     : {
                           network,
-                          undoStack: [...state.undoStack, state.network],
+                          undoStack: pushHistoryEntry(
+                              state.undoStack,
+                              state.network,
+                          ),
                           redoStack: [],
                       };
             }),
         replaceNetwork: (network: RoadNetwork) =>
             set((state) => ({
                 network,
-                undoStack: [...state.undoStack, state.network],
+                undoStack: pushHistoryEntry(state.undoStack, state.network),
                 redoStack: [],
                 draft: null,
                 isRoadToolActive: false,
@@ -1438,6 +1505,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                 crosswalkEditMode: null,
                 ...INACTIVE_TRAFFIC_CONTROL_MARKING_EDITING,
                 ...INACTIVE_LONGITUDINAL_MARKING_EDITING,
+                ...INACTIVE_PAVEMENT_WORD_EDITING,
                 hoveredCrosswalkApproach: null,
                 selectedSegmentCrosswalkId: null,
                 hoveredRoadConnection: null,
@@ -1597,7 +1665,7 @@ function applySegmentCrosswalkPlacement(
         ? state
         : {
               network,
-              undoStack: [...state.undoStack, state.network],
+              undoStack: pushHistoryEntry(state.undoStack, state.network),
               redoStack: [],
           };
 }
@@ -1615,7 +1683,7 @@ function applySegmentCrosswalkRemoval(
         ? state
         : {
               network,
-              undoStack: [...state.undoStack, state.network],
+              undoStack: pushHistoryEntry(state.undoStack, state.network),
               redoStack: [],
           };
 }

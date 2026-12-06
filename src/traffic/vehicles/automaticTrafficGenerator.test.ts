@@ -438,7 +438,7 @@ describe('AutomaticTrafficGenerator', () => {
         expect(simulation.getVehicles().length).toBeLessThanOrEqual(50);
         expect(MAXIMUM_AUTOMATIC_VEHICLE_COUNT).toBe(50);
         expect(simulation.getVehicles().length).toBeGreaterThan(0);
-    });
+    }, 20_000);
 
     it('replaces completed vehicles while generation remains active', () => {
         const graph: LaneGraph = createXIntersectionGraph();

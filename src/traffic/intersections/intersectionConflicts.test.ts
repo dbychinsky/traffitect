@@ -24,6 +24,27 @@ const NODES: readonly RoadNode[] = [
 ];
 
 describe('intersection conflict detection', () => {
+    it('shares the conflict graph of an immutable lane graph', () => {
+        const graph: LaneGraph = buildLaneGraph(
+            createNetwork([
+                createSegment('west-road', 'west', 'center'),
+                createSegment('east-road', 'center', 'east'),
+                createSegment('north-road', 'center', 'north'),
+            ]),
+        );
+        const mutableCopy: LaneGraph = { ...graph };
+
+        expect(buildIntersectionConflicts(graph)).toBe(
+            buildIntersectionConflicts(graph),
+        );
+        expect(buildIntersectionConflicts(mutableCopy)).not.toBe(
+            buildIntersectionConflicts(mutableCopy),
+        );
+        expect(buildIntersectionConflicts(mutableCopy)).toEqual(
+            buildIntersectionConflicts(graph),
+        );
+    });
+
     it('detects conflicts in valid X-intersection movements', () => {
         const graph: LaneGraph = buildLaneGraph(
             createNetwork([

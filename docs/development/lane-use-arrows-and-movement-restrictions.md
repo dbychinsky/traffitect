@@ -58,6 +58,8 @@ The US standard maps supported effective movement combinations to existing
 lane-use arrow designs.
 Arrows are placed along the incoming lane and remain clear of the junction,
 crosswalk, and traffic-control marking.
+The STOP-line clearance is measured from the upstream paint edge, its
+`stopDistance`, not from the junction-side edge.
 
 An arrow is rendered only when its configuration is visible, its lane has a
 safe effective movement set, and the standard provides a presentation for that

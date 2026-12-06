@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { createRoadNetwork } from '#/roads/network';
+import type { ApproachControl } from '#/roads/markings/roadMarkingConfiguration';
+import { createRoadNetwork, type RoadNetwork } from '#/roads/network';
 import {
+    classifyNetworkSimulationChange,
+    hasApproachControlsChangedWithoutGeometry,
     hasOnlyNonSignalMarkingChanges,
     hasTrafficSignalControllersChangedWithoutGeometry,
     hasTrafficSignsChangedWithoutGeometry,
@@ -43,3 +46,95 @@ describe('signal control changes', () => {
         expect(hasOnlyNonSignalMarkingChanges(network, edited)).toBe(false);
     });
 });
+
+describe('classifyNetworkSimulationChange', () => {
+    it('reports no change for the same network', () => {
+        const network = createRoadNetwork();
+
+        expect(classifyNetworkSimulationChange(network, network)).toBe('none');
+    });
+
+    it('keeps a crosswalk-only edit as a crossing-stop update', () => {
+        const network = createRoadNetwork();
+        const edited: RoadNetwork = {
+            ...network,
+            markingConfiguration: { crosswalks: [] },
+        };
+
+        expect(classifyNetworkSimulationChange(network, edited)).toBe(
+            'crossing-stops',
+        );
+    });
+
+    it('reconciles controls after an approach-control-only edit', () => {
+        const network: RoadNetwork = withApproachControls(
+            createRoadNetwork(),
+            [],
+        );
+        const edited: RoadNetwork = withApproachControls(network, [
+            { control: 'stop', nodeId: 'center', segmentId: 'west-road' },
+        ]);
+
+        expect(hasApproachControlsChangedWithoutGeometry(network, edited)).toBe(
+            true,
+        );
+        expect(classifyNetworkSimulationChange(network, edited)).toBe(
+            'controls',
+        );
+    });
+
+    it('ignores rebuilt but equal approach controls', () => {
+        const controls: readonly ApproachControl[] = [
+            { control: 'yield', nodeId: 'center', segmentId: 'west-road' },
+        ];
+        const network: RoadNetwork = withApproachControls(
+            createRoadNetwork(),
+            controls,
+        );
+        const edited: RoadNetwork = withApproachControls(network, [
+            ...controls.map((control) => ({ ...control })),
+        ]);
+
+        expect(classifyNetworkSimulationChange(network, edited)).toBe(
+            'crossing-stops',
+        );
+    });
+
+    it('reconciles controls after sign and signal edits', () => {
+        const network = createRoadNetwork();
+
+        expect(
+            classifyNetworkSimulationChange(network, {
+                ...network,
+                trafficSigns: [],
+            }),
+        ).toBe('controls');
+        expect(
+            classifyNetworkSimulationChange(network, {
+                ...network,
+                trafficSignalControllers: [],
+            }),
+        ).toBe('controls');
+    });
+
+    it('resets the simulation after a geometry edit', () => {
+        const network = createRoadNetwork();
+
+        expect(
+            classifyNetworkSimulationChange(network, {
+                ...network,
+                segments: [...network.segments],
+            }),
+        ).toBe('reset');
+    });
+});
+
+function withApproachControls(
+    network: RoadNetwork,
+    approachControls: readonly ApproachControl[],
+): RoadNetwork {
+    return {
+        ...network,
+        markingConfiguration: { approachControls, crosswalks: [] },
+    };
+}

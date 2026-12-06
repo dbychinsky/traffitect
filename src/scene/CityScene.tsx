@@ -2,6 +2,7 @@ import { Canvas, useThree } from '@react-three/fiber';
 import { useEffect, type ReactElement } from 'react';
 import { Vector3 } from 'three';
 import { BuildAreaBoundary } from '#/scene/BuildAreaBoundary';
+import { SceneErrorBoundary } from '#/scene/SceneErrorBoundary';
 import { MapCameraControls } from '#/scene/camera/MapCameraControls';
 import { LaneOverlay } from '#/scene/lanes/LaneOverlay';
 import { RoadEditorInput } from '#/scene/roads/RoadEditorInput';
@@ -15,6 +16,7 @@ import {
 } from '#/scene/camera/cameraConstants';
 import { SCENE_VISUAL_SURFACE_SIZE } from '#/scene/sceneConstants';
 import { sceneColors } from '#/shared/theme/colors';
+import { useRoadEditorStore } from '#/state/roadEditorStore';
 import { useViewStore } from '#/state/viewStore';
 import { TouchConstructionInput } from '#/scene/input/TouchConstructionInput';
 import { setDevRoadPointProjector } from '#/state/devNetworkExport';
@@ -27,6 +29,8 @@ interface SceneContentProps {
 function SceneContent({
     isLaneOverlayVisible,
 }: SceneContentProps): ReactElement {
+    const network = useRoadEditorStore((state) => state.network);
+
     useEffect(() => {
         useViewStore.getState().markSceneReady();
     }, []);
@@ -46,9 +50,13 @@ function SceneContent({
                 <meshBasicMaterial color={sceneColors.ground} />
             </mesh>
             <BuildAreaBoundary />
-            <RoadNetwork />
-            <RouteOverlay />
-            <VehicleSystem />
+            <SceneErrorBoundary label="Road network" resetKey={network}>
+                <RoadNetwork />
+            </SceneErrorBoundary>
+            <SceneErrorBoundary label="Vehicle traffic" resetKey={network}>
+                <RouteOverlay />
+                <VehicleSystem />
+            </SceneErrorBoundary>
             {import.meta.env.DEV ? <SceneDevDiagnostics /> : null}
             {import.meta.env.DEV && isLaneOverlayVisible ? (
                 <LaneOverlay />

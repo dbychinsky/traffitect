@@ -16,6 +16,10 @@ import {
     type LaneInspectionSelection,
 } from '#/traffic/lanes/laneInspection';
 import { sceneColors } from '#/shared/theme/colors';
+import {
+    disposeResource,
+    useResourceDisposal,
+} from '#/scene/useResourceDisposal';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 import {
     useVehicleRoutingStore,
@@ -200,6 +204,7 @@ function LaneDirectionArrow({
         () => createArrowGeometry(lane.centerline),
         [lane.centerline],
     );
+    useResourceDisposal(geometry, disposeResource);
 
     if (geometry === null) {
         return null;

@@ -1,6 +1,8 @@
 import {
     getHudTools,
+    getPavementWordTemplateId,
     getRoadProfileForHudTool,
+    isHudPavementWordTool,
     isHudRoadTool,
     isHudTrafficControlMarkingTool,
     type HudToolDefinition,
@@ -169,45 +171,4 @@ export function useEditorToolActions(
         handleSelectTool,
         selectedTool,
     };
-}
-
-function isHudPavementWordTool(
-    tool: HudToolId,
-): tool is
-    | 'word-stop'
-    | 'word-stop-ahead'
-    | 'word-yield-ahead'
-    | 'word-slow'
-    | 'word-only' {
-    return (
-        tool === 'word-stop' ||
-        tool === 'word-stop-ahead' ||
-        tool === 'word-yield-ahead' ||
-        tool === 'word-slow' ||
-        tool === 'word-only'
-    );
-}
-
-function getPavementWordTemplateId(
-    tool: Extract<
-        HudToolId,
-        | 'word-stop'
-        | 'word-stop-ahead'
-        | 'word-yield-ahead'
-        | 'word-slow'
-        | 'word-only'
-    >,
-): PavementWordEditorMode['templateId'] {
-    switch (tool) {
-        case 'word-stop':
-            return 'STOP';
-        case 'word-stop-ahead':
-            return 'STOP_AHEAD';
-        case 'word-yield-ahead':
-            return 'YIELD_AHEAD';
-        case 'word-slow':
-            return 'SLOW';
-        case 'word-only':
-            return 'ONLY';
-    }
 }

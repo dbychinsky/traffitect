@@ -229,7 +229,7 @@ function getRequiredDistanceFromJunction(
                   standard.laneUseArrows.approachClearance,
         trafficControlMarking === undefined
             ? 0
-            : trafficControlMarking.distanceFromJunction +
+            : trafficControlMarking.stopDistance +
                   standard.laneUseArrows.approachClearance,
     );
 }

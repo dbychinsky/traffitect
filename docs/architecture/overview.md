@@ -48,6 +48,11 @@ vehicle data.
 ### 3D Scene and Road Editor
 
 - `src/scene/CityScene.tsx` creates the R3F canvas.
+- `SceneErrorBoundary` wraps the road network and the vehicle layers.
+  A geometry failure replaces only the failed part with a short message, and
+  the part renders again when the road network changes, for example after Undo.
+- `useResourceDisposal` releases memoized geometries that are passed to R3F
+  through props, because R3F does not dispose them.
 - The scene currently contains a neutral background, a ground plane, ambient
   light, a directional light, map camera controls, and road rendering.
 - Camera movement is handled by the control component and is not stored in React
@@ -277,6 +282,9 @@ vehicle data.
   layout; `buildLaneGraph` and the asymmetric development fixtures share it.
   `createLaneGraphFromConnectivity` builds the `LaneGraph` from the result, and
   `Lane.roadProfile` accepts any `RoadProfileDefinition`.
+- `buildLaneGraph` caches the graph per `RoadNetwork` object in a `WeakMap`.
+  Road networks are replaced on every edit and are never mutated, so UI, scene,
+  and simulation code share one graph per network state.
 - `src/traffic/routing/coverageRoutes.ts` builds a deterministic route plan that
   covers every effective connection and lane.
   `RoutePlanTrafficSession` runs it through `AutomaticTrafficGenerator` and
@@ -358,6 +366,8 @@ vehicle data.
 - `src/traffic/intersections/intersectionConflicts.ts` derives a deterministic
   immutable conflict graph from the existing `LaneGraph` connections and
   trajectories.
+- The conflict graph is cached per immutable `LaneGraph`, so signal and
+  simulation code share it.
 - It analyzes short incoming and outgoing lane sections together with each
   connection trajectory inside a fixed 2.5-unit junction context.
 - The approach, trajectory, and departure form one continuous polyline per
@@ -595,9 +605,12 @@ vehicle data.
   It does not store per-frame vehicle data.
   `VehicleSystem` applies the preference to the domain generator while the
   fixed-step frame loop remains the only scheduler.
-- Road network changes reset the vehicle fleet and invalidate both calculated
-  routes.
+- Road geometry and topology changes reset the vehicle fleet and invalidate
+  both calculated routes.
   The endpoints remain available so each route can be calculated again.
+  Control-only and lane-movement edits reconcile the active simulation, and
+  paint-only marking edits update crossing stops, see
+  [Vehicle Routing](../features/vehicle-routing.md).
 
 ### Vehicle Types
 

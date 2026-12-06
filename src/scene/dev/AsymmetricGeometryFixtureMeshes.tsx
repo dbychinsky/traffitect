@@ -23,6 +23,10 @@ import {
 import type { LaneMovementType } from '#/traffic/lanes/laneGraph';
 import { LANE_MOVEMENT_COLORS } from '#/scene/dev/laneMovementColors';
 import { sceneColors } from '#/shared/theme/colors';
+import {
+    disposeResource,
+    useResourceDisposal,
+} from '#/scene/useResourceDisposal';
 
 const asphaltTextures = loadAsphaltTextures();
 const REFERENCE_PATH_ELEVATION: number = ROAD_ELEVATION + 0.025;
@@ -98,6 +102,7 @@ function RoadSectionMeshes({ section }: RoadSectionMeshesProps): ReactElement {
             ),
         [section],
     );
+    useResourceDisposal(geometry, disposeResource);
     const referencePath: readonly [number, number, number][] = useMemo(
         () =>
             section.referencePathPoints.map((point) => [
@@ -247,6 +252,7 @@ function RoadEndCapMesh({
                 : new CircleGeometry(cap.radius, ROAD_END_CAP_SEGMENTS),
         [cap],
     );
+    useResourceDisposal(geometry, disposeResource);
 
     if (cap === null || geometry === null) {
         return null;
@@ -325,6 +331,7 @@ function JunctionMesh({ junction }: JunctionMeshProps): ReactElement {
         () => createPolygonGeometry(junction.points, ROAD_ELEVATION),
         [junction.points],
     );
+    useResourceDisposal(geometry, disposeResource);
     const surfaceRendering = getRoadJunctionSurfaceRendering(false);
 
     return (

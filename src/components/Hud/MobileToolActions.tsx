@@ -11,7 +11,7 @@ import {
     type LanePositionSelection,
 } from '#/traffic/lanes/laneInspection';
 import type { LaneMovementOwner } from '#/traffic/lanes/laneMovementConfiguration';
-import { getLaneMovementEditorSelection } from '#/state/laneMovementEditing';
+import { findEditableLaneMovementOwner } from '#/state/laneMovementEditing';
 import {
     useVehicleRoutingStore,
     type RouteSelectionMode,
@@ -313,10 +313,8 @@ function useMobileToolAction(): MobileToolAction | null {
         targetPoint === null
             ? null
             : findClosestLanePosition(laneGraph.lanes, targetPoint);
-    const laneMovementOwner: LaneMovementOwner | null = getLaneMovementOwner(
-        laneGraph,
-        lanePosition,
-    );
+    const laneMovementOwner: LaneMovementOwner | null =
+        findEditableLaneMovementOwner(laneGraph, lanePosition?.laneId);
 
     if (isLaneMovementToolActive) {
         return {
@@ -364,30 +362,6 @@ function useMobileToolAction(): MobileToolAction | null {
     }
 
     return null;
-}
-
-function getLaneMovementOwner(
-    laneGraph: LaneGraph,
-    lanePosition: LanePositionSelection | null,
-): LaneMovementOwner | null {
-    const lane = laneGraph.lanes.find(
-        (candidate) => candidate.id === lanePosition?.laneId,
-    );
-
-    if (lane === undefined) {
-        return null;
-    }
-
-    const owner: LaneMovementOwner = {
-        direction: lane.direction,
-        laneIndex: lane.index,
-        nodeId: lane.endNodeId,
-        segmentId: lane.segmentId,
-    };
-    return getLaneMovementEditorSelection(laneGraph, owner).availableMovements
-        .length > 0
-        ? owner
-        : null;
 }
 
 function getTrafficSignActionLabel(mode: TrafficSignEditMode): string {

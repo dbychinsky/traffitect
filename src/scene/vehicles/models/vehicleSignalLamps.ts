@@ -32,6 +32,15 @@ export interface VehicleSignalLamps {
 /**
  * Contains the materials that all pooled lamps share.
  */
+/**
+ * Stores the signal lamp geometries of one vehicle type.
+ */
+export interface VehicleSignalLampGeometries {
+    readonly brake: BufferGeometry;
+    readonly headlightFlash: BufferGeometry;
+    readonly turn: BufferGeometry;
+}
+
 export interface VehicleSignalLampMaterials {
     readonly brake: MeshBasicMaterial;
     readonly headlightFlash: MeshBasicMaterial;
@@ -54,31 +63,46 @@ export function createVehicleSignalLampMaterials(): VehicleSignalLampMaterials {
 }
 
 /**
+ * Creates the signal lamp geometries of one vehicle type.
+ */
+export function createVehicleSignalLampGeometries(
+    definition: VehicleTypeDefinition,
+): VehicleSignalLampGeometries {
+    return {
+        brake: new BoxGeometry(
+            definition.length * 0.05,
+            definition.height * 0.14,
+            definition.width * 0.18,
+        ),
+        headlightFlash: new BoxGeometry(
+            definition.length * 0.06,
+            definition.height * 0.16,
+            definition.width * 0.24,
+        ),
+        turn: new BoxGeometry(
+            definition.length * 0.06,
+            definition.height * 0.14,
+            definition.width * 0.14,
+        ),
+    };
+}
+
+/**
  * Adds hidden turn signal and brake lamps to a vehicle model.
  *
  * The local X axis points forward and the local Z axis points to the right of
- * the vehicle, as for the rest of the model.
+ * the vehicle, as for the rest of the model. The geometries depend only on the
+ * vehicle type, so every model of the same type shares them.
  */
 export function addVehicleSignalLamps(
     model: Group,
     definition: VehicleTypeDefinition,
     materials: VehicleSignalLampMaterials,
+    geometries: VehicleSignalLampGeometries,
 ): VehicleSignalLamps {
-    const turnGeometry: BufferGeometry = new BoxGeometry(
-        definition.length * 0.06,
-        definition.height * 0.14,
-        definition.width * 0.14,
-    );
-    const brakeGeometry: BufferGeometry = new BoxGeometry(
-        definition.length * 0.05,
-        definition.height * 0.14,
-        definition.width * 0.18,
-    );
-    const headlightFlashGeometry: BufferGeometry = new BoxGeometry(
-        definition.length * 0.06,
-        definition.height * 0.16,
-        definition.width * 0.24,
-    );
+    const turnGeometry: BufferGeometry = geometries.turn;
+    const brakeGeometry: BufferGeometry = geometries.brake;
+    const headlightFlashGeometry: BufferGeometry = geometries.headlightFlash;
     const frontX: number = definition.length * 0.46;
     const rearX: number = -definition.length * 0.46;
     const sideZ: number = definition.width * 0.4;

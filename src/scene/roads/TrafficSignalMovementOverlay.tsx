@@ -1,21 +1,28 @@
-import { useEffect, useMemo, type ReactElement } from 'react';
+import {
+    useEffect,
+    useMemo,
+    useSyncExternalStore,
+    type ReactElement,
+} from 'react';
 import { BufferGeometry, Line, LineBasicMaterial, Vector3 } from 'three';
 import type { RoadNetwork } from '#/roads/network';
 import type { LaneGraph } from '#/traffic/lanes/laneGraph';
 import { buildIntersectionConflicts } from '#/traffic/intersections/intersectionConflicts';
 import type { TrafficSignalPhase } from '#/traffic/signals/trafficSignalProgram';
-import { getTrafficSignalPresentationSnapshot } from '#/traffic/signals/trafficSignalPresentation';
+import {
+    getTrafficSignalPresentationSnapshot,
+    subscribeToTrafficSignalPresentation,
+} from '#/traffic/signals/trafficSignalPresentation';
+import { sceneColors } from '#/shared/theme/colors';
 import { useHudStore } from '#/state/hudStore';
-import { useSyncExternalStore } from 'react';
-import { subscribeToTrafficSignalPresentation } from '#/traffic/signals/trafficSignalPresentation';
 import { useTrafficSignalPreviewStore } from '#/state/trafficSignalPreviewStore';
 
 const MOVEMENT_COLORS = Object.freeze({
-    conflicting: '#ff9d39',
-    inactive: '#aeb8c2',
-    permitted: '#3fe080',
-    stopped: '#ff5959',
-    transition: '#ffdc56',
+    conflicting: sceneColors.signalMovementConflicting,
+    inactive: sceneColors.signalMovementInactive,
+    permitted: sceneColors.signalMovementPermitted,
+    stopped: sceneColors.signalMovementStopped,
+    transition: sceneColors.signalMovementTransition,
 });
 
 interface TrafficSignalMovementOverlayProps {

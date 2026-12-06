@@ -9,6 +9,7 @@ import {
 } from '#/roads/model';
 import { isAsymmetricRoadToolsEnabled } from '#/config/asymmetricRoadFeature';
 import type { HudToolCategory, HudToolId } from '#/state/hudStore';
+import type { PavementWordEditorMode } from '#/state/roadEditorStore';
 
 /**
  * Describes a selectable editor tool in the shallow HUD catalogue.
@@ -232,6 +233,45 @@ export function isHudTrafficControlMarkingTool(
     tool: HudToolId | undefined,
 ): tool is Extract<HudToolId, 'stop-line' | 'yield-line'> {
     return tool === 'stop-line' || tool === 'yield-line';
+}
+
+type HudPavementWordToolId = Extract<
+    HudToolId,
+    | 'word-only'
+    | 'word-slow'
+    | 'word-stop'
+    | 'word-stop-ahead'
+    | 'word-yield-ahead'
+>;
+
+const PAVEMENT_WORD_TEMPLATE_IDS: Readonly<
+    Record<HudPavementWordToolId, PavementWordEditorMode['templateId']>
+> = Object.freeze({
+    'word-only': 'ONLY',
+    'word-slow': 'SLOW',
+    'word-stop': 'STOP',
+    'word-stop-ahead': 'STOP_AHEAD',
+    'word-yield-ahead': 'YIELD_AHEAD',
+});
+
+/**
+ * Narrows an editor tool to a pavement-word tool.
+ */
+export function isHudPavementWordTool(
+    tool: HudToolId | undefined,
+): tool is HudPavementWordToolId {
+    return (
+        tool !== undefined && Object.hasOwn(PAVEMENT_WORD_TEMPLATE_IDS, tool)
+    );
+}
+
+/**
+ * Returns the pavement-word template placed by a pavement-word tool.
+ */
+export function getPavementWordTemplateId(
+    tool: HudPavementWordToolId,
+): PavementWordEditorMode['templateId'] {
+    return PAVEMENT_WORD_TEMPLATE_IDS[tool];
 }
 
 /**

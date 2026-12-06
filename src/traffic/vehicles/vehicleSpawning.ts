@@ -12,13 +12,15 @@ import {
 } from '#/traffic/vehicles/vehicleTypes';
 import { resolveVehicleRoutePaths } from '#/traffic/vehicles/routePaths';
 import { VehicleSimulation } from '#/traffic/vehicles/vehicleSimulation';
+import {
+    DEFAULT_MINIMUM_FOLLOWING_GAP,
+    MAX_FOLLOWING_GAP_VARIATION,
+} from '#/traffic/vehicles/vehicleSimulationConstants';
 
 /**
  * Limits the number of vehicles requested for one manually configured route.
  */
 export const MAX_ROUTE_VEHICLE_COUNT: number = 50;
-const DEFAULT_FOLLOWING_GAP: number = 0.2;
-const MAX_FOLLOWING_GAP_VARIATION: number = 0.24;
 const SPAWN_CLEARANCE_BUFFER: number = 0.02;
 const MAX_REGISTERED_VEHICLE_LENGTH: number = LARGEST_VEHICLE_DIMENSIONS.length;
 
@@ -127,7 +129,7 @@ function getVehicleSpawnDistance(
             : getVehicleTypeDefinition(vehicleTypeId).length;
     const spacing: number =
         vehicleLength +
-        DEFAULT_FOLLOWING_GAP +
+        DEFAULT_MINIMUM_FOLLOWING_GAP +
         MAX_FOLLOWING_GAP_VARIATION +
         SPAWN_CLEARANCE_BUFFER;
 

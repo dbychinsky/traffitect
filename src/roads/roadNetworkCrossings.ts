@@ -54,11 +54,7 @@ export function collectCurvedRoadCrossings(
                 point: crossing.point,
                 candidateProgress: crossing.progress,
                 segmentId: segment.id,
-                segmentProgress: calculatePointProgressOnSegment(
-                    crossing.point,
-                    points[0],
-                    points[1],
-                )!,
+                segmentProgress: crossing.lineProgress,
             }),
         );
     });
@@ -170,11 +166,7 @@ export function collectSegmentCrossings(
                     point: crossing.point,
                     segmentId: segment.id,
                     segmentProgress: crossing.progress,
-                    candidateProgress: calculatePointProgressOnSegment(
-                        crossing.point,
-                        startPoint,
-                        endPoint,
-                    )!,
+                    candidateProgress: crossing.lineProgress,
                 })),
             );
             continue;

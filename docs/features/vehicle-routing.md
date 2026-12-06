@@ -274,8 +274,13 @@ intersection-priority rules.
 
 Road geometry or topology edits through construction, removal, splitting, Undo,
 or Redo invalidate both route calculations and reset the vehicle simulation.
-Lane-movement configuration edits and sign-only approach-control edits instead
-reconcile the active simulation against the updated LaneGraph and controls.
+Lane-movement configuration edits, traffic-signal program edits, and STOP/YIELD
+approach-control edits without a geometry change instead reconcile the active
+simulation against the updated LaneGraph and controls.
+Crosswalk and traffic-control paint edits only update vehicle crossing stops and
+keep both route calculations.
+`classifyNetworkSimulationChange()` in
+`src/scene/vehicles/networkSimulationChanges.ts` selects one of these outcomes.
 They preserve compatible vehicle runtimes and positions, simulation progress,
 pause state, and applicable courtesy and deadlock diagnostics. Vehicles whose
 routes become unavailable wait in place and can resume if a valid route returns.

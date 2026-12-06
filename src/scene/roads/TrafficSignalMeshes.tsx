@@ -10,6 +10,7 @@ import {
 } from 'three';
 import { useMemo, useRef, type ReactElement } from 'react';
 import type { RoadNetwork } from '#/roads/network';
+import { sceneColors } from '#/shared/theme/colors';
 import type { LaneGraph } from '#/traffic/lanes/laneGraph';
 import type { JunctionTrafficSignalController } from '#/traffic/signals/trafficSignalProgram';
 import { createTrafficSignalPlacements } from '#/traffic/signals/trafficSignalPlacement';
@@ -41,9 +42,16 @@ const STOP_LINE_GEOMETRY = new BoxGeometry(1, 0.025, 0.07);
 const STRAIGHT_ARROW_GEOMETRY = createArrowGeometry('straight');
 const LEFT_ARROW_GEOMETRY = createArrowGeometry('left');
 const RIGHT_ARROW_GEOMETRY = createArrowGeometry('right');
-const ACTIVE_COLORS = ['#fa3030', '#ffd447', '#23d36b'] as const;
-const INACTIVE_COLORS = ['#47191b', '#483d18', '#164226'] as const;
-const SIGNAL_LENS_BACKGROUND: string = '#101419';
+const ACTIVE_COLORS = [
+    sceneColors.trafficSignalRed,
+    sceneColors.trafficSignalYellow,
+    sceneColors.trafficSignalGreen,
+] as const;
+const INACTIVE_COLORS = [
+    sceneColors.trafficSignalRedOff,
+    sceneColors.trafficSignalYellowOff,
+    sceneColors.trafficSignalGreenOff,
+] as const;
 
 interface TrafficSignalMeshesProps {
     readonly graph: LaneGraph;
@@ -192,7 +200,7 @@ function TrafficSignalHead({
                     dispose={null}
                 >
                     <meshStandardMaterial
-                        color="#777d82"
+                        color={sceneColors.trafficSignalPole}
                         metalness={0.75}
                         roughness={0.35}
                     />
@@ -211,7 +219,7 @@ function TrafficSignalHead({
                 dispose={null}
             >
                 <meshStandardMaterial
-                    color="#777d82"
+                    color={sceneColors.trafficSignalPole}
                     metalness={0.75}
                     roughness={0.35}
                 />
@@ -230,7 +238,9 @@ function TrafficSignalHead({
                     scale={[stopLineLength, 1, 1]}
                     dispose={null}
                 >
-                    <meshBasicMaterial color="#f2f2ed" />
+                    <meshBasicMaterial
+                        color={sceneColors.trafficSignalStopLine}
+                    />
                 </mesh>
             ) : null}
             <group
@@ -239,7 +249,7 @@ function TrafficSignalHead({
             >
                 <mesh geometry={SIGNAL_HOUSING_GEOMETRY} dispose={null}>
                     <meshStandardMaterial
-                        color="#171a1d"
+                        color={sceneColors.trafficSignalHousing}
                         metalness={0.35}
                         roughness={0.6}
                     />
@@ -247,7 +257,9 @@ function TrafficSignalHead({
                 {[{ y: 0.075 }, { y: 0 }, { y: -0.075 }].map(({ y }, index) => (
                     <group key={index} position={[0, y, 0.03]}>
                         <mesh geometry={SIGNAL_LENS_GEOMETRY} dispose={null}>
-                            <meshBasicMaterial color={SIGNAL_LENS_BACKGROUND} />
+                            <meshBasicMaterial
+                                color={sceneColors.trafficSignalLens}
+                            />
                         </mesh>
                         <mesh
                             geometry={arrowGeometry}

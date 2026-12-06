@@ -129,10 +129,46 @@ const CONFLICT_CLEARANCE_EPSILON: number = 0.05;
  */
 const PARALLEL_SEGMENT_SINE: number = 0.25;
 
+const conflictGraphsByLaneGraph: WeakMap<LaneGraph, IntersectionConflictGraph> =
+    new WeakMap();
+
 /**
  * Builds immutable, symmetric movement conflicts for every valid junction.
+ *
+ * The result depends only on the lane graph. Frozen lane graphs, such as the
+ * output of `buildLaneGraph`, cannot change, so their result is cached and
+ * shared by every caller that validates or renders the same graph.
  */
 export function buildIntersectionConflicts(
+    laneGraph: LaneGraph,
+): IntersectionConflictGraph {
+    const isImmutable: boolean = isImmutableLaneGraph(laneGraph);
+    const cached: IntersectionConflictGraph | undefined = isImmutable
+        ? conflictGraphsByLaneGraph.get(laneGraph)
+        : undefined;
+    if (cached !== undefined) {
+        return cached;
+    }
+
+    const conflictGraph: IntersectionConflictGraph =
+        createIntersectionConflicts(laneGraph);
+    if (isImmutable) {
+        conflictGraphsByLaneGraph.set(laneGraph, conflictGraph);
+    }
+    return conflictGraph;
+}
+
+function isImmutableLaneGraph(laneGraph: LaneGraph): boolean {
+    return (
+        Object.isFrozen(laneGraph) &&
+        Object.isFrozen(laneGraph.connections) &&
+        Object.isFrozen(laneGraph.lanes) &&
+        Object.isFrozen(laneGraph.trajectories) &&
+        Object.isFrozen(laneGraph.trajectoryIssues)
+    );
+}
+
+function createIntersectionConflicts(
     laneGraph: LaneGraph,
 ): IntersectionConflictGraph {
     const unresolvedMovements: UnresolvedIntersectionMovement[] = [];

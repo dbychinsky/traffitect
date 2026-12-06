@@ -16,6 +16,8 @@ import {
 import type { HudToolCategory, HudToolId } from '#/state/hudStore';
 import {
     getAsymmetricRoadIconKind,
+    getPavementWordTemplateId,
+    isHudPavementWordTool,
     isHudTrafficControlMarkingTool,
 } from '#/components/Hud/editorToolRegistry';
 import type { RoadIconKind } from '#/components/RoadToolbar/RoadIcon';
@@ -52,7 +54,10 @@ import {
     type LaneGraph,
     type LaneMovementType,
 } from '#/traffic/lanes/laneGraph';
-import type { LaneMovementOwner } from '#/traffic/lanes/laneMovementConfiguration';
+import {
+    createLaneMovementOwnerKey,
+    type LaneMovementOwner,
+} from '#/traffic/lanes/laneMovementConfiguration';
 import {
     getLaneMovementEditorSelection,
     type LaneMovementEditorSelection,
@@ -64,12 +69,8 @@ import {
     getApproachControls,
     getLaneUseControlSignOverrides,
 } from '#/roads/markings/roadMarkingConfiguration';
-import {
-    buildLaneUseControlSigns,
-    type LaneUseControlSignPlacementIssue,
-} from '#/roads/laneUseControlSigns';
-import { getTrafficSigns } from '#/roads/trafficSigns';
-import { CURRENT_MAP_ROADSIDE_TREATMENT } from '#/config/roadsideTreatmentConfig';
+import type { LaneUseControlSignPlacementIssue } from '#/roads/laneUseControlSigns';
+import { resolveNetworkLaneUseControlSigns } from '#/scene/roads/laneUseControlSignResolution';
 import { useHudStore } from '#/state/hudStore';
 import { AutomaticTrafficSignalSettings } from '#/components/Hud/AutomaticTrafficSignalSettings';
 
@@ -193,6 +194,7 @@ function ApproachPrioritySettings({
     const nodeId = useApproachPriorityStore((state) => state.nodeId);
     const segmentId = useApproachPriorityStore((state) => state.segmentId);
     const network = useRoadEditorStore((state) => state.network);
+    const regionId = useRoadEditorStore((state) => state.mapSettings.regionId);
     const control = getApproachControls(network).find(
         (candidate) =>
             candidate.nodeId === nodeId && candidate.segmentId === segmentId,
@@ -213,14 +215,12 @@ function ApproachPrioritySettings({
         if (nodeId === null || segmentId === null || laneUseSignsAreHidden) {
             return null;
         }
-        return buildLaneUseControlSigns(network, buildLaneGraph(network), {
-            obstaclePositions: getTrafficSigns(network).map(
-                (sign) => sign.position,
-            ),
-            sidewalkWidth:
-                CURRENT_MAP_ROADSIDE_TREATMENT === 'sidewalk' ? 0.325 : 0,
-        });
-    }, [laneUseSignsAreHidden, network, nodeId, segmentId]);
+        return resolveNetworkLaneUseControlSigns(
+            network,
+            buildLaneGraph(network),
+            regionId,
+        );
+    }, [laneUseSignsAreHidden, network, nodeId, regionId, segmentId]);
     const laneUseSignDiagnostic: LaneUseControlSignPlacementIssue | null =
         laneUseSignResolution?.diagnostics.find(
             (diagnostic) =>
@@ -376,9 +376,7 @@ function LaneConnectorSettings({
     const hasUnavailable =
         owner !== null &&
         (graph.unavailableExplicitConnectionKeys ?? []).some((key) =>
-            key.startsWith(
-                `${owner.nodeId}:${owner.segmentId}:${owner.direction}:${owner.laneIndex}->`,
-            ),
+            key.startsWith(`${createLaneMovementOwnerKey(owner)}->`),
         );
     return (
         <SettingsPanel layout={layout} title="Lane Connector">
@@ -458,47 +456,6 @@ function PavementWordSettings({
             </div>
         </SettingsPanel>
     );
-}
-
-function isHudPavementWordTool(
-    tool: HudToolId | undefined,
-): tool is
-    | 'word-stop'
-    | 'word-stop-ahead'
-    | 'word-yield-ahead'
-    | 'word-slow'
-    | 'word-only' {
-    return (
-        tool === 'word-stop' ||
-        tool === 'word-stop-ahead' ||
-        tool === 'word-yield-ahead' ||
-        tool === 'word-slow' ||
-        tool === 'word-only'
-    );
-}
-
-function getPavementWordTemplateId(
-    tool: Extract<
-        HudToolId,
-        | 'word-stop'
-        | 'word-stop-ahead'
-        | 'word-yield-ahead'
-        | 'word-slow'
-        | 'word-only'
-    >,
-): PavementWordEditorMode['templateId'] {
-    switch (tool) {
-        case 'word-stop':
-            return 'STOP';
-        case 'word-stop-ahead':
-            return 'STOP_AHEAD';
-        case 'word-yield-ahead':
-            return 'YIELD_AHEAD';
-        case 'word-slow':
-            return 'SLOW';
-        case 'word-only':
-            return 'ONLY';
-    }
 }
 
 const LANE_MOVEMENT_OPTIONS: readonly {

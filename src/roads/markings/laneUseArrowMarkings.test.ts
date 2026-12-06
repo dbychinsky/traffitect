@@ -4,6 +4,8 @@ import { buildLaneGraph, type LaneGraph } from '#/traffic/lanes/laneGraph';
 import type { LaneMovementConfiguration } from '#/traffic/lanes/laneMovementConfiguration';
 import { DEFAULT_ROAD_MARKING_STANDARD } from '#/roads/markings/roadMarkingStandards';
 import { resolveLaneUseArrowMarkings } from '#/roads/markings/laneUseArrowMarkings';
+import type { RoadMarking } from '#/roads/markings/roadMarkings';
+import type { ResolvedTrafficControlMarking } from '#/roads/markings/trafficControlMarkings';
 import { createLaneMovementOwnerLaneId } from '#/traffic/lanes/laneMovementConfiguration';
 import {
     setLaneMovementEditorMovements,
@@ -28,6 +30,34 @@ describe('lane-use arrow markings', () => {
                 id: 'lane-use-arrow:center:west-road:forward:0',
                 symbol: { arrow: 'left', type: 'lane-use-arrow' },
             }),
+        );
+    });
+
+    it('measures STOP-line clearance from the upstream paint edge', () => {
+        const network: RoadNetwork = createCustomMovementNetwork(['left']);
+        const graph: LaneGraph = buildLaneGraph(network);
+        const getArrowJunctionEdge = (stopDistance: number): number => {
+            const marking: RoadMarking | undefined =
+                resolveLaneUseArrowMarkings(
+                    graph,
+                    network.markingConfiguration?.laneMovements ?? [],
+                    DEFAULT_ROAD_MARKING_STANDARD,
+                    [],
+                    [createStopLine(2, stopDistance)],
+                ).find(
+                    (candidate) =>
+                        candidate.id ===
+                        'lane-use-arrow:center:west-road:forward:0',
+                );
+            if (marking?.kind !== 'pavement-symbol') {
+                throw new Error('Expected a lane-use arrow.');
+            }
+            return Math.max(...marking.polygons.flat().map((point) => point.x));
+        };
+
+        expect(getArrowJunctionEdge(2) - getArrowJunctionEdge(2.4)).toBeCloseTo(
+            0.4,
+            6,
         );
     });
 
@@ -285,5 +315,35 @@ function createSegment(
         id,
         profile: 'four-lane',
         startNodeId,
+    };
+}
+
+function createStopLine(
+    distanceFromJunction: number,
+    stopDistance: number,
+): ResolvedTrafficControlMarking {
+    return {
+        distanceFromJunction,
+        marking: {
+            color: 'white',
+            id: 'stop-line:center:west-road',
+            kind: 'stop-line',
+            parent: { id: 'center|west-road', type: 'approach' },
+            path: {
+                endDistance: 1,
+                points: [
+                    { x: -distanceFromJunction, z: 0 },
+                    { x: -distanceFromJunction, z: 1 },
+                ],
+                startDistance: 0,
+            },
+            role: 'traffic-control',
+            width: 0.3,
+        },
+        nodeId: 'center',
+        segmentId: 'west-road',
+        source: 'automatic',
+        stopDistance,
+        type: 'stop-line',
     };
 }
