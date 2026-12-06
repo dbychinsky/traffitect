@@ -19,6 +19,7 @@ import {
     type TrafficIntensity,
     type VehicleDemoState,
     type VehicleDemoCommandRequest,
+    type VehicleDemoStatus,
 } from '#/state/vehicleDemoStore';
 import {
     useVehicleRoutingStore,
@@ -29,7 +30,14 @@ import {
 } from '#/state/vehicleRoutingStore';
 import { buildLaneGraph, type LaneGraph } from '#/traffic/lanes/laneGraph';
 import { findShortestRoute } from '#/traffic/routing/routeFinder';
-import { AutomaticTrafficGenerator } from '#/traffic/vehicles/automaticTrafficGenerator';
+import {
+    AutomaticTrafficGenerator,
+    type AutomaticTrafficGenerationResult,
+} from '#/traffic/vehicles/automaticTrafficGenerator';
+import {
+    registerDevTrafficInspection,
+    type DevTrafficSessionSnapshot,
+} from '#/state/devTrafficInspection';
 import {
     VehicleSimulation,
     type VehicleSimulationOptions,
@@ -66,11 +74,13 @@ import {
     type NetworkSimulationChange,
 } from '#/scene/vehicles/networkSimulationChanges';
 import { getEffectiveTrafficSignalControllers } from '#/traffic/signals/trafficSignalProgram';
+import { buildIntersectionConflicts } from '#/traffic/intersections/intersectionConflicts';
 import {
     clearTrafficSignalPresentation,
     publishTrafficSignalPresentation,
 } from '#/traffic/signals/trafficSignalPresentation';
 import type { CalculatedRoute, RoutingResult } from '#/traffic/routing/model';
+import type { Vehicle } from '#/traffic/vehicles/vehicleModel';
 
 const MAX_RENDER_FRAME_DELTA_SECONDS: number = 0.05;
 const EMPTY_TRAFFIC_SIGNAL_NODE_IDS: readonly string[] = Object.freeze([]);
@@ -79,7 +89,6 @@ const VEHICLE_SLOT_INDICES: readonly number[] = Array.from(
     { length: MAX_ROUTE_VEHICLE_COUNT * ROUTE_SLOT_IDS.length },
     (_, index) => index,
 );
-
 /**
  * Runs and renders the routed vehicle fleet without React frame state.
  */
@@ -109,6 +118,10 @@ export function VehicleSystem(): ReactElement {
     const spawnBatchIdRef: RefObject<number> = useRef(0);
     const automaticTrafficGeneratorRef: RefObject<AutomaticTrafficGenerator | null> =
         useRef<AutomaticTrafficGenerator | null>(null);
+    const spawnedVehicleIdsRef: RefObject<Set<string>> = useRef(new Set());
+    const observedConnectionIdsRef: RefObject<Set<string>> = useRef(new Set());
+    const spawnAttemptCountRef: RefObject<number> = useRef(0);
+    const lastSpawnAttemptReasonRef: RefObject<string | null> = useRef(null);
     const presentedSignalNodeIdsRef: RefObject<Set<string>> = useRef<
         Set<string>
     >(new Set());
@@ -173,6 +186,12 @@ export function VehicleSystem(): ReactElement {
                 simulationRef.current = null;
                 automaticTrafficGeneratorRef.current =
                     createAutomaticTrafficGenerator(laneGraph);
+                clearDevTrafficHistory(
+                    spawnedVehicleIdsRef.current,
+                    observedConnectionIdsRef.current,
+                );
+                spawnAttemptCountRef.current = 0;
+                lastSpawnAttemptReasonRef.current = null;
                 useVehicleDemoStore.getState().setLeaderStopped(false);
                 useVehicleDemoStore.getState().setActiveVehicleCount(0);
                 useVehicleDemoStore
@@ -236,8 +255,35 @@ export function VehicleSystem(): ReactElement {
     }, []);
 
     useEffect(() => {
+        if (!import.meta.env.DEV) {
+            return;
+        }
+
+        return registerDevTrafficInspection(() =>
+            createDevTrafficSessionSnapshot(
+                simulationRef.current,
+                laneGraphRef.current,
+                spawnedVehicleIdsRef.current,
+                observedConnectionIdsRef.current,
+                spawnAttemptCountRef.current,
+                lastSpawnAttemptReasonRef.current,
+                useVehicleDemoStore.getState().status,
+            ),
+        );
+    }, []);
+
+    useEffect(() => {
         if (command.type === 'none') {
             return;
+        }
+
+        if (command.type === 'reset') {
+            clearDevTrafficHistory(
+                spawnedVehicleIdsRef.current,
+                observedConnectionIdsRef.current,
+            );
+            spawnAttemptCountRef.current = 0;
+            lastSpawnAttemptReasonRef.current = null;
         }
 
         applyVehicleCommand(
@@ -293,6 +339,10 @@ export function VehicleSystem(): ReactElement {
             ? performance.now()
             : 0;
         simulation.advance(Math.min(delta, MAX_RENDER_FRAME_DELTA_SECONDS));
+        recordTraversedConnections(
+            simulation.getVehicles(),
+            observedConnectionIdsRef.current,
+        );
         const signalNodeIds: readonly string[] =
             simulation.getTrafficSignalNodeIds();
         if (previousSignalNodeIdsRef.current !== signalNodeIds) {
@@ -316,12 +366,20 @@ export function VehicleSystem(): ReactElement {
         const generatorStartMilliseconds: number = isMeasuring
             ? performance.now()
             : 0;
-        advanceAutomaticTraffic(
-            Math.min(delta, MAX_RENDER_FRAME_DELTA_SECONDS),
-            simulation,
-            automaticTrafficGeneratorRef,
-            laneGraphRef.current,
-        );
+        const generationResult: AutomaticTrafficGenerationResult | null =
+            advanceAutomaticTraffic(
+                Math.min(delta, MAX_RENDER_FRAME_DELTA_SECONDS),
+                simulation,
+                automaticTrafficGeneratorRef,
+                laneGraphRef.current,
+            );
+        if (generationResult?.isAttempted === true) {
+            spawnAttemptCountRef.current += 1;
+            lastSpawnAttemptReasonRef.current = generationResult.reason;
+            if (generationResult.vehicle !== null) {
+                spawnedVehicleIdsRef.current.add(generationResult.vehicle.id);
+            }
+        }
         generatorMilliseconds = isMeasuring
             ? performance.now() - generatorStartMilliseconds
             : 0;
@@ -519,15 +577,99 @@ function advanceAutomaticTraffic(
     simulation: VehicleSimulation,
     generatorRef: MutableRefObject<AutomaticTrafficGenerator | null>,
     graph: LaneGraph,
-): void {
+): AutomaticTrafficGenerationResult | null {
     const demoState: VehicleDemoState = useVehicleDemoStore.getState();
 
     if (!demoState.automaticTrafficEnabled || demoState.status === 'paused') {
-        return;
+        return null;
     }
 
     generatorRef.current ??= createAutomaticTrafficGenerator(graph);
-    generatorRef.current.advance(elapsedSeconds, simulation);
+    return generatorRef.current.advance(elapsedSeconds, simulation);
+}
+
+function recordTraversedConnections(
+    vehicles: readonly Vehicle[],
+    observedConnectionIds: Set<string>,
+): void {
+    for (const vehicle of vehicles) {
+        if (vehicle.path?.kind === 'connection') {
+            observedConnectionIds.add(vehicle.path.id);
+        }
+    }
+}
+
+function clearDevTrafficHistory(
+    spawnedVehicleIds: Set<string>,
+    observedConnectionIds: Set<string>,
+): void {
+    spawnedVehicleIds.clear();
+    observedConnectionIds.clear();
+}
+
+function createDevTrafficSessionSnapshot(
+    simulation: VehicleSimulation | null,
+    laneGraph: LaneGraph,
+    spawnedVehicleIds: Set<string>,
+    observedConnectionIds: Set<string>,
+    spawnAttemptCount: number,
+    lastSpawnAttemptReason: string | null,
+    status: VehicleDemoStatus,
+): DevTrafficSessionSnapshot | null {
+    if (simulation === null) {
+        return null;
+    }
+
+    const diagnostics = simulation.getTrafficDiagnostics();
+    const junctionMetrics = simulation.getJunctionMetrics();
+
+    return {
+        activeVehicles: simulation.getVehicles().map((vehicle) => ({
+            id: vehicle.id,
+            movementState: vehicle.movementState,
+            path:
+                vehicle.path === null
+                    ? null
+                    : { id: vehicle.path.id, kind: vehicle.path.kind },
+            position:
+                vehicle.position === null
+                    ? null
+                    : {
+                          x: vehicle.position.x,
+                          z: vehicle.position.z,
+                      },
+            progress: vehicle.progress,
+            speed: vehicle.speed,
+        })),
+        blockingDiagnostics: {
+            blockedVehicleIds: diagnostics.blockedVehicleIds,
+            blockingDependencies: diagnostics.blockingDependencies,
+            deadlockedVehicleIds: diagnostics.deadlockedVehicleIds,
+            deadlockGroups: diagnostics.deadlockGroups,
+            movingVehicleIds: diagnostics.movingVehicleIds,
+            waitingVehicleIds: diagnostics.waitingVehicleIds,
+        },
+        completedRouteCount: simulation.getCompletedVehicleCount(),
+        conflictingConnectionPairs: buildIntersectionConflicts(
+            laneGraph,
+        ).conflicts.map((conflict) => ({
+            firstConnectionId: conflict.firstConnectionId,
+            nodeId: conflict.nodeId,
+            secondConnectionId: conflict.secondConnectionId,
+        })),
+        junctionMetrics: {
+            blockedExitAdmissionDenials:
+                junctionMetrics.blockedExitAdmissionDenials,
+            successfulJunctionExits: junctionMetrics.successfulJunctionExits,
+            totalJunctionAdmissions: junctionMetrics.totalJunctionAdmissions,
+        },
+        lastSpawnAttemptReason,
+        observedConnectionIds: [...observedConnectionIds],
+        simulationTimeSeconds: simulation.getSimulationTimeSeconds(),
+        spawnAttemptCount,
+        spawnedVehicleIds: [...spawnedVehicleIds],
+        status,
+    };
 }
 
 interface VehiclePerformanceRendererState {

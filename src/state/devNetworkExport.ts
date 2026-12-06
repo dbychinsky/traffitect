@@ -41,6 +41,10 @@ import {
     type JunctionTrafficSignalController,
     type TrafficSignalPhase,
 } from '#/traffic/signals/trafficSignalProgram';
+import {
+    inspectDevTrafficSession,
+    type DevTrafficSessionSnapshot,
+} from '#/state/devTrafficInspection';
 
 /**
  * Development helpers exposed on `window.traffitect` for bug reports.
@@ -62,6 +66,10 @@ export interface TraffitectDevTools {
      * Returns detached road topology and lane graph data for browser assertions.
      */
     readonly inspectRoadNetwork: () => DevRoadNetworkSnapshot;
+    /**
+     * Returns detached active traffic and simulation diagnostics.
+     */
+    readonly inspectTrafficSession: () => DevTrafficSessionSnapshot | null;
 }
 
 /**
@@ -1384,6 +1392,7 @@ export function registerDevNetworkExport(): void {
                 })),
             };
         },
+        inspectTrafficSession: inspectDevTrafficSession,
     };
 }
 

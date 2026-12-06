@@ -859,6 +859,13 @@ export class VehicleSimulation {
     }
 
     /**
+     * Returns elapsed simulation time, excluding wall-clock time while paused.
+     */
+    getSimulationTimeSeconds(): number {
+        return this.simulationSeconds;
+    }
+
+    /**
      * Returns the net longitudinal gap from one active vehicle to its leader.
      */
     getFollowingGap(followerId: VehicleId, leaderId: VehicleId): number | null {

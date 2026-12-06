@@ -60,13 +60,16 @@ npx playwright test e2e/asymmetric-roads.desktop.spec.ts \
 ```
 
 The default command runs only the desktop project.
-The desktop regression suite contains at least 14 independent road-construction
-scenarios: A01-A09, A11-A14 and A17.
-It covers asymmetric profiles, curved construction, road continuation,
-mixed-profile junctions, removal, Undo/Redo, network import/export and standard
-road compatibility.
-A10 traffic simulation acceptance and A15-A16 mobile construction remain out of
-scope.
+The desktop regression suite contains 20 independent scenarios: 14 road
+construction scenarios (A01-A09, A11-A14 and A17) and six A10 automatic traffic
+scenarios.
+Construction coverage includes asymmetric profiles, curved construction, road
+continuation, mixed-profile junctions, removal, Undo/Redo, network import/export
+and standard road compatibility.
+A10 covers both straight asymmetric orientations, curved roads, mixed-profile
+T-junction and four-way traversal, concurrent four-way approaches, and traffic
+pause, resume and reset controls.
+A15-A16 mobile construction remain out of scope.
 Mobile portrait and landscape projects are configured for later mobile specs.
 
 ## Directory Structure and Artifacts
@@ -111,6 +114,10 @@ state.
 `window.traffitect.inspectRoadNetwork()` reports detached node and segment
 topology, physical lanes, candidate and effective lane connections, trajectory
 issues, and unavailable movement configuration keys.
+`window.traffitect.inspectTrafficSession()` reports detached active vehicle
+positions and routes, completed routes, automatic spawn attempts, observed
+connections, junction admission metrics, conflicting connections, and blocking
+diagnostics.
 Do not expose mutable collections, state setters, privileged mutation methods,
 or production-only internals.
 
@@ -127,6 +134,12 @@ For a failing scenario, preserve the minimal reproduction, relevant assertion de
 ## 3D and Geometry Limitations
 
 Passing E2E tests does not prove that roads join visually, junction surfaces are continuous, vehicles follow smooth paths, or collision-free motion holds between sampled frames. Review rendered geometry, actual vehicle movement, and meaningful camera angles. For reported visual defects, compare before-and-after visual evidence where possible.
+
+Traffic E2E snapshots and screenshots are sampled browser evidence. The
+concurrent-junction scenario checks sampled connection occupancy and requires
+bounded completion after spawning stops; it does not prove collision safety
+between browser samples. Fixed-step traffic tests separately verify collision,
+route traversal, and junction conflict invariants.
 
 Do not carry old road geometry, routing, lane graph, or intersection assumptions into new scenarios without confirming that they match the newly approved architecture.
 

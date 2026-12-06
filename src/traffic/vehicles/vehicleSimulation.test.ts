@@ -177,9 +177,19 @@ describe('VehicleSimulation', () => {
         simulation.spawn('vehicle-1');
         simulation.advance(0.09);
         expect(simulation.getVehicle()?.position?.x).toBe(-10);
+        expect(simulation.getSimulationTimeSeconds()).toBe(0);
 
         simulation.advance(0.01);
         expect(simulation.getVehicle()?.position?.x).toBeCloseTo(-9.8);
+        expect(simulation.getSimulationTimeSeconds()).toBeCloseTo(0.1);
+
+        simulation.pause();
+        simulation.advance(0.5);
+        expect(simulation.getSimulationTimeSeconds()).toBeCloseTo(0.1);
+
+        simulation.resume();
+        simulation.advance(0.1);
+        expect(simulation.getSimulationTimeSeconds()).toBeCloseTo(0.2);
     });
 
     it('uses the default fixed step when a non-positive value is configured', () => {

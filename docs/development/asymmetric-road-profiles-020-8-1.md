@@ -919,29 +919,31 @@ No defect was confirmed, so no production fix or regression test was added.
 Traffic traversal, mixed-profile junctions, removal behavior and mobile touch
 construction remain unaccepted by this browser run.
 
-## Automated browser acceptance (020.8.1d.5)
+## Automated browser acceptance (020.8.1d.6)
 
-The current automated desktop acceptance matrix is recorded in
+The automated desktop acceptance matrix is recorded in
 [`asymmetric-road-browser-acceptance-020-8-1d-3.md`](./asymmetric-road-browser-acceptance-020-8-1d-3.md).
-The desktop suite ran on baseline commit
-`4ceb16bc9b1cc692265cd94eb920a3a97dbd13fa` before changes and passed all seven
-existing scenarios.
-After the checkpoint changes, all 14 desktop scenarios passed.
+At checkpoint `020.8.1d.6`, all 20 desktop scenarios passed: the 14 road
+construction scenarios and six A10 automatic traffic scenarios.
 
-The suite exercises the actual editor with catalogue controls and Canvas
-pointer input.
-Read-only development diagnostics verify topology and lane connections.
-The HTML report contains preview and committed screenshots for visual review.
-Curved construction, road continuations, the mixed-profile T-junction and the
-four-way intersection were reviewed.
-No visible pavement gap, wedge or deformation was observed in the captured
-screenshots.
+The A10 suite exercises the actual editor with catalogue controls and Canvas
+pointer input on straight asymmetric roads in both orientations, a curve, a
+mixed-profile T-junction, and a mixed-profile four-way intersection.
+Detached development-only snapshots and report attachments record traffic
+progress, junction activity, sampled conflict occupancy, and post-spawn drain.
+The browser suite passed its bounded drain checks with every spawned route
+completed and no reported deadlocked vehicle.
+Existing fixed-step tests independently cover route traversal, pavement
+containment, collision avoidance, simultaneous arrivals, and conflicting
+movement waits.
+Browser snapshots do not establish collision safety between samples.
 
 No browser runtime errors were observed.
 Vite reported the existing warning
 `THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.`
+Mobile construction A15-A16 remains unaccepted.
 No production defect was reproduced, so no production fix was required.
-A10 traffic behavior and A15-A16 mobile construction remain out of scope.
+A15-A16 mobile construction remains out of scope.
 
 ## Remaining work
 

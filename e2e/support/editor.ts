@@ -296,6 +296,23 @@ export async function inspectRoadNetwork(
 }
 
 /**
+ * Reads a detached snapshot of active and completed automatic traffic.
+ */
+export async function inspectTrafficSession(
+    page: Page,
+): Promise<E2ETrafficSessionSnapshot> {
+    const snapshot = await page.evaluate(
+        () => window.traffitect?.inspectTrafficSession() ?? null,
+    );
+
+    if (snapshot === null) {
+        throw new Error('The development traffic inspector is unavailable.');
+    }
+
+    return snapshot;
+}
+
+/**
  * Collects browser console errors and uncaught page exceptions.
  */
 export function collectBrowserErrors(page: Page): BrowserError[] {
@@ -317,33 +334,46 @@ export function collectBrowserErrors(page: Page): BrowserError[] {
 }
 
 /**
- * Starts automatic traffic and waits for at least one active vehicle.
+ * Starts automatic traffic at high intensity and verifies a real spawn.
  */
 export async function startAndObserveAutomaticTraffic(
     page: Page,
-): Promise<number> {
+    testInfo: TestInfo,
+): Promise<E2ETrafficSessionSnapshot> {
     await page.getByRole('button', { name: 'Expand traffic window' }).click();
     await page.getByRole('button', { name: 'Automatic traffic' }).click();
+    await page.getByRole('slider', { name: 'Traffic intensity' }).press('End');
+    await expect(page.getByText('High', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Start traffic' }).click();
-    await expect(
-        page.getByRole('status', { name: 'Automatic traffic generating' }),
-    ).toBeVisible();
+    await expect(page.getByText('Automatic traffic generating')).toBeVisible();
 
-    await expect
-        .poll(async () => getActiveVehicleCount(page))
-        .toBeGreaterThan(0);
+    try {
+        await expect
+            .poll(
+                async () =>
+                    (await inspectTrafficSession(page)).spawnAttemptCount,
+                { timeout: 20_000 },
+            )
+            .toBeGreaterThan(0);
+        await expect
+            .poll(
+                async () =>
+                    (await inspectTrafficSession(page)).spawnedVehicleIds
+                        .length,
+                { timeout: 20_000 },
+            )
+            .toBeGreaterThan(0);
+    } catch (error) {
+        const snapshot: E2ETrafficSessionSnapshot =
+            await inspectTrafficSession(page);
+        await testInfo.attach('traffic-start-diagnostics', {
+            body: JSON.stringify(snapshot, null, 2),
+            contentType: 'application/json',
+        });
+        throw error;
+    }
 
-    return getActiveVehicleCount(page);
-}
-
-async function getActiveVehicleCount(page: Page): Promise<number> {
-    const activeVehicleSummary = page
-        .getByRole('region', { name: 'Vehicle route controls' })
-        .getByText(/Active vehicles:/);
-    const summary: string | null = await activeVehicleSummary.textContent();
-    const match = summary?.match(/Active vehicles:\s*(\d+)/);
-
-    return match === undefined || match === null ? 0 : Number(match[1]);
+    return inspectTrafficSession(page);
 }
 
 function isExportedRoadNetwork(

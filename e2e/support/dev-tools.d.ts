@@ -67,11 +67,62 @@ interface E2EExportedRoadNetwork {
     }[];
 }
 
+interface E2ETrafficVehicle {
+    readonly id: string;
+    readonly movementState: 'running' | 'paused' | 'completed' | 'unavailable';
+    readonly path: {
+        readonly id: string;
+        readonly kind: 'lane' | 'connection';
+    } | null;
+    readonly position: E2ERoadPoint | null;
+    readonly progress: number;
+    readonly speed: number;
+}
+
+interface E2ETrafficSessionSnapshot {
+    readonly activeVehicles: readonly E2ETrafficVehicle[];
+    readonly blockingDiagnostics: {
+        readonly blockedVehicleIds: readonly string[];
+        readonly blockingDependencies: readonly {
+            readonly vehicleId: string;
+            readonly dependencies: readonly {
+                readonly blockerId: string;
+                readonly reason: string;
+            }[];
+        }[];
+        readonly deadlockedVehicleIds: readonly string[];
+        readonly deadlockGroups: readonly {
+            readonly vehicleIds: readonly string[];
+            readonly durationSeconds: number;
+        }[];
+        readonly movingVehicleIds: readonly string[];
+        readonly waitingVehicleIds: readonly string[];
+    };
+    readonly completedRouteCount: number;
+    readonly conflictingConnectionPairs: readonly {
+        readonly firstConnectionId: string;
+        readonly nodeId: string;
+        readonly secondConnectionId: string;
+    }[];
+    readonly junctionMetrics: {
+        readonly blockedExitAdmissionDenials: number;
+        readonly successfulJunctionExits: number;
+        readonly totalJunctionAdmissions: number;
+    };
+    readonly lastSpawnAttemptReason: string | null;
+    readonly observedConnectionIds: readonly string[];
+    readonly simulationTimeSeconds: number;
+    readonly spawnAttemptCount: number;
+    readonly spawnedVehicleIds: readonly string[];
+    readonly status: string;
+}
+
 interface E2ETraffitectDevTools {
     readonly exportNetwork: () => string;
     readonly projectRoadPoint: (point: E2ERoadPoint) => E2EScreenPoint | null;
     readonly inspectRoadEditor: () => E2ERoadEditorSnapshot;
     readonly inspectRoadNetwork: () => E2ERoadNetworkSnapshot;
+    readonly inspectTrafficSession: () => E2ETrafficSessionSnapshot | null;
 }
 
 interface Window {
