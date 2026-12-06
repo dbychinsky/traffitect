@@ -689,12 +689,14 @@ describe('unsupported infrastructure on asymmetric roads', () => {
         expect(getEditor().network).toBe(signalized);
     });
 
-    it('does not place pedestrian crossing signs from the balanced pavement edge of an asymmetric road', () => {
+    it('places pedestrian crossing signs from the signed pavement edges of an asymmetric road', () => {
         const crosswalk = {
             approach: { nodeId: 'node-1', segmentId: 'segment-1' },
             center: { x: 0, z: 0 },
+            crossingDirection: { x: 0, z: 1 },
             id: 'crosswalk',
             kind: 'segment',
+            roadEdgeOffsets: [-0.625, 0.625],
             travelDirection: { x: 1, z: 0 },
         } as unknown as Parameters<
             typeof buildPedestrianCrossingSignAssemblies
@@ -707,13 +709,20 @@ describe('unsupported infrastructure on asymmetric roads', () => {
                 'US',
             ),
         ).toHaveLength(2);
-        expect(
-            buildPedestrianCrossingSignAssemblies(
-                [crosswalk],
-                new Map([['segment-1', 'asymmetric-2-forward-3-backward']]),
-                'US',
-            ),
-        ).toEqual([]);
+        const asymmetricSigns = buildPedestrianCrossingSignAssemblies(
+            [
+                {
+                    ...crosswalk,
+                    roadEdgeOffsets: [-1.875, 1.25] as const,
+                },
+            ],
+            new Map([['segment-1', 'asymmetric-2-forward-3-backward']]),
+            'US',
+        );
+
+        expect(asymmetricSigns).toHaveLength(2);
+        expect(asymmetricSigns[0]?.position.z).toBeCloseTo(1.49);
+        expect(asymmetricSigns[1]?.position.z).toBeCloseTo(-2.115);
     });
 });
 

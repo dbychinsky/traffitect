@@ -184,6 +184,207 @@ test('A18 constructs and edits asymmetric longitudinal markings', async ({
         .toHaveLength(1);
 });
 
+test('A19 places and restores a pedestrian crossing on an asymmetric road', async ({
+    page,
+}, testInfo) => {
+    await selectRoadTool(page, 'Three-lane road 1+2');
+    await constructRoad(
+        page,
+        testInfo,
+        ROAD_START,
+        ROAD_END,
+        'asymmetric-1-forward-2-backward',
+        1,
+    );
+    const crosswalkTool = page.getByRole('button', {
+        name: 'Crosswalk',
+        exact: true,
+    });
+    if (!(await crosswalkTool.isVisible())) {
+        await page
+            .getByRole('button', { name: 'Markings', exact: true })
+            .click();
+    }
+    await crosswalkTool.click();
+    await page.getByRole('button', { name: 'Place crosswalk' }).click();
+    const crossingPoint = await worldToCanvasPoint(page, { x: 0, z: 0 });
+    await page.mouse.click(crossingPoint.x, crossingPoint.y);
+
+    await expect
+        .poll(async () => {
+            const network = await readExportedNetwork(page);
+            return network.markingConfiguration?.segmentCrosswalks ?? [];
+        })
+        .toHaveLength(1);
+    await page.mouse.wheel(0, -500);
+    await page.mouse.move(10, 700);
+    await page.waitForTimeout(300);
+    await page.screenshot({
+        path: 'docs/development/images/asymmetric-signs-A19-crosswalk.png',
+    });
+    await page.getByRole('button', { name: 'Undo last road action' }).click();
+    await expect
+        .poll(async () => {
+            const network = await readExportedNetwork(page);
+            return network.markingConfiguration?.segmentCrosswalks ?? [];
+        })
+        .toHaveLength(0);
+    await page.getByRole('button', { name: 'Redo last road action' }).click();
+    await expect
+        .poll(async () => {
+            const network = await readExportedNetwork(page);
+            return network.markingConfiguration?.segmentCrosswalks ?? [];
+        })
+        .toHaveLength(1);
+});
+
+test('A20 places STOP and YIELD controls on an asymmetric junction approach', async ({
+    page,
+}, testInfo) => {
+    await selectRoadTool(page, 'Three-lane road 1+2');
+    await constructRoad(
+        page,
+        testInfo,
+        { x: -8, z: 0 },
+        { x: 0, z: 0 },
+        'asymmetric-1-forward-2-backward',
+        1,
+    );
+    await selectRoadTool(page, 'Three-lane road 1+2');
+    await constructRoad(
+        page,
+        testInfo,
+        { x: 0, z: 0 },
+        { x: 0, z: 8 },
+        'asymmetric-1-forward-2-backward',
+        2,
+    );
+    await constructRoad(
+        page,
+        testInfo,
+        { x: 0, z: 0 },
+        { x: 8, z: 0 },
+        'asymmetric-1-forward-2-backward',
+        3,
+    );
+    await page.getByRole('button', { name: 'Signs', exact: true }).click();
+    const stopSignTool = page.getByRole('button', {
+        name: 'STOP sign',
+        exact: true,
+    });
+    await stopSignTool.click();
+    await page.getByRole('button', { name: 'Place STOP sign' }).click();
+    const approachPoint = await worldToCanvasPoint(page, { x: -2, z: 0 });
+    await page.mouse.click(approachPoint.x, approachPoint.y);
+    await expect
+        .poll(async () => (await readExportedNetwork(page)).trafficSigns ?? [])
+        .toEqual([expect.objectContaining({ type: 'stop' })]);
+    await page.mouse.wheel(0, -500);
+    await page.mouse.move(10, 700);
+    await page.waitForTimeout(300);
+    await page.screenshot({
+        path: 'docs/development/images/asymmetric-signs-A20-stop.png',
+    });
+
+    await page.getByRole('button', { name: 'Place YIELD sign' }).click();
+    await page.mouse.click(approachPoint.x, approachPoint.y);
+    await expect
+        .poll(async () => (await readExportedNetwork(page)).trafficSigns ?? [])
+        .toEqual([expect.objectContaining({ type: 'yield' })]);
+    await page.getByRole('button', { name: 'Undo last road action' }).click();
+    await expect
+        .poll(async () => (await readExportedNetwork(page)).trafficSigns ?? [])
+        .toEqual([expect.objectContaining({ type: 'stop' })]);
+    await page.getByRole('button', { name: 'Redo last road action' }).click();
+    await expect
+        .poll(async () => (await readExportedNetwork(page)).trafficSigns ?? [])
+        .toEqual([expect.objectContaining({ type: 'yield' })]);
+    await page.mouse.wheel(0, -500);
+    await page.mouse.move(10, 700);
+    await page.waitForTimeout(300);
+    await page.screenshot({
+        path: 'docs/development/images/asymmetric-signs-A20-yield.png',
+    });
+});
+
+test('A21 edits lane-use movements on an asymmetric approach', async ({
+    page,
+}, testInfo) => {
+    await selectRoadTool(page, 'Three-lane road 1+2');
+    await constructRoad(
+        page,
+        testInfo,
+        { x: -8, z: 0 },
+        { x: 0, z: 0 },
+        'asymmetric-1-forward-2-backward',
+        1,
+    );
+    await selectRoadTool(page, 'Three-lane road 1+2');
+    await constructRoad(
+        page,
+        testInfo,
+        { x: 0, z: 0 },
+        { x: 0, z: 8 },
+        'asymmetric-1-forward-2-backward',
+        2,
+    );
+    await constructRoad(
+        page,
+        testInfo,
+        { x: 0, z: 0 },
+        { x: 8, z: 0 },
+        'asymmetric-1-forward-2-backward',
+        3,
+    );
+    await page.getByRole('button', { name: 'Markings', exact: true }).click();
+    await page.getByRole('button', { name: 'Lane-use arrows' }).click();
+    const lanePoint = await worldToCanvasPoint(page, { x: 0.3, z: 2 });
+    await page.mouse.click(lanePoint.x, lanePoint.y);
+    await page.getByRole('button', { name: 'Show lane-use arrow' }).click();
+    await expect
+        .poll(
+            async () =>
+                (await readExportedNetwork(page)).markingConfiguration
+                    ?.laneMovements ?? [],
+        )
+        .toHaveLength(1);
+    await page.getByRole('button', { name: 'Undo last road action' }).click();
+    await expect
+        .poll(
+            async () =>
+                (await readExportedNetwork(page)).markingConfiguration
+                    ?.laneMovements ?? [],
+        )
+        .toHaveLength(0);
+    await page.getByRole('button', { name: 'Redo last road action' }).click();
+    await expect
+        .poll(
+            async () =>
+                (await readExportedNetwork(page)).markingConfiguration
+                    ?.laneMovements ?? [],
+        )
+        .toHaveLength(1);
+    await page.getByRole('button', { name: 'SLOW pavement word' }).click();
+    await page
+        .getByRole('button', { name: 'Place SLOW pavement word' })
+        .click();
+    const wordPoint = await worldToCanvasPoint(page, { x: -5, z: 0 });
+    await page.mouse.click(wordPoint.x, wordPoint.y);
+    await expect
+        .poll(
+            async () =>
+                (await readExportedNetwork(page)).markingConfiguration
+                    ?.pavementWords ?? [],
+        )
+        .toEqual([expect.objectContaining({ templateId: 'SLOW' })]);
+    await page.mouse.wheel(0, -500);
+    await page.mouse.move(10, 700);
+    await page.waitForTimeout(300);
+    await page.screenshot({
+        path: 'docs/development/images/asymmetric-signs-A21-lane-use.png',
+    });
+});
+
 test('A11 Undo and Redo restore the road network', async ({
     page,
 }, testInfo) => {

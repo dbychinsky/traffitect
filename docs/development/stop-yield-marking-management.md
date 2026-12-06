@@ -86,6 +86,9 @@ The minimum and maximum setback are regional values in
 A marking spans every incoming lane at the chosen distance and follows the
 local lane tangent, so curved, one-way, two-way, and four-lane approaches use
 the same code path.
+Asymmetric approaches use only their incoming physical lanes, so the marking
+ends at the signed edges of the directional lane groups rather than at an
+assumed half-width.
 
 ## Sign and marking independence
 

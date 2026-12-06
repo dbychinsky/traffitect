@@ -65,12 +65,42 @@ interface E2EExportedRoadNetwork {
         readonly id: string;
         readonly profile: string;
     }[];
+    readonly trafficSigns?: readonly {
+        readonly id: string;
+        readonly nodeId: string;
+        readonly segmentId: string;
+        readonly type: 'stop' | 'yield';
+    }[];
     readonly markingConfiguration?: {
+        readonly segmentCrosswalks?: readonly {
+            readonly distanceAlongSegment: number;
+            readonly id: string;
+            readonly segmentId: string;
+        }[];
         readonly longitudinalMarkings?: readonly {
             readonly boundary: string;
             readonly pattern: string;
             readonly role: string;
             readonly segmentId: string;
+        }[];
+        readonly laneMovements?: readonly {
+            readonly allowedMovements?: readonly (
+                'left' | 'straight' | 'right'
+            )[];
+            readonly arrowVisibility: 'hidden' | 'visible';
+            readonly direction: 'forward' | 'backward';
+            readonly laneIndex: number;
+            readonly mode: string;
+            readonly nodeId: string;
+            readonly segmentId: string;
+        }[];
+        readonly pavementWords?: readonly {
+            readonly distanceAlongSegment: number;
+            readonly direction: 'forward' | 'backward';
+            readonly id: string;
+            readonly laneIndex: number;
+            readonly segmentId: string;
+            readonly templateId: string;
         }[];
     };
 }

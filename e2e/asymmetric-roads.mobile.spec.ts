@@ -221,6 +221,79 @@ test('A15/A16 preserves and cancels curved touch construction drafts', async ({
     );
 });
 
+test('A19 places an asymmetric-road crosswalk through mobile editing controls', async ({
+    page,
+}, testInfo) => {
+    const orientation = getMobileOrientation(testInfo);
+    await touchButton(page, 'Roads');
+    await selectRoadToolByTouch(page, 'Three-lane road 1+2');
+    await touchButton(page, 'Expand tool settings');
+    await touchButton(page, 'Toggle camera controls');
+    const network = await buildStraightRoadByTouch(
+        page,
+        testInfo,
+        'asymmetric-1-forward-2-backward',
+        false,
+    );
+    const segment = network.segments[0];
+    if (segment === undefined) {
+        throw new Error('Expected the mobile asymmetric road.');
+    }
+
+    await touchButton(page, 'Return to tool selection');
+    await touchButton(page, 'Markings');
+    await touchButton(page, 'Crosswalk');
+    const panDirections = [
+        'Pan map left',
+        'Pan map right',
+        'Pan map up',
+        'Pan map down',
+    ] as const;
+    const placeCrossingButton = page.getByRole('button', {
+        name: 'Place crossing',
+    });
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+        if (await placeCrossingButton.isEnabled()) {
+            break;
+        }
+        await touchButton(page, panDirections[attempt % panDirections.length]);
+    }
+    await expect(placeCrossingButton).toBeEnabled();
+    await touchButton(page, 'Place crossing');
+
+    await expect
+        .poll(async () => {
+            const exportedNetwork = await readExportedNetwork(page);
+            return (
+                exportedNetwork.markingConfiguration?.segmentCrosswalks ?? []
+            );
+        })
+        .toHaveLength(1);
+    await page.getByRole('button', { name: 'Undo last road action' }).tap();
+    await expect
+        .poll(async () => {
+            const exportedNetwork = await readExportedNetwork(page);
+            return (
+                exportedNetwork.markingConfiguration?.segmentCrosswalks ?? []
+            );
+        })
+        .toHaveLength(0);
+    await page.getByRole('button', { name: 'Redo last road action' }).tap();
+    await expect
+        .poll(async () => {
+            const exportedNetwork = await readExportedNetwork(page);
+            return (
+                exportedNetwork.markingConfiguration?.segmentCrosswalks ?? []
+            );
+        })
+        .toHaveLength(1);
+    await attachCanvasScreenshot(
+        page,
+        testInfo,
+        `${orientation}-asymmetric-crosswalk`,
+    );
+});
+
 test('A15/A16 continues asymmetric roads into a mixed-profile T-junction', async ({
     page,
 }, testInfo) => {

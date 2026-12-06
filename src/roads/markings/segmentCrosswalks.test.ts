@@ -17,6 +17,7 @@ import {
 } from '#/roads/markings/roadMarkings';
 import { buildPedestrianCrossingSignAssemblies } from '#/roads/pedestrianCrossingSigns';
 import { buildLaneGraph } from '#/traffic/lanes/laneGraph';
+import { getRoadProfileDescriptor } from '#/roads/model';
 
 describe('segment crosswalks', () => {
     it('places multiple crossings on a straight two-way road without changing topology', () => {
@@ -134,6 +135,38 @@ describe('segment crosswalks', () => {
         ).toHaveLength(0);
     });
 
+    it.each([
+        ['asymmetric-1-forward-2-backward', 1, 2],
+        ['asymmetric-2-forward-1-backward', 2, 1],
+        ['asymmetric-2-forward-3-backward', 2, 3],
+        ['asymmetric-3-forward-2-backward', 3, 2],
+    ] as const)(
+        'places both crossing signs outside the signed pavement edges for %s',
+        (profile, forwardLaneCount, backwardLaneCount) => {
+            const network = requireNetwork(
+                setSegmentCrosswalkMarking(
+                    createStraightNetwork(profile),
+                    'main',
+                    8,
+                ),
+            );
+            const signs = buildSigns(network);
+            const descriptor = getRoadProfileDescriptor(profile);
+
+            expect(signs).toHaveLength(2);
+            expect(signs.map((sign) => sign.direction.x)).toEqual([1, -1]);
+            expect(signs[0]?.position.z).toBeCloseTo(
+                descriptor.rightBoundaryOffset + 0.24,
+            );
+            expect(signs[1]?.position.z).toBeCloseTo(
+                descriptor.leftBoundaryOffset - 0.24,
+            );
+            expect(forwardLaneCount + backwardLaneCount).toBe(
+                descriptor.totalLaneCount,
+            );
+        },
+    );
+
     it('removes longitudinal paint through the crossing and resumes afterward', () => {
         const network = requireNetwork(
             setSegmentCrosswalkMarking(
@@ -232,7 +265,13 @@ function resolveCrosswalks(network: RoadNetwork) {
 }
 
 function createStraightNetwork(
-    profile: 'one-way-one-lane' | 'two-lane',
+    profile:
+        | 'one-way-one-lane'
+        | 'two-lane'
+        | 'asymmetric-1-forward-2-backward'
+        | 'asymmetric-2-forward-1-backward'
+        | 'asymmetric-2-forward-3-backward'
+        | 'asymmetric-3-forward-2-backward',
 ): RoadNetwork {
     return {
         nodes: [

@@ -20,6 +20,8 @@ The 020.8.1d.2 asymmetric road construction tools checkpoint is complete for dev
 The 020.8.1d.7 mobile portrait and landscape browser acceptance checkpoint is
 complete for Chromium device emulation.
 The 020.8.1e.1 asymmetric longitudinal road-marking checkpoint is complete.
+The 020.8.1e.2 asymmetric non-signalized traffic infrastructure checkpoint is
+complete.
 
 ## Profile model
 
@@ -998,12 +1000,51 @@ marking geometry before and after commit.
 ![Committed asymmetric longitudinal markings](./images/asymmetric-markings-A18-committed.png)
 
 The development construction gate remains enabled.
-Pedestrian crossing signs, signal heads, signal admission, and asymmetric
-profile transitions remain unsupported.
+Signal heads, signal admission, and asymmetric profile transitions remain
+unsupported.
+
+## Non-signalized infrastructure (020.8.1e.2)
+
+The existing physical lane graph and signed road-profile descriptor now drive
+the pedestrian warning-sign placements for both junction and manually placed
+crossings.
+Signs use the actual signed pavement edge for their direction rather than half
+of the total road width.
+Automatic and manual crosswalk geometry continues to use physical lane
+endpoints, and the existing clipping pipeline removes longitudinal paint under
+crossing stripes.
+
+STOP and YIELD signs, their automatic control markings, stop-distance
+calculation, and directional approach ownership use the incoming physical lanes
+of each approach.
+Control markings span only those lanes and derive their bounds from lane edges.
+Lane-use arrows and pavement words remain lane-owned; automatic roadside
+lane-use signs use effective lane connections and physical lane ordering rather
+than total pavement width.
+Existing overrides, restore-automatic behavior, network persistence, history,
+and segment ownership continue through the shared configuration pipeline.
+
+The desktop Playwright scenarios A19, A20, and A21 use the editor controls and
+Canvas interactions to place crossings and signs, edit lane-use arrow
+visibility, and exercise Undo/Redo.
+Mobile A19 verifies crosswalk placement and Undo/Redo in portrait and landscape.
+The checked-in screenshots were visually inspected:
+
+![Asymmetric pedestrian crossing and warning signs](./images/asymmetric-signs-A19-crosswalk.png)
+
+![Asymmetric STOP sign at an asymmetric T-junction](./images/asymmetric-signs-A20-stop.png)
+
+![Asymmetric YIELD sign at an asymmetric T-junction](./images/asymmetric-signs-A20-yield.png)
+
+![Lane-use arrow editing on an asymmetric approach](./images/asymmetric-signs-A21-lane-use.png)
+
+The development construction gate remains enabled.
+Signal heads, signal poles, and signal admission are not part of this
+checkpoint.
+Unequal profile transitions and transition markings inside mixed-profile
+junctions remain unsupported.
+Physical Android and iOS devices were not tested.
 
 ## Remaining work
 
-The 020.8.1e.1 checkpoint implements asymmetric longitudinal markings only.
-Pedestrian crossing sign placement, signal heads and poles, and signal
-admission remain future work; the development gate stays enabled.
-Transitions between unequal profiles are not implemented.
+The next checkpoint, 020.8.1e.3, has not been started.

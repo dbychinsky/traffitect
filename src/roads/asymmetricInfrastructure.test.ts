@@ -1,0 +1,235 @@
+import { describe, expect, it } from 'vitest';
+import {
+    ASYMMETRIC_ROAD_PROFILES,
+    createAsymmetricTJunctionNetwork,
+    createMixedFourWayNetwork,
+    connectRoad,
+} from '#/roads/asymmetricNetwork.fixture';
+import { buildLaneUseControlSigns } from '#/roads/laneUseControlSigns';
+import { buildLaneGraph } from '#/traffic/lanes/laneGraph';
+import { DEFAULT_ROAD_MARKING_STANDARD } from '#/roads/markings/roadMarkingStandards';
+import { resolveLaneUseArrowMarkings } from '#/roads/markings/laneUseArrowMarkings';
+import {
+    createSegmentRoadCrosswalk,
+    buildRoadCrosswalks,
+} from '#/roads/markings/crosswalkMarkings';
+import { buildPedestrianCrossingSignAssemblies } from '#/roads/pedestrianCrossingSigns';
+import { createRoadRenderLayout } from '#/roads/roadGeometry';
+import { resolveTrafficControlMarkings } from '#/roads/markings/trafficControlMarkings';
+import {
+    createTrafficSignApproachAnchor,
+    createTrafficSignPlacements,
+} from '#/traffic/signs/trafficSignPlacement';
+import { createRoadNetwork } from '#/roads/network';
+
+const ASYMMETRIC_APPROACH_NETWORKS = ASYMMETRIC_ROAD_PROFILES.map(
+    (profile, index) => {
+        const center = { x: 0, z: 0 };
+        const profileNetwork = connectRoad(
+            createRoadNetwork(),
+            { x: -10, z: 0 },
+            center,
+            profile,
+        );
+        return connectRoad(
+            profileNetwork,
+            center,
+            { x: 0, z: 10 },
+            index % 2 === 0 ? 'two-lane' : 'four-lane',
+        );
+    },
+);
+
+describe('asymmetric road infrastructure', () => {
+    it.each(ASYMMETRIC_ROAD_PROFILES)(
+        'builds manual crossings and signs from the signed edges of %s',
+        (profile) => {
+            const path = [
+                { x: -10, z: 0 },
+                { x: 10, z: 0 },
+            ] as const;
+            const crossing = createSegmentRoadCrosswalk(
+                'crossing',
+                'road',
+                profile,
+                path,
+                10,
+                DEFAULT_ROAD_MARKING_STANDARD,
+            );
+            if (crossing === null) {
+                throw new Error('Expected a valid segment crossing.');
+            }
+            const signs = buildPedestrianCrossingSignAssemblies(
+                [crossing],
+                new Map([['road', profile]]),
+                'US',
+            );
+
+            expect(
+                crossing.roadEdgeOffsets[1] - crossing.roadEdgeOffsets[0],
+            ).toBeCloseTo((profile.includes('3-') ? 5 : 3) * 0.625);
+            expect(signs).toHaveLength(2);
+            expect(signs[0]?.position.z).toBeGreaterThan(
+                crossing.roadEdgeOffsets[1],
+            );
+            expect(signs[1]?.position.z).toBeLessThan(
+                crossing.roadEdgeOffsets[0],
+            );
+        },
+    );
+
+    it('places one warning sign on each incoming asymmetric junction crossing', () => {
+        const network = createAsymmetricTJunctionNetwork();
+        const graph = buildLaneGraph(network);
+        const crossings = buildRoadCrosswalks(
+            createRoadRenderLayout(network),
+            graph,
+            {
+                roadsideTreatment: 'sidewalk',
+                standard: DEFAULT_ROAD_MARKING_STANDARD,
+            },
+        );
+        const signs = buildPedestrianCrossingSignAssemblies(
+            crossings,
+            new Map(
+                network.segments.map((segment) => [
+                    segment.id,
+                    segment.profile,
+                ]),
+            ),
+            'US',
+        );
+
+        expect(crossings.length).toBeGreaterThan(0);
+        expect(signs).toHaveLength(crossings.length);
+        expect(signs.every((sign) => sign.crosswalkId !== '')).toBe(true);
+    });
+
+    it.each([...ASYMMETRIC_APPROACH_NETWORKS, createMixedFourWayNetwork()])(
+        'resolves traffic-control lines using only incoming physical lanes',
+        (network) => {
+            const graph = buildLaneGraph(network);
+            const signs = createTrafficSignPlacements(network, graph).map(
+                (placement, index) => ({
+                    ...placement,
+                    id: `test-sign:${index}`,
+                    type:
+                        index % 2 === 0
+                            ? ('stop' as const)
+                            : ('yield' as const),
+                }),
+            );
+            const markings = resolveTrafficControlMarkings(
+                graph,
+                signs,
+                DEFAULT_ROAD_MARKING_STANDARD,
+            );
+
+            expect(markings.length).toBeGreaterThan(0);
+            for (const resolved of markings) {
+                const approachLanes = graph.lanes.filter(
+                    (lane) =>
+                        lane.endNodeId === resolved.nodeId &&
+                        lane.segmentId === resolved.segmentId,
+                );
+                expect(approachLanes.length).toBeGreaterThan(0);
+                if (resolved.marking.kind === 'stop-line') {
+                    expect(resolved.marking.path.points).toHaveLength(2);
+                    const sign = signs.find(
+                        (candidate) =>
+                            candidate.nodeId === resolved.nodeId &&
+                            candidate.segmentId === resolved.segmentId,
+                    );
+                    const anchor =
+                        sign === undefined
+                            ? null
+                            : createTrafficSignApproachAnchor(graph, sign);
+                    if (anchor === null) {
+                        throw new Error('Expected the signed approach anchor.');
+                    }
+                    const normal = {
+                        x: -anchor.tangent.z,
+                        z: anchor.tangent.x,
+                    };
+                    const expectedOffsets = anchor.lanes.map(
+                        ({ lane, point }) =>
+                            (point.x - anchor.center.x) * normal.x +
+                            (point.z - anchor.center.z) * normal.z +
+                            lane.width / 2,
+                    );
+                    const actualOffsets = resolved.marking.path.points.map(
+                        (point) =>
+                            (point.x - anchor.center.x) * normal.x +
+                            (point.z - anchor.center.z) * normal.z,
+                    );
+                    expect(Math.min(...actualOffsets)).toBeCloseTo(
+                        Math.min(
+                            ...anchor.lanes.map(
+                                ({ lane, point }) =>
+                                    (point.x - anchor.center.x) * normal.x +
+                                    (point.z - anchor.center.z) * normal.z -
+                                    lane.width / 2 +
+                                    DEFAULT_ROAD_MARKING_STANDARD.edgeInset,
+                            ),
+                        ),
+                    );
+                    expect(Math.max(...actualOffsets)).toBeCloseTo(
+                        Math.max(...expectedOffsets) -
+                            DEFAULT_ROAD_MARKING_STANDARD.edgeInset,
+                    );
+                } else {
+                    expect(resolved.marking.triangles.length).toBeGreaterThan(
+                        0,
+                    );
+                }
+            }
+        },
+    );
+
+    it('derives lane-use sign layouts from connected lanes on asymmetric approaches', () => {
+        const network = createMixedFourWayNetwork();
+        const graph = buildLaneGraph(network);
+        const resolution = buildLaneUseControlSigns(network, graph);
+
+        expect(resolution.signs.length).toBeGreaterThan(0);
+        for (const sign of resolution.signs) {
+            const incomingLaneCount = graph.lanes.filter(
+                (lane) =>
+                    lane.endNodeId === sign.nodeId &&
+                    lane.segmentId === sign.segmentId,
+            ).length;
+            expect(sign.lanes.length).toBeLessThanOrEqual(incomingLaneCount);
+            expect(sign.lanes.every((movements) => movements.length > 0)).toBe(
+                true,
+            );
+        }
+    });
+
+    it.each(ASYMMETRIC_APPROACH_NETWORKS)(
+        'generates lane-use arrows only for connected physical lanes',
+        (network) => {
+            const graph = buildLaneGraph(network);
+            const markings = resolveLaneUseArrowMarkings(
+                graph,
+                network.markingConfiguration?.laneMovements ?? [],
+                DEFAULT_ROAD_MARKING_STANDARD,
+                [],
+                [],
+            );
+            const sourceLaneIds = new Set(
+                graph.connections.map((connection) => connection.sourceLaneId),
+            );
+
+            expect(markings.length).toBeGreaterThan(0);
+            for (const marking of markings) {
+                const sourceLaneId = marking.id
+                    .replace('lane-use-arrow:', '')
+                    .split(':')
+                    .slice(1)
+                    .join(':');
+                expect(sourceLaneIds.has(sourceLaneId)).toBe(true);
+                expect(marking.polygons.length).toBeGreaterThan(0);
+            }
+        },
+    );
+});

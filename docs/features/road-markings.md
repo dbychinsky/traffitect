@@ -5,6 +5,8 @@ how they map to the scene, which markings are generated, and which markings are
 prepared for later rules.
 The same US presentation now supports longitudinal markings on all four
 asymmetric bidirectional road profiles.
+Crosswalk, STOP/YIELD, lane-use arrow, and pavement-word geometry uses the
+existing physical lane graph and signed pavement boundaries on those profiles.
 
 ## Status
 
@@ -33,6 +35,8 @@ Player-managed in this milestone:
   [Lane-use Arrows and Movement Restrictions](../development/lane-use-arrows-and-movement-restrictions.md).
 - Pavement word messages STOP, STOP AHEAD, YIELD AHEAD, SLOW, and ONLY.
   They are placed on directed lanes and persist as semantic configuration.
+  Lane-use signs are derived from effective movement connections, not total
+  road width; details are in [Junction Traffic Signs](traffic-signs.md).
 
 The road network can store semantic crosswalk overrides and segment placements.
 An absent override preserves automatic generation.

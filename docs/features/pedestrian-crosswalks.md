@@ -173,7 +173,11 @@ junction priority, or pedestrian rules.
 
 Segment crossings do not create vehicle stops.
 W11-2 pedestrian warning signs with W16-7P diagonal-arrow plaques are derived
-automatically for segment crossings in the US preset: one assembly on a
-one-way road and one for each vehicle direction on a two-way road.
+automatically for effective crossings in the US preset.
+Junction crossings receive one assembly for their incoming approach.
+Segment crossings receive one assembly on a one-way road and one for each
+vehicle direction on a two-way road.
+Sign positions use the actual signed pavement boundary for their travel
+direction, including asymmetric road profiles.
 They are warning signs, not STOP signs, and are not persisted as manual
 traffic signs.

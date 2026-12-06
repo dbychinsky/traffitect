@@ -1,6 +1,4 @@
 import {
-    getRoadWidth,
-    isAsymmetricRoadProfile,
     isOneWayRoadProfile,
     type RoadPoint,
     type RoadProfile,
@@ -23,7 +21,7 @@ const SIGN_LONGITUDINAL_OFFSET: number = 0.35;
 const SIGN_LATERAL_OFFSET: number = 0.24;
 
 /**
- * Generates the US warning-sign assemblies for effective mid-block crossings.
+ * Generates the US warning-sign assemblies for effective pedestrian crossings.
  *
  * The signs are derived state. They are not persisted and do not enter the
  * STOP/YIELD traffic-control sign collection.
@@ -39,14 +37,11 @@ export function buildPedestrianCrossingSignAssemblies(
 
     return Object.freeze(
         crosswalks
-            .filter((crosswalk) => crosswalk.kind === 'segment')
             .flatMap((crosswalk) => {
                 const profile = profilesBySegmentId.get(
                     crosswalk.approach.segmentId,
                 );
-                // The sign is placed from the balanced pavement edge, so an
-                // asymmetric road gets no sign until sign integration.
-                return profile === undefined || isAsymmetricRoadProfile(profile)
+                return profile === undefined
                     ? []
                     : createAssemblies(crosswalk, profile);
             })
@@ -58,22 +53,23 @@ function createAssemblies(
     crosswalk: RoadCrosswalk,
     profile: RoadProfile,
 ): readonly PedestrianCrossingSignAssembly[] {
-    const directions: readonly RoadPoint[] = isOneWayRoadProfile(profile)
-        ? [crosswalk.travelDirection]
-        : [
-              crosswalk.travelDirection,
-              {
-                  x: -crosswalk.travelDirection.x,
-                  z: -crosswalk.travelDirection.z,
-              },
-          ];
+    const directions: readonly RoadPoint[] =
+        crosswalk.kind === 'junction' || isOneWayRoadProfile(profile)
+            ? [crosswalk.travelDirection]
+            : [
+                  crosswalk.travelDirection,
+                  {
+                      x: -crosswalk.travelDirection.x,
+                      z: -crosswalk.travelDirection.z,
+                  },
+              ];
 
     return directions.map((direction, index) => {
         const rightNormal: RoadPoint = {
             x: -direction.z,
             z: direction.x,
         };
-        const edge = getRoadWidth(profile) / 2 + SIGN_LATERAL_OFFSET;
+        const signedEdge = getRightPavementEdgeOffset(crosswalk, direction);
         return Object.freeze({
             crosswalkId: crosswalk.id,
             direction: Object.freeze(direction),
@@ -83,12 +79,28 @@ function createAssemblies(
                 x:
                     crosswalk.center.x -
                     direction.x * SIGN_LONGITUDINAL_OFFSET +
-                    rightNormal.x * edge,
+                    rightNormal.x * (signedEdge + SIGN_LATERAL_OFFSET),
                 z:
                     crosswalk.center.z -
                     direction.z * SIGN_LONGITUDINAL_OFFSET +
-                    rightNormal.z * edge,
+                    rightNormal.z * (signedEdge + SIGN_LATERAL_OFFSET),
             }),
         });
     });
+}
+
+function getRightPavementEdgeOffset(
+    crosswalk: RoadCrosswalk,
+    direction: RoadPoint,
+): number {
+    const rightNormal: RoadPoint = {
+        x: -direction.z,
+        z: direction.x,
+    };
+    const alignment: number =
+        rightNormal.x * crosswalk.crossingDirection.x +
+        rightNormal.z * crosswalk.crossingDirection.z;
+    return alignment >= 0
+        ? crosswalk.roadEdgeOffsets[1]
+        : -crosswalk.roadEdgeOffsets[0];
 }

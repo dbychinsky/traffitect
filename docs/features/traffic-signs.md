@@ -84,6 +84,8 @@ priority.
 Sign placement is derived from the incoming lane endpoint tangent and lane
 width. This supports straight, curved, angled, one-way, two-lane, and
 four-lane approaches without changing road geometry or lane dimensions.
+Asymmetric profiles use their actual incoming lanes and signed pavement
+boundaries; total road width is not used to infer lane-use movements.
 When road insertion splits a signed segment, the sign stays with the resulting
 segment that retains its original approach node.
 
