@@ -19,18 +19,34 @@ export interface TrafficSignalPhase {
     readonly greenSeconds: number;
 }
 
+/**
+ * Describes whether a lane movement may proceed under its signal indication.
+ */
+export type TrafficSignalMovementPermissionKind =
+    'prohibited' | 'protected' | 'permissive';
+
+/**
+ * Associates one lane connection with its controller-level permission.
+ */
+export interface TrafficSignalMovementPermission {
+    readonly connectionId: LaneConnectionId;
+    readonly kind: TrafficSignalMovementPermissionKind;
+}
+
 export interface JunctionTrafficSignalController {
     readonly enabled: boolean;
     readonly nodeId: RoadNodeId;
     readonly yellowSeconds: number;
     readonly allRedSeconds: number;
     readonly phases: readonly TrafficSignalPhase[];
+    readonly movementPermissions?: readonly TrafficSignalMovementPermission[];
 }
 
 export type TrafficSignalProgramError =
     | 'no-permitted-movements'
     | 'unresolved-movements'
     | 'invalid-phase'
+    | 'invalid-movement-permission'
     | 'missing-movement';
 
 export type TrafficSignalProgramResult =
@@ -173,7 +189,15 @@ export function validateTrafficSignalController(
         return 'unresolved-movements';
     }
 
-    const coveredMovements: Set<LaneConnectionId> = new Set();
+    const movementPermissions = resolveControllerMovementPermissions(
+        controller,
+        nodeMovements,
+    );
+    if (movementPermissions === null) {
+        return 'invalid-movement-permission';
+    }
+
+    const indicatedMovements: Set<LaneConnectionId> = new Set();
     const phaseIds: Set<string> = new Set();
     for (const phase of controller.phases) {
         if (
@@ -198,11 +222,21 @@ export function validateTrafficSignalController(
         }
 
         for (const id of movementIds) {
-            coveredMovements.add(id);
+            const permission = movementPermissions.get(id);
+            if (permission?.kind === 'prohibited') {
+                return 'invalid-movement-permission';
+            }
+            indicatedMovements.add(id);
             if (
+                permission?.kind === 'protected' &&
                 conflicts.conflicts.some(
                     (conflict) =>
                         conflict.nodeId === controller.nodeId &&
+                        movementPermissions.get(
+                            conflict.firstConnectionId === id
+                                ? conflict.secondConnectionId
+                                : conflict.firstConnectionId,
+                        )?.kind === 'protected' &&
                         ((conflict.firstConnectionId === id &&
                             movementIds.has(conflict.secondConnectionId)) ||
                             (conflict.secondConnectionId === id &&
@@ -224,9 +258,68 @@ export function validateTrafficSignalController(
         return 'invalid-phase';
     }
 
-    return [...nodeMovements].every((id) => coveredMovements.has(id))
+    return [...nodeMovements].every((id) => {
+        const permission = movementPermissions.get(id);
+        if (permission?.kind === 'prohibited') {
+            return !indicatedMovements.has(id);
+        }
+        return permission?.kind === 'permissive' || indicatedMovements.has(id);
+    })
         ? null
         : 'missing-movement';
+}
+
+function resolveControllerMovementPermissions(
+    controller: JunctionTrafficSignalController,
+    nodeMovements: ReadonlySet<LaneConnectionId>,
+): ReadonlyMap<LaneConnectionId, TrafficSignalMovementPermission> | null {
+    if (controller.movementPermissions === undefined) {
+        const permissions = new Map<
+            LaneConnectionId,
+            TrafficSignalMovementPermission
+        >();
+        for (const phase of controller.phases) {
+            for (const connectionId of phase.movementConnectionIds) {
+                permissions.set(connectionId, {
+                    connectionId,
+                    kind: 'protected',
+                });
+            }
+        }
+        return permissions;
+    }
+
+    const permissions = new Map<
+        LaneConnectionId,
+        TrafficSignalMovementPermission
+    >();
+    for (const permission of controller.movementPermissions) {
+        if (
+            !nodeMovements.has(permission.connectionId) ||
+            permissions.has(permission.connectionId) ||
+            !isTrafficSignalMovementPermissionKind(permission.kind)
+        ) {
+            return null;
+        }
+        permissions.set(permission.connectionId, permission);
+    }
+    if (
+        permissions.size !== nodeMovements.size ||
+        [...nodeMovements].some(
+            (connectionId) => !permissions.has(connectionId),
+        )
+    ) {
+        return null;
+    }
+    return permissions;
+}
+
+function isTrafficSignalMovementPermissionKind(
+    kind: unknown,
+): kind is TrafficSignalMovementPermissionKind {
+    return (
+        kind === 'protected' || kind === 'permissive' || kind === 'prohibited'
+    );
 }
 
 export function getEffectiveTrafficSignalControllers(

@@ -447,14 +447,23 @@ vehicle data.
 ### Traffic Signal Programs
 
 - `src/traffic/signals/trafficSignalProgram.ts` generates deterministic
-  conflict-free protected-green groups and validates that enabled programs cover
-  every permitted lane connection. It uses the same resolved trajectories and
-  geometric conflict graph as junction admission; unresolved movement geometry
-  is never interpreted as a safe phase.
+  conflict-free protected-green groups and validates enabled programs against
+  their movement permissions and lane connections. It uses the same resolved
+  trajectories and geometric conflict graph as junction admission; unresolved
+  movement geometry is never interpreted as a safe phase.
+- Controllers may optionally store a typed permission (`protected`,
+  `permissive`, or `prohibited`) for every lane connection. Permission remains
+  separate from phase indication: legacy controllers without the field retain
+  protected semantics, permissive permissions can be represented alongside
+  green indications, and prohibited movements cannot be green. Validation
+  rejects conflicts between protected movements while allowing permissive
+  movements to be represented for later yielding integration.
 - `trafficSignalRuntime.ts` advances green, yellow, and all-red intervals only
   through the vehicle simulation's fixed step. `trafficSignalAdmission.ts`
-  applies red/yellow approach admission without replacing conflict, vehicle
-  commitment, or receiving-lane capacity checks in `JunctionCoordinator`.
+  exposes the configured movement permission and fails closed for permissive
+  and prohibited movements until yielding is implemented. Protected
+  red/yellow admission does not replace conflict, vehicle commitment, or
+  receiving-lane capacity checks in `JunctionCoordinator`.
 - The optional `RoadNetwork.trafficSignalControllers` field is backward
   compatible with older network JSON. Development JSON import validates enabled
   controllers against the imported LaneGraph. A road edit may leave an enabled
@@ -462,13 +471,17 @@ vehicle data.
   excluded from simulation admission, which falls back to existing approach
   priority. Export marks stale controllers disabled so the network can be
   imported safely. Controllers whose nodes are removed are pruned.
+  The JSON parser accepts and preserves the optional typed movement permission
+  entries; omission preserves the legacy controller format.
 - `VehicleSimulation.reconcileLaneGraph` preserves vehicle state and unchanged
   signal timers. A changed program starts with all-red. `VehicleSystem` publishes
   coarse phase snapshots to a scene presentation store; per-frame vehicle and
   signal state is not placed in React or Zustand state.
 - `TrafficSignalMeshes` renders heads and stop lines from lane placement data.
   `TrafficSignalMovementOverlay` derives the selected movement view from the same
-  conflict graph. Neither renderer defines traffic behavior.
+  conflict graph. Signal presentation displays phase indications only and does
+  not treat green as proof of movement permission. Neither renderer defines
+  traffic behavior.
 - The contextual `Traffic Lights` tool uses the existing Junctions selection,
   road-network history, and desktop/mobile settings panel. See
   [Traffic Lights](../features/traffic-lights.md).

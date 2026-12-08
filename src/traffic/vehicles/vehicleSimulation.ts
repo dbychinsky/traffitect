@@ -1241,6 +1241,7 @@ export class VehicleSimulation {
                 state.speed ?? 0,
                 this.comfortableBrakingDeceleration,
                 this.getYieldStopDistance(state.connectionId),
+                runtime.getMovementPermission(state.connectionId),
             ),
         };
     }

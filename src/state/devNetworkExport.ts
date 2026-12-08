@@ -39,6 +39,7 @@ import { buildLaneGraph } from '#/traffic/lanes/laneGraph';
 import {
     validateTrafficSignalController,
     type JunctionTrafficSignalController,
+    type TrafficSignalMovementPermission,
     type TrafficSignalPhase,
 } from '#/traffic/signals/trafficSignalProgram';
 import {
@@ -340,6 +341,12 @@ function parseTrafficSignalControllers(
                 };
             },
         );
+        const movementPermissions:
+            readonly TrafficSignalMovementPermission[] | undefined =
+            parseTrafficSignalMovementPermissions(
+                controller.movementPermissions,
+                fieldName,
+            );
         return {
             allRedSeconds: requireFiniteNumber(
                 controller.allRedSeconds,
@@ -352,6 +359,44 @@ function parseTrafficSignalControllers(
                 controller.yellowSeconds,
                 `${fieldName}.yellowSeconds`,
             ),
+            ...(movementPermissions === undefined
+                ? {}
+                : { movementPermissions }),
+        };
+    });
+}
+
+function parseTrafficSignalMovementPermissions(
+    value: unknown,
+    controllerFieldName: string,
+): readonly TrafficSignalMovementPermission[] | undefined {
+    if (value === undefined) {
+        return undefined;
+    }
+    if (!Array.isArray(value)) {
+        throw new Error(
+            `${controllerFieldName}.movementPermissions must be an array.`,
+        );
+    }
+    return value.map((entry, permissionIndex) => {
+        const fieldName = `${controllerFieldName}.movementPermissions[${permissionIndex}]`;
+        const permission = requireRecord(entry, fieldName);
+        const connectionId = requireString(
+            permission.connectionId,
+            `${fieldName}.connectionId`,
+        );
+        if (
+            permission.kind !== 'protected' &&
+            permission.kind !== 'permissive' &&
+            permission.kind !== 'prohibited'
+        ) {
+            throw new Error(
+                `${fieldName}.kind must be protected, permissive, or prohibited.`,
+            );
+        }
+        return {
+            connectionId,
+            kind: permission.kind,
         };
     });
 }

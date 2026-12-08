@@ -10,6 +10,47 @@ Programs are stored with the road network and participate in undo/redo and
 development JSON import/export.
 Old network JSON without `trafficSignalControllers` remains valid.
 
+## Movement permissions
+
+Each controller may store a typed `movementPermissions` entry for every lane
+connection at its junction. The permission is independent of the phase's green
+indication:
+
+- `protected` permits entry on its scheduled green, subject to the existing
+  junction conflict and capacity checks.
+- `permissive` represents a movement that will require yielding to conflicting
+  traffic. It can be represented with a green or red indication, but admission
+  remains stopped until yielding or a specific red-turn policy is implemented.
+- `prohibited` represents an explicitly disallowed movement and must not appear
+  in a green phase. It can represent a red-arrow restriction independently of
+  the displayed indication.
+
+When `movementPermissions` is absent, the controller retains its legacy
+semantics: movements listed in phases are protected, and validation requires
+every permitted lane connection to have a green phase. This keeps existing
+saved networks and controller data compatible.
+
+Enabled controllers with explicit permissions must name every lane connection
+exactly once. Protected movements require a green phase and conflicting
+protected movements may not share one. Permissive movements may have a green or
+red indication and may share a phase with conflicting movements because their
+future yielding check, not protected-phase exclusion, will govern entry.
+Prohibited movements cannot be listed in a phase. Unknown, duplicate, or
+incomplete permission references invalidate the controller.
+
+The runtime exposes the movement permission separately from the signal
+indication. Vehicle admission currently allows only protected green and keeps
+permissive and prohibited movements stopped, including when a permissive
+movement has a green indication. The existing presentation continues to
+display phase indications and does not infer permission from green.
+
+Network JSON parsing validates and round-trips the optional permission entries.
+Older JSON that omits them remains unchanged. The permission model does not
+implement permissive yielding, right-on-red, signal-head arrow presentation,
+new automatic phase generation, or editor controls. Those behaviors require a
+later checkpoint integrating yielding, explicit stop completion, restrictions,
+and presentation with this model.
+
 Programs refer to stable lane-connection IDs. The automatic generator groups
 movements only when the validated geometric intersection-conflict graph reports
 no conflict between them. A junction with unresolved movement trajectories

@@ -678,6 +678,46 @@ describe('VehicleSimulation', () => {
         );
     });
 
+    it('does not admit a permissive movement before yielding is implemented', () => {
+        const graph: LaneGraph = createXIntersectionGraph();
+        const generated = generateAutomaticSignalProgram(graph, 'center');
+        if (!generated.success) throw new Error('Expected signal program.');
+        const permissiveConnectionId =
+            generated.controller.phases[0].movementConnectionIds[0];
+        if (permissiveConnectionId === undefined) {
+            throw new Error('Expected a movement in the initial green phase.');
+        }
+        const controller = {
+            ...generated.controller,
+            movementPermissions: graph.connections
+                .filter((connection) => connection.nodeId === 'center')
+                .map((connection) => ({
+                    connectionId: connection.id,
+                    kind:
+                        connection.id === permissiveConnectionId
+                            ? ('permissive' as const)
+                            : ('protected' as const),
+                })),
+        };
+        const simulation = new VehicleSimulation(graph, null, {
+            fixedStepSeconds: 0.02,
+            trafficSignalControllers: [controller],
+        });
+
+        simulation.spawn(
+            'permissive-approach',
+            createRouteFromConnection(graph, permissiveConnectionId),
+        );
+        advanceSimulation(simulation, 8, 0.02);
+
+        expect(simulation.getTrafficSignalSnapshot('center')?.interval).toBe(
+            'green',
+        );
+        expect(simulation.getVehicle('permissive-approach')?.path?.id).not.toBe(
+            permissiveConnectionId,
+        );
+    });
+
     it('lets every individual movement pass during an automatic signal cycle', () => {
         const graph: LaneGraph = createXIntersectionGraph();
         const generated = generateAutomaticSignalProgram(graph, 'center');

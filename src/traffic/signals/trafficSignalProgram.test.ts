@@ -166,6 +166,226 @@ describe('traffic signal program generation', () => {
         expect(validateTrafficSignalController(graph, unsafe)).toBe(
             'invalid-phase',
         );
+        expect(
+            validateTrafficSignalController(graph, {
+                ...unsafe,
+                movementPermissions: graph.connections
+                    .filter((connection) => connection.nodeId === 'center')
+                    .map((connection) => ({
+                        connectionId: connection.id,
+                        kind: 'protected' as const,
+                    })),
+            }),
+        ).toBe('invalid-phase');
+    });
+
+    it('preserves legacy protected semantics and validates explicit permissions', () => {
+        const graph = buildLaneGraph({
+            nodes: NODES,
+            segments: [
+                createSegment('west-road', 'west', 'center'),
+                createSegment('east-road', 'center', 'east'),
+                createSegment('north-road', 'center', 'north'),
+            ],
+        });
+        const generated = generateAutomaticSignalProgram(graph, 'center');
+        if (!generated.success) throw new Error('Expected signal program.');
+        const explicitProtected = {
+            ...generated.controller,
+            movementPermissions: graph.connections
+                .filter((connection) => connection.nodeId === 'center')
+                .map((connection) => ({
+                    connectionId: connection.id,
+                    kind: 'protected' as const,
+                })),
+        };
+
+        expect(
+            validateTrafficSignalController(graph, generated.controller),
+        ).toBeNull();
+        expect(
+            validateTrafficSignalController(graph, explicitProtected),
+        ).toBeNull();
+    });
+
+    it('allows a permissive movement to share green indication with a conflicting protected movement', () => {
+        const graph = buildLaneGraph({
+            nodes: NODES,
+            segments: [
+                createSegment('west-road', 'west', 'center'),
+                createSegment('east-road', 'center', 'east'),
+                createSegment('north-road', 'center', 'north'),
+                createSegment('south-road', 'south', 'center'),
+            ],
+        });
+        const generated = generateAutomaticSignalProgram(graph, 'center');
+        if (!generated.success) throw new Error('Expected signal program.');
+        const conflict = buildIntersectionConflicts(graph).conflicts.find(
+            (candidate) => candidate.nodeId === 'center',
+        );
+        if (conflict === undefined) throw new Error('Expected a conflict.');
+        const firstId = conflict.firstConnectionId;
+        const secondId = conflict.secondConnectionId;
+        const originalIds = generated.controller.phases.flatMap(
+            (phase) => phase.movementConnectionIds,
+        );
+        const phases = generated.controller.phases
+            .map((phase) => ({
+                ...phase,
+                movementConnectionIds: phase.movementConnectionIds.filter(
+                    (connectionId) =>
+                        connectionId !== firstId && connectionId !== secondId,
+                ),
+            }))
+            .filter((phase) => phase.movementConnectionIds.length > 0);
+        phases.push({
+            greenSeconds: 18,
+            id: 'permissive-test-phase',
+            movementConnectionIds: [firstId, secondId],
+        });
+        const controller: JunctionTrafficSignalController = {
+            ...generated.controller,
+            movementPermissions: originalIds.map((connectionId) => ({
+                connectionId,
+                kind: connectionId === firstId ? 'permissive' : 'protected',
+            })),
+            phases,
+        };
+
+        expect(validateTrafficSignalController(graph, controller)).toBeNull();
+    });
+
+    it('represents a permissive movement independently of a red indication', () => {
+        const graph = buildLaneGraph({
+            nodes: NODES,
+            segments: [
+                createSegment('west-road', 'west', 'center'),
+                createSegment('east-road', 'center', 'east'),
+                createSegment('north-road', 'center', 'north'),
+            ],
+        });
+        const generated = generateAutomaticSignalProgram(graph, 'center');
+        if (!generated.success) throw new Error('Expected signal program.');
+        const redPermissiveId =
+            generated.controller.phases[0].movementConnectionIds[0];
+        if (redPermissiveId === undefined) {
+            throw new Error('Expected a movement in the initial phase.');
+        }
+        const controller: JunctionTrafficSignalController = {
+            ...generated.controller,
+            movementPermissions: graph.connections
+                .filter((connection) => connection.nodeId === 'center')
+                .map((connection) => ({
+                    connectionId: connection.id,
+                    kind:
+                        connection.id === redPermissiveId
+                            ? ('permissive' as const)
+                            : ('protected' as const),
+                })),
+            phases: generated.controller.phases
+                .map((phase) => ({
+                    ...phase,
+                    movementConnectionIds: phase.movementConnectionIds.filter(
+                        (connectionId) => connectionId !== redPermissiveId,
+                    ),
+                }))
+                .filter((phase) => phase.movementConnectionIds.length > 0),
+        };
+
+        expect(validateTrafficSignalController(graph, controller)).toBeNull();
+    });
+
+    it('accepts an explicitly prohibited movement only when it has no green phase', () => {
+        const graph = buildLaneGraph({
+            nodes: NODES,
+            segments: [
+                createSegment('west-road', 'west', 'center'),
+                createSegment('east-road', 'center', 'east'),
+                createSegment('north-road', 'center', 'north'),
+            ],
+        });
+        const generated = generateAutomaticSignalProgram(graph, 'center');
+        if (!generated.success) throw new Error('Expected signal program.');
+        const prohibitedId =
+            generated.controller.phases[0].movementConnectionIds[0];
+        if (prohibitedId === undefined) {
+            throw new Error('Expected a movement in the first phase.');
+        }
+        const controller: JunctionTrafficSignalController = {
+            ...generated.controller,
+            movementPermissions: graph.connections
+                .filter((connection) => connection.nodeId === 'center')
+                .map((connection) => ({
+                    connectionId: connection.id,
+                    kind:
+                        connection.id === prohibitedId
+                            ? ('prohibited' as const)
+                            : ('protected' as const),
+                })),
+            phases: generated.controller.phases
+                .map((phase) => ({
+                    ...phase,
+                    movementConnectionIds: phase.movementConnectionIds.filter(
+                        (connectionId) => connectionId !== prohibitedId,
+                    ),
+                }))
+                .filter((phase) => phase.movementConnectionIds.length > 0),
+        };
+
+        expect(validateTrafficSignalController(graph, controller)).toBeNull();
+        expect(
+            validateTrafficSignalController(graph, {
+                ...controller,
+                phases: generated.controller.phases,
+            }),
+        ).toBe('invalid-movement-permission');
+    });
+
+    it('rejects missing, duplicate, or unknown explicit movement permissions', () => {
+        const graph = buildLaneGraph({
+            nodes: NODES,
+            segments: [
+                createSegment('west-road', 'west', 'center'),
+                createSegment('east-road', 'center', 'east'),
+                createSegment('north-road', 'center', 'north'),
+            ],
+        });
+        const generated = generateAutomaticSignalProgram(graph, 'center');
+        if (!generated.success) throw new Error('Expected signal program.');
+        const movementPermissions = graph.connections
+            .filter((connection) => connection.nodeId === 'center')
+            .map((connection) => ({
+                connectionId: connection.id,
+                kind: 'protected' as const,
+            }));
+
+        expect(
+            validateTrafficSignalController(graph, {
+                ...generated.controller,
+                movementPermissions: movementPermissions.slice(1),
+            }),
+        ).toBe('invalid-movement-permission');
+        expect(
+            validateTrafficSignalController(graph, {
+                ...generated.controller,
+                movementPermissions: [
+                    ...movementPermissions,
+                    {
+                        connectionId: 'missing-connection',
+                        kind: 'protected',
+                    },
+                ],
+            }),
+        ).toBe('invalid-movement-permission');
+        expect(
+            validateTrafficSignalController(graph, {
+                ...generated.controller,
+                movementPermissions: [
+                    ...movementPermissions,
+                    movementPermissions[0],
+                ],
+            }),
+        ).toBe('invalid-movement-permission');
     });
 
     it('rejects zero yellow or all-red clearance', () => {

@@ -33,6 +33,28 @@ describe('TrafficSignalRuntime', () => {
         expect(runtime.getIndication('b')).toBe('green');
     });
 
+    it('exposes movement permission independently from the phase indication', () => {
+        const runtime = new TrafficSignalRuntime({
+            ...CONTROLLER,
+            movementPermissions: [
+                { connectionId: 'a', kind: 'permissive' },
+                { connectionId: 'b', kind: 'prohibited' },
+            ],
+        });
+
+        expect(runtime.getIndication('a')).toBe('green');
+        expect(runtime.getMovementPermission('a')).toBe('permissive');
+        expect(runtime.getIndication('b')).toBe('red');
+        expect(runtime.getMovementPermission('b')).toBe('prohibited');
+        expect(runtime.getMovementPermission('unknown')).toBe('prohibited');
+    });
+
+    it('treats a legacy phase movement as protected', () => {
+        const runtime = new TrafficSignalRuntime(CONTROLLER);
+
+        expect(runtime.getMovementPermission('a')).toBe('protected');
+    });
+
     it('uses deterministic fixed-step elapsed time and carries interval remainder', () => {
         const first = new TrafficSignalRuntime(CONTROLLER);
         const second = new TrafficSignalRuntime(CONTROLLER);

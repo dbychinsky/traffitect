@@ -3,6 +3,7 @@ import {
     JUNCTION_STOP_LINE_DISTANCE,
 } from '#/traffic/vehicles/vehicleSimulationConstants';
 import type { TrafficSignalIndication } from '#/traffic/signals/trafficSignalRuntime';
+import type { TrafficSignalMovementPermissionKind } from '#/traffic/signals/trafficSignalProgram';
 
 export type TrafficSignalAdmission = 'permitted' | 'stopped';
 
@@ -15,7 +16,11 @@ export function resolveTrafficSignalAdmission(
     speed: number,
     comfortableBrakingDeceleration: number,
     stopLineDistance: number = JUNCTION_STOP_LINE_DISTANCE,
+    permission: TrafficSignalMovementPermissionKind = 'protected',
 ): TrafficSignalAdmission {
+    if (permission !== 'protected') {
+        return 'stopped';
+    }
     if (indication === 'red') {
         return 'stopped';
     }

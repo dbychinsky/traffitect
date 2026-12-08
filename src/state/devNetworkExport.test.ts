@@ -222,6 +222,74 @@ describe('devNetworkExport', () => {
         ).toThrow(/unsafe/);
     });
 
+    it('round-trips explicit movement permissions and retains legacy controller shape', () => {
+        const generated = generateAutomaticSignalProgram(
+            buildLaneGraph(PERPENDICULAR_T_JUNCTION_NETWORK),
+            'junction',
+        );
+        if (!generated.success) {
+            throw new Error(
+                'Expected the fixture junction to be signalizable.',
+            );
+        }
+        const controller = {
+            ...generated.controller,
+            movementPermissions: generated.controller.phases.flatMap((phase) =>
+                phase.movementConnectionIds.map((connectionId) => ({
+                    connectionId,
+                    kind: 'permissive' as const,
+                })),
+            ),
+        };
+        const network: RoadNetwork = {
+            ...PERPENDICULAR_T_JUNCTION_NETWORK,
+            trafficSignalControllers: [controller],
+        };
+
+        expect(parseRoadNetworkJson(JSON.stringify(network))).toEqual({
+            ...network,
+            trafficSigns: [],
+        });
+        const legacyNetwork: RoadNetwork = {
+            ...PERPENDICULAR_T_JUNCTION_NETWORK,
+            trafficSignalControllers: [generated.controller],
+        };
+        expect(
+            parseRoadNetworkJson(JSON.stringify(legacyNetwork))
+                .trafficSignalControllers?.[0],
+        ).toEqual(generated.controller);
+    });
+
+    it('rejects unknown movement permission kinds during import', () => {
+        const generated = generateAutomaticSignalProgram(
+            buildLaneGraph(PERPENDICULAR_T_JUNCTION_NETWORK),
+            'junction',
+        );
+        if (!generated.success) {
+            throw new Error(
+                'Expected the fixture junction to be signalizable.',
+            );
+        }
+        const connectionId =
+            generated.controller.phases[0].movementConnectionIds[0];
+        if (connectionId === undefined) {
+            throw new Error('Expected a movement in the generated program.');
+        }
+        const network = {
+            ...PERPENDICULAR_T_JUNCTION_NETWORK,
+            trafficSignalControllers: [
+                {
+                    ...generated.controller,
+                    movementPermissions: [{ connectionId, kind: 'yielding' }],
+                },
+            ],
+        };
+
+        expect(() => parseRoadNetworkJson(JSON.stringify(network))).toThrow(
+            /must be protected, permissive, or prohibited/,
+        );
+    });
+
     it('exports a stale controller disabled so the edited network can be imported', () => {
         const network = PERPENDICULAR_T_JUNCTION_NETWORK;
         const generated = generateAutomaticSignalProgram(

@@ -3,6 +3,7 @@ import type {
     JunctionTrafficSignalController,
     TrafficSignalPhase,
 } from '#/traffic/signals/trafficSignalProgram';
+import type { TrafficSignalMovementPermissionKind } from '#/traffic/signals/trafficSignalProgram';
 
 export type TrafficSignalIndication = 'green' | 'yellow' | 'red';
 export type TrafficSignalInterval = 'green' | 'yellow' | 'all-red';
@@ -29,9 +30,15 @@ export class TrafficSignalRuntime {
     private phaseIndex: number = 0;
     private interval: TrafficSignalInterval = 'green';
     private elapsedSeconds: number = 0;
+    private movementPermissionsByConnectionId: ReadonlyMap<
+        LaneConnectionId,
+        TrafficSignalMovementPermissionKind
+    >;
 
     constructor(controller: JunctionTrafficSignalController) {
         this.controller = controller;
+        this.movementPermissionsByConnectionId =
+            createMovementPermissionLookup(controller);
     }
 
     advance(seconds: number): void {
@@ -75,6 +82,8 @@ export class TrafficSignalRuntime {
 
     replaceController(controller: JunctionTrafficSignalController): void {
         this.controller = controller;
+        this.movementPermissionsByConnectionId =
+            createMovementPermissionLookup(controller);
         this.phaseIndex = Math.min(
             this.phaseIndex,
             Math.max(controller.phases.length - 1, 0),
@@ -85,6 +94,15 @@ export class TrafficSignalRuntime {
 
     getController(): JunctionTrafficSignalController {
         return this.controller;
+    }
+
+    getMovementPermission(
+        connectionId: LaneConnectionId,
+    ): TrafficSignalMovementPermissionKind {
+        return (
+            this.movementPermissionsByConnectionId.get(connectionId) ??
+            'prohibited'
+        );
     }
 
     createStateSnapshot(): TrafficSignalRuntimeState {
@@ -193,6 +211,32 @@ export class TrafficSignalRuntime {
                 this.interval = 'green';
         }
     }
+}
+
+function createMovementPermissionLookup(
+    controller: JunctionTrafficSignalController,
+): ReadonlyMap<LaneConnectionId, TrafficSignalMovementPermissionKind> {
+    if (controller.movementPermissions !== undefined) {
+        return new Map(
+            controller.movementPermissions.map(({ connectionId, kind }) => [
+                connectionId,
+                kind,
+            ]),
+        );
+    }
+
+    return new Map(
+        controller.phases.flatMap((phase) =>
+            phase.movementConnectionIds.map(
+                (
+                    connectionId,
+                ): [LaneConnectionId, TrafficSignalMovementPermissionKind] => [
+                    connectionId,
+                    'protected',
+                ],
+            ),
+        ),
+    );
 }
 
 function normalizeSeconds(seconds: number): number {
