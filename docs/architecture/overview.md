@@ -457,13 +457,22 @@ vehicle data.
   protected semantics, permissive permissions can be represented alongside
   green indications, and prohibited movements cannot be green. Validation
   rejects conflicts between protected movements while allowing permissive
-  movements to be represented for later yielding integration.
+  movements to share a phase with conflicting protected movements.
 - `trafficSignalRuntime.ts` advances green, yellow, and all-red intervals only
   through the vehicle simulation's fixed step. `trafficSignalAdmission.ts`
-  exposes the configured movement permission and fails closed for permissive
-  and prohibited movements until yielding is implemented. Protected
-  red/yellow admission does not replace conflict, vehicle commitment, or
-  receiving-lane capacity checks in `JunctionCoordinator`.
+  maps indication and permission to protected eligibility, permissive
+  eligibility, or stopped status. Red and prohibited movements are stopped;
+  yellow retains the existing braking-distance rule.
+- `JunctionCoordinator` remains the final entry authority. It uses the shared
+  geometric conflict graph to keep permissive movements clear of occupants,
+  committed approaches within the unsafe gap, active conflicting grants, and
+  blocked receiving lanes. A permissive movement also yields when a moving,
+  unblocked conflicting priority vehicle is estimated to reach the coordination
+  window before the movement's clearance estimate plus a 0.5-second margin. The
+  estimates use vehicle speed, distance, braking, movement clearance, and
+  following gap. The existing six-second coordination horizon bounds
+  distant-vehicle checks. Courtesy agreements do not waive signal restrictions
+  or permissive gap yielding.
 - The optional `RoadNetwork.trafficSignalControllers` field is backward
   compatible with older network JSON. Development JSON import validates enabled
   controllers against the imported LaneGraph. A road edit may leave an enabled

@@ -43,13 +43,284 @@ describe('JunctionCoordinator', () => {
         const { coordinator, connection } = createStraightJunction();
         const permittedApproach: JunctionVehicleState = {
             ...createApproach(connection, 1, false),
-            signalAdmission: 'permitted',
+            signalAdmission: 'protected',
         };
 
         expect(
             coordinator.getAdmissionDecision([permittedApproach])
                 .yieldingVehicleIds,
         ).not.toContain('vehicle');
+    });
+
+    it('lets an isolated permissive left turn enter', () => {
+        const { coordinator, side } = createMainAndSideJunction();
+        const permissiveLeft: JunctionVehicleState = {
+            ...createWaitingSide(side, 3),
+            signalAdmission: 'permissive',
+        };
+
+        expect(
+            coordinator.getAdmissionDecision([permissiveLeft])
+                .yieldingVehicleIds,
+        ).not.toContain('side');
+    });
+
+    it('makes a permissive left turn yield to an approaching protected movement', () => {
+        const { coordinator, main, side } = createMainAndSideJunction();
+        const decision = coordinator.getAdmissionDecision([
+            {
+                ...createWaitingSide(side, 3),
+                signalAdmission: 'permissive',
+            },
+            {
+                ...createOncomingMain(main, 2),
+                signalAdmission: 'protected',
+            },
+        ]);
+
+        expect(decision.yieldingVehicleIds).toContain('side');
+    });
+
+    it('uses the priority graph to yield to an unsignalized oncoming straight movement', () => {
+        const { coordinator, main, side } = createMainAndSideJunction();
+        const decision = coordinator.getAdmissionDecision([
+            {
+                ...createWaitingSide(side, 3),
+                signalAdmission: 'permissive',
+            },
+            createOncomingMain(main, 2),
+        ]);
+
+        expect(decision.yieldingVehicleIds).toContain('side');
+    });
+
+    it('keeps permissive entry clear of a committed conflicting vehicle', () => {
+        const { coordinator, main, side } = createMainAndSideJunction();
+        const decision = coordinator.getAdmissionDecision([
+            {
+                ...createWaitingSide(side, 3),
+                signalAdmission: 'permissive',
+            },
+            {
+                ...createApproach(main, 2, true, 'committed'),
+                coordinationSeconds: 0,
+                signalAdmission: 'stopped',
+                speed: 2,
+            },
+        ]);
+
+        expect(decision.yieldingVehicleIds).toContain('side');
+    });
+
+    it('does not offer a courtesy waiver to a permissive signal movement', () => {
+        const graph: LaneGraph = buildLaneGraph(createEqualCrossNetwork());
+        const main = graph.connections.find(
+            (connection) =>
+                connection.sourceLaneId === 'east-road:forward:0' &&
+                connection.movement === 'straight',
+        );
+        const side = graph.connections.find(
+            (connection) =>
+                connection.sourceLaneId === 'west-road:forward:0' &&
+                connection.movement === 'left',
+        );
+        if (main === undefined || side === undefined) {
+            throw new Error(
+                'Expected the oncoming straight and left movements.',
+            );
+        }
+        const coordinator = new JunctionCoordinator(
+            graph,
+            DEFAULT_FIXED_STEP_SECONDS,
+            [],
+            createCourtesyConfiguration({
+                averageAcceptanceProbability: 1,
+                minimumWaitingSeconds: 0,
+            }),
+        );
+        const decision = coordinator.getAdmissionDecision([
+            {
+                ...createWaitingSide(side, 3),
+                signalAdmission: 'permissive',
+            },
+            createArrivingMain(main, 'main'),
+        ]);
+
+        expect(decision.yieldingVehicleIds).toContain('side');
+        expect(decision.courtesyOfferedYieldingVehicleIds).not.toContain(
+            'main',
+        );
+        expect(coordinator.getCourtesyDiagnostics().opportunities).toBe(0);
+    });
+
+    it('continues yielding to each consecutive priority vehicle until the gap is safe', () => {
+        const { coordinator, main, side } = createMainAndSideJunction();
+        const permissiveLeft: JunctionVehicleState = {
+            ...createWaitingSide(side, 3),
+            signalAdmission: 'permissive',
+        };
+        const firstPriorityVehicle: JunctionVehicleState = {
+            ...createOncomingMain(main, 1),
+            id: 'first-priority',
+            signalAdmission: 'protected',
+        };
+        const secondPriorityVehicle: JunctionVehicleState = {
+            ...createOncomingMain(main, 3.2),
+            id: 'second-priority',
+            signalAdmission: 'protected',
+        };
+
+        expect(
+            coordinator.getAdmissionDecision([
+                permissiveLeft,
+                firstPriorityVehicle,
+                secondPriorityVehicle,
+            ]).yieldingVehicleIds,
+        ).toContain('side');
+        expect(
+            coordinator.getAdmissionDecision([
+                permissiveLeft,
+                secondPriorityVehicle,
+            ]).yieldingVehicleIds,
+        ).toContain('side');
+        expect(
+            coordinator.getAdmissionDecision([
+                permissiveLeft,
+                { ...secondPriorityVehicle, coordinationSeconds: 3.6 },
+            ]).yieldingVehicleIds,
+        ).not.toContain('side');
+    });
+
+    it('allows a permissive turn when a priority vehicle arrives after its clearance gap', () => {
+        const { coordinator, main, side } = createMainAndSideJunction();
+        const decision = coordinator.getAdmissionDecision([
+            {
+                ...createWaitingSide(side, 3),
+                signalAdmission: 'permissive',
+            },
+            {
+                ...createOncomingMain(main, 3.6),
+                signalAdmission: 'protected',
+            },
+        ]);
+
+        expect(decision.yieldingVehicleIds).not.toContain('side');
+    });
+
+    it('does not grant a newly committed permissive turn into an unsafe gap but lets an existing grant clear', () => {
+        const { coordinator, main, side } = createMainAndSideJunction();
+        const permissiveLeft: JunctionVehicleState = {
+            ...createWaitingSide(side, 3, true),
+            signalAdmission: 'permissive',
+        };
+        const priorityStraight: JunctionVehicleState = {
+            ...createOncomingMain(main, 1),
+            signalAdmission: 'protected',
+        };
+
+        expect(
+            coordinator.getAdmissionDecision([permissiveLeft, priorityStraight])
+                .yieldingVehicleIds,
+        ).toContain('side');
+
+        const existingGrantCoordinator =
+            createMainAndSideJunction().coordinator;
+        const uncommittedLeft: JunctionVehicleState = {
+            ...permissiveLeft,
+            isCommittedToEntry: false,
+        };
+        expect(
+            existingGrantCoordinator.getAdmissionDecision([uncommittedLeft])
+                .yieldingVehicleIds,
+        ).not.toContain('side');
+        expect(
+            existingGrantCoordinator.getAdmissionDecision([
+                permissiveLeft,
+                priorityStraight,
+            ]).yieldingVehicleIds,
+        ).not.toContain('side');
+    });
+
+    it('does not let a permissive grant overlap another conflicting permissive movement', () => {
+        const { coordinator, main, side } = createMainAndSideJunction();
+        const decision = coordinator.getAdmissionDecision([
+            {
+                ...createWaitingSide(side, 3),
+                signalAdmission: 'permissive',
+            },
+            {
+                ...createApproach(main, 1, false, 'conflicting'),
+                clearanceSeconds: 3,
+                coordinationSeconds: 0,
+                signalAdmission: 'permissive',
+                speed: 0,
+            },
+        ]);
+
+        expect(
+            ['side', 'conflicting'].filter((id) =>
+                decision.yieldingVehicleIds.has(id),
+            ),
+        ).toHaveLength(1);
+    });
+
+    it('allows compatible permissive opposing movements to proceed together', () => {
+        const graph: LaneGraph = buildLaneGraph(createEqualCrossNetwork());
+        const coordinator = new JunctionCoordinator(graph);
+        const westbound = findConnectionBetween(
+            graph,
+            'west-road:forward:0',
+            'east-road:backward:0',
+        );
+        const eastbound = findConnectionBetween(
+            graph,
+            'east-road:forward:0',
+            'west-road:backward:0',
+        );
+        const decision = coordinator.getAdmissionDecision([
+            {
+                ...createApproach(westbound, 1, false, 'westbound'),
+                clearanceSeconds: 3,
+                coordinationSeconds: 0,
+                signalAdmission: 'permissive',
+                speed: 0,
+            },
+            {
+                ...createApproach(eastbound, 1, false, 'eastbound'),
+                clearanceSeconds: 3,
+                coordinationSeconds: 0,
+                signalAdmission: 'permissive',
+                speed: 0,
+            },
+        ]);
+
+        expect(decision.yieldingVehicleIds).not.toContain('westbound');
+        expect(decision.yieldingVehicleIds).not.toContain('eastbound');
+    });
+
+    it('keeps permissive movement stopped for an occupied junction or a blocked receiving lane', () => {
+        const { coordinator, main, side } = createMainAndSideJunction();
+        const permissiveLeft: JunctionVehicleState = {
+            ...createWaitingSide(side, 3),
+            signalAdmission: 'permissive',
+        };
+
+        expect(
+            coordinator.getAdmissionDecision([
+                permissiveLeft,
+                {
+                    connectionId: main.id,
+                    id: 'occupant',
+                    isInConnection: true,
+                },
+            ]).yieldingVehicleIds,
+        ).toContain('side');
+        expect(
+            coordinator.getAdmissionDecision(
+                [permissiveLeft],
+                new Set([side.id]),
+            ).yieldingVehicleIds,
+        ).toContain('side');
     });
 
     it('revokes a grant on a blocked connection while the vehicle can still stop', () => {

@@ -29,6 +29,7 @@ import {
     getFrontmostApproachingVehicles,
     getYieldingConnectionId,
 } from '#/traffic/vehicles/junctionCoordinatorGraph';
+import type { TrafficSignalAdmission } from '#/traffic/signals/trafficSignalAdmission';
 
 /**
  * Waiting-time advantage that gives a merging approach fairness priority.
@@ -126,8 +127,8 @@ export interface JunctionVehicleState {
      * Current speed of an approaching vehicle.
      */
     readonly speed?: number;
-    /** Admission policy supplied by an active validated signal controller. */
-    readonly signalAdmission?: 'permitted' | 'stopped';
+    /** Eligibility supplied by an active validated signal controller. */
+    readonly signalAdmission?: TrafficSignalAdmission;
 }
 
 /**
@@ -349,6 +350,14 @@ export class JunctionCoordinator {
                 unsignalizedOncomingVehicles,
                 blockedConnectionIds,
             );
+        yieldingToOncomingIds = new Set([
+            ...yieldingToOncomingIds,
+            ...this.findPermissiveVehiclesYieldingToPriority(
+                approachingVehicles,
+                oncomingVehicles,
+                blockedConnectionIds,
+            ),
+        ]);
         this.evaluateCourtesyOpportunities(
             unsignalizedApproaches,
             blockedConnectionIds,
@@ -356,11 +365,18 @@ export class JunctionCoordinator {
             yieldingToOncomingIds,
             courtesyEvents,
         );
-        yieldingToOncomingIds = this.findVehiclesYieldingToOncoming(
-            unsignalizedApproaches,
-            unsignalizedOncomingVehicles,
-            blockedConnectionIds,
-        );
+        yieldingToOncomingIds = new Set([
+            ...this.findVehiclesYieldingToOncoming(
+                unsignalizedApproaches,
+                unsignalizedOncomingVehicles,
+                blockedConnectionIds,
+            ),
+            ...this.findPermissiveVehiclesYieldingToPriority(
+                approachingVehicles,
+                oncomingVehicles,
+                blockedConnectionIds,
+            ),
+        ]);
 
         this.releaseInactiveGrants(
             vehicles,
@@ -378,6 +394,11 @@ export class JunctionCoordinator {
                 blockedConnectionIds.has(vehicle.connectionId) ||
                 this.hasForeignReceivingLaneReservation(vehicle) ||
                 this.hasOlderMergingCompetitor(vehicle, approachingVehicles) ||
+                vehicles.some(
+                    (other) =>
+                        other.isInConnection &&
+                        this.hasConflict(vehicle, other),
+                ) ||
                 this.shouldYield(vehicle, coordinationVehicles)
             ) {
                 yieldingVehicleIds.add(vehicle.id);
@@ -651,6 +672,72 @@ export class JunctionCoordinator {
         }
 
         return yieldingIds;
+    }
+
+    /**
+     * Makes eligible permissive movements yield to priority traffic with an
+     * unsafe arrival time, without applying courtesy waivers.
+     */
+    private findPermissiveVehiclesYieldingToPriority(
+        approachingVehicles: readonly JunctionVehicleState[],
+        oncomingVehicles: readonly JunctionVehicleState[],
+        blockedConnectionIds: ReadonlySet<LaneConnectionId>,
+    ): ReadonlySet<string> {
+        const yieldingIds: Set<string> = new Set();
+        const standingHeadDistanceByLane: ReadonlyMap<string, number> =
+            getStandingHeadDistances(approachingVehicles);
+
+        for (const vehicle of approachingVehicles) {
+            if (
+                vehicle.signalAdmission !== 'permissive' ||
+                vehicle.clearanceSeconds === undefined
+            ) {
+                continue;
+            }
+
+            if (
+                oncomingVehicles.some((oncoming) =>
+                    this.isUnsafePriorityArrivalForPermissiveMovement(
+                        vehicle,
+                        oncoming,
+                        standingHeadDistanceByLane,
+                        blockedConnectionIds,
+                    ),
+                )
+            ) {
+                yieldingIds.add(vehicle.id);
+            }
+        }
+
+        return yieldingIds;
+    }
+
+    private isUnsafePriorityArrivalForPermissiveMovement(
+        yieldingVehicle: JunctionVehicleState,
+        oncomingVehicle: JunctionVehicleState,
+        standingHeadDistanceByLane: ReadonlyMap<string, number>,
+        blockedConnectionIds: ReadonlySet<LaneConnectionId>,
+    ): boolean {
+        return (
+            oncomingVehicle.id !== yieldingVehicle.id &&
+            this.hasConflict(yieldingVehicle, oncomingVehicle) &&
+            (oncomingVehicle.signalAdmission !== 'stopped' ||
+                oncomingVehicle.isCommittedToEntry === true) &&
+            (oncomingVehicle.speed ?? 0) > ONCOMING_MINIMUM_SPEED &&
+            !blockedConnectionIds.has(oncomingVehicle.connectionId) &&
+            !isQueuedBehindStandingHead(
+                oncomingVehicle,
+                standingHeadDistanceByLane,
+            ) &&
+            oncomingVehicle.coordinationSeconds !== undefined &&
+            yieldingVehicle.clearanceSeconds !== undefined &&
+            oncomingVehicle.coordinationSeconds <=
+                yieldingVehicle.clearanceSeconds +
+                    ONCOMING_GAP_MARGIN_SECONDS &&
+            (oncomingVehicle.signalAdmission === 'protected' ||
+                oncomingVehicle.isCommittedToEntry === true ||
+                this.hasGapPriorityOver(oncomingVehicle, yieldingVehicle))
+        );
     }
 
     /**

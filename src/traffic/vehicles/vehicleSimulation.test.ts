@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { RoadPoint, RoadProfile } from '#/roads/model';
 import type { RoadNetwork, RoadSegment } from '#/roads/network';
-import { calculateRoadPathLength } from '#/roads/roadGeometry';
+import {
+    calculateRoadPathLength,
+    createRoadRenderLayout,
+} from '#/roads/roadGeometry';
+import { isVehiclePathWithinPavement } from '#/roads/roadPavement';
+import {
+    createVehicleFootprint,
+    isVehicleFootprintOverlapping,
+    type VehicleFootprint,
+} from '#/traffic/vehicles/vehicleFootprint';
 import {
     buildLaneGraph,
     type LaneConnection,
@@ -25,7 +34,10 @@ import type { IntersectionConflict } from '#/traffic/intersections/intersectionC
 import type { RoutingResult } from '#/traffic/routing/model';
 import type { TrafficSign } from '#/roads/trafficSigns';
 import { createTrafficSignApproachAnchor } from '#/traffic/signs/trafficSignPlacement';
-import { generateAutomaticSignalProgram } from '#/traffic/signals/trafficSignalProgram';
+import {
+    generateAutomaticSignalProgram,
+    type JunctionTrafficSignalController,
+} from '#/traffic/signals/trafficSignalProgram';
 
 const NODES = [
     { id: 'west', point: { x: -10, z: 0 } },
@@ -678,43 +690,245 @@ describe('VehicleSimulation', () => {
         );
     });
 
-    it('does not admit a permissive movement before yielding is implemented', () => {
+    it('admits an isolated permissive left turn on green', () => {
         const graph: LaneGraph = createXIntersectionGraph();
-        const generated = generateAutomaticSignalProgram(graph, 'center');
-        if (!generated.success) throw new Error('Expected signal program.');
-        const permissiveConnectionId =
-            generated.controller.phases[0].movementConnectionIds[0];
-        if (permissiveConnectionId === undefined) {
-            throw new Error('Expected a movement in the initial green phase.');
+        const fixture = createPermissiveLeftSignalFixture(graph);
+        const simulation = new VehicleSimulation(graph, null, {
+            fixedStepSeconds: 0.02,
+            trafficSignalControllers: [fixture.controller],
+        });
+
+        expect(
+            simulation.spawn(
+                'permissive-left',
+                createRouteFromConnection(graph, fixture.leftConnection.id),
+            ),
+        ).not.toBeNull();
+        let enteredJunction: boolean = false;
+        for (let step: number = 0; step < 700; step += 1) {
+            simulation.advance(0.02);
+            const vehicle: Vehicle | null =
+                simulation.getVehicle('permissive-left');
+            if (
+                vehicle?.path?.id === fixture.leftConnection.id ||
+                vehicle?.movementState === 'completed'
+            ) {
+                enteredJunction = true;
+                break;
+            }
         }
-        const controller = {
-            ...generated.controller,
-            movementPermissions: graph.connections
-                .filter((connection) => connection.nodeId === 'center')
-                .map((connection) => ({
-                    connectionId: connection.id,
-                    kind:
-                        connection.id === permissiveConnectionId
-                            ? ('permissive' as const)
-                            : ('protected' as const),
-                })),
+
+        expect(simulation.getTrafficSignalSnapshot('center')?.interval).toBe(
+            'green',
+        );
+        expect(enteredJunction).toBe(true);
+    });
+
+    it('holds a non-committed permissive turn through yellow and all-red', () => {
+        const graph: LaneGraph = createXIntersectionGraph();
+        const fixture = createPermissiveLeftSignalFixture(graph);
+        const controller: JunctionTrafficSignalController = {
+            ...fixture.controller,
+            allRedSeconds: 1,
+            phases: fixture.controller.phases.map((phase) => ({
+                ...phase,
+                greenSeconds: 3,
+            })),
+            yellowSeconds: 1,
         };
         const simulation = new VehicleSimulation(graph, null, {
             fixedStepSeconds: 0.02,
             trafficSignalControllers: [controller],
         });
 
-        simulation.spawn(
-            'permissive-approach',
-            createRouteFromConnection(graph, permissiveConnectionId),
-        );
-        advanceSimulation(simulation, 8, 0.02);
-
+        advanceSimulation(simulation, 2.8, 0.02);
+        expect(
+            simulation.spawn(
+                'permissive-left',
+                createRouteFromConnection(graph, fixture.leftConnection.id),
+                4.5,
+                2,
+                2,
+            ),
+        ).not.toBeNull();
+        advanceSimulation(simulation, 0.4, 0.02);
         expect(simulation.getTrafficSignalSnapshot('center')?.interval).toBe(
-            'green',
+            'yellow',
         );
-        expect(simulation.getVehicle('permissive-approach')?.path?.id).not.toBe(
-            permissiveConnectionId,
+        expect(simulation.getVehicle('permissive-left')?.path?.id).not.toBe(
+            fixture.leftConnection.id,
+        );
+
+        advanceSimulation(simulation, 0.8, 0.02);
+        expect(simulation.getTrafficSignalSnapshot('center')?.interval).toBe(
+            'all-red',
+        );
+        expect(simulation.getVehicle('permissive-left')?.path?.id).not.toBe(
+            fixture.leftConnection.id,
+        );
+
+        let enteredJunction: boolean = false;
+        for (let step: number = 0; step < 300; step += 1) {
+            simulation.advance(0.02);
+            if (
+                simulation.getVehicle('permissive-left')?.path?.id ===
+                fixture.leftConnection.id
+            ) {
+                enteredJunction = true;
+                break;
+            }
+        }
+        expect(enteredJunction).toBe(true);
+    });
+
+    it('yields a permissive left turn to protected oncoming traffic and proceeds after it clears', () => {
+        const graph: LaneGraph = createXIntersectionGraph();
+        const pavementLayout = createRoadRenderLayout(
+            createXIntersectionNetwork(),
+        );
+        const fixture = createPermissiveLeftSignalFixture(graph);
+        const simulation = new VehicleSimulation(graph, null, {
+            fixedStepSeconds: 0.02,
+            trafficSignalControllers: [fixture.controller],
+        });
+        expect(
+            simulation.spawn(
+                'permissive-left',
+                createRouteFromConnection(graph, fixture.leftConnection.id),
+            ),
+        ).not.toBeNull();
+        expect(
+            simulation.spawn(
+                'priority-straight',
+                createRouteFromConnection(
+                    graph,
+                    fixture.oncomingStraightConnection.id,
+                ),
+            ),
+        ).not.toBeNull();
+
+        let waitedForOncomingVehicle: boolean = false;
+        let leftTurnEntered: boolean = false;
+        let overlappingStepCount: number = 0;
+        let unsafePavementStepCount: number = 0;
+        for (let step: number = 0; step < 1500; step += 1) {
+            simulation.advance(0.02);
+            const leftTurnVehicle: Vehicle | null =
+                simulation.getVehicle('permissive-left');
+            const oncomingVehicle: Vehicle | null =
+                simulation.getVehicle('priority-straight');
+            const isOncomingInConnection: boolean =
+                oncomingVehicle?.path?.id ===
+                fixture.oncomingStraightConnection.id;
+
+            if (
+                isOncomingInConnection &&
+                leftTurnVehicle?.path?.id !== fixture.leftConnection.id
+            ) {
+                waitedForOncomingVehicle = true;
+            }
+            if (leftTurnVehicle?.path?.id === fixture.leftConnection.id) {
+                leftTurnEntered = true;
+            }
+            const leftFootprint: VehicleFootprint | null =
+                leftTurnVehicle?.movementState === 'running'
+                    ? createVehicleFootprint(leftTurnVehicle)
+                    : null;
+            const oncomingFootprint: VehicleFootprint | null =
+                oncomingVehicle?.movementState === 'running'
+                    ? createVehicleFootprint(oncomingVehicle)
+                    : null;
+            if (
+                leftFootprint !== null &&
+                oncomingFootprint !== null &&
+                isVehicleFootprintOverlapping(leftFootprint, oncomingFootprint)
+            ) {
+                overlappingStepCount += 1;
+            }
+            for (const vehicle of [leftTurnVehicle, oncomingVehicle]) {
+                if (
+                    vehicle?.movementState !== 'running' ||
+                    vehicle.path === null
+                ) {
+                    continue;
+                }
+                const pathPoints = getVehiclePathPoints(graph, vehicle);
+                if (
+                    pathPoints === undefined ||
+                    !isVehiclePathWithinPavement(
+                        pavementLayout,
+                        pathPoints,
+                        vehicle.length,
+                        vehicle.width,
+                    )
+                ) {
+                    unsafePavementStepCount += 1;
+                }
+            }
+            if (
+                leftTurnVehicle?.movementState === 'completed' &&
+                oncomingVehicle?.movementState === 'completed'
+            ) {
+                break;
+            }
+        }
+
+        expect(waitedForOncomingVehicle).toBe(true);
+        expect(leftTurnEntered).toBe(true);
+        expect(overlappingStepCount).toBe(0);
+        expect(unsafePavementStepCount).toBe(0);
+        expect(simulation.getVehicle('permissive-left')?.movementState).toBe(
+            'completed',
+        );
+        expect(simulation.getVehicle('priority-straight')?.movementState).toBe(
+            'completed',
+        );
+    });
+
+    it('preserves signal timing across pause and deterministically resumes permissive demand', () => {
+        const graph: LaneGraph = createXIntersectionGraph();
+        const fixture = createPermissiveLeftSignalFixture(graph);
+        const firstSimulation = new VehicleSimulation(graph, null, {
+            fixedStepSeconds: 0.02,
+            trafficSignalControllers: [fixture.controller],
+        });
+        const replaySimulation = new VehicleSimulation(graph, null, {
+            fixedStepSeconds: 0.02,
+            trafficSignalControllers: [fixture.controller],
+        });
+        for (const simulation of [firstSimulation, replaySimulation]) {
+            expect(
+                simulation.spawn(
+                    'permissive-left',
+                    createRouteFromConnection(graph, fixture.leftConnection.id),
+                ),
+            ).not.toBeNull();
+        }
+
+        for (const simulation of [firstSimulation, replaySimulation]) {
+            advanceSimulation(simulation, 2, 0.02);
+            simulation.pause();
+        }
+        const pausedVehicle: Vehicle | null =
+            firstSimulation.getVehicle('permissive-left');
+        const pausedSignal = firstSimulation.getTrafficSignalSnapshot('center');
+        for (const simulation of [firstSimulation, replaySimulation]) {
+            advanceSimulation(simulation, 3, 0.02);
+            expect(simulation.getVehicle('permissive-left')?.position).toEqual(
+                pausedVehicle?.position,
+            );
+            expect(simulation.getTrafficSignalSnapshot('center')).toEqual(
+                pausedSignal,
+            );
+            simulation.resume();
+            advanceSimulation(simulation, 5, 0.02);
+        }
+
+        expect(firstSimulation.getVehicle('permissive-left')?.position).toEqual(
+            replaySimulation.getVehicle('permissive-left')?.position,
+        );
+        expect(firstSimulation.getTrafficSignalSnapshot('center')).toEqual(
+            replaySimulation.getTrafficSignalSnapshot('center'),
         );
     });
 
@@ -2191,14 +2405,16 @@ function createTurnGraph(): LaneGraph {
 }
 
 function createXIntersectionGraph(): LaneGraph {
-    return buildLaneGraph(
-        createNetwork([
-            createSegment('west-road', 'west', 'center'),
-            createSegment('east-road', 'center', 'east'),
-            createSegment('south-road', 'south', 'center'),
-            createSegment('north-road', 'center', 'north'),
-        ]),
-    );
+    return buildLaneGraph(createXIntersectionNetwork());
+}
+
+function createXIntersectionNetwork(): RoadNetwork {
+    return createNetwork([
+        createSegment('west-road', 'west', 'center'),
+        createSegment('east-road', 'center', 'east'),
+        createSegment('south-road', 'south', 'center'),
+        createSegment('north-road', 'center', 'north'),
+    ]);
 }
 
 function createCrossingRoute(
@@ -2232,6 +2448,104 @@ function createRouteFromConnection(
         connection.id,
         connection.targetLaneId,
     );
+}
+
+function getVehiclePathPoints(
+    graph: LaneGraph,
+    vehicle: Vehicle,
+): readonly RoadPoint[] | undefined {
+    if (vehicle.path === null) {
+        return undefined;
+    }
+
+    return vehicle.path.kind === 'lane'
+        ? graph.lanes.find((lane) => lane.id === vehicle.path?.id)?.centerline
+        : graph.trajectories.find(
+              (trajectory) => trajectory.connectionId === vehicle.path?.id,
+          )?.points;
+}
+
+/**
+ * Creates a green permissive-left program and its conflicting oncoming straight
+ * movement for deterministic signal admission tests.
+ */
+function createPermissiveLeftSignalFixture(graph: LaneGraph): {
+    readonly controller: JunctionTrafficSignalController;
+    readonly leftConnection: LaneConnection;
+    readonly oncomingStraightConnection: LaneConnection;
+} {
+    const generated = generateAutomaticSignalProgram(graph, 'center');
+    if (!generated.success) {
+        throw new Error('Expected a safe automatic signal program.');
+    }
+
+    const leftConnection: LaneConnection | undefined = graph.connections.find(
+        (connection) =>
+            connection.nodeId === 'center' && connection.movement === 'left',
+    );
+    const leftTargetLane = graph.lanes.find(
+        (lane) => lane.id === leftConnection?.targetLaneId,
+    );
+    const oncomingStraightConnection: LaneConnection | undefined =
+        graph.connections.find((connection) => {
+            const sourceLane = graph.lanes.find(
+                (lane) => lane.id === connection.sourceLaneId,
+            );
+            return (
+                connection.nodeId === 'center' &&
+                connection.movement === 'straight' &&
+                sourceLane?.startNodeId === leftTargetLane?.endNodeId &&
+                buildIntersectionConflicts(graph).conflicts.some(
+                    (conflict) =>
+                        (conflict.firstConnectionId === connection.id &&
+                            conflict.secondConnectionId ===
+                                leftConnection?.id) ||
+                        (conflict.secondConnectionId === connection.id &&
+                            conflict.firstConnectionId === leftConnection?.id),
+                )
+            );
+        });
+
+    if (
+        leftConnection === undefined ||
+        oncomingStraightConnection === undefined
+    ) {
+        throw new Error(
+            'Expected a conflicting left and oncoming straight pair.',
+        );
+    }
+
+    const movementConnectionIds: readonly string[] = [
+        leftConnection.id,
+        oncomingStraightConnection.id,
+    ];
+    const controller: JunctionTrafficSignalController = {
+        ...generated.controller,
+        phases: [
+            {
+                id: 'permissive-left-phase',
+                movementConnectionIds,
+                greenSeconds: 30,
+            },
+        ],
+        movementPermissions: graph.connections
+            .filter((connection) => connection.nodeId === 'center')
+            .map((connection) => ({
+                connectionId: connection.id,
+                kind:
+                    connection.id === leftConnection.id
+                        ? ('permissive' as const)
+                        : connection.id === oncomingStraightConnection.id
+                          ? ('protected' as const)
+                          : ('prohibited' as const),
+            })),
+    };
+
+    return {
+        controller,
+        leftConnection,
+        oncomingStraightConnection,
+    };
 }
 
 function getYieldingVehicleId(

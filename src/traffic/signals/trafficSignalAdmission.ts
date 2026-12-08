@@ -5,7 +5,10 @@ import {
 import type { TrafficSignalIndication } from '#/traffic/signals/trafficSignalRuntime';
 import type { TrafficSignalMovementPermissionKind } from '#/traffic/signals/trafficSignalProgram';
 
-export type TrafficSignalAdmission = 'permitted' | 'stopped';
+/**
+ * Describes signal-level eligibility for a vehicle's junction entry.
+ */
+export type TrafficSignalAdmission = 'permissive' | 'protected' | 'stopped';
 
 /**
  * Applies the yellow dilemma-zone rule using the vehicle's safe stopping distance.
@@ -18,14 +21,11 @@ export function resolveTrafficSignalAdmission(
     stopLineDistance: number = JUNCTION_STOP_LINE_DISTANCE,
     permission: TrafficSignalMovementPermissionKind = 'protected',
 ): TrafficSignalAdmission {
-    if (permission !== 'protected') {
-        return 'stopped';
-    }
-    if (indication === 'red') {
+    if (permission === 'prohibited' || indication === 'red') {
         return 'stopped';
     }
     if (indication === 'green') {
-        return 'permitted';
+        return permission;
     }
 
     const brakingDistance: number =
@@ -35,6 +35,6 @@ export function resolveTrafficSignalAdmission(
         0,
     );
     return brakingDistance > distanceToStopLine + DISTANCE_EPSILON
-        ? 'permitted'
+        ? permission
         : 'stopped';
 }

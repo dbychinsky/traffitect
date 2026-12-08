@@ -5,11 +5,11 @@ describe('traffic signal admission', () => {
     it('never permits a red indication and permits protected green', () => {
         expect(resolveTrafficSignalAdmission('red', 0, 3, 2)).toBe('stopped');
         expect(resolveTrafficSignalAdmission('green', 0, 3, 2)).toBe(
-            'permitted',
+            'protected',
         );
     });
 
-    it('fails closed for permissive and prohibited movements until yielding is implemented', () => {
+    it('marks permissive green for yielding and keeps prohibited movements stopped', () => {
         expect(
             resolveTrafficSignalAdmission(
                 'red',
@@ -29,7 +29,7 @@ describe('traffic signal admission', () => {
                 undefined,
                 'permissive',
             ),
-        ).toBe('stopped');
+        ).toBe('permissive');
         expect(
             resolveTrafficSignalAdmission(
                 'green',
@@ -49,7 +49,7 @@ describe('traffic signal admission', () => {
                 undefined,
                 'protected',
             ),
-        ).toBe('permitted');
+        ).toBe('protected');
     });
 
     it('stops safely on yellow when there is enough stopping distance', () => {
@@ -60,7 +60,40 @@ describe('traffic signal admission', () => {
 
     it('allows a committed yellow approach to clear instead of stopping in the junction', () => {
         expect(resolveTrafficSignalAdmission('yellow', 1, 3, 2)).toBe(
-            'permitted',
+            'protected',
         );
+        expect(
+            resolveTrafficSignalAdmission(
+                'yellow',
+                1,
+                3,
+                2,
+                undefined,
+                'permissive',
+            ),
+        ).toBe('permissive');
+        expect(
+            resolveTrafficSignalAdmission(
+                'yellow',
+                8,
+                2,
+                2,
+                undefined,
+                'permissive',
+            ),
+        ).toBe('stopped');
+    });
+
+    it('never admits a prohibited movement during yellow', () => {
+        expect(
+            resolveTrafficSignalAdmission(
+                'yellow',
+                1,
+                3,
+                2,
+                undefined,
+                'prohibited',
+            ),
+        ).toBe('stopped');
     });
 });

@@ -18,9 +18,8 @@ indication:
 
 - `protected` permits entry on its scheduled green, subject to the existing
   junction conflict and capacity checks.
-- `permissive` represents a movement that will require yielding to conflicting
-  traffic. It can be represented with a green or red indication, but admission
-  remains stopped until yielding or a specific red-turn policy is implemented.
+- `permissive` is eligible on green but must yield to conflicting priority
+  traffic. A red indication still stops it.
 - `prohibited` represents an explicitly disallowed movement and must not appear
   in a green phase. It can represent a red-arrow restriction independently of
   the displayed indication.
@@ -39,17 +38,17 @@ Prohibited movements cannot be listed in a phase. Unknown, duplicate, or
 incomplete permission references invalidate the controller.
 
 The runtime exposes the movement permission separately from the signal
-indication. Vehicle admission currently allows only protected green and keeps
-permissive and prohibited movements stopped, including when a permissive
-movement has a green indication. The existing presentation continues to
-display phase indications and does not infer permission from green.
+indication. Signal admission returns protected eligibility, permissive
+eligibility, or stopped status. The `JunctionCoordinator` retains final control
+over junction entry, so permissive green is never treated as unrestricted
+protected green. The existing presentation continues to display phase
+indications and does not infer permission from green.
 
 Network JSON parsing validates and round-trips the optional permission entries.
 Older JSON that omits them remains unchanged. The permission model does not
-implement permissive yielding, right-on-red, signal-head arrow presentation,
-new automatic phase generation, or editor controls. Those behaviors require a
-later checkpoint integrating yielding, explicit stop completion, restrictions,
-and presentation with this model.
+implement right-on-red, signal-head arrow presentation, new automatic phase
+generation, or editor controls. Automatic programs remain protected-only until
+a later checkpoint.
 
 Programs refer to stable lane-connection IDs. The automatic generator groups
 movements only when the validated geometric intersection-conflict graph reports
@@ -64,6 +63,33 @@ movements to share a phase.
 On narrow two-lane crossings, conflicting left turns can require separate
 protected phases and a longer cycle.
 Existing programs remain unchanged until Restore automatic is selected.
+
+## Permissive admission
+
+For a permissive movement on green, the coordinator uses the shared geometric
+conflict graph and right-of-way decisions to find conflicting priority traffic.
+An approaching priority vehicle makes the permissive movement wait when it is
+moving faster than `0.3` units per second, is not blocked or queued behind a
+standing approach head, and its estimated time to the junction coordination
+window is at most the permissive vehicle's estimated clearance time plus a
+`0.5` second safety margin.
+
+The estimates use current speed, desired speed, acceleration, approach distance,
+comfortable braking distance, movement length, vehicle length, and following
+gap. Oncoming timing is limited to the existing six-second coordination
+horizon. The clearance estimate includes the full movement and receiving gap;
+it is conservative about junction clearance and optimistic about traffic ahead.
+This permits a turn through a measured safe gap without requiring every
+oncoming approach to become empty. Every conflicting movement already in the
+junction, committed approach within the unsafe gap, active admission grant, or
+blocked receiving lane remains a hard stop.
+
+Protected signal movements have priority over conflicting permissive movements.
+Other traffic uses the existing resolved priority graph, including the
+left-turn-yields-to-oncoming-straight and
+left-turn-yields-to-oncoming-right rules. Compatible movements without a
+geometric conflict may proceed together. Courtesy agreements cannot waive a
+permissive movement's signal or gap-yield restriction.
 
 ## Traffic behavior
 
@@ -82,12 +108,14 @@ Vehicles may still reroute when blocked for other reasons during a green phase.
 
 Signal admission supplements, rather than replaces, the existing junction
 coordinator. Conflict occupancy, vehicle commitment, receiving-lane capacity,
-and blocked exits remain authoritative safety checks. Approach-priority signs
-and controls are ignored only at an active, valid signalized junction. A
-disabled, removed, or invalidated controller uses the existing approach-priority
-behavior. Road edits retain stored controller data for recovery, but a program
-whose connection IDs no longer cover the junction is not admitted by the
-simulation.
+and blocked exits remain authoritative safety checks. Red and all-red indications
+stop new admissions. Yellow retains the existing stopping-distance dilemma-zone
+rule. Vehicles already occupying a connection continue to clear it.
+Approach-priority signs and controls are ignored only at an active, valid
+signalized junction. A disabled, removed, or invalidated controller uses the
+existing approach-priority behavior. Road edits retain stored controller data
+for recovery, but a program whose connection IDs no longer cover the junction is
+not admitted by the simulation.
 When a junction node is removed, its controller is removed with it.
 Development JSON export preserves invalid programs as disabled controllers so
 they can be imported and repaired without activating them.
