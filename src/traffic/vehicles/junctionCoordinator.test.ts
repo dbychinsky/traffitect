@@ -20,6 +20,7 @@ import {
     type JunctionVehicleState,
     type JunctionAdmissionDecision,
 } from '#/traffic/vehicles/junctionCoordinator';
+import type { TrafficSignalAdmission } from '#/traffic/signals/trafficSignalAdmission';
 import { createCourtesyConfiguration } from '#/traffic/vehicles/junctionCourtesy';
 
 describe('JunctionCoordinator', () => {
@@ -50,6 +51,157 @@ describe('JunctionCoordinator', () => {
             coordinator.getAdmissionDecision([permittedApproach])
                 .yieldingVehicleIds,
         ).not.toContain('vehicle');
+    });
+
+    it('makes right-on-red yield to protected and permissive conflicting traffic', () => {
+        const graph: LaneGraph = buildLaneGraph(createEqualCrossNetwork());
+        const coordinator = new JunctionCoordinator(graph);
+        const protectedPair = findRightTurnConflict(graph, 'straight');
+        const leftTurnPair = findRightTurnConflict(graph, 'left');
+
+        const conflictingPriorityCases: readonly {
+            readonly id: string;
+            readonly priority: ReturnType<typeof findRightTurnConflict>;
+            readonly signalAdmission: TrafficSignalAdmission;
+        }[] = [
+            {
+                id: 'protected',
+                priority: protectedPair,
+                signalAdmission: 'protected',
+            },
+            {
+                id: 'permissive-left',
+                priority: leftTurnPair,
+                signalAdmission: 'permissive',
+            },
+        ];
+        for (const {
+            id,
+            priority,
+            signalAdmission,
+        } of conflictingPriorityCases) {
+            const rightOnRed = createSignalApproach(
+                priority.rightTurn,
+                'right-on-red',
+                'right-on-red',
+                0,
+                0,
+            );
+            const priorityVehicle = createSignalApproach(
+                priority.otherMovement,
+                id,
+                signalAdmission,
+                1,
+                0,
+            );
+            const decision = coordinator.getAdmissionDecision([
+                rightOnRed,
+                priorityVehicle,
+            ]);
+
+            expect(decision.yieldingVehicleIds).toContain('right-on-red');
+        }
+    });
+
+    it('lets a right turn on red proceed after conflicting priority traffic clears', () => {
+        const graph: LaneGraph = buildLaneGraph(createEqualCrossNetwork());
+        const coordinator = new JunctionCoordinator(graph);
+        const { rightTurn, otherMovement } = findRightTurnConflict(
+            graph,
+            'straight',
+        );
+        const rightOnRed = createSignalApproach(
+            rightTurn,
+            'right-on-red',
+            'right-on-red',
+            0,
+            0,
+        );
+        const arrivingPriority = createSignalApproach(
+            otherMovement,
+            'priority',
+            'protected',
+            2,
+            1,
+        );
+
+        expect(
+            coordinator.getAdmissionDecision([rightOnRed, arrivingPriority])
+                .yieldingVehicleIds,
+        ).toContain('right-on-red');
+        expect(
+            coordinator.getAdmissionDecision([rightOnRed]).yieldingVehicleIds,
+        ).not.toContain('right-on-red');
+    });
+
+    it('admits simultaneous compatible right-on-red requests', () => {
+        const graph: LaneGraph = buildLaneGraph(createEqualCrossNetwork());
+        const coordinator = new JunctionCoordinator(graph);
+        const westRightTurn = graph.connections.find(
+            (connection) =>
+                connection.sourceLaneId === 'west-road:forward:0' &&
+                connection.movement === 'right',
+        );
+        const eastRightTurn = graph.connections.find(
+            (connection) =>
+                connection.sourceLaneId === 'east-road:forward:0' &&
+                connection.movement === 'right',
+        );
+        if (westRightTurn === undefined || eastRightTurn === undefined) {
+            throw new Error('Expected opposing right-turn movements.');
+        }
+        const decision = coordinator.getAdmissionDecision([
+            createSignalApproach(
+                westRightTurn,
+                'right-one',
+                'right-on-red',
+                0,
+                0,
+            ),
+            createSignalApproach(
+                eastRightTurn,
+                'right-two',
+                'right-on-red',
+                0,
+                0,
+            ),
+        ]);
+
+        expect(decision.yieldingVehicleIds).not.toContain('right-one');
+        expect(decision.yieldingVehicleIds).not.toContain('right-two');
+    });
+
+    it('blocks right-on-red for an occupied junction or blocked receiving lane', () => {
+        const graph: LaneGraph = buildLaneGraph(createEqualCrossNetwork());
+        const coordinator = new JunctionCoordinator(graph);
+        const { rightTurn, otherMovement } = findRightTurnConflict(
+            graph,
+            'straight',
+        );
+        const rightOnRed = createSignalApproach(
+            rightTurn,
+            'right-on-red',
+            'right-on-red',
+            0,
+            0,
+        );
+
+        expect(
+            coordinator.getAdmissionDecision([
+                rightOnRed,
+                {
+                    connectionId: otherMovement.id,
+                    id: 'occupant',
+                    isInConnection: true,
+                },
+            ]).yieldingVehicleIds,
+        ).toContain('right-on-red');
+        expect(
+            coordinator.getAdmissionDecision(
+                [rightOnRed],
+                new Set([rightTurn.id]),
+            ).yieldingVehicleIds,
+        ).toContain('right-on-red');
     });
 
     it('lets an isolated permissive left turn enter', () => {
@@ -1500,6 +1652,69 @@ function createEqualCrossNetwork(): RoadNetwork {
             endNodeId: 'center',
             profile: 'two-lane',
         })),
+    };
+}
+
+function findRightTurnConflict(
+    graph: LaneGraph,
+    otherMovementType: 'left' | 'straight',
+): {
+    readonly otherMovement: LaneConnection;
+    readonly rightTurn: LaneConnection;
+} {
+    const conflicts = buildIntersectionConflicts(graph).conflicts;
+    for (const rightTurn of graph.connections) {
+        if (rightTurn.nodeId !== 'center' || rightTurn.movement !== 'right') {
+            continue;
+        }
+
+        const conflict = conflicts.find((candidate) => {
+            const otherConnectionId =
+                candidate.firstConnectionId === rightTurn.id
+                    ? candidate.secondConnectionId
+                    : candidate.secondConnectionId === rightTurn.id
+                      ? candidate.firstConnectionId
+                      : null;
+            return graph.connections.some(
+                (connection) =>
+                    connection.id === otherConnectionId &&
+                    connection.movement === otherMovementType,
+            );
+        });
+        const otherMovement =
+            conflict === undefined
+                ? undefined
+                : graph.connections.find(
+                      (connection) =>
+                          connection.id ===
+                          (conflict.firstConnectionId === rightTurn.id
+                              ? conflict.secondConnectionId
+                              : conflict.firstConnectionId),
+                  );
+        if (conflict !== undefined && otherMovement !== undefined) {
+            return { otherMovement, rightTurn };
+        }
+    }
+
+    throw new Error(
+        `Expected a right turn conflicting with ${otherMovementType}.`,
+    );
+}
+
+function createSignalApproach(
+    connection: LaneConnection,
+    id: string,
+    signalAdmission: TrafficSignalAdmission,
+    speed: number,
+    coordinationSeconds: number,
+): JunctionVehicleState {
+    return {
+        ...createApproach(connection, 0.5, false, id),
+        clearanceSeconds: 2,
+        coordinationSeconds,
+        hasCompletedStop: true,
+        signalAdmission,
+        speed,
     };
 }
 

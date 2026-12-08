@@ -41,6 +41,7 @@ import {
     type JunctionTrafficSignalController,
     type TrafficSignalMovementPermission,
     type TrafficSignalPhase,
+    type TrafficSignalRightOnRedPolicy,
 } from '#/traffic/signals/trafficSignalProgram';
 import {
     inspectDevTrafficSession,
@@ -347,6 +348,10 @@ function parseTrafficSignalControllers(
                 controller.movementPermissions,
                 fieldName,
             );
+        const rightOnRedPolicy = parseTrafficSignalRightOnRedPolicy(
+            controller.rightOnRedPolicy,
+            `${fieldName}.rightOnRedPolicy`,
+        );
         return {
             allRedSeconds: requireFiniteNumber(
                 controller.allRedSeconds,
@@ -362,6 +367,7 @@ function parseTrafficSignalControllers(
             ...(movementPermissions === undefined
                 ? {}
                 : { movementPermissions }),
+            ...(rightOnRedPolicy === undefined ? {} : { rightOnRedPolicy }),
         };
     });
 }
@@ -394,11 +400,29 @@ function parseTrafficSignalMovementPermissions(
                 `${fieldName}.kind must be protected, permissive, or prohibited.`,
             );
         }
+        const rightOnRedPolicy = parseTrafficSignalRightOnRedPolicy(
+            permission.rightOnRedPolicy,
+            `${fieldName}.rightOnRedPolicy`,
+        );
         return {
             connectionId,
             kind: permission.kind,
+            ...(rightOnRedPolicy === undefined ? {} : { rightOnRedPolicy }),
         };
     });
+}
+
+function parseTrafficSignalRightOnRedPolicy(
+    value: unknown,
+    fieldName: string,
+): TrafficSignalRightOnRedPolicy | undefined {
+    if (value === undefined) {
+        return undefined;
+    }
+    if (value !== 'allowed' && value !== 'prohibited') {
+        throw new Error(`${fieldName} must be allowed or prohibited.`);
+    }
+    return value;
 }
 
 function parseRoadMarkingConfiguration(

@@ -1,9 +1,10 @@
 import type { LaneConnectionId } from '#/traffic/lanes/laneGraph';
 import type {
     JunctionTrafficSignalController,
+    TrafficSignalMovementPermissionKind,
     TrafficSignalPhase,
+    TrafficSignalRightOnRedPolicy,
 } from '#/traffic/signals/trafficSignalProgram';
-import type { TrafficSignalMovementPermissionKind } from '#/traffic/signals/trafficSignalProgram';
 
 export type TrafficSignalIndication = 'green' | 'yellow' | 'red';
 export type TrafficSignalInterval = 'green' | 'yellow' | 'all-red';
@@ -34,11 +35,17 @@ export class TrafficSignalRuntime {
         LaneConnectionId,
         TrafficSignalMovementPermissionKind
     >;
+    private movementRightOnRedPoliciesByConnectionId: ReadonlyMap<
+        LaneConnectionId,
+        TrafficSignalRightOnRedPolicy
+    >;
 
     constructor(controller: JunctionTrafficSignalController) {
         this.controller = controller;
         this.movementPermissionsByConnectionId =
             createMovementPermissionLookup(controller);
+        this.movementRightOnRedPoliciesByConnectionId =
+            createMovementRightOnRedPolicyLookup(controller);
     }
 
     advance(seconds: number): void {
@@ -84,6 +91,8 @@ export class TrafficSignalRuntime {
         this.controller = controller;
         this.movementPermissionsByConnectionId =
             createMovementPermissionLookup(controller);
+        this.movementRightOnRedPoliciesByConnectionId =
+            createMovementRightOnRedPolicyLookup(controller);
         this.phaseIndex = Math.min(
             this.phaseIndex,
             Math.max(controller.phases.length - 1, 0),
@@ -103,6 +112,15 @@ export class TrafficSignalRuntime {
             this.movementPermissionsByConnectionId.get(connectionId) ??
             'prohibited'
         );
+    }
+
+    /**
+     * Returns a movement-specific right-on-red override, if configured.
+     */
+    getMovementRightOnRedPolicy(
+        connectionId: LaneConnectionId,
+    ): TrafficSignalRightOnRedPolicy | undefined {
+        return this.movementRightOnRedPoliciesByConnectionId.get(connectionId);
     }
 
     createStateSnapshot(): TrafficSignalRuntimeState {
@@ -237,6 +255,21 @@ function createMovementPermissionLookup(
             ),
         ),
     );
+}
+
+function createMovementRightOnRedPolicyLookup(
+    controller: JunctionTrafficSignalController,
+): ReadonlyMap<LaneConnectionId, TrafficSignalRightOnRedPolicy> {
+    const policies: Map<LaneConnectionId, TrafficSignalRightOnRedPolicy> =
+        new Map();
+    for (const permission of controller.movementPermissions ?? []) {
+        const rightOnRedPolicy: TrafficSignalRightOnRedPolicy | undefined =
+            permission.rightOnRedPolicy;
+        if (rightOnRedPolicy !== undefined) {
+            policies.set(permission.connectionId, rightOnRedPolicy);
+        }
+    }
+    return policies;
 }
 
 function normalizeSeconds(seconds: number): number {

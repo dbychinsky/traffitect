@@ -4,6 +4,7 @@ import type {
     LaneConnectionId,
     LaneGraph,
     Lane,
+    LaneMovementType,
 } from '#/traffic/lanes/laneGraph';
 import { buildIntersectionConflicts } from '#/traffic/intersections/intersectionConflicts';
 
@@ -26,13 +27,25 @@ export type TrafficSignalMovementPermissionKind =
     'prohibited' | 'protected' | 'permissive';
 
 /**
- * Associates one lane connection with its controller-level permission.
+ * Describes whether right turns may proceed on circular red.
+ */
+export type TrafficSignalRightOnRedPolicy = 'allowed' | 'prohibited';
+
+/**
+ * Associates one lane connection with its green permission and red-turn policy.
  */
 export interface TrafficSignalMovementPermission {
     readonly connectionId: LaneConnectionId;
     readonly kind: TrafficSignalMovementPermissionKind;
+    /**
+     * Overrides the inherited right-on-red policy for this right-turn movement.
+     */
+    readonly rightOnRedPolicy?: TrafficSignalRightOnRedPolicy;
 }
 
+/**
+ * Stores one junction's signal phases and independent movement policies.
+ */
 export interface JunctionTrafficSignalController {
     readonly enabled: boolean;
     readonly nodeId: RoadNodeId;
@@ -40,6 +53,10 @@ export interface JunctionTrafficSignalController {
     readonly allRedSeconds: number;
     readonly phases: readonly TrafficSignalPhase[];
     readonly movementPermissions?: readonly TrafficSignalMovementPermission[];
+    /**
+     * Overrides the regional default for right turns on circular red.
+     */
+    readonly rightOnRedPolicy?: TrafficSignalRightOnRedPolicy;
 }
 
 export type TrafficSignalProgramError =
@@ -47,6 +64,7 @@ export type TrafficSignalProgramError =
     | 'unresolved-movements'
     | 'invalid-phase'
     | 'invalid-movement-permission'
+    | 'invalid-right-on-red-policy'
     | 'missing-movement';
 
 export type TrafficSignalProgramResult =
@@ -196,6 +214,30 @@ export function validateTrafficSignalController(
     if (movementPermissions === null) {
         return 'invalid-movement-permission';
     }
+    if (
+        controller.rightOnRedPolicy !== undefined &&
+        !isTrafficSignalRightOnRedPolicy(controller.rightOnRedPolicy)
+    ) {
+        return 'invalid-right-on-red-policy';
+    }
+    const movementById: ReadonlyMap<LaneConnectionId, LaneMovementType> =
+        new Map(
+            graph.connections
+                .filter((connection) => connection.nodeId === controller.nodeId)
+                .map((connection) => [connection.id, connection.movement]),
+        );
+    if (
+        [...movementPermissions.values()].some(
+            (permission) =>
+                permission.rightOnRedPolicy !== undefined &&
+                (!isTrafficSignalRightOnRedPolicy(
+                    permission.rightOnRedPolicy,
+                ) ||
+                    movementById.get(permission.connectionId) !== 'right'),
+        )
+    ) {
+        return 'invalid-right-on-red-policy';
+    }
 
     const indicatedMovements: Set<LaneConnectionId> = new Set();
     const phaseIds: Set<string> = new Set();
@@ -320,6 +362,12 @@ function isTrafficSignalMovementPermissionKind(
     return (
         kind === 'protected' || kind === 'permissive' || kind === 'prohibited'
     );
+}
+
+function isTrafficSignalRightOnRedPolicy(
+    policy: unknown,
+): policy is TrafficSignalRightOnRedPolicy {
+    return policy === 'allowed' || policy === 'prohibited';
 }
 
 export function getEffectiveTrafficSignalControllers(

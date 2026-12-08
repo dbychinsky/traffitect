@@ -429,9 +429,11 @@ function createSimulationOptions(
     network: RoadNetwork,
     laneGraph: LaneGraph,
 ): VehicleSimulationOptions {
+    const regionPreset = resolveRegionPreset(
+        useRoadEditorStore.getState().mapSettings.regionId,
+    );
     const standard: RoadMarkingStandard = getRoadMarkingStandard(
-        resolveRegionPreset(useRoadEditorStore.getState().mapSettings.regionId)
-            .roadMarkingStandardId,
+        regionPreset.roadMarkingStandardId,
     );
     const activeSignalControllers = getEffectiveTrafficSignalControllers(
         laneGraph,
@@ -461,6 +463,7 @@ function createSimulationOptions(
             network.markingConfiguration?.approachControls?.filter(
                 (control) => !signalizedNodeIds.has(control.nodeId),
             ),
+        rightOnRedPolicy: regionPreset.rightOnRedPolicy,
         trafficSignalControllers: network.trafficSignalControllers,
     };
 }

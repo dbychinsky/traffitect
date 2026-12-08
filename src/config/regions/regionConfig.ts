@@ -1,10 +1,11 @@
 import type { RoadMarkingStandardId } from '#/roads/markings/roadMarkingStandards';
 import type { TrafficSignStandardId } from '#/config/regions/trafficSignPresentation';
+import type { TrafficSignalRightOnRedPolicy } from '#/traffic/signals/trafficSignalProgram';
 
 /**
  * Identifies a geographic road-system region.
  *
- * A region describes map-wide presentation and future rule conventions.
+ * A region describes map-wide presentation and traffic-rule defaults.
  * It does not describe a road profile or a connection context.
  */
 export type RegionId = 'US' | 'EU';
@@ -30,16 +31,16 @@ export interface MapSettings {
 export type ImplementedRegionId = 'US';
 
 /**
- * Selects regional implementations shared by road presentation and future
- * region-dependent features.
+ * Selects regional road presentation and traffic policies.
  *
  * Future traffic-sign rendering resolves its presentation from this preset,
- * while semantic sign meaning and traffic behavior remain domain concerns.
+ * while semantic sign meaning remains a domain concern.
  */
 export interface RegionPreset {
     readonly id: ImplementedRegionId;
     readonly roadMarkingStandardId: RoadMarkingStandardId;
     readonly trafficSignStandardId: TrafficSignStandardId;
+    readonly rightOnRedPolicy: TrafficSignalRightOnRedPolicy;
 }
 
 /**
@@ -71,6 +72,7 @@ export const REGION_PRESETS: Readonly<
 > = Object.freeze({
     US: Object.freeze({
         id: 'US',
+        rightOnRedPolicy: 'allowed',
         roadMarkingStandardId: 'US',
         trafficSignStandardId: 'US',
     }),

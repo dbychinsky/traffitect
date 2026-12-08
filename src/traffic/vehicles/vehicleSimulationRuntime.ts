@@ -26,7 +26,7 @@ export interface VehicleRuntime {
     readonly avoidedConnectionIds: Set<string>;
     dynamics: VehicleDynamics;
     /**
-     * Connection for which the vehicle has completed a mandatory STOP.
+     * Connection for which the vehicle has completed its required full stop.
      */
     completedStopConnectionId: LaneConnectionId | null;
     /**

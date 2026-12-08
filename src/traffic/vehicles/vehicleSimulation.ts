@@ -4,6 +4,7 @@ import {
     type LaneGraph,
     type LaneMovementType,
 } from '#/traffic/lanes/laneGraph';
+import type { RoadPoint } from '#/roads/model';
 import { createLanesWithConnectivity } from '#/traffic/lanes/laneConnectivity';
 import type {
     JunctionCrossingStop,
@@ -109,7 +110,11 @@ import {
     validateTrafficSignalController,
     type JunctionTrafficSignalController,
 } from '#/traffic/signals/trafficSignalProgram';
-import { resolveTrafficSignalAdmission } from '#/traffic/signals/trafficSignalAdmission';
+import {
+    isRightOnRedAllowed,
+    resolveTrafficSignalAdmission,
+    type TrafficSignalAdmission,
+} from '#/traffic/signals/trafficSignalAdmission';
 import { DEFAULT_FIXED_STEP_SECONDS } from '#/traffic/vehicles/fixedStep';
 import {
     findGridlockGroups,
@@ -300,6 +305,8 @@ export class VehicleSimulation {
      * teleports, or removes a running vehicle.
      */
     updateCrossingStops(crossingStops: readonly JunctionCrossingStop[]): void {
+        const previousStopDistances: ReadonlyMap<string, number> =
+            this.crossingStopDistancesByConnection;
         this.simulationOptions = { ...this.simulationOptions, crossingStops };
         this.crossingStopDistancesByConnection = createCrossingStopDistances(
             this.graph,
@@ -311,6 +318,29 @@ export class VehicleSimulation {
                 crossingStops.filter((stop) => stop.isControlLine === true),
             ).keys(),
         );
+        this.invalidateStopsAtMovedLines(previousStopDistances);
+    }
+
+    private invalidateStopsAtMovedLines(
+        previousStopDistances: ReadonlyMap<string, number>,
+    ): void {
+        for (const runtime of this.vehicles.values()) {
+            const connectionId: string | null =
+                runtime.completedStopConnectionId;
+            if (connectionId === null) {
+                continue;
+            }
+
+            const previousDistance: number =
+                previousStopDistances.get(connectionId) ??
+                JUNCTION_STOP_LINE_DISTANCE;
+            const nextDistance: number =
+                this.crossingStopDistancesByConnection.get(connectionId) ??
+                JUNCTION_STOP_LINE_DISTANCE;
+            if (Math.abs(previousDistance - nextDistance) > DISTANCE_EPSILON) {
+                runtime.completedStopConnectionId = null;
+            }
+        }
     }
 
     /**
@@ -400,6 +430,12 @@ export class VehicleSimulation {
                     runtime,
                     restoredRoute,
                     this.vehiclesWaitingForRoute.has(runtime.currentVehicle.id),
+                    this.graph,
+                    runtime.completedStopConnectionId === null
+                        ? null
+                        : this.getCompletedStopDistance(
+                              runtime.completedStopConnectionId,
+                          ),
                 )
             ) {
                 nextSimulation.retainWaitingVehicle(runtime);
@@ -430,6 +466,13 @@ export class VehicleSimulation {
                   signDistance,
                   this.crossingStopDistancesByConnection.get(connectionId) ?? 0,
               );
+    }
+
+    private getCompletedStopDistance(connectionId: string): number {
+        return this.junctionCoordinator.getApproachControl(connectionId) ===
+            'stop'
+            ? this.getMandatoryStopDistance(connectionId)
+            : this.getYieldStopDistance(connectionId);
     }
 
     /**
@@ -977,6 +1020,8 @@ export class VehicleSimulation {
         runtime: VehicleRuntime,
         restoredRoute: ReconciledVehicleRoute,
         wasWaitingForRoute: boolean,
+        previousGraph: LaneGraph,
+        previousStopDistance: number | null,
     ): boolean {
         const vehicle: Vehicle = runtime.currentVehicle;
         const routePaths: readonly VehicleRoutePath[] =
@@ -998,8 +1043,20 @@ export class VehicleSimulation {
         for (const connectionId of runtime.avoidedConnectionIds) {
             restoredRuntime.avoidedConnectionIds.add(connectionId);
         }
-        restoredRuntime.completedStopConnectionId =
-            runtime.completedStopConnectionId;
+        if (
+            runtime.completedStopConnectionId !== null &&
+            previousStopDistance !== null &&
+            this.hasSameCompletedStopApproach(
+                runtime,
+                restoredRuntime,
+                runtime.completedStopConnectionId,
+                previousGraph,
+                previousStopDistance,
+            )
+        ) {
+            restoredRuntime.completedStopConnectionId =
+                runtime.completedStopConnectionId;
+        }
         restoredRuntime.gratitudeHazardFlashElapsedSeconds =
             runtime.gratitudeHazardFlashElapsedSeconds;
         restoredRuntime.headlightFlashElapsedSeconds =
@@ -1020,6 +1077,50 @@ export class VehicleSimulation {
         }
         this.vehicles.set(vehicle.id, restoredRuntime);
         return true;
+    }
+
+    private hasSameCompletedStopApproach(
+        previousRuntime: VehicleRuntime,
+        restoredRuntime: VehicleRuntime,
+        connectionId: string,
+        previousGraph: LaneGraph,
+        previousStopDistance: number,
+    ): boolean {
+        const previousLanePath: VehicleRoutePath | undefined =
+            previousRuntime.routePaths[previousRuntime.routeStepIndex];
+        const previousConnectionPath: VehicleRoutePath | undefined =
+            previousRuntime.routePaths[previousRuntime.routeStepIndex + 1];
+        const restoredLanePath: VehicleRoutePath | undefined =
+            restoredRuntime.routePaths[restoredRuntime.routeStepIndex];
+        const restoredConnectionPath: VehicleRoutePath | undefined =
+            restoredRuntime.routePaths[restoredRuntime.routeStepIndex + 1];
+
+        return (
+            previousLanePath?.step.kind === 'lane' &&
+            previousConnectionPath?.step.kind === 'connection' &&
+            previousConnectionPath.step.id === connectionId &&
+            restoredLanePath?.step.kind === 'lane' &&
+            restoredLanePath.step.id === previousLanePath.step.id &&
+            restoredConnectionPath?.step.kind === 'connection' &&
+            restoredConnectionPath.step.id === connectionId &&
+            areSameLaneGeometry(
+                previousGraph.lanes.find(
+                    (lane) => lane.id === previousLanePath.step.id,
+                )?.centerline,
+                this.graph.lanes.find(
+                    (lane) => lane.id === restoredLanePath.step.id,
+                )?.centerline,
+            ) &&
+            areSameConnectionGeometry(
+                previousGraph,
+                this.graph,
+                connectionId,
+            ) &&
+            Math.abs(
+                previousStopDistance -
+                    this.getCompletedStopDistance(connectionId),
+            ) <= DISTANCE_EPSILON
+        );
     }
 
     private retainWaitingVehicle(runtime: VehicleRuntime): void {
@@ -1233,6 +1334,8 @@ export class VehicleSimulation {
         const indication: TrafficSignalIndication = runtime.getIndication(
             state.connectionId,
         );
+        const signalSnapshot: TrafficSignalSnapshot | null =
+            runtime.getSnapshot();
         return {
             ...state,
             signalAdmission: resolveTrafficSignalAdmission(
@@ -1242,8 +1345,41 @@ export class VehicleSimulation {
                 this.comfortableBrakingDeceleration,
                 this.getYieldStopDistance(state.connectionId),
                 runtime.getMovementPermission(state.connectionId),
+                {
+                    controllerRightOnRedPolicy:
+                        runtime.getController().rightOnRedPolicy,
+                    hasCompletedStop: state.hasCompletedStop === true,
+                    interval: signalSnapshot?.interval ?? 'all-red',
+                    movement: this.getConnectionMovements().get(
+                        state.connectionId,
+                    ),
+                    movementRightOnRedPolicy:
+                        runtime.getMovementRightOnRedPolicy(state.connectionId),
+                    regionalRightOnRedPolicy:
+                        this.simulationOptions.rightOnRedPolicy ?? 'prohibited',
+                },
             ),
         };
+    }
+
+    private isRightOnRedStopRequired(connectionId: string): boolean {
+        const nodeId: string | undefined =
+            this.trafficSignalNodeByConnectionId.get(connectionId);
+        const runtime: TrafficSignalRuntime | undefined =
+            nodeId === undefined
+                ? undefined
+                : this.trafficSignalRuntimes.get(nodeId);
+        return (
+            runtime !== undefined &&
+            runtime.getIndication(connectionId) === 'red' &&
+            runtime.getMovementPermission(connectionId) !== 'prohibited' &&
+            this.getConnectionMovements().get(connectionId) === 'right' &&
+            isRightOnRedAllowed(
+                this.simulationOptions.rightOnRedPolicy ?? 'prohibited',
+                runtime.getController().rightOnRedPolicy,
+                runtime.getMovementRightOnRedPolicy(connectionId),
+            )
+        );
     }
 
     /**
@@ -1525,9 +1661,11 @@ export class VehicleSimulation {
                 continue;
             }
 
+            const signalAdmission: TrafficSignalAdmission | undefined =
+                this.createJunctionStateForRuntime(runtime)?.signalAdmission;
             if (
-                this.createJunctionStateForRuntime(runtime)?.signalAdmission ===
-                'stopped'
+                signalAdmission === 'stopped' ||
+                signalAdmission === 'right-on-red'
             ) {
                 runtime.standstillSeconds = 0;
                 continue;
@@ -1627,6 +1765,7 @@ export class VehicleSimulation {
         runtime.route = detourRoute;
         runtime.routePaths = detourPaths;
         runtime.routeStepIndex = 0;
+        runtime.completedStopConnectionId = null;
         this.rerouteCount += 1;
     }
 
@@ -1801,19 +1940,22 @@ export class VehicleSimulation {
             return;
         }
 
-        const approachControl: TrafficSignType | null =
-            this.junctionCoordinator.getApproachControl(nextPath.step.id);
-
-        if (approachControl !== 'stop') {
+        const isMandatoryStop: boolean =
+            this.junctionCoordinator.getApproachControl(nextPath.step.id) ===
+            'stop';
+        const isRightOnRedStop: boolean = this.isRightOnRedStopRequired(
+            nextPath.step.id,
+        );
+        if (!isMandatoryStop && !isRightOnRedStop) {
             runtime.completedStopConnectionId = null;
             return;
         }
 
         const approachDistance: number =
             currentPath.metrics.length - runtime.currentVehicle.progress;
-        const stopDistance: number = this.getMandatoryStopDistance(
-            nextPath.step.id,
-        );
+        const stopDistance: number = isMandatoryStop
+            ? this.getMandatoryStopDistance(nextPath.step.id)
+            : this.getYieldStopDistance(nextPath.step.id);
         const minimumStopDistance: number = Math.max(
             stopDistance - STOP_SIGN_COMPLETION_TOLERANCE,
             0,
@@ -2341,6 +2483,46 @@ function createVehicleRouteFromCalculatedRoute(
             route.steps.map((step) => ({ id: step.id, kind: step.kind })),
         ),
     };
+}
+
+function areSameLaneGeometry(
+    previousCenterline: readonly RoadPoint[] | undefined,
+    nextCenterline: readonly RoadPoint[] | undefined,
+): boolean {
+    return areSameRoadPathPoints(previousCenterline, nextCenterline);
+}
+
+function areSameConnectionGeometry(
+    previousGraph: LaneGraph,
+    nextGraph: LaneGraph,
+    connectionId: string,
+): boolean {
+    const previousTrajectory = previousGraph.trajectories.find(
+        (trajectory) => trajectory.connectionId === connectionId,
+    );
+    const nextTrajectory = nextGraph.trajectories.find(
+        (trajectory) => trajectory.connectionId === connectionId,
+    );
+    return areSameRoadPathPoints(
+        previousTrajectory?.points,
+        nextTrajectory?.points,
+    );
+}
+
+function areSameRoadPathPoints(
+    previousPoints: readonly RoadPoint[] | undefined,
+    nextPoints: readonly RoadPoint[] | undefined,
+): boolean {
+    return (
+        previousPoints !== undefined &&
+        nextPoints !== undefined &&
+        previousPoints.length === nextPoints.length &&
+        previousPoints.every(
+            (point, index) =>
+                point.x === nextPoints[index]?.x &&
+                point.z === nextPoints[index]?.z,
+        )
+    );
 }
 
 function restorePausedVehicleRuntime(runtime: VehicleRuntime): void {

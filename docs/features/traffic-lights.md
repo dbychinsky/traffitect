@@ -19,10 +19,12 @@ indication:
 - `protected` permits entry on its scheduled green, subject to the existing
   junction conflict and capacity checks.
 - `permissive` is eligible on green but must yield to conflicting priority
-  traffic. A red indication still stops it.
-- `prohibited` represents an explicitly disallowed movement and must not appear
-  in a green phase. It can represent a red-arrow restriction independently of
-  the displayed indication.
+  traffic. A red indication stops it unless the separate right-on-red policy
+  permits an eligible completed stop.
+- `prohibited` denies green admission for the movement and must not appear in a
+  green phase.
+- `rightOnRedPolicy` is a separate `allowed` or `prohibited` rule for right
+  turns on circular red. It does not change the movement's green permission.
 
 When `movementPermissions` is absent, the controller retains its legacy
 semantics: movements listed in phases are protected, and validation requires
@@ -37,18 +39,18 @@ future yielding check, not protected-phase exclusion, will govern entry.
 Prohibited movements cannot be listed in a phase. Unknown, duplicate, or
 incomplete permission references invalidate the controller.
 
-The runtime exposes the movement permission separately from the signal
-indication. Signal admission returns protected eligibility, permissive
-eligibility, or stopped status. The `JunctionCoordinator` retains final control
-over junction entry, so permissive green is never treated as unrestricted
-protected green. The existing presentation continues to display phase
-indications and does not infer permission from green.
+The runtime exposes green permission separately from signal indication and
+right-on-red policy. Signal admission returns protected eligibility, permissive
+eligibility, right-on-red eligibility, or stopped status. The
+`JunctionCoordinator` retains final control over junction entry, so permissive
+green and right-on-red are never treated as unrestricted protected green. The
+existing presentation displays phase indications and does not infer permission
+from green.
 
-Network JSON parsing validates and round-trips the optional permission entries.
-Older JSON that omits them remains unchanged. The permission model does not
-implement right-on-red, signal-head arrow presentation, new automatic phase
-generation, or editor controls. Automatic programs remain protected-only until
-a later checkpoint.
+Network JSON parsing validates and round-trips optional movement permissions
+and right-on-red policies. Older JSON that omits them remains unchanged. The
+permission model does not change automatic phase generation or add signal-arrow
+presentation or editor controls. Automatic programs remain protected-only.
 
 Programs refer to stable lane-connection IDs. The automatic generator groups
 movements only when the validated geometric intersection-conflict graph reports
@@ -90,6 +92,31 @@ left-turn-yields-to-oncoming-straight and
 left-turn-yields-to-oncoming-right rules. Compatible movements without a
 geometric conflict may proceed together. Courtesy agreements cannot waive a
 permissive movement's signal or gap-yield restriction.
+
+## Right on red
+
+The implemented US region preset allows right turns on circular red by default.
+Simulations without a regional policy fail closed and prohibit right-on-red.
+Controllers may override the regional default with `rightOnRedPolicy`.
+A movement-level `rightOnRedPolicy` overrides its controller and may represent
+a red-arrow restriction without changing that movement's green permission.
+
+Right-on-red applies only to a right-turn movement on circular red. The vehicle
+must complete a full stop at its effective junction stop position before it can
+request entry. Straight and left movements remain stopped on red.
+Right-on-red is never admitted during an all-red interval. No left-on-red
+exception is implemented.
+
+After the stop, the coordinator still checks geometric conflicts, junction
+occupancy, conflicting moving or committed traffic within the unsafe gap, active
+grants, receiving-lane capacity, and blocked exits. A completed stop is cleared
+when its stop position or approach geometry changes. Courtesy agreements cannot
+bypass these checks.
+
+The typed policy is stored separately from green movement permissions and
+round-trips through development JSON. The signal presentation does not currently
+render red-arrow restrictions. This is a game-scale traffic rule, not a
+jurisdiction-specific legal determination.
 
 ## Traffic behavior
 

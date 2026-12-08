@@ -7,7 +7,10 @@ import type {
     CourtesyConfiguration,
     CourtesyDiagnostics,
 } from '#/traffic/vehicles/junctionCourtesy';
-import type { JunctionTrafficSignalController } from '#/traffic/signals/trafficSignalProgram';
+import type {
+    JunctionTrafficSignalController,
+    TrafficSignalRightOnRedPolicy,
+} from '#/traffic/signals/trafficSignalProgram';
 
 /**
  * Reports junction admission and clearance events collected by the simulation.
@@ -97,6 +100,11 @@ export interface VehicleSimulationOptions {
     readonly trafficSigns?: readonly TrafficSign[];
     readonly approachControls?: readonly ApproachControl[];
     readonly trafficSignalControllers?: readonly JunctionTrafficSignalController[];
+    /**
+     * Regional default inherited by controllers and movements without overrides.
+     * Defaults to prohibited when a simulation has no region context.
+     */
+    readonly rightOnRedPolicy?: TrafficSignalRightOnRedPolicy;
     /**
      * Pedestrian crossings and painted STOP or YIELD lines in front of which
      * waiting vehicles stop.

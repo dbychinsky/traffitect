@@ -260,6 +260,56 @@ describe('devNetworkExport', () => {
         ).toEqual(generated.controller);
     });
 
+    it('round-trips right-on-red controller and red-arrow movement policies', () => {
+        const graph = buildLaneGraph(PERPENDICULAR_T_JUNCTION_NETWORK);
+        const generated = generateAutomaticSignalProgram(graph, 'junction');
+        if (!generated.success) {
+            throw new Error(
+                'Expected the fixture junction to be signalizable.',
+            );
+        }
+        const rightTurn = graph.connections.find(
+            (connection) =>
+                connection.nodeId === 'junction' &&
+                connection.movement === 'right',
+        );
+        if (rightTurn === undefined) {
+            throw new Error('Expected a right-turn movement.');
+        }
+        const controller = {
+            ...generated.controller,
+            rightOnRedPolicy: 'allowed' as const,
+            movementPermissions: graph.connections
+                .filter((connection) => connection.nodeId === 'junction')
+                .map((connection) => ({
+                    connectionId: connection.id,
+                    kind: 'protected' as const,
+                    ...(connection.id === rightTurn.id
+                        ? { rightOnRedPolicy: 'prohibited' as const }
+                        : {}),
+                })),
+        };
+        const network: RoadNetwork = {
+            ...PERPENDICULAR_T_JUNCTION_NETWORK,
+            trafficSignalControllers: [controller],
+        };
+
+        expect(
+            parseRoadNetworkJson(JSON.stringify(network))
+                .trafficSignalControllers?.[0],
+        ).toEqual(controller);
+        expect(() =>
+            parseRoadNetworkJson(
+                JSON.stringify({
+                    ...network,
+                    trafficSignalControllers: [
+                        { ...controller, rightOnRedPolicy: 'sometimes' },
+                    ],
+                }),
+            ),
+        ).toThrow(/rightOnRedPolicy must be allowed or prohibited/);
+    });
+
     it('rejects unknown movement permission kinds during import', () => {
         const generated = generateAutomaticSignalProgram(
             buildLaneGraph(PERPENDICULAR_T_JUNCTION_NETWORK),

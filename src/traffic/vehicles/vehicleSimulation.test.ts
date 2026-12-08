@@ -38,6 +38,7 @@ import {
     generateAutomaticSignalProgram,
     type JunctionTrafficSignalController,
 } from '#/traffic/signals/trafficSignalProgram';
+import { JUNCTION_STOP_LINE_DISTANCE } from '#/traffic/vehicles/vehicleSimulationConstants';
 
 const NODES = [
     { id: 'west', point: { x: -10, z: 0 } },
@@ -688,6 +689,340 @@ describe('VehicleSimulation', () => {
         expect(simulation.getTrafficSignalSnapshot('center')?.interval).toBe(
             'green',
         );
+    });
+
+    it('requires a full stop before admitting a right turn on circular red', () => {
+        const graph: LaneGraph = createXIntersectionGraph();
+        const fixture = createRightOnRedSignalFixture(graph);
+        const simulation = new VehicleSimulation(graph, null, {
+            fixedStepSeconds: 0.02,
+            rightOnRedPolicy: 'allowed',
+            trafficSignalControllers: [fixture.controller],
+        });
+
+        expect(
+            simulation.spawn(
+                'right-on-red',
+                createRouteFromConnection(graph, fixture.rightConnection.id),
+                0,
+                2,
+                2,
+            ),
+        ).not.toBeNull();
+
+        let observedFullStop: boolean = false;
+        let enteredOnRed: boolean = false;
+        for (let step: number = 0; step < 700; step += 1) {
+            simulation.advance(0.02);
+            const vehicle: Vehicle | null =
+                simulation.getVehicle('right-on-red');
+            if (vehicle?.path?.id === fixture.rightConnection.id) {
+                enteredOnRed = true;
+                break;
+            }
+            if (vehicle?.path?.kind === 'lane' && vehicle.speed <= 0.001) {
+                observedFullStop = true;
+            }
+        }
+
+        expect(observedFullStop).toBe(true);
+        expect(enteredOnRed).toBe(true);
+        expect(simulation.getTrafficSignalSnapshot('center')?.interval).toBe(
+            'green',
+        );
+    });
+
+    it('keeps right turns stopped on red without an allowed regional policy', () => {
+        const graph: LaneGraph = createXIntersectionGraph();
+        const fixture = createRightOnRedSignalFixture(graph);
+        const simulation = new VehicleSimulation(graph, null, {
+            fixedStepSeconds: 0.02,
+            trafficSignalControllers: [fixture.controller],
+        });
+
+        expect(
+            simulation.spawn(
+                'right-on-red-disabled',
+                createRouteFromConnection(graph, fixture.rightConnection.id),
+                0,
+                2,
+                2,
+            ),
+        ).not.toBeNull();
+        advanceSimulation(simulation, 10, 0.02);
+
+        expect(
+            simulation.getVehicle('right-on-red-disabled')?.path?.id,
+        ).not.toBe(fixture.rightConnection.id);
+        expect(
+            simulation.getVehicle('right-on-red-disabled')?.speed,
+        ).toBeLessThan(0.001);
+    });
+
+    it('does not admit right turns during an all-red interval', () => {
+        const graph: LaneGraph = createXIntersectionGraph();
+        const fixture = createRightOnRedSignalFixture(graph);
+        const controller: JunctionTrafficSignalController = {
+            ...fixture.controller,
+            allRedSeconds: 1,
+            phases: fixture.controller.phases.map((phase) => ({
+                ...phase,
+                greenSeconds: 1,
+            })),
+            yellowSeconds: 1,
+        };
+        const simulation = new VehicleSimulation(graph, null, {
+            fixedStepSeconds: 0.02,
+            rightOnRedPolicy: 'allowed',
+            trafficSignalControllers: [controller],
+        });
+
+        advanceSimulation(simulation, 2.02, 0.02);
+        expect(simulation.getTrafficSignalSnapshot('center')?.interval).toBe(
+            'all-red',
+        );
+
+        const sourceLane = graph.lanes.find(
+            (lane) => lane.id === fixture.rightConnection.sourceLaneId,
+        );
+        if (sourceLane === undefined) {
+            throw new Error('Expected the right-turn source lane.');
+        }
+        const sourceLaneLength: number = calculateRoadPathLength(
+            sourceLane.centerline,
+        );
+        expect(
+            simulation.spawn(
+                'right-on-red-all-red',
+                createRouteFromConnection(graph, fixture.rightConnection.id),
+                Math.max(sourceLaneLength - JUNCTION_STOP_LINE_DISTANCE, 0),
+                0,
+                2,
+            ),
+        ).not.toBeNull();
+        advanceSimulation(simulation, 0.4, 0.02);
+
+        expect(simulation.getTrafficSignalSnapshot('center')?.interval).toBe(
+            'all-red',
+        );
+        expect(
+            simulation.getVehicle('right-on-red-all-red')?.path?.id,
+        ).not.toBe(fixture.rightConnection.id);
+    });
+
+    it('does not reuse a completed right-on-red stop after the approach geometry changes', () => {
+        const network = createXIntersectionNetwork();
+        const graph: LaneGraph = buildLaneGraph(network);
+        const fixture = createRightOnRedSignalFixture(graph);
+        const sourceLane = graph.lanes.find(
+            (lane) => lane.id === fixture.rightConnection.sourceLaneId,
+        );
+        if (sourceLane === undefined || sourceLane.startNodeId === 'center') {
+            throw new Error('Expected an outer right-turn approach lane.');
+        }
+        const sourceLaneLength: number = calculateRoadPathLength(
+            sourceLane.centerline,
+        );
+        const simulation = new VehicleSimulation(graph, null, {
+            fixedStepSeconds: 0.02,
+            rightOnRedPolicy: 'allowed',
+            trafficSignalControllers: [fixture.controller],
+        });
+        expect(
+            simulation.spawn(
+                'reconciled-right-on-red',
+                createRouteFromConnection(graph, fixture.rightConnection.id),
+                Math.max(sourceLaneLength - JUNCTION_STOP_LINE_DISTANCE, 0),
+                0,
+                2,
+            ),
+        ).not.toBeNull();
+        simulation.advance(0.02);
+
+        const nextNetwork: RoadNetwork = {
+            ...network,
+            nodes: network.nodes.map((node) =>
+                node.id === sourceLane.startNodeId
+                    ? {
+                          ...node,
+                          point: {
+                              x: node.point.x * 1.2,
+                              z: node.point.z * 1.2,
+                          },
+                      }
+                    : node,
+            ),
+        };
+        const reconciled = simulation.reconcileLaneGraph(
+            buildLaneGraph(nextNetwork),
+            {
+                fixedStepSeconds: 0.02,
+                rightOnRedPolicy: 'allowed',
+                trafficSignalControllers: [fixture.controller],
+            },
+        );
+        advanceSimulation(reconciled, 2, 0.02);
+
+        expect(
+            reconciled.getVehicle('reconciled-right-on-red')?.path?.id,
+        ).not.toBe(fixture.rightConnection.id);
+        expect(reconciled.getCompletedVehicleCount()).toBe(0);
+    });
+
+    it('invalidates a completed right-on-red stop when its stop line moves', () => {
+        const graph: LaneGraph = createXIntersectionGraph();
+        const fixture = createRightOnRedSignalFixture(graph);
+        const sourceLane = graph.lanes.find(
+            (lane) => lane.id === fixture.rightConnection.sourceLaneId,
+        );
+        if (sourceLane === undefined) {
+            throw new Error('Expected the right-turn source lane.');
+        }
+        const sourceLaneLength: number = calculateRoadPathLength(
+            sourceLane.centerline,
+        );
+        const simulation = new VehicleSimulation(graph, null, {
+            fixedStepSeconds: 0.02,
+            rightOnRedPolicy: 'allowed',
+            trafficSignalControllers: [fixture.controller],
+        });
+        expect(
+            simulation.spawn(
+                'moved-stop-line-right-on-red',
+                createRouteFromConnection(graph, fixture.rightConnection.id),
+                Math.max(sourceLaneLength - JUNCTION_STOP_LINE_DISTANCE, 0),
+                0,
+                2,
+            ),
+        ).not.toBeNull();
+        simulation.advance(0.02);
+        simulation.updateCrossingStops([
+            {
+                distance: 5,
+                nodeId: 'center',
+                segmentId: sourceLane.segmentId,
+            },
+        ]);
+        advanceSimulation(simulation, 1, 0.02);
+
+        expect(
+            simulation.getVehicle('moved-stop-line-right-on-red')?.path?.id,
+        ).not.toBe(fixture.rightConnection.id);
+        expect(
+            simulation.getVehicle('moved-stop-line-right-on-red')?.speed,
+        ).toBe(0);
+    });
+
+    it('yields a right turn on red to a conflicting protected vehicle and proceeds after it clears', () => {
+        const graph: LaneGraph = createXIntersectionGraph();
+        const fixture = createRightOnRedSignalFixture(graph);
+        const simulation = new VehicleSimulation(graph, null, {
+            fixedStepSeconds: 0.02,
+            rightOnRedPolicy: 'allowed',
+            trafficSignalControllers: [fixture.controller],
+        });
+        const rightLane = graph.lanes.find(
+            (lane) => lane.id === fixture.rightConnection.sourceLaneId,
+        );
+        const straightLane = graph.lanes.find(
+            (lane) =>
+                lane.id === fixture.protectedStraightConnection.sourceLaneId,
+        );
+        if (rightLane === undefined || straightLane === undefined) {
+            throw new Error('Expected both source lanes.');
+        }
+        const rightLaneLength: number = calculateRoadPathLength(
+            rightLane.centerline,
+        );
+        const straightLaneLength: number = calculateRoadPathLength(
+            straightLane.centerline,
+        );
+
+        expect(
+            simulation.spawn(
+                'right-on-red',
+                createRouteFromConnection(graph, fixture.rightConnection.id),
+                Math.max(rightLaneLength - JUNCTION_STOP_LINE_DISTANCE, 0),
+                0,
+                2,
+            ),
+        ).not.toBeNull();
+        expect(
+            simulation.spawn(
+                'protected-straight',
+                createRouteFromConnection(
+                    graph,
+                    fixture.protectedStraightConnection.id,
+                ),
+                Math.max(straightLaneLength - 4, 0),
+                2,
+                2,
+            ),
+        ).not.toBeNull();
+
+        let waitedForProtectedVehicle: boolean = false;
+        let rightTurnEntered: boolean = false;
+        for (let step: number = 0; step < 1200; step += 1) {
+            simulation.advance(0.02);
+            const rightVehicle: Vehicle | null =
+                simulation.getVehicle('right-on-red');
+            const protectedVehicle: Vehicle | null =
+                simulation.getVehicle('protected-straight');
+            if (
+                protectedVehicle?.path?.id ===
+                    fixture.protectedStraightConnection.id &&
+                rightVehicle?.path?.id !== fixture.rightConnection.id
+            ) {
+                waitedForProtectedVehicle = true;
+            }
+            if (rightVehicle?.path?.id === fixture.rightConnection.id) {
+                rightTurnEntered = true;
+            }
+            if (
+                rightVehicle?.movementState === 'completed' &&
+                protectedVehicle?.movementState === 'completed'
+            ) {
+                break;
+            }
+        }
+
+        expect(waitedForProtectedVehicle).toBe(true);
+        expect(rightTurnEntered).toBe(true);
+        expect(simulation.getCompletedVehicleCount()).toBe(2);
+    });
+
+    it('replays right-on-red admission deterministically and completes finite demand', () => {
+        const graph: LaneGraph = createXIntersectionGraph();
+        const fixture = createRightOnRedSignalFixture(graph);
+        const simulateFiniteDemand = (): {
+            readonly completedVehicleCount: number;
+            readonly vehicle: Vehicle | null;
+        } => {
+            const simulation = new VehicleSimulation(graph, null, {
+                fixedStepSeconds: 0.02,
+                rightOnRedPolicy: 'allowed',
+                trafficSignalControllers: [fixture.controller],
+            });
+            simulation.spawn(
+                'finite-right-on-red',
+                createRouteFromConnection(graph, fixture.rightConnection.id),
+                0,
+                2,
+                2,
+            );
+            advanceSimulation(simulation, 15, 0.02);
+            return {
+                completedVehicleCount: simulation.getCompletedVehicleCount(),
+                vehicle: simulation.getVehicle('finite-right-on-red'),
+            };
+        };
+
+        const firstRun = simulateFiniteDemand();
+        const replayRun = simulateFiniteDemand();
+
+        expect(firstRun).toEqual(replayRun);
+        expect(firstRun.completedVehicleCount).toBe(1);
+        expect(firstRun.vehicle?.movementState).toBe('completed');
     });
 
     it('admits an isolated permissive left turn on green', () => {
@@ -2546,6 +2881,89 @@ function createPermissiveLeftSignalFixture(graph: LaneGraph): {
         leftConnection,
         oncomingStraightConnection,
     };
+}
+
+function createRightOnRedSignalFixture(graph: LaneGraph): {
+    readonly controller: JunctionTrafficSignalController;
+    readonly protectedStraightConnection: LaneConnection;
+    readonly rightConnection: LaneConnection;
+} {
+    const generated = generateAutomaticSignalProgram(graph, 'center');
+    if (!generated.success) {
+        throw new Error('Expected a safe automatic signal program.');
+    }
+
+    const connectionsById: ReadonlyMap<string, LaneConnection> = new Map(
+        graph.connections.map((connection) => [connection.id, connection]),
+    );
+    const conflicts = buildIntersectionConflicts(graph).conflicts;
+    for (const rightConnection of graph.connections) {
+        if (
+            rightConnection.nodeId !== 'center' ||
+            rightConnection.movement !== 'right'
+        ) {
+            continue;
+        }
+
+        const conflict = conflicts.find((candidate) => {
+            const otherConnectionId =
+                candidate.firstConnectionId === rightConnection.id
+                    ? candidate.secondConnectionId
+                    : candidate.secondConnectionId === rightConnection.id
+                      ? candidate.firstConnectionId
+                      : null;
+            return (
+                otherConnectionId !== null &&
+                connectionsById.get(otherConnectionId)?.movement === 'straight'
+            );
+        });
+        const protectedStraightConnection =
+            conflict === undefined
+                ? undefined
+                : connectionsById.get(
+                      conflict.firstConnectionId === rightConnection.id
+                          ? conflict.secondConnectionId
+                          : conflict.firstConnectionId,
+                  );
+        const protectedPhaseIndex =
+            protectedStraightConnection === undefined
+                ? -1
+                : generated.controller.phases.findIndex((phase) =>
+                      phase.movementConnectionIds.includes(
+                          protectedStraightConnection.id,
+                      ),
+                  );
+        if (
+            protectedStraightConnection === undefined ||
+            protectedPhaseIndex < 0
+        ) {
+            continue;
+        }
+
+        const phases = [...generated.controller.phases];
+        const [protectedPhase] = phases.splice(protectedPhaseIndex, 1);
+        if (protectedPhase === undefined) {
+            continue;
+        }
+
+        return {
+            controller: {
+                ...generated.controller,
+                phases: [protectedPhase, ...phases].map((phase) => ({
+                    ...phase,
+                    greenSeconds: 30,
+                })),
+                yellowSeconds: 1,
+                allRedSeconds: 1,
+            },
+            protectedStraightConnection,
+            rightConnection,
+        };
+    }
+
+    throw new Error(
+        'Expected a right turn that conflicts with a protected straight movement.',
+    );
 }
 
 function getYieldingVehicleId(

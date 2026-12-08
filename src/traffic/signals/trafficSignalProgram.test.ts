@@ -208,6 +208,68 @@ describe('traffic signal program generation', () => {
         ).toBeNull();
     });
 
+    it('keeps red-turn restrictions independent from valid green movement permission', () => {
+        const graph = buildLaneGraph({
+            nodes: NODES,
+            segments: [
+                createSegment('west-road', 'west', 'center'),
+                createSegment('east-road', 'center', 'east'),
+                createSegment('north-road', 'north', 'center'),
+                createSegment('south-road', 'south', 'center'),
+            ],
+        });
+        const generated = generateAutomaticSignalProgram(graph, 'center');
+        if (!generated.success) {
+            throw new Error('Expected signal program.');
+        }
+        const rightTurn = graph.connections.find(
+            (connection) =>
+                connection.nodeId === 'center' &&
+                connection.movement === 'right',
+        );
+        if (rightTurn === undefined) {
+            throw new Error('Expected a right-turn movement.');
+        }
+        const controller: JunctionTrafficSignalController = {
+            ...generated.controller,
+            movementPermissions: graph.connections
+                .filter((connection) => connection.nodeId === 'center')
+                .map((connection) => ({
+                    connectionId: connection.id,
+                    kind: 'protected' as const,
+                    ...(connection.id === rightTurn.id
+                        ? { rightOnRedPolicy: 'prohibited' as const }
+                        : {}),
+                })),
+        };
+
+        expect(validateTrafficSignalController(graph, controller)).toBeNull();
+        const runtime = new TrafficSignalRuntime(controller);
+        expect(runtime.getMovementPermission(rightTurn.id)).toBe('protected');
+        expect(runtime.getMovementRightOnRedPolicy(rightTurn.id)).toBe(
+            'prohibited',
+        );
+        expect(
+            validateTrafficSignalController(graph, {
+                ...controller,
+                rightOnRedPolicy: 'prohibited',
+            }),
+        ).toBeNull();
+        expect(
+            validateTrafficSignalController(graph, {
+                ...controller,
+                movementPermissions: controller.movementPermissions?.map(
+                    (permission) => ({
+                        ...permission,
+                        ...(permission.connectionId === rightTurn.id
+                            ? {}
+                            : { rightOnRedPolicy: 'prohibited' as const }),
+                    }),
+                ),
+            }),
+        ).toBe('invalid-right-on-red-policy');
+    });
+
     it('allows a permissive movement to share green indication with a conflicting protected movement', () => {
         const graph = buildLaneGraph({
             nodes: NODES,

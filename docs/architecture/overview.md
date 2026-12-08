@@ -14,7 +14,7 @@ It also supports semantic STOP and YIELD signs on junction approaches.
 It supports semantic junction crosswalk overrides, segment-owned mid-block
 crosswalk placements, STOP and YIELD marking overrides on incoming approaches,
 and interval overrides of individual longitudinal marking lines.
-It does not contain lane changes, traffic lights, or persistence.
+It does not contain lane changes or persistence.
 
 ## Application Flow
 
@@ -137,7 +137,8 @@ vehicle data.
   concerns.
   The implemented US preset selects the current sign presentation.
   Semantic sign meaning remains independent from regional rendering.
-  No EU sign presentation or regional traffic-rule variant is implemented.
+  The implemented US preset allows right-on-red by default.
+  No EU sign presentation or EU traffic rules are implemented.
 - `src/roads/markings/roadMarkings.ts` derives immutable, ordered road-marking
   layouts from `RoadRenderLayout` sections and curved-junction paths.
   Multi-road section markings are clipped against the shared junction's
@@ -455,24 +456,29 @@ vehicle data.
   `permissive`, or `prohibited`) for every lane connection. Permission remains
   separate from phase indication: legacy controllers without the field retain
   protected semantics, permissive permissions can be represented alongside
-  green indications, and prohibited movements cannot be green. Validation
-  rejects conflicts between protected movements while allowing permissive
-  movements to share a phase with conflicting protected movements.
+  green indications, and prohibited movements cannot be green. A separate
+  right-on-red policy can be inherited from the US region, overridden per
+  controller, or overridden for an individual right-turn movement. It does not
+  change green permission. Validation rejects conflicts between protected
+  movements while allowing permissive movements to share a phase with
+  conflicting protected movements.
 - `trafficSignalRuntime.ts` advances green, yellow, and all-red intervals only
   through the vehicle simulation's fixed step. `trafficSignalAdmission.ts`
   maps indication and permission to protected eligibility, permissive
-  eligibility, or stopped status. Red and prohibited movements are stopped;
-  yellow retains the existing braking-distance rule.
+  eligibility, right-on-red eligibility, or stopped status. A right turn on
+  circular red requires a completed stop and is not admitted during all-red.
+  Straight and left turns remain stopped on red. A simulation without a region
+  default fails closed. Yellow retains the existing braking-distance rule.
 - `JunctionCoordinator` remains the final entry authority. It uses the shared
   geometric conflict graph to keep permissive movements clear of occupants,
   committed approaches within the unsafe gap, active conflicting grants, and
-  blocked receiving lanes. A permissive movement also yields when a moving,
-  unblocked conflicting priority vehicle is estimated to reach the coordination
-  window before the movement's clearance estimate plus a 0.5-second margin. The
-  estimates use vehicle speed, distance, braking, movement clearance, and
-  following gap. The existing six-second coordination horizon bounds
-  distant-vehicle checks. Courtesy agreements do not waive signal restrictions
-  or permissive gap yielding.
+  blocked receiving lanes. Permissive-green and right-on-red movements also
+  yield when conflicting traffic is estimated to reach the coordination window
+  before their clearance estimate plus a 0.5-second margin. The estimates use
+  vehicle speed, distance, braking, movement clearance, and following gap. The
+  existing six-second coordination horizon bounds distant-vehicle checks.
+  Courtesy agreements do not waive signal restrictions or right-on-red gap
+  yielding.
 - The optional `RoadNetwork.trafficSignalControllers` field is backward
   compatible with older network JSON. Development JSON import validates enabled
   controllers against the imported LaneGraph. A road edit may leave an enabled
@@ -481,7 +487,8 @@ vehicle data.
   priority. Export marks stale controllers disabled so the network can be
   imported safely. Controllers whose nodes are removed are pruned.
   The JSON parser accepts and preserves the optional typed movement permission
-  entries; omission preserves the legacy controller format.
+  entries, including the independent right-on-red policy; omission preserves
+  the legacy controller format.
 - `VehicleSimulation.reconcileLaneGraph` preserves vehicle state and unchanged
   signal timers. A changed program starts with all-red. `VehicleSystem` publishes
   coarse phase snapshots to a scene presentation store; per-frame vehicle and

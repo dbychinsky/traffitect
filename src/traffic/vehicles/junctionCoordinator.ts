@@ -352,7 +352,7 @@ export class JunctionCoordinator {
             );
         yieldingToOncomingIds = new Set([
             ...yieldingToOncomingIds,
-            ...this.findPermissiveVehiclesYieldingToPriority(
+            ...this.findYieldingSignalMovementsAgainstPriority(
                 approachingVehicles,
                 oncomingVehicles,
                 blockedConnectionIds,
@@ -371,7 +371,7 @@ export class JunctionCoordinator {
                 unsignalizedOncomingVehicles,
                 blockedConnectionIds,
             ),
-            ...this.findPermissiveVehiclesYieldingToPriority(
+            ...this.findYieldingSignalMovementsAgainstPriority(
                 approachingVehicles,
                 oncomingVehicles,
                 blockedConnectionIds,
@@ -675,10 +675,10 @@ export class JunctionCoordinator {
     }
 
     /**
-     * Makes eligible permissive movements yield to priority traffic with an
-     * unsafe arrival time, without applying courtesy waivers.
+     * Makes eligible permissive and right-on-red movements yield to priority
+     * traffic with an unsafe arrival time.
      */
-    private findPermissiveVehiclesYieldingToPriority(
+    private findYieldingSignalMovementsAgainstPriority(
         approachingVehicles: readonly JunctionVehicleState[],
         oncomingVehicles: readonly JunctionVehicleState[],
         blockedConnectionIds: ReadonlySet<LaneConnectionId>,
@@ -689,7 +689,8 @@ export class JunctionCoordinator {
 
         for (const vehicle of approachingVehicles) {
             if (
-                vehicle.signalAdmission !== 'permissive' ||
+                (vehicle.signalAdmission !== 'permissive' &&
+                    vehicle.signalAdmission !== 'right-on-red') ||
                 vehicle.clearanceSeconds === undefined
             ) {
                 continue;
@@ -697,7 +698,7 @@ export class JunctionCoordinator {
 
             if (
                 oncomingVehicles.some((oncoming) =>
-                    this.isUnsafePriorityArrivalForPermissiveMovement(
+                    this.isUnsafePriorityArrivalForYieldingMovement(
                         vehicle,
                         oncoming,
                         standingHeadDistanceByLane,
@@ -712,18 +713,30 @@ export class JunctionCoordinator {
         return yieldingIds;
     }
 
-    private isUnsafePriorityArrivalForPermissiveMovement(
+    private isUnsafePriorityArrivalForYieldingMovement(
         yieldingVehicle: JunctionVehicleState,
         oncomingVehicle: JunctionVehicleState,
         standingHeadDistanceByLane: ReadonlyMap<string, number>,
         blockedConnectionIds: ReadonlySet<LaneConnectionId>,
     ): boolean {
+        const isRightOnRed: boolean =
+            yieldingVehicle.signalAdmission === 'right-on-red';
+        const canReachConflictWindow: boolean =
+            (oncomingVehicle.speed ?? 0) > ONCOMING_MINIMUM_SPEED ||
+            oncomingVehicle.isCommittedToEntry === true;
+        const hasPriority: boolean = isRightOnRed
+            ? oncomingVehicle.signalAdmission !== 'right-on-red'
+            : oncomingVehicle.signalAdmission !== 'right-on-red' &&
+              (oncomingVehicle.signalAdmission === 'protected' ||
+                  oncomingVehicle.isCommittedToEntry === true ||
+                  this.hasGapPriorityOver(oncomingVehicle, yieldingVehicle));
+
         return (
             oncomingVehicle.id !== yieldingVehicle.id &&
             this.hasConflict(yieldingVehicle, oncomingVehicle) &&
             (oncomingVehicle.signalAdmission !== 'stopped' ||
                 oncomingVehicle.isCommittedToEntry === true) &&
-            (oncomingVehicle.speed ?? 0) > ONCOMING_MINIMUM_SPEED &&
+            canReachConflictWindow &&
             !blockedConnectionIds.has(oncomingVehicle.connectionId) &&
             !isQueuedBehindStandingHead(
                 oncomingVehicle,
@@ -734,9 +747,7 @@ export class JunctionCoordinator {
             oncomingVehicle.coordinationSeconds <=
                 yieldingVehicle.clearanceSeconds +
                     ONCOMING_GAP_MARGIN_SECONDS &&
-            (oncomingVehicle.signalAdmission === 'protected' ||
-                oncomingVehicle.isCommittedToEntry === true ||
-                this.hasGapPriorityOver(oncomingVehicle, yieldingVehicle))
+            hasPriority
         );
     }
 
