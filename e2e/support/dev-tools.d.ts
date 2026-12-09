@@ -65,6 +65,19 @@ interface E2EExportedRoadNetwork {
         readonly id: string;
         readonly profile: string;
     }[];
+    readonly trafficSignalControllers?: readonly {
+        readonly nodeId: string;
+        readonly yellowSeconds: number;
+        readonly allRedSeconds: number;
+        readonly phases: readonly {
+            readonly greenSeconds: number;
+            readonly movementConnectionIds: readonly string[];
+        }[];
+        readonly movementPermissions?: readonly {
+            readonly connectionId: string;
+            readonly kind: 'protected' | 'permissive' | 'prohibited';
+        }[];
+    }[];
     readonly trafficSigns?: readonly {
         readonly id: string;
         readonly nodeId: string;

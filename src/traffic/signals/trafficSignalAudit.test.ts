@@ -58,6 +58,20 @@ const FIXTURES: readonly [string, RoadNetwork][] = [
     ['four-lane crossing', makeNetwork('four-lane')],
     ['T junction', { ...TWO_LANE, segments: TWO_LANE.segments.slice(0, 3) }],
     ['one-way crossing', makeNetwork('one-way-one-lane')],
+    ['asymmetric 1+2 crossing', makeNetwork('asymmetric-1-forward-2-backward')],
+    ['asymmetric 2+1 crossing', makeNetwork('asymmetric-2-forward-1-backward')],
+    ['asymmetric 2+3 crossing', makeNetwork('asymmetric-2-forward-3-backward')],
+    ['asymmetric 3+2 crossing', makeNetwork('asymmetric-3-forward-2-backward')],
+    [
+        'mixed profile crossing',
+        {
+            ...TWO_LANE,
+            segments: TWO_LANE.segments.map((segment, index) => ({
+                ...segment,
+                profile: index % 2 === 0 ? 'four-lane' : 'two-lane',
+            })),
+        },
+    ],
     [
         'angled crossing',
         {
@@ -83,6 +97,32 @@ const FIXTURES: readonly [string, RoadNetwork][] = [
                         laneIndex: 0,
                         mode: 'custom',
                         allowedMovements: ['straight'],
+                        arrowVisibility: 'visible',
+                    },
+                ],
+            },
+        },
+    ],
+    [
+        'explicit lane connector',
+        {
+            ...TWO_LANE,
+            markingConfiguration: {
+                crosswalks: [],
+                laneMovements: [
+                    {
+                        nodeId: 'center',
+                        segmentId: 'west-road',
+                        direction: 'forward',
+                        laneIndex: 0,
+                        mode: 'explicit',
+                        destinations: [
+                            {
+                                segmentId: 'east-road',
+                                direction: 'forward',
+                                laneIndex: 0,
+                            },
+                        ],
                         arrowVisibility: 'visible',
                     },
                 ],
@@ -126,6 +166,77 @@ const FIXTURES: readonly [string, RoadNetwork][] = [
 ];
 
 describe('automatic traffic signal audit fixtures', () => {
+    it('falls back to protected conflict-free phases for incompatible mixed-width approaches', () => {
+        const fixture = FIXTURES.find(
+            ([name]) => name === 'mixed profile crossing',
+        );
+        if (fixture === undefined) throw new Error('Expected mixed fixture.');
+        const graph = buildLaneGraph(fixture[1]);
+        const result = generateAutomaticSignalProgram(graph, 'center');
+        if (!result.success) throw new Error('Expected signal program.');
+        expect(result.controller.phases).toHaveLength(6);
+        expect(
+            result.controller.movementPermissions?.every(
+                (permission) => permission.kind === 'protected',
+            ),
+        ).toBe(true);
+        expect(
+            validateTrafficSignalController(graph, result.controller),
+        ).toBeNull();
+    });
+
+    it('honors explicit lane connector destinations without restoring excluded movements', () => {
+        const fixture = FIXTURES.find(
+            ([name]) => name === 'explicit lane connector',
+        );
+        if (fixture === undefined)
+            throw new Error('Expected connector fixture.');
+        const graph = buildLaneGraph(fixture[1]);
+        const effective = graph.connections.filter(
+            (connection) => connection.sourceLaneId === 'west-road:forward:0',
+        );
+        expect(effective).toHaveLength(1);
+        expect(effective[0].targetLaneId).toBe('east-road:forward:0');
+        const result = generateAutomaticSignalProgram(graph, 'center');
+        if (!result.success) throw new Error('Expected signal program.');
+        const generatedIds = result.controller.phases.flatMap(
+            (phase) => phase.movementConnectionIds,
+        );
+        expect(generatedIds).toContain(effective[0].id);
+        expect(
+            graph.excludedByMovementRestrictionConnectionIds?.some((id) =>
+                generatedIds.includes(id),
+            ),
+        ).toBe(false);
+    });
+    it('does not depend on graph collection order or world-axis rotation', () => {
+        const network: RoadNetwork = {
+            ...TWO_LANE,
+            nodes: TWO_LANE.nodes.map((node) => ({
+                ...node,
+                point: {
+                    x: (node.point.x - node.point.z) / Math.SQRT2,
+                    z: (node.point.x + node.point.z) / Math.SQRT2,
+                },
+            })),
+        };
+        const graph = buildLaneGraph(network);
+        const result = generateAutomaticSignalProgram(graph, 'center');
+        expect(result.success).toBe(true);
+        if (!result.success) throw new Error('Expected signal program.');
+        expect(result.controller.phases).toHaveLength(2);
+        expect(
+            generateAutomaticSignalProgram(
+                {
+                    ...graph,
+                    lanes: [...graph.lanes].reverse(),
+                    connections: [...graph.connections].reverse(),
+                    trajectories: [...graph.trajectories].reverse(),
+                },
+                'center',
+            ),
+        ).toEqual(result);
+    });
     it('keeps advancing after the last vehicle completes its route', () => {
         const graph = buildLaneGraph(TWO_LANE);
         const generated = generateAutomaticSignalProgram(graph, 'center');

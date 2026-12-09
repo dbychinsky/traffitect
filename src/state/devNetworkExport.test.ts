@@ -279,15 +279,14 @@ describe('devNetworkExport', () => {
         const controller = {
             ...generated.controller,
             rightOnRedPolicy: 'allowed' as const,
-            movementPermissions: graph.connections
-                .filter((connection) => connection.nodeId === 'junction')
-                .map((connection) => ({
-                    connectionId: connection.id,
-                    kind: 'protected' as const,
-                    ...(connection.id === rightTurn.id
+            movementPermissions: generated.controller.movementPermissions?.map(
+                (permission) => ({
+                    ...permission,
+                    ...(permission.connectionId === rightTurn.id
                         ? { rightOnRedPolicy: 'prohibited' as const }
                         : {}),
-                })),
+                }),
+            ),
         };
         const network: RoadNetwork = {
             ...PERPENDICULAR_T_JUNCTION_NETWORK,

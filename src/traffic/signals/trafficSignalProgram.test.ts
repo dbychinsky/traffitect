@@ -24,6 +24,48 @@ const NODES: RoadNetwork['nodes'] = [
 ];
 
 describe('traffic signal program generation', () => {
+    it('generates two conventional phases with permissive left turns and a 44-second cycle', () => {
+        const graph = buildLaneGraph({
+            nodes: NODES,
+            segments: [
+                createSegment('west-road', 'west', 'center'),
+                createSegment('east-road', 'center', 'east'),
+                createSegment('north-road', 'center', 'north'),
+                createSegment('south-road', 'center', 'south'),
+            ],
+        });
+        const result = generateAutomaticSignalProgram(graph, 'center');
+        if (!result.success) {
+            throw new Error('Expected signal program.');
+        }
+
+        expect(result.controller.phases).toHaveLength(2);
+        expect(
+            result.controller.phases.reduce(
+                (seconds, phase) =>
+                    seconds +
+                    phase.greenSeconds +
+                    result.controller.yellowSeconds +
+                    result.controller.allRedSeconds,
+                0,
+            ),
+        ).toBe(44);
+        for (const connection of graph.connections.filter(
+            (candidate) => candidate.nodeId === 'center',
+        )) {
+            expect(
+                result.controller.movementPermissions?.find(
+                    (permission) => permission.connectionId === connection.id,
+                )?.kind,
+            ).toBe(connection.movement === 'left' ? 'permissive' : 'protected');
+            expect(
+                result.controller.phases.some((phase) =>
+                    phase.movementConnectionIds.includes(connection.id),
+                ),
+            ).toBe(true);
+        }
+    });
+
     it('gives opposing straight movements green together while perpendicular traffic remains red', () => {
         const graph = buildLaneGraph({
             nodes: NODES,
@@ -117,11 +159,18 @@ describe('traffic signal program generation', () => {
         expect(configuredIds).toEqual(nodeConnectionIds);
 
         const conflicts = buildIntersectionConflicts(graph).conflicts;
+        const protectedIds = new Set(
+            result.controller.movementPermissions
+                ?.filter((permission) => permission.kind === 'protected')
+                .map((permission) => permission.connectionId),
+        );
         for (const phase of result.controller.phases) {
             expect(
                 conflicts.some(
                     (conflict) =>
                         conflict.nodeId === 'center' &&
+                        protectedIds.has(conflict.firstConnectionId) &&
+                        protectedIds.has(conflict.secondConnectionId) &&
                         phase.movementConnectionIds.includes(
                             conflict.firstConnectionId,
                         ) &&
@@ -151,6 +200,12 @@ describe('traffic signal program generation', () => {
         const conflictingPair = buildIntersectionConflicts(graph).conflicts[0];
         const unsafe: JunctionTrafficSignalController = {
             ...generated.controller,
+            movementPermissions: graph.connections
+                .filter((connection) => connection.nodeId === 'center')
+                .map((connection) => ({
+                    connectionId: connection.id,
+                    kind: 'protected' as const,
+                })),
             phases: [
                 {
                     ...generated.controller.phases[0],
@@ -190,8 +245,11 @@ describe('traffic signal program generation', () => {
         });
         const generated = generateAutomaticSignalProgram(graph, 'center');
         if (!generated.success) throw new Error('Expected signal program.');
+        const legacyController = createProtectedController(
+            generated.controller,
+        );
         const explicitProtected = {
-            ...generated.controller,
+            ...legacyController,
             movementPermissions: graph.connections
                 .filter((connection) => connection.nodeId === 'center')
                 .map((connection) => ({
@@ -201,7 +259,7 @@ describe('traffic signal program generation', () => {
         };
 
         expect(
-            validateTrafficSignalController(graph, generated.controller),
+            validateTrafficSignalController(graph, legacyController),
         ).toBeNull();
         expect(
             validateTrafficSignalController(graph, explicitProtected),
@@ -231,7 +289,7 @@ describe('traffic signal program generation', () => {
             throw new Error('Expected a right-turn movement.');
         }
         const controller: JunctionTrafficSignalController = {
-            ...generated.controller,
+            ...createProtectedController(generated.controller),
             movementPermissions: graph.connections
                 .filter((connection) => connection.nodeId === 'center')
                 .map((connection) => ({
@@ -288,10 +346,13 @@ describe('traffic signal program generation', () => {
         if (conflict === undefined) throw new Error('Expected a conflict.');
         const firstId = conflict.firstConnectionId;
         const secondId = conflict.secondConnectionId;
-        const originalIds = generated.controller.phases.flatMap(
+        const protectedController = createProtectedController(
+            generated.controller,
+        );
+        const originalIds = protectedController.phases.flatMap(
             (phase) => phase.movementConnectionIds,
         );
-        const phases = generated.controller.phases
+        const phases = protectedController.phases
             .map((phase) => ({
                 ...phase,
                 movementConnectionIds: phase.movementConnectionIds.filter(
@@ -306,7 +367,7 @@ describe('traffic signal program generation', () => {
             movementConnectionIds: [firstId, secondId],
         });
         const controller: JunctionTrafficSignalController = {
-            ...generated.controller,
+            ...protectedController,
             movementPermissions: originalIds.map((connectionId) => ({
                 connectionId,
                 kind: connectionId === firstId ? 'permissive' : 'protected',
@@ -328,13 +389,16 @@ describe('traffic signal program generation', () => {
         });
         const generated = generateAutomaticSignalProgram(graph, 'center');
         if (!generated.success) throw new Error('Expected signal program.');
+        const protectedController = createProtectedController(
+            generated.controller,
+        );
         const redPermissiveId =
-            generated.controller.phases[0].movementConnectionIds[0];
+            protectedController.phases[0].movementConnectionIds[0];
         if (redPermissiveId === undefined) {
             throw new Error('Expected a movement in the initial phase.');
         }
         const controller: JunctionTrafficSignalController = {
-            ...generated.controller,
+            ...protectedController,
             movementPermissions: graph.connections
                 .filter((connection) => connection.nodeId === 'center')
                 .map((connection) => ({
@@ -344,7 +408,7 @@ describe('traffic signal program generation', () => {
                             ? ('permissive' as const)
                             : ('protected' as const),
                 })),
-            phases: generated.controller.phases
+            phases: protectedController.phases
                 .map((phase) => ({
                     ...phase,
                     movementConnectionIds: phase.movementConnectionIds.filter(
@@ -368,13 +432,16 @@ describe('traffic signal program generation', () => {
         });
         const generated = generateAutomaticSignalProgram(graph, 'center');
         if (!generated.success) throw new Error('Expected signal program.');
+        const protectedController = createProtectedController(
+            generated.controller,
+        );
         const prohibitedId =
-            generated.controller.phases[0].movementConnectionIds[0];
+            protectedController.phases[0].movementConnectionIds[0];
         if (prohibitedId === undefined) {
             throw new Error('Expected a movement in the first phase.');
         }
         const controller: JunctionTrafficSignalController = {
-            ...generated.controller,
+            ...protectedController,
             movementPermissions: graph.connections
                 .filter((connection) => connection.nodeId === 'center')
                 .map((connection) => ({
@@ -384,7 +451,7 @@ describe('traffic signal program generation', () => {
                             ? ('prohibited' as const)
                             : ('protected' as const),
                 })),
-            phases: generated.controller.phases
+            phases: protectedController.phases
                 .map((phase) => ({
                     ...phase,
                     movementConnectionIds: phase.movementConnectionIds.filter(
@@ -398,7 +465,7 @@ describe('traffic signal program generation', () => {
         expect(
             validateTrafficSignalController(graph, {
                 ...controller,
-                phases: generated.controller.phases,
+                phases: protectedController.phases,
             }),
         ).toBe('invalid-movement-permission');
     });
@@ -563,6 +630,24 @@ describe('traffic signal program generation', () => {
         expect(result.network.trafficSignalControllers ?? []).toEqual([]);
     });
 });
+
+function createProtectedController(
+    controller: JunctionTrafficSignalController,
+): JunctionTrafficSignalController {
+    return {
+        nodeId: controller.nodeId,
+        enabled: controller.enabled,
+        allRedSeconds: controller.allRedSeconds,
+        yellowSeconds: controller.yellowSeconds,
+        phases: controller.phases.flatMap((phase) =>
+            phase.movementConnectionIds.map((connectionId) => ({
+                greenSeconds: phase.greenSeconds,
+                id: `protected:${connectionId}`,
+                movementConnectionIds: [connectionId],
+            })),
+        ),
+    };
+}
 
 function createSegment(
     id: string,

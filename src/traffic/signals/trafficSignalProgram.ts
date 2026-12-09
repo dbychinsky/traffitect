@@ -121,6 +121,189 @@ export function generateAutomaticSignalProgram(
             ?.add(conflict.firstConnectionId);
     }
 
+    const approachGroups = createApproachGroups(movements, lanesById);
+    const conventionalGroups =
+        approachGroups !== null &&
+        approachGroups.every((group) =>
+            hasCompatibleApproachMovements(
+                group,
+                conflictIdsByMovement,
+                lanesById,
+            ),
+        )
+            ? approachGroups
+            : null;
+    const groups: LaneConnectionId[][] = conventionalGroups
+        ? conventionalGroups.map((group) =>
+              group.map((movement) => movement.id),
+          )
+        : createConflictFreeGroups(movements, conflictIdsByMovement);
+
+    return {
+        success: true,
+        controller: Object.freeze({
+            allRedSeconds: DEFAULT_SIGNAL_ALL_RED_SECONDS,
+            enabled: true,
+            nodeId,
+            movementPermissions: Object.freeze(
+                movements.map((movement) =>
+                    Object.freeze({
+                        connectionId: movement.id,
+                        kind:
+                            conventionalGroups !== null &&
+                            movement.movement === 'left'
+                                ? ('permissive' as const)
+                                : ('protected' as const),
+                    }),
+                ),
+            ),
+            phases: Object.freeze(
+                groups.map((movementConnectionIds, index) =>
+                    Object.freeze({
+                        greenSeconds: DEFAULT_SIGNAL_GREEN_SECONDS,
+                        id: `${nodeId}:signal-phase:${index + 1}`,
+                        movementConnectionIds: Object.freeze(
+                            movementConnectionIds,
+                        ),
+                    }),
+                ),
+            ),
+            yellowSeconds: DEFAULT_SIGNAL_YELLOW_SECONDS,
+        }),
+    };
+}
+
+interface AutomaticApproach {
+    readonly segmentId: string;
+    readonly angle: number;
+    readonly movements: LaneConnection[];
+}
+
+const OPPOSING_APPROACH_COSINE: number = -0.75;
+const SAME_APPROACH_COSINE: number = 0.9;
+
+function createApproachGroups(
+    movements: readonly LaneConnection[],
+    lanesById: ReadonlyMap<string, Lane>,
+): LaneConnection[][] | null {
+    const approaches: AutomaticApproach[] = [];
+    for (const movement of movements) {
+        const lane: Lane | undefined = lanesById.get(movement.sourceLaneId);
+        const end = lane?.centerline.at(-1);
+        const previous = lane?.centerline.at(-2);
+        if (
+            lane === undefined ||
+            end === undefined ||
+            previous === undefined ||
+            Math.hypot(end.x - previous.x, end.z - previous.z) < 0.000001
+        ) {
+            return null;
+        }
+        const angle: number = getApproachAngle(lane);
+        const approach = approaches.find(
+            (candidate) => candidate.segmentId === lane.segmentId,
+        );
+        if (approach === undefined) {
+            approaches.push({
+                angle,
+                movements: [movement],
+                segmentId: lane.segmentId,
+            });
+        } else {
+            if (Math.cos(approach.angle - angle) < SAME_APPROACH_COSINE) {
+                return null;
+            }
+            approach.movements.push(movement);
+        }
+    }
+
+    if (approaches.length > 4) {
+        return null;
+    }
+    if (
+        approaches.some(
+            (approach) =>
+                approaches.filter(
+                    (candidate) =>
+                        candidate !== approach &&
+                        Math.cos(approach.angle - candidate.angle) <=
+                            OPPOSING_APPROACH_COSINE,
+                ).length > 1,
+        )
+    ) {
+        return null;
+    }
+    const remaining = new Set(approaches);
+    const groups: LaneConnection[][] = [];
+    for (const approach of approaches) {
+        if (!remaining.has(approach)) {
+            continue;
+        }
+        const opposites = approaches.filter(
+            (candidate) =>
+                candidate !== approach &&
+                Math.cos(approach.angle - candidate.angle) <=
+                    OPPOSING_APPROACH_COSINE,
+        );
+        if (opposites.length > 1) {
+            return null;
+        }
+        const opposite = opposites[0];
+        if (opposite !== undefined && !remaining.has(opposite)) {
+            return null;
+        }
+        remaining.delete(approach);
+        if (opposite !== undefined) {
+            remaining.delete(opposite);
+        }
+        const selected = new Set([approach, opposite]);
+        groups.push(
+            movements.filter((movement) =>
+                approaches.some(
+                    (candidate) =>
+                        selected.has(candidate) &&
+                        candidate.movements.includes(movement),
+                ),
+            ),
+        );
+    }
+    return groups;
+}
+
+function hasCompatibleApproachMovements(
+    movements: readonly LaneConnection[],
+    conflicts: ReadonlyMap<LaneConnectionId, ReadonlySet<LaneConnectionId>>,
+    lanesById: ReadonlyMap<string, Lane>,
+): boolean {
+    return movements.every((movement) =>
+        movements.every((other) => {
+            if (!conflicts.get(movement.id)?.has(other.id)) {
+                return true;
+            }
+            if (movement.movement !== 'left' && other.movement !== 'left') {
+                return false;
+            }
+            const lane = lanesById.get(movement.sourceLaneId);
+            const otherLane = lanesById.get(other.sourceLaneId);
+            return (
+                lane !== undefined &&
+                otherLane !== undefined &&
+                lane.segmentId !== otherLane.segmentId &&
+                Math.cos(
+                    getApproachAngle(lane) - getApproachAngle(otherLane),
+                ) <= OPPOSING_APPROACH_COSINE
+            );
+        }),
+    );
+}
+
+function createConflictFreeGroups(
+    movements: readonly LaneConnection[],
+    conflictIdsByMovement: ReadonlyMap<
+        LaneConnectionId,
+        ReadonlySet<LaneConnectionId>
+    >,
+): LaneConnectionId[][] {
     const groups: LaneConnectionId[][] = [];
 
     for (const movement of movements) {
@@ -138,26 +321,7 @@ export function generateAutomaticSignalProgram(
         }
     }
 
-    return {
-        success: true,
-        controller: Object.freeze({
-            allRedSeconds: DEFAULT_SIGNAL_ALL_RED_SECONDS,
-            enabled: true,
-            nodeId,
-            phases: Object.freeze(
-                groups.map((movementConnectionIds, index) =>
-                    Object.freeze({
-                        greenSeconds: DEFAULT_SIGNAL_GREEN_SECONDS,
-                        id: `${nodeId}:signal-phase:${index + 1}`,
-                        movementConnectionIds: Object.freeze(
-                            movementConnectionIds,
-                        ),
-                    }),
-                ),
-            ),
-            yellowSeconds: DEFAULT_SIGNAL_YELLOW_SECONDS,
-        }),
-    };
+    return groups;
 }
 
 function compareAutomaticMovements(

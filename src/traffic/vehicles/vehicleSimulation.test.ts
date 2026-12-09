@@ -1025,6 +1025,109 @@ describe('VehicleSimulation', () => {
         expect(firstRun.vehicle?.movementState).toBe('completed');
     });
 
+    it('safely completes deterministic opposing and permissive traffic with the generated program', () => {
+        const graph: LaneGraph = createXIntersectionGraph();
+        const generated = generateAutomaticSignalProgram(graph, 'center');
+        if (!generated.success) throw new Error('Expected signal program.');
+        const phaseIndex = 0;
+        const phase = generated.controller.phases[phaseIndex];
+        const conflicts = buildIntersectionConflicts(graph).conflicts;
+        const pair = graph.connections.flatMap((leftConnection) =>
+            graph.connections
+                .filter(
+                    (straight) =>
+                        leftConnection.movement === 'left' &&
+                        straight.movement === 'straight' &&
+                        phase.movementConnectionIds.includes(
+                            leftConnection.id,
+                        ) &&
+                        phase.movementConnectionIds.includes(straight.id) &&
+                        conflicts.some(
+                            (conflict) =>
+                                (conflict.firstConnectionId ===
+                                    leftConnection.id &&
+                                    conflict.secondConnectionId ===
+                                        straight.id) ||
+                                (conflict.secondConnectionId ===
+                                    leftConnection.id &&
+                                    conflict.firstConnectionId === straight.id),
+                        ),
+                )
+                .map((oncomingStraightConnection) => ({
+                    leftConnection,
+                    oncomingStraightConnection,
+                })),
+        )[0];
+        if (pair === undefined)
+            throw new Error('Expected generated conflicting pair.');
+        expect(phaseIndex).toBeGreaterThanOrEqual(0);
+
+        const run = () => {
+            const simulation = new VehicleSimulation(graph, null, {
+                fixedStepSeconds: 0.02,
+                rightOnRedPolicy: 'allowed',
+                trafficSignalControllers: [generated.controller],
+            });
+            advanceSimulation(simulation, phaseIndex * 22, 0.02);
+            expect(
+                simulation.spawn(
+                    'left',
+                    createRouteFromConnection(graph, pair.leftConnection.id),
+                ),
+            ).not.toBeNull();
+            expect(
+                simulation.spawn(
+                    'straight',
+                    createRouteFromConnection(
+                        graph,
+                        pair.oncomingStraightConnection.id,
+                    ),
+                ),
+            ).not.toBeNull();
+            let waited = false;
+            let overlaps = 0;
+            for (let step = 0; step < 3000; step += 1) {
+                simulation.advance(0.02);
+                const left = simulation.getVehicle('left');
+                const straight = simulation.getVehicle('straight');
+                if (
+                    straight?.path?.id === pair.oncomingStraightConnection.id &&
+                    left?.path?.id !== pair.leftConnection.id
+                )
+                    waited = true;
+                const leftFootprint =
+                    left?.movementState === 'running'
+                        ? createVehicleFootprint(left)
+                        : null;
+                const straightFootprint =
+                    straight?.movementState === 'running'
+                        ? createVehicleFootprint(straight)
+                        : null;
+                if (
+                    leftFootprint &&
+                    straightFootprint &&
+                    isVehicleFootprintOverlapping(
+                        leftFootprint,
+                        straightFootprint,
+                    )
+                )
+                    overlaps += 1;
+            }
+            return {
+                completed: simulation.getCompletedVehicleCount(),
+                left: simulation.getVehicle('left'),
+                overlaps,
+                straight: simulation.getVehicle('straight'),
+                waited,
+            };
+        };
+        const first = run();
+        expect(first.waited).toBe(true);
+        expect(first.overlaps).toBe(0);
+        expect(first.completed).toBe(2);
+        expect(run()).toEqual(first);
+    });
+
     it('admits an isolated permissive left turn on green', () => {
         const graph: LaneGraph = createXIntersectionGraph();
         const fixture = createPermissiveLeftSignalFixture(graph);

@@ -23,14 +23,38 @@ export function generateAndEnableTrafficSignals(
     if (nodeTouchesAsymmetricRoad(network, nodeId)) {
         return { success: false, error: ASYMMETRIC_SIGNAL_UNSUPPORTED_MESSAGE };
     }
-    const result = generateAutomaticSignalProgram(
-        buildLaneGraph(network),
-        nodeId,
-    );
+    const graph = buildLaneGraph(network);
+    const result = generateAutomaticSignalProgram(graph, nodeId);
     if (!result.success) {
         return { success: false, error: result.error };
     }
-    return saveController(network, result.controller);
+    const previous = getController(network, nodeId);
+    const previousPolicies = new Map(
+        previous?.movementPermissions?.map((permission) => [
+            permission.connectionId,
+            permission.rightOnRedPolicy,
+        ]),
+    );
+    return saveController(network, {
+        ...result.controller,
+        ...(previous?.rightOnRedPolicy === undefined
+            ? {}
+            : { rightOnRedPolicy: previous.rightOnRedPolicy }),
+        movementPermissions: result.controller.movementPermissions?.map(
+            (permission) => {
+                const policy = graph.connections.some(
+                    (connection) =>
+                        connection.id === permission.connectionId &&
+                        connection.movement === 'right',
+                )
+                    ? previousPolicies.get(permission.connectionId)
+                    : undefined;
+                return policy === undefined
+                    ? permission
+                    : { ...permission, rightOnRedPolicy: policy };
+            },
+        ),
+    });
 }
 
 export function setTrafficSignalControllerEnabled(

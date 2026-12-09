@@ -48,23 +48,33 @@ existing presentation displays phase indications and does not infer permission
 from green.
 
 Network JSON parsing validates and round-trips optional movement permissions
-and right-on-red policies. Older JSON that omits them remains unchanged. The
-permission model does not change automatic phase generation or add signal-arrow
-presentation or editor controls. Automatic programs remain protected-only.
+and right-on-red policies.
+Older JSON that omits them remains unchanged.
+The permission model does not add signal-arrow presentation or editor controls.
 
-Programs refer to stable lane-connection IDs. The automatic generator groups
-movements only when the validated geometric intersection-conflict graph reports
-no conflict between them. A junction with unresolved movement trajectories
-cannot receive a generated active program. Manual programs are validated before
-an enabled edit is saved; every permitted movement must be covered, and
-conflicting movements cannot share a protected-green phase. Imported enabled
-programs are subject to the same validation.
-Automatic generation prioritizes straight movements before turns and orders
-approaches by their lane geometry, allowing compatible opposing straight
-movements to share a phase.
-On narrow two-lane crossings, conflicting left turns can require separate
-protected phases and a longer cycle.
-Existing programs remain unchanged until Restore automatic is selected.
+Programs refer to stable lane-connection IDs.
+Automatic generation groups incoming physical lanes by their road approach.
+It pairs opposing approaches using local lane tangents, not world axes.
+Straight and right movements are protected and left movements are permissive.
+The conflict graph must confirm that protected movements do not conflict and
+that any shared-phase turn conflict is between opposing approaches.
+An ordinary four-way intersection has two phases with an illustrative 44-second
+cycle: each phase has 18 seconds green, 3 seconds yellow, and 1 second all-red.
+T-junctions and one-way approaches use the same grouping when compatible.
+
+The generator falls back to protected conflict-free movement groups when local
+lane tangents are invalid or inconsistent, there are more than four incoming
+approaches, opposing matches are ambiguous, or the proposed grouping fails the
+geometric conflict checks.
+Fallback programs can have more phases and longer cycles.
+Unresolved movement trajectories prevent generation instead of being treated as
+safe.
+Only effective lane connections are included, including Lane Connector
+restrictions.
+Existing programs remain unchanged on import and startup.
+Restore automatic explicitly replaces the phases while retaining applicable
+right-on-red policy overrides.
+Imported and edited enabled programs remain subject to validation.
 
 ## Permissive admission
 

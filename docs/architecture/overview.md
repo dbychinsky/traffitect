@@ -448,10 +448,16 @@ vehicle data.
 ### Traffic Signal Programs
 
 - `src/traffic/signals/trafficSignalProgram.ts` generates deterministic
-  conflict-free protected-green groups and validates enabled programs against
-  their movement permissions and lane connections. It uses the same resolved
-  trajectories and geometric conflict graph as junction admission; unresolved
-  movement geometry is never interpreted as a safe phase.
+  approach-based programs from effective lane connections and local incoming
+  lane tangents.
+  Compatible opposing approaches share green with protected straight and right
+  movements and permissive left turns.
+  A conventional two-phase cycle takes 44 seconds with default timings.
+  Ambiguous approach pairing, inconsistent tangents, more than four approaches,
+  or incompatible conflict geometry triggers protected conflict-free grouping.
+  It validates enabled programs against the shared resolved trajectories and
+  conflict graph.
+  Unresolved movement geometry is never interpreted as a safe phase.
 - Controllers may optionally store a typed permission (`protected`,
   `permissive`, or `prohibited`) for every lane connection. Permission remains
   separate from phase indication: legacy controllers without the field retain
@@ -489,6 +495,8 @@ vehicle data.
   The JSON parser accepts and preserves the optional typed movement permission
   entries, including the independent right-on-red policy; omission preserves
   the legacy controller format.
+  Existing programs are not regenerated during import or simulation startup.
+  Restore automatic preserves applicable red-turn policy overrides.
 - `VehicleSimulation.reconcileLaneGraph` preserves vehicle state and unchanged
   signal timers. A changed program starts with all-red. `VehicleSystem` publishes
   coarse phase snapshots to a scene presentation store; per-frame vehicle and
