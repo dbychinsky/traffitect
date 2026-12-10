@@ -14,6 +14,30 @@ import {
 } from '#/traffic/vehicles/vehicleTypes';
 
 describe('traffic signal placement', () => {
+    it('produces the same placements when graph collections are reordered', () => {
+        const graph = buildLaneGraph(PERPENDICULAR_T_JUNCTION_NETWORK);
+        const generated = generateAutomaticSignalProgram(graph, 'junction');
+        if (!generated.success) throw new Error('Expected signal program.');
+        const network = {
+            ...PERPENDICULAR_T_JUNCTION_NETWORK,
+            trafficSignalControllers: [generated.controller],
+        };
+        const placements = createTrafficSignalPlacements(network, graph);
+        const reorderedPlacements = createTrafficSignalPlacements(
+            {
+                ...network,
+                segments: [...network.segments].reverse(),
+            },
+            {
+                ...graph,
+                lanes: [...graph.lanes].reverse(),
+                connections: [...graph.connections].reverse(),
+            },
+        );
+
+        expect(reorderedPlacements).toEqual(placements);
+    });
+
     it('aligns the pole top and mast arm with the top of each signal housing', () => {
         expect(SIGNAL_SUPPORT_HEIGHT).toBeCloseTo(
             SIGNAL_HEAD_HEIGHT + SIGNAL_HEAD_HALF_HEIGHT,

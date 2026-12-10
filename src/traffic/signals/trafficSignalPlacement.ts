@@ -108,7 +108,9 @@ export function createTrafficSignalPlacements(
     ).map((sign) => sign.position);
     const placements: TrafficSignalPlacement[] = [];
 
-    for (const connection of graph.connections) {
+    for (const connection of [...graph.connections].sort((a, b) =>
+        a.id.localeCompare(b.id),
+    )) {
         const controller = controllersByNodeId.get(connection.nodeId);
         if (controller === undefined) {
             continue;
@@ -149,7 +151,8 @@ export function createTrafficSignalPlacements(
             .sort(
                 (first, second) =>
                     MOVEMENT_ORDER[first.movement] -
-                    MOVEMENT_ORDER[second.movement],
+                        MOVEMENT_ORDER[second.movement] ||
+                    first.id.localeCompare(second.id),
             );
         const movementIndex: number = laneConnections.findIndex(
             (candidate) => candidate.id === connection.id,
