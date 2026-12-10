@@ -1,11 +1,16 @@
 import { getRoadWidth, type RoadPoint } from '#/roads/model';
+import { REGION_PRESETS } from '#/config/regions/regionConfig';
 import type { RoadNetwork } from '#/roads/network';
 import type {
     Lane,
+    LaneConnection,
     LaneGraph,
     LaneMovementType,
 } from '#/traffic/lanes/laneGraph';
-import { validateTrafficSignalController } from '#/traffic/signals/trafficSignalProgram';
+import {
+    validateTrafficSignalController,
+    type JunctionTrafficSignalController,
+} from '#/traffic/signals/trafficSignalProgram';
 import {
     JUNCTION_CROSSING_STOP_GAP,
     JUNCTION_STOP_LINE_DISTANCE,
@@ -31,8 +36,18 @@ const MOVEMENT_ORDER: Readonly<Record<LaneMovementType, number>> = {
     right: 2,
 };
 
+/** Identifies one physical signal head by its controlled connections. */
+export type TrafficSignalHeadId = string;
+
+/** Describes the shape of the green and yellow indications. */
+export type TrafficSignalHeadIndication = 'circular' | 'left' | 'right';
+
 export interface TrafficSignalPlacement {
+    readonly headId: TrafficSignalHeadId;
     readonly connectionId: string;
+    readonly connectionIds: readonly string[];
+    readonly indication: TrafficSignalHeadIndication;
+    readonly isRedCircular: boolean;
     readonly headPosition: RoadPoint & { readonly y: number };
     readonly isEnabled: boolean;
     readonly movement: LaneMovementType;
@@ -46,7 +61,7 @@ export interface TrafficSignalPlacement {
 }
 
 /**
- * Places one protected head per incoming lane movement on signalized nodes.
+ * Places compatible movement groups on their incoming physical lanes.
  */
 export function createTrafficSignalPlacements(
     network: RoadNetwork,
@@ -146,20 +161,20 @@ export function createTrafficSignalPlacements(
         const approachKey: string = `${connection.nodeId}|${lane.segmentId}`;
         const laneConnections = [
             ...(connectionsByApproach.get(approachKey) ?? []),
-        ]
-            .filter((candidate) => candidate.sourceLaneId === lane.id)
-            .sort(
-                (first, second) =>
-                    MOVEMENT_ORDER[first.movement] -
-                        MOVEMENT_ORDER[second.movement] ||
-                    first.id.localeCompare(second.id),
-            );
-        const movementIndex: number = laneConnections.findIndex(
-            (candidate) => candidate.id === connection.id,
+        ].filter((candidate) => candidate.sourceLaneId === lane.id);
+        const heads = groupLaneConnections(laneConnections, controller);
+        const movementIndex: number = heads.findIndex((head) =>
+            head.connections.some(
+                (candidate) => candidate.id === connection.id,
+            ),
         );
+        const head = heads[movementIndex];
+        if (head === undefined || head.connections[0].id !== connection.id) {
+            continue;
+        }
         const movementOffset: number =
-            (movementIndex - (laneConnections.length - 1) / 2) *
-            Math.min(0.18, lane.width / laneConnections.length);
+            (movementIndex - (heads.length - 1) / 2) *
+            Math.min(0.18, lane.width / heads.length);
         const headX: number = signalPoint.x + driverRight.x * movementOffset;
         const headZ: number = signalPoint.z + driverRight.z * movementOffset;
         const isPrimary: boolean =
@@ -178,7 +193,13 @@ export function createTrafficSignalPlacements(
         }
         placements.push(
             Object.freeze({
+                headId: JSON.stringify(head.connections.map((item) => item.id)),
                 connectionId: connection.id,
+                connectionIds: Object.freeze(
+                    head.connections.map((item) => item.id),
+                ),
+                indication: head.indication,
+                isRedCircular: head.isRedCircular,
                 headPosition: Object.freeze({
                     x: headX,
                     y: SIGNAL_HEAD_HEIGHT,
@@ -205,6 +226,94 @@ export function createTrafficSignalPlacements(
     }
 
     return Object.freeze(placements);
+}
+
+interface LaneSignalHead {
+    readonly connections: LaneConnection[];
+    readonly indication: TrafficSignalHeadIndication;
+    readonly isRedCircular: boolean;
+}
+
+function groupLaneConnections(
+    connections: readonly LaneConnection[],
+    controller: JunctionTrafficSignalController,
+): LaneSignalHead[] {
+    const groups = new Map<string, LaneConnection[]>();
+    for (const connection of [...connections].sort((a, b) =>
+        a.id.localeCompare(b.id),
+    )) {
+        const permission = controller.movementPermissions?.find(
+            (item) => item.connectionId === connection.id,
+        );
+        const rightAllowed =
+            permission?.kind !== 'prohibited' &&
+            (permission?.rightOnRedPolicy ??
+                controller.rightOnRedPolicy ??
+                REGION_PRESETS.US.rightOnRedPolicy) === 'allowed';
+        const direction =
+            connection.movement === 'left' && permission?.kind !== 'permissive'
+                ? 'left'
+                : connection.movement === 'right' && !rightAllowed
+                  ? 'right'
+                  : 'circular';
+        const phaseMembership = controller.phases.map((phase) =>
+            phase.movementConnectionIds.includes(connection.id),
+        );
+        const key = JSON.stringify([
+            direction,
+            permission?.kind === 'prohibited',
+            phaseMembership,
+        ]);
+        const group = groups.get(key) ?? [];
+        group.push(connection);
+        groups.set(key, group);
+    }
+    return [...groups.values()]
+        .map((group): LaneSignalHead => {
+            const first = group[0];
+            const permission = controller.movementPermissions?.find(
+                (item) => item.connectionId === first.id,
+            );
+            const isRightOnly = group.every(
+                (item) => item.movement === 'right',
+            );
+            const rightAllowed =
+                permission?.kind !== 'prohibited' &&
+                (permission?.rightOnRedPolicy ??
+                    controller.rightOnRedPolicy ??
+                    REGION_PRESETS.US.rightOnRedPolicy) === 'allowed';
+            const indication = isRightOnly
+                ? 'right'
+                : group.some(
+                        (item) =>
+                            item.movement === 'left' &&
+                            controller.movementPermissions?.find(
+                                (entry) => entry.connectionId === item.id,
+                            )?.kind !== 'permissive',
+                    )
+                  ? 'left'
+                  : 'circular';
+            return {
+                connections: group,
+                indication,
+                isRedCircular:
+                    indication === 'circular' || (isRightOnly && rightAllowed),
+            };
+        })
+        .sort(
+            (first, second) =>
+                Math.min(
+                    ...first.connections.map(
+                        (item) => MOVEMENT_ORDER[item.movement],
+                    ),
+                ) -
+                    Math.min(
+                        ...second.connections.map(
+                            (item) => MOVEMENT_ORDER[item.movement],
+                        ),
+                    ) ||
+                first.connections[0].id.localeCompare(second.connections[0].id),
+        );
 }
 
 function resolveSupportPosition(

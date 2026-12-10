@@ -50,7 +50,7 @@ from green.
 Network JSON parsing validates and round-trips optional movement permissions
 and right-on-red policies.
 Older JSON that omits them remains unchanged.
-The permission model does not add signal-arrow presentation or editor controls.
+The permission model does not add editor controls.
 
 Programs refer to stable lane-connection IDs.
 Automatic generation groups incoming physical lanes by their road approach.
@@ -124,9 +124,11 @@ when its stop position or approach geometry changes. Courtesy agreements cannot
 bypass these checks.
 
 The typed policy is stored separately from green movement permissions and
-round-trips through development JSON. The signal presentation does not currently
-render red-arrow restrictions. This is a game-scale traffic rule, not a
-jurisdiction-specific legal determination.
+round-trips through development JSON.
+An independent right-turn head displays a circular red when right-on-red is
+allowed and a red arrow when it is prohibited.
+This is a game-scale traffic rule, not a jurisdiction-specific legal
+determination.
 
 ## Traffic behavior
 
@@ -168,14 +170,16 @@ These minimums are simulation safeguards, not regulatory timing calculations.
 
 ## Geometry and presentation
 
-Signal heads use red, yellow, and green directional arrow indications on dark
-lenses, supported on roadside poles and short mast arms.
-Each incoming lane movement has a head, centered with the other heads for the
-same lane.
-Heads on a lane are ordered left, straight, then right from the approaching
-driver's perspective.
-The number of heads can exceed the number of lanes when a lane permits multiple
-movements with different signal phases.
+Signal heads are supported on roadside poles and short mast arms.
+Movements on the same incoming lane share a head when their phase membership
+and indication restrictions are compatible throughout the program.
+Ordinary through movements and compatible permissive turns use circular red,
+yellow, and green lamps.
+Protected left turns and independently controlled right turns retain directional
+indications.
+An independent right-turn head uses circular red if right-on-red is allowed.
+Incompatible movements have separate heads on the same lane.
+Heads on a lane are ordered from left to right from the driver's perspective.
 A shared approach support is placed once per incoming road.
 The pole and mast arm meet at the top of the signal housing.
 Each incoming lane has a stop line at the simulation's effective crossing or
@@ -199,3 +203,11 @@ signal warrants and clearance calculations. Yellow and all-red durations are
 explicit player-configurable values; defaults are illustrative only.
 Signal supports and heads are scaled relative to the passenger-car models.
 Signal heads are placed close to the junction end of each incoming lane.
+
+The standard four-way editor intersection was inspected before and after head
+grouping at the same camera angle.
+The [before image](../development/images/signal-heads-before-020-8-1e-3e-1.png)
+shows three housings over a shared lane.
+The [after image](../development/images/signal-heads-after-020-8-1e-3e-1.png)
+shows one housing per shared lane and a circular red lamp.
+The images do not validate support clearance or asymmetric road placement.

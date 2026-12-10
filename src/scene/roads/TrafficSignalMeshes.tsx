@@ -39,7 +39,6 @@ const SIGNAL_HOUSING_GEOMETRY = new BoxGeometry(
 );
 const SIGNAL_LENS_GEOMETRY = new SphereGeometry(0.027, 12, 8);
 const STOP_LINE_GEOMETRY = new BoxGeometry(1, 0.025, 0.07);
-const STRAIGHT_ARROW_GEOMETRY = createArrowGeometry('straight');
 const LEFT_ARROW_GEOMETRY = createArrowGeometry('left');
 const RIGHT_ARROW_GEOMETRY = createArrowGeometry('right');
 const ACTIVE_COLORS = [
@@ -85,7 +84,7 @@ export function TrafficSignalMeshes({
                 const controller = controllersByNodeId.get(placement.nodeId);
                 return controller === undefined ? null : (
                     <TrafficSignalHead
-                        key={placement.connectionId}
+                        key={placement.headId}
                         controller={controller}
                         placement={placement}
                     />
@@ -125,11 +124,9 @@ function TrafficSignalHead({
         stopLineDeltaX,
     );
     const arrowGeometry =
-        placement.movement === 'left'
+        placement.indication === 'left'
             ? LEFT_ARROW_GEOMETRY
-            : placement.movement === 'right'
-              ? RIGHT_ARROW_GEOMETRY
-              : STRAIGHT_ARROW_GEOMETRY;
+            : RIGHT_ARROW_GEOMETRY;
     const lastDisplayPhaseIndex = useRef<number>(-2);
     const lastDisplayPhaseId = useRef<string | undefined>(undefined);
     const lastDisplayInterval = useRef<TrafficSignalInterval | 'initial'>(
@@ -254,33 +251,48 @@ function TrafficSignalHead({
                         roughness={0.6}
                     />
                 </mesh>
-                {[{ y: 0.075 }, { y: 0 }, { y: -0.075 }].map(({ y }, index) => (
-                    <group key={index} position={[0, y, 0.03]}>
-                        <mesh geometry={SIGNAL_LENS_GEOMETRY} dispose={null}>
-                            <meshBasicMaterial
-                                color={sceneColors.trafficSignalLens}
-                            />
-                        </mesh>
-                        <mesh
-                            geometry={arrowGeometry}
-                            position={[0, 0, 0.03]}
-                            scale={0.05}
-                            dispose={null}
-                        >
-                            <meshBasicMaterial
-                                ref={
-                                    index === 0
-                                        ? redArrowMaterial
-                                        : index === 1
-                                          ? yellowArrowMaterial
-                                          : greenArrowMaterial
-                                }
-                                color={INACTIVE_COLORS[index]}
-                                side={DoubleSide}
-                            />
-                        </mesh>
-                    </group>
-                ))}
+                {[{ y: 0.075 }, { y: 0 }, { y: -0.075 }].map(({ y }, index) => {
+                    const isCircular =
+                        placement.indication === 'circular' ||
+                        (index === 0 && placement.isRedCircular);
+                    const materialRef =
+                        index === 0
+                            ? redArrowMaterial
+                            : index === 1
+                              ? yellowArrowMaterial
+                              : greenArrowMaterial;
+                    return (
+                        <group key={index} position={[0, y, 0.03]}>
+                            <mesh
+                                geometry={SIGNAL_LENS_GEOMETRY}
+                                dispose={null}
+                            >
+                                <meshBasicMaterial
+                                    ref={isCircular ? materialRef : undefined}
+                                    color={
+                                        isCircular
+                                            ? INACTIVE_COLORS[index]
+                                            : sceneColors.trafficSignalLens
+                                    }
+                                />
+                            </mesh>
+                            {!isCircular ? (
+                                <mesh
+                                    geometry={arrowGeometry}
+                                    position={[0, 0, 0.03]}
+                                    scale={0.05}
+                                    dispose={null}
+                                >
+                                    <meshBasicMaterial
+                                        ref={materialRef}
+                                        color={INACTIVE_COLORS[index]}
+                                        side={DoubleSide}
+                                    />
+                                </mesh>
+                            ) : null}
+                        </group>
+                    );
+                })}
             </group>
         </group>
     );
@@ -296,28 +308,16 @@ function getLampColor(
         : INACTIVE_COLORS[colorIndex];
 }
 
-function createArrowGeometry(
-    movement: 'left' | 'right' | 'straight',
-): ShapeGeometry {
+function createArrowGeometry(movement: 'left' | 'right'): ShapeGeometry {
     const shape = new Shape();
-    if (movement === 'straight') {
-        shape.moveTo(-0.2, -0.42);
-        shape.lineTo(0.2, -0.42);
-        shape.lineTo(0.2, 0.16);
-        shape.lineTo(0.43, 0.16);
-        shape.lineTo(0, 0.46);
-        shape.lineTo(-0.43, 0.16);
-        shape.lineTo(-0.2, 0.16);
-    } else {
-        const direction = movement === 'left' ? -1 : 1;
-        shape.moveTo(-0.4 * direction, 0.05);
-        shape.lineTo(0.12 * direction, 0.05);
-        shape.lineTo(0.12 * direction, 0.36);
-        shape.lineTo(0.44 * direction, 0);
-        shape.lineTo(0.12 * direction, -0.36);
-        shape.lineTo(0.12 * direction, -0.05);
-        shape.lineTo(-0.4 * direction, -0.05);
-    }
+    const direction = movement === 'left' ? -1 : 1;
+    shape.moveTo(-0.4 * direction, 0.05);
+    shape.lineTo(0.12 * direction, 0.05);
+    shape.lineTo(0.12 * direction, 0.36);
+    shape.lineTo(0.44 * direction, 0);
+    shape.lineTo(0.12 * direction, -0.36);
+    shape.lineTo(0.12 * direction, -0.05);
+    shape.lineTo(-0.4 * direction, -0.05);
     shape.closePath();
     return new ShapeGeometry(shape);
 }

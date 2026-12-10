@@ -413,7 +413,9 @@ describe('automatic traffic signal audit fixtures', () => {
                 graph,
             );
             expect(
-                placements.map((placement) => placement.connectionId).sort(),
+                placements
+                    .flatMap((placement) => placement.connectionIds)
+                    .sort(),
             ).toEqual(movements.map((movement) => movement.id).sort());
             const runtime = new TrafficSignalRuntime(generated.controller);
             const cycle = generated.controller.phases.reduce(
@@ -427,6 +429,17 @@ describe('automatic traffic signal audit fixtures', () => {
             const seenGreen = new Set<string>();
             for (let second = 0; second < cycle * 3; second += 1) {
                 const snapshot = runtime.getSnapshot();
+                for (const placement of placements) {
+                    for (const connectionId of placement.connectionIds) {
+                        expect(runtime.getIndication(connectionId)).toBe(
+                            getDisplayedSignalIndication(
+                                generated.controller,
+                                snapshot,
+                                placement.connectionId,
+                            ),
+                        );
+                    }
+                }
                 for (const movement of movements) {
                     const indication = runtime.getIndication(movement.id);
                     const phase =

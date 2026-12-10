@@ -502,6 +502,12 @@ vehicle data.
   coarse phase snapshots to a scene presentation store; per-frame vehicle and
   signal state is not placed in React or Zustand state.
 - `TrafficSignalMeshes` renders heads and stop lines from lane placement data.
+  `trafficSignalPlacement.ts` groups connections from the same lane only when
+  their phase membership and indication restrictions agree.
+  The resulting physical head IDs identify the controlled connection groups.
+  Circular indications replace straight arrows.
+  Independent turns retain directional indications, with circular red for an
+  eligible right turn.
   `TrafficSignalMovementOverlay` derives the selected movement view from the same
   conflict graph. Signal presentation displays phase indications only and does
   not treat green as proof of movement permission. Neither renderer defines

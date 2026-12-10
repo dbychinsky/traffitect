@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { PERPENDICULAR_T_JUNCTION_NETWORK } from '#/roads/junctionRounding.fixture';
 import { buildLaneGraph } from '#/traffic/lanes/laneGraph';
 import { generateAutomaticSignalProgram } from '#/traffic/signals/trafficSignalProgram';
+import { getDisplayedSignalIndication } from '#/traffic/signals/trafficSignalPresentation';
+import { TrafficSignalRuntime } from '#/traffic/signals/trafficSignalRuntime';
 import { createTrafficSignalPlacements } from '#/traffic/signals/trafficSignalPlacement';
 import {
     SIGNAL_HEAD_HALF_HEIGHT,
@@ -14,6 +16,189 @@ import {
 } from '#/traffic/vehicles/vehicleTypes';
 
 describe('traffic signal placement', () => {
+    it('groups conventional shared movements into circular heads that follow runtime', () => {
+        const network = {
+            ...PERPENDICULAR_T_JUNCTION_NETWORK,
+            nodes: [
+                ...PERPENDICULAR_T_JUNCTION_NETWORK.nodes,
+                { id: 'south', point: { x: 0, z: -12 } },
+            ],
+            segments: [
+                ...PERPENDICULAR_T_JUNCTION_NETWORK.segments.map((segment) => ({
+                    ...segment,
+                    profile: 'two-lane' as const,
+                })),
+                {
+                    id: 'side-south',
+                    startNodeId: 'south',
+                    endNodeId: 'junction',
+                    profile: 'two-lane' as const,
+                },
+            ],
+        };
+        const graph = buildLaneGraph(network);
+        const generated = generateAutomaticSignalProgram(graph, 'junction');
+        if (!generated.success) throw new Error('Expected signal program.');
+        const controller = generated.controller;
+        const placements = createTrafficSignalPlacements(
+            { ...network, trafficSignalControllers: [controller] },
+            graph,
+        );
+        expect(placements).toHaveLength(4);
+        const runtime = new TrafficSignalRuntime(controller);
+        for (const placement of placements) {
+            expect(placement.connectionIds).toHaveLength(3);
+            expect(placement.indication).toBe('circular');
+            expect(placement.isRedCircular).toBe(true);
+            for (const connectionId of placement.connectionIds) {
+                expect(
+                    getDisplayedSignalIndication(
+                        controller,
+                        runtime.getSnapshot(),
+                        connectionId,
+                    ),
+                ).toBe(runtime.getIndication(connectionId));
+            }
+        }
+        runtime.advance(controller.phases[0].greenSeconds);
+        for (const placement of placements) {
+            for (const connectionId of placement.connectionIds) {
+                expect(
+                    getDisplayedSignalIndication(
+                        controller,
+                        runtime.getSnapshot(),
+                        connectionId,
+                    ),
+                ).toBe(runtime.getIndication(connectionId));
+            }
+        }
+    });
+
+    it('keeps independently controlled right turns separate with a circular red when allowed', () => {
+        const graph = buildLaneGraph(PERPENDICULAR_T_JUNCTION_NETWORK);
+        const generated = generateAutomaticSignalProgram(graph, 'junction');
+        if (!generated.success) throw new Error('Expected signal program.');
+        const right = graph.connections.find(
+            (item) => item.movement === 'right',
+        );
+        if (right === undefined) throw new Error('Expected a right turn.');
+        const controller = {
+            ...generated.controller,
+            phases: [
+                ...generated.controller.phases.map((phase) => ({
+                    ...phase,
+                    movementConnectionIds: phase.movementConnectionIds.filter(
+                        (id) => id !== right.id,
+                    ),
+                })),
+                {
+                    id: 'independent-right',
+                    greenSeconds: 10,
+                    movementConnectionIds: [right.id],
+                },
+            ],
+        };
+        const placements = createTrafficSignalPlacements(
+            {
+                ...PERPENDICULAR_T_JUNCTION_NETWORK,
+                trafficSignalControllers: [controller],
+            },
+            graph,
+        );
+        const rightHead = placements.find((item) =>
+            item.connectionIds.includes(right.id),
+        );
+        expect(rightHead?.connectionIds).toEqual([right.id]);
+        expect(rightHead?.indication).toBe('right');
+        expect(rightHead?.isRedCircular).toBe(true);
+        const sameLane = graph.connections.find(
+            (item) =>
+                item.sourceLaneId === right.sourceLaneId &&
+                item.id !== right.id,
+        );
+        expect(sameLane).toBeDefined();
+        expect(
+            placements.find((item) => item.connectionIds.includes(sameLane!.id))
+                ?.headId,
+        ).not.toBe(rightHead?.headId);
+    });
+
+    it('keeps a prohibited right-on-red movement on a separate red-arrow head', () => {
+        const graph = buildLaneGraph(PERPENDICULAR_T_JUNCTION_NETWORK);
+        const generated = generateAutomaticSignalProgram(graph, 'junction');
+        if (!generated.success) throw new Error('Expected signal program.');
+        const right = graph.connections.find(
+            (item) => item.movement === 'right',
+        );
+        if (right === undefined) throw new Error('Expected a right turn.');
+        const controller = {
+            ...generated.controller,
+            movementPermissions: generated.controller.movementPermissions?.map(
+                (permission) =>
+                    permission.connectionId === right.id
+                        ? {
+                              ...permission,
+                              rightOnRedPolicy: 'prohibited' as const,
+                          }
+                        : permission,
+            ),
+        };
+        const placements = createTrafficSignalPlacements(
+            {
+                ...PERPENDICULAR_T_JUNCTION_NETWORK,
+                trafficSignalControllers: [controller],
+            },
+            graph,
+        );
+        const head = placements.find((item) =>
+            item.connectionIds.includes(right.id),
+        );
+        expect(head?.indication).toBe('right');
+        expect(head?.isRedCircular).toBe(false);
+    });
+
+    it('keeps a protected left turn on a directional head', () => {
+        const graph = buildLaneGraph(PERPENDICULAR_T_JUNCTION_NETWORK);
+        const generated = generateAutomaticSignalProgram(graph, 'junction');
+        if (!generated.success) throw new Error('Expected signal program.');
+        const left = graph.connections.find((item) => item.movement === 'left');
+        if (left === undefined) throw new Error('Expected a left turn.');
+        const controller = {
+            ...generated.controller,
+            movementPermissions: generated.controller.movementPermissions?.map(
+                (permission) =>
+                    permission.connectionId === left.id
+                        ? { ...permission, kind: 'protected' as const }
+                        : permission,
+            ),
+            phases: [
+                ...generated.controller.phases.map((phase) => ({
+                    ...phase,
+                    movementConnectionIds: phase.movementConnectionIds.filter(
+                        (id) => id !== left.id,
+                    ),
+                })),
+                {
+                    id: 'protected-left',
+                    greenSeconds: 10,
+                    movementConnectionIds: [left.id],
+                },
+            ],
+        };
+        const placements = createTrafficSignalPlacements(
+            {
+                ...PERPENDICULAR_T_JUNCTION_NETWORK,
+                trafficSignalControllers: [controller],
+            },
+            graph,
+        );
+        const head = placements.find((item) =>
+            item.connectionIds.includes(left.id),
+        );
+        expect(head?.indication).toBe('left');
+        expect(head?.connectionIds).toEqual([left.id]);
+    });
+
     it('produces the same placements when graph collections are reordered', () => {
         const graph = buildLaneGraph(PERPENDICULAR_T_JUNCTION_NETWORK);
         const generated = generateAutomaticSignalProgram(graph, 'junction');
@@ -66,7 +251,12 @@ describe('traffic signal placement', () => {
             const placements = createTrafficSignalPlacements(
                 {
                     ...network,
-                    trafficSignalControllers: [generated.controller],
+                    trafficSignalControllers: [
+                        {
+                            ...generated.controller,
+                            rightOnRedPolicy: 'prohibited',
+                        },
+                    ],
                 },
                 graph,
             );
@@ -244,7 +434,12 @@ describe('traffic signal placement', () => {
             const placements = createTrafficSignalPlacements(
                 {
                     ...network,
-                    trafficSignalControllers: [generated.controller],
+                    trafficSignalControllers: [
+                        {
+                            ...generated.controller,
+                            rightOnRedPolicy: 'prohibited',
+                        },
+                    ],
                 },
                 graph,
             );
