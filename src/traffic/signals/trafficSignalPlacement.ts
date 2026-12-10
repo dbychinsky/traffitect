@@ -1,6 +1,18 @@
-import { getRoadWidth, type RoadPoint } from '#/roads/model';
+import { getRoadProfileDescriptor, type RoadPoint } from '#/roads/model';
 import { REGION_PRESETS } from '#/config/regions/regionConfig';
 import type { RoadNetwork } from '#/roads/network';
+import {
+    calculateRoadPathLength,
+    createRoadRenderLayout,
+} from '#/roads/roadGeometry';
+import type {
+    RoadRenderLayout,
+    RoadRenderSection,
+    RoadPavementLayout,
+} from '#/roads/roadGeometryTypes';
+import type { CrosswalkStripeMarking } from '#/roads/markings/crosswalkMarkings';
+import { doesCircleIntersectRenderedPavement } from '#/roads/roadPavement';
+import { getRoadPathPose } from '#/roads/markings/roadMarkingPathGeometry';
 import type {
     Lane,
     LaneConnection,
@@ -27,9 +39,13 @@ export const SIGNAL_HEAD_HALF_HEIGHT: number = 0.135;
 /** Height of the mast arm and its connection to the vertical pole. */
 export const SIGNAL_SUPPORT_HEIGHT: number =
     SIGNAL_HEAD_HEIGHT + SIGNAL_HEAD_HALF_HEIGHT;
-const SIGNAL_SUPPORT_OFFSET: number = 0.55;
+const SIGNAL_SUPPORT_OFFSET: number = 0.18;
+/** Radius of the pole footprint at ground level. */
+export const SIGNAL_POLE_RADIUS: number = 0.018;
 const SUPPORT_CLEARANCE: number = 0.7;
-const SUPPORT_LONGITUDINAL_OFFSETS: readonly number[] = [0, -0.5, 0.5, -1, 1];
+const SUPPORT_LONGITUDINAL_OFFSETS: readonly number[] = [
+    0, 0.5, 1, 1.5, 2, 3, 4, 5, 6,
+];
 const MOVEMENT_ORDER: Readonly<Record<LaneMovementType, number>> = {
     left: 0,
     straight: 1,
@@ -52,7 +68,8 @@ export interface TrafficSignalPlacement {
     readonly isEnabled: boolean;
     readonly movement: LaneMovementType;
     readonly nodeId: string;
-    readonly polePosition: RoadPoint;
+    readonly polePosition: RoadPoint | null;
+    readonly supportDiagnostic: 'no-valid-support' | null;
     readonly rotationY: number;
     readonly isSupportPrimary: boolean;
     readonly isStopLinePrimary: boolean;
@@ -67,6 +84,8 @@ export function createTrafficSignalPlacements(
     network: RoadNetwork,
     graph: LaneGraph,
     crossingStops: readonly JunctionCrossingStop[] = [],
+    additionalSignPositions: readonly RoadPoint[] = [],
+    crosswalkStripes: readonly CrosswalkStripeMarking[] = [],
 ): readonly TrafficSignalPlacement[] {
     const stopDistancesByApproach = new Map(
         crossingStops.map((stop) => [
@@ -82,11 +101,29 @@ export function createTrafficSignalPlacements(
             )
             .map((controller) => [controller.nodeId, controller]),
     );
+    if (controllersByNodeId.size === 0) {
+        return Object.freeze([]);
+    }
     const lanesById: ReadonlyMap<string, Lane> = new Map(
         graph.lanes.map((lane) => [lane.id, lane]),
     );
     const segmentsById = new Map(
         network.segments.map((segment) => [segment.id, segment]),
+    );
+    const layout: RoadRenderLayout = createRoadRenderLayout(network);
+    const supportLayout: RoadPavementLayout = {
+        sections: layout.sections,
+        junctions: [
+            ...layout.junctions,
+            ...crosswalkStripes.map((stripe) => ({
+                points: stripe.corners,
+                pathPoints: null,
+                pathProfiles: null,
+            })),
+        ],
+    };
+    const sectionsById = new Map(
+        layout.sections.map((section) => [section.id, section]),
     );
     const connectionsByApproach = new Map<string, typeof graph.connections>();
     for (const connection of graph.connections) {
@@ -116,11 +153,12 @@ export function createTrafficSignalPlacements(
             firstConnectionByLane.set(connection.sourceLaneId, connection.id);
         }
     }
-    const supportPositionsByApproach: Map<string, RoadPoint> = new Map();
+    const supportPositionsByApproach: Map<string, RoadPoint | null> = new Map();
     const occupiedSupportPositions: RoadPoint[] = [];
-    const signPositions: readonly RoadPoint[] = (
-        network.trafficSigns ?? []
-    ).map((sign) => sign.position);
+    const signPositions: readonly RoadPoint[] = [
+        ...(network.trafficSigns ?? []).map((sign) => sign.position),
+        ...additionalSignPositions,
+    ];
     const placements: TrafficSignalPlacement[] = [];
 
     for (const connection of [...graph.connections].sort((a, b) =>
@@ -153,10 +191,8 @@ export function createTrafficSignalPlacements(
         if (signalPoint === null || stopPoint === null) {
             continue;
         }
-        const halfWidth: number = getRoadWidth(segment.profile) / 2;
         const rightSide: RoadPoint = { x: tangent.z, z: -tangent.x };
         const driverRight: RoadPoint = { x: -tangent.z, z: tangent.x };
-        const poleOffset: number = halfWidth + SIGNAL_SUPPORT_OFFSET;
         const halfStopWidth: number = lane.width / 2 - 0.02;
         const approachKey: string = `${connection.nodeId}|${lane.segmentId}`;
         const laneConnections = [
@@ -180,16 +216,17 @@ export function createTrafficSignalPlacements(
         const isPrimary: boolean =
             firstConnectionByApproach.get(approachKey) === connection.id;
         let polePosition = supportPositionsByApproach.get(approachKey);
-        if (polePosition === undefined) {
+        if (!supportPositionsByApproach.has(approachKey)) {
             polePosition = resolveSupportPosition(
-                signalPoint,
-                rightSide,
-                tangent,
-                poleOffset,
+                sectionsById.get(segment.id),
+                lane.direction,
+                supportLayout,
                 [...signPositions, ...occupiedSupportPositions],
             );
             supportPositionsByApproach.set(approachKey, polePosition);
-            occupiedSupportPositions.push(polePosition);
+            if (polePosition !== null) {
+                occupiedSupportPositions.push(polePosition);
+            }
         }
         placements.push(
             Object.freeze({
@@ -208,7 +245,12 @@ export function createTrafficSignalPlacements(
                 movement: connection.movement,
                 nodeId: connection.nodeId,
                 isEnabled: controller.enabled,
-                polePosition: Object.freeze(polePosition),
+                polePosition:
+                    polePosition === null || polePosition === undefined
+                        ? null
+                        : Object.freeze(polePosition),
+                supportDiagnostic:
+                    polePosition == null ? 'no-valid-support' : null,
                 rotationY: Math.atan2(-tangent.x, -tangent.z),
                 isSupportPrimary: isPrimary,
                 isStopLinePrimary:
@@ -317,32 +359,52 @@ function groupLaneConnections(
 }
 
 function resolveSupportPosition(
-    signalPoint: RoadPoint,
-    rightSide: RoadPoint,
-    tangent: RoadPoint,
-    poleOffset: number,
+    section: RoadRenderSection | undefined,
+    direction: Lane['direction'],
+    layout: RoadPavementLayout,
     obstacles: readonly RoadPoint[],
-): RoadPoint {
-    const candidate = (longitudinalOffset: number): RoadPoint => ({
-        x:
-            signalPoint.x +
-            rightSide.x * poleOffset +
-            tangent.x * longitudinalOffset,
-        z:
-            signalPoint.z +
-            rightSide.z * poleOffset +
-            tangent.z * longitudinalOffset,
-    });
-    return (
-        SUPPORT_LONGITUDINAL_OFFSETS.map(candidate).find((position) =>
-            obstacles.every(
-                (obstacle) =>
-                    Math.hypot(
-                        position.x - obstacle.x,
-                        position.z - obstacle.z,
-                    ) >= SUPPORT_CLEARANCE,
-            ),
-        ) ?? candidate(0)
+): RoadPoint | null {
+    if (section === undefined) return null;
+    const length = calculateRoadPathLength(section.pathPoints);
+    const descriptor = getRoadProfileDescriptor(section.profile);
+    const offset =
+        direction === 'forward'
+            ? descriptor.rightBoundaryOffset + SIGNAL_SUPPORT_OFFSET
+            : descriptor.leftBoundaryOffset - SIGNAL_SUPPORT_OFFSET;
+    for (const distance of SUPPORT_LONGITUDINAL_OFFSETS) {
+        const setback = SIGNAL_HEAD_DISTANCE + distance;
+        if (setback > length) continue;
+        const pose = getRoadPathPose(
+            section.pathPoints,
+            direction === 'forward' ? 1 - setback / length : setback / length,
+        );
+        if (pose === null) continue;
+        const position = {
+            x: pose.point.x - pose.direction.z * offset,
+            z: pose.point.z + pose.direction.x * offset,
+        };
+        if (isSupportClear(position, layout, obstacles)) return position;
+    }
+    return null;
+}
+
+function isSupportClear(
+    position: RoadPoint,
+    layout: RoadPavementLayout,
+    obstacles: readonly RoadPoint[],
+): boolean {
+    if (
+        obstacles.some(
+            (obstacle) =>
+                Math.hypot(position.x - obstacle.x, position.z - obstacle.z) <
+                SUPPORT_CLEARANCE,
+        )
+    )
+        return false;
+    return !doesCircleIntersectRenderedPavement(
+        layout,
+        position,
+        SIGNAL_POLE_RADIUS,
     );
 }
 

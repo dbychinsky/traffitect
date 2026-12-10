@@ -22,6 +22,9 @@ complete for Chromium device emulation.
 The 020.8.1e.1 asymmetric longitudinal road-marking checkpoint is complete.
 The 020.8.1e.2 asymmetric non-signalized traffic infrastructure checkpoint is
 complete.
+The development geometry page also displays signal placement on its asymmetric
+T-junction for support inspection.
+This fixture does not enable asymmetric signal installation in the editor.
 
 ## Profile model
 

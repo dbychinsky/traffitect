@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { PERPENDICULAR_T_JUNCTION_NETWORK } from '#/roads/junctionRounding.fixture';
+import {
+    createAsymmetricTJunctionNetwork,
+    createMixedFourWayNetwork,
+    ASYMMETRIC_ROAD_PROFILES,
+} from '#/roads/asymmetricNetwork.fixture';
+import { reverseAsymmetricRoadProfile } from '#/roads/model';
+import { createRoadRenderLayout } from '#/roads/roadGeometry';
+import { doesCircleIntersectRenderedPavement } from '#/roads/roadPavement';
+import { getRoadMarkingStandard } from '#/roads/markings/roadMarkingStandards';
+import { buildPedestrianCrossingSignAssemblies } from '#/roads/pedestrianCrossingSigns';
+import { buildMapCrosswalks } from '#/scene/roads/mapCrosswalks';
 import { buildLaneGraph } from '#/traffic/lanes/laneGraph';
 import { generateAutomaticSignalProgram } from '#/traffic/signals/trafficSignalProgram';
 import { getDisplayedSignalIndication } from '#/traffic/signals/trafficSignalPresentation';
@@ -16,6 +27,383 @@ import {
 } from '#/traffic/vehicles/vehicleTypes';
 
 describe('traffic signal placement', () => {
+    it('clears generated pedestrian sign supports and crosswalk pavement', () => {
+        const network = PERPENDICULAR_T_JUNCTION_NETWORK;
+        const graph = buildLaneGraph(network);
+        const generated = generateAutomaticSignalProgram(graph, 'junction');
+        if (!generated.success) throw new Error('Expected signal program.');
+        const layout = createRoadRenderLayout(network);
+        const crosswalks = buildMapCrosswalks(
+            network,
+            layout,
+            graph,
+            getRoadMarkingStandard('US'),
+        );
+        const signs = buildPedestrianCrossingSignAssemblies(
+            crosswalks,
+            new Map(
+                network.segments.map((segment) => [
+                    segment.id,
+                    segment.profile,
+                ]),
+            ),
+            'US',
+        );
+        expect(crosswalks.length).toBeGreaterThan(0);
+        expect(signs.length).toBeGreaterThan(0);
+        const placements = createTrafficSignalPlacements(
+            { ...network, trafficSignalControllers: [generated.controller] },
+            graph,
+            [],
+            signs.map((sign) => sign.position),
+        );
+        const supports = placements.filter((item) => item.isSupportPrimary);
+        expect(supports.some((item) => item.polePosition !== null)).toBe(true);
+        for (const support of supports) {
+            if (support.polePosition === null) continue;
+            expect(
+                doesCircleIntersectRenderedPavement(
+                    layout,
+                    support.polePosition,
+                    0.018,
+                ),
+            ).toBe(false);
+            for (const sign of signs) {
+                expect(
+                    Math.hypot(
+                        support.polePosition.x - sign.position.x,
+                        support.polePosition.z - sign.position.z,
+                    ),
+                ).toBeGreaterThanOrEqual(0.7);
+            }
+        }
+    });
+
+    it.each(ASYMMETRIC_ROAD_PROFILES)(
+        'preserves roadside support when the %s segment is reversed',
+        (profile) => {
+            const original = {
+                ...PERPENDICULAR_T_JUNCTION_NETWORK,
+                segments: PERPENDICULAR_T_JUNCTION_NETWORK.segments.map(
+                    (segment) =>
+                        segment.id === 'main-west'
+                            ? { ...segment, profile }
+                            : segment,
+                ),
+            };
+            const reversed = {
+                ...original,
+                segments: original.segments.map((segment) =>
+                    segment.id === 'main-west'
+                        ? {
+                              ...segment,
+                              startNodeId: segment.endNodeId,
+                              endNodeId: segment.startNodeId,
+                              profile: reverseAsymmetricRoadProfile(profile),
+                          }
+                        : segment,
+                ),
+            };
+            const position = (network: typeof original) => {
+                const graph = buildLaneGraph(network);
+                const generated = generateAutomaticSignalProgram(
+                    graph,
+                    'junction',
+                );
+                if (!generated.success)
+                    throw new Error('Expected signal program.');
+                const placement = createTrafficSignalPlacements(
+                    {
+                        ...network,
+                        trafficSignalControllers: [generated.controller],
+                    },
+                    graph,
+                ).find(
+                    (item) =>
+                        item.isSupportPrimary &&
+                        graph.connections.some(
+                            (connection) =>
+                                connection.id === item.connectionId &&
+                                graph.lanes.some(
+                                    (lane) =>
+                                        lane.id === connection.sourceLaneId &&
+                                        lane.segmentId === 'main-west',
+                                ),
+                        ),
+                );
+                if (placement?.polePosition == null)
+                    throw new Error('Expected support.');
+                return placement.polePosition;
+            };
+            const first = position(original);
+            const second = position(reversed);
+            expect(second.x).toBeCloseTo(first.x);
+            expect(second.z).toBeCloseTo(first.z);
+        },
+    );
+
+    it('places supports on curved asymmetric approaches with valid controllers', () => {
+        const fixture = createAsymmetricTJunctionNetwork();
+        const segment = fixture.segments[0];
+        const network = {
+            ...fixture,
+            segments: fixture.segments.map((item) =>
+                item.id === segment.id
+                    ? { ...item, controlPoint: { x: -5, z: 1 } }
+                    : item,
+            ),
+        };
+        const junctionId = segment.endNodeId;
+        const graph = buildLaneGraph(network);
+        const generated = generateAutomaticSignalProgram(graph, junctionId);
+        if (!generated.success)
+            throw new Error(`Expected signal program: ${generated.error}.`);
+        const placements = createTrafficSignalPlacements(
+            { ...network, trafficSignalControllers: [generated.controller] },
+            graph,
+        );
+        const support = placements.find(
+            (placement) =>
+                placement.isSupportPrimary &&
+                graph.connections.some(
+                    (connection) =>
+                        connection.id === placement.connectionId &&
+                        graph.lanes.some(
+                            (lane) =>
+                                lane.id === connection.sourceLaneId &&
+                                lane.segmentId === segment.id,
+                        ),
+                ),
+        );
+        expect(support?.polePosition).not.toBeNull();
+        if (support?.polePosition == null)
+            throw new Error('Expected curved approach support.');
+        expect(
+            doesCircleIntersectRenderedPavement(
+                createRoadRenderLayout(network),
+                support.polePosition,
+                0.018,
+            ),
+        ).toBe(false);
+    });
+
+    it.each([0, Math.PI / 3])(
+        'keeps supports outside mixed asymmetric intersections rotated by %s',
+        (angle) => {
+            for (const fixture of [
+                createAsymmetricTJunctionNetwork(),
+                createMixedFourWayNetwork(),
+            ]) {
+                const rotate = (point: { x: number; z: number }) => ({
+                    x: point.x * Math.cos(angle) - point.z * Math.sin(angle),
+                    z: point.x * Math.sin(angle) + point.z * Math.cos(angle),
+                });
+                const network = {
+                    ...fixture,
+                    nodes: fixture.nodes.map((node) => ({
+                        ...node,
+                        point: rotate(node.point),
+                    })),
+                };
+                const node = network.nodes.find(
+                    (item) => Math.hypot(item.point.x, item.point.z) < 0.001,
+                );
+                if (node === undefined) throw new Error('Expected junction.');
+                const graph = buildLaneGraph(network);
+                const generated = generateAutomaticSignalProgram(
+                    graph,
+                    node.id,
+                );
+                if (!generated.success)
+                    throw new Error(
+                        `Expected signal program: ${generated.error}.`,
+                    );
+                const placements = createTrafficSignalPlacements(
+                    {
+                        ...network,
+                        trafficSignalControllers: [generated.controller],
+                    },
+                    graph,
+                );
+                const supports = placements.filter(
+                    (item) => item.isSupportPrimary,
+                );
+                expect(supports.length).toBeGreaterThan(1);
+                for (const support of supports) {
+                    if (support.polePosition === null) {
+                        expect(support.supportDiagnostic).toBe(
+                            'no-valid-support',
+                        );
+                    } else {
+                        expect(
+                            doesCircleIntersectRenderedPavement(
+                                createRoadRenderLayout(network),
+                                support.polePosition,
+                                0.018,
+                            ),
+                        ).toBe(false);
+                    }
+                }
+            }
+        },
+    );
+
+    it.each([
+        'two-lane',
+        'four-lane',
+        'one-way-one-lane',
+        'one-way-two-lane',
+        'one-way-four-lane',
+        'asymmetric-1-forward-2-backward',
+        'asymmetric-2-forward-1-backward',
+        'asymmetric-2-forward-3-backward',
+        'asymmetric-3-forward-2-backward',
+    ] as const)('places supports outside pavement on %s', (profile) => {
+        const network = {
+            ...PERPENDICULAR_T_JUNCTION_NETWORK,
+            segments: PERPENDICULAR_T_JUNCTION_NETWORK.segments.map(
+                (segment) =>
+                    segment.id === 'main-west'
+                        ? { ...segment, profile }
+                        : segment,
+            ),
+        };
+        const graph = buildLaneGraph(network);
+        const generated = generateAutomaticSignalProgram(graph, 'junction');
+        if (!generated.success) throw new Error('Expected signal program.');
+        const placements = createTrafficSignalPlacements(
+            { ...network, trafficSignalControllers: [generated.controller] },
+            graph,
+        );
+        const outerLane = graph.lanes.find(
+            (lane) =>
+                lane.segmentId === 'main-west' &&
+                lane.direction === 'forward' &&
+                lane.index === 0,
+        );
+        if (outerLane === undefined) throw new Error('Expected outer lane.');
+        const placement = placements.find((item) =>
+            graph.connections.some(
+                (connection) =>
+                    item.connectionIds.includes(connection.id) &&
+                    connection.sourceLaneId === outerLane.id,
+            ),
+        );
+        if (placement?.polePosition == null)
+            throw new Error('Expected a valid support.');
+        const end = outerLane.centerline.at(-1);
+        const previous = outerLane.centerline.at(-2);
+        if (end === undefined || previous === undefined)
+            throw new Error('Expected lane tangent.');
+        const length = Math.hypot(end.x - previous.x, end.z - previous.z);
+        const rightOffset =
+            ((placement.polePosition.x - end.x) * -(end.z - previous.z) +
+                (placement.polePosition.z - end.z) * (end.x - previous.x)) /
+            length;
+        expect(rightOffset).toBeCloseTo(outerLane.width / 2 + 0.18);
+        expect(
+            doesCircleIntersectRenderedPavement(
+                createRoadRenderLayout(network),
+                placement.polePosition,
+                0.018,
+            ),
+        ).toBe(false);
+    });
+
+    it('uses an alternative support position and reports when all positions are blocked', () => {
+        const graph = buildLaneGraph(PERPENDICULAR_T_JUNCTION_NETWORK);
+        const generated = generateAutomaticSignalProgram(graph, 'junction');
+        if (!generated.success) throw new Error('Expected signal program.');
+        const network = {
+            ...PERPENDICULAR_T_JUNCTION_NETWORK,
+            trafficSignalControllers: [generated.controller],
+        };
+        const initial = createTrafficSignalPlacements(network, graph);
+        const primary = initial.find((item) => item.isSupportPrimary);
+        if (primary?.polePosition == null)
+            throw new Error('Expected a support.');
+        const connection = graph.connections.find(
+            (item) => item.id === primary.connectionId,
+        );
+        const lane = graph.lanes.find(
+            (item) => item.id === connection?.sourceLaneId,
+        );
+        if (lane === undefined) throw new Error('Expected an incoming lane.');
+        const end = lane.centerline.at(-1);
+        const previous = lane.centerline.at(-2);
+        if (end === undefined || previous === undefined)
+            throw new Error('Expected lane tangent.');
+        const length = Math.hypot(end.x - previous.x, end.z - previous.z);
+        const tangent = {
+            x: (end.x - previous.x) / length,
+            z: (end.z - previous.z) / length,
+        };
+        const sign = (distance: number) => ({
+            id: `block-${distance}`,
+            type: 'stop' as const,
+            headingRadians: 0,
+            nodeId: 'junction',
+            segmentId: lane.segmentId,
+            position: {
+                x: primary.polePosition!.x - tangent.x * distance,
+                z: primary.polePosition!.z - tangent.z * distance,
+            },
+        });
+        const alternative = createTrafficSignalPlacements(
+            { ...network, trafficSigns: [sign(0)] },
+            graph,
+        ).find((item) => item.headId === primary.headId);
+        expect(alternative?.polePosition).not.toEqual(primary.polePosition);
+        expect(alternative?.supportDiagnostic).toBeNull();
+        const generatedSignAlternative = createTrafficSignalPlacements(
+            network,
+            graph,
+            [],
+            [sign(0).position],
+        ).find((item) => item.headId === primary.headId);
+        expect(generatedSignAlternative?.polePosition).toEqual(
+            alternative?.polePosition,
+        );
+        const pole = primary.polePosition;
+        const stripeAlternative = createTrafficSignalPlacements(
+            network,
+            graph,
+            [],
+            [],
+            [
+                {
+                    id: 'stripe',
+                    crosswalkId: 'crosswalk',
+                    corners: [
+                        { x: pole.x - 0.1, z: pole.z - 0.1 },
+                        { x: pole.x + 0.1, z: pole.z - 0.1 },
+                        { x: pole.x + 0.1, z: pole.z + 0.1 },
+                        { x: pole.x - 0.1, z: pole.z + 0.1 },
+                    ],
+                },
+            ],
+        ).find((item) => item.headId === primary.headId);
+        expect(stripeAlternative?.polePosition).not.toEqual(
+            primary.polePosition,
+        );
+        expect(stripeAlternative?.supportDiagnostic).toBeNull();
+        const blocked = createTrafficSignalPlacements(
+            {
+                ...network,
+                trafficSigns: Array.from({ length: 14 }, (_, index) =>
+                    sign(index * 0.5),
+                ),
+            },
+            graph,
+        );
+        const missing = blocked.find((item) => item.headId === primary.headId);
+        expect(missing?.polePosition).toBeNull();
+        expect(missing?.supportDiagnostic).toBe('no-valid-support');
+        expect(blocked.map((item) => item.headId)).toEqual(
+            initial.map((item) => item.headId),
+        );
+    });
+
     it('groups conventional shared movements into circular heads that follow runtime', () => {
         const network = {
             ...PERPENDICULAR_T_JUNCTION_NETWORK,

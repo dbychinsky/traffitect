@@ -41,6 +41,12 @@ vi.mock('#/scene/dev/AsymmetricGeometryFixtureTraffic', () => ({
     AsymmetricGeometryFixtureTraffic: (): null => null,
 }));
 
+vi.mock('#/scene/roads/TrafficSignalMeshes', () => ({
+    TrafficSignalMeshes: (): ReactElement => (
+        <div data-testid="fixture-signals" />
+    ),
+}));
+
 vi.mock('@react-three/fiber', () => ({
     Canvas: ({ children }: { readonly children: ReactNode }): ReactElement => (
         <div data-testid="fixture-canvas">{children}</div>
@@ -78,6 +84,7 @@ describe('AsymmetricGeometryFixturePage', () => {
 
     it('toggles the junction lane connection overlay', () => {
         render(<AsymmetricGeometryFixturePage />);
+        expect(screen.getByTestId('fixture-signals')).toBeInTheDocument();
 
         const toggle: HTMLElement = screen.getByRole('checkbox', {
             name: 'Show junction lane connections',

@@ -10,6 +10,8 @@ import {
 } from 'three';
 import { useMemo, useRef, type ReactElement } from 'react';
 import type { RoadNetwork } from '#/roads/network';
+import type { RoadPoint } from '#/roads/model';
+import type { CrosswalkStripeMarking } from '#/roads/markings/crosswalkMarkings';
 import { sceneColors } from '#/shared/theme/colors';
 import type { LaneGraph } from '#/traffic/lanes/laneGraph';
 import type { JunctionTrafficSignalController } from '#/traffic/signals/trafficSignalProgram';
@@ -22,12 +24,13 @@ import type { TrafficSignalInterval } from '#/traffic/signals/trafficSignalRunti
 import type { JunctionCrossingStop } from '#/traffic/vehicles/vehicleSimulationTypes';
 import {
     SIGNAL_HEAD_HALF_HEIGHT,
+    SIGNAL_POLE_RADIUS,
     SIGNAL_SUPPORT_HEIGHT,
 } from '#/traffic/signals/trafficSignalPlacement';
 
 const SIGNAL_POLE_GEOMETRY = new CylinderGeometry(
     0.012,
-    0.018,
+    SIGNAL_POLE_RADIUS,
     SIGNAL_SUPPORT_HEIGHT,
     8,
 );
@@ -56,16 +59,27 @@ interface TrafficSignalMeshesProps {
     readonly graph: LaneGraph;
     readonly network: RoadNetwork;
     readonly crossingStops: readonly JunctionCrossingStop[];
+    readonly signPositions: readonly RoadPoint[];
+    readonly crosswalkStripes?: readonly CrosswalkStripeMarking[];
 }
 
 export function TrafficSignalMeshes({
     graph,
     network,
     crossingStops,
+    signPositions,
+    crosswalkStripes,
 }: TrafficSignalMeshesProps): ReactElement {
     const placements = useMemo(
-        () => createTrafficSignalPlacements(network, graph, crossingStops),
-        [graph, network, crossingStops],
+        () =>
+            createTrafficSignalPlacements(
+                network,
+                graph,
+                crossingStops,
+                signPositions,
+                crosswalkStripes,
+            ),
+        [graph, network, crossingStops, signPositions, crosswalkStripes],
     );
     const controllersByNodeId = useMemo(
         () =>
@@ -110,8 +124,8 @@ function TrafficSignalHead({
     const greenArrowMaterial = useRef<MeshBasicMaterialType>(null);
     const head = placement.headPosition;
     const pole = placement.polePosition;
-    const armDeltaX: number = head.x - pole.x;
-    const armDeltaZ: number = head.z - pole.z;
+    const armDeltaX: number = pole === null ? 0 : head.x - pole.x;
+    const armDeltaZ: number = pole === null ? 0 : head.z - pole.z;
     const armLength: number = Math.hypot(armDeltaX, armDeltaZ);
     const armRotation: number = Math.atan2(-armDeltaZ, armDeltaX);
     const stopLineDeltaX: number =
@@ -189,7 +203,7 @@ function TrafficSignalHead({
 
     return (
         <group>
-            {placement.isSupportPrimary ? (
+            {placement.isSupportPrimary && pole !== null ? (
                 <mesh
                     geometry={SIGNAL_POLE_GEOMETRY}
                     position={[pole.x, SIGNAL_SUPPORT_HEIGHT / 2, pole.z]}
@@ -203,24 +217,26 @@ function TrafficSignalHead({
                     />
                 </mesh>
             ) : null}
-            <mesh
-                geometry={SIGNAL_ARM_GEOMETRY}
-                position={[
-                    (pole.x + head.x) / 2,
-                    SIGNAL_SUPPORT_HEIGHT,
-                    (pole.z + head.z) / 2,
-                ]}
-                rotation-y={armRotation}
-                scale={[armLength, 1, 1]}
-                castShadow
-                dispose={null}
-            >
-                <meshStandardMaterial
-                    color={sceneColors.trafficSignalPole}
-                    metalness={0.75}
-                    roughness={0.35}
-                />
-            </mesh>
+            {pole !== null ? (
+                <mesh
+                    geometry={SIGNAL_ARM_GEOMETRY}
+                    position={[
+                        (pole.x + head.x) / 2,
+                        SIGNAL_SUPPORT_HEIGHT,
+                        (pole.z + head.z) / 2,
+                    ]}
+                    rotation-y={armRotation}
+                    scale={[armLength, 1, 1]}
+                    castShadow
+                    dispose={null}
+                >
+                    <meshStandardMaterial
+                        color={sceneColors.trafficSignalPole}
+                        metalness={0.75}
+                        roughness={0.35}
+                    />
+                </mesh>
+            ) : null}
             {placement.isStopLinePrimary ? (
                 <mesh
                     geometry={STOP_LINE_GEOMETRY}

@@ -332,6 +332,13 @@ export function RoadNetwork(): ReactElement {
             ),
         [hiddenLaneUseSignApproaches, laneUseControlSignResolution],
     );
+    const signalSignPositions = useMemo(
+        () => [
+            ...pedestrianSignAssemblies.map((sign) => sign.position),
+            ...displayedLaneUseControlSigns.map((sign) => sign.position),
+        ],
+        [pedestrianSignAssemblies, displayedLaneUseControlSigns],
+    );
     const crosswalkGeometry: BufferGeometry = useMemo(
         () => createCrosswalkMarkingGeometry(crosswalkStripes),
         [crosswalkStripes],
@@ -432,6 +439,8 @@ export function RoadNetwork(): ReactElement {
                 graph={laneGraph}
                 network={network}
                 crossingStops={signalCrossingStops}
+                signPositions={signalSignPositions}
+                crosswalkStripes={crosswalkStripes}
             />
             <TrafficSignalMovementOverlay graph={laneGraph} network={network} />
             <Suspense fallback={null}>

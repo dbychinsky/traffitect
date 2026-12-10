@@ -272,6 +272,72 @@ function isPointOnRenderedPavement(
     );
 }
 
+/**
+ * Tests a circular footprint against rendered road and junction pavement.
+ */
+export function doesCircleIntersectRenderedPavement(
+    layout: RoadPavementLayout,
+    center: RoadPoint,
+    radius: number,
+): boolean {
+    const index = getPavementIndex(layout);
+    const triangles = new Set(index.unboundedTriangles);
+    const minX = getPavementCellCoordinate(center.x - radius);
+    const maxX = getPavementCellCoordinate(center.x + radius);
+    const minZ = getPavementCellCoordinate(center.z - radius);
+    const maxZ = getPavementCellCoordinate(center.z + radius);
+    for (let x = minX; x <= maxX; x += 1) {
+        for (let z = minZ; z <= maxZ; z += 1) {
+            for (const triangle of index.cells.get(getPavementCellKey(x, z)) ??
+                []) {
+                triangles.add(triangle);
+            }
+        }
+    }
+    return [...triangles].some(
+        (triangle) =>
+            isPointInsideTriangle(
+                center,
+                triangle[0],
+                triangle[1],
+                triangle[2],
+            ) ||
+            triangle.some(
+                (point, index) =>
+                    distanceToSegment(
+                        center,
+                        point,
+                        triangle[(index + 1) % 3],
+                    ) <= radius,
+            ),
+    );
+}
+
+function distanceToSegment(
+    point: RoadPoint,
+    start: RoadPoint,
+    end: RoadPoint,
+): number {
+    const dx = end.x - start.x;
+    const dz = end.z - start.z;
+    const lengthSquared = dx * dx + dz * dz;
+    const projection =
+        lengthSquared === 0
+            ? 0
+            : Math.max(
+                  0,
+                  Math.min(
+                      1,
+                      ((point.x - start.x) * dx + (point.z - start.z) * dz) /
+                          lengthSquared,
+                  ),
+              );
+    return Math.hypot(
+        point.x - start.x - dx * projection,
+        point.z - start.z - dz * projection,
+    );
+}
+
 function isPointInsideAnyTriangle(
     point: RoadPoint,
     triangles: readonly PavementTriangle[],

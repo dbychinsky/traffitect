@@ -181,6 +181,15 @@ An independent right-turn head uses circular red if right-on-red is allowed.
 Incompatible movements have separate heads on the same lane.
 Heads on a lane are ordered from left to right from the driver's perspective.
 A shared approach support is placed once per incoming road.
+Its roadside candidates follow the signed pavement boundary and local road
+tangent on the incoming driver's right.
+The search checks the pole footprint against rendered road and junction
+pavement, rendered crosswalk stripes, existing traffic signs, generated
+pedestrian crossing signs, lane-use signs, and other signal supports.
+Candidates are tried in a fixed order along the approach.
+If none is clear, the placement reports `no-valid-support` and the renderer
+omits the pole and its mast arm rather than using an obstructed location.
+The head remains visible without a support in that case.
 The pole and mast arm meet at the top of the signal housing.
 Each incoming lane has a stop line at the simulation's effective crossing or
 control-line stop distance, or the default junction stop distance.
@@ -211,3 +220,9 @@ shows three housings over a shared lane.
 The [after image](../development/images/signal-heads-after-020-8-1e-3e-1.png)
 shows one housing per shared lane and a circular red lamp.
 The images do not validate support clearance or asymmetric road placement.
+
+The revised support placement was visually reviewed on a
+[standard four-way intersection](../development/images/signal-poles-standard-020-8-1e-3e-2.png)
+and on the
+[development-only asymmetric T-junction](../development/images/signal-poles-asymmetric-020-8-1e-3e-2.png).
+The fixture does not enable asymmetric signal installation in the editor.

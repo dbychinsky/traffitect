@@ -7,6 +7,7 @@ import {
 } from '#/scene/camera/cameraConstants';
 import { AsymmetricGeometryFixtureMeshes } from '#/scene/dev/AsymmetricGeometryFixtureMeshes';
 import { AsymmetricGeometryFixtureTraffic } from '#/scene/dev/AsymmetricGeometryFixtureTraffic';
+import { AsymmetricSignalFixture } from '#/scene/dev/AsymmetricSignalFixture';
 import { LANE_MOVEMENT_COLORS } from '#/scene/dev/laneMovementColors';
 import { createAsymmetricGeometryFixtures } from '#/roads/asymmetricGeometryFixtures';
 import { sceneColors } from '#/shared/theme/colors';
@@ -80,6 +81,14 @@ export default function AsymmetricGeometryFixturePage(): ReactElement {
                     fixtures={fixtures}
                     showConnections={showConnections}
                 />
+                {fixtures
+                    .filter((fixture) => fixture.id === 'asymmetric-t-junction')
+                    .map((fixture) => (
+                        <AsymmetricSignalFixture
+                            key={fixture.id}
+                            fixture={fixture}
+                        />
+                    ))}
                 <AsymmetricGeometryFixtureTraffic session={session} />
                 <MapCameraControls />
             </Canvas>
