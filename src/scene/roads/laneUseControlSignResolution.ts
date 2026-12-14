@@ -64,6 +64,7 @@ export function resolveNetworkLaneUseControlSigns(
             network.segments.map((segment) => [segment.id, segment.profile]),
         ),
         region.trafficSignStandardId,
+        getTrafficSigns(network).map((sign) => sign.position),
     );
 
     return buildLaneUseControlSigns(

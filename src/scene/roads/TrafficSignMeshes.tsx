@@ -12,6 +12,7 @@ import {
 import type { TrafficSign } from '#/roads/trafficSigns';
 import type { PedestrianCrossingSignAssembly } from '#/roads/pedestrianCrossingSigns';
 import type { LaneUseControlSign } from '#/roads/laneUseControlSigns';
+import { TRAFFIC_SIGN_DIMENSIONS } from '#/roads/trafficSignDimensions';
 import type { LaneMovementType } from '#/traffic/lanes/laneGraph';
 import type { TrafficSignApproachSelection } from '#/traffic/signs/trafficSignPlacement';
 import { sceneColors } from '#/shared/theme/colors';
@@ -94,6 +95,7 @@ function LaneUseControlSignMesh({
         <group
             position={[sign.position.x, 0, sign.position.z]}
             rotation-y={calculateFaceRotation(sign.headingRadians)}
+            scale={TRAFFIC_SIGN_DIMENSIONS.scale}
         >
             <mesh position={[0, LANE_USE_SIGN_POLE_HEIGHT / 2, 0]}>
                 <cylinderGeometry
@@ -250,6 +252,7 @@ function PedestrianCrossingSignMesh({
         <group
             position={[sign.position.x, 0, sign.position.z]}
             rotation-y={calculateFaceRotation(sign.headingRadians)}
+            scale={TRAFFIC_SIGN_DIMENSIONS.scale}
         >
             <mesh position={[0, TRAFFIC_SIGN_POLE_HEIGHT / 2, 0]}>
                 <cylinderGeometry
@@ -276,7 +279,12 @@ function PedestrianCrossingSignMesh({
                     PED
                 </Text>
                 <mesh position={[0, -0.46, 0]}>
-                    <planeGeometry args={[0.42, 0.18]} />
+                    <planeGeometry
+                        args={[
+                            TRAFFIC_SIGN_DIMENSIONS.pedestrianPlateWidth,
+                            0.18,
+                        ]}
+                    />
                     <meshBasicMaterial
                         color={sceneColors.pedestrianSignPlate}
                         side={DoubleSide}
@@ -288,7 +296,7 @@ function PedestrianCrossingSignMesh({
                     color={sceneColors.pedestrianSignLegend}
                     depthOffset={-0.02}
                     fontSize={0.13}
-                    position={[0, -0.46, 0.02]}
+                    position={[0, -0.28, 0.02]}
                 >
                     ↓
                 </Text>
@@ -326,6 +334,7 @@ function TrafficSignMesh({
         <group
             position={[sign.position.x, 0, sign.position.z]}
             rotation-y={faceRotation}
+            scale={TRAFFIC_SIGN_DIMENSIONS.scale}
         >
             <mesh position={[0, TRAFFIC_SIGN_POLE_HEIGHT / 2, 0]}>
                 <cylinderGeometry

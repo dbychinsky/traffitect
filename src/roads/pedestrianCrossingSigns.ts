@@ -5,6 +5,10 @@ import {
 } from '#/roads/model';
 import type { RoadCrosswalk } from '#/roads/markings/crosswalkMarkings';
 import type { TrafficSignStandardId } from '#/config/regions/trafficSignPresentation';
+import {
+    getPedestrianSignClearanceRadius,
+    getStopYieldSignClearanceRadius,
+} from '#/roads/trafficSignDimensions';
 
 /**
  * A derived W11-2 and W16-7P assembly owned by one segment crosswalk.
@@ -19,6 +23,8 @@ export interface PedestrianCrossingSignAssembly {
 
 const SIGN_LONGITUDINAL_OFFSET: number = 0.35;
 const SIGN_LATERAL_OFFSET: number = 0.24;
+const SIGN_ALTERNATIVE_STEP: number = 0.25;
+const SIGN_MAXIMUM_ALTERNATIVE_OFFSET: number = 2;
 
 /**
  * Generates the US warning-sign assemblies for effective pedestrian crossings.
@@ -30,23 +36,34 @@ export function buildPedestrianCrossingSignAssemblies(
     crosswalks: readonly RoadCrosswalk[],
     profilesBySegmentId: ReadonlyMap<string, RoadProfile>,
     standardId: TrafficSignStandardId,
+    obstaclePositions: readonly RoadPoint[] = [],
 ): readonly PedestrianCrossingSignAssembly[] {
     if (standardId !== 'US') {
         return [];
     }
 
-    return Object.freeze(
-        crosswalks
-            .flatMap((crosswalk) => {
-                const profile = profilesBySegmentId.get(
-                    crosswalk.approach.segmentId,
-                );
-                return profile === undefined
-                    ? []
-                    : createAssemblies(crosswalk, profile);
-            })
-            .sort((first, second) => first.id.localeCompare(second.id)),
+    const occupiedPositions: RoadPoint[] = [...obstaclePositions];
+    const orderedCrosswalks: readonly RoadCrosswalk[] = [...crosswalks].sort(
+        (first, second) => first.id.localeCompare(second.id),
     );
+    const assemblies: PedestrianCrossingSignAssembly[] = [];
+
+    for (const crosswalk of orderedCrosswalks) {
+        const profile = profilesBySegmentId.get(crosswalk.approach.segmentId);
+        if (profile === undefined) continue;
+
+        for (const assembly of createAssemblies(crosswalk, profile)) {
+            const position: RoadPoint = findAvailablePosition(
+                assembly.position,
+                assembly.direction,
+                occupiedPositions,
+            );
+            assemblies.push(Object.freeze({ ...assembly, position }));
+            occupiedPositions.push(position);
+        }
+    }
+
+    return Object.freeze(assemblies);
 }
 
 function createAssemblies(
@@ -87,6 +104,36 @@ function createAssemblies(
             }),
         });
     });
+}
+
+function findAvailablePosition(
+    preferred: RoadPoint,
+    direction: RoadPoint,
+    occupiedPositions: readonly RoadPoint[],
+): RoadPoint {
+    const requiredDistance: number =
+        getPedestrianSignClearanceRadius() + getStopYieldSignClearanceRadius();
+
+    for (
+        let offset: number = 0;
+        offset <= SIGN_MAXIMUM_ALTERNATIVE_OFFSET;
+        offset += SIGN_ALTERNATIVE_STEP
+    ) {
+        const candidate: RoadPoint = {
+            x: preferred.x - direction.x * offset,
+            z: preferred.z - direction.z * offset,
+        };
+        const isClear: boolean = occupiedPositions.every(
+            (occupied) => getDistance(candidate, occupied) >= requiredDistance,
+        );
+        if (isClear) return Object.freeze(candidate);
+    }
+
+    return Object.freeze(preferred);
+}
+
+function getDistance(first: RoadPoint, second: RoadPoint): number {
+    return Math.hypot(second.x - first.x, second.z - first.z);
 }
 
 function getRightPavementEdgeOffset(

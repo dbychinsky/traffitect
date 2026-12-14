@@ -14,6 +14,10 @@ import { buildLaneUseControlSigns } from '#/roads/laneUseControlSigns';
 import { buildLaneGraph } from '#/traffic/lanes/laneGraph';
 import type { Lane, LaneGraph } from '#/traffic/lanes/laneGraph';
 import { getLaneEndTangent } from '#/traffic/lanes/laneTangents';
+import {
+    getLaneUseSignClearanceRadius,
+    getPedestrianSignClearanceRadius,
+} from '#/roads/trafficSignDimensions';
 
 describe('automatic lane-use control signs', () => {
     it('builds advance signs in driver lane order from effective connections', () => {
@@ -250,7 +254,7 @@ describe('automatic lane-use control signs', () => {
         expect(after).toBeUndefined();
     });
 
-    it('reports unavailable placement and prevents duplicate sign positions', () => {
+    it('searches farther along the approach when a roadside sign position is occupied', () => {
         const graph = buildLaneGraph(PERPENDICULAR_T_JUNCTION_NETWORK);
         const unblocked = buildLaneUseControlSigns(
             PERPENDICULAR_T_JUNCTION_NETWORK,
@@ -259,6 +263,14 @@ describe('automatic lane-use control signs', () => {
         const blocked = buildLaneUseControlSigns(
             PERPENDICULAR_T_JUNCTION_NETWORK,
             graph,
+            {
+                obstaclePositions: unblocked.signs.map((sign) => sign.position),
+                sidewalkWidth: 0,
+            },
+        );
+        const blockedWithReversedGraph = buildLaneUseControlSigns(
+            PERPENDICULAR_T_JUNCTION_NETWORK,
+            { ...graph, lanes: [...graph.lanes].reverse() },
             {
                 obstaclePositions: unblocked.signs.map((sign) => sign.position),
                 sidewalkWidth: 0,
@@ -275,11 +287,31 @@ describe('automatic lane-use control signs', () => {
             buildLaneGraph(shortNetwork),
         );
 
-        expect(blocked.diagnostics).toEqual(
-            expect.arrayContaining([
-                expect.objectContaining({ reason: 'sign-conflict' }),
-            ]),
+        expect(blocked.signs).toHaveLength(unblocked.signs.length);
+        expect(blockedWithReversedGraph).toEqual(blocked);
+        expect(
+            blocked.signs.map(({ id, type, lanes }) => ({ id, type, lanes })),
+        ).toEqual(
+            unblocked.signs.map(({ id, type, lanes }) => ({
+                id,
+                type,
+                lanes,
+            })),
         );
+        for (const sign of blocked.signs) {
+            const clearance: number =
+                getLaneUseSignClearanceRadius(sign.type, sign.lanes.length) +
+                getPedestrianSignClearanceRadius();
+            expect(
+                unblocked.signs.every(
+                    (obstacle) =>
+                        Math.hypot(
+                            sign.position.x - obstacle.position.x,
+                            sign.position.z - obstacle.position.z,
+                        ) >= clearance,
+                ),
+            ).toBe(true);
+        }
         expect(
             short.diagnostics.some(
                 (diagnostic) => diagnostic.reason === 'approach-too-short',

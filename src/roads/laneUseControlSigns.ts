@@ -1,13 +1,20 @@
 import type { RoadPoint } from '#/roads/model';
 import type { RoadNetwork } from '#/roads/network';
 import type { TrafficSignApproach } from '#/roads/trafficSigns';
-import { createApproachAnchorAtDistance } from '#/traffic/signs/trafficSignPlacement';
+import {
+    createApproachAnchorAtDistance,
+    type TrafficSignApproachAnchor,
+} from '#/traffic/signs/trafficSignPlacement';
 import type {
     Lane,
     LaneGraph,
     LaneMovementType,
 } from '#/traffic/lanes/laneGraph';
 import { getLaneEndTangent } from '#/traffic/lanes/laneTangents';
+import {
+    getLaneUseSignClearanceRadius,
+    getPedestrianSignClearanceRadius,
+} from '#/roads/trafficSignDimensions';
 
 export type LaneUseControlSignType = 'r3-7-left' | 'r3-7-right' | 'r3-8';
 
@@ -36,8 +43,14 @@ export interface LaneUseControlSignContext {
     readonly sidewalkWidth: number;
 }
 
+interface OccupiedSignPosition {
+    readonly position: RoadPoint;
+    readonly clearanceRadius: number;
+}
+
 const SIGN_ADVANCE_DISTANCE: number = 4;
-const SIGN_OBSTACLE_RADIUS: number = 1.6;
+const SIGN_ADVANCE_STEP: number = 0.5;
+const SIGN_MAXIMUM_EXTRA_ADVANCE: number = 3;
 const SIGN_ROADSIDE_CLEARANCE: number = 0.35;
 const DEFAULT_CONTEXT: LaneUseControlSignContext = Object.freeze({
     obstaclePositions: Object.freeze([]),
@@ -59,7 +72,11 @@ export function buildLaneUseControlSigns(
     const signs: LaneUseControlSign[] = [];
     const diagnostics: LaneUseControlSignDiagnostic[] = [];
     const lanesByApproach = groupIncomingLanes(network, graph);
-    const occupiedPositions: RoadPoint[] = [...context.obstaclePositions];
+    const occupiedPositions: OccupiedSignPosition[] =
+        context.obstaclePositions.map((position) => ({
+            clearanceRadius: getPedestrianSignClearanceRadius(),
+            position,
+        }));
 
     for (const [key, lanes] of lanesByApproach) {
         const [nodeId, segmentId] = key.split('|');
@@ -77,55 +94,27 @@ export function buildLaneUseControlSigns(
             continue;
         }
 
-        const anchor = createApproachAnchorAtDistance(
+        const side: -1 | 1 = type === 'r3-7-left' ? -1 : 1;
+        const placement = findAvailablePosition(
             graph,
             approach,
-            SIGN_ADVANCE_DISTANCE,
+            lanes,
+            type,
+            side,
+            laneMovements.length,
+            context.sidewalkWidth,
+            occupiedPositions,
         );
-        if (anchor === null) {
-            diagnostics.push({ ...approach, reason: 'approach-too-short' });
-            continue;
-        }
-
-        const side: -1 | 1 = type === 'r3-7-left' ? -1 : 1;
-        const roadsideApproachLane =
-            type === 'r3-7-left' ? lanes.at(-1) : lanes[0];
-        const roadsideLane = anchor.lanes.find(
-            (laneAnchor) => laneAnchor.lane.id === roadsideApproachLane?.id,
-        );
-        if (roadsideLane === undefined) {
-            diagnostics.push({ ...approach, reason: 'approach-too-short' });
-            continue;
-        }
-        const lateralOffset: number =
-            roadsideLane.lane.width / 2 +
-            context.sidewalkWidth +
-            SIGN_ROADSIDE_CLEARANCE;
-        const position: RoadPoint = {
-            x:
-                roadsideLane.point.x -
-                roadsideLane.tangent.z * lateralOffset * side,
-            z:
-                roadsideLane.point.z +
-                roadsideLane.tangent.x * lateralOffset * side,
-        };
-
-        if (!isRoadsidePositionClear(position, lanes, graph, lateralOffset)) {
-            diagnostics.push({ ...approach, reason: 'roadside-conflict' });
-            continue;
-        }
-        if (
-            occupiedPositions.some(
-                (obstacle) =>
-                    distance(position, obstacle) < SIGN_OBSTACLE_RADIUS,
-            )
-        ) {
-            diagnostics.push({ ...approach, reason: 'sign-conflict' });
+        if (placement.position === null || placement.anchor === null) {
+            diagnostics.push({ ...approach, reason: placement.reason });
             continue;
         }
 
         const sign: LaneUseControlSign = Object.freeze({
-            headingRadians: Math.atan2(anchor.tangent.z, anchor.tangent.x),
+            headingRadians: Math.atan2(
+                placement.anchor.tangent.z,
+                placement.anchor.tangent.x,
+            ),
             id: `lane-use:${nodeId}:${segmentId}:${type}`,
             lanes: Object.freeze(
                 (type === 'r3-8'
@@ -139,18 +128,100 @@ export function buildLaneUseControlSigns(
                     .map((movements) => Object.freeze([...movements])),
             ),
             nodeId,
-            position: Object.freeze(position),
+            position: Object.freeze(placement.position),
             segmentId,
             type,
         });
         signs.push(sign);
-        occupiedPositions.push(position);
+        occupiedPositions.push({
+            clearanceRadius: getLaneUseSignClearanceRadius(
+                type,
+                laneMovements.length,
+            ),
+            position: sign.position,
+        });
     }
 
     return Object.freeze({
         diagnostics: Object.freeze(diagnostics),
         signs: Object.freeze(signs),
     });
+}
+
+function findAvailablePosition(
+    graph: LaneGraph,
+    approach: TrafficSignApproach,
+    lanes: readonly Lane[],
+    type: LaneUseControlSignType,
+    side: -1 | 1,
+    laneCount: number,
+    sidewalkWidth: number,
+    occupiedPositions: readonly OccupiedSignPosition[],
+): {
+    readonly anchor: TrafficSignApproachAnchor | null;
+    readonly position: RoadPoint | null;
+    readonly reason: LaneUseControlSignPlacementIssue;
+} {
+    const signClearanceRadius: number = getLaneUseSignClearanceRadius(
+        type,
+        laneCount,
+    );
+    let hasRoadsidePosition: boolean = false;
+    let lastAnchor: TrafficSignApproachAnchor | null = null;
+
+    for (
+        let advance: number = SIGN_ADVANCE_DISTANCE;
+        advance <= SIGN_ADVANCE_DISTANCE + SIGN_MAXIMUM_EXTRA_ADVANCE;
+        advance += SIGN_ADVANCE_STEP
+    ) {
+        const anchor = createApproachAnchorAtDistance(graph, approach, advance);
+        if (anchor === null) break;
+        lastAnchor = anchor;
+
+        const roadsideApproachLane =
+            type === 'r3-7-left' ? lanes.at(-1) : lanes[0];
+        const roadsideLane = anchor.lanes.find(
+            (laneAnchor) => laneAnchor.lane.id === roadsideApproachLane?.id,
+        );
+        if (roadsideLane === undefined) continue;
+
+        const lateralOffset: number =
+            roadsideLane.lane.width / 2 +
+            sidewalkWidth +
+            SIGN_ROADSIDE_CLEARANCE;
+        const position: RoadPoint = {
+            x:
+                roadsideLane.point.x -
+                roadsideLane.tangent.z * lateralOffset * side,
+            z:
+                roadsideLane.point.z +
+                roadsideLane.tangent.x * lateralOffset * side,
+        };
+        if (!isRoadsidePositionClear(position, lanes, graph, lateralOffset)) {
+            continue;
+        }
+        hasRoadsidePosition = true;
+
+        const isUnoccupied: boolean = occupiedPositions.every(
+            (occupied) =>
+                distance(position, occupied.position) >=
+                signClearanceRadius + occupied.clearanceRadius,
+        );
+        if (isUnoccupied) {
+            return { anchor, position, reason: 'sign-conflict' };
+        }
+    }
+
+    return {
+        anchor: lastAnchor,
+        position: null,
+        reason:
+            lastAnchor === null
+                ? 'approach-too-short'
+                : hasRoadsidePosition
+                  ? 'sign-conflict'
+                  : 'roadside-conflict',
+    };
 }
 
 function groupIncomingLanes(
@@ -182,10 +253,14 @@ function groupIncomingLanes(
     }
 
     return new Map(
-        [...grouped.entries()].map(([key, lanes]) => [
-            key,
-            Object.freeze(lanes.sort(compareLanesFromDriverPerspective)),
-        ]),
+        [...grouped.entries()]
+            .sort(([firstKey], [secondKey]) =>
+                firstKey.localeCompare(secondKey),
+            )
+            .map(([key, lanes]) => [
+                key,
+                Object.freeze(lanes.sort(compareLanesFromDriverPerspective)),
+            ]),
     );
 }
 

@@ -21,6 +21,7 @@ import {
     createTrafficSignPlacements,
 } from '#/traffic/signs/trafficSignPlacement';
 import { createRoadNetwork } from '#/roads/network';
+import { getStopYieldSignClearanceRadius } from '#/roads/trafficSignDimensions';
 
 const ASYMMETRIC_APPROACH_NETWORKS = ASYMMETRIC_ROAD_PROFILES.map(
     (profile, index) => {
@@ -109,16 +110,18 @@ describe('asymmetric road infrastructure', () => {
         'resolves traffic-control lines using only incoming physical lanes',
         (network) => {
             const graph = buildLaneGraph(network);
-            const signs = createTrafficSignPlacements(network, graph).map(
-                (placement, index) => ({
-                    ...placement,
-                    id: `test-sign:${index}`,
-                    type:
-                        index % 2 === 0
-                            ? ('stop' as const)
-                            : ('yield' as const),
+            const placements = createTrafficSignPlacements(network, graph);
+            expect(
+                createTrafficSignPlacements(network, {
+                    ...graph,
+                    lanes: [...graph.lanes].reverse(),
                 }),
-            );
+            ).toEqual(placements);
+            const signs = placements.map((placement, index) => ({
+                ...placement,
+                id: `test-sign:${index}`,
+                type: index % 2 === 0 ? ('stop' as const) : ('yield' as const),
+            }));
             const markings = resolveTrafficControlMarkings(
                 graph,
                 signs,
@@ -185,6 +188,48 @@ describe('asymmetric road infrastructure', () => {
             }
         },
     );
+
+    it('moves a new STOP/YIELD placement clear of an existing sign assembly', () => {
+        const network = ASYMMETRIC_APPROACH_NETWORKS[0];
+        if (network === undefined) {
+            throw new Error('Expected an asymmetric approach network.');
+        }
+        const graph = buildLaneGraph(network);
+        const placements = createTrafficSignPlacements(network, graph);
+        const existingPlacement = placements[0];
+        const blockedPlacement = placements[1];
+        if (existingPlacement === undefined || blockedPlacement === undefined) {
+            throw new Error('Expected two approach placements.');
+        }
+        const networkWithExistingSign = {
+            ...network,
+            trafficSigns: [
+                {
+                    ...existingPlacement,
+                    id: 'existing-stop-sign',
+                    position: blockedPlacement.position,
+                    type: 'stop' as const,
+                },
+            ],
+        };
+        const alternative = createTrafficSignPlacements(
+            networkWithExistingSign,
+            graph,
+        ).find(
+            (placement) =>
+                placement.nodeId === blockedPlacement.nodeId &&
+                placement.segmentId === blockedPlacement.segmentId,
+        );
+
+        expect(alternative).toBeDefined();
+        if (alternative === undefined) return;
+        expect(
+            Math.hypot(
+                alternative.position.x - blockedPlacement.position.x,
+                alternative.position.z - blockedPlacement.position.z,
+            ),
+        ).toBeGreaterThanOrEqual(getStopYieldSignClearanceRadius() * 2);
+    });
 
     it('derives lane-use sign layouts from connected lanes on asymmetric approaches', () => {
         const network = createMixedFourWayNetwork();

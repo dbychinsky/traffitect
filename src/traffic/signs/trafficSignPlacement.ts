@@ -2,6 +2,7 @@ import type { RoadNetwork } from '#/roads/network';
 import type { RoadPoint } from '#/roads/model';
 import type { TrafficSign, TrafficSignApproach } from '#/roads/trafficSigns';
 import type { Lane, LaneGraph } from '#/traffic/lanes/laneGraph';
+import { getStopYieldSignClearanceRadius } from '#/roads/trafficSignDimensions';
 import {
     getLaneEndTangent,
     type LaneTangent,
@@ -44,6 +45,8 @@ export interface TrafficSignLaneAnchor {
 const SIGN_LATERAL_OFFSET: number = 0.18;
 const SIGN_LONGITUDINAL_OFFSET: number = 0.35;
 const SIGN_SELECTION_DISTANCE: number = 1.5;
+const SIGN_ALTERNATIVE_STEP: number = 0.25;
+const SIGN_MAXIMUM_ALTERNATIVE_OFFSET: number = 2;
 const GEOMETRY_EPSILON: number = 0.000001;
 
 /**
@@ -101,31 +104,35 @@ export function createTrafficSignPlacements(
             )
             .map((node) => node.id),
     );
-    const seenApproaches: Set<string> = new Set();
+    const approaches: readonly TrafficSignApproach[] = [
+        ...new Map(
+            laneGraph.lanes
+                .filter((lane) => junctionNodeIds.has(lane.endNodeId))
+                .map((lane) => [
+                    `${lane.endNodeId}|${lane.segmentId}`,
+                    { nodeId: lane.endNodeId, segmentId: lane.segmentId },
+                ]),
+        ).values(),
+    ].sort(compareApproaches);
 
-    for (const lane of laneGraph.lanes) {
-        if (!junctionNodeIds.has(lane.endNodeId)) {
-            continue;
-        }
-
-        const approachKey: string = `${lane.endNodeId}|${lane.segmentId}`;
-
-        if (seenApproaches.has(approachKey)) {
-            continue;
-        }
-
-        const approachLanes: readonly Lane[] = laneGraph.lanes.filter(
-            (candidate) =>
-                candidate.endNodeId === lane.endNodeId &&
-                candidate.segmentId === lane.segmentId,
+    for (const approach of approaches) {
+        const approachLanes: readonly Lane[] = findApproachLanes(
+            laneGraph,
+            approach,
         );
-        const placement: TrafficSignPlacement | null =
-            createApproachPlacement(approachLanes);
+        const placement: TrafficSignPlacement | null = createApproachPlacement(
+            approachLanes,
+            (network.trafficSigns ?? [])
+                .filter(
+                    (sign) =>
+                        sign.nodeId !== approach.nodeId ||
+                        sign.segmentId !== approach.segmentId,
+                )
+                .map((sign) => sign.position),
+        );
+        if (placement === null) continue;
 
-        if (placement !== null) {
-            placements.push(placement);
-            seenApproaches.add(approachKey);
-        }
+        placements.push(placement);
     }
 
     return placements.sort(comparePlacements);
@@ -306,6 +313,7 @@ export function getDistanceFromSignToLaneEnd(
 
 function createApproachPlacement(
     lanes: readonly Lane[],
+    occupiedPositions: readonly RoadPoint[],
 ): TrafficSignPlacement | null {
     const candidates: readonly {
         readonly lane: Lane;
@@ -327,29 +335,56 @@ function createApproachPlacement(
             ? candidate
             : current,
     );
-    const endpoint: RoadPoint = selected.lane.centerline.at(-1)!;
-    const rightNormal: RoadPoint = {
-        x: -selected.tangent.z,
-        z: selected.tangent.x,
-    };
     const lateralDistance: number =
         selected.lane.width / 2 + SIGN_LATERAL_OFFSET;
+    const signClearance: number = getStopYieldSignClearanceRadius();
+    let preferredPlacement: TrafficSignPlacement | null = null;
 
-    return {
-        headingRadians: Math.atan2(selected.tangent.z, selected.tangent.x),
-        nodeId: selected.lane.endNodeId,
-        position: {
-            x:
-                endpoint.x -
-                selected.tangent.x * SIGN_LONGITUDINAL_OFFSET +
-                rightNormal.x * lateralDistance,
-            z:
-                endpoint.z -
-                selected.tangent.z * SIGN_LONGITUDINAL_OFFSET +
-                rightNormal.z * lateralDistance,
-        },
-        segmentId: selected.lane.segmentId,
-    };
+    for (
+        let alternativeOffset: number = 0;
+        alternativeOffset <= SIGN_MAXIMUM_ALTERNATIVE_OFFSET;
+        alternativeOffset += SIGN_ALTERNATIVE_STEP
+    ) {
+        const distanceFromLaneEnd: number =
+            SIGN_LONGITUDINAL_OFFSET + alternativeOffset;
+        if (
+            distanceFromLaneEnd >= getPolylineLength(selected.lane.centerline)
+        ) {
+            break;
+        }
+
+        const lanePoint: RoadPoint = getPointAtDistanceFromLaneEnd(
+            selected.lane,
+            distanceFromLaneEnd,
+        );
+        const tangent: LaneTangent | null = getLaneTangentAtSign(
+            selected.lane,
+            lanePoint,
+        );
+        if (tangent === null) continue;
+
+        const rightNormal: RoadPoint = {
+            x: -tangent.z,
+            z: tangent.x,
+        };
+        const position: RoadPoint = {
+            x: lanePoint.x + rightNormal.x * lateralDistance,
+            z: lanePoint.z + rightNormal.z * lateralDistance,
+        };
+        const isClear: boolean = occupiedPositions.every(
+            (occupied) => getDistance(position, occupied) >= signClearance * 2,
+        );
+        const placement: TrafficSignPlacement = {
+            headingRadians: Math.atan2(tangent.z, tangent.x),
+            nodeId: selected.lane.endNodeId,
+            position,
+            segmentId: selected.lane.segmentId,
+        };
+        preferredPlacement ??= placement;
+        if (isClear) return placement;
+    }
+
+    return preferredPlacement;
 }
 
 function getLateralPosition(candidate: {
@@ -549,6 +584,13 @@ function getDistanceToSegment(
 function comparePlacements(
     first: TrafficSignPlacement,
     second: TrafficSignPlacement,
+): number {
+    return compareApproaches(first, second);
+}
+
+function compareApproaches(
+    first: TrafficSignApproach,
+    second: TrafficSignApproach,
 ): number {
     return (
         first.nodeId.localeCompare(second.nodeId) ||

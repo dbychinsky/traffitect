@@ -94,6 +94,32 @@ faces, transverse STOP lines, and rows of YIELD shark teeth. The semantic model
 is separate from the regional presentation so future regional standards can
 be added without changing routing or simulation contracts.
 
+Roadside sign assemblies use a shared visual scale of `0.4` relative to the
+original scene geometry. At this scale, STOP/YIELD faces are about `0.216`
+world units across and their poles are `0.568` units high and `0.02` units in
+diameter. Pedestrian warning faces are `0.24` units across, with supplementary
+plates about `0.168 × 0.072` units. R3-7 boards are about `0.376 × 0.376`
+units. R3-8 boards are about `0.36 × 0.296` units for two lanes and
+`0.52 × 0.296` units for three lanes. Lane-use poles are `0.648` units high.
+The common scale includes face borders, text, arrows, poles, and vertical
+offsets; it does not change traffic signal dimensions.
+
+Traffic sign placement uses the rendered assembly bounds plus a `0.06` world
+unit clearance. When a preferred approach position conflicts with another
+STOP/YIELD assembly, placement searches upstream along the same lane in
+`0.25` unit increments, up to `2` units farther from the junction. Pedestrian
+sign assemblies use the same deterministic upstream search to clear STOP/YIELD
+signs and other pedestrian assemblies. Lane-use signs search upstream from
+their normal `4` unit advance position in `0.5` unit increments, up to `3`
+additional units, while retaining their roadside and approach orientation.
+Signal support placement continues to treat all rendered sign positions as
+obstacles.
+
+If a constrained or very short approach has no collision-free alternative, the
+semantic traffic-control sign is retained at its preferred position rather
+than removed. Lane-use sign placement reports a diagnostic when no safe
+alternative is available.
+
 STOP and YIELD markings use the synchronized sign presentation and lane graph.
 They are owned by individual signed approaches rather than stored as mutable
 network objects. Rebuilding the road geometry or changing the signs therefore
@@ -106,3 +132,15 @@ implement overhead lane-use signs, traffic lights, EU signs, priority-road
 signs, or generic object placement.
 Automatic urban crosswalks are documented separately in
 [`pedestrian-crosswalks.md`](./pedestrian-crosswalks.md).
+
+Representative visual comparisons are stored in
+[`screenshots/traffic-sign-scale/`](./screenshots/traffic-sign-scale/):
+
+- Asymmetric STOP: [before](./screenshots/traffic-sign-scale/before-asymmetric-stop.png)
+  and [after](./screenshots/traffic-sign-scale/after-asymmetric-stop.png).
+- Asymmetric YIELD: [before](./screenshots/traffic-sign-scale/before-asymmetric-yield.png)
+  and [after](./screenshots/traffic-sign-scale/after-asymmetric-yield.png).
+- Four-way signalized intersection: [before](./screenshots/traffic-sign-scale/before-signalized-four-way.png)
+  and [after](./screenshots/traffic-sign-scale/after-signalized-four-way.png).
+- Four-way signalized intersection, top-down view: [before](./screenshots/traffic-sign-scale/before-signalized-four-way-top-down.png)
+  and [after](./screenshots/traffic-sign-scale/after-signalized-four-way-top-down.png).

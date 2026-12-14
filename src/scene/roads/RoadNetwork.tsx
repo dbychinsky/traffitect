@@ -298,8 +298,9 @@ export function RoadNetwork(): ReactElement {
                     ]),
                 ),
                 activeRegion.trafficSignStandardId,
+                getTrafficSigns(network).map((sign) => sign.position),
             ),
-        [activeRegion.trafficSignStandardId, crosswalks, network.segments],
+        [activeRegion.trafficSignStandardId, crosswalks, network],
     );
     const laneUseControlSignResolution = useMemo(
         () =>

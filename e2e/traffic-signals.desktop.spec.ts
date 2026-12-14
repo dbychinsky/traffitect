@@ -35,6 +35,24 @@ test('A22a installs conventional signals on an editor-built four-way intersectio
         'two-lane',
         4,
     );
+    await page.mouse.wheel(0, -500);
+    await page.waitForTimeout(300);
+    await page.screenshot({
+        path: 'docs/features/screenshots/traffic-sign-scale/before-signalized-four-way.png',
+    });
+    await page.mouse.move(640, 360);
+    await page.mouse.down({ button: 'middle' });
+    await page.mouse.move(640, 100, { steps: 10 });
+    await page.mouse.up({ button: 'middle' });
+    await page.waitForTimeout(300);
+    await page.screenshot({
+        path: 'docs/features/screenshots/traffic-sign-scale/before-signalized-four-way-top-down.png',
+    });
+    await page.mouse.move(640, 100);
+    await page.mouse.down({ button: 'middle' });
+    await page.mouse.move(640, 360, { steps: 10 });
+    await page.mouse.up({ button: 'middle' });
+    await page.waitForTimeout(300);
 
     await page.getByRole('button', { name: 'Junctions', exact: true }).click();
     const center = await worldToCanvasPoint(page, { x: 0, z: 0 });
@@ -43,6 +61,20 @@ test('A22a installs conventional signals on an editor-built four-way intersectio
         .getByRole('button', { name: 'Traffic Lights', exact: true })
         .click();
     await page.getByRole('button', { name: 'Install traffic lights' }).click();
+    await page.getByRole('button', { name: 'Roads', exact: true }).click();
+    await page.screenshot({
+        path: 'docs/features/screenshots/traffic-sign-scale/after-signalized-four-way.png',
+    });
+    await page.mouse.move(640, 360);
+    await page.mouse.down({ button: 'middle' });
+    await page.mouse.move(640, 100, { steps: 10 });
+    await page.mouse.up({ button: 'middle' });
+    await page.waitForTimeout(300);
+    await page.screenshot({
+        path: 'docs/features/screenshots/traffic-sign-scale/after-signalized-four-way-top-down.png',
+    });
+    await page.getByRole('button', { name: 'Junctions', exact: true }).click();
+    await page.mouse.click(center.x, center.y);
 
     const controller = (await readExportedNetwork(page))
         .trafficSignalControllers?.[0];
