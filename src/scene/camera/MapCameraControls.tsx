@@ -5,6 +5,8 @@ import {
 } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Box3, Raycaster, Vector3, type Camera } from 'three';
+import { MORNING_RUSH } from '#/gameplay/morningRush';
+import { useGameModeStore } from '#/gameplay/gameModeStore';
 import {
     useEffect,
     useMemo,
@@ -119,6 +121,7 @@ export function MapCameraControls(): ReactElement {
         forward: 0,
     });
     const lastCameraCommandId: RefObject<number> = useRef<number>(0);
+    const lastScenarioCameraRevision: RefObject<number> = useRef<number>(0);
     const camera = useThree((state) => state.camera);
     const canvas: HTMLCanvasElement = useThree((state) => state.gl.domElement);
     const touchCameraGesture: RefObject<TouchCameraGesture> =
@@ -442,6 +445,13 @@ export function MapCameraControls(): ReactElement {
 
         if (controls === null) {
             return;
+        }
+        const cameraRevision: number =
+            useGameModeStore.getState().cameraRevision;
+        if (cameraRevision !== lastScenarioCameraRevision.current) {
+            lastScenarioCameraRevision.current = cameraRevision;
+            const { position, target } = MORNING_RUSH.initialCamera;
+            void controls.setLookAt(...position, ...target, false);
         }
         applyPendingCameraCommand(controls, lastCameraCommandId);
 

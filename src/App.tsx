@@ -8,6 +8,7 @@ import {
     TrafficWindow,
 } from '#/components/Hud';
 import { useInterfaceLayout } from '#/components/Hud/useInterfaceLayout';
+import { GameModePanel } from '#/components/Hud/GameModePanel';
 import styles from './App.module.css';
 
 const CityScene = lazy(() =>
@@ -59,6 +60,7 @@ export default function App(): ReactElement {
                 </Suspense>
             </main>
             <div className={styles.hud}>
+                <GameModePanel />
                 {interfaceLayout === 'mobile' ? (
                     <MobileHud />
                 ) : (

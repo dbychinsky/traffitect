@@ -1,0 +1,31 @@
+.root {
+    position: absolute;
+    top: 0.5rem;
+    left: 50%;
+    transform: translateX(-50%);
+    display: grid;
+    gap: var(--space-2);
+    pointer-events: auto;
+}
+
+.root button {
+    min-height: 2rem;
+    padding: var(--space-1) var(--space-2);
+    border: 1px solid var(--color-hud-control-border);
+    border-radius: var(--radius-hud-control);
+    background: var(--color-hud-control);
+    color: var(--color-text-primary);
+    cursor: pointer;
+}
+
+.root button:focus-visible {
+    outline: 2px solid var(--color-text-primary);
+    outline-offset: 2px;
+}
+
+@media (max-width: 767px) {
+    .root {
+        top: 3rem;
+        max-width: 10rem;
+    }
+}

@@ -1,0 +1,53 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { MORNING_RUSH } from '#/gameplay/morningRush';
+import { useGameModeStore } from '#/gameplay/gameModeStore';
+import { createRoadNetwork } from '#/roads/network';
+import { useRoadEditorStore } from '#/state/roadEditorStore';
+
+afterEach(() => {
+    useGameModeStore.getState().returnToSandbox();
+    useRoadEditorStore.setState({
+        network: createRoadNetwork(),
+        undoStack: [],
+        redoStack: [],
+    });
+});
+
+describe('game mode switching', () => {
+    it('loads a separate copy of the scenario and preserves Sandbox history', () => {
+        const sandbox = createRoadNetwork();
+        const older = createRoadNetwork();
+        useRoadEditorStore.setState({
+            network: sandbox,
+            undoStack: [older],
+            redoStack: [older],
+        });
+
+        useGameModeStore.getState().loadMorningRush();
+        const scenario = useRoadEditorStore.getState();
+        expect(scenario.network).toEqual(MORNING_RUSH.initialNetwork);
+        expect(scenario.network).not.toBe(MORNING_RUSH.initialNetwork);
+        expect(scenario.undoStack).toEqual([]);
+        expect(scenario.redoStack).toEqual([]);
+
+        useGameModeStore.getState().returnToSandbox();
+        const restored = useRoadEditorStore.getState();
+        expect(restored.network).toBe(sandbox);
+        expect(restored.undoStack).toEqual([older]);
+        expect(restored.redoStack).toEqual([older]);
+    });
+
+    it('restarts the scenario without changing its initial definition', () => {
+        useGameModeStore.getState().loadMorningRush();
+        useRoadEditorStore.getState().replaceNetwork(createRoadNetwork());
+        const revision = useGameModeStore.getState().cameraRevision;
+
+        useGameModeStore.getState().restartScenario();
+        expect(useRoadEditorStore.getState().network).toEqual(
+            MORNING_RUSH.initialNetwork,
+        );
+        expect(useRoadEditorStore.getState().undoStack).toEqual([]);
+        expect(useGameModeStore.getState().cameraRevision).toBe(revision + 1);
+        expect(MORNING_RUSH.initialNetwork.segments.length).toBeGreaterThan(0);
+    });
+});
