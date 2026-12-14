@@ -16,6 +16,7 @@ import {
     type RoadRenderLayout,
 } from '#/roads/roadGeometry';
 import type { RoadPavementLayout } from '#/roads/roadGeometryTypes';
+import { resolveAutomaticNarrowing } from '#/traffic/lanes/automaticNarrowing';
 import {
     resolveRoadSegmentPoints,
     type RoadNetwork,
@@ -96,7 +97,8 @@ export interface LaneConnectionTrajectoryIssue {
         | 'invalid-lane-tangent'
         | 'invalid-trajectory'
         | 'missing-lane'
-        | 'unsafe-vehicle-footprint';
+        | 'unsafe-vehicle-footprint'
+        | 'unresolved-automatic-narrowing';
 }
 
 /**
@@ -375,8 +377,15 @@ export function resolvePhysicalLaneConnectivity(
         connectivity.candidateConnections.filter((connection) =>
             safeConnectionIds.has(connection.id),
         );
+    const narrowing = resolveAutomaticNarrowing(
+        lanes,
+        connectivity.connections,
+        candidateConnections,
+        [...safeAutomaticTrajectories, ...safeCandidateTrajectories],
+        network.multiRoadJunctionNodeIds,
+    );
     const automaticConnections: readonly LaneConnection[] =
-        connectivity.connections;
+        narrowing.connections;
     const effectiveResolution: EffectiveLaneConnectionResolution =
         resolveEffectiveLaneConnections(
             movementConfigurations,
@@ -417,6 +426,7 @@ export function resolvePhysicalLaneConnectivity(
         trajectoryIssues: Object.freeze([
             ...resolvedAutomaticTrajectories.issues,
             ...unsafeAutomaticTrajectoryIssues,
+            ...narrowing.issues,
         ]),
         unavailableMovementConfigurationOwnerKeys: Object.freeze(
             effectiveResolution.unavailableConfigurationOwnerKeys,
