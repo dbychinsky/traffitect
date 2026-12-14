@@ -11,7 +11,7 @@ export const TRAFFIC_SIGN_DIMENSIONS = Object.freeze({
     pedestrianFaceRadius: 0.3,
     pedestrianPlateWidth: 0.42,
     laneUseR37FaceWidth: 0.94,
-    laneUseR37FaceHeight: 0.94,
+    laneUseR37FaceHeight: 1.15,
     laneUseR38FaceHeight: 0.74,
     laneUseR38TwoLaneWidth: 0.9,
     laneUseR38ThreeLaneWidth: 1.3,

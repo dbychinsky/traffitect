@@ -106,7 +106,7 @@ Roadside sign assemblies use a shared visual scale of `0.4` relative to the
 original scene geometry. At this scale, STOP/YIELD faces are about `0.216`
 world units across and their poles are `0.568` units high and `0.02` units in
 diameter. Pedestrian warning faces are `0.24` units across, with supplementary
-plates about `0.168 × 0.072` units. R3-7 boards are about `0.376 × 0.376`
+plates about `0.168 × 0.072` units. R3-7 boards are about `0.376 × 0.46`
 units. R3-8 boards are about `0.36 × 0.296` units for two lanes and
 `0.52 × 0.296` units for three lanes. Lane-use poles are `0.648` units high.
 The common scale includes face borders, text, arrows, poles, and vertical
@@ -120,6 +120,9 @@ sign assemblies use the same deterministic upstream search to clear STOP/YIELD
 signs and other pedestrian assemblies. Lane-use signs search upstream from
 their normal `4` unit advance position in `0.5` unit increments, up to `3`
 additional units, while retaining their roadside and approach orientation.
+Their posts are placed near the outer edge of the sidewalk rather than beyond
+it. R3-7 faces use a taller board so the three-line mandatory-movement legend
+fits within the inset border.
 Signal support placement continues to treat all rendered sign positions as
 obstacles.
 

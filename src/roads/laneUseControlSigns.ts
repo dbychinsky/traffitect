@@ -51,7 +51,7 @@ interface OccupiedSignPosition {
 const SIGN_ADVANCE_DISTANCE: number = 4;
 const SIGN_ADVANCE_STEP: number = 0.5;
 const SIGN_MAXIMUM_EXTRA_ADVANCE: number = 3;
-const SIGN_ROADSIDE_CLEARANCE: number = 0.35;
+const SIGN_ROADSIDE_CLEARANCE: number = 0.1;
 const DEFAULT_CONTEXT: LaneUseControlSignContext = Object.freeze({
     obstaclePositions: Object.freeze([]),
     sidewalkWidth: 0,
@@ -187,7 +187,7 @@ function findAvailablePosition(
 
         const lateralOffset: number =
             roadsideLane.lane.width / 2 +
-            sidewalkWidth +
+            sidewalkWidth / 2 +
             SIGN_ROADSIDE_CLEARANCE;
         const position: RoadPoint = {
             x:

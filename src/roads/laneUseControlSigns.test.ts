@@ -176,6 +176,37 @@ describe('automatic lane-use control signs', () => {
         expect(sign?.lanes).toEqual([['left']]);
     });
 
+    it('places signs beside the roadway instead of beyond the sidewalk', () => {
+        const graph = buildLaneGraph(PERPENDICULAR_T_JUNCTION_NETWORK);
+        const withoutSidewalk = buildLaneUseControlSigns(
+            PERPENDICULAR_T_JUNCTION_NETWORK,
+            graph,
+        ).signs.find(
+            (sign) =>
+                sign.nodeId === 'junction' && sign.segmentId === 'main-west',
+        );
+        const besideSidewalk = buildLaneUseControlSigns(
+            PERPENDICULAR_T_JUNCTION_NETWORK,
+            graph,
+            { obstaclePositions: [], sidewalkWidth: 0.325 },
+        ).signs.find(
+            (sign) =>
+                sign.nodeId === 'junction' && sign.segmentId === 'main-west',
+        );
+
+        expect(withoutSidewalk).toBeDefined();
+        expect(besideSidewalk).toBeDefined();
+        if (withoutSidewalk === undefined || besideSidewalk === undefined) {
+            throw new Error('Expected signs on both roadside treatments.');
+        }
+        expect(
+            Math.hypot(
+                besideSidewalk.position.x - withoutSidewalk.position.x,
+                besideSidewalk.position.z - withoutSidewalk.position.z,
+            ),
+        ).toBeCloseTo(0.325 / 2);
+    });
+
     it('does not generate a sign for an approach with unavailable movements', () => {
         const graph = buildLaneGraph({
             ...PERPENDICULAR_T_JUNCTION_NETWORK,

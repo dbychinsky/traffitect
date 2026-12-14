@@ -169,18 +169,15 @@ function LaneUseControlSignMesh({
                                           />
                                       </mesh>
                                   ) : null}
-                                  {laneGraphic.movements.map((movement) => (
-                                      <LaneUseArrowMesh
-                                          key={`${laneIndex}:${movement}`}
-                                          color={presentation.legendColor}
-                                          movement={movement}
-                                          position={[
-                                              laneCenter,
-                                              laneGraphic.only ? 0.12 : -0.015,
-                                              0.02,
-                                          ]}
-                                      />
-                                  ))}
+                                  <LaneUseArrowSetMesh
+                                      color={presentation.legendColor}
+                                      movements={laneGraphic.movements}
+                                      position={[
+                                          laneCenter,
+                                          laneGraphic.only ? 0.12 : -0.015,
+                                          0.02,
+                                      ]}
+                                  />
                                   {laneGraphic.only ? (
                                       <Text
                                           anchorX="center"
@@ -249,8 +246,81 @@ function LaneUseArrowMesh({
     );
 }
 
+function LaneUseArrowSetMesh({
+    color,
+    movements,
+    position,
+}: {
+    readonly color: string;
+    readonly movements: readonly LaneMovementType[];
+    readonly position: readonly [number, number, number];
+}): ReactElement {
+    if (movements.length === 1) {
+        const movement = movements[0];
+        if (movement === undefined) {
+            throw new Error('Expected one lane movement.');
+        }
+
+        return (
+            <LaneUseArrowMesh
+                color={color}
+                movement={movement}
+                position={position}
+            />
+        );
+    }
+
+    const turnMovement: LaneMovementType | undefined = movements.find(
+        (movement) => movement !== 'straight',
+    );
+    if (movements.includes('straight') && turnMovement !== undefined) {
+        return (
+            <group position={position}>
+                <LaneUseArrowMesh
+                    color={color}
+                    movement="straight"
+                    position={[0.06, 0, 0]}
+                />
+                <mesh
+                    position={[0.06, 0, 0.001]}
+                    scale-x={turnMovement === 'right' ? -1 : 1}
+                >
+                    <shapeGeometry args={[getTurnLaneUseBranchShape()]} />
+                    <meshBasicMaterial color={color} side={DoubleSide} />
+                </mesh>
+            </group>
+        );
+    }
+
+    return (
+        <group position={position}>
+            {movements.map((movement, index) => (
+                <mesh
+                    key={movement}
+                    position={[
+                        (index - (movements.length - 1) / 2) * 0.1,
+                        0,
+                        0,
+                    ]}
+                    scale-x={movement === 'right' ? -1 : 1}
+                >
+                    <shapeGeometry
+                        args={[
+                            movement === 'straight'
+                                ? getStraightLaneUseArrowShape()
+                                : getTurnLaneUseBranchShape(),
+                        ]}
+                    />
+                    <meshBasicMaterial color={color} side={DoubleSide} />
+                </mesh>
+            ))}
+        </group>
+    );
+}
+
 let straightLaneUseArrowShape: Shape | null = null;
 let turnLaneUseArrowShape: Shape | null = null;
+let turnLaneUseBranchShape: Shape | null = null;
 
 function getStraightLaneUseArrowShape(): Shape {
     if (straightLaneUseArrowShape !== null) {
@@ -291,6 +361,27 @@ function getTurnLaneUseArrowShape(): Shape {
     return shape;
 }
 
+function getTurnLaneUseBranchShape(): Shape {
+    if (turnLaneUseBranchShape !== null) {
+        return turnLaneUseBranchShape;
+    }
+
+    const shape: Shape = new Shape();
+    shape.moveTo(-0.03, -0.1);
+    shape.lineTo(0.03, -0.1);
+    shape.lineTo(0.03, -0.03);
+    shape.bezierCurveTo(0.03, 0.025, -0.005, 0.055, -0.075, 0.075);
+    shape.lineTo(-0.035, 0.105);
+    shape.lineTo(-0.175, 0.13);
+    shape.lineTo(-0.145, -0.01);
+    shape.lineTo(-0.105, 0.025);
+    shape.bezierCurveTo(-0.055, 0.005, -0.005, -0.02, -0.005, -0.03);
+    shape.lineTo(-0.005, -0.1);
+    shape.closePath();
+    turnLaneUseBranchShape = shape;
+    return shape;
+}
+
 function resolveLaneUseSignFaceLayout(
     sign: LaneUseControlSign,
 ): LaneUseSignFaceLayout {
@@ -313,7 +404,7 @@ function resolveLaneUseSignFaceLayout(
               })
             : Object.freeze({
                   arrows: Object.freeze([]),
-                  height: 0.94,
+                  height: TRAFFIC_SIGN_DIMENSIONS.laneUseR37FaceHeight,
                   legend: Object.freeze(
                       sign.type === 'r3-7-left'
                           ? ['LEFT LANE', 'MUST TURN', 'LEFT']
