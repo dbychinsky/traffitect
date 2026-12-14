@@ -7,6 +7,7 @@ import type {
     VehicleMovementState,
     VehiclePathKind,
 } from '#/traffic/vehicles/vehicleModel';
+import type { ScenarioTrafficDemandSnapshot } from '#/traffic/vehicles/scenarioTrafficDemandSession';
 
 /**
  * Describes one active vehicle in a detached development snapshot.
@@ -57,6 +58,7 @@ export interface DevTrafficSessionSnapshot {
     readonly simulationTimeSeconds: number;
     readonly spawnAttemptCount: number;
     readonly spawnedVehicleIds: readonly string[];
+    readonly scenarioDemand: ScenarioTrafficDemandSnapshot | null;
     readonly status: VehicleDemoStatus;
 }
 
@@ -149,6 +151,15 @@ export function inspectDevTrafficSession(): DevTrafficSessionSnapshot | null {
         simulationTimeSeconds: snapshot.simulationTimeSeconds,
         spawnAttemptCount: snapshot.spawnAttemptCount,
         spawnedVehicleIds: [...snapshot.spawnedVehicleIds],
+        scenarioDemand:
+            snapshot.scenarioDemand === null
+                ? null
+                : {
+                      ...snapshot.scenarioDemand,
+                      relationships: snapshot.scenarioDemand.relationships.map(
+                          (relationship) => ({ ...relationship }),
+                      ),
+                  },
         status: snapshot.status,
     };
 }

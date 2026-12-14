@@ -34,13 +34,21 @@ definition when the road network is edited or the scenario is restarted.
 
 The initial origin-destination relationships are:
 
-- Primary commute: residential area to employment area.
-- Primary commute: western external connection to employment area.
-- Primary commute: eastern external connection to employment area.
-- Limited reverse trips: employment area to the residential area and both
-  external connections.
-- Limited background trips: western and eastern external connections in both
-  directions.
+| Origin                      | Destination                 | Role               | Initial weight |
+| --------------------------- | --------------------------- | ------------------ | -------------: |
+| Residential area            | Employment area             | Primary commute    |            50% |
+| Western external connection | Employment area             | Primary commute    |            20% |
+| Eastern external connection | Employment area             | Primary commute    |            15% |
+| Employment area             | Residential area            | Limited reverse    |             6% |
+| Employment area             | Western external connection | Limited reverse    |             2% |
+| Employment area             | Eastern external connection | Limited reverse    |             2% |
+| Western external connection | Eastern external connection | Limited background |             3% |
+| Eastern external connection | Western external connection | Limited background |             2% |
+
+These are initial gameplay tuning values, not traffic survey data.
+Seeded weighted selection makes the request sequence reproducible.
+Traffic intensity changes the total request interval without changing these
+relative weights.
 
 For example, the western external-to-employment route enters through
 `western-connection`, follows `western-main` to `central-junction`, traverses
@@ -55,8 +63,28 @@ road direction, effective lane connections, trajectory validity, and
 Lane Connector restrictions determine legal access and routes.
 Removed access and unreachable destinations return explicit unavailable
 results; trips are not redirected to other locations.
+Legal route alternatives are balanced across reachable origin and destination
+access-point pairs, rather than always selecting the shortest access pair.
 
-This checkpoint defines locations and trip relationships only.
-It does not schedule demand, change vehicle spawning, balance traffic
-frequencies, render location markers, or expose scenario statistics.
+Automatic Morning Rush traffic uses the existing fixed-step generator and
+collision-safe vehicle spawning.
+It preserves each selected relationship as the trip destination.
+Pending demand is bounded to 64 trips.
+Trips that exceed the pending limit are counted as rejected instead of being
+silently discarded.
+Blocked spawn attempts remain pending and are retried fairly alongside other
+origins.
+Unreachable pending routes remain pending, are counted on each unavailable
+route check, and are recalculated after a road network change.
+Active vehicles keep their simulation state during road edits; the simulation
+reconciles their routes against the edited lane graph.
+Stopping automatic spawning stops new requests and admissions while active
+vehicles continue to completion.
+Scenario restart resets the seeded demand sequence and its accounting.
+
+Demand accounting is available to development inspection tools, not as a
+player-facing statistics dashboard.
+It records requested, pending, spawned, and completed trips by relationship,
+as well as unavailable-route checks, blocked spawn attempts, and pending-limit
+rejections.
 The area labels remain unrendered.

@@ -165,6 +165,24 @@ interface E2ETrafficSessionSnapshot {
     readonly simulationTimeSeconds: number;
     readonly spawnAttemptCount: number;
     readonly spawnedVehicleIds: readonly string[];
+    readonly scenarioDemand: {
+        readonly blockedSpawnAttempts: number;
+        readonly completedTrips: number;
+        readonly pendingLimitRejectedTrips: number;
+        readonly pendingTrips: number;
+        readonly relationships: readonly {
+            readonly blockedSpawnAttempts: number;
+            readonly completedTrips: number;
+            readonly pendingLimitRejectedTrips: number;
+            readonly pendingTrips: number;
+            readonly relationshipId: string;
+            readonly requestedTrips: number;
+            readonly spawnedTrips: number;
+            readonly unavailableRouteAttempts: number;
+        }[];
+        readonly requestedTrips: number;
+        readonly spawnedTrips: number;
+    } | null;
     readonly status: string;
 }
 

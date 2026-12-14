@@ -30,6 +30,10 @@ export interface ScenarioDefinition {
     readonly areas: readonly ScenarioArea[];
     readonly trafficLocations: readonly ScenarioTrafficLocation[];
     readonly trafficRelationships: readonly ScenarioTrafficRelationship[];
+    readonly trafficDemand: {
+        readonly maximumPendingTrips: number;
+        readonly seed: number;
+    };
 }
 
 const nodes = Object.freeze([
@@ -192,48 +196,56 @@ const trafficRelationships: readonly ScenarioTrafficRelationship[] =
             'residential',
             'employment',
             'primary-commute',
+            50,
         ),
         createTrafficRelationship(
             'west-to-employment',
             'west-connection',
             'employment',
             'primary-commute',
+            20,
         ),
         createTrafficRelationship(
             'east-to-employment',
             'east-connection',
             'employment',
             'primary-commute',
+            15,
         ),
         createTrafficRelationship(
             'employment-to-residential',
             'employment',
             'residential',
             'limited-reverse',
+            6,
         ),
         createTrafficRelationship(
             'employment-to-west',
             'employment',
             'west-connection',
             'limited-reverse',
+            2,
         ),
         createTrafficRelationship(
             'employment-to-east',
             'employment',
             'east-connection',
             'limited-reverse',
+            2,
         ),
         createTrafficRelationship(
             'west-to-east-background',
             'west-connection',
             'east-connection',
             'limited-background',
+            3,
         ),
         createTrafficRelationship(
             'east-to-west-background',
             'east-connection',
             'west-connection',
             'limited-background',
+            2,
         ),
     ]);
 
@@ -242,12 +254,14 @@ function createTrafficRelationship(
     originLocationId: string,
     destinationLocationId: string,
     kind: ScenarioTrafficRelationshipKind,
+    weight: number,
 ): ScenarioTrafficRelationship {
     return Object.freeze({
         destinationLocationId,
         id,
         kind,
         originLocationId,
+        weight,
     });
 }
 
@@ -288,4 +302,8 @@ export const MORNING_RUSH: ScenarioDefinition = Object.freeze({
     ]),
     trafficLocations,
     trafficRelationships,
+    trafficDemand: Object.freeze({
+        maximumPendingTrips: 64,
+        seed: 0x0212b,
+    }),
 });

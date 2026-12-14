@@ -127,6 +127,18 @@ export class AutomaticTrafficGenerator {
         elapsedSeconds: number,
         simulation: VehicleSimulation,
     ): AutomaticTrafficGenerationResult {
+        return this.advanceWithSpawnAttempt(elapsedSeconds, () =>
+            this.spawnVehicle(simulation),
+        );
+    }
+
+    /**
+     * Advances the shared fixed-step spawn cadence and runs its custom attempt.
+     */
+    advanceWithSpawnAttempt(
+        elapsedSeconds: number,
+        spawnAttempt: () => AutomaticTrafficGenerationResult,
+    ): AutomaticTrafficGenerationResult {
         this.accumulatedFixedStepSeconds +=
             getNonNegativeFiniteSeconds(elapsedSeconds);
 
@@ -148,10 +160,59 @@ export class AutomaticTrafficGenerator {
             }
 
             this.elapsedSinceSpawnSeconds -= this.spawnIntervalSeconds;
-            return this.spawnVehicle(simulation);
+            return spawnAttempt();
         }
 
         return createGenerationResult('waiting');
+    }
+
+    /**
+     * Safely admits a caller-selected route using this generator's vehicle type
+     * selection while preserving the caller's stable vehicle ID.
+     */
+    trySpawnRoute(
+        vehicleId: string,
+        route: CalculatedRoute,
+        simulation: VehicleSimulation,
+    ): AutomaticTrafficGenerationResult {
+        if (simulation.getVehicles().length >= this.maximumActiveVehicleCount) {
+            return createGenerationResult('maximum-active-vehicles');
+        }
+
+        const vehicleTypeId: VehicleTypeId =
+            this.vehicleTypeId ?? this.selectAutomaticVehicleType();
+        const routeSnapshot: VehicleRoute = createVehicleRouteSnapshot(route);
+        const vehicle: Vehicle | null = simulation.spawn(
+            vehicleId,
+            routeSnapshot,
+            0,
+            undefined,
+            undefined,
+            vehicleTypeId,
+        );
+        if (vehicle !== null) {
+            return { isAttempted: true, reason: 'spawned', vehicle };
+        }
+
+        if (this.vehicleTypeId === undefined) {
+            const alternateVehicle: Vehicle | null = simulation.spawn(
+                vehicleId,
+                routeSnapshot,
+                0,
+                undefined,
+                undefined,
+                getAlternateVehicleTypeId(vehicleTypeId),
+            );
+            if (alternateVehicle !== null) {
+                return {
+                    isAttempted: true,
+                    reason: 'spawned',
+                    vehicle: alternateVehicle,
+                };
+            }
+        }
+
+        return createGenerationResult('spawn-blocked');
     }
 
     /**

@@ -58,6 +58,7 @@ describe('devTrafficInspection', () => {
             simulationTimeSeconds: 1,
             spawnAttemptCount: 1,
             spawnedVehicleIds: ['vehicle-1'],
+            scenarioDemand: null,
             status: 'running',
         };
         unregister = registerDevTrafficInspection(() => source);

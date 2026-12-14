@@ -12,6 +12,8 @@ import {
     type VehiclePerformanceControls,
 } from '#/performance/vehiclePerformanceMetrics';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
+import { useGameModeStore } from '#/gameplay/gameModeStore';
+import { MORNING_RUSH } from '#/gameplay/morningRush';
 import {
     TRAFFIC_INTENSITY_INTERVAL_SECONDS,
     useVehicleDemoStore,
@@ -81,6 +83,10 @@ import {
 } from '#/traffic/signals/trafficSignalPresentation';
 import type { CalculatedRoute, RoutingResult } from '#/traffic/routing/model';
 import type { Vehicle } from '#/traffic/vehicles/vehicleModel';
+import {
+    ScenarioTrafficDemandSession,
+    type ScenarioTrafficDemandSnapshot,
+} from '#/traffic/vehicles/scenarioTrafficDemandSession';
 
 const MAX_RENDER_FRAME_DELTA_SECONDS: number = 0.05;
 const EMPTY_TRAFFIC_SIGNAL_NODE_IDS: readonly string[] = Object.freeze([]);
@@ -94,6 +100,7 @@ const VEHICLE_SLOT_INDICES: readonly number[] = Array.from(
  */
 export function VehicleSystem(): ReactElement {
     const network: RoadNetwork = useRoadEditorStore((state) => state.network);
+    const gameMode = useGameModeStore((state) => state.mode);
     const command: VehicleDemoCommandRequest = useVehicleDemoStore(
         (state) => state.command,
     );
@@ -118,6 +125,8 @@ export function VehicleSystem(): ReactElement {
     const spawnBatchIdRef: RefObject<number> = useRef(0);
     const automaticTrafficGeneratorRef: RefObject<AutomaticTrafficGenerator | null> =
         useRef<AutomaticTrafficGenerator | null>(null);
+    const scenarioDemandSessionRef: RefObject<ScenarioTrafficDemandSession | null> =
+        useRef<ScenarioTrafficDemandSession | null>(null);
     const spawnedVehicleIdsRef: RefObject<Set<string>> = useRef(new Set());
     const observedConnectionIdsRef: RefObject<Set<string>> = useRef(new Set());
     const spawnAttemptCountRef: RefObject<number> = useRef(0);
@@ -137,6 +146,30 @@ export function VehicleSystem(): ReactElement {
     useEffect(() => {
         laneGraphRef.current = laneGraph;
     }, [laneGraph]);
+
+    useEffect(() => {
+        if (gameMode !== 'morning-rush') {
+            scenarioDemandSessionRef.current = null;
+            return;
+        }
+
+        const existingSession: ScenarioTrafficDemandSession | null =
+            scenarioDemandSessionRef.current;
+        if (existingSession === null) {
+            scenarioDemandSessionRef.current = createScenarioDemandSession(
+                network,
+                laneGraph,
+            );
+            automaticTrafficGeneratorRef.current =
+                createAutomaticTrafficGenerator(
+                    laneGraph,
+                    MORNING_RUSH.trafficDemand.seed,
+                );
+            return;
+        }
+
+        existingSession.updateNetwork(network, laneGraph);
+    }, [gameMode, laneGraph, network]);
 
     useEffect(() => {
         for (const slotId of ROUTE_SLOT_IDS) {
@@ -177,12 +210,25 @@ export function VehicleSystem(): ReactElement {
                             createSimulationOptions(network, laneGraph),
                         );
                 }
-                if (change === 'lane-movements') {
+                if (
+                    change === 'lane-movements' &&
+                    gameMode !== 'morning-rush'
+                ) {
                     automaticTrafficGeneratorRef.current =
                         createAutomaticTrafficGenerator(laneGraph);
                 }
                 return;
             case 'reset':
+                if (gameMode === 'morning-rush') {
+                    if (simulationRef.current !== null) {
+                        simulationRef.current =
+                            simulationRef.current.reconcileLaneGraph(
+                                laneGraph,
+                                createSimulationOptions(network, laneGraph),
+                            );
+                    }
+                    return;
+                }
                 simulationRef.current = null;
                 automaticTrafficGeneratorRef.current =
                     createAutomaticTrafficGenerator(laneGraph);
@@ -204,7 +250,7 @@ export function VehicleSystem(): ReactElement {
                 useVehicleRoutingStore.getState().invalidateRoute();
                 return;
         }
-    }, [laneGraph, network]);
+    }, [gameMode, laneGraph, network]);
 
     useEffect(() => {
         automaticTrafficGeneratorRef.current?.setSpawnIntervalSeconds(
@@ -268,6 +314,7 @@ export function VehicleSystem(): ReactElement {
                 spawnAttemptCountRef.current,
                 lastSpawnAttemptReasonRef.current,
                 useVehicleDemoStore.getState().status,
+                scenarioDemandSessionRef.current?.getSnapshot() ?? null,
             ),
         );
     }, []);
@@ -297,6 +344,7 @@ export function VehicleSystem(): ReactElement {
             simulationRef,
             spawnBatchIdRef,
             automaticTrafficGeneratorRef,
+            scenarioDemandSessionRef,
         );
     }, [command]);
 
@@ -339,6 +387,7 @@ export function VehicleSystem(): ReactElement {
             ? performance.now()
             : 0;
         simulation.advance(Math.min(delta, MAX_RENDER_FRAME_DELTA_SECONDS));
+        scenarioDemandSessionRef.current?.updateCompletedTrips(simulation);
         recordTraversedConnections(
             simulation.getVehicles(),
             observedConnectionIdsRef.current,
@@ -372,6 +421,8 @@ export function VehicleSystem(): ReactElement {
                 simulation,
                 automaticTrafficGeneratorRef,
                 laneGraphRef.current,
+                gameMode,
+                scenarioDemandSessionRef,
             );
         if (generationResult?.isAttempted === true) {
             spawnAttemptCountRef.current += 1;
@@ -476,6 +527,7 @@ function applyVehicleCommand(
     simulationRef: MutableRefObject<VehicleSimulation | null>,
     spawnBatchIdRef: MutableRefObject<number>,
     automaticTrafficGeneratorRef: MutableRefObject<AutomaticTrafficGenerator | null>,
+    scenarioDemandSessionRef: MutableRefObject<ScenarioTrafficDemandSession | null>,
 ): void {
     switch (command) {
         case 'spawn':
@@ -515,6 +567,7 @@ function applyVehicleCommand(
         case 'reset':
             simulationRef.current?.reset();
             automaticTrafficGeneratorRef.current?.reset();
+            scenarioDemandSessionRef.current?.reset();
             useVehicleDemoStore.getState().setLeaderStopped(false);
             useVehicleDemoStore.getState().setActiveVehicleCount(0);
             useVehicleDemoStore
@@ -561,11 +614,25 @@ function applyVehicleCommand(
 
 function createAutomaticTrafficGenerator(
     graph: LaneGraph,
+    seed?: number,
 ): AutomaticTrafficGenerator {
     return new AutomaticTrafficGenerator(graph, {
         spawnIntervalSeconds: getAutomaticTrafficIntervalSeconds(
             useVehicleDemoStore.getState().trafficIntensity,
         ),
+        ...(seed === undefined ? {} : { seed }),
+    });
+}
+
+function createScenarioDemandSession(
+    network: RoadNetwork,
+    graph: LaneGraph,
+): ScenarioTrafficDemandSession {
+    return new ScenarioTrafficDemandSession(network, graph, {
+        locations: MORNING_RUSH.trafficLocations,
+        maximumPendingTrips: MORNING_RUSH.trafficDemand.maximumPendingTrips,
+        relationships: MORNING_RUSH.trafficRelationships,
+        seed: MORNING_RUSH.trafficDemand.seed,
     });
 }
 
@@ -580,6 +647,8 @@ function advanceAutomaticTraffic(
     simulation: VehicleSimulation,
     generatorRef: MutableRefObject<AutomaticTrafficGenerator | null>,
     graph: LaneGraph,
+    gameMode: 'morning-rush' | 'sandbox',
+    scenarioDemandSessionRef: MutableRefObject<ScenarioTrafficDemandSession | null>,
 ): AutomaticTrafficGenerationResult | null {
     const demoState: VehicleDemoState = useVehicleDemoStore.getState();
 
@@ -587,7 +656,25 @@ function advanceAutomaticTraffic(
         return null;
     }
 
-    generatorRef.current ??= createAutomaticTrafficGenerator(graph);
+    generatorRef.current ??=
+        gameMode === 'morning-rush'
+            ? createAutomaticTrafficGenerator(
+                  graph,
+                  MORNING_RUSH.trafficDemand.seed,
+              )
+            : createAutomaticTrafficGenerator(graph);
+    if (gameMode === 'morning-rush') {
+        scenarioDemandSessionRef.current ??= createScenarioDemandSession(
+            useRoadEditorStore.getState().network,
+            graph,
+        );
+        return scenarioDemandSessionRef.current.advance(
+            elapsedSeconds,
+            simulation,
+            generatorRef.current,
+        );
+    }
+
     return generatorRef.current.advance(elapsedSeconds, simulation);
 }
 
@@ -618,6 +705,7 @@ function createDevTrafficSessionSnapshot(
     spawnAttemptCount: number,
     lastSpawnAttemptReason: string | null,
     status: VehicleDemoStatus,
+    scenarioDemand: ScenarioTrafficDemandSnapshot | null,
 ): DevTrafficSessionSnapshot | null {
     if (simulation === null) {
         return null;
@@ -672,6 +760,7 @@ function createDevTrafficSessionSnapshot(
         spawnAttemptCount,
         spawnedVehicleIds: [...spawnedVehicleIds],
         status,
+        scenarioDemand,
     };
 }
 

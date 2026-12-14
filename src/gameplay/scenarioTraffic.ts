@@ -10,7 +10,7 @@ import type {
     CalculatedRoute,
     RoutingLanePosition,
 } from '#/traffic/routing/model';
-import { findShortestRouteToAny } from '#/traffic/routing/routeFinder';
+import { findShortestRoute } from '#/traffic/routing/routeFinder';
 
 /**
  * Identifies a scenario traffic location independently of generated lane IDs.
@@ -64,6 +64,7 @@ export interface ScenarioTrafficRelationship {
     readonly id: string;
     readonly kind: ScenarioTrafficRelationshipKind;
     readonly originLocationId: TrafficLocationId;
+    readonly weight: number;
 }
 
 /**
@@ -108,6 +109,7 @@ export type ScenarioTrafficRouteResolution =
     | {
           readonly destinationLocationId: TrafficLocationId;
           readonly originLocationId: TrafficLocationId;
+          readonly alternatives: readonly CalculatedRoute[];
           readonly route: CalculatedRoute;
           readonly status: 'available';
       }
@@ -232,13 +234,16 @@ export function resolveScenarioTrafficRoute(
             distance: endpoint.length,
             laneId: endpoint.laneId,
         }));
-    const route: CalculatedRoute | null = findBestLocationRoute(
-        graph,
-        departureResolution.laneEndpoints,
-        destinationPositions,
-    );
+    const alternatives: readonly CalculatedRoute[] =
+        findLocationRouteAlternatives(
+            graph,
+            departureResolution.laneEndpoints,
+            destinationPositions,
+        );
 
-    return route === null
+    const route: CalculatedRoute | undefined = alternatives[0];
+
+    return route === undefined
         ? {
               destinationLocationId,
               originLocationId,
@@ -248,6 +253,7 @@ export function resolveScenarioTrafficRoute(
         : {
               destinationLocationId,
               originLocationId,
+              alternatives,
               route,
               status: 'available',
           };
@@ -350,43 +356,48 @@ function resolveMatchingAccessLanes(
     });
 }
 
-function findBestLocationRoute(
+function findLocationRouteAlternatives(
     graph: LaneGraph,
     departures: readonly LaneEndpoint[],
     destinations: readonly RoutingLanePosition[],
-): CalculatedRoute | null {
-    let bestRoute: CalculatedRoute | null = null;
+): readonly CalculatedRoute[] {
+    const routesByKey: Map<string, CalculatedRoute> = new Map();
 
     for (const departure of departures) {
-        const result = findShortestRouteToAny(
-            graph,
-            { distance: 0, laneId: departure.laneId },
-            destinations,
-        );
-        if (result.success && isPreferredRoute(result.route, bestRoute)) {
-            bestRoute = result.route;
+        const start: RoutingLanePosition = {
+            distance: 0,
+            laneId: departure.laneId,
+        };
+        for (const destination of destinations) {
+            const result = findShortestRoute(graph, start, destination);
+            if (result.success) {
+                routesByKey.set(createRouteKey(result.route), result.route);
+            }
         }
     }
 
-    return bestRoute;
+    return [...routesByKey.values()].sort(compareRoutes);
 }
 
-function isPreferredRoute(
-    candidate: CalculatedRoute,
-    current: CalculatedRoute | null,
-): boolean {
-    if (current === null) {
-        return true;
-    }
-
+function compareRoutes(
+    first: CalculatedRoute,
+    second: CalculatedRoute,
+): number {
     if (
-        Math.abs(candidate.distance - current.distance) >
-        ROUTE_DISTANCE_TIE_EPSILON
+        Math.abs(first.distance - second.distance) > ROUTE_DISTANCE_TIE_EPSILON
     ) {
-        return candidate.distance < current.distance;
+        return first.distance < second.distance ? -1 : 1;
     }
 
-    return compareRouteKeys(candidate, current) < 0;
+    return compareRouteKeys(first, second);
+}
+
+function createRouteKey(route: CalculatedRoute): string {
+    return [
+        route.start.laneId,
+        ...route.steps.map((step) => `${step.kind}:${step.id}`),
+        route.destination.laneId,
+    ].join('|');
 }
 
 function compareRouteKeys(
