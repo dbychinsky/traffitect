@@ -1,5 +1,10 @@
 import type { RoadNetwork } from '#/roads/network';
 import type { RoadPoint } from '#/roads/model';
+import type {
+    ScenarioTrafficLocation,
+    ScenarioTrafficRelationship,
+    ScenarioTrafficRelationshipKind,
+} from '#/gameplay/scenarioTraffic';
 
 /**
  * Describes a labelled landmark on a scenario map.
@@ -23,6 +28,8 @@ export interface ScenarioDefinition {
         readonly target: readonly [number, number, number];
     };
     readonly areas: readonly ScenarioArea[];
+    readonly trafficLocations: readonly ScenarioTrafficLocation[];
+    readonly trafficRelationships: readonly ScenarioTrafficRelationship[];
 }
 
 const nodes = Object.freeze([
@@ -119,6 +126,131 @@ const segments = Object.freeze([
     }),
 ]);
 
+const trafficLocations: readonly ScenarioTrafficLocation[] = Object.freeze([
+    Object.freeze({
+        accessPoints: Object.freeze([
+            Object.freeze({
+                nodeId: 'residential-north',
+                segmentId: 'residential-north-road',
+            }),
+            Object.freeze({
+                nodeId: 'residential-south',
+                segmentId: 'residential-south-road',
+            }),
+        ]),
+        capabilities: Object.freeze({ canArrive: true, canDepart: true }),
+        displayName: 'Residential area',
+        id: 'residential',
+        type: 'residential',
+    }),
+    Object.freeze({
+        accessPoints: Object.freeze([
+            Object.freeze({
+                nodeId: 'employment-north',
+                segmentId: 'employment-north-road',
+            }),
+            Object.freeze({
+                nodeId: 'employment-south',
+                segmentId: 'employment-south-road',
+            }),
+        ]),
+        capabilities: Object.freeze({ canArrive: true, canDepart: true }),
+        displayName: 'Employment area',
+        id: 'employment',
+        type: 'employment',
+    }),
+    Object.freeze({
+        accessPoints: Object.freeze([
+            Object.freeze({
+                nodeId: 'west',
+                segmentId: 'western-connection',
+            }),
+        ]),
+        capabilities: Object.freeze({ canArrive: true, canDepart: true }),
+        displayName: 'Western external connection',
+        id: 'west-connection',
+        type: 'external-connection',
+    }),
+    Object.freeze({
+        accessPoints: Object.freeze([
+            Object.freeze({
+                nodeId: 'east',
+                segmentId: 'eastern-connection',
+            }),
+        ]),
+        capabilities: Object.freeze({ canArrive: true, canDepart: true }),
+        displayName: 'Eastern external connection',
+        id: 'east-connection',
+        type: 'external-connection',
+    }),
+]);
+
+const trafficRelationships: readonly ScenarioTrafficRelationship[] =
+    Object.freeze([
+        createTrafficRelationship(
+            'residential-to-employment',
+            'residential',
+            'employment',
+            'primary-commute',
+        ),
+        createTrafficRelationship(
+            'west-to-employment',
+            'west-connection',
+            'employment',
+            'primary-commute',
+        ),
+        createTrafficRelationship(
+            'east-to-employment',
+            'east-connection',
+            'employment',
+            'primary-commute',
+        ),
+        createTrafficRelationship(
+            'employment-to-residential',
+            'employment',
+            'residential',
+            'limited-reverse',
+        ),
+        createTrafficRelationship(
+            'employment-to-west',
+            'employment',
+            'west-connection',
+            'limited-reverse',
+        ),
+        createTrafficRelationship(
+            'employment-to-east',
+            'employment',
+            'east-connection',
+            'limited-reverse',
+        ),
+        createTrafficRelationship(
+            'west-to-east-background',
+            'west-connection',
+            'east-connection',
+            'limited-background',
+        ),
+        createTrafficRelationship(
+            'east-to-west-background',
+            'east-connection',
+            'west-connection',
+            'limited-background',
+        ),
+    ]);
+
+function createTrafficRelationship(
+    id: string,
+    originLocationId: string,
+    destinationLocationId: string,
+    kind: ScenarioTrafficRelationshipKind,
+): ScenarioTrafficRelationship {
+    return Object.freeze({
+        destinationLocationId,
+        id,
+        kind,
+        originLocationId,
+    });
+}
+
 /**
  * Defines a compact urban network for the first scenario.
  */
@@ -154,4 +286,6 @@ export const MORNING_RUSH: ScenarioDefinition = Object.freeze({
             position: Object.freeze({ x: 18, z: 2 }),
         }),
     ]),
+    trafficLocations,
+    trafficRelationships,
 });

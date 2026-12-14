@@ -3,6 +3,8 @@ import { MORNING_RUSH } from '#/gameplay/morningRush';
 import { useGameModeStore } from '#/gameplay/gameModeStore';
 import { createRoadNetwork } from '#/roads/network';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
+import { buildLaneGraph } from '#/traffic/lanes/laneGraph';
+import { resolveScenarioTrafficRoute } from '#/gameplay/scenarioTraffic';
 
 afterEach(() => {
     useGameModeStore.getState().returnToSandbox();
@@ -49,5 +51,38 @@ describe('game mode switching', () => {
         expect(useRoadEditorStore.getState().undoStack).toEqual([]);
         expect(useGameModeStore.getState().cameraRevision).toBe(revision + 1);
         expect(MORNING_RUSH.initialNetwork.segments.length).toBeGreaterThan(0);
+    });
+
+    it('re-resolves semantic traffic locations after a scenario restart', () => {
+        const trafficLocationIds: readonly string[] =
+            MORNING_RUSH.trafficLocations.map((location) => location.id);
+        const trafficRelationshipIds: readonly string[] =
+            MORNING_RUSH.trafficRelationships.map(
+                (relationship) => relationship.id,
+            );
+        useGameModeStore.getState().loadMorningRush();
+        useRoadEditorStore.getState().replaceNetwork(createRoadNetwork());
+
+        useGameModeStore.getState().restartScenario();
+
+        const network = useRoadEditorStore.getState().network;
+        const graph = buildLaneGraph(network);
+        expect(
+            MORNING_RUSH.trafficLocations.map((location) => location.id),
+        ).toEqual(trafficLocationIds);
+        expect(
+            MORNING_RUSH.trafficRelationships.map(
+                (relationship) => relationship.id,
+            ),
+        ).toEqual(trafficRelationshipIds);
+        expect(
+            resolveScenarioTrafficRoute(
+                network,
+                graph,
+                MORNING_RUSH.trafficLocations,
+                'residential',
+                'employment',
+            ).status,
+        ).toBe('available');
     });
 });
