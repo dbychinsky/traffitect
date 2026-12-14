@@ -275,17 +275,12 @@ function LaneUseArrowSetMesh({
     );
     if (movements.includes('straight') && turnMovement !== undefined) {
         return (
-            <group position={position}>
-                <LaneUseArrowMesh
-                    color={color}
-                    movement="straight"
-                    position={[0.06, 0, 0]}
-                />
-                <mesh
-                    position={[0.06, 0, 0.001]}
-                    scale-x={turnMovement === 'right' ? -1 : 1}
-                >
-                    <shapeGeometry args={[getTurnLaneUseBranchShape()]} />
+            <group
+                position={position}
+                scale-x={turnMovement === 'right' ? -1 : 1}
+            >
+                <mesh>
+                    <shapeGeometry args={[getCombinedLaneUseArrowShape()]} />
                     <meshBasicMaterial color={color} side={DoubleSide} />
                 </mesh>
             </group>
@@ -308,7 +303,7 @@ function LaneUseArrowSetMesh({
                         args={[
                             movement === 'straight'
                                 ? getStraightLaneUseArrowShape()
-                                : getTurnLaneUseBranchShape(),
+                                : getTurnLaneUseArrowShape(),
                         ]}
                     />
                     <meshBasicMaterial color={color} side={DoubleSide} />
@@ -320,7 +315,7 @@ function LaneUseArrowSetMesh({
 
 let straightLaneUseArrowShape: Shape | null = null;
 let turnLaneUseArrowShape: Shape | null = null;
-let turnLaneUseBranchShape: Shape | null = null;
+let combinedLaneUseArrowShape: Shape | null = null;
 
 function getStraightLaneUseArrowShape(): Shape {
     if (straightLaneUseArrowShape !== null) {
@@ -361,24 +356,28 @@ function getTurnLaneUseArrowShape(): Shape {
     return shape;
 }
 
-function getTurnLaneUseBranchShape(): Shape {
-    if (turnLaneUseBranchShape !== null) {
-        return turnLaneUseBranchShape;
+function getCombinedLaneUseArrowShape(): Shape {
+    if (combinedLaneUseArrowShape !== null) {
+        return combinedLaneUseArrowShape;
     }
 
     const shape: Shape = new Shape();
-    shape.moveTo(-0.03, -0.1);
-    shape.lineTo(0.03, -0.1);
-    shape.lineTo(0.03, -0.03);
-    shape.bezierCurveTo(0.03, 0.025, -0.005, 0.055, -0.075, 0.075);
+    shape.moveTo(0.03, -0.14);
+    shape.lineTo(0.1, -0.14);
+    shape.lineTo(0.1, 0.02);
+    shape.lineTo(0.15, 0.02);
+    shape.lineTo(0.065, 0.14);
+    shape.lineTo(-0.02, 0.02);
+    shape.lineTo(0.03, 0.02);
+    shape.lineTo(0.03, -0.055);
+    shape.bezierCurveTo(0.03, 0, -0.025, 0.045, -0.08, 0.065);
     shape.lineTo(-0.035, 0.105);
-    shape.lineTo(-0.175, 0.13);
-    shape.lineTo(-0.145, -0.01);
-    shape.lineTo(-0.105, 0.025);
-    shape.bezierCurveTo(-0.055, 0.005, -0.005, -0.02, -0.005, -0.03);
-    shape.lineTo(-0.005, -0.1);
+    shape.lineTo(-0.175, 0.14);
+    shape.lineTo(-0.145, -0.005);
+    shape.lineTo(-0.105, 0.035);
+    shape.bezierCurveTo(-0.045, 0.005, 0.03, -0.02, 0.03, -0.08);
     shape.closePath();
-    turnLaneUseBranchShape = shape;
+    combinedLaneUseArrowShape = shape;
     return shape;
 }
 

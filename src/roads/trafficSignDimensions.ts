@@ -4,7 +4,7 @@ import type { LaneUseControlSignType } from '#/roads/laneUseControlSigns';
  * Contains the shared visual scale and world-space bounds of roadside signs.
  */
 export const TRAFFIC_SIGN_DIMENSIONS = Object.freeze({
-    scale: 0.4,
+    scale: 0.3,
     clearance: 0.06,
     stopYieldFaceRadius: 0.27,
     stopYieldPoleRadius: 0.025,

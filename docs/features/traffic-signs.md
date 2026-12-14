@@ -102,13 +102,13 @@ shark teeth. The semantic model is separate from the regional presentation so
 future regional standards can be added without changing routing or simulation
 contracts.
 
-Roadside sign assemblies use a shared visual scale of `0.4` relative to the
-original scene geometry. At this scale, STOP/YIELD faces are about `0.216`
-world units across and their poles are `0.568` units high and `0.02` units in
-diameter. Pedestrian warning faces are `0.24` units across, with supplementary
-plates about `0.168 × 0.072` units. R3-7 boards are about `0.376 × 0.46`
-units. R3-8 boards are about `0.36 × 0.296` units for two lanes and
-`0.52 × 0.296` units for three lanes. Lane-use poles are `0.648` units high.
+Roadside sign assemblies use a shared visual scale of `0.3` relative to the
+original scene geometry. At this scale, STOP/YIELD faces are about `0.162`
+world units across and their poles are `0.426` units high and `0.015` units in
+diameter. Pedestrian warning faces are `0.18` units across, with supplementary
+plates about `0.126 × 0.054` units. R3-7 boards are about `0.282 × 0.345`
+units. R3-8 boards are about `0.27 × 0.222` units for two lanes and
+`0.39 × 0.222` units for three lanes. Lane-use poles are `0.486` units high.
 The common scale includes face borders, text, arrows, poles, and vertical
 offsets; it does not change traffic signal dimensions.
 
