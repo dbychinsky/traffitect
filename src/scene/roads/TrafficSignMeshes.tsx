@@ -12,6 +12,10 @@ import {
 import type { TrafficSign } from '#/roads/trafficSigns';
 import type { PedestrianCrossingSignAssembly } from '#/roads/pedestrianCrossingSigns';
 import type { LaneUseControlSign } from '#/roads/laneUseControlSigns';
+import {
+    resolveLaneUseSignLaneGraphics,
+    type LaneUseSignLaneGraphic,
+} from '#/roads/laneUseSignGraphics';
 import { TRAFFIC_SIGN_DIMENSIONS } from '#/roads/trafficSignDimensions';
 import type { LaneMovementType } from '#/traffic/lanes/laneGraph';
 import type { TrafficSignApproachSelection } from '#/traffic/signs/trafficSignPlacement';
@@ -26,7 +30,7 @@ const LANE_USE_FACE_ELEVATION: number = 1.68;
 const LANE_USE_FACE_OFFSET: number = 0.04;
 
 interface LaneUseSignFaceLayout {
-    readonly arrows: readonly (readonly LaneMovementType[])[];
+    readonly arrows: readonly LaneUseSignLaneGraphic[];
     readonly height: number;
     readonly legend: readonly string[];
     readonly width: number;
@@ -107,15 +111,29 @@ function LaneUseControlSignMesh({
                 position={[0, LANE_USE_FACE_ELEVATION, LANE_USE_FACE_OFFSET]}
             >
                 <mesh>
-                    <planeGeometry args={[layout.width, layout.height]} />
+                    <shapeGeometry
+                        args={[
+                            createRoundedRectShape(
+                                layout.width,
+                                layout.height,
+                                0.055,
+                            ),
+                        ]}
+                    />
                     <meshBasicMaterial
                         color={presentation.borderColor}
                         side={DoubleSide}
                     />
                 </mesh>
                 <mesh position={[0, 0, 0.006]}>
-                    <planeGeometry
-                        args={[layout.width - 0.08, layout.height - 0.08]}
+                    <shapeGeometry
+                        args={[
+                            createRoundedRectShape(
+                                layout.width - 0.08,
+                                layout.height - 0.08,
+                                0.045,
+                            ),
+                        ]}
                     />
                     <meshBasicMaterial
                         color={presentation.faceColor}
@@ -123,36 +141,85 @@ function LaneUseControlSignMesh({
                     />
                 </mesh>
                 {sign.type === 'r3-8'
-                    ? layout.arrows.flatMap((laneArrows, laneIndex) =>
-                          laneArrows.map((movement, arrowIndex) => (
-                              <LaneUseArrowMesh
-                                  key={`${laneIndex}:${arrowIndex}:${movement}`}
-                                  color={presentation.legendColor}
-                                  movement={movement}
-                                  position={[
-                                      (laneIndex -
-                                          (layout.arrows.length - 1) / 2) *
-                                          (layout.width / layout.arrows.length),
-                                      ((laneArrows.length - 1) / 2 -
-                                          arrowIndex) *
-                                          0.22,
-                                      0.02,
-                                  ]}
-                              />
-                          )),
-                      )
+                    ? layout.arrows.flatMap((laneGraphic, laneIndex) => {
+                          const laneWidth: number =
+                              (layout.width - 0.1) / layout.arrows.length;
+                          const laneCenter: number =
+                              (laneIndex - (layout.arrows.length - 1) / 2) *
+                              laneWidth;
+                          return (
+                              <group key={laneIndex}>
+                                  {laneIndex > 0 ? (
+                                      <mesh
+                                          position={[
+                                              laneCenter - laneWidth / 2,
+                                              0,
+                                              0.025,
+                                          ]}
+                                      >
+                                          <planeGeometry
+                                              args={[
+                                                  0.012,
+                                                  layout.height - 0.1,
+                                              ]}
+                                          />
+                                          <meshBasicMaterial
+                                              color={presentation.legendColor}
+                                              side={DoubleSide}
+                                          />
+                                      </mesh>
+                                  ) : null}
+                                  {laneGraphic.movements.map((movement) => (
+                                      <LaneUseArrowMesh
+                                          key={`${laneIndex}:${movement}`}
+                                          color={presentation.legendColor}
+                                          movement={movement}
+                                          position={[
+                                              laneCenter,
+                                              laneGraphic.only ? 0.12 : -0.015,
+                                              0.02,
+                                          ]}
+                                      />
+                                  ))}
+                                  {laneGraphic.only ? (
+                                      <Text
+                                          anchorX="center"
+                                          anchorY="middle"
+                                          color={presentation.legendColor}
+                                          depthOffset={-0.02}
+                                          fontSize={0.075}
+                                          position={[laneCenter, -0.22, 0.03]}
+                                      >
+                                          ONLY
+                                      </Text>
+                                  ) : null}
+                              </group>
+                          );
+                      })
                     : layout.legend.map((line, index) => (
-                          <Text
-                              key={line}
-                              anchorX="center"
-                              anchorY="middle"
-                              color={presentation.legendColor}
-                              depthOffset={-0.02}
-                              fontSize={0.105}
-                              position={[0, 0.19 - index * 0.19, 0.02]}
-                          >
-                              {line}
-                          </Text>
+                          <group key={line}>
+                              {index === 0 ? (
+                                  <LaneUseArrowMesh
+                                      color={presentation.legendColor}
+                                      movement={
+                                          sign.type === 'r3-7-left'
+                                              ? 'left'
+                                              : 'right'
+                                      }
+                                      position={[0, 0.24, 0.02]}
+                                  />
+                              ) : null}
+                              <Text
+                                  anchorX="center"
+                                  anchorY="middle"
+                                  color={presentation.legendColor}
+                                  depthOffset={-0.02}
+                                  fontSize={0.105}
+                                  position={[0, -0.11 - index * 0.15, 0.02]}
+                              >
+                                  {line}
+                              </Text>
+                          </group>
                       ))}
             </group>
         </group>
@@ -168,26 +235,26 @@ function LaneUseArrowMesh({
     readonly movement: LaneMovementType;
     readonly position: readonly [number, number, number];
 }): ReactElement {
-    const rotation: number =
-        movement === 'left'
-            ? Math.PI / 2
-            : movement === 'right'
-              ? -Math.PI / 2
-              : 0;
-
     return (
-        <mesh position={position} rotation-z={rotation}>
-            <shapeGeometry args={[getLaneUseArrowShape()]} />
+        <mesh position={position} scale-x={movement === 'right' ? -1 : 1}>
+            <shapeGeometry
+                args={[
+                    movement === 'straight'
+                        ? getStraightLaneUseArrowShape()
+                        : getTurnLaneUseArrowShape(),
+                ]}
+            />
             <meshBasicMaterial color={color} side={DoubleSide} />
         </mesh>
     );
 }
 
-let laneUseArrowShape: Shape | null = null;
+let straightLaneUseArrowShape: Shape | null = null;
+let turnLaneUseArrowShape: Shape | null = null;
 
-function getLaneUseArrowShape(): Shape {
-    if (laneUseArrowShape !== null) {
-        return laneUseArrowShape;
+function getStraightLaneUseArrowShape(): Shape {
+    if (straightLaneUseArrowShape !== null) {
+        return straightLaneUseArrowShape;
     }
 
     const shape: Shape = new Shape();
@@ -199,7 +266,28 @@ function getLaneUseArrowShape(): Shape {
     shape.lineTo(-0.12, 0.015);
     shape.lineTo(-0.04, 0.015);
     shape.closePath();
-    laneUseArrowShape = shape;
+    straightLaneUseArrowShape = shape;
+    return shape;
+}
+
+function getTurnLaneUseArrowShape(): Shape {
+    if (turnLaneUseArrowShape !== null) {
+        return turnLaneUseArrowShape;
+    }
+
+    const shape: Shape = new Shape();
+    shape.moveTo(-0.035, -0.14);
+    shape.lineTo(0.035, -0.14);
+    shape.lineTo(0.035, -0.005);
+    shape.bezierCurveTo(0.035, 0.055, 0.005, 0.085, -0.065, 0.105);
+    shape.lineTo(-0.04, 0.14);
+    shape.lineTo(-0.17, 0.105);
+    shape.lineTo(-0.06, 0.035);
+    shape.lineTo(-0.05, 0.07);
+    shape.bezierCurveTo(-0.01, 0.055, -0.005, 0.04, -0.005, -0.005);
+    shape.lineTo(-0.005, -0.14);
+    shape.closePath();
+    turnLaneUseArrowShape = shape;
     return shape;
 }
 
@@ -218,11 +306,7 @@ function resolveLaneUseSignFaceLayout(
     const layout: LaneUseSignFaceLayout =
         sign.type === 'r3-8'
             ? Object.freeze({
-                  arrows: Object.freeze(
-                      sign.lanes.map((movements) =>
-                          Object.freeze([...movements]),
-                      ),
-                  ),
+                  arrows: resolveLaneUseSignLaneGraphics(sign.lanes),
                   height: 0.74,
                   legend: Object.freeze([]),
                   width: sign.lanes.length === 2 ? 0.9 : 1.3,
@@ -239,6 +323,49 @@ function resolveLaneUseSignFaceLayout(
               });
     LANE_USE_FACE_CACHE.set(semanticKey, layout);
     return layout;
+}
+
+function createRoundedRectShape(
+    width: number,
+    height: number,
+    radius: number,
+): Shape {
+    const shape: Shape = new Shape();
+    const halfWidth: number = width / 2;
+    const halfHeight: number = height / 2;
+    const cornerRadius: number = Math.min(radius, halfWidth, halfHeight);
+
+    shape.moveTo(-halfWidth + cornerRadius, -halfHeight);
+    shape.lineTo(halfWidth - cornerRadius, -halfHeight);
+    shape.quadraticCurveTo(
+        halfWidth,
+        -halfHeight,
+        halfWidth,
+        -halfHeight + cornerRadius,
+    );
+    shape.lineTo(halfWidth, halfHeight - cornerRadius);
+    shape.quadraticCurveTo(
+        halfWidth,
+        halfHeight,
+        halfWidth - cornerRadius,
+        halfHeight,
+    );
+    shape.lineTo(-halfWidth + cornerRadius, halfHeight);
+    shape.quadraticCurveTo(
+        -halfWidth,
+        halfHeight,
+        -halfWidth,
+        halfHeight - cornerRadius,
+    );
+    shape.lineTo(-halfWidth, -halfHeight + cornerRadius);
+    shape.quadraticCurveTo(
+        -halfWidth,
+        -halfHeight,
+        -halfWidth + cornerRadius,
+        -halfHeight,
+    );
+    shape.closePath();
+    return shape;
 }
 
 function PedestrianCrossingSignMesh({

@@ -33,6 +33,13 @@ movement sets. A two-lane approach with an exclusive outer turn lane and an
 adjacent straight movement uses R3-7 instead of a duplicate R3-8. Unsupported
 or unplaceable approaches are omitted rather than guessed.
 
+R3-8 lane panels follow the generated driver lane order. Turn arrows are curved;
+combined movements share a stem and do not receive an `ONLY` legend. A lane
+with one permitted movement receives `ONLY`. The roadside R3-7 face uses its
+mandatory turn arrow and lane-turn legend. Standalone R3-5, R3-5a, and R3-6
+faces are not generated because those designs are overhead signs, and this
+prototype does not model overhead sign supports.
+
 The Approach Priority settings expose presentation-only `Automatic` and
 `Hidden` modes for generated lane-use signs. Missing configuration means
 Automatic; only a semantic hidden override is persisted. This visibility does
@@ -89,10 +96,11 @@ boundaries; total road width is not used to infer lane-use movements.
 When road insertion splits a signed segment, the sign stays with the resulting
 segment that retains its original approach node.
 
-The renderer uses lightweight US STOP octagons, YIELD triangles, lane-use sign
-faces, transverse STOP lines, and rows of YIELD shark teeth. The semantic model
-is separate from the regional presentation so future regional standards can
-be added without changing routing or simulation contracts.
+The renderer uses lightweight US STOP octagons, YIELD triangles, rounded,
+double-bordered lane-use sign faces, transverse STOP lines, and rows of YIELD
+shark teeth. The semantic model is separate from the regional presentation so
+future regional standards can be added without changing routing or simulation
+contracts.
 
 Roadside sign assemblies use a shared visual scale of `0.4` relative to the
 original scene geometry. At this scale, STOP/YIELD faces are about `0.216`
@@ -130,6 +138,23 @@ not model MUTCD engineering studies for advance distance, sight distance,
 visibility, taper, or exact printed sign dimensions. The milestone does not
 implement overhead lane-use signs, traffic lights, EU signs, priority-road
 signs, or generic object placement.
+
+## MUTCD references
+
+The lane-use sign presentation follows the applicable sign families and
+movement rules in the [MUTCD 11th Edition with Revision 1, Figures 2B-4 and
+2B-5 and Sections 2B.27-2B.30](https://mutcd.fhwa.dot.gov/pdfs/11th_Editionr1/mutcd11theditionr1.pdf).
+FHWA identifies the MUTCD as public domain and requests attribution when
+referencing its material in its [MUTCD FAQ](https://mutcd.fhwa.dot.gov/knowledge/faqs/faq_general.htm).
+The game uses newly constructed Three.js geometry based on these standards and
+does not bundle or redistribute FHWA vector files.
+The [FHWA 2024 Standard Highway Signs phased-release page](https://mutcd.fhwa.dot.gov/kno-shs_2024-release-status/index.htm)
+provides the sign design details; it states that the releases are to be used
+with the 2004 SHS and 2012 Supplement until the complete 2024 SHS is published.
+
+The lane-use renderer comparison uses the asymmetric three-arm intersection:
+[before](./screenshots/traffic-sign-scale/before-asymmetric-lane-use.png) and
+[after](./screenshots/traffic-sign-scale/after-asymmetric-lane-use.png).
 Automatic urban crosswalks are documented separately in
 [`pedestrian-crosswalks.md`](./pedestrian-crosswalks.md).
 
