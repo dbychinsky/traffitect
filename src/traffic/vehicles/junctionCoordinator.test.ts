@@ -24,6 +24,206 @@ import type { TrafficSignalAdmission } from '#/traffic/signals/trafficSignalAdmi
 import { createCourtesyConfiguration } from '#/traffic/vehicles/junctionCourtesy';
 
 describe('JunctionCoordinator', () => {
+    it('admits a safe movement past a stationary priority vehicle with a blocked exit', () => {
+        const { coordinator, priority, yielding } =
+            createRightHandPriorityJunction();
+        const priorityVehicle: JunctionVehicleState = createStandingApproach(
+            priority,
+            'blocked-priority',
+        );
+        const yieldingVehicle: JunctionVehicleState = createStandingApproach(
+            yielding,
+            'available-yielding',
+        );
+
+        const decision: JunctionAdmissionDecision =
+            coordinator.getAdmissionDecision(
+                [priorityVehicle, yieldingVehicle],
+                new Set([priority.id]),
+            );
+
+        expect(decision.yieldingVehicleIds).toContain(priorityVehicle.id);
+        expect(decision.yieldingVehicleIds).not.toContain(yieldingVehicle.id);
+        expect(decision.deadlockBreakResolutions).toBe(0);
+        expect(decision.priorityCycleResolutions).toBe(0);
+    });
+
+    it('restores priority when the priority vehicle exit becomes available', () => {
+        const { coordinator, priority, yielding } =
+            createRightHandPriorityJunction();
+        const priorityVehicle: JunctionVehicleState = createStandingApproach(
+            priority,
+            'priority',
+        );
+        const yieldingVehicle: JunctionVehicleState = createStandingApproach(
+            yielding,
+            'yielding',
+        );
+
+        expect(
+            coordinator.getAdmissionDecision(
+                [priorityVehicle, yieldingVehicle],
+                new Set([priority.id]),
+            ).yieldingVehicleIds,
+        ).not.toContain(yieldingVehicle.id);
+
+        const decision: JunctionAdmissionDecision =
+            coordinator.getAdmissionDecision([
+                priorityVehicle,
+                yieldingVehicle,
+            ]);
+
+        expect(decision.yieldingVehicleIds).toContain(yieldingVehicle.id);
+        expect(decision.yieldingVehicleIds).not.toContain(priorityVehicle.id);
+    });
+
+    it('does not waive priority for a committed vehicle with a blocked exit', () => {
+        const { coordinator, priority, yielding } =
+            createRightHandPriorityJunction();
+        const yieldingVehicle: JunctionVehicleState = createStandingApproach(
+            yielding,
+            'yielding',
+        );
+        const priorityVehicle: JunctionVehicleState = createStandingApproach(
+            priority,
+            'committed-priority',
+        );
+        coordinator.getAdmissionDecision([priorityVehicle]);
+        const committedPriorityVehicle: JunctionVehicleState = {
+            ...priorityVehicle,
+            isCommittedToEntry: true,
+        };
+
+        const decision: JunctionAdmissionDecision =
+            coordinator.getAdmissionDecision(
+                [committedPriorityVehicle, yieldingVehicle],
+                new Set([priority.id]),
+            );
+
+        expect(decision.yieldingVehicleIds).toContain(yieldingVehicle.id);
+    });
+
+    it('keeps yielding to a priority vehicle occupying the junction', () => {
+        const { coordinator, priority, yielding } =
+            createRightHandPriorityJunction();
+        const yieldingVehicle: JunctionVehicleState = createStandingApproach(
+            yielding,
+            'yielding',
+        );
+        const priorityOccupant: JunctionVehicleState = {
+            connectionId: priority.id,
+            id: 'priority-occupant',
+            isInConnection: true,
+        };
+
+        const decision: JunctionAdmissionDecision =
+            coordinator.getAdmissionDecision(
+                [priorityOccupant, yieldingVehicle],
+                new Set([priority.id]),
+            );
+
+        expect(decision.yieldingVehicleIds).toContain(yieldingVehicle.id);
+    });
+
+    it('keeps a yielding vehicle stopped when its own exit is blocked', () => {
+        const { coordinator, priority, yielding } =
+            createRightHandPriorityJunction();
+        const priorityVehicle: JunctionVehicleState = createStandingApproach(
+            priority,
+            'blocked-priority',
+        );
+        const yieldingVehicle: JunctionVehicleState = createStandingApproach(
+            yielding,
+            'blocked-yielding',
+        );
+
+        const decision: JunctionAdmissionDecision =
+            coordinator.getAdmissionDecision(
+                [priorityVehicle, yieldingVehicle],
+                new Set([priority.id, yielding.id]),
+            );
+
+        expect(decision.yieldingVehicleIds).toContain(yieldingVehicle.id);
+    });
+
+    it('protects an existing crossing grant when a priority exit clears', () => {
+        const { coordinator, priority, yielding } =
+            createRightHandPriorityJunction();
+        const priorityVehicle: JunctionVehicleState = createStandingApproach(
+            priority,
+            'priority',
+        );
+        const yieldingVehicle: JunctionVehicleState = createStandingApproach(
+            yielding,
+            'yielding',
+        );
+
+        expect(
+            coordinator.getAdmissionDecision(
+                [priorityVehicle, yieldingVehicle],
+                new Set([priority.id]),
+            ).yieldingVehicleIds,
+        ).not.toContain(yieldingVehicle.id);
+
+        const committedYieldingVehicle: JunctionVehicleState = {
+            ...yieldingVehicle,
+            isCommittedToEntry: true,
+        };
+        const clearanceDecision: JunctionAdmissionDecision =
+            coordinator.getAdmissionDecision([
+                priorityVehicle,
+                committedYieldingVehicle,
+            ]);
+
+        expect(clearanceDecision.yieldingVehicleIds).toContain(
+            priorityVehicle.id,
+        );
+        expect(clearanceDecision.yieldingVehicleIds).not.toContain(
+            committedYieldingVehicle.id,
+        );
+
+        const crossingDecision: JunctionAdmissionDecision =
+            coordinator.getAdmissionDecision([
+                priorityVehicle,
+                {
+                    ...committedYieldingVehicle,
+                    isInConnection: true,
+                },
+            ]);
+
+        expect(crossingDecision.yieldingVehicleIds).toContain(
+            priorityVehicle.id,
+        );
+        expect(crossingDecision.yieldingVehicleIds).not.toContain(
+            committedYieldingVehicle.id,
+        );
+    });
+
+    it('does not let multiple blocked priority approaches hold a safe movement', () => {
+        const { coordinator, blockedPriorities, yielding } =
+            createMultipleBlockedPriorityJunction();
+        const priorityVehicles: JunctionVehicleState[] = blockedPriorities.map(
+            (connection, index) =>
+                createStandingApproach(connection, `blocked-${index}`),
+        );
+        const yieldingVehicle: JunctionVehicleState = createStandingApproach(
+            yielding,
+            'available-yielding',
+        );
+        const blockedConnectionIds: ReadonlySet<string> = new Set(
+            blockedPriorities.map((connection) => connection.id),
+        );
+
+        const decision: JunctionAdmissionDecision =
+            coordinator.getAdmissionDecision(
+                [...priorityVehicles, yieldingVehicle],
+                blockedConnectionIds,
+            );
+
+        expect(decision.yieldingVehicleIds).not.toContain(yieldingVehicle.id);
+        expect(decision.deadlockBreakResolutions).toBe(0);
+    });
+
     it('never grants a red signal movement or lets courtesy bypass it', () => {
         const { coordinator, connection } = createStraightJunction();
         const redApproach: JunctionVehicleState = {
@@ -1653,6 +1853,116 @@ function createEqualCrossNetwork(): RoadNetwork {
             profile: 'two-lane',
         })),
     };
+}
+
+function createRightHandPriorityJunction(): {
+    readonly coordinator: JunctionCoordinator;
+    readonly priority: LaneConnection;
+    readonly yielding: LaneConnection;
+} {
+    const graph: LaneGraph = buildLaneGraph(createEqualCrossNetwork());
+    const priorityDecision: IntersectionPriorityDecisionEntry | undefined =
+        buildIntersectionPriorities(
+            graph,
+            buildIntersectionConflicts(graph),
+        ).decisions.find(
+            (candidate) =>
+                candidate.reason === 'priority-to-right' &&
+                candidate.decision !== 'unresolved',
+        );
+
+    if (priorityDecision === undefined) {
+        throw new Error('Expected a right-hand priority conflict.');
+    }
+
+    const yieldingConnectionId: string =
+        priorityDecision.decision === 'first-yields'
+            ? priorityDecision.firstConnectionId
+            : priorityDecision.secondConnectionId;
+    const priorityConnectionId: string =
+        priorityDecision.decision === 'first-yields'
+            ? priorityDecision.secondConnectionId
+            : priorityDecision.firstConnectionId;
+    const yielding: LaneConnection | undefined = graph.connections.find(
+        (connection) => connection.id === yieldingConnectionId,
+    );
+    const priority: LaneConnection | undefined = graph.connections.find(
+        (connection) => connection.id === priorityConnectionId,
+    );
+
+    if (yielding === undefined || priority === undefined) {
+        throw new Error('Expected both connections in the priority conflict.');
+    }
+
+    return { coordinator: new JunctionCoordinator(graph), priority, yielding };
+}
+
+function createMultipleBlockedPriorityJunction(): {
+    readonly blockedPriorities: readonly LaneConnection[];
+    readonly coordinator: JunctionCoordinator;
+    readonly yielding: LaneConnection;
+} {
+    const graph: LaneGraph = buildLaneGraph(createEqualCrossNetwork());
+    const priorityDecisions: readonly IntersectionPriorityDecisionEntry[] =
+        buildIntersectionPriorities(
+            graph,
+            buildIntersectionConflicts(graph),
+        ).decisions.filter(
+            (decision) =>
+                decision.reason === 'priority-to-right' &&
+                decision.decision !== 'unresolved',
+        );
+    const connectionsById: ReadonlyMap<string, LaneConnection> = new Map(
+        graph.connections.map((connection) => [connection.id, connection]),
+    );
+    const prioritiesByYieldingConnection: Map<string, Set<string>> = new Map();
+
+    for (const decision of priorityDecisions) {
+        const yieldingConnectionId: string =
+            decision.decision === 'first-yields'
+                ? decision.firstConnectionId
+                : decision.secondConnectionId;
+        const priorityConnectionId: string =
+            decision.decision === 'first-yields'
+                ? decision.secondConnectionId
+                : decision.firstConnectionId;
+        const priorities: Set<string> =
+            prioritiesByYieldingConnection.get(yieldingConnectionId) ??
+            new Set();
+        priorities.add(priorityConnectionId);
+        prioritiesByYieldingConnection.set(yieldingConnectionId, priorities);
+    }
+
+    for (const [
+        yieldingConnectionId,
+        priorityConnectionIds,
+    ] of prioritiesByYieldingConnection) {
+        if (priorityConnectionIds.size < 2) {
+            continue;
+        }
+
+        const yielding: LaneConnection | undefined =
+            connectionsById.get(yieldingConnectionId);
+        const blockedPriorities: LaneConnection[] = [
+            ...priorityConnectionIds,
+        ].flatMap((connectionId) => {
+            const connection: LaneConnection | undefined =
+                connectionsById.get(connectionId);
+            return connection === undefined ? [] : [connection];
+        });
+
+        if (yielding !== undefined && blockedPriorities.length >= 2) {
+            return {
+                blockedPriorities,
+                coordinator: new JunctionCoordinator(graph),
+                yielding,
+            };
+        }
+    }
+
+    throw new Error(
+        'Expected one movement yielding to two priority movements.',
+    );
 }
 
 function findRightTurnConflict(

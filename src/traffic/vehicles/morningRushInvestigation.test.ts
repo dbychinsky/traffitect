@@ -10,7 +10,7 @@ import { buildLaneGraph } from '#/traffic/lanes/laneGraph';
 import { AutomaticTrafficGenerator } from '#/traffic/vehicles/automaticTrafficGenerator';
 import { VehicleSimulation } from '#/traffic/vehicles/vehicleSimulation';
 
-it('reproduces persistent Morning Rush queues after spawning stops', () => {
+it('continues to make progress after Morning Rush spawning stops', () => {
     const network = MORNING_RUSH.initialNetwork;
     const graph = buildLaneGraph(network);
     const standard = getRoadMarkingStandard('US');
@@ -31,20 +31,12 @@ it('reproduces persistent Morning Rush queues after spawning stops', () => {
         simulation.advance(step);
         generator.advance(step, simulation);
     }
-    expect(simulation.getVehicles()).toHaveLength(50);
-    expect(simulation.getCompletedVehicleCount()).toBe(54);
+    const activeAtStop: number = simulation.getVehicles().length;
+    const completedAtStop: number = simulation.getCompletedVehicleCount();
     for (let i = 0; i < 60 / step; i += 1) simulation.advance(step);
-    expect(simulation.getVehicles()).toHaveLength(42);
-    expect(simulation.getCompletedVehicleCount()).toBe(62);
-    expect(simulation.getVehicle('automatic-81')).toEqual(
-        expect.objectContaining({
-            path: expect.objectContaining({
-                id: 'central-junction:western-main:forward:1:bottleneck:forward:0:straight',
-                kind: 'connection',
-            }),
-            speed: expect.any(Number),
-        }),
+    expect(simulation.getVehicles().length).toBeLessThan(activeAtStop);
+    expect(simulation.getCompletedVehicleCount()).toBeGreaterThan(
+        completedAtStop,
     );
-    expect(simulation.getVehicle('automatic-81')?.speed).toBeLessThan(0.001);
-    expect(simulation.getTrafficDiagnostics().deadlockGroups).toEqual([]);
+    expect(simulation.getVehicles()).toHaveLength(0);
 }, 120_000);

@@ -381,6 +381,7 @@ export class JunctionCoordinator {
         this.releaseInactiveGrants(
             vehicles,
             approachingVehicles,
+            coordinationVehicles,
             blockedConnectionIds,
             yieldingToOncomingIds,
         );
@@ -399,7 +400,11 @@ export class JunctionCoordinator {
                         other.isInConnection &&
                         this.hasConflict(vehicle, other),
                 ) ||
-                this.shouldYield(vehicle, coordinationVehicles)
+                this.shouldYield(
+                    vehicle,
+                    coordinationVehicles,
+                    blockedConnectionIds,
+                )
             ) {
                 yieldingVehicleIds.add(vehicle.id);
             }
@@ -429,7 +434,8 @@ export class JunctionCoordinator {
 
         for (const cycle of findYieldCycles(
             approachingVehicles,
-            (first, second) => this.shouldYieldTo(first, second),
+            (first, second) =>
+                this.shouldYieldTo(first, second, blockedConnectionIds),
         )) {
             if (
                 cycle.some((candidate) =>
@@ -787,16 +793,19 @@ export class JunctionCoordinator {
     private shouldYield(
         vehicle: JunctionVehicleState,
         vehicles: readonly JunctionVehicleState[],
+        blockedConnectionIds: ReadonlySet<LaneConnectionId>,
     ): boolean {
         return vehicles.some(
             (other) =>
-                other.id !== vehicle.id && this.shouldYieldTo(vehicle, other),
+                other.id !== vehicle.id &&
+                this.shouldYieldTo(vehicle, other, blockedConnectionIds),
         );
     }
 
     private shouldYieldTo(
         vehicle: JunctionVehicleState,
         other: JunctionVehicleState,
+        blockedConnectionIds?: ReadonlySet<LaneConnectionId>,
     ): boolean {
         if (
             vehicle.signalAdmission !== undefined ||
@@ -818,6 +827,16 @@ export class JunctionCoordinator {
 
         if (other.isInConnection) {
             return true;
+        }
+
+        // A stopped approach cannot withhold admission when its receiving lane
+        // is blocked, unless the driver has already committed to entry.
+        if (
+            blockedConnectionIds?.has(other.connectionId) === true &&
+            (other.speed ?? 0) <= ONCOMING_MINIMUM_SPEED &&
+            other.isCommittedToEntry !== true
+        ) {
+            return false;
         }
 
         if (this.courtesyController.isReceivingCourtesyFrom(vehicle, other)) {
@@ -1108,6 +1127,7 @@ export class JunctionCoordinator {
     private canOverrideYieldForMergeFairness(
         vehicle: JunctionVehicleState,
         approachingVehicles: readonly JunctionVehicleState[],
+        blockedConnectionIds: ReadonlySet<LaneConnectionId>,
     ): boolean {
         return (
             this.hasMergingFairnessPriority(vehicle, approachingVehicles) &&
@@ -1116,7 +1136,7 @@ export class JunctionCoordinator {
                 (other) =>
                     other.id !== vehicle.id &&
                     !this.isMergingConflict(vehicle, other) &&
-                    this.shouldYieldTo(vehicle, other),
+                    this.shouldYieldTo(vehicle, other, blockedConnectionIds),
             )
         );
     }
@@ -1206,6 +1226,7 @@ export class JunctionCoordinator {
                     !this.canOverrideYieldForMergeFairness(
                         candidate,
                         approachingVehicles,
+                        blockedConnectionIds,
                     )) ||
                 this.hasForeignReceivingLaneReservation(candidate) ||
                 vehicles.some(
@@ -1263,6 +1284,7 @@ export class JunctionCoordinator {
     private releaseInactiveGrants(
         vehicles: readonly JunctionVehicleState[],
         approachingVehicles: readonly JunctionVehicleState[],
+        coordinationVehicles: readonly JunctionVehicleState[],
         blockedConnectionIds: ReadonlySet<LaneConnectionId>,
         yieldingToOncomingIds: ReadonlySet<string>,
     ): void {
@@ -1303,6 +1325,11 @@ export class JunctionCoordinator {
                     (blockedConnectionIds.has(connectionId) ||
                         activeVehicle.signalAdmission === 'stopped' ||
                         yieldingToOncomingIds.has(activeVehicle.id) ||
+                        this.shouldYield(
+                            activeVehicle,
+                            coordinationVehicles,
+                            blockedConnectionIds,
+                        ) ||
                         this.isGivingWay(activeVehicle, approachingVehicles) ||
                         this.hasOlderMergingCompetitor(
                             activeVehicle,

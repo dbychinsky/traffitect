@@ -102,6 +102,14 @@ Priority to the right between equal roads does not use it, because it can form
 cycles, for example when four equal roads all have traffic on their right.
 There a vehicle yields only to vehicles that are inside the coordination window.
 
+An uncommitted, stationary vehicle with a blocked receiving lane does not
+withhold admission from an otherwise eligible conflicting movement solely
+because it has priority; it cannot enter the junction yet.
+A vehicle committed to entry and any vehicle already in the junction remain
+protected.
+The entering vehicle must still have receiving-lane capacity and satisfy its
+own STOP, signal, and geometric conflict checks.
+
 A steady stream on a heavy road would hold a lighter road back for as long as
 the stream lasts.
 Courtesy prevents that, see below.
