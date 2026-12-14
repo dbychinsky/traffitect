@@ -1,0 +1,157 @@
+import type { RoadNetwork } from '#/roads/network';
+import type { RoadPoint } from '#/roads/model';
+
+/**
+ * Describes a labelled landmark on a scenario map.
+ */
+export interface ScenarioArea {
+    readonly id: string;
+    readonly label: string;
+    readonly position: RoadPoint;
+}
+
+/**
+ * Describes the initial state of a playable scenario.
+ */
+export interface ScenarioDefinition {
+    readonly id: string;
+    readonly name: string;
+    readonly description: string;
+    readonly initialNetwork: RoadNetwork;
+    readonly initialCamera: {
+        readonly position: readonly [number, number, number];
+        readonly target: readonly [number, number, number];
+    };
+    readonly areas: readonly ScenarioArea[];
+}
+
+const nodes = Object.freeze([
+    Object.freeze({ id: 'west', point: Object.freeze({ x: -18, z: 0 }) }),
+    Object.freeze({
+        id: 'residential-junction',
+        point: Object.freeze({ x: -9, z: 0 }),
+    }),
+    Object.freeze({
+        id: 'central-junction',
+        point: Object.freeze({ x: 0, z: 0 }),
+    }),
+    Object.freeze({
+        id: 'employment-junction',
+        point: Object.freeze({ x: 9, z: 1 }),
+    }),
+    Object.freeze({ id: 'east', point: Object.freeze({ x: 18, z: 2 }) }),
+    Object.freeze({
+        id: 'residential-north',
+        point: Object.freeze({ x: -10, z: -9 }),
+    }),
+    Object.freeze({
+        id: 'residential-south',
+        point: Object.freeze({ x: -8, z: 8 }),
+    }),
+    Object.freeze({
+        id: 'central-south',
+        point: Object.freeze({ x: 1, z: 9 }),
+    }),
+    Object.freeze({
+        id: 'employment-north',
+        point: Object.freeze({ x: 10, z: -9 }),
+    }),
+    Object.freeze({
+        id: 'employment-south',
+        point: Object.freeze({ x: 8, z: 9 }),
+    }),
+]);
+
+const segments = Object.freeze([
+    Object.freeze({
+        id: 'western-connection',
+        startNodeId: 'west',
+        endNodeId: 'residential-junction',
+        profile: 'four-lane' as const,
+    }),
+    Object.freeze({
+        id: 'western-main',
+        startNodeId: 'residential-junction',
+        endNodeId: 'central-junction',
+        profile: 'four-lane' as const,
+    }),
+    Object.freeze({
+        id: 'bottleneck',
+        startNodeId: 'central-junction',
+        endNodeId: 'employment-junction',
+        profile: 'two-lane' as const,
+    }),
+    Object.freeze({
+        id: 'eastern-connection',
+        startNodeId: 'employment-junction',
+        endNodeId: 'east',
+        profile: 'four-lane' as const,
+    }),
+    Object.freeze({
+        id: 'residential-north-road',
+        startNodeId: 'residential-north',
+        endNodeId: 'residential-junction',
+        profile: 'two-lane' as const,
+    }),
+    Object.freeze({
+        id: 'residential-south-road',
+        startNodeId: 'residential-junction',
+        endNodeId: 'residential-south',
+        profile: 'two-lane' as const,
+    }),
+    Object.freeze({
+        id: 'central-south-road',
+        startNodeId: 'central-junction',
+        endNodeId: 'central-south',
+        profile: 'two-lane' as const,
+    }),
+    Object.freeze({
+        id: 'employment-north-road',
+        startNodeId: 'employment-north',
+        endNodeId: 'employment-junction',
+        profile: 'two-lane' as const,
+    }),
+    Object.freeze({
+        id: 'employment-south-road',
+        startNodeId: 'employment-junction',
+        endNodeId: 'employment-south',
+        profile: 'two-lane' as const,
+    }),
+]);
+
+/**
+ * Defines a compact urban network for the first scenario.
+ */
+export const MORNING_RUSH: ScenarioDefinition = Object.freeze({
+    id: 'morning-rush',
+    name: 'Morning Rush',
+    description:
+        'Observe traffic on the main road and explore ways to improve the network.',
+    initialNetwork: Object.freeze({ nodes, segments }),
+    initialCamera: Object.freeze({
+        position: Object.freeze([24, 38, 28] as const),
+        target: Object.freeze([0, 0, 0] as const),
+    }),
+    areas: Object.freeze([
+        Object.freeze({
+            id: 'residential',
+            label: 'Residential area',
+            position: Object.freeze({ x: -13, z: -6 }),
+        }),
+        Object.freeze({
+            id: 'employment',
+            label: 'Employment area',
+            position: Object.freeze({ x: 13, z: -6 }),
+        }),
+        Object.freeze({
+            id: 'west-connection',
+            label: 'West connection',
+            position: Object.freeze({ x: -18, z: 0 }),
+        }),
+        Object.freeze({
+            id: 'east-connection',
+            label: 'East connection',
+            position: Object.freeze({ x: 18, z: 2 }),
+        }),
+    ]),
+});
