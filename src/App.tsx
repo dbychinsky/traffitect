@@ -22,6 +22,9 @@ const DevAsymmetricGeometryFixturePage = import.meta.env.DEV
     ? lazy(() => import('#/scene/dev/AsymmetricGeometryFixturePage'))
     : null;
 const DEV_ASYMMETRIC_GEOMETRY_PATH: string = '/dev/asymmetric-geometry';
+const DevLaneChangeFixturePage = import.meta.env.DEV
+    ? lazy(() => import('#/scene/dev/LaneChangeFixturePage'))
+    : null;
 
 /**
  * Renders the application shell with the city scene and its controls.
@@ -35,6 +38,24 @@ export default function App(): ReactElement {
         (state) => state.toggleTrafficLocations,
     );
     const interfaceLayout = useInterfaceLayout();
+
+    if (
+        import.meta.env.DEV &&
+        window.location.pathname === '/dev/lane-change' &&
+        DevLaneChangeFixturePage !== null
+    ) {
+        return (
+            <Suspense
+                fallback={
+                    <div className={styles.sceneLoading} role="status">
+                        Loading lane change fixture…
+                    </div>
+                }
+            >
+                <DevLaneChangeFixturePage />
+            </Suspense>
+        );
+    }
 
     if (
         import.meta.env.DEV &&

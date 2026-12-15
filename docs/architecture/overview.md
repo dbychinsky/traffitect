@@ -541,6 +541,12 @@ vehicle data.
   This is not enabled in Sandbox or Morning Rush.
   Marking eligibility, multi-vehicle lane-change safety, autonomous decisions,
   turn signals, and active maneuver reconciliation are not implemented.
+  The development-only `/dev/lane-change` page renders this simulation on
+  straight and curved four-lane roads.
+  It exposes left and right requests, pause, reset, and an optional trajectory.
+  White diagnostic lines indicate lane centers, not road markings.
+  The fixture has one vehicle and a fixed destination reachable from both
+  adjacent lanes.
 - `src/traffic/vehicles/vehicleSimulation.ts` runs multiple vehicles
   independently of React and Three.js through one deterministic fixed-step
   update.
