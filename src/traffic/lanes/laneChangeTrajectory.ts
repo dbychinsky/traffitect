@@ -26,6 +26,20 @@ export interface LaneChangeTrajectoryRequest {
     readonly longitudinalDistance: number;
     readonly vehicleLength: number;
     readonly vehicleWidth: number;
+    /**
+     * Supplies the active route path when it starts inside the source lane.
+     */
+    readonly entryPath?: {
+        readonly metrics: VehiclePathMetrics;
+        readonly distance: number;
+    };
+    /**
+     * Supplies a continuation path and its absolute target-lane start distance.
+     */
+    readonly exitPath?: {
+        readonly metrics: VehiclePathMetrics;
+        readonly laneStartDistance: number;
+    };
 }
 
 /**
@@ -69,8 +83,8 @@ const MINIMUM_SAMPLES: number = 32;
  * The existing pavement checker tests sampled footprints, not a continuous
  * swept volume.
  * Curves that fail the correspondence or containment checks are rejected.
- * Endpoint directions match the vehicle path sampler on the full lane
- * centerlines.
+ * Endpoint directions match the supplied route paths, or the full lane
+ * centerlines when route paths are not supplied.
  */
 export function buildLaneChangeTrajectory(
     request: LaneChangeTrajectoryRequest,
@@ -158,14 +172,53 @@ function createTrajectory(
     if (sourceMetrics === null || targetMetrics === null) {
         return { success: false, reason: 'invalid-geometry' };
     }
-    const entryHeading: number = sampleVehiclePath(
-        sourceMetrics,
-        start.distance,
-    ).headingRadians;
-    const exitHeading: number = sampleVehiclePath(
-        targetMetrics,
-        targetEnd.distance,
-    ).headingRadians;
+    const entryPath: VehiclePathMetrics =
+        request.entryPath?.metrics ?? sourceMetrics;
+    const entryDistance: number = request.entryPath?.distance ?? start.distance;
+    if (
+        !Number.isFinite(entryDistance) ||
+        entryDistance < 0 ||
+        entryDistance > entryPath.length
+    ) {
+        return { success: false, reason: 'invalid-geometry' };
+    }
+    const entrySample = sampleVehiclePath(entryPath, entryDistance);
+    if (
+        !Number.isFinite(entrySample.headingRadians) ||
+        !Number.isFinite(entrySample.position.x) ||
+        !Number.isFinite(entrySample.position.z) ||
+        Math.hypot(
+            entrySample.position.x - start.point.x,
+            entrySample.position.z - start.point.z,
+        ) > EPSILON
+    ) {
+        return { success: false, reason: 'invalid-geometry' };
+    }
+    const entryHeading: number = entrySample.headingRadians;
+    const exitPath: VehiclePathMetrics =
+        request.exitPath?.metrics ?? targetMetrics;
+    const exitDistance: number =
+        targetEnd.distance - (request.exitPath?.laneStartDistance ?? 0);
+    if (
+        !Number.isFinite(exitDistance) ||
+        exitDistance < 0 ||
+        exitDistance > exitPath.length
+    ) {
+        return { success: false, reason: 'invalid-geometry' };
+    }
+    const exitSample = sampleVehiclePath(exitPath, exitDistance);
+    if (
+        !Number.isFinite(exitSample.headingRadians) ||
+        !Number.isFinite(exitSample.position.x) ||
+        !Number.isFinite(exitSample.position.z) ||
+        Math.hypot(
+            exitSample.position.x - targetEnd.point.x,
+            exitSample.position.z - targetEnd.point.z,
+        ) > EPSILON
+    ) {
+        return { success: false, reason: 'invalid-geometry' };
+    }
+    const exitHeading: number = exitSample.headingRadians;
     const entryTangent: RoadPoint = headingDirection(entryHeading);
     const exitTangent: RoadPoint = headingDirection(exitHeading);
     const controls: readonly [RoadPoint, RoadPoint, RoadPoint, RoadPoint] = [

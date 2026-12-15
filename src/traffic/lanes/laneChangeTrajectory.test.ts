@@ -16,11 +16,84 @@ import {
 } from '#/traffic/lanes/laneChangeTrajectory';
 import { VEHICLE_TYPES } from '#/traffic/vehicles/vehicleTypes';
 import {
+    createPathSection,
     createVehiclePathMetrics,
     sampleVehiclePath,
 } from '#/traffic/vehicles/vehiclePath';
 
 describe('lane change trajectory geometry', () => {
+    it('matches a continuation path trimmed at the target handoff', () => {
+        const request = createRequest(
+            'one-way-four-lane',
+            true,
+            'forward',
+            0,
+            1,
+        );
+        const first = buildLaneChangeTrajectory(request);
+        expect(first.success).toBe(true);
+        if (!first.success) return;
+        const target = request.graph.lanes.find(
+            (lane) => lane.id === request.targetLaneId,
+        )!;
+        const full = createVehiclePathMetrics(target.centerline)!;
+        const section = createPathSection(
+            target.centerline,
+            first.targetEndDistance,
+            full.length,
+        )!;
+        const trimmed = createVehiclePathMetrics(section)!;
+        const result = buildLaneChangeTrajectory({
+            ...request,
+            exitPath: {
+                metrics: trimmed,
+                laneStartDistance: first.targetEndDistance,
+            },
+        });
+        expect(result.success).toBe(true);
+        if (!result.success) return;
+        const maneuver = createVehiclePathMetrics(result.points)!;
+        const actual = sampleVehiclePath(maneuver, maneuver.length);
+        const expected = sampleVehiclePath(trimmed, 0);
+        expect(actual.headingRadians).toBeCloseTo(expected.headingRadians, 8);
+        expect(actual.position.x).toBeCloseTo(expected.position.x, 8);
+        expect(actual.position.z).toBeCloseTo(expected.position.z, 8);
+    });
+    it('matches the active trimmed route path heading at a curved entry', () => {
+        const request = createRequest(
+            'one-way-four-lane',
+            true,
+            'forward',
+            0,
+            1,
+        );
+        const source = request.graph.lanes.find(
+            (lane) => lane.id === request.sourceLaneId,
+        )!;
+        const full = createVehiclePathMetrics(source.centerline)!;
+        const section = createPathSection(
+            source.centerline,
+            11.99,
+            full.length,
+        )!;
+        const trimmed = createVehiclePathMetrics(section)!;
+        const actual = sampleVehiclePath(
+            trimmed,
+            request.startDistance - 11.99,
+        );
+        const result = buildLaneChangeTrajectory({
+            ...request,
+            entryPath: {
+                metrics: trimmed,
+                distance: request.startDistance - 11.99,
+            },
+        });
+        expect(result.success).toBe(true);
+        if (!result.success) return;
+        const maneuver = createVehiclePathMetrics(result.points)!;
+        const entry = sampleVehiclePath(maneuver, 0);
+        expect(entry.headingRadians).toBeCloseTo(actual.headingRadians, 8);
+    });
     it('matches sampled curved lane headings and positions at both handoffs', () => {
         const request = createRequest(
             'one-way-four-lane',
@@ -205,6 +278,16 @@ describe('lane change trajectory geometry', () => {
 
     it('rejects malformed or mismatched road geometry', () => {
         const request = createRequest('four-lane', false, 'forward', 0, 1);
+        const wrongPath = createVehiclePathMetrics([
+            { x: 0, z: 100 },
+            { x: 40, z: 100 },
+        ])!;
+        expect(
+            buildLaneChangeTrajectory({
+                ...request,
+                entryPath: { metrics: wrongPath, distance: 12 },
+            }),
+        ).toEqual({ success: false, reason: 'invalid-geometry' });
         const graph = {
             ...request.graph,
             lanes: request.graph.lanes.map((lane) =>
