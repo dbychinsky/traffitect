@@ -4,6 +4,7 @@
   --primitive-color-white: #f4f7f8;
   --primitive-color-slate300: #afbdc5;
   --primitive-color-blue500: #4f9dcc;
+  --primitive-color-moss500: #6da182;
   --primitive-color-panelSurface: color(srgb 0.063 0.098 0.129 / 0.82);
   --primitive-color-panelBorder: color(srgb 0.804 0.871 0.902 / 0.18);
   --primitive-color-black: color(srgb 0 0 0 / 0.18);
@@ -19,6 +20,9 @@
   --primitive-radius-hud: 6px;
   --primitive-radius-hudControl: 4px;
   --primitive-shadow-panel: 0px 16px 48px 0px color(srgb 0 0 0 / 0.18);
+  --semantic-color-scenarioLocation-residential: var(--primitive-color-moss500);
+  --semantic-color-scenarioLocation-employment: var(--primitive-color-blue500);
+  --semantic-color-scenarioLocation-external: var(--primitive-color-slate300);
   --semantic-color-sceneBackground: var(--primitive-color-slate900);
   --semantic-color-textPrimary: var(--primitive-color-slate50);
   --semantic-color-textMuted: var(--primitive-color-slate300);

@@ -8,6 +8,10 @@ import { Box3, Raycaster, Vector3, type Camera } from 'three';
 import { MORNING_RUSH } from '#/gameplay/morningRush';
 import { useGameModeStore } from '#/gameplay/gameModeStore';
 import {
+    getScenarioCameraLookAt,
+    getScenarioCameraMaximumDistance,
+} from '#/scene/camera/scenarioCameraFraming';
+import {
     useEffect,
     useMemo,
     useRef,
@@ -124,6 +128,13 @@ export function MapCameraControls(): ReactElement {
     const lastScenarioCameraRevision: RefObject<number> = useRef<number>(0);
     const camera = useThree((state) => state.camera);
     const canvas: HTMLCanvasElement = useThree((state) => state.gl.domElement);
+    const isMorningRush: boolean = useGameModeStore(
+        (state) => state.mode === 'morning-rush',
+    );
+    const cameraAspectRatio: number = canvas.clientWidth / canvas.clientHeight;
+    const maximumCameraDistance: number = isMorningRush
+        ? getScenarioCameraMaximumDistance(cameraAspectRatio)
+        : CAMERA_MAX_DISTANCE;
     const touchCameraGesture: RefObject<TouchCameraGesture> =
         useRef<TouchCameraGesture>(new TouchCameraGesture());
     const touchGestureOwnership: RefObject<TouchGestureOwnership> =
@@ -451,7 +462,16 @@ export function MapCameraControls(): ReactElement {
         if (cameraRevision !== lastScenarioCameraRevision.current) {
             lastScenarioCameraRevision.current = cameraRevision;
             const { position, target } = MORNING_RUSH.initialCamera;
-            void controls.setLookAt(...position, ...target, false);
+            const lookAt = getScenarioCameraLookAt(
+                canvas.clientWidth / canvas.clientHeight,
+                position,
+                target,
+            );
+            void controls.setLookAt(
+                ...lookAt.position,
+                ...lookAt.target,
+                false,
+            );
         }
         applyPendingCameraCommand(controls, lastCameraCommandId);
 
@@ -503,7 +523,7 @@ export function MapCameraControls(): ReactElement {
         <CameraControls
             ref={controlsRef}
             makeDefault
-            maxDistance={CAMERA_MAX_DISTANCE}
+            maxDistance={maximumCameraDistance}
             maxPolarAngle={CAMERA_MAX_POLAR_ANGLE}
             boundaryFriction={CAMERA_BOUNDARY_FRICTION}
             minDistance={CAMERA_MIN_DISTANCE}

@@ -4,10 +4,18 @@ import { useGameModeStore } from '#/gameplay/gameModeStore';
 import { HudPanel } from '#/components/Hud/HudPanel';
 import styles from './GameModePanel.module.css';
 
+interface GameModePanelProps {
+    readonly isTrafficLocationsVisible: boolean;
+    readonly onToggleTrafficLocations: () => void;
+}
+
 /**
  * Selects the scenario and confirms actions that discard its current edits.
  */
-export function GameModePanel(): ReactElement {
+export function GameModePanel({
+    isTrafficLocationsVisible,
+    onToggleTrafficLocations,
+}: GameModePanelProps): ReactElement {
     const mode = useGameModeStore((state) => state.mode);
     const loadMorningRush = useGameModeStore((state) => state.loadMorningRush);
     const restartScenario = useGameModeStore((state) => state.restartScenario);
@@ -33,6 +41,14 @@ export function GameModePanel(): ReactElement {
             ) : (
                 <>
                     <p>{MORNING_RUSH.name}</p>
+                    <label className={styles.visibilityToggle}>
+                        <input
+                            checked={isTrafficLocationsVisible}
+                            onChange={onToggleTrafficLocations}
+                            type="checkbox"
+                        />
+                        Show traffic locations
+                    </label>
                     <button
                         type="button"
                         onClick={() => {

@@ -24,10 +24,12 @@ import styles from './CityScene.module.css';
 
 interface SceneContentProps {
     readonly isLaneOverlayVisible: boolean;
+    readonly isTrafficLocationsVisible: boolean;
 }
 
 function SceneContent({
     isLaneOverlayVisible,
+    isTrafficLocationsVisible,
 }: SceneContentProps): ReactElement {
     const network = useRoadEditorStore((state) => state.network);
 
@@ -51,7 +53,9 @@ function SceneContent({
             </mesh>
             <BuildAreaBoundary />
             <SceneErrorBoundary label="Road network" resetKey={network}>
-                <RoadNetwork />
+                <RoadNetwork
+                    isTrafficLocationsVisible={isTrafficLocationsVisible}
+                />
             </SceneErrorBoundary>
             <SceneErrorBoundary label="Vehicle traffic" resetKey={network}>
                 <RouteOverlay />
@@ -105,6 +109,7 @@ function SceneDevDiagnostics(): null {
 
 interface CitySceneProps {
     readonly isLaneOverlayVisible: boolean;
+    readonly isTrafficLocationsVisible: boolean;
 }
 
 /**
@@ -112,6 +117,7 @@ interface CitySceneProps {
  */
 export function CityScene({
     isLaneOverlayVisible,
+    isTrafficLocationsVisible,
 }: CitySceneProps): ReactElement {
     return (
         <Canvas
@@ -123,7 +129,10 @@ export function CityScene({
                 position: CAMERA_INITIAL_POSITION,
             }}
         >
-            <SceneContent isLaneOverlayVisible={isLaneOverlayVisible} />
+            <SceneContent
+                isLaneOverlayVisible={isLaneOverlayVisible}
+                isTrafficLocationsVisible={isTrafficLocationsVisible}
+            />
         </Canvas>
     );
 }

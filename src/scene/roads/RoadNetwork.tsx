@@ -85,6 +85,8 @@ import { buildPedestrianCrossingSignAssemblies } from '#/roads/pedestrianCrossin
 import { buildLaneUseControlSigns } from '#/roads/laneUseControlSigns';
 import { createLaneUseControlSignContext } from '#/scene/roads/laneUseControlSignResolution';
 import { buildLaneGraph, type LaneGraph } from '#/traffic/lanes/laneGraph';
+import { ScenarioTrafficLocations } from '#/scene/ScenarioTrafficLocations';
+import { useGameModeStore } from '#/gameplay/gameModeStore';
 import {
     getRoadMaximumPavementOffset,
     isAsymmetricRoadProfile,
@@ -149,7 +151,11 @@ const EMPTY_ROAD_MARKINGS: readonly RoadMarking[] = Object.freeze([]);
 /**
  * Renders committed roads, intersections, and the active construction draft.
  */
-export function RoadNetwork(): ReactElement {
+export function RoadNetwork({
+    isTrafficLocationsVisible,
+}: {
+    readonly isTrafficLocationsVisible: boolean;
+}): ReactElement {
     const draft: RoadDraft | null = useRoadEditorStore((state) => state.draft);
     const isRoadToolActive: boolean = useRoadEditorStore(
         (state) => state.isRoadToolActive,
@@ -159,6 +165,9 @@ export function RoadNetwork(): ReactElement {
     );
     const network: RoadNetworkData = useRoadEditorStore(
         (state) => state.network,
+    );
+    const isMorningRush: boolean = useGameModeStore(
+        (state) => state.mode === 'morning-rush',
     );
     const selectedRoadShape: RoadShape = useRoadEditorStore(
         (state) => state.selectedRoadShape,
@@ -398,6 +407,13 @@ export function RoadNetwork(): ReactElement {
 
     return (
         <group>
+            {isMorningRush ? (
+                <ScenarioTrafficLocations
+                    graph={laneGraph}
+                    isVisible={isTrafficLocationsVisible}
+                    network={network}
+                />
+            ) : null}
             {layout.sections.map((section) => (
                 <CommittedRoadSection
                     key={section.id}

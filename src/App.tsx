@@ -9,6 +9,7 @@ import {
 } from '#/components/Hud';
 import { useInterfaceLayout } from '#/components/Hud/useInterfaceLayout';
 import { GameModePanel } from '#/components/Hud/GameModePanel';
+import { useGameModeStore } from '#/gameplay/gameModeStore';
 import styles from './App.module.css';
 
 const CityScene = lazy(() =>
@@ -26,6 +27,12 @@ const DEV_ASYMMETRIC_GEOMETRY_PATH: string = '/dev/asymmetric-geometry';
  */
 export default function App(): ReactElement {
     const [isLaneOverlayVisible, setLaneOverlayVisible] = useState(false);
+    const isTrafficLocationsVisible = useGameModeStore(
+        (state) => state.isTrafficLocationsVisible,
+    );
+    const toggleTrafficLocations = useGameModeStore(
+        (state) => state.toggleTrafficLocations,
+    );
     const interfaceLayout = useInterfaceLayout();
 
     if (
@@ -56,11 +63,17 @@ export default function App(): ReactElement {
                         </div>
                     }
                 >
-                    <CityScene isLaneOverlayVisible={isLaneOverlayVisible} />
+                    <CityScene
+                        isLaneOverlayVisible={isLaneOverlayVisible}
+                        isTrafficLocationsVisible={isTrafficLocationsVisible}
+                    />
                 </Suspense>
             </main>
             <div className={styles.hud}>
-                <GameModePanel />
+                <GameModePanel
+                    isTrafficLocationsVisible={isTrafficLocationsVisible}
+                    onToggleTrafficLocations={toggleTrafficLocations}
+                />
                 {interfaceLayout === 'mobile' ? (
                     <MobileHud />
                 ) : (

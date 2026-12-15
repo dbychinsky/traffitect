@@ -1,0 +1,81 @@
+.labelAnchor,
+.markerAnchor {
+    pointer-events: none;
+    user-select: none;
+}
+
+.label {
+    display: grid;
+    gap: 0.1rem;
+    min-width: max-content;
+    padding: 0.25rem 0.5rem;
+    border: 1px solid var(--color-hud-control-border);
+    border-left: 3px solid var(--location-accent);
+    border-radius: var(--radius-hud-control);
+    background: color-mix(in srgb, var(--color-hud-surface) 82%, transparent);
+    box-shadow: var(--shadow-panel);
+    color: var(--color-text-primary);
+    font-size: 0.72rem;
+    font-weight: 650;
+    line-height: 1.2;
+    text-align: center;
+}
+
+.residential {
+    --location-accent: var(--color-scenario-location-residential);
+}
+
+.employment {
+    --location-accent: var(--color-scenario-location-employment);
+}
+
+.externalConnection {
+    --location-accent: var(--color-scenario-location-external);
+}
+
+.unavailableLabel {
+    color: var(--color-text-muted);
+    font-size: 0.62rem;
+    font-weight: 500;
+}
+
+.accessMarkers {
+    display: flex;
+    gap: 0.15rem;
+    align-items: center;
+}
+
+.accessMarker {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.35rem;
+    min-height: 1.05rem;
+    padding: 0.05rem 0.2rem;
+    border: 1px solid var(--location-accent);
+    border-radius: 999px;
+    background: var(--color-hud-surface);
+    color: var(--color-text-primary);
+    font-size: 0.55rem;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.availableMarker {
+    opacity: 0.92;
+}
+
+.unavailableMarker {
+    border-color: var(--color-text-muted);
+    color: var(--color-text-muted);
+    opacity: 0.64;
+    text-decoration: line-through;
+}
+
+@media (max-width: 767px), (max-height: 500px) {
+    .label {
+        padding: 0.2rem 0.36rem;
+        font-size: 0.65rem;
+        transform: translateY(-2.5rem);
+    }
+}

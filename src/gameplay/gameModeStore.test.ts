@@ -41,6 +41,7 @@ describe('game mode switching', () => {
 
     it('restarts the scenario without changing its initial definition', () => {
         useGameModeStore.getState().loadMorningRush();
+        useGameModeStore.getState().toggleTrafficLocations();
         useRoadEditorStore.getState().replaceNetwork(createRoadNetwork());
         const revision = useGameModeStore.getState().cameraRevision;
 
@@ -50,6 +51,9 @@ describe('game mode switching', () => {
         );
         expect(useRoadEditorStore.getState().undoStack).toEqual([]);
         expect(useGameModeStore.getState().cameraRevision).toBe(revision + 1);
+        expect(useGameModeStore.getState().isTrafficLocationsVisible).toBe(
+            true,
+        );
         expect(MORNING_RUSH.initialNetwork.segments.length).toBeGreaterThan(0);
     });
 

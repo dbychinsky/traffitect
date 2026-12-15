@@ -17,9 +17,11 @@ export interface GameModeState {
     readonly mode: 'sandbox' | 'morning-rush';
     readonly sandbox: EditorSnapshot | null;
     readonly cameraRevision: number;
+    readonly isTrafficLocationsVisible: boolean;
     loadMorningRush: () => void;
     restartScenario: () => void;
     returnToSandbox: () => void;
+    toggleTrafficLocations: () => void;
 }
 
 function resetTraffic(): void {
@@ -52,6 +54,7 @@ export const useGameModeStore: UseBoundStore<StoreApi<GameModeState>> =
         mode: 'sandbox',
         sandbox: null,
         cameraRevision: 0,
+        isTrafficLocationsVisible: true,
         loadMorningRush: () => {
             if (get().mode !== 'sandbox') return;
             const { network, undoStack, redoStack } =
@@ -62,19 +65,31 @@ export const useGameModeStore: UseBoundStore<StoreApi<GameModeState>> =
                 mode: 'morning-rush',
                 sandbox: { network, undoStack, redoStack },
                 cameraRevision: state.cameraRevision + 1,
+                isTrafficLocationsVisible: true,
             }));
         },
         restartScenario: () => {
             if (get().mode !== 'morning-rush') return;
             resetTraffic();
             restoreEditor(initialScenario());
-            set((state) => ({ cameraRevision: state.cameraRevision + 1 }));
+            set((state) => ({
+                cameraRevision: state.cameraRevision + 1,
+                isTrafficLocationsVisible: true,
+            }));
         },
         returnToSandbox: () => {
             const snapshot = get().sandbox;
             if (get().mode !== 'morning-rush' || snapshot === null) return;
             resetTraffic();
             restoreEditor(snapshot);
-            set({ mode: 'sandbox', sandbox: null });
+            set({
+                mode: 'sandbox',
+                sandbox: null,
+                isTrafficLocationsVisible: true,
+            });
         },
+        toggleTrafficLocations: () =>
+            set((state) => ({
+                isTrafficLocationsVisible: !state.isTrafficLocationsVisible,
+            })),
     }));

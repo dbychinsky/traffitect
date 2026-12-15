@@ -9,6 +9,15 @@
     --color-panel-surface: var(--component-panel-surface);
     --color-panel-border: var(--component-panel-border);
     --color-road-tool-accent: var(--semantic-color-roadToolAccent);
+    --color-scenario-location-residential: var(
+        --semantic-color-scenarioLocation-residential
+    );
+    --color-scenario-location-employment: var(
+        --semantic-color-scenarioLocation-employment
+    );
+    --color-scenario-location-external: var(
+        --semantic-color-scenarioLocation-external
+    );
     --space-1: var(--semantic-spacing-xs);
     --space-2: var(--semantic-spacing-sm);
     --space-4: var(--semantic-spacing-md);

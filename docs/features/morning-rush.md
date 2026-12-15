@@ -87,4 +87,20 @@ player-facing statistics dashboard.
 It records requested, pending, spawned, and completed trips by relationship,
 as well as unavailable-route checks, blocked spawn attempts, and pending-limit
 rejections.
-The area labels remain unrendered.
+
+## Location presentation
+
+The scenario interface displays all four semantic traffic locations.
+Residential and employment locations use muted green and blue accents.
+External connections use neutral styling.
+Each location has compact arrival (`IN`) and departure (`OUT`) markers at its
+configured road access points.
+Access markers resolve from the current road network and lane graph.
+Unavailable access is shown as inactive, while location labels retain a
+last-known anchor if a referenced node is removed.
+The Show traffic locations checkbox hides labels and access markers without
+changing traffic demand or simulation state.
+The presentation is scenario-only and returns to its visible default after
+loading or restarting Morning Rush.
+The initial scenario camera zooms out on narrow portrait screens to keep all
+four location labels in view.
