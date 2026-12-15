@@ -110,6 +110,13 @@ protected.
 The entering vehicle must still have receiving-lane capacity and satisfy its
 own STOP, signal, and geometric conflict checks.
 
+A stationary, uncommitted priority vehicle also does not block a conflicting
+approach when another vehicle already occupies a movement that prevents the
+priority vehicle from entering.
+The occupied movement must not conflict with the entering vehicle and must not
+originate from its approach lane.
+The entering vehicle must still satisfy all other admission checks.
+
 A steady stream on a heavy road would hold a lighter road back for as long as
 the stream lasts.
 Courtesy prevents that, see below.

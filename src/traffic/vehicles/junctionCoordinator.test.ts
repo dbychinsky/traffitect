@@ -22,8 +22,101 @@ import {
 } from '#/traffic/vehicles/junctionCoordinator';
 import type { TrafficSignalAdmission } from '#/traffic/signals/trafficSignalAdmission';
 import { createCourtesyConfiguration } from '#/traffic/vehicles/junctionCourtesy';
+import { MORNING_RUSH } from '#/gameplay/morningRush';
 
 describe('JunctionCoordinator', () => {
+    it('admits a safe movement when its priority competitor is blocked by a different occupied movement', () => {
+        const { coordinator, priority, yielding, occupant } =
+            createOccupiedPriorityJunction();
+        const yieldingVehicle = createStandingApproach(yielding, 'yielding');
+        const priorityVehicle = createStandingApproach(priority, 'priority');
+        const occupiedVehicle: JunctionVehicleState = {
+            connectionId: occupant.id,
+            id: 'occupant',
+            isInConnection: true,
+        };
+        const decision = coordinator.getAdmissionDecision([
+            yieldingVehicle,
+            priorityVehicle,
+            occupiedVehicle,
+        ]);
+        expect(decision.yieldingVehicleIds).not.toContain('yielding');
+        expect(decision.yieldingVehicleIds).toContain('priority');
+        const nextDecision = coordinator.getAdmissionDecision([
+            yieldingVehicle,
+            priorityVehicle,
+            occupiedVehicle,
+        ]);
+        expect(nextDecision.yieldingVehicleIds).not.toContain('yielding');
+        expect(nextDecision.yieldingVehicleIds).toContain('priority');
+    });
+
+    it('does not waive priority for a committed competitor blocked by an occupant', () => {
+        const { coordinator, priority, yielding, occupant } =
+            createOccupiedPriorityJunction();
+        const decision = coordinator.getAdmissionDecision([
+            createStandingApproach(yielding, 'yielding'),
+            {
+                ...createStandingApproach(priority, 'priority'),
+                isCommittedToEntry: true,
+            },
+            { connectionId: occupant.id, id: 'occupant', isInConnection: true },
+        ]);
+        expect(decision.yieldingVehicleIds).toContain('yielding');
+    });
+
+    it('does not admit a movement that conflicts with the junction occupant', () => {
+        const { coordinator, priority, yielding } =
+            createOccupiedPriorityJunction();
+        const decision = coordinator.getAdmissionDecision([
+            createStandingApproach(yielding, 'yielding'),
+            { connectionId: priority.id, id: 'occupant', isInConnection: true },
+        ]);
+        expect(decision.yieldingVehicleIds).toContain('yielding');
+    });
+
+    it('retains the grant while a formerly blocked priority vehicle becomes available', () => {
+        const { coordinator, priority, yielding, occupant } =
+            createOccupiedPriorityJunction();
+        const yieldingVehicle = createStandingApproach(yielding, 'yielding');
+        const priorityVehicle = createStandingApproach(priority, 'priority');
+        expect(
+            coordinator.getAdmissionDecision([
+                yieldingVehicle,
+                priorityVehicle,
+                {
+                    connectionId: occupant.id,
+                    id: 'occupant',
+                    isInConnection: true,
+                },
+            ]).yieldingVehicleIds,
+        ).not.toContain('yielding');
+        const decision = coordinator.getAdmissionDecision([
+            { ...yieldingVehicle, isCommittedToEntry: true },
+            priorityVehicle,
+        ]);
+        expect(decision.yieldingVehicleIds).toContain('priority');
+        expect(decision.yieldingVehicleIds).not.toContain('yielding');
+    });
+
+    it('restores priority after the occupant leaves if the yielding driver can still stop', () => {
+        const { coordinator, priority, yielding, occupant } =
+            createOccupiedPriorityJunction();
+        const yieldingVehicle = createStandingApproach(yielding, 'yielding');
+        const priorityVehicle = createStandingApproach(priority, 'priority');
+        coordinator.getAdmissionDecision([
+            yieldingVehicle,
+            priorityVehicle,
+            { connectionId: occupant.id, id: 'occupant', isInConnection: true },
+        ]);
+        const decision = coordinator.getAdmissionDecision([
+            yieldingVehicle,
+            priorityVehicle,
+        ]);
+        expect(decision.yieldingVehicleIds).toContain('yielding');
+        expect(decision.yieldingVehicleIds).not.toContain('priority');
+    });
+
     it('admits a safe movement past a stationary priority vehicle with a blocked exit', () => {
         const { coordinator, priority, yielding } =
             createRightHandPriorityJunction();
@@ -1895,6 +1988,87 @@ function createRightHandPriorityJunction(): {
     }
 
     return { coordinator: new JunctionCoordinator(graph), priority, yielding };
+}
+
+function createOccupiedPriorityJunction(): {
+    readonly coordinator: JunctionCoordinator;
+    readonly priority: LaneConnection;
+    readonly yielding: LaneConnection;
+    readonly occupant: LaneConnection;
+} {
+    const graph = buildLaneGraph(MORNING_RUSH.initialNetwork);
+    const controls = [
+        {
+            control: 'yield' as const,
+            nodeId: 'residential-junction',
+            segmentId: 'western-connection',
+        },
+        {
+            control: 'yield' as const,
+            nodeId: 'residential-junction',
+            segmentId: 'western-main',
+        },
+    ];
+    const decisions = buildIntersectionPriorities(
+        graph,
+        buildIntersectionConflicts(graph),
+        [],
+        controls,
+    ).decisions;
+    const conflicts = (first: string, second: string): boolean =>
+        decisions.some(
+            (decision) =>
+                (decision.firstConnectionId === first &&
+                    decision.secondConnectionId === second) ||
+                (decision.firstConnectionId === second &&
+                    decision.secondConnectionId === first),
+        );
+    for (const decision of decisions) {
+        if (
+            decision.nodeId !== 'residential-junction' ||
+            decision.reason !== 'traffic-sign-control'
+        )
+            continue;
+        const yieldingId =
+            decision.decision === 'first-yields'
+                ? decision.firstConnectionId
+                : decision.secondConnectionId;
+        const priorityId =
+            decision.decision === 'first-yields'
+                ? decision.secondConnectionId
+                : decision.firstConnectionId;
+        const yielding = graph.connections.find(
+            (connection) => connection.id === yieldingId,
+        );
+        const priority = graph.connections.find(
+            (connection) => connection.id === priorityId,
+        );
+        const occupant = graph.connections.find(
+            (connection) =>
+                connection.nodeId === 'residential-junction' &&
+                connection.id !== yieldingId &&
+                connection.id !== priorityId &&
+                conflicts(connection.id, priorityId) &&
+                !conflicts(connection.id, yieldingId),
+        );
+        if (yielding && priority && occupant) {
+            return {
+                coordinator: new JunctionCoordinator(
+                    graph,
+                    undefined,
+                    [],
+                    undefined,
+                    controls,
+                ),
+                priority,
+                yielding,
+                occupant,
+            };
+        }
+    }
+    throw new Error(
+        'Expected an occupied movement that blocks only the priority approach.',
+    );
 }
 
 function createMultipleBlockedPriorityJunction(): {

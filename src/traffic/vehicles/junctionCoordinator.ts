@@ -180,6 +180,10 @@ export class JunctionCoordinator {
     private readonly mergeFairnessWaitTicks: number;
     private readonly courtesyController: JunctionCourtesyController;
     private readonly conflictedConnectionIds: ReadonlySet<LaneConnectionId>;
+    private readonly sourceLaneByConnection: ReadonlyMap<
+        LaneConnectionId,
+        string
+    >;
     private readonly approachControlsByConnection: ReadonlyMap<
         LaneConnectionId,
         TrafficSignType
@@ -200,6 +204,12 @@ export class JunctionCoordinator {
         courtesyConfiguration?: CourtesyConfiguration,
         approachControls?: readonly ApproachControl[],
     ) {
+        this.sourceLaneByConnection = new Map(
+            graph.connections.map((connection) => [
+                connection.id,
+                connection.sourceLaneId,
+            ]),
+        );
         this.mergeFairnessWaitTicks = Math.max(
             1,
             Math.round(MERGE_FAIRNESS_WAIT_SECONDS / fixedStepSeconds),
@@ -435,7 +445,12 @@ export class JunctionCoordinator {
         for (const cycle of findYieldCycles(
             approachingVehicles,
             (first, second) =>
-                this.shouldYieldTo(first, second, blockedConnectionIds),
+                this.shouldYieldTo(
+                    first,
+                    second,
+                    blockedConnectionIds,
+                    vehicles,
+                ),
         )) {
             if (
                 cycle.some((candidate) =>
@@ -798,7 +813,12 @@ export class JunctionCoordinator {
         return vehicles.some(
             (other) =>
                 other.id !== vehicle.id &&
-                this.shouldYieldTo(vehicle, other, blockedConnectionIds),
+                this.shouldYieldTo(
+                    vehicle,
+                    other,
+                    blockedConnectionIds,
+                    vehicles,
+                ),
         );
     }
 
@@ -806,6 +826,7 @@ export class JunctionCoordinator {
         vehicle: JunctionVehicleState,
         other: JunctionVehicleState,
         blockedConnectionIds?: ReadonlySet<LaneConnectionId>,
+        vehicles: readonly JunctionVehicleState[] = [],
     ): boolean {
         if (
             vehicle.signalAdmission !== undefined ||
@@ -835,6 +856,22 @@ export class JunctionCoordinator {
             blockedConnectionIds?.has(other.connectionId) === true &&
             (other.speed ?? 0) <= ONCOMING_MINIMUM_SPEED &&
             other.isCommittedToEntry !== true
+        ) {
+            return false;
+        }
+
+        if (
+            vehicle.approachLaneId !== undefined &&
+            (other.speed ?? 0) <= ONCOMING_MINIMUM_SPEED &&
+            other.isCommittedToEntry !== true &&
+            vehicles.some(
+                (occupant) =>
+                    occupant.isInConnection &&
+                    this.sourceLaneByConnection.get(occupant.connectionId) !==
+                        vehicle.approachLaneId &&
+                    this.hasConflict(other, occupant) &&
+                    !this.hasConflict(vehicle, occupant),
+            )
         ) {
             return false;
         }
