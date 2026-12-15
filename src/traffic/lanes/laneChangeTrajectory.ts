@@ -6,6 +6,11 @@ import {
 } from '#/roads/roadGeometry';
 import { findAdjacentLane } from '#/traffic/lanes/laneAdjacency';
 import type { Lane, LaneGraph, LaneId } from '#/traffic/lanes/laneGraph';
+import {
+    createVehiclePathMetrics,
+    sampleVehiclePath,
+    type VehiclePathMetrics,
+} from '#/traffic/vehicles/vehiclePath';
 
 /**
  * Describes a requested geometric lane change.
@@ -64,6 +69,8 @@ const MINIMUM_SAMPLES: number = 32;
  * The existing pavement checker tests sampled footprints, not a continuous
  * swept volume.
  * Curves that fail the correspondence or containment checks are rejected.
+ * Endpoint directions match the vehicle path sampler on the full lane
+ * centerlines.
  */
 export function buildLaneChangeTrajectory(
     request: LaneChangeTrajectoryRequest,
@@ -142,19 +149,36 @@ function createTrajectory(
     ) {
         return { success: false, reason: 'invalid-geometry' };
     }
+    const sourceMetrics: VehiclePathMetrics | null = createVehiclePathMetrics(
+        source.centerline,
+    );
+    const targetMetrics: VehiclePathMetrics | null = createVehiclePathMetrics(
+        target.centerline,
+    );
+    if (sourceMetrics === null || targetMetrics === null) {
+        return { success: false, reason: 'invalid-geometry' };
+    }
+    const entryHeading: number = sampleVehiclePath(
+        sourceMetrics,
+        start.distance,
+    ).headingRadians;
+    const exitHeading: number = sampleVehiclePath(
+        targetMetrics,
+        targetEnd.distance,
+    ).headingRadians;
+    const entryTangent: RoadPoint = headingDirection(entryHeading);
+    const exitTangent: RoadPoint = headingDirection(exitHeading);
     const controls: readonly [RoadPoint, RoadPoint, RoadPoint, RoadPoint] = [
         start.point,
-        move(start.point, start.tangent, request.longitudinalDistance / 3),
-        move(
-            targetEnd.point,
-            targetEnd.tangent,
-            -request.longitudinalDistance / 3,
-        ),
+        move(start.point, entryTangent, request.longitudinalDistance / 3),
+        move(targetEnd.point, exitTangent, -request.longitudinalDistance / 3),
         targetEnd.point,
     ];
     const points: readonly RoadPoint[] = sampleCurve(
         controls,
         request.longitudinalDistance,
+        entryTangent,
+        exitTangent,
     );
     if (
         !hasForwardProgress(
@@ -364,27 +388,47 @@ function hasForwardProgress(
 function sampleCurve(
     controls: readonly [RoadPoint, RoadPoint, RoadPoint, RoadPoint],
     length: number,
+    entryTangent: RoadPoint,
+    exitTangent: RoadPoint,
 ): readonly RoadPoint[] {
     const count: number = Math.max(
         MINIMUM_SAMPLES,
         Math.ceil(length / SAMPLE_SPACING),
     );
-    return Array.from({ length: count + 1 }, (_, index) => {
-        const t: number = index / count;
-        const u: number = 1 - t;
-        return {
-            x:
-                u ** 3 * controls[0].x +
-                3 * u ** 2 * t * controls[1].x +
-                3 * u * t ** 2 * controls[2].x +
-                t ** 3 * controls[3].x,
-            z:
-                u ** 3 * controls[0].z +
-                3 * u ** 2 * t * controls[1].z +
-                3 * u * t ** 2 * controls[2].z +
-                t ** 3 * controls[3].z,
-        };
-    });
+    const points: RoadPoint[] = Array.from(
+        { length: count + 1 },
+        (_, index) => {
+            const t: number = index / count;
+            const u: number = 1 - t;
+            return {
+                x:
+                    u ** 3 * controls[0].x +
+                    3 * u ** 2 * t * controls[1].x +
+                    3 * u * t ** 2 * controls[2].x +
+                    t ** 3 * controls[3].x,
+                z:
+                    u ** 3 * controls[0].z +
+                    3 * u ** 2 * t * controls[1].z +
+                    3 * u * t ** 2 * controls[2].z +
+                    t ** 3 * controls[3].z,
+            };
+        },
+    );
+    const entryLength: number = Math.hypot(
+        points[1].x - points[0].x,
+        points[1].z - points[0].z,
+    );
+    const exitLength: number = Math.hypot(
+        points[count].x - points[count - 1].x,
+        points[count].z - points[count - 1].z,
+    );
+    points[1] = move(points[0], entryTangent, entryLength);
+    points[count - 1] = move(points[count], exitTangent, -exitLength);
+    return points;
+}
+
+function headingDirection(heading: number): RoadPoint {
+    return { x: Math.cos(heading), z: Math.sin(heading) };
 }
 
 function move(

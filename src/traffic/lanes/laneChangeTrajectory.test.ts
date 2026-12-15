@@ -21,6 +21,44 @@ import {
 } from '#/traffic/vehicles/vehiclePath';
 
 describe('lane change trajectory geometry', () => {
+    it('matches sampled curved lane headings and positions at both handoffs', () => {
+        const request = createRequest(
+            'one-way-four-lane',
+            true,
+            'forward',
+            0,
+            1,
+        );
+        const result = buildLaneChangeTrajectory(request);
+        expect(result.success).toBe(true);
+        if (!result.success) return;
+        const source = request.graph.lanes.find(
+            (lane) => lane.id === request.sourceLaneId,
+        )!;
+        const target = request.graph.lanes.find(
+            (lane) => lane.id === request.targetLaneId,
+        )!;
+        const sourceSample = sampleVehiclePath(
+            createVehiclePathMetrics(source.centerline)!,
+            request.startDistance,
+        );
+        const targetSample = sampleVehiclePath(
+            createVehiclePathMetrics(target.centerline)!,
+            result.targetEndDistance,
+        );
+        const maneuver = createVehiclePathMetrics(result.points)!;
+        const entry = sampleVehiclePath(maneuver, 0);
+        const exit = sampleVehiclePath(maneuver, maneuver.length);
+        expect(entry.position.x).toBeCloseTo(sourceSample.position.x, 8);
+        expect(entry.position.z).toBeCloseTo(sourceSample.position.z, 8);
+        expect(entry.headingRadians).toBeCloseTo(
+            sourceSample.headingRadians,
+            8,
+        );
+        expect(exit.position.x).toBeCloseTo(targetSample.position.x, 8);
+        expect(exit.position.z).toBeCloseTo(targetSample.position.z, 8);
+        expect(exit.headingRadians).toBeCloseTo(targetSample.headingRadians, 8);
+    });
     it.each([
         ['four-lane', false, 'forward', 0, 1],
         ['four-lane', false, 'backward', 1, 0],
