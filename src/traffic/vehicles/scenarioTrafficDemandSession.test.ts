@@ -62,6 +62,172 @@ describe('ScenarioTrafficDemandSession', () => {
         }
     });
 
+    it('reports the requested distribution before and after live weight updates', () => {
+        const network: RoadNetwork = MORNING_RUSH.initialNetwork;
+        const graph: LaneGraph = buildLaneGraph(network);
+        const firstSession: ScenarioTrafficDemandSession =
+            createMorningRushSession(network, graph);
+        const secondSession: ScenarioTrafficDemandSession =
+            createMorningRushSession(network, graph);
+        const simulation = new VehicleSimulation(graph);
+        const generator = createGenerator(graph);
+        const secondSimulation = new VehicleSimulation(graph);
+        const secondGenerator = createGenerator(graph);
+
+        for (let interval: number = 0; interval < 1000; interval += 1) {
+            firstSession.advance(1, simulation, generator);
+            secondSession.advance(1, secondSimulation, secondGenerator);
+        }
+
+        const before = firstSession.getSnapshot();
+        expect(before.requestedTrips).toBe(1000);
+        expect(
+            before.relationships.map(
+                (relationship) => relationship.requestedTrips,
+            ),
+        ).toEqual([487, 211, 145, 70, 23, 24, 27, 13]);
+        const measuredBeforePercentages: number[] = before.relationships.map(
+            (relationship) =>
+                (relationship.requestedTrips / before.requestedTrips) * 100,
+        );
+        const expectedDefaultPercentages: readonly number[] = [
+            50, 20, 15, 6, 2, 2, 3, 2,
+        ];
+        measuredBeforePercentages.forEach((percentage, index) => {
+            expect(
+                Math.abs(
+                    percentage -
+                        (expectedDefaultPercentages[index] ?? percentage),
+                ),
+            ).toBeLessThan(5);
+        });
+
+        const updatedWeights = Object.fromEntries(
+            MORNING_RUSH.trafficRelationships.map((relationship) => [
+                relationship.id,
+                relationship.id === 'residential-to-employment' ? 100 : 0,
+            ]),
+        );
+        firstSession.updateWeights(updatedWeights);
+        secondSession.updateWeights(updatedWeights);
+
+        for (let interval: number = 0; interval < 1000; interval += 1) {
+            firstSession.advance(1, simulation, generator);
+            secondSession.advance(1, secondSimulation, secondGenerator);
+        }
+
+        const after = firstSession.getSnapshot();
+        expect(secondSession.getSnapshot()).toEqual(after);
+        expect(after.requestedTrips).toBe(2000);
+        expect(
+            after.relationships.map(
+                (relationship) =>
+                    relationship.requestedTrips -
+                    (before.relationships.find(
+                        (previous) =>
+                            previous.relationshipId ===
+                            relationship.relationshipId,
+                    )?.requestedTrips ?? 0),
+            ),
+        ).toEqual([1000, 0, 0, 0, 0, 0, 0, 0]);
+        expect(
+            after.relationships.map((relationship) => {
+                const requestedIncrease: number =
+                    relationship.requestedTrips -
+                    (before.relationships.find(
+                        (previous) =>
+                            previous.relationshipId ===
+                            relationship.relationshipId,
+                    )?.requestedTrips ?? 0);
+                return Number(((requestedIncrease / 1000) * 100).toFixed(1));
+            }),
+        ).toEqual([100, 0, 0, 0, 0, 0, 0, 0]);
+    });
+
+    it('keeps active and pending trips and accounting intact when weights change', () => {
+        const network: RoadNetwork = createStraightNetwork();
+        const graph: LaneGraph = buildLaneGraph(network);
+        const relationships: readonly ScenarioTrafficRelationship[] = [
+            {
+                destinationLocationId: 'destination',
+                id: 'origin-to-destination',
+                kind: 'primary-commute',
+                originLocationId: 'origin',
+                weight: 100,
+            },
+        ];
+        const session = createSession(
+            network,
+            graph,
+            [
+                createLocation('origin', 'origin-road', 'origin'),
+                createLocation(
+                    'destination',
+                    'destination-road',
+                    'destination',
+                ),
+            ],
+            relationships,
+            4,
+        );
+        const generator = createGenerator(graph);
+        const simulation = new VehicleSimulation(graph);
+
+        const first = session.advance(1, simulation, generator);
+        session.advance(1, simulation, generator);
+        const beforeUpdate = session.getSnapshot();
+        session.updateWeights({ 'origin-to-destination': 0 });
+        session.advance(1, simulation, generator);
+
+        expect(first.vehicle?.id).toBe('scenario-trip-1');
+        expect(simulation.getVehicle('scenario-trip-1')?.movementState).toBe(
+            'running',
+        );
+        expect(beforeUpdate.requestedTrips).toBe(2);
+        expect(beforeUpdate.pendingTrips).toBe(1);
+        expect(session.getSnapshot()).toMatchObject({
+            pendingTrips: 1,
+            requestedTrips: 2,
+            spawnedTrips: 1,
+        });
+
+        session.updateWeights({ 'origin-to-destination': 100 });
+        advanceSimulation(simulation, 30);
+        session.updateCompletedTrips(simulation);
+        const next = session.advance(1, simulation, generator);
+        expect(next.vehicle?.id).toBe('scenario-trip-2');
+        expect(session.getSnapshot()).toMatchObject({
+            completedTrips: 1,
+            requestedTrips: 3,
+            spawnedTrips: 2,
+        });
+    });
+
+    it('does not request new trips when every relationship weight is zero', () => {
+        const network: RoadNetwork = MORNING_RUSH.initialNetwork;
+        const graph: LaneGraph = buildLaneGraph(network);
+        const session = createMorningRushSession(network, graph);
+        session.updateWeights(
+            Object.fromEntries(
+                MORNING_RUSH.trafficRelationships.map((relationship) => [
+                    relationship.id,
+                    0,
+                ]),
+            ),
+        );
+
+        for (let interval: number = 0; interval < 20; interval += 1) {
+            session.advance(
+                1,
+                new VehicleSimulation(graph),
+                createGenerator(graph),
+            );
+        }
+
+        expect(session.getSnapshot().requestedTrips).toBe(0);
+        expect(session.getSnapshot().pendingTrips).toBe(0);
+    });
+
     it('assigns each requested trip to its configured semantic relationship', () => {
         const network: RoadNetwork = createStraightNetwork();
         const graph: LaneGraph = buildLaneGraph(network);

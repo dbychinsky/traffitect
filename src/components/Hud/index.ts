@@ -6,3 +6,4 @@ export { HudRightColumn } from './HudRightColumn';
 export { InterfaceModeControl } from './InterfaceModeControl';
 export { MobileHud } from './MobileHud';
 export { TrafficWindow } from './TrafficWindow';
+export { TrafficDemandPanel } from './TrafficDemandPanel';

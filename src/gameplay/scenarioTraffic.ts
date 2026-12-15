@@ -18,6 +18,11 @@ import { findShortestRoute } from '#/traffic/routing/routeFinder';
 export type TrafficLocationId = string;
 
 /**
+ * Stores editable demand weights by stable scenario relationship ID.
+ */
+export type ScenarioTrafficDemandWeights = Readonly<Record<string, number>>;
+
+/**
  * Identifies the kind of place represented by a scenario traffic location.
  */
 export type TrafficLocationType =

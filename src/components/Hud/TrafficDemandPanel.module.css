@@ -1,0 +1,87 @@
+.root {
+    width: min(22rem, calc(100vw - 1rem));
+}
+
+.content {
+    display: grid;
+    gap: var(--space-2);
+    max-height: min(68dvh, 38rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+}
+
+.explanation {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: 0.68rem;
+    line-height: 1.35;
+}
+
+.relationships {
+    display: grid;
+    gap: var(--space-1);
+}
+
+.relationship {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.15rem var(--space-2);
+    min-width: 0;
+}
+
+.route {
+    overflow: hidden;
+    color: var(--color-text-primary);
+    font-size: 0.68rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.slider {
+    width: 100%;
+    min-width: 0;
+    grid-column: 1;
+    accent-color: var(--color-hud-control-active);
+    touch-action: pan-y;
+}
+
+.value {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    color: var(--color-text-muted);
+    font-size: 0.68rem;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.resetButton {
+    min-height: 2rem;
+    padding: 0 var(--space-2);
+    border: 1px solid var(--color-hud-control-border);
+    border-radius: var(--radius-hud-control);
+    background: var(--color-hud-control);
+    color: var(--color-text-primary);
+    font: inherit;
+    font-size: 0.7rem;
+    cursor: pointer;
+}
+
+.resetButton:focus-visible,
+.slider:focus-visible {
+    outline: 2px solid var(--color-text-primary);
+    outline-offset: 2px;
+}
+
+@media (orientation: landscape) and (max-height: 32rem) {
+    .content {
+        max-height: 48dvh;
+    }
+}
+
+@media (min-width: 768px) and (min-height: 501px) {
+    .content {
+        max-height: 46dvh;
+    }
+}

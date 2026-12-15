@@ -14,6 +14,7 @@ import {
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 import { useGameModeStore } from '#/gameplay/gameModeStore';
 import { MORNING_RUSH } from '#/gameplay/morningRush';
+import type { ScenarioTrafficDemandWeights } from '#/gameplay/scenarioTraffic';
 import {
     TRAFFIC_INTENSITY_INTERVAL_SECONDS,
     useVehicleDemoStore,
@@ -101,6 +102,9 @@ const VEHICLE_SLOT_INDICES: readonly number[] = Array.from(
 export function VehicleSystem(): ReactElement {
     const network: RoadNetwork = useRoadEditorStore((state) => state.network);
     const gameMode = useGameModeStore((state) => state.mode);
+    const trafficDemandWeights = useGameModeStore(
+        (state) => state.trafficDemandWeights,
+    );
     const command: VehicleDemoCommandRequest = useVehicleDemoStore(
         (state) => state.command,
     );
@@ -159,6 +163,7 @@ export function VehicleSystem(): ReactElement {
             scenarioDemandSessionRef.current = createScenarioDemandSession(
                 network,
                 laneGraph,
+                trafficDemandWeights,
             );
             automaticTrafficGeneratorRef.current =
                 createAutomaticTrafficGenerator(
@@ -169,7 +174,11 @@ export function VehicleSystem(): ReactElement {
         }
 
         existingSession.updateNetwork(network, laneGraph);
-    }, [gameMode, laneGraph, network]);
+    }, [gameMode, laneGraph, network, trafficDemandWeights]);
+
+    useEffect(() => {
+        scenarioDemandSessionRef.current?.updateWeights(trafficDemandWeights);
+    }, [trafficDemandWeights]);
 
     useEffect(() => {
         for (const slotId of ROUTE_SLOT_IDS) {
@@ -565,6 +574,9 @@ function applyVehicleCommand(
             }
             return;
         case 'reset':
+            scenarioDemandSessionRef.current?.updateWeights(
+                useGameModeStore.getState().trafficDemandWeights,
+            );
             simulationRef.current?.reset();
             automaticTrafficGeneratorRef.current?.reset();
             scenarioDemandSessionRef.current?.reset();
@@ -627,12 +639,15 @@ function createAutomaticTrafficGenerator(
 function createScenarioDemandSession(
     network: RoadNetwork,
     graph: LaneGraph,
+    weights: ScenarioTrafficDemandWeights = useGameModeStore.getState()
+        .trafficDemandWeights,
 ): ScenarioTrafficDemandSession {
     return new ScenarioTrafficDemandSession(network, graph, {
         locations: MORNING_RUSH.trafficLocations,
         maximumPendingTrips: MORNING_RUSH.trafficDemand.maximumPendingTrips,
         relationships: MORNING_RUSH.trafficRelationships,
         seed: MORNING_RUSH.trafficDemand.seed,
+        weights,
     });
 }
 

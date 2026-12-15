@@ -32,23 +32,31 @@ lane IDs.
 The semantic location and trip relationship IDs remain part of the scenario
 definition when the road network is edited or the scenario is restarted.
 
-The initial origin-destination relationships are:
+The initial origin-destination relationship weights are:
 
-| Origin                      | Destination                 | Role               | Initial weight |
+| Origin                      | Destination                 | Role               | Default weight |
 | --------------------------- | --------------------------- | ------------------ | -------------: |
-| Residential area            | Employment area             | Primary commute    |            50% |
-| Western external connection | Employment area             | Primary commute    |            20% |
-| Eastern external connection | Employment area             | Primary commute    |            15% |
-| Employment area             | Residential area            | Limited reverse    |             6% |
-| Employment area             | Western external connection | Limited reverse    |             2% |
-| Employment area             | Eastern external connection | Limited reverse    |             2% |
-| Western external connection | Eastern external connection | Limited background |             3% |
-| Eastern external connection | Western external connection | Limited background |             2% |
+| Residential area            | Employment area             | Primary commute    |             50 |
+| Western external connection | Employment area             | Primary commute    |             20 |
+| Eastern external connection | Employment area             | Primary commute    |             15 |
+| Employment area             | Residential area            | Limited reverse    |              6 |
+| Employment area             | Western external connection | Limited reverse    |              2 |
+| Employment area             | Eastern external connection | Limited reverse    |              2 |
+| Western external connection | Eastern external connection | Limited background |              3 |
+| Eastern external connection | Western external connection | Limited background |              2 |
 
-These are initial gameplay tuning values, not traffic survey data.
+The collapsible Traffic demand panel lets players set each runtime weight to an
+integer from 0 to 100 and displays its effective percentage of enabled demand.
+The immutable scenario definition retains the defaults shown above.
+The panel is available only in Morning Rush and is collapsed by default.
+These are gameplay tuning values, not traffic survey data.
 Seeded weighted selection makes the request sequence reproducible.
-Traffic intensity changes the total request interval without changing these
-relative weights.
+Traffic intensity changes the overall request frequency; demand weights only
+change the relative distribution and do not add another intensity setting.
+A zero weight disables new requests for that relationship.
+When all weights are zero, no new requests are generated.
+Existing pending trips are preserved and may still be served after their
+relationship is disabled.
 
 For example, the western external-to-employment route enters through
 `western-connection`, follows `western-main` to `central-junction`, traverses
@@ -80,7 +88,13 @@ Active vehicles keep their simulation state during road edits; the simulation
 reconciles their routes against the edited lane graph.
 Stopping automatic spawning stops new requests and admissions while active
 vehicles continue to completion.
-Scenario restart resets the seeded demand sequence and its accounting.
+Scenario restart restores the default weights and resets the seeded demand
+sequence and its accounting.
+Changing weights does not reset active vehicles, pending trips, cumulative
+accounting, random sequence state, trip identifiers, or cached routes.
+Road edits, pause, and resume preserve the configured weights.
+Returning to Sandbox restores no scenario demand controls or active demand
+configuration.
 
 Demand accounting is available to development inspection tools, not as a
 player-facing statistics dashboard.

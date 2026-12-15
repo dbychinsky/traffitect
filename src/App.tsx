@@ -6,6 +6,7 @@ import {
     HudRightColumn,
     MobileHud,
     TrafficWindow,
+    TrafficDemandPanel,
 } from '#/components/Hud';
 import { useInterfaceLayout } from '#/components/Hud/useInterfaceLayout';
 import { GameModePanel } from '#/components/Hud/GameModePanel';
@@ -75,7 +76,10 @@ export default function App(): ReactElement {
                     onToggleTrafficLocations={toggleTrafficLocations}
                 />
                 {interfaceLayout === 'mobile' ? (
-                    <MobileHud />
+                    <>
+                        <MobileHud />
+                        <TrafficDemandPanel />
+                    </>
                 ) : (
                     <>
                         <BrandHeader isCompact />
@@ -89,6 +93,7 @@ export default function App(): ReactElement {
                                 }
                             />
                             <TrafficWindow />
+                            <TrafficDemandPanel />
                         </HudRightColumn>
                     </>
                 )}

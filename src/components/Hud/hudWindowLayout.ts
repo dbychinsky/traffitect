@@ -13,7 +13,8 @@ export type HudWindowId =
     | 'settings'
     | 'touch-settings'
     | 'tools'
-    | 'traffic';
+    | 'traffic'
+    | 'traffic-demand';
 
 /**
  * Stores a viewport-relative top-left position in CSS pixels.

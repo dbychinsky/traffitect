@@ -54,7 +54,88 @@ describe('game mode switching', () => {
         expect(useGameModeStore.getState().isTrafficLocationsVisible).toBe(
             true,
         );
+        expect(useGameModeStore.getState().trafficDemandWeights).toEqual(
+            Object.fromEntries(
+                MORNING_RUSH.trafficRelationships.map((relationship) => [
+                    relationship.id,
+                    relationship.weight,
+                ]),
+            ),
+        );
         expect(MORNING_RUSH.initialNetwork.segments.length).toBeGreaterThan(0);
+    });
+
+    it('keeps runtime demand weights scenario-only and resets them on lifecycle changes', () => {
+        const store = useGameModeStore.getState();
+        store.setTrafficDemandWeight('residential-to-employment', 0);
+        expect(
+            useGameModeStore.getState().trafficDemandWeights[
+                'residential-to-employment'
+            ],
+        ).toBe(50);
+
+        useGameModeStore.getState().loadMorningRush();
+        useGameModeStore
+            .getState()
+            .setTrafficDemandWeight('residential-to-employment', 0);
+        expect(
+            useGameModeStore.getState().trafficDemandWeights[
+                'residential-to-employment'
+            ],
+        ).toBe(0);
+        useGameModeStore
+            .getState()
+            .setTrafficDemandWeight('residential-to-employment', Number.NaN);
+        expect(
+            useGameModeStore.getState().trafficDemandWeights[
+                'residential-to-employment'
+            ],
+        ).toBe(0);
+
+        useGameModeStore.getState().restartScenario();
+        expect(
+            useGameModeStore.getState().trafficDemandWeights[
+                'residential-to-employment'
+            ],
+        ).toBe(50);
+        useGameModeStore
+            .getState()
+            .setTrafficDemandWeight('west-to-employment', 100);
+        useGameModeStore.getState().returnToSandbox();
+        expect(useGameModeStore.getState().mode).toBe('sandbox');
+        expect(
+            useGameModeStore.getState().trafficDemandWeights[
+                'west-to-employment'
+            ],
+        ).toBe(20);
+    });
+
+    it('clamps editable runtime demand weights to integer values from 0 to 100', () => {
+        useGameModeStore.getState().loadMorningRush();
+        useGameModeStore
+            .getState()
+            .setTrafficDemandWeight('residential-to-employment', 140.4);
+        expect(
+            useGameModeStore.getState().trafficDemandWeights[
+                'residential-to-employment'
+            ],
+        ).toBe(100);
+        useGameModeStore
+            .getState()
+            .setTrafficDemandWeight('residential-to-employment', -20);
+        expect(
+            useGameModeStore.getState().trafficDemandWeights[
+                'residential-to-employment'
+            ],
+        ).toBe(0);
+        useGameModeStore
+            .getState()
+            .setTrafficDemandWeight('unknown-relationship', 10);
+        expect(
+            useGameModeStore.getState().trafficDemandWeights[
+                'unknown-relationship'
+            ],
+        ).toBeUndefined();
     });
 
     it('re-resolves semantic traffic locations after a scenario restart', () => {

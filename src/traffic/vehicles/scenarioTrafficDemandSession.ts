@@ -1,6 +1,7 @@
 import type { RoadNetwork } from '#/roads/network';
 import type {
     ScenarioTrafficLocation,
+    ScenarioTrafficDemandWeights,
     ScenarioTrafficRelationship,
     ScenarioTrafficRouteResolution,
 } from '#/gameplay/scenarioTraffic';
@@ -46,6 +47,7 @@ export interface ScenarioTrafficDemandSessionOptions {
     readonly maximumPendingTrips: number;
     readonly relationships: readonly ScenarioTrafficRelationship[];
     readonly seed: number;
+    readonly weights?: ScenarioTrafficDemandWeights;
 }
 
 interface MutableRelationshipDemand {
@@ -88,6 +90,7 @@ export class ScenarioTrafficDemandSession {
     private readonly maximumPendingTrips: number;
     private readonly locations: readonly ScenarioTrafficLocation[];
     private readonly relationships: readonly ScenarioTrafficRelationship[];
+    private weights: ScenarioTrafficDemandWeights;
     private readonly seed: number;
     private randomState: number;
     private nextTripSequence: number = 1;
@@ -103,6 +106,7 @@ export class ScenarioTrafficDemandSession {
         this.graph = graph;
         this.locations = options.locations;
         this.relationships = options.relationships;
+        this.weights = normalizeWeights(this.relationships, options.weights);
         this.maximumPendingTrips = Math.max(
             1,
             Math.floor(options.maximumPendingTrips),
@@ -155,6 +159,13 @@ export class ScenarioTrafficDemandSession {
         this.network = network;
         this.graph = graph;
         this.routeAlternativesByRelationshipId.clear();
+    }
+
+    /**
+     * Replaces weights for future requests without changing current trips.
+     */
+    updateWeights(weights: ScenarioTrafficDemandWeights): void {
+        this.weights = normalizeWeights(this.relationships, weights);
     }
 
     /**
@@ -299,7 +310,8 @@ export class ScenarioTrafficDemandSession {
 
     private selectWeightedRelationship(): ScenarioTrafficRelationship | null {
         const totalWeight: number = this.relationships.reduce(
-            (total, relationship) => total + relationship.weight,
+            (total, relationship) =>
+                total + (this.weights[relationship.id] ?? 0),
             0,
         );
         if (totalWeight <= 0) {
@@ -309,7 +321,7 @@ export class ScenarioTrafficDemandSession {
         const selection: number = this.nextRandomUnit() * totalWeight;
         let cumulativeWeight: number = 0;
         for (const relationship of this.relationships) {
-            cumulativeWeight += relationship.weight;
+            cumulativeWeight += this.weights[relationship.id] ?? 0;
             if (selection < cumulativeWeight) {
                 return relationship;
             }
@@ -488,6 +500,26 @@ function createEmptyRelationshipDemand(): MutableRelationshipDemand {
         spawnedTrips: 0,
         unavailableRouteAttempts: 0,
     };
+}
+
+function normalizeWeights(
+    relationships: readonly ScenarioTrafficRelationship[],
+    weights: ScenarioTrafficDemandWeights | undefined,
+): ScenarioTrafficDemandWeights {
+    return Object.freeze(
+        Object.fromEntries(
+            relationships.map((relationship) => {
+                const candidate: number =
+                    weights?.[relationship.id] ?? relationship.weight;
+                return [
+                    relationship.id,
+                    Number.isFinite(candidate)
+                        ? Math.min(100, Math.max(0, Math.round(candidate)))
+                        : 0,
+                ];
+            }),
+        ),
+    );
 }
 
 function sumRelationshipValues(
