@@ -3,6 +3,7 @@ import type { TrafficSign } from '#/roads/trafficSigns';
 import type { ApproachControl } from '#/roads/markings/roadMarkingConfiguration';
 import type { VehicleBlockingDependency } from '#/traffic/vehicles/vehicleGridlock';
 import type { VehicleId } from '#/traffic/vehicles/vehicleModel';
+import type { RoadRenderLayout } from '#/roads/roadGeometry';
 import type {
     CourtesyConfiguration,
     CourtesyDiagnostics,
@@ -89,6 +90,10 @@ export interface JunctionCrossingStop {
  * Configures deterministic movement for a vehicle simulation instance.
  */
 export interface VehicleSimulationOptions {
+    /**
+     * Enables isolated single-vehicle lane-change experiments on a snapshot.
+     */
+    readonly experimentalLaneChangeLayout?: RoadRenderLayout;
     /**
      * Overrides the deterministic voluntary-yielding parameters for a simulation
      * scenario without exposing gameplay HUD controls.

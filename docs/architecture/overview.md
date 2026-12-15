@@ -529,6 +529,18 @@ vehicle data.
 
 ### Vehicle Movement
 
+- `VehicleSimulation` optionally supports explicit lane-change requests for
+  isolated, single-vehicle experiments.
+  The option snapshots the lane graph and road layout.
+  Requests validate a continuation to the existing destination and use the
+  actual route paths for both trajectory handoffs.
+  The fixed-step simulation advances along the trajectory and preserves
+  remaining travel distance when it transfers to the continuation.
+  Additional spawns are rejected during a maneuver and experimental simulations
+  cannot reconcile a changed graph.
+  This is not enabled in Sandbox or Morning Rush.
+  Marking eligibility, multi-vehicle lane-change safety, autonomous decisions,
+  turn signals, and active maneuver reconciliation are not implemented.
 - `src/traffic/vehicles/vehicleSimulation.ts` runs multiple vehicles
   independently of React and Three.js through one deterministic fixed-step
   update.

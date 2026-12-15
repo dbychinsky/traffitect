@@ -1,0 +1,326 @@
+import { describe, expect, it } from 'vitest';
+import { connectRoad } from '#/roads/asymmetricNetwork.fixture';
+import { createRoadNetwork, type RoadNetwork } from '#/roads/network';
+import { createRoadRenderLayout } from '#/roads/roadGeometry';
+import { buildLaneGraph, type Lane } from '#/traffic/lanes/laneGraph';
+import { findShortestRoute } from '#/traffic/routing/routeFinder';
+import {
+    createVehiclePathMetrics,
+    sampleVehiclePath,
+} from '#/traffic/vehicles/vehiclePath';
+import { VehicleSimulation } from '#/traffic/vehicles/vehicleSimulation';
+
+describe('controlled vehicle lane changes', () => {
+    it.each([
+        [false, 'left'],
+        [false, 'right'],
+        [true, 'left'],
+        [true, 'right'],
+    ] as const)(
+        'executes a curved=%s %s maneuver and preserves its destination',
+        (curved, direction) => {
+            const fixture = createFixture(curved, direction);
+            const simulation = fixture.simulation;
+            simulation.advance(1);
+            const before = simulation.getVehicle('car')!;
+            expect(simulation.requestLaneChange('car', direction, 6)).toEqual({
+                success: true,
+            });
+            const initialManeuver = simulation.getLaneChange('car')!;
+            const entry = sampleVehiclePath(initialManeuver.metrics, 0);
+            const exit = sampleVehiclePath(
+                initialManeuver.metrics,
+                initialManeuver.metrics.length,
+            );
+            const continuation = sampleVehiclePath(
+                initialManeuver.continuationPaths[0].metrics,
+                0,
+            );
+            expect(entry.position.x).toBeCloseTo(before.position!.x, 8);
+            expect(entry.position.z).toBeCloseTo(before.position!.z, 8);
+            expect(entry.headingRadians).toBeCloseTo(before.headingRadians, 8);
+            expect(exit.position.x).toBeCloseTo(continuation.position.x, 8);
+            expect(exit.position.z).toBeCloseTo(continuation.position.z, 8);
+            expect(exit.headingRadians).toBeCloseTo(
+                continuation.headingRadians,
+                8,
+            );
+            expect(simulation.spawn('other', fixture.route)).toBeNull();
+            expect(simulation.requestLaneChange('car', direction, 6)).toEqual({
+                success: false,
+                reason: 'already-active',
+            });
+            expect(() =>
+                simulation.reconcileLaneGraph(fixture.graph, {}),
+            ).toThrow('Cannot reconcile');
+            let sawIntermediate = false;
+            let sawBetweenLanes = false;
+            let previous = before;
+            for (
+                let step = 0;
+                step < 100 && simulation.getLaneChange('car') !== null;
+                step += 1
+            ) {
+                const beforeStep = simulation.getLaneChange('car')!;
+                simulation.advance(0.1);
+                const current = simulation.getVehicle('car')!;
+                expect(
+                    Math.hypot(
+                        current.position!.x - previous.position!.x,
+                        current.position!.z - previous.position!.z,
+                    ),
+                ).toBeLessThan(0.3);
+                expect(
+                    Math.abs(
+                        Math.atan2(
+                            Math.sin(
+                                current.headingRadians -
+                                    previous.headingRadians,
+                            ),
+                            Math.cos(
+                                current.headingRadians -
+                                    previous.headingRadians,
+                            ),
+                        ),
+                    ),
+                ).toBeLessThan(0.15);
+                previous = current;
+                const maneuver = simulation.getLaneChange('car');
+                if (maneuver === null) {
+                    const unusedDistance =
+                        before.speed * 0.1 -
+                        (beforeStep.metrics.length - beforeStep.progress);
+                    expect(current.progress).toBeCloseTo(unusedDistance, 6);
+                }
+                if (maneuver !== null && maneuver.progress > 0) {
+                    sawIntermediate = true;
+                    expect(maneuver.progress).toBeLessThan(
+                        maneuver.metrics.length,
+                    );
+                    expect(maneuver.continuation.destination).toEqual(
+                        fixture.destination,
+                    );
+                    if (
+                        !curved &&
+                        maneuver.progress > maneuver.metrics.length * 0.4 &&
+                        maneuver.progress < maneuver.metrics.length * 0.6
+                    ) {
+                        const targetZ = fixture.target.centerline[0].z;
+                        const sourceZ = before.position!.z;
+                        expect(current.position!.z).toBeGreaterThan(
+                            Math.min(sourceZ, targetZ),
+                        );
+                        expect(current.position!.z).toBeLessThan(
+                            Math.max(sourceZ, targetZ),
+                        );
+                        sawBetweenLanes = true;
+                    }
+                }
+            }
+            expect(sawIntermediate).toBe(true);
+            if (!curved) expect(sawBetweenLanes).toBe(true);
+            const after = simulation.getVehicle('car')!;
+            expect(simulation.getLaneChange('car')).toBeNull();
+            expect(after.path?.id).toBe(fixture.target.id);
+            expect(after.id).toBe(before.id);
+            expect(after.speed).toBeCloseTo(before.speed, 6);
+            simulation.advance(1);
+            expect(simulation.getVehicle('car')!.position).not.toEqual(
+                after.position,
+            );
+            expect(fixture.destination).toEqual(fixture.route.destination);
+            for (
+                let index = 0;
+                index < 4000 &&
+                simulation.getVehicle('car')?.movementState !== 'completed';
+                index += 1
+            ) {
+                simulation.advance(0.1);
+            }
+            const completed = simulation.getVehicle('car')!;
+            expect(completed.movementState).toBe('completed');
+            expect(completed.path?.id).toBe(fixture.destination.laneId);
+        },
+    );
+
+    it('pauses and resets an active maneuver', () => {
+        const fixture = createFixture(false, 'left');
+        fixture.simulation.advance(1);
+        expect(
+            fixture.simulation.requestLaneChange('car', 'left', 6).success,
+        ).toBe(true);
+        fixture.simulation.advance(0.5);
+        fixture.simulation.pause();
+        const paused = fixture.simulation.getVehicle('car');
+        const progress = fixture.simulation.getLaneChange('car')!.progress;
+        fixture.simulation.advance(3);
+        expect(fixture.simulation.getVehicle('car')).toEqual(paused);
+        expect(fixture.simulation.getLaneChange('car')!.progress).toBe(
+            progress,
+        );
+        fixture.simulation.resume();
+        fixture.simulation.advance(0.2);
+        expect(
+            fixture.simulation.getLaneChange('car')!.progress,
+        ).toBeGreaterThan(progress);
+        fixture.simulation.reset();
+        expect(fixture.simulation.getLaneChange('car')).toBeNull();
+        expect(fixture.simulation.spawn('car', fixture.route)).not.toBeNull();
+    });
+
+    it('uses deterministic fixed steps across elapsed-time partitions', () => {
+        const first = createFixture(true, 'left').simulation;
+        const second = createFixture(true, 'left').simulation;
+        first.advance(1);
+        second.advance(1);
+        expect(first.requestLaneChange('car', 'left', 6).success).toBe(true);
+        expect(second.requestLaneChange('car', 'left', 6).success).toBe(true);
+        first.advance(2);
+        for (let index = 0; index < 20; index += 1) second.advance(0.1);
+        expect(first.getVehicle('car')).toEqual(second.getVehicle('car'));
+        expect(first.getLaneChange('car')).toEqual(second.getLaneChange('car'));
+    });
+
+    it('rejects requests without authorization or with multiple vehicles', () => {
+        const fixture = createFixture(false, 'left');
+        const normal = new VehicleSimulation(fixture.graph);
+        expect(normal.spawn('car', fixture.route)).not.toBeNull();
+        expect(normal.requestLaneChange('car', 'left', 6)).toEqual({
+            success: false,
+            reason: 'disabled',
+        });
+        expect(
+            fixture.simulation.spawn('second', fixture.route, 10),
+        ).not.toBeNull();
+        expect(fixture.simulation.requestLaneChange('car', 'left', 6)).toEqual({
+            success: false,
+            reason: 'single-vehicle-required',
+        });
+    });
+
+    it('uses detached geometry and does not expose mutable maneuver state', () => {
+        const fixture = createFixture(false, 'left');
+        const graph = structuredClone(fixture.graph);
+        const layout = structuredClone(createRoadRenderLayout(fixture.network));
+        const simulation = new VehicleSimulation(graph, null, {
+            experimentalLaneChangeLayout: layout,
+            speed: 2,
+        });
+        expect(simulation.spawn('car', fixture.route, 0, 2, 2)).not.toBeNull();
+        Reflect.set(graph, 'lanes', []);
+        Reflect.set(layout, 'sections', []);
+        simulation.advance(1);
+        expect(simulation.requestLaneChange('car', 'left', 6).success).toBe(
+            true,
+        );
+        const snapshot = simulation.getLaneChange('car')!;
+        Reflect.set(snapshot, 'progress', 99);
+        expect(simulation.getLaneChange('car')!.progress).toBe(0);
+    });
+
+    it('does not redirect a vehicle when the original destination is unreachable', () => {
+        const network = connectRoad(
+            createRoadNetwork(),
+            { x: 0, z: 0 },
+            { x: 40, z: 0 },
+            'four-lane',
+        );
+        const graph = buildLaneGraph(network);
+        const source = graph.lanes.find(
+            (lane) => lane.direction === 'forward' && lane.index === 0,
+        )!;
+        const route = findShortestRoute(
+            graph,
+            { laneId: source.id, distance: 5 },
+            { laneId: source.id, distance: 35 },
+        );
+        expect(route.success).toBe(true);
+        if (!route.success) return;
+        const simulation = new VehicleSimulation(graph, null, {
+            experimentalLaneChangeLayout: createRoadRenderLayout(network),
+        });
+        expect(simulation.spawn('car', route.route)).not.toBeNull();
+        const before = simulation.getVehicle('car');
+        expect(simulation.requestLaneChange('car', 'left', 6)).toEqual({
+            success: false,
+            reason: 'unreachable-destination',
+        });
+        expect(simulation.getVehicle('car')).toEqual(before);
+        expect(simulation.getLaneChange('car')).toBeNull();
+        expect(simulation.requestLaneChange('car', 'right', 6)).toEqual({
+            success: false,
+            reason: 'no-adjacent-lane',
+        });
+    });
+});
+
+function createFixture(curved: boolean, direction: 'left' | 'right') {
+    let network: RoadNetwork = createRoadNetwork();
+    network = connectRoad(
+        network,
+        { x: 0, z: 0 },
+        { x: 40, z: 0 },
+        'four-lane',
+        curved ? { x: 20, z: 3 } : undefined,
+    );
+    for (const z of [-40, 0, 40]) {
+        for (const x of [0, 40]) {
+            if (z === 0 && x === 0) continue;
+            network = connectRoad(
+                network,
+                { x, z },
+                { x: x + 40, z },
+                'two-lane',
+            );
+        }
+    }
+    for (const x of [0, 40, 80]) {
+        for (const z of [-40, 0]) {
+            network = connectRoad(
+                network,
+                { x, z },
+                { x, z: z + 40 },
+                'two-lane',
+            );
+        }
+    }
+    const graph = buildLaneGraph(network);
+    const firstSegment = network.segments[0].id;
+    const source: Lane = graph.lanes.find(
+        (lane) =>
+            lane.segmentId === firstSegment &&
+            lane.direction === 'forward' &&
+            lane.index === (direction === 'left' ? 0 : 1),
+    )!;
+    const target: Lane = graph.lanes.find(
+        (lane) =>
+            lane.segmentId === firstSegment &&
+            lane.direction === 'forward' &&
+            lane.index === (direction === 'left' ? 1 : 0),
+    )!;
+    for (const candidate of graph.lanes) {
+        const distance =
+            createVehiclePathMetrics(candidate.centerline)!.length / 2;
+        const destination = { laneId: candidate.id, distance };
+        const originRoute = findShortestRoute(
+            graph,
+            { laneId: source.id, distance: 5 },
+            destination,
+        );
+        const targetRoute = findShortestRoute(
+            graph,
+            { laneId: target.id, distance: 15 },
+            destination,
+        );
+        if (!originRoute.success || !targetRoute.success) continue;
+        const route = originRoute.route;
+        const simulation = new VehicleSimulation(graph, null, {
+            experimentalLaneChangeLayout: createRoadRenderLayout(network),
+            fixedStepSeconds: 0.1,
+            speed: 2,
+        });
+        expect(simulation.spawn('car', route, 0, 2, 2)).not.toBeNull();
+        return { simulation, route, target, destination, graph, network };
+    }
+    throw new Error('No common fixture destination');
+}

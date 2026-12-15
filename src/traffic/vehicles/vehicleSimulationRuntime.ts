@@ -16,10 +16,28 @@ import type { LaneConnectionId } from '#/traffic/lanes/laneGraph';
 import {
     sampleVehiclePath,
     type VehiclePathSample,
+    type VehiclePathMetrics,
 } from '#/traffic/vehicles/vehiclePath';
 import type { VehicleSimulationOptions } from '#/traffic/vehicles/vehicleSimulationTypes';
+import type { LaneChangeDirection } from '#/traffic/lanes/laneAdjacency';
+
+/**
+ * Stores one explicitly requested experimental lane change.
+ */
+export interface VehicleLaneChange {
+    readonly sourceLaneId: string;
+    readonly targetLaneId: string;
+    readonly direction: LaneChangeDirection;
+    readonly metrics: VehiclePathMetrics;
+    readonly sourceStartProgress: number;
+    readonly sourceDistance: number;
+    readonly continuation: VehicleRoute;
+    readonly continuationPaths: readonly VehicleRoutePath[];
+    progress: number;
+}
 
 export interface VehicleRuntime {
+    laneChange: VehicleLaneChange | null;
     /**
      * Connections this driver already gave up on while looking for a detour.
      */
@@ -177,6 +195,7 @@ export function createVehicleRuntime(
         );
 
         return {
+            laneChange: null,
             avoidedConnectionIds: new Set(),
             completedStopConnectionId: null,
             currentVehicle: unavailableVehicle,
@@ -208,6 +227,7 @@ export function createVehicleRuntime(
     );
 
     return {
+        laneChange: null,
         avoidedConnectionIds: new Set(),
         completedStopConnectionId: null,
         currentVehicle: initialVehicle,
