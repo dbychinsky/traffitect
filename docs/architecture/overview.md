@@ -536,14 +536,21 @@ vehicle data.
   actual route paths for both trajectory handoffs.
   The fixed-step simulation advances along the trajectory and preserves
   remaining travel distance when it transfers to the continuation.
+  The requested turn indicator is active for a 0.5-second signaling phase
+  before lateral movement, and the trajectory is revalidated at its end.
+  Lane-change duration targets approximately 1.5 simulated seconds, subject to
+  vehicle dimensions and road geometry.
+  A request can be canceled during signaling, but not after lateral movement
+  begins.
   Additional spawns are rejected during a maneuver and experimental simulations
   cannot reconcile a changed graph.
   This is not enabled in Sandbox or Morning Rush.
   Marking eligibility, multi-vehicle lane-change safety, autonomous decisions,
-  turn signals, and active maneuver reconciliation are not implemented.
+  and active maneuver reconciliation are not implemented.
   The development-only `/dev/lane-change` page renders this simulation on
   straight and curved four-lane roads.
-  It exposes left and right requests, pause, reset, and an optional trajectory.
+  It exposes left and right requests, cancellation during signaling, pause,
+  reset, and an optional trajectory.
   White diagnostic lines indicate lane centers, not road markings.
   The fixture has one vehicle and a fixed destination reachable from both
   adjacent lanes.

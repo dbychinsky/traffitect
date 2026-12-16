@@ -5,6 +5,7 @@ import {
     type RoadRenderSection,
 } from '#/roads/roadGeometry';
 import { findAdjacentLane } from '#/traffic/lanes/laneAdjacency';
+import { MINIMUM_LANE_CHANGE_DISTANCE_FACTOR } from '#/traffic/lanes/laneChangeDistance';
 import type { Lane, LaneGraph, LaneId } from '#/traffic/lanes/laneGraph';
 import {
     createVehiclePathMetrics,
@@ -308,7 +309,8 @@ function isValidRequest(request: LaneChangeTrajectoryRequest): boolean {
         request.vehicleLength > 0 &&
         Number.isFinite(request.vehicleWidth) &&
         request.vehicleWidth > 0 &&
-        request.longitudinalDistance >= request.vehicleLength * 2
+        request.longitudinalDistance >=
+            request.vehicleLength * MINIMUM_LANE_CHANGE_DISTANCE_FACTOR
     );
 }
 

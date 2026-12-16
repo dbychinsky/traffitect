@@ -84,7 +84,8 @@ consecutive lane changes in each direction.
 Its maneuver distance is calculated from vehicle speed, dimensions, lane
 separation, local curvature, and remaining lane distance.
 The targeted browser coverage checks disabled direction controls, active
-maneuver controls, progress, duration, and repeated adjacent-lane changes.
+maneuver controls, the 0.5-second signal lead, indicators, pause and cancellation,
+progress, duration, reset, and repeated adjacent-lane changes.
 
 ## Directory Structure and Artifacts
 

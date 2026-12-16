@@ -29,6 +29,8 @@ export interface VehicleLaneChange {
     readonly targetLaneId: string;
     readonly direction: LaneChangeDirection;
     readonly metrics: VehiclePathMetrics;
+    phase: 'signaling' | 'executing';
+    signalRemainingSeconds: number;
     readonly sourceStartProgress: number;
     readonly sourceDistance: number;
     readonly continuation: VehicleRoute;

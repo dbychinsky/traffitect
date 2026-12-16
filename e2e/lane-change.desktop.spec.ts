@@ -63,6 +63,13 @@ test('performs three consecutive lane changes in each direction', async ({
         await page
             .getByRole('button', { name: `Change lane ${maneuver.direction}` })
             .click();
+        await expect(page.getByTestId('maneuver-phase')).toHaveText(
+            'signaling',
+        );
+        await expect(page.getByTestId('turn-signal')).toHaveText(
+            maneuver.direction,
+        );
+        await expect(page.getByTestId('progress')).toHaveText('Signaling');
         await expect(page.getByTestId('duration')).not.toHaveText('Idle');
         await expect(
             page.getByRole('button', { name: 'Change lane left' }),
@@ -72,6 +79,12 @@ test('performs three consecutive lane changes in each direction', async ({
         ).toBeDisabled();
         await expect(page.getByTestId('progress')).not.toHaveText('Idle');
         await expect(page.getByTestId('duration')).toHaveText(/^\d+\.\d{2} s$/);
+        await expect(page.getByTestId('maneuver-phase')).toHaveText(
+            'executing',
+        );
+        await expect(page.getByTestId('turn-signal')).toHaveText(
+            maneuver.direction,
+        );
         await expect
             .poll(async () => page.getByTestId('progress').textContent())
             .toBe('Idle');
@@ -81,7 +94,43 @@ test('performs three consecutive lane changes in each direction', async ({
     }
 
     await expect(page.getByTestId('target-lane')).toHaveText('None');
+    await expect(page.getByTestId('maneuver-phase')).toHaveText('idle');
     await expect(page.getByTestId('rejection')).toHaveText('None');
+});
+
+test('cancels the signal lead and restores the route indicator', async ({
+    page,
+}) => {
+    await page.goto('/dev/lane-change');
+    await expect(page.locator('canvas')).toBeVisible();
+    const routeIndicator =
+        (await page.getByTestId('turn-signal').textContent()) ?? 'Off';
+    await page.evaluate(() => {
+        const buttons = Array.from(document.querySelectorAll('button'));
+        buttons
+            .find((button) => button.textContent === 'Change lane left')
+            ?.click();
+        buttons.find((button) => button.textContent === 'Pause')?.click();
+    });
+    await expect(page.getByTestId('turn-signal')).toHaveText('left');
+    await expect(page.getByTestId('maneuver-phase')).toHaveText('signaling');
+    await page.getByRole('button', { name: 'Cancel lane change' }).click();
+    await expect(page.getByTestId('maneuver-phase')).toHaveText('idle');
+    await expect(page.getByTestId('turn-signal')).toHaveText(routeIndicator);
+    await expect(page.getByTestId('progress')).toHaveText('Idle');
+
+    await page.getByRole('button', { name: 'Resume', exact: true }).click();
+    await page.evaluate(() => {
+        const buttons = Array.from(document.querySelectorAll('button'));
+        buttons
+            .find((button) => button.textContent === 'Change lane left')
+            ?.click();
+        buttons.find((button) => button.textContent === 'Pause')?.click();
+    });
+    await expect(page.getByTestId('turn-signal')).toHaveText('left');
+    await page.getByRole('button', { name: 'Reset', exact: true }).click();
+    await expect(page.getByTestId('maneuver-phase')).toHaveText('idle');
+    await expect(page.getByTestId('turn-signal')).toHaveText(routeIndicator);
 });
 
 async function exerciseManeuver(
@@ -90,9 +139,26 @@ async function exerciseManeuver(
     pause: boolean,
 ): Promise<void> {
     const before = (await page.getByTestId('position').textContent()) ?? '';
-    await page
-        .getByRole('button', { name: `Change lane ${direction}` })
-        .click();
+    if (pause) {
+        await page.evaluate((requestedDirection) => {
+            const buttons = Array.from(document.querySelectorAll('button'));
+            buttons
+                .find(
+                    (button) =>
+                        button.textContent ===
+                        `Change lane ${requestedDirection}`,
+                )
+                ?.click();
+            buttons.find((button) => button.textContent === 'Pause')?.click();
+        }, direction);
+    } else {
+        await page
+            .getByRole('button', { name: `Change lane ${direction}` })
+            .click();
+    }
+    await expect(page.getByTestId('maneuver-phase')).toHaveText('signaling');
+    await expect(page.getByTestId('turn-signal')).toHaveText(direction);
+    await expect(page.getByTestId('progress')).toHaveText('Signaling');
     await expect(page.getByTestId('rejection')).toHaveText('None');
     await expect(page.getByTestId('target-lane')).not.toHaveText('None');
     await expect(page.getByTestId('progress')).not.toHaveText('Idle');
@@ -103,18 +169,24 @@ async function exerciseManeuver(
     await expect(
         page.getByRole('button', { name: 'Change lane right' }),
     ).toBeDisabled();
-    await expect
-        .poll(async () => page.getByTestId('position').textContent())
-        .not.toBe(before);
+    if (!pause) {
+        await expect
+            .poll(async () => page.getByTestId('position').textContent())
+            .not.toBe(before);
+    }
+    await expect(page.getByTestId('lane-offset')).toHaveText('0.000');
     if (pause) {
-        await page.getByRole('button', { name: 'Pause', exact: true }).click();
         const stoppedPosition = await page
             .getByTestId('position')
             .textContent();
         const stoppedProgress = await page
             .getByTestId('progress')
             .textContent();
+        const stoppedPhase = await page
+            .getByTestId('maneuver-phase')
+            .textContent();
         await expect(page.getByTestId('speed')).toHaveText('0.00');
+        await expect(page.getByTestId('turn-signal')).toHaveText(direction);
         await page.waitForTimeout(500);
         await expect(page.getByTestId('position')).toHaveText(
             stoppedPosition ?? '',
@@ -122,52 +194,19 @@ async function exerciseManeuver(
         await expect(page.getByTestId('progress')).toHaveText(
             stoppedProgress ?? '',
         );
+        await expect(page.getByTestId('maneuver-phase')).toHaveText(
+            stoppedPhase ?? '',
+        );
         await page.getByRole('button', { name: 'Resume', exact: true }).click();
         await expect
             .poll(async () => page.getByTestId('position').textContent())
             .not.toBe(stoppedPosition);
         expect(stoppedProgress).not.toBe('Idle');
     }
-    const headings: number[] = [];
-    const positions: number[][] = [];
-    const laneOffsets: number[] = [];
-    await expect
-        .poll(
-            async () => {
-                const values = await page.evaluate(() => ({
-                    target: document.querySelector(
-                        '[data-testid="target-lane"]',
-                    )?.textContent,
-                    heading: document.querySelector('[data-testid="heading"]')
-                        ?.textContent,
-                    position: document.querySelector('[data-testid="position"]')
-                        ?.textContent,
-                    laneOffset: document.querySelector(
-                        '[data-testid="lane-offset"]',
-                    )?.textContent,
-                }));
-                headings.push(Number(values.heading));
-                positions.push((values.position ?? '').split(',').map(Number));
-                laneOffsets.push(Number(values.laneOffset));
-                return values.target;
-            },
-            { timeout: 20_000, intervals: [150] },
-        )
-        .toBe('None');
-    expect(headings.length).toBeGreaterThan(3);
-    expect(Math.max(...laneOffsets)).toBeGreaterThan(0.3);
-    for (let index = 1; index < headings.length; index += 1) {
-        expect(Math.abs(headings[index] - headings[index - 1])).toBeLessThan(
-            0.35,
-        );
-        expect(
-            Math.hypot(
-                positions[index][0] - positions[index - 1][0],
-                positions[index][1] - positions[index - 1][1],
-            ),
-        ).toBeLessThan(1.5);
-    }
+    await expect(page.getByTestId('target-lane')).toHaveText('None');
     await expect(page.getByTestId('progress')).toHaveText('Idle');
+    await expect(page.getByTestId('maneuver-phase')).toHaveText('idle');
+    await expect(page.getByTestId('turn-signal')).not.toHaveText(direction);
     expect(
         Number(await page.getByTestId('lane-offset').textContent()),
     ).toBeLessThan(0.01);

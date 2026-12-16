@@ -32,8 +32,11 @@ export type LaneChangeDistanceResult =
               'invalid-geometry' | 'invalid-request' | 'insufficient-distance';
       };
 
-const TARGET_DURATION_SECONDS: number = 3;
-const MAXIMUM_DURATION_SECONDS: number = 3.5;
+export const TARGET_LANE_CHANGE_DURATION_SECONDS: number = 1.5;
+export const MAXIMUM_LANE_CHANGE_DURATION_SECONDS: number = 2;
+export const LANE_CHANGE_SIGNAL_LEAD_SECONDS: number = 0.5;
+export const MINIMUM_LANE_CHANGE_DISTANCE_FACTOR: number = 1.25;
+const PATH_LENGTH_SAMPLES: number = 64;
 
 /**
  * Calculates a comfortable maneuver distance from speed and local road geometry.
@@ -64,7 +67,10 @@ export function calculateLaneChangeDistance(
     }
     const curvatureWindow: number = Math.min(
         request.availableDistance,
-        Math.max(laneSeparation * 4, request.speed * TARGET_DURATION_SECONDS),
+        Math.max(
+            laneSeparation * 4,
+            request.speed * TARGET_LANE_CHANGE_DURATION_SECONDS,
+        ),
     );
     const curvature: number = Math.max(
         estimateLocalCurvature(
@@ -79,20 +85,47 @@ export function calculateLaneChangeDistance(
         ),
     );
     const geometricDistance: number = Math.max(
-        request.vehicleLength * 2,
-        laneSeparation + request.vehicleWidth,
+        request.vehicleLength * MINIMUM_LANE_CHANGE_DISTANCE_FACTOR,
+        laneSeparation * 0.75,
+        request.vehicleWidth * 2,
     );
     const curvatureAdjustedDistance: number =
         geometricDistance * (1 + curvature * laneSeparation * 2);
-    const longitudinalDistance: number = Math.max(
-        request.speed * TARGET_DURATION_SECONDS,
+    const targetPathLength: number =
+        request.speed * TARGET_LANE_CHANGE_DURATION_SECONDS;
+    let longitudinalDistance: number = Math.max(
+        targetPathLength,
         curvatureAdjustedDistance,
     );
-    const durationSeconds: number = longitudinalDistance / request.speed;
+    for (let iteration: number = 0; iteration < 8; iteration += 1) {
+        const pathLength: number = estimateTrajectoryLength(
+            longitudinalDistance,
+            laneSeparation,
+        );
+        if (
+            pathLength <= targetPathLength ||
+            longitudinalDistance <= curvatureAdjustedDistance
+        ) {
+            break;
+        }
+        longitudinalDistance = Math.max(
+            curvatureAdjustedDistance,
+            longitudinalDistance * (targetPathLength / pathLength),
+        );
+    }
+
+    const trajectoryLength: number = estimateTrajectoryLength(
+        longitudinalDistance,
+        laneSeparation,
+    );
+    const durationSeconds: number = trajectoryLength / request.speed;
+    const isGeometryLimited: boolean =
+        longitudinalDistance <= curvatureAdjustedDistance;
 
     if (
         longitudinalDistance > request.availableDistance ||
-        durationSeconds > MAXIMUM_DURATION_SECONDS
+        (durationSeconds > MAXIMUM_LANE_CHANGE_DURATION_SECONDS &&
+            !isGeometryLimited)
     ) {
         return { success: false, reason: 'insufficient-distance' };
     }
@@ -102,6 +135,27 @@ export function calculateLaneChangeDistance(
         durationSeconds,
         longitudinalDistance,
     };
+}
+
+function estimateTrajectoryLength(
+    longitudinalDistance: number,
+    laneSeparation: number,
+): number {
+    let length: number = 0;
+    let previousX: number = 0;
+    let previousZ: number = 0;
+
+    for (let index: number = 1; index <= PATH_LENGTH_SAMPLES; index += 1) {
+        const progress: number = index / PATH_LENGTH_SAMPLES;
+        const lateralProgress: number = 3 * progress ** 2 - 2 * progress ** 3;
+        const x: number = longitudinalDistance * progress;
+        const z: number = laneSeparation * lateralProgress;
+        length += Math.hypot(x - previousX, z - previousZ);
+        previousX = x;
+        previousZ = z;
+    }
+
+    return length;
 }
 
 function isValidRequest(request: LaneChangeDistanceRequest): boolean {

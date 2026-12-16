@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { connectRoad } from '#/roads/asymmetricNetwork.fixture';
+import { distanceToPathPoint } from '#/roads/markings/roadMarkingResolution';
 import { createRoadNetwork, type RoadNetwork } from '#/roads/network';
 import { createRoadRenderLayout } from '#/roads/roadGeometry';
 import { buildLaneGraph, type Lane } from '#/traffic/lanes/laneGraph';
@@ -11,6 +12,91 @@ import {
 import { VehicleSimulation } from '#/traffic/vehicles/vehicleSimulation';
 
 describe('controlled vehicle lane changes', () => {
+    it.each(['left', 'right'] as const)(
+        'signals %s before lateral movement and revalidates at execution',
+        (direction) => {
+            const fixture = createFixture(false, direction);
+            const simulation = fixture.simulation;
+            simulation.advance(1);
+            const before = simulation.getVehicle('car')!;
+            const originalLane = fixture.graph.lanes.find(
+                (lane) => lane.id === before.path?.id,
+            )!;
+            expect(simulation.requestLaneChange('car', direction, 6)).toEqual({
+                success: true,
+            });
+            expect(simulation.getVehicleSignals().get('car')?.turnSignal).toBe(
+                direction,
+            );
+            expect(simulation.getLaneChange('car')?.phase).toBe('signaling');
+            expect(simulation.requestLaneChange('car', direction, 6)).toEqual({
+                success: false,
+                reason: 'already-active',
+            });
+
+            simulation.advance(0.4);
+            const signaledVehicle = simulation.getVehicle('car')!;
+            const sourceMetrics = createVehiclePathMetrics(
+                originalLane.centerline,
+            )!;
+            const sourcePosition = sampleVehiclePath(
+                sourceMetrics,
+                distanceToPathPoint(
+                    sourceMetrics.points,
+                    signaledVehicle.position!,
+                ),
+            ).position;
+            expect(signaledVehicle.position).not.toEqual(before.position);
+            expect(signaledVehicle.position!.x).toBeCloseTo(
+                sourcePosition.x,
+                3,
+            );
+            expect(signaledVehicle.position!.z).toBeCloseTo(
+                sourcePosition.z,
+                3,
+            );
+            expect(simulation.getLaneChange('car')?.progress).toBe(0);
+            expect(simulation.getLaneChange('car')?.phase).toBe('signaling');
+
+            simulation.advance(0.1);
+            const activeManeuver = simulation.getLaneChange('car')!;
+            const actualEntry = sampleVehiclePath(activeManeuver.metrics, 0);
+            const actualVehicle = simulation.getVehicle('car')!;
+            expect(activeManeuver.phase).toBe('executing');
+            expect(actualEntry.position.x).toBeCloseTo(
+                actualVehicle.position!.x,
+                8,
+            );
+            expect(actualEntry.position.z).toBeCloseTo(
+                actualVehicle.position!.z,
+                8,
+            );
+            expect(actualEntry.headingRadians).toBeCloseTo(
+                actualVehicle.headingRadians,
+                8,
+            );
+            expect(simulation.getVehicleSignals().get('car')?.turnSignal).toBe(
+                direction,
+            );
+
+            const actualDuration: number =
+                activeManeuver.metrics.length / actualVehicle.speed;
+            for (
+                let step = 0;
+                step < 100 && simulation.getLaneChange('car') !== null;
+                step += 1
+            ) {
+                simulation.advance(0.1);
+            }
+            expect(simulation.getLaneChange('car')).toBeNull();
+            expect(actualDuration).toBeGreaterThanOrEqual(1.4);
+            expect(actualDuration).toBeLessThanOrEqual(2);
+            expect(simulation.getVehicleSignals().get('car')?.turnSignal).toBe(
+                null,
+            );
+        },
+    );
+
     it.each([
         [false, 'left'],
         [false, 'right'],
@@ -166,6 +252,88 @@ describe('controlled vehicle lane changes', () => {
         fixture.simulation.reset();
         expect(fixture.simulation.getLaneChange('car')).toBeNull();
         expect(fixture.simulation.spawn('car', fixture.route)).not.toBeNull();
+    });
+
+    it('cancels only during signaling and restores the route indicator', () => {
+        const fixture = createFixture(false, 'left');
+        const control = createFixture(false, 'left');
+        const simulation = fixture.simulation;
+        simulation.advance(1);
+        control.simulation.advance(1);
+        const routeSignal = simulation
+            .getVehicleSignals()
+            .get('car')?.turnSignal;
+        const direction = routeSignal === 'left' ? 'right' : 'left';
+        const before = simulation.getVehicle('car')!;
+
+        expect(simulation.requestLaneChange('car', direction, 6).success).toBe(
+            true,
+        );
+        expect(simulation.getVehicleSignals().get('car')?.turnSignal).toBe(
+            direction,
+        );
+        simulation.advance(0.2);
+        control.simulation.advance(0.2);
+        expect(simulation.getVehicle('car')?.position).not.toEqual(
+            before.position,
+        );
+        expect(simulation.cancelLaneChange('car')).toBe(true);
+        expect(simulation.getLaneChange('car')).toBeNull();
+        expect(simulation.getVehicleSignals().get('car')?.turnSignal).toBe(
+            control.simulation.getVehicleSignals().get('car')?.turnSignal,
+        );
+        expect(simulation.cancelLaneChange('car')).toBe(false);
+
+        expect(simulation.requestLaneChange('car', direction, 6).success).toBe(
+            true,
+        );
+        simulation.advance(0.5);
+        expect(simulation.getLaneChange('car')?.phase).toBe('executing');
+        expect(simulation.cancelLaneChange('car')).toBe(false);
+        expect(simulation.getVehicleSignals().get('car')?.turnSignal).toBe(
+            direction,
+        );
+
+        simulation.reset();
+        expect(simulation.getLaneChange('car')).toBeNull();
+        expect(simulation.getVehicleSignals().has('car')).toBe(false);
+        expect(simulation.spawn('car', fixture.route)).not.toBeNull();
+        expect(simulation.getVehicleSignals().get('car')?.turnSignal).toBe(
+            routeSignal,
+        );
+    });
+
+    it('freezes signaling time and indicator state while paused', () => {
+        const fixture = createFixture(true, 'left');
+        const simulation = fixture.simulation;
+        simulation.advance(1);
+        expect(simulation.requestLaneChange('car', 'left', 6).success).toBe(
+            true,
+        );
+        simulation.advance(0.2);
+        simulation.pause();
+        const pausedVehicle = simulation.getVehicle('car');
+        const pausedManeuver = simulation.getLaneChange('car');
+        expect(pausedManeuver?.signalRemainingSeconds).toBeCloseTo(0.3, 5);
+        expect(simulation.getVehicleSignals().get('car')?.turnSignal).toBe(
+            'left',
+        );
+
+        simulation.advance(3);
+        expect(simulation.getVehicle('car')).toEqual(pausedVehicle);
+        expect(simulation.getLaneChange('car')).toEqual(pausedManeuver);
+        expect(simulation.getVehicleSignals().get('car')?.turnSignal).toBe(
+            'left',
+        );
+
+        simulation.resume();
+        simulation.advance(0.1);
+        expect(
+            simulation.getLaneChange('car')!.signalRemainingSeconds,
+        ).toBeLessThan(pausedManeuver!.signalRemainingSeconds);
+        expect(simulation.getVehicleSignals().get('car')?.turnSignal).toBe(
+            'left',
+        );
     });
 
     it('uses deterministic fixed steps across elapsed-time partitions', () => {

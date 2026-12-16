@@ -59,10 +59,12 @@ function LaneChangeScenario({
     const sync = (): void => setSnapshot(readSnapshot(fixture));
 
     useEffect(() => {
-        const interval = window.setInterval(
-            () => setSnapshot(readSnapshot(fixture)),
-            100,
-        );
+        const interval = window.setInterval(() => {
+            setSnapshot(readSnapshot(fixture));
+            const maneuver =
+                fixture.simulation.getLaneChange(FIXTURE_VEHICLE_ID);
+            if (maneuver !== null) setTrajectory(maneuver.metrics.points);
+        }, 100);
         return () => window.clearInterval(interval);
     }, [fixture]);
 
@@ -157,6 +159,21 @@ function LaneChangeScenario({
                     </button>
                     <button
                         className={styles.trafficButton}
+                        disabled={snapshot.maneuverPhase !== 'signaling'}
+                        onClick={() => {
+                            fixture.simulation.cancelLaneChange(
+                                FIXTURE_VEHICLE_ID,
+                            );
+                            setTrajectory([]);
+                            setRejection('None');
+                            sync();
+                        }}
+                        type="button"
+                    >
+                        Cancel lane change
+                    </button>
+                    <button
+                        className={styles.trafficButton}
                         onClick={() => {
                             resetLaneChangeFixture(fixture);
                             setPaused(false);
@@ -206,6 +223,18 @@ function LaneChangeScenario({
                         </output>
                     </span>
                     <span>
+                        Maneuver phase:{' '}
+                        <output data-testid="maneuver-phase">
+                            {snapshot.maneuverPhase}
+                        </output>
+                    </span>
+                    <span>
+                        Turn indicator:{' '}
+                        <output data-testid="turn-signal">
+                            {snapshot.turnSignal}
+                        </output>
+                    </span>
+                    <span>
                         Progress:{' '}
                         <output data-testid="progress">
                             {snapshot.progress}
@@ -250,6 +279,12 @@ function readSnapshot(fixture: LaneChangeFixture) {
     const metrics =
         lane === undefined ? null : createVehiclePathMetrics(lane.centerline);
     const maneuver = fixture.simulation.getLaneChange(FIXTURE_VEHICLE_ID);
+    const durationSpeed: number =
+        vehicle === null
+            ? 0
+            : vehicle.speed > 0
+              ? vehicle.speed
+              : vehicle.desiredSpeed;
     const lanePoint =
         metrics === null || vehicle?.position == null
             ? null
@@ -261,17 +296,23 @@ function readSnapshot(fixture: LaneChangeFixture) {
         lane: lane?.index.toString() ?? 'None',
         target: maneuver?.targetLaneId ?? 'None',
         maneuverActive: maneuver !== null,
+        maneuverPhase: maneuver?.phase ?? 'idle',
+        turnSignal:
+            fixture.simulation.getVehicleSignals().get(FIXTURE_VEHICLE_ID)
+                ?.turnSignal ?? 'Off',
         canChangeLeft: canRequestFixtureLaneChange(fixture, 'left'),
         canChangeRight: canRequestFixtureLaneChange(fixture, 'right'),
         duration:
-            maneuver === null || vehicle === null || vehicle.speed <= 0
+            maneuver === null || durationSpeed <= 0
                 ? 'Idle'
-                : `${(maneuver.metrics.length / vehicle.speed).toFixed(2)} s`,
+                : `${(maneuver.metrics.length / durationSpeed).toFixed(2)} s`,
         speed: (vehicle?.speed ?? 0).toFixed(2),
         progress:
             maneuver === null
                 ? 'Idle'
-                : `${((100 * maneuver.progress) / maneuver.metrics.length).toFixed(1)}%`,
+                : maneuver.phase === 'signaling'
+                  ? 'Signaling'
+                  : `${((100 * maneuver.progress) / maneuver.metrics.length).toFixed(1)}%`,
         position:
             vehicle?.position === null || vehicle?.position === undefined
                 ? 'None'

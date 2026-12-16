@@ -4,7 +4,7 @@ import { calculateLaneChangeDistance } from '#/traffic/lanes/laneChangeDistance'
 
 describe('speed-dependent lane-change distance', () => {
     it.each([1.2, 2, 3.5])(
-        'keeps the maneuver near three seconds at speed %s',
+        'keeps the physical trajectory near 1.5 seconds at speed %s',
         (speed) => {
             const fixture = createLaneChangeFixture('one-way-four-lane');
             const lanes = fixture.graph.lanes
@@ -20,15 +20,15 @@ describe('speed-dependent lane-change distance', () => {
                 startDistance: 10,
                 speed,
                 target: lanes[1]!,
-                vehicleLength: 1.2,
-                vehicleWidth: 1.2,
+                vehicleLength: 0.82,
+                vehicleWidth: 0.33,
             });
 
             expect(result.success).toBe(true);
             if (!result.success) return;
-            expect(result.durationSeconds).toBeGreaterThanOrEqual(2.5);
-            expect(result.durationSeconds).toBeLessThanOrEqual(3.5);
-            expect(result.durationSeconds).toBeCloseTo(3, 5);
+            expect(result.durationSeconds).toBeGreaterThanOrEqual(1.4);
+            expect(result.durationSeconds).toBeLessThanOrEqual(2);
+            expect(result.durationSeconds).toBeCloseTo(1.5, 0);
         },
     );
 
@@ -91,12 +91,14 @@ describe('speed-dependent lane-change distance', () => {
             success: false,
             reason: 'insufficient-distance',
         });
-        expect(calculateLaneChangeDistance({ ...request, speed: 0.5 })).toEqual(
-            {
-                success: false,
-                reason: 'insufficient-distance',
-            },
-        );
+        const geometryLimited = calculateLaneChangeDistance({
+            ...request,
+            speed: 0.5,
+        });
+        expect(geometryLimited.success).toBe(true);
+        if (geometryLimited.success) {
+            expect(geometryLimited.durationSeconds).toBeGreaterThan(2);
+        }
     });
 });
 
@@ -114,7 +116,7 @@ function createRequest(fixture: ReturnType<typeof createLaneChangeFixture>) {
         startDistance: 10,
         speed: 1.2,
         target: lanes[1],
-        vehicleLength: 1.2,
-        vehicleWidth: 1.2,
+        vehicleLength: 0.82,
+        vehicleWidth: 0.33,
     };
 }

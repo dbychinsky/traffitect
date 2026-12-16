@@ -17,6 +17,7 @@ import {
 } from '#/traffic/lanes/laneAdjacency';
 import {
     calculateLaneChangeDistance,
+    LANE_CHANGE_SIGNAL_LEAD_SECONDS,
     type LaneChangeDistanceResult,
 } from '#/traffic/lanes/laneChangeDistance';
 import { createVehiclePathMetrics } from '#/traffic/vehicles/vehiclePath';
@@ -181,7 +182,10 @@ function getFixtureLaneChangeDistance(
     );
     return calculateLaneChangeDistance({
         availableDistance:
-            sourceMetrics.length - startDistance - vehicle.length,
+            sourceMetrics.length -
+            startDistance -
+            vehicle.length -
+            vehicle.speed * LANE_CHANGE_SIGNAL_LEAD_SECONDS,
         source,
         startDistance,
         speed: vehicle.speed,

@@ -27,9 +27,27 @@ describe('lane change visual fixture', () => {
                     'sedan',
                 ),
             ).not.toBeNull();
-            expect(requestFixtureLaneChange(fixture, 'left').success).toBe(
-                true,
-            );
+            const request = requestFixtureLaneChange(fixture, 'left');
+            expect(request.success).toBe(true);
+            if (!request.success) return;
+
+            let signalingElapsedSeconds: number = 0;
+            while (
+                fixture.simulation.getLaneChange(FIXTURE_VEHICLE_ID)?.phase ===
+                'signaling'
+            ) {
+                fixture.simulation.advance(0.1);
+                signalingElapsedSeconds += 0.1;
+            }
+            expect(signalingElapsedSeconds).toBeCloseTo(0.5, 1);
+            const activeManeuver =
+                fixture.simulation.getLaneChange(FIXTURE_VEHICLE_ID);
+            expect(activeManeuver?.phase).toBe('executing');
+            const actualDuration: number =
+                activeManeuver!.metrics.length /
+                fixture.simulation.getVehicle(FIXTURE_VEHICLE_ID)!.speed;
+            expect(actualDuration).toBeGreaterThanOrEqual(1.4);
+            expect(actualDuration).toBeLessThanOrEqual(2);
 
             let elapsedSeconds: number = 0;
             for (
@@ -45,8 +63,8 @@ describe('lane change visual fixture', () => {
             expect(
                 fixture.simulation.getLaneChange(FIXTURE_VEHICLE_ID),
             ).toBeNull();
-            expect(elapsedSeconds).toBeGreaterThanOrEqual(2.5);
-            expect(elapsedSeconds).toBeLessThanOrEqual(3.5);
+            expect(elapsedSeconds).toBeGreaterThanOrEqual(1.4);
+            expect(elapsedSeconds).toBeLessThanOrEqual(2);
         },
     );
 
@@ -124,12 +142,29 @@ describe('lane change visual fixture', () => {
             );
             expect(request.success).toBe(true);
             if (!request.success) return;
-            expect(request.durationSeconds).toBeGreaterThanOrEqual(2.5);
-            expect(request.durationSeconds).toBeLessThanOrEqual(3.5);
+            expect(request.durationSeconds).toBeGreaterThanOrEqual(1.4);
+            expect(request.durationSeconds).toBeLessThanOrEqual(2);
             expect(
                 simulation.getLaneChange(FIXTURE_VEHICLE_ID)?.continuation
                     .destination,
             ).toEqual(initialDestination);
+
+            let signalingElapsedSeconds: number = 0;
+            while (
+                simulation.getLaneChange(FIXTURE_VEHICLE_ID)?.phase ===
+                'signaling'
+            ) {
+                simulation.advance(0.1);
+                signalingElapsedSeconds += 0.1;
+            }
+            expect(signalingElapsedSeconds).toBeCloseTo(0.5, 1);
+            const activeManeuver =
+                simulation.getLaneChange(FIXTURE_VEHICLE_ID)!;
+            const actualDuration: number =
+                activeManeuver.metrics.length /
+                simulation.getVehicle(FIXTURE_VEHICLE_ID)!.speed;
+            expect(actualDuration).toBeGreaterThanOrEqual(1.4);
+            expect(actualDuration).toBeLessThanOrEqual(2);
 
             let elapsedSeconds: number = 0;
             for (
@@ -143,8 +178,8 @@ describe('lane change visual fixture', () => {
             }
 
             expect(simulation.getLaneChange(FIXTURE_VEHICLE_ID)).toBeNull();
-            expect(elapsedSeconds).toBeGreaterThanOrEqual(2.5);
-            expect(elapsedSeconds).toBeLessThanOrEqual(3.5);
+            expect(elapsedSeconds).toBeGreaterThanOrEqual(1.4);
+            expect(elapsedSeconds).toBeLessThanOrEqual(2);
             const vehicle = simulation.getVehicle(FIXTURE_VEHICLE_ID)!;
             const lane = fixture.graph.lanes.find(
                 (candidate) => candidate.id === vehicle.path?.id,

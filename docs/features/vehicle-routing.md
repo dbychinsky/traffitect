@@ -21,7 +21,9 @@ safe-spawn check.
 The simulation API also accepts a different route for each vehicle.
 Automatic traffic can gradually add up to fifty active vehicles to the shared
 simulation.
-Lane changes and traffic lights are not implemented.
+Autonomous lane changes are not implemented.
+An isolated development-only fixture supports explicit lane-change requests;
+this experimental behavior is not used by Sandbox or Morning Rush.
 Intersection priority and vehicle collision avoidance are handled by the
 simulation runtime.
 

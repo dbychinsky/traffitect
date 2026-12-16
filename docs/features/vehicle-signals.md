@@ -21,8 +21,9 @@ Not implemented:
 - Day and night lighting.
   Headlights do not change with the time of day.
 - Reverse lights, horns, sirens, and sound.
-- Lane change signals.
-  Lane changes do not exist yet.
+- Signals for autonomous lane changes.
+  Lane-change indicators are currently used only by the isolated experimental
+  lane-change simulation.
 
 ## Structure
 
@@ -58,6 +59,15 @@ The signal belongs to the next left or right movement of the vehicle route.
 
 A straight movement never signals.
 The signal side is the side of the turn.
+
+## Experimental lane-change signals
+
+An explicit lane-change request activates the indicator for 0.5 simulated
+seconds before lateral movement begins.
+The vehicle continues along its current route during this lead time.
+The requested direction takes precedence over a route turn signal until the
+maneuver is canceled or completed.
+Canceling during the lead time restores the route-derived signal.
 
 All vehicles flash in step, at 1.5 Hz.
 The lamps are lit during the first half of each period.

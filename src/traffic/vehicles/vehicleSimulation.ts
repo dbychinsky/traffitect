@@ -166,12 +166,28 @@ import {
     type LaneChangeTrajectoryResult,
 } from '#/traffic/lanes/laneChangeTrajectory';
 import {
+    LANE_CHANGE_SIGNAL_LEAD_SECONDS,
+    MAXIMUM_LANE_CHANGE_DURATION_SECONDS,
+    MINIMUM_LANE_CHANGE_DISTANCE_FACTOR,
+    TARGET_LANE_CHANGE_DURATION_SECONDS,
+} from '#/traffic/lanes/laneChangeDistance';
+import {
     createVehiclePathMetrics,
     sampleVehiclePath,
     type VehiclePathMetrics,
 } from '#/traffic/vehicles/vehiclePath';
 
 const STOP_SIGN_COMPLETION_TOLERANCE: number = 0.08;
+
+type LaneChangePreparationResult =
+    | {
+          readonly success: true;
+          readonly maneuver: Omit<
+              VehicleLaneChange,
+              'phase' | 'signalRemainingSeconds'
+          >;
+      }
+    | { readonly success: false; readonly reason: string };
 
 /**
  * Runs multiple vehicles over immutable routes using shared fixed steps.
@@ -582,40 +598,106 @@ export class VehicleSimulation {
         if (this.vehicles.size !== 1 || runtime === undefined) {
             return { success: false, reason: 'single-vehicle-required' };
         }
+        if (runtime.laneChange !== null)
+            return { success: false, reason: 'already-active' };
+        const prepared = this.prepareLaneChange(
+            runtime,
+            layout,
+            direction,
+            longitudinalDistance,
+        );
+        if (!prepared.success) return prepared;
+        const currentPath: VehicleRoutePath | undefined =
+            runtime.routePaths[runtime.routeStepIndex];
+        if (
+            currentPath === undefined ||
+            runtime.currentVehicle.progress +
+                runtime.currentVehicle.speed * LANE_CHANGE_SIGNAL_LEAD_SECONDS +
+                longitudinalDistance >=
+                currentPath.metrics.length
+        ) {
+            return {
+                success: false,
+                reason: 'insufficient-route-distance',
+            };
+        }
+        runtime.laneChange = {
+            ...prepared.maneuver,
+            phase: 'signaling',
+            signalRemainingSeconds: LANE_CHANGE_SIGNAL_LEAD_SECONDS,
+        };
+        return { success: true };
+    }
+
+    /**
+     * Cancels a lane change before lateral movement begins.
+     */
+    cancelLaneChange(vehicleId: VehicleId): boolean {
+        const runtime: VehicleRuntime | undefined =
+            this.vehicles.get(vehicleId);
+        if (
+            runtime?.laneChange === null ||
+            runtime?.laneChange === undefined ||
+            runtime.laneChange.phase !== 'signaling'
+        ) {
+            return false;
+        }
+
+        runtime.laneChange = null;
+        return true;
+    }
+
+    private prepareLaneChange(
+        runtime: VehicleRuntime,
+        layout: RoadRenderLayout,
+        direction: LaneChangeDirection,
+        longitudinalDistance: number,
+        adjustmentCount: number = 0,
+    ): LaneChangePreparationResult {
         const vehicle: Vehicle = runtime.currentVehicle;
         const currentPath: VehicleRoutePath | undefined =
             runtime.routePaths[runtime.routeStepIndex];
+        const source =
+            currentPath?.step.kind === 'lane'
+                ? this.graph.lanes.find(
+                      (lane) => lane.id === currentPath.step.id,
+                  )
+                : undefined;
         const destination: RoutingLanePosition | undefined =
             runtime.route?.destination;
-        if (runtime.laneChange !== null)
-            return { success: false, reason: 'already-active' };
         if (
             vehicle.movementState !== 'running' ||
             currentPath?.step.kind !== 'lane' ||
+            source === undefined ||
             destination === undefined
         ) {
             return { success: false, reason: 'invalid-vehicle-route' };
         }
+
         const target = findAdjacentLane(
             this.graph,
             currentPath.step.id,
             direction,
         );
-        if (target === null)
+        if (target === null) {
             return { success: false, reason: 'no-adjacent-lane' };
-        const startDistance: number = getAbsoluteLaneProgress(runtime);
+        }
         if (
             vehicle.progress + longitudinalDistance >=
             currentPath.metrics.length
         ) {
-            return { success: false, reason: 'insufficient-route-distance' };
+            return {
+                success: false,
+                reason: 'insufficient-route-distance',
+            };
         }
+
         const request = {
             graph: this.graph,
             layout,
             sourceLaneId: currentPath.step.id,
             targetLaneId: target.id,
-            startDistance,
+            startDistance: getAbsoluteLaneProgress(runtime),
             longitudinalDistance,
             vehicleLength: vehicle.length,
             vehicleWidth: vehicle.width,
@@ -626,17 +708,19 @@ export class VehicleSimulation {
         };
         const initial: LaneChangeTrajectoryResult =
             buildLaneChangeTrajectory(request);
-        if (!initial.success) return { success: false, reason: initial.reason };
+        if (!initial.success) {
+            return { success: false, reason: initial.reason };
+        }
+
         const found = findShortestRoute(
             this.graph,
-            {
-                laneId: target.id,
-                distance: initial.targetEndDistance,
-            },
+            { laneId: target.id, distance: initial.targetEndDistance },
             destination,
         );
-        if (!found.success)
+        if (!found.success) {
             return { success: false, reason: 'unreachable-destination' };
+        }
+
         const continuation: VehicleRoute =
             createVehicleRouteFromCalculatedRoute(found.route);
         const continuationPaths: readonly VehicleRoutePath[] =
@@ -648,6 +732,7 @@ export class VehicleSimulation {
         ) {
             return { success: false, reason: 'invalid-continuation' };
         }
+
         const trajectory: LaneChangeTrajectoryResult =
             buildLaneChangeTrajectory({
                 ...request,
@@ -656,26 +741,65 @@ export class VehicleSimulation {
                     laneStartDistance: initial.targetEndDistance,
                 },
             });
-        if (!trajectory.success)
+        if (!trajectory.success) {
             return { success: false, reason: trajectory.reason };
+        }
+
         const metrics: VehiclePathMetrics | null = createVehiclePathMetrics(
             trajectory.points,
         );
         if (metrics === null || metrics.length <= DISTANCE_EPSILON) {
             return { success: false, reason: 'invalid-geometry' };
         }
-        runtime.laneChange = {
-            sourceLaneId: currentPath.step.id,
-            targetLaneId: target.id,
-            direction,
-            metrics,
-            sourceStartProgress: vehicle.progress,
-            sourceDistance: longitudinalDistance,
-            continuation,
-            continuationPaths,
-            progress: 0,
+
+        const minimumDistance: number = Math.max(
+            vehicle.length * MINIMUM_LANE_CHANGE_DISTANCE_FACTOR,
+            source.width * 0.75,
+            vehicle.width * 2,
+        );
+        const actualDuration: number = metrics.length / vehicle.speed;
+        if (
+            actualDuration > TARGET_LANE_CHANGE_DURATION_SECONDS &&
+            longitudinalDistance > minimumDistance + DISTANCE_EPSILON &&
+            adjustmentCount < 6
+        ) {
+            const adjustedDistance: number = Math.max(
+                minimumDistance,
+                longitudinalDistance *
+                    (TARGET_LANE_CHANGE_DURATION_SECONDS / actualDuration),
+            );
+            if (adjustedDistance < longitudinalDistance - DISTANCE_EPSILON) {
+                return this.prepareLaneChange(
+                    runtime,
+                    layout,
+                    direction,
+                    adjustedDistance,
+                    adjustmentCount + 1,
+                );
+            }
+        }
+
+        if (
+            actualDuration > MAXIMUM_LANE_CHANGE_DURATION_SECONDS &&
+            longitudinalDistance > minimumDistance + DISTANCE_EPSILON
+        ) {
+            return { success: false, reason: 'insufficient-distance' };
+        }
+
+        return {
+            success: true,
+            maneuver: {
+                sourceLaneId: currentPath.step.id,
+                targetLaneId: target.id,
+                direction,
+                metrics,
+                sourceStartProgress: vehicle.progress,
+                sourceDistance: longitudinalDistance,
+                continuation,
+                continuationPaths,
+                progress: 0,
+            },
         };
-        return { success: true };
     }
 
     /**
@@ -918,6 +1042,10 @@ export class VehicleSimulation {
     private planVehicleTurnSignal(
         runtime: VehicleRuntime,
     ): TurnSignalSide | null {
+        if (runtime.laneChange !== null) {
+            return runtime.laneChange.direction;
+        }
+
         const vehicle: Vehicle = runtime.currentVehicle;
         const currentPath: VehicleRoutePath | undefined =
             runtime.routePaths[runtime.routeStepIndex];
@@ -1425,7 +1553,10 @@ export class VehicleSimulation {
                 continue;
             }
 
-            if (runtime.laneChange === null) {
+            if (
+                runtime.laneChange === null ||
+                runtime.laneChange.phase === 'signaling'
+            ) {
                 this.recordJunctionProgress(runtime, plan.travelDistance);
             }
             runtime.previousVehicle = runtime.currentVehicle;
@@ -1437,11 +1568,17 @@ export class VehicleSimulation {
                           plan.travelDistance,
                           plan.nextSpeed,
                       )
-                    : this.advanceLaneChange(
-                          runtime,
-                          plan.travelDistance,
-                          plan.nextSpeed,
-                      );
+                    : runtime.laneChange.phase === 'signaling'
+                      ? this.advanceLaneChangeSignal(
+                            runtime,
+                            plan.travelDistance,
+                            plan.nextSpeed,
+                        )
+                      : this.advanceLaneChange(
+                            runtime,
+                            plan.travelDistance,
+                            plan.nextSpeed,
+                        );
             this.updateCompletedStopState(runtime);
 
             if (runtime.currentVehicle.movementState === 'completed') {
@@ -2283,6 +2420,77 @@ export class VehicleSimulation {
         for (const [vehicleId, plan] of resolvedPlans) {
             plans.set(vehicleId, plan);
         }
+    }
+
+    private advanceLaneChangeSignal(
+        runtime: VehicleRuntime,
+        distance: number,
+        speed: number,
+    ): Vehicle {
+        const maneuver: VehicleLaneChange | null = runtime.laneChange;
+        const layout: RoadRenderLayout | null =
+            this.experimentalLaneChangeLayout;
+        if (maneuver === null || layout === null) {
+            return this.advanceVehicleByDistance(
+                runtime,
+                runtime.currentVehicle,
+                distance,
+                speed,
+            );
+        }
+
+        const signalingStepSeconds: number = Math.min(
+            maneuver.signalRemainingSeconds,
+            this.fixedStepSeconds,
+        );
+        const signalingDistance: number =
+            distance * (signalingStepSeconds / this.fixedStepSeconds);
+        const vehicleAfterSignal: Vehicle = this.advanceVehicleByDistance(
+            runtime,
+            runtime.currentVehicle,
+            signalingDistance,
+            speed,
+        );
+        runtime.currentVehicle = vehicleAfterSignal;
+        maneuver.signalRemainingSeconds = Math.max(
+            0,
+            maneuver.signalRemainingSeconds - signalingStepSeconds,
+        );
+        if (maneuver.signalRemainingSeconds > DISTANCE_EPSILON) {
+            return this.advanceVehicleByDistance(
+                runtime,
+                vehicleAfterSignal,
+                distance - signalingDistance,
+                speed,
+            );
+        }
+
+        const prepared: LaneChangePreparationResult = this.prepareLaneChange(
+            runtime,
+            layout,
+            maneuver.direction,
+            maneuver.sourceDistance,
+        );
+        if (!prepared.success) {
+            runtime.laneChange = null;
+            return this.advanceVehicleByDistance(
+                runtime,
+                vehicleAfterSignal,
+                distance - signalingDistance,
+                speed,
+            );
+        }
+
+        runtime.laneChange = {
+            ...prepared.maneuver,
+            phase: 'executing',
+            signalRemainingSeconds: 0,
+        };
+        return this.advanceLaneChange(
+            runtime,
+            distance - signalingDistance,
+            speed,
+        );
     }
 
     private advanceLaneChange(
