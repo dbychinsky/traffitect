@@ -165,6 +165,7 @@ import {
     buildLaneChangeTrajectory,
     type LaneChangeTrajectoryResult,
 } from '#/traffic/lanes/laneChangeTrajectory';
+import { evaluateLaneChangeAdmission } from '#/traffic/vehicles/laneChangeAdmission';
 import {
     LANE_CHANGE_SIGNAL_LEAD_SECONDS,
     MAXIMUM_LANE_CHANGE_DURATION_SECONDS,
@@ -215,6 +216,7 @@ export class VehicleSimulation {
     private readonly defaultRoute: VehicleRoute | null;
     private readonly completedVehicles: Map<VehicleId, Vehicle> = new Map();
     private readonly vehicles: Map<VehicleId, VehicleRuntime> = new Map();
+    private readonly laneChangeRejections: Map<VehicleId, string> = new Map();
     private readonly vehiclesWaitingForRoute: Set<VehicleId> = new Set();
     private readonly graph: LaneGraph;
     private readonly junctionCoordinator: JunctionCoordinator;
@@ -575,6 +577,7 @@ export class VehicleSimulation {
         }
 
         this.completedVehicles.delete(vehicleId);
+        this.laneChangeRejections.delete(vehicleId);
         this.vehiclesWaitingForRoute.delete(vehicleId);
         this.vehicles.set(vehicleId, runtime);
         return runtime.currentVehicle;
@@ -594,6 +597,7 @@ export class VehicleSimulation {
             this.experimentalLaneChangeLayout;
         const runtime: VehicleRuntime | undefined =
             this.vehicles.get(vehicleId);
+        this.laneChangeRejections.delete(vehicleId);
         if (layout === null) return { success: false, reason: 'disabled' };
         if (this.vehicles.size !== 1 || runtime === undefined) {
             return { success: false, reason: 'single-vehicle-required' };
@@ -786,6 +790,15 @@ export class VehicleSimulation {
             return { success: false, reason: 'insufficient-distance' };
         }
 
+        const admission = evaluateLaneChangeAdmission({
+            source,
+            target,
+            maneuver: metrics,
+            vehicle: runtime,
+            vehicles: [...this.vehicles.values()],
+        });
+        if (!admission.success) return admission;
+
         return {
             success: true,
             maneuver: {
@@ -809,6 +822,15 @@ export class VehicleSimulation {
         const maneuver: VehicleLaneChange | null =
             this.vehicles.get(vehicleId)?.laneChange ?? null;
         return maneuver === null ? null : structuredClone(maneuver);
+    }
+
+    /**
+     * Returns the reason the last signaling-stage maneuver was rejected.
+     *
+     * A new request, vehicle replacement, or reset clears the result.
+     */
+    getLaneChangeRejection(vehicleId: VehicleId): string | null {
+        return this.laneChangeRejections.get(vehicleId) ?? null;
     }
 
     /**
@@ -927,6 +949,7 @@ export class VehicleSimulation {
         if (vehicleId === undefined) {
             this.isPausedByUser = false;
             this.vehicles.clear();
+            this.laneChangeRejections.clear();
             this.vehiclesWaitingForRoute.clear();
             this.completedVehicles.clear();
             this.junctionCoordinator.reset();
@@ -949,6 +972,7 @@ export class VehicleSimulation {
         }
 
         this.vehicles.delete(vehicleId);
+        this.laneChangeRejections.delete(vehicleId);
         this.vehiclesWaitingForRoute.delete(vehicleId);
         this.completedVehicles.delete(vehicleId);
         this.physicalCollisionBlockerIdsByVehicle.delete(vehicleId);
@@ -1594,6 +1618,7 @@ export class VehicleSimulation {
 
         for (const vehicleId of completedVehicleIds) {
             this.vehicles.delete(vehicleId);
+            this.laneChangeRejections.delete(vehicleId);
         }
 
         this.refreshTrafficDiagnostics();
@@ -2472,6 +2497,10 @@ export class VehicleSimulation {
             maneuver.sourceDistance,
         );
         if (!prepared.success) {
+            this.laneChangeRejections.set(
+                runtime.currentVehicle.id,
+                prepared.reason,
+            );
             runtime.laneChange = null;
             return this.advanceVehicleByDistance(
                 runtime,

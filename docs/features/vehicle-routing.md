@@ -24,6 +24,16 @@ simulation.
 Autonomous lane changes are not implemented.
 An isolated development-only fixture supports explicit lane-change requests;
 this experimental behavior is not used by Sandbox or Morning Rush.
+Experimental requests evaluate predicted source and target lane gaps before
+signaling and recheck them before lateral movement.
+If the recheck rejects the maneuver, the simulation exposes the rejection
+reason and cancels the signal.
+The evaluation accounts for vehicle size, following gaps, relative speeds,
+acceleration, and braking using sampled lane geometry.
+It conservatively rejects unresolved approaching traffic and other active
+lane changes on the involved lanes.
+The check does not reserve a gap or provide dual-lane occupancy.
+Experimental execution therefore remains limited to one vehicle.
 Intersection priority and vehicle collision avoidance are handled by the
 simulation runtime.
 
