@@ -78,6 +78,14 @@ mixed-profile T-junction, unsupported-transition feedback, mobile camera
 interaction, and automatic traffic.
 These browser projects are device emulations, not physical-device acceptance.
 
+The development-only lane-change fixture at `/dev/lane-change` retains straight
+and curved four-lane roads and includes a one-way four-lane scenario for three
+consecutive lane changes in each direction.
+Its maneuver distance is calculated from vehicle speed, dimensions, lane
+separation, local curvature, and remaining lane distance.
+The targeted browser coverage checks disabled direction controls, active
+maneuver controls, progress, duration, and repeated adjacent-lane changes.
+
 ## Directory Structure and Artifacts
 
 - `playwright.config.ts` defines browser projects, reporters, artifacts, and the

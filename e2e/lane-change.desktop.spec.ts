@@ -16,12 +16,12 @@ test.describe('lane change visual fixture', () => {
             const originalLane = await page
                 .getByTestId('current-lane')
                 .textContent();
-            await page
-                .getByRole('button', { name: 'Change lane right' })
-                .click();
-            await expect(page.getByTestId('rejection')).toHaveText(
-                'no-adjacent-lane',
-            );
+            await expect(
+                page.getByRole('button', { name: 'Change lane right' }),
+            ).toBeDisabled();
+            await expect(
+                page.getByRole('button', { name: 'Change lane left' }),
+            ).not.toBeDisabled();
             await exerciseManeuver(page, 'left', true);
             const changedLane = await page
                 .getByTestId('current-lane')
@@ -43,6 +43,47 @@ test.describe('lane change visual fixture', () => {
     }
 });
 
+test('performs three consecutive lane changes in each direction', async ({
+    page,
+}) => {
+    test.setTimeout(60_000);
+    await page.goto('/dev/lane-change');
+    await page.getByLabel('Scenario').selectOption('one-way-four-lane');
+    await expect(page.locator('canvas')).toBeVisible();
+    await expect(page.getByTestId('current-lane')).toHaveText('0');
+
+    for (const maneuver of [
+        { direction: 'left', laneIndex: '1' },
+        { direction: 'left', laneIndex: '2' },
+        { direction: 'left', laneIndex: '3' },
+        { direction: 'right', laneIndex: '2' },
+        { direction: 'right', laneIndex: '1' },
+        { direction: 'right', laneIndex: '0' },
+    ] as const) {
+        await page
+            .getByRole('button', { name: `Change lane ${maneuver.direction}` })
+            .click();
+        await expect(page.getByTestId('duration')).not.toHaveText('Idle');
+        await expect(
+            page.getByRole('button', { name: 'Change lane left' }),
+        ).toBeDisabled();
+        await expect(
+            page.getByRole('button', { name: 'Change lane right' }),
+        ).toBeDisabled();
+        await expect(page.getByTestId('progress')).not.toHaveText('Idle');
+        await expect(page.getByTestId('duration')).toHaveText(/^\d+\.\d{2} s$/);
+        await expect
+            .poll(async () => page.getByTestId('progress').textContent())
+            .toBe('Idle');
+        await expect(page.getByTestId('current-lane')).toHaveText(
+            maneuver.laneIndex,
+        );
+    }
+
+    await expect(page.getByTestId('target-lane')).toHaveText('None');
+    await expect(page.getByTestId('rejection')).toHaveText('None');
+});
+
 async function exerciseManeuver(
     page: Page,
     direction: 'left' | 'right',
@@ -55,6 +96,13 @@ async function exerciseManeuver(
     await expect(page.getByTestId('rejection')).toHaveText('None');
     await expect(page.getByTestId('target-lane')).not.toHaveText('None');
     await expect(page.getByTestId('progress')).not.toHaveText('Idle');
+    await expect(page.getByTestId('duration')).not.toHaveText('Idle');
+    await expect(
+        page.getByRole('button', { name: 'Change lane left' }),
+    ).toBeDisabled();
+    await expect(
+        page.getByRole('button', { name: 'Change lane right' }),
+    ).toBeDisabled();
     await expect
         .poll(async () => page.getByTestId('position').textContent())
         .not.toBe(before);
