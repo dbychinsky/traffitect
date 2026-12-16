@@ -13,6 +13,7 @@ import {
 } from '#/traffic/vehicles/vehicleFootprint';
 import { limitVehicleStepToDistance } from '#/traffic/vehicles/vehicleMotionPlanning';
 import type { VehicleRoutePath } from '#/traffic/vehicles/routePaths';
+import { sampleVehiclePath } from '#/traffic/vehicles/vehiclePath';
 
 /**
  * Resolves one vehicle's step against already resolved physical motions.
@@ -133,6 +134,52 @@ function previewVehicleAfterDistance(
     distance: number,
     nextSpeed: number,
 ): Vehicle {
+    const maneuver = runtime.laneChange;
+    if (maneuver?.phase === 'executing') {
+        const remaining: number = Math.max(
+            maneuver.metrics.length - maneuver.progress,
+            0,
+        );
+        if (distance <= remaining) {
+            const progress: number = maneuver.progress + distance;
+            const sample = sampleVehiclePath(maneuver.metrics, progress);
+            return {
+                ...runtime.currentVehicle,
+                position: sample.position,
+                headingRadians: sample.headingRadians,
+                progress:
+                    maneuver.sourceStartProgress +
+                    (maneuver.sourceDistance * progress) /
+                        maneuver.metrics.length,
+                speed: nextSpeed,
+            };
+        }
+        const targetPath: VehicleRoutePath | undefined =
+            maneuver.continuationPaths[0];
+        if (targetPath === undefined) {
+            return completeVehicle(runtime.currentVehicle);
+        }
+        const targetVehicle: Vehicle = createVehicleOnPath(
+            runtime.currentVehicle.id,
+            targetPath,
+            0,
+            'running',
+            nextSpeed,
+            runtime.dynamics,
+            runtime.currentVehicle.vehicleTypeId,
+        );
+        return previewVehicleAfterDistance(
+            {
+                ...runtime,
+                currentVehicle: targetVehicle,
+                laneChange: null,
+                routePaths: maneuver.continuationPaths,
+                routeStepIndex: 0,
+            },
+            distance - remaining,
+            nextSpeed,
+        );
+    }
     let remainingDistance: number = distance;
     let pathIndex: number = runtime.routeStepIndex;
     let nextVehicle: Vehicle = runtime.currentVehicle;
