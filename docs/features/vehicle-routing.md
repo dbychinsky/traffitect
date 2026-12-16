@@ -113,6 +113,17 @@ the simulation.
 The generator does not create lanes or connections and always preserves
 right-hand lane direction supplied by the LaneGraph.
 
+At multi-road junctions, automatic narrowing may assign excess incoming
+through lanes to safe turns when fewer receiving lanes are available.
+The assignment is used only if effective connections still provide a safe turn
+and preserve access to every previously reachable receiving lane.
+The check includes manual lane movement settings.
+If an assignment is unsafe or loses access, the original automatic connections
+remain in place.
+Manual Lane Connector candidates remain available independently of narrowing.
+Routing does not currently plan lane changes, so some otherwise plausible
+narrowing assignments must be skipped.
+
 Curved lane connections are checked against the rendered pavement before they
 become routable.
 The check samples the connector and tests the four corners of the largest

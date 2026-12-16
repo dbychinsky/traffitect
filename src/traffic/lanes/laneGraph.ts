@@ -97,8 +97,7 @@ export interface LaneConnectionTrajectoryIssue {
         | 'invalid-lane-tangent'
         | 'invalid-trajectory'
         | 'missing-lane'
-        | 'unsafe-vehicle-footprint'
-        | 'unresolved-automatic-narrowing';
+        | 'unsafe-vehicle-footprint';
 }
 
 /**
@@ -377,15 +376,29 @@ export function resolvePhysicalLaneConnectivity(
         connectivity.candidateConnections.filter((connection) =>
             safeConnectionIds.has(connection.id),
         );
-    const narrowing = resolveAutomaticNarrowing(
-        lanes,
-        connectivity.connections,
-        candidateConnections,
-        [...safeAutomaticTrajectories, ...safeCandidateTrajectories],
-        network.multiRoadJunctionNodeIds,
-    );
     const automaticConnections: readonly LaneConnection[] =
-        narrowing.connections;
+        resolveAutomaticNarrowing(
+            lanes,
+            connectivity.connections,
+            candidateConnections,
+            [...safeAutomaticTrajectories, ...safeCandidateTrajectories],
+            network.multiRoadJunctionNodeIds,
+            (previous, proposed, removed) =>
+                preservesNarrowingConnectivity(
+                    movementConfigurations,
+                    lanes,
+                    candidateConnections,
+                    previous,
+                    proposed,
+                    removed,
+                    new Set(
+                        [
+                            ...safeAutomaticTrajectories,
+                            ...safeCandidateTrajectories,
+                        ].map((trajectory) => trajectory.connectionId),
+                    ),
+                ),
+        );
     const effectiveResolution: EffectiveLaneConnectionResolution =
         resolveEffectiveLaneConnections(
             movementConfigurations,
@@ -426,7 +439,6 @@ export function resolvePhysicalLaneConnectivity(
         trajectoryIssues: Object.freeze([
             ...resolvedAutomaticTrajectories.issues,
             ...unsafeAutomaticTrajectoryIssues,
-            ...narrowing.issues,
         ]),
         unavailableMovementConfigurationOwnerKeys: Object.freeze(
             effectiveResolution.unavailableConfigurationOwnerKeys,
@@ -470,6 +482,69 @@ interface EffectiveLaneConnectionResolution {
     readonly connections: readonly LaneConnection[];
     readonly excludedConnectionIds: readonly LaneConnectionId[];
     readonly unavailableConfigurationOwnerKeys: readonly string[];
+}
+
+function preservesNarrowingConnectivity(
+    configurations: readonly LaneMovementConfiguration[],
+    lanes: readonly PhysicalLane[],
+    candidates: readonly LaneConnection[],
+    previous: readonly LaneConnection[],
+    proposed: readonly LaneConnection[],
+    removed: readonly LaneConnection[],
+    safeIds: ReadonlySet<LaneConnectionId>,
+): boolean {
+    const before = resolveEffectiveLaneConnections(
+        configurations,
+        lanes,
+        candidates,
+        previous,
+    ).connections.filter((connection) => safeIds.has(connection.id));
+    const after = resolveEffectiveLaneConnections(
+        configurations,
+        lanes,
+        candidates,
+        proposed,
+    ).connections.filter((connection) => safeIds.has(connection.id));
+    const afterIds = new Set(after.map((connection) => connection.id));
+    return removed
+        .filter((connection) =>
+            before.some((item) => item.id === connection.id),
+        )
+        .filter((connection) => !afterIds.has(connection.id))
+        .every(
+            (connection) =>
+                after.some(
+                    (item) =>
+                        item.sourceLaneId === connection.sourceLaneId &&
+                        item.nodeId === connection.nodeId &&
+                        item.movement !== 'straight',
+                ) &&
+                canReachLane(
+                    connection.sourceLaneId,
+                    connection.targetLaneId,
+                    after,
+                ),
+        );
+}
+
+function canReachLane(
+    sourceLaneId: LaneId,
+    targetLaneId: LaneId,
+    connections: readonly LaneConnection[],
+): boolean {
+    const visited = new Set<LaneId>([sourceLaneId]);
+    const pending: LaneId[] = [sourceLaneId];
+    for (let index = 0; index < pending.length; index += 1) {
+        for (const connection of connections) {
+            if (connection.sourceLaneId !== pending[index]) continue;
+            if (connection.targetLaneId === targetLaneId) return true;
+            if (!visited.has(connection.targetLaneId)) {
+                visited.add(connection.targetLaneId);
+                pending.push(connection.targetLaneId);
+            }
+        }
+    }
+    return false;
 }
 
 function resolveEffectiveLaneConnections(

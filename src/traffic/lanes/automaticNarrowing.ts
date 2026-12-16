@@ -1,7 +1,6 @@
 import type {
     LaneConnection,
     LaneConnectionTrajectory,
-    LaneConnectionTrajectoryIssue,
     PhysicalLane,
 } from '#/traffic/lanes/laneGraph';
 
@@ -17,10 +16,12 @@ export function resolveAutomaticNarrowing(
     candidates: readonly LaneConnection[],
     safeTrajectories: readonly LaneConnectionTrajectory[],
     junctions: ReadonlySet<string>,
-): {
-    readonly connections: readonly LaneConnection[];
-    readonly issues: readonly LaneConnectionTrajectoryIssue[];
-} {
+    preservesConnectivity: (
+        previous: readonly LaneConnection[],
+        proposed: readonly LaneConnection[],
+        removed: readonly LaneConnection[],
+    ) => boolean,
+): readonly LaneConnection[] {
     const laneById = new Map(lanes.map((lane) => [lane.id, lane]));
     const safeIds = new Set(safeTrajectories.map((item) => item.connectionId));
     const groups = new Map<string, LaneConnection[]>();
@@ -41,7 +42,6 @@ export function resolveAutomaticNarrowing(
 
     const removed = new Set<string>();
     const replacements: LaneConnection[] = [];
-    const issues: LaneConnectionTrajectoryIssue[] = [];
     for (const group of groups.values()) {
         const sourceLanes = group
             .map((item) => laneById.get(item.sourceLaneId))
@@ -91,22 +91,26 @@ export function resolveAutomaticNarrowing(
             removable.length !== excess ||
             mapped.some((item) => item === undefined)
         ) {
-            issues.push({
-                connectionId: first.id,
-                reason: 'unresolved-automatic-narrowing',
-            });
             continue;
         }
+        const previous = [
+            ...automatic.filter((item) => !removed.has(item.id)),
+            ...replacements,
+        ];
+        const proposed = [
+            ...previous.filter((item) => !group.includes(item)),
+            ...mapped.filter(
+                (item): item is LaneConnection => item !== undefined,
+            ),
+        ];
+        if (!preservesConnectivity(previous, proposed, group)) continue;
         for (const connection of group) removed.add(connection.id);
         for (const connection of mapped) {
             if (connection !== undefined) replacements.push(connection);
         }
     }
-    return {
-        connections: [
-            ...automatic.filter((item) => !removed.has(item.id)),
-            ...replacements,
-        ].sort((a, b) => a.id.localeCompare(b.id)),
-        issues,
-    };
+    return [
+        ...automatic.filter((item) => !removed.has(item.id)),
+        ...replacements,
+    ].sort((a, b) => a.id.localeCompare(b.id));
 }

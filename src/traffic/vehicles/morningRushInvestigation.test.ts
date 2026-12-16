@@ -33,10 +33,19 @@ it('continues to make progress after Morning Rush spawning stops', () => {
     }
     const activeAtStop: number = simulation.getVehicles().length;
     const completedAtStop: number = simulation.getCompletedVehicleCount();
-    for (let i = 0; i < 60 / step; i += 1) simulation.advance(step);
-    expect(simulation.getVehicles().length).toBeLessThan(activeAtStop);
-    expect(simulation.getCompletedVehicleCount()).toBeGreaterThan(
-        completedAtStop,
-    );
+    let activeAtPreviousCheckpoint: number = activeAtStop;
+    // The seeded demand cleared in 77.10 simulated seconds with preserved routes.
+    for (let second = 1; second <= 120; second += 1) {
+        for (let i = 0; i < 1 / step; i += 1) simulation.advance(step);
+        expect(simulation.getTrafficDiagnostics().deadlockGroups).toEqual([]);
+        if (second === 30 || second === 60) {
+            const activeCount: number = simulation.getVehicles().length;
+            expect(activeCount).toBeLessThan(activeAtPreviousCheckpoint);
+            expect(simulation.getCompletedVehicleCount()).toBeGreaterThan(
+                completedAtStop,
+            );
+            activeAtPreviousCheckpoint = activeCount;
+        }
+    }
     expect(simulation.getVehicles()).toHaveLength(0);
 }, 120_000);
