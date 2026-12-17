@@ -89,8 +89,8 @@ describe('controlled vehicle lane changes', () => {
                 simulation.advance(0.1);
             }
             expect(simulation.getLaneChange('car')).toBeNull();
-            expect(actualDuration).toBeGreaterThanOrEqual(1.4);
-            expect(actualDuration).toBeLessThanOrEqual(2);
+            expect(actualDuration).toBeGreaterThanOrEqual(1.7);
+            expect(actualDuration).toBeLessThanOrEqual(2.3);
             expect(simulation.getVehicleSignals().get('car')?.turnSignal).toBe(
                 null,
             );

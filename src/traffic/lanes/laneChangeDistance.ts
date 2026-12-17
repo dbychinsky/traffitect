@@ -32,8 +32,8 @@ export type LaneChangeDistanceResult =
               'invalid-geometry' | 'invalid-request' | 'insufficient-distance';
       };
 
-export const TARGET_LANE_CHANGE_DURATION_SECONDS: number = 1.5;
-export const MAXIMUM_LANE_CHANGE_DURATION_SECONDS: number = 2;
+export const TARGET_LANE_CHANGE_DURATION_SECONDS: number = 1.8;
+export const MAXIMUM_LANE_CHANGE_DURATION_SECONDS: number = 2.3;
 export const LANE_CHANGE_SIGNAL_LEAD_SECONDS: number = 0.5;
 export const MINIMUM_LANE_CHANGE_DISTANCE_FACTOR: number = 1.25;
 const PATH_LENGTH_SAMPLES: number = 64;

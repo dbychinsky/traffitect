@@ -4,7 +4,7 @@ import { calculateLaneChangeDistance } from '#/traffic/lanes/laneChangeDistance'
 
 describe('speed-dependent lane-change distance', () => {
     it.each([1.2, 2, 3.5])(
-        'keeps the physical trajectory near 1.5 seconds at speed %s',
+        'keeps the physical trajectory near 1.8 seconds at speed %s',
         (speed) => {
             const fixture = createLaneChangeFixture('one-way-four-lane');
             const lanes = fixture.graph.lanes
@@ -26,9 +26,9 @@ describe('speed-dependent lane-change distance', () => {
 
             expect(result.success).toBe(true);
             if (!result.success) return;
-            expect(result.durationSeconds).toBeGreaterThanOrEqual(1.4);
-            expect(result.durationSeconds).toBeLessThanOrEqual(2);
-            expect(result.durationSeconds).toBeCloseTo(1.5, 0);
+            expect(result.durationSeconds).toBeGreaterThanOrEqual(1.7);
+            expect(result.durationSeconds).toBeLessThanOrEqual(2.3);
+            expect(result.durationSeconds).toBeCloseTo(1.8, 1);
         },
     );
 
@@ -57,13 +57,13 @@ describe('speed-dependent lane-change distance', () => {
         const request = createRequest(fixture);
         const compact = calculateLaneChangeDistance({
             ...request,
-            speed: 0.75,
+            speed: 0.5,
             vehicleLength: 0.4,
             vehicleWidth: 0.2,
         });
         const large = calculateLaneChangeDistance({
             ...request,
-            speed: 0.75,
+            speed: 0.5,
         });
 
         expect(compact.success).toBe(true);

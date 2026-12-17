@@ -538,7 +538,7 @@ vehicle data.
   remaining travel distance when it transfers to the continuation.
   The requested turn indicator is active for a 0.5-second signaling phase
   before lateral movement, and the trajectory is revalidated at its end.
-  Lane-change duration targets approximately 1.5 simulated seconds, subject to
+  Lane-change duration targets approximately 1.8 simulated seconds, subject to
   vehicle dimensions and road geometry.
   A request can be canceled during signaling, but not after lateral movement
   begins.
