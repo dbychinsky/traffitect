@@ -32,8 +32,15 @@ The evaluation accounts for vehicle size, following gaps, relative speeds,
 acceleration, and braking using sampled lane geometry.
 It conservatively rejects unresolved approaching traffic and other active
 lane changes on the involved lanes.
-The check does not reserve a gap or provide dual-lane occupancy.
-Experimental execution therefore remains limited to one vehicle.
+The check does not reserve a gap.
+The simulation exposes a read-only lane occupancy snapshot, with conservative
+footprint intervals on both lanes while a lane change is executing.
+During signaling it reports only the source lane.
+Intervals use each lane's directed centerline and are clipped to its endpoints.
+Invalid or ambiguous projections are reported instead of guessed.
+Vehicles on junction connections have no lane occupancy in this snapshot.
+Following logic does not yet consume the snapshot, so experimental execution
+remains limited to one vehicle.
 Intersection priority and vehicle collision avoidance are handled by the
 simulation runtime.
 

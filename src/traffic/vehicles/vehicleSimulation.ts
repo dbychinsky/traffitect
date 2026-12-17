@@ -167,6 +167,10 @@ import {
 } from '#/traffic/lanes/laneChangeTrajectory';
 import { evaluateLaneChangeAdmission } from '#/traffic/vehicles/laneChangeAdmission';
 import {
+    resolveVehicleLaneOccupancy,
+    type VehicleLaneOccupancyResult,
+} from '#/traffic/vehicles/vehicleLaneOccupancy';
+import {
     LANE_CHANGE_SIGNAL_LEAD_SECONDS,
     MAXIMUM_LANE_CHANGE_DURATION_SECONDS,
     MINIMUM_LANE_CHANGE_DISTANCE_FACTOR,
@@ -831,6 +835,26 @@ export class VehicleSimulation {
      */
     getLaneChangeRejection(vehicleId: VehicleId): string | null {
         return this.laneChangeRejections.get(vehicleId) ?? null;
+    }
+
+    /**
+     * Returns a deterministic, read-only snapshot of current lane occupancy.
+     *
+     * Vehicles on junction connections have no lane occupancy.
+     * Invalid or ambiguous geometry is reported for the affected vehicle.
+     */
+    getLaneOccupancySnapshot(): readonly VehicleLaneOccupancyResult[] {
+        return Object.freeze(
+            [...this.vehicles.values()]
+                .sort((first, second) =>
+                    first.currentVehicle.id.localeCompare(
+                        second.currentVehicle.id,
+                    ),
+                )
+                .map((runtime) =>
+                    resolveVehicleLaneOccupancy(this.graph, runtime),
+                ),
+        );
     }
 
     /**
