@@ -166,6 +166,7 @@ import {
     type LaneChangeTrajectoryResult,
 } from '#/traffic/lanes/laneChangeTrajectory';
 import { evaluateLaneChangeAdmission } from '#/traffic/vehicles/laneChangeAdmission';
+import { createLaneChangeFollowingContext } from '#/traffic/vehicles/laneChangeFollowing';
 import {
     resolveVehicleLaneOccupancy,
     type VehicleLaneOccupancyResult,
@@ -1572,6 +1573,11 @@ export class VehicleSimulation {
         const visitingVehicleIds: Set<VehicleId> = new Set();
         const junctionStopDistances: ReadonlyMap<VehicleId, number> =
             this.createJunctionStopDistances();
+        const laneChangeContext = createLaneChangeFollowingContext(
+            this.graph,
+            this.vehicles,
+            this.fixedStepSeconds,
+        );
 
         for (const runtime of this.vehicles.values()) {
             if (runtime.currentVehicle.movementState !== 'running') {
@@ -1585,6 +1591,7 @@ export class VehicleSimulation {
                 plans,
                 visitingVehicleIds,
                 junctionStopDistances,
+                laneChangeContext,
             );
         }
 

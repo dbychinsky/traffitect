@@ -10,6 +10,11 @@ import {
 } from '#/traffic/vehicles/vehicleMotionPlanning';
 import { getDistanceToVehicleAhead } from '#/traffic/vehicles/vehicleRouteProgress';
 import {
+    getLaneChangeFollowingTargetSpeed,
+    limitLaneChangeFollowingStep,
+    type LaneChangeFollowingContext,
+} from '#/traffic/vehicles/laneChangeFollowing';
+import {
     type VehicleLeader,
     type VehicleRuntime,
     type VehicleStepPlan,
@@ -40,6 +45,7 @@ export function calculateVehicleStepPlan(
     plans: Map<VehicleId, VehicleStepPlan>,
     visitingVehicleIds: Set<VehicleId>,
     junctionStopDistances: ReadonlyMap<VehicleId, number>,
+    laneChangeContext: LaneChangeFollowingContext | null = null,
 ): VehicleStepPlan {
     const vehicleId: VehicleId = runtime.currentVehicle.id;
     const existingPlan: VehicleStepPlan | undefined = plans.get(vehicleId);
@@ -54,7 +60,13 @@ export function calculateVehicleStepPlan(
 
     visitingVehicleIds.add(vehicleId);
 
-    const leader: VehicleLeader | null = findLeader(runtime, vehicles);
+    const leader: VehicleLeader | null = findLeader(
+        runtime,
+        vehicles,
+        laneChangeContext !== null &&
+            (laneChangeContext.occupanciesByVehicle.has(vehicleId) ||
+                laneChangeContext.invalidVehicleIds.has(vehicleId)),
+    );
     const targetSpeed: number =
         leader !== null && runtime.reactionDelayRemainingSeconds > 0
             ? runtime.currentVehicle.speed
@@ -63,9 +75,17 @@ export function calculateVehicleStepPlan(
         runtime.currentVehicle,
         junctionStopDistances.get(vehicleId),
     );
+    const plannedTargetSpeed: number =
+        laneChangeContext === null
+            ? Math.min(targetSpeed, junctionTargetSpeed)
+            : Math.min(
+                  targetSpeed,
+                  junctionTargetSpeed,
+                  getLaneChangeFollowingTargetSpeed(runtime, laneChangeContext),
+              );
     const nextSpeed: number = calculateNextSpeed(
         runtime.currentVehicle,
-        Math.min(targetSpeed, junctionTargetSpeed),
+        plannedTargetSpeed,
         fixedStepSeconds,
     );
     const requestedDistance: number = calculateTravelDistance(
@@ -83,16 +103,26 @@ export function calculateVehicleStepPlan(
         plans,
         visitingVehicleIds,
         junctionStopDistances,
+        laneChangeContext,
     );
+    const laneFollowingPlan: VehicleStepPlan =
+        laneChangeContext === null
+            ? followingPlan
+            : limitLaneChangeFollowingStep(
+                  runtime,
+                  followingPlan,
+                  laneChangeContext,
+                  fixedStepSeconds,
+              );
     const junctionStopDistance: number | undefined =
         junctionStopDistances.get(vehicleId);
     const plan: VehicleStepPlan =
         junctionStopDistance === undefined
-            ? followingPlan
+            ? laneFollowingPlan
             : limitVehicleStepToDistance(
                   runtime.currentVehicle,
-                  followingPlan.travelDistance,
-                  followingPlan.nextSpeed,
+                  laneFollowingPlan.travelDistance,
+                  laneFollowingPlan.nextSpeed,
                   junctionStopDistance,
                   fixedStepSeconds,
               );
@@ -108,14 +138,22 @@ export function calculateVehicleStepPlan(
 export function findLeader(
     follower: VehicleRuntime,
     vehicles: ReadonlyMap<VehicleId, VehicleRuntime>,
+    excludeLaneChangePairs: boolean = false,
 ): VehicleLeader | null {
     let closestLeader: VehicleLeader | null = null;
 
-    for (const candidate of vehicles.values()) {
+    const candidates: Iterable<VehicleRuntime> = excludeLaneChangePairs
+        ? [...vehicles.values()].sort((first, second) =>
+              first.currentVehicle.id.localeCompare(second.currentVehicle.id),
+          )
+        : vehicles.values();
+    for (const candidate of candidates) {
         if (
             candidate.currentVehicle.id === follower.currentVehicle.id ||
             candidate.currentVehicle.movementState === 'unavailable' ||
-            candidate.currentVehicle.movementState === 'completed'
+            candidate.currentVehicle.movementState === 'completed' ||
+            (excludeLaneChangePairs &&
+                sharesExecutingLaneChange(follower, candidate))
         ) {
             continue;
         }
@@ -136,6 +174,30 @@ export function findLeader(
     }
 
     return closestLeader;
+}
+
+function sharesExecutingLaneChange(
+    first: VehicleRuntime,
+    second: VehicleRuntime,
+): boolean {
+    if (
+        first.laneChange?.phase !== 'executing' &&
+        second.laneChange?.phase !== 'executing'
+    )
+        return false;
+    const firstLanes: readonly string[] =
+        first.laneChange?.phase === 'executing'
+            ? [first.laneChange.sourceLaneId, first.laneChange.targetLaneId]
+            : first.currentVehicle.path?.kind === 'lane'
+              ? [first.currentVehicle.path.id]
+              : [];
+    const secondLanes: readonly string[] =
+        second.laneChange?.phase === 'executing'
+            ? [second.laneChange.sourceLaneId, second.laneChange.targetLaneId]
+            : second.currentVehicle.path?.kind === 'lane'
+              ? [second.currentVehicle.path.id]
+              : [];
+    return firstLanes.some((laneId) => secondLanes.includes(laneId));
 }
 
 /**
@@ -186,6 +248,7 @@ function createSafeStepPlan(
     plans: Map<VehicleId, VehicleStepPlan>,
     visitingVehicleIds: Set<VehicleId>,
     junctionStopDistances: ReadonlyMap<VehicleId, number>,
+    laneChangeContext: LaneChangeFollowingContext | null,
 ): VehicleStepPlan {
     if (leader === null) {
         return { nextSpeed, travelDistance: requestedDistance };
@@ -200,6 +263,7 @@ function createSafeStepPlan(
                   plans,
                   visitingVehicleIds,
                   junctionStopDistances,
+                  laneChangeContext,
               )
             : { nextSpeed: 0, travelDistance: 0 };
     const availableDistance: number = Math.max(

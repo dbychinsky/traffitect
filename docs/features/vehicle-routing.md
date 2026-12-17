@@ -39,8 +39,15 @@ During signaling it reports only the source lane.
 Intervals use each lane's directed centerline and are clipped to its endpoints.
 Invalid or ambiguous projections are reported instead of guessed.
 Vehicles on junction connections have no lane occupancy in this snapshot.
-Following logic does not yet consume the snapshot, so experimental execution
-remains limited to one vehicle.
+While a lane change is executing, fixed-step following uses a single
+pre-step occupancy snapshot to consider leaders on both involved lanes.
+The predicted physical bounds and preferred following gap are applied
+conservatively without assuming that trajectory length equals lane progress.
+Invalid occupancy blocks affected lanes rather than treating them as empty.
+Ordinary traffic retains its existing following path when no lane change is
+executing.
+Gap reservations and multi-vehicle lane-change execution remain unavailable,
+so experimental execution remains limited to one vehicle.
 Intersection priority and vehicle collision avoidance are handled by the
 simulation runtime.
 
