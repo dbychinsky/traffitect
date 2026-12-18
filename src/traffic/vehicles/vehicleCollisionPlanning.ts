@@ -129,7 +129,13 @@ function createVehicleMotionSamples(
     return footprints;
 }
 
-function previewVehicleAfterDistance(
+/**
+ * Predicts the vehicle state after a planned travel distance.
+ *
+ * Executing lane changes follow their lateral trajectory. Every other vehicle,
+ * including one that is still signaling, follows its route.
+ */
+export function previewVehicleAfterDistance(
     runtime: VehicleRuntime,
     distance: number,
     nextSpeed: number,

@@ -537,11 +537,24 @@ vehicle data.
   The fixed-step simulation advances along the trajectory and preserves
   remaining travel distance when it transfers to the continuation.
   The requested turn indicator is active for a 0.5-second signaling phase
-  before lateral movement, and the trajectory is revalidated at its end.
+  before lateral movement.
+  Signaling ends at a fixed-step boundary, so its duration is quantized up to
+  at most one fixed step.
+  The step in which the signal time elapses is planned, collision-checked,
+  and executed entirely on the source lane.
+  After every vehicle reaches that boundary, the maneuver is revalidated, its
+  trajectory is rebuilt from the actual source-lane position and speed, and
+  lateral movement begins on the next fixed step.
+  Collision previews therefore always follow the same path as the executed
+  movement.
   Lane-change duration targets approximately 1.8 simulated seconds, subject to
   vehicle dimensions and road geometry.
   A request can be canceled during signaling, but not after lateral movement
   begins.
+  An automatic detour cannot replace the route of an executing maneuver; it is
+  retried after the maneuver completes.
+  A detour applied during signaling cancels the maneuver with the rejection
+  reason `route-changed`.
   Additional spawns are rejected during a maneuver and experimental simulations
   cannot reconcile a changed graph.
   This is not enabled in Sandbox or Morning Rush.

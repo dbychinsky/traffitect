@@ -1645,6 +1645,7 @@ export class VehicleSimulation {
             }
         }
 
+        this.activateReadyLaneChanges();
         this.rerouteWaitingVehicles(plans);
 
         for (const vehicleId of completedVehicleIds) {
@@ -2062,6 +2063,15 @@ export class VehicleSimulation {
             return;
         }
 
+        // An executing trajectory owns the route until it completes.
+        if (runtime.laneChange?.phase === 'executing') {
+            runtime.standstillSeconds = Math.max(
+                this.rerouteWaitSeconds - REROUTE_RECHECK_SECONDS,
+                0,
+            );
+            return;
+        }
+
         const leader: VehicleLeader | null = findLeader(runtime, this.vehicles);
         const previousPath: VehicleRoutePath | undefined =
             runtime.routePaths[runtime.routeStepIndex - 1];
@@ -2125,6 +2135,14 @@ export class VehicleSimulation {
             )
         ) {
             this.deadlockRecoveryAttempts += 1;
+        }
+        if (runtime.laneChange !== null) {
+            // A signaling maneuver was planned for the replaced route.
+            this.laneChangeRejections.set(
+                runtime.currentVehicle.id,
+                'route-changed',
+            );
+            runtime.laneChange = null;
         }
         runtime.route = detourRoute;
         runtime.routePaths = detourPaths;
@@ -2478,79 +2496,119 @@ export class VehicleSimulation {
         }
     }
 
+    /**
+     * Advances a signaling vehicle along its source lane for the whole step.
+     *
+     * Planning and collision resolution previewed this step on the source lane,
+     * so no lateral movement may begin here. A maneuver whose signal time has
+     * elapsed is activated by `activateReadyLaneChanges` once every vehicle has
+     * reached the same step boundary.
+     */
     private advanceLaneChangeSignal(
         runtime: VehicleRuntime,
         distance: number,
         speed: number,
     ): Vehicle {
         const maneuver: VehicleLaneChange | null = runtime.laneChange;
-        const layout: RoadRenderLayout | null =
-            this.experimentalLaneChangeLayout;
-        if (maneuver === null || layout === null) {
-            return this.advanceVehicleByDistance(
-                runtime,
-                runtime.currentVehicle,
-                distance,
-                speed,
+        if (maneuver !== null) {
+            maneuver.signalRemainingSeconds = Math.max(
+                0,
+                maneuver.signalRemainingSeconds - this.fixedStepSeconds,
             );
+            if (maneuver.signalRemainingSeconds <= DISTANCE_EPSILON) {
+                maneuver.signalRemainingSeconds = 0;
+            }
         }
-
-        const signalingStepSeconds: number = Math.min(
-            maneuver.signalRemainingSeconds,
-            this.fixedStepSeconds,
-        );
-        const signalingDistance: number =
-            distance * (signalingStepSeconds / this.fixedStepSeconds);
-        const vehicleAfterSignal: Vehicle = this.advanceVehicleByDistance(
+        return this.advanceVehicleByDistance(
             runtime,
             runtime.currentVehicle,
-            signalingDistance,
+            distance,
             speed,
         );
-        runtime.currentVehicle = vehicleAfterSignal;
-        maneuver.signalRemainingSeconds = Math.max(
-            0,
-            maneuver.signalRemainingSeconds - signalingStepSeconds,
-        );
-        if (maneuver.signalRemainingSeconds > DISTANCE_EPSILON) {
-            return this.advanceVehicleByDistance(
-                runtime,
-                vehicleAfterSignal,
-                distance - signalingDistance,
-                speed,
-            );
+    }
+
+    /**
+     * Starts maneuvers whose signal time elapsed during the finished step.
+     *
+     * Runs after all vehicles advanced to the same simulation boundary. Each
+     * maneuver is revalidated and its trajectory is rebuilt from the actual
+     * source-lane position and speed. Lateral movement begins on the next step,
+     * which is planned and collision-checked along that trajectory.
+     */
+    private activateReadyLaneChanges(): void {
+        const layout: RoadRenderLayout | null =
+            this.experimentalLaneChangeLayout;
+        if (layout === null) {
+            return;
         }
 
-        const prepared: LaneChangePreparationResult = this.prepareLaneChange(
-            runtime,
-            layout,
+        const readyRuntimes: VehicleRuntime[] = [];
+        for (const runtime of this.vehicles.values()) {
+            if (
+                runtime.laneChange?.phase === 'signaling' &&
+                runtime.laneChange.signalRemainingSeconds <= 0
+            ) {
+                readyRuntimes.push(runtime);
+            }
+        }
+        readyRuntimes.sort(compareVehicleRuntimes);
+
+        for (const runtime of readyRuntimes) {
+            const maneuver: VehicleLaneChange = runtime.laneChange!;
+            const rejection: string | null = this.findLaneChangeInvalidation(
+                runtime,
+                maneuver,
+            );
+            const prepared: LaneChangePreparationResult =
+                rejection === null
+                    ? this.prepareLaneChange(
+                          runtime,
+                          layout,
+                          maneuver.direction,
+                          maneuver.sourceDistance,
+                      )
+                    : { success: false, reason: rejection };
+            if (!prepared.success) {
+                this.laneChangeRejections.set(
+                    runtime.currentVehicle.id,
+                    prepared.reason,
+                );
+                runtime.laneChange = null;
+                continue;
+            }
+
+            runtime.laneChange = {
+                ...prepared.maneuver,
+                phase: 'executing',
+                signalRemainingSeconds: 0,
+            };
+        }
+    }
+
+    /**
+     * Reports why a signaling maneuver no longer matches the vehicle.
+     */
+    private findLaneChangeInvalidation(
+        runtime: VehicleRuntime,
+        maneuver: VehicleLaneChange,
+    ): string | null {
+        const currentPath: VehicleRoutePath | undefined =
+            runtime.routePaths[runtime.routeStepIndex];
+        if (
+            currentPath?.step.kind !== 'lane' ||
+            currentPath.step.id !== maneuver.sourceLaneId
+        ) {
+            return 'source-lane-changed';
+        }
+
+        const target = findAdjacentLane(
+            this.graph,
+            maneuver.sourceLaneId,
             maneuver.direction,
-            maneuver.sourceDistance,
         );
-        if (!prepared.success) {
-            this.laneChangeRejections.set(
-                runtime.currentVehicle.id,
-                prepared.reason,
-            );
-            runtime.laneChange = null;
-            return this.advanceVehicleByDistance(
-                runtime,
-                vehicleAfterSignal,
-                distance - signalingDistance,
-                speed,
-            );
-        }
-
-        runtime.laneChange = {
-            ...prepared.maneuver,
-            phase: 'executing',
-            signalRemainingSeconds: 0,
-        };
-        return this.advanceLaneChange(
-            runtime,
-            distance - signalingDistance,
-            speed,
-        );
+        return target?.id === maneuver.targetLaneId
+            ? null
+            : 'target-lane-changed';
     }
 
     private advanceLaneChange(

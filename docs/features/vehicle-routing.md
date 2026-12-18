@@ -26,8 +26,18 @@ An isolated development-only fixture supports explicit lane-change requests;
 this experimental behavior is not used by Sandbox or Morning Rush.
 Experimental requests evaluate predicted source and target lane gaps before
 signaling and recheck them before lateral movement.
+The recheck happens at a fixed-step boundary after every vehicle has advanced:
+the step in which the 0.5-second signal time elapses stays on the source lane,
+so the signal lasts at most one fixed step longer than requested.
+The recheck verifies that the vehicle is still on the source lane and that the
+target lane is still adjacent, then rebuilds the trajectory from the actual
+position and speed.
+Lateral movement begins on the next fixed step.
 If the recheck rejects the maneuver, the simulation exposes the rejection
 reason and cancels the signal.
+An automatic detour is deferred while a trajectory is executing.
+A detour applied during signaling cancels the maneuver with the reason
+`route-changed`.
 The evaluation accounts for vehicle size, following gaps, relative speeds,
 acceleration, and braking using sampled lane geometry.
 It conservatively rejects unresolved approaching traffic and other active
