@@ -82,6 +82,38 @@ a longitudinal gap, so two maneuvers far apart on the same lanes are still
 rejected.
 Gap-based reservations, spawning during an active maneuver, and network
 reconciliation remain unavailable in experimental simulations.
+
+### Lane-change visual acceptance
+
+The development-only page `/dev/lane-change` demonstrates these rules with
+selectable traffic presets: single vehicle, safe gap, occupied target lane,
+fast approaching follower, slow vehicle ahead, gap closing during signaling,
+competing lane changes, and simultaneous non-conflicting lane changes.
+Presets other than the single vehicle run on the one-way four-lane road and
+enable `experimentalMultiVehicleLaneChanges`.
+The preset description names the vehicle roles; the outcome is always decided
+by `VehicleSimulation`.
+
+To verify manually:
+
+1. Run `npm run dev` and open `/dev/lane-change`.
+2. Choose a preset in "Traffic preset". Every vehicle is spawned and the
+   scene starts paused. The ring marks the controlled vehicle; choose another
+   in "Controlled vehicle".
+3. Press "Change lane left". Requests made while paused are evaluated against
+   the frozen traffic. A rejection reason appears in "Request rejection".
+4. Press "Resume" to watch the maneuver. A rejection that happens when
+   signaling ends, such as in "Gap closes during signaling", appears in the
+   same field and releases the reservation.
+5. "Active reservations" lists the lanes held by each active maneuver. In
+   "Competing lane changes", request a lane change for A, select B, and request
+   again to see `lane-reserved`.
+6. Use "Pause", "Cancel lane change" (during signaling), "Reset", and
+   "Show trajectory" as needed. Reset restores the paused preset.
+
+Limitations: the camera frames the initial vehicles and some road ahead, but
+does not follow them. Traffic presets use a fixed road; the scenario selector
+applies to the single vehicle only.
 Intersection priority and vehicle collision avoidance are handled by the
 simulation runtime.
 

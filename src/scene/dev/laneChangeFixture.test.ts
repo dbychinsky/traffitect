@@ -1,10 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import {
+    canRequestFixtureLaneChange,
     createLaneChangeFixture,
     FIXTURE_VEHICLE_ID,
     requestFixtureLaneChange,
     resetLaneChangeFixture,
+    type LaneChangeFixture,
 } from '#/scene/dev/laneChangeFixture';
+import {
+    LANE_CHANGE_TRAFFIC_PRESETS,
+    type LaneChangeTrafficPresetId,
+} from '#/scene/dev/laneChangeTrafficPresets';
+import {
+    createVehicleFootprint,
+    isVehicleFootprintOverlapping,
+} from '#/traffic/vehicles/vehicleFootprint';
 import { distanceToPathPoint } from '#/roads/markings/roadMarkingResolution';
 import {
     createVehiclePathMetrics,
@@ -194,3 +204,184 @@ describe('lane change visual fixture', () => {
         );
     });
 });
+
+describe('lane change traffic presets', () => {
+    it('keeps the single-vehicle fixture unpaused with one vehicle', () => {
+        const fixture = createLaneChangeFixture('straight');
+        expect(fixture.vehicleIds).toEqual([FIXTURE_VEHICLE_ID]);
+        expect(fixture.startsPaused).toBe(false);
+        expect(fixture.framing).toBeNull();
+        expect(fixture.simulation.getVehicles()).toHaveLength(1);
+        expect(fixture.simulation.getVehicle()?.movementState).toBe('running');
+        // Multi-vehicle execution stays disabled for the single vehicle.
+        expect(
+            fixture.simulation.spawn('second', fixture.route, 20),
+        ).not.toBeNull();
+        expect(
+            fixture.simulation.requestLaneChange(FIXTURE_VEHICLE_ID, 'left', 6),
+        ).toEqual({ success: false, reason: 'single-vehicle-required' });
+    });
+
+    it.each(LANE_CHANGE_TRAFFIC_PRESETS.filter((p) => p.id !== 'single'))(
+        'spawns every vehicle of $id before any maneuver, paused',
+        (preset) => {
+            const fixture = createLaneChangeFixture('straight', preset.id);
+            expect(fixture.vehicleIds).toEqual(
+                preset.vehicles.map((vehicle) => vehicle.id),
+            );
+            expect(fixture.simulation.getVehicles()).toHaveLength(
+                preset.vehicles.length,
+            );
+            expect(fixture.startsPaused).toBe(true);
+            expect(fixture.framing).not.toBeNull();
+            for (const vehicle of fixture.simulation.getVehicles()) {
+                expect(vehicle.movementState).toBe('paused');
+                expect(fixture.simulation.getLaneChange(vehicle.id)).toBeNull();
+            }
+            expect(fixture.simulation.getLaneChangeReservations()).toEqual([]);
+            expect(preset.vehicles.map((v) => v.id)).toContain(
+                preset.controlledVehicleId,
+            );
+        },
+    );
+
+    it('accepts a safe lane change in the safe-gap preset and completes it', () => {
+        const fixture = createPresetFixture('safe-gap');
+        expect(request(fixture, 'A')).toMatchObject({ success: true });
+        expect(fixture.simulation.getLaneChangeReservations()).toHaveLength(1);
+        runUntilIdle(fixture, 'A');
+        expect(fixture.simulation.getLaneChangeRejection('A')).toBeNull();
+        expect(laneIndex(fixture, 'A')).toBe(1);
+    });
+
+    it.each([
+        ['occupied-target', 'unsafe-target-leader'],
+        ['fast-follower', 'unsafe-target-follower'],
+    ] as const)('rejects the %s request as %s', (presetId, reason) => {
+        const fixture = createPresetFixture(presetId);
+        expect(request(fixture, 'A')).toEqual({ success: false, reason });
+        expect(fixture.simulation.getLaneChangeReservations()).toEqual([]);
+        expect(laneIndex(fixture, 'A')).toBe(0);
+    });
+
+    it('accepts a lane change behind a slow leader with room', () => {
+        const fixture = createPresetFixture('slow-leader');
+        expect(request(fixture, 'A')).toMatchObject({ success: true });
+        runUntilIdle(fixture, 'A');
+        expect(laneIndex(fixture, 'A')).toBe(1);
+    });
+
+    it('rejects the gap-closes maneuver only after it was accepted', () => {
+        const fixture = createPresetFixture('gap-closes');
+        expect(request(fixture, 'A')).toMatchObject({ success: true });
+        expect(fixture.simulation.getLaneChange('A')?.phase).toBe('signaling');
+        expect(fixture.simulation.getLaneChangeRejection('A')).toBeNull();
+        runUntilIdle(fixture, 'A');
+        expect(fixture.simulation.getLaneChangeRejection('A')).toBe(
+            'unsafe-target-follower',
+        );
+        expect(fixture.simulation.getLaneChangeReservations()).toEqual([]);
+        expect(laneIndex(fixture, 'A')).toBe(0);
+    });
+
+    it('rejects the second of two competing requests', () => {
+        const fixture = createPresetFixture('competing');
+        expect(request(fixture, 'A')).toMatchObject({ success: true });
+        expect(request(fixture, 'B')).toEqual({
+            success: false,
+            reason: 'lane-reserved',
+        });
+        expect(fixture.simulation.getLaneChangeReservations()).toHaveLength(1);
+        runUntilIdle(fixture, 'A');
+        expect(request(fixture, 'B')).toMatchObject({ success: true });
+    });
+
+    it('runs two non-conflicting maneuvers together', () => {
+        const fixture = createPresetFixture('simultaneous');
+        expect(request(fixture, 'A')).toMatchObject({ success: true });
+        expect(request(fixture, 'B')).toMatchObject({ success: true });
+        expect(fixture.simulation.getLaneChangeReservations()).toHaveLength(2);
+        runUntilIdle(fixture, 'A');
+        runUntilIdle(fixture, 'B');
+        expect(laneIndex(fixture, 'A')).toBe(1);
+        expect(laneIndex(fixture, 'B')).toBe(3);
+    });
+
+    it('evaluates requests against the frozen traffic without advancing time', () => {
+        const fixture = createPresetFixture('safe-gap');
+        const before = fixture.simulation.getVehicles();
+        expect(canRequestFixtureLaneChange(fixture, 'left', 'A', true)).toBe(
+            true,
+        );
+        expect(request(fixture, 'A').success).toBe(true);
+        const after = fixture.simulation.getVehicles();
+        expect(after.map((vehicle) => vehicle.position)).toEqual(
+            before.map((vehicle) => vehicle.position),
+        );
+        for (const vehicle of after) {
+            expect(vehicle.movementState).toBe('paused');
+        }
+        // Resuming restores the real speeds that the request was based on.
+        fixture.simulation.resume();
+        expect(fixture.simulation.getVehicle('A')?.speed).toBeGreaterThan(1);
+    });
+
+    it('restores the paused preset on reset and allows repeated requests', () => {
+        const fixture = createPresetFixture('safe-gap');
+        for (let repetition = 0; repetition < 2; repetition += 1) {
+            expect(request(fixture, 'A')).toMatchObject({ success: true });
+            runUntilIdle(fixture, 'A');
+            expect(laneIndex(fixture, 'A')).toBe(1);
+            resetLaneChangeFixture(fixture);
+            expect(fixture.simulation.getVehicles()).toHaveLength(5);
+            expect(laneIndex(fixture, 'A')).toBe(0);
+            expect(fixture.simulation.getVehicle('A')?.movementState).toBe(
+                'paused',
+            );
+            expect(fixture.simulation.getLaneChangeReservations()).toEqual([]);
+        }
+    });
+});
+
+function createPresetFixture(id: LaneChangeTrafficPresetId): LaneChangeFixture {
+    return createLaneChangeFixture('straight', id);
+}
+
+function request(fixture: LaneChangeFixture, vehicleId: string) {
+    return requestFixtureLaneChange(fixture, 'left', vehicleId, true);
+}
+
+function laneIndex(fixture: LaneChangeFixture, vehicleId: string): number {
+    const lane = fixture.graph.lanes.find(
+        (candidate) =>
+            candidate.id === fixture.simulation.getVehicle(vehicleId)?.path?.id,
+    );
+    if (lane === undefined) throw new Error('The vehicle is not on a lane.');
+    return lane.index;
+}
+
+/** Resumes the paused fixture and advances until the maneuver ends. */
+function runUntilIdle(fixture: LaneChangeFixture, vehicleId: string): void {
+    fixture.simulation.resume();
+    for (let step = 0; step < 600; step += 1) {
+        if (fixture.simulation.getLaneChange(vehicleId) === null) break;
+        fixture.simulation.advance(1 / 60);
+        expectNoOverlap(fixture);
+    }
+    expect(fixture.simulation.getLaneChange(vehicleId)).toBeNull();
+    fixture.simulation.pause();
+}
+
+function expectNoOverlap(fixture: LaneChangeFixture): void {
+    const vehicles = fixture.simulation.getVehicles();
+    for (let first = 0; first < vehicles.length; first += 1) {
+        for (let second = first + 1; second < vehicles.length; second += 1) {
+            const firstFootprint = createVehicleFootprint(vehicles[first]);
+            const secondFootprint = createVehicleFootprint(vehicles[second]);
+            if (firstFootprint === null || secondFootprint === null) continue;
+            expect(
+                isVehicleFootprintOverlapping(firstFootprint, secondFootprint),
+            ).toBe(false);
+        }
+    }
+}

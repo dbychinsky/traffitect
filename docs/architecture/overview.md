@@ -571,14 +571,24 @@ vehicle data.
   This is not enabled in Sandbox or Morning Rush.
   Marking eligibility, gap-based reservations, autonomous decisions, and
   active maneuver reconciliation are not implemented.
-  The `/dev/lane-change` fixture remains single-vehicle.
   The development-only `/dev/lane-change` page renders this simulation on
   straight and curved four-lane roads.
   It exposes left and right requests, cancellation during signaling, pause,
   reset, and an optional trajectory.
   White diagnostic lines indicate lane centers, not road markings.
-  The fixture has one vehicle and a fixed destination reachable from both
-  adjacent lanes.
+  By default the fixture has one vehicle and a fixed destination reachable from
+  both adjacent lanes.
+  Selectable traffic presets (`laneChangeTrafficPresets.ts`) instead run
+  several vehicles on the one-way four-lane road with multi-vehicle lane
+  changes enabled.
+  All preset vehicles are spawned before any maneuver and the scene starts
+  paused.
+  Requests made while paused resume and pause the simulation within one
+  synchronous call, so no simulated time passes.
+  The page only displays results from `VehicleSimulation`, including
+  `getLaneChangeRejection()` and `getLaneChangeReservations()`; it does not
+  predict outcomes.
+  The multi-vehicle presets are not used by Sandbox or Morning Rush.
 - `src/traffic/vehicles/vehicleSimulation.ts` runs multiple vehicles
   independently of React and Three.js through one deterministic fixed-step
   update.

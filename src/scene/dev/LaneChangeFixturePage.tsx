@@ -7,13 +7,19 @@ import {
 import { LaneChangeFixtureScene } from '#/scene/dev/LaneChangeFixtureScene';
 import {
     createLaneChangeFixture,
-    FIXTURE_VEHICLE_ID,
     canRequestFixtureLaneChange,
+    getLaneChangeFixtureView,
     requestFixtureLaneChange,
     resetLaneChangeFixture,
     type LaneChangeFixture,
     type LaneChangeFixtureScenario,
 } from '#/scene/dev/laneChangeFixture';
+import {
+    LANE_CHANGE_TRAFFIC_PRESETS,
+    parseLaneChangeTrafficPresetId,
+    SINGLE_VEHICLE_PRESET_ID,
+    type LaneChangeTrafficPresetId,
+} from '#/scene/dev/laneChangeTrafficPresets';
 import type { LaneChangeDirection } from '#/traffic/lanes/laneAdjacency';
 import type { RoadPoint } from '#/roads/model';
 import { distanceToPathPoint } from '#/roads/markings/roadMarkingResolution';
@@ -27,12 +33,17 @@ import styles from './AsymmetricGeometryFixturePage.module.css';
 export default function LaneChangeFixturePage(): ReactElement {
     const [scenario, setScenario] =
         useState<LaneChangeFixtureScenario>('straight');
+    const [presetId, setPresetId] = useState<LaneChangeTrafficPresetId>(
+        SINGLE_VEHICLE_PRESET_ID,
+    );
     return (
         <main className={styles.page} aria-label="Lane change visual fixture">
             <LaneChangeScenario
-                key={scenario}
+                key={`${scenario}:${presetId}`}
                 scenario={scenario}
+                presetId={presetId}
                 onScenarioChange={setScenario}
+                onPresetChange={setPresetId}
             />
         </main>
     );
@@ -40,45 +51,85 @@ export default function LaneChangeFixturePage(): ReactElement {
 
 interface LaneChangeScenarioProps {
     readonly scenario: LaneChangeFixtureScenario;
+    readonly presetId: LaneChangeTrafficPresetId;
     readonly onScenarioChange: (scenario: LaneChangeFixtureScenario) => void;
+    readonly onPresetChange: (presetId: LaneChangeTrafficPresetId) => void;
 }
 
 function LaneChangeScenario({
     scenario,
+    presetId,
     onScenarioChange,
+    onPresetChange,
 }: LaneChangeScenarioProps): ReactElement {
     const fixture: LaneChangeFixture = useMemo(
-        () => createLaneChangeFixture(scenario),
-        [scenario],
+        () => createLaneChangeFixture(scenario, presetId),
+        [scenario, presetId],
     );
-    const [snapshot, setSnapshot] = useState(() => readSnapshot(fixture));
-    const [paused, setPaused] = useState(false);
+    const isTraffic: boolean = presetId !== SINGLE_VEHICLE_PRESET_ID;
+    const [controlledId, setControlledId] = useState<string>(
+        fixture.preset.controlledVehicleId,
+    );
+    const [paused, setPaused] = useState(fixture.startsPaused);
+    const [snapshot, setSnapshot] = useState(() =>
+        readSnapshot(fixture, controlledId, paused),
+    );
     const [showTrajectory, setShowTrajectory] = useState(false);
-    const [trajectory, setTrajectory] = useState<readonly RoadPoint[]>([]);
-    const [rejection, setRejection] = useState('None');
-    const sync = (): void => setSnapshot(readSnapshot(fixture));
+    const [trajectories, setTrajectories] = useState<
+        Readonly<Record<string, readonly RoadPoint[]>>
+    >({});
+    const [requestRejections, setRequestRejections] = useState<
+        Readonly<Record<string, string>>
+    >({});
+    const sync = (): void =>
+        setSnapshot(readSnapshot(fixture, controlledId, paused));
 
     useEffect(() => {
         const interval = window.setInterval(() => {
-            setSnapshot(readSnapshot(fixture));
-            const maneuver =
-                fixture.simulation.getLaneChange(FIXTURE_VEHICLE_ID);
-            if (maneuver !== null) setTrajectory(maneuver.metrics.points);
+            setSnapshot(readSnapshot(fixture, controlledId, paused));
+            setTrajectories((current) => {
+                let next = current;
+                for (const id of fixture.vehicleIds) {
+                    const points =
+                        fixture.simulation.getLaneChange(id)?.metrics.points;
+                    if (points !== undefined && next[id] === undefined) {
+                        next = { ...next, [id]: points };
+                    }
+                }
+                return next;
+            });
         }, 100);
         return () => window.clearInterval(interval);
-    }, [fixture]);
+    }, [fixture, controlledId, paused]);
 
     const request = (direction: LaneChangeDirection): void => {
-        const result = requestFixtureLaneChange(fixture, direction);
-        setRejection(result.success ? 'None' : result.reason);
-        if (result.success) {
-            setTrajectory(
-                fixture.simulation.getLaneChange(FIXTURE_VEHICLE_ID)?.metrics
-                    .points ?? [],
-            );
-        }
+        const result = requestFixtureLaneChange(
+            fixture,
+            direction,
+            controlledId,
+            paused,
+        );
+        setRequestRejections((current) => {
+            const others = withoutKey(current, controlledId);
+            return result.success
+                ? others
+                : { ...others, [controlledId]: result.reason };
+        });
+        const points = result.success
+            ? fixture.simulation.getLaneChange(controlledId)?.metrics.points
+            : undefined;
+        setTrajectories((current) => {
+            const others = withoutKey(current, controlledId);
+            return points === undefined
+                ? others
+                : { ...others, [controlledId]: points };
+        });
         sync();
     };
+
+    const reservations: string = describeReservations(fixture);
+    const rejection: string =
+        requestRejections[controlledId] ?? snapshot.maneuverRejection;
 
     return (
         <>
@@ -88,12 +139,18 @@ function LaneChangeScenario({
                     far: CAMERA_FAR_CLIP,
                     fov: CAMERA_FIELD_OF_VIEW,
                     near: 0.1,
-                    position: [0, 10, 7],
+                    position: [
+                        ...getLaneChangeFixtureView(fixture.framing)
+                            .cameraPosition,
+                    ],
                 }}
             >
                 <LaneChangeFixtureScene
                     fixture={fixture}
-                    trajectory={showTrajectory ? trajectory : []}
+                    trajectories={
+                        showTrajectory ? Object.values(trajectories) : []
+                    }
+                    controlledVehicleId={controlledId}
                 />
             </Canvas>
             <header className={styles.panel}>
@@ -101,14 +158,44 @@ function LaneChangeScenario({
                     Lane change visual acceptance
                 </h1>
                 <p className={styles.description}>
-                    Development only. White lines show lane centerlines. Pan
-                    with right mouse, rotate with middle mouse, and zoom with
-                    the wheel.
+                    Development only. White lines show lane centerlines and the
+                    ring marks the controlled vehicle. Pan with right mouse,
+                    rotate with middle mouse, and zoom with the wheel.
+                </p>
+                <label className={styles.toggle}>
+                    Traffic preset
+                    <select
+                        aria-label="Traffic preset"
+                        value={presetId}
+                        onChange={(event) =>
+                            onPresetChange(
+                                parseLaneChangeTrafficPresetId(
+                                    event.target.value,
+                                ),
+                            )
+                        }
+                    >
+                        {LANE_CHANGE_TRAFFIC_PRESETS.map((preset) => (
+                            <option key={preset.id} value={preset.id}>
+                                {preset.label}
+                            </option>
+                        ))}
+                    </select>
+                </label>
+                <p
+                    className={styles.description}
+                    data-testid="preset-description"
+                >
+                    {fixture.preset.description}
+                    {isTraffic
+                        ? ' The scene starts paused: request a lane change, then resume.'
+                        : ''}
                 </p>
                 <label className={styles.toggle}>
                     Scenario
                     <select
                         aria-label="Scenario"
+                        disabled={isTraffic}
                         value={scenario}
                         onChange={(event) =>
                             onScenarioChange(parseScenario(event.target.value))
@@ -121,6 +208,29 @@ function LaneChangeScenario({
                         <option value="one-way-four-lane">
                             One-way four-lane road
                         </option>
+                    </select>
+                </label>
+                <label className={styles.toggle}>
+                    Controlled vehicle
+                    <select
+                        aria-label="Controlled vehicle"
+                        value={controlledId}
+                        onChange={(event) => {
+                            setControlledId(event.target.value);
+                            setSnapshot(
+                                readSnapshot(
+                                    fixture,
+                                    event.target.value,
+                                    paused,
+                                ),
+                            );
+                        }}
+                    >
+                        {fixture.vehicleIds.map((id) => (
+                            <option key={id} value={id}>
+                                {id}
+                            </option>
+                        ))}
                     </select>
                 </label>
                 <h2 className={styles.legendHeading}>Controls</h2>
@@ -151,7 +261,9 @@ function LaneChangeScenario({
                             if (paused) fixture.simulation.resume();
                             else fixture.simulation.pause();
                             setPaused(!paused);
-                            sync();
+                            setSnapshot(
+                                readSnapshot(fixture, controlledId, !paused),
+                            );
                         }}
                         type="button"
                     >
@@ -161,11 +273,13 @@ function LaneChangeScenario({
                         className={styles.trafficButton}
                         disabled={snapshot.maneuverPhase !== 'signaling'}
                         onClick={() => {
-                            fixture.simulation.cancelLaneChange(
-                                FIXTURE_VEHICLE_ID,
+                            fixture.simulation.cancelLaneChange(controlledId);
+                            setTrajectories((current) =>
+                                withoutKey(current, controlledId),
                             );
-                            setTrajectory([]);
-                            setRejection('None');
+                            setRequestRejections((current) =>
+                                withoutKey(current, controlledId),
+                            );
                             sync();
                         }}
                         type="button"
@@ -176,10 +290,16 @@ function LaneChangeScenario({
                         className={styles.trafficButton}
                         onClick={() => {
                             resetLaneChangeFixture(fixture);
-                            setPaused(false);
-                            setTrajectory([]);
-                            setRejection('None');
-                            sync();
+                            setPaused(fixture.startsPaused);
+                            setTrajectories({});
+                            setRequestRejections({});
+                            setSnapshot(
+                                readSnapshot(
+                                    fixture,
+                                    controlledId,
+                                    fixture.startsPaused,
+                                ),
+                            );
                         }}
                         type="button"
                     >
@@ -262,7 +382,33 @@ function LaneChangeScenario({
                         Request rejection:{' '}
                         <output data-testid="rejection">{rejection}</output>
                     </span>
+                    <span>
+                        Vehicles:{' '}
+                        <output data-testid="vehicle-count">
+                            {snapshot.vehicles.length}
+                        </output>
+                    </span>
+                    <span>
+                        Active reservations:{' '}
+                        <output data-testid="reservations">
+                            {reservations}
+                        </output>
+                    </span>
                 </div>
+                <ul className={styles.fixtureList} aria-label="Vehicles">
+                    {snapshot.vehicles.map((vehicle) => (
+                        <li
+                            key={vehicle.id}
+                            className={styles.fixtureItem}
+                            data-testid={`vehicle-${vehicle.id}`}
+                        >
+                            {vehicle.id}
+                            {vehicle.id === controlledId ? ' (controlled)' : ''}
+                            : lane {vehicle.lane}, {vehicle.speed} m/s,{' '}
+                            {vehicle.phase}
+                        </li>
+                    ))}
+                </ul>
                 <a className={styles.exitLink} href="/">
                     Return to the game
                 </a>
@@ -271,14 +417,44 @@ function LaneChangeScenario({
     );
 }
 
-function readSnapshot(fixture: LaneChangeFixture) {
-    const vehicle = fixture.simulation.getVehicle(FIXTURE_VEHICLE_ID);
+function withoutKey<Value>(
+    record: Readonly<Record<string, Value>>,
+    key: string,
+): Readonly<Record<string, Value>> {
+    return Object.fromEntries(
+        Object.entries(record).filter(([candidate]) => candidate !== key),
+    );
+}
+
+function describeReservations(fixture: LaneChangeFixture): string {
+    const reservations = fixture.simulation.getLaneChangeReservations();
+    if (reservations.length === 0) return 'None';
+    const laneIndex = (laneId: string): string =>
+        fixture.graph.lanes
+            .find((lane) => lane.id === laneId)
+            ?.index.toString() ?? laneId;
+    return reservations
+        .map(
+            (reservation) =>
+                `${reservation.vehicleId}: lanes ${laneIndex(
+                    reservation.laneIds[0],
+                )}-${laneIndex(reservation.laneIds[1])} (${reservation.phase})`,
+        )
+        .join('; ');
+}
+
+function readSnapshot(
+    fixture: LaneChangeFixture,
+    controlledId: string,
+    paused: boolean,
+) {
+    const vehicle = fixture.simulation.getVehicle(controlledId);
     const lane = fixture.graph.lanes.find(
         (candidate) => candidate.id === vehicle?.path?.id,
     );
     const metrics =
         lane === undefined ? null : createVehiclePathMetrics(lane.centerline);
-    const maneuver = fixture.simulation.getLaneChange(FIXTURE_VEHICLE_ID);
+    const maneuver = fixture.simulation.getLaneChange(controlledId);
     const durationSpeed: number =
         vehicle === null
             ? 0
@@ -297,11 +473,23 @@ function readSnapshot(fixture: LaneChangeFixture) {
         target: maneuver?.targetLaneId ?? 'None',
         maneuverActive: maneuver !== null,
         maneuverPhase: maneuver?.phase ?? 'idle',
+        maneuverRejection:
+            fixture.simulation.getLaneChangeRejection(controlledId) ?? 'None',
         turnSignal:
-            fixture.simulation.getVehicleSignals().get(FIXTURE_VEHICLE_ID)
+            fixture.simulation.getVehicleSignals().get(controlledId)
                 ?.turnSignal ?? 'Off',
-        canChangeLeft: canRequestFixtureLaneChange(fixture, 'left'),
-        canChangeRight: canRequestFixtureLaneChange(fixture, 'right'),
+        canChangeLeft: canRequestFixtureLaneChange(
+            fixture,
+            'left',
+            controlledId,
+            paused,
+        ),
+        canChangeRight: canRequestFixtureLaneChange(
+            fixture,
+            'right',
+            controlledId,
+            paused,
+        ),
         duration:
             maneuver === null || durationSpeed <= 0
                 ? 'Idle'
@@ -325,6 +513,18 @@ function readSnapshot(fixture: LaneChangeFixture) {
                       lanePoint.x - vehicle.position.x,
                       lanePoint.z - vehicle.position.z,
                   ).toFixed(3),
+        vehicles: fixture.vehicleIds.map((id) => {
+            const other = fixture.simulation.getVehicle(id);
+            const otherLane = fixture.graph.lanes.find(
+                (candidate) => candidate.id === other?.path?.id,
+            );
+            return {
+                id,
+                lane: otherLane?.index.toString() ?? 'None',
+                speed: (other?.speed ?? 0).toFixed(2),
+                phase: fixture.simulation.getLaneChange(id)?.phase ?? 'idle',
+            };
+        }),
     };
 }
 

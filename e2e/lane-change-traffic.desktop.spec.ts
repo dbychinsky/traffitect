@@ -1,0 +1,280 @@
+import { expect, test, type Page, type TestInfo } from '@playwright/test';
+
+const VEHICLE_COUNTS: Readonly<Record<string, number>> = {
+    single: 1,
+    'safe-gap': 5,
+    'occupied-target': 2,
+    'fast-follower': 2,
+    'slow-leader': 2,
+    'gap-closes': 2,
+    competing: 2,
+    simultaneous: 2,
+};
+
+test.describe('lane change traffic presets', () => {
+    test('keeps the single-vehicle fixture as the default', async ({
+        page,
+    }) => {
+        await page.goto('/dev/lane-change');
+        await expect(page.locator('canvas')).toBeVisible();
+        await expect(page.getByLabel('Traffic preset')).toHaveValue('single');
+        await expect(page.getByLabel('Scenario')).toBeEnabled();
+        await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
+        await expect(page.getByTestId('vehicle-count')).toHaveText('1');
+        await expectRendered(page, 1);
+        await expect(page.getByTestId('reservations')).toHaveText('None');
+    });
+
+    for (const [preset, count] of Object.entries(VEHICLE_COUNTS).filter(
+        ([preset]) => preset !== 'single',
+    )) {
+        test(`renders every vehicle of the ${preset} preset`, async ({
+            page,
+        }) => {
+            await openPreset(page, preset);
+            await expect(page.getByTestId('vehicle-count')).toHaveText(
+                String(count),
+            );
+            await expectRendered(page, count);
+            await expect(page.locator('canvas')).toHaveAttribute(
+                'data-controlled-vehicle',
+                /.+/,
+            );
+        });
+    }
+
+    test('starts paused and highlights the selected controlled vehicle', async ({
+        page,
+    }) => {
+        await openPreset(page, 'competing');
+        await expect(page.getByLabel('Scenario')).toBeDisabled();
+        await expect(page.getByTestId('speed')).toHaveText('0.00');
+        await expect(page.locator('canvas')).toHaveAttribute(
+            'data-controlled-vehicle',
+            'A',
+        );
+        await page.getByLabel('Controlled vehicle').selectOption('B');
+        await expect(page.locator('canvas')).toHaveAttribute(
+            'data-controlled-vehicle',
+            'B',
+        );
+        await expect(page.getByTestId('vehicle-B')).toContainText(
+            '(controlled)',
+        );
+        await expect(page.getByTestId('current-lane')).toHaveText('1');
+    });
+
+    test('completes a safe lane change with surrounding traffic', async ({
+        page,
+    }, testInfo) => {
+        await openPreset(page, 'safe-gap');
+        await capture(page, testInfo, 'safe-gap-initial');
+        await requestLeft(page);
+        await expect(page.getByTestId('maneuver-phase')).toHaveText(
+            'signaling',
+        );
+        await expect(page.getByTestId('turn-signal')).toHaveText('left');
+        await expect(page.getByTestId('reservations')).toContainText(
+            'A: lanes 0-1 (signaling)',
+        );
+        await expect(page.getByTestId('rejection')).toHaveText('None');
+        await resume(page);
+        await expect(page.getByTestId('maneuver-phase')).toHaveText(
+            'executing',
+        );
+        await capture(page, testInfo, 'safe-gap-executing');
+        await expectManeuverFinished(page);
+        await expect(page.getByTestId('current-lane')).toHaveText('1');
+        await expect(page.getByTestId('rejection')).toHaveText('None');
+        await expect(page.getByTestId('reservations')).toHaveText('None');
+        await expect(page.getByTestId('vehicle-count')).toHaveText('5');
+        for (const id of ['B', 'C', 'D', 'E']) {
+            await expect(page.getByTestId(`vehicle-${id}`)).not.toContainText(
+                ' 0.00 m/s',
+            );
+        }
+    });
+
+    test('rejects an unsafe lane change with a reason', async ({
+        page,
+    }, testInfo) => {
+        for (const [preset, reason] of [
+            ['occupied-target', 'unsafe-target-leader'],
+            ['fast-follower', 'unsafe-target-follower'],
+        ] as const) {
+            await openPreset(page, preset);
+            await requestLeft(page);
+            await expect(page.getByTestId('rejection')).toHaveText(reason);
+            await expect(page.getByTestId('maneuver-phase')).toHaveText('idle');
+            await expect(page.getByTestId('reservations')).toHaveText('None');
+            await expect(page.getByTestId('turn-signal')).not.toHaveText(
+                'left',
+            );
+            await expect(page.getByTestId('current-lane')).toHaveText('0');
+            await capture(page, testInfo, `${preset}-rejected`);
+        }
+    });
+
+    test('accepts a lane change behind a slow vehicle', async ({ page }) => {
+        await openPreset(page, 'slow-leader');
+        await requestLeft(page);
+        await expect(page.getByTestId('rejection')).toHaveText('None');
+        await resume(page);
+        await expectManeuverFinished(page);
+        await expect(page.getByTestId('current-lane')).toHaveText('1');
+    });
+
+    test('shows a rejection that happens after the request was accepted', async ({
+        page,
+    }, testInfo) => {
+        await openPreset(page, 'gap-closes');
+        await requestLeft(page);
+        await expect(page.getByTestId('maneuver-phase')).toHaveText(
+            'signaling',
+        );
+        await expect(page.getByTestId('rejection')).toHaveText('None');
+        await expect(page.getByTestId('reservations')).toContainText('A:');
+        await capture(page, testInfo, 'gap-closes-signaling');
+        await resume(page);
+        await expect(page.getByTestId('rejection')).toHaveText(
+            'unsafe-target-follower',
+        );
+        await expect(page.getByTestId('maneuver-phase')).toHaveText('idle');
+        await expect(page.getByTestId('reservations')).toHaveText('None');
+        await expect(page.getByTestId('current-lane')).toHaveText('0');
+        await expect(page.getByTestId('turn-signal')).not.toHaveText('left');
+        await capture(page, testInfo, 'gap-closes-rejected');
+    });
+
+    test('rejects a conflicting request while the first reservation is held', async ({
+        page,
+    }, testInfo) => {
+        await openPreset(page, 'competing');
+        await requestLeft(page);
+        await expect(page.getByTestId('reservations')).toContainText('A:');
+
+        await page.getByLabel('Controlled vehicle').selectOption('B');
+        await requestLeft(page);
+        await expect(page.getByTestId('rejection')).toHaveText('lane-reserved');
+        await expect(page.getByTestId('maneuver-phase')).toHaveText('idle');
+        await expect(page.getByTestId('reservations')).not.toContainText('B:');
+        await capture(page, testInfo, 'competing-conflict');
+
+        await resume(page);
+        await page.getByLabel('Controlled vehicle').selectOption('A');
+        await expectManeuverFinished(page);
+        await expect(page.getByTestId('reservations')).toHaveText('None');
+        await page.getByLabel('Controlled vehicle').selectOption('B');
+        await requestLeft(page);
+        await expect(page.getByTestId('rejection')).toHaveText('None');
+        await expectManeuverFinished(page);
+        await expect(page.getByTestId('current-lane')).toHaveText('2');
+    });
+
+    test('runs two independent maneuvers simultaneously', async ({
+        page,
+    }, testInfo) => {
+        await openPreset(page, 'simultaneous');
+        await requestLeft(page);
+        await page.getByLabel('Controlled vehicle').selectOption('B');
+        await requestLeft(page);
+        await expect(page.getByTestId('rejection')).toHaveText('None');
+        await expect(page.getByTestId('reservations')).toContainText(
+            'A: lanes 0-1',
+        );
+        await expect(page.getByTestId('reservations')).toContainText(
+            'B: lanes 2-3',
+        );
+        await resume(page);
+        await expect(page.getByTestId('vehicle-A')).toContainText('executing');
+        await expect(page.getByTestId('vehicle-B')).toContainText('executing');
+        await capture(page, testInfo, 'simultaneous-executing');
+        await expect(page.getByTestId('reservations')).toHaveText('None', {
+            timeout: 15_000,
+        });
+        await expect(page.getByTestId('vehicle-A')).toContainText('lane 1');
+        await expect(page.getByTestId('vehicle-B')).toContainText('lane 3');
+    });
+
+    test('pauses, cancels, resets and repeats requests', async ({ page }) => {
+        await openPreset(page, 'safe-gap');
+        await requestLeft(page);
+        await page.getByRole('button', { name: 'Cancel lane change' }).click();
+        await expect(page.getByTestId('maneuver-phase')).toHaveText('idle');
+        await expect(page.getByTestId('reservations')).toHaveText('None');
+
+        await requestLeft(page);
+        await resume(page);
+        await expectManeuverFinished(page);
+        await expect(page.getByTestId('current-lane')).toHaveText('1');
+
+        await page.getByRole('button', { name: 'Pause', exact: true }).click();
+        await expect(page.getByTestId('speed')).toHaveText('0.00');
+        const stopped = await page.getByTestId('position').textContent();
+        await page.waitForTimeout(400);
+        await expect(page.getByTestId('position')).toHaveText(stopped ?? '');
+
+        await page.getByRole('button', { name: 'Reset', exact: true }).click();
+        await expect(
+            page.getByRole('button', { name: 'Resume', exact: true }),
+        ).toBeVisible();
+        await expect(page.getByTestId('current-lane')).toHaveText('0');
+        await expect(page.getByTestId('vehicle-count')).toHaveText('5');
+        await expect(page.getByTestId('reservations')).toHaveText('None');
+        await expectRendered(page, 5);
+
+        await requestLeft(page);
+        await resume(page);
+        await expectManeuverFinished(page);
+        await expect(page.getByTestId('current-lane')).toHaveText('1');
+        await expect(page.getByTestId('rejection')).toHaveText('None');
+    });
+});
+
+async function openPreset(page: Page, preset: string): Promise<void> {
+    await page.goto('/dev/lane-change');
+    await expect(page.locator('canvas')).toBeVisible();
+    await page.getByLabel('Traffic preset').selectOption(preset);
+    await expect(
+        page.getByRole('button', { name: 'Resume', exact: true }),
+    ).toBeVisible();
+    await expect(page.getByTestId('maneuver-phase')).toHaveText('idle');
+    await expect(
+        page.getByRole('button', { name: 'Change lane left' }),
+    ).toBeEnabled();
+}
+
+async function requestLeft(page: Page): Promise<void> {
+    const button = page.getByRole('button', { name: 'Change lane left' });
+    await expect(button).toBeEnabled();
+    await button.click();
+}
+
+async function resume(page: Page): Promise<void> {
+    await page.getByRole('button', { name: 'Resume', exact: true }).click();
+}
+
+async function expectManeuverFinished(page: Page): Promise<void> {
+    await expect(page.getByTestId('maneuver-phase')).toHaveText('idle', {
+        timeout: 15_000,
+    });
+    await expect(page.getByTestId('rejection')).toHaveText('None');
+}
+
+async function expectRendered(page: Page, count: number): Promise<void> {
+    await expect(page.locator('canvas')).toHaveAttribute(
+        'data-rendered-vehicles',
+        String(count),
+    );
+}
+
+async function capture(
+    page: Page,
+    testInfo: TestInfo,
+    name: string,
+): Promise<void> {
+    await page.waitForTimeout(200);
+    const path = testInfo.outputPath(`${name}.png`);
+    await page.screenshot({ path });
+    await testInfo.attach(name, { contentType: 'image/png', path });
+}

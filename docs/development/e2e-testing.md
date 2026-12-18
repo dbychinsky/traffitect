@@ -87,6 +87,17 @@ The targeted browser coverage checks disabled direction controls, active
 maneuver controls, the 0.5-second signal lead, indicators, pause and cancellation,
 progress, duration, reset, and repeated adjacent-lane changes.
 
+`e2e/lane-change-traffic.desktop.spec.ts` covers the same page with the
+multi-vehicle traffic presets: a safe maneuver with surrounding traffic,
+requests rejected as unsafe, a rejection that appears after signaling, two
+competing requests, two independent simultaneous maneuvers, and pause, cancel,
+reset, and repeated requests.
+It also checks that every spawned vehicle is rendered and that the controlled
+vehicle is highlighted, through `data-rendered-vehicles` and
+`data-controlled-vehicle` on the canvas.
+The scenarios attach representative screenshots to each test's output.
+The outcomes are decided by `VehicleSimulation`, not by the page.
+
 ## Directory Structure and Artifacts
 
 - `playwright.config.ts` defines browser projects, reporters, artifacts, and the

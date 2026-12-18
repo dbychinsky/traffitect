@@ -1,0 +1,157 @@
+/** Identifies one traffic situation of the lane-change visual fixture. */
+export type LaneChangeTrafficPresetId =
+    | 'single'
+    | 'safe-gap'
+    | 'occupied-target'
+    | 'fast-follower'
+    | 'slow-leader'
+    | 'gap-closes'
+    | 'competing'
+    | 'simultaneous';
+
+/** Places one vehicle on a lane of the fixture road. */
+export interface LaneChangePresetVehicle {
+    readonly id: string;
+    /** Lane index across the one-way road; index 0 is the rightmost lane. */
+    readonly laneIndex: number;
+    /** Distance along the lane from its start, in world units. */
+    readonly distance: number;
+    readonly speed: number;
+}
+
+/** Describes a deterministic traffic situation and what it demonstrates. */
+export interface LaneChangeTrafficPreset {
+    readonly id: LaneChangeTrafficPresetId;
+    readonly label: string;
+    readonly description: string;
+    /** Vehicle selected as controlled when the preset loads. */
+    readonly controlledVehicleId: string;
+    /** Vehicles spawned before any maneuver; empty for the single vehicle. */
+    readonly vehicles: readonly LaneChangePresetVehicle[];
+}
+
+/** Matches the single-vehicle fixture, which keeps its own spawn route. */
+export const SINGLE_VEHICLE_PRESET_ID: LaneChangeTrafficPresetId = 'single';
+
+/** Speed shared by the traffic presets, matching the simulation tests. */
+export const PRESET_FREE_SPEED: number = 2;
+
+/**
+ * Lists the selectable traffic presets.
+ *
+ * The positions and speeds mirror the deterministic scenarios in
+ * `laneChangeMultiVehicle.test.ts`. Whether a request is safe is decided by
+ * `VehicleSimulation`, never by the fixture.
+ */
+export const LANE_CHANGE_TRAFFIC_PRESETS: readonly LaneChangeTrafficPreset[] = [
+    {
+        id: 'single',
+        label: 'Single vehicle',
+        description: 'One vehicle on an empty road.',
+        controlledVehicleId: 'lane-change-vehicle',
+        vehicles: [],
+    },
+    {
+        id: 'safe-gap',
+        label: 'Safe gap',
+        description:
+            'Vehicle A has ample room in both lanes. A left lane change is accepted and completes.',
+        controlledVehicleId: 'A',
+        vehicles: [
+            { id: 'A', laneIndex: 0, distance: 20, speed: PRESET_FREE_SPEED },
+            { id: 'B', laneIndex: 0, distance: 30, speed: PRESET_FREE_SPEED },
+            { id: 'C', laneIndex: 0, distance: 10, speed: PRESET_FREE_SPEED },
+            { id: 'D', laneIndex: 1, distance: 30, speed: PRESET_FREE_SPEED },
+            { id: 'E', laneIndex: 1, distance: 10, speed: PRESET_FREE_SPEED },
+        ],
+    },
+    {
+        id: 'occupied-target',
+        label: 'Occupied target lane',
+        description:
+            'Vehicle B is beside vehicle A in the target lane. A left lane change is rejected.',
+        controlledVehicleId: 'A',
+        vehicles: [
+            { id: 'A', laneIndex: 0, distance: 20, speed: PRESET_FREE_SPEED },
+            { id: 'B', laneIndex: 1, distance: 20, speed: PRESET_FREE_SPEED },
+        ],
+    },
+    {
+        id: 'fast-follower',
+        label: 'Fast approaching follower',
+        description:
+            'Vehicle B approaches quickly from behind in the target lane. A left lane change is rejected.',
+        controlledVehicleId: 'A',
+        vehicles: [
+            { id: 'A', laneIndex: 0, distance: 20, speed: PRESET_FREE_SPEED },
+            { id: 'B', laneIndex: 1, distance: 10, speed: 4 },
+        ],
+    },
+    {
+        id: 'slow-leader',
+        label: 'Slow vehicle ahead',
+        description:
+            'Vehicle B is slow and ahead of A in the same lane. A left lane change is accepted; without one, A follows B.',
+        controlledVehicleId: 'A',
+        vehicles: [
+            { id: 'A', laneIndex: 0, distance: 20, speed: PRESET_FREE_SPEED },
+            { id: 'B', laneIndex: 0, distance: 30, speed: 0.5 },
+        ],
+    },
+    {
+        id: 'gap-closes',
+        label: 'Gap closes during signaling',
+        description:
+            'Vehicle B is a fast follower in the target lane. A left lane change is accepted, then rejected when signaling ends.',
+        controlledVehicleId: 'A',
+        vehicles: [
+            { id: 'A', laneIndex: 0, distance: 20, speed: PRESET_FREE_SPEED },
+            { id: 'B', laneIndex: 1, distance: 12, speed: 3 },
+        ],
+    },
+    {
+        id: 'competing',
+        label: 'Competing lane changes',
+        description:
+            'Vehicles A and B share lane 1. After one requests a lane change, the other request is rejected as lane-reserved.',
+        controlledVehicleId: 'A',
+        vehicles: [
+            { id: 'A', laneIndex: 0, distance: 20, speed: PRESET_FREE_SPEED },
+            { id: 'B', laneIndex: 1, distance: 40, speed: PRESET_FREE_SPEED },
+        ],
+    },
+    {
+        id: 'simultaneous',
+        label: 'Simultaneous non-conflicting lane changes',
+        description:
+            'Vehicles A and B use disjoint lane pairs. Both left lane changes are accepted and run together.',
+        controlledVehicleId: 'A',
+        vehicles: [
+            { id: 'A', laneIndex: 0, distance: 20, speed: PRESET_FREE_SPEED },
+            { id: 'B', laneIndex: 2, distance: 22, speed: PRESET_FREE_SPEED },
+        ],
+    },
+];
+
+/** Returns the preset with the given ID. */
+export function getLaneChangeTrafficPreset(
+    id: LaneChangeTrafficPresetId,
+): LaneChangeTrafficPreset {
+    const preset = LANE_CHANGE_TRAFFIC_PRESETS.find(
+        (candidate) => candidate.id === id,
+    );
+    if (preset === undefined) {
+        throw new Error(`Unknown lane change traffic preset: ${id}`);
+    }
+    return preset;
+}
+
+/** Parses a preset ID from untrusted input, defaulting to the single vehicle. */
+export function parseLaneChangeTrafficPresetId(
+    value: string,
+): LaneChangeTrafficPresetId {
+    return (
+        LANE_CHANGE_TRAFFIC_PRESETS.find((preset) => preset.id === value)?.id ??
+        SINGLE_VEHICLE_PRESET_ID
+    );
+}

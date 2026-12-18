@@ -22,7 +22,14 @@ import {
 } from '#/traffic/lanes/laneChangeDistance';
 import { createVehiclePathMetrics } from '#/traffic/vehicles/vehiclePath';
 import { VehicleSimulation } from '#/traffic/vehicles/vehicleSimulation';
-import type { VehicleRoute } from '#/traffic/vehicles/vehicleModel';
+import type { Vehicle, VehicleRoute } from '#/traffic/vehicles/vehicleModel';
+import {
+    getLaneChangeTrafficPreset,
+    PRESET_FREE_SPEED,
+    SINGLE_VEHICLE_PRESET_ID,
+    type LaneChangeTrafficPreset,
+    type LaneChangeTrafficPresetId,
+} from '#/scene/dev/laneChangeTrafficPresets';
 
 export const FIXTURE_VEHICLE_ID: string = 'lane-change-vehicle';
 
@@ -33,18 +40,82 @@ type FixtureLaneChangeDistanceResult =
     | LaneChangeDistanceResult
     | { readonly success: false; readonly reason: 'no-adjacent-lane' };
 
+/** Describes the area the camera frames, in world units. */
+export interface LaneChangeFixtureFraming {
+    readonly centerX: number;
+    readonly centerZ: number;
+    /** Longest extent of the spawned vehicles. */
+    readonly span: number;
+}
+
+/** Places the camera and the framed area for a fixture view. */
+export interface LaneChangeFixtureView {
+    readonly cameraPosition: readonly [number, number, number];
+    /** World translation that centers the framed vehicles beside the panel. */
+    readonly offset: readonly [number, number, number];
+}
+
+const DEFAULT_CAMERA_POSITION: readonly [number, number, number] = [0, 10, 7];
+
+/** Road ahead of the spawned vehicles that stays in view while a maneuver runs. */
+const FRAMING_TRAVEL_DISTANCE: number = 10;
+
+/**
+ * Frames the spawned vehicles for the shared map camera, which looks at the
+ * origin. The scene is translated instead, so the camera controls stay as is.
+ * The vehicles are shifted toward the right, away from the control panel, and
+ * the view keeps the road ahead of them in sight. The camera does not follow
+ * the vehicles afterwards; use the camera controls or reset the scenario.
+ */
+export function getLaneChangeFixtureView(
+    framing: LaneChangeFixtureFraming | null,
+): LaneChangeFixtureView {
+    if (framing === null) {
+        return { cameraPosition: DEFAULT_CAMERA_POSITION, offset: [0, 0, 0] };
+    }
+
+    const height: number = Math.max(
+        8,
+        4 + framing.span + FRAMING_TRAVEL_DISTANCE,
+    );
+    const centerX: number = framing.centerX + FRAMING_TRAVEL_DISTANCE / 2;
+    return {
+        cameraPosition: [0, height, height * 0.7],
+        offset: [0.25 * height - centerX, 0, -framing.centerZ],
+    };
+}
+
 /** Provides the isolated production simulation and road layout for visual inspection. */
 export interface LaneChangeFixture {
     readonly graph: LaneGraph;
     readonly layout: RoadRenderLayout;
     readonly route: VehicleRoute;
     readonly simulation: VehicleSimulation;
+    readonly preset: LaneChangeTrafficPreset;
+    /** Every vehicle spawned by the preset, in spawn order. */
+    readonly vehicleIds: readonly string[];
+    /** Whether the fixture starts, and restarts, with the simulation paused. */
+    readonly startsPaused: boolean;
+    /** Frames the spawned vehicles, or null for the default single-vehicle view. */
+    readonly framing: LaneChangeFixtureFraming | null;
 }
 
-/** Creates a single-vehicle fixture with a reachable destination. */
+/**
+ * Creates a fixture with a reachable destination.
+ *
+ * Traffic presets other than the single vehicle run on the one-way four-lane
+ * road with multi-vehicle lane changes enabled, regardless of the scenario.
+ */
 export function createLaneChangeFixture(
-    scenario: LaneChangeFixtureScenario,
+    requestedScenario: LaneChangeFixtureScenario,
+    presetId: LaneChangeTrafficPresetId = SINGLE_VEHICLE_PRESET_ID,
 ): LaneChangeFixture {
+    const preset: LaneChangeTrafficPreset =
+        getLaneChangeTrafficPreset(presetId);
+    const isTraffic: boolean = preset.id !== SINGLE_VEHICLE_PRESET_ID;
+    const scenario: LaneChangeFixtureScenario = isTraffic
+        ? 'one-way-four-lane'
+        : requestedScenario;
     const curved: boolean = scenario === 'curved';
     const profile: 'four-lane' | 'one-way-four-lane' =
         scenario === 'one-way-four-lane' ? 'one-way-four-lane' : 'four-lane';
@@ -110,51 +181,99 @@ export function createLaneChangeFixture(
         const layout = createRoadRenderLayout(network);
         const simulation = new VehicleSimulation(graph, null, {
             experimentalLaneChangeLayout: layout,
-            speed: 1.2,
+            ...(isTraffic ? { experimentalMultiVehicleLaneChanges: true } : {}),
+            speed: isTraffic ? PRESET_FREE_SPEED : 1.2,
         });
-        const fixture = { graph, layout, route: origin.route, simulation };
+        const fixture: LaneChangeFixture = {
+            graph,
+            layout,
+            route: origin.route,
+            simulation,
+            preset,
+            vehicleIds: isTraffic
+                ? preset.vehicles.map((vehicle) => vehicle.id)
+                : [FIXTURE_VEHICLE_ID],
+            startsPaused: isTraffic,
+            framing: null,
+        };
         resetLaneChangeFixture(fixture);
-        return fixture;
+        return {
+            ...fixture,
+            framing: isTraffic ? frameVehicles(fixture) : null,
+        };
     }
     throw new Error('The fixture has no common reachable destination.');
 }
 
-/** Requests a geometrically constrained maneuver at the vehicle's current speed. */
+/**
+ * Requests a geometrically constrained maneuver at the vehicle's current speed.
+ *
+ * While the fixture is paused the simulation is resumed and paused again within
+ * the same synchronous call, so no simulated time passes and the request is
+ * evaluated against the frozen traffic situation at the vehicles' real speeds.
+ * Acceptance is always decided by `VehicleSimulation`.
+ */
 export function requestFixtureLaneChange(
     fixture: LaneChangeFixture,
     direction: LaneChangeDirection,
+    vehicleId: string = FIXTURE_VEHICLE_ID,
+    paused: boolean = false,
 ):
     | { readonly success: true; readonly durationSeconds: number }
     | { readonly success: false; readonly reason: string } {
-    const distance: FixtureLaneChangeDistanceResult =
-        getFixtureLaneChangeDistance(fixture, direction);
-    if (!distance.success) {
-        return distance;
-    }
+    return withFrozenTraffic(fixture, paused, () => {
+        const distance: FixtureLaneChangeDistanceResult =
+            getFixtureLaneChangeDistance(fixture, direction, vehicleId);
+        if (!distance.success) {
+            return distance;
+        }
 
-    const result = fixture.simulation.requestLaneChange(
-        FIXTURE_VEHICLE_ID,
-        direction,
-        distance.longitudinalDistance,
-    );
-    return result.success
-        ? { success: true, durationSeconds: distance.durationSeconds }
-        : result;
+        const result = fixture.simulation.requestLaneChange(
+            vehicleId,
+            direction,
+            distance.longitudinalDistance,
+        );
+        return result.success
+            ? { success: true, durationSeconds: distance.durationSeconds }
+            : result;
+    });
 }
 
-/** Reports whether the current vehicle can begin a maneuver in this direction. */
+/** Reports whether the vehicle can begin a maneuver in this direction. */
 export function canRequestFixtureLaneChange(
     fixture: LaneChangeFixture,
     direction: LaneChangeDirection,
+    vehicleId: string = FIXTURE_VEHICLE_ID,
+    paused: boolean = false,
 ): boolean {
-    return getFixtureLaneChangeDistance(fixture, direction).success;
+    return withFrozenTraffic(
+        fixture,
+        paused,
+        () =>
+            getFixtureLaneChangeDistance(fixture, direction, vehicleId).success,
+    );
+}
+
+function withFrozenTraffic<Result>(
+    fixture: LaneChangeFixture,
+    paused: boolean,
+    action: () => Result,
+): Result {
+    if (!paused) return action();
+    fixture.simulation.resume();
+    try {
+        return action();
+    } finally {
+        fixture.simulation.pause();
+    }
 }
 
 function getFixtureLaneChangeDistance(
     fixture: LaneChangeFixture,
     direction: LaneChangeDirection,
+    vehicleId: string,
 ): FixtureLaneChangeDistanceResult {
-    const vehicle = fixture.simulation.getVehicle(FIXTURE_VEHICLE_ID);
+    const vehicle = fixture.simulation.getVehicle(vehicleId);
     const source = fixture.graph.lanes.find(
         (lane) => lane.id === vehicle?.path?.id,
     );
@@ -195,18 +314,86 @@ function getFixtureLaneChangeDistance(
     });
 }
 
-/** Restarts the fixture without changing its road geometry or destination. */
+/**
+ * Restarts the fixture without changing its road geometry or destination.
+ *
+ * Every vehicle of the preset is spawned before any maneuver can start.
+ * Traffic presets restart paused so the situation can be inspected.
+ */
 export function resetLaneChangeFixture(fixture: LaneChangeFixture): void {
     fixture.simulation.reset();
-    if (
-        fixture.simulation.spawn(
-            FIXTURE_VEHICLE_ID,
-            fixture.route,
-            0,
-            1.2,
-            1.2,
-        ) === null
-    ) {
-        throw new Error('The fixture vehicle could not be spawned.');
+    if (fixture.preset.id === SINGLE_VEHICLE_PRESET_ID) {
+        if (
+            fixture.simulation.spawn(
+                FIXTURE_VEHICLE_ID,
+                fixture.route,
+                0,
+                1.2,
+                1.2,
+            ) === null
+        ) {
+            throw new Error('The fixture vehicle could not be spawned.');
+        }
+    } else {
+        const destination = fixture.route.destination;
+        const lanes: readonly Lane[] = getFixtureLanes(fixture.graph);
+        if (destination === undefined) {
+            throw new Error('The fixture requires a destination.');
+        }
+        for (const vehicle of fixture.preset.vehicles) {
+            const lane: Lane | undefined = lanes[vehicle.laneIndex];
+            const found =
+                lane === undefined
+                    ? null
+                    : findShortestRoute(
+                          fixture.graph,
+                          { laneId: lane.id, distance: vehicle.distance },
+                          destination,
+                      );
+            if (
+                found === null ||
+                !found.success ||
+                fixture.simulation.spawn(
+                    vehicle.id,
+                    found.route,
+                    0,
+                    vehicle.speed,
+                    vehicle.speed,
+                ) === null
+            ) {
+                throw new Error(
+                    `The preset vehicle ${vehicle.id} could not be spawned.`,
+                );
+            }
+        }
     }
+    if (fixture.startsPaused) fixture.simulation.pause();
+}
+
+/** Lists the forward lanes of the fixture road ordered by lane index. */
+function getFixtureLanes(graph: LaneGraph): readonly Lane[] {
+    const segmentId: string = graph.lanes[0].segmentId;
+    return graph.lanes
+        .filter(
+            (lane) =>
+                lane.segmentId === segmentId && lane.direction === 'forward',
+        )
+        .sort((first, second) => first.index - second.index);
+}
+
+function frameVehicles(fixture: LaneChangeFixture): LaneChangeFixtureFraming {
+    const vehicles: readonly Vehicle[] = fixture.simulation.getVehicles();
+    const positions = vehicles.flatMap((vehicle) =>
+        vehicle.position === null ? [] : [vehicle.position],
+    );
+    const xs: readonly number[] = positions.map((position) => position.x);
+    const zs: readonly number[] = positions.map((position) => position.z);
+    return {
+        centerX: (Math.min(...xs) + Math.max(...xs)) / 2,
+        centerZ: (Math.min(...zs) + Math.max(...zs)) / 2,
+        span: Math.max(
+            Math.max(...xs) - Math.min(...xs),
+            Math.max(...zs) - Math.min(...zs),
+        ),
+    };
 }
