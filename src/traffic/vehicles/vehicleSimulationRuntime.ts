@@ -20,6 +20,7 @@ import {
 } from '#/traffic/vehicles/vehiclePath';
 import type { VehicleSimulationOptions } from '#/traffic/vehicles/vehicleSimulationTypes';
 import type { LaneChangeDirection } from '#/traffic/lanes/laneAdjacency';
+import { DISTANCE_EPSILON } from '#/traffic/vehicles/vehicleSimulationConstants';
 
 /**
  * Stores one explicitly requested experimental lane change.
@@ -36,6 +37,53 @@ export interface VehicleLaneChange {
     readonly continuation: VehicleRoute;
     readonly continuationPaths: readonly VehicleRoutePath[];
     progress: number;
+}
+
+/**
+ * Describes how far a travel distance carries a lane change along its trajectory.
+ */
+export interface LaneChangeAdvance {
+    /**
+     * Whether the vehicle reaches the trajectory end and joins the target path.
+     */
+    readonly completes: boolean;
+    /**
+     * Distance consumed on the lateral trajectory.
+     */
+    readonly trajectoryDistance: number;
+    /**
+     * Distance left to drive on the target path after completion.
+     */
+    readonly continuationDistance: number;
+}
+
+/**
+ * Splits one step's travel distance between a trajectory and its continuation.
+ *
+ * Planning previews and execution share this rule. A step that reaches the
+ * trajectory end, within the distance tolerance, belongs to the target path.
+ */
+export function resolveLaneChangeAdvance(
+    maneuver: Pick<VehicleLaneChange, 'metrics' | 'progress'>,
+    distance: number,
+): LaneChangeAdvance {
+    const remaining: number = Math.max(
+        maneuver.metrics.length - maneuver.progress,
+        0,
+    );
+    if (distance < remaining - DISTANCE_EPSILON) {
+        return {
+            completes: false,
+            trajectoryDistance: distance,
+            continuationDistance: 0,
+        };
+    }
+
+    return {
+        completes: true,
+        trajectoryDistance: remaining,
+        continuationDistance: Math.max(distance - remaining, 0),
+    };
 }
 
 export interface VehicleRuntime {

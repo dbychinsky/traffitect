@@ -1,6 +1,7 @@
 import type { Vehicle, VehicleId } from '#/traffic/vehicles/vehicleModel';
 import {
     createVehicleOnPath,
+    resolveLaneChangeAdvance,
     type PhysicalStepPlanResolution,
     type VehicleRuntime,
     type VehicleStepPlan,
@@ -142,11 +143,8 @@ export function previewVehicleAfterDistance(
 ): Vehicle {
     const maneuver = runtime.laneChange;
     if (maneuver?.phase === 'executing') {
-        const remaining: number = Math.max(
-            maneuver.metrics.length - maneuver.progress,
-            0,
-        );
-        if (distance <= remaining) {
+        const advance = resolveLaneChangeAdvance(maneuver, distance);
+        if (!advance.completes) {
             const progress: number = maneuver.progress + distance;
             const sample = sampleVehiclePath(maneuver.metrics, progress);
             return {
@@ -182,7 +180,7 @@ export function previewVehicleAfterDistance(
                 routePaths: maneuver.continuationPaths,
                 routeStepIndex: 0,
             },
-            distance - remaining,
+            advance.continuationDistance,
             nextSpeed,
         );
     }

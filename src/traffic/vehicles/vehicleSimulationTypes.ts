@@ -95,6 +95,13 @@ export interface VehicleSimulationOptions {
      */
     readonly experimentalLaneChangeLayout?: RoadRenderLayout;
     /**
+     * Allows explicit lane-change requests with other vehicles present.
+     *
+     * Requires `experimentalLaneChangeLayout`. Competing maneuvers reserve both
+     * involved lanes. Without this option only a single vehicle may change lanes.
+     */
+    readonly experimentalMultiVehicleLaneChanges?: boolean;
+    /**
      * Overrides the deterministic voluntary-yielding parameters for a simulation
      * scenario without exposing gameplay HUD controls.
      */

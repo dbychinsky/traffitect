@@ -30,7 +30,9 @@ import {
     getVehicleTypeDimensions,
     isActiveVehicle,
     isVehicleRouteShared,
+    resolveLaneChangeAdvance,
     setVehicleDesiredSpeed,
+    type LaneChangeAdvance,
     type PhysicalStepPlanResolution,
     type VehicleDimensions,
     type VehicleDynamics,
@@ -168,6 +170,11 @@ import {
 import { evaluateLaneChangeAdmission } from '#/traffic/vehicles/laneChangeAdmission';
 import { createLaneChangeFollowingContext } from '#/traffic/vehicles/laneChangeFollowing';
 import {
+    collectLaneChangeReservations,
+    findLaneChangeReservationConflict,
+    type LaneChangeReservation,
+} from '#/traffic/vehicles/laneChangeReservations';
+import {
     resolveVehicleLaneOccupancy,
     type VehicleLaneOccupancyResult,
 } from '#/traffic/vehicles/vehicleLaneOccupancy';
@@ -200,6 +207,7 @@ type LaneChangePreparationResult =
  */
 export class VehicleSimulation {
     private readonly experimentalLaneChangeLayout: RoadRenderLayout | null;
+    private readonly allowsMultiVehicleLaneChanges: boolean;
     private simulationOptions: VehicleSimulationOptions;
     private isPausedByUser: boolean = false;
     private accumulatedSeconds: number = 0;
@@ -271,6 +279,16 @@ export class VehicleSimulation {
             options.experimentalLaneChangeLayout === undefined
                 ? null
                 : structuredClone(options.experimentalLaneChangeLayout);
+        this.allowsMultiVehicleLaneChanges =
+            options.experimentalMultiVehicleLaneChanges === true;
+        if (
+            this.allowsMultiVehicleLaneChanges &&
+            this.experimentalLaneChangeLayout === null
+        ) {
+            throw new Error(
+                'Multi-vehicle lane changes require experimentalLaneChangeLayout.',
+            );
+        }
         if (this.experimentalLaneChangeLayout !== null) {
             graph = structuredClone(graph);
             signalValidationGraph = graph;
@@ -604,11 +622,28 @@ export class VehicleSimulation {
             this.vehicles.get(vehicleId);
         this.laneChangeRejections.delete(vehicleId);
         if (layout === null) return { success: false, reason: 'disabled' };
-        if (this.vehicles.size !== 1 || runtime === undefined) {
+        if (this.allowsMultiVehicleLaneChanges) {
+            if (runtime === undefined) {
+                return { success: false, reason: 'unknown-vehicle' };
+            }
+        } else if (this.vehicles.size !== 1 || runtime === undefined) {
             return { success: false, reason: 'single-vehicle-required' };
         }
         if (runtime.laneChange !== null)
             return { success: false, reason: 'already-active' };
+        const reservedLaneIds: readonly string[] = this.findRequestedLaneIds(
+            runtime,
+            direction,
+        );
+        if (
+            findLaneChangeReservationConflict(
+                collectLaneChangeReservations(this.vehicles.values()),
+                vehicleId,
+                reservedLaneIds,
+            ) !== null
+        ) {
+            return { success: false, reason: 'lane-reserved' };
+        }
         const prepared = this.prepareLaneChange(
             runtime,
             layout,
@@ -636,6 +671,40 @@ export class VehicleSimulation {
             signalRemainingSeconds: LANE_CHANGE_SIGNAL_LEAD_SECONDS,
         };
         return { success: true };
+    }
+
+    /**
+     * Returns the lanes held by active lane changes, ordered by vehicle ID.
+     *
+     * A reservation lasts from an accepted request until the maneuver is
+     * cancelled, rejected, completed, or invalidated, or its vehicle is removed.
+     * It restricts only competing lane-change requests.
+     */
+    getLaneChangeReservations(): readonly LaneChangeReservation[] {
+        return Object.freeze(
+            collectLaneChangeReservations(this.vehicles.values()),
+        );
+    }
+
+    /**
+     * Lists the lanes a requested maneuver would hold, when they are known.
+     */
+    private findRequestedLaneIds(
+        runtime: VehicleRuntime,
+        direction: LaneChangeDirection,
+    ): readonly string[] {
+        const currentPath: VehicleRoutePath | undefined =
+            runtime.routePaths[runtime.routeStepIndex];
+        if (currentPath?.step.kind !== 'lane') {
+            return [];
+        }
+
+        const target = findAdjacentLane(
+            this.graph,
+            currentPath.step.id,
+            direction,
+        );
+        return target === null ? [] : [currentPath.step.id, target.id];
     }
 
     /**
@@ -2617,11 +2686,13 @@ export class VehicleSimulation {
         speed: number,
     ): Vehicle {
         const maneuver: VehicleLaneChange = runtime.laneChange!;
-        const traveled: number = Math.min(
+        const advance: LaneChangeAdvance = resolveLaneChangeAdvance(
+            maneuver,
             distance,
-            maneuver.metrics.length - maneuver.progress,
         );
-        maneuver.progress += traveled;
+        maneuver.progress = advance.completes
+            ? maneuver.metrics.length
+            : maneuver.progress + advance.trajectoryDistance;
         const sample = sampleVehiclePath(maneuver.metrics, maneuver.progress);
         const vehicle: Vehicle = Object.freeze({
             ...runtime.currentVehicle,
@@ -2633,7 +2704,7 @@ export class VehicleSimulation {
                     maneuver.metrics.length,
             speed,
         });
-        if (maneuver.progress < maneuver.metrics.length) return vehicle;
+        if (!advance.completes) return vehicle;
         runtime.route = maneuver.continuation;
         runtime.routePaths = maneuver.continuationPaths;
         runtime.routeStepIndex = 0;
@@ -2650,7 +2721,7 @@ export class VehicleSimulation {
         return this.advanceVehicleByDistance(
             runtime,
             targetVehicle,
-            distance - traveled,
+            advance.continuationDistance,
             speed,
         );
     }

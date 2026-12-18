@@ -43,6 +43,12 @@ acceleration, and braking using sampled lane geometry.
 It conservatively rejects unresolved approaching traffic and other active
 lane changes on the involved lanes.
 The check does not reserve a gap.
+By default an experimental simulation accepts lane changes only while it holds
+a single vehicle.
+The separate `experimentalMultiVehicleLaneChanges` option allows explicit
+requests with surrounding traffic.
+It requires `experimentalLaneChangeLayout`; without it the constructor throws.
+Autonomous lane changes, Sandbox, and Morning Rush do not use it.
 The simulation exposes a read-only lane occupancy snapshot, with conservative
 footprint intervals on both lanes while a lane change is executing.
 During signaling it reports only the source lane.
@@ -56,8 +62,26 @@ conservatively without assuming that trajectory length equals lane progress.
 Invalid occupancy blocks affected lanes rather than treating them as empty.
 Ordinary traffic retains its existing following path when no lane change is
 executing.
-Gap reservations and multi-vehicle lane-change execution remain unavailable,
-so experimental execution remains limited to one vehicle.
+With the multi-vehicle option, an accepted request reserves both involved
+lanes in full.
+A request that shares either lane with another active maneuver is rejected
+with `lane-reserved`; maneuvers on disjoint lanes run together.
+The reservation lasts through signaling and execution, and has no timeout.
+It ends when the maneuver is cancelled, rejected at activation, completed, or
+invalidated by a route change, or when its vehicle is removed or the
+simulation is reset.
+Reservations are derived from the active maneuvers, so they cannot outlive
+them; `getLaneChangeReservations()` returns a read-only snapshot ordered by
+vehicle ID.
+A reservation restricts only competing lane-change requests.
+Ordinary vehicles keep using the reserved lanes and follow the maneuvering
+vehicle through the dual-lane occupancy rules.
+Gap acceptance is evaluated again when signaling ends.
+The reservation is deliberately conservative: it holds whole lanes rather than
+a longitudinal gap, so two maneuvers far apart on the same lanes are still
+rejected.
+Gap-based reservations, spawning during an active maneuver, and network
+reconciliation remain unavailable in experimental simulations.
 Intersection priority and vehicle collision avoidance are handled by the
 simulation runtime.
 

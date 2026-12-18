@@ -173,9 +173,12 @@ describe('controlled vehicle lane changes', () => {
                 previous = current;
                 const maneuver = simulation.getLaneChange('car');
                 if (maneuver === null) {
-                    const unusedDistance =
+                    // A shortfall within the distance tolerance snaps to the end.
+                    const unusedDistance = Math.max(
                         before.speed * 0.1 -
-                        (beforeStep.metrics.length - beforeStep.progress);
+                            (beforeStep.metrics.length - beforeStep.progress),
+                        0,
+                    );
                     expect(current.progress).toBeCloseTo(unusedDistance, 6);
                 }
                 if (maneuver !== null && maneuver.progress > 0) {

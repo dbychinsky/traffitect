@@ -149,7 +149,7 @@ describe('fixed-step lane change execution', () => {
             expect(executingSteps * stepSeconds).toBeLessThan(
                 2.4 + stepSeconds,
             );
-            if (stepSeconds === 0.3 || stepSeconds === 0.45) {
+            if (stepSeconds === 0.07 || stepSeconds === 0.25) {
                 expect(completedWithRemainder).toBe(true);
             }
         },
@@ -160,7 +160,7 @@ describe('fixed-step lane change execution', () => {
         advanceUntilExecuting(session);
         const maneuver = session.runtime.laneChange!;
         const distance = SPEED * session.stepSeconds;
-        maneuver.progress = maneuver.metrics.length - distance + 1e-9;
+        maneuver.progress = maneuver.metrics.length - distance;
 
         const step = stepWithPreview(session);
         expectVehicleMatchesPreview(step);
@@ -168,6 +168,24 @@ describe('fixed-step lane change execution', () => {
         expect(step.after.path?.id).toBe(session.targetLaneId);
         expect(step.after.progress).toBeLessThan(1e-6);
         expect(step.after.speed).toBeCloseTo(SPEED, 6);
+    });
+
+    it('assigns the target path in the preview and execution when the distance equals the remaining distance', () => {
+        const session = createSession(0.25);
+        advanceUntilExecuting(session);
+        const maneuver = session.runtime.laneChange!;
+        const distance = SPEED * session.stepSeconds;
+        // The step covers the remaining trajectory exactly, up to rounding.
+        for (const offset of [0, 1e-9, -1e-9, 5e-7]) {
+            maneuver.progress = maneuver.metrics.length - distance - offset;
+            const preview = previewVehicleAfterDistance(
+                session.runtime,
+                distance,
+                SPEED,
+            );
+            expect(preview.path?.id).toBe(session.targetLaneId);
+            expect(preview.progress).toBeLessThan(1e-5);
+        }
     });
 
     it('continues on the target lane with the unused travel distance', () => {

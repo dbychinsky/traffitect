@@ -557,9 +557,21 @@ vehicle data.
   reason `route-changed`.
   Additional spawns are rejected during a maneuver and experimental simulations
   cannot reconcile a changed graph.
+  The optional `experimentalMultiVehicleLaneChanges` flag, which requires the
+  layout option, allows requests with other vehicles present.
+  Each active maneuver then holds a conservative reservation of its source and
+  target lanes in `laneChangeReservations.ts`, derived from the vehicle's
+  maneuver state so that it cannot outlive it.
+  Requests that share a reserved lane are rejected with `lane-reserved`;
+  ordinary vehicles are not restricted.
+  Gap acceptance is repeated at activation.
+  Planning previews and execution share one trajectory-end rule, so a step that
+  reaches the end of the trajectory hands the vehicle to the target path in
+  both.
   This is not enabled in Sandbox or Morning Rush.
-  Marking eligibility, multi-vehicle lane-change safety, autonomous decisions,
-  and active maneuver reconciliation are not implemented.
+  Marking eligibility, gap-based reservations, autonomous decisions, and
+  active maneuver reconciliation are not implemented.
+  The `/dev/lane-change` fixture remains single-vehicle.
   The development-only `/dev/lane-change` page renders this simulation on
   straight and curved four-lane roads.
   It exposes left and right requests, cancellation during signaling, pause,
