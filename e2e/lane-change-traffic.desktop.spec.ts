@@ -229,6 +229,65 @@ test.describe('lane change traffic presets', () => {
         await expect(page.getByTestId('current-lane')).toHaveText('1');
         await expect(page.getByTestId('rejection')).toHaveText('None');
     });
+
+    test('displays the rebuilt trajectory and clears cancelled and rejected paths', async ({
+        page,
+    }) => {
+        await openPreset(page, 'safe-gap');
+        await page.getByLabel('Show trajectory').check();
+        await requestLeft(page);
+        const canvas = page.locator('canvas');
+        await expect(canvas).not.toHaveAttribute(
+            'data-lane-change-trajectories',
+            '[]',
+        );
+        const signaling = await canvas.getAttribute(
+            'data-lane-change-trajectories',
+        );
+        await page.getByRole('button', { name: 'Cancel lane change' }).click();
+        await expect(canvas).toHaveAttribute(
+            'data-lane-change-trajectories',
+            '[]',
+        );
+        await requestLeft(page);
+        await resume(page);
+        await expect(page.getByTestId('maneuver-phase')).toHaveText(
+            'executing',
+        );
+        await expect(canvas).not.toHaveAttribute(
+            'data-lane-change-trajectories',
+            signaling ?? '',
+        );
+        const executing = await canvas.getAttribute(
+            'data-lane-change-trajectories',
+        );
+        await expectManeuverFinished(page);
+        await expect(canvas).toHaveAttribute(
+            'data-lane-change-trajectories',
+            executing ?? '',
+        );
+        await page.getByRole('button', { name: 'Reset', exact: true }).click();
+        await expect(canvas).toHaveAttribute(
+            'data-lane-change-trajectories',
+            '[]',
+        );
+
+        await openPreset(page, 'gap-closes');
+        await page.getByLabel('Show trajectory').check();
+        await requestLeft(page);
+        await expect(canvas).not.toHaveAttribute(
+            'data-lane-change-trajectories',
+            '[]',
+        );
+        await resume(page);
+        await expect(page.getByTestId('rejection')).toHaveText(
+            'unsafe-target-follower',
+        );
+        await expect(canvas).toHaveAttribute(
+            'data-lane-change-trajectories',
+            '[]',
+        );
+    });
 });
 
 async function openPreset(page: Page, preset: string): Promise<void> {

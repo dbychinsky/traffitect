@@ -1,5 +1,5 @@
 import { Canvas } from '@react-three/fiber';
-import { useEffect, useMemo, useState, type ReactElement } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import {
     CAMERA_FAR_CLIP,
     CAMERA_FIELD_OF_VIEW,
@@ -20,8 +20,12 @@ import {
     SINGLE_VEHICLE_PRESET_ID,
     type LaneChangeTrafficPresetId,
 } from '#/scene/dev/laneChangeTrafficPresets';
+import {
+    removeLaneChangeTrajectory,
+    synchronizeLaneChangeTrajectories,
+    type LaneChangeTrajectories,
+} from '#/scene/dev/laneChangeTrajectories';
 import type { LaneChangeDirection } from '#/traffic/lanes/laneAdjacency';
-import type { RoadPoint } from '#/roads/model';
 import { distanceToPathPoint } from '#/roads/markings/roadMarkingResolution';
 import {
     createVehiclePathMetrics,
@@ -75,9 +79,10 @@ function LaneChangeScenario({
         readSnapshot(fixture, controlledId, paused),
     );
     const [showTrajectory, setShowTrajectory] = useState(false);
-    const [trajectories, setTrajectories] = useState<
-        Readonly<Record<string, readonly RoadPoint[]>>
-    >({});
+    const [trajectories, setTrajectories] = useState<LaneChangeTrajectories>(
+        {},
+    );
+    const trajectoriesRef = useRef(trajectories);
     const [requestRejections, setRequestRejections] = useState<
         Readonly<Record<string, string>>
     >({});
@@ -87,20 +92,21 @@ function LaneChangeScenario({
     useEffect(() => {
         const interval = window.setInterval(() => {
             setSnapshot(readSnapshot(fixture, controlledId, paused));
-            setTrajectories((current) => {
-                let next = current;
-                for (const id of fixture.vehicleIds) {
-                    const points =
-                        fixture.simulation.getLaneChange(id)?.metrics.points;
-                    if (points !== undefined && next[id] === undefined) {
-                        next = { ...next, [id]: points };
-                    }
-                }
-                return next;
-            });
         }, 100);
         return () => window.clearInterval(interval);
     }, [fixture, controlledId, paused]);
+
+    const updateTrajectories = (next: LaneChangeTrajectories): void => {
+        if (next === trajectoriesRef.current) return;
+        trajectoriesRef.current = next;
+        setTrajectories(next);
+    };
+
+    const synchronizeTrajectories = (): void => {
+        updateTrajectories(
+            synchronizeLaneChangeTrajectories(trajectoriesRef.current, fixture),
+        );
+    };
 
     const request = (direction: LaneChangeDirection): void => {
         const result = requestFixtureLaneChange(
@@ -115,15 +121,17 @@ function LaneChangeScenario({
                 ? others
                 : { ...others, [controlledId]: result.reason };
         });
-        const points = result.success
-            ? fixture.simulation.getLaneChange(controlledId)?.metrics.points
-            : undefined;
-        setTrajectories((current) => {
-            const others = withoutKey(current, controlledId);
-            return points === undefined
-                ? others
-                : { ...others, [controlledId]: points };
-        });
+        updateTrajectories(
+            result.success
+                ? synchronizeLaneChangeTrajectories(
+                      trajectoriesRef.current,
+                      fixture,
+                  )
+                : removeLaneChangeTrajectory(
+                      trajectoriesRef.current,
+                      controlledId,
+                  ),
+        );
         sync();
     };
 
@@ -151,6 +159,7 @@ function LaneChangeScenario({
                         showTrajectory ? Object.values(trajectories) : []
                     }
                     controlledVehicleId={controlledId}
+                    onSimulationStep={synchronizeTrajectories}
                 />
             </Canvas>
             <header className={styles.panel}>
@@ -274,8 +283,11 @@ function LaneChangeScenario({
                         disabled={snapshot.maneuverPhase !== 'signaling'}
                         onClick={() => {
                             fixture.simulation.cancelLaneChange(controlledId);
-                            setTrajectories((current) =>
-                                withoutKey(current, controlledId),
+                            updateTrajectories(
+                                removeLaneChangeTrajectory(
+                                    trajectoriesRef.current,
+                                    controlledId,
+                                ),
                             );
                             setRequestRejections((current) =>
                                 withoutKey(current, controlledId),
@@ -291,7 +303,11 @@ function LaneChangeScenario({
                         onClick={() => {
                             resetLaneChangeFixture(fixture);
                             setPaused(fixture.startsPaused);
-                            setTrajectories({});
+                            if (
+                                Object.keys(trajectoriesRef.current).length > 0
+                            ) {
+                                updateTrajectories({});
+                            }
                             setRequestRejections({});
                             setSnapshot(
                                 readSnapshot(

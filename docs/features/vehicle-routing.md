@@ -111,6 +111,11 @@ To verify manually:
 6. Use "Pause", "Cancel lane change" (during signaling), "Reset", and
    "Show trajectory" as needed. Reset restores the paused preset.
 
+The trajectory overlay follows the current maneuver geometry, including the
+rebuild after signaling, for each vehicle independently.
+Completed trajectories remain visible until the next request or reset;
+cancelled and rejected trajectories are removed.
+
 Limitations: the camera frames the initial vehicles and some road ahead, but
 does not follow them. Traffic presets use a fixed road; the scenario selector
 applies to the single vehicle only.

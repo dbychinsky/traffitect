@@ -38,6 +38,8 @@ interface LaneChangeFixtureSceneProps {
     readonly trajectories: readonly (readonly RoadPoint[])[];
     /** Vehicle highlighted with a ring on the road. */
     readonly controlledVehicleId: string;
+    /** Synchronizes fixture state after the simulation advances. */
+    readonly onSimulationStep: () => void;
 }
 
 /** Renders the isolated fixture using production geometry and vehicle models. */
@@ -45,17 +47,23 @@ export function LaneChangeFixtureScene({
     fixture,
     trajectories,
     controlledVehicleId,
+    onSimulationStep,
 }: LaneChangeFixtureSceneProps): ReactElement {
     const vehicleModels = useMemo(
         () => createVehicleModelPool(fixture.vehicleIds.length),
         [fixture.vehicleIds.length],
     );
     const marker = useRef<Mesh>(null);
+    const displayedTrajectories = useMemo(
+        () => JSON.stringify(trajectories),
+        [trajectories],
+    );
     // The shared map camera controls look at the origin, so the framed vehicles
     // are moved there instead. The simulation keeps its own world coordinates.
     const { offset } = getLaneChangeFixtureView(fixture.framing);
     useFrame((state, delta) => {
         fixture.simulation.advance(Math.min(delta, 0.05));
+        onSimulationStep();
         const vehicles = fixture.simulation.getInterpolatedVehicles();
         updateVehicleMeshes(
             vehicleModels.slots,
@@ -83,6 +91,7 @@ export function LaneChangeFixtureScene({
         );
         dataset.controlledVehicle =
             marker.current?.visible === true ? controlledVehicleId : '';
+        dataset.laneChangeTrajectories = displayedTrajectories;
     });
     return (
         <>
