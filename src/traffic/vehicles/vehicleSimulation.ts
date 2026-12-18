@@ -1479,6 +1479,12 @@ export class VehicleSimulation {
             (vehicle.movementState === 'paused' && !wasWaitingForRoute)
         ) {
             restorePausedVehicleRuntime(restoredRuntime);
+            // A user pause stores the speed to resume with. Rebuilding the
+            // runtime must not discard it, or resuming would start from rest.
+            if (!restoredRoute.shouldPause && !wasWaitingForRoute) {
+                restoredRuntime.speedBeforeUserPause =
+                    runtime.speedBeforeUserPause;
+            }
         }
         if (restoredRoute.shouldPause) {
             this.vehiclesWaitingForRoute.add(vehicle.id);
@@ -2828,12 +2834,23 @@ export class VehicleSimulation {
                 continue;
             }
 
+            const nextSpeed: number =
+                movementState === 'paused'
+                    ? runtime.currentVehicle.speed
+                    : (runtime.speedBeforeUserPause ??
+                      runtime.currentVehicle.speed);
+            if (movementState === 'paused') {
+                runtime.speedBeforeUserPause = runtime.currentVehicle.speed;
+            }
             runtime.previousVehicle = runtime.currentVehicle;
             runtime.currentVehicle = Object.freeze({
                 ...runtime.currentVehicle,
                 movementState,
-                speed: speed ?? runtime.currentVehicle.speed,
+                speed: speed ?? nextSpeed,
             });
+            if (movementState === 'running') {
+                runtime.speedBeforeUserPause = null;
+            }
         }
     }
 

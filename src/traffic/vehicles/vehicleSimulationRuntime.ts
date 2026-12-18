@@ -119,6 +119,7 @@ export interface VehicleRuntime {
     currentVehicle: Vehicle;
     previousVehicle: Vehicle;
     routeStepIndex: number;
+    speedBeforeUserPause: number | null;
 }
 
 export interface VehicleDynamics {
@@ -258,6 +259,7 @@ export function createVehicleRuntime(
             route: null,
             routePaths: Object.freeze([]),
             routeStepIndex: 0,
+            speedBeforeUserPause: null,
             standstillSeconds: 0,
         };
     }
@@ -290,6 +292,7 @@ export function createVehicleRuntime(
         route,
         routePaths,
         routeStepIndex: initialLocation.pathIndex,
+        speedBeforeUserPause: null,
         standstillSeconds: 0,
     };
 }

@@ -189,6 +189,48 @@ describe('VehicleSimulation lane-use reconciliation', () => {
         );
     });
 
+    it('resumes a user-paused vehicle at its paused speed after reconciliation', () => {
+        const network: RoadNetwork = createCrossNetwork();
+        const graph: LaneGraph = buildLaneGraph(network);
+        const result = findShortestRoute(
+            graph,
+            { distance: 0, laneId: 'west-road:forward:0' },
+            { distance: 5, laneId: 'east-road:forward:0' },
+        );
+        if (!result.success) {
+            throw new Error('Expected a route through the junction.');
+        }
+        const route = createVehicleRouteSnapshot(result.route);
+        const control = new VehicleSimulation(graph);
+        const simulation = new VehicleSimulation(graph);
+        for (const candidate of [control, simulation]) {
+            candidate.spawn('vehicle-1', route, 4, 1, 1);
+            candidate.advance(0.5);
+        }
+        const speedBeforePause = simulation.getVehicle('vehicle-1')!.speed;
+        expect(speedBeforePause).toBeGreaterThan(0);
+
+        simulation.pause();
+        const reconciled = simulation.reconcileLaneGraph(graph, {});
+        expect(reconciled.getVehicle('vehicle-1')?.movementState).toBe(
+            'paused',
+        );
+        reconciled.resume();
+        expect(reconciled.getVehicle('vehicle-1')?.speed).toBeCloseTo(
+            speedBeforePause,
+            8,
+        );
+
+        reconciled.advance(1);
+        control.advance(1);
+        // Reconciliation re-bases the route, so progress is not comparable.
+        const resumed = reconciled.getVehicle('vehicle-1')!;
+        const expected = control.getVehicle('vehicle-1')!;
+        expect(resumed.position!.x).toBeCloseTo(expected.position!.x, 6);
+        expect(resumed.position!.z).toBeCloseTo(expected.position!.z, 6);
+        expect(resumed.speed).toBeCloseTo(expected.speed, 8);
+    });
+
     it('retains the exact vehicle position if its current lane is absent and recovers when it returns', () => {
         const network: RoadNetwork = createCrossNetwork();
         const graph: LaneGraph = buildLaneGraph(network);
