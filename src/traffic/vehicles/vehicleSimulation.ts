@@ -39,6 +39,7 @@ import {
     type VehicleDynamics,
     type VehicleLeader,
     type VehicleLaneChange,
+    type VehicleOvertaking,
     type VehicleRuntime,
     type VehicleStepPlan,
 } from '#/traffic/vehicles/vehicleSimulationRuntime';
@@ -199,6 +200,16 @@ import {
 
 const STOP_SIGN_COMPLETION_TOLERANCE: number = 0.08;
 const MANDATORY_TURN_PREPARATION_DISTANCE: number = 38;
+const OVERTAKING_MINIMUM_SPEED_ADVANTAGE: number = 0.5;
+const OVERTAKING_MINIMUM_LEADER_SPEED: number = 0.25;
+const OVERTAKING_LEADER_DETECTION_DISTANCE: number = 28;
+const OVERTAKING_MINIMUM_MANEUVER_DISTANCE: number = 12;
+const OVERTAKING_MAXIMUM_MANEUVER_DISTANCE: number = 24;
+const OVERTAKING_RETURN_MANEUVER_DISTANCE: number = 12;
+const OVERTAKING_LANE_END_BUFFER: number = 8;
+const OVERTAKING_PASSING_CLEARANCE: number = 5;
+const OVERTAKING_RETRY_SECONDS: number = 0.5;
+const OVERTAKING_COOLDOWN_SECONDS: number = 12;
 
 type LaneChangePreparationResult =
     | {
@@ -217,6 +228,7 @@ export class VehicleSimulation {
     private readonly experimentalLaneChangeLayout: RoadRenderLayout | null;
     private readonly experimentalLaneChangeMarkings: LaneChangeMarkingSnapshot | null;
     private readonly allowsMultiVehicleLaneChanges: boolean;
+    private readonly allowsExperimentalOvertaking: boolean;
     private simulationOptions: VehicleSimulationOptions;
     private isPausedByUser: boolean = false;
     private accumulatedSeconds: number = 0;
@@ -300,12 +312,23 @@ export class VehicleSimulation {
                 : structuredClone(options.experimentalLaneChangeMarkings);
         this.allowsMultiVehicleLaneChanges =
             options.experimentalMultiVehicleLaneChanges === true;
+        this.allowsExperimentalOvertaking =
+            options.experimentalOvertaking === true;
         if (
             this.allowsMultiVehicleLaneChanges &&
             this.experimentalLaneChangeLayout === null
         ) {
             throw new Error(
                 'Multi-vehicle lane changes require experimentalLaneChangeLayout.',
+            );
+        }
+        if (
+            this.allowsExperimentalOvertaking &&
+            (!this.allowsMultiVehicleLaneChanges ||
+                this.experimentalLaneChangeLayout === null)
+        ) {
+            throw new Error(
+                'Experimental overtaking requires multi-vehicle lane changes.',
             );
         }
         if (this.experimentalLaneChangeLayout !== null) {
@@ -950,6 +973,15 @@ export class VehicleSimulation {
         const maneuver: VehicleLaneChange | null =
             this.vehicles.get(vehicleId)?.laneChange ?? null;
         return maneuver === null ? null : structuredClone(maneuver);
+    }
+
+    /**
+     * Returns the current experimental passing phase for one vehicle.
+     */
+    getOvertakingPhase(
+        vehicleId: VehicleId,
+    ): VehicleOvertaking['phase'] | null {
+        return this.vehicles.get(vehicleId)?.overtaking?.phase ?? null;
     }
 
     /**
@@ -1698,6 +1730,7 @@ export class VehicleSimulation {
         this.advanceCourtesySignalTimers();
         this.updateReactionDelays();
         this.prepareMandatoryTurnLaneChanges();
+        this.prepareDiscretionaryOvertakes();
 
         const plans: Map<VehicleId, VehicleStepPlan> = new Map();
         const visitingVehicleIds: Set<VehicleId> = new Set();
@@ -2902,6 +2935,153 @@ export class VehicleSimulation {
         return intendedRoute.steps.some(
             (step) => step.kind === 'lane' && step.id === laneId,
         );
+    }
+
+    private prepareDiscretionaryOvertakes(): void {
+        if (
+            !this.allowsExperimentalOvertaking ||
+            this.experimentalLaneChangeLayout === null
+        ) {
+            return;
+        }
+        for (const runtime of this.vehicles.values()) {
+            if (
+                runtime.mandatoryTurnIntent !== null ||
+                runtime.currentVehicle.movementState !== 'running' ||
+                runtime.laneChange !== null
+            ) {
+                continue;
+            }
+            if (runtime.overtaking !== null) {
+                this.advanceOvertaking(runtime);
+                continue;
+            }
+            this.considerOvertaking(runtime);
+        }
+    }
+
+    private considerOvertaking(runtime: VehicleRuntime): void {
+        const path: VehicleRoutePath | undefined =
+            runtime.routePaths[runtime.routeStepIndex];
+        if (path?.step.kind !== 'lane') return;
+        const lane: Lane | undefined = this.graph.lanes.find(
+            (candidate) => candidate.id === path.step.id,
+        );
+        const passingLane: Lane | null =
+            lane === undefined
+                ? null
+                : findAdjacentLane(this.graph, lane.id, 'left');
+        if (lane === undefined || passingLane === null) return;
+        const remainingLaneDistance: number =
+            path.metrics.length - getAbsoluteLaneProgress(runtime);
+        if (
+            remainingLaneDistance <
+            OVERTAKING_MINIMUM_MANEUVER_DISTANCE +
+                OVERTAKING_LANE_END_BUFFER
+        ) {
+            return;
+        }
+        const leader: VehicleRuntime | undefined = this.findOvertakingLeader(
+            runtime,
+        );
+        if (leader === undefined) return;
+        const request = this.requestLaneChange(
+            runtime.currentVehicle.id,
+            'left',
+            Math.min(
+                OVERTAKING_MAXIMUM_MANEUVER_DISTANCE,
+                Math.max(
+                    OVERTAKING_MINIMUM_MANEUVER_DISTANCE,
+                    remainingLaneDistance - OVERTAKING_LANE_END_BUFFER,
+                ),
+            ),
+        );
+        if (!request.success) return;
+        runtime.overtaking = {
+            leaderId: leader.currentVehicle.id,
+            sourceLaneId: lane.id,
+            passingLaneId: passingLane.id,
+            phase: 'passing',
+            retrySeconds: 0,
+        };
+    }
+
+    private findOvertakingLeader(
+        runtime: VehicleRuntime,
+    ): VehicleRuntime | undefined {
+        let nearestLeader: VehicleRuntime | undefined;
+        let nearestDistance: number = OVERTAKING_LEADER_DETECTION_DISTANCE;
+        for (const candidate of this.vehicles.values()) {
+            if (
+                candidate.currentVehicle.id === runtime.currentVehicle.id ||
+                candidate.currentVehicle.speed < OVERTAKING_MINIMUM_LEADER_SPEED ||
+                candidate.currentVehicle.speed +
+                    OVERTAKING_MINIMUM_SPEED_ADVANTAGE >=
+                    runtime.currentVehicle.speed
+            ) {
+                continue;
+            }
+            const distance: number | null = getDistanceToVehicleAhead(
+                runtime,
+                candidate,
+            );
+            if (distance === null || distance >= nearestDistance) continue;
+            nearestLeader = candidate;
+            nearestDistance = distance;
+        }
+        return nearestLeader;
+    }
+
+    private advanceOvertaking(runtime: VehicleRuntime): void {
+        const overtaking: VehicleOvertaking | null = runtime.overtaking;
+        if (overtaking === null) return;
+        const laneId: string | undefined =
+            runtime.currentVehicle.path?.kind === 'lane'
+                ? runtime.currentVehicle.path.id
+                : undefined;
+        if (overtaking.phase === 'cooldown') {
+            overtaking.retrySeconds -= this.fixedStepSeconds;
+            if (overtaking.retrySeconds <= 0) runtime.overtaking = null;
+            return;
+        }
+        if (overtaking.retrySeconds > 0) {
+            overtaking.retrySeconds = Math.max(
+                0,
+                overtaking.retrySeconds - this.fixedStepSeconds,
+            );
+            return;
+        }
+        if (overtaking.phase === 'returning') {
+            if (laneId === overtaking.sourceLaneId) {
+                overtaking.phase = 'cooldown';
+                overtaking.retrySeconds = OVERTAKING_COOLDOWN_SECONDS;
+            }
+            return;
+        }
+        if (laneId !== overtaking.passingLaneId) return;
+        const leader: VehicleRuntime | undefined = this.vehicles.get(
+            overtaking.leaderId,
+        );
+        const hasPassedLeader: boolean =
+            leader === undefined ||
+            leader.currentVehicle.path?.id !== overtaking.sourceLaneId ||
+            getAbsoluteLaneProgress(runtime) >
+                getAbsoluteLaneProgress(leader) +
+                    (runtime.currentVehicle.length +
+                        leader.currentVehicle.length) /
+                        2 +
+                    OVERTAKING_PASSING_CLEARANCE;
+        if (!hasPassedLeader) return;
+        const request = this.requestLaneChange(
+            runtime.currentVehicle.id,
+            'right',
+            OVERTAKING_RETURN_MANEUVER_DISTANCE,
+        );
+        if (request.success) {
+            overtaking.phase = 'returning';
+            return;
+        }
+        overtaking.retrySeconds = OVERTAKING_RETRY_SECONDS;
     }
 
     private prepareMandatoryTurnLaneChanges(): void {

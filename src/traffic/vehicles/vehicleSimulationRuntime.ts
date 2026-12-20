@@ -88,6 +88,7 @@ export function resolveLaneChangeAdvance(
 
 export interface VehicleRuntime {
     laneChange: VehicleLaneChange | null;
+    overtaking: VehicleOvertaking | null;
     mandatoryTurnIntent: VehicleRoute | null;
     mandatoryTurnRetrySeconds: number;
     /**
@@ -122,6 +123,17 @@ export interface VehicleRuntime {
     previousVehicle: Vehicle;
     routeStepIndex: number;
     speedBeforeUserPause: number | null;
+}
+
+/**
+ * Tracks one discretionary pass to prevent repeated lane switching.
+ */
+export interface VehicleOvertaking {
+    readonly leaderId: VehicleId;
+    readonly sourceLaneId: string;
+    readonly passingLaneId: string;
+    phase: 'passing' | 'returning' | 'cooldown';
+    retrySeconds: number;
 }
 
 export interface VehicleDynamics {
@@ -249,6 +261,7 @@ export function createVehicleRuntime(
 
         return {
             laneChange: null,
+            overtaking: null,
             mandatoryTurnIntent: null,
             mandatoryTurnRetrySeconds: 0,
             avoidedConnectionIds: new Set(),
@@ -284,6 +297,7 @@ export function createVehicleRuntime(
 
     return {
         laneChange: null,
+        overtaking: null,
         mandatoryTurnIntent: null,
         mandatoryTurnRetrySeconds: 0,
         avoidedConnectionIds: new Set(),

@@ -4,11 +4,12 @@
 
 - Branch: `develop/021-gameplay-scenario`.
 - Milestone: 021 Gameplay Scenario, with experimental 021.4a Lane Change
-  Foundation, 021.4b marking eligibility and initial 021.4c turn planning.
+  Foundation, 021.4b marking eligibility, 021.4c turn planning, and initial
+  021.4d discretionary passing.
 - Handoff baseline: `a304b14` - Fix lane change trajectory visualization.
-- Current checkpoint: 021.4c.1b experimental mandatory turn preparation.
-- Next checkpoint: 021.4d discretionary lane changes, pending separate
-  approval.
+- Current checkpoint: 021.4d.1 experimental overtaking of slower vehicles.
+- Next checkpoint: 021.4d.2 broader discretionary lane selection, pending
+  separate approval.
   See the [roadmap](./roadmap.md) for the approved sequence.
 
 ## Verified implementation
@@ -56,6 +57,14 @@
   revalidation, retries rejected requests, holds before the junction while the
   required lane remains unsafe, and preserves the intended destination across
   physical lane-change handoffs.
+- `/dev/lane-change` includes opt-in passing of slower vehicles in development
+  scenarios.
+  Vehicles evaluate a slower leader, request a safe adjacent left lane change,
+  pass, and return right after gaining clearance and safe admission.
+  Mandatory turn intent takes precedence, and a cooldown prevents immediate
+  repeated passes.
+  Occupied target gaps, stopped leaders, and prohibited markings leave the
+  vehicle on its route.
 
 ## Limitations and unresolved problems
 
@@ -65,6 +74,9 @@
 - Mandatory-turn execution is available only through the experimental fixture
   API.
   It is not enabled in Sandbox or Morning Rush.
+- Discretionary overtaking is available only in the experimental fixture.
+  It does not route around queues, and it is not enabled in Sandbox or Morning
+  Rush.
 - The circumscribed footprint can reject a physically permissible maneuver.
   Snapshot checks cover the simulation's piecewise-linear path, not an
   independently verified swept volume of the original cubic curve.

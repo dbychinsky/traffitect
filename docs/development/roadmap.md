@@ -112,6 +112,18 @@ queues, distributing traffic and returning to an appropriate travel lane.
 Prevent excessive switching and oscillation.
 Mandatory routing decisions take precedence.
 
+- 021.4d.1: Add conservative experimental overtaking of a slower vehicle in
+  `/dev/lane-change`.
+  The vehicle evaluates a slower leader, requests a safe adjacent left lane,
+  passes, and returns right when the original lane has a safe admission gap.
+  Effective markings and mandatory-turn intent take precedence.
+  A cooldown prevents immediate repeated passes.
+  Add visual scenarios for a successful pass, an occupied passing lane, a solid
+  divider, a stopped leader, and mandatory-turn priority.
+  Do not implement queue avoidance or enable this behavior in ordinary gameplay.
+- 021.4d.2: Evaluate additional discretionary lane-selection behaviors such as
+  queue avoidance and traffic distribution only after separate approval.
+
 ### 021.4e - Gameplay integration
 
 Before enabling autonomous lane changes in Sandbox or Morning Rush:

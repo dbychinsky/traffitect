@@ -21,9 +21,9 @@ safe-spawn check.
 The simulation API also accepts a different route for each vehicle.
 Automatic traffic can gradually add up to fifty active vehicles to the shared
 simulation.
-Autonomous lane changes are not implemented.
-An isolated development-only fixture supports explicit lane-change requests;
-this experimental behavior is not used by Sandbox or Morning Rush.
+Autonomous lane changes are not enabled in ordinary gameplay.
+The isolated development-only fixture supports explicit requests and an
+experimental overtaking behavior; neither is used by Sandbox or Morning Rush.
 Experimental requests evaluate predicted source and target lane gaps before
 signaling and recheck them before lateral movement.
 They also check effective longitudinal markings using a precomputed snapshot.
@@ -72,6 +72,14 @@ conservatively without assuming that trajectory length equals lane progress.
 Invalid occupancy blocks affected lanes rather than treating them as empty.
 Ordinary traffic retains its existing following path when no lane change is
 executing.
+The opt-in development-only overtaking behavior considers a slower vehicle
+ahead, attempts a marking- and gap-checked left lane change, and requests a
+return to the original lane after passing.
+The normal lane-change admission check governs both maneuvers.
+Stationary vehicles are not treated as passing targets.
+Vehicles with mandatory turn intent do not start discretionary passes.
+A cooldown prevents immediate repeat passes.
+This behavior does not avoid queues or distribute traffic.
 With the multi-vehicle option, an accepted request reserves both involved
 lanes in full.
 A request that shares either lane with another active maneuver is rejected
@@ -127,6 +135,10 @@ Completed trajectories remain visible until the next request or reset;
 cancelled and rejected trajectories are removed.
 The dashed, solid and solid-after-signaling presets display actual road
 markings and demonstrate acceptance, immediate rejection and revalidation.
+The overtaking presets demonstrate a slow leader, an occupied passing lane, a
+solid divider, a stopped leader, and mandatory-turn priority.
+Use "Resume" to observe automatic passing; no manual lane-change request is
+needed for these presets.
 
 Limitations: the camera frames the initial vehicles and some road ahead, but
 does not follow them. Traffic presets use a fixed road; the scenario selector

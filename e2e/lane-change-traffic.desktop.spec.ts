@@ -15,6 +15,11 @@ const VEHICLE_COUNTS: Readonly<Record<string, number>> = {
     'mandatory-left': 1,
     'mandatory-right': 1,
     'mandatory-left-occupied': 4,
+    'overtake-slow-leader': 2,
+    'overtake-blocked': 3,
+    'overtake-solid-divider': 2,
+    'overtake-stopped-leader': 2,
+    'overtake-mandatory-priority': 2,
 };
 
 test.describe('lane change traffic presets', () => {
@@ -48,6 +53,57 @@ test.describe('lane change traffic presets', () => {
             );
         });
     }
+
+    test('passes a slow leader and returns to the right lane', async ({
+        page,
+    }, testInfo) => {
+        test.setTimeout(60_000);
+        await openPreset(page, 'overtake-slow-leader');
+        await capture(page, testInfo, 'overtake-start');
+        await resume(page);
+        await expect
+            .poll(() => page.getByTestId('current-lane').textContent(), {
+                timeout: 30_000,
+            })
+            .toBe('1');
+        await expect(page.getByTestId('overtaking-phase')).toHaveText(
+            'passing',
+        );
+        await capture(page, testInfo, 'overtake-left');
+        await expect
+            .poll(() => page.getByTestId('current-lane').textContent(), {
+                timeout: 30_000,
+            })
+            .toBe('0');
+        await expect(page.getByTestId('overtaking-phase')).toHaveText(
+            'cooldown',
+        );
+        await capture(page, testInfo, 'overtake-returned');
+    });
+
+    test('keeps the original lane when the passing gap is blocked', async ({
+        page,
+    }) => {
+        await openPreset(page, 'overtake-blocked');
+        await resume(page);
+        await expect(page.getByTestId('rejection')).toHaveText(
+            'unsafe-target-leader',
+        );
+        await expect(page.getByTestId('current-lane')).toHaveText('0');
+    });
+
+    test('gives mandatory turn preparation priority over discretionary passing', async ({
+        page,
+    }) => {
+        await openPreset(page, 'overtake-mandatory-priority');
+        await resume(page);
+        await expect
+            .poll(() => page.getByTestId('current-lane').textContent(), {
+                timeout: 15_000,
+            })
+            .toBe('3');
+        await expect(page.getByTestId('overtaking-phase')).toHaveText('idle');
+    });
 
     test('starts paused and highlights the selected controlled vehicle', async ({
         page,

@@ -202,7 +202,9 @@ function LaneChangeScenario({
                     {isTraffic
                         ? isMandatoryTurn
                             ? ' The scene starts paused: resume to observe automatic turn preparation.'
-                            : ' The scene starts paused: request a lane change, then resume.'
+                            : fixture.preset.enablesOvertaking
+                              ? ' The scene starts paused: resume to observe automatic passing.'
+                              : ' The scene starts paused: request a lane change, then resume.'
                         : ''}
                 </p>
                 <label className={styles.toggle}>
@@ -370,6 +372,12 @@ function LaneChangeScenario({
                         </output>
                     </span>
                     <span>
+                        Overtaking phase:{' '}
+                        <output data-testid="overtaking-phase">
+                            {snapshot.overtakingPhase}
+                        </output>
+                    </span>
+                    <span>
                         Turn indicator:{' '}
                         <output data-testid="turn-signal">
                             {snapshot.turnSignal}
@@ -494,6 +502,8 @@ function readSnapshot(
         target: maneuver?.targetLaneId ?? 'None',
         maneuverActive: maneuver !== null,
         maneuverPhase: maneuver?.phase ?? 'idle',
+        overtakingPhase:
+            fixture.simulation.getOvertakingPhase(controlledId) ?? 'idle',
         maneuverRejection:
             fixture.simulation.getLaneChangeRejection(controlledId) ?? 'None',
         turnSignal:

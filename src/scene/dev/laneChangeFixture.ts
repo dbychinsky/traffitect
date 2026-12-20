@@ -232,6 +232,9 @@ export function createLaneChangeFixture(
             experimentalLaneChangeLayout: layout,
             experimentalLaneChangeMarkings: markingSnapshot,
             ...(isTraffic ? { experimentalMultiVehicleLaneChanges: true } : {}),
+            ...(preset.enablesOvertaking
+                ? { experimentalOvertaking: true }
+                : {}),
             speed: isTraffic ? PRESET_FREE_SPEED : 1.2,
         });
         const fixture: LaneChangeFixture = {

@@ -13,7 +13,12 @@ export type LaneChangeTrafficPresetId =
     | 'marking-revalidate'
     | 'mandatory-left'
     | 'mandatory-right'
-    | 'mandatory-left-occupied';
+    | 'mandatory-left-occupied'
+    | 'overtake-slow-leader'
+    | 'overtake-blocked'
+    | 'overtake-solid-divider'
+    | 'overtake-stopped-leader'
+    | 'overtake-mandatory-priority';
 
 /** Places one vehicle on a lane of the fixture road. */
 export interface LaneChangePresetVehicle {
@@ -35,6 +40,7 @@ export interface LaneChangeTrafficPreset {
     /** Vehicles spawned before any maneuver; empty for the single vehicle. */
     readonly vehicles: readonly LaneChangePresetVehicle[];
     readonly mandatoryTurnMovement?: 'left' | 'right';
+    readonly enablesOvertaking?: boolean;
     /** Optional override on the divider between forward lanes 0 and 1. */
     readonly marking?: {
         readonly pattern: 'dashed' | 'solid';
@@ -209,6 +215,69 @@ export const LANE_CHANGE_TRAFFIC_PRESETS: readonly LaneChangeTrafficPreset[] = [
             { id: 'B', laneIndex: 1, distance: 37, speed: 0 },
             { id: 'C', laneIndex: 2, distance: 37, speed: 0 },
             { id: 'D', laneIndex: 3, distance: 37, speed: 0 },
+        ],
+    },
+    {
+        id: 'overtake-slow-leader',
+        label: 'Pass a slow vehicle',
+        description:
+            'Vehicle A passes a slower leader on the left and returns right when clear.',
+        controlledVehicleId: 'A',
+        enablesOvertaking: true,
+        vehicles: [
+            { id: 'A', laneIndex: 0, distance: 18, speed: PRESET_FREE_SPEED },
+            { id: 'B', laneIndex: 0, distance: 38, speed: 0.5 },
+        ],
+    },
+    {
+        id: 'overtake-blocked',
+        label: 'Passing lane occupied',
+        description:
+            'Vehicle A waits behind a slow leader because the left passing lane is occupied.',
+        controlledVehicleId: 'A',
+        enablesOvertaking: true,
+        vehicles: [
+            { id: 'A', laneIndex: 0, distance: 18, speed: PRESET_FREE_SPEED },
+            { id: 'B', laneIndex: 0, distance: 38, speed: 0.5 },
+            { id: 'C', laneIndex: 1, distance: 24, speed: 0 },
+        ],
+    },
+    {
+        id: 'overtake-solid-divider',
+        label: 'Solid divider blocks passing',
+        description:
+            'Vehicle A stays behind the slower leader while the left divider is solid.',
+        controlledVehicleId: 'A',
+        enablesOvertaking: true,
+        vehicles: [
+            { id: 'A', laneIndex: 0, distance: 18, speed: PRESET_FREE_SPEED },
+            { id: 'B', laneIndex: 0, distance: 38, speed: 0.5 },
+        ],
+        marking: { pattern: 'solid', startDistance: 10, endDistance: 50 },
+    },
+    {
+        id: 'overtake-stopped-leader',
+        label: 'Stopped vehicle is not a pass target',
+        description:
+            'Vehicle A stays behind a stopped vehicle; queue avoidance is not enabled.',
+        controlledVehicleId: 'A',
+        enablesOvertaking: true,
+        vehicles: [
+            { id: 'A', laneIndex: 0, distance: 18, speed: PRESET_FREE_SPEED },
+            { id: 'B', laneIndex: 0, distance: 38, speed: 0 },
+        ],
+    },
+    {
+        id: 'overtake-mandatory-priority',
+        label: 'Mandatory turn takes priority',
+        description:
+            'Vehicle A prepares for its mandatory left turn instead of passing the slower leader.',
+        controlledVehicleId: 'A',
+        mandatoryTurnMovement: 'left',
+        enablesOvertaking: true,
+        vehicles: [
+            { id: 'A', laneIndex: 0, distance: 18, speed: PRESET_FREE_SPEED },
+            { id: 'B', laneIndex: 0, distance: 38, speed: 0.5 },
         ],
     },
 ];

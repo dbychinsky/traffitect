@@ -108,6 +108,12 @@ export interface VehicleSimulationOptions {
      */
     readonly experimentalMultiVehicleLaneChanges?: boolean;
     /**
+     * Enables conservative passing behavior for isolated development scenarios.
+     *
+     * Requires experimental multi-vehicle lane changes and a lane-change layout.
+     */
+    readonly experimentalOvertaking?: boolean;
+    /**
      * Overrides the deterministic voluntary-yielding parameters for a simulation
      * scenario without exposing gameplay HUD controls.
      */
