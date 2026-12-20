@@ -29,7 +29,7 @@ export interface VehicleDetourRequest {
      */
     readonly destination: RoutingLanePosition | undefined;
     /**
-     * Network boundary exits used when the original destination is unreachable.
+     * Network boundary exits used when no destination was assigned.
      */
     readonly exitLanes: readonly LaneEndpoint[];
 }
@@ -37,10 +37,8 @@ export interface VehicleDetourRequest {
 /**
  * Finds a legal route from the current lane that avoids the given connections.
  *
- * The original destination is preferred.
- * When it cannot be reached without the avoided connections, the shortest route
- * to any other network exit is used, so the driver leaves the jam instead of
- * waiting indefinitely.
+ * An assigned destination is never replaced by another exit.
+ * Without a destination, the shortest route to a network exit is used.
  */
 export function findVehicleDetour(
     graph: LaneGraph,
@@ -58,9 +56,7 @@ export function findVehicleDetour(
             options,
         );
 
-        if (sameDestination.success) {
-            return sameDestination.route;
-        }
+        return sameDestination.success ? sameDestination.route : null;
     }
 
     // One search toward every other exit, instead of one search per exit.

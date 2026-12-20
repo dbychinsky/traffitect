@@ -34,31 +34,33 @@ describe('experimental overtaking simulation', () => {
         'overtake-blocked',
         'overtake-solid-divider',
         'overtake-stopped-leader',
-    ] as const)(
-        'does not initiate passing in the %s scenario',
-        (preset) => {
-            const fixture = createLaneChangeFixture(
-                'one-way-four-lane',
-                preset,
-            );
-            fixture.simulation.resume();
+    ] as const)('does not initiate passing in the %s scenario', (preset) => {
+        const fixture = createLaneChangeFixture('one-way-four-lane', preset);
+        fixture.simulation.resume();
 
-            for (let step = 0; step < 120; step += 1) {
-                fixture.simulation.advance(0.1);
-                expect(getCurrentLaneIndex(fixture, 'A')).toBe(0);
-                assertNoVehicleFootprintOverlap(fixture.simulation);
-            }
-        },
-    );
+        for (let step = 0; step < 120; step += 1) {
+            fixture.simulation.advance(0.1);
+            expect(getCurrentLaneIndex(fixture, 'A')).toBe(0);
+            assertNoVehicleFootprintOverlap(fixture.simulation);
+        }
+    });
 
-    it('does not start a discretionary pass while a mandatory turn is assigned', () => {
+    it('can pass before a distant mandatory turn without losing the destination', () => {
         const fixture = createLaneChangeFixture(
             'one-way-four-lane',
             'overtake-mandatory-priority',
         );
         fixture.simulation.resume();
 
-        for (let step = 0; step < 120; step += 1) {
+        let sawOvertake: boolean = false;
+        const intendedDestination = (
+            Reflect.get(fixture.simulation, 'vehicles') as Map<
+                string,
+                VehicleRuntime
+            >
+        ).get('A')?.mandatoryTurnIntent?.destination;
+        expect(intendedDestination).toBeDefined();
+        for (let step = 0; step < 1500; step += 1) {
             fixture.simulation.advance(0.1);
             const runtime = (
                 Reflect.get(fixture.simulation, 'vehicles') as Map<
@@ -66,8 +68,16 @@ describe('experimental overtaking simulation', () => {
                     VehicleRuntime
                 >
             ).get('A');
-            expect(runtime?.overtaking).toBeNull();
+            if (runtime === undefined) break;
+            sawOvertake ||= runtime.overtaking !== null;
+            expect(runtime.mandatoryTurnIntent?.destination).toEqual(
+                intendedDestination,
+            );
         }
+        expect(sawOvertake).toBe(true);
+        const completed = fixture.simulation.getVehicle('A');
+        expect(completed?.movementState).toBe('completed');
+        expect(completed?.path?.id).toBe(intendedDestination?.laneId);
     });
 });
 

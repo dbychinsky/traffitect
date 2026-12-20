@@ -249,6 +249,7 @@ export function checkReceivingLane(
 
         if (
             candidateMovementConnectionId === approachingConnectionId &&
+            candidateRuntime.currentVehicle.path?.kind === 'connection' &&
             candidateRuntime.currentVehicle.speed > DISTANCE_EPSILON
         ) {
             continue;

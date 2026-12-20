@@ -7,10 +7,10 @@
   Foundation, 021.4b marking eligibility, 021.4c turn planning, and initial
   021.4d discretionary passing.
 - Handoff baseline: `a304b14` - Fix lane change trajectory visualization.
-- Current checkpoint: 021.4e.2 reconciliation of active maneuvers with road and
-  marking edits, implemented and regression tested.
-- Next checkpoint: validate gameplay-mode integration and performance before
-  enabling autonomous lane changes.
+- Current checkpoint: 021.4e.3a route ownership and maneuver priorities in
+  experimental simulations.
+- Next checkpoint: integrate an opt-in into gameplay modes and complete their
+  browser acceptance and performance measurements.
   See the [roadmap](./roadmap.md) for the approved sequence.
 
 ## Verified implementation
@@ -108,11 +108,14 @@
   Experimental lane changes cannot currently be started through the editor UI;
   active maneuver reconciliation is therefore covered by simulation tests.
   Production-scale performance is unverified.
-- Existing rerouting can choose an alternative network exit if the original
-  destination is unavailable.
-  Scenario completion accounting observes vehicle completion, not whether the
-  original scenario destination was reached.
-  Do not assume destination preservation for future autonomous routing.
+- Detours preserve an assigned destination.
+  When no alternate route reaches it, the vehicle waits and retries.
+  Some network configurations can remain blocked indefinitely.
+- Morning Rush counts a completed trip only when its vehicle reaches a valid
+  arrival endpoint of its semantic destination.
+- The corrected receiving-lane check and destination-preserving detours pass the
+  seeded Morning Rush gridlock regression.
+  This does not prove that every network is deadlock-free.
 - The [020 final acceptance](./branch-020-final-acceptance.md) remains open.
   Historical [signal defects](./traffic-signal-defects-020-6.md) have later
   implementation changes but are not automatically accepted.

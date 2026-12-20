@@ -37,6 +37,50 @@ const APPROACH_LANE_ID: string = 'segment-16:backward:0';
 const SHORT_FINAL_LANE_ID: string = 'segment-3:backward:1';
 
 describe('short final lane', () => {
+    it('does not ignore a moving leader already on the receiving lane', () => {
+        const graph: LaneGraph = buildLaneGraph(
+            ACUTE_CROSSINGS_WITH_SHORT_STUB_NETWORK,
+        );
+        const route: VehicleRoute = createRoute(
+            graph,
+            APPROACH_LANE_ID,
+            SHORT_FINAL_LANE_ID,
+        );
+        const paths = resolveVehicleRoutePaths(graph, route);
+        const driver = createVehicleRuntime(
+            'driver',
+            route,
+            paths,
+            DYNAMICS,
+            paths[0].metrics.length - 1,
+            1,
+            'hatchback',
+        );
+        const leader = createVehicleRuntime(
+            'leader',
+            route,
+            paths,
+            DYNAMICS,
+            paths[0].metrics.length + paths[1].metrics.length + 0.01,
+            0.5,
+            'hatchback',
+        );
+        expect(leader.currentVehicle.path).toEqual({
+            id: SHORT_FINAL_LANE_ID,
+            kind: 'lane',
+        });
+        expect(
+            hasReceivingLaneCapacity(
+                driver,
+                SHORT_FINAL_LANE_ID,
+                new Map([
+                    ['driver', driver],
+                    ['leader', leader],
+                ]),
+            ),
+        ).toBe(false);
+    });
+
     it('gives an empty dead-end lane shorter than the vehicle room for a vehicle that ends its route there', () => {
         const graph: LaneGraph = buildLaneGraph(
             ACUTE_CROSSINGS_WITH_SHORT_STUB_NETWORK,

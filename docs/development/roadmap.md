@@ -154,6 +154,16 @@ Mandatory routing decisions take precedence.
   physical lane change and wait on the target lane with the destination intact.
   Verify road construction, removal, marking, Lane Connector, Undo, and Redo
   through simulation regression tests and browser acceptance.
+- 021.4e.3a: Coordinate destination ownership and maneuver
+  priorities without enabling autonomous lane changes in gameplay.
+  Preserve the assigned destination during route changes and count Morning Rush
+  arrivals only at a destination location's valid access.
+  The receiving-lane capacity check includes moving leaders already on the
+  receiving lane, preventing the reproduced Morning Rush gridlock.
+  Regression tests cover the interaction of mandatory changes, traffic
+  distribution, overtaking, and returning right.
+- 021.4e.3b: Integrate an experimental opt-in into Sandbox and Morning Rush.
+- 021.4e.3c: Complete browser acceptance and comparative performance measurement.
 
 Before enabling autonomous lane changes in Sandbox or Morning Rush:
 

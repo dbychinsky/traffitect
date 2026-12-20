@@ -77,7 +77,8 @@ ahead, attempts a marking- and gap-checked left lane change, and requests a
 return to the original lane after passing.
 The normal lane-change admission check governs both maneuvers.
 Stationary vehicles are not treated as passing targets.
-Vehicles with mandatory turn intent do not start discretionary passes.
+A mandatory turn takes priority within the preparation distance.
+A more distant intended turn does not by itself prevent a discretionary pass.
 A cooldown prevents immediate repeat passes.
 This behavior does not avoid queues or distribute traffic.
 The experimental traffic-distribution option is also restricted to development
@@ -87,7 +88,12 @@ the normal lane-change admission check to move the vehicle.
 Candidate routes must remain reachable to the original destination and preserve
 the sequence of junction movements, so a lane reserved for another turn is not
 used to bypass a queue.
-Mandatory turn intent and an active overtake take priority.
+An imminent mandatory turn takes priority over traffic distribution.
+Traffic distribution takes priority over a new pass or a pending return after a
+completed pass.
+An executing maneuver is not interrupted.
+A conflicting signaling maneuver is cancelled when a mandatory turn becomes
+imminent.
 Successful changes have a 15-second simulated cooldown; rejected requests use a
 short retry delay, and congested vehicles with no route-compatible lane also
 back off before evaluating again.
@@ -393,9 +399,9 @@ A vehicle that stands still on a lane for 60 s of simulation time while its next
 step is a junction connection gives up waiting and looks for a detour.
 The search reuses the lane-graph routing and excludes the connection it waited
 at, as well as the connections it already gave up on.
-It prefers a route to the original destination.
-If that destination needs an excluded connection, it drives to the nearest other
-network exit, so the driver leaves instead of waiting indefinitely.
+If a destination is assigned, the detour must reach that same lane position.
+If no such detour exists, the vehicle keeps its route and waits to retry.
+Only a vehicle without an assigned destination may use another network exit.
 Only the first vehicle of a queue reroutes.
 A follower waits behind its leader on the same lane and rechecks every second.
 Vehicles stopped on purpose, paused vehicles, and vehicles already inside a
@@ -407,15 +413,15 @@ longer see the occupied space.
 The excluded connections belong to the lane where the driver waited.
 They are forgotten when the vehicle leaves that lane, and also when no
 alternative exists, in which case the driver waits another 60 s.
-When the original destination is unreachable, one route search runs toward all
-other exits at once.
+When no destination is assigned, one route search runs toward all network exits
+at once.
 The wait time is `VehicleSimulationOptions.rerouteWaitSeconds`, and
 `VehicleSimulation.getRerouteCount()` reports detours since the last complete
 reset.
 Limitations: a vehicle cannot turn around on its lane, so a detour is limited to
 the turns that the lane's end offers.
-A detour can change the vehicle's destination, so it does not complete the route
-shown by the route controls.
+The vehicle may wait indefinitely when its destination cannot be reached without
+the blocked connection.
 
 Vehicles use a deterministic longitudinal car-following model.
 The leader is searched along the remaining directed route, including lane

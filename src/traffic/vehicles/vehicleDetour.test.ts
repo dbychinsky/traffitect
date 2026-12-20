@@ -35,7 +35,7 @@ describe('findVehicleDetour', () => {
         expect(direct?.destination.laneId).toBe('east-road:forward:0');
     });
 
-    it('drives to another exit when the destination needs the avoided turn', () => {
+    it('does not replace the destination when it needs the avoided turn', () => {
         const graph: LaneGraph = createTJunctionGraph();
         const exitLanes: readonly LaneEndpoint[] = findExitLaneEndpoints(graph);
         const direct: CalculatedRoute | null = findVehicleDetour(graph, {
@@ -53,9 +53,7 @@ describe('findVehicleDetour', () => {
         });
 
         expect(avoidedConnectionId).not.toBe('');
-        expect(detour).not.toBeNull();
-        expect(detour?.steps[1].id).not.toBe(avoidedConnectionId);
-        expect(detour?.destination.laneId).toBe('north-road:forward:0');
+        expect(detour).toBeNull();
     });
 
     it('returns null when every turn from the lane is avoided', () => {

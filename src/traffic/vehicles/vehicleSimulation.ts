@@ -1968,8 +1968,8 @@ export class VehicleSimulation {
         this.advanceCourtesySignalTimers();
         this.updateReactionDelays();
         this.prepareMandatoryTurnLaneChanges();
-        this.prepareDiscretionaryOvertakes();
         this.prepareTrafficDistributionLaneChanges();
+        this.prepareDiscretionaryOvertakes();
 
         const plans: Map<VehicleId, VehicleStepPlan> = new Map();
         const visitingVehicleIds: Set<VehicleId> = new Set();
@@ -2673,7 +2673,7 @@ export class VehicleSimulation {
         });
         if (plan.status !== 'change-required') return null;
         const distanceToTurn: number =
-            currentPath.metrics.length - getAbsoluteLaneProgress(runtime);
+            currentPath.metrics.length - runtime.currentVehicle.progress;
         if (distanceToTurn > MANDATORY_TURN_PREPARATION_DISTANCE) return null;
         const source: Lane | undefined = this.graph.lanes.find(
             (lane) => lane.id === currentPath.step.id,
@@ -3210,7 +3210,7 @@ export class VehicleSimulation {
         }
         for (const runtime of this.vehicles.values()) {
             if (
-                runtime.mandatoryTurnIntent !== null ||
+                this.hasImminentMandatoryTurn(runtime) ||
                 runtime.currentVehicle.movementState !== 'running' ||
                 runtime.laneChange !== null
             ) {
@@ -3237,7 +3237,7 @@ export class VehicleSimulation {
                 : findAdjacentLane(this.graph, lane.id, 'left');
         if (lane === undefined || passingLane === null) return;
         const remainingLaneDistance: number =
-            path.metrics.length - getAbsoluteLaneProgress(runtime);
+            path.metrics.length - runtime.currentVehicle.progress;
         if (
             remainingLaneDistance <
             OVERTAKING_MINIMUM_MANEUVER_DISTANCE + OVERTAKING_LANE_END_BUFFER
@@ -3318,23 +3318,23 @@ export class VehicleSimulation {
             if (laneId === overtaking.sourceLaneId) {
                 overtaking.phase = 'cooldown';
                 overtaking.retrySeconds = OVERTAKING_COOLDOWN_SECONDS;
+            } else if (laneId === overtaking.passingLaneId) {
+                overtaking.phase = 'passing';
+            } else {
+                runtime.overtaking = null;
             }
             return;
         }
-        if (laneId !== overtaking.passingLaneId) return;
-        const leader: VehicleRuntime | undefined = this.vehicles.get(
-            overtaking.leaderId,
-        );
-        const hasPassedLeader: boolean =
-            leader === undefined ||
-            leader.currentVehicle.path?.id !== overtaking.sourceLaneId ||
-            getAbsoluteLaneProgress(runtime) >
-                getAbsoluteLaneProgress(leader) +
-                    (runtime.currentVehicle.length +
-                        leader.currentVehicle.length) /
-                        2 +
-                    OVERTAKING_PASSING_CLEARANCE;
-        if (!hasPassedLeader) return;
+        if (laneId !== overtaking.passingLaneId) {
+            if (laneId === overtaking.sourceLaneId) {
+                overtaking.phase = 'cooldown';
+                overtaking.retrySeconds = OVERTAKING_COOLDOWN_SECONDS;
+            } else {
+                runtime.overtaking = null;
+            }
+            return;
+        }
+        if (!this.hasPassedOvertakingLeader(runtime, overtaking)) return;
         const request = this.requestLaneChange(
             runtime.currentVehicle.id,
             'right',
@@ -3347,6 +3347,25 @@ export class VehicleSimulation {
         overtaking.retrySeconds = OVERTAKING_RETRY_SECONDS;
     }
 
+    private hasPassedOvertakingLeader(
+        runtime: VehicleRuntime,
+        overtaking: VehicleOvertaking,
+    ): boolean {
+        const leader: VehicleRuntime | undefined = this.vehicles.get(
+            overtaking.leaderId,
+        );
+        return (
+            leader === undefined ||
+            leader.currentVehicle.path?.id !== overtaking.sourceLaneId ||
+            getAbsoluteLaneProgress(runtime) >
+                getAbsoluteLaneProgress(leader) +
+                    (runtime.currentVehicle.length +
+                        leader.currentVehicle.length) /
+                        2 +
+                    OVERTAKING_PASSING_CLEARANCE
+        );
+    }
+
     private prepareTrafficDistributionLaneChanges(): void {
         if (
             !this.allowsExperimentalTrafficDistribution ||
@@ -3356,8 +3375,16 @@ export class VehicleSimulation {
         }
         for (const runtime of this.vehicles.values()) {
             if (
-                runtime.mandatoryTurnIntent !== null ||
-                runtime.overtaking !== null ||
+                this.hasImminentMandatoryTurn(runtime) ||
+                (runtime.overtaking !== null &&
+                    runtime.overtaking.phase !== 'cooldown' &&
+                    (runtime.overtaking.phase !== 'passing' ||
+                        runtime.currentVehicle.path?.id !==
+                            runtime.overtaking.passingLaneId ||
+                        !this.hasPassedOvertakingLeader(
+                            runtime,
+                            runtime.overtaking,
+                        ))) ||
                 runtime.laneChange !== null ||
                 runtime.currentVehicle.movementState !== 'running'
             ) {
@@ -3438,7 +3465,7 @@ export class VehicleSimulation {
             return;
         }
         const remainingDistance: number =
-            currentPath.metrics.length - getAbsoluteLaneProgress(runtime);
+            currentPath.metrics.length - runtime.currentVehicle.progress;
         if (
             remainingDistance <
             TRAFFIC_DISTRIBUTION_MINIMUM_DISTANCE +
@@ -3457,6 +3484,9 @@ export class VehicleSimulation {
                 ),
             ),
         );
+        if (request.success) {
+            runtime.overtaking = null;
+        }
         runtime.discretionaryLaneChangeCooldownSeconds = request.success
             ? TRAFFIC_DISTRIBUTION_COOLDOWN_SECONDS
             : TRAFFIC_DISTRIBUTION_RETRY_SECONDS;
@@ -3529,9 +3559,8 @@ export class VehicleSimulation {
                 runtime.mandatoryTurnIntent;
             if (
                 intendedRoute === null ||
-                runtime.laneChange !== null ||
-                runtime.currentVehicle.movementState !== 'running' ||
-                runtime.mandatoryTurnRetrySeconds > 0
+                runtime.laneChange?.phase === 'executing' ||
+                runtime.currentVehicle.movementState !== 'running'
             ) {
                 runtime.mandatoryTurnRetrySeconds = Math.max(
                     0,
@@ -3555,10 +3584,31 @@ export class VehicleSimulation {
                 intendedLaneStepIndex,
                 intendedRoute,
             });
-            if (plan.status !== 'change-required') continue;
             const distanceToTurn: number =
-                currentPath.metrics.length - getAbsoluteLaneProgress(runtime);
+                currentPath.metrics.length - runtime.currentVehicle.progress;
             if (distanceToTurn > MANDATORY_TURN_PREPARATION_DISTANCE) continue;
+            if (
+                runtime.laneChange?.phase === 'signaling' &&
+                ((plan.status === 'change-required' &&
+                    runtime.laneChange.targetLaneId !== plan.nextLaneId) ||
+                    plan.status === 'ready')
+            ) {
+                this.cancelLaneChange(runtime.currentVehicle.id);
+                runtime.overtaking = null;
+            }
+            if (
+                plan.status !== 'change-required' ||
+                runtime.laneChange !== null
+            ) {
+                continue;
+            }
+            if (runtime.mandatoryTurnRetrySeconds > 0) {
+                runtime.mandatoryTurnRetrySeconds = Math.max(
+                    0,
+                    runtime.mandatoryTurnRetrySeconds - this.fixedStepSeconds,
+                );
+                continue;
+            }
             const distance: number = Math.max(
                 0,
                 Math.min(
@@ -3571,10 +3621,42 @@ export class VehicleSimulation {
                 plan.direction,
                 distance,
             );
+            if (request.success) {
+                runtime.overtaking = null;
+            }
             runtime.mandatoryTurnRetrySeconds = request.success
                 ? 0
                 : Math.max(this.fixedStepSeconds * 3, 0.3);
         }
+    }
+
+    private hasImminentMandatoryTurn(runtime: VehicleRuntime): boolean {
+        const intendedRoute: VehicleRoute | null = runtime.mandatoryTurnIntent;
+        const currentPath: VehicleRoutePath | undefined =
+            runtime.routePaths[runtime.routeStepIndex];
+        if (intendedRoute === null || currentPath?.step.kind !== 'lane') {
+            return false;
+        }
+        if (
+            currentPath.metrics.length - runtime.currentVehicle.progress >
+            MANDATORY_TURN_PREPARATION_DISTANCE
+        ) {
+            return false;
+        }
+        const intendedLaneStepIndex: number = findMatchingIntendedLaneStep(
+            intendedRoute,
+            this.graph,
+            currentPath.step.id,
+            runtime.routeStepIndex,
+        );
+        if (intendedLaneStepIndex < 0) return false;
+        const plan = planMandatoryTurnLane({
+            graph: this.graph,
+            currentLaneId: currentPath.step.id,
+            intendedLaneStepIndex,
+            intendedRoute,
+        });
+        return plan.status === 'ready' || plan.status === 'change-required';
     }
 
     private advanceVehicleByDistance(

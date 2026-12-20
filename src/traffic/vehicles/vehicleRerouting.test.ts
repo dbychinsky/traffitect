@@ -31,7 +31,7 @@ describe('VehicleSimulation detours', () => {
         expect(simulation.getVehicle('waiting')?.path?.id).toBe(WEST_LANE);
     });
 
-    it('sends a driver blocked at a junction onto another turn after the wait', () => {
+    it('takes an alternate turn while preserving the original destination', () => {
         const { graph, simulation } = createBlockedScenario();
         const blockedConnectionId: string = getDirectConnectionId(graph);
 
@@ -39,15 +39,48 @@ describe('VehicleSimulation detours', () => {
 
         expect(simulation.getRerouteCount()).toBe(1);
 
-        // The blocker stays on the east road, so the driver leaves by another
-        // exit.
-        advance(simulation, 40);
+        expect(simulation.getVehicleRoute('waiting')?.destination).toEqual({
+            distance: 5,
+            laneId: EAST_LANE,
+        });
+        simulation.setVehicleDesiredSpeed('blocker', 2);
+        advance(simulation, 150);
 
         const waiting: Vehicle | null = simulation.getVehicle('waiting');
 
         expect(waiting?.movementState).toBe('completed');
+        expect(waiting?.path?.id).toBe(EAST_LANE);
         expect(simulation.getRerouteCount()).toBe(1);
         expect(blockedConnectionId).not.toBe('');
+    });
+
+    it('waits instead of choosing another exit when no route reaches the destination', () => {
+        const graph = createXIntersectionGraph();
+        const simulation = createSimulation(graph);
+        const route = createDirectRoute(graph);
+        expect(
+            simulation.spawn(
+                'blocker',
+                { steps: [{ id: EAST_LANE, kind: 'lane' }] },
+                0.3,
+                0,
+                0,
+            ),
+        ).not.toBeNull();
+        expect(simulation.spawn('waiting', route, 7, 2, 2)).not.toBeNull();
+        advance(simulation, WAIT_SECONDS * 3);
+
+        expect(simulation.getRerouteCount()).toBe(0);
+        expect(simulation.getVehicle('waiting')?.path?.id).toBe(WEST_LANE);
+        expect(simulation.getVehicleRoute('waiting')?.destination).toEqual(
+            route.destination,
+        );
+        simulation.setVehicleDesiredSpeed('blocker', 2);
+        advance(simulation, 30);
+        expect(simulation.getVehicle('waiting')?.movementState).toBe(
+            'completed',
+        );
+        expect(simulation.getVehicle('waiting')?.path?.id).toBe(EAST_LANE);
     });
 
     it('does not change the route of a vehicle that is not blocked', () => {
@@ -182,7 +215,7 @@ function createBlockedScenario(): {
     readonly graph: LaneGraph;
     readonly simulation: VehicleSimulation;
 } {
-    const graph: LaneGraph = createXIntersectionGraph();
+    const graph: LaneGraph = createReroutableIntersectionGraph();
     const simulation: VehicleSimulation = createSimulation(graph);
     const route: VehicleRoute = createDirectRoute(graph);
 
@@ -199,6 +232,25 @@ function createBlockedScenario(): {
     expect(simulation.spawn('waiting', route, 7, 2, 2)).not.toBeNull();
 
     return { graph, simulation };
+}
+
+function createReroutableIntersectionGraph(): LaneGraph {
+    return buildLaneGraph({
+        nodes: [
+            ...NODES,
+            { id: 'north-east', point: { x: 30, z: 20 } },
+            { id: 'south-east', point: { x: 30, z: -20 } },
+        ],
+        segments: [
+            createSegment('west-road', 'west', 'center'),
+            createSegment('east-road', 'center', 'east'),
+            createSegment('south-road', 'south', 'center'),
+            createSegment('north-road', 'center', 'north'),
+            createSegment('loop-north', 'north', 'north-east'),
+            createSegment('loop-east', 'north-east', 'south-east'),
+            createSegment('loop-south', 'south-east', 'south'),
+        ],
+    });
 }
 
 function createSimulation(graph: LaneGraph): VehicleSimulation {

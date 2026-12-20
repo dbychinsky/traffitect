@@ -224,9 +224,9 @@ export const LANE_CHANGE_TRAFFIC_PRESETS: readonly LaneChangeTrafficPreset[] = [
         mandatoryTurnMovement: 'left',
         vehicles: [
             { id: 'A', laneIndex: 0, distance: 18, speed: PRESET_FREE_SPEED },
-            { id: 'B', laneIndex: 1, distance: 37, speed: 0 },
-            { id: 'C', laneIndex: 2, distance: 37, speed: 0 },
-            { id: 'D', laneIndex: 3, distance: 37, speed: 0 },
+            { id: 'B', laneIndex: 1, distance: 55, speed: 0 },
+            { id: 'C', laneIndex: 2, distance: 55, speed: 0 },
+            { id: 'D', laneIndex: 3, distance: 55, speed: 0 },
         ],
     },
     {

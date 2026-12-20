@@ -607,6 +607,96 @@ describe('ScenarioTrafficDemandSession', () => {
         });
     });
 
+    it('does not count a vehicle completed at an unrelated exit', () => {
+        const network: RoadNetwork = createStraightNetwork();
+        const graph: LaneGraph = buildLaneGraph(network);
+        const session = createSession(
+            network,
+            graph,
+            [
+                createLocation('origin', 'origin-road', 'origin'),
+                createLocation(
+                    'destination',
+                    'destination-road',
+                    'destination',
+                ),
+            ],
+            [
+                {
+                    destinationLocationId: 'destination',
+                    id: 'origin-to-destination',
+                    kind: 'primary-commute',
+                    originLocationId: 'origin',
+                    weight: 100,
+                },
+            ],
+        );
+        const simulation = new VehicleSimulation(graph);
+        session.advance(1, simulation, createGenerator(graph));
+        advanceSimulation(simulation, 30);
+        const completed = simulation.getVehicle('scenario-trip-1');
+        expect(completed?.movementState).toBe('completed');
+        const completedVehicles = Reflect.get(
+            simulation,
+            'completedVehicles',
+        ) as Map<string, NonNullable<typeof completed>>;
+        if (completed === null) throw new Error('Expected completed vehicle.');
+        completedVehicles.set(completed.id, {
+            ...completed,
+            path: { id: 'origin-road:backward:0', kind: 'lane' },
+        });
+
+        session.updateCompletedTrips(simulation);
+
+        expect(session.getSnapshot().completedTrips).toBe(0);
+    });
+
+    it('does not count completion before the destination access endpoint', () => {
+        const network: RoadNetwork = createStraightNetwork();
+        const graph: LaneGraph = buildLaneGraph(network);
+        const session = createSession(
+            network,
+            graph,
+            [
+                createLocation('origin', 'origin-road', 'origin'),
+                createLocation(
+                    'destination',
+                    'destination-road',
+                    'destination',
+                ),
+            ],
+            [
+                {
+                    destinationLocationId: 'destination',
+                    id: 'origin-to-destination',
+                    kind: 'primary-commute',
+                    originLocationId: 'origin',
+                    weight: 100,
+                },
+            ],
+        );
+        const simulation = new VehicleSimulation(graph);
+        session.advance(1, simulation, createGenerator(graph));
+        advanceSimulation(simulation, 30);
+        const completed = simulation.getVehicle('scenario-trip-1');
+        expect(completed?.movementState).toBe('completed');
+        if (completed === null || completed.position === null) {
+            throw new Error('Expected completed vehicle position.');
+        }
+        const completedVehicles = Reflect.get(
+            simulation,
+            'completedVehicles',
+        ) as Map<string, NonNullable<typeof completed>>;
+        completedVehicles.set(completed.id, {
+            ...completed,
+            position: { x: completed.position.x - 1, z: completed.position.z },
+        });
+
+        session.updateCompletedTrips(simulation);
+
+        expect(session.getSnapshot().completedTrips).toBe(0);
+    });
+
     it('applies intensity changes through the shared generator cadence', () => {
         const network: RoadNetwork = createStraightNetwork();
         const graph: LaneGraph = buildLaneGraph(network);

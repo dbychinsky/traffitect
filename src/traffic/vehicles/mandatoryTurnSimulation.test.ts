@@ -50,14 +50,14 @@ describe('mandatory turn lane simulation', () => {
         let sawRejectedRetry: boolean = false;
         let sawSafeWait: boolean = false;
         const intendedConnectionId: string =
-            getRuntime(fixture.simulation, vehicleId)
-                .mandatoryTurnIntent?.steps[1].id ?? '';
+            getRuntime(fixture.simulation, vehicleId).mandatoryTurnIntent
+                ?.steps[1].id ?? '';
         const intendedDestinationLaneId: string =
-            getRuntime(fixture.simulation, vehicleId)
-                .mandatoryTurnIntent?.destination?.laneId ?? '';
+            getRuntime(fixture.simulation, vehicleId).mandatoryTurnIntent
+                ?.destination?.laneId ?? '';
         let sawIntendedTurn: boolean = false;
         fixture.simulation.resume();
-        for (let step = 0; step < 150; step += 1) {
+        for (let step = 0; step < 250; step += 1) {
             fixture.simulation.advance(0.1);
             const controlled = getRuntimeIfActive(
                 fixture.simulation,
@@ -69,10 +69,7 @@ describe('mandatory turn lane simulation', () => {
             sawRejectedRetry ||= controlled.mandatoryTurnRetrySeconds > 0;
             sawSafeWait ||= controlled.currentVehicle.speed <= 0.1;
             for (const otherId of ['B', 'C', 'D']) {
-                const other = getRuntimeIfActive(
-                    fixture.simulation,
-                    otherId,
-                );
+                const other = getRuntimeIfActive(fixture.simulation, otherId);
                 if (other === null) continue;
                 const controlledFootprint = createVehicleFootprint(
                     controlled.currentVehicle,
@@ -113,10 +110,7 @@ describe('mandatory turn lane simulation', () => {
             sawIntendedTurn ||=
                 controlled.currentVehicle.path?.id === intendedConnectionId;
             for (const otherId of ['B', 'C', 'D']) {
-                const other = getRuntimeIfActive(
-                    fixture.simulation,
-                    otherId,
-                );
+                const other = getRuntimeIfActive(fixture.simulation, otherId);
                 if (other === null) continue;
                 const controlledFootprint = createVehicleFootprint(
                     controlled.currentVehicle,
@@ -140,10 +134,7 @@ describe('mandatory turn lane simulation', () => {
                 }
             }
         }
-        const activeRuntime = getRuntimeIfActive(
-            fixture.simulation,
-            vehicleId,
-        );
+        const activeRuntime = getRuntimeIfActive(fixture.simulation, vehicleId);
         expect(sawRejectedRetry).toBe(true);
         expect(sawSafeWait).toBe(true);
         expect(sawIntendedTurn).toBe(true);

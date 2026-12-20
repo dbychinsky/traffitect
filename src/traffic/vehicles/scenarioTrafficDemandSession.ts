@@ -5,12 +5,18 @@ import type {
     ScenarioTrafficRelationship,
     ScenarioTrafficRouteResolution,
 } from '#/gameplay/scenarioTraffic';
-import { resolveScenarioTrafficRoute } from '#/gameplay/scenarioTraffic';
+import {
+    resolveScenarioTrafficRoute,
+    resolveTrafficLocationArrivalLanes,
+} from '#/gameplay/scenarioTraffic';
 import type { LaneGraph } from '#/traffic/lanes/laneGraph';
 import type { CalculatedRoute } from '#/traffic/routing/model';
 import type { AutomaticTrafficGenerationResult } from '#/traffic/vehicles/automaticTrafficGenerator';
 import { AutomaticTrafficGenerator } from '#/traffic/vehicles/automaticTrafficGenerator';
 import { VehicleSimulation } from '#/traffic/vehicles/vehicleSimulation';
+import type { Vehicle } from '#/traffic/vehicles/vehicleModel';
+
+const ARRIVAL_POSITION_TOLERANCE: number = 0.00001;
 
 /**
  * Counts the lifecycle outcomes for one configured origin-destination demand.
@@ -406,9 +412,51 @@ export class ScenarioTrafficDemandSession {
                 continue;
             }
 
-            this.getDemand(relationshipId).completedTrips += 1;
+            if (this.hasReachedDestination(completedVehicle, relationshipId)) {
+                this.getDemand(relationshipId).completedTrips += 1;
+            }
             this.relationshipIdByVehicleId.delete(vehicleId);
         }
+    }
+
+    private hasReachedDestination(
+        vehicle: Vehicle,
+        relationshipId: string,
+    ): boolean {
+        const relationship = this.relationshipById.get(relationshipId);
+        const location = this.locations.find(
+            (candidate) => candidate.id === relationship?.destinationLocationId,
+        );
+        if (
+            location === undefined ||
+            vehicle.path?.kind !== 'lane' ||
+            vehicle.position === null
+        ) {
+            return false;
+        }
+        const arrival = resolveTrafficLocationArrivalLanes(
+            this.network,
+            this.graph,
+            location,
+        );
+        if (
+            arrival.status !== 'available' ||
+            !arrival.laneEndpoints.some(
+                (endpoint) => endpoint.laneId === vehicle.path?.id,
+            )
+        ) {
+            return false;
+        }
+        const endpoint = this.graph.lanes
+            .find((lane) => lane.id === vehicle.path?.id)
+            ?.centerline.at(-1);
+        return (
+            endpoint !== undefined &&
+            Math.hypot(
+                endpoint.x - vehicle.position.x,
+                endpoint.z - vehicle.position.z,
+            ) <= ARRIVAL_POSITION_TOLERANCE
+        );
     }
 
     private getDemand(relationshipId: string): MutableRelationshipDemand {
