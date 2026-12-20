@@ -5,7 +5,10 @@ import {
     type RoadRenderLayout,
 } from '#/roads/roadGeometry';
 import { distanceToPathPoint } from '#/roads/markings/roadMarkingResolution';
-import { applyLongitudinalMarkingEdit } from '#/roads/markings/roadMarkingConfiguration';
+import {
+    applyLongitudinalMarkingEdit,
+    setCustomLaneMovementConfiguration,
+} from '#/roads/markings/roadMarkingConfiguration';
 import { resolveSectionLongitudinalOverrides } from '#/roads/markings/longitudinalMarkingResolution';
 import {
     buildRoadMarkings,
@@ -174,6 +177,25 @@ export function createLaneChangeFixture(
         if (updated === null) throw new Error('Invalid fixture marking.');
         network = updated;
     }
+    if (preset.turnOnlyLane !== undefined) {
+        const segment = network.segments[0];
+        if (segment === undefined) {
+            throw new Error('The turn-only fixture requires a road segment.');
+        }
+        const updated = setCustomLaneMovementConfiguration(network, {
+            owner: {
+                direction: 'forward',
+                laneIndex: preset.turnOnlyLane.laneIndex,
+                nodeId: segment.endNodeId,
+                segmentId: segment.id,
+            },
+            allowedMovements: [preset.turnOnlyLane.movement],
+        });
+        if (updated === null) {
+            throw new Error('The turn-only fixture movement is invalid.');
+        }
+        network = updated;
+    }
     const graph: LaneGraph = buildLaneGraph(network);
     const firstSegment: string = network.segments[0].id;
     const lanes: readonly Lane[] = graph.lanes.filter(
@@ -234,6 +256,9 @@ export function createLaneChangeFixture(
             ...(isTraffic ? { experimentalMultiVehicleLaneChanges: true } : {}),
             ...(preset.enablesOvertaking
                 ? { experimentalOvertaking: true }
+                : {}),
+            ...(preset.enablesTrafficDistribution
+                ? { experimentalTrafficDistribution: true }
                 : {}),
             speed: isTraffic ? PRESET_FREE_SPEED : 1.2,
         });

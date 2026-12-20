@@ -1,3 +1,5 @@
+import type { LaneMovementType } from '#/traffic/lanes/laneGraph';
+
 /** Identifies one traffic situation of the lane-change visual fixture. */
 export type LaneChangeTrafficPresetId =
     | 'single'
@@ -18,7 +20,10 @@ export type LaneChangeTrafficPresetId =
     | 'overtake-blocked'
     | 'overtake-solid-divider'
     | 'overtake-stopped-leader'
-    | 'overtake-mandatory-priority';
+    | 'overtake-mandatory-priority'
+    | 'traffic-queue-avoidance'
+    | 'traffic-no-benefit'
+    | 'traffic-turn-only-lane';
 
 /** Places one vehicle on a lane of the fixture road. */
 export interface LaneChangePresetVehicle {
@@ -41,6 +46,13 @@ export interface LaneChangeTrafficPreset {
     readonly vehicles: readonly LaneChangePresetVehicle[];
     readonly mandatoryTurnMovement?: 'left' | 'right';
     readonly enablesOvertaking?: boolean;
+    /** Enables the opt-in delay-based lane selection for this fixture. */
+    readonly enablesTrafficDistribution?: boolean;
+    /** Restricts one lane's junction exit to a single movement. */
+    readonly turnOnlyLane?: {
+        readonly laneIndex: number;
+        readonly movement: LaneMovementType;
+    };
     /** Optional override on the divider between forward lanes 0 and 1. */
     readonly marking?: {
         readonly pattern: 'dashed' | 'solid';
@@ -278,6 +290,45 @@ export const LANE_CHANGE_TRAFFIC_PRESETS: readonly LaneChangeTrafficPreset[] = [
         vehicles: [
             { id: 'A', laneIndex: 0, distance: 18, speed: PRESET_FREE_SPEED },
             { id: 'B', laneIndex: 0, distance: 38, speed: 0.5 },
+        ],
+    },
+    {
+        id: 'traffic-queue-avoidance',
+        label: 'Move around a queue',
+        description:
+            'Vehicle A changes to a faster adjacent lane to avoid a stopped queue.',
+        controlledVehicleId: 'A',
+        enablesTrafficDistribution: true,
+        vehicles: [
+            { id: 'A', laneIndex: 2, distance: 18, speed: PRESET_FREE_SPEED },
+            { id: 'B', laneIndex: 2, distance: 33, speed: 0 },
+            { id: 'C', laneIndex: 2, distance: 42, speed: 0 },
+        ],
+    },
+    {
+        id: 'traffic-no-benefit',
+        label: 'No meaningful delay benefit',
+        description:
+            'Vehicle A stays in its lane because the adjacent lane offers no meaningful time saving.',
+        controlledVehicleId: 'A',
+        enablesTrafficDistribution: true,
+        vehicles: [
+            { id: 'A', laneIndex: 2, distance: 18, speed: PRESET_FREE_SPEED },
+            { id: 'B', laneIndex: 2, distance: 38, speed: 1.9 },
+        ],
+    },
+    {
+        id: 'traffic-turn-only-lane',
+        label: 'Turn-only lane is not an escape',
+        description:
+            'Vehicle A stays behind a queue rather than entering an adjacent lane reserved for another turn.',
+        controlledVehicleId: 'A',
+        enablesTrafficDistribution: true,
+        turnOnlyLane: { laneIndex: 1, movement: 'left' },
+        vehicles: [
+            { id: 'A', laneIndex: 0, distance: 18, speed: PRESET_FREE_SPEED },
+            { id: 'B', laneIndex: 0, distance: 33, speed: 0 },
+            { id: 'C', laneIndex: 0, distance: 42, speed: 0 },
         ],
     },
 ];

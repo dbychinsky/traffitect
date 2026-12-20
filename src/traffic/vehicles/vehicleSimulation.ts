@@ -178,6 +178,11 @@ import {
 import { createLaneChangeFollowingContext } from '#/traffic/vehicles/laneChangeFollowing';
 import { planMandatoryTurnLane } from '#/traffic/lanes/mandatoryTurnLanePlan';
 import {
+    estimateLaneTrafficDelaySeconds,
+    preservesRouteMovements,
+    type RouteMovement,
+} from '#/traffic/vehicles/laneTrafficDelay';
+import {
     collectLaneChangeReservations,
     findLaneChangeReservationConflict,
     type LaneChangeReservation,
@@ -210,6 +215,13 @@ const OVERTAKING_LANE_END_BUFFER: number = 8;
 const OVERTAKING_PASSING_CLEARANCE: number = 5;
 const OVERTAKING_RETRY_SECONDS: number = 0.5;
 const OVERTAKING_COOLDOWN_SECONDS: number = 12;
+const TRAFFIC_DISTRIBUTION_LOOKAHEAD_DISTANCE: number = 40;
+const TRAFFIC_DISTRIBUTION_MINIMUM_BENEFIT_SECONDS: number = 2.5;
+const TRAFFIC_DISTRIBUTION_MINIMUM_DISTANCE: number = 12;
+const TRAFFIC_DISTRIBUTION_MAXIMUM_DISTANCE: number = 24;
+const TRAFFIC_DISTRIBUTION_LANE_END_BUFFER: number = 8;
+const TRAFFIC_DISTRIBUTION_RETRY_SECONDS: number = 3;
+const TRAFFIC_DISTRIBUTION_COOLDOWN_SECONDS: number = 15;
 
 type LaneChangePreparationResult =
     | {
@@ -229,6 +241,7 @@ export class VehicleSimulation {
     private readonly experimentalLaneChangeMarkings: LaneChangeMarkingSnapshot | null;
     private readonly allowsMultiVehicleLaneChanges: boolean;
     private readonly allowsExperimentalOvertaking: boolean;
+    private readonly allowsExperimentalTrafficDistribution: boolean;
     private simulationOptions: VehicleSimulationOptions;
     private isPausedByUser: boolean = false;
     private accumulatedSeconds: number = 0;
@@ -314,6 +327,8 @@ export class VehicleSimulation {
             options.experimentalMultiVehicleLaneChanges === true;
         this.allowsExperimentalOvertaking =
             options.experimentalOvertaking === true;
+        this.allowsExperimentalTrafficDistribution =
+            options.experimentalTrafficDistribution === true;
         if (
             this.allowsMultiVehicleLaneChanges &&
             this.experimentalLaneChangeLayout === null
@@ -329,6 +344,15 @@ export class VehicleSimulation {
         ) {
             throw new Error(
                 'Experimental overtaking requires multi-vehicle lane changes.',
+            );
+        }
+        if (
+            this.allowsExperimentalTrafficDistribution &&
+            (!this.allowsMultiVehicleLaneChanges ||
+                this.experimentalLaneChangeLayout === null)
+        ) {
+            throw new Error(
+                'Experimental traffic distribution requires multi-vehicle lane changes.',
             );
         }
         if (this.experimentalLaneChangeLayout !== null) {
@@ -1731,6 +1755,7 @@ export class VehicleSimulation {
         this.updateReactionDelays();
         this.prepareMandatoryTurnLaneChanges();
         this.prepareDiscretionaryOvertakes();
+        this.prepareTrafficDistributionLaneChanges();
 
         const plans: Map<VehicleId, VehicleStepPlan> = new Map();
         const visitingVehicleIds: Set<VehicleId> = new Set();
@@ -3082,6 +3107,179 @@ export class VehicleSimulation {
             return;
         }
         overtaking.retrySeconds = OVERTAKING_RETRY_SECONDS;
+    }
+
+    private prepareTrafficDistributionLaneChanges(): void {
+        if (
+            !this.allowsExperimentalTrafficDistribution ||
+            this.experimentalLaneChangeLayout === null
+        ) {
+            return;
+        }
+        for (const runtime of this.vehicles.values()) {
+            if (
+                runtime.mandatoryTurnIntent !== null ||
+                runtime.overtaking !== null ||
+                runtime.laneChange !== null ||
+                runtime.currentVehicle.movementState !== 'running'
+            ) {
+                continue;
+            }
+            if (runtime.discretionaryLaneChangeCooldownSeconds > 0) {
+                runtime.discretionaryLaneChangeCooldownSeconds = Math.max(
+                    0,
+                    runtime.discretionaryLaneChangeCooldownSeconds -
+                        this.fixedStepSeconds,
+                );
+                continue;
+            }
+            this.considerTrafficDistributionLaneChange(runtime);
+        }
+    }
+
+    private considerTrafficDistributionLaneChange(
+        runtime: VehicleRuntime,
+    ): void {
+        const currentPath: VehicleRoutePath | undefined =
+            runtime.routePaths[runtime.routeStepIndex];
+        const destination: RoutingLanePosition | undefined =
+            runtime.route?.destination;
+        if (
+            currentPath?.step.kind !== 'lane' ||
+            destination === undefined
+        ) {
+            return;
+        }
+        const currentDelay: number = estimateLaneTrafficDelaySeconds({
+            laneId: currentPath.step.id,
+            subject: runtime,
+            vehicles: this.vehicles.values(),
+            lookaheadDistance: TRAFFIC_DISTRIBUTION_LOOKAHEAD_DISTANCE,
+        });
+        if (currentDelay < TRAFFIC_DISTRIBUTION_MINIMUM_BENEFIT_SECONDS) {
+            return;
+        }
+        const currentMovements: readonly RouteMovement[] =
+            this.getRouteMovements(runtime.routePaths, runtime.routeStepIndex);
+        let bestDirection: LaneChangeDirection | null = null;
+        let bestDelay: number = currentDelay;
+        for (const direction of ['left', 'right'] as const) {
+            const target = findAdjacentLane(
+                this.graph,
+                currentPath.step.id,
+                direction,
+            );
+            if (
+                target === null ||
+                !this.hasCompatibleLaneContinuation(
+                    runtime,
+                    target,
+                    destination,
+                    currentMovements,
+                )
+            ) {
+                continue;
+            }
+            const candidateDelay: number = estimateLaneTrafficDelaySeconds({
+                laneId: target.id,
+                subject: runtime,
+                vehicles: this.vehicles.values(),
+                lookaheadDistance: TRAFFIC_DISTRIBUTION_LOOKAHEAD_DISTANCE,
+            });
+            if (candidateDelay < bestDelay) {
+                bestDirection = direction;
+                bestDelay = candidateDelay;
+            }
+        }
+        if (
+            bestDirection === null ||
+            currentDelay - bestDelay <
+                TRAFFIC_DISTRIBUTION_MINIMUM_BENEFIT_SECONDS
+        ) {
+            return;
+        }
+        const remainingDistance: number =
+            currentPath.metrics.length - getAbsoluteLaneProgress(runtime);
+        if (
+            remainingDistance <
+            TRAFFIC_DISTRIBUTION_MINIMUM_DISTANCE +
+                TRAFFIC_DISTRIBUTION_LANE_END_BUFFER
+        ) {
+            return;
+        }
+        const request = this.requestLaneChange(
+            runtime.currentVehicle.id,
+            bestDirection,
+            Math.min(
+                TRAFFIC_DISTRIBUTION_MAXIMUM_DISTANCE,
+                Math.max(
+                    TRAFFIC_DISTRIBUTION_MINIMUM_DISTANCE,
+                    remainingDistance - TRAFFIC_DISTRIBUTION_LANE_END_BUFFER,
+                ),
+            ),
+        );
+        runtime.discretionaryLaneChangeCooldownSeconds = request.success
+            ? TRAFFIC_DISTRIBUTION_COOLDOWN_SECONDS
+            : TRAFFIC_DISTRIBUTION_RETRY_SECONDS;
+    }
+
+    private hasCompatibleLaneContinuation(
+        runtime: VehicleRuntime,
+        target: Lane,
+        destination: RoutingLanePosition,
+        currentMovements: readonly RouteMovement[],
+    ): boolean {
+        const targetMetrics = createVehiclePathMetrics(target.centerline);
+        if (targetMetrics === null) return false;
+        const startDistance: number = Math.min(
+            getAbsoluteLaneProgress(runtime),
+            targetMetrics.length,
+        );
+        const candidateRoute = findShortestRoute(
+            this.graph,
+            { laneId: target.id, distance: startDistance },
+            destination,
+        );
+        if (!candidateRoute.success) return false;
+        const candidateMovements: readonly RouteMovement[] =
+            candidateRoute.route.steps.flatMap((step) => {
+                if (step.kind !== 'connection') return [];
+                const connection = this.graph.connections.find(
+                    (candidate) => candidate.id === step.id,
+                );
+                return connection === undefined
+                    ? []
+                    : [
+                          {
+                              movement: connection.movement,
+                              nodeId: connection.nodeId,
+                          },
+                      ];
+            });
+        return preservesRouteMovements(
+            currentMovements,
+            candidateMovements,
+        );
+    }
+
+    private getRouteMovements(
+        routePaths: readonly VehicleRoutePath[],
+        startIndex: number,
+    ): readonly RouteMovement[] {
+        return routePaths.slice(startIndex + 1).flatMap((path) => {
+            if (path.step.kind !== 'connection') return [];
+            const connection = this.graph.connections.find(
+                (candidate) => candidate.id === path.step.id,
+            );
+            return connection === undefined
+                ? []
+                : [
+                      {
+                          movement: connection.movement,
+                          nodeId: connection.nodeId,
+                      },
+                  ];
+        });
     }
 
     private prepareMandatoryTurnLaneChanges(): void {

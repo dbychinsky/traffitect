@@ -7,9 +7,9 @@
   Foundation, 021.4b marking eligibility, 021.4c turn planning, and initial
   021.4d discretionary passing.
 - Handoff baseline: `a304b14` - Fix lane change trajectory visualization.
-- Current checkpoint: 021.4d.1 experimental overtaking of slower vehicles.
-- Next checkpoint: 021.4d.2 broader discretionary lane selection, pending
-  separate approval.
+- Current checkpoint: 021.4d.2 experimental delay-based traffic distribution.
+- Next checkpoint: 021.4e integration into ordinary gameplay, pending separate
+  approval.
   See the [roadmap](./roadmap.md) for the approved sequence.
 
 ## Verified implementation
@@ -75,8 +75,9 @@
   API.
   It is not enabled in Sandbox or Morning Rush.
 - Discretionary overtaking is available only in the experimental fixture.
-  It does not route around queues, and it is not enabled in Sandbox or Morning
-  Rush.
+  Delay-based queue avoidance and traffic distribution are also available only
+  in selected experimental fixtures.
+  None is enabled in Sandbox or Morning Rush.
 - The circumscribed footprint can reject a physically permissible maneuver.
   Snapshot checks cover the simulation's piecewise-linear path, not an
   independently verified swept volume of the original cubic curve.
@@ -106,8 +107,11 @@
 
 ## Next checkpoint acceptance
 
-- Consider discretionary lane changes only after separate approval.
-- Preserve mandatory-route priority and prevent repeated lane switching.
+- Reconcile active maneuvers with road and marking edits before gameplay
+  integration.
+- Validate spawning, removal, route preservation, deadlock and collision
+  behavior.
+- Measure performance on representative workloads.
 - Keep any future autonomous behavior out of normal gameplay until 021.4e
   acceptance is complete.
 

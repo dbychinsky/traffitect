@@ -43,8 +43,9 @@ verified capability.
   This is implemented scope, not final gameplay acceptance.
 - 021.4a: An experimental lane-change foundation supports explicit requests,
   physical trajectories, signaling, gap checks and controlled multi-vehicle
-  execution in `/dev/lane-change`.
-  It is not autonomous gameplay integration.
+  execution in `/dev/lane-change`. Checkpoint 021.4d adds experimental
+  overtaking and delay-based traffic distribution to selected fixtures only.
+  Neither is autonomous gameplay integration.
   See [Vehicle Routing](../features/vehicle-routing.md).
 
 ## Planned lane-change checkpoints
@@ -121,8 +122,15 @@ Mandatory routing decisions take precedence.
   Add visual scenarios for a successful pass, an occupied passing lane, a solid
   divider, a stopped leader, and mandatory-turn priority.
   Do not implement queue avoidance or enable this behavior in ordinary gameplay.
-- 021.4d.2: Evaluate additional discretionary lane-selection behaviors such as
-  queue avoidance and traffic distribution only after separate approval.
+- 021.4d.2: Add an experimental development-only delay-based lane selector.
+  Compare bounded-window traffic delay across reachable adjacent lanes, retain
+  the destination and junction-movement sequence, preserve mandatory-turn
+  priority, and require a meaningful predicted benefit.
+  Reuse lane-change marking, safety and gap admission, with retry/cooldown
+  protection against frequent changes.
+  Add visual checks for queue avoidance, insignificant savings and a turn-only
+  lane that must not be used to bypass a queue.
+  Keep the behavior out of Sandbox and Morning Rush until 021.4e.
 
 ### 021.4e - Gameplay integration
 

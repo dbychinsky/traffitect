@@ -80,6 +80,18 @@ Stationary vehicles are not treated as passing targets.
 Vehicles with mandatory turn intent do not start discretionary passes.
 A cooldown prevents immediate repeat passes.
 This behavior does not avoid queues or distribute traffic.
+The experimental traffic-distribution option is also restricted to development
+fixtures. It estimates bounded-window delay from slower traffic on each
+candidate directed lane and requires a minimum predicted saving before asking
+the normal lane-change admission check to move the vehicle.
+Candidate routes must remain reachable to the original destination and preserve
+the sequence of junction movements, so a lane reserved for another turn is not
+used to bypass a queue.
+Mandatory turn intent and an active overtake take priority.
+Successful changes have a 15-second simulated cooldown; rejected requests use a
+short retry delay.
+The feature is not enabled in Sandbox or Morning Rush and is deferred from
+ordinary gameplay until checkpoint 021.4e.
 With the multi-vehicle option, an accepted request reserves both involved
 lanes in full.
 A request that shares either lane with another active maneuver is rejected
@@ -139,6 +151,8 @@ The overtaking presets demonstrate a slow leader, an occupied passing lane, a
 solid divider, a stopped leader, and mandatory-turn priority.
 Use "Resume" to observe automatic passing; no manual lane-change request is
 needed for these presets.
+The traffic-distribution presets demonstrate queue avoidance, rejection of an
+insignificant predicted benefit, and protection of a turn-only lane.
 
 Limitations: the camera frames the initial vehicles and some road ahead, but
 does not follow them. Traffic presets use a fixed road; the scenario selector

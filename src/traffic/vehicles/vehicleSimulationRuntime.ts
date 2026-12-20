@@ -89,6 +89,8 @@ export function resolveLaneChangeAdvance(
 export interface VehicleRuntime {
     laneChange: VehicleLaneChange | null;
     overtaking: VehicleOvertaking | null;
+    /** Simulated delay before another discretionary lane change is considered. */
+    discretionaryLaneChangeCooldownSeconds: number;
     mandatoryTurnIntent: VehicleRoute | null;
     mandatoryTurnRetrySeconds: number;
     /**
@@ -262,6 +264,7 @@ export function createVehicleRuntime(
         return {
             laneChange: null,
             overtaking: null,
+            discretionaryLaneChangeCooldownSeconds: 0,
             mandatoryTurnIntent: null,
             mandatoryTurnRetrySeconds: 0,
             avoidedConnectionIds: new Set(),
@@ -298,6 +301,7 @@ export function createVehicleRuntime(
     return {
         laneChange: null,
         overtaking: null,
+        discretionaryLaneChangeCooldownSeconds: 0,
         mandatoryTurnIntent: null,
         mandatoryTurnRetrySeconds: 0,
         avoidedConnectionIds: new Set(),

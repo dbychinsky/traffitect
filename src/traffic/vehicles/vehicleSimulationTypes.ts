@@ -114,6 +114,12 @@ export interface VehicleSimulationOptions {
      */
     readonly experimentalOvertaking?: boolean;
     /**
+     * Enables experimental delay-based lane selection in development scenarios.
+     *
+     * Requires multi-vehicle lane changes and a lane-change layout.
+     */
+    readonly experimentalTrafficDistribution?: boolean;
+    /**
      * Overrides the deterministic voluntary-yielding parameters for a simulation
      * scenario without exposing gameplay HUD controls.
      */

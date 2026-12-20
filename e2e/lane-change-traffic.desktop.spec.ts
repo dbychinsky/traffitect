@@ -20,6 +20,9 @@ const VEHICLE_COUNTS: Readonly<Record<string, number>> = {
     'overtake-solid-divider': 2,
     'overtake-stopped-leader': 2,
     'overtake-mandatory-priority': 2,
+    'traffic-queue-avoidance': 3,
+    'traffic-no-benefit': 2,
+    'traffic-turn-only-lane': 3,
 };
 
 test.describe('lane change traffic presets', () => {
@@ -105,6 +108,44 @@ test.describe('lane change traffic presets', () => {
         await expect(page.getByTestId('overtaking-phase')).toHaveText('idle');
     });
 
+    test('moves around a queue when the adjacent lane has a clear time benefit', async ({
+        page,
+    }) => {
+        await openPreset(page, 'traffic-queue-avoidance');
+        await resume(page);
+        await expect
+            .poll(() => page.getByTestId('current-lane').textContent(), {
+                timeout: 15_000,
+            })
+            .toBe('1');
+    });
+
+    test('does not make a discretionary change without a meaningful benefit', async ({
+        page,
+    }) => {
+        await openPreset(page, 'traffic-no-benefit');
+        await resume(page);
+        await expect(page.getByTestId('current-lane')).toHaveText('2');
+        await expect
+            .poll(() => page.getByTestId('current-lane').textContent(), {
+                timeout: 5_000,
+            })
+            .toBe('2');
+    });
+
+    test('does not bypass a queue using a lane reserved for another turn', async ({
+        page,
+    }) => {
+        await openPreset(page, 'traffic-turn-only-lane');
+        await resume(page);
+        await expect(page.getByTestId('current-lane')).toHaveText('0');
+        await expect
+            .poll(() => page.getByTestId('current-lane').textContent(), {
+                timeout: 5_000,
+            })
+            .toBe('0');
+    });
+
     test('starts paused and highlights the selected controlled vehicle', async ({
         page,
     }) => {
@@ -182,8 +223,12 @@ test.describe('lane change traffic presets', () => {
         await requestLeft(page);
         await expect(page.getByTestId('rejection')).toHaveText('None');
         await resume(page);
+        await expect
+            .poll(() => page.getByTestId('current-lane').textContent(), {
+                timeout: 15_000,
+            })
+            .toBe('1');
         await expectManeuverFinished(page);
-        await expect(page.getByTestId('current-lane')).toHaveText('1');
     });
 
     test('shows a rejection that happens after the request was accepted', async ({
