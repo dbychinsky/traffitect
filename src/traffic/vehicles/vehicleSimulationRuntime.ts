@@ -102,6 +102,8 @@ export interface VehicleRuntime {
     /** Simulated delay before another discretionary lane change is considered. */
     discretionaryLaneChangeCooldownSeconds: number;
     mandatoryTurnIntent: VehicleRoute | null;
+    isAutomaticMandatoryTurnIntent: boolean;
+    autonomousIntentRouteStepIndex: number;
     mandatoryTurnRetrySeconds: number;
     /**
      * Connections this driver already gave up on while looking for a detour.
@@ -278,6 +280,8 @@ export function createVehicleRuntime(
             overtaking: null,
             discretionaryLaneChangeCooldownSeconds: 0,
             mandatoryTurnIntent: null,
+            isAutomaticMandatoryTurnIntent: false,
+            autonomousIntentRouteStepIndex: -1,
             mandatoryTurnRetrySeconds: 0,
             avoidedConnectionIds: new Set(),
             completedStopConnectionId: null,
@@ -317,6 +321,8 @@ export function createVehicleRuntime(
         overtaking: null,
         discretionaryLaneChangeCooldownSeconds: 0,
         mandatoryTurnIntent: null,
+        isAutomaticMandatoryTurnIntent: false,
+        autonomousIntentRouteStepIndex: -1,
         mandatoryTurnRetrySeconds: 0,
         avoidedConnectionIds: new Set(),
         completedStopConnectionId: null,

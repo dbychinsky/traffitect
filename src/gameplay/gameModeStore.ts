@@ -18,12 +18,14 @@ export interface GameModeState {
     readonly mode: 'sandbox' | 'morning-rush';
     readonly sandbox: EditorSnapshot | null;
     readonly cameraRevision: number;
+    readonly isAutonomousLaneChangingEnabled: boolean;
     readonly isTrafficLocationsVisible: boolean;
     readonly trafficDemandWeights: ScenarioTrafficDemandWeights;
     loadMorningRush: () => void;
     restartScenario: () => void;
     returnToSandbox: () => void;
     toggleTrafficLocations: () => void;
+    setAutonomousLaneChangingEnabled: (enabled: boolean) => void;
     setTrafficDemandWeight: (relationshipId: string, weight: number) => void;
     resetTrafficDemandWeights: () => void;
 }
@@ -72,6 +74,7 @@ export const useGameModeStore: UseBoundStore<StoreApi<GameModeState>> =
         mode: 'sandbox',
         sandbox: null,
         cameraRevision: 0,
+        isAutonomousLaneChangingEnabled: false,
         isTrafficLocationsVisible: true,
         trafficDemandWeights: DEFAULT_TRAFFIC_DEMAND_WEIGHTS,
         loadMorningRush: () => {
@@ -114,6 +117,8 @@ export const useGameModeStore: UseBoundStore<StoreApi<GameModeState>> =
             set((state) => ({
                 isTrafficLocationsVisible: !state.isTrafficLocationsVisible,
             })),
+        setAutonomousLaneChangingEnabled: (enabled) =>
+            set({ isAutonomousLaneChangingEnabled: enabled }),
         setTrafficDemandWeight: (relationshipId, weight) => {
             if (
                 get().mode !== 'morning-rush' ||

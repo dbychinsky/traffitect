@@ -16,6 +16,24 @@ afterEach(() => {
 });
 
 describe('game mode switching', () => {
+    it('keeps autonomous lane changes opt-in across both game modes', () => {
+        expect(
+            useGameModeStore.getState().isAutonomousLaneChangingEnabled,
+        ).toBe(false);
+
+        useGameModeStore.getState().setAutonomousLaneChangingEnabled(true);
+        useGameModeStore.getState().loadMorningRush();
+        expect(
+            useGameModeStore.getState().isAutonomousLaneChangingEnabled,
+        ).toBe(true);
+
+        useGameModeStore.getState().returnToSandbox();
+        expect(
+            useGameModeStore.getState().isAutonomousLaneChangingEnabled,
+        ).toBe(true);
+        useGameModeStore.getState().setAutonomousLaneChangingEnabled(false);
+    });
+
     it('loads a separate copy of the scenario and preserves Sandbox history', () => {
         const sandbox = createRoadNetwork();
         const older = createRoadNetwork();

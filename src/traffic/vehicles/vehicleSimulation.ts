@@ -193,6 +193,7 @@ import {
     resolveVehicleLaneOccupancy,
     type VehicleLaneOccupancyResult,
 } from '#/traffic/vehicles/vehicleLaneOccupancy';
+import { findAutonomousTurnRouteIntent } from '#/traffic/vehicles/vehicleAutonomousRouteIntent';
 import {
     LANE_CHANGE_SIGNAL_LEAD_SECONDS,
     MAXIMUM_LANE_CHANGE_DURATION_SECONDS,
@@ -241,9 +242,10 @@ type LaneChangePreparationResult =
 export class VehicleSimulation {
     private experimentalLaneChangeLayout: RoadRenderLayout | null;
     private experimentalLaneChangeMarkings: LaneChangeMarkingSnapshot | null;
-    private readonly allowsMultiVehicleLaneChanges: boolean;
-    private readonly allowsExperimentalOvertaking: boolean;
-    private readonly allowsExperimentalTrafficDistribution: boolean;
+    private allowsMultiVehicleLaneChanges: boolean;
+    private allowsExperimentalOvertaking: boolean;
+    private allowsExperimentalTrafficDistribution: boolean;
+    private isAutonomousLaneChangingEnabled: boolean;
     private simulationOptions: VehicleSimulationOptions;
     private isPausedByUser: boolean = false;
     private accumulatedSeconds: number = 0;
@@ -325,11 +327,16 @@ export class VehicleSimulation {
             )
                 ? null
                 : structuredClone(options.experimentalLaneChangeMarkings);
+        this.isAutonomousLaneChangingEnabled =
+            options.autonomousLaneChangesEnabled === true;
         this.allowsMultiVehicleLaneChanges =
+            this.isAutonomousLaneChangingEnabled ||
             options.experimentalMultiVehicleLaneChanges === true;
         this.allowsExperimentalOvertaking =
+            this.isAutonomousLaneChangingEnabled ||
             options.experimentalOvertaking === true;
         this.allowsExperimentalTrafficDistribution =
+            this.isAutonomousLaneChangingEnabled ||
             options.experimentalTrafficDistribution === true;
         if (
             this.allowsMultiVehicleLaneChanges &&
@@ -466,9 +473,14 @@ export class VehicleSimulation {
     private updateExperimentalLaneChangeGeometry(
         geometry: ExperimentalLaneChangeGeometry,
         graph: LaneGraph = this.graph,
+        allowInitialization: boolean = false,
     ): void {
-        if (this.experimentalLaneChangeLayout === null) return;
-
+        if (
+            this.experimentalLaneChangeLayout === null &&
+            !allowInitialization
+        ) {
+            return;
+        }
         const layout: RoadRenderLayout = structuredClone(geometry.layout);
         const markings: LaneChangeMarkingSnapshot | null =
             laneChangeMarkingsMatchGeometry(geometry.markings, graph, layout)
@@ -484,6 +496,62 @@ export class VehicleSimulation {
                 ? { experimentalLaneChangeMarkings: undefined }
                 : { experimentalLaneChangeMarkings: markings }),
         };
+    }
+
+    /**
+     * Toggles autonomous lane changes without replacing the simulation.
+     *
+     * Accepted signaling and executing maneuvers continue to completion when
+     * disabled. Enabling requires a matching road and marking snapshot.
+     */
+    setAutonomousLaneChangesEnabled(
+        enabled: boolean,
+        geometry?: ExperimentalLaneChangeGeometry,
+    ): boolean {
+        if (enabled && geometry !== undefined) {
+            this.updateExperimentalLaneChangeGeometry(
+                geometry,
+                this.graph,
+                true,
+            );
+        }
+        if (
+            enabled &&
+            (this.experimentalLaneChangeLayout === null ||
+                this.experimentalLaneChangeMarkings === null)
+        ) {
+            return false;
+        }
+
+        this.isAutonomousLaneChangingEnabled = enabled;
+        this.allowsMultiVehicleLaneChanges = enabled;
+        this.allowsExperimentalOvertaking = enabled;
+        this.allowsExperimentalTrafficDistribution = enabled;
+        this.simulationOptions = {
+            ...this.simulationOptions,
+            autonomousLaneChangesEnabled: enabled,
+            experimentalMultiVehicleLaneChanges: enabled,
+            experimentalOvertaking: enabled,
+            experimentalTrafficDistribution: enabled,
+            ...(this.experimentalLaneChangeLayout === null
+                ? {}
+                : {
+                      experimentalLaneChangeLayout:
+                          this.experimentalLaneChangeLayout,
+                  }),
+            ...(this.experimentalLaneChangeMarkings === null
+                ? {}
+                : {
+                      experimentalLaneChangeMarkings:
+                          this.experimentalLaneChangeMarkings,
+                  }),
+        };
+        if (enabled) {
+            for (const runtime of this.vehicles.values()) {
+                this.updateAutonomousTurnRouteIntent(runtime);
+            }
+        }
+        return true;
     }
 
     private invalidateStopsAtMovedLines(
@@ -767,6 +835,9 @@ export class VehicleSimulation {
         this.laneChangeRejections.delete(vehicleId);
         this.vehiclesWaitingForRoute.delete(vehicleId);
         this.vehicles.set(vehicleId, runtime);
+        if (this.isAutonomousLaneChangingEnabled) {
+            this.updateAutonomousTurnRouteIntent(runtime);
+        }
         return runtime.currentVehicle;
     }
 
@@ -789,6 +860,7 @@ export class VehicleSimulation {
             return false;
         }
         runtime.mandatoryTurnIntent = intendedRoute;
+        runtime.isAutomaticMandatoryTurnIntent = false;
         runtime.mandatoryTurnRetrySeconds = 0;
         return true;
     }
@@ -1701,6 +1773,10 @@ export class VehicleSimulation {
             runtime.headlightFlashElapsedSeconds;
         restoredRuntime.isGratitudePending = runtime.isGratitudePending;
         restoredRuntime.mandatoryTurnIntent = runtime.mandatoryTurnIntent;
+        restoredRuntime.isAutomaticMandatoryTurnIntent =
+            runtime.isAutomaticMandatoryTurnIntent;
+        restoredRuntime.autonomousIntentRouteStepIndex =
+            runtime.autonomousIntentRouteStepIndex;
         restoredRuntime.mandatoryTurnRetrySeconds =
             runtime.mandatoryTurnRetrySeconds;
         restoredRuntime.discretionaryLaneChangeCooldownSeconds =
@@ -2413,7 +2489,12 @@ export class VehicleSimulation {
         plans: ReadonlyMap<VehicleId, VehicleStepPlan>,
     ): void {
         for (const runtime of this.vehicles.values()) {
-            if (runtime.mandatoryTurnIntent !== null) continue;
+            if (
+                runtime.mandatoryTurnIntent !== null &&
+                !runtime.isAutomaticMandatoryTurnIntent
+            ) {
+                continue;
+            }
             if (!plans.has(runtime.currentVehicle.id)) {
                 continue;
             }
@@ -2551,6 +2632,9 @@ export class VehicleSimulation {
         runtime.routePaths = detourPaths;
         runtime.routeStepIndex = 0;
         runtime.completedStopConnectionId = null;
+        if (runtime.isAutomaticMandatoryTurnIntent) {
+            this.updateAutonomousTurnRouteIntent(runtime);
+        }
         this.rerouteCount += 1;
     }
 
@@ -2654,6 +2738,7 @@ export class VehicleSimulation {
         runtime: VehicleRuntime,
         currentPath: VehicleRoutePath | undefined,
     ): number | null {
+        if (!this.allowsMultiVehicleLaneChanges) return null;
         const intendedRoute: VehicleRoute | null = runtime.mandatoryTurnIntent;
         if (intendedRoute === null || currentPath?.step.kind !== 'lane') {
             return null;
@@ -3551,10 +3636,21 @@ export class VehicleSimulation {
     private prepareMandatoryTurnLaneChanges(): void {
         const layout: RoadRenderLayout | null =
             this.experimentalLaneChangeLayout;
-        if (layout === null || this.experimentalLaneChangeMarkings === null) {
+        if (
+            !this.allowsMultiVehicleLaneChanges ||
+            layout === null ||
+            this.experimentalLaneChangeMarkings === null
+        ) {
             return;
         }
         for (const runtime of this.vehicles.values()) {
+            if (
+                this.isAutonomousLaneChangingEnabled &&
+                runtime.autonomousIntentRouteStepIndex !==
+                    runtime.routeStepIndex
+            ) {
+                this.updateAutonomousTurnRouteIntent(runtime);
+            }
             const intendedRoute: VehicleRoute | null =
                 runtime.mandatoryTurnIntent;
             if (
@@ -3779,6 +3875,48 @@ export class VehicleSimulation {
                 runtime.speedBeforeUserPause = null;
             }
         }
+    }
+
+    private updateAutonomousTurnRouteIntent(runtime: VehicleRuntime): void {
+        runtime.autonomousIntentRouteStepIndex = runtime.routeStepIndex;
+        if (
+            runtime.mandatoryTurnIntent !== null &&
+            !runtime.isAutomaticMandatoryTurnIntent
+        ) {
+            return;
+        }
+
+        const currentPath: VehicleRoutePath | undefined =
+            runtime.routePaths[runtime.routeStepIndex];
+        const destination: RoutingLanePosition | undefined =
+            runtime.route?.destination;
+        const currentLane: Lane | undefined =
+            currentPath?.step.kind === 'lane'
+                ? this.graph.lanes.find(
+                      (lane) => lane.id === currentPath.step.id,
+                  )
+                : undefined;
+        if (
+            currentPath?.step.kind !== 'lane' ||
+            currentLane === undefined ||
+            destination === undefined
+        ) {
+            runtime.mandatoryTurnIntent = null;
+            runtime.isAutomaticMandatoryTurnIntent = false;
+            return;
+        }
+
+        const intent: VehicleRoute | null = findAutonomousTurnRouteIntent(
+            this.graph,
+            currentLane,
+            runtime.currentVehicle.progress,
+            currentPath.metrics.length,
+            destination,
+            runtime.avoidedConnectionIds,
+        );
+        runtime.mandatoryTurnIntent = intent;
+        runtime.isAutomaticMandatoryTurnIntent = intent !== null;
+        runtime.mandatoryTurnRetrySeconds = 0;
     }
 
     private hasRunningVehicle(): boolean {

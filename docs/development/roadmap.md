@@ -163,6 +163,13 @@ Mandatory routing decisions take precedence.
   Regression tests cover the interaction of mandatory changes, traffic
   distribution, overtaking, and returning right.
 - 021.4e.3b: Integrate an experimental opt-in into Sandbox and Morning Rush.
+  Keep the setting off by default and apply changes to the existing simulation.
+  Do not remove vehicles or interrupt accepted physical maneuvers when it is
+  toggled off.
+  Connect mandatory-turn preparation, traffic distribution, overtaking, and
+  returning right to normal traffic.
+  Verify that assigned destinations remain unchanged and that both modes expose
+  the setting.
 - 021.4e.3c: Complete browser acceptance and comparative performance measurement.
 
 Before enabling autonomous lane changes in Sandbox or Morning Rush:

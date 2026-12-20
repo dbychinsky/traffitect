@@ -100,6 +100,11 @@ export interface ExperimentalLaneChangeGeometry {
  */
 export interface VehicleSimulationOptions {
     /**
+     * Enables autonomous mandatory-turn, traffic-distribution, and overtaking
+     * maneuvers for gameplay vehicles.
+     */
+    readonly autonomousLaneChangesEnabled?: boolean;
+    /**
      * Enables isolated single-vehicle lane-change experiments on a snapshot.
      */
     readonly experimentalLaneChangeLayout?: RoadRenderLayout;

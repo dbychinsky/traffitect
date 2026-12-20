@@ -7,10 +7,10 @@
   Foundation, 021.4b marking eligibility, 021.4c turn planning, and initial
   021.4d discretionary passing.
 - Handoff baseline: `a304b14` - Fix lane change trajectory visualization.
-- Current checkpoint: 021.4e.3a route ownership and maneuver priorities in
-  experimental simulations.
-- Next checkpoint: integrate an opt-in into gameplay modes and complete their
-  browser acceptance and performance measurements.
+- Current checkpoint: 021.4e.3b experimental autonomous lane changes integrated
+  into Sandbox and Morning Rush.
+- Next checkpoint: complete browser acceptance and comparative performance
+  measurement for the opt-in.
   See the [roadmap](./roadmap.md) for the approved sequence.
 
 ## Verified implementation
@@ -89,16 +89,16 @@
 
 ## Limitations and unresolved problems
 
-- Autonomous lane changing is not enabled in Sandbox or Morning Rush.
-  Experimental marking snapshots are immutable and must be rebuilt for road
-  or marking changes.
-- Mandatory-turn execution is available only through the experimental fixture
-  API.
-  It is not enabled in Sandbox or Morning Rush.
-- Discretionary overtaking is available only in the experimental fixture.
-  Delay-based queue avoidance and traffic distribution are also available only
-  in selected experimental fixtures.
-  None is enabled in Sandbox or Morning Rush.
+- Autonomous lane changing is an experimental Sandbox and Morning Rush opt-in,
+  off by default.
+  Disabling the setting stops new autonomous maneuvers while accepted physical
+  maneuvers finish.
+- Enabled traffic uses a detached marking snapshot that is refreshed on road and
+  marking edits.
+- Initial browser checks cover both mode controls and preserve active traffic
+  across a toggle.
+  Broad browser acceptance and representative performance measurements remain
+  for 021.4e.3c.
 - The circumscribed footprint can reject a physically permissible maneuver.
   Snapshot checks cover the simulation's piecewise-linear path, not an
   independently verified swept volume of the original cubic curve.
@@ -135,11 +135,11 @@
 
 - Validate route-preserving spawn behavior, route restrictions, deadlock, and
   collision handling in Sandbox and Morning Rush.
-- Add browser acceptance for autonomous lane changes when an editor or gameplay
-  entry point is available.
+- Complete browser acceptance for autonomous lane changes in both gameplay
+  modes and review representative vehicle movement.
 - Measure performance on representative workloads.
-- Keep autonomous lane changes out of normal gameplay until the full 021.4e
-  acceptance is complete.
+- Keep the feature opt-in and off by default until the full 021.4e acceptance
+  is complete.
 
 ## References
 

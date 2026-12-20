@@ -21,9 +21,16 @@ safe-spawn check.
 The simulation API also accepts a different route for each vehicle.
 Automatic traffic can gradually add up to fifty active vehicles to the shared
 simulation.
-Autonomous lane changes are not enabled in ordinary gameplay.
-The isolated development-only fixture supports explicit requests and an
-experimental overtaking behavior; neither is used by Sandbox or Morning Rush.
+Sandbox and Morning Rush expose an experimental autonomous lane-change toggle,
+which is off by default.
+When enabled, it connects mandatory-turn preparation, delay-based traffic
+distribution, overtaking, and returning right to ordinary vehicle simulation.
+An assigned destination is retained when a shorter route is selected through a
+compatible lane.
+The setting changes the existing simulation without resetting traffic.
+Disabling it stops new autonomous maneuvers; accepted signaling and executing
+maneuvers continue to completion.
+This opt-in is experimental and has not been measured at the 500-vehicle target.
 Experimental requests evaluate predicted source and target lane gaps before
 signaling and recheck them before lateral movement.
 They also check effective longitudinal markings using a precomputed snapshot.
@@ -58,7 +65,8 @@ a single vehicle.
 The separate `experimentalMultiVehicleLaneChanges` option allows explicit
 requests with surrounding traffic.
 It requires `experimentalLaneChangeLayout`; without it the constructor throws.
-Autonomous lane changes, Sandbox, and Morning Rush do not use it.
+The gameplay opt-in enables the multi-vehicle mechanisms only when a matching
+road-layout and marking snapshot is available.
 The simulation exposes a read-only lane occupancy snapshot, with conservative
 footprint intervals on both lanes while a lane change is executing.
 During signaling it reports only the source lane.

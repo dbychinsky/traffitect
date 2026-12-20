@@ -107,6 +107,9 @@ export function VehicleSystem(): ReactElement {
     const trafficDemandWeights = useGameModeStore(
         (state) => state.trafficDemandWeights,
     );
+    const isAutonomousLaneChangingEnabled = useGameModeStore(
+        (state) => state.isAutonomousLaneChangingEnabled,
+    );
     const command: VehicleDemoCommandRequest = useVehicleDemoStore(
         (state) => state.command,
     );
@@ -253,6 +256,23 @@ export function VehicleSystem(): ReactElement {
                 return;
         }
     }, [gameMode, laneGraph, network]);
+
+    useEffect(() => {
+        const simulation: VehicleSimulation | null = simulationRef.current;
+        if (simulation === null) return;
+
+        const geometry: ExperimentalLaneChangeGeometry | undefined =
+            isAutonomousLaneChangingEnabled
+                ? createExperimentalLaneChangeGeometry(network, laneGraph)
+                : undefined;
+        const wasApplied: boolean = simulation.setAutonomousLaneChangesEnabled(
+            isAutonomousLaneChangingEnabled,
+            geometry,
+        );
+        if (!wasApplied) {
+            useGameModeStore.getState().setAutonomousLaneChangingEnabled(false);
+        }
+    }, [isAutonomousLaneChangingEnabled, laneGraph, network]);
 
     useEffect(() => {
         automaticTrafficGeneratorRef.current?.setSpawnIntervalSeconds(
@@ -496,7 +516,7 @@ function createSimulationOptions(
         activeSignalControllers.map((controller) => controller.nodeId),
     );
 
-    return {
+    const baseOptions: VehicleSimulationOptions = {
         crossingStops: createCrossingStops(
             buildMapCrosswalks(
                 network,
@@ -518,6 +538,29 @@ function createSimulationOptions(
             ),
         rightOnRedPolicy: regionPreset.rightOnRedPolicy,
         trafficSignalControllers: network.trafficSignalControllers,
+    };
+    const isAutonomousLaneChangingEnabled: boolean =
+        useGameModeStore.getState().isAutonomousLaneChangingEnabled;
+    if (!isAutonomousLaneChangingEnabled) {
+        return {
+            ...baseOptions,
+            autonomousLaneChangesEnabled: false,
+            experimentalMultiVehicleLaneChanges: false,
+            experimentalOvertaking: false,
+            experimentalTrafficDistribution: false,
+        };
+    }
+
+    const geometry: ExperimentalLaneChangeGeometry =
+        createExperimentalLaneChangeGeometry(network, laneGraph);
+    return {
+        ...baseOptions,
+        autonomousLaneChangesEnabled: true,
+        experimentalLaneChangeLayout: geometry.layout,
+        experimentalLaneChangeMarkings: geometry.markings,
+        experimentalMultiVehicleLaneChanges: true,
+        experimentalOvertaking: true,
+        experimentalTrafficDistribution: true,
     };
 }
 

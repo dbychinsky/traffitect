@@ -101,6 +101,11 @@ The marking presets display the generated dashed and solid divider and cover
 immediate marking rejection and rejection after signaling revalidation.
 Their screenshots are browser evidence, not a continuous safety proof.
 
+`e2e/autonomous-lane-changes.desktop.spec.ts` checks that the gameplay setting
+is off by default and can be toggled in Sandbox and Morning Rush.
+In Morning Rush it pauses active traffic and verifies that toggling does not
+remove vehicles.
+
 ## Directory Structure and Artifacts
 
 - `playwright.config.ts` defines browser projects, reporters, artifacts, and the

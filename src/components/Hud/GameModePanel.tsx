@@ -17,12 +17,30 @@ export function GameModePanel({
     onToggleTrafficLocations,
 }: GameModePanelProps): ReactElement {
     const mode = useGameModeStore((state) => state.mode);
+    const isAutonomousLaneChangingEnabled = useGameModeStore(
+        (state) => state.isAutonomousLaneChangingEnabled,
+    );
+    const setAutonomousLaneChangingEnabled = useGameModeStore(
+        (state) => state.setAutonomousLaneChangingEnabled,
+    );
     const loadMorningRush = useGameModeStore((state) => state.loadMorningRush);
     const restartScenario = useGameModeStore((state) => state.restartScenario);
     const returnToSandbox = useGameModeStore((state) => state.returnToSandbox);
 
     return (
         <HudPanel title="Game mode" className={styles.root}>
+            <label className={styles.visibilityToggle}>
+                <input
+                    checked={isAutonomousLaneChangingEnabled}
+                    onChange={(event) =>
+                        setAutonomousLaneChangingEnabled(
+                            event.currentTarget.checked,
+                        )
+                    }
+                    type="checkbox"
+                />
+                Autonomous lane changes (experimental)
+            </label>
             {mode === 'sandbox' ? (
                 <button
                     type="button"
