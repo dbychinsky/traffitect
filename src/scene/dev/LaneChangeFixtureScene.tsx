@@ -7,6 +7,8 @@ import { asphaltTint, loadAsphaltTextures } from '#/scene/roads/asphaltTexture';
 import {
     createPolygonGeometry,
     createProfileRoadStripGeometry,
+    createRoadMarkingGeometries,
+    disposeRoadMarkingGeometries,
     ROAD_ELEVATION,
 } from '#/scene/roads/roadRenderGeometry';
 import {
@@ -54,6 +56,16 @@ export function LaneChangeFixtureScene({
         [fixture.vehicleIds.length],
     );
     const marker = useRef<Mesh>(null);
+    const markingGeometries = useMemo(
+        () =>
+            createRoadMarkingGeometries(
+                fixture.preset.marking === undefined
+                    ? []
+                    : fixture.markings.markings,
+            ),
+        [fixture],
+    );
+    useResourceDisposal(markingGeometries, disposeRoadMarkingGeometries);
     const displayedTrajectories = useMemo(
         () => JSON.stringify(trajectories),
         [trajectories],
@@ -92,6 +104,7 @@ export function LaneChangeFixtureScene({
         dataset.controlledVehicle =
             marker.current?.visible === true ? controlledVehicleId : '';
         dataset.laneChangeTrajectories = displayedTrajectories;
+        dataset.renderedMarkingColors = String(markingGeometries.length);
     });
     return (
         <>
@@ -112,23 +125,35 @@ export function LaneChangeFixtureScene({
                         junction={junction}
                     />
                 ))}
-                {fixture.graph.lanes
-                    .filter(
-                        (lane) =>
-                            lane.segmentId === fixture.graph.lanes[0].segmentId,
-                    )
-                    .map((lane) => (
-                        <Line
-                            key={lane.id}
-                            color={sceneColors.roadMarking}
-                            lineWidth={1}
-                            points={lane.centerline.map((point) => [
-                                point.x,
-                                ROAD_ELEVATION + 0.04,
-                                point.z,
-                            ])}
-                        />
-                    ))}
+                {fixture.preset.marking === undefined
+                    ? fixture.graph.lanes
+                          .filter(
+                              (lane) =>
+                                  lane.segmentId ===
+                                  fixture.graph.lanes[0].segmentId,
+                          )
+                          .map((lane) => (
+                              <Line
+                                  key={lane.id}
+                                  color={sceneColors.roadMarking}
+                                  lineWidth={1}
+                                  points={lane.centerline.map((point) => [
+                                      point.x,
+                                      ROAD_ELEVATION + 0.04,
+                                      point.z,
+                                  ])}
+                              />
+                          ))
+                    : markingGeometries.map((marking) => (
+                          <mesh key={marking.color} geometry={marking.geometry}>
+                              <meshBasicMaterial
+                                  color={
+                                      fixture.markings.standard[marking.color]
+                                  }
+                                  side={DoubleSide}
+                              />
+                          </mesh>
+                      ))}
                 {trajectories.map((trajectory, index) =>
                     trajectory.length > 1 ? (
                         <Line

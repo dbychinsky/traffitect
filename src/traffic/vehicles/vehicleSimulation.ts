@@ -168,6 +168,11 @@ import {
     type LaneChangeTrajectoryResult,
 } from '#/traffic/lanes/laneChangeTrajectory';
 import { evaluateLaneChangeAdmission } from '#/traffic/vehicles/laneChangeAdmission';
+import {
+    evaluateLaneChangeMarkingTrajectory,
+    laneChangeMarkingsMatchGeometry,
+    type LaneChangeMarkingSnapshot,
+} from '#/traffic/lanes/laneChangeMarkingSnapshot';
 import { createLaneChangeFollowingContext } from '#/traffic/vehicles/laneChangeFollowing';
 import {
     collectLaneChangeReservations,
@@ -207,6 +212,7 @@ type LaneChangePreparationResult =
  */
 export class VehicleSimulation {
     private readonly experimentalLaneChangeLayout: RoadRenderLayout | null;
+    private readonly experimentalLaneChangeMarkings: LaneChangeMarkingSnapshot | null;
     private readonly allowsMultiVehicleLaneChanges: boolean;
     private simulationOptions: VehicleSimulationOptions;
     private isPausedByUser: boolean = false;
@@ -279,6 +285,16 @@ export class VehicleSimulation {
             options.experimentalLaneChangeLayout === undefined
                 ? null
                 : structuredClone(options.experimentalLaneChangeLayout);
+        this.experimentalLaneChangeMarkings =
+            options.experimentalLaneChangeMarkings === undefined ||
+            this.experimentalLaneChangeLayout === null ||
+            !laneChangeMarkingsMatchGeometry(
+                options.experimentalLaneChangeMarkings,
+                graph,
+                this.experimentalLaneChangeLayout,
+            )
+                ? null
+                : structuredClone(options.experimentalLaneChangeMarkings);
         this.allowsMultiVehicleLaneChanges =
             options.experimentalMultiVehicleLaneChanges === true;
         if (
@@ -862,6 +878,18 @@ export class VehicleSimulation {
             longitudinalDistance > minimumDistance + DISTANCE_EPSILON
         ) {
             return { success: false, reason: 'insufficient-distance' };
+        }
+
+        const marking = evaluateLaneChangeMarkingTrajectory(
+            this.experimentalLaneChangeMarkings,
+            source.id,
+            target.id,
+            trajectory.points,
+            vehicle.length,
+            vehicle.width,
+        );
+        if (marking !== 'permitted') {
+            return { success: false, reason: marking };
         }
 
         const admission = evaluateLaneChangeAdmission({

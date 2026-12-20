@@ -5,6 +5,18 @@ import {
     type RoadRenderLayout,
 } from '#/roads/roadGeometry';
 import { distanceToPathPoint } from '#/roads/markings/roadMarkingResolution';
+import { applyLongitudinalMarkingEdit } from '#/roads/markings/roadMarkingConfiguration';
+import { resolveSectionLongitudinalOverrides } from '#/roads/markings/longitudinalMarkingResolution';
+import {
+    buildRoadMarkings,
+    type RoadMarkingLayout,
+} from '#/roads/markings/roadMarkings';
+import { DEFAULT_ROAD_MARKING_STANDARD } from '#/roads/markings/roadMarkingStandards';
+import { buildMapCrosswalks } from '#/scene/roads/mapCrosswalks';
+import {
+    createLaneChangeMarkingSnapshot,
+    type LaneChangeMarkingSnapshot,
+} from '#/traffic/lanes/laneChangeMarkingSnapshot';
 import {
     buildLaneGraph,
     type Lane,
@@ -87,8 +99,11 @@ export function getLaneChangeFixtureView(
 
 /** Provides the isolated production simulation and road layout for visual inspection. */
 export interface LaneChangeFixture {
+    readonly network: RoadNetwork;
     readonly graph: LaneGraph;
     readonly layout: RoadRenderLayout;
+    readonly markings: RoadMarkingLayout;
+    readonly markingSnapshot: LaneChangeMarkingSnapshot;
     readonly route: VehicleRoute;
     readonly simulation: VehicleSimulation;
     readonly preset: LaneChangeTrafficPreset;
@@ -147,6 +162,18 @@ export function createLaneChangeFixture(
             );
         }
     }
+    if (preset.marking !== undefined) {
+        const updated = applyLongitudinalMarkingEdit(network, {
+            segmentId: network.segments[0].id,
+            boundary: 'divider:2',
+            role: 'lane-divider',
+            configuration: { pattern: preset.marking.pattern },
+            startDistance: preset.marking.startDistance,
+            endDistance: preset.marking.endDistance,
+        });
+        if (updated === null) throw new Error('Invalid fixture marking.');
+        network = updated;
+    }
     const graph: LaneGraph = buildLaneGraph(network);
     const firstSegment: string = network.segments[0].id;
     const lanes: readonly Lane[] = graph.lanes.filter(
@@ -179,14 +206,40 @@ export function createLaneChangeFixture(
         );
         if (!origin.success || !continuations) continue;
         const layout = createRoadRenderLayout(network);
+        const crosswalks = buildMapCrosswalks(
+            network,
+            layout,
+            graph,
+            DEFAULT_ROAD_MARKING_STANDARD,
+        );
+        const markingSnapshot = createLaneChangeMarkingSnapshot(
+            network,
+            graph,
+            layout,
+            crosswalks,
+            'US',
+        );
+        const markings = buildRoadMarkings(layout, {
+            crosswalks,
+            laneGraph: graph,
+            longitudinalOverrides: resolveSectionLongitudinalOverrides(
+                network,
+                layout,
+                DEFAULT_ROAD_MARKING_STANDARD,
+            ),
+        });
         const simulation = new VehicleSimulation(graph, null, {
             experimentalLaneChangeLayout: layout,
+            experimentalLaneChangeMarkings: markingSnapshot,
             ...(isTraffic ? { experimentalMultiVehicleLaneChanges: true } : {}),
             speed: isTraffic ? PRESET_FREE_SPEED : 1.2,
         });
         const fixture: LaneChangeFixture = {
+            network,
             graph,
             layout,
+            markings,
+            markingSnapshot,
             route: origin.route,
             simulation,
             preset,

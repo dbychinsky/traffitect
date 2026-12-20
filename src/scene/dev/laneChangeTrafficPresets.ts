@@ -7,7 +7,10 @@ export type LaneChangeTrafficPresetId =
     | 'slow-leader'
     | 'gap-closes'
     | 'competing'
-    | 'simultaneous';
+    | 'simultaneous'
+    | 'marking-dashed'
+    | 'marking-solid'
+    | 'marking-revalidate';
 
 /** Places one vehicle on a lane of the fixture road. */
 export interface LaneChangePresetVehicle {
@@ -28,6 +31,12 @@ export interface LaneChangeTrafficPreset {
     readonly controlledVehicleId: string;
     /** Vehicles spawned before any maneuver; empty for the single vehicle. */
     readonly vehicles: readonly LaneChangePresetVehicle[];
+    /** Optional override on the divider between forward lanes 0 and 1. */
+    readonly marking?: {
+        readonly pattern: 'dashed' | 'solid';
+        readonly startDistance: number;
+        readonly endDistance: number;
+    };
 }
 
 /** Matches the single-vehicle fixture, which keeps its own spawn route. */
@@ -130,6 +139,37 @@ export const LANE_CHANGE_TRAFFIC_PRESETS: readonly LaneChangeTrafficPreset[] = [
             { id: 'A', laneIndex: 0, distance: 20, speed: PRESET_FREE_SPEED },
             { id: 'B', laneIndex: 2, distance: 22, speed: PRESET_FREE_SPEED },
         ],
+    },
+    {
+        id: 'marking-dashed',
+        label: 'Dashed marking',
+        description: 'Vehicle A may cross the dashed lane divider.',
+        controlledVehicleId: 'A',
+        vehicles: [
+            { id: 'A', laneIndex: 0, distance: 20, speed: PRESET_FREE_SPEED },
+        ],
+        marking: { pattern: 'dashed', startDistance: 10, endDistance: 50 },
+    },
+    {
+        id: 'marking-solid',
+        label: 'Solid marking',
+        description: 'Vehicle A cannot cross the solid lane divider.',
+        controlledVehicleId: 'A',
+        vehicles: [
+            { id: 'A', laneIndex: 0, distance: 20, speed: PRESET_FREE_SPEED },
+        ],
+        marking: { pattern: 'solid', startDistance: 10, endDistance: 50 },
+    },
+    {
+        id: 'marking-revalidate',
+        label: 'Solid after signaling',
+        description:
+            'The divider changes to solid ahead of A; signaling may move the crossing into the solid interval.',
+        controlledVehicleId: 'A',
+        vehicles: [
+            { id: 'A', laneIndex: 0, distance: 20, speed: PRESET_FREE_SPEED },
+        ],
+        marking: { pattern: 'solid', startDistance: 25.8, endDistance: 50 },
     },
 ];
 

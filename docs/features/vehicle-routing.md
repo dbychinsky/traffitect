@@ -26,6 +26,16 @@ An isolated development-only fixture supports explicit lane-change requests;
 this experimental behavior is not used by Sandbox or Morning Rush.
 Experimental requests evaluate predicted source and target lane gaps before
 signaling and recheck them before lateral movement.
+They also check effective longitudinal markings using a precomputed snapshot.
+Dashed and disabled lane dividers permit a crossing, while solid and
+double-solid prohibit it.
+Missing or mismatched marking geometry fails closed.
+The whole piecewise-linear trajectory is checked with a circumscribed vehicle
+footprint, so the test is conservative and may reject a physically permissible
+maneuver.
+The rebuilt trajectory is checked again after signaling.
+The single-solid restriction is simulator policy, not a universal US legal
+claim.
 The recheck happens at a fixed-step boundary after every vehicle has advanced:
 the step in which the 0.5-second signal time elapses stays on the source lane,
 so the signal lasts at most one fixed step longer than requested.
@@ -115,6 +125,8 @@ The trajectory overlay follows the current maneuver geometry, including the
 rebuild after signaling, for each vehicle independently.
 Completed trajectories remain visible until the next request or reset;
 cancelled and rejected trajectories are removed.
+The dashed, solid and solid-after-signaling presets display actual road
+markings and demonstrate acceptance, immediate rejection and revalidation.
 
 Limitations: the camera frames the initial vehicles and some road ahead, but
 does not follow them. Traffic presets use a fixed road; the scenario selector

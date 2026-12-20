@@ -88,7 +88,7 @@ export function evaluateLaneChangeMarkingEligibility(
     }
 
     const position = resolveSectionPosition(request, source, target);
-    const boundary = findDivider(source, target);
+    const boundary = findLaneChangeDivider(source, target);
     if (position === null || boundary === undefined) {
         return { permitted: false, reason: 'unknown-geometry' };
     }
@@ -107,11 +107,35 @@ export function evaluateLaneChangeMarkingEligibility(
         ),
         trafficSigns: getTrafficSigns(request.network),
     });
-    return evaluateIntervals(
+    return evaluateSectionLaneDividerInterval(
         intervals,
         position.sectionId,
         boundary.id,
         position.distance,
+    );
+}
+
+/**
+ * Validates that a lane pair and its section match the supplied network.
+ */
+export function isLaneChangeMarkingGeometryValid(
+    request: LaneChangeMarkingEligibilityRequest,
+): boolean {
+    const source = request.graph.lanes.find(
+        (lane) => lane.id === request.sourceLaneId,
+    );
+    const target = request.graph.lanes.find(
+        (lane) => lane.id === request.targetLaneId,
+    );
+    return (
+        source !== undefined &&
+        target !== undefined &&
+        (['left', 'right'] as const).some(
+            (direction) =>
+                findAdjacentLane(request.graph, source.id, direction)?.id ===
+                target.id,
+        ) &&
+        resolveSectionPosition(request, source, target) !== null
     );
 }
 
@@ -186,7 +210,10 @@ function resolveSectionPosition(
     };
 }
 
-function findDivider(
+/**
+ * Resolves the shared logical divider for adjacent same-direction lanes.
+ */
+export function findLaneChangeDivider(
     source: Lane,
     target: Lane,
 ): LongitudinalMarkingBoundary | undefined {
@@ -206,7 +233,10 @@ function findDivider(
     );
 }
 
-function evaluateIntervals(
+/**
+ * Evaluates one section-relative position against effective divider intervals.
+ */
+export function evaluateSectionLaneDividerInterval(
     intervals: readonly SectionLaneDividerInterval[],
     sectionId: string,
     boundary: string,

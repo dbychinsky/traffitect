@@ -97,6 +97,9 @@ vehicle is highlighted, through `data-rendered-vehicles` and
 `data-controlled-vehicle` on the canvas.
 The scenarios attach representative screenshots to each test's output.
 The outcomes are decided by `VehicleSimulation`, not by the page.
+The marking presets display the generated dashed and solid divider and cover
+immediate marking rejection and rejection after signaling revalidation.
+Their screenshots are browser evidence, not a continuous safety proof.
 
 ## Directory Structure and Artifacts
 

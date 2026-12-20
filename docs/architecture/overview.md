@@ -569,8 +569,10 @@ vehicle data.
   reaches the end of the trajectory hands the vehicle to the target path in
   both.
   This is not enabled in Sandbox or Morning Rush.
-  A standalone semantic marking eligibility query exists but is not integrated
-  into maneuver admission.
+  Experimental admission uses a detached effective-marking snapshot and checks
+  a conservative vehicle footprint along the complete piecewise-linear
+  trajectory, both before and after signaling.
+  Unknown or mismatched marking geometry fails closed.
   Gap-based reservations, autonomous decisions, and active maneuver
   reconciliation are not implemented.
   The development-only `/dev/lane-change` page renders this simulation on

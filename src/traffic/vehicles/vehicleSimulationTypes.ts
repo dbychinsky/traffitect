@@ -4,6 +4,7 @@ import type { ApproachControl } from '#/roads/markings/roadMarkingConfiguration'
 import type { VehicleBlockingDependency } from '#/traffic/vehicles/vehicleGridlock';
 import type { VehicleId } from '#/traffic/vehicles/vehicleModel';
 import type { RoadRenderLayout } from '#/roads/roadGeometry';
+import type { LaneChangeMarkingSnapshot } from '#/traffic/lanes/laneChangeMarkingSnapshot';
 import type {
     CourtesyConfiguration,
     CourtesyDiagnostics,
@@ -94,6 +95,11 @@ export interface VehicleSimulationOptions {
      * Enables isolated single-vehicle lane-change experiments on a snapshot.
      */
     readonly experimentalLaneChangeLayout?: RoadRenderLayout;
+    /**
+     * Supplies a detached effective-marking snapshot for experimental admission.
+     * Requests fail closed when it is absent.
+     */
+    readonly experimentalLaneChangeMarkings?: LaneChangeMarkingSnapshot;
     /**
      * Allows explicit lane-change requests with other vehicles present.
      *

@@ -10,6 +10,7 @@ import {
     sampleVehiclePath,
 } from '#/traffic/vehicles/vehiclePath';
 import { VehicleSimulation } from '#/traffic/vehicles/vehicleSimulation';
+import { createLaneChangeMarkingSnapshot } from '#/traffic/lanes/laneChangeMarkingSnapshot';
 
 describe('controlled vehicle lane changes', () => {
     it.each(['left', 'right'] as const)(
@@ -369,12 +370,46 @@ describe('controlled vehicle lane changes', () => {
         });
     });
 
+    it('fails closed without matching effective marking geometry', () => {
+        const fixture = createFixture(false, 'left');
+        const layout = createRoadRenderLayout(fixture.network);
+        const wrongLayout = { ...layout, sections: [] };
+        const wrongSnapshot = createLaneChangeMarkingSnapshot(
+            fixture.network,
+            fixture.graph,
+            wrongLayout,
+            [],
+            'US',
+        );
+        for (const markings of [undefined, wrongSnapshot]) {
+            const simulation = new VehicleSimulation(fixture.graph, null, {
+                experimentalLaneChangeLayout: layout,
+                experimentalLaneChangeMarkings: markings,
+                speed: 2,
+            });
+            expect(
+                simulation.spawn('car', fixture.route, 0, 2, 2),
+            ).not.toBeNull();
+            expect(simulation.requestLaneChange('car', 'left', 6)).toEqual({
+                success: false,
+                reason: 'unknown-geometry',
+            });
+        }
+    });
+
     it('uses detached geometry and does not expose mutable maneuver state', () => {
         const fixture = createFixture(false, 'left');
         const graph = structuredClone(fixture.graph);
         const layout = structuredClone(createRoadRenderLayout(fixture.network));
         const simulation = new VehicleSimulation(graph, null, {
             experimentalLaneChangeLayout: layout,
+            experimentalLaneChangeMarkings: createLaneChangeMarkingSnapshot(
+                fixture.network,
+                graph,
+                layout,
+                [],
+                'US',
+            ),
             speed: 2,
         });
         expect(simulation.spawn('car', fixture.route, 0, 2, 2)).not.toBeNull();
@@ -409,6 +444,13 @@ describe('controlled vehicle lane changes', () => {
         if (!route.success) return;
         const simulation = new VehicleSimulation(graph, null, {
             experimentalLaneChangeLayout: createRoadRenderLayout(network),
+            experimentalLaneChangeMarkings: createLaneChangeMarkingSnapshot(
+                network,
+                graph,
+                createRoadRenderLayout(network),
+                [],
+                'US',
+            ),
         });
         expect(simulation.spawn('car', route.route)).not.toBeNull();
         const before = simulation.getVehicle('car');
@@ -487,6 +529,13 @@ function createFixture(curved: boolean, direction: 'left' | 'right') {
         const route = originRoute.route;
         const simulation = new VehicleSimulation(graph, null, {
             experimentalLaneChangeLayout: createRoadRenderLayout(network),
+            experimentalLaneChangeMarkings: createLaneChangeMarkingSnapshot(
+                network,
+                graph,
+                createRoadRenderLayout(network),
+                [],
+                'US',
+            ),
             fixedStepSeconds: 0.1,
             speed: 2,
         });

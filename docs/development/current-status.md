@@ -4,11 +4,10 @@
 
 - Branch: `develop/021-gameplay-scenario`.
 - Milestone: 021 Gameplay Scenario, with experimental 021.4a Lane Change
-  Foundation and standalone 021.4b.1 marking eligibility.
+  Foundation and 021.4b marking eligibility and admission.
 - Handoff baseline: `a304b14` - Fix lane change trajectory visualization.
-- Current checkpoint: 021.4b.1 semantic marking eligibility completed.
-- Next checkpoint: 021.4b.2 integration into maneuver admission and
-  post-signaling revalidation, pending confirmation.
+- Current checkpoint: 021.4b.2 marking-aware experimental admission completed.
+- Next checkpoint: 021.4c mandatory lane-change planning, pending confirmation.
   See the [roadmap](./roadmap.md) for the approved sequence.
 
 ## Verified implementation
@@ -42,11 +41,20 @@
   Unknown geometry and opposing lanes fail closed.
   This policy treats single-solid as prohibited without claiming universal US
   legal validity.
+- Experimental admission checks a conservative circumscribed vehicle footprint
+  along the complete piecewise-linear trajectory against a precomputed
+  marking snapshot.
+  It repeats the check after signaling when the trajectory is rebuilt.
+  The fixture includes dashed, solid and post-signaling rejection presets.
 
 ## Limitations and unresolved problems
 
 - Autonomous lane changing is not enabled in Sandbox or Morning Rush.
-  Marking eligibility is not integrated into experimental requests.
+  Experimental marking snapshots are immutable and must be rebuilt for road
+  or marking changes.
+- The circumscribed footprint can reject a physically permissible maneuver.
+  Snapshot checks cover the simulation's piecewise-linear path, not an
+  independently verified swept volume of the original cubic curve.
 - Experimental lane-change simulations reject graph reconciliation even without
   an active maneuver and reject additional spawns during active maneuvers.
   Reservations hold entire lanes rather than longitudinal gaps.
@@ -73,14 +81,12 @@
 
 ## Next checkpoint acceptance
 
-- Integrate marking eligibility into actual lane-change admission and
-  trajectory validation without enabling autonomous lane changes.
-- Validate the entire boundary crossing, not only the starting position.
-- Revalidate after signaling using current maneuver geometry.
-- Cover changes in marking, segment distance mapping, prohibited intervals,
-  safety regressions and rejection behavior with focused tests.
-- Describe the data flow and risks before implementation.
-  Obtain approval for any significant architectural change.
+- Start mandatory route-continuation lane changes in deterministic development
+  scenarios, preserving intended destinations and effective lane restrictions.
+- Use adjacent maneuvers and handle unavailable gaps without collisions or
+  impossible routes.
+- Split planning into manageable checkpoints and obtain approval before any
+  significant architectural change or gameplay integration.
 
 ## References
 

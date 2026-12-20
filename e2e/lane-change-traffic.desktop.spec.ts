@@ -9,6 +9,9 @@ const VEHICLE_COUNTS: Readonly<Record<string, number>> = {
     'gap-closes': 2,
     competing: 2,
     simultaneous: 2,
+    'marking-dashed': 1,
+    'marking-solid': 1,
+    'marking-revalidate': 1,
 };
 
 test.describe('lane change traffic presets', () => {
@@ -287,6 +290,50 @@ test.describe('lane change traffic presets', () => {
             'data-lane-change-trajectories',
             '[]',
         );
+    });
+
+    test('renders marking presets and revalidates the full crossing', async ({
+        page,
+    }, testInfo) => {
+        await openPreset(page, 'marking-dashed');
+        await expect(page.locator('canvas')).not.toHaveAttribute(
+            'data-rendered-marking-colors',
+            '0',
+        );
+        await requestLeft(page);
+        await expect(page.getByTestId('maneuver-phase')).toHaveText(
+            'signaling',
+        );
+        await capture(page, testInfo, 'marking-dashed');
+        await resume(page);
+        await expect(page.getByTestId('maneuver-phase')).toHaveText(
+            'executing',
+        );
+        await capture(page, testInfo, 'marking-dashed-executing');
+        await expectManeuverFinished(page);
+
+        await openPreset(page, 'marking-solid');
+        await expect(page.locator('canvas')).not.toHaveAttribute(
+            'data-rendered-marking-colors',
+            '0',
+        );
+        await requestLeft(page);
+        await expect(page.getByTestId('rejection')).toHaveText(
+            'prohibited-marking',
+        );
+        await capture(page, testInfo, 'marking-solid');
+
+        await openPreset(page, 'marking-revalidate');
+        await requestLeft(page);
+        await expect(page.getByTestId('maneuver-phase')).toHaveText(
+            'signaling',
+        );
+        await resume(page);
+        await expect(page.getByTestId('rejection')).toHaveText(
+            'prohibited-marking',
+        );
+        await expect(page.getByTestId('reservations')).toHaveText('None');
+        await capture(page, testInfo, 'marking-revalidated');
     });
 });
 

@@ -336,6 +336,7 @@ function createSession(
     const fixture = createLaneChangeFixture('straight');
     const simulation = new VehicleSimulation(fixture.graph, null, {
         experimentalLaneChangeLayout: fixture.layout,
+        experimentalLaneChangeMarkings: fixture.markingSnapshot,
         fixedStepSeconds: stepSeconds,
         speed: SPEED,
     });

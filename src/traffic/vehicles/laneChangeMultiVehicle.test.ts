@@ -476,6 +476,7 @@ function createTraffic(
     }
     const simulation = new VehicleSimulation(fixture.graph, null, {
         experimentalLaneChangeLayout: fixture.layout,
+        experimentalLaneChangeMarkings: fixture.markingSnapshot,
         experimentalMultiVehicleLaneChanges: options.multiVehicle ?? true,
         fixedStepSeconds: STEP_SECONDS,
         speed: 2,

@@ -66,17 +66,20 @@ Do not enable incomplete functionality in normal gameplay.
   The single-solid prohibition is a conservative simulator policy, not a
   universal US legal claim.
   Opposing traffic is never an eligible lane-change target.
-- Next, 021.4b.2: Integrate eligibility into maneuver admission and trajectory
-  validation.
-  Check the entire boundary crossing, not just its start, and revalidate after
-  signaling.
+- 021.4b.2: Experimental maneuver admission checks the entire boundary
+  crossing against effective markings and revalidates the rebuilt trajectory
+  after signaling.
+  The check uses a detached, precomputed marking snapshot.
+  Missing or mismatched geometry fails closed.
 
 The existing configured crossing-interval API returns player overrides only.
 The point query uses a separate effective-interval result from the marking
 construction path and does not infer semantics from individual rendered dashes.
 It requires consistent network, lane graph, layout and effective crosswalk
 snapshots.
-It does not establish that an entire maneuver is permitted.
+The experimental maneuver check separately validates its full trajectory.
+Both checks require snapshots of the same network and effective crosswalks.
+Marking changes require a new experimental simulation snapshot.
 
 ### 021.4c - Mandatory lane changes
 

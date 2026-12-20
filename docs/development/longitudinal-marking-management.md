@@ -175,8 +175,17 @@ Unknown geometry and opposing or non-adjacent lanes fail closed.
 At a transition, a prohibited neighboring interval takes precedence.
 Single-solid prohibition is a conservative simulator policy, not a universal US
 legal claim.
-This query does not validate the full crossing or change maneuver admission.
-The simulation does not yet read it.
+The point query itself does not validate a full crossing.
+Experimental simulations receive an immutable precomputed marking snapshot.
+They check the complete piecewise-linear maneuver against divider intervals
+using a circumscribed disk that contains the vehicle footprint.
+Prohibited and unknown intervals fail closed, including narrow intervals
+between trajectory samples.
+The conservative disk can reject an otherwise permissible maneuver.
+Admission is rechecked on the rebuilt trajectory after signaling.
+The snapshot must match the lane graph and layout and must be rebuilt after
+network or marking changes.
+Autonomous gameplay does not use this experiment.
 
 ## Test results
 

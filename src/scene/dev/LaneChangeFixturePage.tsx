@@ -167,9 +167,10 @@ function LaneChangeScenario({
                     Lane change visual acceptance
                 </h1>
                 <p className={styles.description}>
-                    Development only. White lines show lane centerlines and the
-                    ring marks the controlled vehicle. Pan with right mouse,
-                    rotate with middle mouse, and zoom with the wheel.
+                    Development only. Lines show lane centerlines, or actual
+                    road markings in marking presets. The ring marks the
+                    controlled vehicle. Pan with right mouse, rotate with middle
+                    mouse, and zoom with the wheel.
                 </p>
                 <label className={styles.toggle}>
                     Traffic preset
