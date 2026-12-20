@@ -104,9 +104,12 @@ simulation is reset.
 Reservations are derived from the active maneuvers, so they cannot outlive
 them; `getLaneChangeReservations()` returns a read-only snapshot ordered by
 vehicle ID.
-A reservation restricts only competing lane-change requests.
-Ordinary vehicles keep using the reserved lanes and follow the maneuvering
+A reservation restricts competing lane-change requests and new spawns whose
+complete route uses a reserved lane.
+Existing vehicles keep using the reserved lanes and follow the maneuvering
 vehicle through the dual-lane occupancy rules.
+The spawn check is route-wide and conservative; it does not reserve a
+longitudinal interval.
 Gap acceptance is evaluated again when signaling ends.
 The reservation is deliberately conservative: it holds whole lanes rather than
 a longitudinal gap, so two maneuvers far apart on the same lanes are still

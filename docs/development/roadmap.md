@@ -134,6 +134,17 @@ Mandatory routing decisions take precedence.
 
 ### 021.4e - Gameplay integration
 
+- 021.4e.1: Allow a vehicle to spawn during an active lane change only when
+  its complete route does not use either lane reserved by an active maneuver.
+  Keep the check conservative until longitudinal spawn reservations are
+  designed.
+  Verify that disjoint routes can spawn, conflicting routes are rejected, and
+  removal or completion releases the restriction for later retries.
+- 021.4e.2: Reconcile road and marking edits with active lane changes.
+  Define safe behavior separately for signaling and executing maneuvers, and
+  rebuild lane-change geometry and marking snapshots without teleporting or
+  leaving stale reservations.
+
 Before enabling autonomous lane changes in Sandbox or Morning Rush:
 
 - Support active maneuver reconciliation during road and marking edits.

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createLaneChangeFixture } from '#/scene/dev/laneChangeFixture';
+import { AutomaticTrafficGenerator } from '#/traffic/vehicles/automaticTrafficGenerator';
 import type { RoutingLanePosition } from '#/traffic/routing/model';
 import { findShortestRoute } from '#/traffic/routing/routeFinder';
 import {
@@ -57,16 +58,66 @@ describe('multi-vehicle lane change opt-in', () => {
         });
     });
 
-    it('keeps the spawn and reconciliation restrictions during a maneuver', () => {
+    it('allows disjoint route spawns and rejects routes using reserved lanes', () => {
         const traffic = createTraffic();
         traffic.spawn('ego', 0, 20);
         traffic.spawn('other', 2, 40);
         expect(request(traffic, 'ego')).toEqual({ success: true });
-        const route = findRoute(traffic, 3, 10);
-        expect(traffic.simulation.spawn('late', route)).toBeNull();
+        const reservedLaneRoute = findRoute(traffic, 1, 60);
+        const disjointLaneRoute = findRoute(traffic, 3, 60);
+        expect(
+            new AutomaticTrafficGenerator(traffic.graph).trySpawnRoute(
+                'blocked-late',
+                reservedLaneRoute,
+                traffic.simulation,
+            ).reason,
+        ).toBe('spawn-blocked');
+        expect(
+            new AutomaticTrafficGenerator(traffic.graph).trySpawnRoute(
+                'disjoint-late',
+                disjointLaneRoute,
+                traffic.simulation,
+            ).reason,
+        ).toBe('spawned');
         expect(() =>
             traffic.simulation.reconcileLaneGraph(traffic.graph, {}),
         ).toThrow('Cannot reconcile');
+    });
+
+    it('allows a previously blocked route after the maneuver is removed', () => {
+        const traffic = createTraffic();
+        traffic.spawn('ego', 0, 20);
+        expect(request(traffic, 'ego')).toEqual({ success: true });
+        const reservedLaneRoute = findRoute(traffic, 1, 60);
+
+        expect(
+            traffic.simulation.spawn('blocked-late', reservedLaneRoute),
+        ).toBeNull();
+
+        traffic.simulation.reset('ego');
+
+        expect(traffic.simulation.getLaneChangeReservations()).toEqual([]);
+        expect(
+            traffic.simulation.spawn('after-removal', reservedLaneRoute),
+        ).not.toBeNull();
+    });
+
+    it('allows a previously blocked route after the maneuver completes', () => {
+        const traffic = createTraffic();
+        traffic.spawn('ego', 0, 20);
+        expect(request(traffic, 'ego')).toEqual({ success: true });
+        const reservedLaneRoute = findRoute(traffic, 1, 60);
+
+        expect(
+            traffic.simulation.spawn('blocked-late', reservedLaneRoute),
+        ).toBeNull();
+
+        runUntilIdle(traffic, 'ego');
+
+        expect(traffic.simulation.getLaneChangeReservations()).toEqual([]);
+        expect(
+            traffic.simulation.spawn('after-completion', reservedLaneRoute),
+        ).not.toBeNull();
     });
 });
 

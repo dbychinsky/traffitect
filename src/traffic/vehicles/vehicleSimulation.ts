@@ -634,18 +634,11 @@ export class VehicleSimulation {
         desiredSpeed: number = this.speed,
         vehicleTypeId?: VehicleTypeId,
     ): Vehicle | null {
-        if (
-            this.experimentalLaneChangeLayout !== null &&
-            [...this.vehicles.values()].some(
-                (runtime) => runtime.laneChange !== null,
-            )
-        ) {
-            return null;
-        }
         const routePaths: readonly VehicleRoutePath[] =
             route === undefined
                 ? []
                 : resolveVehicleRoutePaths(this.graph, route);
+        if (!this.canSpawnOnUnreservedLanes(routePaths)) return null;
         const runtime: VehicleRuntime = createVehicleRuntime(
             vehicleId,
             route,
@@ -1686,6 +1679,23 @@ export class VehicleSimulation {
         }
 
         return leadingVehicle;
+    }
+
+    private canSpawnOnUnreservedLanes(
+        routePaths: readonly VehicleRoutePath[],
+    ): boolean {
+        const reservations: readonly LaneChangeReservation[] =
+            collectLaneChangeReservations(this.vehicles.values());
+        if (reservations.length === 0) return true;
+        if (routePaths.length === 0) return false;
+        const reservedLaneIds: ReadonlySet<string> = new Set(
+            reservations.flatMap((reservation) => reservation.laneIds),
+        );
+        return routePaths.every(
+            (path) =>
+                path.step.kind !== 'lane' ||
+                !reservedLaneIds.has(path.step.id),
+        );
     }
 
     private canSpawnVehicle(

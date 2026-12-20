@@ -7,9 +7,9 @@
   Foundation, 021.4b marking eligibility, 021.4c turn planning, and initial
   021.4d discretionary passing.
 - Handoff baseline: `a304b14` - Fix lane change trajectory visualization.
-- Current checkpoint: 021.4d.2 experimental delay-based traffic distribution.
-- Next checkpoint: 021.4e integration into ordinary gameplay, pending separate
-  approval.
+- Current checkpoint: 021.4e.1 route-aware spawning during active lane changes.
+- Next checkpoint: 021.4e.2 reconciliation of active maneuvers with road and
+  marking edits.
   See the [roadmap](./roadmap.md) for the approved sequence.
 
 ## Verified implementation
@@ -65,6 +65,9 @@
   repeated passes.
   Occupied target gaps, stopped leaders, and prohibited markings leave the
   vehicle on its route.
+- New vehicles may spawn during an active lane change when their complete route
+  does not use either lane reserved by an active maneuver.
+  The route-wide check is conservative and remains in the experimental scope.
 
 ## Limitations and unresolved problems
 
@@ -82,7 +85,9 @@
   Snapshot checks cover the simulation's piecewise-linear path, not an
   independently verified swept volume of the original cubic curve.
 - Experimental lane-change simulations reject graph reconciliation even without
-  an active maneuver and reject additional spawns during active maneuvers.
+  an active maneuver.
+  A new vehicle route that uses any lane reserved by an active maneuver is
+  rejected until the reservation ends; disjoint routes may spawn.
   Reservations hold entire lanes rather than longitudinal gaps.
   Production-scale performance is unverified.
 - Existing rerouting can choose an alternative network exit if the original
@@ -109,8 +114,8 @@
 
 - Reconcile active maneuvers with road and marking edits before gameplay
   integration.
-- Validate spawning, removal, route preservation, deadlock and collision
-  behavior.
+- Validate route-preserving spawn behavior, removal, deadlock and collision
+  handling.
 - Measure performance on representative workloads.
 - Keep any future autonomous behavior out of normal gameplay until 021.4e
   acceptance is complete.
