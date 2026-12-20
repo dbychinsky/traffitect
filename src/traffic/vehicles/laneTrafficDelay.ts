@@ -1,3 +1,5 @@
+import type { RoadPoint } from '#/roads/model';
+import { distanceToPathPoint } from '#/roads/markings/roadMarkingResolution';
 import type { VehicleRuntime } from '#/traffic/vehicles/vehicleSimulationRuntime';
 import { getAbsoluteLaneProgress } from '#/traffic/vehicles/vehicleRouteProgress';
 
@@ -5,6 +7,7 @@ import { getAbsoluteLaneProgress } from '#/traffic/vehicles/vehicleRouteProgress
  * Estimates delay caused by slower vehicles in one directed lane.
  */
 export interface LaneTrafficDelayRequest {
+    readonly laneCenterline: readonly RoadPoint[];
     readonly laneId: string;
     readonly subject: VehicleRuntime;
     readonly vehicles: Iterable<VehicleRuntime>;
@@ -34,7 +37,8 @@ export function estimateLaneTrafficDelaySeconds(
         return 0;
     }
 
-    const subjectProgress: number = getAbsoluteLaneProgress(request.subject);
+    const subjectProgress: number | null = getSubjectProgressOnLane(request);
+    if (subjectProgress === null) return 0;
     let estimatedDelaySeconds: number = 0;
     for (const candidate of request.vehicles) {
         if (
@@ -73,6 +77,20 @@ export function estimateLaneTrafficDelaySeconds(
         );
     }
     return estimatedDelaySeconds;
+}
+
+function getSubjectProgressOnLane(
+    request: LaneTrafficDelayRequest,
+): number | null {
+    const subjectPath = request.subject.currentVehicle.path;
+    if (subjectPath?.kind !== 'lane') return null;
+    if (subjectPath.id === request.laneId) {
+        return getAbsoluteLaneProgress(request.subject);
+    }
+    const subjectPosition = request.subject.currentVehicle.position;
+    return subjectPosition === null
+        ? null
+        : distanceToPathPoint(request.laneCenterline, subjectPosition);
 }
 
 /**

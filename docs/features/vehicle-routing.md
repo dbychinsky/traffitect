@@ -89,7 +89,8 @@ the sequence of junction movements, so a lane reserved for another turn is not
 used to bypass a queue.
 Mandatory turn intent and an active overtake take priority.
 Successful changes have a 15-second simulated cooldown; rejected requests use a
-short retry delay.
+short retry delay, and congested vehicles with no route-compatible lane also
+back off before evaluating again.
 The feature is not enabled in Sandbox or Morning Rush and is deferred from
 ordinary gameplay until checkpoint 021.4e.
 With the multi-vehicle option, an accepted request reserves both involved

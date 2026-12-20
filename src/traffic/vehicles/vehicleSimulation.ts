@@ -3151,6 +3151,7 @@ export class VehicleSimulation {
             return;
         }
         const currentDelay: number = estimateLaneTrafficDelaySeconds({
+            laneCenterline: currentPath.metrics.points,
             laneId: currentPath.step.id,
             subject: runtime,
             vehicles: this.vehicles.values(),
@@ -3159,6 +3160,8 @@ export class VehicleSimulation {
         if (currentDelay < TRAFFIC_DISTRIBUTION_MINIMUM_BENEFIT_SECONDS) {
             return;
         }
+        runtime.discretionaryLaneChangeCooldownSeconds =
+            TRAFFIC_DISTRIBUTION_RETRY_SECONDS;
         const currentMovements: readonly RouteMovement[] =
             this.getRouteMovements(runtime.routePaths, runtime.routeStepIndex);
         let bestDirection: LaneChangeDirection | null = null;
@@ -3181,6 +3184,7 @@ export class VehicleSimulation {
                 continue;
             }
             const candidateDelay: number = estimateLaneTrafficDelaySeconds({
+                laneCenterline: target.centerline,
                 laneId: target.id,
                 subject: runtime,
                 vehicles: this.vehicles.values(),

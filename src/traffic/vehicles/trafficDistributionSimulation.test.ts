@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { createLaneChangeFixture } from '#/scene/dev/laneChangeFixture';
 import {
+    estimateLaneTrafficDelaySeconds,
     preservesRouteMovements,
     type RouteMovement,
 } from '#/traffic/vehicles/laneTrafficDelay';
 import type { VehicleRuntime } from '#/traffic/vehicles/vehicleSimulationRuntime';
+import type { RoadPoint } from '#/roads/model';
 
 describe('experimental traffic distribution', () => {
     it('moves around a queue only when the adjacent route has less delay', () => {
@@ -83,6 +85,62 @@ describe('experimental traffic distribution', () => {
             preservesRouteMovements(currentMovements, restrictedMovements),
         ).toBe(false);
     });
+
+    it('projects the subject onto a curved candidate lane before estimating delay', () => {
+        const fixture = createLaneChangeFixture('curved');
+        const sourceRuntime: VehicleRuntime = getRuntime(
+            fixture,
+            fixture.vehicleIds[0],
+        );
+        const candidateLaneId: string = 'candidate-lane';
+        const curvedLaneCenterline: readonly RoadPoint[] = [
+            { x: 0, z: 0 },
+            { x: 10, z: 0 },
+            { x: 20, z: 10 },
+            { x: 30, z: 10 },
+        ];
+        const subjectRuntime: VehicleRuntime = createRuntimeAtLanePosition(
+            sourceRuntime,
+            'subject',
+            'source-lane',
+            { x: 10, z: 0 },
+            20,
+            2,
+        );
+        const stoppedCandidate: VehicleRuntime = createRuntimeAtLanePosition(
+            sourceRuntime,
+            'candidate',
+            candidateLaneId,
+            { x: 14, z: 4 },
+            15,
+            0,
+        );
+
+        const delaySeconds: number = estimateLaneTrafficDelaySeconds({
+            laneCenterline: curvedLaneCenterline,
+            laneId: candidateLaneId,
+            subject: subjectRuntime,
+            vehicles: [subjectRuntime, stoppedCandidate],
+            lookaheadDistance: 40,
+        });
+
+        expect(delaySeconds).toBeGreaterThan(20);
+    });
+
+    it('backs off after congested traffic has no route-compatible lane', () => {
+        const fixture = createLaneChangeFixture(
+            'one-way-four-lane',
+            'traffic-turn-only-lane',
+        );
+        fixture.simulation.resume();
+
+        fixture.simulation.advance(0.1);
+
+        expect(
+            getRuntime(fixture, 'A')
+                .discretionaryLaneChangeCooldownSeconds,
+        ).toBeGreaterThan(0);
+    });
 });
 
 function getCurrentLaneIndex(
@@ -130,4 +188,29 @@ function getCurrentRouteMovements(
                       },
                   ];
         });
+}
+
+function createRuntimeAtLanePosition(
+    sourceRuntime: VehicleRuntime,
+    vehicleId: string,
+    laneId: string,
+    position: RoadPoint,
+    progress: number,
+    speed: number,
+): VehicleRuntime {
+    return {
+        ...sourceRuntime,
+        route: null,
+        routePaths: [],
+        routeStepIndex: 0,
+        currentVehicle: {
+            ...sourceRuntime.currentVehicle,
+            desiredSpeed: 2,
+            id: vehicleId,
+            path: { id: laneId, kind: 'lane' },
+            position,
+            progress,
+            speed,
+        },
+    };
 }
