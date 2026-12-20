@@ -47,6 +47,8 @@ interface E2ERoadNetworkSnapshot {
         readonly id: string;
         readonly segmentId: string;
         readonly direction: 'forward' | 'backward';
+        readonly index: number;
+        readonly centerline: readonly E2ERoadPoint[];
         readonly startNodeId: string;
         readonly endNodeId: string;
     }[];
@@ -121,14 +123,57 @@ interface E2EExportedRoadNetwork {
 interface E2ETrafficVehicle {
     readonly id: string;
     readonly movementState: 'running' | 'paused' | 'completed' | 'unavailable';
+    readonly destination: {
+        readonly distance: number;
+        readonly laneId: string;
+    } | null;
     readonly path: {
         readonly id: string;
         readonly kind: 'lane' | 'connection';
     } | null;
+    readonly laneChange: {
+        readonly direction: 'left' | 'right';
+        readonly phase: 'signaling' | 'executing';
+        readonly sourceLaneId: string;
+        readonly targetLaneId: string;
+    } | null;
+    readonly laneChangeRejection: string | null;
+    readonly trafficDistributionDecision: string | null;
+    readonly mandatoryTurnIntent: {
+        readonly destination?: {
+            readonly distance: number;
+            readonly laneId: string;
+        };
+        readonly steps: readonly {
+            readonly id: string;
+            readonly kind: 'lane' | 'connection';
+        }[];
+    } | null;
+    readonly overtakingPhase: 'passing' | 'returning' | 'cooldown' | null;
     readonly position: E2ERoadPoint | null;
     readonly progress: number;
     readonly speed: number;
 }
+
+interface E2EVehicleLaneOccupancy {
+    readonly laneId: string;
+    readonly centerDistance: number;
+    readonly startDistance: number;
+    readonly endDistance: number;
+}
+
+type E2EVehicleLaneOccupancyResult =
+    | {
+          readonly vehicleId: string;
+          readonly success: true;
+          readonly occupancies: readonly E2EVehicleLaneOccupancy[];
+      }
+    | {
+          readonly vehicleId: string;
+          readonly success: false;
+          readonly reason: string;
+          readonly laneId: string | null;
+      };
 
 interface E2ETrafficSessionSnapshot {
     readonly activeVehicles: readonly E2ETrafficVehicle[];
@@ -155,6 +200,7 @@ interface E2ETrafficSessionSnapshot {
         readonly nodeId: string;
         readonly secondConnectionId: string;
     }[];
+    readonly laneOccupancies: readonly E2EVehicleLaneOccupancyResult[];
     readonly junctionMetrics: {
         readonly blockedExitAdmissionDenials: number;
         readonly successfulJunctionExits: number;
@@ -186,6 +232,29 @@ interface E2ETrafficSessionSnapshot {
     readonly status: string;
 }
 
+interface E2EVehiclePerformanceSample {
+    readonly activeVehicleCount: number;
+    readonly drawCalls: number;
+    readonly generatorMilliseconds: number;
+    readonly meshMilliseconds: number;
+    readonly renderLoopMilliseconds: number;
+    readonly simulationMilliseconds: number;
+    readonly triangles: number;
+    readonly vehicleSystemMilliseconds: number;
+}
+
+interface E2EVehiclePerformanceSnapshot {
+    readonly enabled: boolean;
+    readonly sampleCount: number;
+    readonly samples: readonly E2EVehiclePerformanceSample[];
+}
+
+interface E2EVehiclePerformanceControls {
+    readonly snapshot: () => E2EVehiclePerformanceSnapshot;
+    readonly start: () => void;
+    readonly stop: () => void;
+}
+
 interface E2ETraffitectDevTools {
     readonly exportNetwork: () => string;
     readonly projectRoadPoint: (point: E2ERoadPoint) => E2EScreenPoint | null;
@@ -196,4 +265,5 @@ interface E2ETraffitectDevTools {
 
 interface Window {
     traffitect?: E2ETraffitectDevTools;
+    __traffitectPerformance?: E2EVehiclePerformanceControls;
 }

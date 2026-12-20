@@ -1,7 +1,10 @@
 import type { RoadPoint } from '#/roads/model';
 import type { Lane } from '#/traffic/lanes/laneGraph';
 import type { Vehicle } from '#/traffic/vehicles/vehicleModel';
-import { getRequiredVehicleCenterDistance } from '#/traffic/vehicles/vehicleMotionPlanning';
+import {
+    estimateVehicleTravelTimeSeconds,
+    getRequiredVehicleCenterDistance,
+} from '#/traffic/vehicles/vehicleMotionPlanning';
 import {
     createVehiclePathMetrics,
     sampleVehiclePath,
@@ -53,6 +56,10 @@ export function evaluateLaneChangeAdmission(
     const sourceMetrics = createVehiclePathMetrics(request.source.centerline);
     const targetMetrics = createVehiclePathMetrics(request.target.centerline);
     const vehicle = request.vehicle.currentVehicle;
+    const duration: number = estimateVehicleTravelTimeSeconds(
+        vehicle,
+        request.maneuver.length,
+    );
     if (
         sourceMetrics === null ||
         targetMetrics === null ||
@@ -63,10 +70,8 @@ export function evaluateLaneChangeAdmission(
         !Number.isFinite(request.maneuver.length) ||
         request.maneuver.length <= 0 ||
         !hasValidDynamics(vehicle) ||
-        vehicle.speed <= 0 ||
-        !Number.isFinite(request.maneuver.length / vehicle.speed) ||
-        request.maneuver.length / vehicle.speed >
-            MAXIMUM_ADMISSION_HORIZON_SECONDS ||
+        !Number.isFinite(duration) ||
+        duration > MAXIMUM_ADMISSION_HORIZON_SECONDS ||
         request.source.segmentId !== request.target.segmentId ||
         request.source.direction !== request.target.direction ||
         Math.abs(request.source.index - request.target.index) !== 1 ||
@@ -184,7 +189,10 @@ function hasSafePredictedGap(
 ): boolean {
     const ego: Vehicle = request.vehicle.currentVehicle;
     const otherVehicle: Vehicle = other.currentVehicle;
-    const duration: number = request.maneuver.length / ego.speed;
+    const duration: number = estimateVehicleTravelTimeSeconds(
+        ego,
+        request.maneuver.length,
+    );
     const count: number = Math.max(
         1,
         Math.ceil(duration / SAMPLE_INTERVAL_SECONDS),

@@ -22,6 +22,7 @@ export type LaneChangeTrafficPresetId =
     | 'overtake-stopped-leader'
     | 'overtake-mandatory-priority'
     | 'traffic-queue-avoidance'
+    | 'traffic-stopped-subject-queue-avoidance'
     | 'traffic-no-benefit'
     | 'traffic-turn-only-lane';
 
@@ -33,6 +34,8 @@ export interface LaneChangePresetVehicle {
     /** Distance along the lane from its start, in world units. */
     readonly distance: number;
     readonly speed: number;
+    /** Desired speed when the vehicle starts from a different speed. */
+    readonly desiredSpeed?: number;
 }
 
 /** Describes a deterministic traffic situation and what it demonstrates. */
@@ -53,8 +56,9 @@ export interface LaneChangeTrafficPreset {
         readonly laneIndex: number;
         readonly movement: LaneMovementType;
     };
-    /** Optional override on the divider between forward lanes 0 and 1. */
+    /** Optional override on a same-direction divider. */
     readonly marking?: {
+        readonly boundary?: 'divider:0' | 'divider:1' | 'divider:2';
         readonly pattern: 'dashed' | 'solid';
         readonly startDistance: number;
         readonly endDistance: number;
@@ -222,6 +226,12 @@ export const LANE_CHANGE_TRAFFIC_PRESETS: readonly LaneChangeTrafficPreset[] = [
             'The controlled vehicle waits before the junction while the required adjacent lane is occupied, then retries.',
         controlledVehicleId: 'A',
         mandatoryTurnMovement: 'left',
+        marking: {
+            boundary: 'divider:0',
+            pattern: 'dashed',
+            startDistance: 0,
+            endDistance: 80,
+        },
         vehicles: [
             { id: 'A', laneIndex: 0, distance: 18, speed: PRESET_FREE_SPEED },
             { id: 'B', laneIndex: 1, distance: 55, speed: 0 },
@@ -303,6 +313,25 @@ export const LANE_CHANGE_TRAFFIC_PRESETS: readonly LaneChangeTrafficPreset[] = [
             { id: 'A', laneIndex: 2, distance: 18, speed: PRESET_FREE_SPEED },
             { id: 'B', laneIndex: 2, distance: 33, speed: 0 },
             { id: 'C', laneIndex: 2, distance: 42, speed: 0 },
+        ],
+    },
+    {
+        id: 'traffic-stopped-subject-queue-avoidance',
+        label: 'Move from a stop around a queue',
+        description:
+            'A stopped vehicle accelerates into an adjacent lane with enough source-lane clearance.',
+        controlledVehicleId: 'A',
+        enablesTrafficDistribution: true,
+        vehicles: [
+            {
+                id: 'A',
+                laneIndex: 2,
+                distance: 18,
+                speed: 0,
+                desiredSpeed: PRESET_FREE_SPEED,
+            },
+            { id: 'B', laneIndex: 2, distance: 50, speed: 0 },
+            { id: 'C', laneIndex: 2, distance: 62, speed: 0 },
         ],
     },
     {

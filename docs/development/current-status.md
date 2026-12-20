@@ -4,13 +4,12 @@
 
 - Branch: `develop/021-gameplay-scenario`.
 - Milestone: 021 Gameplay Scenario, with experimental 021.4a Lane Change
-  Foundation, 021.4b marking eligibility, 021.4c turn planning, and initial
-  021.4d discretionary passing.
+  Foundation, 021.4b marking eligibility, 021.4c turn planning, 021.4d
+  discretionary passing, and 021.4e gameplay integration.
 - Handoff baseline: `a304b14` - Fix lane change trajectory visualization.
-- Current checkpoint: 021.4e.3b experimental autonomous lane changes integrated
-  into Sandbox and Morning Rush.
-- Next checkpoint: complete browser acceptance and comparative performance
-  measurement for the opt-in.
+- Current checkpoint: 021.4e.3c autonomous lane-change acceptance complete.
+- Next checkpoint: no additional 021.4e implementation is approved.
+  Target-device performance and physical-device acceptance remain deferred.
   See the [roadmap](./roadmap.md) for the approved sequence.
 
 ## Verified implementation
@@ -66,6 +65,18 @@
   repeated passes.
   Occupied target gaps, stopped leaders, and prohibited markings leave the
   vehicle on its route.
+- Sandbox and Morning Rush expose autonomous lane changes as an experimental
+  opt-in that is off by default.
+  Browser acceptance covers toggling with active traffic, destination
+  preservation, road edits, a matched Morning Rush comparison, and unsafe
+  stopped-queue rejection in both modes.
+- The matched Morning Rush browser run records a development performance
+  profile for enabled and disabled trials.
+  It reports frame rate, active vehicle counts, and median and p95 rendering and
+  simulation timings without enforcing a hardware-independent performance
+  threshold.
+  The current automatic-traffic run did not trigger autonomous lane changes, so
+  it does not measure the cost of an active maneuver.
 - New vehicles may spawn during an active lane change when their complete route
   does not use either lane reserved by an active maneuver.
   The route-wide check is conservative and remains in the experimental scope.
@@ -95,10 +106,8 @@
   maneuvers finish.
 - Enabled traffic uses a detached marking snapshot that is refreshed on road and
   marking edits.
-- Initial browser checks cover both mode controls and preserve active traffic
-  across a toggle.
-  Broad browser acceptance and representative performance measurements remain
-  for 021.4e.3c.
+- Browser acceptance covers both gameplay modes, but does not prove safety
+  between sampled simulation and browser frames.
 - The circumscribed footprint can reject a physically permissible maneuver.
   Snapshot checks cover the simulation's piecewise-linear path, not an
   independently verified swept volume of the original cubic curve.
@@ -131,15 +140,22 @@
   diagnostics without assertions.
   Its presence is not evidence that the printed connectivity is correct.
 
-## Next checkpoint acceptance
+## 021.4e.3c acceptance
 
-- Validate route-preserving spawn behavior, route restrictions, deadlock, and
-  collision handling in Sandbox and Morning Rush.
-- Complete browser acceptance for autonomous lane changes in both gameplay
-  modes and review representative vehicle movement.
-- Measure performance on representative workloads.
-- Keep the feature opt-in and off by default until the full 021.4e acceptance
-  is complete.
+The 021.4e.3c acceptance is complete.
+
+- Sandbox and Morning Rush browser scenarios preserve active traffic and
+  assigned destinations across toggles and check for deadlocks and sampled
+  traffic conflicts.
+- The matched Morning Rush comparison runs normal automatic traffic for 45
+  simulation seconds in each mode and attaches diagnostic snapshots, video,
+  trace, and a performance summary.
+- Deterministic manual-route queue scenarios remain separate from the automatic
+  traffic comparison and verify rejection of an unsafe lane change in both
+  modes.
+- Target-device performance, physical-device behavior, and the long-term
+  500-vehicle target remain unverified.
+- Keep autonomous lane changes experimental and off by default.
 
 ## References
 

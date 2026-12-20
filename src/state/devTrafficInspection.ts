@@ -6,8 +6,15 @@ import type {
 import type {
     VehicleMovementState,
     VehiclePathKind,
+    VehicleRoute,
 } from '#/traffic/vehicles/vehicleModel';
 import type { ScenarioTrafficDemandSnapshot } from '#/traffic/vehicles/scenarioTrafficDemandSession';
+import type { VehicleLaneOccupancyResult } from '#/traffic/vehicles/vehicleLaneOccupancy';
+import type {
+    VehicleLaneChange,
+    VehicleOvertaking,
+} from '#/traffic/vehicles/vehicleSimulationRuntime';
+import type { RoutingLanePosition } from '#/traffic/routing/model';
 
 /**
  * Describes one active vehicle in a detached development snapshot.
@@ -15,10 +22,19 @@ import type { ScenarioTrafficDemandSnapshot } from '#/traffic/vehicles/scenarioT
 export interface DevTrafficVehicleSnapshot {
     readonly id: string;
     readonly movementState: VehicleMovementState;
+    readonly destination: RoutingLanePosition | null;
     readonly path: {
         readonly id: string;
         readonly kind: VehiclePathKind;
     } | null;
+    readonly laneChange: Pick<
+        VehicleLaneChange,
+        'direction' | 'phase' | 'sourceLaneId' | 'targetLaneId'
+    > | null;
+    readonly laneChangeRejection: string | null;
+    readonly trafficDistributionDecision: string | null;
+    readonly mandatoryTurnIntent: VehicleRoute | null;
+    readonly overtakingPhase: VehicleOvertaking['phase'] | null;
     readonly position: {
         readonly x: number;
         readonly z: number;
@@ -47,6 +63,7 @@ export interface DevTrafficSessionSnapshot {
         readonly nodeId: string;
         readonly secondConnectionId: string;
     }[];
+    readonly laneOccupancies: readonly VehicleLaneOccupancyResult[];
     readonly junctionMetrics: Pick<
         JunctionSimulationMetrics,
         | 'blockedExitAdmissionDenials'
@@ -96,10 +113,20 @@ export function inspectDevTrafficSession(): DevTrafficSessionSnapshot | null {
     return {
         activeVehicles: snapshot.activeVehicles.map((vehicle) => ({
             ...vehicle,
+            destination:
+                vehicle.destination === null
+                    ? null
+                    : { ...vehicle.destination },
             path:
                 vehicle.path === null
                     ? null
                     : { id: vehicle.path.id, kind: vehicle.path.kind },
+            laneChange:
+                vehicle.laneChange === null ? null : { ...vehicle.laneChange },
+            mandatoryTurnIntent:
+                vehicle.mandatoryTurnIntent === null
+                    ? null
+                    : structuredClone(vehicle.mandatoryTurnIntent),
             position:
                 vehicle.position === null
                     ? null
@@ -144,6 +171,17 @@ export function inspectDevTrafficSession(): DevTrafficSessionSnapshot | null {
         completedRouteCount: snapshot.completedRouteCount,
         conflictingConnectionPairs: snapshot.conflictingConnectionPairs.map(
             (conflict) => ({ ...conflict }),
+        ),
+        laneOccupancies: snapshot.laneOccupancies.map((occupancy) =>
+            occupancy.success
+                ? {
+                      vehicleId: occupancy.vehicleId,
+                      success: true,
+                      occupancies: occupancy.occupancies.map((lane) => ({
+                          ...lane,
+                      })),
+                  }
+                : { ...occupancy },
         ),
         junctionMetrics: { ...snapshot.junctionMetrics },
         lastSpawnAttemptReason: snapshot.lastSpawnAttemptReason,

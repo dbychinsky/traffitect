@@ -25,6 +25,38 @@ describe('experimental traffic distribution', () => {
         expect(changedLane).toBe(true);
     });
 
+    it('moves a stopped vehicle around a queue when the predicted gaps are safe', () => {
+        const fixture = createLaneChangeFixture(
+            'one-way-four-lane',
+            'traffic-stopped-subject-queue-avoidance',
+        );
+        const runtime: VehicleRuntime = getRuntime(fixture, 'A');
+        expect(runtime.currentVehicle.speed).toBe(0);
+        expect(runtime.currentVehicle.desiredSpeed).toBeGreaterThan(0);
+        const initialLaneId: string | undefined =
+            runtime.currentVehicle.path?.id;
+        if (initialLaneId === undefined) {
+            throw new Error('The stopped vehicle has no starting lane.');
+        }
+        fixture.simulation.resume();
+        let changedLane: boolean = false;
+
+        for (let step = 0; step < 120; step += 1) {
+            fixture.simulation.advance(0.1);
+            changedLane ||=
+                fixture.simulation.getVehicle('A')?.path?.id !== initialLaneId;
+        }
+
+        expect(
+            changedLane,
+            JSON.stringify({
+                decision:
+                    fixture.simulation.getTrafficDistributionDecision('A'),
+                laneChange: fixture.simulation.getLaneChange('A'),
+            }),
+        ).toBe(true);
+    });
+
     it('does not change lanes when the predicted time saving is insignificant', () => {
         const fixture = createLaneChangeFixture(
             'one-way-four-lane',
@@ -137,8 +169,7 @@ describe('experimental traffic distribution', () => {
         fixture.simulation.advance(0.1);
 
         expect(
-            getRuntime(fixture, 'A')
-                .discretionaryLaneChangeCooldownSeconds,
+            getRuntime(fixture, 'A').discretionaryLaneChangeCooldownSeconds,
         ).toBeGreaterThan(0);
     });
 });

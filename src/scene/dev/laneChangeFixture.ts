@@ -168,7 +168,7 @@ export function createLaneChangeFixture(
     if (preset.marking !== undefined) {
         const updated = applyLongitudinalMarkingEdit(network, {
             segmentId: network.segments[0].id,
-            boundary: 'divider:2',
+            boundary: preset.marking.boundary ?? 'divider:2',
             role: 'lane-divider',
             configuration: { pattern: preset.marking.pattern },
             startDistance: preset.marking.startDistance,
@@ -439,7 +439,7 @@ export function resetLaneChangeFixture(fixture: LaneChangeFixture): void {
                     found.route,
                     0,
                     vehicle.speed,
-                    vehicle.speed,
+                    vehicle.desiredSpeed ?? vehicle.speed,
                 ) === null
             ) {
                 throw new Error(

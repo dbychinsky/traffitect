@@ -136,6 +136,55 @@ export function calculateTravelDistance(
 }
 
 /**
+ * Estimates travel time while the vehicle accelerates toward its desired speed.
+ */
+export function estimateVehicleTravelTimeSeconds(
+    vehicle: Vehicle,
+    distance: number,
+): number {
+    if (
+        !Number.isFinite(distance) ||
+        distance < 0 ||
+        !Number.isFinite(vehicle.speed) ||
+        vehicle.speed < 0 ||
+        !Number.isFinite(vehicle.desiredSpeed) ||
+        vehicle.desiredSpeed < 0 ||
+        !Number.isFinite(vehicle.maximumAcceleration) ||
+        vehicle.maximumAcceleration < 0
+    ) {
+        return Number.POSITIVE_INFINITY;
+    }
+    if (distance === 0) return 0;
+    if (
+        vehicle.speed >= vehicle.desiredSpeed ||
+        vehicle.maximumAcceleration === 0
+    ) {
+        return vehicle.speed > 0
+            ? distance / vehicle.speed
+            : Number.POSITIVE_INFINITY;
+    }
+
+    const accelerationTime: number =
+        (vehicle.desiredSpeed - vehicle.speed) / vehicle.maximumAcceleration;
+    const accelerationDistance: number =
+        vehicle.speed * accelerationTime +
+        (vehicle.maximumAcceleration * accelerationTime ** 2) / 2;
+    if (distance <= accelerationDistance) {
+        return (
+            (Math.sqrt(
+                vehicle.speed ** 2 + 2 * vehicle.maximumAcceleration * distance,
+            ) -
+                vehicle.speed) /
+            vehicle.maximumAcceleration
+        );
+    }
+    return (
+        accelerationTime +
+        (distance - accelerationDistance) / vehicle.desiredSpeed
+    );
+}
+
+/**
  * Limits a vehicle step so it does not exceed the available centre distance.
  */
 export function limitVehicleStepToDistance(

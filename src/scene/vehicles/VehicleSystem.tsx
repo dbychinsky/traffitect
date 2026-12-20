@@ -791,23 +791,47 @@ function createDevTrafficSessionSnapshot(
     const junctionMetrics = simulation.getJunctionMetrics();
 
     return {
-        activeVehicles: simulation.getVehicles().map((vehicle) => ({
-            id: vehicle.id,
-            movementState: vehicle.movementState,
-            path:
-                vehicle.path === null
-                    ? null
-                    : { id: vehicle.path.id, kind: vehicle.path.kind },
-            position:
-                vehicle.position === null
-                    ? null
-                    : {
-                          x: vehicle.position.x,
-                          z: vehicle.position.z,
-                      },
-            progress: vehicle.progress,
-            speed: vehicle.speed,
-        })),
+        activeVehicles: simulation.getVehicles().map((vehicle) => {
+            const route = simulation.getVehicleRoute(vehicle.id);
+            const laneChange = simulation.getLaneChange(vehicle.id);
+
+            return {
+                id: vehicle.id,
+                movementState: vehicle.movementState,
+                destination: route?.destination ?? null,
+                path:
+                    vehicle.path === null
+                        ? null
+                        : { id: vehicle.path.id, kind: vehicle.path.kind },
+                laneChange:
+                    laneChange === null
+                        ? null
+                        : {
+                              direction: laneChange.direction,
+                              phase: laneChange.phase,
+                              sourceLaneId: laneChange.sourceLaneId,
+                              targetLaneId: laneChange.targetLaneId,
+                          },
+                laneChangeRejection: simulation.getLaneChangeRejection(
+                    vehicle.id,
+                ),
+                trafficDistributionDecision:
+                    simulation.getTrafficDistributionDecision(vehicle.id),
+                mandatoryTurnIntent: simulation.getMandatoryTurnIntent(
+                    vehicle.id,
+                ),
+                overtakingPhase: simulation.getOvertakingPhase(vehicle.id),
+                position:
+                    vehicle.position === null
+                        ? null
+                        : {
+                              x: vehicle.position.x,
+                              z: vehicle.position.z,
+                          },
+                progress: vehicle.progress,
+                speed: vehicle.speed,
+            };
+        }),
         blockingDiagnostics: {
             blockedVehicleIds: diagnostics.blockedVehicleIds,
             blockingDependencies: diagnostics.blockingDependencies,
@@ -824,6 +848,7 @@ function createDevTrafficSessionSnapshot(
             nodeId: conflict.nodeId,
             secondConnectionId: conflict.secondConnectionId,
         })),
+        laneOccupancies: simulation.getLaneOccupancySnapshot(),
         junctionMetrics: {
             blockedExitAdmissionDenials:
                 junctionMetrics.blockedExitAdmissionDenials,

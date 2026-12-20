@@ -19,7 +19,24 @@ describe('devTrafficInspection', () => {
                 {
                     id: 'vehicle-1',
                     movementState: 'running',
+                    destination: { distance: 18, laneId: 'lane-2' },
                     path: { id: 'lane-1', kind: 'lane' },
+                    laneChange: {
+                        direction: 'left',
+                        phase: 'executing',
+                        sourceLaneId: 'lane-1',
+                        targetLaneId: 'lane-2',
+                    },
+                    laneChangeRejection: 'unsafe',
+                    trafficDistributionDecision: 'lane-change-requested',
+                    mandatoryTurnIntent: {
+                        destination: {
+                            distance: 18,
+                            laneId: 'lane-2',
+                        },
+                        steps: [{ id: 'lane-2', kind: 'lane' }],
+                    },
+                    overtakingPhase: 'passing',
                     position: { x: 1, z: 2 },
                     progress: 3,
                     speed: 4,
@@ -48,6 +65,20 @@ describe('devTrafficInspection', () => {
                     secondConnectionId: 'connection-2',
                 },
             ],
+            laneOccupancies: [
+                {
+                    vehicleId: 'vehicle-1',
+                    success: true,
+                    occupancies: [
+                        {
+                            laneId: 'lane-1',
+                            centerDistance: 3,
+                            startDistance: 1,
+                            endDistance: 5,
+                        },
+                    ],
+                },
+            ],
             junctionMetrics: {
                 blockedExitAdmissionDenials: 0,
                 successfulJunctionExits: 0,
@@ -70,6 +101,15 @@ describe('devTrafficInspection', () => {
         expect(snapshot?.activeVehicles[0]?.position).not.toBe(
             source.activeVehicles[0]?.position,
         );
+        expect(snapshot?.activeVehicles[0]?.destination).not.toBe(
+            source.activeVehicles[0]?.destination,
+        );
+        expect(snapshot?.activeVehicles[0]?.laneChange).not.toBe(
+            source.activeVehicles[0]?.laneChange,
+        );
+        expect(snapshot?.activeVehicles[0]?.mandatoryTurnIntent).not.toBe(
+            source.activeVehicles[0]?.mandatoryTurnIntent,
+        );
         expect(snapshot?.blockingDiagnostics.blockingDependencies).not.toBe(
             source.blockingDiagnostics.blockingDependencies,
         );
@@ -77,6 +117,10 @@ describe('devTrafficInspection', () => {
             snapshot?.blockingDiagnostics.blockingDependencies[0]?.dependencies,
         ).not.toBe(
             source.blockingDiagnostics.blockingDependencies[0]?.dependencies,
+        );
+        expect(snapshot?.laneOccupancies).not.toBe(source.laneOccupancies);
+        expect(snapshot?.laneOccupancies[0]).not.toBe(
+            source.laneOccupancies[0],
         );
     });
 

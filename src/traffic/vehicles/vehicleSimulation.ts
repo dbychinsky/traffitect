@@ -77,6 +77,7 @@ import {
     updateVehicleSpeed,
 } from '#/traffic/vehicles/vehicleCollisionPlanning';
 import {
+    estimateVehicleTravelTimeSeconds,
     getRequiredVehicleCenterDistance,
     getRequiredVehicleStopClearance,
 } from '#/traffic/vehicles/vehicleMotionPlanning';
@@ -268,6 +269,8 @@ export class VehicleSimulation {
     private readonly completedVehicles: Map<VehicleId, Vehicle> = new Map();
     private readonly vehicles: Map<VehicleId, VehicleRuntime> = new Map();
     private readonly laneChangeRejections: Map<VehicleId, string> = new Map();
+    private readonly trafficDistributionDecisions: Map<VehicleId, string> =
+        new Map();
     private readonly vehiclesWaitingForRoute: Set<VehicleId> = new Set();
     private readonly graph: LaneGraph;
     private readonly junctionCoordinator: JunctionCoordinator;
@@ -1095,7 +1098,10 @@ export class VehicleSimulation {
             source.width * 0.75,
             vehicle.width * 2,
         );
-        const actualDuration: number = metrics.length / vehicle.speed;
+        const actualDuration: number = estimateVehicleTravelTimeSeconds(
+            vehicle,
+            metrics.length,
+        );
         if (
             actualDuration > TARGET_LANE_CHANGE_DURATION_SECONDS &&
             longitudinalDistance > minimumDistance + DISTANCE_EPSILON &&
@@ -1190,12 +1196,28 @@ export class VehicleSimulation {
     }
 
     /**
+     * Returns the current mandatory-turn route intent without exposing runtime state.
+     */
+    getMandatoryTurnIntent(vehicleId: VehicleId): VehicleRoute | null {
+        const intent: VehicleRoute | null =
+            this.vehicles.get(vehicleId)?.mandatoryTurnIntent ?? null;
+        return intent === null ? null : structuredClone(intent);
+    }
+
+    /**
      * Returns the reason the last signaling-stage maneuver was rejected.
      *
      * A new request, vehicle replacement, or reset clears the result.
      */
     getLaneChangeRejection(vehicleId: VehicleId): string | null {
         return this.laneChangeRejections.get(vehicleId) ?? null;
+    }
+
+    /**
+     * Returns the latest traffic-distribution decision for development inspection.
+     */
+    getTrafficDistributionDecision(vehicleId: VehicleId): string | null {
+        return this.trafficDistributionDecisions.get(vehicleId) ?? null;
     }
 
     /**
@@ -1335,6 +1357,7 @@ export class VehicleSimulation {
             this.isPausedByUser = false;
             this.vehicles.clear();
             this.laneChangeRejections.clear();
+            this.trafficDistributionDecisions.clear();
             this.vehiclesWaitingForRoute.clear();
             this.completedVehicles.clear();
             this.junctionCoordinator.reset();
@@ -1358,6 +1381,7 @@ export class VehicleSimulation {
 
         this.vehicles.delete(vehicleId);
         this.laneChangeRejections.delete(vehicleId);
+        this.trafficDistributionDecisions.delete(vehicleId);
         this.vehiclesWaitingForRoute.delete(vehicleId);
         this.completedVehicles.delete(vehicleId);
         this.physicalCollisionBlockerIdsByVehicle.delete(vehicleId);
@@ -2129,6 +2153,7 @@ export class VehicleSimulation {
         for (const vehicleId of completedVehicleIds) {
             this.vehicles.delete(vehicleId);
             this.laneChangeRejections.delete(vehicleId);
+            this.trafficDistributionDecisions.delete(vehicleId);
         }
 
         this.refreshTrafficDiagnostics();
@@ -3459,20 +3484,42 @@ export class VehicleSimulation {
             return;
         }
         for (const runtime of this.vehicles.values()) {
+            if (this.hasImminentMandatoryTurn(runtime)) {
+                this.setTrafficDistributionDecision(
+                    runtime,
+                    'mandatory-turn-priority',
+                );
+                continue;
+            }
             if (
-                this.hasImminentMandatoryTurn(runtime) ||
-                (runtime.overtaking !== null &&
-                    runtime.overtaking.phase !== 'cooldown' &&
-                    (runtime.overtaking.phase !== 'passing' ||
-                        runtime.currentVehicle.path?.id !==
-                            runtime.overtaking.passingLaneId ||
-                        !this.hasPassedOvertakingLeader(
-                            runtime,
-                            runtime.overtaking,
-                        ))) ||
-                runtime.laneChange !== null ||
-                runtime.currentVehicle.movementState !== 'running'
+                runtime.overtaking !== null &&
+                runtime.overtaking.phase !== 'cooldown' &&
+                (runtime.overtaking.phase !== 'passing' ||
+                    runtime.currentVehicle.path?.id !==
+                        runtime.overtaking.passingLaneId ||
+                    !this.hasPassedOvertakingLeader(
+                        runtime,
+                        runtime.overtaking,
+                    ))
             ) {
+                this.setTrafficDistributionDecision(
+                    runtime,
+                    'overtaking-priority',
+                );
+                continue;
+            }
+            if (runtime.laneChange !== null) {
+                this.setTrafficDistributionDecision(
+                    runtime,
+                    'lane-change-active',
+                );
+                continue;
+            }
+            if (runtime.currentVehicle.movementState !== 'running') {
+                this.setTrafficDistributionDecision(
+                    runtime,
+                    'vehicle-not-running',
+                );
                 continue;
             }
             if (runtime.discretionaryLaneChangeCooldownSeconds > 0) {
@@ -3505,6 +3552,10 @@ export class VehicleSimulation {
             lookaheadDistance: TRAFFIC_DISTRIBUTION_LOOKAHEAD_DISTANCE,
         });
         if (currentDelay < TRAFFIC_DISTRIBUTION_MINIMUM_BENEFIT_SECONDS) {
+            this.setTrafficDistributionDecision(
+                runtime,
+                'insufficient-current-delay',
+            );
             return;
         }
         runtime.discretionaryLaneChangeCooldownSeconds =
@@ -3513,6 +3564,7 @@ export class VehicleSimulation {
             this.getRouteMovements(runtime.routePaths, runtime.routeStepIndex);
         let bestDirection: LaneChangeDirection | null = null;
         let bestDelay: number = currentDelay;
+        let hasCompatibleLane: boolean = false;
         for (const direction of ['left', 'right'] as const) {
             const target = findAdjacentLane(
                 this.graph,
@@ -3530,6 +3582,7 @@ export class VehicleSimulation {
             ) {
                 continue;
             }
+            hasCompatibleLane = true;
             const candidateDelay: number = estimateLaneTrafficDelaySeconds({
                 laneCenterline: target.centerline,
                 laneId: target.id,
@@ -3547,6 +3600,12 @@ export class VehicleSimulation {
             currentDelay - bestDelay <
                 TRAFFIC_DISTRIBUTION_MINIMUM_BENEFIT_SECONDS
         ) {
+            this.setTrafficDistributionDecision(
+                runtime,
+                hasCompatibleLane
+                    ? 'insignificant-lane-benefit'
+                    : 'no-compatible-lane',
+            );
             return;
         }
         const remainingDistance: number =
@@ -3556,6 +3615,10 @@ export class VehicleSimulation {
             TRAFFIC_DISTRIBUTION_MINIMUM_DISTANCE +
                 TRAFFIC_DISTRIBUTION_LANE_END_BUFFER
         ) {
+            this.setTrafficDistributionDecision(
+                runtime,
+                'insufficient-route-distance',
+            );
             return;
         }
         const request = this.requestLaneChange(
@@ -3572,9 +3635,25 @@ export class VehicleSimulation {
         if (request.success) {
             runtime.overtaking = null;
         }
+        this.setTrafficDistributionDecision(
+            runtime,
+            request.success
+                ? 'lane-change-requested'
+                : `lane-change-rejected:${request.reason}`,
+        );
         runtime.discretionaryLaneChangeCooldownSeconds = request.success
             ? TRAFFIC_DISTRIBUTION_COOLDOWN_SECONDS
             : TRAFFIC_DISTRIBUTION_RETRY_SECONDS;
+    }
+
+    private setTrafficDistributionDecision(
+        runtime: VehicleRuntime,
+        decision: string,
+    ): void {
+        this.trafficDistributionDecisions.set(
+            runtime.currentVehicle.id,
+            decision,
+        );
     }
 
     private hasCompatibleLaneContinuation(

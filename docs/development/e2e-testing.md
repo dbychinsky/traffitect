@@ -103,8 +103,26 @@ Their screenshots are browser evidence, not a continuous safety proof.
 
 `e2e/autonomous-lane-changes.desktop.spec.ts` checks that the gameplay setting
 is off by default and can be toggled in Sandbox and Morning Rush.
-In Morning Rush it pauses active traffic and verifies that toggling does not
-remove vehicles.
+Sandbox coverage preserves active traffic and assigned destinations while
+toggling and editing the road, then checks sampled collision and deadlock
+diagnostics.
+
+The Morning Rush comparison restarts the scenario and runs normal automatic
+traffic for 45 simulation seconds with lane changes disabled and enabled.
+It checks matching requested trip counts, similar simulation durations,
+completed routes, assigned destinations, and sampled traffic conflicts.
+The test attaches diagnostic snapshots, a video, a trace, and a JSON comparison
+with average frame rate, active vehicle counts, and median and p95 render-loop,
+vehicle-system, and simulation timings.
+This profile describes the local desktop browser run and is not a
+target-hardware benchmark or a performance threshold.
+The captured automatic-traffic comparison did not trigger a lane change, so it
+does not quantify the cost of an active maneuver.
+
+Separate deterministic manual-route tests in both modes create an unsafe
+stopped queue and verify that autonomous lane changes do not bypass the unsafe
+source gap or redirect destinations.
+These tests are not included in the automatic traffic performance comparison.
 
 ## Directory Structure and Artifacts
 

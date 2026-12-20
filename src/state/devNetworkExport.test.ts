@@ -109,6 +109,7 @@ describe('devNetworkExport', () => {
         registerDevNetworkExport();
 
         const snapshot = window.traffitect?.inspectRoadNetwork();
+        const repeatedSnapshot = window.traffitect?.inspectRoadNetwork();
 
         expect(snapshot?.segments).toMatchObject([
             {
@@ -119,6 +120,12 @@ describe('devNetworkExport', () => {
             },
         ]);
         expect(snapshot?.lanes).toHaveLength(3);
+        const laneSnapshot = snapshot?.lanes[0];
+        expect(laneSnapshot?.centerline.length).toBeGreaterThan(1);
+        expect(laneSnapshot?.index).toBeTypeOf('number');
+        expect(laneSnapshot?.centerline).not.toBe(
+            repeatedSnapshot?.lanes[0]?.centerline,
+        );
         expect(snapshot?.candidateConnections).toEqual([]);
         expect(snapshot?.connections).toEqual([]);
         expect(snapshot?.trajectoryIssues).toEqual([]);

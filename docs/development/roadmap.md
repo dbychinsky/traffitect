@@ -170,7 +170,27 @@ Mandatory routing decisions take precedence.
   returning right to normal traffic.
   Verify that assigned destinations remain unchanged and that both modes expose
   the setting.
-- 021.4e.3c: Complete browser acceptance and comparative performance measurement.
+- 021.4e.3c: Complete browser acceptance and comparative performance
+  measurement.
+  Acceptance is complete for the experimental opt-in in Sandbox and Morning
+  Rush.
+  Browser scenarios cover active traffic, destination preservation, road edits,
+  unsafe stopped queues, and sampled collision and deadlock diagnostics.
+  The matched Morning Rush comparison runs normal automatic traffic for 45
+  simulation seconds with the setting disabled and enabled.
+  Its report records average frame rate, active vehicle counts, and median and
+  p95 render-loop, vehicle-system, and simulation timings.
+  The captured automatic-traffic run did not trigger an autonomous lane change,
+  so it measures the normal-traffic toggle comparison rather than active
+  maneuver cost.
+  Deterministic manual-route queue scenarios are kept separate from this
+  comparison.
+  These local desktop browser measurements are descriptive, not target-device
+  performance acceptance.
+
+This completes the browser checkpoint only.
+It does not change the default-off setting or remove the broader constraints
+below.
 
 Before enabling autonomous lane changes in Sandbox or Morning Rush:
 
@@ -178,7 +198,8 @@ Before enabling autonomous lane changes in Sandbox or Morning Rush:
 - Validate spawning and removal behavior and evaluate reservation granularity.
 - Prevent deadlocks, collisions and invalid or silently redirected routes.
 - Verify both gameplay modes through regression and visual acceptance.
-- Measure simulation and rendering performance on representative workloads.
+- Measure simulation and rendering performance on target devices before
+  considering broader enablement.
 
 ## Deferred and unresolved
 
@@ -187,6 +208,7 @@ Before enabling autonomous lane changes in Sandbox or Morning Rush:
   Browser emulation is not physical-device acceptance.
 - Measure representative simulation and rendering performance on target
   devices, including zero, 10, 25 and 50 vehicles.
+  The 500-vehicle long-term target has not been measured.
 - Finish the open 020 signal, visual and lifecycle acceptance scenarios.
   Signal placement and timings are not certified engineering guidance.
 - Extend generated sign applicability only after separate requirements.

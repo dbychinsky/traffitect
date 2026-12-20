@@ -354,11 +354,28 @@ export function collectBrowserErrors(page: Page): BrowserError[] {
 export async function startAndObserveAutomaticTraffic(
     page: Page,
     testInfo: TestInfo,
+    intensity: 'high' | 'low' | 'normal' = 'high',
 ): Promise<E2ETrafficSessionSnapshot> {
-    await page.getByRole('button', { name: 'Expand traffic window' }).click();
+    const expandTrafficWindow = page.getByRole('button', {
+        name: 'Expand traffic window',
+    });
+    if (await expandTrafficWindow.isVisible()) {
+        await expandTrafficWindow.click();
+    }
     await page.getByRole('button', { name: 'Automatic traffic' }).click();
-    await page.getByRole('slider', { name: 'Traffic intensity' }).press('End');
-    await expect(page.getByText('High', { exact: true })).toBeVisible();
+    const intensitySlider = page.getByRole('slider', {
+        name: 'Traffic intensity',
+    });
+    await intensitySlider.press('Home');
+    if (intensity !== 'low') {
+        await intensitySlider.press('ArrowRight');
+    }
+    if (intensity === 'high') {
+        await intensitySlider.press('ArrowRight');
+    }
+    const intensityLabel: string =
+        intensity.charAt(0).toUpperCase() + intensity.slice(1);
+    await expect(page.getByText(intensityLabel, { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Start traffic' }).click();
     await expect(page.getByText('Automatic traffic generating')).toBeVisible();
 

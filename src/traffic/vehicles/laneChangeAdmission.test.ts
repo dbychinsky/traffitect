@@ -34,6 +34,32 @@ describe('lane change gap acceptance', () => {
         ).toEqual({ success: true });
     });
 
+    it('admits a stationary vehicle when acceleration and source gaps are safe', () => {
+        const request = createRequest();
+        request.vehicle.currentVehicle = {
+            ...request.vehicle.currentVehicle,
+            speed: 0,
+        };
+        request.vehicle.previousVehicle = request.vehicle.currentVehicle;
+
+        expect(
+            evaluateLaneChangeAdmission({
+                ...request,
+                vehicles: [
+                    runtimeOnLane(request.source, 'stopped-leader', 30, 0),
+                ],
+            }),
+        ).toEqual({ success: true });
+        expect(
+            evaluateLaneChangeAdmission({
+                ...request,
+                vehicles: [
+                    runtimeOnLane(request.source, 'close-leader', 12, 0),
+                ],
+            }),
+        ).toEqual({ success: false, reason: 'unsafe-source-leader' });
+    });
+
     it.each([
         ['source leader', 'source', 11, 'unsafe-source-leader'],
         ['target leader', 'target', 11, 'unsafe-target-leader'],

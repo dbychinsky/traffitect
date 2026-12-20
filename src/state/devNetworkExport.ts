@@ -93,6 +93,8 @@ export interface DevRoadNetworkSnapshot {
         readonly id: string;
         readonly segmentId: string;
         readonly direction: LaneDirection;
+        readonly index: number;
+        readonly centerline: readonly RoadPoint[];
         readonly startNodeId: string;
         readonly endNodeId: string;
     }[];
@@ -1410,6 +1412,11 @@ export function registerDevNetworkExport(): void {
                     id: lane.id,
                     segmentId: lane.segmentId,
                     direction: lane.direction,
+                    index: lane.index,
+                    centerline: lane.centerline.map((point) => ({
+                        x: point.x,
+                        z: point.z,
+                    })),
                     startNodeId: lane.startNodeId,
                     endNodeId: lane.endNodeId,
                 })),

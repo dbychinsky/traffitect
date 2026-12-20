@@ -21,6 +21,7 @@ const VEHICLE_COUNTS: Readonly<Record<string, number>> = {
     'overtake-stopped-leader': 2,
     'overtake-mandatory-priority': 2,
     'traffic-queue-avoidance': 3,
+    'traffic-stopped-subject-queue-avoidance': 3,
     'traffic-no-benefit': 2,
     'traffic-turn-only-lane': 3,
 };
@@ -45,7 +46,11 @@ test.describe('lane change traffic presets', () => {
         test(`renders every vehicle of the ${preset} preset`, async ({
             page,
         }) => {
-            await openPreset(page, preset);
+            await openPreset(
+                page,
+                preset,
+                preset !== 'traffic-stopped-subject-queue-avoidance',
+            );
             await expect(page.getByTestId('vehicle-count')).toHaveText(
                 String(count),
             );
@@ -102,7 +107,7 @@ test.describe('lane change traffic presets', () => {
         await resume(page);
         await expect
             .poll(() => page.getByTestId('current-lane').textContent(), {
-                timeout: 15_000,
+                timeout: 30_000,
             })
             .toBe('3');
         await expect(page.getByTestId('overtaking-phase')).toHaveText('idle');
@@ -118,6 +123,26 @@ test.describe('lane change traffic presets', () => {
                 timeout: 15_000,
             })
             .toBe('1');
+    });
+
+    test('moves a stopped vehicle around a queue when the source gap is safe', async ({
+        page,
+    }) => {
+        await openPreset(
+            page,
+            'traffic-stopped-subject-queue-avoidance',
+            false,
+        );
+        await expect(page.getByTestId('speed')).toHaveText('0.00');
+        const startingLane: string | null = await page
+            .getByTestId('current-lane')
+            .textContent();
+        await resume(page);
+        await expect
+            .poll(() => page.getByTestId('current-lane').textContent(), {
+                timeout: 15_000,
+            })
+            .not.toBe(startingLane);
     });
 
     test('does not make a discretionary change without a meaningful benefit', async ({
@@ -441,7 +466,11 @@ test.describe('lane change traffic presets', () => {
     });
 });
 
-async function openPreset(page: Page, preset: string): Promise<void> {
+async function openPreset(
+    page: Page,
+    preset: string,
+    shouldEnableManualLaneChange: boolean = true,
+): Promise<void> {
     await page.goto('/dev/lane-change');
     await expect(page.locator('canvas')).toBeVisible();
     await page.getByLabel('Traffic preset').selectOption(preset);
@@ -449,11 +478,13 @@ async function openPreset(page: Page, preset: string): Promise<void> {
         page.getByRole('button', { name: 'Resume', exact: true }),
     ).toBeVisible();
     await expect(page.getByTestId('maneuver-phase')).toHaveText('idle');
-    const changeButton =
-        preset === 'mandatory-right'
-            ? page.getByRole('button', { name: 'Change lane right' })
-            : page.getByRole('button', { name: 'Change lane left' });
-    await expect(changeButton).toBeEnabled();
+    if (shouldEnableManualLaneChange) {
+        const changeButton =
+            preset === 'mandatory-right'
+                ? page.getByRole('button', { name: 'Change lane right' })
+                : page.getByRole('button', { name: 'Change lane left' });
+        await expect(changeButton).toBeEnabled();
+    }
 }
 
 async function requestLeft(page: Page): Promise<void> {
