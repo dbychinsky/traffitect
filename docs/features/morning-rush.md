@@ -76,7 +76,10 @@ access-point pairs, rather than always selecting the shortest access pair.
 
 Automatic Morning Rush traffic uses the existing fixed-step generator and
 collision-safe vehicle spawning.
-It preserves each selected relationship as the trip destination.
+Each generated trip initially uses its selected relationship as the
+destination.
+The general traffic detour can instead choose another network exit if the
+original destination is unavailable.
 Pending demand is bounded to 64 trips.
 Trips that exceed the pending limit are counted as rejected instead of being
 silently discarded.
@@ -101,6 +104,8 @@ player-facing statistics dashboard.
 It records requested, pending, spawned, and completed trips by relationship,
 as well as unavailable-route checks, blocked spawn attempts, and pending-limit
 rejections.
+Completion accounting observes the vehicle's completed state and does not
+independently verify arrival at the original scenario destination.
 
 ## Location presentation
 

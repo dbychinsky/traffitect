@@ -88,6 +88,9 @@ The prototype target is approximately 60 FPS with 500 active vehicles on the ref
 
 ## Development Workflow
 
+Before continuing planned work, read the [current development status](docs/development/current-status.md) and [roadmap](docs/development/roadmap.md).
+Update both documents when a development checkpoint changes their contents.
+
 Work in small iterations:
 
 1. Inspect the task, project structure, and Git status.

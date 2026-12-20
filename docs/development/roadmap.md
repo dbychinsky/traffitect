@@ -1,71 +1,125 @@
 # Development Roadmap
 
-## Current Status
+This is the authoritative development roadmap.
+For the current checkpoint and evidence, see
+[Current Development Status](./current-status.md).
+Milestone implementation does not imply final acceptance.
 
-The `develop/019-mobile-support` branch contains the integrated 019 work.
-Milestone 020.0 work on `develop/020-traffic-lights` currently covers the
-Junctions category, intersection selection, Lane Connector, and Approach
-Priority. Its broader contextual editing scope is still incomplete.
-Branch 020 final acceptance remains open.
-See [`branch-020-final-acceptance.md`](./branch-020-final-acceptance.md).
-Traffic signal configuration and support placement still have open issues.
-See [`traffic-signal-defects-020-6.md`](./traffic-signal-defects-020-6.md).
-Final 019 branch checks are recorded in
-[`branch-019-final-acceptance.md`](./branch-019-final-acceptance.md).
-Physical-device mobile acceptance and representative performance measurements
-remain outstanding; browser viewport emulation does not close those items.
+## Product direction
 
-## Completed Milestones
+Traffitect is a browser-based 3D road engineering and traffic simulation game.
+The player experiments with freeform infrastructure and observes understandable
+traffic behavior and the consequences of network and control decisions.
+The intended experience is meditative and visually satisfying on desktop and
+mobile.
+The current regional focus is US-style infrastructure and right-hand traffic.
+City-building and economic management are not the current gameplay focus.
+Approximately 500 active vehicles at 60 FPS is a long-term target, not a
+verified capability.
 
-- 018.1-018.5: Road marking management and integration are complete. This
-  includes STOP/YIELD control markings, longitudinal markings, lane-use arrows,
-  pavement words, and integration with the road network, editor, history, and
-  JSON persistence.
-- 019.1-019.5: Mobile layout, camera, construction input, contextual HUD, and
-  tool interaction iterations are implemented.
-- 019.6 and 019.6.1: Mobile input architecture, Offset Pointer targeting, and
-  camera gesture ownership fixes are implemented. Physical touch acceptance is
-  still deferred.
-- 019.7: Supported pavement word markings are implemented; SCHOOL, BUMP, and
-  HUMP remain future templates.
-- 019.8: Road markings are integrated with geometry, editor history, persistence,
-  and desktop/mobile input.
-- 019.9: Lane Connector, Approach Priority, and active-simulation reconciliation
-  are implemented. Compatible vehicles and simulation diagnostics are preserved
-  across the supported configuration edits.
-- 019.10: Eligible roadside R3-8 and R3-7 lane-use signs are derived from
-  effective lane connections, with per-approach visibility overrides.
-- 019.11: Final branch acceptance is documented. Automated checks passed and
-  representative browser-emulated views were inspected. See the acceptance
-  report for exact evidence and remaining limitations.
+## Implemented milestones and open acceptance
 
-## Next Milestone
+- 018: Semantic road markings include STOP/YIELD controls, longitudinal
+  markings, supported pavement words, and lane-use arrows.
+  Configuration participates in editor history and network JSON.
+- 019: Mobile controls and HUD, Lane Connector, Approach Priority, and
+  generated lane-use signs are implemented.
+  The historical [019 acceptance](./branch-019-final-acceptance.md) records
+  automated and emulated-browser evidence, not physical-device acceptance.
+- 020: Traffic signals, asymmetric road profiles and subsequent signal
+  admission and placement changes are implemented.
+  [Traffic Lights](../features/traffic-lights.md) describes the current model.
+  [020 final acceptance](./branch-020-final-acceptance.md) remains open, as do
+  physical-device and representative performance checks.
+  The [020.6 defect report](./traffic-signal-defects-020-6.md) is historical:
+  later work changed signal grouping, permissive turns, right-on-red and support
+  placement, but does not by itself close the recorded acceptance gaps.
+  Broader road, sign and marking contextual workflows, generalized selection
+  halos and full viewport acceptance remain deferred.
+- 021: Sandbox and Morning Rush use the shared editor and simulation.
+  Morning Rush includes an editable scenario, seeded origin-destination demand,
+  demand weights, location presentation and development diagnostics.
+  See [Morning Rush](../features/morning-rush.md).
+  This is implemented scope, not final gameplay acceptance.
+- 021.4a: An experimental lane-change foundation supports explicit requests,
+  physical trajectories, signaling, gap checks and controlled multi-vehicle
+  execution in `/dev/lane-change`.
+  It is not autonomous gameplay integration.
+  See [Vehicle Routing](../features/vehicle-routing.md).
 
-- 020.1 Traffic Lights is implemented on `develop/020-traffic-lights`. It adds
-  validated fixed-step signal programs, red/yellow/green admission, contextual
-  desktop/mobile controls, scene presentation, and JSON persistence. The
-  internal phase editor is temporarily hidden from players. See
-  [`Traffic Lights`](../features/traffic-lights.md).
-- Automatic program grouping prioritizes compatible opposing straight
-  movements. Narrow junctions can still require long protected-turn cycles.
-- Complete the remaining broader 020.0 contextual editing work separately.
-  Road/sign/marking contextual workflows, generalized selection halos, and full
-  viewport acceptance remain outstanding; their absence does not imply they are
-  implemented by 020.1.
+## Planned lane-change checkpoints
 
-## Deferred Requirements
+Implement one manageable checkpoint at a time.
+Do not enable incomplete functionality in normal gameplay.
 
-- Complete physical-device acceptance for supported mobile devices, including
-  portrait and landscape layouts, safe areas, native touch dispatch, gesture
-  transitions, pointer cancellation, and camera responsiveness.
-- Measure representative simulation and rendering performance at zero, 10, 25,
-  and 50 vehicles on target devices. The approximately 500-vehicle, 60 FPS goal
-  remains a long-term target, not a verified capability.
-- Extend generated sign applicability beyond the implemented lane combinations.
-  Validate sign placement, sight distance, mounting, dimensions, and regulatory
-  compliance before treating generated signs as engineering guidance.
-- Consider overhead lane-use signs and additional jurisdiction-specific sign
-  systems only after separate requirements and approval.
-- Full city development, zoning, broader construction gameplay, accounts,
-  backend services, and cloud saves remain out of scope until separately
-  approved.
+### 021.4b - Marking eligibility
+
+- 021.4b.1: Implement semantic lane-change marking eligibility without changing
+  maneuver admission.
+  Reuse logical boundary identities, existing marking configuration, regional
+  standards and automatic marking interval resolution.
+  Support straight, curved, asymmetric, one-way and bidirectional profiles.
+  Dashed and disabled markings permit crossing on otherwise eligible road
+  sections.
+  Solid and double-solid markings prohibit crossing.
+  Unknown geometry prohibits crossing.
+  The single-solid prohibition is a conservative simulator policy, not a
+  universal US legal claim.
+  Opposing traffic is never an eligible lane-change target.
+- 021.4b.2: Integrate eligibility into maneuver admission and trajectory
+  validation.
+  Check the entire boundary crossing, not just its start, and revalidate after
+  signaling.
+
+The existing configured crossing-interval API returns player overrides only.
+Automatic intervals are currently resolved in the marking construction path.
+The implementation must reconcile both sources and their distance conventions
+without duplicating or inferring semantics from rendered dashes.
+
+### 021.4c - Mandatory lane changes
+
+Start with controlled deterministic development scenarios.
+Plan adjacent lane changes early enough for turns, effective Lane Connector
+restrictions and lane reductions.
+Use the existing physical lane-change infrastructure, preserve intended
+destinations and handle unavailable gaps without collisions or impossible
+routes.
+The existing general detour can choose another destination, so destination
+preservation and scenario completion accounting require explicit validation.
+
+### 021.4d - Discretionary lane changes
+
+After mandatory routing decisions, consider passing slower vehicles, avoiding
+queues, distributing traffic and returning to an appropriate travel lane.
+Prevent excessive switching and oscillation.
+Mandatory routing decisions take precedence.
+
+### 021.4e - Gameplay integration
+
+Before enabling autonomous lane changes in Sandbox or Morning Rush:
+
+- Support active maneuver reconciliation during road and marking edits.
+- Validate spawning and removal behavior and evaluate reservation granularity.
+- Prevent deadlocks, collisions and invalid or silently redirected routes.
+- Verify both gameplay modes through regression and visual acceptance.
+- Measure simulation and rendering performance on representative workloads.
+
+## Deferred and unresolved
+
+- Complete physical mobile acceptance, including native touch, safe areas,
+  orientation changes and camera gestures.
+  Browser emulation is not physical-device acceptance.
+- Measure representative simulation and rendering performance on target
+  devices, including zero, 10, 25 and 50 vehicles.
+- Finish the open 020 signal, visual and lifecycle acceptance scenarios.
+  Signal placement and timings are not certified engineering guidance.
+- Extend generated sign applicability only after separate requirements.
+  Validate placement, sight distance and mounting before making compliance
+  claims.
+- SCHOOL, BUMP and HUMP pavement word templates and overhead lane-use signs are
+  deferred.
+- Dedicated short right-turn lanes, local widening, highway-specific road
+  profiles, other regional standards, larger traffic management systems,
+  pedestrian simulation, full city development, zoning, broader construction
+  gameplay, accounts, backend services and cloud saves require separate
+  approval.

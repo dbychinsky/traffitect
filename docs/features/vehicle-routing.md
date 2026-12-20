@@ -380,8 +380,10 @@ runtime randomness, so fixed-step scenarios remain reproducible.
 These values are simulation parameters and are not traffic-light or
 intersection-priority rules.
 
-Road geometry or topology edits through construction, removal, splitting, Undo,
-or Redo invalidate both route calculations and reset the vehicle simulation.
+In Sandbox, road geometry or topology edits through construction, removal,
+splitting, Undo, or Redo invalidate both route calculations and reset the
+vehicle simulation.
+Morning Rush instead reconciles its active simulation with the edited graph.
 Lane-movement configuration edits, traffic-signal program edits, and STOP/YIELD
 approach-control edits without a geometry change instead reconcile the active
 simulation against the updated LaneGraph and controls.
