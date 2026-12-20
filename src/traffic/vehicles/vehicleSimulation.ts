@@ -13,9 +13,11 @@ import type {
     TrafficDeadlockGroup,
     TrafficSimulationDiagnostics,
     VehicleBlockingState,
+    ExperimentalLaneChangeGeometry,
     VehicleSimulationOptions,
 } from '#/traffic/vehicles/vehicleSimulationTypes';
 export type {
+    ExperimentalLaneChangeGeometry,
     JunctionCrossingStop,
     JunctionSimulationMetrics,
     TrafficDeadlockGroup,
@@ -237,8 +239,8 @@ type LaneChangePreparationResult =
  * Runs multiple vehicles over immutable routes using shared fixed steps.
  */
 export class VehicleSimulation {
-    private readonly experimentalLaneChangeLayout: RoadRenderLayout | null;
-    private readonly experimentalLaneChangeMarkings: LaneChangeMarkingSnapshot | null;
+    private experimentalLaneChangeLayout: RoadRenderLayout | null;
+    private experimentalLaneChangeMarkings: LaneChangeMarkingSnapshot | null;
     private readonly allowsMultiVehicleLaneChanges: boolean;
     private readonly allowsExperimentalOvertaking: boolean;
     private readonly allowsExperimentalTrafficDistribution: boolean;
@@ -432,15 +434,22 @@ export class VehicleSimulation {
 
     /**
      * Replaces the junction stop positions of crossings and STOP or YIELD
-     * lines without touching vehicles.
+     * lines without touching vehicles. It also refreshes experimental lane-change
+     * markings when supplied, without admitting or moving a maneuver.
      *
      * Marking edits use it, so moving or removing paint never resets,
      * teleports, or removes a running vehicle.
      */
-    updateCrossingStops(crossingStops: readonly JunctionCrossingStop[]): void {
+    updateCrossingStops(
+        crossingStops: readonly JunctionCrossingStop[],
+        laneChangeGeometry?: ExperimentalLaneChangeGeometry,
+    ): void {
         const previousStopDistances: ReadonlyMap<string, number> =
             this.crossingStopDistancesByConnection;
         this.simulationOptions = { ...this.simulationOptions, crossingStops };
+        if (laneChangeGeometry !== undefined) {
+            this.updateExperimentalLaneChangeGeometry(laneChangeGeometry);
+        }
         this.crossingStopDistancesByConnection = createCrossingStopDistances(
             this.graph,
             crossingStops,
@@ -452,6 +461,29 @@ export class VehicleSimulation {
             ).keys(),
         );
         this.invalidateStopsAtMovedLines(previousStopDistances);
+    }
+
+    private updateExperimentalLaneChangeGeometry(
+        geometry: ExperimentalLaneChangeGeometry,
+        graph: LaneGraph = this.graph,
+    ): void {
+        if (this.experimentalLaneChangeLayout === null) return;
+
+        const layout: RoadRenderLayout = structuredClone(geometry.layout);
+        const markings: LaneChangeMarkingSnapshot | null =
+            laneChangeMarkingsMatchGeometry(geometry.markings, graph, layout)
+                ? structuredClone(geometry.markings)
+                : null;
+
+        this.experimentalLaneChangeLayout = layout;
+        this.experimentalLaneChangeMarkings = markings;
+        this.simulationOptions = {
+            ...this.simulationOptions,
+            experimentalLaneChangeLayout: layout,
+            ...(markings === null
+                ? { experimentalLaneChangeMarkings: undefined }
+                : { experimentalLaneChangeMarkings: markings }),
+        };
     }
 
     private invalidateStopsAtMovedLines(
@@ -477,9 +509,13 @@ export class VehicleSimulation {
     }
 
     /**
-     * Rebuilds the simulation graph after lane-use permissions change.
+     * Rebuilds the simulation graph after road geometry or lane-use changes.
      *
-     * Vehicles on lanes are rerouted from their exact current lane position.
+     * Vehicles on unchanged lanes are rerouted from their exact current lane
+     * position. Signaling maneuvers are cancelled before lateral movement.
+     * Executing maneuvers keep their captured trajectory when both lane
+     * geometries remain unchanged. Otherwise they wait in place without holding
+     * a reservation and resume only after compatible lane geometry returns.
      * Vehicles that have already entered a removed connection keep that
      * connection until they exit it, so an admitted movement is never stopped
      * or teleported inside a junction.
@@ -487,10 +523,15 @@ export class VehicleSimulation {
     reconcileLaneGraph(
         nextGraph: LaneGraph,
         options: VehicleSimulationOptions,
+        laneChangeGeometry?: ExperimentalLaneChangeGeometry,
     ): VehicleSimulation {
-        if (this.experimentalLaneChangeLayout !== null) {
-            throw new Error(
-                'Cannot reconcile an experimental lane-change simulation.',
+        if (
+            laneChangeGeometry !== undefined &&
+            this.experimentalLaneChangeLayout !== null
+        ) {
+            this.updateExperimentalLaneChangeGeometry(
+                laneChangeGeometry,
+                nextGraph,
             );
         }
         const admittedConnectionGraph: LaneGraph =
@@ -554,16 +595,77 @@ export class VehicleSimulation {
         );
 
         for (const runtime of this.vehicles.values()) {
+            const laneChange: VehicleLaneChange | null = runtime.laneChange;
+            if (laneChange?.phase === 'signaling') {
+                const cancelledRuntime: VehicleRuntime = {
+                    ...runtime,
+                    laneChange: null,
+                    suspendedLaneChange: null,
+                };
+                if (
+                    !hasSameRuntimeCurrentLaneGeometry(
+                        cancelledRuntime,
+                        this.graph,
+                        admittedConnectionGraph,
+                    )
+                ) {
+                    nextSimulation.retainWaitingVehicle(
+                        cancelledRuntime,
+                        null,
+                        this.graph,
+                    );
+                    continue;
+                }
+            }
+
             const restoredRoute: ReconciledVehicleRoute | null =
                 createReconciledVehicleRoute(
-                    runtime,
+                    laneChange?.phase === 'signaling'
+                        ? { ...runtime, laneChange: null }
+                        : runtime,
                     nextGraph,
                     this.graph,
                     this.vehiclesWaitingForRoute.has(runtime.currentVehicle.id),
                 );
 
+            const maneuver: VehicleLaneChange | null =
+                laneChange?.phase === 'executing'
+                    ? laneChange
+                    : runtime.suspendedLaneChange;
+            if (maneuver !== null) {
+                const canContinue: boolean =
+                    restoredRoute !== null &&
+                    hasSameLaneChangeGeometry(
+                        runtime,
+                        maneuver,
+                        this.graph,
+                        nextGraph,
+                    ) &&
+                    nextSimulation.restoreExecutingLaneChangeRuntime(
+                        runtime,
+                        maneuver,
+                        restoredRoute,
+                        this.vehiclesWaitingForRoute.has(
+                            runtime.currentVehicle.id,
+                        ),
+                    );
+                if (!canContinue) {
+                    nextSimulation.retainWaitingVehicle(
+                        runtime,
+                        maneuver,
+                        this.graph,
+                    );
+                }
+                continue;
+            }
+
             if (
                 restoredRoute === null ||
+                !hasSameRuntimeCurrentLaneGeometry(
+                    runtime,
+                    this.graph,
+                    admittedConnectionGraph,
+                ) ||
                 !nextSimulation.restoreVehicleRuntime(
                     runtime,
                     restoredRoute,
@@ -576,7 +678,11 @@ export class VehicleSimulation {
                           ),
                 )
             ) {
-                nextSimulation.retainWaitingVehicle(runtime);
+                nextSimulation.retainWaitingVehicle(
+                    runtime,
+                    runtime.suspendedLaneChange,
+                    this.graph,
+                );
             }
         }
 
@@ -976,6 +1082,16 @@ export class VehicleSimulation {
                 metrics,
                 sourceStartProgress: vehicle.progress,
                 sourceDistance: longitudinalDistance,
+                sourceLaneGeometry: Object.freeze(
+                    source.centerline.map((point) =>
+                        Object.freeze({ ...point }),
+                    ),
+                ),
+                targetLaneGeometry: Object.freeze(
+                    target.centerline.map((point) =>
+                        Object.freeze({ ...point }),
+                    ),
+                ),
                 continuation,
                 continuationPaths,
                 progress: 0,
@@ -1395,6 +1511,17 @@ export class VehicleSimulation {
     }
 
     /**
+     * Returns a detached route snapshot, including its original destination.
+     */
+    getVehicleRoute(vehicleId: VehicleId): VehicleRoute | null {
+        const route: VehicleRoute | null | undefined =
+            this.vehicles.get(vehicleId)?.route;
+        return route === null || route === undefined
+            ? null
+            : structuredClone(route);
+    }
+
+    /**
      * Returns the latest deterministic state for every vehicle.
      */
     getVehicles(): readonly Vehicle[] {
@@ -1573,6 +1700,11 @@ export class VehicleSimulation {
         restoredRuntime.headlightFlashElapsedSeconds =
             runtime.headlightFlashElapsedSeconds;
         restoredRuntime.isGratitudePending = runtime.isGratitudePending;
+        restoredRuntime.mandatoryTurnIntent = runtime.mandatoryTurnIntent;
+        restoredRuntime.mandatoryTurnRetrySeconds =
+            runtime.mandatoryTurnRetrySeconds;
+        restoredRuntime.discretionaryLaneChangeCooldownSeconds =
+            runtime.discretionaryLaneChangeCooldownSeconds;
         restoredRuntime.reactionDelayRemainingSeconds =
             runtime.reactionDelayRemainingSeconds;
         restoredRuntime.standstillSeconds = runtime.standstillSeconds;
@@ -1593,6 +1725,55 @@ export class VehicleSimulation {
             this.vehiclesWaitingForRoute.add(vehicle.id);
         }
         this.vehicles.set(vehicle.id, restoredRuntime);
+        return true;
+    }
+
+    private restoreExecutingLaneChangeRuntime(
+        runtime: VehicleRuntime,
+        maneuver: VehicleLaneChange,
+        restoredRoute: ReconciledVehicleRoute,
+        wasWaitingForRoute: boolean,
+    ): boolean {
+        const routePaths: readonly VehicleRoutePath[] =
+            resolveVehicleRoutePaths(this.graph, restoredRoute.route);
+        if (
+            routePaths.length !== restoredRoute.route.steps.length ||
+            routePaths[0]?.step.kind !== 'lane' ||
+            routePaths[0].step.id !== maneuver.sourceLaneId
+        ) {
+            return false;
+        }
+
+        const continuation: ReconciledLaneChangeContinuation | null =
+            createReconciledLaneChangeContinuation(this.graph, maneuver);
+        if (continuation === null) return false;
+
+        const currentVehicle: Vehicle = wasWaitingForRoute
+            ? Object.freeze({
+                  ...runtime.currentVehicle,
+                  movementState: this.isPausedByUser ? 'paused' : 'running',
+                  speed: 0,
+              })
+            : runtime.currentVehicle;
+        const restoredRuntime: VehicleRuntime = {
+            ...runtime,
+            currentVehicle,
+            previousVehicle: wasWaitingForRoute
+                ? currentVehicle
+                : runtime.previousVehicle,
+            route: restoredRoute.route,
+            routePaths,
+            routeStepIndex: 0,
+            laneChange: {
+                ...maneuver,
+                continuation: continuation.route,
+                continuationPaths: continuation.paths,
+                continuationShouldPause: continuation.shouldPause,
+            },
+            suspendedLaneChange: null,
+            waitingLaneGeometry: null,
+        };
+        this.vehicles.set(currentVehicle.id, restoredRuntime);
         return true;
     }
 
@@ -1640,7 +1821,28 @@ export class VehicleSimulation {
         );
     }
 
-    private retainWaitingVehicle(runtime: VehicleRuntime): void {
+    private retainWaitingVehicle(
+        runtime: VehicleRuntime,
+        suspendedLaneChange: VehicleLaneChange | null = runtime.suspendedLaneChange,
+        previousGraph: LaneGraph = this.graph,
+    ): void {
+        const currentLaneId: string | undefined =
+            runtime.currentVehicle.path?.kind === 'lane'
+                ? runtime.currentVehicle.path.id
+                : undefined;
+        const waitingLane: Lane | undefined =
+            currentLaneId === undefined
+                ? undefined
+                : previousGraph.lanes.find((lane) => lane.id === currentLaneId);
+        const waitingLaneGeometry: readonly RoadPoint[] | null =
+            runtime.waitingLaneGeometry ??
+            (waitingLane === undefined
+                ? null
+                : Object.freeze(
+                      waitingLane.centerline.map((point) =>
+                          Object.freeze({ ...point }),
+                      ),
+                  ));
         const stoppedVehicle: Vehicle = Object.freeze({
             ...runtime.currentVehicle,
             movementState: 'paused',
@@ -1648,6 +1850,9 @@ export class VehicleSimulation {
         });
         this.vehicles.set(stoppedVehicle.id, {
             ...runtime,
+            laneChange: null,
+            suspendedLaneChange,
+            waitingLaneGeometry,
             currentVehicle: stoppedVehicle,
             previousVehicle: stoppedVehicle,
         });
@@ -1693,8 +1898,7 @@ export class VehicleSimulation {
         );
         return routePaths.every(
             (path) =>
-                path.step.kind !== 'lane' ||
-                !reservedLaneIds.has(path.step.id),
+                path.step.kind !== 'lane' || !reservedLaneIds.has(path.step.id),
         );
     }
 
@@ -2888,6 +3092,31 @@ export class VehicleSimulation {
             speed,
         });
         if (!advance.completes) return vehicle;
+        if (maneuver.continuationShouldPause === true) {
+            runtime.route = maneuver.continuation;
+            runtime.routePaths = maneuver.continuationPaths;
+            runtime.routeStepIndex = 0;
+            runtime.laneChange = null;
+            this.vehiclesWaitingForRoute.add(vehicle.id);
+            const targetPath: VehicleRoutePath | undefined =
+                maneuver.continuationPaths[0];
+            if (targetPath === undefined) {
+                return Object.freeze({
+                    ...vehicle,
+                    movementState: 'paused',
+                    speed: 0,
+                });
+            }
+            return createVehicleOnPath(
+                vehicle.id,
+                targetPath,
+                0,
+                'paused',
+                0,
+                runtime.dynamics,
+                vehicle.vehicleTypeId,
+            );
+        }
         const intendedRoute: VehicleRoute | null = runtime.mandatoryTurnIntent;
         if (
             intendedRoute !== null &&
@@ -3011,14 +3240,12 @@ export class VehicleSimulation {
             path.metrics.length - getAbsoluteLaneProgress(runtime);
         if (
             remainingLaneDistance <
-            OVERTAKING_MINIMUM_MANEUVER_DISTANCE +
-                OVERTAKING_LANE_END_BUFFER
+            OVERTAKING_MINIMUM_MANEUVER_DISTANCE + OVERTAKING_LANE_END_BUFFER
         ) {
             return;
         }
-        const leader: VehicleRuntime | undefined = this.findOvertakingLeader(
-            runtime,
-        );
+        const leader: VehicleRuntime | undefined =
+            this.findOvertakingLeader(runtime);
         if (leader === undefined) return;
         const request = this.requestLaneChange(
             runtime.currentVehicle.id,
@@ -3049,7 +3276,8 @@ export class VehicleSimulation {
         for (const candidate of this.vehicles.values()) {
             if (
                 candidate.currentVehicle.id === runtime.currentVehicle.id ||
-                candidate.currentVehicle.speed < OVERTAKING_MINIMUM_LEADER_SPEED ||
+                candidate.currentVehicle.speed <
+                    OVERTAKING_MINIMUM_LEADER_SPEED ||
                 candidate.currentVehicle.speed +
                     OVERTAKING_MINIMUM_SPEED_ADVANTAGE >=
                     runtime.currentVehicle.speed
@@ -3154,10 +3382,7 @@ export class VehicleSimulation {
             runtime.routePaths[runtime.routeStepIndex];
         const destination: RoutingLanePosition | undefined =
             runtime.route?.destination;
-        if (
-            currentPath?.step.kind !== 'lane' ||
-            destination === undefined
-        ) {
+        if (currentPath?.step.kind !== 'lane' || destination === undefined) {
             return;
         }
         const currentDelay: number = estimateLaneTrafficDelaySeconds({
@@ -3270,10 +3495,7 @@ export class VehicleSimulation {
                           },
                       ];
             });
-        return preservesRouteMovements(
-            currentMovements,
-            candidateMovements,
-        );
+        return preservesRouteMovements(currentMovements, candidateMovements);
     }
 
     private getRouteMovements(
@@ -3511,6 +3733,147 @@ interface ReconciledVehicleRoute {
     readonly initialDistance: number;
     readonly route: VehicleRoute;
     readonly shouldPause: boolean;
+}
+
+interface ReconciledLaneChangeContinuation {
+    readonly paths: readonly VehicleRoutePath[];
+    readonly route: VehicleRoute;
+    readonly shouldPause: boolean;
+}
+
+function hasSameRuntimeCurrentLaneGeometry(
+    runtime: VehicleRuntime,
+    previousGraph: LaneGraph,
+    graph: LaneGraph,
+): boolean {
+    const currentPath: VehicleRoutePath | undefined =
+        runtime.routePaths[runtime.routeStepIndex];
+    if (runtime.currentVehicle.path === null) return true;
+    if (
+        currentPath === undefined ||
+        currentPath.step.kind !== runtime.currentVehicle.path.kind ||
+        currentPath.step.id !== runtime.currentVehicle.path.id
+    ) {
+        return false;
+    }
+
+    if (currentPath.step.kind === 'lane') {
+        const previousLane: Lane | undefined = previousGraph.lanes.find(
+            (candidate) => candidate.id === currentPath.step.id,
+        );
+        const lane: Lane | undefined = graph.lanes.find(
+            (candidate) => candidate.id === currentPath.step.id,
+        );
+        const previousCenterline: readonly RoadPoint[] | undefined =
+            runtime.waitingLaneGeometry ?? previousLane?.centerline;
+        return (
+            previousCenterline !== undefined &&
+            lane !== undefined &&
+            areSameLaneGeometry(previousCenterline, lane.centerline)
+        );
+    }
+
+    const previousTrajectory = previousGraph.trajectories.find(
+        (candidate) => candidate.connectionId === currentPath.step.id,
+    );
+    const trajectory = graph.trajectories.find(
+        (candidate) => candidate.connectionId === currentPath.step.id,
+    );
+    return (
+        previousTrajectory !== undefined &&
+        trajectory !== undefined &&
+        areSameRoadPathPoints(previousTrajectory.points, trajectory.points)
+    );
+}
+
+function hasSameLaneChangeGeometry(
+    runtime: VehicleRuntime,
+    maneuver: VehicleLaneChange,
+    previousGraph: LaneGraph,
+    graph: LaneGraph,
+): boolean {
+    const sourcePath: VehicleRoutePath | undefined =
+        runtime.routePaths[runtime.routeStepIndex];
+    const targetPath: VehicleRoutePath | undefined =
+        maneuver.continuationPaths[0];
+    const sourceLane: Lane | undefined = graph.lanes.find(
+        (candidate) => candidate.id === maneuver.sourceLaneId,
+    );
+    const targetLane: Lane | undefined = graph.lanes.find(
+        (candidate) => candidate.id === maneuver.targetLaneId,
+    );
+    const previousSourceLane: Lane | undefined = previousGraph.lanes.find(
+        (candidate) => candidate.id === maneuver.sourceLaneId,
+    );
+    const previousTargetLane: Lane | undefined = previousGraph.lanes.find(
+        (candidate) => candidate.id === maneuver.targetLaneId,
+    );
+    const sourceGeometry: readonly RoadPoint[] | undefined =
+        maneuver.sourceLaneGeometry ?? previousSourceLane?.centerline;
+    const targetGeometry: readonly RoadPoint[] | undefined =
+        maneuver.targetLaneGeometry ?? previousTargetLane?.centerline;
+    return (
+        sourcePath?.step.kind === 'lane' &&
+        sourcePath.step.id === maneuver.sourceLaneId &&
+        targetPath?.step.kind === 'lane' &&
+        targetPath?.step.id === maneuver.targetLaneId &&
+        sourceGeometry !== undefined &&
+        targetGeometry !== undefined &&
+        sourceLane !== undefined &&
+        targetLane !== undefined &&
+        areSameLaneGeometry(sourceGeometry, sourceLane.centerline) &&
+        areSameLaneGeometry(targetGeometry, targetLane.centerline)
+    );
+}
+
+function createReconciledLaneChangeContinuation(
+    graph: LaneGraph,
+    maneuver: VehicleLaneChange,
+): ReconciledLaneChangeContinuation | null {
+    const start: RoutingLanePosition =
+        maneuver.continuation.start?.laneId === maneuver.targetLaneId
+            ? maneuver.continuation.start
+            : {
+                  distance:
+                      maneuver.sourceStartProgress + maneuver.sourceDistance,
+                  laneId: maneuver.targetLaneId,
+              };
+    const destination: RoutingLanePosition | undefined =
+        maneuver.continuation.destination;
+    if (destination !== undefined) {
+        const result = findShortestRoute(graph, start, destination);
+        if (result.success) {
+            const route: VehicleRoute = createVehicleRouteFromCalculatedRoute(
+                result.route,
+            );
+            const paths: readonly VehicleRoutePath[] = resolveVehicleRoutePaths(
+                graph,
+                route,
+            );
+            if (
+                paths.length === route.steps.length &&
+                paths[0]?.step.kind === 'lane' &&
+                paths[0].step.id === maneuver.targetLaneId
+            ) {
+                return { paths, route, shouldPause: false };
+            }
+        }
+    }
+
+    const route: VehicleRoute = {
+        ...(destination === undefined ? {} : { destination }),
+        start,
+        steps: Object.freeze([{ id: maneuver.targetLaneId, kind: 'lane' }]),
+    };
+    const paths: readonly VehicleRoutePath[] = resolveVehicleRoutePaths(
+        graph,
+        route,
+    );
+    return paths.length === 1 &&
+        paths[0]?.step.kind === 'lane' &&
+        paths[0].step.id === maneuver.targetLaneId
+        ? { paths, route, shouldPause: true }
+        : null;
 }
 
 function createAdmittedConnectionGraph(

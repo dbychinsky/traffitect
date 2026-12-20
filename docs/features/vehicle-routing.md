@@ -114,8 +114,23 @@ Gap acceptance is evaluated again when signaling ends.
 The reservation is deliberately conservative: it holds whole lanes rather than
 a longitudinal gap, so two maneuvers far apart on the same lanes are still
 rejected.
-Gap-based reservations, spawning during an active maneuver, and network
-reconciliation remain unavailable in experimental simulations.
+Gap-based reservations remain unavailable in experimental simulations.
+
+Road and marking edits reconcile experimental maneuvers by phase.
+An edit during signaling cancels the maneuver before lateral movement and
+releases its reservation.
+An executing maneuver retains its captured trajectory when the source and
+target lane geometry is unchanged; its continuation is rebuilt from the target
+lane toward the original destination.
+Marking edits refresh the snapshot used by future requests but do not invalidate
+a trajectory already being executed.
+If an edit changes or removes either occupied lane, the vehicle stops at its
+exact current position and releases the reservation.
+Undo or Redo can resume the saved trajectory only after both lane geometries
+match again.
+If a Lane Connector edit makes the original destination unreachable, the
+vehicle completes the physical lane change and waits on the target lane with
+its destination retained until a route becomes available.
 
 ### Lane-change visual acceptance
 
@@ -422,10 +437,9 @@ runtime randomness, so fixed-step scenarios remain reproducible.
 These values are simulation parameters and are not traffic-light or
 intersection-priority rules.
 
-In Sandbox, road geometry or topology edits through construction, removal,
-splitting, Undo, or Redo invalidate both route calculations and reset the
-vehicle simulation.
-Morning Rush instead reconciles its active simulation with the edited graph.
+In both Sandbox and Morning Rush, road geometry or topology edits through
+construction, removal, splitting, Undo, or Redo reconcile the active simulation
+with the edited graph.
 Lane-movement configuration edits, traffic-signal program edits, and STOP/YIELD
 approach-control edits without a geometry change instead reconcile the active
 simulation against the updated LaneGraph and controls.
@@ -436,6 +450,8 @@ keep both route calculations.
 They preserve compatible vehicle runtimes and positions, simulation progress,
 pause state, and applicable courtesy and deadlock diagnostics. Vehicles whose
 routes become unavailable wait in place and can resume if a valid route returns.
+Vehicles on changed lane geometry remain at their exact pre-edit position rather
+than being projected onto the replacement lane.
 
 The automatic generator is rebuilt from the updated LaneGraph before it attempts
 another spawn. The selected endpoints remain visible to the routing controls,

@@ -21,6 +21,7 @@ import {
 import type { VehicleSimulationOptions } from '#/traffic/vehicles/vehicleSimulationTypes';
 import type { LaneChangeDirection } from '#/traffic/lanes/laneAdjacency';
 import { DISTANCE_EPSILON } from '#/traffic/vehicles/vehicleSimulationConstants';
+import type { RoadPoint } from '#/roads/model';
 
 /**
  * Stores one explicitly requested experimental lane change.
@@ -34,8 +35,13 @@ export interface VehicleLaneChange {
     signalRemainingSeconds: number;
     readonly sourceStartProgress: number;
     readonly sourceDistance: number;
+    /** Lane snapshots used to resume only when an edit restores both lanes. */
+    readonly sourceLaneGeometry?: readonly RoadPoint[];
+    readonly targetLaneGeometry?: readonly RoadPoint[];
     readonly continuation: VehicleRoute;
     readonly continuationPaths: readonly VehicleRoutePath[];
+    /** Holds the vehicle on the target lane if the destination is unreachable. */
+    readonly continuationShouldPause?: boolean;
     progress: number;
 }
 
@@ -88,6 +94,10 @@ export function resolveLaneChangeAdvance(
 
 export interface VehicleRuntime {
     laneChange: VehicleLaneChange | null;
+    /** An interrupted executing maneuver that has no active lane reservation. */
+    suspendedLaneChange: VehicleLaneChange | null;
+    /** Lane centerline to match before resuming a vehicle held by a road edit. */
+    waitingLaneGeometry: readonly RoadPoint[] | null;
     overtaking: VehicleOvertaking | null;
     /** Simulated delay before another discretionary lane change is considered. */
     discretionaryLaneChangeCooldownSeconds: number;
@@ -263,6 +273,8 @@ export function createVehicleRuntime(
 
         return {
             laneChange: null,
+            suspendedLaneChange: null,
+            waitingLaneGeometry: null,
             overtaking: null,
             discretionaryLaneChangeCooldownSeconds: 0,
             mandatoryTurnIntent: null,
@@ -300,6 +312,8 @@ export function createVehicleRuntime(
 
     return {
         laneChange: null,
+        suspendedLaneChange: null,
+        waitingLaneGeometry: null,
         overtaking: null,
         discretionaryLaneChangeCooldownSeconds: 0,
         mandatoryTurnIntent: null,

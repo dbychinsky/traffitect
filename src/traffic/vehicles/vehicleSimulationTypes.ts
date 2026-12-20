@@ -88,6 +88,14 @@ export interface JunctionCrossingStop {
 }
 
 /**
+ * Supplies fresh road and marking snapshots without enabling lane changes.
+ */
+export interface ExperimentalLaneChangeGeometry {
+    readonly layout: RoadRenderLayout;
+    readonly markings: LaneChangeMarkingSnapshot;
+}
+
+/**
  * Configures deterministic movement for a vehicle simulation instance.
  */
 export interface VehicleSimulationOptions {

@@ -7,9 +7,10 @@
   Foundation, 021.4b marking eligibility, 021.4c turn planning, and initial
   021.4d discretionary passing.
 - Handoff baseline: `a304b14` - Fix lane change trajectory visualization.
-- Current checkpoint: 021.4e.1 route-aware spawning during active lane changes.
-- Next checkpoint: 021.4e.2 reconciliation of active maneuvers with road and
-  marking edits.
+- Current checkpoint: 021.4e.2 reconciliation of active maneuvers with road and
+  marking edits, implemented and regression tested.
+- Next checkpoint: validate gameplay-mode integration and performance before
+  enabling autonomous lane changes.
   See the [roadmap](./roadmap.md) for the approved sequence.
 
 ## Verified implementation
@@ -68,6 +69,23 @@
 - New vehicles may spawn during an active lane change when their complete route
   does not use either lane reserved by an active maneuver.
   The route-wide check is conservative and remains in the experimental scope.
+- Road, lane-connector, and marking edits reconcile active experimental
+  maneuvers.
+  Signaling maneuvers are cancelled before lateral movement and their
+  reservations are released.
+  Executing maneuvers keep their captured trajectory when both lane geometries
+  remain unchanged, and their continuation is rebuilt toward the original
+  destination.
+  If either occupied lane changes or disappears, the vehicle is held at its
+  exact current position without a reservation.
+  Undo can resume the saved maneuver only after both original lane geometries
+  return.
+  A destination disconnected during an executing maneuver is preserved and the
+  vehicle waits on the target lane after finishing the physical transition.
+- Editor browser acceptance covers road construction and removal, marking
+  changes, Lane Connector edits, Undo, and Redo.
+  Paused automatic traffic remains present at the same positions during road
+  construction and Lane Connector edits.
 
 ## Limitations and unresolved problems
 
@@ -84,11 +102,11 @@
 - The circumscribed footprint can reject a physically permissible maneuver.
   Snapshot checks cover the simulation's piecewise-linear path, not an
   independently verified swept volume of the original cubic curve.
-- Experimental lane-change simulations reject graph reconciliation even without
-  an active maneuver.
-  A new vehicle route that uses any lane reserved by an active maneuver is
+- A new vehicle route that uses any lane reserved by an active maneuver is
   rejected until the reservation ends; disjoint routes may spawn.
   Reservations hold entire lanes rather than longitudinal gaps.
+  Experimental lane changes cannot currently be started through the editor UI;
+  active maneuver reconciliation is therefore covered by simulation tests.
   Production-scale performance is unverified.
 - Existing rerouting can choose an alternative network exit if the original
   destination is unavailable.
@@ -112,12 +130,12 @@
 
 ## Next checkpoint acceptance
 
-- Reconcile active maneuvers with road and marking edits before gameplay
-  integration.
-- Validate route-preserving spawn behavior, removal, deadlock and collision
-  handling.
+- Validate route-preserving spawn behavior, route restrictions, deadlock, and
+  collision handling in Sandbox and Morning Rush.
+- Add browser acceptance for autonomous lane changes when an editor or gameplay
+  entry point is available.
 - Measure performance on representative workloads.
-- Keep any future autonomous behavior out of normal gameplay until 021.4e
+- Keep autonomous lane changes out of normal gameplay until the full 021.4e
   acceptance is complete.
 
 ## References

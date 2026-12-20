@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ApproachControl } from '#/roads/markings/roadMarkingConfiguration';
 import { createRoadNetwork, type RoadNetwork } from '#/roads/network';
+import type { LaneMovementConfiguration } from '#/traffic/lanes/laneMovementConfiguration';
 import {
     classifyNetworkSimulationChange,
     hasApproachControlsChangedWithoutGeometry,
@@ -66,6 +67,30 @@ describe('classifyNetworkSimulationChange', () => {
         );
     });
 
+    it('reconciles an explicit Lane Connector edit as a lane-movement change', () => {
+        const network = createRoadNetwork();
+        const laneMovement: LaneMovementConfiguration = {
+            arrowVisibility: 'hidden',
+            destinations: [],
+            direction: 'forward',
+            laneIndex: 0,
+            mode: 'explicit',
+            nodeId: 'junction',
+            segmentId: 'approach',
+        };
+        const edited: RoadNetwork = {
+            ...network,
+            markingConfiguration: {
+                crosswalks: [],
+                laneMovements: [laneMovement],
+            },
+        };
+
+        expect(classifyNetworkSimulationChange(network, edited)).toBe(
+            'lane-movements',
+        );
+    });
+
     it('reconciles controls after an approach-control-only edit', () => {
         const network: RoadNetwork = withApproachControls(
             createRoadNetwork(),
@@ -117,7 +142,7 @@ describe('classifyNetworkSimulationChange', () => {
         ).toBe('controls');
     });
 
-    it('resets the simulation after a geometry edit', () => {
+    it('rebuilds the simulation graph after a geometry edit', () => {
         const network = createRoadNetwork();
 
         expect(
@@ -125,7 +150,7 @@ describe('classifyNetworkSimulationChange', () => {
                 ...network,
                 segments: [...network.segments],
             }),
-        ).toBe('reset');
+        ).toBe('road-geometry');
     });
 });
 

@@ -152,6 +152,62 @@ test('A10 verifies automatic traffic movement and controls on a straight 1+2 roa
     });
 });
 
+test('A10 preserves paused live traffic across road construction, Undo and Redo', async ({
+    page,
+}, testInfo) => {
+    test.setTimeout(90_000);
+    await buildStraightAsymmetricRoad(page, testInfo, false);
+    await startAndObserveAutomaticTraffic(page, testInfo);
+    await page.getByRole('button', { name: 'Pause', exact: true }).click();
+    const beforeEdit = await inspectTrafficSession(page);
+    const beforeVehicles = getLiveVehiclePositions(beforeEdit);
+    const beforeSegmentCount = (await inspectRoadNetwork(page)).segments.length;
+    expect(beforeVehicles.length).toBeGreaterThan(0);
+
+    await selectRoadTool(page, 'Two-lane road');
+    await constructRoad(
+        page,
+        testInfo,
+        { x: 10, z: 8 },
+        { x: 18, z: 8 },
+        'two-lane',
+        2,
+    );
+    await expect
+        .poll(async () =>
+            getLiveVehiclePositions(await inspectTrafficSession(page)),
+        )
+        .toEqual(beforeVehicles);
+    expect((await inspectRoadNetwork(page)).segments).toHaveLength(
+        beforeSegmentCount + 1,
+    );
+
+    await page.getByRole('button', { name: 'Undo last road action' }).click();
+    await expect
+        .poll(async () =>
+            getLiveVehiclePositions(await inspectTrafficSession(page)),
+        )
+        .toEqual(beforeVehicles);
+    expect((await inspectRoadNetwork(page)).segments).toHaveLength(
+        beforeSegmentCount,
+    );
+
+    await page.getByRole('button', { name: 'Redo last road action' }).click();
+    await expect
+        .poll(async () =>
+            getLiveVehiclePositions(await inspectTrafficSession(page)),
+        )
+        .toEqual(beforeVehicles);
+    expect((await inspectRoadNetwork(page)).segments).toHaveLength(
+        beforeSegmentCount + 1,
+    );
+
+    await testInfo.attach('live-road-edit-traffic-snapshot', {
+        body: JSON.stringify(await inspectTrafficSession(page), null, 2),
+        contentType: 'application/json',
+    });
+});
+
 test('A10 moves and completes routes in the reversed straight 2+1 orientation', async ({
     page,
 }, testInfo) => {
@@ -605,4 +661,16 @@ function getObservableTrafficState(
         activeVehicles: snapshot.activeVehicles,
         simulationTimeSeconds: snapshot.simulationTimeSeconds,
     };
+}
+
+function getLiveVehiclePositions(
+    snapshot: E2ETrafficSessionSnapshot,
+): readonly {
+    readonly id: string;
+    readonly path: E2ETrafficVehicle['path'];
+    readonly position: E2ETrafficVehicle['position'];
+}[] {
+    return snapshot.activeVehicles
+        .map(({ id, path, position }) => ({ id, path, position }))
+        .sort((first, second) => first.id.localeCompare(second.id));
 }

@@ -141,9 +141,19 @@ Mandatory routing decisions take precedence.
   Verify that disjoint routes can spawn, conflicting routes are rejected, and
   removal or completion releases the restriction for later retries.
 - 021.4e.2: Reconcile road and marking edits with active lane changes.
-  Define safe behavior separately for signaling and executing maneuvers, and
-  rebuild lane-change geometry and marking snapshots without teleporting or
-  leaving stale reservations.
+  Signaling maneuvers are cancelled before lateral movement and release both
+  lane reservations.
+  Executing maneuvers keep their captured trajectory when the source and target
+  lane geometry remains unchanged; rebuild the continuation toward the original
+  destination and refresh the marking snapshot for later maneuvers.
+  If either occupied lane changes or disappears, hold the vehicle at its exact
+  current position without a reservation.
+  Resume the saved trajectory only after Undo or Redo restores compatible lane
+  geometry.
+  If a connector edit makes the original destination unreachable, complete the
+  physical lane change and wait on the target lane with the destination intact.
+  Verify road construction, removal, marking, Lane Connector, Undo, and Redo
+  through simulation regression tests and browser acceptance.
 
 Before enabling autonomous lane changes in Sandbox or Morning Rush:
 

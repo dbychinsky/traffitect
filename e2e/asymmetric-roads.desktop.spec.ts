@@ -5,6 +5,7 @@ import {
     constructRoad,
     inspectRoadEditor,
     inspectRoadNetwork,
+    inspectTrafficSession,
     openCleanEditor,
     readExportedNetwork,
     reverseAsymmetricOrientation,
@@ -12,6 +13,7 @@ import {
     selectRoadRemovalTool,
     selectConstructionShape,
     selectRoadTool,
+    startAndObserveAutomaticTraffic,
     worldToCanvasPoint,
     type BrowserError,
 } from './support/editor';
@@ -383,6 +385,88 @@ test('A21 edits lane-use movements on an asymmetric approach', async ({
     await page.screenshot({
         path: 'docs/development/images/asymmetric-signs-A21-lane-use.png',
     });
+});
+
+test('A22 updates Lane Connector movements and restores them with Undo and Redo', async ({
+    page,
+}, testInfo) => {
+    await selectRoadTool(page, 'Four-lane road');
+    await constructRoad(
+        page,
+        testInfo,
+        { x: -8, z: 0 },
+        { x: 8, z: 0 },
+        'four-lane',
+        1,
+    );
+    await selectRoadTool(page, 'Two-lane road');
+    await constructRoad(
+        page,
+        testInfo,
+        { x: 0, z: -8 },
+        { x: 0, z: 0 },
+        'two-lane',
+        3,
+    );
+    const graphBefore = await inspectRoadNetwork(page);
+    expect(graphBefore.candidateConnections.length).toBeGreaterThan(0);
+    await startAndObserveAutomaticTraffic(page, testInfo);
+    await page.getByRole('button', { name: 'Pause', exact: true }).click();
+    const liveVehiclesBeforeEdit = getLiveTrafficPositions(
+        await inspectTrafficSession(page),
+    );
+    expect(liveVehiclesBeforeEdit.length).toBeGreaterThan(0);
+
+    await page.getByRole('button', { name: 'Junctions', exact: true }).click();
+    const junction = await worldToCanvasPoint(page, { x: 0, z: 0 });
+    await page.mouse.click(junction.x, junction.y);
+    await page
+        .getByRole('button', { name: 'Lane Connector', exact: true })
+        .click();
+    await expect(
+        page.getByText('Select an incoming lane.', { exact: true }),
+    ).toBeVisible();
+    const incomingLane = await worldToCanvasPoint(page, { x: -0.75, z: 0 });
+    await page.mouse.click(incomingLane.x, incomingLane.y);
+    await expect(
+        page.getByText('Select an outgoing lane to toggle its connection.', {
+            exact: true,
+        }),
+    ).toBeVisible();
+    const outgoingLane = await worldToCanvasPoint(page, { x: 0, z: 0.5 });
+    await page.mouse.click(outgoingLane.x, outgoingLane.y);
+
+    const edited = await readExportedNetwork(page);
+    expect(edited.markingConfiguration?.laneMovements).toHaveLength(1);
+    const graphEdited = await inspectRoadNetwork(page);
+    expect(graphEdited.connections.length).toBeLessThan(
+        graphBefore.connections.length,
+    );
+    await expect
+        .poll(async () =>
+            getLiveTrafficPositions(await inspectTrafficSession(page)),
+        )
+        .toEqual(liveVehiclesBeforeEdit);
+
+    await page.getByRole('button', { name: 'Undo last road action' }).click();
+    expect(
+        (await readExportedNetwork(page)).markingConfiguration?.laneMovements ??
+            [],
+    ).toHaveLength(0);
+    await expect
+        .poll(async () =>
+            getLiveTrafficPositions(await inspectTrafficSession(page)),
+        )
+        .toEqual(liveVehiclesBeforeEdit);
+    await page.getByRole('button', { name: 'Redo last road action' }).click();
+    expect(
+        (await readExportedNetwork(page)).markingConfiguration?.laneMovements,
+    ).toHaveLength(1);
+    await expect
+        .poll(async () =>
+            getLiveTrafficPositions(await inspectTrafficSession(page)),
+        )
+        .toEqual(liveVehiclesBeforeEdit);
 });
 
 test('A11 Undo and Redo restore the road network', async ({
@@ -928,4 +1012,15 @@ function findNodeNear(
         (node) =>
             Math.hypot(node.point.x - point.x, node.point.z - point.z) <= 0.5,
     );
+}
+
+function getLiveTrafficPositions(
+    snapshot: E2ETrafficSessionSnapshot,
+): readonly {
+    readonly id: string;
+    readonly position: E2ETrafficVehicle['position'];
+}[] {
+    return snapshot.activeVehicles
+        .map(({ id, position }) => ({ id, position }))
+        .sort((first, second) => first.id.localeCompare(second.id));
 }

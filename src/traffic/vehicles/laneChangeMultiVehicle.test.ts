@@ -79,9 +79,16 @@ describe('multi-vehicle lane change opt-in', () => {
                 traffic.simulation,
             ).reason,
         ).toBe('spawned');
-        expect(() =>
-            traffic.simulation.reconcileLaneGraph(traffic.graph, {}),
-        ).toThrow('Cannot reconcile');
+        const reconciled: VehicleSimulation =
+            traffic.simulation.reconcileLaneGraph(traffic.graph, {});
+        expect(reconciled.getVehicle('ego')?.position).toEqual(
+            traffic.simulation.getVehicle('ego')?.position,
+        );
+        expect(reconciled.getLaneChange('ego')).toBeNull();
+        expect(reconciled.getLaneChangeReservations()).toEqual([]);
+        expect(reconciled.getVehicleRoute('ego')?.destination).toEqual(
+            traffic.simulation.getVehicleRoute('ego')?.destination,
+        );
     });
 
     it('allows a previously blocked route after the maneuver is removed', () => {

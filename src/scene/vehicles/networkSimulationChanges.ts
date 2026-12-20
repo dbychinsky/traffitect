@@ -13,10 +13,10 @@ import {
  * - `crossing-stops`: only presentation or stop positions changed.
  * - `controls`: signs, approach controls, or signal controllers changed.
  * - `lane-movements`: lane-use rules changed the effective lane graph.
- * - `reset`: road geometry or topology changed.
+ * - `road-geometry`: road geometry or topology changed.
  */
 export type NetworkSimulationChange =
-    'controls' | 'crossing-stops' | 'lane-movements' | 'none' | 'reset';
+    'controls' | 'crossing-stops' | 'lane-movements' | 'none' | 'road-geometry';
 
 /**
  * Classifies a road network edit independently of whether a simulation exists.
@@ -43,7 +43,7 @@ export function classifyNetworkSimulationChange(
 
     return hasOnlyNonSignalMarkingChanges(previous, next)
         ? 'crossing-stops'
-        : 'reset';
+        : 'road-geometry';
 }
 
 /**

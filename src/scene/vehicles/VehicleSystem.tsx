@@ -43,6 +43,7 @@ import {
 } from '#/state/devTrafficInspection';
 import {
     VehicleSimulation,
+    type ExperimentalLaneChangeGeometry,
     type VehicleSimulationOptions,
 } from '#/traffic/vehicles/vehicleSimulation';
 import {
@@ -72,6 +73,7 @@ import {
     buildMapCrosswalks,
     createCrossingStops,
 } from '#/scene/roads/mapCrosswalks';
+import { createLaneChangeMarkingSnapshot } from '#/traffic/lanes/laneChangeMarkingSnapshot';
 import {
     classifyNetworkSimulationChange,
     type NetworkSimulationChange,
@@ -208,6 +210,7 @@ export function VehicleSystem(): ReactElement {
                 simulationRef.current?.updateCrossingStops(
                     createSimulationOptions(network, laneGraph).crossingStops ??
                         [],
+                    createExperimentalLaneChangeGeometry(network, laneGraph),
                 );
                 return;
             case 'controls':
@@ -217,6 +220,10 @@ export function VehicleSystem(): ReactElement {
                         simulationRef.current.reconcileLaneGraph(
                             laneGraph,
                             createSimulationOptions(network, laneGraph),
+                            createExperimentalLaneChangeGeometry(
+                                network,
+                                laneGraph,
+                            ),
                         );
                 }
                 if (
@@ -227,36 +234,22 @@ export function VehicleSystem(): ReactElement {
                         createAutomaticTrafficGenerator(laneGraph);
                 }
                 return;
-            case 'reset':
-                if (gameMode === 'morning-rush') {
-                    if (simulationRef.current !== null) {
-                        simulationRef.current =
-                            simulationRef.current.reconcileLaneGraph(
+            case 'road-geometry':
+                if (simulationRef.current !== null) {
+                    simulationRef.current =
+                        simulationRef.current.reconcileLaneGraph(
+                            laneGraph,
+                            createSimulationOptions(network, laneGraph),
+                            createExperimentalLaneChangeGeometry(
+                                network,
                                 laneGraph,
-                                createSimulationOptions(network, laneGraph),
-                            );
-                    }
-                    return;
+                            ),
+                        );
                 }
-                simulationRef.current = null;
-                automaticTrafficGeneratorRef.current =
-                    createAutomaticTrafficGenerator(laneGraph);
-                clearDevTrafficHistory(
-                    spawnedVehicleIdsRef.current,
-                    observedConnectionIdsRef.current,
-                );
-                spawnAttemptCountRef.current = 0;
-                lastSpawnAttemptReasonRef.current = null;
-                useVehicleDemoStore.getState().setLeaderStopped(false);
-                useVehicleDemoStore.getState().setActiveVehicleCount(0);
-                useVehicleDemoStore
-                    .getState()
-                    .setStatus(
-                        useVehicleDemoStore.getState().automaticTrafficEnabled
-                            ? 'running'
-                            : 'idle',
-                    );
-                useVehicleRoutingStore.getState().invalidateRoute();
+                if (gameMode !== 'morning-rush') {
+                    automaticTrafficGeneratorRef.current =
+                        createAutomaticTrafficGenerator(laneGraph);
+                }
                 return;
         }
     }, [gameMode, laneGraph, network]);
@@ -525,6 +518,31 @@ function createSimulationOptions(
             ),
         rightOnRedPolicy: regionPreset.rightOnRedPolicy,
         trafficSignalControllers: network.trafficSignalControllers,
+    };
+}
+
+function createExperimentalLaneChangeGeometry(
+    network: RoadNetwork,
+    laneGraph: LaneGraph,
+): ExperimentalLaneChangeGeometry {
+    const regionPreset = resolveRegionPreset(
+        useRoadEditorStore.getState().mapSettings.regionId,
+    );
+    const standard: RoadMarkingStandard = getRoadMarkingStandard(
+        regionPreset.roadMarkingStandardId,
+    );
+    const layout = createRoadRenderLayout(network);
+    const crosswalks = buildMapCrosswalks(network, layout, laneGraph, standard);
+
+    return {
+        layout,
+        markings: createLaneChangeMarkingSnapshot(
+            network,
+            laneGraph,
+            layout,
+            crosswalks,
+            regionPreset.roadMarkingStandardId,
+        ),
     };
 }
 
