@@ -153,15 +153,30 @@ undo entry. The tool settings stay for the session.
 A marking edit changes only the marking configuration, so running vehicles
 keep going (see the 018.1 report).
 
-## Future lane-changing integration
+## Lane-changing semantics
 
 `getLongitudinalMarkingSideLines` describes the line a vehicle sees from each
 side: none, dashed, solid, or double solid. `getLongitudinalCrossingIntervals`
 returns the configured intervals of one line with these side lines.
-A future lane-change rule reads them and decides permission through the
-regional traffic policy, for example that the solid side of a solid and dashed
-centre line forbids passing. The data never comes from rendered geometry.
-The current simulation does not read it.
+These configured intervals do not include automatic patterns.
+`resolveSectionLaneDividerIntervals` exposes effective automatic and overridden
+same-direction divider intervals from the existing marking construction path.
+They use section reference-path distances and exclude clipped or crosswalk
+areas.
+`evaluateLaneChangeMarkingEligibility` uses the network, graph, layout,
+effective crosswalks and standard to evaluate a point in untrimmed segment
+distance.
+The input snapshots must describe the same network.
+The query rebuilds marking descriptions and is not designed as a per-frame
+traffic simulation operation.
+Dashed and disabled permit a crossing on an otherwise eligible section.
+Solid and double-solid prohibit it.
+Unknown geometry and opposing or non-adjacent lanes fail closed.
+At a transition, a prohibited neighboring interval takes precedence.
+Single-solid prohibition is a conservative simulator policy, not a universal US
+legal claim.
+This query does not validate the full crossing or change maneuver admission.
+The simulation does not yet read it.
 
 ## Test results
 

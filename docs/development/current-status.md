@@ -4,11 +4,11 @@
 
 - Branch: `develop/021-gameplay-scenario`.
 - Milestone: 021 Gameplay Scenario, with experimental 021.4a Lane Change
-  Foundation implemented in a development-only fixture.
+  Foundation and standalone 021.4b.1 marking eligibility.
 - Handoff baseline: `a304b14` - Fix lane change trajectory visualization.
-- Current task: development handoff and documentation synchronization.
-- Next checkpoint: 021.4b.1 semantic marking eligibility, without integration
-  into maneuver admission.
+- Current checkpoint: 021.4b.1 semantic marking eligibility completed.
+- Next checkpoint: 021.4b.2 integration into maneuver admission and
+  post-signaling revalidation, pending confirmation.
   See the [roadmap](./roadmap.md) for the approved sequence.
 
 ## Verified implementation
@@ -35,6 +35,13 @@
   traffic presets on a straight one-way road.
   Its trajectory overlay follows revalidated geometry independently per
   vehicle and retains successful trajectories for inspection.
+- A standalone marking eligibility query resolves the logical divider and
+  effective automatic and overridden intervals at one segment position.
+  Dashed and disabled are permitted, while solid and double-solid are
+  prohibited.
+  Unknown geometry and opposing lanes fail closed.
+  This policy treats single-solid as prohibited without claiming universal US
+  legal validity.
 
 ## Limitations and unresolved problems
 
@@ -66,18 +73,14 @@
 
 ## Next checkpoint acceptance
 
-- Resolve the same-direction physical lane boundary using existing semantic
-  identities and the effective regional and automatic marking intervals.
-- Permit dashed and disabled intervals on otherwise eligible road sections.
-  Prohibit solid, double-solid, unknown geometry and opposing traffic.
-  Treat single-solid prohibition as simulator policy rather than a legal claim.
-- Cover straight, curved, asymmetric, one-way and bidirectional profiles, both
-  travel directions, automatic and overridden intervals, partial edits and
-  unknown cases with focused tests.
-- Keep this checkpoint independent of maneuver admission.
-  Full-crossing checks and post-signal revalidation belong to 021.4b.2.
-- Describe the data flow, identify risks and run relevant focused tests and
-  static checks before reporting results.
+- Integrate marking eligibility into actual lane-change admission and
+  trajectory validation without enabling autonomous lane changes.
+- Validate the entire boundary crossing, not only the starting position.
+- Revalidate after signaling using current maneuver geometry.
+- Cover changes in marking, segment distance mapping, prohibited intervals,
+  safety regressions and rejection behavior with focused tests.
+- Describe the data flow and risks before implementation.
+  Obtain approval for any significant architectural change.
 
 ## References
 

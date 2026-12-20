@@ -54,11 +54,11 @@ Do not enable incomplete functionality in normal gameplay.
 
 ### 021.4b - Marking eligibility
 
-- 021.4b.1: Implement semantic lane-change marking eligibility without changing
-  maneuver admission.
-  Reuse logical boundary identities, existing marking configuration, regional
-  standards and automatic marking interval resolution.
-  Support straight, curved, asymmetric, one-way and bidirectional profiles.
+- 021.4b.1: Semantic lane-change marking eligibility is implemented as a
+  point query without changing maneuver admission.
+  It reuses logical boundary identities, marking configuration, regional
+  standards and the marking generator's effective intervals.
+  It supports straight, curved, asymmetric, one-way and bidirectional profiles.
   Dashed and disabled markings permit crossing on otherwise eligible road
   sections.
   Solid and double-solid markings prohibit crossing.
@@ -66,15 +66,17 @@ Do not enable incomplete functionality in normal gameplay.
   The single-solid prohibition is a conservative simulator policy, not a
   universal US legal claim.
   Opposing traffic is never an eligible lane-change target.
-- 021.4b.2: Integrate eligibility into maneuver admission and trajectory
+- Next, 021.4b.2: Integrate eligibility into maneuver admission and trajectory
   validation.
   Check the entire boundary crossing, not just its start, and revalidate after
   signaling.
 
 The existing configured crossing-interval API returns player overrides only.
-Automatic intervals are currently resolved in the marking construction path.
-The implementation must reconcile both sources and their distance conventions
-without duplicating or inferring semantics from rendered dashes.
+The point query uses a separate effective-interval result from the marking
+construction path and does not infer semantics from individual rendered dashes.
+It requires consistent network, lane graph, layout and effective crosswalk
+snapshots.
+It does not establish that an entire maneuver is permitted.
 
 ### 021.4c - Mandatory lane changes
 

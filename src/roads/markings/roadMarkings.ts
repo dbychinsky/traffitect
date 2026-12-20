@@ -309,6 +309,17 @@ export interface RoadMarkingLayout {
     readonly standard: RoadMarkingStandard;
 }
 
+/**
+ * Describes an effective same-direction divider interval along a section path.
+ */
+export interface SectionLaneDividerInterval {
+    readonly boundary: LongitudinalMarkingBoundaryId;
+    readonly endDistance: number;
+    readonly pattern: LongitudinalMarkingPattern;
+    readonly sectionId: string;
+    readonly startDistance: number;
+}
+
 const DIRECTION_ARROW_MINIMUM_PATH_LENGTH: number = 1.2;
 const MINIMUM_PATH_LENGTH: number = 0.000001;
 const ROAD_EDGE_SIDES: readonly [-1, 1] = [-1, 1];
@@ -322,6 +333,29 @@ const ROAD_EDGE_SIDES: readonly [-1, 1] = [-1, 1];
 export function buildRoadMarkings(
     layout: RoadRenderLayout,
     options: BuildRoadMarkingsOptions = {},
+): RoadMarkingLayout {
+    return buildRoadMarkingsInternal(layout, options);
+}
+
+/**
+ * Resolves the same divider intervals used to construct section markings.
+ *
+ * Distances follow the section reference path from its start. Gaps outside
+ * resolved intervals are unknown, not disabled markings.
+ */
+export function resolveSectionLaneDividerIntervals(
+    layout: RoadRenderLayout,
+    options: BuildRoadMarkingsOptions,
+): readonly SectionLaneDividerInterval[] {
+    const intervals: SectionLaneDividerInterval[] = [];
+    buildRoadMarkingsInternal(layout, options, intervals);
+    return intervals;
+}
+
+function buildRoadMarkingsInternal(
+    layout: RoadRenderLayout,
+    options: BuildRoadMarkingsOptions,
+    dividerIntervals?: SectionLaneDividerInterval[],
 ): RoadMarkingLayout {
     const standard: RoadMarkingStandard = resolveRoadMarkingStandard(options);
     const markings: RoadMarking[] = [];
@@ -356,6 +390,7 @@ export function buildRoadMarkings(
                 (options.longitudinalOverrides ?? []).filter(
                     (override) => override.sectionId === section.id,
                 ),
+                dividerIntervals,
             ),
         );
     }
@@ -480,6 +515,7 @@ function buildSectionMarkings(
     crosswalks: readonly RoadCrosswalk[],
     trafficControlMarkings: readonly ResolvedTrafficControlMarking[],
     longitudinalOverrides: readonly SectionLongitudinalOverride[] = [],
+    dividerIntervals?: SectionLaneDividerInterval[],
 ): readonly RoadMarking[] {
     // Lane lines end at the junction-side edge of an effective STOP or YIELD
     // marking. An automatic marking sits one regional gap behind the
@@ -555,6 +591,12 @@ function buildSectionMarkings(
         getControlMarkingInset(section.startJunctionId),
         getControlMarkingInset(section.endJunctionId),
         longitudinalOverrides,
+        dividerIntervals,
+        crosswalks.filter(
+            (crosswalk) =>
+                crosswalk.kind === 'segment' &&
+                crosswalk.approach.segmentId === section.id,
+        ),
     );
     const arrows: readonly RoadMarking[] = buildDirectionalArrowMarkings(
         parent,
@@ -785,6 +827,8 @@ function buildProfileLineMarkings(
     dividerStartExtra: number = 0,
     dividerEndExtra: number = 0,
     longitudinalOverrides: readonly SectionLongitudinalOverride[] = [],
+    dividerIntervals?: SectionLaneDividerInterval[],
+    segmentCrosswalks: readonly RoadCrosswalk[] = [],
 ): readonly RoadMarking[] {
     const path: readonly RoadPoint[] | null = normalizeRoadPath(points);
 
@@ -912,6 +956,48 @@ function buildProfileLineMarkings(
                 getDividerOffset(profile, divider, dividerPresentations),
                 dividerPath,
             );
+        const automaticIntervals: readonly PatternInterval[] = [
+            ...solidRanges.map(([from, to]): PatternInterval => ({
+                from,
+                pattern: 'solid',
+                to,
+            })),
+            { from: dashStart, pattern: 'dashed', to: dashEnd },
+        ];
+        if (dividerIntervals !== undefined && idPrefix === 'section') {
+            const boundary = getLongitudinalMarkingBoundaries(
+                profile,
+                standard.edgeInset,
+            ).find(
+                (candidate) =>
+                    candidate.role === 'lane-divider' &&
+                    Math.abs(
+                        candidate.offset -
+                            getDividerOffset(
+                                profile,
+                                divider,
+                                dividerPresentations,
+                            ),
+                    ) <= MINIMUM_PATH_LENGTH,
+            );
+            if (boundary !== undefined) {
+                const intervals = applyPatternOverrides(
+                    automaticIntervals,
+                    dividerOverrides,
+                    startDividerDistance,
+                    endDividerDistance,
+                );
+                collectDividerIntervals(
+                    dividerIntervals,
+                    parentId,
+                    boundary.id,
+                    dividerPath,
+                    centerPathLength,
+                    intervals,
+                    segmentCrosswalks,
+                );
+            }
+        }
 
         if (dividerOverrides.length > 0) {
             markings.push(
@@ -920,16 +1006,7 @@ function buildProfileLineMarkings(
                     parent,
                     dividerPath,
                     applyPatternOverrides(
-                        [
-                            ...solidRanges.map(
-                                ([from, to]): PatternInterval => ({
-                                    from,
-                                    pattern: 'solid',
-                                    to,
-                                }),
-                            ),
-                            { from: dashStart, pattern: 'dashed', to: dashEnd },
-                        ],
+                        automaticIntervals,
                         dividerOverrides,
                         startDividerDistance,
                         endDividerDistance,
@@ -1056,6 +1133,48 @@ function buildProfileLineMarkings(
               );
 
     return doubleSolid === null ? markings : [...markings, doubleSolid];
+}
+
+function collectDividerIntervals(
+    result: SectionLaneDividerInterval[],
+    sectionId: string,
+    boundary: LongitudinalMarkingBoundaryId,
+    path: readonly RoadPoint[],
+    centerLength: number,
+    intervals: readonly PatternInterval[],
+    crosswalks: readonly RoadCrosswalk[],
+): void {
+    const pathLength: number = calculateRoadPathLength(path);
+    for (const interval of intervals) {
+        const markingPath = createMarkingPath(path, interval.from, interval.to);
+        if (markingPath === null) continue;
+        const intersectingCrosswalks = crosswalks.filter((crosswalk) => {
+            const center: number = distanceAlongPath(path, crosswalk.center);
+            const halfDepth: number = standardCrosswalkDepth(crosswalk) / 2;
+            return (
+                center + halfDepth >= markingPath.startDistance &&
+                center - halfDepth <= markingPath.endDistance
+            );
+        });
+        const paths = splitMarkingPath(markingPath, intersectingCrosswalks);
+        for (const part of paths) {
+            result.push({
+                boundary,
+                endDistance: scalePathDistance(
+                    part.endDistance,
+                    pathLength,
+                    centerLength,
+                ),
+                pattern: interval.pattern,
+                sectionId,
+                startDistance: scalePathDistance(
+                    part.startDistance,
+                    pathLength,
+                    centerLength,
+                ),
+            });
+        }
+    }
 }
 
 function buildProfileTransitionMarkings(

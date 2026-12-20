@@ -569,8 +569,10 @@ vehicle data.
   reaches the end of the trajectory hands the vehicle to the target path in
   both.
   This is not enabled in Sandbox or Morning Rush.
-  Marking eligibility, gap-based reservations, autonomous decisions, and
-  active maneuver reconciliation are not implemented.
+  A standalone semantic marking eligibility query exists but is not integrated
+  into maneuver admission.
+  Gap-based reservations, autonomous decisions, and active maneuver
+  reconciliation are not implemented.
   The development-only `/dev/lane-change` page renders this simulation on
   straight and curved four-lane roads.
   It exposes left and right requests, cancellation during signaling, pause,
