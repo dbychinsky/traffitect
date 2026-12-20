@@ -92,6 +92,18 @@ routes.
 The existing general detour can choose another destination, so destination
 preservation and scenario completion accounting require explicit validation.
 
+- 021.4c.1a: A standalone planner resolves the next adjacent lane toward a
+  turn in a separately supplied intended route.
+  It validates the complete route against effective connections and
+  trajectories, and returns the original destination.
+  It does not initiate a maneuver.
+- 021.4c.1b: Integrate intended-route ownership, safe waiting and retry,
+  marking-aware admission, and continuation through the intended turn.
+  Add visual left-turn, right-turn and occupied-target scenarios.
+  Preserve the intended destination even when the ordinary detour would choose
+  a different exit.
+  This checkpoint remains unimplemented.
+
 ### 021.4d - Discretionary lane changes
 
 After mandatory routing decisions, consider passing slower vehicles, avoiding

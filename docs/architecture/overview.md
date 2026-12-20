@@ -529,6 +529,11 @@ vehicle data.
 
 ### Vehicle Movement
 
+- `planMandatoryTurnLane` resolves a next adjacent lane from a separate intended
+  route and the effective LaneGraph.
+  It rejects unavailable route connections and does not request maneuvers.
+  Fixed-step intent ownership, safe waiting, and autonomous execution remain
+  future work.
 - `VehicleSimulation` optionally supports explicit lane-change requests for
   isolated, single-vehicle experiments.
   The option snapshots the lane graph and road layout.
