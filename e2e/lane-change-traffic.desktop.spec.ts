@@ -14,7 +14,7 @@ const VEHICLE_COUNTS: Readonly<Record<string, number>> = {
     'marking-revalidate': 1,
     'mandatory-left': 1,
     'mandatory-right': 1,
-    'mandatory-left-occupied': 2,
+    'mandatory-left-occupied': 4,
 };
 
 test.describe('lane change traffic presets', () => {

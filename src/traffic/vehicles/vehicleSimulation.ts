@@ -2840,6 +2840,19 @@ export class VehicleSimulation {
                     path.step.kind === 'lane',
             );
             if (intendedPathIndex >= 0) {
+                const targetLaneProgress: number =
+                    maneuver.sourceStartProgress +
+                    maneuver.sourceDistance +
+                    getLaneStartOffset(runtime);
+                const intendedRouteStartOffset: number =
+                    intendedPathIndex === 0 &&
+                    intendedRoute.start?.laneId === maneuver.targetLaneId
+                        ? intendedRoute.start.distance
+                        : 0;
+                const handoffProgress: number = Math.max(
+                    0,
+                    targetLaneProgress - intendedRouteStartOffset,
+                );
                 runtime.route = intendedRoute;
                 runtime.routePaths = intendedPaths;
                 runtime.routeStepIndex = intendedPathIndex;
@@ -2847,7 +2860,7 @@ export class VehicleSimulation {
                 const targetVehicle: Vehicle = createVehicleOnPath(
                     vehicle.id,
                     intendedPaths[intendedPathIndex],
-                    0,
+                    handoffProgress,
                     'running',
                     speed,
                     runtime.dynamics,
