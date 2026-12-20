@@ -12,6 +12,9 @@ const VEHICLE_COUNTS: Readonly<Record<string, number>> = {
     'marking-dashed': 1,
     'marking-solid': 1,
     'marking-revalidate': 1,
+    'mandatory-left': 1,
+    'mandatory-right': 1,
+    'mandatory-left-occupied': 2,
 };
 
 test.describe('lane change traffic presets', () => {
@@ -345,9 +348,11 @@ async function openPreset(page: Page, preset: string): Promise<void> {
         page.getByRole('button', { name: 'Resume', exact: true }),
     ).toBeVisible();
     await expect(page.getByTestId('maneuver-phase')).toHaveText('idle');
-    await expect(
-        page.getByRole('button', { name: 'Change lane left' }),
-    ).toBeEnabled();
+    const changeButton =
+        preset === 'mandatory-right'
+            ? page.getByRole('button', { name: 'Change lane right' })
+            : page.getByRole('button', { name: 'Change lane left' });
+    await expect(changeButton).toBeEnabled();
 }
 
 async function requestLeft(page: Page): Promise<void> {

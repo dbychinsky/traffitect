@@ -2,9 +2,9 @@ import type { VehicleTypeId } from '#/traffic/vehicles/vehicleTypes';
 import type { TrafficSign } from '#/roads/trafficSigns';
 import type { ApproachControl } from '#/roads/markings/roadMarkingConfiguration';
 import type { VehicleBlockingDependency } from '#/traffic/vehicles/vehicleGridlock';
-import type { VehicleId } from '#/traffic/vehicles/vehicleModel';
 import type { RoadRenderLayout } from '#/roads/roadGeometry';
 import type { LaneChangeMarkingSnapshot } from '#/traffic/lanes/laneChangeMarkingSnapshot';
+import type { VehicleId } from '#/traffic/vehicles/vehicleModel';
 import type {
     CourtesyConfiguration,
     CourtesyDiagnostics,

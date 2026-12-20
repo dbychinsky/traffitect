@@ -1,6 +1,7 @@
 import {
     type LaneConnection,
     type LaneConnectionTrajectory,
+    type Lane,
     type LaneGraph,
     type LaneMovementType,
 } from '#/traffic/lanes/laneGraph';
@@ -174,6 +175,7 @@ import {
     type LaneChangeMarkingSnapshot,
 } from '#/traffic/lanes/laneChangeMarkingSnapshot';
 import { createLaneChangeFollowingContext } from '#/traffic/vehicles/laneChangeFollowing';
+import { planMandatoryTurnLane } from '#/traffic/lanes/mandatoryTurnLanePlan';
 import {
     collectLaneChangeReservations,
     findLaneChangeReservationConflict,
@@ -196,6 +198,7 @@ import {
 } from '#/traffic/vehicles/vehiclePath';
 
 const STOP_SIGN_COMPLETION_TOLERANCE: number = 0.08;
+const MANDATORY_TURN_PREPARATION_DISTANCE: number = 38;
 
 type LaneChangePreparationResult =
     | {
@@ -605,7 +608,6 @@ export class VehicleSimulation {
             initialSpeed,
             vehicleTypeId ?? this.defaultVehicleTypeId,
         );
-
         if (runtime.currentVehicle.movementState === 'unavailable') {
             this.vehicles.set(vehicleId, runtime);
             return null;
@@ -620,6 +622,29 @@ export class VehicleSimulation {
         this.vehiclesWaitingForRoute.delete(vehicleId);
         this.vehicles.set(vehicleId, runtime);
         return runtime.currentVehicle;
+    }
+
+    /**
+     * Assigns a separate intended route to an experimental vehicle.
+     */
+    setExperimentalMandatoryTurnRoute(
+        vehicleId: VehicleId,
+        intendedRoute: VehicleRoute,
+    ): boolean {
+        const runtime: VehicleRuntime | undefined =
+            this.vehicles.get(vehicleId);
+        if (
+            runtime === undefined ||
+            this.experimentalLaneChangeLayout === null ||
+            this.experimentalLaneChangeMarkings === null ||
+            resolveVehicleRoutePaths(this.graph, intendedRoute).length !==
+                intendedRoute.steps.length
+        ) {
+            return false;
+        }
+        runtime.mandatoryTurnIntent = intendedRoute;
+        runtime.mandatoryTurnRetrySeconds = 0;
+        return true;
     }
 
     /**
@@ -758,6 +783,7 @@ export class VehicleSimulation {
                   )
                 : undefined;
         const destination: RoutingLanePosition | undefined =
+            runtime.mandatoryTurnIntent?.destination ??
             runtime.route?.destination;
         if (
             vehicle.movementState !== 'running' ||
@@ -1671,6 +1697,7 @@ export class VehicleSimulation {
         }
         this.advanceCourtesySignalTimers();
         this.updateReactionDelays();
+        this.prepareMandatoryTurnLaneChanges();
 
         const plans: Map<VehicleId, VehicleStepPlan> = new Map();
         const visitingVehicleIds: Set<VehicleId> = new Set();
@@ -2114,6 +2141,7 @@ export class VehicleSimulation {
         plans: ReadonlyMap<VehicleId, VehicleStepPlan>,
     ): void {
         for (const runtime of this.vehicles.values()) {
+            if (runtime.mandatoryTurnIntent !== null) continue;
             if (!plans.has(runtime.currentVehicle.id)) {
                 continue;
             }
@@ -2307,6 +2335,14 @@ export class VehicleSimulation {
 
         for (const runtime of this.vehicles.values()) {
             const vehicle: Vehicle = runtime.currentVehicle;
+            const currentPath: VehicleRoutePath | undefined =
+                runtime.routePaths[runtime.routeStepIndex];
+            const intendedStopDistance: number | null =
+                this.getMandatoryTurnWaitDistance(runtime, currentPath);
+            if (intendedStopDistance !== null) {
+                stopDistances.set(vehicle.id, intendedStopDistance);
+                continue;
+            }
             const junctionState: JunctionVehicleState | undefined =
                 junctionStatesByVehicleId.get(vehicle.id);
             const isMandatoryStop: boolean =
@@ -2319,9 +2355,6 @@ export class VehicleSimulation {
             ) {
                 continue;
             }
-
-            const currentPath: VehicleRoutePath | undefined =
-                runtime.routePaths[runtime.routeStepIndex];
 
             if (currentPath?.step.kind !== 'lane') {
                 continue;
@@ -2343,6 +2376,54 @@ export class VehicleSimulation {
         }
 
         return stopDistances;
+    }
+
+    private getMandatoryTurnWaitDistance(
+        runtime: VehicleRuntime,
+        currentPath: VehicleRoutePath | undefined,
+    ): number | null {
+        const intendedRoute: VehicleRoute | null = runtime.mandatoryTurnIntent;
+        if (intendedRoute === null || currentPath?.step.kind !== 'lane') {
+            return null;
+        }
+        const intendedLaneStepIndex: number = findMatchingIntendedLaneStep(
+            intendedRoute,
+            this.graph,
+            currentPath.step.id,
+            runtime.routeStepIndex,
+        );
+        if (intendedLaneStepIndex < 0) return null;
+        const plan = planMandatoryTurnLane({
+            graph: this.graph,
+            currentLaneId: currentPath.step.id,
+            intendedLaneStepIndex,
+            intendedRoute,
+        });
+        if (plan.status !== 'change-required') return null;
+        const distanceToTurn: number =
+            currentPath.metrics.length - getAbsoluteLaneProgress(runtime);
+        if (distanceToTurn > MANDATORY_TURN_PREPARATION_DISTANCE) return null;
+        const source: Lane | undefined = this.graph.lanes.find(
+            (lane) => lane.id === currentPath.step.id,
+        );
+        if (source === undefined) return null;
+        const minimumChangeDistance: number = Math.max(
+            runtime.currentVehicle.length * MINIMUM_LANE_CHANGE_DISTANCE_FACTOR,
+            source.width * 0.75,
+            runtime.currentVehicle.width * 2,
+        );
+        const isLaneChangeReady: boolean =
+            runtime.currentVehicle.path?.id === plan.intendedLaneId ||
+            runtime.currentVehicle.path?.id === plan.nextLaneId ||
+            runtime.laneChange?.targetLaneId === plan.nextLaneId;
+        return isLaneChangeReady
+            ? null
+            : Math.max(
+                  0,
+                  distanceToTurn -
+                      runtime.currentVehicle.length * 2 -
+                      minimumChangeDistance,
+              );
     }
 
     /**
@@ -2739,6 +2820,47 @@ export class VehicleSimulation {
             speed,
         });
         if (!advance.completes) return vehicle;
+        const intendedRoute: VehicleRoute | null = runtime.mandatoryTurnIntent;
+        if (
+            intendedRoute !== null &&
+            this.isIntendedTurnLane(maneuver.targetLaneId, intendedRoute)
+        ) {
+            const intendedLaneStepIndex: number = findMatchingIntendedLaneStep(
+                intendedRoute,
+                this.graph,
+                maneuver.targetLaneId,
+                runtime.routeStepIndex,
+            );
+            const intendedPaths: readonly VehicleRoutePath[] =
+                resolveVehicleRoutePaths(this.graph, intendedRoute);
+            const intendedPathIndex: number = intendedPaths.findIndex(
+                (path, index) =>
+                    index >= intendedLaneStepIndex &&
+                    path.step.id === maneuver.targetLaneId &&
+                    path.step.kind === 'lane',
+            );
+            if (intendedPathIndex >= 0) {
+                runtime.route = intendedRoute;
+                runtime.routePaths = intendedPaths;
+                runtime.routeStepIndex = intendedPathIndex;
+                runtime.laneChange = null;
+                const targetVehicle: Vehicle = createVehicleOnPath(
+                    vehicle.id,
+                    intendedPaths[intendedPathIndex],
+                    0,
+                    'running',
+                    speed,
+                    runtime.dynamics,
+                    vehicle.vehicleTypeId,
+                );
+                return this.advanceVehicleByDistance(
+                    runtime,
+                    targetVehicle,
+                    advance.continuationDistance,
+                    speed,
+                );
+            }
+        }
         runtime.route = maneuver.continuation;
         runtime.routePaths = maneuver.continuationPaths;
         runtime.routeStepIndex = 0;
@@ -2758,6 +2880,74 @@ export class VehicleSimulation {
             advance.continuationDistance,
             speed,
         );
+    }
+
+    private isIntendedTurnLane(
+        laneId: string,
+        intendedRoute: VehicleRoute,
+    ): boolean {
+        return intendedRoute.steps.some(
+            (step) => step.kind === 'lane' && step.id === laneId,
+        );
+    }
+
+    private prepareMandatoryTurnLaneChanges(): void {
+        const layout: RoadRenderLayout | null =
+            this.experimentalLaneChangeLayout;
+        if (layout === null || this.experimentalLaneChangeMarkings === null) {
+            return;
+        }
+        for (const runtime of this.vehicles.values()) {
+            const intendedRoute: VehicleRoute | null =
+                runtime.mandatoryTurnIntent;
+            if (
+                intendedRoute === null ||
+                runtime.laneChange !== null ||
+                runtime.currentVehicle.movementState !== 'running' ||
+                runtime.mandatoryTurnRetrySeconds > 0
+            ) {
+                runtime.mandatoryTurnRetrySeconds = Math.max(
+                    0,
+                    runtime.mandatoryTurnRetrySeconds - this.fixedStepSeconds,
+                );
+                continue;
+            }
+            const currentPath: VehicleRoutePath | undefined =
+                runtime.routePaths[runtime.routeStepIndex];
+            if (currentPath?.step.kind !== 'lane') continue;
+            const intendedLaneStepIndex: number = findMatchingIntendedLaneStep(
+                intendedRoute,
+                this.graph,
+                currentPath.step.id,
+                runtime.routeStepIndex,
+            );
+            if (intendedLaneStepIndex < 0) continue;
+            const plan = planMandatoryTurnLane({
+                graph: this.graph,
+                currentLaneId: currentPath.step.id,
+                intendedLaneStepIndex,
+                intendedRoute,
+            });
+            if (plan.status !== 'change-required') continue;
+            const distanceToTurn: number =
+                currentPath.metrics.length - getAbsoluteLaneProgress(runtime);
+            if (distanceToTurn > MANDATORY_TURN_PREPARATION_DISTANCE) continue;
+            const distance: number = Math.max(
+                0,
+                Math.min(
+                    distanceToTurn - runtime.currentVehicle.length * 2,
+                    MANDATORY_TURN_PREPARATION_DISTANCE,
+                ),
+            );
+            const request = this.requestLaneChange(
+                runtime.currentVehicle.id,
+                plan.direction,
+                distance,
+            );
+            runtime.mandatoryTurnRetrySeconds = request.success
+                ? 0
+                : Math.max(this.fixedStepSeconds * 3, 0.3);
+        }
     }
 
     private advanceVehicleByDistance(
@@ -2887,6 +3077,29 @@ export class VehicleSimulation {
             (runtime) => runtime.currentVehicle.movementState === 'running',
         );
     }
+}
+
+function findMatchingIntendedLaneStep(
+    intendedRoute: VehicleRoute,
+    graph: LaneGraph,
+    currentLaneId: string,
+    physicalRouteStepIndex: number,
+): number {
+    const currentLane: Lane | undefined = graph.lanes.find(
+        (lane) => lane.id === currentLaneId,
+    );
+    if (currentLane === undefined) return -1;
+    return intendedRoute.steps.findIndex((step, index) => {
+        if (index % 2 !== 0 || step.kind !== 'lane') return false;
+        const intendedLane: Lane | undefined = graph.lanes.find(
+            (lane) => lane.id === step.id,
+        );
+        return (
+            intendedLane?.segmentId === currentLane.segmentId &&
+            intendedLane.direction === currentLane.direction &&
+            index >= Math.max(0, physicalRouteStepIndex - 2)
+        );
+    });
 }
 
 interface ReconciledVehicleRoute {

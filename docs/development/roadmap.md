@@ -102,7 +102,8 @@ preservation and scenario completion accounting require explicit validation.
   Add visual left-turn, right-turn and occupied-target scenarios.
   Preserve the intended destination even when the ordinary detour would choose
   a different exit.
-  This checkpoint remains unimplemented.
+  Implemented in the development-only `/dev/lane-change` fixture.
+  Ordinary gameplay remains unchanged.
 
 ### 021.4d - Discretionary lane changes
 

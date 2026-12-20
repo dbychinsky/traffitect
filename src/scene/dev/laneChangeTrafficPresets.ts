@@ -10,7 +10,10 @@ export type LaneChangeTrafficPresetId =
     | 'simultaneous'
     | 'marking-dashed'
     | 'marking-solid'
-    | 'marking-revalidate';
+    | 'marking-revalidate'
+    | 'mandatory-left'
+    | 'mandatory-right'
+    | 'mandatory-left-occupied';
 
 /** Places one vehicle on a lane of the fixture road. */
 export interface LaneChangePresetVehicle {
@@ -31,6 +34,7 @@ export interface LaneChangeTrafficPreset {
     readonly controlledVehicleId: string;
     /** Vehicles spawned before any maneuver; empty for the single vehicle. */
     readonly vehicles: readonly LaneChangePresetVehicle[];
+    readonly mandatoryTurnMovement?: 'left' | 'right';
     /** Optional override on the divider between forward lanes 0 and 1. */
     readonly marking?: {
         readonly pattern: 'dashed' | 'solid';
@@ -170,6 +174,40 @@ export const LANE_CHANGE_TRAFFIC_PRESETS: readonly LaneChangeTrafficPreset[] = [
             { id: 'A', laneIndex: 0, distance: 20, speed: PRESET_FREE_SPEED },
         ],
         marking: { pattern: 'solid', startDistance: 25.8, endDistance: 50 },
+    },
+    {
+        id: 'mandatory-left',
+        label: 'Prepare for left turn',
+        description:
+            'The controlled vehicle prepares for the configured left turn before reaching the junction.',
+        controlledVehicleId: 'A',
+        mandatoryTurnMovement: 'left',
+        vehicles: [
+            { id: 'A', laneIndex: 0, distance: 18, speed: PRESET_FREE_SPEED },
+        ],
+    },
+    {
+        id: 'mandatory-right',
+        label: 'Prepare for right turn',
+        description:
+            'The controlled vehicle prepares for the configured right turn before reaching the junction.',
+        controlledVehicleId: 'A',
+        mandatoryTurnMovement: 'right',
+        vehicles: [
+            { id: 'A', laneIndex: 3, distance: 18, speed: PRESET_FREE_SPEED },
+        ],
+    },
+    {
+        id: 'mandatory-left-occupied',
+        label: 'Left turn with occupied lane',
+        description:
+            'The controlled vehicle waits before the junction while the required adjacent lane is occupied, then retries.',
+        controlledVehicleId: 'A',
+        mandatoryTurnMovement: 'left',
+        vehicles: [
+            { id: 'A', laneIndex: 0, distance: 18, speed: PRESET_FREE_SPEED },
+            { id: 'B', laneIndex: 3, distance: 18, speed: 0 },
+        ],
     },
 ];
 

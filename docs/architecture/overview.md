@@ -531,9 +531,11 @@ vehicle data.
 
 - `planMandatoryTurnLane` resolves a next adjacent lane from a separate intended
   route and the effective LaneGraph.
-  It rejects unavailable route connections and does not request maneuvers.
-  Fixed-step intent ownership, safe waiting, and autonomous execution remain
-  future work.
+  It rejects unavailable route connections without requesting maneuvers.
+  The experimental `/dev/lane-change` simulation can attach an intended route,
+  request adjacent changes at fixed-step boundaries, wait and retry when
+  admission rejects, and preserve the destination through handoff.
+  This opt-in path is not connected to normal gameplay.
 - `VehicleSimulation` optionally supports explicit lane-change requests for
   isolated, single-vehicle experiments.
   The option snapshots the lane graph and road layout.

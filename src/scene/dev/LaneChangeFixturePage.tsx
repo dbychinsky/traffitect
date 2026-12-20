@@ -71,6 +71,8 @@ function LaneChangeScenario({
         [scenario, presetId],
     );
     const isTraffic: boolean = presetId !== SINGLE_VEHICLE_PRESET_ID;
+    const isMandatoryTurn: boolean =
+        fixture.preset.mandatoryTurnMovement !== undefined;
     const [controlledId, setControlledId] = useState<string>(
         fixture.preset.controlledVehicleId,
     );
@@ -198,7 +200,9 @@ function LaneChangeScenario({
                 >
                     {fixture.preset.description}
                     {isTraffic
-                        ? ' The scene starts paused: request a lane change, then resume.'
+                        ? isMandatoryTurn
+                            ? ' The scene starts paused: resume to observe automatic turn preparation.'
+                            : ' The scene starts paused: request a lane change, then resume.'
                         : ''}
                 </p>
                 <label className={styles.toggle}>

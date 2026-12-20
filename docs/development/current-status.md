@@ -6,9 +6,9 @@
 - Milestone: 021 Gameplay Scenario, with experimental 021.4a Lane Change
   Foundation, 021.4b marking eligibility and initial 021.4c turn planning.
 - Handoff baseline: `a304b14` - Fix lane change trajectory visualization.
-- Current checkpoint: 021.4c.1a standalone intended-turn lane planner.
-- Next checkpoint: 021.4c.1b safe autonomous execution in controlled
-  development scenarios.
+- Current checkpoint: 021.4c.1b experimental mandatory turn preparation.
+- Next checkpoint: 021.4d discretionary lane changes, pending separate
+  approval.
   See the [roadmap](./roadmap.md) for the approved sequence.
 
 ## Verified implementation
@@ -50,15 +50,21 @@
 - A standalone planner resolves the next adjacent lane for an intended turn
   using the effective Lane Connector graph and the route's exact destination.
   It validates route paths but does not request or execute a lane change.
+- `/dev/lane-change` includes opt-in mandatory-turn execution in the left-turn,
+  right-turn, and occupied-target presets.
+  It plans on fixed-step boundaries, uses existing marking-aware request and
+  revalidation, retries rejected requests, holds before the junction while the
+  required lane remains unsafe, and preserves the intended destination across
+  physical lane-change handoffs.
 
 ## Limitations and unresolved problems
 
 - Autonomous lane changing is not enabled in Sandbox or Morning Rush.
   Experimental marking snapshots are immutable and must be rebuilt for road
   or marking changes.
-- The turn planner is not connected to the simulation.
-  Safe waiting, retry, intended-route handoff, and visual mandatory-turn
-  scenarios are not implemented.
+- Mandatory-turn execution is available only through the experimental fixture
+  API.
+  It is not enabled in Sandbox or Morning Rush.
 - The circumscribed footprint can reject a physically permissible maneuver.
   Snapshot checks cover the simulation's piecewise-linear path, not an
   independently verified swept volume of the original cubic curve.
@@ -88,13 +94,10 @@
 
 ## Next checkpoint acceptance
 
-- Integrate the intended route with fixed-step planning and existing physical
-  maneuvers, without changing ordinary gameplay.
-- Preserve the intended connection and destination across handoff and detours.
-- Stop safely and retry when gaps or markings prevent the maneuver.
-- Add left-turn, right-turn and occupied-target visual scenarios and tests.
-- Split planning into manageable checkpoints and obtain approval before any
-  significant architectural change or gameplay integration.
+- Consider discretionary lane changes only after separate approval.
+- Preserve mandatory-route priority and prevent repeated lane switching.
+- Keep any future autonomous behavior out of normal gameplay until 021.4e
+  acceptance is complete.
 
 ## References
 

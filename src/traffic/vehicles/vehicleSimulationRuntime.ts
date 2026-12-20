@@ -88,6 +88,8 @@ export function resolveLaneChangeAdvance(
 
 export interface VehicleRuntime {
     laneChange: VehicleLaneChange | null;
+    mandatoryTurnIntent: VehicleRoute | null;
+    mandatoryTurnRetrySeconds: number;
     /**
      * Connections this driver already gave up on while looking for a detour.
      */
@@ -247,6 +249,8 @@ export function createVehicleRuntime(
 
         return {
             laneChange: null,
+            mandatoryTurnIntent: null,
+            mandatoryTurnRetrySeconds: 0,
             avoidedConnectionIds: new Set(),
             completedStopConnectionId: null,
             currentVehicle: unavailableVehicle,
@@ -280,6 +284,8 @@ export function createVehicleRuntime(
 
     return {
         laneChange: null,
+        mandatoryTurnIntent: null,
+        mandatoryTurnRetrySeconds: 0,
         avoidedConnectionIds: new Set(),
         completedStopConnectionId: null,
         currentVehicle: initialVehicle,

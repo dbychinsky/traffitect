@@ -418,9 +418,73 @@ export function resetLaneChangeFixture(fixture: LaneChangeFixture): void {
                     `The preset vehicle ${vehicle.id} could not be spawned.`,
                 );
             }
+            if (
+                vehicle.id === fixture.preset.controlledVehicleId &&
+                fixture.preset.mandatoryTurnMovement !== undefined
+            ) {
+                const intendedRoute: VehicleRoute = createMandatoryTurnRoute(
+                    fixture.graph,
+                    lanes,
+                    fixture.preset.mandatoryTurnMovement,
+                );
+                if (
+                    !fixture.simulation.setExperimentalMandatoryTurnRoute(
+                        vehicle.id,
+                        intendedRoute,
+                    )
+                ) {
+                    throw new Error(
+                        'The mandatory turn route could not be assigned.',
+                    );
+                }
+            }
         }
     }
     if (fixture.startsPaused) fixture.simulation.pause();
+}
+
+function createMandatoryTurnRoute(
+    graph: LaneGraph,
+    lanes: readonly Lane[],
+    movement: 'left' | 'right',
+): VehicleRoute {
+    const intendedLane: Lane | undefined =
+        movement === 'left' ? lanes[3] : lanes[0];
+    const connection = graph.connections.find(
+        (candidate) =>
+            candidate.sourceLaneId === intendedLane?.id &&
+            candidate.movement === movement &&
+            graph.trajectories.some(
+                (trajectory) => trajectory.connectionId === candidate.id,
+            ),
+    );
+    const targetLane: Lane | undefined = graph.lanes.find(
+        (lane) => lane.id === connection?.targetLaneId,
+    );
+    const targetMetrics =
+        targetLane === undefined
+            ? null
+            : createVehiclePathMetrics(targetLane.centerline);
+    if (
+        intendedLane === undefined ||
+        connection === undefined ||
+        targetLane === undefined ||
+        targetMetrics === null
+    ) {
+        throw new Error(`The fixture has no legal ${movement} turn.`);
+    }
+    return {
+        start: { laneId: intendedLane.id, distance: 18 },
+        destination: {
+            laneId: targetLane.id,
+            distance: targetMetrics.length / 2,
+        },
+        steps: [
+            { kind: 'lane', id: intendedLane.id },
+            { kind: 'connection', id: connection.id },
+            { kind: 'lane', id: targetLane.id },
+        ],
+    };
 }
 
 /** Lists the forward lanes of the fixture road ordered by lane index. */
