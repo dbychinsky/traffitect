@@ -240,14 +240,14 @@
                 "id": "node-5",
                 "point": {
                     "x": 22,
-                    "z": -45
+                    "z": -70
                 }
             },
             {
                 "id": "node-6",
                 "point": {
                     "x": 0,
-                    "z": -45
+                    "z": -70
                 }
             }
         ],
@@ -340,7 +340,7 @@
                 "id": "segment-8",
                 "startNodeId": "central-junction",
                 "endNodeId": "node-6",
-                "profile": "four-lane"
+                "profile": "one-way-four-lane"
             },
             {
                 "id": "segment-9",

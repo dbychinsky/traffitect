@@ -14,7 +14,10 @@ import {
 
 const AUTONOMOUS_LANE_CHANGE_LABEL: string =
     'Autonomous lane changes (experimental)';
-const COMPARISON_SIMULATION_SECONDS: number = 45;
+/** Both trials are paused at this simulated time. */
+const COMPARISON_SIMULATION_SECONDS: number = 46;
+/** Ends sampling before the pause is timed, so timing does not affect it. */
+const COMPARISON_PAUSE_LEAD_SECONDS: number = 1;
 const MANUAL_TRAFFIC_SIMULATION_SECONDS: number = 12;
 const TRAFFIC_SNAPSHOT_INTERVAL_MILLISECONDS: number = 200;
 const MINIMUM_SECONDS_BETWEEN_LANE_CHANGES: number = 1;
@@ -708,8 +711,6 @@ async function runTrafficTrial(
     const samples: E2ETrafficSessionSnapshot[] = [initialSnapshot];
     const performanceStartedAtMilliseconds: number =
         await startVehiclePerformanceMeasurement(page);
-    const targetSimulationTimeSeconds: number =
-        initialSnapshot.simulationTimeSeconds + COMPARISON_SIMULATION_SECONDS;
 
     await expect
         .poll(
@@ -725,14 +726,16 @@ async function runTrafficTrial(
                 timeout: 75_000,
             },
         )
-        .toBeGreaterThanOrEqual(targetSimulationTimeSeconds);
+        .toBeGreaterThanOrEqual(
+            COMPARISON_SIMULATION_SECONDS - COMPARISON_PAUSE_LEAD_SECONDS,
+        );
 
     const performance: TrafficPerformanceSummary =
         await stopVehiclePerformanceMeasurement(
             page,
             performanceStartedAtMilliseconds,
         );
-    await page.getByRole('button', { name: 'Pause' }).click();
+    await pauseTrafficAt(page, COMPARISON_SIMULATION_SECONDS);
     await expect(page.getByRole('button', { name: 'Resume' })).toBeVisible();
     const finalSnapshot: E2ETrafficSessionSnapshot =
         await inspectTrafficSession(page);
@@ -760,6 +763,33 @@ async function runTrafficTrial(
     await attachTrafficEvidence(page, testInfo, name, finalSnapshot);
 
     return { evidence, finalSnapshot, performance, samples };
+}
+
+/**
+ * Pauses traffic in the first rendered frame at or after a simulated time.
+ *
+ * Polling from the test process would add an unpredictable delay, so the trials
+ * would end at different simulated times.
+ */
+async function pauseTrafficAt(
+    page: Page,
+    simulationSeconds: number,
+): Promise<void> {
+    const pauseButton = await page
+        .getByRole('button', { name: 'Pause' })
+        .elementHandle();
+    await page.waitForFunction(
+        ({ button, targetSeconds }) => {
+            const time: number =
+                window.traffitect?.inspectTrafficSession()
+                    ?.simulationTimeSeconds ?? 0;
+            if (time < targetSeconds) return false;
+            (button as HTMLButtonElement | null)?.click();
+            return true;
+        },
+        { button: pauseButton, targetSeconds: simulationSeconds },
+        { polling: 'raf', timeout: 20_000 },
+    );
 }
 
 async function startVehiclePerformanceMeasurement(page: Page): Promise<number> {

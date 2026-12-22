@@ -108,7 +108,7 @@ toggling and editing the road, then checks sampled collision and deadlock
 diagnostics.
 
 The Morning Rush comparison restarts the scenario and runs normal automatic
-traffic for 45 simulation seconds with lane changes disabled and enabled.
+traffic for 46 simulation seconds with lane changes disabled and enabled.
 It checks matching requested trip counts, similar simulation durations,
 completed routes, assigned destinations, and sampled traffic conflicts.
 The test attaches diagnostic snapshots, a video, a trace, and a JSON comparison
@@ -126,17 +126,17 @@ These tests are not included in the automatic traffic performance comparison.
 
 `e2e/autonomous-lane-changes-gameplay.desktop.spec.ts` imports a map file from
 `e2e/fixtures/`, enables the setting, and runs automatic traffic at high
-intensity for 110 simulation seconds in each mode.
+intensity for 110 simulation seconds in Sandbox and 140 in Morning Rush.
 It requires completed mandatory-turn, traffic-distribution, and overtaking lane
-changes, stable destinations, arrivals only at assigned destinations, and no
-sampled conflict or deadlock.
+changes, stable destinations, arrivals only at assigned destinations, no lane
+change reversed within five seconds, and no sampled conflict or deadlock.
 The attached `lane-change-evidence` JSON lists every maneuver with its cause,
 time, and outcome.
 Driver parameters are the gameplay defaults.
 To repeat a run manually, import the same file with "Files" and "Import from
 file", enable autonomous lane changes, and start automatic traffic at high
 intensity.
-Both tests take about three minutes each and can run together:
+Both tests take a few minutes each and can run together:
 
 ```sh
 npx playwright test e2e/autonomous-lane-changes-gameplay.desktop.spec.ts --project=chromium-desktop --workers=2 --fully-parallel

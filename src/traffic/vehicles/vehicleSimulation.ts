@@ -171,6 +171,7 @@ import {
 import { sampleVehiclePath } from '#/traffic/vehicles/vehiclePath';
 import {
     findMatchingIntendedLaneStep,
+    getIntendedRouteStepIndex,
     type ReconciledVehicleRoute,
     type ReconciledLaneChangeContinuation,
     hasSameRuntimeCurrentLaneGeometry,
@@ -1427,6 +1428,10 @@ export class VehicleSimulation {
             runtime.isAutomaticMandatoryTurnIntent;
         restoredRuntime.autonomousIntentRouteStepIndex =
             runtime.autonomousIntentRouteStepIndex;
+        // A pass that started before the edit still has to be finished.
+        restoredRuntime.overtaking =
+            runtime.overtaking === null ? null : { ...runtime.overtaking };
+        restoredRuntime.overtakingRetrySeconds = runtime.overtakingRetrySeconds;
         restoredRuntime.mandatoryTurnRetrySeconds =
             runtime.mandatoryTurnRetrySeconds;
         restoredRuntime.discretionaryLaneChangeCooldownSeconds =
@@ -2758,7 +2763,7 @@ export class VehicleSimulation {
                 intendedRoute,
                 this.graph,
                 maneuver.targetLaneId,
-                runtime.routeStepIndex,
+                getIntendedRouteStepIndex(runtime),
             );
             const intendedPaths: readonly VehicleRoutePath[] =
                 resolveVehicleRoutePaths(this.graph, intendedRoute);

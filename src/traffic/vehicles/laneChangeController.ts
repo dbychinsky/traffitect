@@ -69,6 +69,7 @@ import {
 } from '#/traffic/vehicles/vehiclePath';
 import {
     findMatchingIntendedLaneStep,
+    getIntendedRouteStepIndex,
     createVehicleRouteFromCalculatedRoute,
 } from '#/traffic/vehicles/vehicleRouteReconciliation';
 const MANDATORY_TURN_PREPARATION_DISTANCE: number = 38;
@@ -91,6 +92,8 @@ const TRAFFIC_DISTRIBUTION_MAXIMUM_DISTANCE: number = 24;
 const TRAFFIC_DISTRIBUTION_LANE_END_BUFFER: number = 8;
 const TRAFFIC_DISTRIBUTION_RETRY_SECONDS: number = 3;
 const TRAFFIC_DISTRIBUTION_COOLDOWN_SECONDS: number = 15;
+/** Shortest use of a less busy lane that justifies moving there. */
+const TRAFFIC_DISTRIBUTION_MINIMUM_USE_SECONDS: number = 5;
 type LaneChangePreparationResult =
     | {
           readonly success: true;
@@ -794,16 +797,28 @@ export class LaneChangeController {
         const leader: VehicleRuntime | undefined =
             this.findOvertakingLeader(runtime);
         if (leader === undefined) return;
+        const maneuverDistance: number = Math.min(
+            OVERTAKING_MAXIMUM_MANEUVER_DISTANCE,
+            Math.max(
+                OVERTAKING_MINIMUM_MANEUVER_DISTANCE,
+                remainingLaneDistance - OVERTAKING_LANE_END_BUFFER,
+            ),
+        );
+        if (
+            this.leavesTurnLaneTooLate(
+                runtime,
+                lane,
+                passingLane,
+                estimatePassingDistance(runtime, leader),
+            )
+        ) {
+            runtime.overtakingRetrySeconds = OVERTAKING_RETRY_SECONDS;
+            return;
+        }
         const request = this.requestLaneChange(
             runtime.currentVehicle.id,
             'left',
-            Math.min(
-                OVERTAKING_MAXIMUM_MANEUVER_DISTANCE,
-                Math.max(
-                    OVERTAKING_MINIMUM_MANEUVER_DISTANCE,
-                    remainingLaneDistance - OVERTAKING_LANE_END_BUFFER,
-                ),
-            ),
+            maneuverDistance,
             'overtaking',
         );
         if (!request.success) {
@@ -1009,6 +1024,19 @@ export class LaneChangeController {
         let bestDirection: LaneChangeDirection | null = null;
         let bestDelay: number = currentDelay;
         let hasCompatibleLane: boolean = false;
+        let isTurnLaneAhead: boolean = false;
+        const currentLane: Lane | undefined = this.graph.lanes.find(
+            (lane) => lane.id === currentPath.step.id,
+        );
+        const remainingDistance: number =
+            currentPath.metrics.length - runtime.currentVehicle.progress;
+        const maneuverDistance: number = Math.min(
+            TRAFFIC_DISTRIBUTION_MAXIMUM_DISTANCE,
+            Math.max(
+                TRAFFIC_DISTRIBUTION_MINIMUM_DISTANCE,
+                remainingDistance - TRAFFIC_DISTRIBUTION_LANE_END_BUFFER,
+            ),
+        );
         for (const direction of ['left', 'right'] as const) {
             const target = findAdjacentLane(
                 this.graph,
@@ -1027,6 +1055,19 @@ export class LaneChangeController {
                 continue;
             }
             hasCompatibleLane = true;
+            if (
+                currentLane !== undefined &&
+                this.leavesTurnLaneTooLate(
+                    runtime,
+                    currentLane,
+                    target,
+                    runtime.currentVehicle.desiredSpeed *
+                        TRAFFIC_DISTRIBUTION_MINIMUM_USE_SECONDS,
+                )
+            ) {
+                isTurnLaneAhead = true;
+                continue;
+            }
             const candidateDelay: number = estimateLaneTrafficDelaySeconds({
                 laneCenterline: target.centerline,
                 laneId: target.id,
@@ -1046,14 +1087,14 @@ export class LaneChangeController {
         ) {
             this.setTrafficDistributionDecision(
                 runtime,
-                hasCompatibleLane
-                    ? 'insignificant-lane-benefit'
-                    : 'no-compatible-lane',
+                isTurnLaneAhead
+                    ? 'turn-lane-ahead'
+                    : hasCompatibleLane
+                      ? 'insignificant-lane-benefit'
+                      : 'no-compatible-lane',
             );
             return;
         }
-        const remainingDistance: number =
-            currentPath.metrics.length - runtime.currentVehicle.progress;
         if (
             remainingDistance <
             TRAFFIC_DISTRIBUTION_MINIMUM_DISTANCE +
@@ -1068,17 +1109,13 @@ export class LaneChangeController {
         const request = this.requestLaneChange(
             runtime.currentVehicle.id,
             bestDirection,
-            Math.min(
-                TRAFFIC_DISTRIBUTION_MAXIMUM_DISTANCE,
-                Math.max(
-                    TRAFFIC_DISTRIBUTION_MINIMUM_DISTANCE,
-                    remainingDistance - TRAFFIC_DISTRIBUTION_LANE_END_BUFFER,
-                ),
-            ),
+            maneuverDistance,
             'traffic-distribution',
         );
         if (request.success) {
             runtime.overtaking = null;
+            // Passing right after choosing a lane would undo the choice.
+            runtime.overtakingRetrySeconds = OVERTAKING_COOLDOWN_SECONDS;
         }
         this.setTrafficDistributionDecision(
             runtime,
@@ -1194,7 +1231,7 @@ export class LaneChangeController {
                 intendedRoute,
                 this.graph,
                 currentPath.step.id,
-                runtime.routeStepIndex,
+                getIntendedRouteStepIndex(runtime),
             );
             if (intendedLaneStepIndex < 0) continue;
             const plan = planMandatoryTurnLane({
@@ -1288,6 +1325,95 @@ export class LaneChangeController {
         );
     }
 
+    /**
+     * Reports whether an optional lane change would soon have to be reversed.
+     *
+     * Moving away from the lane of the next turn is useful only when the driver
+     * can finish the maneuver and then drive `usedDistance` before turn
+     * preparation starts. Other lane changes are not restricted.
+     */
+    private leavesTurnLaneTooLate(
+        runtime: VehicleRuntime,
+        source: Lane,
+        target: Lane,
+        usedDistance: number,
+    ): boolean {
+        const currentPath: VehicleRoutePath | undefined =
+            runtime.routePaths[runtime.routeStepIndex];
+        if (currentPath === undefined) return false;
+        const distanceToTurn: number =
+            currentPath.metrics.length - runtime.currentVehicle.progress;
+        const maneuverDistance: number =
+            runtime.currentVehicle.desiredSpeed *
+            (LANE_CHANGE_SIGNAL_LEAD_SECONDS +
+                TARGET_LANE_CHANGE_DURATION_SECONDS);
+        if (
+            distanceToTurn - maneuverDistance - usedDistance >
+            MANDATORY_TURN_PREPARATION_DISTANCE
+        ) {
+            return false;
+        }
+        const intendedRoute: VehicleRoute | null = this.findTurnRouteFrom(
+            runtime,
+            target,
+            currentPath.metrics.length,
+        );
+        if (intendedRoute === null) return false;
+        const intendedLaneStepIndex: number = findMatchingIntendedLaneStep(
+            intendedRoute,
+            this.graph,
+            target.id,
+            intendedRoute === runtime.mandatoryTurnIntent
+                ? getIntendedRouteStepIndex(runtime)
+                : 0,
+        );
+        if (intendedLaneStepIndex < 0) return false;
+        const plan = planMandatoryTurnLane({
+            graph: this.graph,
+            currentLaneId: target.id,
+            intendedLaneStepIndex,
+            intendedRoute,
+        });
+        if (plan.status !== 'change-required') return false;
+        const turnLane: Lane | undefined = this.graph.lanes.find(
+            (lane) => lane.id === plan.intendedLaneId,
+        );
+        return (
+            turnLane !== undefined &&
+            Math.abs(target.index - turnLane.index) >
+                Math.abs(source.index - turnLane.index)
+        );
+    }
+
+    /**
+     * Finds the turn route that a driver would prepare for after moving to a
+     * lane.
+     */
+    private findTurnRouteFrom(
+        runtime: VehicleRuntime,
+        lane: Lane,
+        currentPathLength: number,
+    ): VehicleRoute | null {
+        if (
+            runtime.mandatoryTurnIntent !== null &&
+            !runtime.isAutomaticMandatoryTurnIntent
+        ) {
+            return runtime.mandatoryTurnIntent;
+        }
+        const destination: RoutingLanePosition | undefined =
+            runtime.route?.destination;
+        return !this.isAutonomous || destination === undefined
+            ? null
+            : findAutonomousTurnRouteIntent(
+                  this.graph,
+                  lane,
+                  runtime.currentVehicle.progress,
+                  currentPathLength,
+                  destination,
+                  runtime.avoidedConnectionIds,
+              );
+    }
+
     private hasImminentMandatoryTurn(runtime: VehicleRuntime): boolean {
         const intendedRoute: VehicleRoute | null = runtime.mandatoryTurnIntent;
         const currentPath: VehicleRoutePath | undefined =
@@ -1305,7 +1431,7 @@ export class LaneChangeController {
             intendedRoute,
             this.graph,
             currentPath.step.id,
-            runtime.routeStepIndex,
+            getIntendedRouteStepIndex(runtime),
         );
         if (intendedLaneStepIndex < 0) return false;
         const plan = planMandatoryTurnLane({
@@ -1333,7 +1459,7 @@ export class LaneChangeController {
             intendedRoute,
             this.graph,
             currentPath.step.id,
-            runtime.routeStepIndex,
+            getIntendedRouteStepIndex(runtime),
         );
         if (intendedLaneStepIndex < 0) return null;
         const plan = planMandatoryTurnLane({
@@ -1423,4 +1549,22 @@ function getMinimumLaneChangeDistance(
         source.width * 0.75,
         runtime.currentVehicle.width * 2,
     );
+}
+
+/**
+ * Estimates the distance a driver travels while passing a slower leader.
+ */
+function estimatePassingDistance(
+    runtime: VehicleRuntime,
+    leader: VehicleRuntime,
+): number {
+    const vehicle: Vehicle = runtime.currentVehicle;
+    const speedAdvantage: number =
+        vehicle.desiredSpeed - leader.currentVehicle.speed;
+    if (speedAdvantage <= 0) return Number.POSITIVE_INFINITY;
+    const gainedDistance: number =
+        (getDistanceToVehicleAhead(runtime, leader) ?? 0) +
+        (vehicle.length + leader.currentVehicle.length) / 2 +
+        OVERTAKING_PASSING_CLEARANCE;
+    return (gainedDistance * vehicle.desiredSpeed) / speedAdvantage;
 }

@@ -176,7 +176,7 @@ Mandatory routing decisions take precedence.
   Rush.
   Browser scenarios cover active traffic, destination preservation, road edits,
   unsafe stopped queues, and sampled collision and deadlock diagnostics.
-  The matched Morning Rush comparison runs normal automatic traffic for 45
+  The matched Morning Rush comparison runs normal automatic traffic for 46
   simulation seconds with the setting disabled and enabled.
   Its report records average frame rate, active vehicle counts, and median and
   p95 render-loop, vehicle-system, and simulation timings.
@@ -227,6 +227,9 @@ Before enabling autonomous lane changes in Sandbox or Morning Rush:
   The 500-vehicle long-term target has not been measured.
 - Finish the open 020 signal, visual and lifecycle acceptance scenarios.
   Signal placement and timings are not certified engineering guidance.
+- Decide on a minimum junction angle.
+  Roads that join below about 20 degrees can cause deadlocks and overlapping
+  vehicles.
 - Extend generated sign applicability only after separate requirements.
   Validate placement, sight distance and mounting before making compliance
   claims.

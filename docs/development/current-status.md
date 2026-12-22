@@ -116,9 +116,13 @@
   between sampled simulation and browser frames.
 - A driver that holds for a shorter route through another lane gives up after
   five seconds, or as soon as the maneuver no longer fits, and uses its own lane.
-- Traffic distribution can move a vehicle that prepares a mandatory turn back a
-  few seconds later.
-  Each maneuver is safe, but the pair of changes brings no benefit.
+- The editor accepts roads that join at very acute angles, although traffic does
+  not work there.
+  In 60-second headless runs, a two-lane road joining a two-lane road caused
+  overlapping vehicles at 5 degrees or less and deadlocks at 8 degrees or less.
+  On a four-lane road, deadlocks occurred up to 16 degrees.
+  Neither occurred from 20 degrees.
+  A minimum junction angle is not implemented.
 - The original Morning Rush roads are too short for lane changes: their segments
   are about nine units long.
   Lane changes appear after the player builds longer multi-lane roads.
@@ -162,7 +166,7 @@ The 021.4e.3c acceptance is complete.
 - Sandbox and Morning Rush browser scenarios preserve active traffic and
   assigned destinations across toggles and check for deadlocks and sampled
   traffic conflicts.
-- The matched Morning Rush comparison runs normal automatic traffic for 45
+- The matched Morning Rush comparison runs normal automatic traffic for 46
   simulation seconds in each mode and attaches diagnostic snapshots, video,
   trace, and a performance summary.
 - Deterministic manual-route queue scenarios remain separate from the automatic
@@ -170,18 +174,25 @@ The 021.4e.3c acceptance is complete.
   modes.
 - Two map files reproduce autonomous lane changes with ordinary automatic
   traffic at high intensity, default driver behavior, and default demand.
-  In the 110-second browser runs, Sandbox completed 15 mandatory-turn, 7
-  traffic-distribution, and 3 overtaking lane changes with 1 return, and 37
+  In 110 simulated seconds, Sandbox completed 9 mandatory-turn, 3
+  traffic-distribution, and 2 overtaking lane changes with 2 returns, and 38
   vehicles arrived.
-  Morning Rush completed 2 mandatory-turn, 1 traffic-distribution, and 2
-  overtaking lane changes, and 8 vehicles arrived.
+  In 140 simulated seconds, Morning Rush completed 91 mandatory-turn, 3
+  traffic-distribution, and 2 overtaking lane changes with 1 return, and 35
+  vehicles arrived.
   No maneuver was cancelled, every arrival was at its assigned destination, and
   no sample contained a conflict or a deadlock.
+  No lane change was reversed within five seconds.
 - The acceptance found and fixed three defects.
   Any vehicle that would use an involved lane later, at any distance, blocked a
   lane change; this suppressed almost every maneuver in connected networks.
   Drivers held indefinitely for a preferred lane, and they kept a junction claim
   while holding, so other drivers yielded to them.
+- A follow-up fixed three more defects.
+  Drivers left their turn lane shortly before the turn and had to return.
+  A road edit discarded a pass in progress.
+  Drivers stopped preparing for turns after about two junctions, so they took
+  avoidable detours.
 - Target-device performance, physical-device behavior, and the long-term
   500-vehicle target remain unverified.
 - Keep autonomous lane changes experimental and off by default.

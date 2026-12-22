@@ -54,6 +54,25 @@ export function findMatchingIntendedLaneStep(
 }
 
 /**
+ * Returns where the current road starts to appear in the intended route.
+ *
+ * An automatic intent starts at the lane where it was calculated, while an
+ * assigned intent covers the complete trip.
+ */
+export function getIntendedRouteStepIndex(
+    runtime: Pick<
+        VehicleRuntime,
+        | 'autonomousIntentRouteStepIndex'
+        | 'isAutomaticMandatoryTurnIntent'
+        | 'routeStepIndex'
+    >,
+): number {
+    return runtime.isAutomaticMandatoryTurnIntent
+        ? runtime.routeStepIndex - runtime.autonomousIntentRouteStepIndex
+        : runtime.routeStepIndex;
+}
+
+/**
  * Describes how a vehicle continues after a network edit.
  */
 export interface ReconciledVehicleRoute {

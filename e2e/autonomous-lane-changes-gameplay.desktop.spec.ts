@@ -7,7 +7,8 @@ import {
     startAndObserveAutomaticTraffic,
 } from './support/editor';
 
-const GAMEPLAY_SIMULATION_SECONDS: number = 110;
+/** A lane change reversed within this time brought no benefit. */
+const MINIMUM_LANE_USE_SECONDS: number = 5;
 const SNAPSHOT_INTERVAL_MILLISECONDS: number = 250;
 const REQUIRED_CAUSES: readonly E2ELaneChangeCause[] = [
     'mandatory-turn',
@@ -16,14 +17,19 @@ const REQUIRED_CAUSES: readonly E2ELaneChangeCause[] = [
 ];
 
 const SCENARIOS = [
-    { gameMode: 'Sandbox', file: 'lane-change-gameplay-sandbox.json' },
+    {
+        gameMode: 'Sandbox',
+        file: 'lane-change-gameplay-sandbox.json',
+        simulationSeconds: 110,
+    },
     {
         gameMode: 'Morning Rush',
         file: 'lane-change-gameplay-morning-rush.json',
+        simulationSeconds: 140,
     },
 ] as const;
 
-for (const { gameMode, file } of SCENARIOS) {
+for (const { gameMode, file, simulationSeconds } of SCENARIOS) {
     test(`${gameMode} traffic changes lanes for every cause in normal gameplay`, async ({
         page,
     }, testInfo) => {
@@ -55,7 +61,7 @@ for (const { gameMode, file } of SCENARIOS) {
             expectStableDestinations(snapshot, destinationLaneIds);
             await page.waitForTimeout(SNAPSHOT_INTERVAL_MILLISECONDS);
         } while (
-            snapshot.simulationTimeSeconds < GAMEPLAY_SIMULATION_SECONDS &&
+            snapshot.simulationTimeSeconds < simulationSeconds &&
             Date.now() < deadline
         );
 
@@ -82,7 +88,7 @@ for (const { gameMode, file } of SCENARIOS) {
         });
 
         expect(snapshot.simulationTimeSeconds).toBeGreaterThanOrEqual(
-            GAMEPLAY_SIMULATION_SECONDS,
+            simulationSeconds,
         );
         for (const cause of REQUIRED_CAUSES) {
             expect(
@@ -95,6 +101,9 @@ for (const { gameMode, file } of SCENARIOS) {
             completed: 0,
             cancelled: 0,
         });
+        expect(
+            findReversedLaneChanges(snapshot.laneChangeStatistics.records),
+        ).toEqual([]);
         expect(arrivals.length).toBeGreaterThan(0);
         expect(
             arrivals.filter(
@@ -115,6 +124,30 @@ async function importMap(page: Page, file: string): Promise<void> {
         );
     await expect(page.getByRole('alert')).toHaveCount(0);
     await page.getByRole('button', { name: 'Import and export' }).click();
+}
+
+/**
+ * Finds lane changes that the same vehicle undid almost immediately, except for
+ * the planned return after passing.
+ */
+function findReversedLaneChanges(
+    records: E2ETrafficSessionSnapshot['laneChangeStatistics']['records'],
+): readonly string[] {
+    return records.flatMap((record, index) => {
+        const next = records
+            .slice(index + 1)
+            .find((candidate) => candidate.vehicleId === record.vehicleId);
+        return record.outcome === 'completed' &&
+            record.finishedAtSeconds !== null &&
+            next !== undefined &&
+            next.cause !== 'overtaking-return' &&
+            next.targetLaneId === record.sourceLaneId &&
+            next.sourceLaneId === record.targetLaneId &&
+            next.requestedAtSeconds - record.finishedAtSeconds <
+                MINIMUM_LANE_USE_SECONDS
+            ? [`${record.vehicleId}:${record.cause}:${next.cause}`]
+            : [];
+    });
 }
 
 function expectStableDestinations(

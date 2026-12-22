@@ -91,7 +91,13 @@ The normal lane-change admission check governs both maneuvers.
 Stationary vehicles are not treated as passing targets.
 A mandatory turn takes priority within the preparation distance.
 A more distant intended turn does not by itself prevent a discretionary pass.
-A cooldown prevents immediate repeat passes.
+A driver does not move away from the lane of its next turn when it could not
+finish the pass before turn preparation starts.
+The same rule applies to traffic distribution, which requires at least five
+seconds of driving in the new lane before preparation starts.
+A cooldown prevents immediate repeat passes and passes right after traffic
+distribution.
+A pass in progress continues after a road edit that keeps both lanes.
 A rejected passing request is retried after 0.5 simulated seconds.
 This behavior does not avoid queues or distribute traffic.
 The experimental traffic-distribution option is also restricted to development

@@ -99,7 +99,7 @@ export interface VehicleRuntime {
     /** Lane centerline to match before resuming a vehicle held by a road edit. */
     waitingLaneGeometry: readonly RoadPoint[] | null;
     overtaking: VehicleOvertaking | null;
-    /** Simulated delay before a rejected overtaking request is retried. */
+    /** Simulated delay before the driver considers overtaking again. */
     overtakingRetrySeconds: number;
     /** Simulated delay before another discretionary lane change is considered. */
     discretionaryLaneChangeCooldownSeconds: number;
