@@ -208,6 +208,15 @@ Before enabling autonomous lane changes in Sandbox or Morning Rush:
 - Measure simulation and rendering performance on target devices before
   considering broader enablement.
 
+### 021.5 - Traffic analytics
+
+- 021.5a: The simulation collects network, road, lane, and intersection
+  statistics with a bounded history.
+  Complete.
+  See [Traffic Analytics](../features/traffic-analytics.md).
+- A user interface, charts, a heatmap, and scenario goals are not implemented and
+  require separate approval.
+
 ## Deferred and unresolved
 
 - Complete physical mobile acceptance, including native touch, safe areas,

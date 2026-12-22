@@ -1,3 +1,8 @@
+import { TrafficAnalytics } from '#/traffic/analytics/trafficAnalytics';
+import type {
+    TrafficHistorySample,
+    TrafficStatistics,
+} from '#/traffic/analytics/trafficMetrics';
 import type { LaneChangeStatistics } from '#/traffic/vehicles/laneChangeHistory';
 import {
     type Lane,
@@ -255,6 +260,7 @@ export class VehicleSimulation {
     private simulationSeconds: number = 0;
     private trafficDiagnostics: TrafficSimulationDiagnostics =
         createEmptyTrafficDiagnostics();
+    private readonly analytics: TrafficAnalytics;
 
     constructor(
         graph: LaneGraph,
@@ -302,6 +308,7 @@ export class VehicleSimulation {
                 : null;
         this.defaultRoute = route;
         this.graph = graph;
+        this.analytics = new TrafficAnalytics(graph);
         this.laneChanges = new LaneChangeController(
             graph,
             this.vehicles,
@@ -614,6 +621,10 @@ export class VehicleSimulation {
                 );
             }
         }
+        nextSimulation.analytics.restoreFrom(
+            this.analytics,
+            nextSimulation.vehicles,
+        );
 
         return nextSimulation;
     }
@@ -685,6 +696,7 @@ export class VehicleSimulation {
         );
         if (runtime.currentVehicle.movementState === 'unavailable') {
             this.vehicles.set(vehicleId, runtime);
+            this.analytics.forgetVehicle(vehicleId);
             return null;
         }
 
@@ -696,6 +708,7 @@ export class VehicleSimulation {
         this.laneChanges.clearRejection(vehicleId);
         this.vehiclesWaitingForRoute.delete(vehicleId);
         this.vehicles.set(vehicleId, runtime);
+        this.analytics.startTrip(runtime, this.simulationSeconds);
         if (this.laneChanges.isAutonomousEnabled()) {
             this.laneChanges.updateAutonomousTurnRouteIntent(runtime);
         }
@@ -810,6 +823,20 @@ export class VehicleSimulation {
      */
     getLaneChangeStatistics(): LaneChangeStatistics {
         return this.laneChanges.getStatistics();
+    }
+
+    /**
+     * Returns current traffic metrics for the network and its elements.
+     */
+    getTrafficStatistics(): TrafficStatistics {
+        return this.analytics.getStatistics(this.simulationSeconds);
+    }
+
+    /**
+     * Returns the bounded history of traffic totals for charts.
+     */
+    getTrafficHistory(): readonly TrafficHistorySample[] {
+        return this.analytics.getHistory();
     }
 
     /**
@@ -955,6 +982,7 @@ export class VehicleSimulation {
         if (vehicleId === undefined) {
             this.isPausedByUser = false;
             this.vehicles.clear();
+            this.analytics.clear();
             this.laneChanges.forgetVehicle();
             this.vehiclesWaitingForRoute.clear();
             this.completedVehicles.clear();
@@ -978,6 +1006,7 @@ export class VehicleSimulation {
         }
 
         this.vehicles.delete(vehicleId);
+        this.analytics.forgetVehicle(vehicleId);
         this.laneChanges.forgetVehicle(vehicleId);
         this.vehiclesWaitingForRoute.delete(vehicleId);
         this.completedVehicles.delete(vehicleId);
@@ -1703,7 +1732,18 @@ export class VehicleSimulation {
                 runtime.currentVehicle.id,
             );
 
+            const pathsBeforeStep: readonly VehicleRoutePath[] =
+                runtime.routePaths;
+            const indexBeforeStep: number = runtime.routeStepIndex;
+
             if (plan === undefined) {
+                this.analytics.recordStep(
+                    runtime,
+                    0,
+                    this.fixedStepSeconds,
+                    pathsBeforeStep,
+                    indexBeforeStep,
+                );
                 continue;
             }
 
@@ -1734,6 +1774,13 @@ export class VehicleSimulation {
                             plan.nextSpeed,
                         );
             this.updateCompletedStopState(runtime);
+            this.analytics.recordStep(
+                runtime,
+                plan.travelDistance,
+                this.fixedStepSeconds,
+                pathsBeforeStep,
+                indexBeforeStep,
+            );
 
             if (runtime.currentVehicle.movementState === 'completed') {
                 completedVehicleIds.push(runtime.currentVehicle.id);
@@ -1750,7 +1797,9 @@ export class VehicleSimulation {
         for (const vehicleId of completedVehicleIds) {
             this.vehicles.delete(vehicleId);
             this.laneChanges.forgetVehicle(vehicleId);
+            this.analytics.completeTrip(vehicleId, this.simulationSeconds);
         }
+        this.analytics.finishStep(this.simulationSeconds);
 
         this.refreshTrafficDiagnostics();
     }

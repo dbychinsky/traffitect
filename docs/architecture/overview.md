@@ -624,6 +624,9 @@ vehicle data.
   requests, and reservations; the simulation owns the physical movement.
   `src/traffic/vehicles/laneChangeHistory.ts` counts maneuvers by cause for
   diagnostics and never influences decisions.
+  `src/traffic/analytics/` observes the fixed steps and collects
+  [traffic statistics](../features/traffic-analytics.md); `trafficMetrics.ts`
+  owns the formulas.
   `src/traffic/vehicles/vehicleRouteReconciliation.ts` owns the pure geometry
   comparisons and route rebuilding used when the network is edited.
   `src/traffic/vehicles/trafficDiagnostics.ts` summarizes waiting, blocked, and

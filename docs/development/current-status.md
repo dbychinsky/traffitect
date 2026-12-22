@@ -7,8 +7,10 @@
   Foundation, 021.4b marking eligibility, 021.4c turn planning, 021.4d
   discretionary passing, and 021.4e gameplay integration.
 - Handoff baseline: `a304b14` - Fix lane change trajectory visualization.
-- Current checkpoint: 021.4e.3c autonomous lane-change acceptance complete.
-- Next checkpoint: no additional 021.4e implementation is approved.
+- Current checkpoint: 021.5a traffic analytics foundation complete.
+- Next checkpoint: a user interface for analytics, a heatmap, and scenario goals
+  require a separate request.
+  No additional 021.4e implementation is approved.
   Target-device performance and physical-device acceptance remain deferred.
   See the [roadmap](./roadmap.md) for the approved sequence.
 
@@ -77,6 +79,10 @@
   threshold.
   The current automatic-traffic run did not trigger autonomous lane changes, so
   it does not measure the cost of an active maneuver.
+- The simulation collects [traffic statistics](../features/traffic-analytics.md)
+  for the network, roads, lanes, and intersections in both gameplay modes, with
+  ten simulated minutes of history.
+  They have no user interface yet.
 - New vehicles may spawn during an active lane change when their complete route
   does not use either lane reserved by an active maneuver.
   The route-wide check is conservative and remains in the experimental scope.
