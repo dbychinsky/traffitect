@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import {
     collectBrowserErrors,
@@ -510,23 +511,17 @@ test('A12 exports and imports a road network through the UI', async ({
     const exportedNetwork = await readExportedNetwork(page);
 
     await page.getByRole('button', { name: 'Collapse Traffic' }).click();
-    await page.getByRole('button', { name: 'Network JSON tools' }).click();
-    await page
-        .getByRole('button', { name: 'Copy road network as JSON' })
-        .click();
-    await expect(
-        page.getByRole('button', { name: 'Copy road network as JSON' }),
-    ).toHaveText('Network copied');
-    const clipboardJson = await page.evaluate(() =>
-        navigator.clipboard.readText(),
-    );
-    expect(JSON.parse(clipboardJson)).toEqual(exportedNetwork);
+    await page.getByRole('button', { name: 'Import and export' }).click();
+    const downloadPromise = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Export roads' }).click();
+    const filePath: string = await (await downloadPromise).path();
+    const file: unknown = JSON.parse(await readFile(filePath, 'utf8'));
+    expect(file).toMatchObject({
+        kind: 'road-network',
+        network: exportedNetwork,
+    });
 
-    await page.getByRole('button', { name: 'Paste network JSON' }).click();
-    await page
-        .getByRole('textbox', { name: 'Network JSON' })
-        .fill(clipboardJson);
-    await page.getByRole('button', { name: 'Load network' }).click();
+    await page.getByLabel('Map file').setInputFiles(filePath);
 
     const importedNetwork = await readExportedNetwork(page);
     expect(importedNetwork.segments).toHaveLength(1);

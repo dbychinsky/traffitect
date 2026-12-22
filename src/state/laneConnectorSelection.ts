@@ -5,6 +5,7 @@ import {
     createLaneMovementOwnerLaneId,
     type LaneMovementOwner,
 } from '#/traffic/lanes/laneMovementConfiguration';
+import { calculateDistance } from '#/roads/roadNetworkPrimitives';
 
 /**
  * Describes one selectable step of the lane connector.
@@ -44,7 +45,7 @@ export function findLaneConnectorSelection(
             .filter((candidate) => eligibleNodes.has(candidate.id))
             .map((candidate) => ({
                 node: candidate,
-                distance: distance(candidate.point, point),
+                distance: calculateDistance(candidate.point, point),
             }))
             .filter((candidate) => candidate.distance <= JUNCTION_PICK_DISTANCE)
             .sort((first, second) => first.distance - second.distance)[0]?.node;
@@ -80,7 +81,7 @@ export function findLaneConnectorSelection(
                 distance:
                     endpoint === undefined
                         ? Infinity
-                        : distance(endpoint, point),
+                        : calculateDistance(endpoint, point),
             };
         })
         .filter((candidate) => candidate.distance <= ENDPOINT_PICK_DISTANCE)
@@ -89,8 +90,4 @@ export function findLaneConnectorSelection(
     return sourceId === null
         ? { kind: 'incoming', lane }
         : { kind: 'outgoing', lane };
-}
-
-function distance(first: RoadPoint, second: RoadPoint): number {
-    return Math.hypot(first.x - second.x, first.z - second.z);
 }

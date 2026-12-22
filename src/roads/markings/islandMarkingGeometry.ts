@@ -8,6 +8,12 @@ import {
     createSegmentQuad,
     type MarkingScenePolygon,
 } from '#/roads/markings/markingShapeGeometry';
+import {
+    offsetPoint,
+    dotProduct,
+    crossProduct,
+    subtractPoints,
+} from '#/roads/roadNetworkPrimitives';
 
 /**
  * Crosshatch pattern of a painted island.
@@ -94,10 +100,10 @@ export function createIslandCrosshatchPolygons(
     const right: RoadPoint = { x: -forward.z, z: forward.x };
     const origin: RoadPoint = options.axisOrigin ?? getCentroid(boundary);
     const along: readonly number[] = boundary.map((point) =>
-        dot(subtract(point, origin), forward),
+        dotProduct(subtractPoints(point, origin), forward),
     );
     const across: readonly number[] = boundary.map((point) =>
-        dot(subtract(point, origin), right),
+        dotProduct(subtractPoints(point, origin), right),
     );
     const lateralReach: number = Math.max(...across.map(Math.abs));
     const longitudinalReach: number = lateralReach / Math.tan(angle);
@@ -129,7 +135,7 @@ export function createIslandCrosshatchPolygons(
             for (const side of [1, -1] as const) {
                 const direction: RoadPoint = armDirection(side);
 
-                segments.push([apex, move(apex, direction, rayLength)]);
+                segments.push([apex, offsetPoint(apex, direction, rayLength)]);
             }
         } else {
             const direction: RoadPoint = armDirection(
@@ -137,8 +143,8 @@ export function createIslandCrosshatchPolygons(
             );
 
             segments.push([
-                move(apex, direction, -rayLength),
-                move(apex, direction, rayLength),
+                offsetPoint(apex, direction, -rayLength),
+                offsetPoint(apex, direction, rayLength),
             ]);
         }
     }
@@ -241,17 +247,17 @@ function intersectSegments(
     edgeStart: RoadPoint,
     edgeEnd: RoadPoint,
 ): number | null {
-    const direction: RoadPoint = subtract(end, start);
-    const edge: RoadPoint = subtract(edgeEnd, edgeStart);
-    const denominator: number = cross(direction, edge);
+    const direction: RoadPoint = subtractPoints(end, start);
+    const edge: RoadPoint = subtractPoints(edgeEnd, edgeStart);
+    const denominator: number = crossProduct(direction, edge);
 
     if (Math.abs(denominator) < 1e-12) {
         return null;
     }
 
-    const offset: RoadPoint = subtract(edgeStart, start);
-    const segmentParameter: number = cross(offset, edge) / denominator;
-    const edgeParameter: number = cross(offset, direction) / denominator;
+    const offset: RoadPoint = subtractPoints(edgeStart, start);
+    const segmentParameter: number = crossProduct(offset, edge) / denominator;
+    const edgeParameter: number = crossProduct(offset, direction) / denominator;
 
     return segmentParameter >= 0 &&
         segmentParameter <= 1 &&
@@ -294,27 +300,4 @@ function getCentroid(points: readonly RoadPoint[]): RoadPoint {
         x: points.reduce((sum, { x }) => sum + x, 0) / points.length,
         z: points.reduce((sum, { z }) => sum + z, 0) / points.length,
     };
-}
-
-function move(
-    point: RoadPoint,
-    direction: RoadPoint,
-    distance: number,
-): RoadPoint {
-    return {
-        x: point.x + direction.x * distance,
-        z: point.z + direction.z * distance,
-    };
-}
-
-function subtract(first: RoadPoint, second: RoadPoint): RoadPoint {
-    return { x: first.x - second.x, z: first.z - second.z };
-}
-
-function dot(first: RoadPoint, second: RoadPoint): number {
-    return first.x * second.x + first.z * second.z;
-}
-
-function cross(first: RoadPoint, second: RoadPoint): number {
-    return first.x * second.z - first.z * second.x;
 }

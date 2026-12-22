@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PERPENDICULAR_T_JUNCTION_NETWORK } from '#/roads/junctionRounding.fixture';
 import {
-    calculateRoadPathLength,
     createRoadRenderLayout,
     triangulateRoadPolygon,
 } from '#/roads/roadGeometry';
@@ -18,6 +17,7 @@ import { buildLaneGraph } from '#/traffic/lanes/laneGraph';
 import { createTrafficSignPlacements } from '#/traffic/signs/trafficSignPlacement';
 import { getLaneEndTangent } from '#/traffic/lanes/laneTangents';
 import { PAVEMENT_WORD_TEMPLATES } from '#/roads/markings/pavementMarkingCatalog';
+import { calculateRoadPathLength } from '#/roads/roadNetworkPrimitives';
 
 const standard = DEFAULT_ROAD_MARKING_STANDARD;
 const scale: number = MARKING_SCENE_UNITS_PER_METRE;

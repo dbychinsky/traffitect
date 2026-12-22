@@ -1,0 +1,103 @@
+{
+    "format": "traffitect-map",
+    "version": 1,
+    "kind": "road-network",
+    "network": {
+        "nodes": [
+            {
+                "id": "node-1",
+                "point": {
+                    "x": -55,
+                    "z": 0
+                }
+            },
+            {
+                "id": "node-2",
+                "point": {
+                    "x": 0,
+                    "z": 0
+                }
+            },
+            {
+                "id": "node-3",
+                "point": {
+                    "x": 24,
+                    "z": 0
+                }
+            },
+            {
+                "id": "node-4",
+                "point": {
+                    "x": 0,
+                    "z": 14
+                }
+            },
+            {
+                "id": "node-5",
+                "point": {
+                    "x": 24,
+                    "z": 14
+                }
+            },
+            {
+                "id": "node-6",
+                "point": {
+                    "x": 36,
+                    "z": 0
+                }
+            },
+            {
+                "id": "node-7",
+                "point": {
+                    "x": -14,
+                    "z": 14
+                }
+            }
+        ],
+        "segments": [
+            {
+                "id": "segment-1",
+                "startNodeId": "node-1",
+                "endNodeId": "node-2",
+                "profile": "one-way-four-lane"
+            },
+            {
+                "id": "segment-2",
+                "startNodeId": "node-2",
+                "endNodeId": "node-3",
+                "profile": "two-lane"
+            },
+            {
+                "id": "segment-3",
+                "startNodeId": "node-2",
+                "endNodeId": "node-4",
+                "profile": "two-lane"
+            },
+            {
+                "id": "segment-4",
+                "startNodeId": "node-4",
+                "endNodeId": "node-5",
+                "profile": "two-lane"
+            },
+            {
+                "id": "segment-5",
+                "startNodeId": "node-5",
+                "endNodeId": "node-3",
+                "profile": "two-lane"
+            },
+            {
+                "id": "segment-6",
+                "startNodeId": "node-3",
+                "endNodeId": "node-6",
+                "profile": "two-lane"
+            },
+            {
+                "id": "segment-7",
+                "startNodeId": "node-4",
+                "endNodeId": "node-7",
+                "profile": "two-lane"
+            }
+        ],
+        "trafficSigns": []
+    }
+}

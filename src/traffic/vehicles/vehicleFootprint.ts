@@ -1,5 +1,6 @@
 import type { RoadPoint } from '#/roads/model';
 import type { Vehicle } from '#/traffic/vehicles/vehicleModel';
+import { offsetPoint } from '#/roads/roadNetworkPrimitives';
 
 /**
  * Describes one oriented vehicle body in the XZ world plane.
@@ -37,8 +38,29 @@ export function isVehicleFootprintOverlapping(
     second: VehicleFootprint,
 ): boolean {
     return (
+        areFootprintsWithinReach(first, second) &&
         getVehicleFootprintPenetrationDepth(first, second) > GEOMETRY_EPSILON
     );
+}
+
+/**
+ * Rejects distant bodies by their circumscribed circles.
+ *
+ * Bodies whose circles are disjoint cannot intersect, so the exact polygon
+ * test is needed only for nearby pairs.
+ */
+function areFootprintsWithinReach(
+    first: VehicleFootprint,
+    second: VehicleFootprint,
+): boolean {
+    const reach: number =
+        (Math.hypot(first.length, first.width) +
+            Math.hypot(second.length, second.width)) /
+        2;
+    const offsetX: number = second.position.x - first.position.x;
+    const offsetZ: number = second.position.z - first.position.z;
+
+    return offsetX * offsetX + offsetZ * offsetZ <= reach * reach;
 }
 
 /**
@@ -299,15 +321,4 @@ function projectPolygonMaximum(
     }
 
     return maximum;
-}
-
-function offsetPoint(
-    point: RoadPoint,
-    direction: RoadPoint,
-    distance: number,
-): RoadPoint {
-    return {
-        x: point.x + direction.x * distance,
-        z: point.z + direction.z * distance,
-    };
 }

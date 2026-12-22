@@ -14,7 +14,11 @@ import { createVehicleRouteSnapshot } from '#/traffic/vehicles/vehicleSpawning';
 import type { Vehicle, VehicleRoute } from '#/traffic/vehicles/vehicleModel';
 import type { VehicleTypeId } from '#/traffic/vehicles/vehicleTypes';
 import { VehicleSimulation } from '#/traffic/vehicles/vehicleSimulation';
-import { DEFAULT_FIXED_STEP_SECONDS } from '#/traffic/vehicles/fixedStep';
+import {
+    DEFAULT_FIXED_STEP_SECONDS,
+    getNonNegativeFiniteSeconds,
+} from '#/traffic/vehicles/fixedStep';
+import { createRouteKey } from '#/traffic/vehicles/routePaths';
 
 /**
  * Limits automatic traffic to the shared prototype fleet size.
@@ -538,10 +542,6 @@ function getAlternateVehicleTypeId(
     return vehicleTypeId === 'hatchback' ? 'sedan' : 'hatchback';
 }
 
-function createRouteKey(route: CalculatedRoute): string {
-    return route.steps.map((step) => `${step.kind}:${step.id}`).join('|');
-}
-
 function createGenerationResult(
     reason: Exclude<AutomaticTrafficGenerationResult['reason'], 'spawned'>,
 ): AutomaticTrafficGenerationResult {
@@ -573,8 +573,4 @@ function resolvePositiveFiniteNumber(
     return value !== undefined && Number.isFinite(value) && value > 0
         ? value
         : defaultValue;
-}
-
-function getNonNegativeFiniteSeconds(elapsedSeconds: number): number {
-    return Number.isFinite(elapsedSeconds) ? Math.max(elapsedSeconds, 0) : 0;
 }

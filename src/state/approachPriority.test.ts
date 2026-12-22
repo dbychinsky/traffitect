@@ -17,10 +17,8 @@ import { useApproachPriorityStore } from '#/state/approachPriorityStore';
 import { assignApproachPriority } from '#/state/approachPriorityActions';
 import { findApproachPrioritySelection } from '#/state/approachPrioritySelection';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
-import {
-    exportRoadNetworkJson,
-    parseRoadNetworkJson,
-} from '#/state/devNetworkExport';
+import { parseRoadNetworkJson } from '#/persistence/roadNetworkFile';
+import { exportRoadNetworkJson } from '#/state/devNetworkExport';
 
 describe('approach priority', () => {
     afterEach(() => {

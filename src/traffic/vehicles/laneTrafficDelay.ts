@@ -42,8 +42,7 @@ export function estimateLaneTrafficDelaySeconds(
     let estimatedDelaySeconds: number = 0;
     for (const candidate of request.vehicles) {
         if (
-            candidate.currentVehicle.id ===
-                request.subject.currentVehicle.id ||
+            candidate.currentVehicle.id === request.subject.currentVehicle.id ||
             candidate.currentVehicle.path?.kind !== 'lane' ||
             candidate.currentVehicle.path.id !== request.laneId
         ) {

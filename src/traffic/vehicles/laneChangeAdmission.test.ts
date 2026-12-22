@@ -89,6 +89,26 @@ describe('lane change gap acceptance', () => {
         ).toEqual({ success: false, reason: 'unsafe-target-follower' });
     });
 
+    it('ignores a vehicle that reaches the target lane long after the maneuver', () => {
+        const request = createRequest();
+        expect(
+            evaluateLaneChangeAdmission({
+                ...request,
+                vehicles: [runtimeApproachingLane(request.target, 40, 2)],
+            }),
+        ).toEqual({ success: true });
+    });
+
+    it('rejects a vehicle that enters the target lane too close behind', () => {
+        const request = createRequest('straight', 2);
+        expect(
+            evaluateLaneChangeAdmission({
+                ...request,
+                vehicles: [runtimeApproachingLane(request.target, 1, 3)],
+            }),
+        ).toEqual({ success: false, reason: 'unresolved-approaching-traffic' });
+    });
+
     it('accounts for a follower that can accelerate into the gap', () => {
         const request = createRequest();
         const follower = runtimeOnLane(request.target, 'follower', 4, 1);
@@ -229,6 +249,42 @@ function createRequest(
         maneuver,
         vehicle: runtimeOnLane(source, 'ego', startDistance, 1),
         vehicles: [],
+    };
+}
+
+function runtimeApproachingLane(
+    lane: Lane,
+    distanceToLane: number,
+    speed: number,
+): VehicleRuntime {
+    const onLane = runtimeOnLane(lane, 'approaching', 0, speed);
+    const [entry, next] = lane.centerline;
+    if (entry === undefined || next === undefined) {
+        throw new Error('Expected lane geometry.');
+    }
+    const length: number = Math.hypot(next.x - entry.x, next.z - entry.z);
+    const metrics = createVehiclePathMetrics([
+        {
+            x: entry.x - ((next.x - entry.x) / length) * distanceToLane,
+            z: entry.z - ((next.z - entry.z) / length) * distanceToLane,
+        },
+        entry,
+    ]);
+    if (metrics === null) throw new Error('Expected approach geometry.');
+    const approach: VehicleRoutePath = {
+        metrics,
+        step: { id: 'approach', kind: 'connection' },
+    };
+    return {
+        ...onLane,
+        currentVehicle: {
+            ...onLane.currentVehicle,
+            path: approach.step,
+            position: metrics.points[0] ?? null,
+            progress: 0,
+        },
+        routePaths: [approach, ...onLane.routePaths],
+        routeStepIndex: 0,
     };
 }
 

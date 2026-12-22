@@ -5,7 +5,6 @@ import {
 } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Box3, Raycaster, Vector3, type Camera } from 'three';
-import { MORNING_RUSH } from '#/gameplay/morningRush';
 import { useGameModeStore } from '#/gameplay/gameModeStore';
 import {
     getScenarioCameraLookAt,
@@ -73,6 +72,7 @@ import { useMobileTargeting } from '#/scene/input/useMobileTargeting';
 import { useConstructionInputStore } from '#/state/constructionInputStore';
 import { useTouchGestureStore } from '#/state/touchGestureStore';
 import { useHudStore } from '#/state/hudStore';
+import { capturePointer } from '#/scene/input/capturePointer';
 
 const BUTTON_DOLLY_DISTANCE: number = 4;
 const BUTTON_ROTATION_RADIANS: number = Math.PI / 12;
@@ -129,7 +129,7 @@ export function MapCameraControls(): ReactElement {
     const camera = useThree((state) => state.camera);
     const canvas: HTMLCanvasElement = useThree((state) => state.gl.domElement);
     const isMorningRush: boolean = useGameModeStore(
-        (state) => state.mode === 'morning-rush',
+        (state) => state.mode === 'scenario',
     );
     const cameraAspectRatio: number = canvas.clientWidth / canvas.clientHeight;
     const maximumCameraDistance: number = isMorningRush
@@ -284,7 +284,7 @@ export function MapCameraControls(): ReactElement {
                 return;
             }
 
-            captureTouchPointer(canvas, event.pointerId);
+            capturePointer(canvas, event.pointerId);
             if (owner === 'single-camera') {
                 singleCameraPointer.current = {
                     id: event.pointerId,
@@ -328,7 +328,7 @@ export function MapCameraControls(): ReactElement {
                         editorTargetingPointer.current;
                     editorTargetingPointer.current = null;
                     synchronizeTouchGestureOwner(owner);
-                    captureTouchPointer(canvas, event.pointerId);
+                    capturePointer(canvas, event.pointerId);
                     useTouchGestureStore.getState().markEditorClickSuppressed();
                 }
             }
@@ -461,7 +461,8 @@ export function MapCameraControls(): ReactElement {
             useGameModeStore.getState().cameraRevision;
         if (cameraRevision !== lastScenarioCameraRevision.current) {
             lastScenarioCameraRevision.current = cameraRevision;
-            const { position, target } = MORNING_RUSH.initialCamera;
+            const { position, target } =
+                useGameModeStore.getState().scenario.initialCamera;
             const lookAt = getScenarioCameraLookAt(
                 canvas.clientWidth / canvas.clientHeight,
                 position,
@@ -630,22 +631,6 @@ function hasExceededSingleTouchPanThreshold(
         movementX * movementX + movementY * movementY >
         SINGLE_TOUCH_PAN_THRESHOLD ** 2
     );
-}
-
-function captureTouchPointer(
-    canvas: HTMLCanvasElement,
-    pointerId: number,
-): void {
-    try {
-        canvas.setPointerCapture(pointerId);
-    } catch (error) {
-        if (
-            !(error instanceof DOMException) ||
-            error.name !== 'NotFoundError'
-        ) {
-            throw error;
-        }
-    }
 }
 
 function updateSinglePointerCamera(

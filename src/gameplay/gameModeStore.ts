@@ -1,5 +1,6 @@
 import { create, type StoreApi, type UseBoundStore } from 'zustand';
 import { MORNING_RUSH } from '#/gameplay/morningRush';
+import type { ScenarioDefinition } from '#/gameplay/scenarioDefinition';
 import type { ScenarioTrafficDemandWeights } from '#/gameplay/scenarioTraffic';
 import type { RoadNetwork } from '#/roads/network';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
@@ -12,16 +13,23 @@ interface EditorSnapshot {
 }
 
 /**
+ * Identifies whether the player edits freely or plays a scenario.
+ */
+export type GameMode = 'sandbox' | 'scenario';
+
+/**
  * Holds the active game mode and the preserved Sandbox editor state.
  */
 export interface GameModeState {
-    readonly mode: 'sandbox' | 'morning-rush';
+    readonly mode: GameMode;
+    /** The active scenario, or the one that was loaded last in Sandbox. */
+    readonly scenario: ScenarioDefinition;
     readonly sandbox: EditorSnapshot | null;
     readonly cameraRevision: number;
     readonly isAutonomousLaneChangingEnabled: boolean;
     readonly isTrafficLocationsVisible: boolean;
     readonly trafficDemandWeights: ScenarioTrafficDemandWeights;
-    loadMorningRush: () => void;
+    loadScenario: (scenario: ScenarioDefinition) => void;
     restartScenario: () => void;
     returnToSandbox: () => void;
     toggleTrafficLocations: () => void;
@@ -30,19 +38,18 @@ export interface GameModeState {
     resetTrafficDemandWeights: () => void;
 }
 
-function createDefaultTrafficDemandWeights(): ScenarioTrafficDemandWeights {
+function createDefaultTrafficDemandWeights(
+    scenario: ScenarioDefinition,
+): ScenarioTrafficDemandWeights {
     return Object.freeze(
         Object.fromEntries(
-            MORNING_RUSH.trafficRelationships.map((relationship) => [
+            scenario.trafficRelationships.map((relationship) => [
                 relationship.id,
                 relationship.weight,
             ]),
         ),
     );
 }
-
-const DEFAULT_TRAFFIC_DEMAND_WEIGHTS: ScenarioTrafficDemandWeights =
-    createDefaultTrafficDemandWeights();
 
 function resetTraffic(): void {
     const traffic = useVehicleDemoStore.getState();
@@ -58,9 +65,9 @@ function restoreEditor(snapshot: EditorSnapshot): void {
     });
 }
 
-function initialScenario(): EditorSnapshot {
+function createScenarioEditor(scenario: ScenarioDefinition): EditorSnapshot {
     return {
-        network: structuredClone(MORNING_RUSH.initialNetwork),
+        network: structuredClone(scenario.initialNetwork),
         undoStack: [],
         redoStack: [],
     };
@@ -72,45 +79,55 @@ function initialScenario(): EditorSnapshot {
 export const useGameModeStore: UseBoundStore<StoreApi<GameModeState>> =
     create<GameModeState>()((set, get) => ({
         mode: 'sandbox',
+        scenario: MORNING_RUSH,
         sandbox: null,
         cameraRevision: 0,
         isAutonomousLaneChangingEnabled: false,
         isTrafficLocationsVisible: true,
-        trafficDemandWeights: DEFAULT_TRAFFIC_DEMAND_WEIGHTS,
-        loadMorningRush: () => {
-            if (get().mode !== 'sandbox') return;
+        trafficDemandWeights: createDefaultTrafficDemandWeights(MORNING_RUSH),
+        loadScenario: (scenario) => {
             const { network, undoStack, redoStack } =
                 useRoadEditorStore.getState();
             resetTraffic();
-            restoreEditor(initialScenario());
+            restoreEditor(createScenarioEditor(scenario));
             set((state) => ({
-                mode: 'morning-rush',
-                sandbox: { network, undoStack, redoStack },
+                mode: 'scenario',
+                scenario,
+                // Another scenario must not replace the preserved Sandbox.
+                sandbox:
+                    state.mode === 'sandbox'
+                        ? { network, undoStack, redoStack }
+                        : state.sandbox,
                 cameraRevision: state.cameraRevision + 1,
                 isTrafficLocationsVisible: true,
-                trafficDemandWeights: DEFAULT_TRAFFIC_DEMAND_WEIGHTS,
+                trafficDemandWeights:
+                    createDefaultTrafficDemandWeights(scenario),
             }));
         },
         restartScenario: () => {
-            if (get().mode !== 'morning-rush') return;
+            if (get().mode !== 'scenario') return;
             resetTraffic();
-            restoreEditor(initialScenario());
+            restoreEditor(createScenarioEditor(get().scenario));
             set((state) => ({
                 cameraRevision: state.cameraRevision + 1,
                 isTrafficLocationsVisible: true,
-                trafficDemandWeights: DEFAULT_TRAFFIC_DEMAND_WEIGHTS,
+                trafficDemandWeights: createDefaultTrafficDemandWeights(
+                    get().scenario,
+                ),
             }));
         },
         returnToSandbox: () => {
             const snapshot = get().sandbox;
-            if (get().mode !== 'morning-rush' || snapshot === null) return;
+            if (get().mode !== 'scenario' || snapshot === null) return;
             resetTraffic();
             restoreEditor(snapshot);
             set({
                 mode: 'sandbox',
                 sandbox: null,
                 isTrafficLocationsVisible: true,
-                trafficDemandWeights: DEFAULT_TRAFFIC_DEMAND_WEIGHTS,
+                trafficDemandWeights: createDefaultTrafficDemandWeights(
+                    get().scenario,
+                ),
             });
         },
         toggleTrafficLocations: () =>
@@ -121,8 +138,8 @@ export const useGameModeStore: UseBoundStore<StoreApi<GameModeState>> =
             set({ isAutonomousLaneChangingEnabled: enabled }),
         setTrafficDemandWeight: (relationshipId, weight) => {
             if (
-                get().mode !== 'morning-rush' ||
-                !MORNING_RUSH.trafficRelationships.some(
+                get().mode !== 'scenario' ||
+                !get().scenario.trafficRelationships.some(
                     (relationship) => relationship.id === relationshipId,
                 )
             ) {
@@ -140,7 +157,11 @@ export const useGameModeStore: UseBoundStore<StoreApi<GameModeState>> =
             }));
         },
         resetTrafficDemandWeights: () => {
-            if (get().mode !== 'morning-rush') return;
-            set({ trafficDemandWeights: DEFAULT_TRAFFIC_DEMAND_WEIGHTS });
+            if (get().mode !== 'scenario') return;
+            set({
+                trafficDemandWeights: createDefaultTrafficDemandWeights(
+                    get().scenario,
+                ),
+            });
         },
     }));

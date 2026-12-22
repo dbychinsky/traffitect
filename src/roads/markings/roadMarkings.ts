@@ -6,14 +6,12 @@ import {
     getJunctionClippedPathLimits,
     getRoadPathPose,
     normalizeRoadPath,
-    offsetPoint,
     offsetRoadPath,
     type JunctionBoundarySet,
     type RoadPathPose,
     type RoadMarkingPathLimits,
 } from '#/roads/markings/roadMarkingPathGeometry';
 import {
-    calculateRoadPathLength,
     type JunctionBoundarySegment,
     type RoadJunctionPolygon,
     type RoadRenderLayout,
@@ -62,6 +60,11 @@ import type { IslandCrosshatchPattern } from '#/roads/markings/islandMarkingGeom
 import { placePavementWords } from '#/roads/markings/pavementWordGeometry';
 import type { PavementWordRenderPlacement } from '#/roads/markings/pavementWordPlacement';
 import { PAVEMENT_WORD_TEMPLATES } from '#/roads/markings/pavementMarkingCatalog';
+import { compareById } from '#/shared/compareById';
+import {
+    offsetPoint,
+    calculateRoadPathLength,
+} from '#/roads/roadNetworkPrimitives';
 
 /**
  * Defines the inset for ordinary junction-facing section markings in scene
@@ -360,7 +363,7 @@ function buildRoadMarkingsInternal(
     const standard: RoadMarkingStandard = resolveRoadMarkingStandard(options);
     const markings: RoadMarking[] = [];
     const sections: readonly RoadRenderSection[] = [...layout.sections].sort(
-        compareSections,
+        compareById,
     );
     const junctions: readonly RoadJunctionPolygon[] = [
         ...layout.junctions,
@@ -2110,13 +2113,6 @@ function getSectionEndInset(section: RoadRenderSection): number {
     return section.hasEndJunction && !section.hasEndCurvedJunction
         ? ROAD_MARKING_JUNCTION_INSET
         : 0;
-}
-
-function compareSections(
-    first: RoadRenderSection,
-    second: RoadRenderSection,
-): number {
-    return first.id.localeCompare(second.id);
 }
 
 function compareJunctions(

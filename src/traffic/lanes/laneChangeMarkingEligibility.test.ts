@@ -8,16 +8,14 @@ import { DEFAULT_ROAD_MARKING_STANDARD } from '#/roads/markings/roadMarkingStand
 import { buildRoadMarkings } from '#/roads/markings/roadMarkings';
 import type { RoadProfile } from '#/roads/model';
 import type { RoadNetwork } from '#/roads/network';
-import {
-    calculateRoadPathLength,
-    createRoadRenderLayout,
-} from '#/roads/roadGeometry';
+import { createRoadRenderLayout } from '#/roads/roadGeometry';
 import { buildMapCrosswalks } from '#/scene/roads/mapCrosswalks';
 import {
     evaluateLaneChangeMarkingEligibility,
     type LaneChangeMarkingEligibilityRequest,
 } from '#/traffic/lanes/laneChangeMarkingEligibility';
 import { buildLaneGraph } from '#/traffic/lanes/laneGraph';
+import { calculateRoadPathLength } from '#/roads/roadNetworkPrimitives';
 
 describe('semantic lane-change marking eligibility', () => {
     it.each([

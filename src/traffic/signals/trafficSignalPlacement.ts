@@ -1,10 +1,7 @@
 import { getRoadProfileDescriptor, type RoadPoint } from '#/roads/model';
 import { REGION_PRESETS } from '#/config/regions/regionConfig';
 import type { RoadNetwork } from '#/roads/network';
-import {
-    calculateRoadPathLength,
-    createRoadRenderLayout,
-} from '#/roads/roadGeometry';
+import { createRoadRenderLayout } from '#/roads/roadGeometry';
 import type {
     RoadRenderLayout,
     RoadRenderSection,
@@ -29,6 +26,7 @@ import {
 } from '#/traffic/vehicles/vehicleSimulationConstants';
 import type { JunctionCrossingStop } from '#/traffic/vehicles/vehicleSimulationTypes';
 import { LARGEST_PASSENGER_CAR_DIMENSIONS } from '#/traffic/vehicles/vehicleTypes';
+import { calculateRoadPathLength } from '#/roads/roadNetworkPrimitives';
 
 const SIGNAL_HEAD_DISTANCE: number = 0.3;
 /** Places the signal head at a vehicle-relative scale above the road. */

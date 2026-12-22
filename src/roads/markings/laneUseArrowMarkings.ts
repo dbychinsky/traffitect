@@ -1,4 +1,3 @@
-import { calculateRoadPathLength } from '#/roads/roadGeometry';
 import type { RoadCrosswalk } from '#/roads/markings/crosswalkMarkings';
 import {
     getLaneUseArrowDesign,
@@ -24,6 +23,7 @@ import {
 } from '#/traffic/lanes/laneMovementConfiguration';
 import type { LaneMovementType, LaneGraph } from '#/traffic/lanes/laneGraph';
 import type { ResolvedTrafficControlMarking } from '#/roads/markings/trafficControlMarkings';
+import { calculateRoadPathLength } from '#/roads/roadNetworkPrimitives';
 
 const MAX_ARROW_LANE_WIDTH_RATIO: number = 0.5;
 const MAX_ARROW_LANE_LENGTH_RATIO: number = 1.1;

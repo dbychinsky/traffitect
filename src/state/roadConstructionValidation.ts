@@ -15,7 +15,6 @@ import type {
     RoadSegmentId,
     RoadNodeId,
 } from '#/roads/model';
-import { calculateRoadPathLength } from '#/roads/roadGeometry';
 import {
     findRoadProfileSupportIssues,
     findSignalizedAsymmetricNodeIds,
@@ -26,6 +25,7 @@ import {
     type LaneGraph,
 } from '#/traffic/lanes/laneGraph';
 import { findShortestRoute } from '#/traffic/routing/routeFinder';
+import { calculateRoadPathLength } from '#/roads/roadNetworkPrimitives';
 
 /**
  * Treats an unsnapped endpoint as lying on a node only when it coincides with

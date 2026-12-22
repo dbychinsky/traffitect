@@ -8,7 +8,6 @@ import {
 } from '#/config/regions/regionConfig';
 import { CURRENT_MAP_ROADSIDE_TREATMENT } from '#/config/roadsideTreatmentConfig';
 import {
-    calculateRoadPathLength,
     createCurvedRoadPath,
     createRoadCurveGuide,
     createRoadRenderLayout,
@@ -134,6 +133,7 @@ import {
 import type { CrosswalkApproachSelection } from '#/roads/markings/crosswalkPlacement';
 import styles from './RoadNetwork.module.css';
 import { getEffectiveTrafficSignalControllers } from '#/traffic/signals/trafficSignalProgram';
+import { calculateRoadPathLength } from '#/roads/roadNetworkPrimitives';
 
 const END_CAP_SEGMENTS: number = ROAD_END_CAP_SEGMENTS;
 /** Width of the editor stroke that marks the selected longitudinal line. */
@@ -167,7 +167,7 @@ export function RoadNetwork({
         (state) => state.network,
     );
     const isMorningRush: boolean = useGameModeStore(
-        (state) => state.mode === 'morning-rush',
+        (state) => state.mode === 'scenario',
     );
     const selectedRoadShape: RoadShape = useRoadEditorStore(
         (state) => state.selectedRoadShape,

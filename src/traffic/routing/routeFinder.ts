@@ -11,6 +11,8 @@ import type {
     RoutingResult,
     RoutingStep,
 } from '#/traffic/routing/model';
+import { compareById } from '#/shared/compareById';
+import { calculateRoadPathLength } from '#/roads/roadNetworkPrimitives';
 
 const COST_TIE_EPSILON: number = 0.000001;
 
@@ -332,7 +334,7 @@ function createTraversableConnectionsBySourceLaneId(
         const connections: TraversableConnection[] =
             connectionsBySourceLaneId.get(connection.sourceLaneId) ?? [];
         connections.push({
-            distance: calculatePathLength(trajectory.points),
+            distance: calculateRoadPathLength(trajectory.points),
             id: connection.id,
             targetLaneId: connection.targetLaneId,
         });
@@ -343,7 +345,7 @@ function createTraversableConnectionsBySourceLaneId(
         [...connectionsBySourceLaneId.entries()].map(
             ([laneId, connections]) => [
                 laneId,
-                Object.freeze([...connections].sort(compareConnections)),
+                Object.freeze([...connections].sort(compareById)),
             ],
         ),
     );
@@ -425,13 +427,6 @@ function compareRoutes(
     return getRouteKey(first.steps).localeCompare(getRouteKey(second.steps));
 }
 
-function compareConnections(
-    first: TraversableConnection,
-    second: TraversableConnection,
-): number {
-    return first.id.localeCompare(second.id);
-}
-
 function isCostTie(first: number, second: number): boolean {
     return Math.abs(first - second) <= COST_TIE_EPSILON;
 }
@@ -441,20 +436,5 @@ function getRouteKey(steps: readonly RoutingStep[]): string {
 }
 
 function calculateLaneLength(lane: Lane): number {
-    return calculatePathLength(lane.centerline);
-}
-
-function calculatePathLength(
-    points: readonly { x: number; z: number }[],
-): number {
-    let length: number = 0;
-
-    for (let index: number = 1; index < points.length; index += 1) {
-        length += Math.hypot(
-            points[index].x - points[index - 1].x,
-            points[index].z - points[index - 1].z,
-        );
-    }
-
-    return length;
+    return calculateRoadPathLength(lane.centerline);
 }

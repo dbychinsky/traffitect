@@ -9,10 +9,8 @@ import {
     createStraightAsymmetricNetwork,
 } from '#/roads/asymmetricNetwork.fixture';
 import { createRoadNetwork, type RoadNetwork } from '#/roads/network';
-import {
-    exportRoadNetworkJson,
-    parseRoadNetworkJson,
-} from '#/state/devNetworkExport';
+import { parseRoadNetworkJson } from '#/persistence/roadNetworkFile';
+import { exportRoadNetworkJson } from '#/state/devNetworkExport';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 import { buildLaneGraph, type LaneGraph } from '#/traffic/lanes/laneGraph';
 

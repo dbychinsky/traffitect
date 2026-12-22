@@ -1,4 +1,10 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import {
+    act,
+    fireEvent,
+    render,
+    screen,
+    waitFor,
+} from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EditorHud } from '#/components/Hud/EditorHud';
 import {
@@ -10,7 +16,7 @@ import {
 import { MobileHud } from '#/components/Hud/MobileHud';
 import { RoadEditNotice } from '#/components/Hud/RoadEditNotice';
 import { ToolSettings } from '#/components/Hud/ToolSettings';
-import { NetworkImportButton } from '#/components/NetworkImportButton/NetworkImportButton';
+import { MapFileControls } from '#/components/MapFileControls';
 import {
     createStraightAsymmetricNetwork,
     createAsymmetricTJunctionNetwork,
@@ -350,25 +356,23 @@ describe('asymmetric network import in the development workflow', () => {
     });
 
     function importJson(json: string): void {
-        render(<NetworkImportButton />);
-        fireEvent.click(
-            screen.getByRole('button', { name: 'Paste network JSON' }),
-        );
-        fireEvent.change(screen.getByLabelText('Network JSON'), {
-            target: { value: json },
+        render(<MapFileControls />);
+        fireEvent.change(screen.getByLabelText('Map file'), {
+            target: { files: [new File([json], 'roads.json')] },
         });
-        fireEvent.click(screen.getByRole('button', { name: 'Load network' }));
     }
 
-    it('loads an asymmetric network when the development tools are enabled', () => {
+    it('loads an asymmetric network when the development tools are enabled', async () => {
         const network = createAsymmetricTJunctionNetwork();
 
         importJson(JSON.stringify(network));
 
-        expect(useRoadEditorStore.getState().network).toEqual(network);
+        await waitFor(() =>
+            expect(useRoadEditorStore.getState().network).toEqual(network),
+        );
     });
 
-    it('keeps rejecting asymmetric profiles in a production build', () => {
+    it('keeps rejecting asymmetric profiles in a production build', async () => {
         vi.stubEnv('DEV', false);
         importJson(
             JSON.stringify(
@@ -378,9 +382,9 @@ describe('asymmetric network import in the development workflow', () => {
             ),
         );
 
-        expect(useRoadEditorStore.getState().network.segments).toEqual([]);
-        expect(document.getElementById('network-json-error')).toHaveTextContent(
+        expect(await screen.findByRole('alert')).toHaveTextContent(
             'cannot be imported yet',
         );
+        expect(useRoadEditorStore.getState().network.segments).toEqual([]);
     });
 });

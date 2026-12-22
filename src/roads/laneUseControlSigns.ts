@@ -15,6 +15,7 @@ import {
     getLaneUseSignClearanceRadius,
     getPedestrianSignClearanceRadius,
 } from '#/roads/trafficSignDimensions';
+import { calculateDistance } from '#/roads/roadNetworkPrimitives';
 
 export type LaneUseControlSignType = 'r3-7-left' | 'r3-7-right' | 'r3-8';
 
@@ -204,7 +205,7 @@ function findAvailablePosition(
 
         const isUnoccupied: boolean = occupiedPositions.every(
             (occupied) =>
-                distance(position, occupied.position) >=
+                calculateDistance(position, occupied.position) >=
                 signClearanceRadius + occupied.clearanceRadius,
         );
         if (isUnoccupied) {
@@ -388,17 +389,13 @@ function distanceToPolyline(
                   );
         nearest = Math.min(
             nearest,
-            distance(point, {
+            calculateDistance(point, {
                 x: start.x + dx * progress,
                 z: start.z + dz * progress,
             }),
         );
     }
     return nearest;
-}
-
-function distance(first: RoadPoint, second: RoadPoint): number {
-    return Math.hypot(second.x - first.x, second.z - first.z);
 }
 
 function compareMovements(

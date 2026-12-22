@@ -8,7 +8,7 @@ import {
 import {
     createRoadCrosswalkId,
     type CrosswalkApproach,
-} from '#/roads/markings/crosswalkMarkings';
+} from '#/roads/markings/crosswalkIds';
 import {
     calculateRoadDistanceAtProgress,
     calculateRoadSegmentPathLength,

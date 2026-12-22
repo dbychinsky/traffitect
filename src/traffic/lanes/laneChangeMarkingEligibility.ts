@@ -19,10 +19,7 @@ import {
     type RoadMarkingStandardId,
 } from '#/roads/markings/roadMarkingStandards';
 import { resolveRoadSegmentPoints, type RoadNetwork } from '#/roads/network';
-import {
-    calculateRoadPathLength,
-    type RoadRenderLayout,
-} from '#/roads/roadGeometry';
+import { type RoadRenderLayout } from '#/roads/roadGeometry';
 import { getTrafficSigns } from '#/roads/trafficSigns';
 import { findAdjacentLane } from '#/traffic/lanes/laneAdjacency';
 import type { Lane, LaneGraph } from '#/traffic/lanes/laneGraph';
@@ -30,6 +27,7 @@ import {
     createVehiclePathMetrics,
     sampleVehiclePath,
 } from '#/traffic/vehicles/vehiclePath';
+import { calculateRoadPathLength } from '#/roads/roadNetworkPrimitives';
 
 /**
  * Supplies consistent network, graph and marking snapshots for one position.

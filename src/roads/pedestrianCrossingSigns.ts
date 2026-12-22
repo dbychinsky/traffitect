@@ -9,6 +9,7 @@ import {
     getPedestrianSignClearanceRadius,
     getStopYieldSignClearanceRadius,
 } from '#/roads/trafficSignDimensions';
+import { calculateDistance } from '#/roads/roadNetworkPrimitives';
 
 /**
  * A derived W11-2 and W16-7P assembly owned by one segment crosswalk.
@@ -124,16 +125,13 @@ function findAvailablePosition(
             z: preferred.z - direction.z * offset,
         };
         const isClear: boolean = occupiedPositions.every(
-            (occupied) => getDistance(candidate, occupied) >= requiredDistance,
+            (occupied) =>
+                calculateDistance(candidate, occupied) >= requiredDistance,
         );
         if (isClear) return Object.freeze(candidate);
     }
 
     return Object.freeze(preferred);
-}
-
-function getDistance(first: RoadPoint, second: RoadPoint): number {
-    return Math.hypot(second.x - first.x, second.z - first.z);
 }
 
 function getRightPavementEdgeOffset(

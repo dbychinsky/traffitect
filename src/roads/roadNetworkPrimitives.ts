@@ -150,3 +150,166 @@ export function isProgressOnSegment(progress: number): boolean {
 export function clampProgress(progress: number): number {
     return Math.max(0, Math.min(1, progress));
 }
+
+/**
+ * Moves a ground-plane point along a direction.
+ */
+export function offsetPoint(
+    point: RoadPoint,
+    direction: RoadPoint,
+    distance: number,
+): RoadPoint {
+    return {
+        x: point.x + direction.x * distance,
+        z: point.z + direction.z * distance,
+    };
+}
+
+/**
+ * Checks whether both coordinates of a point are finite.
+ */
+export function isFiniteRoadPoint(point: RoadPoint): boolean {
+    return Number.isFinite(point.x) && Number.isFinite(point.z);
+}
+
+/**
+ * Returns the unit direction between two distinct ground-plane points.
+ */
+export function calculateUnitDirection(
+    from: RoadPoint,
+    to: RoadPoint,
+): RoadPoint {
+    const distance: number = calculateDistance(from, to);
+
+    return {
+        x: (to.x - from.x) / distance,
+        z: (to.z - from.z) / distance,
+    };
+}
+
+/**
+ * Returns the heading from a centre point to another point.
+ */
+export function calculateAngle(
+    centrePoint: RoadPoint,
+    point: RoadPoint,
+): number {
+    return Math.atan2(point.z - centrePoint.z, point.x - centrePoint.x);
+}
+
+/**
+ * Wraps an angle to the range from -PI to PI.
+ */
+export function normalizeAngle(angle: number): number {
+    return Math.atan2(Math.sin(angle), Math.cos(angle));
+}
+
+/**
+ * Wraps an arc sweep to the sign of its drawing direction.
+ */
+export function normalizeArcAngle(angle: number, clockwise: boolean): number {
+    const normalizedAngle: number = Math.atan2(
+        Math.sin(angle),
+        Math.cos(angle),
+    );
+
+    if (clockwise) {
+        return normalizedAngle > 0
+            ? normalizedAngle - Math.PI * 2
+            : normalizedAngle;
+    }
+
+    return normalizedAngle < 0
+        ? normalizedAngle + Math.PI * 2
+        : normalizedAngle;
+}
+
+/**
+ * Interpolates linearly between two numbers.
+ */
+export function interpolateNumber(
+    start: number,
+    end: number,
+    progress: number,
+): number {
+    return start + (end - start) * progress;
+}
+
+/**
+ * Eases a progress value with zero slope at both ends.
+ */
+export function smoothStep(progress: number): number {
+    return progress * progress * (3 - 2 * progress);
+}
+
+/**
+ * Samples a cubic Bezier curve.
+ */
+export function calculateCubicBezierPoint(
+    startPoint: RoadPoint,
+    firstControlPoint: RoadPoint,
+    secondControlPoint: RoadPoint,
+    endPoint: RoadPoint,
+    progress: number,
+): RoadPoint {
+    const inverseProgress: number = 1 - progress;
+
+    return {
+        x:
+            inverseProgress ** 3 * startPoint.x +
+            3 * inverseProgress ** 2 * progress * firstControlPoint.x +
+            3 * inverseProgress * progress ** 2 * secondControlPoint.x +
+            progress ** 3 * endPoint.x,
+        z:
+            inverseProgress ** 3 * startPoint.z +
+            3 * inverseProgress ** 2 * progress * firstControlPoint.z +
+            3 * inverseProgress * progress ** 2 * secondControlPoint.z +
+            progress ** 3 * endPoint.z,
+    };
+}
+
+/**
+ * Returns the length of a road path in scene metres.
+ */
+export function calculateRoadPathLength(points: readonly RoadPoint[]): number {
+    let length: number = 0;
+
+    for (let index: number = 0; index < points.length - 1; index += 1) {
+        length += calculateDistance(points[index], points[index + 1]);
+    }
+
+    return length;
+}
+
+/**
+ * Returns the point at a distance along a road path.
+ */
+export function getPointAtPathDistance(
+    points: readonly RoadPoint[],
+    targetDistance: number,
+): RoadPoint {
+    let travelledDistance: number = 0;
+
+    for (let index: number = 0; index < points.length - 1; index += 1) {
+        const startPoint: RoadPoint = points[index];
+        const endPoint: RoadPoint = points[index + 1];
+        const segmentLength: number = calculateDistance(startPoint, endPoint);
+        const segmentEndDistance: number = travelledDistance + segmentLength;
+
+        if (targetDistance <= segmentEndDistance) {
+            const segmentProgress: number =
+                segmentLength === 0
+                    ? 0
+                    : (targetDistance - travelledDistance) / segmentLength;
+
+            return {
+                x: startPoint.x + (endPoint.x - startPoint.x) * segmentProgress,
+                z: startPoint.z + (endPoint.z - startPoint.z) * segmentProgress,
+            };
+        }
+
+        travelledDistance = segmentEndDistance;
+    }
+
+    return points.at(-1)!;
+}

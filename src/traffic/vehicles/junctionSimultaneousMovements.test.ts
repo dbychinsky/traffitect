@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import type { RoadProfile } from '#/roads/model';
-import { calculateRoadPathLength } from '#/roads/roadGeometry';
 import {
     buildIntersectionConflicts,
     type IntersectionConflict,
@@ -22,6 +21,7 @@ import { createVehicleRouteSnapshot } from '#/traffic/vehicles/vehicleSpawning';
 import type { VehicleTypeId } from '#/traffic/vehicles/vehicleTypes';
 import { VehicleSimulation } from '#/traffic/vehicles/vehicleSimulation';
 import type { RoutingResult } from '#/traffic/routing/model';
+import { calculateRoadPathLength } from '#/roads/roadNetworkPrimitives';
 
 const STEP_SECONDS: number = 1 / 60;
 const APPROACH_DISTANCE: number = 6;

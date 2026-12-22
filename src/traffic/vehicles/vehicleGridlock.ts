@@ -63,7 +63,7 @@ export function findGridlockGroups(
             vehicle.id,
             vehicle.dependencies
                 .filter((dependency) => stalledIds.has(dependency.blockerId))
-                .sort(compareDependencies),
+                .sort(compareBlockingDependencies),
         ]),
     );
 
@@ -167,7 +167,10 @@ function findStronglyConnectedVehicleGroups(
     );
 }
 
-function compareDependencies(
+/**
+ * Provides deterministic ordering for blocking dependencies.
+ */
+export function compareBlockingDependencies(
     first: VehicleBlockingDependency,
     second: VehicleBlockingDependency,
 ): number {

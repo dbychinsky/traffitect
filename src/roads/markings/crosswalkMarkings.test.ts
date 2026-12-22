@@ -23,7 +23,6 @@ import {
 import { DEFAULT_ROAD_MARKING_STANDARD } from '#/roads/markings/roadMarkingStandards';
 import type { RoadPoint } from '#/roads/model';
 import {
-    calculateRoadPathLength,
     createRoadRenderLayout,
     sampleJunctionBoundarySegment,
 } from '#/roads/roadGeometry';
@@ -35,6 +34,7 @@ import {
     type TrafficSignPlacement,
 } from '#/traffic/signs/trafficSignPlacement';
 import type { TrafficSign } from '#/roads/trafficSigns';
+import { calculateRoadPathLength } from '#/roads/roadNetworkPrimitives';
 
 describe('automatic crosswalk markings', () => {
     it('does not generate a crosswalk on a straight section without a junction', () => {

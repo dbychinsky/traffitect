@@ -13,10 +13,7 @@ import {
     type RoadMarkingStandardId,
 } from '#/roads/markings/roadMarkingStandards';
 import type { RoadNetwork } from '#/roads/network';
-import {
-    calculateRoadPathLength,
-    type RoadRenderLayout,
-} from '#/roads/roadGeometry';
+import { type RoadRenderLayout } from '#/roads/roadGeometry';
 import { getTrafficSigns } from '#/roads/trafficSigns';
 import {
     findLaneChangeDivider,
@@ -25,6 +22,7 @@ import {
 } from '#/traffic/lanes/laneChangeMarkingEligibility';
 import { findAdjacentLane } from '#/traffic/lanes/laneAdjacency';
 import type { LaneGraph } from '#/traffic/lanes/laneGraph';
+import { calculateRoadPathLength } from '#/roads/roadNetworkPrimitives';
 
 /**
  * Stores precomputed marking geometry and policy for experimental maneuvers.

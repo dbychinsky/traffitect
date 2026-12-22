@@ -1,8 +1,8 @@
 import {
     createRoadCrosswalkId,
     type CrosswalkApproach,
-    type RoadCrosswalk,
-} from '#/roads/markings/crosswalkMarkings';
+} from '#/roads/markings/crosswalkIds';
+import { type RoadCrosswalk } from '#/roads/markings/crosswalkMarkings';
 import {
     findEligibleSegmentCrosswalk,
     resolveRoadCrosswalks,
@@ -23,6 +23,7 @@ import {
 } from '#/roads/network';
 import type { Lane, LaneGraph } from '#/traffic/lanes/laneGraph';
 import type { RoadsideTreatment } from '#/roads/roadsideTreatment';
+import { calculateDistance } from '#/roads/roadNetworkPrimitives';
 
 /**
  * Describes a selectable junction mouth or segment position for crosswalk editing.
@@ -179,7 +180,7 @@ function findNearestPersistedSegmentCrosswalk(
                 : [
                       Object.freeze({
                           crosswalk,
-                          distance: distanceBetween(pointerPoint, position),
+                          distance: calculateDistance(pointerPoint, position),
                           isEligible: crosswalk !== null,
                           kind: 'segment' as const,
                           nodeId: '',
@@ -219,10 +220,6 @@ function getPersistedSegmentCrosswalkPosition(
                   placement.distanceAlongSegment,
               ),
           );
-}
-
-function distanceBetween(first: RoadPoint, second: RoadPoint): number {
-    return Math.hypot(first.x - second.x, first.z - second.z);
 }
 
 function createCrosswalkApproachSelections(

@@ -1,4 +1,3 @@
-import { calculateRoadPathLength } from '#/roads/roadGeometry';
 import type {
     Lane,
     LaneConnection,
@@ -7,6 +6,8 @@ import type {
 } from '#/traffic/lanes/laneGraph';
 import type { CalculatedRoute, RoutingResult } from '#/traffic/routing/model';
 import { findShortestRoute } from '#/traffic/routing/routeFinder';
+import { compareById } from '#/shared/compareById';
+import { calculateRoadPathLength } from '#/roads/roadNetworkPrimitives';
 
 /**
  * Builds deterministic routes that together traverse every effective lane
@@ -33,7 +34,7 @@ export function createConnectionCoverageRoutes(
     const routes: CalculatedRoute[] = [];
     const coveredLaneIds: Set<string> = new Set();
 
-    for (const connection of [...graph.connections].sort(compareConnections)) {
+    for (const connection of [...graph.connections].sort(compareById)) {
         const route: CalculatedRoute | null = trajectoryConnectionIds.has(
             connection.id,
         )
@@ -53,7 +54,7 @@ export function createConnectionCoverageRoutes(
         }
     }
 
-    for (const lane of [...graph.lanes].sort(compareLanes)) {
+    for (const lane of [...graph.lanes].sort(compareById)) {
         if (coveredLaneIds.has(lane.id)) {
             continue;
         }
@@ -108,15 +109,4 @@ function findLaneRoute(graph: LaneGraph, lane: Lane): CalculatedRoute | null {
     );
 
     return result.success ? result.route : null;
-}
-
-function compareConnections(
-    first: LaneConnection,
-    second: LaneConnection,
-): number {
-    return first.id.localeCompare(second.id);
-}
-
-function compareLanes(first: Lane, second: Lane): number {
-    return first.id.localeCompare(second.id);
 }

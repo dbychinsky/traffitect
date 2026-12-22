@@ -8,7 +8,6 @@ import {
 } from '#/roads/model';
 import {
     calculatePathOffsetPoint,
-    calculateRoadPathLength,
     createCurvedRoadPath,
     createRoadRenderLayout,
     isVehiclePathWithinPavement,
@@ -39,6 +38,13 @@ import {
     type LaneMovementConfiguration,
     type LaneMovementOwner,
 } from '#/traffic/lanes/laneMovementConfiguration';
+import { compareById } from '#/shared/compareById';
+import {
+    offsetPoint,
+    calculateDistance,
+    calculateCubicBezierPoint,
+    calculateRoadPathLength,
+} from '#/roads/roadNetworkPrimitives';
 
 /**
  * Identifies one directed traffic lane in a road segment.
@@ -236,7 +242,7 @@ export function buildLaneGraph(network: RoadNetwork): LaneGraph {
 function createLaneGraph(network: RoadNetwork): LaneGraph {
     const lanes: PhysicalLane[] = [];
     const segments: readonly RoadSegment[] = [...network.segments].sort(
-        compareRoadSegments,
+        compareById,
     );
     const renderLayout: RoadRenderLayout = createRoadRenderLayout(network);
     const renderSectionsById: ReadonlyMap<string, RoadRenderSection> = new Map(
@@ -927,12 +933,12 @@ function createTangentTransitionSamples(
     }
 
     const handleLength: number = calculateDistance(startPoint, endPoint) / 3;
-    const firstControlPoint: RoadPoint = movePointAlongDirection(
+    const firstControlPoint: RoadPoint = offsetPoint(
         startPoint,
         startTangent,
         handleLength,
     );
-    const secondControlPoint: RoadPoint = movePointAlongDirection(
+    const secondControlPoint: RoadPoint = offsetPoint(
         endPoint,
         endTangent,
         -handleLength,
@@ -951,29 +957,6 @@ function createTangentTransitionSamples(
     );
 }
 
-function calculateCubicBezierPoint(
-    startPoint: RoadPoint,
-    firstControlPoint: RoadPoint,
-    secondControlPoint: RoadPoint,
-    endPoint: RoadPoint,
-    progress: number,
-): RoadPoint {
-    const inverseProgress: number = 1 - progress;
-
-    return {
-        x:
-            inverseProgress ** 3 * startPoint.x +
-            3 * inverseProgress ** 2 * progress * firstControlPoint.x +
-            3 * inverseProgress * progress ** 2 * secondControlPoint.x +
-            progress ** 3 * endPoint.x,
-        z:
-            inverseProgress ** 3 * startPoint.z +
-            3 * inverseProgress ** 2 * progress * firstControlPoint.z +
-            3 * inverseProgress * progress ** 2 * secondControlPoint.z +
-            progress ** 3 * endPoint.z,
-    };
-}
-
 function normalizeDifference(from: RoadPoint, to: RoadPoint): RoadPoint | null {
     const x: number = from.x - to.x;
     const z: number = from.z - to.z;
@@ -982,26 +965,11 @@ function normalizeDifference(from: RoadPoint, to: RoadPoint): RoadPoint | null {
     return length === 0 ? null : { x: x / length, z: z / length };
 }
 
-function movePointAlongDirection(
-    point: RoadPoint,
-    direction: RoadPoint,
-    distance: number,
-): RoadPoint {
-    return {
-        x: point.x + direction.x * distance,
-        z: point.z + direction.z * distance,
-    };
-}
-
 function isSamePoint(first: RoadPoint, second: RoadPoint): boolean {
     return (
         Math.abs(first.x - second.x) <= 0.000001 &&
         Math.abs(first.z - second.z) <= 0.000001
     );
-}
-
-function calculateDistance(first: RoadPoint, second: RoadPoint): number {
-    return Math.hypot(second.x - first.x, second.z - first.z);
 }
 
 function createPhysicalLane(
@@ -1053,8 +1021,4 @@ function hasOnlyFinitePoints(points: readonly RoadPoint[]): boolean {
         (point: RoadPoint) =>
             Number.isFinite(point.x) && Number.isFinite(point.z),
     );
-}
-
-function compareRoadSegments(first: RoadSegment, second: RoadSegment): number {
-    return first.id.localeCompare(second.id);
 }

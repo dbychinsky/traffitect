@@ -9,6 +9,7 @@ import type {
     VehicleRoute,
 } from '#/traffic/vehicles/vehicleModel';
 import type { ScenarioTrafficDemandSnapshot } from '#/traffic/vehicles/scenarioTrafficDemandSession';
+import type { LaneChangeStatistics } from '#/traffic/vehicles/laneChangeHistory';
 import type { VehicleLaneOccupancyResult } from '#/traffic/vehicles/vehicleLaneOccupancy';
 import type {
     VehicleLaneChange,
@@ -58,6 +59,12 @@ export interface DevTrafficSessionSnapshot {
         | 'waitingVehicleIds'
     >;
     readonly completedRouteCount: number;
+    /** Vehicles that finished their routes, with the path they finished on. */
+    readonly completedVehicles: readonly {
+        readonly id: string;
+        readonly pathId: string | null;
+    }[];
+    readonly laneChangeStatistics: LaneChangeStatistics;
     readonly conflictingConnectionPairs: readonly {
         readonly firstConnectionId: string;
         readonly nodeId: string;
@@ -169,6 +176,10 @@ export function inspectDevTrafficSession(): DevTrafficSessionSnapshot | null {
             ],
         },
         completedRouteCount: snapshot.completedRouteCount,
+        completedVehicles: snapshot.completedVehicles.map((vehicle) => ({
+            ...vehicle,
+        })),
+        laneChangeStatistics: structuredClone(snapshot.laneChangeStatistics),
         conflictingConnectionPairs: snapshot.conflictingConnectionPairs.map(
             (conflict) => ({ ...conflict }),
         ),

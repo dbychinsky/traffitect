@@ -10,7 +10,7 @@ import {
     type RoadNode,
     type RoadSegment,
 } from '#/roads/network';
-import { createCurvedRoadPath } from '#/roads/roadCurveGeometry';
+import { createSegmentPath } from '#/roads/roadCurveGeometry';
 import type {
     JunctionBoundaryArc,
     JunctionBoundaryBezier,
@@ -18,11 +18,20 @@ import type {
 } from '#/roads/roadGeometryTypes';
 import {
     calculatePolygonSignedArea,
-    crossProduct,
-    offsetPoint,
-    subtractPoints,
     triangulateRoadPolygon,
 } from '#/roads/roadGeometryPrimitives';
+import {
+    offsetPoint,
+    calculateDistance,
+    crossProduct,
+    subtractPoints,
+    isFiniteRoadPoint,
+    normalizeArcAngle,
+    calculateAngle,
+    calculateUnitDirection,
+    calculateRoadPathLength,
+    getPointAtPathDistance,
+} from '#/roads/roadNetworkPrimitives';
 
 const POINT_EQUALITY_EPSILON: number = 0.000001;
 const MINIMUM_JUNCTION_TRIM: number = 0.001;
@@ -186,7 +195,7 @@ export function createJunctionGeometryFromIncidentRoads(
 ): MultiRoadJunction | null {
     if (
         roads.length < 3 ||
-        !isFinitePoint(nodePoint) ||
+        !isFiniteRoadPoint(nodePoint) ||
         roads.some((road) => !isValidIncidentRoad(nodePoint, road))
     ) {
         return null;
@@ -228,10 +237,10 @@ function isValidIncidentRoad(
         Number.isFinite(road.length) &&
         Number.isFinite(road.leftBoundaryOffset) &&
         Number.isFinite(road.rightBoundaryOffset) &&
-        isFinitePoint(road.direction) &&
+        isFiniteRoadPoint(road.direction) &&
         Math.abs(Math.hypot(road.direction.x, road.direction.z) - 1) <=
             POINT_EQUALITY_EPSILON &&
-        road.pathPoints.every(isFinitePoint) &&
+        road.pathPoints.every(isFiniteRoadPoint) &&
         hasDistinctPathPoints(road.pathPoints)
     );
 }
@@ -247,10 +256,6 @@ function hasDistinctPathPoints(points: readonly RoadPoint[]): boolean {
     }
 
     return true;
-}
-
-function isFinitePoint(point: RoadPoint): boolean {
-    return Number.isFinite(point.x) && Number.isFinite(point.z);
 }
 
 function createMultiRoadJunction(
@@ -763,36 +768,6 @@ function createRoadBoundaryEndpoints(
     ];
 }
 
-function getPointAtPathDistance(
-    points: readonly RoadPoint[],
-    targetDistance: number,
-): RoadPoint {
-    let travelledDistance: number = 0;
-
-    for (let index: number = 0; index < points.length - 1; index += 1) {
-        const startPoint: RoadPoint = points[index];
-        const endPoint: RoadPoint = points[index + 1];
-        const segmentLength: number = calculateDistance(startPoint, endPoint);
-        const segmentEndDistance: number = travelledDistance + segmentLength;
-
-        if (targetDistance <= segmentEndDistance) {
-            const segmentProgress: number =
-                segmentLength === 0
-                    ? 0
-                    : (targetDistance - travelledDistance) / segmentLength;
-
-            return {
-                x: startPoint.x + (endPoint.x - startPoint.x) * segmentProgress,
-                z: startPoint.z + (endPoint.z - startPoint.z) * segmentProgress,
-            };
-        }
-
-        travelledDistance = segmentEndDistance;
-    }
-
-    return points.at(-1)!;
-}
-
 function getPathDirectionAtDistance(
     points: readonly RoadPoint[],
     targetDistance: number,
@@ -1235,23 +1210,6 @@ export function sampleJunctionBoundarySegment(
     ];
 }
 
-function normalizeArcAngle(angle: number, clockwise: boolean): number {
-    const normalizedAngle: number = Math.atan2(
-        Math.sin(angle),
-        Math.cos(angle),
-    );
-
-    if (clockwise) {
-        return normalizedAngle > 0
-            ? normalizedAngle - Math.PI * 2
-            : normalizedAngle;
-    }
-
-    return normalizedAngle < 0
-        ? normalizedAngle + Math.PI * 2
-        : normalizedAngle;
-}
-
 function createLineBoundarySegments(
     endpoints: readonly RoadBoundaryEndpoint[],
 ): readonly JunctionBoundarySegment[] {
@@ -1570,39 +1528,6 @@ function getOppositeNodeId(
     }
 
     return segment.endNodeId === nodeId ? segment.startNodeId : null;
-}
-
-function createSegmentPath(
-    points: readonly [RoadPoint, RoadPoint],
-    segment: RoadSegment,
-): readonly RoadPoint[] {
-    return segment.controlPoint === undefined
-        ? points
-        : createCurvedRoadPath([points[0], segment.controlPoint, points[1]]);
-}
-
-function calculateRoadPathLength(points: readonly RoadPoint[]): number {
-    let length: number = 0;
-
-    for (let index: number = 0; index < points.length - 1; index += 1) {
-        length += calculateDistance(points[index], points[index + 1]);
-    }
-
-    return length;
-}
-
-function calculateDistance(from: RoadPoint, to: RoadPoint): number {
-    return Math.hypot(to.x - from.x, to.z - from.z);
-}
-
-function calculateUnitDirection(from: RoadPoint, to: RoadPoint): RoadPoint {
-    const distance: number = calculateDistance(from, to);
-
-    return { x: (to.x - from.x) / distance, z: (to.z - from.z) / distance };
-}
-
-function calculateAngle(centrePoint: RoadPoint, point: RoadPoint): number {
-    return Math.atan2(point.z - centrePoint.z, point.x - centrePoint.x);
 }
 
 function isSamePoint(firstPoint: RoadPoint, secondPoint: RoadPoint): boolean {

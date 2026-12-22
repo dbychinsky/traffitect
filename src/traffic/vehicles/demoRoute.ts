@@ -9,6 +9,8 @@ import type {
     VehicleRoute,
     VehicleRouteStep,
 } from '#/traffic/vehicles/vehicleModel';
+import { compareById } from '#/shared/compareById';
+import { createRouteKey } from '#/traffic/vehicles/routePaths';
 
 /**
  * Builds a deterministic route from the longest available chain of lane links.
@@ -82,7 +84,7 @@ function createConnectionsBySourceLaneId(
         [...connectionsBySourceLaneId.entries()].map(
             ([laneId, connections]) => [
                 laneId,
-                Object.freeze([...connections].sort(compareConnections)),
+                Object.freeze([...connections].sort(compareById)),
             ],
         ),
     );
@@ -155,13 +157,6 @@ function createVehicleRoute(steps: readonly VehicleRouteStep[]): VehicleRoute {
     return Object.freeze({ steps: Object.freeze([...steps]) });
 }
 
-function compareConnections(
-    first: LaneConnection,
-    second: LaneConnection,
-): number {
-    return first.id.localeCompare(second.id);
-}
-
 function compareRoutes(
     first: VehicleRoute,
     second: VehicleRoute,
@@ -181,7 +176,7 @@ function compareRoutes(
         return isFirstStartForward ? -1 : 1;
     }
 
-    return getRouteKey(first).localeCompare(getRouteKey(second));
+    return createRouteKey(first).localeCompare(createRouteKey(second));
 }
 
 function isForwardLaneStart(
@@ -198,8 +193,4 @@ function isForwardLaneStart(
 
 function countRouteConnections(route: VehicleRoute): number {
     return route.steps.filter((step) => step.kind === 'connection').length;
-}
-
-function getRouteKey(route: VehicleRoute): string {
-    return route.steps.map((step) => `${step.kind}:${step.id}`).join('|');
 }

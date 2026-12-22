@@ -34,7 +34,7 @@ describe('GameModePanel autonomous lane change control', () => {
     it('remains available in Morning Rush and can be disabled', () => {
         useGameModeStore.setState({
             isAutonomousLaneChangingEnabled: true,
-            mode: 'morning-rush',
+            mode: 'scenario',
         });
         render(<GameModePanel {...EMPTY_PROPS} />);
         const toggle = screen.getByRole('checkbox', {

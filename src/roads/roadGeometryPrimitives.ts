@@ -1,4 +1,9 @@
 import type { RoadPoint } from '#/roads/model';
+import {
+    offsetPoint,
+    crossProduct,
+    subtractPoints,
+} from '#/roads/roadNetworkPrimitives';
 
 const POINT_EQUALITY_EPSILON: number = 0.000001;
 
@@ -209,44 +214,10 @@ export function calculatePolygonSignedArea(
 }
 
 /**
- * Subtracts one ground-plane point from another.
- */
-export function subtractPoints(
-    minuend: RoadPoint,
-    subtrahend: RoadPoint,
-): RoadPoint {
-    return {
-        x: minuend.x - subtrahend.x,
-        z: minuend.z - subtrahend.z,
-    };
-}
-
-/**
- * Calculates the 2D cross product of two ground-plane vectors.
- */
-export function crossProduct(first: RoadPoint, second: RoadPoint): number {
-    return first.x * second.z - first.z * second.x;
-}
-
-/**
  * Normalizes a ground-plane vector.
  */
 export function normalizePoint(point: RoadPoint): RoadPoint {
     const length: number = Math.hypot(point.x, point.z);
 
     return { x: point.x / length, z: point.z / length };
-}
-
-/**
- * Moves a ground-plane point along a direction.
- */
-export function offsetPoint(
-    point: RoadPoint,
-    direction: RoadPoint,
-    distance: number,
-): RoadPoint {
-    return {
-        x: point.x + direction.x * distance,
-        z: point.z + direction.z * distance,
-    };
 }

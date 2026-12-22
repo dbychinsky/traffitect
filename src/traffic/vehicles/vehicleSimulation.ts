@@ -1,18 +1,15 @@
+import type { LaneChangeStatistics } from '#/traffic/vehicles/laneChangeHistory';
 import {
-    type LaneConnection,
-    type LaneConnectionTrajectory,
     type Lane,
     type LaneGraph,
     type LaneMovementType,
 } from '#/traffic/lanes/laneGraph';
 import type { RoadPoint } from '#/roads/model';
-import { createLanesWithConnectivity } from '#/traffic/lanes/laneConnectivity';
 import type {
     JunctionCrossingStop,
     JunctionSimulationMetrics,
     TrafficDeadlockGroup,
     TrafficSimulationDiagnostics,
-    VehicleBlockingState,
     ExperimentalLaneChangeGeometry,
     VehicleSimulationOptions,
 } from '#/traffic/vehicles/vehicleSimulationTypes';
@@ -77,20 +74,14 @@ import {
     updateVehicleSpeed,
 } from '#/traffic/vehicles/vehicleCollisionPlanning';
 import {
-    estimateVehicleTravelTimeSeconds,
     getRequiredVehicleCenterDistance,
     getRequiredVehicleStopClearance,
 } from '#/traffic/vehicles/vehicleMotionPlanning';
 import {
     getDistanceToVehicleAhead,
-    getAbsoluteLaneProgress,
     getLaneStartOffset,
 } from '#/traffic/vehicles/vehicleRouteProgress';
-import { findShortestRoute } from '#/traffic/routing/routeFinder';
-import type {
-    CalculatedRoute,
-    RoutingLanePosition,
-} from '#/traffic/routing/model';
+import type { CalculatedRoute } from '#/traffic/routing/model';
 import {
     createDetourVehicleRoute,
     findVehicleDetour,
@@ -123,12 +114,14 @@ import {
     resolveTrafficSignalAdmission,
     type TrafficSignalAdmission,
 } from '#/traffic/signals/trafficSignalAdmission';
-import { DEFAULT_FIXED_STEP_SECONDS } from '#/traffic/vehicles/fixedStep';
+import {
+    DEFAULT_FIXED_STEP_SECONDS,
+    getNonNegativeFiniteSeconds,
+} from '#/traffic/vehicles/fixedStep';
 import {
     findGridlockGroups,
-    type GridlockGroup,
     type VehicleBlockingDependency,
-    type VehicleBlockingReason,
+    compareBlockingDependencies,
 } from '#/traffic/vehicles/vehicleGridlock';
 import {
     calculateReactionDelay,
@@ -160,93 +153,49 @@ import {
     STANDSTILL_SPEED,
 } from '#/traffic/vehicles/vehicleSimulationConstants';
 import type { TrafficSignType } from '#/roads/trafficSigns';
-import {
-    calculateRoadPathLength,
-    type RoadRenderLayout,
-} from '#/roads/roadGeometry';
-import {
-    findAdjacentLane,
-    type LaneChangeDirection,
-} from '#/traffic/lanes/laneAdjacency';
-import {
-    buildLaneChangeTrajectory,
-    type LaneChangeTrajectoryResult,
-} from '#/traffic/lanes/laneChangeTrajectory';
-import { evaluateLaneChangeAdmission } from '#/traffic/vehicles/laneChangeAdmission';
-import {
-    evaluateLaneChangeMarkingTrajectory,
-    laneChangeMarkingsMatchGeometry,
-    type LaneChangeMarkingSnapshot,
-} from '#/traffic/lanes/laneChangeMarkingSnapshot';
+import { type LaneChangeDirection } from '#/traffic/lanes/laneAdjacency';
 import { createLaneChangeFollowingContext } from '#/traffic/vehicles/laneChangeFollowing';
-import { planMandatoryTurnLane } from '#/traffic/lanes/mandatoryTurnLanePlan';
-import {
-    estimateLaneTrafficDelaySeconds,
-    preservesRouteMovements,
-    type RouteMovement,
-} from '#/traffic/vehicles/laneTrafficDelay';
 import {
     collectLaneChangeReservations,
-    findLaneChangeReservationConflict,
     type LaneChangeReservation,
 } from '#/traffic/vehicles/laneChangeReservations';
 import {
     resolveVehicleLaneOccupancy,
     type VehicleLaneOccupancyResult,
 } from '#/traffic/vehicles/vehicleLaneOccupancy';
-import { findAutonomousTurnRouteIntent } from '#/traffic/vehicles/vehicleAutonomousRouteIntent';
+import { sampleVehiclePath } from '#/traffic/vehicles/vehiclePath';
 import {
-    LANE_CHANGE_SIGNAL_LEAD_SECONDS,
-    MAXIMUM_LANE_CHANGE_DURATION_SECONDS,
-    MINIMUM_LANE_CHANGE_DISTANCE_FACTOR,
-    TARGET_LANE_CHANGE_DURATION_SECONDS,
-} from '#/traffic/lanes/laneChangeDistance';
+    findMatchingIntendedLaneStep,
+    type ReconciledVehicleRoute,
+    type ReconciledLaneChangeContinuation,
+    hasSameRuntimeCurrentLaneGeometry,
+    hasSameLaneChangeGeometry,
+    createReconciledLaneChangeContinuation,
+    createAdmittedConnectionGraph,
+    getTransientConnectionIds,
+    createReconciledVehicleRoute,
+    areSameLaneGeometry,
+    areSameConnectionGeometry,
+} from '#/traffic/vehicles/vehicleRouteReconciliation';
 import {
-    createVehiclePathMetrics,
-    sampleVehiclePath,
-    type VehiclePathMetrics,
-} from '#/traffic/vehicles/vehiclePath';
+    createEmptyTrafficDiagnostics,
+    createTrafficDiagnostics,
+    getDeadlockGroupKey,
+    addBlockingDependency,
+} from '#/traffic/vehicles/trafficDiagnostics';
+import {
+    createLaneChangeConfiguration,
+    LaneChangeController,
+    type LaneChangeConfiguration,
+} from '#/traffic/vehicles/laneChangeController';
 
 const STOP_SIGN_COMPLETION_TOLERANCE: number = 0.08;
-const MANDATORY_TURN_PREPARATION_DISTANCE: number = 38;
-const OVERTAKING_MINIMUM_SPEED_ADVANTAGE: number = 0.5;
-const OVERTAKING_MINIMUM_LEADER_SPEED: number = 0.25;
-const OVERTAKING_LEADER_DETECTION_DISTANCE: number = 28;
-const OVERTAKING_MINIMUM_MANEUVER_DISTANCE: number = 12;
-const OVERTAKING_MAXIMUM_MANEUVER_DISTANCE: number = 24;
-const OVERTAKING_RETURN_MANEUVER_DISTANCE: number = 12;
-const OVERTAKING_LANE_END_BUFFER: number = 8;
-const OVERTAKING_PASSING_CLEARANCE: number = 5;
-const OVERTAKING_RETRY_SECONDS: number = 0.5;
-const OVERTAKING_COOLDOWN_SECONDS: number = 12;
-const TRAFFIC_DISTRIBUTION_LOOKAHEAD_DISTANCE: number = 40;
-const TRAFFIC_DISTRIBUTION_MINIMUM_BENEFIT_SECONDS: number = 2.5;
-const TRAFFIC_DISTRIBUTION_MINIMUM_DISTANCE: number = 12;
-const TRAFFIC_DISTRIBUTION_MAXIMUM_DISTANCE: number = 24;
-const TRAFFIC_DISTRIBUTION_LANE_END_BUFFER: number = 8;
-const TRAFFIC_DISTRIBUTION_RETRY_SECONDS: number = 3;
-const TRAFFIC_DISTRIBUTION_COOLDOWN_SECONDS: number = 15;
-
-type LaneChangePreparationResult =
-    | {
-          readonly success: true;
-          readonly maneuver: Omit<
-              VehicleLaneChange,
-              'phase' | 'signalRemainingSeconds'
-          >;
-      }
-    | { readonly success: false; readonly reason: string };
 
 /**
  * Runs multiple vehicles over immutable routes using shared fixed steps.
  */
 export class VehicleSimulation {
-    private experimentalLaneChangeLayout: RoadRenderLayout | null;
-    private experimentalLaneChangeMarkings: LaneChangeMarkingSnapshot | null;
-    private allowsMultiVehicleLaneChanges: boolean;
-    private allowsExperimentalOvertaking: boolean;
-    private allowsExperimentalTrafficDistribution: boolean;
-    private isAutonomousLaneChangingEnabled: boolean;
+    private readonly laneChanges: LaneChangeController;
     private simulationOptions: VehicleSimulationOptions;
     private isPausedByUser: boolean = false;
     private accumulatedSeconds: number = 0;
@@ -268,9 +217,6 @@ export class VehicleSimulation {
     private readonly defaultRoute: VehicleRoute | null;
     private readonly completedVehicles: Map<VehicleId, Vehicle> = new Map();
     private readonly vehicles: Map<VehicleId, VehicleRuntime> = new Map();
-    private readonly laneChangeRejections: Map<VehicleId, string> = new Map();
-    private readonly trafficDistributionDecisions: Map<VehicleId, string> =
-        new Map();
     private readonly vehiclesWaitingForRoute: Set<VehicleId> = new Set();
     private readonly graph: LaneGraph;
     private readonly junctionCoordinator: JunctionCoordinator;
@@ -316,58 +262,9 @@ export class VehicleSimulation {
         options: VehicleSimulationOptions = {},
         signalValidationGraph: LaneGraph = graph,
     ) {
-        this.experimentalLaneChangeLayout =
-            options.experimentalLaneChangeLayout === undefined
-                ? null
-                : structuredClone(options.experimentalLaneChangeLayout);
-        this.experimentalLaneChangeMarkings =
-            options.experimentalLaneChangeMarkings === undefined ||
-            this.experimentalLaneChangeLayout === null ||
-            !laneChangeMarkingsMatchGeometry(
-                options.experimentalLaneChangeMarkings,
-                graph,
-                this.experimentalLaneChangeLayout,
-            )
-                ? null
-                : structuredClone(options.experimentalLaneChangeMarkings);
-        this.isAutonomousLaneChangingEnabled =
-            options.autonomousLaneChangesEnabled === true;
-        this.allowsMultiVehicleLaneChanges =
-            this.isAutonomousLaneChangingEnabled ||
-            options.experimentalMultiVehicleLaneChanges === true;
-        this.allowsExperimentalOvertaking =
-            this.isAutonomousLaneChangingEnabled ||
-            options.experimentalOvertaking === true;
-        this.allowsExperimentalTrafficDistribution =
-            this.isAutonomousLaneChangingEnabled ||
-            options.experimentalTrafficDistribution === true;
-        if (
-            this.allowsMultiVehicleLaneChanges &&
-            this.experimentalLaneChangeLayout === null
-        ) {
-            throw new Error(
-                'Multi-vehicle lane changes require experimentalLaneChangeLayout.',
-            );
-        }
-        if (
-            this.allowsExperimentalOvertaking &&
-            (!this.allowsMultiVehicleLaneChanges ||
-                this.experimentalLaneChangeLayout === null)
-        ) {
-            throw new Error(
-                'Experimental overtaking requires multi-vehicle lane changes.',
-            );
-        }
-        if (
-            this.allowsExperimentalTrafficDistribution &&
-            (!this.allowsMultiVehicleLaneChanges ||
-                this.experimentalLaneChangeLayout === null)
-        ) {
-            throw new Error(
-                'Experimental traffic distribution requires multi-vehicle lane changes.',
-            );
-        }
-        if (this.experimentalLaneChangeLayout !== null) {
+        const laneChangeConfiguration: LaneChangeConfiguration =
+            createLaneChangeConfiguration(options, graph);
+        if (laneChangeConfiguration.layout !== null) {
             graph = structuredClone(graph);
             signalValidationGraph = graph;
         }
@@ -405,6 +302,13 @@ export class VehicleSimulation {
                 : null;
         this.defaultRoute = route;
         this.graph = graph;
+        this.laneChanges = new LaneChangeController(
+            graph,
+            this.vehicles,
+            this.fixedStepSeconds,
+            laneChangeConfiguration,
+            () => this.simulationSeconds,
+        );
         this.junctionCoordinator = new JunctionCoordinator(
             graph,
             this.fixedStepSeconds,
@@ -457,8 +361,8 @@ export class VehicleSimulation {
         const previousStopDistances: ReadonlyMap<string, number> =
             this.crossingStopDistancesByConnection;
         this.simulationOptions = { ...this.simulationOptions, crossingStops };
-        if (laneChangeGeometry !== undefined) {
-            this.updateExperimentalLaneChangeGeometry(laneChangeGeometry);
+        if (laneChangeGeometry !== undefined && this.laneChanges.hasLayout()) {
+            this.updateLaneChangeGeometry(laneChangeGeometry);
         }
         this.crossingStopDistancesByConnection = createCrossingStopDistances(
             this.graph,
@@ -473,31 +377,14 @@ export class VehicleSimulation {
         this.invalidateStopsAtMovedLines(previousStopDistances);
     }
 
-    private updateExperimentalLaneChangeGeometry(
+    private updateLaneChangeGeometry(
         geometry: ExperimentalLaneChangeGeometry,
         graph: LaneGraph = this.graph,
-        allowInitialization: boolean = false,
     ): void {
-        if (
-            this.experimentalLaneChangeLayout === null &&
-            !allowInitialization
-        ) {
-            return;
-        }
-        const layout: RoadRenderLayout = structuredClone(geometry.layout);
-        const markings: LaneChangeMarkingSnapshot | null =
-            laneChangeMarkingsMatchGeometry(geometry.markings, graph, layout)
-                ? structuredClone(geometry.markings)
-                : null;
-
-        this.experimentalLaneChangeLayout = layout;
-        this.experimentalLaneChangeMarkings = markings;
+        this.laneChanges.updateGeometry(geometry, graph);
         this.simulationOptions = {
             ...this.simulationOptions,
-            experimentalLaneChangeLayout: layout,
-            ...(markings === null
-                ? { experimentalLaneChangeMarkings: undefined }
-                : { experimentalLaneChangeMarkings: markings }),
+            ...this.laneChanges.getGeometryOptions(),
         };
     }
 
@@ -512,48 +399,21 @@ export class VehicleSimulation {
         geometry?: ExperimentalLaneChangeGeometry,
     ): boolean {
         if (enabled && geometry !== undefined) {
-            this.updateExperimentalLaneChangeGeometry(
-                geometry,
-                this.graph,
-                true,
-            );
+            this.updateLaneChangeGeometry(geometry);
         }
-        if (
-            enabled &&
-            (this.experimentalLaneChangeLayout === null ||
-                this.experimentalLaneChangeMarkings === null)
-        ) {
+        if (enabled && !this.laneChanges.hasGeometry()) {
             return false;
         }
 
-        this.isAutonomousLaneChangingEnabled = enabled;
-        this.allowsMultiVehicleLaneChanges = enabled;
-        this.allowsExperimentalOvertaking = enabled;
-        this.allowsExperimentalTrafficDistribution = enabled;
+        this.laneChanges.setAutonomousEnabled(enabled);
         this.simulationOptions = {
             ...this.simulationOptions,
             autonomousLaneChangesEnabled: enabled,
             experimentalMultiVehicleLaneChanges: enabled,
             experimentalOvertaking: enabled,
             experimentalTrafficDistribution: enabled,
-            ...(this.experimentalLaneChangeLayout === null
-                ? {}
-                : {
-                      experimentalLaneChangeLayout:
-                          this.experimentalLaneChangeLayout,
-                  }),
-            ...(this.experimentalLaneChangeMarkings === null
-                ? {}
-                : {
-                      experimentalLaneChangeMarkings:
-                          this.experimentalLaneChangeMarkings,
-                  }),
+            ...this.laneChanges.getGeometryOptions(),
         };
-        if (enabled) {
-            for (const runtime of this.vehicles.values()) {
-                this.updateAutonomousTurnRouteIntent(runtime);
-            }
-        }
         return true;
     }
 
@@ -596,14 +456,8 @@ export class VehicleSimulation {
         options: VehicleSimulationOptions,
         laneChangeGeometry?: ExperimentalLaneChangeGeometry,
     ): VehicleSimulation {
-        if (
-            laneChangeGeometry !== undefined &&
-            this.experimentalLaneChangeLayout !== null
-        ) {
-            this.updateExperimentalLaneChangeGeometry(
-                laneChangeGeometry,
-                nextGraph,
-            );
+        if (laneChangeGeometry !== undefined && this.laneChanges.hasLayout()) {
+            this.updateLaneChangeGeometry(laneChangeGeometry, nextGraph);
         }
         const admittedConnectionGraph: LaneGraph =
             createAdmittedConnectionGraph(nextGraph, this.graph, this.vehicles);
@@ -660,6 +514,7 @@ export class VehicleSimulation {
         for (const key of this.deadlockGroupKeys) {
             nextSimulation.deadlockGroupKeys.add(key);
         }
+        nextSimulation.laneChanges.restoreHistory(this.laneChanges);
         nextSimulation.transientConnectionIds = getTransientConnectionIds(
             nextGraph,
             admittedConnectionGraph,
@@ -668,6 +523,9 @@ export class VehicleSimulation {
         for (const runtime of this.vehicles.values()) {
             const laneChange: VehicleLaneChange | null = runtime.laneChange;
             if (laneChange?.phase === 'signaling') {
+                nextSimulation.laneChanges.recordEditCancellation(
+                    runtime.currentVehicle.id,
+                );
                 const cancelledRuntime: VehicleRuntime = {
                     ...runtime,
                     laneChange: null,
@@ -835,11 +693,11 @@ export class VehicleSimulation {
         }
 
         this.completedVehicles.delete(vehicleId);
-        this.laneChangeRejections.delete(vehicleId);
+        this.laneChanges.clearRejection(vehicleId);
         this.vehiclesWaitingForRoute.delete(vehicleId);
         this.vehicles.set(vehicleId, runtime);
-        if (this.isAutonomousLaneChangingEnabled) {
-            this.updateAutonomousTurnRouteIntent(runtime);
+        if (this.laneChanges.isAutonomousEnabled()) {
+            this.laneChanges.updateAutonomousTurnRouteIntent(runtime);
         }
         return runtime.currentVehicle;
     }
@@ -855,8 +713,7 @@ export class VehicleSimulation {
             this.vehicles.get(vehicleId);
         if (
             runtime === undefined ||
-            this.experimentalLaneChangeLayout === null ||
-            this.experimentalLaneChangeMarkings === null ||
+            !this.laneChanges.hasGeometry() ||
             resolveVehicleRoutePaths(this.graph, intendedRoute).length !==
                 intendedRoute.steps.length
         ) {
@@ -878,61 +735,11 @@ export class VehicleSimulation {
     ):
         | { readonly success: true }
         | { readonly success: false; readonly reason: string } {
-        const layout: RoadRenderLayout | null =
-            this.experimentalLaneChangeLayout;
-        const runtime: VehicleRuntime | undefined =
-            this.vehicles.get(vehicleId);
-        this.laneChangeRejections.delete(vehicleId);
-        if (layout === null) return { success: false, reason: 'disabled' };
-        if (this.allowsMultiVehicleLaneChanges) {
-            if (runtime === undefined) {
-                return { success: false, reason: 'unknown-vehicle' };
-            }
-        } else if (this.vehicles.size !== 1 || runtime === undefined) {
-            return { success: false, reason: 'single-vehicle-required' };
-        }
-        if (runtime.laneChange !== null)
-            return { success: false, reason: 'already-active' };
-        const reservedLaneIds: readonly string[] = this.findRequestedLaneIds(
-            runtime,
-            direction,
-        );
-        if (
-            findLaneChangeReservationConflict(
-                collectLaneChangeReservations(this.vehicles.values()),
-                vehicleId,
-                reservedLaneIds,
-            ) !== null
-        ) {
-            return { success: false, reason: 'lane-reserved' };
-        }
-        const prepared = this.prepareLaneChange(
-            runtime,
-            layout,
+        return this.laneChanges.requestLaneChange(
+            vehicleId,
             direction,
             longitudinalDistance,
         );
-        if (!prepared.success) return prepared;
-        const currentPath: VehicleRoutePath | undefined =
-            runtime.routePaths[runtime.routeStepIndex];
-        if (
-            currentPath === undefined ||
-            runtime.currentVehicle.progress +
-                runtime.currentVehicle.speed * LANE_CHANGE_SIGNAL_LEAD_SECONDS +
-                longitudinalDistance >=
-                currentPath.metrics.length
-        ) {
-            return {
-                success: false,
-                reason: 'insufficient-route-distance',
-            };
-        }
-        runtime.laneChange = {
-            ...prepared.maneuver,
-            phase: 'signaling',
-            signalRemainingSeconds: LANE_CHANGE_SIGNAL_LEAD_SECONDS,
-        };
-        return { success: true };
     }
 
     /**
@@ -949,232 +756,10 @@ export class VehicleSimulation {
     }
 
     /**
-     * Lists the lanes a requested maneuver would hold, when they are known.
-     */
-    private findRequestedLaneIds(
-        runtime: VehicleRuntime,
-        direction: LaneChangeDirection,
-    ): readonly string[] {
-        const currentPath: VehicleRoutePath | undefined =
-            runtime.routePaths[runtime.routeStepIndex];
-        if (currentPath?.step.kind !== 'lane') {
-            return [];
-        }
-
-        const target = findAdjacentLane(
-            this.graph,
-            currentPath.step.id,
-            direction,
-        );
-        return target === null ? [] : [currentPath.step.id, target.id];
-    }
-
-    /**
      * Cancels a lane change before lateral movement begins.
      */
     cancelLaneChange(vehicleId: VehicleId): boolean {
-        const runtime: VehicleRuntime | undefined =
-            this.vehicles.get(vehicleId);
-        if (
-            runtime?.laneChange === null ||
-            runtime?.laneChange === undefined ||
-            runtime.laneChange.phase !== 'signaling'
-        ) {
-            return false;
-        }
-
-        runtime.laneChange = null;
-        return true;
-    }
-
-    private prepareLaneChange(
-        runtime: VehicleRuntime,
-        layout: RoadRenderLayout,
-        direction: LaneChangeDirection,
-        longitudinalDistance: number,
-        adjustmentCount: number = 0,
-    ): LaneChangePreparationResult {
-        const vehicle: Vehicle = runtime.currentVehicle;
-        const currentPath: VehicleRoutePath | undefined =
-            runtime.routePaths[runtime.routeStepIndex];
-        const source =
-            currentPath?.step.kind === 'lane'
-                ? this.graph.lanes.find(
-                      (lane) => lane.id === currentPath.step.id,
-                  )
-                : undefined;
-        const destination: RoutingLanePosition | undefined =
-            runtime.mandatoryTurnIntent?.destination ??
-            runtime.route?.destination;
-        if (
-            vehicle.movementState !== 'running' ||
-            currentPath?.step.kind !== 'lane' ||
-            source === undefined ||
-            destination === undefined
-        ) {
-            return { success: false, reason: 'invalid-vehicle-route' };
-        }
-
-        const target = findAdjacentLane(
-            this.graph,
-            currentPath.step.id,
-            direction,
-        );
-        if (target === null) {
-            return { success: false, reason: 'no-adjacent-lane' };
-        }
-        if (
-            vehicle.progress + longitudinalDistance >=
-            currentPath.metrics.length
-        ) {
-            return {
-                success: false,
-                reason: 'insufficient-route-distance',
-            };
-        }
-
-        const request = {
-            graph: this.graph,
-            layout,
-            sourceLaneId: currentPath.step.id,
-            targetLaneId: target.id,
-            startDistance: getAbsoluteLaneProgress(runtime),
-            longitudinalDistance,
-            vehicleLength: vehicle.length,
-            vehicleWidth: vehicle.width,
-            entryPath: {
-                metrics: currentPath.metrics,
-                distance: vehicle.progress,
-            },
-        };
-        const initial: LaneChangeTrajectoryResult =
-            buildLaneChangeTrajectory(request);
-        if (!initial.success) {
-            return { success: false, reason: initial.reason };
-        }
-
-        const found = findShortestRoute(
-            this.graph,
-            { laneId: target.id, distance: initial.targetEndDistance },
-            destination,
-        );
-        if (!found.success) {
-            return { success: false, reason: 'unreachable-destination' };
-        }
-
-        const continuation: VehicleRoute =
-            createVehicleRouteFromCalculatedRoute(found.route);
-        const continuationPaths: readonly VehicleRoutePath[] =
-            resolveVehicleRoutePaths(this.graph, continuation);
-        const targetPath: VehicleRoutePath | undefined = continuationPaths[0];
-        if (
-            targetPath === undefined ||
-            continuationPaths.length !== continuation.steps.length
-        ) {
-            return { success: false, reason: 'invalid-continuation' };
-        }
-
-        const trajectory: LaneChangeTrajectoryResult =
-            buildLaneChangeTrajectory({
-                ...request,
-                exitPath: {
-                    metrics: targetPath.metrics,
-                    laneStartDistance: initial.targetEndDistance,
-                },
-            });
-        if (!trajectory.success) {
-            return { success: false, reason: trajectory.reason };
-        }
-
-        const metrics: VehiclePathMetrics | null = createVehiclePathMetrics(
-            trajectory.points,
-        );
-        if (metrics === null || metrics.length <= DISTANCE_EPSILON) {
-            return { success: false, reason: 'invalid-geometry' };
-        }
-
-        const minimumDistance: number = Math.max(
-            vehicle.length * MINIMUM_LANE_CHANGE_DISTANCE_FACTOR,
-            source.width * 0.75,
-            vehicle.width * 2,
-        );
-        const actualDuration: number = estimateVehicleTravelTimeSeconds(
-            vehicle,
-            metrics.length,
-        );
-        if (
-            actualDuration > TARGET_LANE_CHANGE_DURATION_SECONDS &&
-            longitudinalDistance > minimumDistance + DISTANCE_EPSILON &&
-            adjustmentCount < 6
-        ) {
-            const adjustedDistance: number = Math.max(
-                minimumDistance,
-                longitudinalDistance *
-                    (TARGET_LANE_CHANGE_DURATION_SECONDS / actualDuration),
-            );
-            if (adjustedDistance < longitudinalDistance - DISTANCE_EPSILON) {
-                return this.prepareLaneChange(
-                    runtime,
-                    layout,
-                    direction,
-                    adjustedDistance,
-                    adjustmentCount + 1,
-                );
-            }
-        }
-
-        if (
-            actualDuration > MAXIMUM_LANE_CHANGE_DURATION_SECONDS &&
-            longitudinalDistance > minimumDistance + DISTANCE_EPSILON
-        ) {
-            return { success: false, reason: 'insufficient-distance' };
-        }
-
-        const marking = evaluateLaneChangeMarkingTrajectory(
-            this.experimentalLaneChangeMarkings,
-            source.id,
-            target.id,
-            trajectory.points,
-            vehicle.length,
-            vehicle.width,
-        );
-        if (marking !== 'permitted') {
-            return { success: false, reason: marking };
-        }
-
-        const admission = evaluateLaneChangeAdmission({
-            source,
-            target,
-            maneuver: metrics,
-            vehicle: runtime,
-            vehicles: [...this.vehicles.values()],
-        });
-        if (!admission.success) return admission;
-
-        return {
-            success: true,
-            maneuver: {
-                sourceLaneId: currentPath.step.id,
-                targetLaneId: target.id,
-                direction,
-                metrics,
-                sourceStartProgress: vehicle.progress,
-                sourceDistance: longitudinalDistance,
-                sourceLaneGeometry: Object.freeze(
-                    source.centerline.map((point) =>
-                        Object.freeze({ ...point }),
-                    ),
-                ),
-                targetLaneGeometry: Object.freeze(
-                    target.centerline.map((point) =>
-                        Object.freeze({ ...point }),
-                    ),
-                ),
-                continuation,
-                continuationPaths,
-                progress: 0,
-            },
-        };
+        return this.laneChanges.cancelLaneChange(vehicleId);
     }
 
     /**
@@ -1210,14 +795,28 @@ export class VehicleSimulation {
      * A new request, vehicle replacement, or reset clears the result.
      */
     getLaneChangeRejection(vehicleId: VehicleId): string | null {
-        return this.laneChangeRejections.get(vehicleId) ?? null;
+        return this.laneChanges.getRejection(vehicleId);
     }
 
     /**
      * Returns the latest traffic-distribution decision for development inspection.
      */
     getTrafficDistributionDecision(vehicleId: VehicleId): string | null {
-        return this.trafficDistributionDecisions.get(vehicleId) ?? null;
+        return this.laneChanges.getDistributionDecision(vehicleId);
+    }
+
+    /**
+     * Returns cumulative lane-change counts and recent records by cause.
+     */
+    getLaneChangeStatistics(): LaneChangeStatistics {
+        return this.laneChanges.getStatistics();
+    }
+
+    /**
+     * Returns vehicles that finished their routes since the last reset.
+     */
+    getCompletedVehicles(): readonly Vehicle[] {
+        return Object.freeze([...this.completedVehicles.values()]);
     }
 
     /**
@@ -1356,8 +955,7 @@ export class VehicleSimulation {
         if (vehicleId === undefined) {
             this.isPausedByUser = false;
             this.vehicles.clear();
-            this.laneChangeRejections.clear();
-            this.trafficDistributionDecisions.clear();
+            this.laneChanges.forgetVehicle();
             this.vehiclesWaitingForRoute.clear();
             this.completedVehicles.clear();
             this.junctionCoordinator.reset();
@@ -1380,8 +978,7 @@ export class VehicleSimulation {
         }
 
         this.vehicles.delete(vehicleId);
-        this.laneChangeRejections.delete(vehicleId);
-        this.trafficDistributionDecisions.delete(vehicleId);
+        this.laneChanges.forgetVehicle(vehicleId);
         this.vehiclesWaitingForRoute.delete(vehicleId);
         this.completedVehicles.delete(vehicleId);
         this.physicalCollisionBlockerIdsByVehicle.delete(vehicleId);
@@ -2067,9 +1664,9 @@ export class VehicleSimulation {
         }
         this.advanceCourtesySignalTimers();
         this.updateReactionDelays();
-        this.prepareMandatoryTurnLaneChanges();
-        this.prepareTrafficDistributionLaneChanges();
-        this.prepareDiscretionaryOvertakes();
+        this.laneChanges.prepareMandatoryTurnLaneChanges();
+        this.laneChanges.prepareTrafficDistributionLaneChanges();
+        this.laneChanges.prepareDiscretionaryOvertakes();
 
         const plans: Map<VehicleId, VehicleStepPlan> = new Map();
         const visitingVehicleIds: Set<VehicleId> = new Set();
@@ -2147,13 +1744,12 @@ export class VehicleSimulation {
             }
         }
 
-        this.activateReadyLaneChanges();
+        this.laneChanges.activateReadyLaneChanges();
         this.rerouteWaitingVehicles(plans);
 
         for (const vehicleId of completedVehicleIds) {
             this.vehicles.delete(vehicleId);
-            this.laneChangeRejections.delete(vehicleId);
-            this.trafficDistributionDecisions.delete(vehicleId);
+            this.laneChanges.forgetVehicle(vehicleId);
         }
 
         this.refreshTrafficDiagnostics();
@@ -2647,18 +2243,14 @@ export class VehicleSimulation {
         }
         if (runtime.laneChange !== null) {
             // A signaling maneuver was planned for the replaced route.
-            this.laneChangeRejections.set(
-                runtime.currentVehicle.id,
-                'route-changed',
-            );
-            runtime.laneChange = null;
+            this.laneChanges.rejectLaneChange(runtime, 'route-changed');
         }
         runtime.route = detourRoute;
         runtime.routePaths = detourPaths;
         runtime.routeStepIndex = 0;
         runtime.completedStopConnectionId = null;
         if (runtime.isAutomaticMandatoryTurnIntent) {
-            this.updateAutonomousTurnRouteIntent(runtime);
+            this.laneChanges.updateAutonomousTurnRouteIntent(runtime);
         }
         this.rerouteCount += 1;
     }
@@ -2684,7 +2276,17 @@ export class VehicleSimulation {
                         : null,
                 );
 
-            if (state !== null) {
+            // A driver that holds for another lane does not claim the junction,
+            // so nobody yields to it until it is ready to enter.
+            if (
+                state !== null &&
+                (state.isInConnection ||
+                    state.isCommittedToEntry === true ||
+                    this.laneChanges.getMandatoryTurnWaitDistance(
+                        runtime,
+                        runtime.routePaths[runtime.routeStepIndex],
+                    ) === null)
+            ) {
                 const stateWithSignal: JunctionVehicleState =
                     this.applySignalAdmission(state);
                 junctionVehicles.push(stateWithSignal);
@@ -2719,7 +2321,10 @@ export class VehicleSimulation {
             const currentPath: VehicleRoutePath | undefined =
                 runtime.routePaths[runtime.routeStepIndex];
             const intendedStopDistance: number | null =
-                this.getMandatoryTurnWaitDistance(runtime, currentPath);
+                this.laneChanges.getMandatoryTurnWaitDistance(
+                    runtime,
+                    currentPath,
+                );
             if (intendedStopDistance !== null) {
                 stopDistances.set(vehicle.id, intendedStopDistance);
                 continue;
@@ -2757,55 +2362,6 @@ export class VehicleSimulation {
         }
 
         return stopDistances;
-    }
-
-    private getMandatoryTurnWaitDistance(
-        runtime: VehicleRuntime,
-        currentPath: VehicleRoutePath | undefined,
-    ): number | null {
-        if (!this.allowsMultiVehicleLaneChanges) return null;
-        const intendedRoute: VehicleRoute | null = runtime.mandatoryTurnIntent;
-        if (intendedRoute === null || currentPath?.step.kind !== 'lane') {
-            return null;
-        }
-        const intendedLaneStepIndex: number = findMatchingIntendedLaneStep(
-            intendedRoute,
-            this.graph,
-            currentPath.step.id,
-            runtime.routeStepIndex,
-        );
-        if (intendedLaneStepIndex < 0) return null;
-        const plan = planMandatoryTurnLane({
-            graph: this.graph,
-            currentLaneId: currentPath.step.id,
-            intendedLaneStepIndex,
-            intendedRoute,
-        });
-        if (plan.status !== 'change-required') return null;
-        const distanceToTurn: number =
-            currentPath.metrics.length - runtime.currentVehicle.progress;
-        if (distanceToTurn > MANDATORY_TURN_PREPARATION_DISTANCE) return null;
-        const source: Lane | undefined = this.graph.lanes.find(
-            (lane) => lane.id === currentPath.step.id,
-        );
-        if (source === undefined) return null;
-        const minimumChangeDistance: number = Math.max(
-            runtime.currentVehicle.length * MINIMUM_LANE_CHANGE_DISTANCE_FACTOR,
-            source.width * 0.75,
-            runtime.currentVehicle.width * 2,
-        );
-        const isLaneChangeReady: boolean =
-            runtime.currentVehicle.path?.id === plan.intendedLaneId ||
-            runtime.currentVehicle.path?.id === plan.nextLaneId ||
-            runtime.laneChange?.targetLaneId === plan.nextLaneId;
-        return isLaneChangeReady
-            ? null
-            : Math.max(
-                  0,
-                  distanceToTurn -
-                      runtime.currentVehicle.length * 2 -
-                      minimumChangeDistance,
-              );
     }
 
     /**
@@ -3093,90 +2649,6 @@ export class VehicleSimulation {
         );
     }
 
-    /**
-     * Starts maneuvers whose signal time elapsed during the finished step.
-     *
-     * Runs after all vehicles advanced to the same simulation boundary. Each
-     * maneuver is revalidated and its trajectory is rebuilt from the actual
-     * source-lane position and speed. Lateral movement begins on the next step,
-     * which is planned and collision-checked along that trajectory.
-     */
-    private activateReadyLaneChanges(): void {
-        const layout: RoadRenderLayout | null =
-            this.experimentalLaneChangeLayout;
-        if (layout === null) {
-            return;
-        }
-
-        const readyRuntimes: VehicleRuntime[] = [];
-        for (const runtime of this.vehicles.values()) {
-            if (
-                runtime.laneChange?.phase === 'signaling' &&
-                runtime.laneChange.signalRemainingSeconds <= 0
-            ) {
-                readyRuntimes.push(runtime);
-            }
-        }
-        readyRuntimes.sort(compareVehicleRuntimes);
-
-        for (const runtime of readyRuntimes) {
-            const maneuver: VehicleLaneChange = runtime.laneChange!;
-            const rejection: string | null = this.findLaneChangeInvalidation(
-                runtime,
-                maneuver,
-            );
-            const prepared: LaneChangePreparationResult =
-                rejection === null
-                    ? this.prepareLaneChange(
-                          runtime,
-                          layout,
-                          maneuver.direction,
-                          maneuver.sourceDistance,
-                      )
-                    : { success: false, reason: rejection };
-            if (!prepared.success) {
-                this.laneChangeRejections.set(
-                    runtime.currentVehicle.id,
-                    prepared.reason,
-                );
-                runtime.laneChange = null;
-                continue;
-            }
-
-            runtime.laneChange = {
-                ...prepared.maneuver,
-                phase: 'executing',
-                signalRemainingSeconds: 0,
-            };
-        }
-    }
-
-    /**
-     * Reports why a signaling maneuver no longer matches the vehicle.
-     */
-    private findLaneChangeInvalidation(
-        runtime: VehicleRuntime,
-        maneuver: VehicleLaneChange,
-    ): string | null {
-        const currentPath: VehicleRoutePath | undefined =
-            runtime.routePaths[runtime.routeStepIndex];
-        if (
-            currentPath?.step.kind !== 'lane' ||
-            currentPath.step.id !== maneuver.sourceLaneId
-        ) {
-            return 'source-lane-changed';
-        }
-
-        const target = findAdjacentLane(
-            this.graph,
-            maneuver.sourceLaneId,
-            maneuver.direction,
-        );
-        return target?.id === maneuver.targetLaneId
-            ? null
-            : 'target-lane-changed';
-    }
-
     private advanceLaneChange(
         runtime: VehicleRuntime,
         distance: number,
@@ -3202,6 +2674,7 @@ export class VehicleSimulation {
             speed,
         });
         if (!advance.completes) return vehicle;
+        this.laneChanges.completeLaneChange(vehicle.id);
         if (maneuver.continuationShouldPause === true) {
             runtime.route = maneuver.continuation;
             runtime.routePaths = maneuver.continuationPaths;
@@ -3309,529 +2782,6 @@ export class VehicleSimulation {
         return intendedRoute.steps.some(
             (step) => step.kind === 'lane' && step.id === laneId,
         );
-    }
-
-    private prepareDiscretionaryOvertakes(): void {
-        if (
-            !this.allowsExperimentalOvertaking ||
-            this.experimentalLaneChangeLayout === null
-        ) {
-            return;
-        }
-        for (const runtime of this.vehicles.values()) {
-            if (
-                this.hasImminentMandatoryTurn(runtime) ||
-                runtime.currentVehicle.movementState !== 'running' ||
-                runtime.laneChange !== null
-            ) {
-                continue;
-            }
-            if (runtime.overtaking !== null) {
-                this.advanceOvertaking(runtime);
-                continue;
-            }
-            this.considerOvertaking(runtime);
-        }
-    }
-
-    private considerOvertaking(runtime: VehicleRuntime): void {
-        const path: VehicleRoutePath | undefined =
-            runtime.routePaths[runtime.routeStepIndex];
-        if (path?.step.kind !== 'lane') return;
-        const lane: Lane | undefined = this.graph.lanes.find(
-            (candidate) => candidate.id === path.step.id,
-        );
-        const passingLane: Lane | null =
-            lane === undefined
-                ? null
-                : findAdjacentLane(this.graph, lane.id, 'left');
-        if (lane === undefined || passingLane === null) return;
-        const remainingLaneDistance: number =
-            path.metrics.length - runtime.currentVehicle.progress;
-        if (
-            remainingLaneDistance <
-            OVERTAKING_MINIMUM_MANEUVER_DISTANCE + OVERTAKING_LANE_END_BUFFER
-        ) {
-            return;
-        }
-        const leader: VehicleRuntime | undefined =
-            this.findOvertakingLeader(runtime);
-        if (leader === undefined) return;
-        const request = this.requestLaneChange(
-            runtime.currentVehicle.id,
-            'left',
-            Math.min(
-                OVERTAKING_MAXIMUM_MANEUVER_DISTANCE,
-                Math.max(
-                    OVERTAKING_MINIMUM_MANEUVER_DISTANCE,
-                    remainingLaneDistance - OVERTAKING_LANE_END_BUFFER,
-                ),
-            ),
-        );
-        if (!request.success) return;
-        runtime.overtaking = {
-            leaderId: leader.currentVehicle.id,
-            sourceLaneId: lane.id,
-            passingLaneId: passingLane.id,
-            phase: 'passing',
-            retrySeconds: 0,
-        };
-    }
-
-    private findOvertakingLeader(
-        runtime: VehicleRuntime,
-    ): VehicleRuntime | undefined {
-        let nearestLeader: VehicleRuntime | undefined;
-        let nearestDistance: number = OVERTAKING_LEADER_DETECTION_DISTANCE;
-        for (const candidate of this.vehicles.values()) {
-            if (
-                candidate.currentVehicle.id === runtime.currentVehicle.id ||
-                candidate.currentVehicle.speed <
-                    OVERTAKING_MINIMUM_LEADER_SPEED ||
-                candidate.currentVehicle.speed +
-                    OVERTAKING_MINIMUM_SPEED_ADVANTAGE >=
-                    runtime.currentVehicle.speed
-            ) {
-                continue;
-            }
-            const distance: number | null = getDistanceToVehicleAhead(
-                runtime,
-                candidate,
-            );
-            if (distance === null || distance >= nearestDistance) continue;
-            nearestLeader = candidate;
-            nearestDistance = distance;
-        }
-        return nearestLeader;
-    }
-
-    private advanceOvertaking(runtime: VehicleRuntime): void {
-        const overtaking: VehicleOvertaking | null = runtime.overtaking;
-        if (overtaking === null) return;
-        const laneId: string | undefined =
-            runtime.currentVehicle.path?.kind === 'lane'
-                ? runtime.currentVehicle.path.id
-                : undefined;
-        if (overtaking.phase === 'cooldown') {
-            overtaking.retrySeconds -= this.fixedStepSeconds;
-            if (overtaking.retrySeconds <= 0) runtime.overtaking = null;
-            return;
-        }
-        if (overtaking.retrySeconds > 0) {
-            overtaking.retrySeconds = Math.max(
-                0,
-                overtaking.retrySeconds - this.fixedStepSeconds,
-            );
-            return;
-        }
-        if (overtaking.phase === 'returning') {
-            if (laneId === overtaking.sourceLaneId) {
-                overtaking.phase = 'cooldown';
-                overtaking.retrySeconds = OVERTAKING_COOLDOWN_SECONDS;
-            } else if (laneId === overtaking.passingLaneId) {
-                overtaking.phase = 'passing';
-            } else {
-                runtime.overtaking = null;
-            }
-            return;
-        }
-        if (laneId !== overtaking.passingLaneId) {
-            if (laneId === overtaking.sourceLaneId) {
-                overtaking.phase = 'cooldown';
-                overtaking.retrySeconds = OVERTAKING_COOLDOWN_SECONDS;
-            } else {
-                runtime.overtaking = null;
-            }
-            return;
-        }
-        if (!this.hasPassedOvertakingLeader(runtime, overtaking)) return;
-        const request = this.requestLaneChange(
-            runtime.currentVehicle.id,
-            'right',
-            OVERTAKING_RETURN_MANEUVER_DISTANCE,
-        );
-        if (request.success) {
-            overtaking.phase = 'returning';
-            return;
-        }
-        overtaking.retrySeconds = OVERTAKING_RETRY_SECONDS;
-    }
-
-    private hasPassedOvertakingLeader(
-        runtime: VehicleRuntime,
-        overtaking: VehicleOvertaking,
-    ): boolean {
-        const leader: VehicleRuntime | undefined = this.vehicles.get(
-            overtaking.leaderId,
-        );
-        return (
-            leader === undefined ||
-            leader.currentVehicle.path?.id !== overtaking.sourceLaneId ||
-            getAbsoluteLaneProgress(runtime) >
-                getAbsoluteLaneProgress(leader) +
-                    (runtime.currentVehicle.length +
-                        leader.currentVehicle.length) /
-                        2 +
-                    OVERTAKING_PASSING_CLEARANCE
-        );
-    }
-
-    private prepareTrafficDistributionLaneChanges(): void {
-        if (
-            !this.allowsExperimentalTrafficDistribution ||
-            this.experimentalLaneChangeLayout === null
-        ) {
-            return;
-        }
-        for (const runtime of this.vehicles.values()) {
-            if (this.hasImminentMandatoryTurn(runtime)) {
-                this.setTrafficDistributionDecision(
-                    runtime,
-                    'mandatory-turn-priority',
-                );
-                continue;
-            }
-            if (
-                runtime.overtaking !== null &&
-                runtime.overtaking.phase !== 'cooldown' &&
-                (runtime.overtaking.phase !== 'passing' ||
-                    runtime.currentVehicle.path?.id !==
-                        runtime.overtaking.passingLaneId ||
-                    !this.hasPassedOvertakingLeader(
-                        runtime,
-                        runtime.overtaking,
-                    ))
-            ) {
-                this.setTrafficDistributionDecision(
-                    runtime,
-                    'overtaking-priority',
-                );
-                continue;
-            }
-            if (runtime.laneChange !== null) {
-                this.setTrafficDistributionDecision(
-                    runtime,
-                    'lane-change-active',
-                );
-                continue;
-            }
-            if (runtime.currentVehicle.movementState !== 'running') {
-                this.setTrafficDistributionDecision(
-                    runtime,
-                    'vehicle-not-running',
-                );
-                continue;
-            }
-            if (runtime.discretionaryLaneChangeCooldownSeconds > 0) {
-                runtime.discretionaryLaneChangeCooldownSeconds = Math.max(
-                    0,
-                    runtime.discretionaryLaneChangeCooldownSeconds -
-                        this.fixedStepSeconds,
-                );
-                continue;
-            }
-            this.considerTrafficDistributionLaneChange(runtime);
-        }
-    }
-
-    private considerTrafficDistributionLaneChange(
-        runtime: VehicleRuntime,
-    ): void {
-        const currentPath: VehicleRoutePath | undefined =
-            runtime.routePaths[runtime.routeStepIndex];
-        const destination: RoutingLanePosition | undefined =
-            runtime.route?.destination;
-        if (currentPath?.step.kind !== 'lane' || destination === undefined) {
-            return;
-        }
-        const currentDelay: number = estimateLaneTrafficDelaySeconds({
-            laneCenterline: currentPath.metrics.points,
-            laneId: currentPath.step.id,
-            subject: runtime,
-            vehicles: this.vehicles.values(),
-            lookaheadDistance: TRAFFIC_DISTRIBUTION_LOOKAHEAD_DISTANCE,
-        });
-        if (currentDelay < TRAFFIC_DISTRIBUTION_MINIMUM_BENEFIT_SECONDS) {
-            this.setTrafficDistributionDecision(
-                runtime,
-                'insufficient-current-delay',
-            );
-            return;
-        }
-        runtime.discretionaryLaneChangeCooldownSeconds =
-            TRAFFIC_DISTRIBUTION_RETRY_SECONDS;
-        const currentMovements: readonly RouteMovement[] =
-            this.getRouteMovements(runtime.routePaths, runtime.routeStepIndex);
-        let bestDirection: LaneChangeDirection | null = null;
-        let bestDelay: number = currentDelay;
-        let hasCompatibleLane: boolean = false;
-        for (const direction of ['left', 'right'] as const) {
-            const target = findAdjacentLane(
-                this.graph,
-                currentPath.step.id,
-                direction,
-            );
-            if (
-                target === null ||
-                !this.hasCompatibleLaneContinuation(
-                    runtime,
-                    target,
-                    destination,
-                    currentMovements,
-                )
-            ) {
-                continue;
-            }
-            hasCompatibleLane = true;
-            const candidateDelay: number = estimateLaneTrafficDelaySeconds({
-                laneCenterline: target.centerline,
-                laneId: target.id,
-                subject: runtime,
-                vehicles: this.vehicles.values(),
-                lookaheadDistance: TRAFFIC_DISTRIBUTION_LOOKAHEAD_DISTANCE,
-            });
-            if (candidateDelay < bestDelay) {
-                bestDirection = direction;
-                bestDelay = candidateDelay;
-            }
-        }
-        if (
-            bestDirection === null ||
-            currentDelay - bestDelay <
-                TRAFFIC_DISTRIBUTION_MINIMUM_BENEFIT_SECONDS
-        ) {
-            this.setTrafficDistributionDecision(
-                runtime,
-                hasCompatibleLane
-                    ? 'insignificant-lane-benefit'
-                    : 'no-compatible-lane',
-            );
-            return;
-        }
-        const remainingDistance: number =
-            currentPath.metrics.length - runtime.currentVehicle.progress;
-        if (
-            remainingDistance <
-            TRAFFIC_DISTRIBUTION_MINIMUM_DISTANCE +
-                TRAFFIC_DISTRIBUTION_LANE_END_BUFFER
-        ) {
-            this.setTrafficDistributionDecision(
-                runtime,
-                'insufficient-route-distance',
-            );
-            return;
-        }
-        const request = this.requestLaneChange(
-            runtime.currentVehicle.id,
-            bestDirection,
-            Math.min(
-                TRAFFIC_DISTRIBUTION_MAXIMUM_DISTANCE,
-                Math.max(
-                    TRAFFIC_DISTRIBUTION_MINIMUM_DISTANCE,
-                    remainingDistance - TRAFFIC_DISTRIBUTION_LANE_END_BUFFER,
-                ),
-            ),
-        );
-        if (request.success) {
-            runtime.overtaking = null;
-        }
-        this.setTrafficDistributionDecision(
-            runtime,
-            request.success
-                ? 'lane-change-requested'
-                : `lane-change-rejected:${request.reason}`,
-        );
-        runtime.discretionaryLaneChangeCooldownSeconds = request.success
-            ? TRAFFIC_DISTRIBUTION_COOLDOWN_SECONDS
-            : TRAFFIC_DISTRIBUTION_RETRY_SECONDS;
-    }
-
-    private setTrafficDistributionDecision(
-        runtime: VehicleRuntime,
-        decision: string,
-    ): void {
-        this.trafficDistributionDecisions.set(
-            runtime.currentVehicle.id,
-            decision,
-        );
-    }
-
-    private hasCompatibleLaneContinuation(
-        runtime: VehicleRuntime,
-        target: Lane,
-        destination: RoutingLanePosition,
-        currentMovements: readonly RouteMovement[],
-    ): boolean {
-        const targetMetrics = createVehiclePathMetrics(target.centerline);
-        if (targetMetrics === null) return false;
-        const startDistance: number = Math.min(
-            getAbsoluteLaneProgress(runtime),
-            targetMetrics.length,
-        );
-        const candidateRoute = findShortestRoute(
-            this.graph,
-            { laneId: target.id, distance: startDistance },
-            destination,
-        );
-        if (!candidateRoute.success) return false;
-        const candidateMovements: readonly RouteMovement[] =
-            candidateRoute.route.steps.flatMap((step) => {
-                if (step.kind !== 'connection') return [];
-                const connection = this.graph.connections.find(
-                    (candidate) => candidate.id === step.id,
-                );
-                return connection === undefined
-                    ? []
-                    : [
-                          {
-                              movement: connection.movement,
-                              nodeId: connection.nodeId,
-                          },
-                      ];
-            });
-        return preservesRouteMovements(currentMovements, candidateMovements);
-    }
-
-    private getRouteMovements(
-        routePaths: readonly VehicleRoutePath[],
-        startIndex: number,
-    ): readonly RouteMovement[] {
-        return routePaths.slice(startIndex + 1).flatMap((path) => {
-            if (path.step.kind !== 'connection') return [];
-            const connection = this.graph.connections.find(
-                (candidate) => candidate.id === path.step.id,
-            );
-            return connection === undefined
-                ? []
-                : [
-                      {
-                          movement: connection.movement,
-                          nodeId: connection.nodeId,
-                      },
-                  ];
-        });
-    }
-
-    private prepareMandatoryTurnLaneChanges(): void {
-        const layout: RoadRenderLayout | null =
-            this.experimentalLaneChangeLayout;
-        if (
-            !this.allowsMultiVehicleLaneChanges ||
-            layout === null ||
-            this.experimentalLaneChangeMarkings === null
-        ) {
-            return;
-        }
-        for (const runtime of this.vehicles.values()) {
-            if (
-                this.isAutonomousLaneChangingEnabled &&
-                runtime.autonomousIntentRouteStepIndex !==
-                    runtime.routeStepIndex
-            ) {
-                this.updateAutonomousTurnRouteIntent(runtime);
-            }
-            const intendedRoute: VehicleRoute | null =
-                runtime.mandatoryTurnIntent;
-            if (
-                intendedRoute === null ||
-                runtime.laneChange?.phase === 'executing' ||
-                runtime.currentVehicle.movementState !== 'running'
-            ) {
-                runtime.mandatoryTurnRetrySeconds = Math.max(
-                    0,
-                    runtime.mandatoryTurnRetrySeconds - this.fixedStepSeconds,
-                );
-                continue;
-            }
-            const currentPath: VehicleRoutePath | undefined =
-                runtime.routePaths[runtime.routeStepIndex];
-            if (currentPath?.step.kind !== 'lane') continue;
-            const intendedLaneStepIndex: number = findMatchingIntendedLaneStep(
-                intendedRoute,
-                this.graph,
-                currentPath.step.id,
-                runtime.routeStepIndex,
-            );
-            if (intendedLaneStepIndex < 0) continue;
-            const plan = planMandatoryTurnLane({
-                graph: this.graph,
-                currentLaneId: currentPath.step.id,
-                intendedLaneStepIndex,
-                intendedRoute,
-            });
-            const distanceToTurn: number =
-                currentPath.metrics.length - runtime.currentVehicle.progress;
-            if (distanceToTurn > MANDATORY_TURN_PREPARATION_DISTANCE) continue;
-            if (
-                runtime.laneChange?.phase === 'signaling' &&
-                ((plan.status === 'change-required' &&
-                    runtime.laneChange.targetLaneId !== plan.nextLaneId) ||
-                    plan.status === 'ready')
-            ) {
-                this.cancelLaneChange(runtime.currentVehicle.id);
-                runtime.overtaking = null;
-            }
-            if (
-                plan.status !== 'change-required' ||
-                runtime.laneChange !== null
-            ) {
-                continue;
-            }
-            if (runtime.mandatoryTurnRetrySeconds > 0) {
-                runtime.mandatoryTurnRetrySeconds = Math.max(
-                    0,
-                    runtime.mandatoryTurnRetrySeconds - this.fixedStepSeconds,
-                );
-                continue;
-            }
-            const distance: number = Math.max(
-                0,
-                Math.min(
-                    distanceToTurn - runtime.currentVehicle.length * 2,
-                    MANDATORY_TURN_PREPARATION_DISTANCE,
-                ),
-            );
-            const request = this.requestLaneChange(
-                runtime.currentVehicle.id,
-                plan.direction,
-                distance,
-            );
-            if (request.success) {
-                runtime.overtaking = null;
-            }
-            runtime.mandatoryTurnRetrySeconds = request.success
-                ? 0
-                : Math.max(this.fixedStepSeconds * 3, 0.3);
-        }
-    }
-
-    private hasImminentMandatoryTurn(runtime: VehicleRuntime): boolean {
-        const intendedRoute: VehicleRoute | null = runtime.mandatoryTurnIntent;
-        const currentPath: VehicleRoutePath | undefined =
-            runtime.routePaths[runtime.routeStepIndex];
-        if (intendedRoute === null || currentPath?.step.kind !== 'lane') {
-            return false;
-        }
-        if (
-            currentPath.metrics.length - runtime.currentVehicle.progress >
-            MANDATORY_TURN_PREPARATION_DISTANCE
-        ) {
-            return false;
-        }
-        const intendedLaneStepIndex: number = findMatchingIntendedLaneStep(
-            intendedRoute,
-            this.graph,
-            currentPath.step.id,
-            runtime.routeStepIndex,
-        );
-        if (intendedLaneStepIndex < 0) return false;
-        const plan = planMandatoryTurnLane({
-            graph: this.graph,
-            currentLaneId: currentPath.step.id,
-            intendedLaneStepIndex,
-            intendedRoute,
-        });
-        return plan.status === 'ready' || plan.status === 'change-required';
     }
 
     private advanceVehicleByDistance(
@@ -3956,510 +2906,11 @@ export class VehicleSimulation {
         }
     }
 
-    private updateAutonomousTurnRouteIntent(runtime: VehicleRuntime): void {
-        runtime.autonomousIntentRouteStepIndex = runtime.routeStepIndex;
-        if (
-            runtime.mandatoryTurnIntent !== null &&
-            !runtime.isAutomaticMandatoryTurnIntent
-        ) {
-            return;
-        }
-
-        const currentPath: VehicleRoutePath | undefined =
-            runtime.routePaths[runtime.routeStepIndex];
-        const destination: RoutingLanePosition | undefined =
-            runtime.route?.destination;
-        const currentLane: Lane | undefined =
-            currentPath?.step.kind === 'lane'
-                ? this.graph.lanes.find(
-                      (lane) => lane.id === currentPath.step.id,
-                  )
-                : undefined;
-        if (
-            currentPath?.step.kind !== 'lane' ||
-            currentLane === undefined ||
-            destination === undefined
-        ) {
-            runtime.mandatoryTurnIntent = null;
-            runtime.isAutomaticMandatoryTurnIntent = false;
-            return;
-        }
-
-        const intent: VehicleRoute | null = findAutonomousTurnRouteIntent(
-            this.graph,
-            currentLane,
-            runtime.currentVehicle.progress,
-            currentPath.metrics.length,
-            destination,
-            runtime.avoidedConnectionIds,
-        );
-        runtime.mandatoryTurnIntent = intent;
-        runtime.isAutomaticMandatoryTurnIntent = intent !== null;
-        runtime.mandatoryTurnRetrySeconds = 0;
-    }
-
     private hasRunningVehicle(): boolean {
         return [...this.vehicles.values()].some(
             (runtime) => runtime.currentVehicle.movementState === 'running',
         );
     }
-}
-
-function findMatchingIntendedLaneStep(
-    intendedRoute: VehicleRoute,
-    graph: LaneGraph,
-    currentLaneId: string,
-    physicalRouteStepIndex: number,
-): number {
-    const currentLane: Lane | undefined = graph.lanes.find(
-        (lane) => lane.id === currentLaneId,
-    );
-    if (currentLane === undefined) return -1;
-    return intendedRoute.steps.findIndex((step, index) => {
-        if (index % 2 !== 0 || step.kind !== 'lane') return false;
-        const intendedLane: Lane | undefined = graph.lanes.find(
-            (lane) => lane.id === step.id,
-        );
-        return (
-            intendedLane?.segmentId === currentLane.segmentId &&
-            intendedLane.direction === currentLane.direction &&
-            index >= Math.max(0, physicalRouteStepIndex - 2)
-        );
-    });
-}
-
-interface ReconciledVehicleRoute {
-    readonly initialDistance: number;
-    readonly route: VehicleRoute;
-    readonly shouldPause: boolean;
-}
-
-interface ReconciledLaneChangeContinuation {
-    readonly paths: readonly VehicleRoutePath[];
-    readonly route: VehicleRoute;
-    readonly shouldPause: boolean;
-}
-
-function hasSameRuntimeCurrentLaneGeometry(
-    runtime: VehicleRuntime,
-    previousGraph: LaneGraph,
-    graph: LaneGraph,
-): boolean {
-    const currentPath: VehicleRoutePath | undefined =
-        runtime.routePaths[runtime.routeStepIndex];
-    if (runtime.currentVehicle.path === null) return true;
-    if (
-        currentPath === undefined ||
-        currentPath.step.kind !== runtime.currentVehicle.path.kind ||
-        currentPath.step.id !== runtime.currentVehicle.path.id
-    ) {
-        return false;
-    }
-
-    if (currentPath.step.kind === 'lane') {
-        const previousLane: Lane | undefined = previousGraph.lanes.find(
-            (candidate) => candidate.id === currentPath.step.id,
-        );
-        const lane: Lane | undefined = graph.lanes.find(
-            (candidate) => candidate.id === currentPath.step.id,
-        );
-        const previousCenterline: readonly RoadPoint[] | undefined =
-            runtime.waitingLaneGeometry ?? previousLane?.centerline;
-        return (
-            previousCenterline !== undefined &&
-            lane !== undefined &&
-            areSameLaneGeometry(previousCenterline, lane.centerline)
-        );
-    }
-
-    const previousTrajectory = previousGraph.trajectories.find(
-        (candidate) => candidate.connectionId === currentPath.step.id,
-    );
-    const trajectory = graph.trajectories.find(
-        (candidate) => candidate.connectionId === currentPath.step.id,
-    );
-    return (
-        previousTrajectory !== undefined &&
-        trajectory !== undefined &&
-        areSameRoadPathPoints(previousTrajectory.points, trajectory.points)
-    );
-}
-
-function hasSameLaneChangeGeometry(
-    runtime: VehicleRuntime,
-    maneuver: VehicleLaneChange,
-    previousGraph: LaneGraph,
-    graph: LaneGraph,
-): boolean {
-    const sourcePath: VehicleRoutePath | undefined =
-        runtime.routePaths[runtime.routeStepIndex];
-    const targetPath: VehicleRoutePath | undefined =
-        maneuver.continuationPaths[0];
-    const sourceLane: Lane | undefined = graph.lanes.find(
-        (candidate) => candidate.id === maneuver.sourceLaneId,
-    );
-    const targetLane: Lane | undefined = graph.lanes.find(
-        (candidate) => candidate.id === maneuver.targetLaneId,
-    );
-    const previousSourceLane: Lane | undefined = previousGraph.lanes.find(
-        (candidate) => candidate.id === maneuver.sourceLaneId,
-    );
-    const previousTargetLane: Lane | undefined = previousGraph.lanes.find(
-        (candidate) => candidate.id === maneuver.targetLaneId,
-    );
-    const sourceGeometry: readonly RoadPoint[] | undefined =
-        maneuver.sourceLaneGeometry ?? previousSourceLane?.centerline;
-    const targetGeometry: readonly RoadPoint[] | undefined =
-        maneuver.targetLaneGeometry ?? previousTargetLane?.centerline;
-    return (
-        sourcePath?.step.kind === 'lane' &&
-        sourcePath.step.id === maneuver.sourceLaneId &&
-        targetPath?.step.kind === 'lane' &&
-        targetPath?.step.id === maneuver.targetLaneId &&
-        sourceGeometry !== undefined &&
-        targetGeometry !== undefined &&
-        sourceLane !== undefined &&
-        targetLane !== undefined &&
-        areSameLaneGeometry(sourceGeometry, sourceLane.centerline) &&
-        areSameLaneGeometry(targetGeometry, targetLane.centerline)
-    );
-}
-
-function createReconciledLaneChangeContinuation(
-    graph: LaneGraph,
-    maneuver: VehicleLaneChange,
-): ReconciledLaneChangeContinuation | null {
-    const start: RoutingLanePosition =
-        maneuver.continuation.start?.laneId === maneuver.targetLaneId
-            ? maneuver.continuation.start
-            : {
-                  distance:
-                      maneuver.sourceStartProgress + maneuver.sourceDistance,
-                  laneId: maneuver.targetLaneId,
-              };
-    const destination: RoutingLanePosition | undefined =
-        maneuver.continuation.destination;
-    if (destination !== undefined) {
-        const result = findShortestRoute(graph, start, destination);
-        if (result.success) {
-            const route: VehicleRoute = createVehicleRouteFromCalculatedRoute(
-                result.route,
-            );
-            const paths: readonly VehicleRoutePath[] = resolveVehicleRoutePaths(
-                graph,
-                route,
-            );
-            if (
-                paths.length === route.steps.length &&
-                paths[0]?.step.kind === 'lane' &&
-                paths[0].step.id === maneuver.targetLaneId
-            ) {
-                return { paths, route, shouldPause: false };
-            }
-        }
-    }
-
-    const route: VehicleRoute = {
-        ...(destination === undefined ? {} : { destination }),
-        start,
-        steps: Object.freeze([{ id: maneuver.targetLaneId, kind: 'lane' }]),
-    };
-    const paths: readonly VehicleRoutePath[] = resolveVehicleRoutePaths(
-        graph,
-        route,
-    );
-    return paths.length === 1 &&
-        paths[0]?.step.kind === 'lane' &&
-        paths[0].step.id === maneuver.targetLaneId
-        ? { paths, route, shouldPause: true }
-        : null;
-}
-
-function createAdmittedConnectionGraph(
-    nextGraph: LaneGraph,
-    previousGraph: LaneGraph,
-    vehicles: ReadonlyMap<VehicleId, VehicleRuntime>,
-): LaneGraph {
-    const admittedConnectionIds: ReadonlySet<string> = new Set(
-        [...vehicles.values()]
-            .filter(
-                (runtime) => runtime.currentVehicle.path?.kind === 'connection',
-            )
-            .map((runtime) => runtime.currentVehicle.path?.id)
-            .filter(
-                (connectionId): connectionId is string =>
-                    connectionId !== undefined,
-            ),
-    );
-    const previousConnectionsById: ReadonlyMap<string, LaneConnection> =
-        new Map(
-            previousGraph.connections.map((connection) => [
-                connection.id,
-                connection,
-            ]),
-        );
-    const previousTrajectoriesByConnectionId: ReadonlyMap<
-        string,
-        LaneConnectionTrajectory
-    > = new Map(
-        previousGraph.trajectories.map((trajectory) => [
-            trajectory.connectionId,
-            trajectory,
-        ]),
-    );
-    const connectionIds: Set<string> = new Set(
-        nextGraph.connections.map((connection) => connection.id),
-    );
-    const trajectoryIds: Set<string> = new Set(
-        nextGraph.trajectories.map((trajectory) => trajectory.connectionId),
-    );
-    const admittedConnections: LaneConnection[] = [];
-    const admittedTrajectories: LaneConnectionTrajectory[] = [];
-
-    for (const connectionId of admittedConnectionIds) {
-        const connection: LaneConnection | undefined =
-            previousConnectionsById.get(connectionId);
-        const trajectory: LaneConnectionTrajectory | undefined =
-            previousTrajectoriesByConnectionId.get(connectionId);
-
-        if (
-            connection !== undefined &&
-            trajectory !== undefined &&
-            !connectionIds.has(connection.id)
-        ) {
-            admittedConnections.push(connection);
-        }
-        if (
-            trajectory !== undefined &&
-            !trajectoryIds.has(trajectory.connectionId)
-        ) {
-            admittedTrajectories.push(trajectory);
-        }
-    }
-
-    const connections: readonly LaneConnection[] = [
-        ...nextGraph.connections,
-        ...admittedConnections,
-    ];
-
-    return {
-        ...nextGraph,
-        connections,
-        lanes: createLanesWithConnectivity(nextGraph.lanes, connections),
-        trajectories: [...nextGraph.trajectories, ...admittedTrajectories],
-    };
-}
-
-function getTransientConnectionIds(
-    nextGraph: LaneGraph,
-    admittedGraph: LaneGraph,
-): ReadonlySet<string> {
-    const effectiveConnectionIds: ReadonlySet<string> = new Set(
-        nextGraph.connections.map((connection) => connection.id),
-    );
-
-    return new Set(
-        admittedGraph.connections
-            .filter((connection) => !effectiveConnectionIds.has(connection.id))
-            .map((connection) => connection.id),
-    );
-}
-
-function createReconciledVehicleRoute(
-    runtime: VehicleRuntime,
-    nextGraph: LaneGraph,
-    previousGraph: LaneGraph,
-    wasWaitingForRoute: boolean,
-): ReconciledVehicleRoute | null {
-    const vehicle: Vehicle = runtime.currentVehicle;
-    const currentPath = vehicle.path;
-
-    if (currentPath === null) {
-        return null;
-    }
-    if (currentPath.kind === 'connection') {
-        return createAdmittedConnectionRoute(runtime, nextGraph, previousGraph);
-    }
-
-    return createLaneReconciliationRoute(
-        runtime,
-        nextGraph,
-        wasWaitingForRoute,
-    );
-}
-
-function createLaneReconciliationRoute(
-    runtime: VehicleRuntime,
-    nextGraph: LaneGraph,
-    wasWaitingForRoute: boolean,
-): ReconciledVehicleRoute | null {
-    const vehicle: Vehicle = runtime.currentVehicle;
-    const currentPath = vehicle.path;
-    if (currentPath?.kind !== 'lane') {
-        return null;
-    }
-    const start: RoutingLanePosition = {
-        distance: getAbsoluteLaneProgress(runtime),
-        laneId: currentPath.id,
-    };
-    const suffixRoute: VehicleRoute | null = createCurrentRouteSuffix(
-        runtime,
-        start,
-    );
-    if (
-        !wasWaitingForRoute &&
-        suffixRoute !== null &&
-        resolveVehicleRoutePaths(nextGraph, suffixRoute).length ===
-            suffixRoute.steps.length
-    ) {
-        return { initialDistance: 0, route: suffixRoute, shouldPause: false };
-    }
-    if (runtime.route?.destination !== undefined) {
-        const routeResult = findShortestRoute(
-            nextGraph,
-            start,
-            runtime.route.destination,
-        );
-        if (routeResult.success) {
-            return {
-                initialDistance: 0,
-                route: createVehicleRouteFromCalculatedRoute(routeResult.route),
-                shouldPause: false,
-            };
-        }
-    }
-
-    return {
-        initialDistance: 0,
-        route: {
-            ...(runtime.route?.destination === undefined
-                ? {}
-                : { destination: runtime.route.destination }),
-            start,
-            steps: Object.freeze([{ id: start.laneId, kind: 'lane' }]),
-        },
-        shouldPause: true,
-    };
-}
-
-function createAdmittedConnectionRoute(
-    runtime: VehicleRuntime,
-    nextGraph: LaneGraph,
-    previousGraph: LaneGraph,
-): ReconciledVehicleRoute | null {
-    const connectionId: string | undefined = runtime.currentVehicle.path?.id;
-    const connection: LaneConnection | undefined =
-        previousGraph.connections.find(
-            (candidate) => candidate.id === connectionId,
-        );
-
-    if (connection === undefined) {
-        return null;
-    }
-
-    const destination: RoutingLanePosition | undefined =
-        runtime.route?.destination;
-    const continuation =
-        destination === undefined
-            ? null
-            : findShortestRoute(
-                  nextGraph,
-                  { distance: 0, laneId: connection.targetLaneId },
-                  destination,
-              );
-    const continuationSteps =
-        continuation !== null && continuation.success
-            ? continuation.route.steps
-            : [{ id: connection.targetLaneId, kind: 'lane' } as const];
-
-    return {
-        initialDistance:
-            calculateRoadPathLength(
-                previousGraph.lanes.find(
-                    (lane) => lane.id === connection.sourceLaneId,
-                )?.centerline ?? [],
-            ) + runtime.currentVehicle.progress,
-        route: {
-            ...(destination === undefined ? {} : { destination }),
-            steps: Object.freeze([
-                { id: connection.sourceLaneId, kind: 'lane' },
-                { id: connection.id, kind: 'connection' },
-                ...continuationSteps,
-            ]),
-        },
-        shouldPause: false,
-    };
-}
-
-function createCurrentRouteSuffix(
-    runtime: VehicleRuntime,
-    start: RoutingLanePosition,
-): VehicleRoute | null {
-    const steps = runtime.route?.steps.slice(runtime.routeStepIndex);
-
-    if (steps === undefined || steps.length === 0) {
-        return null;
-    }
-
-    return {
-        ...(runtime.route?.destination === undefined
-            ? {}
-            : { destination: runtime.route.destination }),
-        start,
-        steps,
-    };
-}
-
-function createVehicleRouteFromCalculatedRoute(
-    route: CalculatedRoute,
-): VehicleRoute {
-    return {
-        destination: route.destination,
-        start: route.start,
-        steps: Object.freeze(
-            route.steps.map((step) => ({ id: step.id, kind: step.kind })),
-        ),
-    };
-}
-
-function areSameLaneGeometry(
-    previousCenterline: readonly RoadPoint[] | undefined,
-    nextCenterline: readonly RoadPoint[] | undefined,
-): boolean {
-    return areSameRoadPathPoints(previousCenterline, nextCenterline);
-}
-
-function areSameConnectionGeometry(
-    previousGraph: LaneGraph,
-    nextGraph: LaneGraph,
-    connectionId: string,
-): boolean {
-    const previousTrajectory = previousGraph.trajectories.find(
-        (trajectory) => trajectory.connectionId === connectionId,
-    );
-    const nextTrajectory = nextGraph.trajectories.find(
-        (trajectory) => trajectory.connectionId === connectionId,
-    );
-    return areSameRoadPathPoints(
-        previousTrajectory?.points,
-        nextTrajectory?.points,
-    );
-}
-
-function areSameRoadPathPoints(
-    previousPoints: readonly RoadPoint[] | undefined,
-    nextPoints: readonly RoadPoint[] | undefined,
-): boolean {
-    return (
-        previousPoints !== undefined &&
-        nextPoints !== undefined &&
-        previousPoints.length === nextPoints.length &&
-        previousPoints.every(
-            (point, index) =>
-                point.x === nextPoints[index]?.x &&
-                point.z === nextPoints[index]?.z,
-        )
-    );
 }
 
 function restorePausedVehicleRuntime(runtime: VehicleRuntime): void {
@@ -4522,140 +2973,10 @@ function advanceCourtesyFlashElapsedSeconds(
         : nextElapsedSeconds;
 }
 
-function createEmptyTrafficDiagnostics(): TrafficSimulationDiagnostics {
-    return Object.freeze({
-        blockedVehicleIds: Object.freeze([]),
-        blockingDependencies: Object.freeze([]),
-        deadlockedVehicleIds: Object.freeze([]),
-        deadlockGroups: Object.freeze([]),
-        courtesy: Object.freeze({
-            acceptedOffers: 0,
-            activeAgreements: 0,
-            completedAgreements: 0,
-            eligibleJunctionCount: 0,
-            expiredOrCancelledAgreements: 0,
-            opportunities: 0,
-            rejectedOffers: 0,
-        }),
-        deadlockRecoveryAttempts: 0,
-        movingVehicleIds: Object.freeze([]),
-        resolvedDeadlocks: 0,
-        waitingVehicleIds: Object.freeze([]),
-    });
-}
-
-function createTrafficDiagnostics(
-    vehicles: ReadonlyMap<VehicleId, VehicleRuntime>,
-    dependenciesByVehicleId: ReadonlyMap<
-        VehicleId,
-        readonly VehicleBlockingDependency[]
-    >,
-    deadlockGroups: readonly TrafficDeadlockGroup[],
-    courtesy: TrafficSimulationDiagnostics['courtesy'],
-    deadlockRecoveryAttempts: number,
-    resolvedDeadlocks: number,
-): TrafficSimulationDiagnostics {
-    const blockedVehicleIds: VehicleId[] = [];
-    const blockingDependencies: VehicleBlockingState[] = [];
-    const movingVehicleIds: VehicleId[] = [];
-    const waitingVehicleIds: VehicleId[] = [];
-    const deadlockedVehicleIds: readonly VehicleId[] = deadlockGroups
-        .flatMap((group) => group.vehicleIds)
-        .sort();
-
-    for (const runtime of vehicles.values()) {
-        const vehicle: Vehicle = runtime.currentVehicle;
-
-        if (vehicle.movementState !== 'running') {
-            continue;
-        }
-
-        if (vehicle.speed > STANDSTILL_SPEED) {
-            movingVehicleIds.push(vehicle.id);
-            continue;
-        }
-
-        waitingVehicleIds.push(vehicle.id);
-
-        if (
-            (dependenciesByVehicleId.get(vehicle.id)?.length ?? 0) > 0 ||
-            isBlockedByReceivingLane(runtime, vehicles)
-        ) {
-            blockedVehicleIds.push(vehicle.id);
-        }
-
-        const dependencies: readonly VehicleBlockingDependency[] =
-            dependenciesByVehicleId.get(vehicle.id) ?? [];
-
-        if (dependencies.length > 0) {
-            blockingDependencies.push(
-                Object.freeze({
-                    dependencies: Object.freeze([...dependencies]),
-                    vehicleId: vehicle.id,
-                }),
-            );
-        }
-    }
-
-    return Object.freeze({
-        blockedVehicleIds: Object.freeze(blockedVehicleIds.sort()),
-        blockingDependencies: Object.freeze(
-            blockingDependencies.sort((first, second) =>
-                first.vehicleId.localeCompare(second.vehicleId),
-            ),
-        ),
-        deadlockedVehicleIds: Object.freeze(deadlockedVehicleIds),
-        deadlockGroups: Object.freeze([...deadlockGroups]),
-        courtesy,
-        deadlockRecoveryAttempts,
-        movingVehicleIds: Object.freeze(movingVehicleIds.sort()),
-        resolvedDeadlocks,
-        waitingVehicleIds: Object.freeze(waitingVehicleIds.sort()),
-    });
-}
-
-function getDeadlockGroupKey(group: GridlockGroup): string {
-    return group.vehicleIds.join('|');
-}
-
-function addBlockingDependency(
-    dependencies: Map<string, VehicleBlockingDependency>,
-    blockerId: VehicleId,
-    reason: VehicleBlockingReason,
-): void {
-    dependencies.set(`${blockerId}|${reason}`, { blockerId, reason });
-}
-
-function compareBlockingDependencies(
-    first: VehicleBlockingDependency,
-    second: VehicleBlockingDependency,
-): number {
-    return (
-        first.blockerId.localeCompare(second.blockerId) ||
-        first.reason.localeCompare(second.reason)
-    );
-}
-
-function isBlockedByReceivingLane(
-    runtime: VehicleRuntime,
-    vehicles: ReadonlyMap<VehicleId, VehicleRuntime>,
-): boolean {
-    const targetLaneId: string | null = getApproachingTargetLaneId(runtime);
-
-    return (
-        targetLaneId !== null &&
-        !checkReceivingLane(runtime, targetLaneId, vehicles).hasCapacity
-    );
-}
-
 function resolveFixedStepSeconds(fixedStepSeconds: number | undefined): number {
     return fixedStepSeconds !== undefined &&
         Number.isFinite(fixedStepSeconds) &&
         fixedStepSeconds > 0
         ? fixedStepSeconds
         : DEFAULT_FIXED_STEP_SECONDS;
-}
-
-function getNonNegativeFiniteSeconds(elapsedSeconds: number): number {
-    return Number.isFinite(elapsedSeconds) ? Math.max(elapsedSeconds, 0) : 0;
 }

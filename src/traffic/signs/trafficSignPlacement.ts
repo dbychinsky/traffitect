@@ -7,6 +7,7 @@ import {
     getLaneEndTangent,
     type LaneTangent,
 } from '#/traffic/lanes/laneTangents';
+import { calculateDistance } from '#/roads/roadNetworkPrimitives';
 
 /**
  * Contains the stable world-space placement calculated for one approach sign.
@@ -285,13 +286,13 @@ export function getDistanceFromSignToLaneEnd(
     for (let index = 1; index < lane.centerline.length; index += 1) {
         const start: RoadPoint = lane.centerline[index - 1];
         const end: RoadPoint = lane.centerline[index];
-        const segmentLength: number = getDistance(start, end);
+        const segmentLength: number = calculateDistance(start, end);
         const progress: number = getSegmentProgress(start, end, signPosition);
         const projected: RoadPoint = {
             x: start.x + (end.x - start.x) * progress,
             z: start.z + (end.z - start.z) * progress,
         };
-        const distanceToProjection: number = getDistance(
+        const distanceToProjection: number = calculateDistance(
             projected,
             signPosition,
         );
@@ -372,7 +373,8 @@ function createApproachPlacement(
             z: lanePoint.z + rightNormal.z * lateralDistance,
         };
         const isClear: boolean = occupiedPositions.every(
-            (occupied) => getDistance(position, occupied) >= signClearance * 2,
+            (occupied) =>
+                calculateDistance(position, occupied) >= signClearance * 2,
         );
         const placement: TrafficSignPlacement = {
             headingRadians: Math.atan2(tangent.z, tangent.x),
@@ -424,7 +426,7 @@ function getPointAtDistanceFromLaneEnd(
     for (let index = 1; index < lane.centerline.length; index += 1) {
         const start: RoadPoint = lane.centerline[index - 1];
         const end: RoadPoint = lane.centerline[index];
-        const segmentLength: number = getDistance(start, end);
+        const segmentLength: number = calculateDistance(start, end);
 
         if (travelledDistance + segmentLength >= targetDistance) {
             const progress: number =
@@ -461,7 +463,7 @@ function getLaneTangentAtSign(
     for (let index = 1; index < lane.centerline.length; index += 1) {
         const start: RoadPoint = lane.centerline[index - 1];
         const end: RoadPoint = lane.centerline[index];
-        const segmentLength: number = getDistance(start, end);
+        const segmentLength: number = calculateDistance(start, end);
 
         if (travelledDistance + segmentLength >= targetDistance) {
             return normalizeTangent({
@@ -491,14 +493,10 @@ function getPolylineLength(points: readonly RoadPoint[]): number {
     let length: number = 0;
 
     for (let index = 1; index < points.length; index += 1) {
-        length += getDistance(points[index - 1], points[index]);
+        length += calculateDistance(points[index - 1], points[index]);
     }
 
     return length;
-}
-
-function getDistance(first: RoadPoint, second: RoadPoint): number {
-    return Math.hypot(second.x - first.x, second.z - first.z);
 }
 
 function getSegmentProgress(

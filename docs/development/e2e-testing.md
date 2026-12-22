@@ -124,6 +124,24 @@ stopped queue and verify that autonomous lane changes do not bypass the unsafe
 source gap or redirect destinations.
 These tests are not included in the automatic traffic performance comparison.
 
+`e2e/autonomous-lane-changes-gameplay.desktop.spec.ts` imports a map file from
+`e2e/fixtures/`, enables the setting, and runs automatic traffic at high
+intensity for 110 simulation seconds in each mode.
+It requires completed mandatory-turn, traffic-distribution, and overtaking lane
+changes, stable destinations, arrivals only at assigned destinations, and no
+sampled conflict or deadlock.
+The attached `lane-change-evidence` JSON lists every maneuver with its cause,
+time, and outcome.
+Driver parameters are the gameplay defaults.
+To repeat a run manually, import the same file with "Files" and "Import from
+file", enable autonomous lane changes, and start automatic traffic at high
+intensity.
+Both tests take about three minutes each and can run together:
+
+```sh
+npx playwright test e2e/autonomous-lane-changes-gameplay.desktop.spec.ts --project=chromium-desktop --workers=2 --fully-parallel
+```
+
 ## Directory Structure and Artifacts
 
 - `playwright.config.ts` defines browser projects, reporters, artifacts, and the

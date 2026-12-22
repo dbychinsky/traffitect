@@ -1,7 +1,4 @@
-import {
-    calculateRoadPathLength,
-    type RoadCurveGuide,
-} from '#/roads/roadGeometry';
+import { type RoadCurveGuide } from '#/roads/roadGeometry';
 import type {
     RoadMarking,
     RoadMarkingLayout,
@@ -9,6 +6,10 @@ import type {
 import type { Road, RoadDraft, RoadPoint } from '#/roads/model';
 import type { RoadShape } from '#/state/roadEditorStore';
 import { ROAD_ELEVATION } from '#/scene/roads/roadRenderGeometry';
+import {
+    calculateDistance,
+    calculateRoadPathLength,
+} from '#/roads/roadNetworkPrimitives';
 
 const GUIDE_LABEL_ELEVATION: number = ROAD_ELEVATION + 0.16;
 
@@ -124,8 +125,4 @@ export function getDraftStartPoint(draft: RoadDraft | null): RoadPoint | null {
     }
 
     return draft.points[0];
-}
-
-function calculateDistance(from: RoadPoint, to: RoadPoint): number {
-    return Math.hypot(to.x - from.x, to.z - from.z);
 }

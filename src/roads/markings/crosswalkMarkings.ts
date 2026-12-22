@@ -20,6 +20,16 @@ import {
     type LaneTangent,
 } from '#/traffic/lanes/laneTangents';
 import { type RoadPathPose } from '#/roads/markings/roadMarkingPathGeometry';
+import {
+    offsetPoint,
+    calculateRoadPathLength,
+} from '#/roads/roadNetworkPrimitives';
+import {
+    createRoadCrosswalkId,
+    type CrosswalkApproach,
+} from '#/roads/markings/crosswalkIds';
+
+export type { CrosswalkApproach };
 
 const GEOMETRY_EPSILON: number = 0.000001;
 /**
@@ -31,14 +41,6 @@ const MINIMUM_SIDEWALK_CORNER_LENGTH: number = 0.09;
  * corner.
  */
 const MINIMUM_SIDEWALK_CORNER_ANGLE: number = Math.PI / 9;
-
-/**
- * Identifies the road approach crossed by one automatic crosswalk.
- */
-export interface CrosswalkApproach {
-    readonly nodeId: string;
-    readonly segmentId: string;
-}
 
 /**
  * Identifies the semantic owner of a generated crossing.
@@ -54,13 +56,6 @@ export type CrosswalkOwner =
           readonly segmentId: string;
           readonly type: 'segment';
       };
-
-/**
- * Creates the stable semantic identity for one junction road-mouth crosswalk.
- */
-export function createRoadCrosswalkId(approach: CrosswalkApproach): string {
-    return `crosswalk:${approach.nodeId}:${approach.segmentId}`;
-}
 
 /**
  * Describes one semantic pedestrian crossing area.
@@ -193,7 +188,7 @@ export function createSegmentRoadCrosswalk(
     distanceAlongSegment: number,
     standard: RoadMarkingStandard,
 ): RoadCrosswalk | null {
-    const pathLength: number = calculatePathLength(pathPoints);
+    const pathLength: number = calculateRoadPathLength(pathPoints);
 
     if (
         pathLength <= GEOMETRY_EPSILON ||
@@ -253,16 +248,8 @@ export function createSegmentRoadCrosswalk(
         }),
         roadEdgeOffsets: Object.freeze(roadEdgeOffsets),
         sidewalkConnections: Object.freeze([
-            moveAlongDirection(
-                pose.point,
-                crossingDirection,
-                roadEdgeOffsets[0],
-            ),
-            moveAlongDirection(
-                pose.point,
-                crossingDirection,
-                roadEdgeOffsets[1],
-            ),
+            offsetPoint(pose.point, crossingDirection, roadEdgeOffsets[0]),
+            offsetPoint(pose.point, crossingDirection, roadEdgeOffsets[1]),
         ] as const),
         travelDirection: Object.freeze(pose.direction),
     });
@@ -437,7 +424,9 @@ function createCrosswalk(
     const preferredNearEdgeDistance: number =
         options.standard.crosswalk.junctionClearance + crossingDepth;
     const shortestApproachLength: number = Math.min(
-        ...approachLanes.map((lane) => calculatePathLength(lane.centerline)),
+        ...approachLanes.map((lane) =>
+            calculateRoadPathLength(lane.centerline),
+        ),
     );
     // A STOP or YIELD line is placed behind the crossing, so a sign does not
     // move the crossing itself.
@@ -469,7 +458,8 @@ function createCrosswalk(
         farEdgeDistance <
             options.standard.crosswalk.junctionClearance - GEOMETRY_EPSILON ||
         approachLanes.some(
-            (lane) => calculatePathLength(lane.centerline) < minimumPathLength,
+            (lane) =>
+                calculateRoadPathLength(lane.centerline) < minimumPathLength,
         )
     ) {
         return null;
@@ -490,18 +480,18 @@ function createCrosswalk(
         },
         nearEdgeDistance,
     );
-    const sidewalkConnectionCenter: RoadPoint = moveAlongDirection(
+    const sidewalkConnectionCenter: RoadPoint = offsetPoint(
         center,
         junctionDirection,
         (nearEdgeDistance + farEdgeDistance) / 2,
     );
     const sidewalkConnections: readonly [RoadPoint, RoadPoint] = [
-        moveAlongDirection(
+        offsetPoint(
             sidewalkConnectionCenter,
             crossingDirection,
             roadEdgeOffsets[0],
         ),
-        moveAlongDirection(
+        offsetPoint(
             sidewalkConnectionCenter,
             crossingDirection,
             roadEdgeOffsets[1],
@@ -575,7 +565,7 @@ function hasAdequateApproachAngles(
     crosswalk: RoadCrosswalk,
     openingIndex: number,
 ): boolean {
-    const origin: RoadPoint = moveAlongDirection(
+    const origin: RoadPoint = offsetPoint(
         crosswalk.center,
         crosswalk.junctionDirection,
         -((crosswalk.nearEdgeDistance + crosswalk.farEdgeDistance) / 2),
@@ -629,17 +619,17 @@ function findRoadOpeningIndex(
     junction: RoadJunctionPolygon,
     crosswalk: RoadCrosswalk,
 ): number | null {
-    const origin: RoadPoint = moveAlongDirection(
+    const origin: RoadPoint = offsetPoint(
         crosswalk.center,
         crosswalk.junctionDirection,
         -((crosswalk.nearEdgeDistance + crosswalk.farEdgeDistance) / 2),
     );
-    const expectedStart: RoadPoint = moveAlongDirection(
+    const expectedStart: RoadPoint = offsetPoint(
         origin,
         crosswalk.crossingDirection,
         crosswalk.roadEdgeOffsets[0],
     );
-    const expectedEnd: RoadPoint = moveAlongDirection(
+    const expectedEnd: RoadPoint = offsetPoint(
         origin,
         crosswalk.crossingDirection,
         crosswalk.roadEdgeOffsets[1],
@@ -668,7 +658,7 @@ function findRoadOpeningIndex(
 function calculateBoundarySegmentLength(
     segment: JunctionBoundarySegment,
 ): number {
-    return calculatePathLength(sampleJunctionBoundarySegment(segment));
+    return calculateRoadPathLength(sampleJunctionBoundarySegment(segment));
 }
 
 function distanceToSegment(
@@ -769,34 +759,34 @@ function createCrossingPolygon(
     >,
     nearEdgeDistance: number,
 ): readonly [RoadPoint, RoadPoint, RoadPoint, RoadPoint] {
-    const nearCenter: RoadPoint = moveAlongDirection(
+    const nearCenter: RoadPoint = offsetPoint(
         frame.center,
         frame.junctionDirection,
         nearEdgeDistance,
     );
-    const farCenter: RoadPoint = moveAlongDirection(
+    const farCenter: RoadPoint = offsetPoint(
         frame.center,
         frame.junctionDirection,
         nearEdgeDistance - frame.crossingDepth,
     );
 
     return [
-        moveAlongDirection(
+        offsetPoint(
             nearCenter,
             frame.crossingDirection,
             frame.roadEdgeOffsets[0],
         ),
-        moveAlongDirection(
+        offsetPoint(
             nearCenter,
             frame.crossingDirection,
             frame.roadEdgeOffsets[1],
         ),
-        moveAlongDirection(
+        offsetPoint(
             farCenter,
             frame.crossingDirection,
             frame.roadEdgeOffsets[1],
         ),
-        moveAlongDirection(
+        offsetPoint(
             farCenter,
             frame.crossingDirection,
             frame.roadEdgeOffsets[0],
@@ -865,7 +855,7 @@ function isCrossingClearOfJunction(
     for (let depthIndex: number = 0; depthIndex < 2; depthIndex += 1) {
         const distance: number =
             nearEdgeDistance - frame.crossingDepth * depthIndex;
-        const rowCenter: RoadPoint = moveAlongDirection(
+        const rowCenter: RoadPoint = offsetPoint(
             frame.center,
             frame.junctionDirection,
             distance,
@@ -881,7 +871,7 @@ function isCrossingClearOfJunction(
                 ((frame.roadEdgeOffsets[1] - frame.roadEdgeOffsets[0]) *
                     sample) /
                     (CROSSING_CLEARANCE_SAMPLES - 1);
-            const point: RoadPoint = moveAlongDirection(
+            const point: RoadPoint = offsetPoint(
                 rowCenter,
                 frame.crossingDirection,
                 lateral,
@@ -928,13 +918,13 @@ function createCrosswalkStripes(
     const rowWidth: number =
         stripeCount * stripeWidth + (stripeCount - 1) * presentation.stripeGap;
     const rowStart: number = (usableLeft + usableRight - rowWidth) / 2;
-    const nearCenter: RoadPoint = moveAlongDirection(
+    const nearCenter: RoadPoint = offsetPoint(
         crosswalk.center,
         crosswalk.junctionDirection,
         crosswalk.nearEdgeDistance -
             (crosswalk.nearEdgeDistance + crosswalk.farEdgeDistance) / 2,
     );
-    const farCenter: RoadPoint = moveAlongDirection(
+    const farCenter: RoadPoint = offsetPoint(
         crosswalk.center,
         crosswalk.junctionDirection,
         crosswalk.farEdgeDistance -
@@ -946,22 +936,22 @@ function createCrosswalkStripes(
             const startOffset: number =
                 rowStart + index * (stripeWidth + presentation.stripeGap);
             const endOffset: number = startOffset + stripeWidth;
-            const nearStart: RoadPoint = moveAlongDirection(
+            const nearStart: RoadPoint = offsetPoint(
                 nearCenter,
                 crosswalk.crossingDirection,
                 startOffset,
             );
-            const nearEnd: RoadPoint = moveAlongDirection(
+            const nearEnd: RoadPoint = offsetPoint(
                 nearCenter,
                 crosswalk.crossingDirection,
                 endOffset,
             );
-            const farStart: RoadPoint = moveAlongDirection(
+            const farStart: RoadPoint = offsetPoint(
                 farCenter,
                 crosswalk.crossingDirection,
                 startOffset,
             );
-            const farEnd: RoadPoint = moveAlongDirection(
+            const farEnd: RoadPoint = offsetPoint(
                 farCenter,
                 crosswalk.crossingDirection,
                 endOffset,
@@ -1019,19 +1009,6 @@ function averagePoints(points: readonly RoadPoint[]): RoadPoint {
     };
 }
 
-function calculatePathLength(points: readonly RoadPoint[]): number {
-    let length: number = 0;
-
-    for (let index: number = 1; index < points.length; index += 1) {
-        length += Math.hypot(
-            points[index].x - points[index - 1].x,
-            points[index].z - points[index - 1].z,
-        );
-    }
-
-    return length;
-}
-
 function getPathPoseAtDistance(
     points: readonly RoadPoint[],
     targetDistance: number,
@@ -1083,17 +1060,6 @@ function hasValidRoadEdges(edges: readonly [number, number]): boolean {
     return (
         edges.every(Number.isFinite) && edges[1] - edges[0] > GEOMETRY_EPSILON
     );
-}
-
-function moveAlongDirection(
-    point: RoadPoint,
-    direction: RoadPoint,
-    distance: number,
-): RoadPoint {
-    return {
-        x: point.x + direction.x * distance,
-        z: point.z + direction.z * distance,
-    };
 }
 
 function hasCrosswalkOverlap(

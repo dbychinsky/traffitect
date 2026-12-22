@@ -696,12 +696,12 @@ No separate construction path exists.
 It gates two things:
 
 - the two catalogue entries (`getHudTools` omits them otherwise), and
-- the `allowAsymmetricProfiles` option of the Paste network JSON button.
+- the `allowAsymmetricProfiles` option of the map file import.
 
 A production build shows neither the tools nor accepts asymmetric JSON.
 The gate stays until the infrastructure compatibility checkpoint (020.8.1e) is
 complete.
-The export (`Copy network` in the Network JSON tools, or
+The export (`Export roads` in the import and export tools, or
 `traffitect.exportNetwork()` in the console) writes asymmetric profile
 identifiers unchanged.
 
@@ -844,9 +844,9 @@ Run `npm run dev` and open the printed URL.
    Use Undo and Redo in the History panel.
 7. Open the Traffic window, switch to automatic traffic and check that vehicles
    drive on the asymmetric roads and through the junction.
-8. Open the JSON tools in the top bar and press "Copy network".
-   Reload the page, open the JSON tools again, press "Paste network JSON",
-   paste and load the network.
+8. Open "Files" in the top bar and press "Export roads".
+   Reload the page, open "Files" again, press "Import from file",
+   and choose the exported file.
    Profiles, orientation and routing are restored.
 9. On a narrow window (390 by 844 or 844 by 390) repeat steps 1 to 4 with the
    mobile controls: select the road in the Roads catalogue, open the tool

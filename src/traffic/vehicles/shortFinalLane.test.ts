@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { ACUTE_CROSSINGS_WITH_SHORT_STUB_NETWORK } from '#/roads/junctionRounding.fixture';
-import { calculateRoadPathLength } from '#/roads/roadGeometry';
 import {
     buildLaneGraph,
     type Lane,
@@ -19,6 +18,7 @@ import {
 import { createVehicleRouteSnapshot } from '#/traffic/vehicles/vehicleSpawning';
 import type { RoadNetwork } from '#/roads/network';
 import { VehicleSimulation } from '#/traffic/vehicles/vehicleSimulation';
+import { calculateRoadPathLength } from '#/roads/roadNetworkPrimitives';
 
 const DYNAMICS: VehicleDynamics = {
     comfortableBrakingDeceleration: 4,

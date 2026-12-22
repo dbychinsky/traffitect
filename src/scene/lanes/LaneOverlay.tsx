@@ -27,6 +27,7 @@ import {
 } from '#/state/vehicleRoutingStore';
 import { ScenePathLine } from '#/scene/lanes/ScenePathLine';
 import type { RoadNetwork } from '#/roads/network';
+import { offsetPoint } from '#/roads/roadNetworkPrimitives';
 
 const LANE_CENTERLINE_ELEVATION: number = 0.1;
 const LANE_CONNECTOR_ELEVATION: number = 0.115;
@@ -304,17 +305,6 @@ function getNormalizedDirection(
     const length: number = Math.hypot(x, z);
 
     return length === 0 ? null : { x: x / length, z: z / length };
-}
-
-function offsetPoint(
-    point: RoadPoint,
-    direction: RoadPoint,
-    distance: number,
-): RoadPoint {
-    return {
-        x: point.x + direction.x * distance,
-        z: point.z + direction.z * distance,
-    };
 }
 
 function ignoreRaycast(): void {}

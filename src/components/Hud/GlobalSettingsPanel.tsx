@@ -6,8 +6,7 @@ import { getHudLayoutBucket } from '#/components/Hud/hudWindowLayout';
 import { useInterfaceLayout } from '#/components/Hud/useInterfaceLayout';
 import { useFrameRate } from '#/components/Hud/useFrameRate';
 import { LaneOverlayToggle } from '#/components/LaneOverlayToggle';
-import { NetworkExportButton } from '#/components/NetworkExportButton';
-import { NetworkImportButton } from '#/components/NetworkImportButton';
+import { MapFileControls } from '#/components/MapFileControls';
 import { useHudStore } from '#/state/hudStore';
 import { useHudWindowStore } from '#/state/hudWindowStore';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
@@ -29,7 +28,7 @@ export function GlobalSettingsPanel({
     isLaneOverlayVisible,
     onToggleLaneOverlay,
 }: GlobalSettingsPanelProps): ReactElement {
-    const [isNetworkToolsOpen, setNetworkToolsOpen] = useState(false);
+    const [isMapFilesOpen, setMapFilesOpen] = useState(false);
     const frameRate: number | null = useFrameRate();
     const regionId: string = useRoadEditorStore(
         (state) => state.mapSettings.regionId,
@@ -60,16 +59,14 @@ export function GlobalSettingsPanel({
                     </span>
                     <div className={styles.actions}>
                         <button
-                            aria-expanded={isNetworkToolsOpen}
-                            aria-label="Network JSON tools"
-                            className={styles.networkButton}
+                            aria-expanded={isMapFilesOpen}
+                            aria-label="Import and export"
+                            className={styles.mapFilesButton}
                             type="button"
-                            title="Network JSON tools"
-                            onClick={() =>
-                                setNetworkToolsOpen(!isNetworkToolsOpen)
-                            }
+                            title="Import and export"
+                            onClick={() => setMapFilesOpen(!isMapFilesOpen)}
                         >
-                            JSON
+                            Files
                         </button>
                         <HudIconButton
                             ariaLabel={
@@ -85,12 +82,9 @@ export function GlobalSettingsPanel({
                     </div>
                 </div>
             </HudPanel>
-            {isNetworkToolsOpen ? (
-                <HudPanel className={styles.networkTools} title="Network JSON">
-                    <div className={styles.controls}>
-                        <NetworkExportButton />
-                        <NetworkImportButton />
-                    </div>
+            {isMapFilesOpen ? (
+                <HudPanel className={styles.mapFiles} title="Import and export">
+                    <MapFileControls />
                 </HudPanel>
             ) : null}
             {!isCollapsed ? (

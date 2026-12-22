@@ -4,9 +4,9 @@ import {
     insertRoadSegment,
     type RoadNetwork,
 } from '#/roads/network';
+import { parseRoadNetworkJson } from '#/persistence/roadNetworkFile';
 import {
     exportRoadNetworkJson,
-    parseRoadNetworkJson,
     registerDevNetworkExport,
     setDevRoadPointProjector,
 } from '#/state/devNetworkExport';

@@ -108,6 +108,14 @@
   marking edits.
 - Browser acceptance covers both gameplay modes, but does not prove safety
   between sampled simulation and browser frames.
+- A driver that holds for a shorter route through another lane gives up after
+  five seconds, or as soon as the maneuver no longer fits, and uses its own lane.
+- Traffic distribution can move a vehicle that prepares a mandatory turn back a
+  few seconds later.
+  Each maneuver is safe, but the pair of changes brings no benefit.
+- The original Morning Rush roads are too short for lane changes: their segments
+  are about nine units long.
+  Lane changes appear after the player builds longer multi-lane roads.
 - The circumscribed footprint can reject a physically permissible maneuver.
   Snapshot checks cover the simulation's piecewise-linear path, not an
   independently verified swept volume of the original cubic curve.
@@ -135,7 +143,8 @@
   certified engineering guidance.
 - Browser tests and captured screenshots do not prove physical-device behavior,
   visual correctness from every angle or collision safety between samples.
-  Workers and persistent scenario saves are not implemented.
+  Workers and automatic saves are not implemented.
+  Maps and scenarios are saved explicitly as [files](../features/map-files.md).
 - `src/traffic/lanes/regressionDiagnostics.test.ts` prints connectivity
   diagnostics without assertions.
   Its presence is not evidence that the printed connectivity is correct.
@@ -153,6 +162,20 @@ The 021.4e.3c acceptance is complete.
 - Deterministic manual-route queue scenarios remain separate from the automatic
   traffic comparison and verify rejection of an unsafe lane change in both
   modes.
+- Two map files reproduce autonomous lane changes with ordinary automatic
+  traffic at high intensity, default driver behavior, and default demand.
+  In the 110-second browser runs, Sandbox completed 15 mandatory-turn, 7
+  traffic-distribution, and 3 overtaking lane changes with 1 return, and 37
+  vehicles arrived.
+  Morning Rush completed 2 mandatory-turn, 1 traffic-distribution, and 2
+  overtaking lane changes, and 8 vehicles arrived.
+  No maneuver was cancelled, every arrival was at its assigned destination, and
+  no sample contained a conflict or a deadlock.
+- The acceptance found and fixed three defects.
+  Any vehicle that would use an involved lane later, at any distance, blocked a
+  lane change; this suppressed almost every maneuver in connected networks.
+  Drivers held indefinitely for a preferred lane, and they kept a junction claim
+  while holding, so other drivers yielded to them.
 - Target-device performance, physical-device behavior, and the long-term
   500-vehicle target remain unverified.
 - Keep autonomous lane changes experimental and off by default.

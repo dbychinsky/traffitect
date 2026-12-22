@@ -27,6 +27,7 @@ import {
     type TouchScreenPoint,
 } from '#/state/touchPointerPresentationStore';
 import { useTouchGestureStore } from '#/state/touchGestureStore';
+import { capturePointer } from '#/scene/input/capturePointer';
 
 const PREVIEW_VALIDATION_INTERVAL_MS: number = 80;
 const SCREEN_POINT_EPSILON: number = 0.1;
@@ -172,7 +173,7 @@ export function TouchConstructionInput(): ReactElement | null {
             }
 
             activePointerId.current = event.pointerId;
-            captureEditorPointer(canvas, event.pointerId);
+            capturePointer(canvas, event.pointerId);
             event.preventDefault();
             event.stopPropagation();
             updateOffsetPreview(event);
@@ -329,22 +330,6 @@ function updateOffsetPointerForCameraNavigation(
     useTouchPointerPresentationStore
         .getState()
         .setScreenPoint(pointerScreenPoint);
-}
-
-function captureEditorPointer(
-    canvas: HTMLCanvasElement,
-    pointerId: number,
-): void {
-    try {
-        canvas.setPointerCapture(pointerId);
-    } catch (error) {
-        if (
-            !(error instanceof DOMException) ||
-            error.name !== 'NotFoundError'
-        ) {
-            throw error;
-        }
-    }
 }
 
 function areSamePoint(first: RoadPoint, second: RoadPoint | null): boolean {

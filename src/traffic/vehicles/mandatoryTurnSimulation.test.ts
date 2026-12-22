@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createLaneChangeFixture } from '#/scene/dev/laneChangeFixture';
+import { LaneChangeController } from '#/traffic/vehicles/laneChangeController';
+import { JunctionCoordinator } from '#/traffic/vehicles/junctionCoordinator';
 import {
     createVehicleFootprint,
     isVehicleFootprintOverlapping,
@@ -145,6 +147,66 @@ describe('mandatory turn lane simulation', () => {
             intendedDestinationLaneId,
         );
         expect(activeRuntime).toBeNull();
+    });
+
+    it('uses its own lane when a preferred lane stays occupied', () => {
+        const fixture = createLaneChangeFixture(
+            'one-way-four-lane',
+            'mandatory-left-occupied',
+        );
+        const vehicleId: string = fixture.preset.controlledVehicleId;
+        const runtime = getRuntime(fixture.simulation, vehicleId);
+        const destination = runtime.route?.destination;
+        // Autonomous drivers only prefer the shorter route through that lane.
+        runtime.isAutomaticMandatoryTurnIntent = true;
+        const requestLaneChange = vi
+            .spyOn(LaneChangeController.prototype, 'requestLaneChange')
+            .mockReturnValue({ success: false, reason: 'lane-reserved' });
+        fixture.simulation.resume();
+        let sawHold: boolean = false;
+        let sawJunction: boolean = false;
+        for (let step = 0; step < 600; step += 1) {
+            fixture.simulation.advance(0.1);
+            const current = getRuntimeIfActive(fixture.simulation, vehicleId);
+            sawHold ||= (current?.standstillSeconds ?? 0) > 1;
+            sawJunction ||= current?.currentVehicle.path?.kind === 'connection';
+            if (sawJunction) break;
+        }
+        requestLaneChange.mockRestore();
+
+        expect(sawHold).toBe(true);
+        expect(sawJunction).toBe(true);
+        expect(
+            getRuntime(fixture.simulation, vehicleId).route?.destination,
+        ).toEqual(destination);
+    });
+
+    it('does not claim the junction while it holds for another lane', () => {
+        const fixture = createLaneChangeFixture(
+            'one-way-four-lane',
+            'mandatory-left-occupied',
+        );
+        const vehicleId: string = fixture.preset.controlledVehicleId;
+        fixture.simulation.resume();
+        for (let step = 0; step < 400; step += 1) {
+            fixture.simulation.advance(0.1);
+        }
+        const getAdmissionDecision = vi.spyOn(
+            JunctionCoordinator.prototype,
+            'getAdmissionDecision',
+        );
+        fixture.simulation.advance(0.1);
+        const claims: readonly string[] = getAdmissionDecision.mock.calls
+            .flatMap(([vehicles]) => vehicles)
+            .map((vehicle) => vehicle.id);
+        const wasCalled: boolean = getAdmissionDecision.mock.calls.length > 0;
+        getAdmissionDecision.mockRestore();
+
+        expect(
+            getRuntime(fixture.simulation, vehicleId).currentVehicle.speed,
+        ).toBeLessThan(0.1);
+        expect(wasCalled).toBe(true);
+        expect(claims).not.toContain(vehicleId);
     });
 });
 

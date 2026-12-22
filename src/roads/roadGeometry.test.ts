@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-    calculateRoadPathLength,
     calculatePathOffsetPoint,
     createCurvedRoadPath,
     createRoadCurveGuide,
@@ -29,6 +28,7 @@ import {
     type RoadNetwork,
 } from '#/roads/network';
 import { getRoadWidth, type RoadPoint, type RoadProfile } from '#/roads/model';
+import { calculateRoadPathLength } from '#/roads/roadNetworkPrimitives';
 
 type AddedRoadSegment = Extract<
     AddRoadSegmentResult,

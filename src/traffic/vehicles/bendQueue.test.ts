@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { calculateRoadPathLength } from '#/roads/roadGeometry';
 import {
     buildLaneGraph,
     type LaneGraph,
@@ -10,6 +9,7 @@ import type { VehicleRoute, Vehicle } from '#/traffic/vehicles/vehicleModel';
 import { createVehicleRouteSnapshot } from '#/traffic/vehicles/vehicleSpawning';
 import { VehicleSimulation } from '#/traffic/vehicles/vehicleSimulation';
 import type { RoutingResult } from '#/traffic/routing/model';
+import { calculateRoadPathLength } from '#/roads/roadNetworkPrimitives';
 
 const STEP_SECONDS: number = 1 / 30;
 const FIRST_LANE_ID: string = 'first:forward:0';

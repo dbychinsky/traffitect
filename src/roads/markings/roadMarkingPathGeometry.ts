@@ -1,11 +1,16 @@
-import {
-    calculatePathOffsetPoint,
-    calculateRoadPathLength,
-} from '#/roads/roadGeometry';
+import { calculatePathOffsetPoint } from '#/roads/roadGeometry';
 import { getRoadWidth, type RoadPoint, type RoadProfile } from '#/roads/model';
 import type { RoadMarkingPath } from '#/roads/markings/roadMarkings';
 import type { RoadMarkingStandard } from '#/roads/markings/roadMarkingStandards';
 import type { JunctionBoundarySegment } from '#/roads/roadGeometryTypes';
+import {
+    offsetPoint,
+    isFiniteRoadPoint,
+    smoothStep,
+    interpolateNumber,
+    normalizeArcAngle,
+    calculateRoadPathLength,
+} from '#/roads/roadNetworkPrimitives';
 
 const MINIMUM_PATH_LENGTH: number = 0.000001;
 const BOUNDARY_INTERSECTION_EPSILON: number = 0.000001;
@@ -282,10 +287,6 @@ export function normalizeRoadPath(
         : null;
 }
 
-function isFiniteRoadPoint(point: RoadPoint): boolean {
-    return Number.isFinite(point.x) && Number.isFinite(point.z);
-}
-
 function normalizeDirection(
     startPoint: RoadPoint,
     endPoint: RoadPoint,
@@ -298,29 +299,6 @@ function normalizeDirection(
               x: (endPoint.x - startPoint.x) / length,
               z: (endPoint.z - startPoint.z) / length,
           };
-}
-
-function smoothStep(progress: number): number {
-    return progress * progress * (3 - 2 * progress);
-}
-
-function interpolateNumber(
-    start: number,
-    end: number,
-    progress: number,
-): number {
-    return start + (end - start) * progress;
-}
-
-export function offsetPoint(
-    point: RoadPoint,
-    direction: RoadPoint,
-    distance: number,
-): RoadPoint {
-    return {
-        x: point.x + direction.x * distance,
-        z: point.z + direction.z * distance,
-    };
 }
 
 function calculateDistance(startPoint: RoadPoint, endPoint: RoadPoint): number {
@@ -649,23 +627,6 @@ function calculateLineIntersectionProgress(
         secondProgress <= 1 + BOUNDARY_INTERSECTION_EPSILON
         ? Math.max(0, Math.min(1, firstProgress))
         : null;
-}
-
-function normalizeArcAngle(angle: number, clockwise: boolean): number {
-    const normalizedAngle: number = Math.atan2(
-        Math.sin(angle),
-        Math.cos(angle),
-    );
-
-    if (clockwise) {
-        return normalizedAngle > 0
-            ? normalizedAngle - Math.PI * 2
-            : normalizedAngle;
-    }
-
-    return normalizedAngle < 0
-        ? normalizedAngle + Math.PI * 2
-        : normalizedAngle;
 }
 
 export function freezePoint(point: RoadPoint): RoadPoint {

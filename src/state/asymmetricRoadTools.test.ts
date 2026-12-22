@@ -26,10 +26,8 @@ import {
     applyLongitudinalMarkingEdit,
     getLongitudinalMarkingOverrides,
 } from '#/roads/markings/roadMarkingConfiguration';
-import {
-    exportRoadNetworkJson,
-    parseRoadNetworkJson,
-} from '#/state/devNetworkExport';
+import { parseRoadNetworkJson } from '#/persistence/roadNetworkFile';
+import { exportRoadNetworkJson } from '#/state/devNetworkExport';
 import {
     generateAndEnableTrafficSignals,
     setTrafficSignalControllerEnabled,

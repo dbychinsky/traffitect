@@ -14,6 +14,11 @@ network and camera.
 Traffic is reset when changing modes or restarting.
 
 Scenario state and the preserved Sandbox state do not survive a page reload.
+Export the scenario to a [map file](./map-files.md) to keep it.
+
+The scenario is defined by
+[`morning-rush.json`](../../src/gameplay/scenarios/morning-rush.json), not by
+code, and other scenarios can be imported in the same format.
 
 ## Traffic locations and trip relationships
 

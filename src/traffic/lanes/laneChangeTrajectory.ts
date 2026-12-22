@@ -12,6 +12,7 @@ import {
     sampleVehiclePath,
     type VehiclePathMetrics,
 } from '#/traffic/vehicles/vehiclePath';
+import { offsetPoint } from '#/roads/roadNetworkPrimitives';
 
 /**
  * Describes a requested geometric lane change.
@@ -224,8 +225,16 @@ function createTrajectory(
     const exitTangent: RoadPoint = headingDirection(exitHeading);
     const controls: readonly [RoadPoint, RoadPoint, RoadPoint, RoadPoint] = [
         start.point,
-        move(start.point, entryTangent, request.longitudinalDistance / 3),
-        move(targetEnd.point, exitTangent, -request.longitudinalDistance / 3),
+        offsetPoint(
+            start.point,
+            entryTangent,
+            request.longitudinalDistance / 3,
+        ),
+        offsetPoint(
+            targetEnd.point,
+            exitTangent,
+            -request.longitudinalDistance / 3,
+        ),
         targetEnd.point,
     ];
     const points: readonly RoadPoint[] = sampleCurve(
@@ -331,7 +340,7 @@ function positionAtDistance(
             };
             return {
                 distance,
-                point: move(start, tangent, remaining),
+                point: offsetPoint(start, tangent, remaining),
                 tangent,
             };
         }
@@ -364,7 +373,7 @@ function projectPoint(
                     (point.z - start.z) * tangent.z,
             ),
         );
-        const projected: RoadPoint = move(start, tangent, along);
+        const projected: RoadPoint = offsetPoint(start, tangent, along);
         const squared: number =
             (point.x - projected.x) ** 2 + (point.z - projected.z) ** 2;
         if (squared < bestSquaredDistance) {
@@ -477,22 +486,11 @@ function sampleCurve(
         points[count].x - points[count - 1].x,
         points[count].z - points[count - 1].z,
     );
-    points[1] = move(points[0], entryTangent, entryLength);
-    points[count - 1] = move(points[count], exitTangent, -exitLength);
+    points[1] = offsetPoint(points[0], entryTangent, entryLength);
+    points[count - 1] = offsetPoint(points[count], exitTangent, -exitLength);
     return points;
 }
 
 function headingDirection(heading: number): RoadPoint {
     return { x: Math.cos(heading), z: Math.sin(heading) };
-}
-
-function move(
-    point: RoadPoint,
-    tangent: RoadPoint,
-    distance: number,
-): RoadPoint {
-    return {
-        x: point.x + tangent.x * distance,
-        z: point.z + tangent.z * distance,
-    };
 }

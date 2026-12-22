@@ -41,11 +41,11 @@ describe('GlobalSettingsPanel', () => {
             screen.queryByRole('button', { name: 'Diagnostics' }),
         ).not.toBeInTheDocument();
         expect(
-            screen.getByRole('button', { name: 'Network JSON tools' }),
+            screen.getByRole('button', { name: 'Import and export' }),
         ).toBeInTheDocument();
     });
 
-    it('opens network JSON import and export controls in production mode', () => {
+    it('opens the import and export controls in production mode', () => {
         render(
             <GlobalSettingsPanel
                 isDiagnosticsAvailable={false}
@@ -55,14 +55,14 @@ describe('GlobalSettingsPanel', () => {
         );
 
         fireEvent.click(
-            screen.getByRole('button', { name: 'Network JSON tools' }),
+            screen.getByRole('button', { name: 'Import and export' }),
         );
 
         expect(
-            screen.getByRole('button', { name: 'Copy road network as JSON' }),
+            screen.getByRole('button', { name: 'Export roads' }),
         ).toBeInTheDocument();
         expect(
-            screen.getByRole('button', { name: 'Paste network JSON' }),
+            screen.getByRole('button', { name: 'Import from file' }),
         ).toBeInTheDocument();
     });
 });

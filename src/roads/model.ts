@@ -1,3 +1,7 @@
+import {
+    calculateDistance,
+    normalizeAngle,
+} from '#/roads/roadNetworkPrimitives';
 /**
  * Describes a point on the ground plane in scene metres.
  */
@@ -394,7 +398,7 @@ export function canAppendRoadPoint(
     nextPoint: RoadPoint,
 ): boolean {
     return (
-        calculateRoadPointDistance(previousPoint, nextPoint) >=
+        calculateDistance(previousPoint, nextPoint) >=
         MINIMUM_ROAD_SEGMENT_LENGTH
     );
 }
@@ -407,7 +411,7 @@ function snapPointToRoadDirection(
     lockedAngle?: number,
 ): RoadPreview {
     const pointerAngle: number = calculateRoadAngle(currentPoint, pointerPoint);
-    const pointerDistance: number = calculateRoadPointDistance(
+    const pointerDistance: number = calculateDistance(
         currentPoint,
         pointerPoint,
     );
@@ -501,10 +505,6 @@ function calculateRoadAngle(from: RoadPoint, to: RoadPoint): number {
     return Math.atan2(to.z - from.z, to.x - from.x);
 }
 
-function calculateRoadPointDistance(from: RoadPoint, to: RoadPoint): number {
-    return Math.hypot(to.x - from.x, to.z - from.z);
-}
-
 function findNearestSnappedAngle(
     baseAngle: number,
     pointerAngle: number,
@@ -521,8 +521,4 @@ function isWithinSnapThreshold(angle: number, snappedAngle: number): boolean {
     const difference: number = Math.abs(normalizeAngle(angle - snappedAngle));
 
     return difference <= ROAD_SNAP_THRESHOLD_RADIANS;
-}
-
-function normalizeAngle(angle: number): number {
-    return Math.atan2(Math.sin(angle), Math.cos(angle));
 }

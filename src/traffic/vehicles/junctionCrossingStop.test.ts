@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-    calculateRoadPathLength,
-    createRoadRenderLayout,
-} from '#/roads/roadGeometry';
+import { createRoadRenderLayout } from '#/roads/roadGeometry';
 import {
     buildMapCrosswalks,
     createCrossingStops,
@@ -29,6 +26,7 @@ import {
 } from '#/traffic/vehicles/vehicleSimulation';
 import { createVehicleRouteSnapshot } from '#/traffic/vehicles/vehicleSpawning';
 import { STANDSTILL_SPEED } from '#/traffic/vehicles/vehicleSimulationConstants';
+import { calculateRoadPathLength } from '#/roads/roadNetworkPrimitives';
 
 const STEP_SECONDS: number = 1 / 30;
 const APPROACH_LANE_ID: string = 'west-road:forward:0';

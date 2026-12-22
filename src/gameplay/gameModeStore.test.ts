@@ -22,7 +22,7 @@ describe('game mode switching', () => {
         ).toBe(false);
 
         useGameModeStore.getState().setAutonomousLaneChangingEnabled(true);
-        useGameModeStore.getState().loadMorningRush();
+        useGameModeStore.getState().loadScenario(MORNING_RUSH);
         expect(
             useGameModeStore.getState().isAutonomousLaneChangingEnabled,
         ).toBe(true);
@@ -43,7 +43,7 @@ describe('game mode switching', () => {
             redoStack: [older],
         });
 
-        useGameModeStore.getState().loadMorningRush();
+        useGameModeStore.getState().loadScenario(MORNING_RUSH);
         const scenario = useRoadEditorStore.getState();
         expect(scenario.network).toEqual(MORNING_RUSH.initialNetwork);
         expect(scenario.network).not.toBe(MORNING_RUSH.initialNetwork);
@@ -58,7 +58,7 @@ describe('game mode switching', () => {
     });
 
     it('restarts the scenario without changing its initial definition', () => {
-        useGameModeStore.getState().loadMorningRush();
+        useGameModeStore.getState().loadScenario(MORNING_RUSH);
         useGameModeStore.getState().toggleTrafficLocations();
         useRoadEditorStore.getState().replaceNetwork(createRoadNetwork());
         const revision = useGameModeStore.getState().cameraRevision;
@@ -92,7 +92,7 @@ describe('game mode switching', () => {
             ],
         ).toBe(50);
 
-        useGameModeStore.getState().loadMorningRush();
+        useGameModeStore.getState().loadScenario(MORNING_RUSH);
         useGameModeStore
             .getState()
             .setTrafficDemandWeight('residential-to-employment', 0);
@@ -129,7 +129,7 @@ describe('game mode switching', () => {
     });
 
     it('clamps editable runtime demand weights to integer values from 0 to 100', () => {
-        useGameModeStore.getState().loadMorningRush();
+        useGameModeStore.getState().loadScenario(MORNING_RUSH);
         useGameModeStore
             .getState()
             .setTrafficDemandWeight('residential-to-employment', 140.4);
@@ -163,7 +163,7 @@ describe('game mode switching', () => {
             MORNING_RUSH.trafficRelationships.map(
                 (relationship) => relationship.id,
             );
-        useGameModeStore.getState().loadMorningRush();
+        useGameModeStore.getState().loadScenario(MORNING_RUSH);
         useRoadEditorStore.getState().replaceNetwork(createRoadNetwork());
 
         useGameModeStore.getState().restartScenario();
@@ -187,5 +187,16 @@ describe('game mode switching', () => {
                 'employment',
             ).status,
         ).toBe('available');
+    });
+
+    it('keeps the preserved Sandbox when one scenario replaces another', () => {
+        const sandboxNetwork = useRoadEditorStore.getState().network;
+        const other = { ...MORNING_RUSH, id: 'other', name: 'Other' };
+        useGameModeStore.getState().loadScenario(MORNING_RUSH);
+        useGameModeStore.getState().loadScenario(other);
+
+        expect(useGameModeStore.getState().scenario).toBe(other);
+        useGameModeStore.getState().returnToSandbox();
+        expect(useRoadEditorStore.getState().network).toBe(sandboxNetwork);
     });
 });

@@ -1,15 +1,18 @@
 import { useEffect, useState, type ReactElement } from 'react';
-import { MORNING_RUSH } from '#/gameplay/morningRush';
 import { useGameModeStore } from '#/gameplay/gameModeStore';
 import { ManagedHudPanel } from '#/components/Hud/ManagedHudPanel';
-import type { ScenarioTrafficRelationship } from '#/gameplay/scenarioTraffic';
+import type {
+    ScenarioTrafficLocation,
+    ScenarioTrafficRelationship,
+} from '#/gameplay/scenarioTraffic';
 import styles from './TrafficDemandPanel.module.css';
 
 /**
- * Provides compact controls for the active Morning Rush demand mix.
+ * Provides compact controls for the active scenario demand mix.
  */
 export function TrafficDemandPanel(): ReactElement | null {
     const mode = useGameModeStore((state) => state.mode);
+    const scenario = useGameModeStore((state) => state.scenario);
     const weights = useGameModeStore((state) => state.trafficDemandWeights);
     const setWeight = useGameModeStore((state) => state.setTrafficDemandWeight);
     const resetWeights = useGameModeStore(
@@ -36,11 +39,11 @@ export function TrafficDemandPanel(): ReactElement | null {
         };
     }, []);
 
-    if (mode !== 'morning-rush') {
+    if (mode !== 'scenario') {
         return null;
     }
 
-    const totalWeight: number = MORNING_RUSH.trafficRelationships.reduce(
+    const totalWeight: number = scenario.trafficRelationships.reduce(
         (total, relationship) => total + (weights[relationship.id] ?? 0),
         0,
     );
@@ -72,9 +75,10 @@ export function TrafficDemandPanel(): ReactElement | null {
                     intensity controls overall request frequency.
                 </p>
                 <div className={styles.relationships}>
-                    {MORNING_RUSH.trafficRelationships.map((relationship) => (
+                    {scenario.trafficRelationships.map((relationship) => (
                         <TrafficDemandRelationshipControl
                             key={relationship.id}
+                            locations={scenario.trafficLocations}
                             relationship={relationship}
                             totalWeight={totalWeight}
                             weight={weights[relationship.id] ?? 0}
@@ -95,22 +99,24 @@ export function TrafficDemandPanel(): ReactElement | null {
 }
 
 function TrafficDemandRelationshipControl({
+    locations,
     relationship,
     totalWeight,
     weight,
     onChange,
 }: {
+    readonly locations: readonly ScenarioTrafficLocation[];
     readonly relationship: ScenarioTrafficRelationship;
     readonly totalWeight: number;
     readonly weight: number;
     readonly onChange: (relationshipId: string, weight: number) => void;
 }): ReactElement {
     const originName: string =
-        MORNING_RUSH.trafficLocations.find(
+        locations.find(
             (location) => location.id === relationship.originLocationId,
         )?.displayName ?? 'Unknown origin';
     const destinationName: string =
-        MORNING_RUSH.trafficLocations.find(
+        locations.find(
             (location) => location.id === relationship.destinationLocationId,
         )?.displayName ?? 'Unknown destination';
     const percentage: string =

@@ -26,6 +26,13 @@ import {
     InvalidRoadStripError,
     validateProfileRoadStrip,
 } from '#/roads/roadStripValidation';
+import {
+    offsetPoint,
+    calculateDistance,
+    smoothStep,
+    interpolateNumber,
+    calculateUnitDirection,
+} from '#/roads/roadNetworkPrimitives';
 
 export const ROAD_ELEVATION: number = 0.04;
 export const ROAD_MARKING_ELEVATION: number = 0.012;
@@ -227,18 +234,6 @@ function calculatePathProgresses(
     return pathLength === 0
         ? distances.map(() => 0)
         : distances.map((distance) => distance / pathLength);
-}
-
-function interpolateNumber(
-    start: number,
-    end: number,
-    progress: number,
-): number {
-    return start + (end - start) * progress;
-}
-
-function smoothStep(progress: number): number {
-    return progress * progress * (3 - 2 * progress);
 }
 
 function appendRoadStripIndices(indices: number[], pointCount: number): void {
@@ -634,8 +629,8 @@ function appendDashedTrajectorySegment(
             positions,
             textureCoordinates,
             indices,
-            movePoint(startPoint, direction, dashStart),
-            movePoint(
+            offsetPoint(startPoint, direction, dashStart),
+            offsetPoint(
                 startPoint,
                 direction,
                 Math.min(dashStart + TRAJECTORY_DASH_LENGTH, length),
@@ -678,12 +673,12 @@ function appendPathMarking(
                 positions,
                 textureCoordinates,
                 indices,
-                movePoint(
+                offsetPoint(
                     points[index],
                     direction,
                     overlapStart - segmentStartDistance,
                 ),
-                movePoint(
+                offsetPoint(
                     points[index],
                     direction,
                     overlapEnd - segmentStartDistance,
@@ -823,33 +818,4 @@ function setGeometryAttributes(
     );
     geometry.setIndex(indices);
     geometry.computeVertexNormals();
-}
-
-function calculateUnitDirection(from: RoadPoint, to: RoadPoint): RoadPoint {
-    const distance: number = calculateDistance(from, to);
-
-    return { x: (to.x - from.x) / distance, z: (to.z - from.z) / distance };
-}
-
-function calculateDistance(from: RoadPoint, to: RoadPoint): number {
-    return Math.hypot(to.x - from.x, to.z - from.z);
-}
-
-function movePoint(
-    point: RoadPoint,
-    direction: RoadPoint,
-    distance: number,
-): RoadPoint {
-    return {
-        x: point.x + direction.x * distance,
-        z: point.z + direction.z * distance,
-    };
-}
-
-function offsetPoint(
-    point: RoadPoint,
-    direction: RoadPoint,
-    distance: number,
-): RoadPoint {
-    return movePoint(point, direction, distance);
 }

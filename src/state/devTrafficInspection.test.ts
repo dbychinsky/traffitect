@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { LaneChangeHistory } from '#/traffic/vehicles/laneChangeHistory';
 import {
     inspectDevTrafficSession,
     registerDevTrafficInspection,
@@ -57,7 +58,9 @@ describe('devTrafficInspection', () => {
                 movingVehicleIds: [],
                 waitingVehicleIds: ['vehicle-1'],
             },
-            completedRouteCount: 0,
+            completedRouteCount: 1,
+            completedVehicles: [{ id: 'vehicle-0', pathId: 'lane-2' }],
+            laneChangeStatistics: new LaneChangeHistory().getStatistics(),
             conflictingConnectionPairs: [
                 {
                     firstConnectionId: 'connection-1',
@@ -117,6 +120,14 @@ describe('devTrafficInspection', () => {
             snapshot?.blockingDiagnostics.blockingDependencies[0]?.dependencies,
         ).not.toBe(
             source.blockingDiagnostics.blockingDependencies[0]?.dependencies,
+        );
+        expect(snapshot?.completedVehicles).toEqual(source.completedVehicles);
+        expect(snapshot?.completedVehicles).not.toBe(source.completedVehicles);
+        expect(snapshot?.laneChangeStatistics).toEqual(
+            source.laneChangeStatistics,
+        );
+        expect(snapshot?.laneChangeStatistics).not.toBe(
+            source.laneChangeStatistics,
         );
         expect(snapshot?.laneOccupancies).not.toBe(source.laneOccupancies);
         expect(snapshot?.laneOccupancies[0]).not.toBe(

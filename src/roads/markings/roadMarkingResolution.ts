@@ -1,7 +1,7 @@
+import { createRoadCrosswalkId } from '#/roads/markings/crosswalkIds';
 import {
     buildRoadCrosswalks,
     createSegmentRoadCrosswalk,
-    createRoadCrosswalkId,
     type BuildCrosswalksOptions,
     type RoadCrosswalk,
 } from '#/roads/markings/crosswalkMarkings';
@@ -17,9 +17,9 @@ import {
     type RoadRenderSection,
 } from '#/roads/roadGeometry';
 import { resolveRoadSegmentPoints, type RoadSegment } from '#/roads/network';
-import { calculateRoadPathLength } from '#/roads/roadGeometry';
 import type { RoadPoint } from '#/roads/model';
 import type { LaneGraph } from '#/traffic/lanes/laneGraph';
+import { calculateRoadPathLength } from '#/roads/roadNetworkPrimitives';
 
 /**
  * Resolves generated crosswalks together with persistent player overrides.

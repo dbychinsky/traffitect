@@ -19,7 +19,7 @@ import {
 } from '#/roads/network';
 import { buildRoadMarkings } from '#/roads/markings/roadMarkings';
 import { createRoadMarkingGeometries } from '#/scene/roads/roadRenderGeometry';
-import { parseRoadNetworkJson } from '#/state/devNetworkExport';
+import { parseRoadNetworkJson } from '#/persistence/roadNetworkFile';
 import { buildLaneGraph } from '#/traffic/lanes/laneGraph';
 
 describe('pavement word placement', () => {

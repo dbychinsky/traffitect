@@ -5,9 +5,7 @@ import {
 } from '#/roads/model';
 import {
     calculatePathOffsetPoint,
-    crossProduct,
     isPointInsideTriangle,
-    subtractPoints,
     triangulateRoadPolygon,
 } from '#/roads/roadGeometryPrimitives';
 import type {
@@ -16,6 +14,11 @@ import type {
 } from '#/roads/roadGeometryTypes';
 import { validateProfileRoadStrip } from '#/roads/roadStripValidation';
 import { createRoadEndCapTriangles, getRoadEndCap } from '#/roads/roadEndCaps';
+import {
+    calculateDistance,
+    crossProduct,
+    subtractPoints,
+} from '#/roads/roadNetworkPrimitives';
 
 const POINT_EQUALITY_EPSILON: number = 0.000001;
 
@@ -635,8 +638,4 @@ function appendPolygonTriangles(
             polygon[indices[index + 2]],
         ]);
     }
-}
-
-function calculateDistance(from: RoadPoint, to: RoadPoint): number {
-    return Math.hypot(to.x - from.x, to.z - from.z);
 }

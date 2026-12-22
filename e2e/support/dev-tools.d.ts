@@ -175,6 +175,38 @@ type E2EVehicleLaneOccupancyResult =
           readonly laneId: string | null;
       };
 
+type E2ELaneChangeCause =
+    | 'manual'
+    | 'mandatory-turn'
+    | 'overtaking'
+    | 'overtaking-return'
+    | 'traffic-distribution';
+
+interface E2ELaneChangeRecord {
+    readonly vehicleId: string;
+    readonly cause: E2ELaneChangeCause;
+    readonly sourceLaneId: string;
+    readonly targetLaneId: string;
+    readonly requestedAtSeconds: number;
+    readonly finishedAtSeconds: number | null;
+    readonly outcome: 'active' | 'cancelled' | 'completed';
+    readonly reason: string | null;
+}
+
+interface E2ELaneChangeStatistics {
+    readonly countsByCause: Readonly<
+        Record<
+            E2ELaneChangeCause,
+            {
+                readonly requested: number;
+                readonly completed: number;
+                readonly cancelled: number;
+            }
+        >
+    >;
+    readonly records: readonly E2ELaneChangeRecord[];
+}
+
 interface E2ETrafficSessionSnapshot {
     readonly activeVehicles: readonly E2ETrafficVehicle[];
     readonly blockingDiagnostics: {
@@ -195,6 +227,11 @@ interface E2ETrafficSessionSnapshot {
         readonly waitingVehicleIds: readonly string[];
     };
     readonly completedRouteCount: number;
+    readonly completedVehicles: readonly {
+        readonly id: string;
+        readonly pathId: string | null;
+    }[];
+    readonly laneChangeStatistics: E2ELaneChangeStatistics;
     readonly conflictingConnectionPairs: readonly {
         readonly firstConnectionId: string;
         readonly nodeId: string;

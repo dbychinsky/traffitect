@@ -1,0 +1,25 @@
+import type {
+    ScenarioTrafficLocation,
+    ScenarioTrafficRelationship,
+} from '#/gameplay/scenarioTraffic';
+import type { RoadNetwork } from '#/roads/network';
+
+/**
+ * Describes the initial state of a playable scenario.
+ */
+export interface ScenarioDefinition {
+    readonly id: string;
+    readonly name: string;
+    readonly description: string;
+    readonly initialNetwork: RoadNetwork;
+    readonly initialCamera: {
+        readonly position: readonly [number, number, number];
+        readonly target: readonly [number, number, number];
+    };
+    readonly trafficLocations: readonly ScenarioTrafficLocation[];
+    readonly trafficRelationships: readonly ScenarioTrafficRelationship[];
+    readonly trafficDemand: {
+        readonly maximumPendingTrips: number;
+        readonly seed: number;
+    };
+}

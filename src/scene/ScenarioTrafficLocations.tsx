@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 import { Html } from '@react-three/drei';
-import { MORNING_RUSH } from '#/gameplay/morningRush';
+import { useGameModeStore } from '#/gameplay/gameModeStore';
 import {
     resolveScenarioTrafficLocationPresentations,
     type ScenarioTrafficLocationPresentation,
@@ -26,6 +26,8 @@ export function ScenarioTrafficLocations({
     isVisible,
     network,
 }: ScenarioTrafficLocationsProps): ReactElement | null {
+    const scenario = useGameModeStore((state) => state.scenario);
+
     if (!isVisible) {
         return null;
     }
@@ -33,8 +35,8 @@ export function ScenarioTrafficLocations({
     const presentations = resolveScenarioTrafficLocationPresentations(
         network,
         graph,
-        MORNING_RUSH.trafficLocations,
-        MORNING_RUSH.initialNetwork,
+        scenario.trafficLocations,
+        scenario.initialNetwork,
     );
 
     return (

@@ -204,3 +204,10 @@ function getConnectionPathGeometry(
               points,
           };
 }
+
+/**
+ * Identifies a route by its ordered steps.
+ */
+export function createRouteKey(route: VehicleRoute): string {
+    return route.steps.map((step) => `${step.kind}:${step.id}`).join('|');
+}

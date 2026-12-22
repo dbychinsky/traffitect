@@ -3,11 +3,8 @@ import {
     type RoadPoint,
     type RoadProfileDefinition,
 } from '#/roads/model';
-import {
-    calculatePathOffsetPoint,
-    crossProduct,
-    subtractPoints,
-} from '#/roads/roadGeometryPrimitives';
+import { calculatePathOffsetPoint } from '#/roads/roadGeometryPrimitives';
+import { crossProduct, subtractPoints } from '#/roads/roadNetworkPrimitives';
 
 /**
  * Identifies why a sampled profile strip cannot form a safe paved surface.

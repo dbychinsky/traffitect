@@ -26,7 +26,11 @@ import {
     type TrafficSignApproachAnchor,
 } from '#/traffic/signs/trafficSignPlacement';
 import type { LaneGraph } from '#/traffic/lanes/laneGraph';
-import { calculateRoadPathLength } from '#/roads/roadGeometry';
+import { compareById } from '#/shared/compareById';
+import {
+    offsetPoint,
+    calculateRoadPathLength,
+} from '#/roads/roadNetworkPrimitives';
 
 const MINIMUM_APPROACH_CLEARANCE: number = 0.04;
 const MINIMUM_CROSS_SECTION_WIDTH: number = 0.02;
@@ -443,7 +447,7 @@ function createSignsByApproach(
 ): ReadonlyMap<string, TrafficSign> {
     const signsByApproach: Map<string, TrafficSign> = new Map();
 
-    for (const sign of [...trafficSigns].sort(compareTrafficSigns)) {
+    for (const sign of [...trafficSigns].sort(compareById)) {
         const approachKey: string = createApproachKey(sign);
 
         if (!signsByApproach.has(approachKey)) {
@@ -527,12 +531,12 @@ function createYieldLineMarking(
                 crossSection.normal,
                 centerOffset,
             );
-            const baseCenter: RoadPoint = moveAlongDirection(
+            const baseCenter: RoadPoint = offsetPoint(
                 center,
                 crossSection.tangent,
                 depth / 2,
             );
-            const tip: RoadPoint = moveAlongDirection(
+            const tip: RoadPoint = offsetPoint(
                 center,
                 crossSection.tangent,
                 -depth / 2,
@@ -647,7 +651,7 @@ function createApproachCrossSection(
     return {
         // The tangent points towards the junction, so a larger clearance moves
         // the marking back along the approach.
-        center: moveAlongDirection(
+        center: offsetPoint(
             anchor.center,
             anchor.tangent,
             signClearance - clearance,
@@ -660,25 +664,10 @@ function createApproachCrossSection(
     };
 }
 
-function moveAlongDirection(
-    point: RoadPoint,
-    direction: RoadPoint,
-    distance: number,
-): RoadPoint {
-    return {
-        x: point.x + direction.x * distance,
-        z: point.z + direction.z * distance,
-    };
-}
-
 function moveAlongNormal(
     point: RoadPoint,
     normal: RoadPoint,
     distance: number,
 ): RoadPoint {
-    return moveAlongDirection(point, normal, distance);
-}
-
-function compareTrafficSigns(first: TrafficSign, second: TrafficSign): number {
-    return first.id.localeCompare(second.id);
+    return offsetPoint(point, normal, distance);
 }

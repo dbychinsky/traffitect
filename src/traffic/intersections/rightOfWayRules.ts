@@ -7,6 +7,7 @@ import type {
     IntersectionPriorityReason,
 } from '#/traffic/intersections/priorityModel';
 import { getRoadPriorityWeight } from '#/traffic/intersections/roadPriorityWeight';
+import { dotProduct, crossProduct } from '#/roads/roadNetworkPrimitives';
 
 /**
  * Describes the approach directions of the two movements of one conflict.
@@ -255,12 +256,4 @@ function getLeftTurnReason(
     return oncomingConnection.movement === 'right'
         ? 'left-turn-yields-to-oncoming-right'
         : 'left-turn-yields-to-oncoming-straight';
-}
-
-function dotProduct(first: LaneTangent, second: LaneTangent): number {
-    return first.x * second.x + first.z * second.z;
-}
-
-function crossProduct(first: LaneTangent, second: LaneTangent): number {
-    return first.x * second.z - first.z * second.x;
 }

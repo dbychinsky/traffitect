@@ -1,8 +1,4 @@
-import {
-    calculateRoadPathLength,
-    createCurvedRoadPath,
-    trimRoadPath,
-} from '#/roads/roadGeometry';
+import { createCurvedRoadPath, trimRoadPath } from '#/roads/roadGeometry';
 import {
     createJunctionGeometryFromIncidentRoads,
     getOrientedRoadBoundaryOffsets,
@@ -17,6 +13,7 @@ import type {
 import { type RoadPoint, type RoadProfileDefinition } from '#/roads/model';
 import { validateProfileRoadStrip } from '#/roads/roadStripValidation';
 import type { RoadsideTreatment } from '#/roads/roadsideTreatment';
+import { calculateRoadPathLength } from '#/roads/roadNetworkPrimitives';
 
 /**
  * Identifies which segment endpoint meets a fixture junction.

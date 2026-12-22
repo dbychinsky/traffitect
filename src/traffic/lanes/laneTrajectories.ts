@@ -14,6 +14,14 @@ import {
     getLaneStartTangent,
     type LaneTangent,
 } from '#/traffic/lanes/laneTangents';
+import { compareById } from '#/shared/compareById';
+import {
+    offsetPoint,
+    calculateDistance,
+    dotProduct,
+    normalizeAngle,
+    calculateCubicBezierPoint,
+} from '#/roads/roadNetworkPrimitives';
 
 /**
  * Contains physical trajectories and explicit construction issues.
@@ -67,7 +75,7 @@ export function resolveLaneConnectionTrajectories(
     const trajectories: LaneConnectionTrajectory[] = [];
     const issues: LaneConnectionTrajectoryIssue[] = [];
 
-    for (const connection of [...connections].sort(compareConnections)) {
+    for (const connection of [...connections].sort(compareById)) {
         appendConnectionTrajectory(
             trajectories,
             issues,
@@ -384,29 +392,6 @@ function sampleCubicBezier(
     );
 }
 
-function calculateCubicBezierPoint(
-    startPoint: RoadPoint,
-    firstControlPoint: RoadPoint,
-    secondControlPoint: RoadPoint,
-    endPoint: RoadPoint,
-    progress: number,
-): RoadPoint {
-    const inverseProgress: number = 1 - progress;
-
-    return {
-        x:
-            inverseProgress ** 3 * startPoint.x +
-            3 * inverseProgress ** 2 * progress * firstControlPoint.x +
-            3 * inverseProgress * progress ** 2 * secondControlPoint.x +
-            progress ** 3 * endPoint.x,
-        z:
-            inverseProgress ** 3 * startPoint.z +
-            3 * inverseProgress ** 2 * progress * firstControlPoint.z +
-            3 * inverseProgress * progress ** 2 * secondControlPoint.z +
-            progress ** 3 * endPoint.z,
-    };
-}
-
 /**
  * Checks tangent alignment, self-intersection and the heading envelope.
  *
@@ -608,34 +593,4 @@ function isPointOnSegment(
 
 function isSamePoint(first: RoadPoint, second: RoadPoint): boolean {
     return calculateDistance(first, second) <= COINCIDENT_POINT_EPSILON;
-}
-
-function dotProduct(first: LaneTangent, second: LaneTangent): number {
-    return first.x * second.x + first.z * second.z;
-}
-
-function normalizeAngle(angle: number): number {
-    return Math.atan2(Math.sin(angle), Math.cos(angle));
-}
-
-function offsetPoint(
-    point: RoadPoint,
-    tangent: LaneTangent,
-    distance: number,
-): RoadPoint {
-    return {
-        x: point.x + tangent.x * distance,
-        z: point.z + tangent.z * distance,
-    };
-}
-
-function calculateDistance(first: RoadPoint, second: RoadPoint): number {
-    return Math.hypot(second.x - first.x, second.z - first.z);
-}
-
-function compareConnections(
-    first: LaneConnection,
-    second: LaneConnection,
-): number {
-    return first.id.localeCompare(second.id);
 }

@@ -24,7 +24,7 @@ import {
     toggleLaneConnection,
     toggleLaneMovementEditorMovement,
 } from '#/state/laneMovementEditing';
-import { parseRoadNetworkJson } from '#/state/devNetworkExport';
+import { parseRoadNetworkJson } from '#/persistence/roadNetworkFile';
 import { findShortestRoute } from '#/traffic/routing/routeFinder';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 

@@ -23,13 +23,13 @@ import {
     type CourtesyOpportunity,
 } from '#/traffic/vehicles/junctionCourtesy';
 import {
-    compareVehicles,
     createConnectionPairKey,
     findYieldCycles,
     getFrontmostApproachingVehicles,
     getYieldingConnectionId,
 } from '#/traffic/vehicles/junctionCoordinatorGraph';
 import type { TrafficSignalAdmission } from '#/traffic/signals/trafficSignalAdmission';
+import { compareById } from '#/shared/compareById';
 
 /**
  * Waiting-time advantage that gives a merging approach fairness priority.
@@ -1074,7 +1074,7 @@ export class JunctionCoordinator {
 
         return distanceDifference !== 0
             ? distanceDifference
-            : compareVehicles(first, second);
+            : compareById(first, second);
     }
 
     private addConflictingYielders(

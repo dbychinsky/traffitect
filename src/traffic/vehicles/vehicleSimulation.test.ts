@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RoadPoint, RoadProfile } from '#/roads/model';
 import type { RoadNetwork, RoadSegment } from '#/roads/network';
-import {
-    calculateRoadPathLength,
-    createRoadRenderLayout,
-} from '#/roads/roadGeometry';
+import { createRoadRenderLayout } from '#/roads/roadGeometry';
 import { isVehiclePathWithinPavement } from '#/roads/roadPavement';
 import {
     createVehicleFootprint,
@@ -39,6 +36,7 @@ import {
     type JunctionTrafficSignalController,
 } from '#/traffic/signals/trafficSignalProgram';
 import { JUNCTION_STOP_LINE_DISTANCE } from '#/traffic/vehicles/vehicleSimulationConstants';
+import { calculateRoadPathLength } from '#/roads/roadNetworkPrimitives';
 
 const NODES = [
     { id: 'west', point: { x: -10, z: 0 } },

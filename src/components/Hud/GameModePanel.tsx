@@ -17,13 +17,14 @@ export function GameModePanel({
     onToggleTrafficLocations,
 }: GameModePanelProps): ReactElement {
     const mode = useGameModeStore((state) => state.mode);
+    const scenarioName = useGameModeStore((state) => state.scenario.name);
     const isAutonomousLaneChangingEnabled = useGameModeStore(
         (state) => state.isAutonomousLaneChangingEnabled,
     );
     const setAutonomousLaneChangingEnabled = useGameModeStore(
         (state) => state.setAutonomousLaneChangingEnabled,
     );
-    const loadMorningRush = useGameModeStore((state) => state.loadMorningRush);
+    const loadScenario = useGameModeStore((state) => state.loadScenario);
     const restartScenario = useGameModeStore((state) => state.restartScenario);
     const returnToSandbox = useGameModeStore((state) => state.returnToSandbox);
 
@@ -50,7 +51,7 @@ export function GameModePanel({
                                 'Load Morning Rush? Current traffic will be reset. Your Sandbox roads will be preserved.',
                             )
                         ) {
-                            loadMorningRush();
+                            loadScenario(MORNING_RUSH);
                         }
                     }}
                 >
@@ -58,7 +59,7 @@ export function GameModePanel({
                 </button>
             ) : (
                 <>
-                    <p>{MORNING_RUSH.name}</p>
+                    <p>{scenarioName}</p>
                     <label className={styles.visibilityToggle}>
                         <input
                             checked={isTrafficLocationsVisible}
@@ -72,7 +73,7 @@ export function GameModePanel({
                         onClick={() => {
                             if (
                                 window.confirm(
-                                    'Restart Morning Rush? Scenario edits and traffic will be lost.',
+                                    `Restart ${scenarioName}? Scenario edits and traffic will be lost.`,
                                 )
                             ) {
                                 restartScenario();

@@ -31,6 +31,11 @@ import {
     ROAD_SIDEWALK_TEXTURE_TILE_LENGTH,
     ROAD_SIDEWALK_TEXTURE_TILE_WIDTH,
 } from '#/scene/roads/roadsideTexture';
+import {
+    calculateDistance,
+    smoothStep,
+    interpolateNumber,
+} from '#/roads/roadNetworkPrimitives';
 
 /**
  * Width of the raised curb at the pavement edge.
@@ -1465,20 +1470,4 @@ function snapPavementCoordinate(coordinate: number): number {
 
 function toVector2(point: RoadPoint): Vector2 {
     return new Vector2(point.x, point.z);
-}
-
-function calculateDistance(first: RoadPoint, second: RoadPoint): number {
-    return Math.hypot(second.x - first.x, second.z - first.z);
-}
-
-function interpolateNumber(
-    start: number,
-    end: number,
-    progress: number,
-): number {
-    return start + (end - start) * progress;
-}
-
-function smoothStep(progress: number): number {
-    return progress * progress * (3 - 2 * progress);
 }

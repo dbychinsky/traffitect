@@ -8,7 +8,7 @@ import { useHudWindowStore } from '#/state/hudWindowStore';
 describe('TrafficDemandPanel', () => {
     beforeEach(() => {
         useHudWindowStore.setState({ layouts: {} });
-        useGameModeStore.getState().loadMorningRush();
+        useGameModeStore.getState().loadScenario(MORNING_RUSH);
     });
 
     afterEach(() => {

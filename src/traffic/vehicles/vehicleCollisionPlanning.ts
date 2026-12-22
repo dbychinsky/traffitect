@@ -32,6 +32,30 @@ export function findSafePhysicalStepPlan(
         return { blockerIds, plan: originalPlan };
     }
 
+    // Other vehicles keep their resolved step while this one is shortened, so
+    // their motion is sampled at most once.
+    const otherMotions: Map<VehicleId, readonly VehicleFootprint[]> = new Map();
+    const getOtherMotion = (
+        otherRuntime: VehicleRuntime,
+    ): readonly VehicleFootprint[] => {
+        const otherId: VehicleId = otherRuntime.currentVehicle.id;
+        const cachedMotion: readonly VehicleFootprint[] | undefined =
+            otherMotions.get(otherId);
+        if (cachedMotion !== undefined) {
+            return cachedMotion;
+        }
+
+        const otherPlan: VehicleStepPlan =
+            resolvedPlans.get(otherId) ?? createStationaryStepPlan();
+        const motion: readonly VehicleFootprint[] = createVehicleMotionSamples(
+            otherRuntime,
+            otherPlan.travelDistance,
+            otherPlan.nextSpeed,
+        );
+        otherMotions.set(otherId, motion);
+        return motion;
+    };
+
     const hasCollision: (travelDistance: number) => boolean = (
         travelDistance: number,
     ): boolean => {
@@ -47,17 +71,12 @@ export function findSafePhysicalStepPlan(
                 continue;
             }
 
-            const otherPlan: VehicleStepPlan =
-                resolvedPlans.get(otherRuntime.currentVehicle.id) ??
-                createStationaryStepPlan();
-            const otherMotion: readonly VehicleFootprint[] =
-                createVehicleMotionSamples(
-                    otherRuntime,
-                    otherPlan.travelDistance,
-                    otherPlan.nextSpeed,
-                );
-
-            if (isVehicleMotionOverlapping(candidateMotion, otherMotion)) {
+            if (
+                isVehicleMotionOverlapping(
+                    candidateMotion,
+                    getOtherMotion(otherRuntime),
+                )
+            ) {
                 blockerIds.add(otherRuntime.currentVehicle.id);
                 return true;
             }

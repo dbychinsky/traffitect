@@ -1,6 +1,7 @@
 import type { LaneConnectionId } from '#/traffic/lanes/laneGraph';
 import type { IntersectionPriorityDecisionEntry } from '#/traffic/intersections/priorityModel';
 import type { JunctionVehicleState } from '#/traffic/vehicles/junctionCoordinator';
+import { compareById } from '#/shared/compareById';
 
 /**
  * Selects the frontmost vehicle for every physical approach.
@@ -111,7 +112,7 @@ export function findYieldCycles(
         } while (memberId !== undefined && memberId !== vehicleId);
 
         if (component.length > 1) {
-            components.push(component.sort(compareVehicles));
+            components.push(component.sort(compareById));
         }
     };
 
@@ -139,7 +140,7 @@ export function compareApproachVehicles(
 
     return distanceDifference !== 0
         ? distanceDifference
-        : compareVehicles(first, second);
+        : compareById(first, second);
 }
 
 /**
@@ -173,11 +174,4 @@ export function createConnectionPairKey(
     return firstConnectionId.localeCompare(secondConnectionId) <= 0
         ? `${firstConnectionId}|${secondConnectionId}`
         : `${secondConnectionId}|${firstConnectionId}`;
-}
-
-export function compareVehicles(
-    first: JunctionVehicleState,
-    second: JunctionVehicleState,
-): number {
-    return first.id.localeCompare(second.id);
 }

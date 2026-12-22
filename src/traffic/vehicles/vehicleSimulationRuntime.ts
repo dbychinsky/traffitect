@@ -99,6 +99,8 @@ export interface VehicleRuntime {
     /** Lane centerline to match before resuming a vehicle held by a road edit. */
     waitingLaneGeometry: readonly RoadPoint[] | null;
     overtaking: VehicleOvertaking | null;
+    /** Simulated delay before a rejected overtaking request is retried. */
+    overtakingRetrySeconds: number;
     /** Simulated delay before another discretionary lane change is considered. */
     discretionaryLaneChangeCooldownSeconds: number;
     mandatoryTurnIntent: VehicleRoute | null;
@@ -278,6 +280,7 @@ export function createVehicleRuntime(
             suspendedLaneChange: null,
             waitingLaneGeometry: null,
             overtaking: null,
+            overtakingRetrySeconds: 0,
             discretionaryLaneChangeCooldownSeconds: 0,
             mandatoryTurnIntent: null,
             isAutomaticMandatoryTurnIntent: false,
@@ -319,6 +322,7 @@ export function createVehicleRuntime(
         suspendedLaneChange: null,
         waitingLaneGeometry: null,
         overtaking: null,
+        overtakingRetrySeconds: 0,
         discretionaryLaneChangeCooldownSeconds: 0,
         mandatoryTurnIntent: null,
         isAutomaticMandatoryTurnIntent: false,

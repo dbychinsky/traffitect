@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RoadPoint, RoadProfile } from '#/roads/model';
 import type { RoadNetwork, RoadNode, RoadSegment } from '#/roads/network';
-import { calculateRoadPathLength } from '#/roads/roadGeometry';
 import {
     buildLaneGraph,
     type Lane,
@@ -14,6 +13,7 @@ import {
     type IntersectionConflict,
     type IntersectionConflictGraph,
 } from '#/traffic/intersections/intersectionConflicts';
+import { calculateRoadPathLength } from '#/roads/roadNetworkPrimitives';
 
 const NODES: readonly RoadNode[] = [
     { id: 'west', point: { x: -10, z: 0 } },

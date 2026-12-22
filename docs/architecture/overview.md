@@ -14,7 +14,7 @@ It also supports semantic STOP and YIELD signs on junction approaches.
 It supports semantic junction crosswalk overrides, segment-owned mid-block
 crosswalk placements, STOP and YIELD marking overrides on incoming approaches,
 and interval overrides of individual longitudinal marking lines.
-It does not contain lane changes or persistence.
+It does not contain automatic saves.
 
 ## Application Flow
 
@@ -70,7 +70,10 @@ vehicle data.
 - `src/roads/network.ts` contains pure road nodes, segments, endpoint lookup,
   connectivity, and atomic network mutations.
   `src/roads/roadNetworkPrimitives.ts` owns shared ground-plane projections,
-  distances, vector operations, and progress tolerances.
+  distances, vector and angle operations, path sampling, and progress
+  tolerances.
+  Road, marking, lane, and vehicle modules reuse these helpers instead of
+  defining local copies.
   `src/roads/roadCurveIntersections.ts` owns quadratic-curve intersections,
   projections, overlap checks, and curve subdivision primitives.
   `src/roads/roadNetworkPathGeometry.ts` owns segment projection, tangent,
@@ -85,7 +88,7 @@ vehicle data.
   `RoadRenderLayout` from stored road points.
   `src/roads/roadCurveGeometry.ts` owns the pure rounded-path, quadratic-curve,
   and curve-guide calculations.
-  `src/roads/roadGeometryPrimitives.ts` owns vector, offset, and polygon
+  `src/roads/roadGeometryPrimitives.ts` owns polyline offset and polygon
   triangulation primitives.
   `src/roads/roadJunctionGeometry.ts` owns incident-road analysis, multi-road
   junction contours, and bounded junction trims.
@@ -617,6 +620,14 @@ vehicle data.
   A vehicle remains part of its occupied junction movement through the physical
   exit transition envelope, so a longer body cannot overlap a new approach
   immediately after entering its receiving lane.
+  `src/traffic/vehicles/laneChangeController.ts` owns lane-change decisions,
+  requests, and reservations; the simulation owns the physical movement.
+  `src/traffic/vehicles/laneChangeHistory.ts` counts maneuvers by cause for
+  diagnostics and never influences decisions.
+  `src/traffic/vehicles/vehicleRouteReconciliation.ts` owns the pure geometry
+  comparisons and route rebuilding used when the network is edited.
+  `src/traffic/vehicles/trafficDiagnostics.ts` summarizes waiting, blocked, and
+  deadlocked vehicles.
   `src/traffic/vehicles/vehicleCollisionAudit.ts` provides deterministic
   fixed-step and interpolation-snapshot audits that count only positive-area
   footprint penetration.
@@ -784,7 +795,15 @@ vehicle data.
 
 ## Planned Boundaries
 
-Future worker communication and persistence must be added as separate modules.
+`src/persistence/` owns the file formats: `roadNetworkFile.ts` validates road
+networks and `mapFile.ts` validates map files with a network or a scenario.
+It does not depend on editor state.
+See [Map Files](../features/map-files.md).
+`src/gameplay/gameModeStore.ts` holds the active `ScenarioDefinition`; the scene
+and the HUD read it from there instead of a fixed scenario.
+
+Future worker communication and cloud persistence must be added as separate
+modules.
 Traffic simulation must remain independent from React and Three.js.
 `src/traffic/vehicles/vehicleSimulationConstants.ts` owns shared simulation
 defaults and numerical tolerances.

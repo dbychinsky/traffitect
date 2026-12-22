@@ -127,17 +127,12 @@ function evaluateOtherVehicle(
         return { success: false, reason: 'unresolved-active-maneuver' };
     }
     const path = otherVehicle.path;
-    if (path === null || path.kind !== 'lane') {
-        return canEnterInvolvedLane(other, request)
-            ? { success: false, reason: 'unresolved-approaching-traffic' }
-            : { success: true };
-    }
-    const isSource: boolean = path.id === request.source.id;
-    const isTarget: boolean = path.id === request.target.id;
-    if (!isSource && !isTarget) {
-        return canEnterInvolvedLane(other, request)
-            ? { success: false, reason: 'unresolved-approaching-traffic' }
-            : { success: true };
+    const isSource: boolean =
+        path?.kind === 'lane' && path.id === request.source.id;
+    const isTarget: boolean =
+        path?.kind === 'lane' && path.id === request.target.id;
+    if (path === null || (!isSource && !isTarget)) {
+        return evaluateApproachingVehicle(request, other, targetMetrics);
     }
     if (!hasValidDynamics(otherVehicle)) {
         return { success: false, reason: 'invalid-admission-geometry' };
@@ -256,18 +251,59 @@ function matchesPosition(first: RoadPoint, second: RoadPoint): boolean {
     );
 }
 
-function canEnterInvolvedLane(
-    other: VehicleRuntime,
+/**
+ * Evaluates a vehicle that has not reached the involved lanes yet.
+ *
+ * It enters the target lane behind the maneuver, so it needs the same predicted
+ * gap as a follower that is already there. Its distance to the lane counts as a
+ * negative lane position. A vehicle that enters the source lane follows the
+ * maneuvering vehicle, like any other follower on that lane.
+ */
+function evaluateApproachingVehicle(
     request: LaneChangeAdmissionRequest,
-): boolean {
-    return other.routePaths
-        .slice(other.routeStepIndex + 1)
-        .some(
-            (path) =>
-                path.step.kind === 'lane' &&
-                (path.step.id === request.source.id ||
-                    path.step.id === request.target.id),
+    other: VehicleRuntime,
+    targetMetrics: VehiclePathMetrics,
+): LaneChangeAdmissionResult {
+    const upcomingPaths = other.routePaths.slice(other.routeStepIndex + 1);
+    const targetIndex: number = upcomingPaths.findIndex(
+        (path) =>
+            path.step.kind === 'lane' && path.step.id === request.target.id,
+    );
+    if (targetIndex < 0) return { success: true };
+
+    const currentPath = other.routePaths[other.routeStepIndex];
+    const entryPoint: RoadPoint | undefined =
+        upcomingPaths[targetIndex]?.metrics.points[0];
+    const entryDistance: number | null =
+        entryPoint === undefined
+            ? null
+            : projectDistance(targetMetrics, entryPoint);
+    if (
+        currentPath === undefined ||
+        entryDistance === null ||
+        !hasValidDynamics(other.currentVehicle)
+    ) {
+        return { success: false, reason: 'unresolved-approaching-traffic' };
+    }
+
+    const distanceToLane: number = upcomingPaths
+        .slice(0, targetIndex)
+        .reduce(
+            (distance, path) => distance + path.metrics.length,
+            Math.max(
+                0,
+                currentPath.metrics.length - other.currentVehicle.progress,
+            ),
         );
+    return hasSafePredictedGap(
+        request,
+        other,
+        targetMetrics,
+        entryDistance - distanceToLane,
+        false,
+    )
+        ? { success: true }
+        : { success: false, reason: 'unresolved-approaching-traffic' };
 }
 
 function hasValidDynamics(vehicle: Vehicle): boolean {

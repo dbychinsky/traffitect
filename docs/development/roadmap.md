@@ -187,6 +187,13 @@ Mandatory routing decisions take precedence.
   comparison.
   These local desktop browser measurements are descriptive, not target-device
   performance acceptance.
+  Extended acceptance is complete: importable Sandbox and Morning Rush maps
+  produce completed mandatory-turn, traffic-distribution, and overtaking lane
+  changes with ordinary automatic traffic.
+  The runs record the count and cause of every maneuver and check arrivals at
+  the assigned destinations.
+- Map files: road networks and complete scenarios can be exported and imported.
+  Morning Rush is defined by such a file instead of code.
 
 This completes the browser checkpoint only.
 It does not change the default-off setting or remove the broader constraints

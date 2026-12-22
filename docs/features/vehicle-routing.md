@@ -27,6 +27,9 @@ When enabled, it connects mandatory-turn preparation, delay-based traffic
 distribution, overtaking, and returning right to ordinary vehicle simulation.
 An assigned destination is retained when a shorter route is selected through a
 compatible lane.
+That lane is a preference: a driver that cannot reach it in time, or that holds
+for it for five seconds, continues on its own legal route.
+A driver that holds for a lane does not claim the junction.
 The setting changes the existing simulation without resetting traffic.
 Disabling it stops new autonomous maneuvers; accepted signaling and executing
 maneuvers continue to completion.
@@ -57,8 +60,9 @@ A detour applied during signaling cancels the maneuver with the reason
 `route-changed`.
 The evaluation accounts for vehicle size, following gaps, relative speeds,
 acceleration, and braking using sampled lane geometry.
-It conservatively rejects unresolved approaching traffic and other active
-lane changes on the involved lanes.
+A vehicle that has not reached the target lane yet needs the same predicted gap
+as a follower on that lane, based on its remaining distance to the lane.
+Other active lane changes on the involved lanes reject the request.
 The check does not reserve a gap.
 By default an experimental simulation accepts lane changes only while it holds
 a single vehicle.
@@ -88,6 +92,7 @@ Stationary vehicles are not treated as passing targets.
 A mandatory turn takes priority within the preparation distance.
 A more distant intended turn does not by itself prevent a discretionary pass.
 A cooldown prevents immediate repeat passes.
+A rejected passing request is retried after 0.5 simulated seconds.
 This behavior does not avoid queues or distribute traffic.
 The experimental traffic-distribution option is also restricted to development
 fixtures. It estimates bounded-window delay from slower traffic on each
@@ -105,8 +110,10 @@ imminent.
 Successful changes have a 15-second simulated cooldown; rejected requests use a
 short retry delay, and congested vehicles with no route-compatible lane also
 back off before evaluating again.
-The feature is not enabled in Sandbox or Morning Rush and is deferred from
-ordinary gameplay until checkpoint 021.4e.
+In Sandbox and Morning Rush it runs only with the autonomous lane-change
+setting.
+`getLaneChangeStatistics()` reports cumulative requested, completed, and
+cancelled lane changes by cause, with the latest 200 finished maneuvers.
 With the multi-vehicle option, an accepted request reserves both involved
 lanes in full.
 A request that shares either lane with another active maneuver is rejected

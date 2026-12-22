@@ -1,4 +1,8 @@
 import type { RoadPoint } from '#/roads/model';
+import {
+    calculateDistance,
+    calculateUnitDirection,
+} from '#/roads/roadNetworkPrimitives';
 
 const MAXIMUM_CORNER_RADIUS: number = 2;
 const CURVE_SUBDIVISIONS: number = 8;
@@ -200,15 +204,14 @@ function calculateQuadraticPoint(
     };
 }
 
-function calculateUnitDirection(from: RoadPoint, to: RoadPoint): RoadPoint {
-    const distance: number = calculateDistance(from, to);
-
-    return {
-        x: (to.x - from.x) / distance,
-        z: (to.z - from.z) / distance,
-    };
-}
-
-function calculateDistance(from: RoadPoint, to: RoadPoint): number {
-    return Math.hypot(to.x - from.x, to.z - from.z);
+/**
+ * Samples the centreline of a straight or curved road segment.
+ */
+export function createSegmentPath(
+    points: readonly [RoadPoint, RoadPoint],
+    segment: { readonly controlPoint?: RoadPoint },
+): readonly RoadPoint[] {
+    return segment.controlPoint === undefined
+        ? points
+        : createCurvedRoadPath([points[0], segment.controlPoint, points[1]]);
 }

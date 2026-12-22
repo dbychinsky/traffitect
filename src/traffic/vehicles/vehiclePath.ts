@@ -1,4 +1,5 @@
 import type { RoadPoint } from '#/roads/model';
+import { calculateDistance } from '#/roads/roadNetworkPrimitives';
 
 /**
  * Stores arc-length data for sampling one physical vehicle path.
@@ -242,8 +243,4 @@ function getNormalizedDirection(
     return length === 0 || !Number.isFinite(length)
         ? null
         : { x: x / length, z: z / length };
-}
-
-function calculateDistance(first: RoadPoint, second: RoadPoint): number {
-    return Math.hypot(second.x - first.x, second.z - first.z);
 }

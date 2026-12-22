@@ -1,4 +1,9 @@
 .root {
+    display: grid;
+    gap: var(--space-1);
+}
+
+.root button {
     border: 1px solid var(--color-panel-border);
     border-radius: var(--radius-panel);
     background: var(--color-panel-surface);
@@ -8,11 +13,17 @@
     padding: var(--space-2) var(--space-4);
 }
 
-.root:hover {
+.root button:hover {
     border-color: var(--color-road-tool-accent);
 }
 
-.root:focus-visible {
+.root button:focus-visible {
     outline: 2px solid var(--color-road-tool-accent);
     outline-offset: 2px;
+}
+
+.error {
+    margin: 0;
+    color: var(--color-road-tool-accent);
+    font-size: 0.8rem;
 }

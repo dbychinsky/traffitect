@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseRoadNetworkJson } from '#/state/devNetworkExport';
+import { parseRoadNetworkJson } from '#/persistence/roadNetworkFile';
 
 const nodes = [
     { id: 'start', point: { x: 0, z: 0 } },

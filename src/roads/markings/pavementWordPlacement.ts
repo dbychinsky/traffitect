@@ -1,5 +1,4 @@
 import type { RoadPoint } from '#/roads/model';
-import { calculateRoadPathLength } from '#/roads/roadGeometry';
 import type {
     RoadRenderLayout,
     RoadRenderSection,
@@ -48,6 +47,10 @@ import {
     markingFeetToScene,
 } from '#/roads/markings/usMarkingReference';
 import type { MarkingPose } from '#/roads/markings/markingShapeGeometry';
+import {
+    calculateDistance,
+    calculateRoadPathLength,
+} from '#/roads/roadNetworkPrimitives';
 
 /**
  * Selects an operation of the pavement word editor.
@@ -327,8 +330,8 @@ function findExistingWordSelection(
     return (
         candidates.sort(
             (first, second) =>
-                getDistance(first.position, pointerPoint) -
-                getDistance(second.position, pointerPoint),
+                calculateDistance(first.position, pointerPoint) -
+                calculateDistance(second.position, pointerPoint),
         )[0] ?? null
     );
 }
@@ -735,10 +738,6 @@ function getPavementWordTemplate(
     return isSupportedPavementWordTemplateId(templateId)
         ? PAVEMENT_WORD_TEMPLATES[templateId]
         : null;
-}
-
-function getDistance(first: RoadPoint, second: RoadPoint): number {
-    return Math.hypot(first.x - second.x, first.z - second.z);
 }
 
 /**

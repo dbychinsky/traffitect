@@ -1,5 +1,4 @@
 import type { RoadNodeId, RoadPoint } from '#/roads/model';
-import { calculateRoadPathLength } from '#/roads/roadGeometry';
 import type {
     Lane,
     LaneConnection,
@@ -14,6 +13,14 @@ import {
     type MovementBody,
     type MovementBodyOverlap,
 } from '#/traffic/intersections/movementBodyClearance';
+import { compareById } from '#/shared/compareById';
+import {
+    calculateDistance,
+    dotProduct,
+    crossProduct,
+    subtractPoints,
+    calculateRoadPathLength,
+} from '#/roads/roadNetworkPrimitives';
 
 /**
  * Classifies how two permitted movements can occupy the same junction space.
@@ -200,9 +207,7 @@ function groupMovementsByNode(
     const lookups: MovementLookups = createMovementLookups(laneGraph);
     const movementsByNode: Map<string, MovementPath[]> = new Map();
 
-    for (const connection of [...laneGraph.connections].sort(
-        compareConnections,
-    )) {
+    for (const connection of [...laneGraph.connections].sort(compareById)) {
         const movement: MovementPath | null = createMovementPath(
             connection,
             lookups,
@@ -623,19 +628,19 @@ function findSegmentIntersection(
     first: MovementPathSegment,
     second: MovementPathSegment,
 ): SegmentIntersection | null {
-    const firstDirection: RoadPoint = subtract(first.end, first.start);
-    const secondDirection: RoadPoint = subtract(second.end, second.start);
-    const denominator: number = cross(firstDirection, secondDirection);
+    const firstDirection: RoadPoint = subtractPoints(first.end, first.start);
+    const secondDirection: RoadPoint = subtractPoints(second.end, second.start);
+    const denominator: number = crossProduct(firstDirection, secondDirection);
 
     if (Math.abs(denominator) <= GEOMETRY_EPSILON) {
         return null;
     }
 
-    const difference: RoadPoint = subtract(second.start, first.start);
+    const difference: RoadPoint = subtractPoints(second.start, first.start);
     const firstProgress: number =
-        cross(difference, secondDirection) / denominator;
+        crossProduct(difference, secondDirection) / denominator;
     const secondProgress: number =
-        cross(difference, firstDirection) / denominator;
+        crossProduct(difference, firstDirection) / denominator;
 
     return firstProgress >= -GEOMETRY_EPSILON &&
         firstProgress <= 1 + GEOMETRY_EPSILON &&
@@ -696,7 +701,7 @@ function getContactRays(
     const segment: MovementPathSegment = segments[index];
     const point: RoadPoint = add(
         segment.start,
-        scale(subtract(segment.end, segment.start), progress),
+        scale(subtractPoints(segment.end, segment.start), progress),
     );
     const previousPoint: RoadPoint | undefined =
         progress <= SEGMENT_ENDPOINT_EPSILON
@@ -710,8 +715,8 @@ function getContactRays(
     return previousPoint === undefined || nextPoint === undefined
         ? null
         : {
-              backward: subtract(previousPoint, point),
-              forward: subtract(nextPoint, point),
+              backward: subtractPoints(previousPoint, point),
+              forward: subtractPoints(nextPoint, point),
           };
 }
 
@@ -741,7 +746,10 @@ function getContactSide(rays: ContactRays, direction: RoadPoint): number {
 }
 
 function getCounterClockwiseAngle(from: RoadPoint, to: RoadPoint): number {
-    const angle: number = Math.atan2(cross(from, to), dot(from, to));
+    const angle: number = Math.atan2(
+        crossProduct(from, to),
+        dotProduct(from, to),
+    );
 
     return angle < 0 ? angle + Math.PI * 2 : angle;
 }
@@ -786,8 +794,8 @@ function isParallelOnSameRoadSegment(
         return false;
     }
 
-    const firstDirection: RoadPoint = subtract(first.end, first.start);
-    const secondDirection: RoadPoint = subtract(second.end, second.start);
+    const firstDirection: RoadPoint = subtractPoints(first.end, first.start);
+    const secondDirection: RoadPoint = subtractPoints(second.end, second.start);
     const firstLength: number = Math.hypot(firstDirection.x, firstDirection.z);
     const secondLength: number = Math.hypot(
         secondDirection.x,
@@ -797,7 +805,7 @@ function isParallelOnSameRoadSegment(
     return (
         firstLength > GEOMETRY_EPSILON &&
         secondLength > GEOMETRY_EPSILON &&
-        Math.abs(cross(firstDirection, secondDirection)) <=
+        Math.abs(crossProduct(firstDirection, secondDirection)) <=
             firstLength * secondLength * PARALLEL_SEGMENT_SINE
     );
 }
@@ -855,8 +863,8 @@ function projectPointToSegment(
     segmentEnd: RoadPoint,
     isFirstSegmentPoint: boolean,
 ): SegmentClosestCandidate {
-    const direction: RoadPoint = subtract(segmentEnd, segmentStart);
-    const lengthSquared: number = dot(direction, direction);
+    const direction: RoadPoint = subtractPoints(segmentEnd, segmentStart);
+    const lengthSquared: number = dotProduct(direction, direction);
     const projection: number =
         lengthSquared <= GEOMETRY_EPSILON
             ? 0
@@ -864,8 +872,10 @@ function projectPointToSegment(
                   0,
                   Math.min(
                       1,
-                      dot(subtract(point, segmentStart), direction) /
-                          lengthSquared,
+                      dotProduct(
+                          subtractPoints(point, segmentStart),
+                          direction,
+                      ) / lengthSquared,
                   ),
               );
     const projectedPoint: RoadPoint = add(
@@ -905,33 +915,10 @@ function isValidTrajectory(trajectory: LaneConnectionTrajectory): boolean {
     );
 }
 
-function subtract(first: RoadPoint, second: RoadPoint): RoadPoint {
-    return { x: first.x - second.x, z: first.z - second.z };
-}
-
 function add(first: RoadPoint, second: RoadPoint): RoadPoint {
     return { x: first.x + second.x, z: first.z + second.z };
 }
 
 function scale(point: RoadPoint, factor: number): RoadPoint {
     return { x: point.x * factor, z: point.z * factor };
-}
-
-function dot(first: RoadPoint, second: RoadPoint): number {
-    return first.x * second.x + first.z * second.z;
-}
-
-function cross(first: RoadPoint, second: RoadPoint): number {
-    return first.x * second.z - first.z * second.x;
-}
-
-function calculateDistance(first: RoadPoint, second: RoadPoint): number {
-    return Math.hypot(second.x - first.x, second.z - first.z);
-}
-
-function compareConnections(
-    first: LaneConnection,
-    second: LaneConnection,
-): number {
-    return first.id.localeCompare(second.id);
 }

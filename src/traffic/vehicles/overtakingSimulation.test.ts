@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { LaneChangeController } from '#/traffic/vehicles/laneChangeController';
 import { createLaneChangeFixture } from '#/scene/dev/laneChangeFixture';
 import {
     createVehicleFootprint,
@@ -43,6 +44,27 @@ describe('experimental overtaking simulation', () => {
             expect(getCurrentLaneIndex(fixture, 'A')).toBe(0);
             assertNoVehicleFootprintOverlap(fixture.simulation);
         }
+    });
+
+    it('waits between attempts when an overtaking request is rejected', () => {
+        const fixture = createLaneChangeFixture(
+            'one-way-four-lane',
+            'overtake-solid-divider',
+        );
+        const requestLaneChange = vi.spyOn(
+            LaneChangeController.prototype,
+            'requestLaneChange',
+        );
+        fixture.simulation.resume();
+
+        for (let step = 0; step < 40; step += 1) {
+            fixture.simulation.advance(0.1);
+        }
+
+        // Four simulated seconds allow one attempt per half-second delay.
+        expect(requestLaneChange.mock.calls.length).toBeGreaterThan(0);
+        expect(requestLaneChange.mock.calls.length).toBeLessThanOrEqual(9);
+        requestLaneChange.mockRestore();
     });
 
     it('can pass before a distant mandatory turn without losing the destination', () => {

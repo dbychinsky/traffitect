@@ -7,7 +7,16 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
     {
-        ignores: ['dist', 'coverage', 'node_modules'],
+        // Generated output that Git also ignores.
+        ignores: [
+            'dist',
+            'coverage',
+            'node_modules',
+            'artifacts',
+            'blob-report',
+            'playwright-report',
+            'test-results',
+        ],
     },
     eslint.configs.recommended,
     tseslint.configs.recommended,

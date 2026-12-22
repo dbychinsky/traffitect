@@ -11,6 +11,7 @@ import {
     getLaneStartTangent,
     type LaneTangent,
 } from '#/traffic/lanes/laneTangents';
+import { compareById } from '#/shared/compareById';
 
 /**
  * Contains lanes enriched with their permitted transitions.
@@ -107,7 +108,7 @@ function createConnectionCandidates(
         }
     }
 
-    return Object.freeze(connections.sort(compareConnections));
+    return Object.freeze(connections.sort(compareById));
 }
 
 function createConnections(
@@ -135,7 +136,7 @@ function createConnections(
         }
     }
 
-    return connections.sort(compareConnections);
+    return connections.sort(compareById);
 }
 
 function groupLanesByNode(
@@ -463,11 +464,4 @@ function compareLanes(first: PhysicalLane, second: PhysicalLane): number {
 
 function compareLaneGroups(first: LaneGroup, second: LaneGroup): number {
     return first.segmentId.localeCompare(second.segmentId);
-}
-
-function compareConnections(
-    first: LaneConnection,
-    second: LaneConnection,
-): number {
-    return first.id.localeCompare(second.id);
 }

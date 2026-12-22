@@ -9,7 +9,8 @@ construction, a road network, a lane graph, deterministic routing, and fixed
 step traffic simulation.
 The prototype also includes automatic traffic generation, junction right-of-way
 handling, rerouting, and vehicle signals.
-Traffic lights, lane changes, persistence, and Web Worker simulation are planned
+Maps and scenarios can be exported to and imported from files.
+Automatic saves and Web Worker simulation are planned
 for later stages.
 
 ## Stack
@@ -24,7 +25,7 @@ for later stages.
 - ESLint and Prettier.
 
 Playwright is used only for manually selected browser scenarios.
-Backend services, authentication, and persistence are not part of this initial
+Backend services, authentication, and cloud saves are not part of this initial
 setup.
 
 ## Requirements

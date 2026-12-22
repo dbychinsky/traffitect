@@ -6,6 +6,7 @@ import type {
     LaneId,
     LaneConnection,
 } from '#/traffic/lanes/laneGraph';
+import { calculateDistance } from '#/roads/roadNetworkPrimitives';
 
 const LANE_HOVER_DISTANCE_RATIO: number = 0.45;
 const LANE_SELECTION_DISTANCE_RATIO: number = 0.5;
@@ -303,10 +304,6 @@ function calculatePointDistanceSquared(
     const deltaZ: number = first.z - second.z;
 
     return deltaX * deltaX + deltaZ * deltaZ;
-}
-
-function calculateDistance(first: RoadPoint, second: RoadPoint): number {
-    return Math.hypot(second.x - first.x, second.z - first.z);
 }
 
 function isDistanceTie(first: number, second: number): boolean {
