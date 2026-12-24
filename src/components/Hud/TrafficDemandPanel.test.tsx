@@ -1,14 +1,14 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { TrafficDemandPanel } from '#/components/Hud/TrafficDemandPanel';
-import { MORNING_RUSH } from '#/gameplay/morningRush';
+import { NORTH_VILLAGE } from '#/gameplay/northVillage';
 import { useGameModeStore } from '#/gameplay/gameModeStore';
 import { useHudWindowStore } from '#/state/hudWindowStore';
 
 describe('TrafficDemandPanel', () => {
     beforeEach(() => {
         useHudWindowStore.setState({ layouts: {} });
-        useGameModeStore.getState().loadScenario(MORNING_RUSH);
+        useGameModeStore.getState().loadScenario(NORTH_VILLAGE);
     });
 
     afterEach(() => {
@@ -54,7 +54,7 @@ describe('TrafficDemandPanel', () => {
         ).toHaveValue('50');
         expect(useGameModeStore.getState().trafficDemandWeights).toEqual(
             Object.fromEntries(
-                MORNING_RUSH.trafficRelationships.map((relationship) => [
+                NORTH_VILLAGE.trafficRelationships.map((relationship) => [
                     relationship.id,
                     relationship.weight,
                 ]),

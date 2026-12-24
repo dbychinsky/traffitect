@@ -578,7 +578,7 @@ vehicle data.
   Planning previews and execution share one trajectory-end rule, so a step that
   reaches the end of the trajectory hands the vehicle to the target path in
   both.
-  This is not enabled in Sandbox or Morning Rush.
+  This is not enabled in Sandbox or North Village.
   Experimental admission uses a detached effective-marking snapshot and checks
   a conservative vehicle footprint along the complete piecewise-linear
   trajectory, both before and after signaling.
@@ -602,7 +602,7 @@ vehicle data.
   The page only displays results from `VehicleSimulation`, including
   `getLaneChangeRejection()` and `getLaneChangeReservations()`; it does not
   predict outcomes.
-  The multi-vehicle presets are not used by Sandbox or Morning Rush.
+  The multi-vehicle presets are not used by Sandbox or North Village.
 - `src/traffic/vehicles/vehicleSimulation.ts` runs multiple vehicles
   independently of React and Three.js through one deterministic fixed-step
   update.

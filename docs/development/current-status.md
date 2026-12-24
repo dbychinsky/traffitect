@@ -19,8 +19,8 @@
 - The editor supports freeform road construction, markings, lane connections,
   approach controls and traffic signals.
   Asymmetric profiles are implemented with documented acceptance limits.
-- Sandbox and Morning Rush share the editor and fixed-step traffic simulation.
-  Morning Rush has four semantic locations, weighted seeded trip demand,
+- Sandbox and North Village share the editor and fixed-step traffic simulation.
+  North Village has four semantic locations, weighted seeded trip demand,
   bounded pending trips, adjustable weights, access markers and development
   accounting.
   Mode switching resets traffic and preserves the Sandbox network and history
@@ -67,12 +67,12 @@
   repeated passes.
   Occupied target gaps, stopped leaders, and prohibited markings leave the
   vehicle on its route.
-- Sandbox and Morning Rush expose autonomous lane changes as an experimental
+- Sandbox and North Village expose autonomous lane changes as an experimental
   opt-in that is off by default.
   Browser acceptance covers toggling with active traffic, destination
-  preservation, road edits, a matched Morning Rush comparison, and unsafe
+  preservation, road edits, a matched North Village comparison, and unsafe
   stopped-queue rejection in both modes.
-- The matched Morning Rush browser run records a development performance
+- The matched North Village browser run records a development performance
   profile for enabled and disabled trials.
   It reports frame rate, active vehicle counts, and median and p95 rendering and
   simulation timings without enforcing a hardware-independent performance
@@ -106,7 +106,7 @@
 
 ## Limitations and unresolved problems
 
-- Autonomous lane changing is an experimental Sandbox and Morning Rush opt-in,
+- Autonomous lane changing is an experimental Sandbox and North Village opt-in,
   off by default.
   Disabling the setting stops new autonomous maneuvers while accepted physical
   maneuvers finish.
@@ -116,16 +116,23 @@
   between sampled simulation and browser frames.
 - A driver that holds for a shorter route through another lane gives up after
   five seconds, or as soon as the maneuver no longer fits, and uses its own lane.
-- The editor accepts roads that join at very acute angles, although traffic does
-  not work there.
+- The editor rejects a new road that meets another road at less than 20 degrees,
+  because traffic does not work at sharper junctions.
   In 60-second headless runs, a two-lane road joining a two-lane road caused
   overlapping vehicles at 5 degrees or less and deadlocks at 8 degrees or less.
   On a four-lane road, deadlocks occurred up to 16 degrees.
   Neither occurred from 20 degrees.
-  A minimum junction angle is not implemented.
-- The original Morning Rush roads are too short for lane changes: their segments
-  are about nine units long.
-  Lane changes appear after the player builds longer multi-lane roads.
+  The limit applies to curved roads too, although a curve that diverged at 5 to
+  15 degrees caused neither problem in a 90-second headless run.
+  Sharp junctions in existing and imported networks are kept.
+- North Village no longer gridlocks under random origin and destination traffic,
+  which only Sandbox uses, for example after importing its road network there.
+  Vehicles entered the short link between two junctions without room for their
+  tails and blocked crossing traffic at both ends.
+  Seven of eight 300-second headless runs deadlocked before the fix and none did
+  after it.
+  Eight further seeds ran for 150 seconds without a deadlock.
+  This does not prove that every seed or network is deadlock-free.
 - The circumscribed footprint can reject a physically permissible maneuver.
   Snapshot checks cover the simulation's piecewise-linear path, not an
   independently verified swept volume of the original cubic curve.
@@ -138,10 +145,10 @@
 - Detours preserve an assigned destination.
   When no alternate route reaches it, the vehicle waits and retries.
   Some network configurations can remain blocked indefinitely.
-- Morning Rush counts a completed trip only when its vehicle reaches a valid
+- North Village counts a completed trip only when its vehicle reaches a valid
   arrival endpoint of its semantic destination.
 - The corrected receiving-lane check and destination-preserving detours pass the
-  seeded Morning Rush gridlock regression.
+  seeded North Village gridlock regression.
   This does not prove that every network is deadlock-free.
 - The [020 final acceptance](./branch-020-final-acceptance.md) remains open.
   Historical [signal defects](./traffic-signal-defects-020-6.md) have later
@@ -163,10 +170,10 @@
 
 The 021.4e.3c acceptance is complete.
 
-- Sandbox and Morning Rush browser scenarios preserve active traffic and
+- Sandbox and North Village browser scenarios preserve active traffic and
   assigned destinations across toggles and check for deadlocks and sampled
   traffic conflicts.
-- The matched Morning Rush comparison runs normal automatic traffic for 46
+- The matched North Village comparison runs normal automatic traffic for 46
   simulation seconds in each mode and attaches diagnostic snapshots, video,
   trace, and a performance summary.
 - Deterministic manual-route queue scenarios remain separate from the automatic
@@ -177,7 +184,7 @@ The 021.4e.3c acceptance is complete.
   In 110 simulated seconds, Sandbox completed 9 mandatory-turn, 3
   traffic-distribution, and 2 overtaking lane changes with 2 returns, and 38
   vehicles arrived.
-  In 140 simulated seconds, Morning Rush completed 91 mandatory-turn, 3
+  In 140 simulated seconds, North Village completed 91 mandatory-turn, 3
   traffic-distribution, and 2 overtaking lane changes with 1 return, and 35
   vehicles arrived.
   No maneuver was cancelled, every arrival was at its assigned destination, and
@@ -201,7 +208,7 @@ The 021.4e.3c acceptance is complete.
 
 - [Architecture overview](../architecture/overview.md)
 - [Vehicle Routing and lane-change fixture](../features/vehicle-routing.md)
-- [Morning Rush](../features/morning-rush.md)
+- [North Village](../features/north-village.md)
 - [Longitudinal marking management](./longitudinal-marking-management.md)
 - [Traffic Lights](../features/traffic-lights.md)
 - [Testing guide](./testing.md) and [E2E testing](./e2e-testing.md)

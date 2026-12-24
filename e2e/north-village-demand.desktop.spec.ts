@@ -13,7 +13,7 @@ test('edits live demand, resets defaults, and keeps road construction usable', a
     test.setTimeout(60_000);
     await openCleanEditor(page);
     page.on('dialog', (dialog) => void dialog.accept());
-    await page.getByRole('button', { name: 'Load Morning Rush' }).click();
+    await page.getByRole('button', { name: 'Load North Village' }).click();
     await expect(
         page.getByRole('button', { name: 'Restore Traffic demand' }),
     ).toBeVisible();
@@ -29,7 +29,7 @@ test('edits live demand, resets defaults, and keeps road construction usable', a
     await expect(residentialSlider).toHaveValue('50');
     await expect(westSlider).toHaveValue('20');
     await page.screenshot({
-        path: testInfo.outputPath('morning-rush-demand-panel-expanded.png'),
+        path: testInfo.outputPath('north-village-demand-panel-expanded.png'),
     });
 
     const before = (await inspectTrafficSession(page)).scenarioDemand;
@@ -88,7 +88,7 @@ test('edits live demand, resets defaults, and keeps road construction usable', a
         (await inspectTrafficSession(page)).activeVehicles.length,
     ).toBeGreaterThan(0);
     await page.screenshot({
-        path: testInfo.outputPath('morning-rush-demand-defaults.png'),
+        path: testInfo.outputPath('north-village-demand-defaults.png'),
     });
 
     await residentialSlider.press('End');
@@ -106,13 +106,13 @@ test('edits live demand, resets defaults, and keeps road construction usable', a
         { x: -4, z: 15 },
         { x: 4, z: 15 },
         'two-lane',
-        10,
+        17,
         {
             committedPath: testInfo.outputPath(
-                'morning-rush-demand-road-committed.png',
+                'north-village-demand-road-committed.png',
             ),
             previewPath: testInfo.outputPath(
-                'morning-rush-demand-road-preview.png',
+                'north-village-demand-road-preview.png',
             ),
         },
     );
@@ -129,14 +129,15 @@ test('edits live demand, resets defaults, and keeps road construction usable', a
         })
         .click();
 
-    const demandBeforeStop = (await inspectTrafficSession(page)).scenarioDemand;
     await page.getByRole('button', { name: 'Stop spawning' }).click();
+    const demandAtStop = (await inspectTrafficSession(page)).scenarioDemand;
     await page.waitForTimeout(1500);
-    const demandAfterStop = (await inspectTrafficSession(page)).scenarioDemand;
-    expect(demandAfterStop?.requestedTrips).toBe(
-        demandBeforeStop?.requestedTrips,
+    const demandAfterWaiting = (await inspectTrafficSession(page))
+        .scenarioDemand;
+    expect(demandAfterWaiting?.requestedTrips).toBe(
+        demandAtStop?.requestedTrips,
     );
-    expect(demandAfterStop?.spawnedTrips).toBe(demandBeforeStop?.spawnedTrips);
+    expect(demandAfterWaiting?.spawnedTrips).toBe(demandAtStop?.spawnedTrips);
     await page.getByRole('button', { name: 'Restart scenario' }).click();
     await page.getByRole('button', { name: 'Restore Traffic demand' }).click();
     await expect(

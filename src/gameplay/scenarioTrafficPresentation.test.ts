@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MORNING_RUSH } from '#/gameplay/morningRush';
+import { NORTH_VILLAGE } from '#/gameplay/northVillage';
 import {
     resolveScenarioTrafficLocationPresentations,
     type ScenarioTrafficLocationPresentation,
@@ -9,14 +9,14 @@ import { buildLaneGraph, type LaneGraph } from '#/traffic/lanes/laneGraph';
 
 describe('scenario traffic location presentation', () => {
     it('resolves all scenario locations and access markers from network references', () => {
-        const network: RoadNetwork = MORNING_RUSH.initialNetwork;
+        const network: RoadNetwork = NORTH_VILLAGE.initialNetwork;
         const graph: LaneGraph = buildLaneGraph(network);
         const presentations: readonly ScenarioTrafficLocationPresentation[] =
             resolveScenarioTrafficLocationPresentations(
                 network,
                 graph,
-                MORNING_RUSH.trafficLocations,
-                MORNING_RUSH.initialNetwork,
+                NORTH_VILLAGE.trafficLocations,
+                NORTH_VILLAGE.initialNetwork,
             );
 
         expect(presentations.map(({ location }) => location.id)).toEqual([
@@ -42,7 +42,7 @@ describe('scenario traffic location presentation', () => {
     });
 
     it('moves marker positions with current road nodes without changing location identity', () => {
-        const initialNetwork: RoadNetwork = MORNING_RUSH.initialNetwork;
+        const initialNetwork: RoadNetwork = NORTH_VILLAGE.initialNetwork;
         const movedNetwork: RoadNetwork = {
             ...initialNetwork,
             nodes: initialNetwork.nodes.map((node) =>
@@ -60,7 +60,7 @@ describe('scenario traffic location presentation', () => {
         const presentations = resolveScenarioTrafficLocationPresentations(
             movedNetwork,
             buildLaneGraph(movedNetwork),
-            MORNING_RUSH.trafficLocations,
+            NORTH_VILLAGE.trafficLocations,
             initialNetwork,
         );
         const residential = presentations.find(
@@ -76,7 +76,7 @@ describe('scenario traffic location presentation', () => {
     });
 
     it('marks a removed access unavailable without showing an active direction', () => {
-        const initialNetwork: RoadNetwork = MORNING_RUSH.initialNetwork;
+        const initialNetwork: RoadNetwork = NORTH_VILLAGE.initialNetwork;
         const editedNetwork: RoadNetwork = {
             ...initialNetwork,
             segments: initialNetwork.segments.filter(
@@ -86,7 +86,7 @@ describe('scenario traffic location presentation', () => {
         const presentations = resolveScenarioTrafficLocationPresentations(
             editedNetwork,
             buildLaneGraph(editedNetwork),
-            MORNING_RUSH.trafficLocations,
+            NORTH_VILLAGE.trafficLocations,
             initialNetwork,
         );
         const residential = presentations.find(
@@ -106,7 +106,7 @@ describe('scenario traffic location presentation', () => {
     });
 
     it('keeps an unavailable marker at its scenario reference when its node is removed', () => {
-        const initialNetwork: RoadNetwork = MORNING_RUSH.initialNetwork;
+        const initialNetwork: RoadNetwork = NORTH_VILLAGE.initialNetwork;
         const editedNetwork: RoadNetwork = {
             ...initialNetwork,
             nodes: initialNetwork.nodes.filter(
@@ -119,7 +119,7 @@ describe('scenario traffic location presentation', () => {
         const presentations = resolveScenarioTrafficLocationPresentations(
             editedNetwork,
             buildLaneGraph(editedNetwork),
-            MORNING_RUSH.trafficLocations,
+            NORTH_VILLAGE.trafficLocations,
             initialNetwork,
         );
         const residential = presentations.find(

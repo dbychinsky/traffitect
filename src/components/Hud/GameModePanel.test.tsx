@@ -31,7 +31,7 @@ describe('GameModePanel autonomous lane change control', () => {
         ).toBe(true);
     });
 
-    it('remains available in Morning Rush and can be disabled', () => {
+    it('remains available in North Village and can be disabled', () => {
         useGameModeStore.setState({
             isAutonomousLaneChangingEnabled: true,
             mode: 'scenario',

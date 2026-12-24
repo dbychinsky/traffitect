@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { NORTH_VILLAGE } from '#/gameplay/northVillage';
 import { ACUTE_CROSSINGS_WITH_SHORT_STUB_NETWORK } from '#/roads/junctionRounding.fixture';
 import {
     buildLaneGraph,
@@ -201,6 +202,66 @@ describe('short lane between junctions', () => {
         ).toBe(true);
     });
 });
+
+describe('tail clearance behind a moving leader', () => {
+    const graph: LaneGraph = buildLaneGraph(NORTH_VILLAGE.initialNetwork);
+    const approach: string = 'eastern-connection:backward:1';
+    const linkLane: string = 'employment-south-road:forward:0';
+    const longLane: string = 'segment-2:backward:0';
+
+    it('rejects a second vehicle that would leave its tail in the junction', () => {
+        expect(canFollowLeader(graph, approach, linkLane, longLane)).toBe(
+            false,
+        );
+    });
+
+    it('accepts a second vehicle when the lane can store both', () => {
+        expect(
+            canFollowLeader(graph, linkLane, longLane, 'segment-3:backward:0'),
+        ).toBe(true);
+    });
+});
+
+/**
+ * Checks admission while the leader is still moving through the connection.
+ */
+function canFollowLeader(
+    graph: LaneGraph,
+    approachLaneId: string,
+    receivingLaneId: string,
+    exitLaneId: string,
+): boolean {
+    const route: VehicleRoute = createRoute(graph, approachLaneId, exitLaneId);
+    const paths = resolveVehicleRoutePaths(graph, route);
+    expect(paths[2].step.id).toBe(receivingLaneId);
+    const [driver, leader] = [
+        { distance: paths[0].metrics.length - 1, id: 'driver' },
+        {
+            distance: paths[0].metrics.length + paths[1].metrics.length - 0.1,
+            id: 'leader',
+        },
+    ].map(({ distance, id }) =>
+        createVehicleRuntime(
+            id,
+            route,
+            paths,
+            DYNAMICS,
+            distance,
+            1,
+            'hatchback',
+        ),
+    );
+    expect(leader.currentVehicle.path?.kind).toBe('connection');
+
+    return hasReceivingLaneCapacity(
+        driver,
+        receivingLaneId,
+        new Map([
+            ['driver', driver],
+            ['leader', leader],
+        ]),
+    );
+}
 
 function createCloseJunctionNetwork(): RoadNetwork {
     return {

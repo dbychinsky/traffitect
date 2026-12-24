@@ -3,8 +3,8 @@
     "version": 1,
     "kind": "scenario",
     "scenario": {
-        "id": "morning-rush",
-        "name": "Morning Rush",
+        "id": "north-village",
+        "name": "North Village",
         "description": "Observe traffic on the main road and explore ways to improve the network.",
         "trafficLocations": [
             {

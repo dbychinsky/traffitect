@@ -27,6 +27,8 @@ export function describeRoadPreviewRejection(
             return 'The road cannot start or end at this point.';
         case 'invalid-route':
             return 'Vehicles could not drive along this road.';
+        case 'junction-too-acute':
+            return 'Roads must meet at an angle of at least 20 degrees.';
         case 'same-road-segment':
             return 'A curve cannot start and end on the same road section.';
         case 'unsupported-infrastructure':

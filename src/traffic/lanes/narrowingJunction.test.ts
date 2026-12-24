@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { MORNING_RUSH } from '#/gameplay/morningRush';
+import { NARROWING_JUNCTION_NETWORK } from '#/traffic/lanes/narrowingJunction.fixture';
 import { buildLaneGraph } from '#/traffic/lanes/laneGraph';
 import { findShortestRoute } from '#/traffic/routing/routeFinder';
 
-describe('Morning Rush narrowing junction', () => {
+describe('narrowing junction', () => {
     it('retains the competing straight connection as a manual candidate', () => {
-        const graph = buildLaneGraph(MORNING_RUSH.initialNetwork);
+        const graph = buildLaneGraph(NARROWING_JUNCTION_NETWORK);
         expect(graph.candidateConnections).toContainEqual(
             expect.objectContaining({
                 nodeId: 'employment-junction',
@@ -17,7 +17,7 @@ describe('Morning Rush narrowing junction', () => {
     });
 
     it('retains the straight connection when narrowing would make its destination unreachable', () => {
-        const graph = buildLaneGraph(MORNING_RUSH.initialNetwork);
+        const graph = buildLaneGraph(NARROWING_JUNCTION_NETWORK);
         const movements = (sourceLaneId: string): readonly string[] =>
             graph.connections
                 .filter(

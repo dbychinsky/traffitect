@@ -14,12 +14,12 @@ const LOCATION_LABELS: readonly string[] = [
     'Eastern external connection',
 ];
 
-test('shows, hides and restores Morning Rush location presentation', async ({
+test('shows, hides and restores North Village location presentation', async ({
     page,
 }, testInfo) => {
     await openCleanEditor(page);
     page.on('dialog', (dialog) => void dialog.accept());
-    await page.getByRole('button', { name: 'Load Morning Rush' }).click();
+    await page.getByRole('button', { name: 'Load North Village' }).click();
 
     const visibilityToggle = page.getByRole('checkbox', {
         name: 'Show traffic locations',
@@ -34,13 +34,13 @@ test('shows, hides and restores Morning Rush location presentation', async ({
         { x: -4, z: 15 },
         { x: 4, z: 15 },
         'two-lane',
-        10,
+        17,
         {
             committedPath: testInfo.outputPath(
-                'morning-rush-locations-road-committed.png',
+                'north-village-locations-road-committed.png',
             ),
             previewPath: testInfo.outputPath(
-                'morning-rush-locations-road-preview.png',
+                'north-village-locations-road-preview.png',
             ),
         },
     );
@@ -55,7 +55,7 @@ test('shows, hides and restores Morning Rush location presentation', async ({
     const demandBeforeToggle = (await inspectTrafficSession(page))
         .scenarioDemand;
     await page.screenshot({
-        path: testInfo.outputPath('morning-rush-locations-overview.png'),
+        path: testInfo.outputPath('north-village-locations-overview.png'),
     });
 
     await visibilityToggle.uncheck();
@@ -70,14 +70,14 @@ test('shows, hides and restores Morning Rush location presentation', async ({
         demandBeforeToggle?.spawnedTrips ?? 0,
     );
     await page.screenshot({
-        path: testInfo.outputPath('morning-rush-locations-hidden.png'),
+        path: testInfo.outputPath('north-village-locations-hidden.png'),
     });
 
     await page.getByRole('button', { name: 'Restart scenario' }).click();
     await expect(visibilityToggle).toBeChecked();
     await expectLocationLabels(page, true);
     await page.getByRole('button', { name: 'Return to Sandbox' }).click();
-    await expect(page.getByRole('checkbox')).toHaveCount(0);
+    await expect(visibilityToggle).toHaveCount(0);
     await expectLocationLabels(page, false);
 });
 

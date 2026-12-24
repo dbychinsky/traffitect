@@ -7,6 +7,7 @@ import { type VehicleRuntime } from '#/traffic/vehicles/vehicleSimulationRuntime
 import { type Vehicle, type VehicleId } from '#/traffic/vehicles/vehicleModel';
 import {
     checkReceivingLane,
+    type GetWaitingDistance,
     getApproachingTargetLaneId,
 } from '#/traffic/vehicles/vehicleJunctionProgress';
 import {
@@ -54,6 +55,7 @@ export function createTrafficDiagnostics(
     courtesy: TrafficSimulationDiagnostics['courtesy'],
     deadlockRecoveryAttempts: number,
     resolvedDeadlocks: number,
+    getWaitingDistance: GetWaitingDistance,
 ): TrafficSimulationDiagnostics {
     const blockedVehicleIds: VehicleId[] = [];
     const blockingDependencies: VehicleBlockingState[] = [];
@@ -79,7 +81,7 @@ export function createTrafficDiagnostics(
 
         if (
             (dependenciesByVehicleId.get(vehicle.id)?.length ?? 0) > 0 ||
-            isBlockedByReceivingLane(runtime, vehicles)
+            isBlockedByReceivingLane(runtime, vehicles, getWaitingDistance)
         ) {
             blockedVehicleIds.push(vehicle.id);
         }
@@ -135,11 +137,13 @@ export function addBlockingDependency(
 function isBlockedByReceivingLane(
     runtime: VehicleRuntime,
     vehicles: ReadonlyMap<VehicleId, VehicleRuntime>,
+    getWaitingDistance: GetWaitingDistance,
 ): boolean {
     const targetLaneId: string | null = getApproachingTargetLaneId(runtime);
 
     return (
         targetLaneId !== null &&
-        !checkReceivingLane(runtime, targetLaneId, vehicles).hasCapacity
+        !checkReceivingLane(runtime, targetLaneId, vehicles, getWaitingDistance)
+            .hasCapacity
     );
 }

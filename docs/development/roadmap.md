@@ -36,10 +36,10 @@ verified capability.
   placement, but does not by itself close the recorded acceptance gaps.
   Broader road, sign and marking contextual workflows, generalized selection
   halos and full viewport acceptance remain deferred.
-- 021: Sandbox and Morning Rush use the shared editor and simulation.
-  Morning Rush includes an editable scenario, seeded origin-destination demand,
+- 021: Sandbox and North Village use the shared editor and simulation.
+  North Village includes an editable scenario, seeded origin-destination demand,
   demand weights, location presentation and development diagnostics.
-  See [Morning Rush](../features/morning-rush.md).
+  See [North Village](../features/north-village.md).
   This is implemented scope, not final gameplay acceptance.
 - 021.4a: An experimental lane-change foundation supports explicit requests,
   physical trajectories, signaling, gap checks and controlled multi-vehicle
@@ -130,7 +130,7 @@ Mandatory routing decisions take precedence.
   protection against frequent changes.
   Add visual checks for queue avoidance, insignificant savings and a turn-only
   lane that must not be used to bypass a queue.
-  Keep the behavior out of Sandbox and Morning Rush until 021.4e.
+  Keep the behavior out of Sandbox and North Village until 021.4e.
 
 ### 021.4e - Gameplay integration
 
@@ -156,13 +156,13 @@ Mandatory routing decisions take precedence.
   through simulation regression tests and browser acceptance.
 - 021.4e.3a: Coordinate destination ownership and maneuver
   priorities without enabling autonomous lane changes in gameplay.
-  Preserve the assigned destination during route changes and count Morning Rush
+  Preserve the assigned destination during route changes and count North Village
   arrivals only at a destination location's valid access.
   The receiving-lane capacity check includes moving leaders already on the
-  receiving lane, preventing the reproduced Morning Rush gridlock.
+  receiving lane, preventing the reproduced North Village gridlock.
   Regression tests cover the interaction of mandatory changes, traffic
   distribution, overtaking, and returning right.
-- 021.4e.3b: Integrate an experimental opt-in into Sandbox and Morning Rush.
+- 021.4e.3b: Integrate an experimental opt-in into Sandbox and North Village.
   Keep the setting off by default and apply changes to the existing simulation.
   Do not remove vehicles or interrupt accepted physical maneuvers when it is
   toggled off.
@@ -172,11 +172,11 @@ Mandatory routing decisions take precedence.
   the setting.
 - 021.4e.3c: Complete browser acceptance and comparative performance
   measurement.
-  Acceptance is complete for the experimental opt-in in Sandbox and Morning
-  Rush.
+  Acceptance is complete for the experimental opt-in in Sandbox and North
+  Village.
   Browser scenarios cover active traffic, destination preservation, road edits,
   unsafe stopped queues, and sampled collision and deadlock diagnostics.
-  The matched Morning Rush comparison runs normal automatic traffic for 46
+  The matched North Village comparison runs normal automatic traffic for 46
   simulation seconds with the setting disabled and enabled.
   Its report records average frame rate, active vehicle counts, and median and
   p95 render-loop, vehicle-system, and simulation timings.
@@ -187,19 +187,23 @@ Mandatory routing decisions take precedence.
   comparison.
   These local desktop browser measurements are descriptive, not target-device
   performance acceptance.
-  Extended acceptance is complete: importable Sandbox and Morning Rush maps
+  Extended acceptance is complete: importable Sandbox and North Village maps
   produce completed mandatory-turn, traffic-distribution, and overtaking lane
   changes with ordinary automatic traffic.
   The runs record the count and cause of every maneuver and check arrivals at
   the assigned destinations.
 - Map files: road networks and complete scenarios can be exported and imported.
-  Morning Rush is defined by such a file instead of code.
+  North Village is defined by such a file instead of code.
+  It replaced the original Morning Rush map, whose roads were too short for lane
+  changes.
+- Minimum junction angle: the editor rejects a new road that meets another road at
+  less than 20 degrees.
 
 This completes the browser checkpoint only.
 It does not change the default-off setting or remove the broader constraints
 below.
 
-Before enabling autonomous lane changes in Sandbox or Morning Rush:
+Before enabling autonomous lane changes in Sandbox or North Village:
 
 - Support active maneuver reconciliation during road and marking edits.
 - Validate spawning and removal behavior and evaluate reservation granularity.
@@ -227,9 +231,6 @@ Before enabling autonomous lane changes in Sandbox or Morning Rush:
   The 500-vehicle long-term target has not been measured.
 - Finish the open 020 signal, visual and lifecycle acceptance scenarios.
   Signal placement and timings are not certified engineering guidance.
-- Decide on a minimum junction angle.
-  Roads that join below about 20 degrees can cause deadlocks and overlapping
-  vehicles.
 - Extend generated sign applicability only after separate requirements.
   Validate placement, sight distance and mounting before making compliance
   claims.

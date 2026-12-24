@@ -1,7 +1,7 @@
 # Traffic Analytics
 
 The simulation collects traffic statistics in Sandbox and in scenarios such as
-Morning Rush.
+North Village.
 There is no user interface yet; statistics are available to code through
 `VehicleSimulation.getTrafficStatistics()` and
 `VehicleSimulation.getTrafficHistory()`.
@@ -90,8 +90,8 @@ Elements without vehicles during an interval are omitted.
 ## Performance
 
 In a local Node.js measurement on the development machine, recording 500 vehicles
-took about 0.09 ms per fixed step, and one statistics query on the Morning Rush
+took about 0.09 ms per fixed step, and one statistics query on the North Village
 network took about 0.06 ms.
-A complete Morning Rush step with 23 vehicles took 0.33 ms with collection and
+A complete North Village step with 23 vehicles took 0.33 ms with collection and
 0.30 ms without it.
 These figures are not a target-device benchmark.

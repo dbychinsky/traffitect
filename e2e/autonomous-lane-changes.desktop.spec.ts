@@ -96,7 +96,7 @@ test('Sandbox preserves active destinations and traffic during toggles and road 
     expect(browserErrors).toEqual([]);
 });
 
-test('Morning Rush compares matched traffic with autonomy disabled and enabled', async ({
+test('North Village compares matched traffic with autonomy disabled and enabled', async ({
     page,
 }, testInfo) => {
     test.setTimeout(240_000);
@@ -107,7 +107,7 @@ test('Morning Rush compares matched traffic with autonomy disabled and enabled',
         name: AUTONOMOUS_LANE_CHANGE_LABEL,
     });
     await expect(autonomousLaneChanges).not.toBeChecked();
-    await loadMorningRush(page);
+    await loadNorthVillage(page);
 
     const disabledTrial: TrafficTrial = await runTrafficTrial(
         page,
@@ -143,7 +143,7 @@ test('Morning Rush compares matched traffic with autonomy disabled and enabled',
     expect(enabledTrial.performance.sampleCount).toBeGreaterThan(0);
     expect(browserErrors).toEqual([]);
 
-    await testInfo.attach('morning-rush-matched-comparison', {
+    await testInfo.attach('north-village-matched-comparison', {
         body: JSON.stringify(
             {
                 simulationSeconds: {
@@ -165,12 +165,12 @@ test('Morning Rush compares matched traffic with autonomy disabled and enabled',
     await attachTrafficEvidence(
         page,
         testInfo,
-        'morning-rush-autonomy-enabled',
+        'north-village-autonomy-enabled',
         enabledTrial.finalSnapshot,
     );
 });
 
-for (const gameMode of ['Sandbox', 'Morning Rush'] as const) {
+for (const gameMode of ['Sandbox', 'North Village'] as const) {
     test(`${gameMode} rejects lane changes into an unsafe stopped queue`, async ({
         page,
     }, testInfo) => {
@@ -182,12 +182,12 @@ for (const gameMode of ['Sandbox', 'Morning Rush'] as const) {
             name: AUTONOMOUS_LANE_CHANGE_LABEL,
         });
         await expect(autonomousLaneChanges).not.toBeChecked();
-        if (gameMode === 'Morning Rush') {
-            await loadMorningRush(page);
+        if (gameMode === 'North Village') {
+            await loadNorthVillage(page);
         }
 
         const roadOffset: number = gameMode === 'Sandbox' ? 0 : 12;
-        const expectedSegmentCount: number = gameMode === 'Sandbox' ? 2 : 11;
+        const expectedSegmentCount: number = gameMode === 'Sandbox' ? 2 : 18;
         await page.locator('canvas').hover();
         await page.mouse.wheel(0, 900);
         await selectRoadTool(page, 'Four-lane road');
@@ -322,10 +322,12 @@ interface ManualTrafficDistributionRoute {
     readonly sourceLane: E2ERoadNetworkSnapshot['lanes'][number];
 }
 
-async function loadMorningRush(page: Page): Promise<void> {
+async function loadNorthVillage(page: Page): Promise<void> {
     page.once('dialog', (dialog) => void dialog.accept());
-    await page.getByRole('button', { name: 'Load Morning Rush' }).click();
-    await expect(page.getByText('Morning Rush', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Load North Village' }).click();
+    await expect(
+        page.getByText('North Village', { exact: true }),
+    ).toBeVisible();
 }
 
 async function configureManualTrafficDistributionRoute(

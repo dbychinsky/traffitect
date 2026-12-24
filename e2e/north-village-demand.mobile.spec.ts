@@ -1,12 +1,12 @@
 import { expect, test } from '@playwright/test';
 import { openCleanEditor } from './support/editor';
 
-test('keeps Morning Rush demand controls usable on mobile', async ({
+test('keeps North Village demand controls usable on mobile', async ({
     page,
 }, testInfo) => {
     await openCleanEditor(page);
     page.on('dialog', (dialog) => void dialog.accept());
-    await page.getByRole('button', { name: 'Load Morning Rush' }).click();
+    await page.getByRole('button', { name: 'Load North Village' }).click();
     const demandWindow = page.getByRole('button', {
         name: 'Restore Traffic demand',
     });
@@ -38,7 +38,7 @@ test('keeps Morning Rush demand controls usable on mobile', async ({
     await residentialSlider.press('End');
     await expect(residentialSlider).toHaveValue('100');
     await page.screenshot({
-        path: testInfo.outputPath('morning-rush-demand-mobile.png'),
+        path: testInfo.outputPath('north-village-demand-mobile.png'),
     });
     await page.getByRole('button', { name: 'Reset defaults' }).click();
     await expect(residentialSlider).toHaveValue('50');

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MORNING_RUSH } from '#/gameplay/morningRush';
+import { NORTH_VILLAGE } from '#/gameplay/northVillage';
 import type { RoadProfile } from '#/roads/model';
 import type { RoadNetwork, RoadSegment } from '#/roads/network';
 import {
@@ -257,10 +257,10 @@ describe('traffic analytics', () => {
         );
     });
 
-    it.each(['Sandbox', 'Morning Rush'] as const)(
+    it.each(['Sandbox', 'North Village'] as const)(
         'keeps consistent totals in %s traffic',
         (gameMode) => {
-            const network: RoadNetwork = MORNING_RUSH.initialNetwork;
+            const network: RoadNetwork = NORTH_VILLAGE.initialNetwork;
             const graph: LaneGraph = buildLaneGraph(network);
             const simulation = new VehicleSimulation(graph);
             const generator = new AutomaticTrafficGenerator(graph, {
@@ -271,9 +271,9 @@ describe('traffic analytics', () => {
                 gameMode === 'Sandbox'
                     ? null
                     : new ScenarioTrafficDemandSession(network, graph, {
-                          locations: MORNING_RUSH.trafficLocations,
+                          locations: NORTH_VILLAGE.trafficLocations,
                           maximumPendingTrips: 64,
-                          relationships: MORNING_RUSH.trafficRelationships,
+                          relationships: NORTH_VILLAGE.trafficRelationships,
                           seed: 7,
                       });
             for (let step: number = 0; step < 160; step += 1) {

@@ -166,7 +166,7 @@ export function RoadNetwork({
     const network: RoadNetworkData = useRoadEditorStore(
         (state) => state.network,
     );
-    const isMorningRush: boolean = useGameModeStore(
+    const isScenarioMode: boolean = useGameModeStore(
         (state) => state.mode === 'scenario',
     );
     const selectedRoadShape: RoadShape = useRoadEditorStore(
@@ -407,7 +407,7 @@ export function RoadNetwork({
 
     return (
         <group>
-            {isMorningRush ? (
+            {isScenarioMode ? (
                 <ScenarioTrafficLocations
                     graph={laneGraph}
                     isVisible={isTrafficLocationsVisible}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MORNING_RUSH } from '#/gameplay/morningRush';
+import { NORTH_VILLAGE } from '#/gameplay/northVillage';
 import { resolveScenarioTrafficRoute } from '#/gameplay/scenarioTraffic';
 import type {
     ScenarioTrafficLocation,
@@ -17,12 +17,12 @@ const DEMAND_FIXED_STEP_SECONDS: number = 1;
 
 describe('ScenarioTrafficDemandSession', () => {
     it('selects weighted relationships deterministically at the configured proportions', () => {
-        const network: RoadNetwork = MORNING_RUSH.initialNetwork;
+        const network: RoadNetwork = NORTH_VILLAGE.initialNetwork;
         const graph: LaneGraph = buildLaneGraph(network);
         const firstSession: ScenarioTrafficDemandSession =
-            createMorningRushSession(network, graph);
+            createNorthVillageSession(network, graph);
         const secondSession: ScenarioTrafficDemandSession =
-            createMorningRushSession(network, graph);
+            createNorthVillageSession(network, graph);
         const firstGenerator: AutomaticTrafficGenerator =
             createGenerator(graph);
         const secondGenerator: AutomaticTrafficGenerator =
@@ -63,12 +63,12 @@ describe('ScenarioTrafficDemandSession', () => {
     });
 
     it('reports the requested distribution before and after live weight updates', () => {
-        const network: RoadNetwork = MORNING_RUSH.initialNetwork;
+        const network: RoadNetwork = NORTH_VILLAGE.initialNetwork;
         const graph: LaneGraph = buildLaneGraph(network);
         const firstSession: ScenarioTrafficDemandSession =
-            createMorningRushSession(network, graph);
+            createNorthVillageSession(network, graph);
         const secondSession: ScenarioTrafficDemandSession =
-            createMorningRushSession(network, graph);
+            createNorthVillageSession(network, graph);
         const simulation = new VehicleSimulation(graph);
         const generator = createGenerator(graph);
         const secondSimulation = new VehicleSimulation(graph);
@@ -103,7 +103,7 @@ describe('ScenarioTrafficDemandSession', () => {
         });
 
         const updatedWeights = Object.fromEntries(
-            MORNING_RUSH.trafficRelationships.map((relationship) => [
+            NORTH_VILLAGE.trafficRelationships.map((relationship) => [
                 relationship.id,
                 relationship.id === 'residential-to-employment' ? 100 : 0,
             ]),
@@ -204,12 +204,12 @@ describe('ScenarioTrafficDemandSession', () => {
     });
 
     it('does not request new trips when every relationship weight is zero', () => {
-        const network: RoadNetwork = MORNING_RUSH.initialNetwork;
+        const network: RoadNetwork = NORTH_VILLAGE.initialNetwork;
         const graph: LaneGraph = buildLaneGraph(network);
-        const session = createMorningRushSession(network, graph);
+        const session = createNorthVillageSession(network, graph);
         session.updateWeights(
             Object.fromEntries(
-                MORNING_RUSH.trafficRelationships.map((relationship) => [
+                NORTH_VILLAGE.trafficRelationships.map((relationship) => [
                     relationship.id,
                     0,
                 ]),
@@ -770,17 +770,17 @@ describe('ScenarioTrafficDemandSession', () => {
     });
 });
 
-function createMorningRushSession(
+function createNorthVillageSession(
     network: RoadNetwork,
     graph: LaneGraph,
 ): ScenarioTrafficDemandSession {
     return createSession(
         network,
         graph,
-        MORNING_RUSH.trafficLocations,
-        MORNING_RUSH.trafficRelationships,
+        NORTH_VILLAGE.trafficLocations,
+        NORTH_VILLAGE.trafficRelationships,
         1,
-        MORNING_RUSH.trafficDemand.seed,
+        NORTH_VILLAGE.trafficDemand.seed,
     );
 }
 

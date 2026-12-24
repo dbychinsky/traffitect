@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { MORNING_RUSH } from '#/gameplay/morningRush';
-import morningRushFile from '#/gameplay/scenarios/morning-rush.json';
+import { NORTH_VILLAGE } from '#/gameplay/northVillage';
+import northVillageFile from '#/gameplay/scenarios/north-village.json';
 import {
     parseMapFile,
     serializeRoadNetworkFile,
@@ -9,13 +9,13 @@ import {
 
 describe('map files', () => {
     it('round-trips a complete scenario', () => {
-        const file = parseMapFile(serializeScenarioFile(MORNING_RUSH));
+        const file = parseMapFile(serializeScenarioFile(NORTH_VILLAGE));
 
-        expect(file).toEqual({ kind: 'scenario', scenario: MORNING_RUSH });
+        expect(file).toEqual({ kind: 'scenario', scenario: NORTH_VILLAGE });
     });
 
     it('round-trips a road network', () => {
-        const network = MORNING_RUSH.initialNetwork;
+        const network = NORTH_VILLAGE.initialNetwork;
 
         expect(parseMapFile(serializeRoadNetworkFile(network))).toEqual({
             kind: 'road-network',
@@ -24,7 +24,7 @@ describe('map files', () => {
     });
 
     it('still opens a road network copied without the map file header', () => {
-        const network = MORNING_RUSH.initialNetwork;
+        const network = NORTH_VILLAGE.initialNetwork;
 
         expect(parseMapFile(JSON.stringify(network))).toEqual({
             kind: 'road-network',
@@ -34,10 +34,10 @@ describe('map files', () => {
 
     it('keeps location access that refers to a removed road', () => {
         const scenario = {
-            ...MORNING_RUSH,
+            ...NORTH_VILLAGE,
             initialNetwork: {
-                ...MORNING_RUSH.initialNetwork,
-                segments: MORNING_RUSH.initialNetwork.segments.filter(
+                ...NORTH_VILLAGE.initialNetwork,
+                segments: NORTH_VILLAGE.initialNetwork.segments.filter(
                     (segment) => segment.id !== 'residential-north-road',
                 ),
             },
@@ -68,8 +68,8 @@ describe('map files', () => {
         [
             editScenario({
                 trafficRelationships: [
-                    morningRushFile.scenario.trafficRelationships[0],
-                    morningRushFile.scenario.trafficRelationships[0],
+                    northVillageFile.scenario.trafficRelationships[0],
+                    northVillageFile.scenario.trafficRelationships[0],
                 ],
             }),
             'must have unique ids',
@@ -78,7 +78,7 @@ describe('map files', () => {
             editScenario({
                 trafficRelationships: [
                     {
-                        ...morningRushFile.scenario.trafficRelationships[0],
+                        ...northVillageFile.scenario.trafficRelationships[0],
                         weight: 101,
                     },
                 ],
@@ -97,11 +97,11 @@ describe('map files', () => {
 });
 
 function editFile(changes: Record<string, unknown>): string {
-    return JSON.stringify({ ...morningRushFile, ...changes });
+    return JSON.stringify({ ...northVillageFile, ...changes });
 }
 
 function editScenario(changes: Record<string, unknown>): string {
     return editFile({
-        scenario: { ...morningRushFile.scenario, ...changes },
+        scenario: { ...northVillageFile.scenario, ...changes },
     });
 }

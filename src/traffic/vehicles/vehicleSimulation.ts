@@ -67,6 +67,7 @@ import {
 } from '#/traffic/routing/laneEndpoints';
 import {
     checkReceivingLane,
+    type GetWaitingDistance,
     createJunctionVehicleState,
     getApproachingTargetLaneId,
     isTailInJunctionExit,
@@ -669,6 +670,13 @@ export class VehicleSimulation {
             : (this.crossingStopDistancesByConnection.get(connectionId) ??
                   JUNCTION_STOP_LINE_DISTANCE);
     }
+
+    private readonly getReceivingLaneWaitingDistance: GetWaitingDistance = (
+        connectionId,
+    ) =>
+        this.junctionCoordinator.hasConflicts(connectionId)
+            ? this.getYieldStopDistance(connectionId)
+            : null;
 
     /**
      * Creates or replaces one vehicle on a validated route.
@@ -1995,6 +2003,7 @@ export class VehicleSimulation {
             this.junctionCoordinator.getCourtesyDiagnostics(),
             this.deadlockRecoveryAttempts,
             this.resolvedDeadlocks,
+            this.getReceivingLaneWaitingDistance,
         );
     }
 
@@ -2071,6 +2080,7 @@ export class VehicleSimulation {
                     runtime,
                     targetLaneId,
                     this.vehicles,
+                    this.getReceivingLaneWaitingDistance,
                 );
 
                 if (
@@ -2566,6 +2576,7 @@ export class VehicleSimulation {
                 runtime,
                 targetLaneId,
                 this.vehicles,
+                this.getReceivingLaneWaitingDistance,
             );
 
             if (check.hasCapacity) {

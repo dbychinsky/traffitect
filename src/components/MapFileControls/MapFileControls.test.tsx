@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MapFileControls } from '#/components/MapFileControls';
 import { useGameModeStore } from '#/gameplay/gameModeStore';
-import { MORNING_RUSH } from '#/gameplay/morningRush';
+import { NORTH_VILLAGE } from '#/gameplay/northVillage';
 import type { ScenarioDefinition } from '#/gameplay/scenarioDefinition';
 import {
     parseMapFile,
@@ -13,7 +13,7 @@ import { createRoadNetwork } from '#/roads/network';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 
 const CUSTOM_SCENARIO: ScenarioDefinition = {
-    ...MORNING_RUSH,
+    ...NORTH_VILLAGE,
     id: 'custom scenario',
     name: 'Custom scenario',
 };
@@ -28,7 +28,7 @@ describe('MapFileControls', () => {
         useGameModeStore.setState({
             mode: 'sandbox',
             sandbox: null,
-            scenario: MORNING_RUSH,
+            scenario: NORTH_VILLAGE,
         });
     });
 
@@ -38,11 +38,11 @@ describe('MapFileControls', () => {
     });
 
     it('imports a road network that can be undone', async () => {
-        importJson(serializeRoadNetworkFile(MORNING_RUSH.initialNetwork));
+        importJson(serializeRoadNetworkFile(NORTH_VILLAGE.initialNetwork));
 
         await waitFor(() =>
             expect(useRoadEditorStore.getState().network).toEqual(
-                MORNING_RUSH.initialNetwork,
+                NORTH_VILLAGE.initialNetwork,
             ),
         );
         expect(useRoadEditorStore.getState().undoStack).toHaveLength(1);
@@ -65,7 +65,7 @@ describe('MapFileControls', () => {
 
         await waitFor(() => expect(confirm).toHaveBeenCalledOnce());
         expect(useGameModeStore.getState().mode).toBe('sandbox');
-        expect(useGameModeStore.getState().scenario).toBe(MORNING_RUSH);
+        expect(useGameModeStore.getState().scenario).toBe(NORTH_VILLAGE);
     });
 
     it('reports an invalid file without changing the map', async () => {

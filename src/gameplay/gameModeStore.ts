@@ -1,5 +1,5 @@
 import { create, type StoreApi, type UseBoundStore } from 'zustand';
-import { MORNING_RUSH } from '#/gameplay/morningRush';
+import { NORTH_VILLAGE } from '#/gameplay/northVillage';
 import type { ScenarioDefinition } from '#/gameplay/scenarioDefinition';
 import type { ScenarioTrafficDemandWeights } from '#/gameplay/scenarioTraffic';
 import type { RoadNetwork } from '#/roads/network';
@@ -79,12 +79,12 @@ function createScenarioEditor(scenario: ScenarioDefinition): EditorSnapshot {
 export const useGameModeStore: UseBoundStore<StoreApi<GameModeState>> =
     create<GameModeState>()((set, get) => ({
         mode: 'sandbox',
-        scenario: MORNING_RUSH,
+        scenario: NORTH_VILLAGE,
         sandbox: null,
         cameraRevision: 0,
         isAutonomousLaneChangingEnabled: false,
         isTrafficLocationsVisible: true,
-        trafficDemandWeights: createDefaultTrafficDemandWeights(MORNING_RUSH),
+        trafficDemandWeights: createDefaultTrafficDemandWeights(NORTH_VILLAGE),
         loadScenario: (scenario) => {
             const { network, undoStack, redoStack } =
                 useRoadEditorStore.getState();

@@ -15,7 +15,7 @@ them yet.
 
 Importing a road network replaces the current roads and can be undone.
 Importing a scenario asks for confirmation, resets traffic, and preserves the
-Sandbox roads, exactly like loading Morning Rush.
+Sandbox roads, exactly like loading North Village.
 An invalid file changes nothing and reports the first problem.
 
 ## Format
@@ -40,6 +40,6 @@ the same edit in the game.
 Road network JSON without the header is still accepted, because earlier versions
 copied networks in that form.
 
-Morning Rush itself is such a file:
-[`morning-rush.json`](../../src/gameplay/scenarios/morning-rush.json).
+North Village itself is such a file:
+[`north-village.json`](../../src/gameplay/scenarios/north-village.json).
 Its content is not defined in code.

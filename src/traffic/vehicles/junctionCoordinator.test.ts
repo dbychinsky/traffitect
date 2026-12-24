@@ -22,7 +22,7 @@ import {
 } from '#/traffic/vehicles/junctionCoordinator';
 import type { TrafficSignalAdmission } from '#/traffic/signals/trafficSignalAdmission';
 import { createCourtesyConfiguration } from '#/traffic/vehicles/junctionCourtesy';
-import { MORNING_RUSH } from '#/gameplay/morningRush';
+import { NARROWING_JUNCTION_NETWORK } from '#/traffic/lanes/narrowingJunction.fixture';
 
 describe('JunctionCoordinator', () => {
     it('admits a safe movement when its priority competitor is blocked by a different occupied movement', () => {
@@ -1996,7 +1996,7 @@ function createOccupiedPriorityJunction(): {
     readonly yielding: LaneConnection;
     readonly occupant: LaneConnection;
 } {
-    const graph = buildLaneGraph(MORNING_RUSH.initialNetwork);
+    const graph = buildLaneGraph(NARROWING_JUNCTION_NETWORK);
     const controls = [
         {
             control: 'yield' as const,

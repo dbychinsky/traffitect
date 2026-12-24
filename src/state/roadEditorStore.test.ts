@@ -990,7 +990,7 @@ describe('useRoadEditorStore', () => {
                     : null;
             editor.selectRoadShape('curved');
             editor.placeRoadPoint({ x: target.x - 5, z: 0 });
-            editor.placeRoadPoint({ x: target.x - 5, z: 5 });
+            editor.placeRoadPoint({ x: target.x - 5, z: 3 });
             editor.updateRoadPreview(target);
             expect(useRoadEditorStore.getState().draft?.previewPoint).toEqual(
                 target,
@@ -1012,6 +1012,23 @@ describe('useRoadEditorStore', () => {
             ).toHaveLength(connectionKind === 'endpoint' ? 2 : 3);
         },
     );
+
+    it('keeps the draft when a road would join at a sharp angle', () => {
+        const editor: RoadEditorState = useRoadEditorStore.getState();
+        editor.placeRoadPoint({ x: -20, z: 0 });
+        editor.placeRoadPoint({ x: 20, z: 0 });
+        const network = useRoadEditorStore.getState().network;
+
+        editor.placeRoadPoint({ x: -10, z: 0 });
+        editor.placeRoadPoint({ x: 30, z: 10 });
+
+        const state: RoadEditorState = useRoadEditorStore.getState();
+        expect(state.network).toBe(network);
+        expect(state.draft?.previewValidation).toEqual({
+            isValid: false,
+            reason: 'junction-too-acute',
+        });
+    });
 
     it('cancels a draft when changing the road shape', () => {
         const roadEditor: RoadEditorState = useRoadEditorStore.getState();

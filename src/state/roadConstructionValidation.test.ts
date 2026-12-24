@@ -6,7 +6,7 @@ import {
     type InsertRoadSegmentResult,
     type RoadNode,
 } from '#/roads/network';
-import type { RoadPreviewValidation } from '#/roads/model';
+import type { RoadPoint, RoadPreviewValidation } from '#/roads/model';
 import {
     createMemoizedRoadConstructionValidator,
     validateRoadConstruction,
@@ -389,3 +389,116 @@ function createTwoRoadNetwork(): RoadNetwork {
 
     return verticalRoad.network;
 }
+
+describe('minimum junction angle', () => {
+    const DEGREES_TO_RADIANS: number = Math.PI / 180;
+    const ACUTE: RoadPreviewValidation = {
+        isValid: false,
+        reason: 'junction-too-acute',
+    };
+
+    function createMainRoad(): RoadNetwork {
+        const result: InsertRoadSegmentResult = insertRoadSegment(
+            createRoadNetwork(),
+            null,
+            { x: -40, z: 0 },
+            null,
+            { x: 40, z: 0 },
+            'two-lane',
+        );
+        if (!result.success) throw new Error('Failed to create the main road.');
+
+        return result.network;
+    }
+
+    function pointAt(degrees: number, distance: number): RoadPoint {
+        return {
+            x: distance * Math.cos(degrees * DEGREES_TO_RADIANS),
+            z: distance * Math.sin(degrees * DEGREES_TO_RADIANS),
+        };
+    }
+
+    function createCandidate(
+        startPoint: RoadPoint,
+        endPoint: RoadPoint,
+        controlPoint?: RoadPoint,
+    ): RoadConstructionCandidate {
+        return {
+            startNodeId: null,
+            startPoint,
+            endNodeId: null,
+            endPoint,
+            profile: 'two-lane',
+            ...(controlPoint === undefined ? {} : { controlPoint }),
+        };
+    }
+
+    it.each([5, 10, 19, 161, 175])(
+        'rejects a road that joins another road at %s degrees',
+        (degrees) => {
+            expect(
+                validateRoadConstruction(
+                    createMainRoad(),
+                    createCandidate({ x: 0, z: 0 }, pointAt(degrees, 35)),
+                ),
+            ).toEqual(ACUTE);
+        },
+    );
+
+    it.each([20, 21, 45, 90, 160])(
+        'accepts a road that joins another road at %s degrees',
+        (degrees) => {
+            expect(
+                validateRoadConstruction(
+                    createMainRoad(),
+                    createCandidate({ x: 0, z: 0 }, pointAt(degrees, 35)),
+                ),
+            ).toEqual({ isValid: true });
+        },
+    );
+
+    it('rejects a crossing that is too sharp', () => {
+        expect(
+            validateRoadConstruction(
+                createMainRoad(),
+                createCandidate(pointAt(195, 35), pointAt(15, 35)),
+            ),
+        ).toEqual(ACUTE);
+    });
+
+    it('measures a curved road by its direction at the junction', () => {
+        const endPoint: RoadPoint = { x: 25, z: 35 };
+
+        expect(
+            validateRoadConstruction(
+                createMainRoad(),
+                createCandidate({ x: 0, z: 0 }, endPoint, pointAt(10, 25)),
+            ),
+        ).toEqual(ACUTE);
+        expect(
+            validateRoadConstruction(
+                createMainRoad(),
+                createCandidate({ x: 0, z: 0 }, endPoint, pointAt(30, 25)),
+            ),
+        ).toEqual({ isValid: true });
+    });
+
+    it('keeps a network with an existing sharp junction editable', () => {
+        const sharp: InsertRoadSegmentResult = insertRoadSegment(
+            createMainRoad(),
+            null,
+            { x: 0, z: 0 },
+            null,
+            pointAt(12, 35),
+            'two-lane',
+        );
+        if (!sharp.success) throw new Error('Failed to create a sharp road.');
+
+        expect(
+            validateRoadConstruction(
+                sharp.network,
+                createCandidate({ x: 0, z: 0 }, { x: 0, z: -30 }),
+            ),
+        ).toEqual({ isValid: true });
+    });
+});

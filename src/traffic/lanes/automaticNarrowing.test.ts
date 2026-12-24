@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MORNING_RUSH } from '#/gameplay/morningRush';
+import { NARROWING_JUNCTION_NETWORK } from '#/traffic/lanes/narrowingJunction.fixture';
 import { resolveAutomaticNarrowing } from '#/traffic/lanes/automaticNarrowing';
 import { resolvePhysicalLaneConnections } from '#/traffic/lanes/laneConnectivity';
 import { buildLaneGraph } from '#/traffic/lanes/laneGraph';
@@ -8,7 +8,7 @@ import { generateAutomaticSignalProgram } from '#/traffic/signals/trafficSignalP
 
 describe('automatic narrowing', () => {
     it('narrows when a safe alternative route preserves the receiving lane', () => {
-        const network = MORNING_RUSH.initialNetwork;
+        const network = NARROWING_JUNCTION_NETWORK;
         const graph = buildLaneGraph({
             ...network,
             nodes: [
@@ -60,7 +60,7 @@ describe('automatic narrowing', () => {
     });
 
     it('applies a safe narrowing assignment when connectivity is preserved', () => {
-        const graph = buildLaneGraph(MORNING_RUSH.initialNetwork);
+        const graph = buildLaneGraph(NARROWING_JUNCTION_NETWORK);
         const automatic = resolvePhysicalLaneConnections(
             graph.lanes,
         ).connections;
@@ -90,7 +90,7 @@ describe('automatic narrowing', () => {
     });
 
     it('retains the original assignment when connectivity cannot be preserved', () => {
-        const graph = buildLaneGraph(MORNING_RUSH.initialNetwork);
+        const graph = buildLaneGraph(NARROWING_JUNCTION_NETWORK);
         const automatic = resolvePhysicalLaneConnections(
             graph.lanes,
         ).connections;
@@ -107,7 +107,7 @@ describe('automatic narrowing', () => {
     });
 
     it('retains the original assignment when turns have no safe trajectories', () => {
-        const graph = buildLaneGraph(MORNING_RUSH.initialNetwork);
+        const graph = buildLaneGraph(NARROWING_JUNCTION_NETWORK);
         const automatic = resolvePhysicalLaneConnections(
             graph.lanes,
         ).connections;

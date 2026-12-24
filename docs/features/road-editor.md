@@ -154,6 +154,10 @@ existing network.
 Optional turn movements with no usable trajectory do not invalidate a different
 usable route.
 
+A new road must meet every other road at 20 degrees or more, measured by the
+direction of each road at the junction.
+Sharper junctions make vehicles block each other or overlap.
+Existing sharp junctions, including imported ones, stay in place.
 Curves whose start and end points lie on the same road segment are rejected.
 They would create an unsupported loop or U-turn in the current lane model.
 An endpoint on a node counts as lying on every segment of that node.

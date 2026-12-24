@@ -128,11 +128,11 @@ export function MapCameraControls(): ReactElement {
     const lastScenarioCameraRevision: RefObject<number> = useRef<number>(0);
     const camera = useThree((state) => state.camera);
     const canvas: HTMLCanvasElement = useThree((state) => state.gl.domElement);
-    const isMorningRush: boolean = useGameModeStore(
+    const isScenarioMode: boolean = useGameModeStore(
         (state) => state.mode === 'scenario',
     );
     const cameraAspectRatio: number = canvas.clientWidth / canvas.clientHeight;
-    const maximumCameraDistance: number = isMorningRush
+    const maximumCameraDistance: number = isScenarioMode
         ? getScenarioCameraMaximumDistance(cameraAspectRatio)
         : CAMERA_MAX_DISTANCE;
     const touchCameraGesture: RefObject<TouchCameraGesture> =

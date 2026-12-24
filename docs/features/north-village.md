@@ -1,9 +1,9 @@
-# Morning Rush
+# North Village
 
-The Game mode panel loads Morning Rush into the existing road editor.
+The Game mode panel loads North Village into the existing road editor.
 The map uses the same road construction, intersection editing and traffic
 controls as Sandbox.
-Select "Load Morning Rush" and confirm the traffic reset to start.
+Select "Load North Village" and confirm the traffic reset to start.
 The scenario starts with the camera at its configured overview.
 
 The game preserves the Sandbox road network and undo and redo history in memory.
@@ -17,17 +17,17 @@ Scenario state and the preserved Sandbox state do not survive a page reload.
 Export the scenario to a [map file](./map-files.md) to keep it.
 
 The scenario is defined by
-[`morning-rush.json`](../../src/gameplay/scenarios/morning-rush.json), not by
+[`north-village.json`](../../src/gameplay/scenarios/north-village.json), not by
 code, and other scenarios can be imported in the same format.
 
 ## Traffic locations and trip relationships
 
-Morning Rush defines four stable semantic traffic locations:
+North Village defines four stable semantic traffic locations:
 
 | Location                                        | Type                | Road access                                                                                      |
 | ----------------------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------ |
 | Residential area (`residential`)                | Residential         | `residential-north-road` at `residential-north`; `residential-south-road` at `residential-south` |
-| Employment area (`employment`)                  | Employment          | `employment-north-road` at `employment-north`; `employment-south-road` at `employment-south`     |
+| Employment area (`employment`)                  | Employment          | `employment-north-road` at `employment-north`; `segment-1` at `employment-south`                 |
 | Western external connection (`west-connection`) | External connection | `western-connection` at `west`                                                                   |
 | Eastern external connection (`east-connection`) | External connection | `eastern-connection` at `east`                                                                   |
 
@@ -53,7 +53,7 @@ The initial origin-destination relationship weights are:
 The collapsible Traffic demand panel lets players set each runtime weight to an
 integer from 0 to 100 and displays its effective percentage of enabled demand.
 The immutable scenario definition retains the defaults shown above.
-The panel is available only in Morning Rush and is collapsed by default.
+The panel is available only in North Village and is collapsed by default.
 These are gameplay tuning values, not traffic survey data.
 Seeded weighted selection makes the request sequence reproducible.
 Traffic intensity changes the overall request frequency; demand weights only
@@ -65,7 +65,9 @@ relationship is disabled.
 
 For example, the western external-to-employment route enters through
 `western-connection`, follows `western-main` to `central-junction`, traverses
-the `bottleneck`, then reaches one of the employment access roads.
+the northern one-way loop, then reaches one of the employment access roads.
+The direct road between `central-junction` and `employment-junction` is one-way
+toward the west, so only westbound traffic can use it.
 Residential trips use either residential access road before joining the
 network toward the employment area.
 
@@ -79,7 +81,7 @@ results; trips are not redirected to other locations.
 Legal route alternatives are balanced across reachable origin and destination
 access-point pairs, rather than always selecting the shortest access pair.
 
-Automatic Morning Rush traffic uses the existing fixed-step generator and
+Automatic North Village traffic uses the existing fixed-step generator and
 collision-safe vehicle spawning.
 Each generated trip uses its selected relationship as the destination.
 Detours preserve the assigned lane position rather than selecting another exit.
@@ -125,6 +127,6 @@ last-known anchor if a referenced node is removed.
 The Show traffic locations checkbox hides labels and access markers without
 changing traffic demand or simulation state.
 The presentation is scenario-only and returns to its visible default after
-loading or restarting Morning Rush.
+loading or restarting North Village.
 The initial scenario camera zooms out on narrow portrait screens to keep all
 four location labels in view.

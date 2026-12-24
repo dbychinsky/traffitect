@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RoadNetwork } from '#/roads/network';
-import { MORNING_RUSH } from '#/gameplay/morningRush';
+import { NORTH_VILLAGE } from '#/gameplay/northVillage';
 import {
     resolveScenarioTrafficRoute,
     resolveTrafficLocationArrivalLanes,
@@ -22,27 +22,27 @@ import type { RoutingStep } from '#/traffic/routing/model';
 describe('scenario traffic locations', () => {
     it('uses stable semantic location IDs and road-boundary access references', () => {
         expect(
-            MORNING_RUSH.trafficLocations.map((location) => location.id),
+            NORTH_VILLAGE.trafficLocations.map((location) => location.id),
         ).toEqual([
             'residential',
             'employment',
             'west-connection',
             'east-connection',
         ]);
-        for (const location of MORNING_RUSH.trafficLocations) {
+        for (const location of NORTH_VILLAGE.trafficLocations) {
             for (const accessPoint of location.accessPoints) {
                 expect(accessPoint).not.toHaveProperty('laneId');
             }
         }
         expect(
             new Set(
-                MORNING_RUSH.trafficLocations.map((location) => location.id),
+                NORTH_VILLAGE.trafficLocations.map((location) => location.id),
             ).size,
-        ).toBe(MORNING_RUSH.trafficLocations.length);
+        ).toBe(NORTH_VILLAGE.trafficLocations.length);
     });
 
     it('keeps location IDs stable when access lanes are rebuilt after a road edit', () => {
-        const network: RoadNetwork = MORNING_RUSH.initialNetwork;
+        const network: RoadNetwork = NORTH_VILLAGE.initialNetwork;
         const editedNetwork: RoadNetwork = {
             ...network,
             nodes: network.nodes.map((node) =>
@@ -69,7 +69,7 @@ describe('scenario traffic locations', () => {
     });
 
     it('resolves residential departures from both current access roads', () => {
-        const network: RoadNetwork = MORNING_RUSH.initialNetwork;
+        const network: RoadNetwork = NORTH_VILLAGE.initialNetwork;
         const graph: LaneGraph = buildLaneGraph(network);
         const location: ScenarioTrafficLocation =
             getTrafficLocation('residential');
@@ -95,7 +95,7 @@ describe('scenario traffic locations', () => {
     });
 
     it('resolves employment arrivals from both current access roads', () => {
-        const network: RoadNetwork = MORNING_RUSH.initialNetwork;
+        const network: RoadNetwork = NORTH_VILLAGE.initialNetwork;
         const graph: LaneGraph = buildLaneGraph(network);
         const location: ScenarioTrafficLocation =
             getTrafficLocation('employment');
@@ -115,11 +115,11 @@ describe('scenario traffic locations', () => {
                             ?.segmentId,
                 ),
             ),
-        ).toEqual(new Set(['employment-north-road', 'employment-south-road']));
+        ).toEqual(new Set(['employment-north-road', 'segment-1']));
     });
 
     it('resolves arrival and departure access at both external connections', () => {
-        const network: RoadNetwork = MORNING_RUSH.initialNetwork;
+        const network: RoadNetwork = NORTH_VILLAGE.initialNetwork;
         const graph: LaneGraph = buildLaneGraph(network);
 
         for (const locationId of ['west-connection', 'east-connection']) {
@@ -137,16 +137,16 @@ describe('scenario traffic locations', () => {
         }
     });
 
-    it('resolves every configured Morning Rush origin-destination relationship', () => {
-        const network: RoadNetwork = MORNING_RUSH.initialNetwork;
+    it('resolves every configured North Village origin-destination relationship', () => {
+        const network: RoadNetwork = NORTH_VILLAGE.initialNetwork;
         const graph: LaneGraph = buildLaneGraph(network);
 
-        for (const relationship of MORNING_RUSH.trafficRelationships) {
+        for (const relationship of NORTH_VILLAGE.trafficRelationships) {
             const resolution: ScenarioTrafficRouteResolution =
                 resolveScenarioTrafficRoute(
                     network,
                     graph,
-                    MORNING_RUSH.trafficLocations,
+                    NORTH_VILLAGE.trafficLocations,
                     relationship.originLocationId,
                     relationship.destinationLocationId,
                 );
@@ -158,7 +158,7 @@ describe('scenario traffic locations', () => {
             resolveScenarioTrafficRoute(
                 network,
                 graph,
-                MORNING_RUSH.trafficLocations,
+                NORTH_VILLAGE.trafficLocations,
                 'west-connection',
                 'employment',
             );
@@ -168,7 +168,7 @@ describe('scenario traffic locations', () => {
                 'western-main',
             );
             expect(getRouteSegmentIds(primaryRoute.route.steps)).toContain(
-                'bottleneck',
+                'segment-8',
             );
         }
     });
@@ -279,8 +279,8 @@ describe('scenario traffic locations', () => {
         const location: ScenarioTrafficLocation =
             getTrafficLocation('west-connection');
         const network: RoadNetwork = {
-            ...MORNING_RUSH.initialNetwork,
-            segments: MORNING_RUSH.initialNetwork.segments.filter(
+            ...NORTH_VILLAGE.initialNetwork,
+            segments: NORTH_VILLAGE.initialNetwork.segments.filter(
                 (segment) => segment.id !== 'western-connection',
             ),
         };
@@ -297,7 +297,7 @@ describe('scenario traffic locations', () => {
             resolveScenarioTrafficRoute(
                 network,
                 graph,
-                MORNING_RUSH.trafficLocations,
+                NORTH_VILLAGE.trafficLocations,
                 location.id,
                 'employment',
             ),
@@ -309,7 +309,7 @@ describe('scenario traffic locations', () => {
     });
 
     it('reports unsupported arrival and departure capabilities explicitly', () => {
-        const network: RoadNetwork = MORNING_RUSH.initialNetwork;
+        const network: RoadNetwork = NORTH_VILLAGE.initialNetwork;
         const graph: LaneGraph = buildLaneGraph(network);
         const arrivalOnlyLocation: ScenarioTrafficLocation = {
             ...getTrafficLocation('west-connection'),
@@ -343,13 +343,13 @@ describe('scenario traffic locations', () => {
     });
 
     it('uses effective Lane Connector restrictions when resolving routes', () => {
-        const network: RoadNetwork = MORNING_RUSH.initialNetwork;
+        const network: RoadNetwork = NORTH_VILLAGE.initialNetwork;
         const graph: LaneGraph = buildLaneGraph(network);
         const initialRoute: ScenarioTrafficRouteResolution =
             resolveScenarioTrafficRoute(
                 network,
                 graph,
-                MORNING_RUSH.trafficLocations,
+                NORTH_VILLAGE.trafficLocations,
                 'west-connection',
                 'employment',
             );
@@ -418,7 +418,7 @@ describe('scenario traffic locations', () => {
             resolveScenarioTrafficRoute(
                 restrictedNetwork,
                 restrictedGraph,
-                MORNING_RUSH.trafficLocations,
+                NORTH_VILLAGE.trafficLocations,
                 'west-connection',
                 'employment',
             );
@@ -438,13 +438,13 @@ describe('scenario traffic locations', () => {
     });
 
     it('resolves the same route deterministically from the current graph', () => {
-        const network: RoadNetwork = MORNING_RUSH.initialNetwork;
+        const network: RoadNetwork = NORTH_VILLAGE.initialNetwork;
         const graph: LaneGraph = buildLaneGraph(network);
         const firstResolution: ScenarioTrafficRouteResolution =
             resolveScenarioTrafficRoute(
                 network,
                 graph,
-                MORNING_RUSH.trafficLocations,
+                NORTH_VILLAGE.trafficLocations,
                 'residential',
                 'employment',
             );
@@ -452,7 +452,7 @@ describe('scenario traffic locations', () => {
             resolveScenarioTrafficRoute(
                 network,
                 graph,
-                MORNING_RUSH.trafficLocations,
+                NORTH_VILLAGE.trafficLocations,
                 'residential',
                 'employment',
             );
@@ -463,7 +463,7 @@ describe('scenario traffic locations', () => {
 
 function getTrafficLocation(locationId: string): ScenarioTrafficLocation {
     const location: ScenarioTrafficLocation | undefined =
-        MORNING_RUSH.trafficLocations.find(
+        NORTH_VILLAGE.trafficLocations.find(
             (candidate) => candidate.id === locationId,
         );
 

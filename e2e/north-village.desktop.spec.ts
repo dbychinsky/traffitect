@@ -8,10 +8,10 @@ import {
     startAndObserveAutomaticTraffic,
 } from './support/editor';
 
-test('loads, edits and restarts Morning Rush without losing Sandbox roads', async ({
+test('loads, edits and restarts North Village without losing Sandbox roads', async ({
     page,
 }, testInfo) => {
-    test.setTimeout(180_000);
+    test.setTimeout(360_000);
     await openCleanEditor(page);
     await selectRoadTool(page, 'Two-lane road');
     await constructRoad(
@@ -25,13 +25,13 @@ test('loads, edits and restarts Morning Rush without losing Sandbox roads', asyn
     const sandbox = await readExportedNetwork(page);
 
     page.once('dialog', (dialog) => void dialog.dismiss());
-    await page.getByRole('button', { name: 'Load Morning Rush' }).click();
+    await page.getByRole('button', { name: 'Load North Village' }).click();
     expect(await readExportedNetwork(page)).toEqual(sandbox);
     page.on('dialog', (dialog) => void dialog.accept());
-    await page.getByRole('button', { name: 'Load Morning Rush' }).click();
+    await page.getByRole('button', { name: 'Load North Village' }).click();
     await expect
         .poll(async () => (await readExportedNetwork(page)).segments.length)
-        .toBe(9);
+        .toBe(16);
     const initial = await readExportedNetwork(page);
     const trafficStart = await startAndObserveAutomaticTraffic(page, testInfo);
     expect(trafficStart.scenarioDemand).not.toBeNull();
@@ -47,7 +47,7 @@ test('loads, edits and restarts Morning Rush without losing Sandbox roads', asyn
     const scenarioDemand = demandSnapshot.scenarioDemand;
     expect(scenarioDemand).not.toBeNull();
     if (scenarioDemand === null) {
-        throw new Error('Morning Rush demand accounting is unavailable.');
+        throw new Error('North Village demand accounting is unavailable.');
     }
 
     const employmentBoundTrips: number = scenarioDemand.relationships
@@ -78,7 +78,7 @@ test('loads, edits and restarts Morning Rush without losing Sandbox roads', asyn
         )?.requestedTrips,
     ).toBeGreaterThan(0);
     expect(scenarioDemand.spawnedTrips).toBeGreaterThan(0);
-    await testInfo.attach('morning-rush-demand-measurement', {
+    await testInfo.attach('north-village-demand-measurement', {
         body: JSON.stringify(
             {
                 elapsedSimulationSeconds: demandSnapshot.simulationTimeSeconds,
@@ -90,7 +90,7 @@ test('loads, edits and restarts Morning Rush without losing Sandbox roads', asyn
         contentType: 'application/json',
     });
     await page.screenshot({
-        path: testInfo.outputPath('morning-rush-traffic.png'),
+        path: testInfo.outputPath('north-village-traffic.png'),
     });
 
     await page.getByRole('button', { name: 'Stop spawning' }).click();
@@ -104,7 +104,7 @@ test('loads, edits and restarts Morning Rush without losing Sandbox roads', asyn
         { x: -4, z: 15 },
         { x: 4, z: 15 },
         'two-lane',
-        10,
+        17,
     );
     const afterRoadEdit = await inspectTrafficSession(page);
     expect(afterRoadEdit.scenarioDemand?.requestedTrips).toBe(requestedAtStop);
@@ -116,7 +116,7 @@ test('loads, edits and restarts Morning Rush without losing Sandbox roads', asyn
     expect(new Set(afterRoadEdit.spawnedVehicleIds).size).toBe(
         afterRoadEdit.spawnedVehicleIds.length,
     );
-    expect((await readExportedNetwork(page)).segments).toHaveLength(10);
+    expect((await readExportedNetwork(page)).segments).toHaveLength(17);
 
     await expect
         .poll(
@@ -130,7 +130,7 @@ test('loads, edits and restarts Morning Rush without losing Sandbox roads', asyn
                     requestedTrips: demand?.requestedTrips ?? 0,
                 };
             },
-            { timeout: 75_000 },
+            { timeout: 180_000 },
         )
         .toEqual({
             activeVehicleCount: 0,

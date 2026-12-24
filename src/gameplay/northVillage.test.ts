@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { MORNING_RUSH } from '#/gameplay/morningRush';
+import { NORTH_VILLAGE } from '#/gameplay/northVillage';
 import { buildLaneGraph } from '#/traffic/lanes/laneGraph';
 
-describe('Morning Rush scenario definition', () => {
+describe('North Village scenario definition', () => {
     it('defines an immutable network with valid connected lanes', () => {
-        const network = MORNING_RUSH.initialNetwork;
+        const network = NORTH_VILLAGE.initialNetwork;
         const nodeIds = new Set(network.nodes.map((node) => node.id));
         const graph = buildLaneGraph(network);
 
-        expect(Object.isFrozen(MORNING_RUSH)).toBe(true);
+        expect(Object.isFrozen(NORTH_VILLAGE)).toBe(true);
         expect(Object.isFrozen(network)).toBe(true);
         expect(Object.isFrozen(network.nodes)).toBe(true);
         expect(Object.isFrozen(network.segments)).toBe(true);

@@ -10,37 +10,52 @@ import {
 /** A lane change reversed within this time brought no benefit. */
 const MINIMUM_LANE_USE_SECONDS: number = 5;
 const SNAPSHOT_INTERVAL_MILLISECONDS: number = 250;
-const REQUIRED_CAUSES: readonly E2ELaneChangeCause[] = [
-    'mandatory-turn',
-    'overtaking',
-    'traffic-distribution',
-];
-
 const SCENARIOS = [
     {
         gameMode: 'Sandbox',
         file: 'lane-change-gameplay-sandbox.json',
         simulationSeconds: 110,
+        requiredCauses: [
+            ['mandatory-turn'],
+            ['overtaking'],
+            ['traffic-distribution'],
+        ],
     },
     {
-        gameMode: 'Morning Rush',
-        file: 'lane-change-gameplay-morning-rush.json',
-        simulationSeconds: 140,
+        gameMode: 'North Village',
+        file: null,
+        simulationSeconds: 180,
+        // Passes are too rare on this map to require one in every run.
+        requiredCauses: [
+            ['mandatory-turn'],
+            ['overtaking', 'traffic-distribution'],
+        ],
     },
-] as const;
+] as const satisfies readonly {
+    readonly gameMode: string;
+    readonly file: string | null;
+    readonly simulationSeconds: number;
+    /** Each group needs a completed lane change from one of its causes. */
+    readonly requiredCauses: readonly (readonly E2ELaneChangeCause[])[];
+}[];
 
-for (const { gameMode, file, simulationSeconds } of SCENARIOS) {
-    test(`${gameMode} traffic changes lanes for every cause in normal gameplay`, async ({
+for (const { gameMode, file, simulationSeconds, requiredCauses } of SCENARIOS) {
+    test(`${gameMode} traffic changes lanes in normal gameplay`, async ({
         page,
     }, testInfo) => {
-        test.setTimeout(420_000);
+        test.setTimeout(540_000);
         const browserErrors = collectBrowserErrors(page);
         await openCleanEditor(page);
-        await importMap(page, file);
-        if (gameMode === 'Morning Rush') {
+        page.on('dialog', (dialog) => void dialog.accept());
+        if (file === null) {
+            await page
+                .getByRole('button', { name: 'Load North Village' })
+                .click();
             await expect(
                 page.getByRole('button', { name: 'Restart scenario' }),
             ).toBeVisible();
+        } else {
+            await importMap(page, file);
         }
         const laneChangeToggle = page.getByRole('checkbox', {
             name: 'Autonomous lane changes (experimental)',
@@ -53,7 +68,7 @@ for (const { gameMode, file, simulationSeconds } of SCENARIOS) {
         const destinationLaneIds: Map<string, string> = new Map();
         let sampleCount: number = 0;
         let snapshot: E2ETrafficSessionSnapshot;
-        const deadline: number = Date.now() + 360_000;
+        const deadline: number = Date.now() + 480_000;
         do {
             snapshot = await inspectTrafficSession(page);
             sampleCount += 1;
@@ -90,10 +105,17 @@ for (const { gameMode, file, simulationSeconds } of SCENARIOS) {
         expect(snapshot.simulationTimeSeconds).toBeGreaterThanOrEqual(
             simulationSeconds,
         );
-        for (const cause of REQUIRED_CAUSES) {
+        for (const causes of requiredCauses) {
+            const completedCount: number = causes.reduce(
+                (total: number, cause: E2ELaneChangeCause) =>
+                    total +
+                    snapshot.laneChangeStatistics.countsByCause[cause]
+                        .completed,
+                0,
+            );
             expect(
-                snapshot.laneChangeStatistics.countsByCause[cause].completed,
-                `completed lane changes caused by ${cause}`,
+                completedCount,
+                `completed lane changes caused by ${causes.join(' or ')}`,
             ).toBeGreaterThan(0);
         }
         expect(snapshot.laneChangeStatistics.countsByCause.manual).toEqual({
@@ -115,7 +137,6 @@ for (const { gameMode, file, simulationSeconds } of SCENARIOS) {
 }
 
 async function importMap(page: Page, file: string): Promise<void> {
-    page.on('dialog', (dialog) => void dialog.accept());
     await page.getByRole('button', { name: 'Import and export' }).click();
     await page
         .getByLabel('Map file')

@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react';
-import { MORNING_RUSH } from '#/gameplay/morningRush';
+import { NORTH_VILLAGE } from '#/gameplay/northVillage';
 import { useGameModeStore } from '#/gameplay/gameModeStore';
 import { HudPanel } from '#/components/Hud/HudPanel';
 import styles from './GameModePanel.module.css';
@@ -48,14 +48,14 @@ export function GameModePanel({
                     onClick={() => {
                         if (
                             window.confirm(
-                                'Load Morning Rush? Current traffic will be reset. Your Sandbox roads will be preserved.',
+                                'Load North Village? Current traffic will be reset. Your Sandbox roads will be preserved.',
                             )
                         ) {
-                            loadScenario(MORNING_RUSH);
+                            loadScenario(NORTH_VILLAGE);
                         }
                     }}
                 >
-                    Load Morning Rush
+                    Load North Village
                 </button>
             ) : (
                 <>

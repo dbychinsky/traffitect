@@ -21,7 +21,7 @@ safe-spawn check.
 The simulation API also accepts a different route for each vehicle.
 Automatic traffic can gradually add up to fifty active vehicles to the shared
 simulation.
-Sandbox and Morning Rush expose an experimental autonomous lane-change toggle,
+Sandbox and North Village expose an experimental autonomous lane-change toggle,
 which is off by default.
 When enabled, it connects mandatory-turn preparation, delay-based traffic
 distribution, overtaking, and returning right to ordinary vehicle simulation.
@@ -116,7 +116,7 @@ imminent.
 Successful changes have a 15-second simulated cooldown; rejected requests use a
 short retry delay, and congested vehicles with no route-compatible lane also
 back off before evaluating again.
-In Sandbox and Morning Rush it runs only with the autonomous lane-change
+In Sandbox and North Village it runs only with the autonomous lane-change
 setting.
 `getLaneChangeStatistics()` reports cumulative requested, completed, and
 cancelled lane changes by cause, with the latest 200 finished maneuvers.
@@ -359,6 +359,11 @@ continuation cannot be filled beyond the available clearance.
 Moving same-movement vehicles do not block their follower, so a free-flowing
 platoon passes without braking, but a stopped one near the lane entry does, so
 the follower waits before the junction instead of stopping inside it.
+Capacity also requires that the vehicle's tail can leave the junction after the
+vehicles already on the lane, or entering it, have closed up at the next stop
+line.
+A moving leader on a short link between two junctions therefore does not let a
+second vehicle in unless both fit.
 An empty receiving lane shorter than the vehicle has no room for it, except when
 it is the last lane of the route: the vehicle completes its route there, so a
 short stub to a dead end does not hold vehicles back at the junction.
@@ -464,7 +469,7 @@ runtime randomness, so fixed-step scenarios remain reproducible.
 These values are simulation parameters and are not traffic-light or
 intersection-priority rules.
 
-In both Sandbox and Morning Rush, road geometry or topology edits through
+In both Sandbox and North Village, road geometry or topology edits through
 construction, removal, splitting, Undo, or Redo reconcile the active simulation
 with the edited graph.
 Lane-movement configuration edits, traffic-signal program edits, and STOP/YIELD

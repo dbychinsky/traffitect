@@ -322,6 +322,7 @@ export type RoadPreviewValidationReason =
     | 'duplicate-segment'
     | 'invalid-node'
     | 'invalid-route'
+    | 'junction-too-acute'
     | 'same-road-segment'
     | 'unsupported-infrastructure'
     | 'unsupported-profile-geometry'

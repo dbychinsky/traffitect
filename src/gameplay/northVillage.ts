@@ -1,4 +1,4 @@
-import morningRushFile from '#/gameplay/scenarios/morning-rush.json';
+import northVillageFile from '#/gameplay/scenarios/north-village.json';
 import type { ScenarioDefinition } from '#/gameplay/scenarioDefinition';
 import { parseScenarioValue } from '#/persistence/mapFile';
 
@@ -7,5 +7,5 @@ import { parseScenarioValue } from '#/persistence/mapFile';
  *
  * Its content lives in a map file with the same format as exported scenarios.
  */
-export const MORNING_RUSH: ScenarioDefinition =
-    parseScenarioValue(morningRushFile);
+export const NORTH_VILLAGE: ScenarioDefinition =
+    parseScenarioValue(northVillageFile);

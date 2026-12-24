@@ -8,13 +8,13 @@ const LOCATION_LABELS: readonly string[] = [
     'Eastern external connection',
 ];
 
-test('opens and exits Morning Rush on mobile', async ({ page }, testInfo) => {
+test('opens and exits North Village on mobile', async ({ page }, testInfo) => {
     await openCleanEditor(page);
     page.on('dialog', (dialog) => void dialog.accept());
-    await page.getByRole('button', { name: 'Load Morning Rush' }).click();
+    await page.getByRole('button', { name: 'Load North Village' }).click();
     await expect
         .poll(async () => (await readExportedNetwork(page)).segments.length)
-        .toBe(9);
+        .toBe(16);
     await expect(
         page.getByRole('checkbox', { name: 'Show traffic locations' }),
     ).toBeChecked();
@@ -65,7 +65,7 @@ test('opens and exits Morning Rush on mobile', async ({ page }, testInfo) => {
     }
     await expect(page.locator('[aria-label$="road access"]')).toHaveCount(6);
     await page.screenshot({
-        path: testInfo.outputPath('morning-rush-mobile.png'),
+        path: testInfo.outputPath('north-village-mobile.png'),
     });
     await page.getByRole('button', { name: 'Return to Sandbox' }).click();
     await expect

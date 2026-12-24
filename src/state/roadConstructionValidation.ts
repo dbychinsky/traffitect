@@ -25,6 +25,7 @@ import {
     type LaneGraph,
 } from '#/traffic/lanes/laneGraph';
 import { findShortestRoute } from '#/traffic/routing/routeFinder';
+import { findAcuteJunctionNodeIds } from '#/roads/junctionAngle';
 import { calculateRoadPathLength } from '#/roads/roadNetworkPrimitives';
 
 /**
@@ -68,6 +69,17 @@ export function validateRoadConstruction(
         return { isValid: false, reason: insertion.error };
     }
 
+    const insertedSegmentIds: ReadonlySet<RoadSegmentId> = new Set(
+        insertion.segments.map((segment) => segment.id),
+    );
+
+    if (
+        findAcuteJunctionNodeIds(insertion.network, insertedSegmentIds).length >
+        0
+    ) {
+        return { isValid: false, reason: 'junction-too-acute' };
+    }
+
     if (findRoadProfileSupportIssues(insertion.network).length > 0) {
         return { isValid: false, reason: 'unsupported-profile-geometry' };
     }
@@ -77,9 +89,6 @@ export function validateRoadConstruction(
     }
 
     const laneGraph: LaneGraph = buildLaneGraph(insertion.network);
-    const insertedSegmentIds: ReadonlySet<RoadSegmentId> = new Set(
-        insertion.segments.map((segment) => segment.id),
-    );
 
     return hasReachableInsertedRoute(laneGraph, insertedSegmentIds)
         ? { isValid: true }

@@ -2,7 +2,7 @@ import { it } from 'vitest';
 import { createAsymmetricGeometryFixtures } from '#/roads/asymmetricGeometryFixtures';
 import { resolveAsymmetricFixtureLaneConnectivity } from '#/traffic/lanes/asymmetricFixtureLanes';
 import { resolvePhysicalLaneConnections } from '#/traffic/lanes/laneConnectivity';
-import { MORNING_RUSH } from '#/gameplay/morningRush';
+import { NARROWING_JUNCTION_NETWORK } from '#/traffic/lanes/narrowingJunction.fixture';
 import { buildLaneGraph } from '#/traffic/lanes/laneGraph';
 
 it('prints asymmetric fixture connectivity diagnostics', () => {
@@ -62,8 +62,8 @@ it('prints asymmetric fixture connectivity diagnostics', () => {
     }
 
     console.log(
-        'morning rush',
-        buildLaneGraph(MORNING_RUSH.initialNetwork).connections.filter(
+        'narrowing junction',
+        buildLaneGraph(NARROWING_JUNCTION_NETWORK).connections.filter(
             (connection) => connection.nodeId === 'employment-junction',
         ),
     );
