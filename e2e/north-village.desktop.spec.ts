@@ -6,6 +6,10 @@ import {
     readExportedNetwork,
     selectRoadTool,
     startAndObserveAutomaticTraffic,
+    loadNorthVillage,
+    openGameModeMenu,
+    restartScenario,
+    returnToSandbox,
 } from './support/editor';
 
 test('loads, edits and restarts North Village without losing Sandbox roads', async ({
@@ -25,10 +29,11 @@ test('loads, edits and restarts North Village without losing Sandbox roads', asy
     const sandbox = await readExportedNetwork(page);
 
     page.once('dialog', (dialog) => void dialog.dismiss());
+    await openGameModeMenu(page);
     await page.getByRole('button', { name: 'Load North Village' }).click();
     expect(await readExportedNetwork(page)).toEqual(sandbox);
     page.on('dialog', (dialog) => void dialog.accept());
-    await page.getByRole('button', { name: 'Load North Village' }).click();
+    await loadNorthVillage(page);
     await expect
         .poll(async () => (await readExportedNetwork(page)).segments.length)
         .toBe(16);
@@ -138,8 +143,8 @@ test('loads, edits and restarts North Village without losing Sandbox roads', asy
             requestedTrips: requestedAtStop,
         });
 
-    await page.getByRole('button', { name: 'Restart scenario' }).click();
+    await restartScenario(page);
     await expect.poll(() => readExportedNetwork(page)).toEqual(initial);
-    await page.getByRole('button', { name: 'Return to Sandbox' }).click();
+    await returnToSandbox(page);
     await expect.poll(() => readExportedNetwork(page)).toEqual(sandbox);
 });

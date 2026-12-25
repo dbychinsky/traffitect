@@ -45,15 +45,7 @@ export function HistoryPanel({
             {content}
         </div>
     ) : (
-        <HudPanel
-            className={
-                className === undefined
-                    ? styles.history
-                    : `${styles.history} ${className}`
-            }
-            isHeaderHidden
-            title="History"
-        >
+        <HudPanel className={className} isHeaderHidden title="History">
             {content}
         </HudPanel>
     );

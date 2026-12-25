@@ -1,12 +1,12 @@
 import { Line } from '@react-three/drei';
 import { useMemo, type ReactElement } from 'react';
-import type { RoadNetwork } from '#/roads/network';
-import { createRoadRenderLayout } from '#/roads/roadGeometry';
+import {
+    createJunctionOutlines,
+    type JunctionOutline,
+} from '#/scene/roads/junctionOutlines';
 import { sceneColors } from '#/shared/theme/colors';
 import { useHudStore } from '#/state/hudStore';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
-
-const SELECTION_LINE_ELEVATION: number = 0.08;
 
 /**
  * Shows junction outlines while Junctions selection is active.
@@ -58,24 +58,4 @@ export function JunctionSelectionOverlay(): ReactElement | null {
             })}
         </group>
     );
-}
-
-interface JunctionOutline {
-    readonly nodeId: string;
-    readonly points: readonly [number, number, number][];
-}
-
-function createJunctionOutlines(
-    network: RoadNetwork,
-): readonly JunctionOutline[] {
-    return createRoadRenderLayout(network).junctions.map((junction) => ({
-        nodeId: junction.nodeId,
-        points: [...junction.points, junction.points[0]].map(
-            (point): [number, number, number] => [
-                point.x,
-                SELECTION_LINE_ELEVATION,
-                point.z,
-            ],
-        ),
-    }));
 }

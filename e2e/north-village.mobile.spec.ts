@@ -1,5 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { openCleanEditor, readExportedNetwork } from './support/editor';
+import {
+    openCleanEditor,
+    openGameModeMenu,
+    readExportedNetwork,
+    loadNorthVillage,
+    returnToSandbox,
+} from './support/editor';
 
 const LOCATION_LABELS: readonly string[] = [
     'Residential area',
@@ -11,13 +17,15 @@ const LOCATION_LABELS: readonly string[] = [
 test('opens and exits North Village on mobile', async ({ page }, testInfo) => {
     await openCleanEditor(page);
     page.on('dialog', (dialog) => void dialog.accept());
-    await page.getByRole('button', { name: 'Load North Village' }).click();
+    await loadNorthVillage(page);
     await expect
         .poll(async () => (await readExportedNetwork(page)).segments.length)
         .toBe(16);
+    await openGameModeMenu(page);
     await expect(
         page.getByRole('checkbox', { name: 'Show traffic locations' }),
     ).toBeChecked();
+    await page.getByRole('button', { name: /^Game mode: / }).click();
     for (const locationLabel of LOCATION_LABELS) {
         const label = page.getByText(locationLabel, { exact: true });
         await expect(label).toBeVisible();
@@ -49,25 +57,22 @@ test('opens and exits North Village on mobile', async ({ page }, testInfo) => {
             ).toBe(true);
         }
 
-        const gameModeBounds = await page
-            .getByRole('region', { name: 'Game mode' })
+        const statusBarBounds = await page
+            .getByRole('banner', { name: 'Map status' })
             .boundingBox();
-        expect(gameModeBounds).not.toBeNull();
-        if (gameModeBounds === null) {
-            throw new Error('Expected mobile game mode panel bounds.');
+        expect(statusBarBounds).not.toBeNull();
+        if (statusBarBounds === null) {
+            throw new Error('Expected mobile status bar bounds.');
         }
-        expect(
-            bounds.x + bounds.width <= gameModeBounds.x ||
-                gameModeBounds.x + gameModeBounds.width <= bounds.x ||
-                bounds.y + bounds.height <= gameModeBounds.y ||
-                gameModeBounds.y + gameModeBounds.height <= bounds.y,
-        ).toBe(true);
+        expect(bounds.y).toBeGreaterThanOrEqual(
+            statusBarBounds.y + statusBarBounds.height,
+        );
     }
     await expect(page.locator('[aria-label$="road access"]')).toHaveCount(6);
     await page.screenshot({
         path: testInfo.outputPath('north-village-mobile.png'),
     });
-    await page.getByRole('button', { name: 'Return to Sandbox' }).click();
+    await returnToSandbox(page);
     await expect
         .poll(async () => (await readExportedNetwork(page)).segments.length)
         .toBe(0);

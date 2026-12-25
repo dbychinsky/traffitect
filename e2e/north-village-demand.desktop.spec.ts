@@ -5,6 +5,9 @@ import {
     openCleanEditor,
     selectRoadTool,
     startAndObserveAutomaticTraffic,
+    loadNorthVillage,
+    restartScenario,
+    returnToSandbox,
 } from './support/editor';
 
 test('edits live demand, resets defaults, and keeps road construction usable', async ({
@@ -13,7 +16,7 @@ test('edits live demand, resets defaults, and keeps road construction usable', a
     test.setTimeout(60_000);
     await openCleanEditor(page);
     page.on('dialog', (dialog) => void dialog.accept());
-    await page.getByRole('button', { name: 'Load North Village' }).click();
+    await loadNorthVillage(page);
     await expect(
         page.getByRole('button', { name: 'Restore Traffic demand' }),
     ).toBeVisible();
@@ -138,7 +141,7 @@ test('edits live demand, resets defaults, and keeps road construction usable', a
         demandAtStop?.requestedTrips,
     );
     expect(demandAfterWaiting?.spawnedTrips).toBe(demandAtStop?.spawnedTrips);
-    await page.getByRole('button', { name: 'Restart scenario' }).click();
+    await restartScenario(page);
     await page.getByRole('button', { name: 'Restore Traffic demand' }).click();
     await expect(
         page.getByRole('slider', {
@@ -150,7 +153,7 @@ test('edits live demand, resets defaults, and keeps road construction usable', a
             name: 'Western external connection to Employment area weight',
         }),
     ).toHaveValue('20');
-    await page.getByRole('button', { name: 'Return to Sandbox' }).click();
+    await returnToSandbox(page);
     await expect(
         page.getByRole('button', { name: 'Restore Traffic demand' }),
     ).toHaveCount(0);

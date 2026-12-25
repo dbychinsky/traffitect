@@ -1,15 +1,15 @@
 import { lazy, Suspense, useState, type ReactElement } from 'react';
-import { BrandHeader } from '#/components/BrandHeader';
 import {
     EditorHud,
     GlobalSettingsPanel,
     HudRightColumn,
     MobileHud,
-    TrafficWindow,
+    HudLeftColumn,
     TrafficDemandPanel,
+    TrafficStatisticsPanel,
+    TrafficWindow,
 } from '#/components/Hud';
 import { useInterfaceLayout } from '#/components/Hud/useInterfaceLayout';
-import { GameModePanel } from '#/components/Hud/GameModePanel';
 import { useGameModeStore } from '#/gameplay/gameModeStore';
 import styles from './App.module.css';
 
@@ -33,9 +33,6 @@ export default function App(): ReactElement {
     const [isLaneOverlayVisible, setLaneOverlayVisible] = useState(false);
     const isTrafficLocationsVisible = useGameModeStore(
         (state) => state.isTrafficLocationsVisible,
-    );
-    const toggleTrafficLocations = useGameModeStore(
-        (state) => state.toggleTrafficLocations,
     );
     const interfaceLayout = useInterfaceLayout();
 
@@ -92,18 +89,13 @@ export default function App(): ReactElement {
                 </Suspense>
             </main>
             <div className={styles.hud}>
-                <GameModePanel
-                    isTrafficLocationsVisible={isTrafficLocationsVisible}
-                    onToggleTrafficLocations={toggleTrafficLocations}
-                />
                 {interfaceLayout === 'mobile' ? (
-                    <>
-                        <MobileHud />
-                        <TrafficDemandPanel />
-                    </>
+                    <MobileHud />
                 ) : (
                     <>
-                        <BrandHeader isCompact />
+                        <HudLeftColumn>
+                            <TrafficStatisticsPanel />
+                        </HudLeftColumn>
                         <EditorHud />
                         <HudRightColumn>
                             <GlobalSettingsPanel

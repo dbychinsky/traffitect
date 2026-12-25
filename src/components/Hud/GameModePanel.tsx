@@ -5,16 +5,16 @@ import { HudPanel } from '#/components/Hud/HudPanel';
 import styles from './GameModePanel.module.css';
 
 interface GameModePanelProps {
-    readonly isTrafficLocationsVisible: boolean;
-    readonly onToggleTrafficLocations: () => void;
+    readonly className?: string;
+    readonly onModeChange?: () => void;
 }
 
 /**
  * Selects the scenario and confirms actions that discard its current edits.
  */
 export function GameModePanel({
-    isTrafficLocationsVisible,
-    onToggleTrafficLocations,
+    className,
+    onModeChange,
 }: GameModePanelProps): ReactElement {
     const mode = useGameModeStore((state) => state.mode);
     const scenarioName = useGameModeStore((state) => state.scenario.name);
@@ -24,12 +24,25 @@ export function GameModePanel({
     const setAutonomousLaneChangingEnabled = useGameModeStore(
         (state) => state.setAutonomousLaneChangingEnabled,
     );
+    const isTrafficLocationsVisible = useGameModeStore(
+        (state) => state.isTrafficLocationsVisible,
+    );
+    const toggleTrafficLocations = useGameModeStore(
+        (state) => state.toggleTrafficLocations,
+    );
     const loadScenario = useGameModeStore((state) => state.loadScenario);
     const restartScenario = useGameModeStore((state) => state.restartScenario);
     const returnToSandbox = useGameModeStore((state) => state.returnToSandbox);
 
     return (
-        <HudPanel title="Game mode" className={styles.root}>
+        <HudPanel
+            title="Game mode"
+            className={
+                className === undefined
+                    ? styles.root
+                    : `${styles.root} ${className}`
+            }
+        >
             <label className={styles.visibilityToggle}>
                 <input
                     checked={isAutonomousLaneChangingEnabled}
@@ -52,6 +65,7 @@ export function GameModePanel({
                             )
                         ) {
                             loadScenario(NORTH_VILLAGE);
+                            onModeChange?.();
                         }
                     }}
                 >
@@ -59,11 +73,10 @@ export function GameModePanel({
                 </button>
             ) : (
                 <>
-                    <p>{scenarioName}</p>
                     <label className={styles.visibilityToggle}>
                         <input
                             checked={isTrafficLocationsVisible}
-                            onChange={onToggleTrafficLocations}
+                            onChange={toggleTrafficLocations}
                             type="checkbox"
                         />
                         Show traffic locations
@@ -77,6 +90,7 @@ export function GameModePanel({
                                 )
                             ) {
                                 restartScenario();
+                                onModeChange?.();
                             }
                         }}
                     >
@@ -91,6 +105,7 @@ export function GameModePanel({
                                 )
                             ) {
                                 returnToSandbox();
+                                onModeChange?.();
                             }
                         }}
                     >

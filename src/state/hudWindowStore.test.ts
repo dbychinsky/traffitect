@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const HUD_WINDOW_STORAGE_KEY: string = 'traffitect.hud-windows.v1';
+const HUD_WINDOW_STORAGE_KEY: string = 'traffitect.hud-windows.v2';
 
 describe('hudWindowStore', () => {
     beforeEach(() => {

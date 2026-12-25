@@ -1,0 +1,91 @@
+.root {
+    position: relative;
+    display: grid;
+    align-content: start;
+    gap: var(--space-1);
+    min-width: 0;
+    margin: 0;
+}
+
+.caption {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-2);
+    color: var(--color-text-primary);
+    font-size: 0.72rem;
+}
+
+.caption output {
+    color: var(--color-text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.plot {
+    position: relative;
+    border-radius: var(--radius-hud-control);
+    touch-action: pan-y;
+}
+
+.plot:focus-visible {
+    outline: 2px solid var(--color-text-primary);
+    outline-offset: 2px;
+}
+
+.plot svg {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+
+.grid {
+    stroke: var(--color-hud-control-border);
+    stroke-width: 1;
+}
+
+.crosshair {
+    stroke: var(--color-text-muted);
+    stroke-width: 1;
+}
+
+.tick {
+    fill: var(--color-text-muted);
+    font-size: 9px;
+    font-variant-numeric: tabular-nums;
+}
+
+.line {
+    fill: none;
+    stroke: var(--color-road-tool-accent);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 2;
+}
+
+.area {
+    fill: var(--color-road-tool-accent);
+    opacity: 0.12;
+}
+
+.marker {
+    fill: var(--color-road-tool-accent);
+    stroke: var(--color-hud-surface);
+    stroke-width: 2;
+}
+
+.empty {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    margin: 0;
+    place-items: center;
+    color: var(--color-text-muted);
+    font-size: 0.72rem;
+}
+
+.visuallyHidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}

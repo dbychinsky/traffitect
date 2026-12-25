@@ -24,6 +24,26 @@ export interface HudToolDefinition {
 }
 
 /**
+ * Describes one top-level entry of the tool dock.
+ */
+export interface HudToolCategoryDefinition {
+    readonly icon: RoadIconKind;
+    readonly id: HudToolCategory;
+}
+
+/**
+ * Lists tool categories in dock order. The position is also the number key.
+ */
+export const HUD_TOOL_CATEGORIES: readonly HudToolCategoryDefinition[] =
+    Object.freeze([
+        { icon: 'straight', id: 'roads' },
+        { icon: 'traffic-light', id: 'junctions' },
+        { icon: 'stop-sign', id: 'signs' },
+        { icon: 'markings', id: 'markings' },
+        { icon: 'remove', id: 'demolition' },
+    ]);
+
+/**
  * Lists currently implemented editor tools by their top-level category.
  */
 export const HUD_TOOLS: readonly HudToolDefinition[] = Object.freeze([

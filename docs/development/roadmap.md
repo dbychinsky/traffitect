@@ -218,8 +218,13 @@ Before enabling autonomous lane changes in Sandbox or North Village:
   statistics with a bounded history.
   Complete.
   See [Traffic Analytics](../features/traffic-analytics.md).
-- A user interface, charts, a heatmap, and scenario goals are not implemented and
-  require separate approval.
+- 021.5b: The Traffic statistics window shows the network metrics and a chart of
+  the flow efficiency in the last ten simulated minutes.
+  The [HUD](./ui-redesign.md) was reworked around a simulation bar, a tool dock,
+  and docked windows.
+  Complete.
+- A heatmap, statistics of selected objects, and scenario goals are not
+  implemented and require separate approval.
 
 ## Deferred and unresolved
 

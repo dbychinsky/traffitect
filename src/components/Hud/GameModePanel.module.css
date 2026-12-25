@@ -1,16 +1,5 @@
 .root {
-    position: absolute;
-    top: 0.5rem;
-    left: 50%;
-    transform: translateX(-50%);
-    display: grid;
     gap: var(--space-2);
-    pointer-events: auto;
-}
-
-.root p {
-    margin: 0;
-    font-size: 0.875rem;
 }
 
 .root button {
@@ -24,6 +13,10 @@
     cursor: pointer;
 }
 
+.root button:hover {
+    border-color: var(--color-road-tool-accent);
+}
+
 .root button:focus-visible {
     outline: 2px solid var(--color-text-primary);
     outline-offset: 2px;
@@ -33,28 +26,12 @@
     display: flex;
     align-items: center;
     gap: var(--space-2);
+    min-height: 2rem;
     color: var(--color-text-primary);
+    white-space: nowrap;
     font-size: 0.75rem;
 }
 
 .visibilityToggle input {
     accent-color: var(--color-hud-control-active);
-}
-
-@media (max-width: 767px) {
-    .root {
-        top: 3rem;
-        left: 4.25rem;
-        max-width: 17rem;
-        transform: none;
-    }
-}
-
-@media (min-width: 768px) and (max-height: 500px) {
-    .root {
-        top: 4rem;
-        left: 4.25rem;
-        max-width: 9.5rem;
-        transform: none;
-    }
 }

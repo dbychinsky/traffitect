@@ -34,7 +34,6 @@ function resetStores(): void {
         activeCategory: null,
         hoveredObject: null,
         isGlobalPanelCollapsed: true,
-        isTrafficPanelCollapsed: true,
         lastToolByCategory: {},
         selectedObject: null,
     });

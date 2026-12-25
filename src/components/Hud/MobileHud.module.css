@@ -95,20 +95,17 @@
     height: 1.1rem;
 }
 
-.historyControls {
+.mapControls {
     position: absolute;
+    display: flex;
+    gap: var(--space-1);
     top: calc(max(var(--space-2), env(safe-area-inset-top)) + 3.25rem);
     left: max(var(--space-2), env(safe-area-inset-left));
     z-index: 12;
     pointer-events: auto;
 }
 
-.historyControls > div {
-    display: flex;
-    gap: var(--space-1);
-}
-
-.historyControls :global(button) {
+.mapControls :global(button) {
     width: 2.75rem;
     height: 2.75rem;
 }

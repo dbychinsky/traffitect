@@ -1,176 +1,39 @@
-.root {
-    display: grid;
-    gap: 0.35rem;
-    width: min(190px, calc(100vw - 1rem));
-    padding: 0.5rem;
-    --toolbar-text-padding: 0.25rem;
-    border: 1px solid rgb(91 113 127 / 82%);
-    border-radius: 0.65rem;
-    background:
-        linear-gradient(145deg, rgb(17 31 42 / 96%), rgb(20 35 47 / 94%)),
-        var(--color-panel-surface);
-    box-shadow:
-        0 1.5rem 3rem rgb(0 0 0 / 36%),
-        inset 0 0 2rem rgb(93 136 160 / 8%);
-    backdrop-filter: blur(16px);
-    pointer-events: auto;
-}
-
-.title {
-    margin: 0;
-    padding-inline: var(--toolbar-text-padding);
-    color: var(--color-text-primary);
-    font-size: 0.8rem;
-    font-weight: 800;
-    letter-spacing: 0.03em;
-    line-height: 1.1;
-    text-transform: uppercase;
-}
-
-.group {
-    display: grid;
-    gap: 0.35rem;
-    min-width: 0;
-    padding: 0.4rem;
-    width: 100%;
-    border: 1px solid rgb(91 113 127 / 72%);
-    border-radius: 0.55rem;
-    background: rgb(13 27 38 / 52%);
-}
-
-.roadTypeGroup {
-    gap: 0.35rem;
-    padding: 0.45rem;
-}
-
-.sectionHeader {
-    display: flex;
-    align-items: center;
-    gap: 0.3rem;
-    margin: 0;
-    padding-inline: var(--toolbar-text-padding);
-    color: var(--color-text-primary);
-    font-size: 0.65rem;
-    letter-spacing: 0.02em;
-    text-transform: uppercase;
+.headerIcon,
+.icon {
+    flex: 0 0 auto;
+    fill: none;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 2.5;
 }
 
 .headerIcon {
     width: 0.9rem;
     height: 0.9rem;
-    flex: 0 0 auto;
-    fill: none;
-    stroke: currentColor;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-    stroke-width: 2.5;
-}
-
-.roadTypeOptions,
-.directionOptions,
-.historyOptions {
-    display: grid;
-    gap: 0.3rem;
-    min-width: 0;
-    width: 100%;
-}
-
-.roadTypeOptions,
-.directionOptions,
-.historyOptions {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.option,
-.snappingControl {
-    border: 1px solid rgb(91 113 127 / 72%);
-    color: var(--color-text-primary);
-    cursor: pointer;
-    background: rgb(18 33 45 / 72%);
-    min-width: 0;
-    max-width: 100%;
-    transition:
-        background-color 120ms ease,
-        border-color 120ms ease,
-        box-shadow 120ms ease,
-        opacity 120ms ease;
-}
-
-.option {
-    display: grid;
-    min-height: 2.1rem;
-    place-items: center;
-    border-radius: 0.4rem;
-}
-
-.directionOptions .option {
-    min-height: 2rem;
-}
-
-.wideOption {
-    width: 100%;
-    min-height: 2rem;
-}
-
-.option:hover:not(:disabled),
-.snappingControl:hover:not(:disabled) {
-    border-color: var(--color-road-tool-accent);
-    background: rgb(67 137 174 / 36%);
-}
-
-.option[aria-pressed='true'] {
-    border-color: var(--color-road-tool-accent);
-    background: rgb(67 137 174 / 58%);
-    box-shadow: 0 0 0.75rem rgb(67 137 174 / 32%);
-}
-
-.option:disabled,
-.snappingControl:disabled {
-    cursor: not-allowed;
-    opacity: 0.38;
 }
 
 .icon {
     width: 1.3rem;
     height: 1.3rem;
-    flex: 0 0 auto;
-    fill: none;
-    stroke: currentColor;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-    stroke-width: 2.5;
-}
-
-.roadTypeOptions .icon {
-    width: 1.55rem;
-    height: 1.55rem;
-}
-
-.directionOptions .icon,
-.historyOptions .icon,
-.wideOption .icon {
-    width: 1.55rem;
-    height: 1.55rem;
 }
 
 .snappingControl {
     display: flex;
-    width: 100%;
     min-height: 2rem;
     align-items: center;
-    justify-content: space-between;
+    gap: var(--space-2);
     padding: 0.2rem 0.3rem;
-    border-color: transparent;
-    border-radius: 0.55rem;
+    border: 0;
+    border-radius: var(--radius-hud-control);
     background: transparent;
+    color: var(--color-text-primary);
+    cursor: pointer;
 }
 
-.snappingControl:hover:not(:disabled),
-.snappingControl[aria-pressed='true'],
-.snappingControl[aria-pressed='false'] {
-    border-color: transparent;
-    background: transparent;
-    box-shadow: none;
+.snappingControl:focus-visible {
+    outline: 2px solid var(--color-text-primary);
+    outline-offset: 2px;
 }
 
 .switchTrack {
@@ -178,11 +41,11 @@
     width: 1.9rem;
     height: 1.05rem;
     align-items: center;
-    justify-content: flex-start;
     padding: 0.1rem;
-    border: 1px solid var(--color-road-tool-accent);
+    border: 1px solid var(--color-hud-control-border);
     border-radius: 2rem;
-    background: rgb(67 137 174 / 70%);
+    background: var(--color-hud-control);
+    transition: background-color 120ms ease;
 }
 
 .switchThumb {
@@ -190,73 +53,21 @@
     height: 0.75rem;
     border-radius: 50%;
     background: var(--color-text-primary);
-    box-shadow: 0 0 0.3rem rgb(255 255 255 / 45%);
     transition: transform 120ms ease;
+}
+
+.snappingControl[aria-pressed='true'] .switchTrack {
+    border-color: var(--color-road-tool-accent);
+    background: var(--color-hud-control-active);
 }
 
 .snappingControl[aria-pressed='true'] .switchThumb {
     transform: translateX(0.75rem);
 }
 
-.snappingControl[aria-pressed='false'] .switchTrack {
-    border-color: rgb(91 113 127 / 72%);
-    background: rgb(18 33 45 / 72%);
-}
-
-.snappingControl[aria-pressed='false'] .switchThumb {
-    transform: none;
-}
-
-.option:focus-visible,
-.snappingControl:focus-visible {
-    outline: 2px solid var(--color-text-primary);
-    outline-offset: 2px;
-}
-
-@media (max-width: 48rem) {
-    .root {
-        width: min(190px, calc(100vw - 1rem));
-        max-height: calc(100dvh - 1rem);
-        padding: 0.45rem;
-    }
-
-    .title {
-        font-size: 0.8rem;
-    }
-
-    .group,
-    .roadTypeGroup {
-        gap: 0.3rem;
-        padding: 0.35rem;
-    }
-
-    .sectionHeader {
-        font-size: 0.65rem;
-    }
-
-    .headerIcon {
-        width: 0.9rem;
-        height: 0.9rem;
-    }
-
-    .option {
-        min-height: 2rem;
-    }
-
-    .directionOptions .option,
-    .wideOption {
-        min-height: 1.9rem;
-    }
-
-    .roadTypeOptions .icon {
-        width: 1.5rem;
-        height: 1.5rem;
-    }
-
-    .directionOptions .icon,
-    .historyOptions .icon,
-    .wideOption .icon {
-        width: 1.5rem;
-        height: 1.5rem;
+@media (prefers-reduced-motion: reduce) {
+    .switchTrack,
+    .switchThumb {
+        transition: none;
     }
 }

@@ -1,14 +1,19 @@
 import { expect, test } from '@playwright/test';
-import { openCleanEditor } from './support/editor';
+import {
+    openCleanEditor,
+    openGameModeMenu,
+    loadNorthVillage,
+    returnToSandbox,
+} from './support/editor';
 
 test('keeps North Village demand controls usable on mobile', async ({
     page,
 }, testInfo) => {
     await openCleanEditor(page);
     page.on('dialog', (dialog) => void dialog.accept());
-    await page.getByRole('button', { name: 'Load North Village' }).click();
+    await loadNorthVillage(page);
     const demandWindow = page.getByRole('button', {
-        name: 'Restore Traffic demand',
+        name: 'Open traffic demand',
     });
     await expect(demandWindow).toBeVisible();
     await demandWindow.click();
@@ -42,12 +47,15 @@ test('keeps North Village demand controls usable on mobile', async ({
     });
     await page.getByRole('button', { name: 'Reset defaults' }).click();
     await expect(residentialSlider).toHaveValue('50');
+    await openGameModeMenu(page);
     await page
         .getByRole('checkbox', { name: 'Show traffic locations' })
         .uncheck();
+    await page.getByRole('button', { name: /^Game mode: / }).click();
+    await demandWindow.click();
     await expect(residentialSlider).toHaveValue('50');
-    await page.getByRole('button', { name: 'Return to Sandbox' }).click();
+    await returnToSandbox(page);
     await expect(
-        page.getByRole('button', { name: 'Restore Traffic demand' }),
+        page.getByRole('button', { name: 'Open traffic demand' }),
     ).toHaveCount(0);
 });

@@ -4,12 +4,13 @@
 }
 
 .root button {
-    border: 1px solid var(--color-panel-border);
-    border-radius: var(--radius-panel);
-    background: var(--color-panel-surface);
+    border: 1px solid var(--color-hud-control-border);
+    border-radius: var(--radius-hud-control);
+    background: var(--color-hud-control);
     color: var(--color-text-primary);
     cursor: pointer;
     font: inherit;
+    font-size: 0.75rem;
     padding: var(--space-2) var(--space-4);
 }
 

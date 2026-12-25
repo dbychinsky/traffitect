@@ -40,6 +40,47 @@ export async function openCleanEditor(page: Page): Promise<void> {
 }
 
 /**
+ * Opens the menu that holds scenario and simulation options.
+ */
+export async function openGameModeMenu(page: Page): Promise<void> {
+    const toggle = page.getByRole('button', { name: /^Game mode: / });
+
+    if ((await toggle.getAttribute('aria-expanded')) !== 'true') {
+        await toggle.click();
+    }
+    await expect(page.getByRole('region', { name: 'Game mode' })).toBeVisible();
+}
+
+/**
+ * Loads North Village through the game mode menu.
+ *
+ * The caller accepts the confirmation dialog.
+ */
+export async function loadNorthVillage(page: Page): Promise<void> {
+    await openGameModeMenu(page);
+    await page.getByRole('button', { name: 'Load North Village' }).click();
+    await expect(
+        page.getByRole('button', { name: 'Game mode: North Village' }),
+    ).toBeVisible();
+}
+
+/**
+ * Restarts the active scenario through the game mode menu.
+ */
+export async function restartScenario(page: Page): Promise<void> {
+    await openGameModeMenu(page);
+    await page.getByRole('button', { name: 'Restart scenario' }).click();
+}
+
+/**
+ * Leaves the active scenario through the game mode menu.
+ */
+export async function returnToSandbox(page: Page): Promise<void> {
+    await openGameModeMenu(page);
+    await page.getByRole('button', { name: 'Return to Sandbox' }).click();
+}
+
+/**
  * Selects a road profile through the Roads catalogue.
  */
 export async function selectRoadTool(
@@ -349,6 +390,19 @@ export function collectBrowserErrors(page: Page): BrowserError[] {
 }
 
 /**
+ * Expands the Traffic window when it is collapsed.
+ */
+export async function openTrafficWindow(page: Page): Promise<void> {
+    const openTraffic = page.getByRole('button', {
+        name: 'Open traffic controls',
+    });
+
+    if (await openTraffic.isVisible()) {
+        await openTraffic.click();
+    }
+}
+
+/**
  * Starts automatic traffic at high intensity and verifies a real spawn.
  */
 export async function startAndObserveAutomaticTraffic(
@@ -356,12 +410,7 @@ export async function startAndObserveAutomaticTraffic(
     testInfo: TestInfo,
     intensity: 'high' | 'low' | 'normal' = 'high',
 ): Promise<E2ETrafficSessionSnapshot> {
-    const expandTrafficWindow = page.getByRole('button', {
-        name: 'Expand traffic window',
-    });
-    if (await expandTrafficWindow.isVisible()) {
-        await expandTrafficWindow.click();
-    }
+    await openTrafficWindow(page);
     await page.getByRole('button', { name: 'Automatic traffic' }).click();
     const intensitySlider = page.getByRole('slider', {
         name: 'Traffic intensity',

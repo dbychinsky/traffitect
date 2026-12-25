@@ -149,6 +149,20 @@ export function calculateTrafficMetrics(
 }
 
 /**
+ * Derives the network metrics of one finished history interval.
+ */
+export function calculateHistorySampleMetrics(
+    sample: TrafficHistorySample,
+): TrafficMetrics {
+    return calculateTrafficMetrics(
+        sample.network,
+        sample.endSeconds - sample.startSeconds,
+        sample.activeVehicles,
+        sample.congestedVehicles,
+    );
+}
+
+/**
  * Divides two values, or returns null when the quotient is undefined.
  */
 export function divide(dividend: number, divisor: number): number | null {

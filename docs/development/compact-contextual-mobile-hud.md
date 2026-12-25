@@ -28,8 +28,9 @@ disclosure.
 Their existing explicit mobile confirmation actions remain available where
 applicable.
 
-The top status bar contains FPS, region, vehicle count, and the available
-pause/resume action.
+The top status bar contains the game mode menu, FPS, flow efficiency, vehicle
+count, and the start, pause, or resume action.
+The efficiency and vehicle count open the Traffic statistics and Traffic windows.
 The permanent Traffitect title is not shown on mobile.
 Undo and Redo are separate compact buttons without a History window.
 Camera navigation is revealed by one compact icon button.

@@ -2,13 +2,13 @@
 
 ## Scope
 
-This milestone replaces the persistent left-side tool and traffic stacks with
-independent compact HUD windows around the 3D viewport.
-It preserves all existing editor, routing, simulation, road-marking, and
+The first milestone replaced the persistent left-side tool and traffic stacks
+with independent compact HUD windows around the 3D viewport.
+Checkpoint 021.5b reworked the layout after the pattern of city builders such as
+Cities: Skylines 2: simulation controls and tools form one row at the bottom, and
+information windows are docked at the sides.
+Both changes preserve all editor, routing, simulation, road-marking, and
 traffic-sign behavior.
-
-The milestone does not add new road profiles, traffic rules, signs, route
-generation, camera behavior, road geometry, or simulation controls.
 
 ## Previous Interface Problems
 
@@ -21,37 +21,53 @@ large panel despite being contextual operations.
 
 ## Control Inventory and Migration
 
-| Existing control                                | Redesigned location                        |
-| ----------------------------------------------- | ------------------------------------------ |
-| Road profiles                                   | Roads catalogue                            |
-| Straight and curved shape                       | Road settings panel                        |
-| One-way and two-way direction                   | Road settings panel                        |
-| Road magnet                                     | Road settings panel                        |
-| Road section removal                            | Demolition catalogue                       |
-| STOP and YIELD placement/removal                | Signs catalogue and sign settings          |
-| Crosswalk placement/move/removal/restore        | Markings catalogue and crosswalk settings  |
-| Undo and redo                                   | Independent bottom-right History panel     |
-| Automatic/manual traffic mode                   | Expandable Traffic window                  |
-| Traffic intensity and fleet actions             | Expanded automatic Traffic window          |
-| Route A/B selection and endpoint/fleet controls | Expanded manual Traffic window             |
-| Lane overlay                                    | Development Diagnostics panel              |
-| Network import/export                           | Compact JSON button beside status settings |
+| Control                                         | Location                                  |
+| ----------------------------------------------- | ----------------------------------------- |
+| Road profiles                                   | Roads catalogue                           |
+| Straight and curved shape                       | Road settings panel                       |
+| One-way and two-way direction                   | Road settings panel                       |
+| Road magnet                                     | Road settings panel                       |
+| Road section removal                            | Remove catalogue                          |
+| STOP and YIELD placement/removal                | Signs catalogue and sign settings         |
+| Crosswalk placement/move/removal/restore        | Markings catalogue and crosswalk settings |
+| Undo and redo                                   | Bottom-right History panel                |
+| Start, pause, and resume                        | Simulation bar and Traffic window         |
+| Automatic/manual traffic mode                   | Traffic window                            |
+| Traffic intensity and fleet actions             | Traffic window, automatic mode            |
+| Route A/B selection and endpoint/fleet controls | Traffic window, manual mode               |
+| Map selection and scenario options              | Game mode menu in the title bar           |
+| Network statistics and efficiency chart         | Traffic statistics window                 |
+| Lane overlay                                    | Interface settings, development builds    |
+| Map import/export                               | Folder button in the status strip         |
 
 ## Workspace Layout
 
-- Top-left: compact Traffitect identity.
-- Left edge: four-button category rail for Roads, Markings, Signs, and
-  Remove. Each button shows an icon and a caption.
-- Beside the rail: one category catalogue at a time.
-- Bottom-left: active road, crosswalk, or traffic-sign settings only.
-- Top-right: one right-edge column holding a status strip (display frame
-  rate, region, JSON tools, and settings) above the Traffic window.
-- The JSON tools button is available in development and production builds.
-  Development-only lane diagnostics remain in Interface settings.
-- Bottom-right: persistent History window.
+- Top-left: title bar with the game mode menu.
+  The docked Traffic statistics window is below it.
+- Top-right: status strip with the display frame rate, region, map files, and
+  settings.
+  The docked Traffic window and, in a scenario, the Traffic demand window are
+  below it.
+- Bottom-left: simulation bar with start, pause, or resume, the simulation time,
+  the vehicle count, and the flow efficiency.
+  The last two open the Traffic and Traffic statistics windows.
+- Bottom centre: tool dock with Roads, Junctions, Signs, Markings, and Remove.
+- Above the dock: the catalogue of the open category and the settings of the
+  active tool.
+- Bottom-right: History panel.
 
-The bottom centre has no placeholder because no existing simulation controls
-belong there.
+Windows stay docked in their column until the player drags them by the header.
+"Reset layout" in Interface settings docks them again.
+A column scrolls when its windows do not fit.
+
+Small screens use a status bar at the top and the tool dock at the bottom.
+The status bar has the game mode menu and buttons for statistics, traffic,
+traffic demand, and start or pause.
+Only one of these windows is open at a time.
+
+| Desktop                                                | Mobile                                               |
+| ------------------------------------------------------ | ---------------------------------------------------- |
+| ![Statistics on desktop](images/ui-021-5b-desktop.png) | ![Statistics on mobile](images/ui-021-5b-mobile.png) |
 
 ## UI Architecture
 
@@ -59,8 +75,11 @@ belong there.
 
 - open category;
 - last selected tool per category;
-- collapsed Traffic window;
 - collapsed Diagnostics window.
+
+`src/state/hudWindowStore.ts` holds the position and collapsed state of each
+window per layout and saves them in the browser.
+`ManagedHudPanel` is the shell of every such window.
 
 It never owns road network, marking, sign, routing, or simulation data.
 `roadEditorStore`, `vehicleRoutingStore`, and `vehicleDemoStore` remain the
@@ -80,26 +99,27 @@ R3F scene input.
 Escape first cancels a construction draft, then exits an active editor mode,
 then closes the contextual catalogue.
 Ctrl+Z, Ctrl+Y, R, and curved-road Enter behavior remain available.
+P starts, pauses, or resumes the simulation.
+The keys 1 to 5 open the tool categories.
 
 ## Tool Selection Hierarchy
 
 The primary tool path contains exactly two levels:
 
-1. Category rail.
+1. Tool dock.
 2. Catalogue tool.
 
 Selecting a road, sign, crosswalk, or demolition tool takes two clicks from a
 normal workspace.
-Tool-specific actions and parameters are adjacent in the settings panel.
+Tool-specific actions and parameters are beside the catalogue.
 Switching or closing a category cancels an incompatible editor action through
 the existing store cancellation APIs.
 
 ## Traffic Window
 
-The collapsed Traffic window displays the active vehicle count (with the
-fleet limit in Automatic mode), a chevron that expands it, and the existing
-pause or resume command while vehicles are running or paused.
-Its expanded Automatic mode keeps the intensity selector, spawn interval,
+The collapsed Traffic window shows only its header, because the simulation bar
+has the vehicle count and the pause command.
+Its Automatic mode has the intensity selector, spawn interval,
 start, stop-spawning, pause/resume, and reset controls.
 Stopping spawning remains a distinct action from pausing simulation.
 
@@ -130,7 +150,7 @@ The diagnostics button is available only in development builds.
 Reopening a category reactivates its remembered tool.
 The catalogue close button cancels the active editor tool.
 
-## Visual Comparison
+## Visual Comparison of the First Milestone
 
 The old workspace used a fixed-width left stack containing an expanded traffic
 panel and an expanded all-in-one road toolbar.
@@ -147,9 +167,7 @@ tool and expanded Automatic traffic):
 
 ![Compact HUD with crosswalk tool and expanded traffic](images/ui-redesign-crosswalk-traffic-automatic-1366.jpg)
 
-The captures below were taken before this visual pass and still show the
-earlier styling.
-They must be refreshed before manual acceptance.
+The captures below show the first milestone.
 
 - ![Road settings](images/ui-redesign-road-settings.png)
 - ![Marking catalogue](images/ui-redesign-marking-catalogue.png)
@@ -164,8 +182,9 @@ They must be refreshed before manual acceptance.
 
 Focused React tests cover category selection, catalogue closing, road tool
 selection, crosswalk actions, Escape ordering, pointer isolation, traffic
-collapse, collapsed pause, manual Route A/B switching, route configuration
-preservation, catalogue close cancelling the editor, remembered tool
+collapse, manual Route A/B switching, route configuration preservation,
+window docking and dragging, simulation control, keyboard shortcuts, the game
+mode menu, the statistics window, the mobile overlays, catalogue close cancelling the editor, remembered tool
 reactivation, and the status strip.
 
 Manual browser review covers:
@@ -177,7 +196,7 @@ Manual browser review covers:
 - collapsed and expanded traffic modes;
 - 1280 by 720, 1366 by 768, 1920 by 1080, and 2560 by 1440 viewports.
 
-The measurements below predate the second visual pass and must be retaken.
+The measurements below describe the first milestone.
 
 At 1280 by 720, the expanded Traffic panel measures about 258 by 376px,
 Diagnostics about 150 by 46px, the category rail about 50 by 182px, and
@@ -186,13 +205,13 @@ The right-side panels retain a 14px horizontal gap in the expanded state.
 
 ## Known Limitations
 
-- Panels are intentionally fixed to edge positions.
-  Dragging, resizing, docking, and detachable windows remain out of scope.
+- Windows cannot be resized, and a moved window returns to its column only
+  through "Reset layout".
 - Diagnostics are a development-only area because the underlying controls are
   development-only.
 - Tooltips currently use native button titles.
   A richer tooltip primitive can be added without changing the tool registry.
-- No pause or speed controls are added in the empty bottom-centre region.
+- The simulation has no speed control.
 
 ## Manual Acceptance Checklist
 

@@ -1,0 +1,87 @@
+.root {
+    width: min(18rem, calc(100vw - 1rem));
+}
+
+.content {
+    display: grid;
+    gap: var(--space-2);
+    max-height: calc(100dvh - 12rem);
+    overflow-y: auto;
+}
+
+.metrics {
+    display: grid;
+    align-content: start;
+    gap: var(--space-2);
+}
+
+.status {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: 0.68rem;
+    line-height: 1.35;
+}
+
+.headline {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-2);
+    color: var(--color-text-primary);
+    font-size: 0.75rem;
+}
+
+.headlineValue {
+    font-size: 1.75rem;
+    font-weight: 650;
+    line-height: 1;
+}
+
+.values {
+    display: grid;
+    margin: 0;
+}
+
+.metric {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: 0.28rem 0;
+    border-top: 1px solid var(--color-hud-control-border);
+    font-size: 0.72rem;
+}
+
+.metric dt {
+    color: var(--color-text-muted);
+}
+
+.metric dd {
+    margin: 0;
+    color: var(--color-text-primary);
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+/* A short landscape screen has room beside the values, not below them. */
+@media (orientation: landscape) and (max-height: 32rem) {
+    .root {
+        width: min(36rem, calc(100vw - 1rem));
+        max-width: calc(100vw - 1rem);
+    }
+
+    .content {
+        max-height: calc(100dvh - 10.5rem);
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: var(--space-4);
+    }
+
+    .metrics {
+        gap: var(--space-1);
+    }
+
+    .metric {
+        padding: 0.12rem 0;
+    }
+}

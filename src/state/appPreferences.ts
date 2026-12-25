@@ -3,7 +3,7 @@
  */
 export const APP_PREFERENCE_STORAGE_KEYS = {
     constructionInput: 'traffitect.construction-input.v1',
-    hudWindows: 'traffitect.hud-windows.v1',
+    hudWindows: 'traffitect.hud-windows.v2',
     interfaceLayout: 'traffitect.interface-layout.v1',
 } as const;
 

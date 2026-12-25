@@ -1,13 +1,26 @@
-.root {
+.root :global(.hud-panel-header) {
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+}
+
+.root :global(.hud-panel-header):active {
+    cursor: grabbing;
+}
+
+.docked {
+    position: relative;
+}
+
+.floating {
     position: fixed;
     top: 0;
     left: 0;
     z-index: 20;
     transform: translate(var(--managed-window-x), var(--managed-window-y));
-    touch-action: none;
 }
 
-.dragSurface {
+.content {
     min-width: 0;
 }
 
@@ -17,9 +30,5 @@
 }
 
 .root :global([data-hud-drag-handle]) {
-    cursor: grab;
-}
-
-.root :global([data-hud-drag-handle]):active {
-    cursor: grabbing;
+    cursor: inherit;
 }

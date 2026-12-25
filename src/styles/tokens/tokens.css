@@ -17,8 +17,8 @@
   --primitive-spacing-4: 16px;
   --primitive-spacing-5: 20px;
   --primitive-radius-panel: 12px;
-  --primitive-radius-hud: 6px;
-  --primitive-radius-hudControl: 4px;
+  --primitive-radius-hud: 8px;
+  --primitive-radius-hudControl: 6px;
   --primitive-shadow-panel: 0px 16px 48px 0px color(srgb 0 0 0 / 0.18);
   --semantic-color-scenarioLocation-residential: var(--primitive-color-moss500);
   --semantic-color-scenarioLocation-employment: var(--primitive-color-blue500);

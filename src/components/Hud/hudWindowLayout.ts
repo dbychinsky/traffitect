@@ -14,7 +14,8 @@ export type HudWindowId =
     | 'touch-settings'
     | 'tools'
     | 'traffic'
-    | 'traffic-demand';
+    | 'traffic-demand'
+    | 'traffic-statistics';
 
 /**
  * Stores a viewport-relative top-left position in CSS pixels.
@@ -35,6 +36,14 @@ export interface HudWindowObstacle {
 }
 
 const HUD_WINDOW_COLLISION_GAP: number = 8;
+
+/**
+ * Places mobile windows directly below the status bar.
+ */
+export const MOBILE_HUD_WINDOW_POSITION: HudWindowPosition = Object.freeze({
+    x: 8,
+    y: 60,
+});
 
 /**
  * Provides a position that keeps a window fully reachable in the viewport.

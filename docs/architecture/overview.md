@@ -25,12 +25,14 @@ The application starts in `src/main.tsx`.
 
 `App` composes the scene and compact HUD:
 
-- `BrandHeader` provides the compact project identity.
 - `CityScene` owns the React Three Fiber `Canvas` and its scene contents.
 - `EditorHud` owns category selection, contextual catalogues, active-tool
   settings, history controls, and editor keyboard shortcuts.
-- `TrafficWindow` exposes existing traffic controls only when expanded.
-- `GlobalSettingsPanel` groups development-only diagnostics.
+- `HudLeftColumn` holds the title bar with the game mode menu and the docked
+  `TrafficStatisticsPanel`.
+- `HudRightColumn` holds the status strip and the docked `TrafficWindow` and
+  `TrafficDemandPanel`.
+- `MobileHud` replaces these parts on small screens.
 
 The scene reports its initial readiness through `useViewStore`.
 This store holds only UI-relevant readiness state.
@@ -627,6 +629,8 @@ vehicle data.
   `src/traffic/analytics/` observes the fixed steps and collects
   [traffic statistics](../features/traffic-analytics.md); `trafficMetrics.ts`
   owns the formulas.
+  `src/scene/vehicles/trafficStatisticsPublisher.ts` copies the network metrics
+  to `trafficStatisticsStore` for the HUD at most once per second.
   `src/traffic/vehicles/vehicleRouteReconciliation.ts` owns the pure geometry
   comparisons and route rebuilding used when the network is edited.
   `src/traffic/vehicles/trafficDiagnostics.ts` summarizes waiting, blocked, and
@@ -774,6 +778,7 @@ vehicle data.
 - `src/components/Hud/` contains compact edge-panel presentation components.
   `HudPanel` isolates pointer and wheel input from the R3F scene.
   `editorToolRegistry.ts` provides the typed two-level editor catalogue.
+  `ManagedHudPanel` is the shell of every movable and collapsible window.
 
 ### State Management
 
@@ -781,9 +786,13 @@ vehicle data.
 - `src/state/roadEditorStore.ts` owns the draft state and the road network.
 - `src/state/roadEditorHelpers.ts` contains pure preview, snapping, and magnet
   calculations used by the store actions.
-- `src/state/hudStore.ts` stores only selected HUD category/tool and collapsed
-  panel state.
+- `src/state/hudStore.ts` stores only the selected HUD category and tool and
+  whether diagnostics are open.
   It does not duplicate editor, routing, network, or simulation state.
+- `src/state/hudWindowStore.ts` stores window positions and collapsed states per
+  layout in the browser.
+- `src/state/trafficStatisticsStore.ts` holds the latest statistics snapshot for
+  the HUD.
 - `vehicleRoutingStore` contains route UI state only.
   It does not own LaneGraph data or simulation state.
   The lane graph is rebuilt from the current `RoadNetwork` when required.

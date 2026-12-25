@@ -587,53 +587,59 @@ function RoadSettings({
 
     return (
         <SettingsPanel layout={layout} title="Road settings">
-            <div
-                aria-label="Road shape"
-                className={styles.settingGroup}
-                role="group"
-            >
-                <div className={styles.iconRow}>
-                    <HudIconButton
-                        ariaLabel="Straight construction"
-                        icon="straight"
-                        isActive={selectedRoadShape === 'straight'}
-                        onClick={() => selectRoadShape('straight')}
-                    />
-                    <HudIconButton
-                        ariaLabel="Curved construction"
-                        icon="curved"
-                        isActive={selectedRoadShape === 'curved'}
-                        onClick={() => selectRoadShape('curved')}
-                    />
+            <div className={styles.settingRow}>
+                <div
+                    aria-label="Road shape"
+                    className={styles.settingGroup}
+                    role="group"
+                >
+                    <div className={styles.iconRow}>
+                        <HudIconButton
+                            ariaLabel="Straight construction"
+                            icon="straight"
+                            isActive={selectedRoadShape === 'straight'}
+                            onClick={() => selectRoadShape('straight')}
+                        />
+                        <HudIconButton
+                            ariaLabel="Curved construction"
+                            icon="curved"
+                            isActive={selectedRoadShape === 'curved'}
+                            onClick={() => selectRoadShape('curved')}
+                        />
+                    </div>
                 </div>
-            </div>
-            <div
-                aria-label="Road direction"
-                className={styles.settingGroup}
-                role="group"
-            >
-                <div className={styles.iconRow}>
-                    <HudIconButton
-                        ariaLabel="Two-way road"
-                        icon="two-way"
-                        isActive={!isOneWayRoadProfile(selectedRoadProfile)}
-                        onClick={() => {
-                            if (isOneWayRoadProfile(selectedRoadProfile)) {
-                                toggleOneWayRoad();
+                <div
+                    aria-label="Road direction"
+                    className={styles.settingGroup}
+                    role="group"
+                >
+                    <div className={styles.iconRow}>
+                        <HudIconButton
+                            ariaLabel="Two-way road"
+                            icon="two-way"
+                            isActive={!isOneWayRoadProfile(selectedRoadProfile)}
+                            onClick={() => {
+                                if (isOneWayRoadProfile(selectedRoadProfile)) {
+                                    toggleOneWayRoad();
+                                }
+                            }}
+                        />
+                        <HudIconButton
+                            ariaLabel="One-way road"
+                            icon="one-way"
+                            isActive={isOneWayRoadProfile(selectedRoadProfile)}
+                            isDisabled={
+                                selectedRoadProfile === 'one-way-one-lane' ||
+                                isAsymmetricRoadProfile(selectedRoadProfile)
                             }
-                        }}
-                    />
-                    <HudIconButton
-                        ariaLabel="One-way road"
-                        icon="one-way"
-                        isActive={isOneWayRoadProfile(selectedRoadProfile)}
-                        isDisabled={
-                            selectedRoadProfile === 'one-way-one-lane' ||
-                            isAsymmetricRoadProfile(selectedRoadProfile)
-                        }
-                        onClick={toggleOneWayRoad}
-                    />
+                            onClick={toggleOneWayRoad}
+                        />
+                    </div>
                 </div>
+                <SnappingControl
+                    enabled={isRoadMagnetEnabled}
+                    onToggle={() => setRoadMagnetEnabled(!isRoadMagnetEnabled)}
+                />
             </div>
             {isAsymmetricRoadProfile(selectedRoadProfile) ? (
                 <div
@@ -654,10 +660,6 @@ function RoadSettings({
                     />
                 </div>
             ) : null}
-            <SnappingControl
-                enabled={isRoadMagnetEnabled}
-                onToggle={() => setRoadMagnetEnabled(!isRoadMagnetEnabled)}
-            />
         </SettingsPanel>
     );
 }

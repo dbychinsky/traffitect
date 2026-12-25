@@ -3,11 +3,6 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { GameModePanel } from '#/components/Hud/GameModePanel';
 import { useGameModeStore } from '#/gameplay/gameModeStore';
 
-const EMPTY_PROPS = {
-    isTrafficLocationsVisible: true,
-    onToggleTrafficLocations: () => undefined,
-};
-
 afterEach(() => {
     useGameModeStore.setState({
         isAutonomousLaneChangingEnabled: false,
@@ -17,7 +12,7 @@ afterEach(() => {
 
 describe('GameModePanel autonomous lane change control', () => {
     it('is off by default and can be toggled in Sandbox', () => {
-        render(<GameModePanel {...EMPTY_PROPS} />);
+        render(<GameModePanel />);
         const toggle = screen.getByRole('checkbox', {
             name: 'Autonomous lane changes (experimental)',
         });
@@ -36,7 +31,7 @@ describe('GameModePanel autonomous lane change control', () => {
             isAutonomousLaneChangingEnabled: true,
             mode: 'scenario',
         });
-        render(<GameModePanel {...EMPTY_PROPS} />);
+        render(<GameModePanel />);
         const toggle = screen.getByRole('checkbox', {
             name: 'Autonomous lane changes (experimental)',
         });

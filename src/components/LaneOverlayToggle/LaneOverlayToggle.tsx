@@ -17,7 +17,7 @@ export function LaneOverlayToggle({
         <button
             aria-label="Toggle lane overlay"
             aria-pressed={isEnabled}
-            className={`${styles.root} lane-overlay-toggle`}
+            className={styles.root}
             type="button"
             onClick={onToggle}
         >

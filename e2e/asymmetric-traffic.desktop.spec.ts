@@ -92,7 +92,9 @@ test('A10 verifies automatic traffic movement and controls on a straight 1+2 roa
     await attachTrafficEvidence(page, testInfo, 'straight-1-plus-2-traffic');
 
     await page.getByRole('button', { name: 'Pause', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Resume' })).toBeVisible();
+    await expect(
+        page.getByRole('button', { name: 'Resume', exact: true }),
+    ).toBeVisible();
     const pausedSnapshot = await inspectTrafficSession(page);
     const pausedState = getObservableTrafficState(pausedSnapshot);
     const remainsPaused = await page.evaluate(async () => {
@@ -168,8 +170,8 @@ test('A10 preserves paused live traffic across road construction, Undo and Redo'
     await constructRoad(
         page,
         testInfo,
-        { x: 10, z: 8 },
-        { x: 18, z: 8 },
+        { x: -18, z: -8 },
+        { x: -10, z: -8 },
         'two-lane',
         2,
     );

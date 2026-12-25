@@ -1,5 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { useGameModeStore } from '#/gameplay/gameModeStore';
+import { NORTH_VILLAGE } from '#/gameplay/northVillage';
 import { createRoadNetwork } from '#/roads/network';
 import { PERPENDICULAR_T_JUNCTION_NETWORK } from '#/roads/junctionRounding.fixture';
 import {
@@ -8,6 +10,8 @@ import {
 } from '#/scene/input/fixedCrosshairPosition';
 import { MobileHud } from '#/components/Hud/MobileHud';
 import { useHudStore } from '#/state/hudStore';
+import { useHudWindowStore } from '#/state/hudWindowStore';
+import { useInterfaceLayoutStore } from '#/state/interfaceLayoutStore';
 import { useLaneConnectorStore } from '#/state/laneConnectorStore';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 import { useApproachPriorityStore } from '#/state/approachPriorityStore';
@@ -15,10 +19,11 @@ import { useTouchPointerPresentationStore } from '#/state/touchPointerPresentati
 
 describe('MobileHud', () => {
     beforeEach(() => {
+        useInterfaceLayoutStore.setState({ preference: 'mobile' });
+        useHudWindowStore.setState({ layouts: {} });
         useHudStore.setState({
             activeCategory: null,
             hoveredObject: null,
-            isTrafficPanelCollapsed: true,
             lastToolByCategory: {},
             selectedObject: null,
         });
@@ -348,5 +353,45 @@ describe('MobileHud', () => {
         expect(
             screen.getByRole('group', { name: 'History controls' }),
         ).toBeInTheDocument();
+    });
+
+    it('shows one overlay at a time and always opens it expanded', () => {
+        render(<MobileHud />);
+
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Open traffic statistics' }),
+        );
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Collapse Traffic statistics' }),
+        );
+        expect(screen.queryByText('Average trip time')).not.toBeInTheDocument();
+
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Open traffic controls' }),
+        );
+        expect(
+            screen.queryByRole('region', { name: 'Traffic statistics' }),
+        ).not.toBeInTheDocument();
+
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Open traffic statistics' }),
+        );
+        expect(screen.getByText('Average trip time')).toBeInTheDocument();
+    });
+
+    it('offers traffic demand only in a scenario', () => {
+        render(<MobileHud />);
+        expect(
+            screen.queryByRole('button', { name: 'Open traffic demand' }),
+        ).not.toBeInTheDocument();
+
+        act(() => useGameModeStore.getState().loadScenario(NORTH_VILLAGE));
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Open traffic demand' }),
+        );
+        expect(
+            screen.getByRole('region', { name: 'Traffic demand' }),
+        ).toBeInTheDocument();
+        act(() => useGameModeStore.getState().returnToSandbox());
     });
 });

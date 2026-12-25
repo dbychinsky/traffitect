@@ -1,75 +1,97 @@
 import type { ReactElement } from 'react';
+import { GameModeMenu } from '#/components/Hud/GameModeMenu';
+import { formatEfficiency } from '#/components/Hud/trafficStatisticsFormat';
 import { useFrameRate } from '#/components/Hud/useFrameRate';
-import { useRoadEditorStore } from '#/state/roadEditorStore';
-import {
-    useVehicleDemoStore,
-    type VehicleDemoCommand,
-    type VehicleDemoStatus,
-} from '#/state/vehicleDemoStore';
+import { useSimulationControl } from '#/components/Hud/useSimulationControl';
 import { RoadIcon } from '#/components/RoadToolbar/RoadIcon';
+import { useTrafficStatisticsStore } from '#/state/trafficStatisticsStore';
+import { useVehicleDemoStore } from '#/state/vehicleDemoStore';
 import styles from './MobileStatusBar.module.css';
 
 /**
- * Combines minimum map and simulation status without obscuring the map.
+ * Identifies the one overlay that a small screen shows at a time.
+ */
+export type MobileOverlay =
+    | 'game-mode'
+    | 'options'
+    | 'traffic'
+    | 'traffic-demand'
+    | 'traffic-statistics';
+
+interface MobileStatusBarProps {
+    readonly overlay: MobileOverlay | null;
+    readonly onToggleOverlay: (overlay: MobileOverlay) => void;
+}
+
+/**
+ * Combines the map menu, the simulation command, and the key traffic figures
+ * without obscuring the map.
  */
 export function MobileStatusBar({
-    isTrafficVisible,
-    onOpenTraffic,
-}: {
-    readonly isTrafficVisible: boolean;
-    readonly onOpenTraffic: () => void;
-}): ReactElement {
+    overlay,
+    onToggleOverlay,
+}: MobileStatusBarProps): ReactElement {
     const frameRate: number | null = useFrameRate();
-    const regionId: string = useRoadEditorStore(
-        (state) => state.mapSettings.regionId,
-    );
     const activeVehicleCount: number = useVehicleDemoStore(
         (state) => state.activeVehicleCount,
     );
-    const vehicleStatus: VehicleDemoStatus = useVehicleDemoStore(
-        (state) => state.status,
+    const efficiency: number | null = useTrafficStatisticsStore(
+        (state) => state.snapshot?.network.efficiency ?? null,
     );
-    const requestCommand: (
-        command: Exclude<VehicleDemoCommand, 'none'>,
-    ) => void = useVehicleDemoStore((state) => state.requestCommand);
-    const canPause: boolean =
-        vehicleStatus === 'running' || vehicleStatus === 'spawn-blocked';
-    const canResume: boolean = vehicleStatus === 'paused';
+    const control = useSimulationControl();
+    const isTrafficOpen: boolean = overlay === 'traffic';
+    const isStatisticsOpen: boolean = overlay === 'traffic-statistics';
 
     return (
-        <header className={styles.root} data-hud-window-obstacle>
-            <div className={styles.metrics} aria-label="Map status">
-                <span role="status">
-                    {frameRate === null ? '-- FPS' : `${frameRate} FPS`}
-                </span>
-                <span>{regionId}</span>
-                <button
-                    aria-expanded={isTrafficVisible}
-                    aria-label={
-                        isTrafficVisible
-                            ? 'Close traffic controls'
-                            : 'Open traffic controls'
-                    }
-                    type="button"
-                    onClick={onOpenTraffic}
-                >
-                    {activeVehicleCount} cars
-                </button>
-                {canPause || canResume ? (
-                    <button
-                        aria-label={
-                            canPause ? 'Pause simulation' : 'Resume simulation'
-                        }
-                        className={styles.simulationControl}
-                        type="button"
-                        onClick={() =>
-                            requestCommand(canPause ? 'pause' : 'resume')
-                        }
-                    >
-                        <RoadIcon kind={canPause ? 'pause' : 'play'} />
-                    </button>
-                ) : null}
-            </div>
+        <header
+            aria-label="Map status"
+            className={styles.root}
+            data-hud-window-obstacle
+        >
+            <GameModeMenu
+                isOpen={overlay === 'game-mode'}
+                onOpenChange={() => onToggleOverlay('game-mode')}
+            />
+            <span className={styles.frameRate} role="status">
+                {frameRate === null ? '-- FPS' : `${frameRate} FPS`}
+            </span>
+            <button
+                aria-expanded={isStatisticsOpen}
+                aria-label={
+                    isStatisticsOpen
+                        ? 'Close traffic statistics'
+                        : 'Open traffic statistics'
+                }
+                className={styles.figure}
+                type="button"
+                onClick={() => onToggleOverlay('traffic-statistics')}
+            >
+                <RoadIcon kind="chart" />
+                {formatEfficiency(efficiency)}
+            </button>
+            <button
+                aria-expanded={isTrafficOpen}
+                aria-label={
+                    isTrafficOpen
+                        ? 'Close traffic controls'
+                        : 'Open traffic controls'
+                }
+                className={styles.figure}
+                type="button"
+                onClick={() => onToggleOverlay('traffic')}
+            >
+                <RoadIcon kind="vehicle" />
+                {activeVehicleCount}
+            </button>
+            <button
+                aria-label={control.label}
+                className={styles.command}
+                disabled={!control.isAvailable}
+                type="button"
+                onClick={control.run}
+            >
+                <RoadIcon kind={control.icon} />
+            </button>
         </header>
     );
 }

@@ -10,15 +10,18 @@ export type RoadIconKind =
     | 'arrow-left'
     | 'arrow-right'
     | 'camera'
+    | 'chart'
     | 'chevron-down'
     | 'chevron-up'
     | 'close'
     | 'editing'
+    | 'file'
     | 'straight'
     | 'curved'
     | 'straight-four'
     | 'crosswalk'
     | 'curved-four'
+    | 'demand'
     | 'drag'
     | 'history'
     | 'lane-lines'
@@ -43,7 +46,8 @@ export type RoadIconKind =
     | 'traffic-light'
     | 'yield-line'
     | 'yield-sign'
-    | 'two-way';
+    | 'two-way'
+    | 'vehicle';
 
 /** Renders a semantic SVG icon used by the road toolbar. */
 export function RoadIcon({
@@ -122,6 +126,44 @@ export function RoadIcon({
             <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
                 <path d="M8 16h8l3-5h10l3 5h8v22H8z" />
                 <circle cx="24" cy="27" r="7" />
+            </svg>
+        );
+    }
+
+    if (kind === 'chart') {
+        return (
+            <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
+                <path d="M8 8v32h32" />
+                <path d="M14 31l8-10 7 6 10-14" />
+            </svg>
+        );
+    }
+
+    if (kind === 'demand') {
+        return (
+            <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
+                <circle cx="12" cy="24" r="4" />
+                <path d="M17 21l15-9M17 27l15 9" />
+                <path d="M26 10l7 1-2 7M31 30l2 7-7 1" />
+            </svg>
+        );
+    }
+
+    if (kind === 'file') {
+        return (
+            <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
+                <path d="M8 38V12h11l4 5h17v21Z" />
+            </svg>
+        );
+    }
+
+    if (kind === 'vehicle') {
+        return (
+            <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
+                <path d="M7 32v-8l5-3 4-8h16l4 8 5 3v8Z" />
+                <circle cx="15" cy="33" r="4" />
+                <circle cx="33" cy="33" r="4" />
+                <path d="M12 21h24" />
             </svg>
         );
     }

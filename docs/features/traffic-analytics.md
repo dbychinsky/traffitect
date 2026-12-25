@@ -2,8 +2,9 @@
 
 The simulation collects traffic statistics in Sandbox and in scenarios such as
 North Village.
-There is no user interface yet; statistics are available to code through
-`VehicleSimulation.getTrafficStatistics()` and
+The [Traffic statistics window](#user-interface) shows the network statistics.
+Road, lane, and intersection statistics have no interface yet; code reads them
+through `VehicleSimulation.getTrafficStatistics()` and
 `VehicleSimulation.getTrafficHistory()`.
 Collection only observes vehicles and never influences them.
 
@@ -86,6 +87,35 @@ Elements without vehicles during an interval are omitted.
 - A vehicle that waits for a removed road stays active and accumulates delay.
 - A vehicle that is removed without arriving is not a completed trip.
 - Statistics are not saved to map files.
+
+## User Interface
+
+The Traffic statistics window is available in Sandbox and in scenarios.
+Open it with the "Flow" button in the simulation bar, or in the status bar on a
+small screen.
+It can be moved and collapsed like the other windows.
+
+It shows the network metrics of the table above, except the average trip delay,
+and a line chart of the efficiency of each history interval in the last ten
+simulated minutes.
+Pointing at the chart, or focusing it and pressing the arrow keys, shows single
+values.
+A visually hidden table offers the same values to screen readers.
+
+- An em dash means that a metric has no value yet.
+- An interval without vehicles leaves a gap in the line.
+- While the simulation is paused, the values stay and the window says so.
+- After a restart or reset, the window returns to its empty state.
+- After a road edit, trips and the chart continue.
+
+The interface does not calculate statistics.
+`TrafficStatisticsPublisher` copies them from the frame loop to
+`trafficStatisticsStore` at most once per second, and only when the simulation
+clock moved, the network was edited, or traffic was reset.
+React therefore does not render per frame, and a paused simulation causes no
+updates.
+
+There is no heatmap and no statistics for a selected road or intersection.
 
 ## Performance
 

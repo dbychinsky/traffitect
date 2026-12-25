@@ -1,6 +1,7 @@
 # North Village
 
-The Game mode panel loads North Village into the existing road editor.
+The game mode menu beside the game title loads North Village into the existing
+road editor.
 The map uses the same road construction, intersection editing and traffic
 controls as Sandbox.
 Select "Load North Village" and confirm the traffic reset to start.
@@ -54,6 +55,7 @@ The collapsible Traffic demand panel lets players set each runtime weight to an
 integer from 0 to 100 and displays its effective percentage of enabled demand.
 The immutable scenario definition retains the defaults shown above.
 The panel is available only in North Village and is collapsed by default.
+On a small screen, the "Open traffic demand" button opens it.
 These are gameplay tuning values, not traffic survey data.
 Seeded weighted selection makes the request sequence reproducible.
 Traffic intensity changes the overall request frequency; demand weights only

@@ -10,6 +10,10 @@ import {
     startAndObserveAutomaticTraffic,
     type BrowserError,
     worldToCanvasPoint,
+    loadNorthVillage,
+    openGameModeMenu,
+    openTrafficWindow,
+    restartScenario,
 } from './support/editor';
 
 const AUTONOMOUS_LANE_CHANGE_LABEL: string =
@@ -31,6 +35,7 @@ test('Sandbox preserves active destinations and traffic during toggles and road 
     const browserErrors: BrowserError[] = collectBrowserErrors(page);
     await openCleanEditor(page);
 
+    await openGameModeMenu(page);
     const autonomousLaneChanges = page.getByRole('checkbox', {
         name: AUTONOMOUS_LANE_CHANGE_LABEL,
     });
@@ -54,6 +59,7 @@ test('Sandbox preserves active destinations and traffic during toggles and road 
         ),
     ).toBe(true);
 
+    await openGameModeMenu(page);
     await autonomousLaneChanges.check();
     await expect(autonomousLaneChanges).toBeChecked();
     const afterEnable = await inspectTrafficSession(page);
@@ -74,7 +80,7 @@ test('Sandbox preserves active destinations and traffic during toggles and road 
         page,
         testInfo,
         { x: 14, z: 0 },
-        { x: 14, z: 8 },
+        { x: 14, z: -8 },
         'two-lane',
         2,
     );
@@ -103,11 +109,12 @@ test('North Village compares matched traffic with autonomy disabled and enabled'
     const browserErrors: BrowserError[] = collectBrowserErrors(page);
     await openCleanEditor(page);
 
+    await openGameModeMenu(page);
     const autonomousLaneChanges = page.getByRole('checkbox', {
         name: AUTONOMOUS_LANE_CHANGE_LABEL,
     });
     await expect(autonomousLaneChanges).not.toBeChecked();
-    await loadNorthVillage(page);
+    await confirmAndLoadNorthVillage(page);
 
     const disabledTrial: TrafficTrial = await runTrafficTrial(
         page,
@@ -116,7 +123,8 @@ test('North Village compares matched traffic with autonomy disabled and enabled'
     );
 
     page.once('dialog', (dialog) => void dialog.accept());
-    await page.getByRole('button', { name: 'Restart scenario' }).click();
+    await restartScenario(page);
+    await openGameModeMenu(page);
     await expect(autonomousLaneChanges).not.toBeChecked();
     await autonomousLaneChanges.check();
 
@@ -178,12 +186,13 @@ for (const gameMode of ['Sandbox', 'North Village'] as const) {
         const browserErrors: BrowserError[] = collectBrowserErrors(page);
         await openCleanEditor(page);
 
+        await openGameModeMenu(page);
         const autonomousLaneChanges = page.getByRole('checkbox', {
             name: AUTONOMOUS_LANE_CHANGE_LABEL,
         });
         await expect(autonomousLaneChanges).not.toBeChecked();
         if (gameMode === 'North Village') {
-            await loadNorthVillage(page);
+            await confirmAndLoadNorthVillage(page);
         }
 
         const roadOffset: number = gameMode === 'Sandbox' ? 0 : 12;
@@ -247,6 +256,7 @@ for (const gameMode of ['Sandbox', 'North Village'] as const) {
             )
             .toHaveLength(0);
 
+        await openGameModeMenu(page);
         await autonomousLaneChanges.check();
         await expect(autonomousLaneChanges).toBeChecked();
         const enabledTrial: ManualTrafficDistributionTrial =
@@ -322,9 +332,9 @@ interface ManualTrafficDistributionRoute {
     readonly sourceLane: E2ERoadNetworkSnapshot['lanes'][number];
 }
 
-async function loadNorthVillage(page: Page): Promise<void> {
+async function confirmAndLoadNorthVillage(page: Page): Promise<void> {
     page.once('dialog', (dialog) => void dialog.accept());
-    await page.getByRole('button', { name: 'Load North Village' }).click();
+    await loadNorthVillage(page);
     await expect(
         page.getByText('North Village', { exact: true }),
     ).toBeVisible();
@@ -334,12 +344,7 @@ async function configureManualTrafficDistributionRoute(
     page: Page,
     route: ManualTrafficDistributionRoute,
 ): Promise<void> {
-    const expandTrafficWindow = page.getByRole('button', {
-        name: 'Expand traffic window',
-    });
-    if (await expandTrafficWindow.isVisible()) {
-        await expandTrafficWindow.click();
-    }
+    await openTrafficWindow(page);
     await page.getByRole('button', { name: 'Manual routes' }).click();
     const routeStart = route.sourceLane.centerline[0];
     const routeDestination = route.destinationLane.centerline.at(-1);
@@ -738,7 +743,9 @@ async function runTrafficTrial(
             performanceStartedAtMilliseconds,
         );
     await pauseTrafficAt(page, COMPARISON_SIMULATION_SECONDS);
-    await expect(page.getByRole('button', { name: 'Resume' })).toBeVisible();
+    await expect(
+        page.getByRole('button', { name: 'Resume', exact: true }),
+    ).toBeVisible();
     const finalSnapshot: E2ETrafficSessionSnapshot =
         await inspectTrafficSession(page);
     expect(finalSnapshot.blockingDiagnostics.deadlockedVehicleIds).toEqual([]);
@@ -778,7 +785,7 @@ async function pauseTrafficAt(
     simulationSeconds: number,
 ): Promise<void> {
     const pauseButton = await page
-        .getByRole('button', { name: 'Pause' })
+        .getByRole('button', { name: 'Pause', exact: true })
         .elementHandle();
     await page.waitForFunction(
         ({ button, targetSeconds }) => {

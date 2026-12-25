@@ -118,7 +118,6 @@ export interface HudState {
     readonly activeCategory: HudToolCategory | null;
     readonly hoveredObject: HudObjectSelection | null;
     readonly isGlobalPanelCollapsed: boolean;
-    readonly isTrafficPanelCollapsed: boolean;
     readonly lastToolByCategory: Readonly<
         Partial<Record<HudToolCategory, HudToolId>>
     >;
@@ -130,7 +129,6 @@ export interface HudState {
     selectCategory: (category: HudToolCategory) => void;
     selectTool: (category: HudToolCategory, tool: HudToolId) => void;
     toggleGlobalPanel: () => void;
-    toggleTrafficPanel: () => void;
 }
 
 /**
@@ -141,7 +139,6 @@ export const useHudStore: UseBoundStore<StoreApi<HudState>> =
         activeCategory: null,
         hoveredObject: null,
         isGlobalPanelCollapsed: true,
-        isTrafficPanelCollapsed: true,
         lastToolByCategory: {},
         selectedObject: null,
         closeCatalogue: () =>
@@ -186,9 +183,5 @@ export const useHudStore: UseBoundStore<StoreApi<HudState>> =
         toggleGlobalPanel: () =>
             set((state) => ({
                 isGlobalPanelCollapsed: !state.isGlobalPanelCollapsed,
-            })),
-        toggleTrafficPanel: () =>
-            set((state) => ({
-                isTrafficPanelCollapsed: !state.isTrafficPanelCollapsed,
             })),
     }));

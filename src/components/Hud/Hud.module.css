@@ -2,7 +2,7 @@
     display: grid;
     gap: var(--space-1);
     width: max-content;
-    max-width: min(20rem, calc(100vw - 1rem));
+    max-width: calc(100vw - 1rem);
     padding: var(--space-2);
     border-radius: var(--radius-hud);
     background: var(--color-hud-surface);
@@ -69,29 +69,56 @@
     height: 1.15rem;
 }
 
-.rightColumn {
+.column {
     position: absolute;
-    top: var(--space-2);
-    right: var(--space-2);
-    bottom: calc(var(--space-2) + 3.5rem);
+    bottom: calc(2 * var(--space-2) + 3.75rem);
     z-index: 10;
     display: flex;
-    width: 15rem;
+    width: 18rem;
     flex-direction: column;
     align-items: stretch;
     gap: var(--space-2);
-    overflow-y: auto;
+    overflow: hidden auto;
     pointer-events: none;
     scrollbar-width: thin;
 }
 
-.rightColumn > * {
-    width: 100%;
-    max-width: none;
+/* The scroll container would cut the shadows along its edges. */
+.column > * {
     flex: 0 0 auto;
+    box-shadow: none;
 }
 
-.rightColumn > :global(.managed-hud-window) {
-    width: max-content;
-    max-width: min(20rem, calc(100vw - 1rem));
+/* Lets the last window scroll clear of the tool shelf on small screens. */
+.column::after {
+    flex: 0 0 10rem;
+    content: '';
+}
+
+.column > :not(:global(.managed-hud-window)) {
+    width: 100%;
+    max-width: none;
+}
+
+.rightColumn {
+    top: var(--space-2);
+    right: var(--space-2);
+}
+
+.leftColumn {
+    top: calc(2 * var(--space-2) + 2.75rem);
+    left: var(--space-2);
+}
+
+/* The menu of the title bar opens above docked and floating windows. */
+.titleBar {
+    position: absolute;
+    top: var(--space-2);
+    left: var(--space-2);
+    z-index: 12;
+    display: flex;
+    align-items: center;
+    border-radius: var(--radius-hud);
+    background: var(--color-hud-surface);
+    box-shadow: var(--shadow-panel);
 }

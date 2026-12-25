@@ -1,0 +1,41 @@
+import { create, type StoreApi, type UseBoundStore } from 'zustand';
+import type { NetworkTrafficMetrics } from '#/traffic/analytics/trafficMetrics';
+
+/**
+ * Holds the traffic flow efficiency of one finished history interval.
+ */
+export interface TrafficEfficiencyPoint {
+    readonly endSeconds: number;
+    /** Efficiency from 0 to 1, or null when no vehicle was present. */
+    readonly efficiency: number | null;
+}
+
+/**
+ * Holds the traffic statistics that the interface shows.
+ */
+export interface TrafficStatisticsSnapshot {
+    readonly simulationSeconds: number;
+    readonly windowSeconds: number;
+    readonly network: NetworkTrafficMetrics;
+    /** Points from the oldest to the latest finished interval. */
+    readonly efficiencyHistory: readonly TrafficEfficiencyPoint[];
+}
+
+/**
+ * Exposes the latest statistics snapshot to React.
+ */
+export interface TrafficStatisticsState {
+    /** Null until a simulation exists. */
+    readonly snapshot: TrafficStatisticsSnapshot | null;
+    setSnapshot: (snapshot: TrafficStatisticsSnapshot | null) => void;
+}
+
+/**
+ * Receives low-frequency snapshots, never per-frame vehicle state.
+ */
+export const useTrafficStatisticsStore: UseBoundStore<
+    StoreApi<TrafficStatisticsState>
+> = create<TrafficStatisticsState>()((set) => ({
+    snapshot: null,
+    setSnapshot: (snapshot) => set({ snapshot }),
+}));

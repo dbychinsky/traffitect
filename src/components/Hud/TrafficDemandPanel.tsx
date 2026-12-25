@@ -1,6 +1,8 @@
-import { useEffect, useState, type ReactElement } from 'react';
+import type { ReactElement } from 'react';
 import { useGameModeStore } from '#/gameplay/gameModeStore';
+import { MOBILE_HUD_WINDOW_POSITION } from '#/components/Hud/hudWindowLayout';
 import { ManagedHudPanel } from '#/components/Hud/ManagedHudPanel';
+import { useInterfaceLayout } from '#/components/Hud/useInterfaceLayout';
 import type {
     ScenarioTrafficLocation,
     ScenarioTrafficRelationship,
@@ -18,26 +20,7 @@ export function TrafficDemandPanel(): ReactElement | null {
     const resetWeights = useGameModeStore(
         (state) => state.resetTrafficDemandWeights,
     );
-    const [viewport, setViewport] = useState(() => ({
-        height: window.innerHeight,
-        width: window.innerWidth,
-    }));
-
-    useEffect(() => {
-        function updateViewport(): void {
-            setViewport({
-                height: window.innerHeight,
-                width: window.innerWidth,
-            });
-        }
-
-        window.addEventListener('resize', updateViewport);
-        window.addEventListener('orientationchange', updateViewport);
-        return () => {
-            window.removeEventListener('resize', updateViewport);
-            window.removeEventListener('orientationchange', updateViewport);
-        };
-    }, []);
+    const isMobile: boolean = useInterfaceLayout() === 'mobile';
 
     if (mode !== 'scenario') {
         return null;
@@ -47,22 +30,12 @@ export function TrafficDemandPanel(): ReactElement | null {
         (total, relationship) => total + (weights[relationship.id] ?? 0),
         0,
     );
-    const panelClassName: string = styles.root;
-    const isCompactViewport: boolean =
-        viewport.width < 768 || viewport.height <= 500;
-    const isLandscape: boolean = viewport.width > viewport.height;
-    const defaultPosition =
-        isCompactViewport && isLandscape
-            ? { x: viewport.width - 360, y: 8 }
-            : isCompactViewport
-              ? { x: 68, y: 280 }
-              : { x: 1032, y: 332 };
 
     return (
         <ManagedHudPanel
-            className={panelClassName}
-            defaultCollapsed
-            defaultPosition={defaultPosition}
+            className={styles.root}
+            defaultCollapsed={!isMobile}
+            defaultPosition={isMobile ? MOBILE_HUD_WINDOW_POSITION : undefined}
             windowId="traffic-demand"
             title="Traffic demand"
         >

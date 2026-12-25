@@ -5,6 +5,8 @@ import {
     inspectTrafficSession,
     openCleanEditor,
     startAndObserveAutomaticTraffic,
+    loadNorthVillage,
+    openGameModeMenu,
 } from './support/editor';
 
 /** A lane change reversed within this time brought no benefit. */
@@ -48,15 +50,11 @@ for (const { gameMode, file, simulationSeconds, requiredCauses } of SCENARIOS) {
         await openCleanEditor(page);
         page.on('dialog', (dialog) => void dialog.accept());
         if (file === null) {
-            await page
-                .getByRole('button', { name: 'Load North Village' })
-                .click();
-            await expect(
-                page.getByRole('button', { name: 'Restart scenario' }),
-            ).toBeVisible();
+            await loadNorthVillage(page);
         } else {
             await importMap(page, file);
         }
+        await openGameModeMenu(page);
         const laneChangeToggle = page.getByRole('checkbox', {
             name: 'Autonomous lane changes (experimental)',
         });
@@ -64,6 +62,7 @@ for (const { gameMode, file, simulationSeconds, requiredCauses } of SCENARIOS) {
         await laneChangeToggle.check();
 
         await startAndObserveAutomaticTraffic(page, testInfo, 'high');
+        await openGameModeMenu(page);
         await expect(laneChangeToggle).toBeChecked();
         const destinationLaneIds: Map<string, string> = new Map();
         let sampleCount: number = 0;

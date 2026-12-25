@@ -510,7 +510,6 @@ test('A12 exports and imports a road network through the UI', async ({
     );
     const exportedNetwork = await readExportedNetwork(page);
 
-    await page.getByRole('button', { name: 'Collapse Traffic' }).click();
     await page.getByRole('button', { name: 'Import and export' }).click();
     const downloadPromise = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Export roads' }).click();

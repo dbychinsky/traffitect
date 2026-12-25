@@ -1,12 +1,16 @@
 import { useState, type ReactElement } from 'react';
 import { FixedConstructionCrosshair } from '#/components/Hud/FixedConstructionCrosshair';
 import { HistoryPanel } from '#/components/Hud/HistoryPanel';
+import { HudIconButton } from '#/components/Hud/HudIconButton';
 import { MobileConstructionActions } from '#/components/Hud/MobileConstructionActions';
 import { RoadEditNotice } from '#/components/Hud/RoadEditNotice';
 import { MobileEditorControls } from '#/components/Hud/MobileEditorControls';
 import { MobileOptionsPanel } from '#/components/Hud/MobileOptionsPanel';
 import { MobileToolActions } from '#/components/Hud/MobileToolActions';
-import { MobileStatusBar } from '#/components/Hud/MobileStatusBar';
+import {
+    MobileStatusBar,
+    type MobileOverlay,
+} from '#/components/Hud/MobileStatusBar';
 import {
     getHudTools,
     type HudToolDefinition,
@@ -14,20 +18,36 @@ import {
 import { ToolCatalogue } from '#/components/Hud/ToolCatalogue';
 import { ToolCategoryRail } from '#/components/Hud/ToolCategoryRail';
 import { ToolSettings } from '#/components/Hud/ToolSettings';
+import { TrafficDemandPanel } from '#/components/Hud/TrafficDemandPanel';
+import { TrafficStatisticsPanel } from '#/components/Hud/TrafficStatisticsPanel';
 import { TrafficWindow } from '#/components/Hud/TrafficWindow';
+import {
+    getHudLayoutBucket,
+    type HudWindowId,
+} from '#/components/Hud/hudWindowLayout';
 import { useEditorToolActions } from '#/components/Hud/useEditorToolActions';
+import { useGameModeStore } from '#/gameplay/gameModeStore';
 import { useHudStore, type HudToolCategory } from '#/state/hudStore';
+import { useHudWindowStore } from '#/state/hudWindowStore';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 import { useApproachPriorityStore } from '#/state/approachPriorityStore';
 import mobileStyles from './MobileHud.module.css';
+
+const OVERLAY_WINDOW_IDS: Readonly<Record<MobileOverlay, HudWindowId | null>> =
+    Object.freeze({
+        'game-mode': null,
+        options: 'touch-settings',
+        traffic: 'traffic',
+        'traffic-demand': 'traffic-demand',
+        'traffic-statistics': 'traffic-statistics',
+    });
 
 /**
  * Composes the mobile HUD as a compact status, map, and bottom dock layout.
  */
 export function MobileHud(): ReactElement {
     const [isCatalogueVisible, setCatalogueVisible] = useState(false);
-    const [isOptionsVisible, setOptionsVisible] = useState(false);
-    const [isTrafficVisible, setTrafficVisible] = useState(false);
+    const [overlay, setOverlay] = useState<MobileOverlay | null>(null);
     const [areSettingsVisible, setSettingsVisible] = useState(false);
     const isRoadToolActive = useRoadEditorStore(
         (state) => state.isRoadToolActive,
@@ -42,12 +62,10 @@ export function MobileHud(): ReactElement {
             state.lastToolByCategory[category] !== undefined
         );
     });
-    const isTrafficPanelCollapsed: boolean = useHudStore(
-        (state) => state.isTrafficPanelCollapsed,
+    const isScenario: boolean = useGameModeStore(
+        (state) => state.mode === 'scenario',
     );
-    const toggleTrafficPanel: () => void = useHudStore(
-        (state) => state.toggleTrafficPanel,
-    );
+    const setWindowCollapsed = useHudWindowStore((state) => state.setCollapsed);
     const {
         activeCategory,
         handleSelectCategory,
@@ -63,7 +81,7 @@ export function MobileHud(): ReactElement {
             setSettingsVisible(false);
             return;
         }
-        setOptionsVisible(false);
+        setOverlay(null);
         setSettingsVisible(false);
         setCatalogueVisible(true);
         handleSelectCategory(category);
@@ -80,23 +98,25 @@ export function MobileHud(): ReactElement {
         setSettingsVisible(false);
     }
 
-    function toggleOptions(): void {
-        setOptionsVisible(!isOptionsVisible);
-        setTrafficVisible(false);
-        setCatalogueVisible(false);
-        setSettingsVisible(false);
-    }
-
-    function toggleTraffic(): void {
-        if (isTrafficVisible) {
-            setTrafficVisible(false);
+    function toggleOverlay(nextOverlay: MobileOverlay): void {
+        if (overlay === nextOverlay) {
+            setOverlay(null);
             return;
         }
-        if (isTrafficPanelCollapsed) {
-            toggleTrafficPanel();
+        // A window that was collapsed earlier must open with its content.
+        const windowId: HudWindowId | null = OVERLAY_WINDOW_IDS[nextOverlay];
+        if (windowId !== null) {
+            setWindowCollapsed(
+                getHudLayoutBucket(
+                    'mobile',
+                    window.innerWidth,
+                    window.innerHeight,
+                ),
+                windowId,
+                false,
+            );
         }
-        setTrafficVisible(true);
-        setOptionsVisible(false);
+        setOverlay(nextOverlay);
         setCatalogueVisible(false);
         setSettingsVisible(false);
     }
@@ -111,10 +131,15 @@ export function MobileHud(): ReactElement {
             data-road-construction={isRoadToolActive}
         >
             <MobileStatusBar
-                isTrafficVisible={isTrafficVisible}
-                onOpenTraffic={toggleTraffic}
+                overlay={overlay}
+                onToggleOverlay={toggleOverlay}
             />
-            {isTrafficVisible ? <TrafficWindow /> : null}
+            {overlay === 'traffic' ? <TrafficWindow /> : null}
+            {overlay === 'traffic-demand' ? <TrafficDemandPanel /> : null}
+            {overlay === 'traffic-statistics' ? (
+                <TrafficStatisticsPanel />
+            ) : null}
+            {overlay === 'options' ? <MobileOptionsPanel /> : null}
             <div
                 className={mobileStyles.bottomDock}
                 data-hud-window-obstacle
@@ -198,23 +223,27 @@ export function MobileHud(): ReactElement {
                 {isToolSelected && !isCatalogueVisible ? null : (
                     <ToolCategoryRail
                         className={mobileStyles.categoryToolbar}
-                        isOptionsActive={isOptionsVisible}
+                        isOptionsActive={overlay === 'options'}
                         onSelectCategory={selectCategory}
-                        onSelectOptions={toggleOptions}
+                        onSelectOptions={() => toggleOverlay('options')}
                     />
                 )}
             </div>
-            {isOptionsVisible ? <MobileOptionsPanel /> : null}
-            {!isTrafficVisible && !isOptionsVisible ? (
-                <HistoryPanel
-                    className={mobileStyles.historyControls}
-                    layout="mobile"
-                />
+            {overlay === null ? (
+                <div className={mobileStyles.mapControls}>
+                    <HistoryPanel layout="mobile" />
+                    {isScenario ? (
+                        <HudIconButton
+                            ariaLabel="Open traffic demand"
+                            icon="demand"
+                            isExpanded={false}
+                            onClick={() => toggleOverlay('traffic-demand')}
+                        />
+                    ) : null}
+                </div>
             ) : null}
             <FixedConstructionCrosshair />
-            {!isTrafficVisible && !isOptionsVisible ? (
-                <MobileEditorControls />
-            ) : null}
+            {overlay === null ? <MobileEditorControls /> : null}
         </div>
     );
 }

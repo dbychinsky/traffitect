@@ -58,16 +58,13 @@ export function GlobalSettingsPanel({
                         {regionId}
                     </span>
                     <div className={styles.actions}>
-                        <button
-                            aria-expanded={isMapFilesOpen}
-                            aria-label="Import and export"
-                            className={styles.mapFilesButton}
-                            type="button"
-                            title="Import and export"
+                        <HudIconButton
+                            ariaLabel="Import and export"
+                            icon="file"
+                            isExpanded={isMapFilesOpen}
+                            isSmall
                             onClick={() => setMapFilesOpen(!isMapFilesOpen)}
-                        >
-                            Files
-                        </button>
+                        />
                         <HudIconButton
                             ariaLabel={
                                 isDiagnosticsAvailable
@@ -95,6 +92,7 @@ export function GlobalSettingsPanel({
                     <div className={styles.controls}>
                         <InterfaceModeControl />
                         <button
+                            className={styles.resetLayout}
                             type="button"
                             onClick={() => resetLayout(layoutBucket)}
                         >

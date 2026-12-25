@@ -1,21 +1,11 @@
 import type { PointerEvent, ReactElement, WheelEvent } from 'react';
-import { getHudCategoryLabel } from '#/components/Hud/editorToolRegistry';
-import { RoadIcon, type RoadIconKind } from '#/components/RoadToolbar/RoadIcon';
+import {
+    getHudCategoryLabel,
+    HUD_TOOL_CATEGORIES,
+} from '#/components/Hud/editorToolRegistry';
+import { RoadIcon } from '#/components/RoadToolbar/RoadIcon';
 import { useHudStore, type HudToolCategory } from '#/state/hudStore';
 import styles from './EditorHud.module.css';
-
-interface ToolCategoryDefinition {
-    readonly icon: RoadIconKind;
-    readonly id: HudToolCategory;
-}
-
-const TOOL_CATEGORIES: readonly ToolCategoryDefinition[] = Object.freeze([
-    { icon: 'straight', id: 'roads' },
-    { icon: 'arrow-right', id: 'junctions' },
-    { icon: 'stop-sign', id: 'signs' },
-    { icon: 'markings', id: 'markings' },
-    { icon: 'remove', id: 'demolition' },
-]);
 
 interface ToolCategoryRailProps {
     readonly className?: string;
@@ -55,7 +45,7 @@ export function ToolCategoryRail({
             onPointerMove={isolatePointer}
             onWheel={isolatePointer}
         >
-            {TOOL_CATEGORIES.map((category) => {
+            {HUD_TOOL_CATEGORIES.map((category, index) => {
                 const label: string = getHudCategoryLabel(category.id);
 
                 return (
@@ -64,7 +54,7 @@ export function ToolCategoryRail({
                         aria-label={label}
                         aria-pressed={activeCategory === category.id}
                         className={styles.railButton}
-                        title={label}
+                        title={`${label} (${index + 1})`}
                         type="button"
                         onClick={() => onSelectCategory(category.id)}
                     >

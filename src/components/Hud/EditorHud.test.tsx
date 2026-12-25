@@ -8,6 +8,7 @@ import { useHudStore } from '#/state/hudStore';
 import { DEFAULT_LONGITUDINAL_MARKING_TOOL_SETTINGS } from '#/state/longitudinalMarkingEditing';
 import { useLaneConnectorStore } from '#/state/laneConnectorStore';
 import { useApproachPriorityStore } from '#/state/approachPriorityStore';
+import { useVehicleDemoStore } from '#/state/vehicleDemoStore';
 
 describe('EditorHud', () => {
     beforeEach(() => {
@@ -16,7 +17,6 @@ describe('EditorHud', () => {
             activeCategory: null,
             hoveredObject: null,
             isGlobalPanelCollapsed: true,
-            isTrafficPanelCollapsed: true,
             lastToolByCategory: {},
             selectedObject: null,
         });
@@ -324,6 +324,24 @@ describe('EditorHud', () => {
         expect(
             useRoadEditorStore.getState().isLongitudinalMarkingToolActive,
         ).toBe(false);
+    });
+
+    it('selects categories with number keys and controls the simulation with P', () => {
+        useVehicleDemoStore.setState({
+            status: 'running',
+            trafficMode: 'automatic',
+        });
+        render(<EditorHud />);
+
+        fireEvent.keyDown(window, { key: '4' });
+        expect(useHudStore.getState().activeCategory).toBe('markings');
+        fireEvent.keyDown(window, { key: '1', ctrlKey: true });
+        expect(useHudStore.getState().activeCategory).toBe('markings');
+        fireEvent.keyDown(window, { key: '4' });
+        expect(useHudStore.getState().activeCategory).toBeNull();
+
+        fireEvent.keyDown(window, { key: 'p' });
+        expect(useVehicleDemoStore.getState().command.type).toBe('pause');
     });
 
     it('stops HUD pointer input before it reaches the scene container', () => {

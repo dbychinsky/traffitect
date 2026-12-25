@@ -60,6 +60,7 @@ import {
     type VehicleModelSlot,
 } from '#/scene/vehicles/models/vehicleModelFactory';
 import { updateVehicleMeshes } from '#/scene/vehicles/vehicleMeshUpdates';
+import { TrafficStatisticsPublisher } from '#/scene/vehicles/trafficStatisticsPublisher';
 import type { RoadNetwork } from '#/roads/network';
 import { getTrafficSigns } from '#/roads/trafficSigns';
 import { resolveRegionPreset } from '#/config/regions/regionConfig';
@@ -154,6 +155,10 @@ export function VehicleSystem(): ReactElement {
         [network],
     );
     const laneGraphRef: RefObject<LaneGraph> = useRef(laneGraph);
+    const statisticsPublisher: TrafficStatisticsPublisher = useMemo(
+        () => new TrafficStatisticsPublisher(),
+        [],
+    );
 
     useEffect(() => {
         laneGraphRef.current = laneGraph;
@@ -373,7 +378,8 @@ export function VehicleSystem(): ReactElement {
             automaticTrafficGeneratorRef,
             scenarioDemandSessionRef,
         );
-    }, [command]);
+        statisticsPublisher.requestUpdate();
+    }, [command, statisticsPublisher]);
 
     useFrame((state, delta) => {
         rendererInfoRef.current = state.gl.info.render;
@@ -388,6 +394,7 @@ export function VehicleSystem(): ReactElement {
         let completedVehicleCount: number = 0;
 
         if (simulation === null) {
+            statisticsPublisher.update(null, delta);
             clearTrafficSignalPresentation();
             presentedSignalNodeIdsRef.current.clear();
             previousSignalNodeIdsRef.current = EMPTY_TRAFFIC_SIGNAL_NODE_IDS;
@@ -461,6 +468,7 @@ export function VehicleSystem(): ReactElement {
         generatorMilliseconds = isMeasuring
             ? performance.now() - generatorStartMilliseconds
             : 0;
+        statisticsPublisher.update(simulation, delta);
         const meshStartMilliseconds: number = isMeasuring
             ? performance.now()
             : 0;

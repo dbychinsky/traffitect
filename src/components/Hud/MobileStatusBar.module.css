@@ -3,67 +3,77 @@
     top: max(var(--space-2), env(safe-area-inset-top));
     right: max(var(--space-2), env(safe-area-inset-right));
     left: max(var(--space-2), env(safe-area-inset-left));
-    z-index: 12;
+    z-index: 21;
     display: flex;
-    min-height: 2.75rem;
+    height: 2.75rem;
     align-items: center;
-    justify-content: center;
-    padding: 0 var(--space-1);
+    gap: var(--space-1);
     border-radius: var(--radius-hud);
-    background: color-mix(in srgb, var(--color-hud-surface) 94%, transparent);
+    background: var(--color-hud-surface);
     box-shadow: var(--shadow-panel);
     pointer-events: auto;
 }
 
-.metrics {
-    display: flex;
-    min-width: 0;
-    flex: 1 1 auto;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2);
+.frameRate {
+    margin-inline: auto;
     overflow: hidden;
     color: var(--color-text-muted);
-    font-size: 0.72rem;
+    font-size: 0.65rem;
+    font-variant-numeric: tabular-nums;
     white-space: nowrap;
 }
 
-.metrics span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.metrics span:nth-child(2) {
-    color: var(--color-text-primary);
-    font-weight: 700;
-}
-
-.metrics button {
+.figure,
+.command {
+    display: flex;
     min-width: 2.75rem;
-    min-height: 2.75rem;
-    padding: 0 var(--space-1);
+    height: 2.75rem;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-1);
+    padding: 0 var(--space-2);
     border: 0;
+    border-radius: var(--radius-hud-control);
     background: transparent;
     color: var(--color-text-primary);
     font: inherit;
-    font-weight: 700;
+    font-size: 0.78rem;
+    font-variant-numeric: tabular-nums;
+    font-weight: 650;
 }
 
-.metrics .simulationControl {
-    display: grid;
-    width: 2.75rem;
-    flex: 0 0 2.75rem;
-    place-items: center;
+.figure[aria-expanded='true'] {
+    background: var(--color-hud-control);
 }
 
-.simulationControl svg {
+.command {
+    background: var(--color-hud-control-active);
+}
+
+.command:disabled {
+    background: transparent;
+    opacity: 0.45;
+}
+
+.figure:focus-visible,
+.command:focus-visible {
+    outline: 2px solid var(--color-text-primary);
+    outline-offset: -2px;
+}
+
+.figure svg,
+.command svg {
     width: 1.15rem;
     height: 1.15rem;
 }
 
 @media (max-width: 22rem) {
-    .metrics {
-        gap: var(--space-1);
-        font-size: 0.64rem;
+    .frameRate {
+        display: none;
+    }
+
+    .figure {
+        padding: 0 var(--space-1);
     }
 }

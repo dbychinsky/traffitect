@@ -6,10 +6,14 @@ interface HudRightColumnProps {
 }
 
 /**
- * Stacks right-edge windows so they size to content and never overlap.
+ * Stacks the status strip and the docked control windows at the right edge.
  */
 export function HudRightColumn({
     children,
 }: HudRightColumnProps): ReactElement {
-    return <div className={styles.rightColumn}>{children}</div>;
+    return (
+        <div className={`${styles.column} ${styles.rightColumn}`}>
+            {children}
+        </div>
+    );
 }

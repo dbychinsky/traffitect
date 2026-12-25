@@ -1,0 +1,28 @@
+import { useState, type ReactElement, type ReactNode } from 'react';
+import { BrandHeader } from '#/components/BrandHeader';
+import { GameModeMenu } from '#/components/Hud/GameModeMenu';
+import styles from './Hud.module.css';
+
+interface HudLeftColumnProps {
+    readonly children: ReactNode;
+}
+
+/**
+ * Stacks the game title, the map menu, and docked information windows at the
+ * left edge.
+ */
+export function HudLeftColumn({ children }: HudLeftColumnProps): ReactElement {
+    const [isMenuOpen, setMenuOpen] = useState(false);
+
+    return (
+        <>
+            <div className={styles.titleBar} data-hud-window-obstacle>
+                <BrandHeader isCompact />
+                <GameModeMenu isOpen={isMenuOpen} onOpenChange={setMenuOpen} />
+            </div>
+            <div className={`${styles.column} ${styles.leftColumn}`}>
+                {children}
+            </div>
+        </>
+    );
+}

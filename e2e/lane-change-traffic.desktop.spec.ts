@@ -34,7 +34,9 @@ test.describe('lane change traffic presets', () => {
         await expect(page.locator('canvas')).toBeVisible();
         await expect(page.getByLabel('Traffic preset')).toHaveValue('single');
         await expect(page.getByLabel('Scenario')).toBeEnabled();
-        await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
+        await expect(
+            page.getByRole('button', { name: 'Pause', exact: true }),
+        ).toBeVisible();
         await expect(page.getByTestId('vehicle-count')).toHaveText('1');
         await expectRendered(page, 1);
         await expect(page.getByTestId('reservations')).toHaveText('None');

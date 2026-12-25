@@ -44,6 +44,8 @@ Desktop positioning no longer changes through mobile breakpoint rules.
 `ManagedHudPanel` provides reusable pointer-event dragging, viewport clamping,
 collapse and restore behavior, and persisted position state.
 
+Desktop windows are docked in the side columns until the player drags them.
+
 `hudWindowStore` stores only presentation data in versioned local storage.
 
 It separates desktop, mobile portrait, and mobile landscape layout buckets.
@@ -53,7 +55,9 @@ Reset Layout removes only the active presentation bucket.
 It does not affect gameplay data, editor history, simulation state, or an
 active construction draft.
 
-On mobile, Traffic is a standalone managed window.
+On mobile, Traffic, Traffic statistics, and Traffic demand are managed windows.
+
+A button in the status bar opens each one, and only one is open at a time.
 
 Drag its title bar to reposition it without activating traffic controls.
 

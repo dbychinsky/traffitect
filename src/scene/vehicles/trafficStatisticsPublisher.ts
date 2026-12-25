@@ -1,0 +1,104 @@
+import {
+    useTrafficStatisticsStore,
+    type TrafficEfficiencyPoint,
+} from '#/state/trafficStatisticsStore';
+import {
+    calculateHistorySampleMetrics,
+    type TrafficHistorySample,
+} from '#/traffic/analytics/trafficMetrics';
+import type { VehicleSimulation } from '#/traffic/vehicles/vehicleSimulation';
+
+/** Shortest real time between two statistics updates of the interface. */
+export const TRAFFIC_STATISTICS_PUBLISH_INTERVAL_SECONDS: number = 1;
+
+/**
+ * Lists the simulation reads that the statistics interface needs.
+ */
+export type TrafficStatisticsSource = Pick<
+    VehicleSimulation,
+    'getSimulationTimeSeconds' | 'getTrafficHistory' | 'getTrafficStatistics'
+>;
+
+/**
+ * Copies traffic statistics from the frame loop to the interface store.
+ *
+ * It publishes at most once per interval, and only when the simulation clock
+ * moved or a road edit replaced the simulation. A paused simulation therefore
+ * causes no React updates.
+ */
+export class TrafficStatisticsPublisher {
+    private source: TrafficStatisticsSource | null = null;
+    private publishedSimulationSeconds: number | null = null;
+    private secondsSinceUpdate: number = Infinity;
+    private latestSample: TrafficHistorySample | undefined = undefined;
+    private efficiencyHistory: readonly TrafficEfficiencyPoint[] = [];
+
+    /**
+     * Makes the next update publish at once, for example after a reset.
+     */
+    requestUpdate(): void {
+        this.publishedSimulationSeconds = null;
+        this.secondsSinceUpdate = Infinity;
+    }
+
+    /**
+     * Publishes a new snapshot when one is due.
+     */
+    update(source: TrafficStatisticsSource | null, deltaSeconds: number): void {
+        if (source === null) {
+            if (useTrafficStatisticsStore.getState().snapshot !== null) {
+                useTrafficStatisticsStore.getState().setSnapshot(null);
+            }
+            this.source = null;
+            this.requestUpdate();
+            return;
+        }
+
+        this.secondsSinceUpdate += deltaSeconds;
+        if (
+            this.secondsSinceUpdate <
+            TRAFFIC_STATISTICS_PUBLISH_INTERVAL_SECONDS
+        ) {
+            return;
+        }
+
+        const simulationSeconds: number = source.getSimulationTimeSeconds();
+        if (
+            source === this.source &&
+            simulationSeconds === this.publishedSimulationSeconds
+        ) {
+            return;
+        }
+
+        this.source = source;
+        this.publishedSimulationSeconds = simulationSeconds;
+        this.secondsSinceUpdate = 0;
+        const { network, windowSeconds } = source.getTrafficStatistics();
+        useTrafficStatisticsStore.getState().setSnapshot({
+            efficiencyHistory: this.readEfficiencyHistory(source),
+            network,
+            simulationSeconds,
+            windowSeconds,
+        });
+    }
+
+    /**
+     * Keeps the previous array while no interval finished, so the chart can
+     * skip work.
+     */
+    private readEfficiencyHistory(
+        source: TrafficStatisticsSource,
+    ): readonly TrafficEfficiencyPoint[] {
+        const history: readonly TrafficHistorySample[] =
+            source.getTrafficHistory();
+        const latestSample: TrafficHistorySample | undefined = history.at(-1);
+        if (latestSample !== this.latestSample) {
+            this.latestSample = latestSample;
+            this.efficiencyHistory = history.map((sample) => ({
+                efficiency: calculateHistorySampleMetrics(sample).efficiency,
+                endSeconds: sample.endSeconds,
+            }));
+        }
+        return this.efficiencyHistory;
+    }
+}

@@ -3,8 +3,12 @@ import {
     constructRoad,
     inspectTrafficSession,
     openCleanEditor,
+    openGameModeMenu,
     selectRoadTool,
     startAndObserveAutomaticTraffic,
+    loadNorthVillage,
+    restartScenario,
+    returnToSandbox,
 } from './support/editor';
 
 const LOCATION_LABELS: readonly string[] = [
@@ -17,10 +21,12 @@ const LOCATION_LABELS: readonly string[] = [
 test('shows, hides and restores North Village location presentation', async ({
     page,
 }, testInfo) => {
+    test.setTimeout(60_000);
     await openCleanEditor(page);
     page.on('dialog', (dialog) => void dialog.accept());
-    await page.getByRole('button', { name: 'Load North Village' }).click();
+    await loadNorthVillage(page);
 
+    await openGameModeMenu(page);
     const visibilityToggle = page.getByRole('checkbox', {
         name: 'Show traffic locations',
     });
@@ -58,6 +64,7 @@ test('shows, hides and restores North Village location presentation', async ({
         path: testInfo.outputPath('north-village-locations-overview.png'),
     });
 
+    await openGameModeMenu(page);
     await visibilityToggle.uncheck();
     await expectLocationLabels(page, false);
     await expect(page.locator('[aria-label$="road access"]')).toHaveCount(0);
@@ -73,10 +80,12 @@ test('shows, hides and restores North Village location presentation', async ({
         path: testInfo.outputPath('north-village-locations-hidden.png'),
     });
 
-    await page.getByRole('button', { name: 'Restart scenario' }).click();
+    await restartScenario(page);
+    await openGameModeMenu(page);
     await expect(visibilityToggle).toBeChecked();
     await expectLocationLabels(page, true);
-    await page.getByRole('button', { name: 'Return to Sandbox' }).click();
+    await returnToSandbox(page);
+    await openGameModeMenu(page);
     await expect(visibilityToggle).toHaveCount(0);
     await expectLocationLabels(page, false);
 });

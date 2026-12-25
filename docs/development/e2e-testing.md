@@ -101,6 +101,11 @@ The marking presets display the generated dashed and solid divider and cover
 immediate marking rejection and rejection after signaling revalidation.
 Their screenshots are browser evidence, not a continuous safety proof.
 
+`e2e/traffic-statistics.desktop.spec.ts` and
+`e2e/traffic-statistics.mobile.spec.ts` cover the Traffic statistics window: the
+empty state, live values, the efficiency chart, pause, a road edit, scenario
+restart, moving, collapsing, and the fit on small screens in both orientations.
+
 `e2e/autonomous-lane-changes.desktop.spec.ts` checks that the gameplay setting
 is off by default and can be toggled in Sandbox and North Village.
 Sandbox coverage preserves active traffic and assigned destinations while

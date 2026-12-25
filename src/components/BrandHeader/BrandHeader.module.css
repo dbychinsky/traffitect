@@ -12,15 +12,12 @@
 }
 
 .compact {
-    top: var(--space-2);
-    left: var(--space-2);
-    display: flex;
-    height: 1.8rem;
-    align-items: center;
-    padding: 0 0.75rem;
+    position: static;
+    padding: 0 var(--space-1) 0 0.75rem;
     border: 0;
-    border-radius: var(--radius-hud);
-    background: var(--color-hud-surface);
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
     backdrop-filter: none;
     pointer-events: none;
 }

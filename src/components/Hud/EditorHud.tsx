@@ -1,18 +1,22 @@
 import { useEffect, type ReactElement } from 'react';
+import { HUD_TOOL_CATEGORIES } from '#/components/Hud/editorToolRegistry';
 import { HistoryPanel } from '#/components/Hud/HistoryPanel';
 import { RoadEditNotice } from '#/components/Hud/RoadEditNotice';
+import { SimulationBar } from '#/components/Hud/SimulationBar';
 import { ToolSettings } from '#/components/Hud/ToolSettings';
 import { ToolCatalogue } from '#/components/Hud/ToolCatalogue';
 import { ToolCategoryRail } from '#/components/Hud/ToolCategoryRail';
 import { useRoadEditorStore, type RoadShape } from '#/state/roadEditorStore';
-import { useHudStore } from '#/state/hudStore';
+import { useHudStore, type HudToolCategory } from '#/state/hudStore';
 import { useEditorToolActions } from '#/components/Hud/useEditorToolActions';
+import { useSimulationControl } from '#/components/Hud/useSimulationControl';
 import { useLaneConnectorStore } from '#/state/laneConnectorStore';
 import { useApproachPriorityStore } from '#/state/approachPriorityStore';
 import styles from './EditorHud.module.css';
 
 /**
- * Composes the independent editor HUD panels around the map viewport.
+ * Composes the bottom edge of the desktop HUD: simulation, tools, and history
+ * in one row, with the options of the active tool category above it.
  */
 export function EditorHud(): ReactElement {
     const isRoadToolActive: boolean = useRoadEditorStore(
@@ -26,34 +30,50 @@ export function EditorHud(): ReactElement {
         selectedTool,
     } = useEditorToolActions();
 
-    useEditorKeyboardShortcuts();
+    useEditorKeyboardShortcuts(handleSelectCategory);
 
     return (
         <div
             className={styles.editorHud}
             data-road-construction={isRoadToolActive}
         >
-            <ToolCategoryRail onSelectCategory={handleSelectCategory} />
-            {activeCategory === null ? null : (
-                <ToolCatalogue
-                    category={activeCategory}
-                    selectedTool={selectedTool}
-                    onClose={handleCloseCatalogue}
-                    onSelectTool={handleSelectTool}
-                />
-            )}
-            <ToolSettings
-                layout="desktop"
-                category={activeCategory}
-                selectedTool={selectedTool}
-            />
-            <RoadEditNotice layout="desktop" />
-            <HistoryPanel />
+            <div className={styles.toolShelf}>
+                <RoadEditNotice layout="desktop" />
+                <div className={styles.toolPanels}>
+                    <ToolSettings
+                        layout="desktop"
+                        category={activeCategory}
+                        selectedTool={selectedTool}
+                    />
+                    {activeCategory === null ? null : (
+                        <ToolCatalogue
+                            category={activeCategory}
+                            selectedTool={selectedTool}
+                            onClose={handleCloseCatalogue}
+                            onSelectTool={handleSelectTool}
+                        />
+                    )}
+                </div>
+            </div>
+            <div className={styles.bottomBar}>
+                <div data-hud-window-obstacle>
+                    <SimulationBar />
+                </div>
+                <div data-hud-window-obstacle>
+                    <ToolCategoryRail onSelectCategory={handleSelectCategory} />
+                </div>
+                <div data-hud-window-obstacle>
+                    <HistoryPanel />
+                </div>
+            </div>
         </div>
     );
 }
 
-function useEditorKeyboardShortcuts(): void {
+function useEditorKeyboardShortcuts(
+    selectCategory: (category: HudToolCategory) => void,
+): void {
+    const { run: runSimulationControl } = useSimulationControl();
     const activateRoadTool: () => void = useRoadEditorStore(
         (state) => state.activateRoadTool,
     );
@@ -118,6 +138,19 @@ function useEditorKeyboardShortcuts(): void {
             if (event.ctrlKey && event.key.toLowerCase() === 'y') {
                 event.preventDefault();
                 redo();
+                return;
+            }
+            if (event.ctrlKey || event.metaKey || event.altKey) {
+                return;
+            }
+            if (event.key.toLowerCase() === 'p' && !event.repeat) {
+                runSimulationControl();
+                return;
+            }
+            const category: HudToolCategory | undefined =
+                HUD_TOOL_CATEGORIES[Number(event.key) - 1]?.id;
+            if (category !== undefined && !event.repeat) {
+                selectCategory(category);
                 return;
             }
             if (event.key.toLowerCase() === 'r') {
@@ -193,6 +226,8 @@ function useEditorKeyboardShortcuts(): void {
         isRoadRemovalToolActive,
         isRoadToolActive,
         redo,
+        runSimulationControl,
+        selectCategory,
         selectedRoadShape,
         trafficControlMarkingEditMode,
         trafficSignEditMode,

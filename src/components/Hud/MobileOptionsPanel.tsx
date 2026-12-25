@@ -1,6 +1,9 @@
 import type { ReactElement } from 'react';
 import { InterfaceModeControl } from '#/components/Hud/InterfaceModeControl';
-import { getHudLayoutBucket } from '#/components/Hud/hudWindowLayout';
+import {
+    getHudLayoutBucket,
+    MOBILE_HUD_WINDOW_POSITION,
+} from '#/components/Hud/hudWindowLayout';
 import { ManagedHudPanel } from '#/components/Hud/ManagedHudPanel';
 import { useInterfaceLayout } from '#/components/Hud/useInterfaceLayout';
 import { useConstructionInputStore } from '#/state/constructionInputStore';
@@ -43,7 +46,7 @@ export function MobileOptionsPanel(): ReactElement {
     return (
         <ManagedHudPanel
             className={styles.root}
-            defaultPosition={{ x: 8, y: 72 }}
+            defaultPosition={MOBILE_HUD_WINDOW_POSITION}
             title="Options"
             windowId="touch-settings"
         >
