@@ -427,7 +427,7 @@ export function RoadNetwork({
                     standard={markingLayout.standard}
                 />
             ))}
-            <TrafficFlowOverlay sections={layout.sections} />
+            <TrafficFlowOverlay layout={layout} />
             {layout.junctions.map((junction) => (
                 <RoadJunction
                     key={junction.nodeId}

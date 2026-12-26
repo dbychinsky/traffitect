@@ -1,10 +1,12 @@
 .root {
     position: relative;
+    min-width: 0;
     pointer-events: auto;
 }
 
 .toggle {
     display: flex;
+    max-width: 100%;
     height: 2.75rem;
     align-items: center;
     gap: var(--space-1);
@@ -20,6 +22,12 @@
     white-space: nowrap;
 }
 
+/* The name gives way before a command leaves a narrow screen. */
+.label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
 .toggle:hover,
 .toggle[aria-expanded='true'] {
     background: var(--color-hud-control);
@@ -33,6 +41,7 @@
 .toggle svg {
     width: 0.9rem;
     height: 0.9rem;
+    flex: 0 0 auto;
 }
 
 .panel {

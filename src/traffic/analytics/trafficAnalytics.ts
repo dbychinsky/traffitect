@@ -1,4 +1,5 @@
 import type { LaneGraph } from '#/traffic/lanes/laneGraph';
+import { calculateDirectionEfficiencies } from '#/traffic/analytics/directionFlow';
 import {
     calculateTrafficMetrics,
     combineTrafficTotals,
@@ -309,6 +310,10 @@ export class TrafficAnalytics {
             );
 
         return {
+            directionEfficiencies: calculateDirectionEfficiencies([
+                ...samples.map((sample) => sample.lanes),
+                this.interval.elements.lanes,
+            ]),
             intersections: collect('intersections'),
             lanes: collect('lanes'),
             network: {

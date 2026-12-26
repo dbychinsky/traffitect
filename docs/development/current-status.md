@@ -85,7 +85,7 @@
   The Traffic statistics window shows the network metrics and the efficiency
   history on desktop and mobile.
 - The [traffic flow overlay](../features/traffic-analytics.md#traffic-flow-overlay)
-  tints each road direction by its recent efficiency.
+  tints each road direction and intersection by its recent efficiency.
   It is off by default.
 - The [HUD](./ui-redesign.md) has a simulation bar, a tool dock at the bottom
   centre, and docked windows that the player can move.

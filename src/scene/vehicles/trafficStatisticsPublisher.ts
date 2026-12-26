@@ -1,12 +1,7 @@
 import {
-    EMPTY_DIRECTION_EFFICIENCIES,
     useTrafficStatisticsStore,
     type TrafficEfficiencyPoint,
 } from '#/state/trafficStatisticsStore';
-import {
-    calculateDirectionEfficiencies,
-    type RoadDirectionId,
-} from '#/traffic/analytics/directionFlow';
 import {
     calculateHistorySampleMetrics,
     type TrafficHistorySample,
@@ -37,8 +32,6 @@ export class TrafficStatisticsPublisher {
     private secondsSinceUpdate: number = Infinity;
     private latestSample: TrafficHistorySample | undefined = undefined;
     private efficiencyHistory: readonly TrafficEfficiencyPoint[] = [];
-    private directionEfficiencies: ReadonlyMap<RoadDirectionId, number> =
-        EMPTY_DIRECTION_EFFICIENCIES;
 
     /**
      * Makes the next update publish at once, for example after a reset.
@@ -80,11 +73,17 @@ export class TrafficStatisticsPublisher {
         this.source = source;
         this.publishedSimulationSeconds = simulationSeconds;
         this.secondsSinceUpdate = 0;
-        const { network, windowSeconds } = source.getTrafficStatistics();
+        const { directionEfficiencies, intersections, network, windowSeconds } =
+            source.getTrafficStatistics();
         this.readHistory(source);
         useTrafficStatisticsStore.getState().setSnapshot({
-            directionEfficiencies: this.directionEfficiencies,
+            directionEfficiencies,
             efficiencyHistory: this.efficiencyHistory,
+            intersectionEfficiencies: new Map(
+                [...intersections].flatMap(([nodeId, { efficiency }]) =>
+                    efficiency === null ? [] : [[nodeId, efficiency] as const],
+                ),
+            ),
             network,
             simulationSeconds,
             windowSeconds,
@@ -92,8 +91,7 @@ export class TrafficStatisticsPublisher {
     }
 
     /**
-     * Keeps the derived values while no interval finished, so the chart and the
-     * road overlay can skip work.
+     * Keeps the derived chart while no interval finished, so it can skip work.
      */
     private readHistory(source: TrafficStatisticsSource): void {
         const history: readonly TrafficHistorySample[] =
@@ -105,8 +103,6 @@ export class TrafficStatisticsPublisher {
                 efficiency: calculateHistorySampleMetrics(sample).efficiency,
                 endSeconds: sample.endSeconds,
             }));
-            this.directionEfficiencies =
-                calculateDirectionEfficiencies(history);
         }
     }
 }

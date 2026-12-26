@@ -1,79 +1,64 @@
 import { act, render } from '@testing-library/react';
-import { BufferGeometry } from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { RoadRenderSection } from '#/roads/roadGeometry';
-import { createDirectionStripGeometry } from '#/scene/roads/roadRenderGeometry';
+import { PERPENDICULAR_T_JUNCTION_NETWORK } from '#/roads/junctionRounding.fixture';
+import { createRoadRenderLayout } from '#/roads/roadGeometry';
+import { createTrafficFlowPatches } from '#/scene/roads/trafficFlowPatches';
 import { TrafficFlowOverlay } from '#/scene/roads/TrafficFlowOverlay';
 import { sceneColors } from '#/shared/theme/colors';
 import { useHudStore } from '#/state/hudStore';
 import { useTrafficStatisticsStore } from '#/state/trafficStatisticsStore';
 
-vi.mock('#/scene/roads/roadRenderGeometry', async (importOriginal) => ({
-    ...(await importOriginal<
-        typeof import('#/scene/roads/roadRenderGeometry')
-    >()),
-    createDirectionStripGeometry: vi.fn(() => new BufferGeometry()),
-}));
+vi.mock('#/scene/roads/trafficFlowPatches', { spy: true });
+
+const LAYOUT = createRoadRenderLayout(PERPENDICULAR_T_JUNCTION_NETWORK);
 
 describe('TrafficFlowOverlay', () => {
     beforeEach(() => {
         // React DOM does not know the Three.js elements.
         vi.spyOn(console, 'error').mockImplementation(() => undefined);
-        vi.mocked(createDirectionStripGeometry).mockClear();
+        vi.mocked(createTrafficFlowPatches).mockClear();
         useHudStore.setState({ isTrafficFlowVisible: false });
-        setEfficiencies([]);
+        setEfficiencies([], []);
     });
 
     afterEach(() => {
         useTrafficStatisticsStore.setState({ snapshot: null });
-        vi.restoreAllMocks();
     });
 
     it('creates nothing while it is off', () => {
-        render(<TrafficFlowOverlay sections={[createSection('two-lane')]} />);
+        render(<TrafficFlowOverlay layout={LAYOUT} />);
 
-        expect(createDirectionStripGeometry).not.toHaveBeenCalled();
+        expect(createTrafficFlowPatches).not.toHaveBeenCalled();
     });
 
-    it('colours directions independently and keeps their geometry', () => {
+    it('replaces only the colours when statistics change', () => {
         useHudStore.setState({ isTrafficFlowVisible: true });
-        const sections = [createSection('asymmetric-1-forward-2-backward')];
-        render(<TrafficFlowOverlay sections={sections} />);
-        expect(readColors()).toEqual([
-            sceneColors.trafficFlowUnknown,
-            sceneColors.trafficFlowUnknown,
-        ]);
-        expect(createDirectionStripGeometry).toHaveBeenCalledTimes(2);
+        render(<TrafficFlowOverlay layout={LAYOUT} />);
+        expect(new Set(readColors())).toEqual(
+            new Set([sceneColors.trafficFlowUnknown]),
+        );
 
         act(() =>
-            setEfficiencies([
-                ['road:forward', 0.1],
-                ['road:backward', 0.95],
-            ]),
+            setEfficiencies(
+                [
+                    ['main-west:forward', 0.1],
+                    ['main-west:backward', 0.95],
+                ],
+                [['junction', 0.5]],
+            ),
         );
-        expect(readColors()).toEqual([
-            sceneColors.trafficFlowCongested,
-            sceneColors.trafficFlowFree,
-        ]);
-        act(() => setEfficiencies([['road:forward', 0.5]]));
-        expect(readColors()).toEqual([
-            sceneColors.trafficFlowModerate,
-            sceneColors.trafficFlowUnknown,
-        ]);
-        expect(createDirectionStripGeometry).toHaveBeenCalledTimes(2);
-    });
-
-    it('draws one strip for a one-way road', () => {
-        useHudStore.setState({ isTrafficFlowVisible: true });
-        render(
-            <TrafficFlowOverlay
-                sections={[createSection('one-way-two-lane')]}
-            />,
-        );
-
-        expect(readColors()).toHaveLength(1);
+        const colors = readColors();
+        // Each direction has its road strip and its rounded end.
+        expect(count(colors, sceneColors.trafficFlowCongested)).toBe(2);
+        expect(count(colors, sceneColors.trafficFlowFree)).toBe(2);
+        expect(count(colors, sceneColors.trafficFlowModerate)).toBe(1);
+        expect(createTrafficFlowPatches).toHaveBeenCalledTimes(1);
     });
 });
+
+function count(colors: readonly (string | null)[], color: string): number {
+    return colors.filter((candidate) => candidate === color).length;
+}
 
 function readColors(): readonly (string | null)[] {
     return [...document.querySelectorAll('meshbasicmaterial')].map((material) =>
@@ -82,12 +67,14 @@ function readColors(): readonly (string | null)[] {
 }
 
 function setEfficiencies(
-    entries: readonly (readonly [string, number])[],
+    directions: readonly (readonly [string, number])[],
+    intersections: readonly (readonly [string, number])[],
 ): void {
     useTrafficStatisticsStore.setState({
         snapshot: {
-            directionEfficiencies: new Map(entries),
+            directionEfficiencies: new Map(directions),
             efficiencyHistory: [],
+            intersectionEfficiencies: new Map(intersections),
             network: {
                 activeVehicles: 0,
                 averageDelaySeconds: null,
@@ -103,27 +90,4 @@ function setEfficiencies(
             windowSeconds: 0,
         },
     });
-}
-
-function createSection(
-    profile: RoadRenderSection['profile'],
-): RoadRenderSection {
-    return {
-        endJunctionId: null,
-        endPoint: { x: 10, z: 0 },
-        hasEndCap: true,
-        hasEndCurvedJunction: false,
-        hasEndJunction: false,
-        hasStartCap: true,
-        hasStartCurvedJunction: false,
-        hasStartJunction: false,
-        id: 'road',
-        pathPoints: [
-            { x: 0, z: 0 },
-            { x: 10, z: 0 },
-        ],
-        profile,
-        startJunctionId: null,
-        startPoint: { x: 0, z: 0 },
-    };
 }

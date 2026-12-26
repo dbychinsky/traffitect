@@ -4,7 +4,7 @@ The simulation collects traffic statistics in Sandbox and in scenarios such as
 North Village.
 The [Traffic statistics window](#user-interface) shows the network statistics,
 and the [traffic flow overlay](#traffic-flow-overlay) shows the efficiency of each
-road direction on the map.
+road direction and intersection on the map.
 Other road, lane, and intersection statistics have no interface yet; code reads
 them through `VehicleSimulation.getTrafficStatistics()` and
 `VehicleSimulation.getTrafficHistory()`.
@@ -139,19 +139,20 @@ A compact legend explains the colours:
 
 Each travel direction has its own colour, also on asymmetric and curved roads.
 A one-way road has one colour.
+An intersection has one colour for all vehicles on it and on its approaches.
 
-![Asymmetric, curved, and one-way roads with the overlay](screenshots/traffic-flow-overlay-directions.png)
+![Opposite directions and intersections with different flow](screenshots/traffic-flow-overlay-directions.png)
 
 - `calculateDirectionEfficiencies` sums the stored free-flow time and vehicle time
   of all lanes in one direction and then divides them.
   The efficiency formula is the one above.
-- It covers the finished five-second intervals of the last 60 simulated seconds.
-  The first colours therefore appear after five seconds, and values can differ
-  slightly from a window that includes the running interval.
-- A new or split road is grey until its first interval with vehicles ends.
-- Junctions, bends that join two roads, and rounded road ends keep their asphalt,
-  because analytics has no directional data for them.
-- The tint is drawn after the asphalt and before markings and junctions.
+- The colours use the same recent window as "Flow", including the running
+  interval, and update with it once per second.
+  With few vehicles in the window, a colour can therefore change quickly.
+- A new or split road is grey until a vehicle drives on it.
+- A bend that joins two roads and a rounded road end have no statistics.
+  They continue the colours of their roads; in a bend, these meet in the middle.
+- The tint is drawn after the asphalt and before the markings on it.
   Markings, vehicles, signs, and signals stay on top, and the overlay ignores
   pointer events, so roads can be edited while it is on.
 - New statistics only replace the colours.

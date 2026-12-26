@@ -1,5 +1,8 @@
 import type { LaneId } from '#/traffic/lanes/laneGraph';
 
+/** Identifies one travel direction of a road: `<segment id>:<direction>`. */
+export type RoadDirectionId = string;
+
 /**
  * Accumulates the movement of vehicles on one road element over a period.
  *
@@ -66,6 +69,8 @@ export interface TrafficStatistics {
     readonly network: NetworkTrafficMetrics;
     readonly segments: ReadonlyMap<string, TrafficMetrics>;
     readonly lanes: ReadonlyMap<LaneId, TrafficMetrics>;
+    /** Efficiency by road direction; without vehicles it is absent. */
+    readonly directionEfficiencies: ReadonlyMap<RoadDirectionId, number>;
     /** Metrics by road node, only for nodes that join three or more roads. */
     readonly intersections: ReadonlyMap<string, TrafficMetrics>;
 }

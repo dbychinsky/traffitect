@@ -1,6 +1,8 @@
 import { create, type StoreApi, type UseBoundStore } from 'zustand';
-import type { RoadDirectionId } from '#/traffic/analytics/directionFlow';
-import type { NetworkTrafficMetrics } from '#/traffic/analytics/trafficMetrics';
+import type {
+    NetworkTrafficMetrics,
+    RoadDirectionId,
+} from '#/traffic/analytics/trafficMetrics';
 
 /**
  * Holds the traffic flow efficiency of one finished history interval.
@@ -22,13 +24,12 @@ export interface TrafficStatisticsSnapshot {
     readonly efficiencyHistory: readonly TrafficEfficiencyPoint[];
     /** Recent efficiency by road direction; without vehicles it is absent. */
     readonly directionEfficiencies: ReadonlyMap<RoadDirectionId, number>;
+    /** Recent efficiency by intersection node; without vehicles it is absent. */
+    readonly intersectionEfficiencies: ReadonlyMap<string, number>;
 }
 
 /** Keeps one reference for the state without data. */
-export const EMPTY_DIRECTION_EFFICIENCIES: ReadonlyMap<
-    RoadDirectionId,
-    number
-> = new Map();
+export const EMPTY_EFFICIENCIES: ReadonlyMap<string, number> = new Map();
 
 /**
  * Exposes the latest statistics snapshot to React.

@@ -63,7 +63,7 @@ export function GameModeMenu({
                 type="button"
                 onClick={() => onOpenChange(!isOpen)}
             >
-                <span>{modeName}</span>
+                <span className={styles.label}>{modeName}</span>
                 <RoadIcon kind={isOpen ? 'chevron-up' : 'chevron-down'} />
             </button>
             {isOpen ? (

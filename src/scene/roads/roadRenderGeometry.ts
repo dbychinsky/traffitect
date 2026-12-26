@@ -20,6 +20,7 @@ import {
     type RoadMarkingPath,
     type YieldLineRoadMarking,
 } from '#/roads/markings/roadMarkings';
+import { getRoadEndCap, ROAD_END_CAP_SEGMENTS } from '#/roads/roadEndCaps';
 import type { CrosswalkStripeMarking } from '#/roads/markings/crosswalkMarkings';
 import { ASPHALT_TEXTURE_TILE_SIZE } from '#/scene/roads/asphaltTexture';
 import {
@@ -65,6 +66,9 @@ export interface RoadJunctionSurfaceRendering {
 export const ROAD_SECTION_RENDER_ORDER: number = -2;
 export const ROAD_FLOW_OVERLAY_RENDER_ORDER: number = -1;
 const ROAD_JUNCTION_RENDER_ORDER: number = 1;
+/** Lies between the junction asphalt and the markings drawn on it. */
+export const ROAD_JUNCTION_FLOW_OVERLAY_RENDER_ORDER: number = 1.5;
+const STRIP_INDICES_PER_INTERVAL: number = 6;
 
 /**
  * Returns rendering settings that keep a junction surface above its road sections.
@@ -132,13 +136,11 @@ export function createDirectionStripGeometry(
     direction: 'forward' | 'backward',
     elevation: number,
 ): BufferGeometry {
-    const { directionMode, leftBoundaryOffset, rightBoundaryOffset } =
-        getRoadProfileDescriptor(profile);
-    const right: number = direction === 'forward' ? rightBoundaryOffset : 0;
-    const left: number =
-        direction === 'backward' || directionMode === 'one-way'
-            ? leftBoundaryOffset
-            : 0;
+    const [right, left] = getDirectionOffsets(
+        profile,
+        direction,
+        isOneWayProfile(profile),
+    );
 
     return createRoadStripBetweenOffsets(
         points,
@@ -148,6 +150,129 @@ export function createDirectionStripGeometry(
         right,
         left,
     );
+}
+
+/**
+ * Creates the part of a rounded road end that continues one travel direction.
+ */
+export function createDirectionCapGeometry(
+    points: readonly RoadPoint[],
+    profile: RoadProfileDefinition,
+    direction: 'forward' | 'backward',
+    endpoint: 'end' | 'start',
+    elevation: number,
+): BufferGeometry {
+    const geometry = new BufferGeometry();
+    const cap = getRoadEndCap(points, profile, endpoint);
+    if (cap === null) return geometry;
+
+    const [right, left] = getDirectionOffsets(
+        profile,
+        direction,
+        isOneWayProfile(profile),
+    );
+    const pointIndex: number = endpoint === 'start' ? 0 : points.length - 1;
+    const neighbour: RoadPoint =
+        points[endpoint === 'start' ? 1 : points.length - 2];
+    const origin: RoadPoint = calculatePathOffsetPoint(points, pointIndex, 0);
+    const unit: RoadPoint = calculatePathOffsetPoint(points, pointIndex, 1);
+    const across: RoadPoint = { x: unit.x - origin.x, z: unit.z - origin.z };
+    const sign: number =
+        -across.z * (origin.x - neighbour.x) +
+            across.x * (origin.z - neighbour.z) >
+        0
+            ? 1
+            : -1;
+    const positions: number[] = [];
+    const textureCoordinates: number[] = [];
+    const indices: number[] = [];
+    for (let step: number = 0; step <= ROAD_END_CAP_SEGMENTS; step += 1) {
+        const base: RoadPoint = calculatePathOffsetPoint(
+            points,
+            pointIndex,
+            interpolateNumber(right, left, step / ROAD_END_CAP_SEGMENTS),
+        );
+        const reach: number =
+            sign *
+            Math.sqrt(
+                Math.max(
+                    cap.radius ** 2 - calculateDistance(base, cap.center) ** 2,
+                    0,
+                ),
+            );
+        appendVertex(positions, textureCoordinates, base, elevation);
+        appendVertex(
+            positions,
+            textureCoordinates,
+            { x: base.x - across.z * reach, z: base.z + across.x * reach },
+            elevation,
+        );
+    }
+    appendRoadStripIndices(indices, ROAD_END_CAP_SEGMENTS + 1);
+    setGeometryAttributes(geometry, positions, textureCoordinates, indices);
+
+    return geometry;
+}
+
+/**
+ * Creates one travel direction on the half of a two-road join that belongs to
+ * the first or the second road.
+ *
+ * `direction` is relative to the join path. The width follows the join surface.
+ */
+export function createJoinDirectionStripGeometry(
+    points: readonly RoadPoint[],
+    profiles: readonly [RoadProfileDefinition, RoadProfileDefinition],
+    direction: 'forward' | 'backward',
+    half: 'end' | 'start',
+    elevation: number,
+): BufferGeometry {
+    const isFullWidth: boolean = isOneWayProfile(
+        profiles[half === 'start' ? 0 : 1],
+    );
+    const [startRight, startLeft] = getDirectionOffsets(
+        profiles[0],
+        direction,
+        isFullWidth,
+    );
+    const [endRight, endLeft] = getDirectionOffsets(
+        profiles[1],
+        direction,
+        isFullWidth,
+    );
+    const geometry: BufferGeometry = createRoadStripBetweenOffsets(
+        points,
+        startRight,
+        startLeft,
+        elevation,
+        endRight,
+        endLeft,
+    );
+    const middle: number =
+        Math.floor(points.length / 2) * STRIP_INDICES_PER_INTERVAL;
+    if (half === 'start') geometry.setDrawRange(0, middle);
+    else geometry.setDrawRange(middle, Infinity);
+
+    return geometry;
+}
+
+function isOneWayProfile(profile: RoadProfileDefinition): boolean {
+    return getRoadProfileDescriptor(profile).directionMode === 'one-way';
+}
+
+/** Returns the right and left offsets of one travel direction. */
+function getDirectionOffsets(
+    profile: RoadProfileDefinition,
+    direction: 'forward' | 'backward',
+    isFullWidth: boolean,
+): readonly [number, number] {
+    const { leftBoundaryOffset, rightBoundaryOffset } =
+        getRoadProfileDescriptor(profile);
+
+    return [
+        isFullWidth || direction === 'forward' ? rightBoundaryOffset : 0,
+        isFullWidth || direction === 'backward' ? leftBoundaryOffset : 0,
+    ];
 }
 
 /**

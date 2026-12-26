@@ -1,14 +1,9 @@
-import type { LaneDirection } from '#/traffic/lanes/laneGraph';
-import { TRAFFIC_WINDOW_SECONDS } from '#/traffic/analytics/trafficAnalytics';
+import type { LaneDirection, LaneId } from '#/traffic/lanes/laneGraph';
 import {
     divide,
-    type TrafficHistorySample,
+    type RoadDirectionId,
+    type TrafficTotals,
 } from '#/traffic/analytics/trafficMetrics';
-
-const TIME_EPSILON: number = 0.000001;
-
-/** Identifies one travel direction of a road: `<segment id>:<direction>`. */
-export type RoadDirectionId = string;
 
 /**
  * Creates the identifier of one travel direction of a road.
@@ -21,28 +16,22 @@ export function createRoadDirectionId(
 }
 
 /**
- * Combines lane totals into the recent flow efficiency of each road direction.
+ * Combines the lane totals of several periods into the flow efficiency of each
+ * road direction.
  *
- * It covers the finished intervals within the current statistics window. A
- * direction without vehicles in that period is omitted. Totals are summed
+ * A direction without vehicles in these periods is omitted. Totals are summed
  * before the division, so a busy lane weighs more than an almost empty one.
  */
 export function calculateDirectionEfficiencies(
-    history: readonly TrafficHistorySample[],
+    periods: readonly ReadonlyMap<LaneId, TrafficTotals>[],
 ): ReadonlyMap<RoadDirectionId, number> {
-    const windowStartSeconds: number =
-        (history.at(-1)?.endSeconds ?? 0) -
-        TRAFFIC_WINDOW_SECONDS -
-        TIME_EPSILON;
     const totals: Map<
         RoadDirectionId,
         { freeFlowSeconds: number; vehicleSeconds: number }
     > = new Map();
 
-    for (const sample of history) {
-        if (sample.startSeconds < windowStartSeconds) continue;
-
-        for (const [laneId, lane] of sample.lanes) {
+    for (const lanes of periods) {
+        for (const [laneId, lane] of lanes) {
             // A lane identifier is its direction identifier and its index.
             const directionId: RoadDirectionId = laneId.slice(
                 0,

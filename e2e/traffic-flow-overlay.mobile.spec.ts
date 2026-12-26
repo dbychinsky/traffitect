@@ -37,6 +37,18 @@ test('shows the traffic flow overlay and its legend on a small screen', async ({
     }
     await page.screenshot({ path: testInfo.outputPath('overlay-mobile.png') });
 
+    // The narrowest supported width keeps every status bar command reachable.
+    const viewport = page.viewportSize();
+    if (viewport === null) throw new Error('Expected a viewport.');
+    if (viewport.width < viewport.height) {
+        await page.setViewportSize({ width: 320, height: 568 });
+        await expect(
+            page.getByRole('button', { name: 'Start simulation' }),
+        ).toBeInViewport({ ratio: 1 });
+        await expect(legend).toBeInViewport({ ratio: 1 });
+        await page.setViewportSize(viewport);
+    }
+
     // A window uses the same space, so the legend gives way to it.
     await page.getByRole('button', { name: 'Open traffic statistics' }).tap();
     await expect(legend).toHaveCount(0);

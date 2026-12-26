@@ -11,6 +11,7 @@ import {
 import {
     EMPTY_TRAFFIC_TOTALS,
     type TrafficHistorySample,
+    type TrafficMetrics,
 } from '#/traffic/analytics/trafficMetrics';
 
 const FRAME_SECONDS: number = 1 / 60;
@@ -116,45 +117,36 @@ describe('TrafficStatisticsPublisher', () => {
         expect(readSnapshot().efficiencyHistory).toHaveLength(3);
     });
 
-    it('publishes direction efficiencies and reuses them between intervals', () => {
+    it('publishes direction and intersection efficiencies every time', () => {
         const publisher = new TrafficStatisticsPublisher();
         const source = createSource();
-        source.history = [
-            {
-                ...createSample(5, 0.5),
-                lanes: new Map([
-                    [
-                        'road:forward:0',
-                        {
-                            ...EMPTY_TRAFFIC_TOTALS,
-                            freeFlowSeconds: 3,
-                            vehicleSeconds: 10,
-                        },
-                    ],
-                ]),
-            },
-        ];
-        source.seconds = 6;
+        source.seconds = 1;
+        source.directionEfficiencies = new Map([['road:forward', 0.3]]);
+        source.intersections = new Map([
+            ['busy', createMetrics(0.4)],
+            ['empty', createMetrics(null)],
+        ]);
         publisher.update(source, FRAME_SECONDS);
-        const { directionEfficiencies } = readSnapshot();
-        expect([...directionEfficiencies]).toEqual([['road:forward', 0.3]]);
+        expect([...readSnapshot().directionEfficiencies]).toEqual([
+            ['road:forward', 0.3],
+        ]);
+        expect([...readSnapshot().intersectionEfficiencies]).toEqual([
+            ['busy', 0.4],
+        ]);
 
-        source.seconds = 7;
+        source.seconds = 2;
+        source.directionEfficiencies = new Map([['road:forward', 0.2]]);
         publisher.update(source, TRAFFIC_STATISTICS_PUBLISH_INTERVAL_SECONDS);
-        expect(readSnapshot().directionEfficiencies).toBe(
-            directionEfficiencies,
+        expect(readSnapshot().directionEfficiencies.get('road:forward')).toBe(
+            0.2,
         );
-
-        source.seconds = 0;
-        source.history = [];
-        publisher.requestUpdate();
-        publisher.update(source, FRAME_SECONDS);
-        expect(readSnapshot().directionEfficiencies.size).toBe(0);
     });
 });
 
 interface TestSource extends TrafficStatisticsSource {
     activeVehicles: number;
+    directionEfficiencies: ReadonlyMap<string, number>;
+    intersections: ReadonlyMap<string, TrafficMetrics>;
     history: readonly TrafficHistorySample[];
     seconds: number;
 }
@@ -162,7 +154,9 @@ interface TestSource extends TrafficStatisticsSource {
 function createSource(): TestSource {
     return {
         activeVehicles: 0,
+        directionEfficiencies: new Map(),
         history: [],
+        intersections: new Map(),
         seconds: 0,
         getSimulationTimeSeconds() {
             return this.seconds;
@@ -172,7 +166,8 @@ function createSource(): TestSource {
         },
         getTrafficStatistics() {
             return {
-                intersections: new Map(),
+                directionEfficiencies: this.directionEfficiencies,
+                intersections: this.intersections,
                 lanes: new Map(),
                 network: {
                     activeVehicles: this.activeVehicles,
@@ -190,6 +185,17 @@ function createSource(): TestSource {
                 windowSeconds: this.seconds,
             };
         },
+    };
+}
+
+function createMetrics(efficiency: number | null): TrafficMetrics {
+    return {
+        activeVehicles: 0,
+        averageDelaySeconds: null,
+        averageSpeed: null,
+        congestedVehicles: 0,
+        efficiency,
+        throughputPerMinute: 0,
     };
 }
 

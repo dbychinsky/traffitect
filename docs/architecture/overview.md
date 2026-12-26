@@ -630,8 +630,9 @@ vehicle data.
   [traffic statistics](../features/traffic-analytics.md); `trafficMetrics.ts`
   owns the formulas.
   `src/scene/vehicles/trafficStatisticsPublisher.ts` copies the network metrics
-  and direction efficiencies to `trafficStatisticsStore` at most once per second.
-  `src/scene/roads/TrafficFlowOverlay.tsx` tints road directions from that store.
+  and direction and intersection efficiencies to `trafficStatisticsStore` at most
+  once per second.
+  `src/scene/roads/TrafficFlowOverlay.tsx` tints the pavement from that store.
   `src/traffic/vehicles/vehicleRouteReconciliation.ts` owns the pure geometry
   comparisons and route rebuilding used when the network is edited.
   `src/traffic/vehicles/trafficDiagnostics.ts` summarizes waiting, blocked, and
