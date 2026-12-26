@@ -17,6 +17,14 @@ review limitations.
 Do not run E2E tests for unrelated changes or attach them to hooks, builds, or
 CI.
 
+## Choosing Checks
+
+Run the minimum sufficient checks for a change, as defined in the
+[test strategy](../../AGENTS.md#test-strategy).
+Run one unit test file with `npx vitest run <path>`.
+The commands below also cover full runs, which are reserved for significant
+architectural changes, release preparation, or an explicit request.
+
 ## Commands
 
 Run the unit test suite once:

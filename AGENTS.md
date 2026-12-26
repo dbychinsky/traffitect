@@ -31,7 +31,7 @@ The current implementation is a minimal browser 3D prototype. Approximately 500 
 
 Check the existing stack before adding a dependency. Do not assume planned technologies are already installed. Do not add libraries without technical justification and approval for significant changes.
 
-Testing policy is documented in [`docs/development/testing.md`](docs/development/testing.md) and [`docs/development/e2e-testing.md`](docs/development/e2e-testing.md). Unit tests and relevant static checks remain part of normal development. Playwright Smoke and Full suites run only on explicit developer request and must not be added to pre-commit, pre-push, build, or CI workflows. Each new game stage requires tests for its domain behavior. Automated tests do not replace visual review of 3D road geometry and vehicle movement.
+Testing policy is documented in [`docs/development/testing.md`](docs/development/testing.md) and [`docs/development/e2e-testing.md`](docs/development/e2e-testing.md). Choose checks by the [test strategy](#test-strategy). Playwright suites must not be added to pre-commit, pre-push, build, or CI workflows. Each new game stage requires tests for its domain behavior. Automated tests do not replace visual review of 3D road geometry and vehicle movement.
 
 ## Architecture
 
@@ -101,7 +101,7 @@ Work in small iterations:
 6. Implement only the approved scope.
 7. Add or update tests.
 8. Update necessary documentation.
-9. Run relevant checks.
+9. Run the minimum sufficient checks (see [Test Strategy](#test-strategy)).
 10. Provide a concise report of changes, tests, documentation, and problems.
 
 Do not implement future stages without a separate request. Do not perform a large refactor for a small change. If the task is explicitly discussion-only, do not modify files, install dependencies, or start implementation.
@@ -154,7 +154,17 @@ Match tests to changes:
 - A new UI feature requires a component or E2E test according to risk.
 - Persistence or save format changes require a format compatibility test.
 
-Run relevant checks before completing a task. Never disable tests, TypeScript, or ESLint to make checks pass. Do not claim that a check passed if it was not run. Do not run heavy checks when targeted checks are sufficient.
+### Test Strategy
+
+- Do not run the full test suite, the full build, or all Playwright scenarios after every change.
+- Choose the minimum sufficient set of checks from the nature of the change and its regression risk. Usually these are the tests of the changed modules, their direct dependents, and relevant static checks.
+- Run only the Playwright scenarios that cover the changed behavior.
+- Extend the scope only for a justified reason, such as a change to a shared contract or a failure that points to a wider problem.
+- Run the full regression only for significant architectural changes, release preparation, or an explicit developer request.
+- After a fix, rerun only the failed and affected checks.
+- List the performed checks briefly in the final report.
+
+Never disable tests, TypeScript, or ESLint to make checks pass. Do not claim that a check passed if it was not run.
 
 Do not use Playwright as the primary performance benchmark. Measure FPS and simulation timing with a dedicated measurement scenario or profiling tool.
 
@@ -267,7 +277,7 @@ For the future database:
 After implementation, provide a concise report with:
 
 - **Changes** — what was implemented and which main files changed.
-- **Tests** — which checks were run and their results.
+- **Tests** — a brief list of the checks that were run and their results.
 - **Documentation** — which documents were updated or why no update was needed.
 - **Problems** — what remains unresolved or requires a user decision.
 
