@@ -7,9 +7,8 @@
   Foundation, 021.4b marking eligibility, 021.4c turn planning, 021.4d
   discretionary passing, and 021.4e gameplay integration.
 - Handoff baseline: `a304b14` - Fix lane change trajectory visualization.
-- Current checkpoint: 021.5c traffic flow overlay complete.
-- Next checkpoint: statistics of selected objects and scenario goals require a
-  separate request.
+- Current checkpoint: 021.5d road and intersection statistics complete.
+- Next checkpoint: scenario goals require a separate request.
   No additional 021.4e implementation is approved.
   Target-device performance and physical-device acceptance remain deferred.
   See the [roadmap](./roadmap.md) for the approved sequence.
@@ -87,6 +86,9 @@
 - The [traffic flow overlay](../features/traffic-analytics.md#traffic-flow-overlay)
   tints each road direction and intersection by its recent efficiency.
   It is off by default.
+- With the overlay on, selecting a road or intersection shows
+  [its statistics](../features/traffic-analytics.md#road-and-intersection-statistics)
+  and efficiency history, for roads also by direction and lane.
 - The [HUD](./ui-redesign.md) has a simulation bar, a tool dock at the bottom
   centre, and docked windows that the player can move.
 - New vehicles may spawn during an active lane change when their complete route

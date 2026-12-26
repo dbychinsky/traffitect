@@ -29,7 +29,7 @@ The application starts in `src/main.tsx`.
 - `EditorHud` owns category selection, contextual catalogues, active-tool
   settings, history controls, and editor keyboard shortcuts.
 - `HudLeftColumn` holds the title bar with the game mode menu and the docked
-  `TrafficStatisticsPanel`.
+  `TrafficStatisticsPanel` and `ObjectStatisticsPanel`.
 - `HudRightColumn` holds the status strip and the docked `TrafficWindow` and
   `TrafficDemandPanel`.
 - `MobileHud` replaces these parts on small screens.
@@ -636,10 +636,13 @@ vehicle data.
   `src/traffic/analytics/` observes the fixed steps and collects
   [traffic statistics](../features/traffic-analytics.md); `trafficMetrics.ts`
   owns the formulas.
-  `src/scene/vehicles/trafficStatisticsPublisher.ts` copies the network metrics
-  and direction and intersection efficiencies to `trafficStatisticsStore` at most
-  once per second.
+  `src/scene/vehicles/trafficStatisticsPublisher.ts` copies the metrics
+  of the network and its elements and the history to `trafficStatisticsStore` at
+  most once per second.
   `src/scene/roads/TrafficFlowOverlay.tsx` tints the pavement from that store.
+  `src/scene/input/useTrafficInspection.ts` decides when a click selects a road or
+  intersection instead of editing, and
+  `src/scene/roads/TrafficSelectionOverlay.tsx` outlines the selection.
   `src/traffic/vehicles/vehicleRouteReconciliation.ts` owns the pure geometry
   comparisons and route rebuilding used when the network is edited.
   `src/traffic/vehicles/trafficDiagnostics.ts` summarizes waiting, blocked, and
@@ -795,9 +798,11 @@ vehicle data.
 - `src/state/roadEditorStore.ts` owns the draft state and the road network.
 - `src/state/roadEditorHelpers.ts` contains pure preview, snapping, and magnet
   calculations used by the store actions.
-- `src/state/hudStore.ts` stores only the selected HUD category and tool and
-  whether diagnostics and the traffic flow overlay are shown.
+- `src/state/hudStore.ts` stores only the selected HUD category, tool, and scene
+  object and whether diagnostics and the traffic flow overlay are shown.
   It does not duplicate editor, routing, network, or simulation state.
+- `src/state/trafficObjectSelection.ts` clears the selected road or intersection
+  when a network change removes it.
 - `src/state/hudWindowStore.ts` stores window positions and collapsed states per
   layout in the browser.
 - `src/state/trafficStatisticsStore.ts` holds the latest statistics snapshot for

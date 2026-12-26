@@ -3,6 +3,7 @@ import { FixedConstructionCrosshair } from '#/components/Hud/FixedConstructionCr
 import { HistoryPanel } from '#/components/Hud/HistoryPanel';
 import { HudIconButton } from '#/components/Hud/HudIconButton';
 import { MobileConstructionActions } from '#/components/Hud/MobileConstructionActions';
+import { ObjectStatisticsPanel } from '#/components/Hud/ObjectStatisticsPanel';
 import { RoadEditNotice } from '#/components/Hud/RoadEditNotice';
 import { MobileEditorControls } from '#/components/Hud/MobileEditorControls';
 import { MobileOptionsPanel } from '#/components/Hud/MobileOptionsPanel';
@@ -28,7 +29,11 @@ import {
 } from '#/components/Hud/hudWindowLayout';
 import { useEditorToolActions } from '#/components/Hud/useEditorToolActions';
 import { useGameModeStore } from '#/gameplay/gameModeStore';
-import { useHudStore, type HudToolCategory } from '#/state/hudStore';
+import {
+    getInspectedTrafficObject,
+    useHudStore,
+    type HudToolCategory,
+} from '#/state/hudStore';
 import { useHudWindowStore } from '#/state/hudWindowStore';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 import { useApproachPriorityStore } from '#/state/approachPriorityStore';
@@ -63,6 +68,12 @@ export function MobileHud(): ReactElement {
             state.lastToolByCategory[category] !== undefined
         );
     });
+    const isObjectInspected: boolean = useHudStore(
+        (state) =>
+            state.activeCategory === null &&
+            getInspectedTrafficObject(state) !== null,
+    );
+    const isMapClear: boolean = overlay === null && !isObjectInspected;
     const isScenario: boolean = useGameModeStore(
         (state) => state.mode === 'scenario',
     );
@@ -139,6 +150,9 @@ export function MobileHud(): ReactElement {
             {overlay === 'traffic-demand' ? <TrafficDemandPanel /> : null}
             {overlay === 'traffic-statistics' ? (
                 <TrafficStatisticsPanel />
+            ) : null}
+            {overlay === null && isObjectInspected ? (
+                <ObjectStatisticsPanel />
             ) : null}
             {overlay === 'options' ? <MobileOptionsPanel /> : null}
             <div
@@ -230,10 +244,10 @@ export function MobileHud(): ReactElement {
                     />
                 )}
             </div>
-            {overlay === null ? (
+            {isMapClear ? (
                 <TrafficFlowLegend className={mobileStyles.flowLegend} />
             ) : null}
-            {overlay === null ? (
+            {isMapClear ? (
                 <div className={mobileStyles.mapControls}>
                     <HistoryPanel layout="mobile" />
                     {isScenario ? (
@@ -247,7 +261,7 @@ export function MobileHud(): ReactElement {
                 </div>
             ) : null}
             <FixedConstructionCrosshair />
-            {overlay === null ? <MobileEditorControls /> : null}
+            {isMapClear ? <MobileEditorControls /> : null}
         </div>
     );
 }

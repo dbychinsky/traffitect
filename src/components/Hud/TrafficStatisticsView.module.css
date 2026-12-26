@@ -5,7 +5,7 @@
 .content {
     display: grid;
     gap: var(--space-2);
-    max-height: calc(100dvh - 12rem);
+    max-height: var(--statistics-maximum-height, calc(100dvh - 12rem));
     overflow-y: auto;
     scrollbar-width: thin;
 }
@@ -76,6 +76,11 @@
         max-height: calc(100dvh - 10.5rem);
         grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
         gap: var(--space-4);
+    }
+
+    /* The values and the chart share the column beside the scope list. */
+    .scope {
+        grid-row: 1 / span 2;
     }
 
     .metrics {

@@ -5,8 +5,9 @@ North Village.
 The [Traffic statistics window](#user-interface) shows the network statistics,
 and the [traffic flow overlay](#traffic-flow-overlay) shows the efficiency of each
 road direction and intersection on the map.
-Other road, lane, and intersection statistics have no interface yet; code reads
-them through `VehicleSimulation.getTrafficStatistics()` and
+In the overlay, the player can select a road or intersection to see
+[its own statistics](#road-and-intersection-statistics).
+Code reads all statistics through `VehicleSimulation.getTrafficStatistics()` and
 `VehicleSimulation.getTrafficHistory()`.
 Collection only observes vehicles and never influences them.
 
@@ -14,10 +15,12 @@ Collection only observes vehicles and never influences them.
 
 - **Network**: every vehicle that has spawned and has not arrived or been
   removed.
-- **Road and lane**: vehicles on the lane, from entering it until they enter a
+- **Road, direction, and lane**: vehicles on the lane, from entering it until they enter a
   junction connection.
   During a lane change the vehicle belongs to the source lane until the maneuver
   completes.
+  A lane change within one direction is not a new entry to the direction or the
+  road, so their average delay cannot be derived from the lanes.
 - **Intersection**: a node that joins three or more roads.
   It includes vehicles on its connections and vehicles that will cross it and are
   within 3.5 units of its entry, the distance at which drivers start to
@@ -117,8 +120,6 @@ clock moved, the network was edited, or traffic was reset.
 React therefore does not render per frame, and a paused simulation causes no
 updates.
 
-There are no statistics for a selected road or intersection.
-
 ## Traffic Flow Overlay
 
 The layers button beside "Flow" tints the roads by their flow efficiency in
@@ -143,9 +144,8 @@ An intersection has one colour for all vehicles on it and on its approaches.
 
 ![Opposite directions and intersections with different flow](screenshots/traffic-flow-overlay-directions.png)
 
-- `calculateDirectionEfficiencies` sums the stored free-flow time and vehicle time
-  of all lanes in one direction and then divides them.
-  The efficiency formula is the one above.
+- The colour of a direction uses the efficiency formula above for all its lanes
+  together.
 - The colours use the same recent window as "Flow", including the running
   interval, and update with it once per second.
   With few vehicles in the window, a colour can therefore change quickly.
@@ -154,10 +154,45 @@ An intersection has one colour for all vehicles on it and on its approaches.
   They continue the colours of their roads; in a bend, these meet in the middle.
 - The tint is drawn after the asphalt and before the markings on it.
   Markings, vehicles, signs, and signals stay on top, and the overlay ignores
-  pointer events, so roads can be edited while it is on.
+  pointer events, so every editor tool works while it is on.
 - New statistics only replace the colours.
   The overlay builds its geometry when it is switched on or the network changes.
 - On a small screen, the legend is hidden while a window is open.
+
+## Road and Intersection Statistics
+
+While the overlay is on and no editor tool or category is active, a click or tap
+on a road or intersection selects it, and a window shows its statistics.
+The map outlines the selection and the object under the pointer.
+An intersection selected in the Junctions category also opens the window on
+desktop.
+
+![Statistics of one road direction](screenshots/object-statistics-road.png)
+
+- The window shows efficiency, active and congested vehicles, average speed,
+  average delay, throughput, and the efficiency history of the last ten simulated
+  minutes.
+- For a road, a list compares the whole road, each direction, and each lane.
+  Selecting an entry shows its values and history and outlines that part on the
+  map.
+  Lanes count from the outer edge; a direction with one lane has no lane entry.
+- Direction names treat the top of the initial map view as north.
+  A curved road uses the line between its ends.
+- An intersection includes the vehicles on its approaches, as described in
+  [Scopes](#scopes).
+- A click on empty ground, Escape, the close button, or switching the overlay off
+  ends the selection.
+- The selection is also cleared when the road or intersection leaves the network
+  through demolition, a split, Undo or Redo, an import, or a mode change.
+  An intersection that keeps fewer than three roads has no statistics.
+- Without the overlay, a click on the map without a tool still starts a road.
+  With it, choose a road tool or press R first.
+- On a small screen, the window replaces the map controls and the legend and
+  leaves the lower part of the map free in portrait orientation.
+- A paused simulation keeps its values, and another object can be selected.
+
+The window reads the snapshot of `trafficStatisticsStore`; it derives the history
+of an element with `calculateElementEfficiency` and adds no formulas.
 
 ## Performance
 

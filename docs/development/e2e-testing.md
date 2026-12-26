@@ -111,6 +111,12 @@ queue tints only its own direction of an asymmetric road, and builds roads while
 the overlay is on.
 `e2e/traffic-flow-overlay.mobile.spec.ts` checks the toggle and the legend.
 
+`e2e/object-statistics.desktop.spec.ts` builds roads with the overlay on, selects
+a road, a lane, and an intersection, and checks the reset after Undo and the
+removal tool.
+`e2e/object-statistics.mobile.spec.ts` checks selection by tap and the fit of the
+window in both orientations.
+
 `e2e/autonomous-lane-changes.desktop.spec.ts` checks that the gameplay setting
 is off by default and can be toggled in Sandbox and North Village.
 Sandbox coverage preserves active traffic and assigned destinations while

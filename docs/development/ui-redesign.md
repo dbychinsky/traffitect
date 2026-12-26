@@ -38,13 +38,15 @@ large panel despite being contextual operations.
 | Map selection and scenario options              | Game mode menu in the title bar           |
 | Network statistics and efficiency chart         | Traffic statistics window                 |
 | Traffic flow overlay                            | Simulation bar, beside Flow               |
+| Road and intersection statistics                | Click on the map with the overlay on      |
 | Lane overlay                                    | Interface settings, development builds    |
 | Map import/export                               | Folder button in the status strip         |
 
 ## Workspace Layout
 
 - Top-left: title bar with the game mode menu.
-  The docked Traffic statistics window is below it.
+  The docked Traffic statistics window is below it, followed by the statistics of
+  the selected road or intersection.
 - Top-right: status strip with the display frame rate, region, map files, and
   settings.
   The docked Traffic window and, in a scenario, the Traffic demand window are
@@ -68,6 +70,7 @@ The status bar has the game mode menu and buttons for statistics, the traffic fl
 overlay, traffic, and start or pause.
 In a scenario, the button for traffic demand is beside Undo and Redo.
 Only one of these windows is open at a time.
+The statistics of a selected road or intersection give way to them.
 
 | Desktop                                                | Mobile                                               |
 | ------------------------------------------------------ | ---------------------------------------------------- |

@@ -11,6 +11,13 @@ import { useVehicleDemoStore } from '#/state/vehicleDemoStore';
 
 const SNAPSHOT: TrafficStatisticsSnapshot = {
     directionEfficiencies: new Map(),
+    elements: {
+        directions: new Map(),
+        intersections: new Map(),
+        lanes: new Map(),
+        segments: new Map(),
+    },
+    history: [],
     intersectionEfficiencies: new Map(),
     efficiencyHistory: [
         { efficiency: 0.9, endSeconds: 605 },
@@ -99,6 +106,13 @@ describe('TrafficStatisticsPanel', () => {
             useTrafficStatisticsStore.setState({
                 snapshot: {
                     directionEfficiencies: new Map(),
+                    elements: {
+                        directions: new Map(),
+                        intersections: new Map(),
+                        lanes: new Map(),
+                        segments: new Map(),
+                    },
+                    history: [],
                     intersectionEfficiencies: new Map(),
                     efficiencyHistory: [],
                     network: {

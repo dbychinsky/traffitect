@@ -74,6 +74,13 @@ function setEfficiencies(
         snapshot: {
             directionEfficiencies: new Map(directions),
             efficiencyHistory: [],
+            elements: {
+                directions: new Map(),
+                intersections: new Map(),
+                lanes: new Map(),
+                segments: new Map(),
+            },
+            history: [],
             intersectionEfficiencies: new Map(intersections),
             network: {
                 activeVehicles: 0,

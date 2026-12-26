@@ -3,6 +3,18 @@ import type { LaneId } from '#/traffic/lanes/laneGraph';
 /** Identifies one travel direction of a road: `<segment id>:<direction>`. */
 export type RoadDirectionId = string;
 
+/** Names the road elements that have their own statistics. */
+export type TrafficElementKind =
+    'directions' | 'intersections' | 'lanes' | 'segments';
+
+/**
+ * Identifies one road element with its own statistics.
+ */
+export interface TrafficElementReference {
+    readonly kind: TrafficElementKind;
+    readonly id: string;
+}
+
 /**
  * Accumulates the movement of vehicles on one road element over a period.
  *
@@ -69,8 +81,7 @@ export interface TrafficStatistics {
     readonly network: NetworkTrafficMetrics;
     readonly segments: ReadonlyMap<string, TrafficMetrics>;
     readonly lanes: ReadonlyMap<LaneId, TrafficMetrics>;
-    /** Efficiency by road direction; without vehicles it is absent. */
-    readonly directionEfficiencies: ReadonlyMap<RoadDirectionId, number>;
+    readonly directions: ReadonlyMap<RoadDirectionId, TrafficMetrics>;
     /** Metrics by road node, only for nodes that join three or more roads. */
     readonly intersections: ReadonlyMap<string, TrafficMetrics>;
 }
@@ -89,6 +100,7 @@ export interface TrafficHistorySample {
     readonly network: TrafficTotals;
     readonly trips: TripTotals;
     readonly segments: ReadonlyMap<string, TrafficTotals>;
+    readonly directions: ReadonlyMap<RoadDirectionId, TrafficTotals>;
     readonly lanes: ReadonlyMap<LaneId, TrafficTotals>;
     readonly intersections: ReadonlyMap<string, TrafficTotals>;
 }
@@ -165,6 +177,20 @@ export function calculateHistorySampleMetrics(
         sample.activeVehicles,
         sample.congestedVehicles,
     );
+}
+
+/**
+ * Derives the flow efficiency of one element in a finished history interval.
+ */
+export function calculateElementEfficiency(
+    sample: TrafficHistorySample,
+    { id, kind }: TrafficElementReference,
+): number | null {
+    const totals: TrafficTotals | undefined = sample[kind].get(id);
+
+    return totals === undefined
+        ? null
+        : divide(totals.freeFlowSeconds, totals.vehicleSeconds);
 }
 
 /**

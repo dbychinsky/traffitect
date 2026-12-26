@@ -5,6 +5,7 @@ import {
 import {
     calculateHistorySampleMetrics,
     type TrafficHistorySample,
+    type TrafficMetrics,
 } from '#/traffic/analytics/trafficMetrics';
 import type { VehicleSimulation } from '#/traffic/vehicles/vehicleSimulation';
 
@@ -31,6 +32,7 @@ export class TrafficStatisticsPublisher {
     private publishedSimulationSeconds: number | null = null;
     private secondsSinceUpdate: number = Infinity;
     private latestSample: TrafficHistorySample | undefined = undefined;
+    private history: readonly TrafficHistorySample[] = [];
     private efficiencyHistory: readonly TrafficEfficiencyPoint[] = [];
 
     /**
@@ -73,17 +75,21 @@ export class TrafficStatisticsPublisher {
         this.source = source;
         this.publishedSimulationSeconds = simulationSeconds;
         this.secondsSinceUpdate = 0;
-        const { directionEfficiencies, intersections, network, windowSeconds } =
-            source.getTrafficStatistics();
+        const {
+            directions,
+            intersections,
+            lanes,
+            network,
+            segments,
+            windowSeconds,
+        } = source.getTrafficStatistics();
         this.readHistory(source);
         useTrafficStatisticsStore.getState().setSnapshot({
-            directionEfficiencies,
+            directionEfficiencies: readEfficiencies(directions),
             efficiencyHistory: this.efficiencyHistory,
-            intersectionEfficiencies: new Map(
-                [...intersections].flatMap(([nodeId, { efficiency }]) =>
-                    efficiency === null ? [] : [[nodeId, efficiency] as const],
-                ),
-            ),
+            elements: { directions, intersections, lanes, segments },
+            history: this.history,
+            intersectionEfficiencies: readEfficiencies(intersections),
             network,
             simulationSeconds,
             windowSeconds,
@@ -91,7 +97,7 @@ export class TrafficStatisticsPublisher {
     }
 
     /**
-     * Keeps the derived chart while no interval finished, so it can skip work.
+     * Keeps the history while no interval finished, so charts can skip work.
      */
     private readHistory(source: TrafficStatisticsSource): void {
         const history: readonly TrafficHistorySample[] =
@@ -99,10 +105,24 @@ export class TrafficStatisticsPublisher {
         const latestSample: TrafficHistorySample | undefined = history.at(-1);
         if (latestSample !== this.latestSample) {
             this.latestSample = latestSample;
+            this.history = history;
             this.efficiencyHistory = history.map((sample) => ({
                 efficiency: calculateHistorySampleMetrics(sample).efficiency,
                 endSeconds: sample.endSeconds,
             }));
         }
     }
+}
+
+/**
+ * Keeps the efficiency of every element that had vehicles.
+ */
+function readEfficiencies(
+    metrics: ReadonlyMap<string, TrafficMetrics>,
+): ReadonlyMap<string, number> {
+    return new Map(
+        [...metrics].flatMap(([id, { efficiency }]) =>
+            efficiency === null ? [] : [[id, efficiency] as const],
+        ),
+    );
 }

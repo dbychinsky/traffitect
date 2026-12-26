@@ -226,8 +226,10 @@ Before enabling autonomous lane changes in Sandbox or North Village:
 - 021.5c: An optional overlay tints road directions and intersections by recent flow
   efficiency, with a legend on desktop and mobile.
   Complete.
-- Statistics of selected objects and scenario goals are not implemented and
-  require separate approval.
+- 021.5d: Selecting a road or intersection in the overlay shows its statistics and
+  efficiency history, for roads also by direction and lane.
+  Complete.
+- Scenario goals are not implemented and require separate approval.
 
 ## Deferred and unresolved
 

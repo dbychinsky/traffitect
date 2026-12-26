@@ -83,7 +83,10 @@ import { findApproachPrioritySelection } from '#/state/approachPrioritySelection
 import { ApproachPriorityOverlay } from '#/scene/roads/ApproachPriorityOverlay';
 import { JunctionSelectionOverlay } from '#/scene/roads/JunctionSelectionOverlay';
 import { findJunctionAtPoint } from '#/roads/junctionSelection';
-import { useHudStore } from '#/state/hudStore';
+import { useHudStore, type HudObjectSelection } from '#/state/hudStore';
+import { watchRemovedTrafficObjects } from '#/state/trafficObjectSelection';
+import { useTrafficInspection } from '#/scene/input/useTrafficInspection';
+import { findTrafficObjectAtPoint } from '#/scene/roads/trafficObjectPicking';
 
 const INPUT_SURFACE_ELEVATION: number = 0.01;
 const RIGHT_CLICK_MOVEMENT_THRESHOLD: number = 4;
@@ -172,7 +175,7 @@ export function RoadEditorInput(): ReactElement {
     const network: RoadNetwork = useRoadEditorStore((state) => state.network);
     const activeCategory = useHudStore((state) => state.activeCategory);
     const selectHudObject = useHudStore((state) => state.selectObject);
-    const setHoveredHudObject = useHudStore((state) => state.setHoveredObject);
+    const isInspectingTraffic: boolean = useTrafficInspection();
     const mapSettings: MapSettings = useRoadEditorStore(
         (state) => state.mapSettings,
     );
@@ -355,7 +358,7 @@ export function RoadEditorInput(): ReactElement {
                     layout.junctions,
                     pointerPoint,
                 );
-                setHoveredHudObject(
+                hoverHudObject(
                     junction === null
                         ? null
                         : {
@@ -363,6 +366,13 @@ export function RoadEditorInput(): ReactElement {
                               id: junction.nodeId,
                               kind: 'junction',
                           },
+                );
+                return;
+            }
+
+            if (isInspectingTraffic) {
+                hoverHudObject(
+                    findTrafficObjectAtPoint(network, layout, pointerPoint),
                 );
                 return;
             }
@@ -446,6 +456,7 @@ export function RoadEditorInput(): ReactElement {
             crosswalkEditMode,
             draft,
             isApproachPriorityActive,
+            isInspectingTraffic,
             isLaneConnectorActive,
             isLaneMovementToolActive,
             isLongitudinalMarkingToolActive,
@@ -471,9 +482,10 @@ export function RoadEditorInput(): ReactElement {
             setHoveredRoadSegment,
             setHoveredTrafficControlMarking,
             setHoveredTrafficSignApproach,
-            setHoveredHudObject,
         ],
     );
+
+    useEffect(() => watchRemovedTrafficObjects(), []);
 
     useEffect(
         () => () => previewValidationThrottle.cancel(),
@@ -618,6 +630,7 @@ export function RoadEditorInput(): ReactElement {
 
         if (
             isTouchClick &&
+            !isInspectingTraffic &&
             (activeCategory !== 'junctions' ||
                 isLaneConnectorActive ||
                 isApproachPriorityActive ||
@@ -757,6 +770,13 @@ export function RoadEditorInput(): ReactElement {
             return;
         }
 
+        if (isInspectingTraffic) {
+            selectHudObject(
+                findTrafficObjectAtPoint(network, layout, pointerPoint),
+            );
+            return;
+        }
+
         if (!isRoadToolActive) {
             activateRoadTool();
         }
@@ -823,6 +843,19 @@ export function RoadEditorInput(): ReactElement {
 
 function toRoadPoint(event: ThreeEvent<MouseEvent | PointerEvent>): RoadPoint {
     return { x: event.point.x, z: event.point.z };
+}
+
+/**
+ * Avoids updates while the pointer moves within one object.
+ */
+function hoverHudObject(selection: HudObjectSelection | null): void {
+    const { hoveredObject, setHoveredObject } = useHudStore.getState();
+    if (
+        hoveredObject?.id !== selection?.id ||
+        hoveredObject?.kind !== selection?.kind
+    ) {
+        setHoveredObject(selection);
+    }
 }
 
 function getRoadPreviewTargetKey(

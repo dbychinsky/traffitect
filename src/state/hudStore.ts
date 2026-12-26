@@ -5,6 +5,7 @@ import type { SupportedPavementWordTemplateId } from '#/roads/markings/pavementM
 import type { LongitudinalMarkingBoundaryId } from '#/roads/markings/longitudinalMarkingBoundaries';
 import type { LaneMovementOwner } from '#/traffic/lanes/laneMovementConfiguration';
 import type { RoadPoint } from '#/roads/model';
+import type { TrafficElementReference } from '#/traffic/analytics/trafficMetrics';
 
 /**
  * Identifies one top-level editor tool family exposed by the HUD.
@@ -83,6 +84,14 @@ export type HudObjectSelection =
       };
 
 /**
+ * Identifies a selected object that has traffic statistics.
+ */
+export type TrafficObjectSelection = Extract<
+    HudObjectSelection,
+    { readonly kind: 'junction' | 'road' }
+>;
+
+/**
  * Identifies the selected tool within one HUD category.
  */
 export type HudToolId =
@@ -124,9 +133,15 @@ export interface HudState {
         Partial<Record<HudToolCategory, HudToolId>>
     >;
     readonly selectedObject: HudObjectSelection | null;
+    /**
+     * Part of the selected road whose statistics are shown, or null for the
+     * complete object.
+     */
+    readonly selectedTrafficElement: TrafficElementReference | null;
     closeCatalogue: () => void;
     clearSelectedObject: () => void;
     selectObject: (selection: HudObjectSelection | null) => void;
+    selectTrafficElement: (element: TrafficElementReference | null) => void;
     setHoveredObject: (selection: HudObjectSelection | null) => void;
     selectCategory: (category: HudToolCategory) => void;
     selectTool: (category: HudToolCategory, tool: HudToolId) => void;
@@ -145,6 +160,7 @@ export const useHudStore: UseBoundStore<StoreApi<HudState>> =
         isTrafficFlowVisible: false,
         lastToolByCategory: {},
         selectedObject: null,
+        selectedTrafficElement: null,
         closeCatalogue: () =>
             set({
                 activeCategory: null,
@@ -154,7 +170,13 @@ export const useHudStore: UseBoundStore<StoreApi<HudState>> =
         clearSelectedObject: () =>
             set({ hoveredObject: null, selectedObject: null }),
         selectObject: (selectedObject) =>
-            set({ hoveredObject: null, selectedObject }),
+            set({
+                hoveredObject: null,
+                selectedObject,
+                selectedTrafficElement: null,
+            }),
+        selectTrafficElement: (selectedTrafficElement) =>
+            set({ selectedTrafficElement }),
         setHoveredObject: (hoveredObject) => set({ hoveredObject }),
         selectCategory: (category) =>
             set((state) => {
@@ -190,6 +212,26 @@ export const useHudStore: UseBoundStore<StoreApi<HudState>> =
             })),
         toggleTrafficFlow: () =>
             set((state) => ({
+                hoveredObject: null,
                 isTrafficFlowVisible: !state.isTrafficFlowVisible,
+                // Without an editor tool, a selection only serves statistics.
+                selectedObject:
+                    state.isTrafficFlowVisible && state.activeCategory === null
+                        ? null
+                        : state.selectedObject,
             })),
     }));
+
+/**
+ * Returns the selected object while its traffic statistics can be shown.
+ */
+export function getInspectedTrafficObject(
+    state: HudState,
+): TrafficObjectSelection | null {
+    const { isTrafficFlowVisible, selectedObject } = state;
+
+    return isTrafficFlowVisible &&
+        (selectedObject?.kind === 'road' || selectedObject?.kind === 'junction')
+        ? selectedObject
+        : null;
+}

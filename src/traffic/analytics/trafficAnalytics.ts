@@ -1,10 +1,11 @@
 import type { LaneGraph } from '#/traffic/lanes/laneGraph';
-import { calculateDirectionEfficiencies } from '#/traffic/analytics/directionFlow';
+import { createRoadDirectionId } from '#/traffic/analytics/directionFlow';
 import {
     calculateTrafficMetrics,
     combineTrafficTotals,
     divide,
     EMPTY_TRAFFIC_TOTALS,
+    type TrafficElementKind,
     type TrafficHistorySample,
     type TrafficMetrics,
     type TrafficStatistics,
@@ -42,11 +43,18 @@ export const INTERSECTION_APPROACH_DISTANCE: number =
     JUNCTION_COORDINATION_APPROACH_DISTANCE;
 
 const TIME_EPSILON: number = 0.000001;
-const ELEMENT_KINDS = ['segments', 'lanes', 'intersections'] as const;
+const ELEMENT_KINDS: readonly TrafficElementKind[] = [
+    'segments',
+    'directions',
+    'lanes',
+    'intersections',
+];
 
-type ElementKind = (typeof ELEMENT_KINDS)[number];
 type Mutable<T> = { -readonly [Key in keyof T]: T[Key] };
-type ElementTotals = Record<ElementKind, Map<string, Mutable<TrafficTotals>>>;
+type ElementTotals = Record<
+    TrafficElementKind,
+    Map<string, Mutable<TrafficTotals>>
+>;
 
 /**
  * Exposes the vehicle state that analytics reads and never changes.
@@ -61,7 +69,7 @@ export interface AnalyticsVehicle {
     readonly routeStepIndex: number;
 }
 
-type VehicleLocation = Record<ElementKind, string | null> & {
+type VehicleLocation = Record<TrafficElementKind, string | null> & {
     isOnConnection: boolean;
 };
 
@@ -86,9 +94,13 @@ interface AnalyticsInterval {
  * records nothing.
  */
 export class TrafficAnalytics {
-    private readonly segmentIdByLaneId: Map<string, string> = new Map();
+    private readonly roadByLaneId: Map<
+        string,
+        { readonly directionId: string; readonly segmentId: string }
+    > = new Map();
     private readonly nodeIdByConnectionId: Map<string, string> = new Map();
-    private readonly elementIds: Record<ElementKind, Set<string>> = {
+    private readonly elementIds: Record<TrafficElementKind, Set<string>> = {
+        directions: new Set(),
         intersections: new Set(),
         lanes: new Set(),
         segments: new Set(),
@@ -101,8 +113,16 @@ export class TrafficAnalytics {
     constructor(graph: LaneGraph) {
         const segmentIdsByNodeId: Map<string, Set<string>> = new Map();
         for (const lane of graph.lanes) {
-            this.segmentIdByLaneId.set(lane.id, lane.segmentId);
+            const directionId: string = createRoadDirectionId(
+                lane.segmentId,
+                lane.direction,
+            );
+            this.roadByLaneId.set(lane.id, {
+                directionId,
+                segmentId: lane.segmentId,
+            });
             this.elementIds.lanes.add(lane.id);
+            this.elementIds.directions.add(directionId);
             this.elementIds.segments.add(lane.segmentId);
             for (const nodeId of [lane.startNodeId, lane.endNodeId]) {
                 const segmentIds: Set<string> =
@@ -290,7 +310,7 @@ export class TrafficAnalytics {
             this.interval.network,
         ].reduce(combineTrafficTotals);
         const collect = (
-            kind: ElementKind,
+            kind: TrafficElementKind,
         ): ReadonlyMap<string, TrafficMetrics> =>
             new Map(
                 [...this.elementIds[kind]].map((id) => [
@@ -310,10 +330,7 @@ export class TrafficAnalytics {
             );
 
         return {
-            directionEfficiencies: calculateDirectionEfficiencies([
-                ...samples.map((sample) => sample.lanes),
-                this.interval.elements.lanes,
-            ]),
+            directions: collect('directions'),
             intersections: collect('intersections'),
             lanes: collect('lanes'),
             network: {
@@ -377,6 +394,10 @@ export class TrafficAnalytics {
             const trip: VehicleTrip = {
                 ...previousTrip,
                 location: {
+                    directions: this.keepElement(
+                        'directions',
+                        location.directions,
+                    ),
                     intersections: this.keepElement(
                         'intersections',
                         location.intersections,
@@ -425,16 +446,17 @@ export class TrafficAnalytics {
 
     private locateStep(step: VehicleRouteStep): VehicleLocation {
         const isOnConnection: boolean = step.kind === 'connection';
-        const segmentId: string | null = isOnConnection
-            ? null
-            : (this.segmentIdByLaneId.get(step.id) ?? null);
+        const road = isOnConnection
+            ? undefined
+            : this.roadByLaneId.get(step.id);
         return {
+            directions: road?.directionId ?? null,
             intersections: isOnConnection
                 ? (this.nodeIdByConnectionId.get(step.id) ?? null)
                 : null,
             isOnConnection,
-            lanes: segmentId === null ? null : step.id,
-            segments: segmentId,
+            lanes: road === undefined ? null : step.id,
+            segments: road?.segmentId ?? null,
         };
     }
 
@@ -469,7 +491,10 @@ export class TrafficAnalytics {
         }
     }
 
-    private getTotals(kind: ElementKind, id: string): Mutable<TrafficTotals> {
+    private getTotals(
+        kind: TrafficElementKind,
+        id: string,
+    ): Mutable<TrafficTotals> {
         const totalsById: Map<string, Mutable<TrafficTotals>> = this.interval
             .elements[kind];
         const existing: Mutable<TrafficTotals> | undefined = totalsById.get(id);
@@ -483,6 +508,7 @@ export class TrafficAnalytics {
     private countVehicles(): ElementCounts {
         const counts: ElementCounts = {
             congested: 0,
+            directions: new Map(),
             intersections: new Map(),
             lanes: new Map(),
             segments: new Map(),
@@ -503,15 +529,21 @@ export class TrafficAnalytics {
         return counts;
     }
 
-    private keepElement(kind: ElementKind, id: string | null): string | null {
+    private keepElement(
+        kind: TrafficElementKind,
+        id: string | null,
+    ): string | null {
         return id !== null && this.elementIds[kind].has(id) ? id : null;
     }
 
     private keepExistingElements(
-        elements: Record<ElementKind, ReadonlyMap<string, TrafficTotals>>,
+        elements: Record<
+            TrafficElementKind,
+            ReadonlyMap<string, TrafficTotals>
+        >,
     ): ElementTotals {
         const keep = (
-            kind: ElementKind,
+            kind: TrafficElementKind,
         ): Map<string, Mutable<TrafficTotals>> => {
             const kept: Map<string, Mutable<TrafficTotals>> = new Map();
             for (const [id, totals] of elements[kind]) {
@@ -520,6 +552,7 @@ export class TrafficAnalytics {
             return kept;
         };
         return {
+            directions: keep('directions'),
             intersections: keep('intersections'),
             lanes: keep('lanes'),
             segments: keep('segments'),
@@ -528,7 +561,7 @@ export class TrafficAnalytics {
 }
 
 type ElementCounts = Record<
-    ElementKind,
+    TrafficElementKind,
     Map<string, { readonly active: number; readonly congested: number }>
 > & { congested: number };
 
@@ -551,6 +584,7 @@ function addStep(
 
 function createEmptyLocation(): VehicleLocation {
     return {
+        directions: null,
         intersections: null,
         isOnConnection: false,
         lanes: null,
@@ -561,6 +595,7 @@ function createEmptyLocation(): VehicleLocation {
 function createInterval(startSeconds: number): AnalyticsInterval {
     return {
         elements: {
+            directions: new Map(),
             intersections: new Map(),
             lanes: new Map(),
             segments: new Map(),

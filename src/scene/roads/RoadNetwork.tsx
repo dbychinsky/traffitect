@@ -124,6 +124,7 @@ import {
     useResourceDisposal,
 } from '#/scene/useResourceDisposal';
 import { TrafficFlowOverlay } from '#/scene/roads/TrafficFlowOverlay';
+import { TrafficSelectionOverlay } from '#/scene/roads/TrafficSelectionOverlay';
 import { TrafficSignMeshes } from '#/scene/roads/TrafficSignMeshes';
 import { TrafficSignalMeshes } from '#/scene/roads/TrafficSignalMeshes';
 import { TrafficSignalMovementOverlay } from '#/scene/roads/TrafficSignalMovementOverlay';
@@ -428,6 +429,7 @@ export function RoadNetwork({
                 />
             ))}
             <TrafficFlowOverlay layout={layout} />
+            <TrafficSelectionOverlay graph={laneGraph} layout={layout} />
             {layout.junctions.map((junction) => (
                 <RoadJunction
                     key={junction.nodeId}

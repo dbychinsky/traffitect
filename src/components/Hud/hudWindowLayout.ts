@@ -10,6 +10,7 @@ export type HudWindowId =
     | 'diagnostics'
     | 'history'
     | 'mobile-history'
+    | 'object-statistics'
     | 'settings'
     | 'touch-settings'
     | 'tools'

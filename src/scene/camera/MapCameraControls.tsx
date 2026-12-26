@@ -70,6 +70,7 @@ import {
 } from '#/scene/input/touchGestureOwnership';
 import { useMobileTargeting } from '#/scene/input/useMobileTargeting';
 import { useConstructionInputStore } from '#/state/constructionInputStore';
+import { useTrafficInspection } from '#/scene/input/useTrafficInspection';
 import { useTouchGestureStore } from '#/state/touchGestureStore';
 import { useHudStore } from '#/state/hudStore';
 import { capturePointer } from '#/scene/input/capturePointer';
@@ -157,16 +158,19 @@ export function MapCameraControls(): ReactElement {
     const isJunctionSelectionActive: boolean = useHudStore(
         (state) => state.activeCategory === 'junctions',
     );
+    const isInspectingTraffic: boolean = useTrafficInspection();
     const isOffsetTargeting: boolean =
         isMobileTargetingActive && constructionMode === 'offset-pointer';
     const canTargetEditor: boolean =
         isOffsetTargeting ||
         isLaneConnectorActive ||
         isApproachPriorityActive ||
+        isInspectingTraffic ||
         isJunctionSelectionActive;
     const canPanFromEditorTool: boolean =
         isLaneConnectorActive ||
         isApproachPriorityActive ||
+        isInspectingTraffic ||
         (isJunctionSelectionActive && !isOffsetTargeting);
     const isOffsetTargetingRef: RefObject<boolean> =
         useRef<boolean>(isOffsetTargeting);

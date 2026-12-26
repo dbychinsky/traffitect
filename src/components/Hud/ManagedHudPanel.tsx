@@ -28,6 +28,8 @@ interface ManagedHudPanelProps {
     readonly defaultPosition?: HudWindowPosition;
     readonly title: string;
     readonly windowId: HudWindowId;
+    /** Adds a close button for a window that depends on a selection. */
+    readonly onClose?: () => void;
 }
 
 interface DragState {
@@ -54,6 +56,7 @@ export function ManagedHudPanel({
     defaultPosition,
     title,
     windowId,
+    onClose,
 }: ManagedHudPanelProps): ReactElement {
     const panelRef: RefObject<HTMLElement | null> = useRef<HTMLElement>(null);
     const dragStateRef = useRef<DragState | null>(null);
@@ -237,6 +240,14 @@ export function ManagedHudPanel({
                         isSmall
                         onClick={() => setCollapsed(!isCollapsed)}
                     />
+                    {onClose === undefined ? null : (
+                        <HudIconButton
+                            ariaLabel={`Close ${title}`}
+                            icon="close"
+                            isSmall
+                            onClick={onClose}
+                        />
+                    )}
                 </div>
             }
         >

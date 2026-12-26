@@ -204,7 +204,9 @@ function useEditorKeyboardShortcuts(
             }
             if (activeCategory !== null) {
                 closeCatalogue();
+                return;
             }
+            useHudStore.getState().clearSelectedObject();
         }
 
         window.addEventListener('keydown', onKeyDown);

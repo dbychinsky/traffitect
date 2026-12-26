@@ -110,6 +110,7 @@ describe('TrafficStatisticsPublisher', () => {
         publisher.update(source, TRAFFIC_STATISTICS_PUBLISH_INTERVAL_SECONDS);
         expect(readSnapshot().simulationSeconds).toBe(12);
         expect(readSnapshot().efficiencyHistory).toBe(efficiencyHistory);
+        expect(readSnapshot().history).toHaveLength(2);
 
         source.seconds = 15;
         source.history = [...source.history, createSample(15, 1)];
@@ -121,7 +122,7 @@ describe('TrafficStatisticsPublisher', () => {
         const publisher = new TrafficStatisticsPublisher();
         const source = createSource();
         source.seconds = 1;
-        source.directionEfficiencies = new Map([['road:forward', 0.3]]);
+        source.directions = new Map([['road:forward', createMetrics(0.3)]]);
         source.intersections = new Map([
             ['busy', createMetrics(0.4)],
             ['empty', createMetrics(null)],
@@ -134,8 +135,12 @@ describe('TrafficStatisticsPublisher', () => {
             ['busy', 0.4],
         ]);
 
+        expect(readSnapshot().elements.intersections).toBe(
+            source.intersections,
+        );
+
         source.seconds = 2;
-        source.directionEfficiencies = new Map([['road:forward', 0.2]]);
+        source.directions = new Map([['road:forward', createMetrics(0.2)]]);
         publisher.update(source, TRAFFIC_STATISTICS_PUBLISH_INTERVAL_SECONDS);
         expect(readSnapshot().directionEfficiencies.get('road:forward')).toBe(
             0.2,
@@ -145,7 +150,7 @@ describe('TrafficStatisticsPublisher', () => {
 
 interface TestSource extends TrafficStatisticsSource {
     activeVehicles: number;
-    directionEfficiencies: ReadonlyMap<string, number>;
+    directions: ReadonlyMap<string, TrafficMetrics>;
     intersections: ReadonlyMap<string, TrafficMetrics>;
     history: readonly TrafficHistorySample[];
     seconds: number;
@@ -154,7 +159,7 @@ interface TestSource extends TrafficStatisticsSource {
 function createSource(): TestSource {
     return {
         activeVehicles: 0,
-        directionEfficiencies: new Map(),
+        directions: new Map(),
         history: [],
         intersections: new Map(),
         seconds: 0,
@@ -166,7 +171,7 @@ function createSource(): TestSource {
         },
         getTrafficStatistics() {
             return {
-                directionEfficiencies: this.directionEfficiencies,
+                directions: this.directions,
                 intersections: this.intersections,
                 lanes: new Map(),
                 network: {
@@ -206,6 +211,7 @@ function createSample(
     return {
         activeVehicles: 0,
         congestedVehicles: 0,
+        directions: new Map(),
         endSeconds,
         intersections: new Map(),
         lanes: new Map(),

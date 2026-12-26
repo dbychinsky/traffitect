@@ -1,0 +1,104 @@
+/* Leaves room for the collapsed network window above. */
+.root {
+    --statistics-maximum-height: calc(100dvh - 15.5rem);
+}
+
+.scopes {
+    display: grid;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.legend,
+.scope {
+    display: grid;
+    width: 100%;
+    align-items: center;
+    gap: var(--space-1);
+    padding: 0 var(--space-1);
+}
+
+.legend {
+    grid-template-columns: minmax(0, 1fr) 3.2rem 2.6rem;
+    padding-bottom: 0.2rem;
+    color: var(--color-text-muted);
+    font-size: 0.62rem;
+}
+
+.legend > :not(:first-child),
+.value {
+    text-align: right;
+}
+
+.scope {
+    position: relative;
+    min-height: 1.45rem;
+    grid-template-columns: 0.6rem minmax(0, 1fr) 3.2rem 2.6rem;
+    border: 1px solid transparent;
+    border-radius: var(--radius-hud-control);
+    color: var(--color-text-primary);
+    cursor: pointer;
+    font-size: 0.72rem;
+}
+
+.scope[data-lane='true'] {
+    padding-left: var(--space-4);
+}
+
+@media (hover: hover) {
+    .scope:hover {
+        border-color: var(--color-hud-control-border);
+    }
+}
+
+.scope:has(:checked) {
+    border-color: var(--color-road-tool-accent);
+    background: var(--color-hud-control-active);
+}
+
+.scope:has(:focus-visible) {
+    outline: 2px solid var(--color-text-primary);
+    outline-offset: -2px;
+}
+
+/* The highlighted row shows the state of the native control. */
+.radio {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+
+.swatch {
+    height: 0.6rem;
+    border-radius: 2px;
+}
+
+.value {
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+}
+
+@media (pointer: coarse) {
+    .scope {
+        min-height: 2rem;
+    }
+}
+
+/* Keeps half of the map free, so another road stays within reach. */
+@media (orientation: portrait) and (max-width: 48rem) {
+    .root {
+        --statistics-maximum-height: 42dvh;
+
+        width: calc(100vw - 1rem);
+    }
+}
+
+@media (orientation: landscape) and (max-height: 32rem) {
+    .root {
+        --statistics-maximum-height: calc(100dvh - 10.5rem);
+    }
+}

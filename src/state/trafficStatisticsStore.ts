@@ -2,6 +2,9 @@ import { create, type StoreApi, type UseBoundStore } from 'zustand';
 import type {
     NetworkTrafficMetrics,
     RoadDirectionId,
+    TrafficElementKind,
+    TrafficHistorySample,
+    TrafficStatistics,
 } from '#/traffic/analytics/trafficMetrics';
 
 /**
@@ -22,6 +25,10 @@ export interface TrafficStatisticsSnapshot {
     readonly network: NetworkTrafficMetrics;
     /** Points from the oldest to the latest finished interval. */
     readonly efficiencyHistory: readonly TrafficEfficiencyPoint[];
+    /** Finished intervals from the oldest to the latest. */
+    readonly history: readonly TrafficHistorySample[];
+    /** Metrics of every road, direction, lane, and intersection. */
+    readonly elements: Pick<TrafficStatistics, TrafficElementKind>;
     /** Recent efficiency by road direction; without vehicles it is absent. */
     readonly directionEfficiencies: ReadonlyMap<RoadDirectionId, number>;
     /** Recent efficiency by intersection node; without vehicles it is absent. */

@@ -5,6 +5,7 @@ import {
     HudRightColumn,
     MobileHud,
     HudLeftColumn,
+    ObjectStatisticsPanel,
     TrafficDemandPanel,
     TrafficStatisticsPanel,
     TrafficWindow,
@@ -95,6 +96,7 @@ export default function App(): ReactElement {
                     <>
                         <HudLeftColumn>
                             <TrafficStatisticsPanel />
+                            <ObjectStatisticsPanel />
                         </HudLeftColumn>
                         <EditorHud />
                         <HudRightColumn>
