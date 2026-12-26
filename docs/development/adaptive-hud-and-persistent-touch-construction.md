@@ -57,7 +57,11 @@ active construction draft.
 
 On mobile, Traffic, Traffic statistics, and Traffic demand are managed windows.
 
-A button in the status bar opens each one, and only one is open at a time.
+Buttons in the status bar open Traffic and Traffic statistics.
+
+The button for Traffic demand is beside Undo and Redo.
+
+Only one of these windows is open at a time.
 
 Drag its title bar to reposition it without activating traffic controls.
 

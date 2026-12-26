@@ -61,8 +61,9 @@ Windows stay docked in their column until the player drags them by the header.
 A column scrolls when its windows do not fit.
 
 Small screens use a status bar at the top and the tool dock at the bottom.
-The status bar has the game mode menu and buttons for statistics, traffic,
-traffic demand, and start or pause.
+The status bar has the game mode menu and buttons for statistics, traffic, and
+start or pause.
+In a scenario, the button for traffic demand is beside Undo and Redo.
 Only one of these windows is open at a time.
 
 | Desktop                                                | Mobile                                               |

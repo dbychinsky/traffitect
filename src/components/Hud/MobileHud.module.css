@@ -16,6 +16,7 @@
     gap: var(--space-1);
     max-height: min(55dvh, calc(100dvh - 5rem));
     overflow-y: auto;
+    scrollbar-width: thin;
     padding: clamp(0.5rem, 1.5dvh, 0.75rem)
         max(var(--space-2), env(safe-area-inset-right))
         max(clamp(0.5rem, 1.5dvh, 0.75rem), env(safe-area-inset-bottom))

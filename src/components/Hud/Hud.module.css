@@ -80,7 +80,8 @@
     gap: var(--space-2);
     overflow: hidden auto;
     pointer-events: none;
-    scrollbar-width: thin;
+    /* A visible scrollbar would take width from the docked windows. */
+    scrollbar-width: none;
 }
 
 /* The scroll container would cut the shadows along its edges. */

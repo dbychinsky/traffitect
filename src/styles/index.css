@@ -30,4 +30,6 @@
     --radius-hud-control: var(--component-hud-controlRadius);
     --radius-panel: var(--component-panel-radius);
     --shadow-panel: var(--component-panel-shadow);
+
+    scrollbar-color: var(--color-hud-control-border) transparent;
 }
