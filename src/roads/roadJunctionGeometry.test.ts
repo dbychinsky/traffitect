@@ -7,6 +7,7 @@ import {
 import {
     createJunctionGeometryFromIncidentRoads,
     getOrientedRoadBoundaryOffsets,
+    sampleJunctionBoundarySegment,
     type IncidentRoad,
 } from '#/roads/roadJunctionGeometry';
 import {
@@ -53,6 +54,99 @@ describe('oriented junction boundaries', () => {
             expect(getOrientedRoadBoundaryOffsets(profile, true)).toEqual(
                 getOrientedRoadBoundaryOffsets(profile, false),
             );
+        },
+    );
+});
+
+const CONTINUATION_PROFILES: readonly RoadProfileDefinition[] = [
+    'one-way-one-lane',
+    'two-lane',
+    'four-lane',
+    'one-way-four-lane',
+    'asymmetric-1-forward-2-backward',
+    'asymmetric-3-forward-2-backward',
+];
+const CONTINUATION_CASES = CONTINUATION_PROFILES.flatMap((first) =>
+    CONTINUATION_PROFILES.map((second) => [first, second] as const),
+);
+
+describe('outer edge of a road that continues with another width', () => {
+    it.each(CONTINUATION_CASES)(
+        'joins %s and %s without a wedge or a kink',
+        (first, second) => {
+            for (const turn of [
+                -60, -40, -25, -12, -6.3, 0, 3, 6.3, 12, 25, 40, 60,
+            ]) {
+                const roads = [
+                    createApproach('first', first, Math.PI, 9),
+                    createApproach('second', second, (turn * Math.PI) / 180, 9),
+                    createApproach('side', 'four-lane', -Math.PI / 2, 30),
+                ];
+                const junction = createJunctionGeometryFromIncidentRoads(
+                    NODE_POINT,
+                    roads,
+                );
+                if (junction === null) throw new Error('Expected a junction.');
+
+                const mouths = new Map(
+                    roads.map((road) => [
+                        road,
+                        junction.trimsBySegmentId.get(road.segmentId) ?? 0,
+                    ]),
+                );
+                // The contour runs from the second road to the first one here.
+                const [start, end] = [roads[1], roads[0]].map((road, index) =>
+                    offsetPoint(
+                        {
+                            x: road.direction.x * (mouths.get(road) ?? 0),
+                            z: road.direction.z * (mouths.get(road) ?? 0),
+                        },
+                        { x: -road.direction.z, z: road.direction.x },
+                        index === 0
+                            ? road.rightBoundaryOffset
+                            : road.leftBoundaryOffset,
+                    ),
+                );
+                const outerEdge = junction.boundarySegments.find(
+                    (segment) =>
+                        getDistance(segment.start, start) < 0.001 &&
+                        getDistance(segment.end, end) < 0.001,
+                );
+                if (outerEdge === undefined) {
+                    throw new Error('Expected an outer edge.');
+                }
+
+                const points = sampleJunctionBoundarySegment(outerEdge);
+                for (const point of points) {
+                    for (const [road, trim] of mouths) {
+                        if (road.segmentId === 'side') continue;
+                        const reach: number =
+                            point.x * road.direction.x +
+                            point.z * road.direction.z;
+                        expect(reach, `turn ${turn}`).toBeLessThanOrEqual(
+                            trim + 0.001,
+                        );
+                    }
+                }
+                // Edge directions of both roads and of every sampled piece.
+                const directions = [
+                    { x: -roads[1].direction.x, z: -roads[1].direction.z },
+                    ...points.slice(1).map((point, index) => ({
+                        x: point.x - points[index].x,
+                        z: point.z - points[index].z,
+                    })),
+                    roads[0].direction,
+                ];
+                for (let index = 1; index < directions.length; index += 1) {
+                    expect(
+                        getTurnDegrees(
+                            directions[index - 1],
+                            directions[index],
+                        ),
+                        `turn ${turn}`,
+                    ).toBeLessThan(25);
+                }
+            }
         },
     );
 });
@@ -285,5 +379,44 @@ function arePointsEqual(first: RoadPoint, second: RoadPoint): boolean {
     return (
         Math.abs(first.x - second.x) < 0.000001 &&
         Math.abs(first.z - second.z) < 0.000001
+    );
+}
+
+function createApproach(
+    segmentId: string,
+    profile: RoadProfileDefinition,
+    angle: number,
+    length: number,
+): IncidentRoad {
+    const direction: RoadPoint = { x: Math.cos(angle), z: Math.sin(angle) };
+
+    return {
+        ...getOrientedRoadBoundaryOffsets(profile, true),
+        direction,
+        isCurve: false,
+        length,
+        pathPoints: [
+            NODE_POINT,
+            { x: direction.x * length, z: direction.z * length },
+        ],
+        profile,
+        segmentId,
+    };
+}
+
+function getDistance(first: RoadPoint, second: RoadPoint): number {
+    return Math.hypot(first.x - second.x, first.z - second.z);
+}
+
+function getTurnDegrees(first: RoadPoint, second: RoadPoint): number {
+    return (
+        (Math.abs(
+            Math.atan2(
+                first.x * second.z - first.z * second.x,
+                first.x * second.x + first.z * second.z,
+            ),
+        ) *
+            180) /
+        Math.PI
     );
 }

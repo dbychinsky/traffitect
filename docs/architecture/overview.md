@@ -108,6 +108,13 @@ vehicle data.
   When a circular return cannot satisfy curved section endpoints, the fallback
   uses the intersection of their tangent lines as the control point of a
   bounded quadratic-form cubic Bezier return.
+  This control point must lie on the junction side of both road mouths.
+  Edges of roads that continue each other with different widths meet far along
+  one of the roads instead.
+  Such edges are joined by a cubic Bezier transition that leaves both mouths
+  towards the junction, so the contour never passes a mouth.
+  A road that continues a wider road at an angle is trimmed until its mouth
+  clears the extended edge of the wider road, when its trim cap allows this.
   Acute approaches cap their trim by road width to avoid unbounded miters and
   long pointed pavement wedges.
   The minimum trim of a road is half the width of the wider of its two

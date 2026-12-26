@@ -224,6 +224,8 @@ T- and X-intersections use one junction polygon between trimmed sections, so
 road surfaces do not stack at intersections.
 The multiway junction contour uses ordered line joins and bounded circular or
 Bezier corner returns derived from the trimmed approach boundaries.
+Where a road continues another road with a different width, the outer edge and
+its sidewalk change width along one smooth curve inside the junction.
 Trim distances are limited symmetrically on short sections.
 Sharp path offsets use a bounded miter to prevent long spikes.
 

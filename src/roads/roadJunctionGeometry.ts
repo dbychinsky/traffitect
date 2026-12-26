@@ -68,6 +68,7 @@ const ARC_RADIUS_EQUALITY_EPSILON: number = 0.0001;
 const ARC_SAMPLE_LENGTH: number = 0.18;
 const MAXIMUM_ARC_SAMPLES: number = 8;
 const MAXIMUM_CORNER_RETURN_CONTROL_FACTOR: number = 3;
+const MINIMUM_CORNER_RETURN_CONTROL_FACTOR: number = 0.15;
 
 /**
  * Describes one approach whose path starts at its junction node.
@@ -488,10 +489,64 @@ function createJunctionTrims(
                 intersection,
                 maximumTrims,
             );
+        } else {
+            updateJunctionTrimsForOuterEdge(
+                trimsBySegmentId,
+                firstRoad,
+                secondRoad,
+                maximumTrims,
+            );
         }
     }
 
     return trimsBySegmentId;
+}
+
+/**
+ * Moves the mouth of a road out of a wider road that it continues at an angle.
+ *
+ * The edge of the wider road, extended past the node, crosses the edge of the
+ * other road. A mouth before that point would leave a dent in the outer edge.
+ * A crossing beyond the maximum trim belongs to an almost straight pair, which
+ * an edge transition joins instead.
+ */
+function updateJunctionTrimsForOuterEdge(
+    trimsBySegmentId: Map<string, number>,
+    firstRoad: IncidentRoad,
+    secondRoad: IncidentRoad,
+    maximumTrims: ReadonlyMap<string, number>,
+): void {
+    const cornerAngle: number = calculateCounterClockwiseAngle(
+        firstRoad.direction,
+        secondRoad.direction,
+    );
+    const crossing: RoadEdgeIntersection | null =
+        calculateAdjacentRoadEdgeLineIntersection(firstRoad, secondRoad);
+
+    if (
+        crossing === null ||
+        cornerAngle <= Math.PI / 2 ||
+        cornerAngle >= Math.PI
+    ) {
+        return;
+    }
+
+    for (const [road, distance] of [
+        [firstRoad, crossing.firstDistance],
+        [secondRoad, crossing.secondDistance],
+    ] as const) {
+        if (
+            distance > 0 &&
+            distance <= (maximumTrims.get(road.segmentId) ?? 0)
+        ) {
+            updateJunctionTrim(
+                trimsBySegmentId,
+                road,
+                distance + getIncidentRoadWidth(road) / 2,
+                maximumTrims,
+            );
+        }
+    }
 }
 
 /**
@@ -629,23 +684,31 @@ function calculateAdjacentRoadEdgeIntersection(
     firstRoad: IncidentRoad,
     secondRoad: IncidentRoad,
 ): RoadEdgeIntersection | null {
+    return keepForwardIntersection(
+        calculateAdjacentRoadEdgeLineIntersection(firstRoad, secondRoad),
+    );
+}
+
+/** Returns signed distances along both roads to the crossing of their edges. */
+function calculateAdjacentRoadEdgeLineIntersection(
+    firstRoad: IncidentRoad,
+    secondRoad: IncidentRoad,
+): RoadEdgeIntersection | null {
     const firstNormal: RoadPoint = createLeftNormal(firstRoad.direction);
     const secondNormal: RoadPoint = createLeftNormal(secondRoad.direction);
-    const firstEdge: RoadPoint = offsetPoint(
-        firstRoad.pathPoints[0],
-        firstNormal,
-        firstRoad.rightBoundaryOffset,
-    );
-    const secondEdge: RoadPoint = offsetPoint(
-        secondRoad.pathPoints[0],
-        secondNormal,
-        secondRoad.leftBoundaryOffset,
-    );
 
-    return calculateForwardLineIntersection(
-        firstEdge,
+    return calculateLineIntersection(
+        offsetPoint(
+            firstRoad.pathPoints[0],
+            firstNormal,
+            firstRoad.rightBoundaryOffset,
+        ),
         firstRoad.direction,
-        secondEdge,
+        offsetPoint(
+            secondRoad.pathPoints[0],
+            secondNormal,
+            secondRoad.leftBoundaryOffset,
+        ),
         secondRoad.direction,
     );
 }
@@ -656,13 +719,19 @@ function calculateForwardLineIntersection(
     secondPoint: RoadPoint,
     secondDirection: RoadPoint,
 ): RoadEdgeIntersection | null {
-    const intersection: RoadEdgeIntersection | null = calculateLineIntersection(
-        firstPoint,
-        firstDirection,
-        secondPoint,
-        secondDirection,
+    return keepForwardIntersection(
+        calculateLineIntersection(
+            firstPoint,
+            firstDirection,
+            secondPoint,
+            secondDirection,
+        ),
     );
+}
 
+function keepForwardIntersection(
+    intersection: RoadEdgeIntersection | null,
+): RoadEdgeIntersection | null {
     return intersection !== null &&
         intersection.firstDistance >= -POINT_EQUALITY_EPSILON &&
         intersection.secondDistance >= -POINT_EQUALITY_EPSILON
@@ -1022,10 +1091,7 @@ function createConstrainedCornerReturn(
         end.direction,
     );
 
-    if (
-        cornerAngle <= MINIMUM_CORNER_RETURN_ANGLE ||
-        cornerAngle >= MAXIMUM_CORNER_RETURN_ANGLE
-    ) {
+    if (cornerAngle <= MINIMUM_CORNER_RETURN_ANGLE) {
         return null;
     }
 
@@ -1037,6 +1103,23 @@ function createConstrainedCornerReturn(
             end.direction,
         );
 
+    const chordLength: number = calculateDistance(start.point, end.point);
+    const minimumControlDistance: number =
+        chordLength * MINIMUM_CORNER_RETURN_CONTROL_FACTOR;
+
+    // Road edges that nearly continue each other at different offsets meet far
+    // along one of the roads. A curve through that point would leave the
+    // junction and return as a wedge beside the road. If they meet right at a
+    // mouth, the curve would turn there at once.
+    if (
+        cornerAngle > Math.PI / 2 &&
+        (tangentIntersection === null ||
+            tangentIntersection.firstDistance > -minimumControlDistance ||
+            tangentIntersection.secondDistance > -minimumControlDistance)
+    ) {
+        return createEdgeTransition(start, end);
+    }
+
     if (tangentIntersection === null) {
         return null;
     }
@@ -1046,7 +1129,6 @@ function createConstrainedCornerReturn(
         start.direction,
         tangentIntersection.firstDistance,
     );
-    const chordLength: number = calculateDistance(start.point, end.point);
 
     if (
         calculateDistance(start.point, controlPoint) >
@@ -1066,6 +1148,39 @@ function createConstrainedCornerReturn(
     };
 
     return isOneSidedCornerReturn(candidate) ? candidate : null;
+}
+
+/**
+ * Leads one road edge into another edge that lies further in or out.
+ *
+ * The curve leaves both mouths towards the junction, so it never passes them.
+ * Edges on one line need no curve.
+ */
+function createEdgeTransition(
+    start: RoadBoundaryEndpoint,
+    end: RoadBoundaryEndpoint,
+): JunctionBoundaryBezier | null {
+    const chord: RoadPoint = subtractPoints(end.point, start.point);
+
+    if (
+        [start, end].every(
+            ({ direction }) =>
+                Math.abs(crossProduct(chord, direction)) <=
+                POINT_EQUALITY_EPSILON,
+        )
+    ) {
+        return null;
+    }
+
+    const handleLength: number = calculateDistance(start.point, end.point) / 3;
+
+    return {
+        kind: 'bezier',
+        start: start.point,
+        control1: offsetPoint(start.point, start.direction, -handleLength),
+        control2: offsetPoint(end.point, end.direction, -handleLength),
+        end: end.point,
+    };
 }
 
 function interpolatePoints(
