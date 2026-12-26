@@ -115,6 +115,42 @@ describe('TrafficStatisticsPublisher', () => {
         publisher.update(source, TRAFFIC_STATISTICS_PUBLISH_INTERVAL_SECONDS);
         expect(readSnapshot().efficiencyHistory).toHaveLength(3);
     });
+
+    it('publishes direction efficiencies and reuses them between intervals', () => {
+        const publisher = new TrafficStatisticsPublisher();
+        const source = createSource();
+        source.history = [
+            {
+                ...createSample(5, 0.5),
+                lanes: new Map([
+                    [
+                        'road:forward:0',
+                        {
+                            ...EMPTY_TRAFFIC_TOTALS,
+                            freeFlowSeconds: 3,
+                            vehicleSeconds: 10,
+                        },
+                    ],
+                ]),
+            },
+        ];
+        source.seconds = 6;
+        publisher.update(source, FRAME_SECONDS);
+        const { directionEfficiencies } = readSnapshot();
+        expect([...directionEfficiencies]).toEqual([['road:forward', 0.3]]);
+
+        source.seconds = 7;
+        publisher.update(source, TRAFFIC_STATISTICS_PUBLISH_INTERVAL_SECONDS);
+        expect(readSnapshot().directionEfficiencies).toBe(
+            directionEfficiencies,
+        );
+
+        source.seconds = 0;
+        source.history = [];
+        publisher.requestUpdate();
+        publisher.update(source, FRAME_SECONDS);
+        expect(readSnapshot().directionEfficiencies.size).toBe(0);
+    });
 });
 
 interface TestSource extends TrafficStatisticsSource {

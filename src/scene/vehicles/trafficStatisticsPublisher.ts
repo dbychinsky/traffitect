@@ -1,7 +1,12 @@
 import {
+    EMPTY_DIRECTION_EFFICIENCIES,
     useTrafficStatisticsStore,
     type TrafficEfficiencyPoint,
 } from '#/state/trafficStatisticsStore';
+import {
+    calculateDirectionEfficiencies,
+    type RoadDirectionId,
+} from '#/traffic/analytics/directionFlow';
 import {
     calculateHistorySampleMetrics,
     type TrafficHistorySample,
@@ -32,6 +37,8 @@ export class TrafficStatisticsPublisher {
     private secondsSinceUpdate: number = Infinity;
     private latestSample: TrafficHistorySample | undefined = undefined;
     private efficiencyHistory: readonly TrafficEfficiencyPoint[] = [];
+    private directionEfficiencies: ReadonlyMap<RoadDirectionId, number> =
+        EMPTY_DIRECTION_EFFICIENCIES;
 
     /**
      * Makes the next update publish at once, for example after a reset.
@@ -74,8 +81,10 @@ export class TrafficStatisticsPublisher {
         this.publishedSimulationSeconds = simulationSeconds;
         this.secondsSinceUpdate = 0;
         const { network, windowSeconds } = source.getTrafficStatistics();
+        this.readHistory(source);
         useTrafficStatisticsStore.getState().setSnapshot({
-            efficiencyHistory: this.readEfficiencyHistory(source),
+            directionEfficiencies: this.directionEfficiencies,
+            efficiencyHistory: this.efficiencyHistory,
             network,
             simulationSeconds,
             windowSeconds,
@@ -83,12 +92,10 @@ export class TrafficStatisticsPublisher {
     }
 
     /**
-     * Keeps the previous array while no interval finished, so the chart can
-     * skip work.
+     * Keeps the derived values while no interval finished, so the chart and the
+     * road overlay can skip work.
      */
-    private readEfficiencyHistory(
-        source: TrafficStatisticsSource,
-    ): readonly TrafficEfficiencyPoint[] {
+    private readHistory(source: TrafficStatisticsSource): void {
         const history: readonly TrafficHistorySample[] =
             source.getTrafficHistory();
         const latestSample: TrafficHistorySample | undefined = history.at(-1);
@@ -98,7 +105,8 @@ export class TrafficStatisticsPublisher {
                 efficiency: calculateHistorySampleMetrics(sample).efficiency,
                 endSeconds: sample.endSeconds,
             }));
+            this.directionEfficiencies =
+                calculateDirectionEfficiencies(history);
         }
-        return this.efficiencyHistory;
     }
 }

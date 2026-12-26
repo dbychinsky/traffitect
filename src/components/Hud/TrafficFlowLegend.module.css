@@ -1,0 +1,42 @@
+.root {
+    display: grid;
+    gap: var(--space-1);
+    margin: 0;
+    padding: var(--space-2);
+    border-radius: var(--radius-hud);
+    background: var(--color-hud-surface);
+    box-shadow: var(--shadow-panel);
+    pointer-events: none;
+}
+
+.title {
+    color: var(--color-text-muted);
+    font-size: 0.62rem;
+    line-height: 1;
+}
+
+.bands {
+    display: grid;
+    grid-auto-columns: minmax(2.7rem, auto);
+    grid-auto-flow: column;
+    gap: 2px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.band {
+    display: grid;
+    gap: 0.2rem;
+    color: var(--color-text-primary);
+    font-size: 0.6rem;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    text-align: center;
+    white-space: nowrap;
+}
+
+.swatch {
+    height: 0.45rem;
+    border-radius: 2px;
+}

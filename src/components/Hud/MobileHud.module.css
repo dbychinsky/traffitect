@@ -106,12 +106,24 @@
     pointer-events: auto;
 }
 
+.flowLegend {
+    position: absolute;
+    top: calc(max(var(--space-2), env(safe-area-inset-top)) + 6.5rem);
+    left: max(var(--space-2), env(safe-area-inset-left));
+}
+
 .mapControls :global(button) {
     width: 2.75rem;
     height: 2.75rem;
 }
 
 @media (orientation: landscape) and (max-height: 32rem) {
+    .flowLegend {
+        top: calc(max(var(--space-2), env(safe-area-inset-top)) + 3.25rem);
+        left: 50%;
+        transform: translateX(-50%);
+    }
+
     .bottomDock {
         grid-auto-flow: column;
         grid-template-columns: minmax(0, 1fr) auto;

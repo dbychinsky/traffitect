@@ -37,6 +37,7 @@ large panel despite being contextual operations.
 | Route A/B selection and endpoint/fleet controls | Traffic window, manual mode               |
 | Map selection and scenario options              | Game mode menu in the title bar           |
 | Network statistics and efficiency chart         | Traffic statistics window                 |
+| Traffic flow overlay                            | Simulation bar, beside Flow               |
 | Lane overlay                                    | Interface settings, development builds    |
 | Map import/export                               | Folder button in the status strip         |
 
@@ -51,6 +52,8 @@ large panel despite being contextual operations.
 - Bottom-left: simulation bar with start, pause, or resume, the simulation time,
   the vehicle count, and the flow efficiency.
   The last two open the Traffic and Traffic statistics windows.
+  The layers button beside them shows the traffic flow overlay.
+- Top centre: legend of the traffic flow overlay while it is on.
 - Bottom centre: tool dock with Roads, Junctions, Signs, Markings, and Remove.
 - Above the dock: the catalogue of the open category and the settings of the
   active tool.
@@ -61,8 +64,8 @@ Windows stay docked in their column until the player drags them by the header.
 A column scrolls when its windows do not fit.
 
 Small screens use a status bar at the top and the tool dock at the bottom.
-The status bar has the game mode menu and buttons for statistics, traffic, and
-start or pause.
+The status bar has the game mode menu and buttons for statistics, the traffic flow
+overlay, traffic, and start or pause.
 In a scenario, the button for traffic demand is beside Undo and Redo.
 Only one of these windows is open at a time.
 

@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react';
 import { HudPanel } from '#/components/Hud/HudPanel';
+import { TrafficFlowToggle } from '#/components/Hud/TrafficFlowToggle';
 import {
     formatDuration,
     formatEfficiency,
@@ -91,6 +92,7 @@ export function SimulationBar(): ReactElement {
                 </span>
                 <span className={styles.caption}>Flow</span>
             </button>
+            <TrafficFlowToggle className={styles.overlayToggle} />
         </HudPanel>
     );
 }

@@ -390,6 +390,87 @@ export function collectBrowserErrors(page: Page): BrowserError[] {
 }
 
 /**
+ * Picks one endpoint of manual Route A on the road.
+ */
+export async function selectManualRouteEndpoint(
+    page: Page,
+    endpoint: 'destination' | 'start',
+    roadPoint: E2ERoadPoint,
+): Promise<void> {
+    await page
+        .getByRole('button', { name: new RegExp(`Route A ${endpoint}`) })
+        .click();
+    const screenPoint = await worldToCanvasPoint(page, roadPoint);
+    const canvasBounds = await page.locator('canvas').boundingBox();
+    if (canvasBounds === null) {
+        throw new Error(
+            'The game Canvas is not available for route selection.',
+        );
+    }
+    await page.locator('canvas').click({
+        position: {
+            x: screenPoint.x - canvasBounds.x,
+            y: screenPoint.y - canvasBounds.y,
+        },
+    });
+    await expect(
+        page.getByRole('button', {
+            name: new RegExp(`Route A ${endpoint} change`),
+        }),
+    ).toBeVisible();
+}
+
+/**
+ * Counts the points whose rendered colour satisfies one road tint.
+ *
+ * Vehicles and markings may cover single points, so callers check a share.
+ */
+export async function countRoadTints(
+    page: Page,
+    points: readonly E2ERoadPoint[],
+): Promise<Readonly<Record<'green' | 'grey' | 'red' | 'other', number>>> {
+    const screenPoints: E2EScreenPoint[] = [];
+    for (const point of points) {
+        screenPoints.push(await worldToCanvasPoint(page, point));
+    }
+    const screenshot: string = (
+        await page.screenshot({ scale: 'css' })
+    ).toString('base64');
+
+    return page.evaluate(
+        async ({ image, pixels }) => {
+            const picture = new Image();
+            picture.src = `data:image/png;base64,${image}`;
+            await picture.decode();
+            const canvas = document.createElement('canvas');
+            canvas.width = picture.width;
+            canvas.height = picture.height;
+            const context = canvas.getContext('2d');
+            if (context === null) throw new Error('Expected a 2D context.');
+            context.drawImage(picture, 0, 0);
+            const counts = { green: 0, grey: 0, other: 0, red: 0 };
+            for (const { x, y } of pixels) {
+                const [red, green, blue] = context.getImageData(
+                    Math.round(x),
+                    Math.round(y),
+                    1,
+                    1,
+                ).data;
+                const spread: number =
+                    Math.max(red, green, blue) - Math.min(red, green, blue);
+                if (green > red * 1.4) counts.green += 1;
+                else if (red > green * 1.8) counts.red += 1;
+                else if (spread < 35 && red > 100 && red < 190)
+                    counts.grey += 1;
+                else counts.other += 1;
+            }
+            return counts;
+        },
+        { image: screenshot, pixels: screenPoints },
+    );
+}
+
+/**
  * Expands the Traffic window when it is collapsed.
  */
 export async function openTrafficWindow(page: Page): Promise<void> {

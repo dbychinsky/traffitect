@@ -106,6 +106,11 @@ Their screenshots are browser evidence, not a continuous safety proof.
 empty state, live values, the efficiency chart, pause, a road edit, scenario
 restart, moving, collapsing, and the fit on small screens in both orientations.
 
+`e2e/traffic-flow-overlay.desktop.spec.ts` reads rendered pixels to check that a
+queue tints only its own direction of an asymmetric road, and builds roads while
+the overlay is on.
+`e2e/traffic-flow-overlay.mobile.spec.ts` checks the toggle and the legend.
+
 `e2e/autonomous-lane-changes.desktop.spec.ts` checks that the gameplay setting
 is off by default and can be toggled in Sandbox and North Village.
 Sandbox coverage preserves active traffic and assigned destinations while

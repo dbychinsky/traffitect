@@ -2,6 +2,7 @@ import type { ReactElement } from 'react';
 import { GameModeMenu } from '#/components/Hud/GameModeMenu';
 import { formatEfficiency } from '#/components/Hud/trafficStatisticsFormat';
 import { useFrameRate } from '#/components/Hud/useFrameRate';
+import { TrafficFlowToggle } from '#/components/Hud/TrafficFlowToggle';
 import { useSimulationControl } from '#/components/Hud/useSimulationControl';
 import { RoadIcon } from '#/components/RoadToolbar/RoadIcon';
 import { useTrafficStatisticsStore } from '#/state/trafficStatisticsStore';
@@ -69,6 +70,7 @@ export function MobileStatusBar({
                 <RoadIcon kind="chart" />
                 {formatEfficiency(efficiency)}
             </button>
+            <TrafficFlowToggle className={styles.figure} />
             <button
                 aria-expanded={isTrafficOpen}
                 aria-label={

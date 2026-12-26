@@ -19,6 +19,7 @@ import { ToolCatalogue } from '#/components/Hud/ToolCatalogue';
 import { ToolCategoryRail } from '#/components/Hud/ToolCategoryRail';
 import { ToolSettings } from '#/components/Hud/ToolSettings';
 import { TrafficDemandPanel } from '#/components/Hud/TrafficDemandPanel';
+import { TrafficFlowLegend } from '#/components/Hud/TrafficFlowLegend';
 import { TrafficStatisticsPanel } from '#/components/Hud/TrafficStatisticsPanel';
 import { TrafficWindow } from '#/components/Hud/TrafficWindow';
 import {
@@ -229,6 +230,9 @@ export function MobileHud(): ReactElement {
                     />
                 )}
             </div>
+            {overlay === null ? (
+                <TrafficFlowLegend className={mobileStyles.flowLegend} />
+            ) : null}
             {overlay === null ? (
                 <div className={mobileStyles.mapControls}>
                     <HistoryPanel layout="mobile" />

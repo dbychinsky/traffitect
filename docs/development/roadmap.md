@@ -223,8 +223,11 @@ Before enabling autonomous lane changes in Sandbox or North Village:
   The [HUD](./ui-redesign.md) was reworked around a simulation bar, a tool dock,
   and docked windows.
   Complete.
-- A heatmap, statistics of selected objects, and scenario goals are not
-  implemented and require separate approval.
+- 021.5c: An optional overlay tints each road direction by its recent flow
+  efficiency, with a legend on desktop and mobile.
+  Complete.
+- Statistics of selected objects and scenario goals are not implemented and
+  require separate approval.
 
 ## Deferred and unresolved
 

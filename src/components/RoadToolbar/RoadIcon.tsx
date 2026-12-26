@@ -16,6 +16,7 @@ export type RoadIconKind =
     | 'close'
     | 'editing'
     | 'file'
+    | 'flow-overlay'
     | 'straight'
     | 'curved'
     | 'straight-four'
@@ -135,6 +136,16 @@ export function RoadIcon({
             <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
                 <path d="M8 8v32h32" />
                 <path d="M14 31l8-10 7 6 10-14" />
+            </svg>
+        );
+    }
+
+    if (kind === 'flow-overlay') {
+        return (
+            <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
+                <path d="M24 7l17 9-17 9-17-9z" />
+                <path d="M7 24l17 9 17-9" />
+                <path d="M7 32l17 9 17-9" />
             </svg>
         );
     }

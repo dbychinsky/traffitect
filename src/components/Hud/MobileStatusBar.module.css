@@ -47,6 +47,7 @@
     background: var(--color-hud-control);
 }
 
+.figure[aria-pressed='true'],
 .command {
     background: var(--color-hud-control-active);
 }
@@ -68,9 +69,10 @@
     height: 1.15rem;
 }
 
-@media (max-width: 22rem) {
+@media (max-width: 24rem) {
     .frameRate {
-        display: none;
+        width: 0;
+        visibility: hidden;
     }
 
     .figure {

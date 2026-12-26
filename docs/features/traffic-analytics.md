@@ -2,9 +2,11 @@
 
 The simulation collects traffic statistics in Sandbox and in scenarios such as
 North Village.
-The [Traffic statistics window](#user-interface) shows the network statistics.
-Road, lane, and intersection statistics have no interface yet; code reads them
-through `VehicleSimulation.getTrafficStatistics()` and
+The [Traffic statistics window](#user-interface) shows the network statistics,
+and the [traffic flow overlay](#traffic-flow-overlay) shows the efficiency of each
+road direction on the map.
+Other road, lane, and intersection statistics have no interface yet; code reads
+them through `VehicleSimulation.getTrafficStatistics()` and
 `VehicleSimulation.getTrafficHistory()`.
 Collection only observes vehicles and never influences them.
 
@@ -115,7 +117,46 @@ clock moved, the network was edited, or traffic was reset.
 React therefore does not render per frame, and a paused simulation causes no
 updates.
 
-There is no heatmap and no statistics for a selected road or intersection.
+There are no statistics for a selected road or intersection.
+
+## Traffic Flow Overlay
+
+The layers button beside "Flow" tints the roads by their flow efficiency in
+Sandbox and in scenarios.
+It is off by default and is not saved.
+A compact legend explains the colours:
+
+| Efficiency      | Colour       |
+| --------------- | ------------ |
+| 80 to 100%      | Green        |
+| 60 to below 80% | Yellow-green |
+| 40 to below 60% | Yellow       |
+| 20 to below 40% | Orange       |
+| 0 to below 20%  | Red          |
+| No vehicles     | Grey         |
+
+![North Village with the overlay](screenshots/traffic-flow-overlay-north-village.png)
+
+Each travel direction has its own colour, also on asymmetric and curved roads.
+A one-way road has one colour.
+
+![Asymmetric, curved, and one-way roads with the overlay](screenshots/traffic-flow-overlay-directions.png)
+
+- `calculateDirectionEfficiencies` sums the stored free-flow time and vehicle time
+  of all lanes in one direction and then divides them.
+  The efficiency formula is the one above.
+- It covers the finished five-second intervals of the last 60 simulated seconds.
+  The first colours therefore appear after five seconds, and values can differ
+  slightly from a window that includes the running interval.
+- A new or split road is grey until its first interval with vehicles ends.
+- Junctions, bends that join two roads, and rounded road ends keep their asphalt,
+  because analytics has no directional data for them.
+- The tint is drawn after the asphalt and before markings and junctions.
+  Markings, vehicles, signs, and signals stay on top, and the overlay ignores
+  pointer events, so roads can be edited while it is on.
+- New statistics only replace the colours.
+  The overlay builds its geometry when it is switched on or the network changes.
+- On a small screen, the legend is hidden while a window is open.
 
 ## Performance
 

@@ -115,6 +115,7 @@ import {
     getPreviewRoadMarkingLayout,
     ROAD_ELEVATION,
     ROAD_MARKING_ELEVATION,
+    ROAD_SECTION_RENDER_ORDER,
     type RoadMarkingGeometry,
 } from '#/scene/roads/roadRenderGeometry';
 import { RoadsideSurfaceMesh } from '#/scene/roads/RoadsideSurfaceMesh';
@@ -122,6 +123,7 @@ import {
     disposeResource,
     useResourceDisposal,
 } from '#/scene/useResourceDisposal';
+import { TrafficFlowOverlay } from '#/scene/roads/TrafficFlowOverlay';
 import { TrafficSignMeshes } from '#/scene/roads/TrafficSignMeshes';
 import { TrafficSignalMeshes } from '#/scene/roads/TrafficSignalMeshes';
 import { TrafficSignalMovementOverlay } from '#/scene/roads/TrafficSignalMovementOverlay';
@@ -425,6 +427,7 @@ export function RoadNetwork({
                     standard={markingLayout.standard}
                 />
             ))}
+            <TrafficFlowOverlay sections={layout.sections} />
             {layout.junctions.map((junction) => (
                 <RoadJunction
                     key={junction.nodeId}
@@ -565,7 +568,11 @@ function CommittedRoadSection({
 
     return (
         <group>
-            <mesh geometry={geometry} receiveShadow>
+            <mesh
+                geometry={geometry}
+                receiveShadow
+                renderOrder={ROAD_SECTION_RENDER_ORDER}
+            >
                 <AsphaltMaterial />
             </mesh>
             <RoadMarkingMeshes
@@ -902,6 +909,7 @@ function BuiltRoadEndCap({
     return (
         <mesh
             position={[center.x, ROAD_ELEVATION, center.z]}
+            renderOrder={ROAD_SECTION_RENDER_ORDER}
             rotation-x={-Math.PI / 2}
         >
             <circleGeometry

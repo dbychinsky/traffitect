@@ -118,6 +118,8 @@ export interface HudState {
     readonly activeCategory: HudToolCategory | null;
     readonly hoveredObject: HudObjectSelection | null;
     readonly isGlobalPanelCollapsed: boolean;
+    /** Whether roads are tinted by their flow efficiency. */
+    readonly isTrafficFlowVisible: boolean;
     readonly lastToolByCategory: Readonly<
         Partial<Record<HudToolCategory, HudToolId>>
     >;
@@ -129,6 +131,7 @@ export interface HudState {
     selectCategory: (category: HudToolCategory) => void;
     selectTool: (category: HudToolCategory, tool: HudToolId) => void;
     toggleGlobalPanel: () => void;
+    toggleTrafficFlow: () => void;
 }
 
 /**
@@ -139,6 +142,7 @@ export const useHudStore: UseBoundStore<StoreApi<HudState>> =
         activeCategory: null,
         hoveredObject: null,
         isGlobalPanelCollapsed: true,
+        isTrafficFlowVisible: false,
         lastToolByCategory: {},
         selectedObject: null,
         closeCatalogue: () =>
@@ -183,5 +187,9 @@ export const useHudStore: UseBoundStore<StoreApi<HudState>> =
         toggleGlobalPanel: () =>
             set((state) => ({
                 isGlobalPanelCollapsed: !state.isGlobalPanelCollapsed,
+            })),
+        toggleTrafficFlow: () =>
+            set((state) => ({
+                isTrafficFlowVisible: !state.isTrafficFlowVisible,
             })),
     }));

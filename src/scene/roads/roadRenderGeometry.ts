@@ -61,6 +61,9 @@ export interface RoadJunctionSurfaceRendering {
     readonly shouldUsePolygonOffset: boolean;
 }
 
+/** Draws section asphalt first, then the flow overlay, then the markings. */
+export const ROAD_SECTION_RENDER_ORDER: number = -2;
+export const ROAD_FLOW_OVERLAY_RENDER_ORDER: number = -1;
 const ROAD_JUNCTION_RENDER_ORDER: number = 1;
 
 /**
@@ -115,6 +118,35 @@ export function createProfileRoadStripGeometry(
         elevation,
         descriptor.rightBoundaryOffset,
         descriptor.leftBoundaryOffset,
+    );
+}
+
+/**
+ * Creates the part of a road strip that carries one travel direction.
+ *
+ * A one-way road carries its direction on the full pavement.
+ */
+export function createDirectionStripGeometry(
+    points: readonly RoadPoint[],
+    profile: RoadProfileDefinition,
+    direction: 'forward' | 'backward',
+    elevation: number,
+): BufferGeometry {
+    const { directionMode, leftBoundaryOffset, rightBoundaryOffset } =
+        getRoadProfileDescriptor(profile);
+    const right: number = direction === 'forward' ? rightBoundaryOffset : 0;
+    const left: number =
+        direction === 'backward' || directionMode === 'one-way'
+            ? leftBoundaryOffset
+            : 0;
+
+    return createRoadStripBetweenOffsets(
+        points,
+        right,
+        left,
+        elevation,
+        right,
+        left,
     );
 }
 

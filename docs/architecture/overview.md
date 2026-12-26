@@ -630,7 +630,8 @@ vehicle data.
   [traffic statistics](../features/traffic-analytics.md); `trafficMetrics.ts`
   owns the formulas.
   `src/scene/vehicles/trafficStatisticsPublisher.ts` copies the network metrics
-  to `trafficStatisticsStore` for the HUD at most once per second.
+  and direction efficiencies to `trafficStatisticsStore` at most once per second.
+  `src/scene/roads/TrafficFlowOverlay.tsx` tints road directions from that store.
   `src/traffic/vehicles/vehicleRouteReconciliation.ts` owns the pure geometry
   comparisons and route rebuilding used when the network is edited.
   `src/traffic/vehicles/trafficDiagnostics.ts` summarizes waiting, blocked, and
@@ -787,12 +788,12 @@ vehicle data.
 - `src/state/roadEditorHelpers.ts` contains pure preview, snapping, and magnet
   calculations used by the store actions.
 - `src/state/hudStore.ts` stores only the selected HUD category and tool and
-  whether diagnostics are open.
+  whether diagnostics and the traffic flow overlay are shown.
   It does not duplicate editor, routing, network, or simulation state.
 - `src/state/hudWindowStore.ts` stores window positions and collapsed states per
   layout in the browser.
 - `src/state/trafficStatisticsStore.ts` holds the latest statistics snapshot for
-  the HUD.
+  the HUD and the traffic flow overlay.
 - `vehicleRoutingStore` contains route UI state only.
   It does not own LaneGraph data or simulation state.
   The lane graph is rebuilt from the current `RoadNetwork` when required.

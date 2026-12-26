@@ -74,6 +74,31 @@
     grid-row: 1 / span 2;
 }
 
+.overlayToggle {
+    display: grid;
+    width: 2.75rem;
+    height: 2.75rem;
+    flex: 0 0 auto;
+    place-items: center;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: var(--radius-hud-control);
+    background: var(--color-hud-control);
+    color: var(--color-text-primary);
+    cursor: pointer;
+}
+
+.overlayToggle svg {
+    width: 1.4rem;
+    height: 1.4rem;
+}
+
+.overlayToggle[aria-pressed='true'] {
+    border-color: var(--color-road-tool-accent);
+    background: var(--color-hud-control-active);
+}
+
+.overlayToggle:hover,
 .figure:hover {
     border-color: var(--color-hud-control-border);
 }
@@ -83,6 +108,7 @@
 }
 
 .command:focus-visible,
+.overlayToggle:focus-visible,
 .figure:focus-visible {
     outline: 2px solid var(--color-text-primary);
     outline-offset: 2px;

@@ -6,6 +6,7 @@ import {
     inspectTrafficSession,
     openCleanEditor,
     readExportedNetwork,
+    selectManualRouteEndpoint,
     selectRoadTool,
     startAndObserveAutomaticTraffic,
     type BrowserError,
@@ -562,34 +563,6 @@ function getCenterlineMidpoint(
     }
 
     return centerline.at(-1) ?? null;
-}
-
-async function selectManualRouteEndpoint(
-    page: Page,
-    endpoint: 'destination' | 'start',
-    roadPoint: E2ERoadPoint,
-): Promise<void> {
-    await page
-        .getByRole('button', { name: new RegExp(`Route A ${endpoint}`) })
-        .click();
-    const screenPoint = await worldToCanvasPoint(page, roadPoint);
-    const canvasBounds = await page.locator('canvas').boundingBox();
-    if (canvasBounds === null) {
-        throw new Error(
-            'The game Canvas is not available for route selection.',
-        );
-    }
-    await page.locator('canvas').click({
-        position: {
-            x: screenPoint.x - canvasBounds.x,
-            y: screenPoint.y - canvasBounds.y,
-        },
-    });
-    await expect(
-        page.getByRole('button', {
-            name: new RegExp(`Route A ${endpoint} change`),
-        }),
-    ).toBeVisible();
 }
 
 async function runManualTrafficDistributionTrial(
