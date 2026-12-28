@@ -163,6 +163,9 @@ Match tests to changes:
 - Run the full regression only for significant architectural changes, release preparation, or an explicit developer request.
 - After a fix, rerun only the failed and affected checks.
 - List the performed checks briefly in the final report.
+- While tests run, send the user a status every minute in the format `[completed/total] elapsed-total`, for example `[12/40] 2:00-6:30`.
+  The first pair counts tests, and the second pair is the elapsed time and the expected total time.
+  Mark the total time as an estimate with `~`, or write `?` when there is no basis for one.
 
 Never disable tests, TypeScript, or ESLint to make checks pass. Do not claim that a check passed if it was not run.
 
