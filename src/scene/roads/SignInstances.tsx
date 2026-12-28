@@ -1,5 +1,6 @@
 import { useFrame } from '@react-three/fiber';
 import {
+    Suspense,
     useMemo,
     useRef,
     type ReactElement,
@@ -95,22 +96,29 @@ export function SignInstances({
         <>
             <primitive dispose={null} object={faces.group} />
             <primitive dispose={null} object={posts.group} />
-            <group ref={labels}>
-                {signs.map(({ id, label, position, rotationY }) => (
-                    <group
-                        key={id}
-                        position={[position.x, 0, position.z]}
-                        rotation-y={rotationY}
-                        scale={TRAFFIC_SIGN_DIMENSIONS.scale}
-                    >
+            {/* The signs do not wait for the font of their texts. */}
+            <Suspense fallback={null}>
+                <group ref={labels}>
+                    {signs.map(({ id, label, position, rotationY }) => (
                         <group
-                            position={[0, SIGN_FACE_HEIGHT, SIGN_FACE_OFFSET]}
+                            key={id}
+                            position={[position.x, 0, position.z]}
+                            rotation-y={rotationY}
+                            scale={TRAFFIC_SIGN_DIMENSIONS.scale}
                         >
-                            {label}
+                            <group
+                                position={[
+                                    0,
+                                    SIGN_FACE_HEIGHT,
+                                    SIGN_FACE_OFFSET,
+                                ]}
+                            >
+                                {label}
+                            </group>
                         </group>
-                    </group>
-                ))}
-            </group>
+                    ))}
+                </group>
+            </Suspense>
         </>
     );
 }
