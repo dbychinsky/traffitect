@@ -34,6 +34,7 @@ import {
     useDepotRemovalTarget,
 } from '#/state/depotActions';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
+import { useServiceDispatchStore } from '#/state/serviceDispatchStore';
 
 const BUILDING_HEIGHT: number = 0.72;
 const ROOF_HEIGHT: number = 0.07;
@@ -150,10 +151,15 @@ function ParkedVehicles({
     readonly depot: RoadServiceDepot;
 } & TintProps): ReactElement {
     const spaces: readonly DepotParkingSpace[] = getDepotParkingSpaces(depot);
+    const dispatchedVehicleId = useServiceDispatchStore(
+        (state) => state.vehicleId,
+    );
 
     return (
         <>
             {depot.vehicles.map(({ id, kind, parkingSpaceId }) => {
+                // The vehicle system draws a vehicle that has left its space.
+                if (id === dispatchedVehicleId) return null;
                 const space: DepotParkingSpace | undefined = spaces.find(
                     (item) => item.id === parkingSpaceId,
                 );

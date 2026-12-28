@@ -7,7 +7,7 @@
   Foundation, 021.4b marking eligibility, 021.4c turn planning, 021.4d
   discretionary passing, and 021.4e gameplay integration.
 - Handoff baseline: `a304b14` - Fix lane change trajectory visualization.
-- Current checkpoint: 022.2 depot fleet complete.
+- Current checkpoint: 022.3a service vehicle dispatch complete.
 - Next checkpoint: not selected; it requires a separate request.
   No additional 021.4e implementation is approved.
   Target-device performance and physical-device acceptance remain deferred.

@@ -28,7 +28,10 @@ export interface ServiceVehicle {
     readonly id: string;
     readonly kind: ServiceVehicleKind;
     readonly parkingSpaceId: string;
-    /** Movement is not implemented, so every vehicle is parked. */
+    /**
+     * State in the map. A trip belongs to the running simulation, so a loaded
+     * map always starts with a parked vehicle.
+     */
     readonly state: 'parked';
 }
 

@@ -64,7 +64,9 @@ import {
 } from '#/state/laneMovementEditing';
 import { useLaneConnectorStore } from '#/state/laneConnectorStore';
 import { useApproachPriorityStore } from '#/state/approachPriorityStore';
+import { describeServiceTrip } from '#/state/depotActions';
 import { useDepotToolStore } from '#/state/depotToolStore';
+import { useServiceDispatchStore } from '#/state/serviceDispatchStore';
 import { assignApproachPriority } from '#/state/approachPriorityActions';
 import {
     getApproachControls,
@@ -1003,6 +1005,76 @@ function getPlacementErrorMessage(
 }
 
 function DepotSettings({
+    layout,
+}: {
+    readonly layout: 'desktop' | 'mobile';
+}): ReactElement {
+    const isDispatching: boolean = useDepotToolStore(
+        (state) => state.mode === 'dispatch',
+    );
+
+    return (
+        <>
+            {isDispatching ? null : <DepotRotationSettings layout={layout} />}
+            <ServiceCarSettings isDispatching={isDispatching} layout={layout} />
+        </>
+    );
+}
+
+/** Temporary controls until road works send vehicles on their own. */
+function ServiceCarSettings({
+    isDispatching,
+    layout,
+}: {
+    readonly isDispatching: boolean;
+    readonly layout: 'desktop' | 'mobile';
+}): ReactElement {
+    const activate = useDepotToolStore((state) => state.activate);
+    const hasDepot: boolean = useRoadEditorStore(
+        (state) => state.depots.length > 0,
+    );
+    const rejection = useServiceDispatchStore((state) => state.rejection);
+    const requestReturn = useServiceDispatchStore(
+        (state) => state.requestReturn,
+    );
+    const status = useServiceDispatchStore((state) => state.status);
+
+    return (
+        <SettingsPanel layout={layout} title="Service car">
+            <div className={styles.segmented}>
+                <ActionButton
+                    isActive={isDispatching}
+                    isDisabled={!hasDepot && !isDispatching}
+                    label="Send service car"
+                    onClick={() =>
+                        activate(isDispatching ? 'place' : 'dispatch')
+                    }
+                >
+                    Send
+                </ActionButton>
+                <ActionButton
+                    isActive={status === 'returning'}
+                    isDisabled={
+                        status === null ||
+                        status === 'parked' ||
+                        status === 'parking'
+                    }
+                    label="Return service car"
+                    onClick={requestReturn}
+                >
+                    Return
+                </ActionButton>
+            </div>
+            <p className={styles.crosswalkInstruction} role="status">
+                {isDispatching && status === null && rejection === null
+                    ? 'Select a point on a road.'
+                    : describeServiceTrip(status, rejection)}
+            </p>
+        </SettingsPanel>
+    );
+}
+
+function DepotRotationSettings({
     layout,
 }: {
     readonly layout: 'desktop' | 'mobile';

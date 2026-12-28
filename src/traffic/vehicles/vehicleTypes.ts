@@ -1,12 +1,17 @@
 /**
- * Identifies a registered vehicle type.
+ * Identifies a passenger car type of the ordinary traffic.
  */
-export type VehicleTypeId = 'hatchback' | 'sedan';
+export type PassengerVehicleTypeId = 'hatchback' | 'sedan';
 
 /**
- * Identifies the broad category used by the current passenger vehicles.
+ * Identifies a registered vehicle type.
  */
-export type VehicleCategory = 'passenger-car';
+export type VehicleTypeId = PassengerVehicleTypeId | 'service-car';
+
+/**
+ * Identifies the broad category of a vehicle.
+ */
+export type VehicleCategory = 'passenger-car' | 'road-service';
 
 /**
  * Defines immutable physical data for one vehicle type.
@@ -40,6 +45,15 @@ export const VEHICLE_TYPES: Readonly<
         height: 0.18,
         id: 'sedan',
         length: 0.82,
+        width: 0.33,
+    }),
+    // Only a road service depot sends this type into the traffic.
+    'service-car': Object.freeze({
+        category: 'road-service',
+        displayName: 'Service car',
+        height: 0.24,
+        id: 'service-car',
+        length: 0.78,
         width: 0.33,
     }),
 });

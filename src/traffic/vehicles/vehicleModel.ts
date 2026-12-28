@@ -19,12 +19,14 @@ export const DEFAULT_VEHICLE_WIDTH: number = 0.28;
 export type VehicleId = string;
 
 /**
- * Identifies whether a vehicle travels along a lane or a junction connection.
+ * Identifies whether a vehicle travels along a lane, a junction connection, or
+ * a private access beside the road.
  */
-export type VehiclePathKind = 'lane' | 'connection';
+export type VehiclePathKind = 'access' | 'connection' | 'lane';
 
 /**
- * Describes the active directed graph element used by a vehicle.
+ * Describes the active path of a vehicle: a directed graph element or an access
+ * beside the road.
  */
 export interface VehiclePathLocation {
     readonly id: LaneId | LaneConnectionId;
@@ -62,7 +64,7 @@ export interface Vehicle {
  */
 export interface VehicleRouteStep {
     readonly id: LaneId | LaneConnectionId;
-    readonly kind: VehiclePathKind;
+    readonly kind: Exclude<VehiclePathKind, 'access'>;
 }
 
 /**

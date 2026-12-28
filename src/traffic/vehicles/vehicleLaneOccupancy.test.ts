@@ -381,7 +381,7 @@ function createRuntime(
     };
     const route: VehicleRoute = {
         start: { laneId: lane.id, distance: start },
-        steps: [path.step],
+        steps: [{ id: lane.id, kind: 'lane' }],
     };
     const dynamics: VehicleDynamics = {
         comfortableBrakingDeceleration: 3.5,

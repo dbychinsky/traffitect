@@ -139,20 +139,30 @@ export function getDepotLotPolygon(
 }
 
 /**
+ * Returns the centre of a parking space across the lot, in depot coordinates.
+ */
+export function getParkingSpaceX(index: number): number {
+    const { centerX, width } = DEPOT_PARKING;
+
+    return (
+        centerX -
+        width / 2 +
+        ((index + 0.5) * width) / DEPOT_PARKING_SPACE_COUNT
+    );
+}
+
+/**
  * Returns the parking spaces of the service vehicles.
  */
 export function getDepotParkingSpaces(
     depot: RoadServiceDepot,
 ): readonly DepotParkingSpace[] {
     const front: RoadPoint = getDepotFrontDirection(depot);
-    const spaceWidth: number = DEPOT_PARKING.width / DEPOT_PARKING_SPACE_COUNT;
-    const firstX: number =
-        DEPOT_PARKING.centerX - DEPOT_PARKING.width / 2 + spaceWidth / 2;
 
     return Array.from({ length: DEPOT_PARKING_SPACE_COUNT }, (_, index) => ({
         center: toDepotWorldPoint(
             depot,
-            firstX + index * spaceWidth,
+            getParkingSpaceX(index),
             DEPOT_PARKING.centerZ,
         ),
         headingRadians: Math.atan2(front.z, front.x),

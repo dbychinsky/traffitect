@@ -16,7 +16,7 @@ import { JUNCTION_COORDINATION_APPROACH_DISTANCE } from '#/traffic/vehicles/vehi
 import type {
     Vehicle,
     VehicleId,
-    VehicleRouteStep,
+    VehiclePathLocation,
 } from '#/traffic/vehicles/vehicleModel';
 
 /** Length of one stored history interval. */
@@ -64,7 +64,7 @@ export interface AnalyticsVehicle {
     readonly dynamics: { readonly normalDesiredSpeed: number };
     readonly routePaths: readonly {
         readonly metrics: { readonly length: number };
-        readonly step: VehicleRouteStep;
+        readonly step: VehiclePathLocation;
     }[];
     readonly routeStepIndex: number;
 }
@@ -429,7 +429,7 @@ export class TrafficAnalytics {
         const location: VehicleLocation = this.locateStep(currentVehicle.path);
         const path: AnalyticsVehicle['routePaths'][number] | undefined =
             routePaths[routeStepIndex];
-        const nextStep: VehicleRouteStep | undefined =
+        const nextStep: VehiclePathLocation | undefined =
             routePaths[routeStepIndex + 1]?.step;
         if (
             path !== undefined &&
@@ -444,7 +444,7 @@ export class TrafficAnalytics {
         return location;
     }
 
-    private locateStep(step: VehicleRouteStep): VehicleLocation {
+    private locateStep(step: VehiclePathLocation): VehicleLocation {
         const isOnConnection: boolean = step.kind === 'connection';
         const road = isOnConnection
             ? undefined

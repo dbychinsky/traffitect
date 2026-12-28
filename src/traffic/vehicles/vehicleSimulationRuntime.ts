@@ -22,6 +22,7 @@ import type { VehicleSimulationOptions } from '#/traffic/vehicles/vehicleSimulat
 import type { LaneChangeDirection } from '#/traffic/lanes/laneAdjacency';
 import { DISTANCE_EPSILON } from '#/traffic/vehicles/vehicleSimulationConstants';
 import type { RoadPoint } from '#/roads/model';
+import type { RoadsideTrip } from '#/traffic/vehicles/roadsideAccess';
 
 /**
  * Stores one explicitly requested experimental lane change.
@@ -139,6 +140,8 @@ export interface VehicleRuntime {
     previousVehicle: Vehicle;
     routeStepIndex: number;
     speedBeforeUserPause: number | null;
+    /** Trip of a vehicle that starts and ends beside the road. */
+    trip: RoadsideTrip | null;
 }
 
 /**
@@ -222,7 +225,10 @@ export function createVehicleOnPath(
     return Object.freeze({
         comfortableBrakingDeceleration: dynamics.comfortableBrakingDeceleration,
         desiredSpeed: dynamics.desiredSpeed,
-        headingRadians: sample.headingRadians,
+        headingRadians:
+            path.isReversed === true
+                ? sample.headingRadians + Math.PI
+                : sample.headingRadians,
         id: vehicleId,
         length: dynamics.length,
         maximumAcceleration: dynamics.maximumAcceleration,
@@ -300,6 +306,7 @@ export function createVehicleRuntime(
             routeStepIndex: 0,
             speedBeforeUserPause: null,
             standstillSeconds: 0,
+            trip: null,
         };
     }
 
@@ -342,6 +349,7 @@ export function createVehicleRuntime(
         routeStepIndex: initialLocation.pathIndex,
         speedBeforeUserPause: null,
         standstillSeconds: 0,
+        trip: null,
     };
 }
 

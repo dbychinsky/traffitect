@@ -4,6 +4,11 @@ import {
     setVehicleModelType,
     type VehicleModelSlot,
 } from '#/scene/vehicles/models/vehicleModelFactory';
+import type { ServiceCarModel } from '#/scene/vehicles/models/serviceCarModel';
+import {
+    applyVehicleSignalLamps,
+    turnVehicleSignalLampsOff,
+} from '#/scene/vehicles/models/vehicleSignalLamps';
 import type { Vehicle } from '#/traffic/vehicles/vehicleModel';
 import {
     SIGNALS_OFF,
@@ -15,6 +20,8 @@ const VEHICLE_ELEVATION: number = 0.16;
 /**
  * Places the pooled vehicle models on the latest vehicle snapshots and hides
  * unused slots.
+ *
+ * Road service vehicles have their own model and take no slot.
  */
 export function updateVehicleMeshes(
     slots: readonly VehicleModelSlot[],
@@ -22,14 +29,49 @@ export function updateVehicleMeshes(
     signals: ReadonlyMap<string, VehicleSignalState>,
     timeSeconds: number,
 ): void {
-    for (let index: number = 0; index < slots.length; index += 1) {
+    let vehicleIndex: number = 0;
+    for (const slot of slots) {
+        while (vehicles[vehicleIndex]?.vehicleTypeId === 'service-car') {
+            vehicleIndex += 1;
+        }
         updateVehicleMesh(
-            slots[index],
-            vehicles[index] ?? null,
+            slot,
+            vehicles[vehicleIndex] ?? null,
             signals,
             timeSeconds,
         );
+        vehicleIndex += 1;
     }
+}
+
+/**
+ * Places the model of the dispatched service car, or hides it.
+ */
+export function updateServiceCarMesh(
+    { group, lamps }: ServiceCarModel,
+    vehicle: Vehicle | null,
+    signals: ReadonlyMap<string, VehicleSignalState>,
+    getElevation: (vehicle: Vehicle) => number,
+    timeSeconds: number,
+): void {
+    if (vehicle === null || vehicle.position === null) {
+        group.visible = false;
+        turnVehicleSignalLampsOff(lamps);
+        return;
+    }
+
+    group.visible = true;
+    group.position.set(
+        vehicle.position.x,
+        getElevation(vehicle),
+        vehicle.position.z,
+    );
+    group.rotation.y = -vehicle.headingRadians;
+    applyVehicleSignalLamps(
+        lamps,
+        signals.get(vehicle.id) ?? SIGNALS_OFF,
+        timeSeconds,
+    );
 }
 
 function updateVehicleMesh(
@@ -41,6 +83,7 @@ function updateVehicleMesh(
     if (
         vehicle === null ||
         vehicle.position === null ||
+        vehicle.vehicleTypeId === 'service-car' ||
         vehicle.movementState === 'unavailable'
     ) {
         hideVehicleModel(slot);

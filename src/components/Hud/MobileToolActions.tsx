@@ -179,6 +179,17 @@ function useMobileToolAction(): MobileToolAction | null {
         return null;
     }
 
+    if (depotToolMode === 'dispatch') {
+        return {
+            canApply: targetPoint !== null,
+            instruction: 'Position a point on a road',
+            label: 'Send service car',
+            onApply: () => {
+                if (targetPoint !== null) applyDepotTool(targetPoint);
+            },
+        };
+    }
+
     if (depotToolMode !== null) {
         const isPlacing: boolean = depotToolMode === 'place';
 

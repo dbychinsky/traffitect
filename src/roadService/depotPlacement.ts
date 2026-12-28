@@ -66,6 +66,8 @@ export interface DepotPlacement {
 }
 
 interface PlacementContext {
+    /** Driveways of placed depots, which the renderer reads every frame. */
+    readonly driveways: WeakMap<RoadServiceDepot, readonly DepotDriveway[]>;
     readonly junctions: RoadPavementLayout;
     readonly layout: RoadRenderLayout;
 }
@@ -135,10 +137,12 @@ export function resolveDepotDriveways(
     network: RoadNetwork,
     depot: RoadServiceDepot,
 ): readonly DepotDriveway[] {
-    const { layout } = getContext(network);
-    const direction: RoadPoint = getDepotFrontDirection(depot);
+    const { driveways: cache, layout } = getContext(network);
+    const existing: readonly DepotDriveway[] | undefined = cache.get(depot);
+    if (existing !== undefined) return existing;
 
-    return getDepotGates(depot).flatMap((gate) => {
+    const direction: RoadPoint = getDepotFrontDirection(depot);
+    const driveways = getDepotGates(depot).flatMap((gate): DepotDriveway[] => {
         const roadLeft = findPavementEdge(layout, gate.left, direction);
         const roadRight = findPavementEdge(layout, gate.right, direction);
         if (roadLeft === null || roadRight === null) return [];
@@ -152,6 +156,9 @@ export function resolveDepotDriveways(
             ? []
             : [{ gate, kind: gate.kind, road, roadLeft, roadRight }];
     });
+    cache.set(depot, driveways);
+
+    return driveways;
 }
 
 /**
@@ -291,6 +298,7 @@ function getContext(network: RoadNetwork): PlacementContext {
 
     const layout: RoadRenderLayout = createRoadRenderLayout(network);
     const context: PlacementContext = {
+        driveways: new WeakMap(),
         // A join of two roads is an ordinary part of the road.
         junctions: {
             junctions: layout.junctions.filter(

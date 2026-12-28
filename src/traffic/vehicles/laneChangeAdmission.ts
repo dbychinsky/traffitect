@@ -10,7 +10,10 @@ import {
     sampleVehiclePath,
     type VehiclePathMetrics,
 } from '#/traffic/vehicles/vehiclePath';
-import { getAbsoluteLaneProgress } from '#/traffic/vehicles/vehicleRouteProgress';
+import {
+    getAbsoluteLaneProgress,
+    getRoadsideLaneClaim,
+} from '#/traffic/vehicles/vehicleRouteProgress';
 import type { VehicleRuntime } from '#/traffic/vehicles/vehicleSimulationRuntime';
 
 /**
@@ -123,6 +126,16 @@ function evaluateOtherVehicle(
             (laneId) =>
                 laneId === request.source.id || laneId === request.target.id,
         )
+    ) {
+        return { success: false, reason: 'unresolved-active-maneuver' };
+    }
+    // A vehicle that joins or leaves the road beside the lane has no lane
+    // position of its own yet.
+    const claimedLaneId: string | undefined =
+        getRoadsideLaneClaim(other)?.laneId;
+    if (
+        claimedLaneId === request.source.id ||
+        claimedLaneId === request.target.id
     ) {
         return { success: false, reason: 'unresolved-active-maneuver' };
     }

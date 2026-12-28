@@ -87,7 +87,22 @@ import {
     getDistanceToVehicleAhead,
     getLaneStartOffset,
 } from '#/traffic/vehicles/vehicleRouteProgress';
-import type { CalculatedRoute } from '#/traffic/routing/model';
+import type {
+    CalculatedRoute,
+    RoutingLanePosition,
+} from '#/traffic/routing/model';
+import type {
+    RoadsideAccess,
+    RoadsideTripStatus,
+} from '#/traffic/vehicles/roadsideAccess';
+import {
+    getRemainingRouteDistance,
+    isTurningIntoEntrance,
+} from '#/traffic/vehicles/roadsideTrip';
+import {
+    RoadsideTripController,
+    type RoadsideStageResult,
+} from '#/traffic/vehicles/roadsideTripController';
 import {
     createDetourVehicleRoute,
     findVehicleDetour,
@@ -197,12 +212,15 @@ import {
 } from '#/traffic/vehicles/laneChangeController';
 
 const STOP_SIGN_COMPLETION_TOLERANCE: number = 0.08;
+/** Distance before an entrance at which the turn signal starts. */
+const ENTRANCE_SIGNAL_DISTANCE: number = 3;
 
 /**
  * Runs multiple vehicles over immutable routes using shared fixed steps.
  */
 export class VehicleSimulation {
     private readonly laneChanges: LaneChangeController;
+    private readonly roadsideTrips: RoadsideTripController;
     private simulationOptions: VehicleSimulationOptions;
     private isPausedByUser: boolean = false;
     private accumulatedSeconds: number = 0;
@@ -317,6 +335,16 @@ export class VehicleSimulation {
             this.fixedStepSeconds,
             laneChangeConfiguration,
             () => this.simulationSeconds,
+        );
+        this.roadsideTrips = new RoadsideTripController(
+            graph,
+            this.vehicles,
+            this.vehiclesWaitingForRoute,
+            (runtime) => {
+                if (this.laneChanges.isAutonomousEnabled()) {
+                    this.laneChanges.updateAutonomousTurnRouteIntent(runtime);
+                }
+            },
         );
         this.junctionCoordinator = new JunctionCoordinator(
             graph,
@@ -530,6 +558,19 @@ export class VehicleSimulation {
         );
 
         for (const runtime of this.vehicles.values()) {
+            if (runtime.trip !== null) {
+                if (runtime.trip.routeState === 'unavailable') {
+                    runtime.trip.routeState =
+                        runtime.trip.stage === 'road' ? 'pending' : 'planned';
+                }
+                if (runtime.trip.stage !== 'road') {
+                    // An access beside the road does not depend on lanes.
+                    nextSimulation.vehicles.set(runtime.currentVehicle.id, {
+                        ...runtime,
+                    });
+                    continue;
+                }
+            }
             const laneChange: VehicleLaneChange | null = runtime.laneChange;
             if (laneChange?.phase === 'signaling') {
                 nextSimulation.laneChanges.recordEditCancellation(
@@ -722,6 +763,111 @@ export class VehicleSimulation {
             this.laneChanges.updateAutonomousTurnRouteIntent(runtime);
         }
         return runtime.currentVehicle;
+    }
+
+    /**
+     * Starts the trip of a vehicle that stands beside the road.
+     *
+     * The vehicle waits for a gap, drives to the destination like ordinary
+     * traffic, and stops there. Returns false without a route or free space.
+     */
+    startRoadsideTrip(
+        vehicleId: VehicleId,
+        exit: RoadsideAccess,
+        destination: RoutingLanePosition,
+        vehicleTypeId: VehicleTypeId,
+    ): boolean {
+        const start = this.roadsideTrips.createTrip(exit, destination);
+        if (start === null || this.vehicles.has(vehicleId)) return false;
+
+        const dynamics: VehicleDynamics = this.createVehicleDynamics(
+            vehicleId,
+            this.speed,
+            vehicleTypeId,
+        );
+        const vehicle: Vehicle = createVehicleOnPath(
+            vehicleId,
+            start.routePaths[0],
+            0,
+            'running',
+            0,
+            dynamics,
+            vehicleTypeId,
+        );
+        const runtime: VehicleRuntime = {
+            ...createVehicleRuntime(
+                vehicleId,
+                undefined,
+                [],
+                dynamics,
+                0,
+                0,
+                vehicleTypeId,
+            ),
+            currentVehicle: vehicle,
+            previousVehicle: vehicle,
+            routePaths: start.routePaths,
+            trip: start.trip,
+        };
+        if (!this.canSpawnVehicle(runtime, vehicleId)) return false;
+        this.vehicles.set(vehicleId, runtime);
+
+        return true;
+    }
+
+    /**
+     * Sends a vehicle on a roadside trip to another road position.
+     *
+     * Returns false and changes nothing without a legal route.
+     */
+    redirectRoadsideTrip(
+        vehicleId: VehicleId,
+        destination: RoutingLanePosition,
+    ): boolean {
+        return this.roadsideTrips.send(vehicleId, destination);
+    }
+
+    /**
+     * Sends a vehicle on a roadside trip back to its place.
+     *
+     * Returns false and changes nothing without a legal route.
+     */
+    returnRoadsideTrip(
+        vehicleId: VehicleId,
+        entrance: RoadsideAccess,
+    ): boolean {
+        return this.roadsideTrips.sendHome(vehicleId, entrance);
+    }
+
+    /**
+     * Backs a vehicle up to its place while it has not joined the traffic.
+     */
+    cancelRoadsideDeparture(vehicleId: VehicleId): boolean {
+        return this.roadsideTrips.cancelDeparture(vehicleId);
+    }
+
+    /**
+     * Lets a returning vehicle stop on the road when its entrance is gone.
+     */
+    closeRoadsideEntrance(vehicleId: VehicleId): void {
+        this.roadsideTrips.closeEntrance(vehicleId);
+    }
+
+    /**
+     * Updates the exit of a vehicle that has not joined the traffic yet.
+     */
+    replaceRoadsideExit(
+        vehicleId: VehicleId,
+        exit: RoadsideAccess | null,
+    ): void {
+        this.roadsideTrips.replaceExit(vehicleId, exit);
+    }
+
+    /**
+     * Returns the state of a roadside trip, or null for other vehicles.
+     */
+    getRoadsideTripStatus(vehicleId: VehicleId): RoadsideTripStatus | null {
+        return this.roadsideTrips.getStatus(vehicleId);
     }
 
     /**
@@ -1085,6 +1231,8 @@ export class VehicleSimulation {
             const isGratitudeFlashActive: boolean =
                 runtime.gratitudeHazardFlashElapsedSeconds !== null &&
                 turnSignal === null;
+            const isStoppedOnRoad: boolean =
+                this.roadsideTrips.getStatus(vehicle.id) === 'arrived';
 
             signals.set(vehicle.id, {
                 brakeLights:
@@ -1098,7 +1246,7 @@ export class VehicleSimulation {
                 headlightFlashElapsedSeconds:
                     runtime.headlightFlashElapsedSeconds ?? undefined,
                 headlights: true,
-                hazardLights: isGratitudeFlashActive,
+                hazardLights: isGratitudeFlashActive || isStoppedOnRoad,
                 tailLights: true,
                 turnSignal,
             });
@@ -1117,6 +1265,11 @@ export class VehicleSimulation {
         const vehicle: Vehicle = runtime.currentVehicle;
         const currentPath: VehicleRoutePath | undefined =
             runtime.routePaths[runtime.routeStepIndex];
+        const roadsideTurn: TurnSignalSide | null =
+            planRoadsideTurnSignal(runtime);
+        if (roadsideTurn !== null || currentPath?.step.kind === 'access') {
+            return roadsideTurn;
+        }
         const previousPath: VehicleRoutePath | undefined =
             runtime.routePaths[runtime.routeStepIndex - 1];
         const nextPath: VehicleRoutePath | undefined =
@@ -1447,6 +1600,7 @@ export class VehicleSimulation {
         restoredRuntime.reactionDelayRemainingSeconds =
             runtime.reactionDelayRemainingSeconds;
         restoredRuntime.standstillSeconds = runtime.standstillSeconds;
+        restoredRuntime.trip = runtime.trip;
         if (
             restoredRoute.shouldPause ||
             this.isPausedByUser ||
@@ -1565,6 +1719,8 @@ export class VehicleSimulation {
         suspendedLaneChange: VehicleLaneChange | null = runtime.suspendedLaneChange,
         previousGraph: LaneGraph = this.graph,
     ): void {
+        // A service vehicle looks for its lane again on the edited road.
+        if (runtime.trip !== null) runtime.trip.routeState = 'pending';
         const currentLaneId: string | undefined =
             runtime.currentVehicle.path?.kind === 'lane'
                 ? runtime.currentVehicle.path.id
@@ -1706,6 +1862,7 @@ export class VehicleSimulation {
         }
         this.advanceCourtesySignalTimers();
         this.updateReactionDelays();
+        this.roadsideTrips.prepareStep(this.stoppedLeaderId);
         this.laneChanges.prepareMandatoryTurnLaneChanges();
         this.laneChanges.prepareTrafficDistributionLaneChanges();
         this.laneChanges.prepareDiscretionaryOvertakes();
@@ -1797,10 +1954,14 @@ export class VehicleSimulation {
 
             if (runtime.currentVehicle.movementState === 'completed') {
                 completedVehicleIds.push(runtime.currentVehicle.id);
-                this.completedVehicles.set(
-                    runtime.currentVehicle.id,
-                    runtime.currentVehicle,
-                );
+                // A return to a place beside the road is not a finished trip
+                // of the ordinary traffic.
+                if (runtime.trip === null) {
+                    this.completedVehicles.set(
+                        runtime.currentVehicle.id,
+                        runtime.currentVehicle,
+                    );
+                }
             }
         }
 
@@ -2424,6 +2585,7 @@ export class VehicleSimulation {
                 ),
             );
         }
+        this.roadsideTrips.addStopDistances(stopDistances);
 
         return stopDistances;
     }
@@ -2875,6 +3037,29 @@ export class VehicleSimulation {
                 0,
             );
 
+            if (
+                distanceToPathEnd <= DISTANCE_EPSILON &&
+                runtime.trip !== null &&
+                runtime.routeStepIndex === runtime.routePaths.length - 1
+            ) {
+                const result: RoadsideStageResult =
+                    this.roadsideTrips.startNextStage(runtime, runtime.trip);
+                if (result === 'finished') return completeVehicle(nextVehicle);
+                if (result === 'holds') {
+                    return updateVehicleSpeed(nextVehicle, 0);
+                }
+                nextVehicle = createVehicleOnPath(
+                    nextVehicle.id,
+                    runtime.routePaths[0],
+                    0,
+                    'running',
+                    nextSpeed,
+                    runtime.dynamics,
+                    nextVehicle.vehicleTypeId,
+                );
+                continue;
+            }
+
             if (distanceToPathEnd <= DISTANCE_EPSILON) {
                 const advancedVehicle: Vehicle | null = this.advanceToNextPath(
                     runtime,
@@ -2976,6 +3161,28 @@ export class VehicleSimulation {
             (runtime) => runtime.currentVehicle.movementState === 'running',
         );
     }
+}
+
+/** Signals the turn between a road and a place beside it. */
+function planRoadsideTurnSignal(
+    runtime: VehicleRuntime,
+): TurnSignalSide | null {
+    const { trip } = runtime;
+    if (trip === null) return null;
+    if (trip.stage === 'merging' || trip.stage === 'leaving') {
+        return trip.exit.turn;
+    }
+    if (trip.entrance === null) return null;
+
+    const isApproaching: boolean =
+        trip.stage === 'road' &&
+        trip.routeState === 'planned' &&
+        runtime.routeStepIndex === runtime.routePaths.length - 1 &&
+        getRemainingRouteDistance(runtime) <= ENTRANCE_SIGNAL_DISTANCE;
+
+    return isApproaching || isTurningIntoEntrance(runtime)
+        ? trip.entrance.turn
+        : null;
 }
 
 function restorePausedVehicleRuntime(runtime: VehicleRuntime): void {

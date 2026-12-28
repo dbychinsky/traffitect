@@ -14,9 +14,15 @@ import {
     useDepotToolStore,
 } from '#/state/depotToolStore';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
+import {
+    useServiceDispatchStore,
+    type ServiceDispatchState,
+} from '#/state/serviceDispatchStore';
+import type { RoadsideTripStatus } from '#/traffic/vehicles/roadsideAccess';
 
 /**
- * Places or removes a depot at a point with the active depot tool.
+ * Uses the active depot tool at a point: places a depot, removes a depot, or
+ * sends the service car there.
  *
  * An invalid placement changes nothing.
  */
@@ -38,6 +44,8 @@ export function applyDepotTool(point: RoadPoint): void {
     } else if (mode === 'remove') {
         const depot: RoadServiceDepot | null = findDepotAtPoint(depots, point);
         if (depot !== null) removeDepot(depot.id);
+    } else if (mode === 'dispatch') {
+        useServiceDispatchStore.getState().requestSend(point);
     }
 }
 
@@ -93,6 +101,37 @@ export function describeDepotPlacementError(
             return 'The depot overlaps a road.';
         case 'too-close-to-junction':
             return 'The driveways are too close to an intersection.';
+    }
+}
+
+/**
+ * Returns the player-facing state of the service car.
+ */
+export function describeServiceTrip(
+    status: RoadsideTripStatus | null,
+    rejection: ServiceDispatchState['rejection'],
+): string {
+    if (rejection === 'no-road') return 'Select a point on a road.';
+    if (rejection === 'no-route') return 'No route for the service car.';
+
+    switch (status) {
+        case null:
+        case 'parked':
+            return 'Parked at the depot.';
+        case 'arrived':
+            return 'Waiting at the selected point.';
+        case 'driving':
+            return 'Driving to the selected point.';
+        case 'leaving':
+            return 'Leaving the depot.';
+        case 'parking':
+            return 'Parking at the depot.';
+        case 'returning':
+            return 'Returning to the depot.';
+        case 'waiting-for-gap':
+            return 'Giving way at the depot exit.';
+        case 'waiting-for-route':
+            return 'Waiting: no route is available.';
     }
 }
 

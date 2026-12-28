@@ -3,9 +3,10 @@ import type { RoadPoint } from '#/roads/model';
 import { useTouchPointerPresentationStore } from '#/state/touchPointerPresentationStore';
 
 /**
- * Selects the active depot operation.
+ * Selects the active depot operation. `dispatch` selects a road point for the
+ * service car.
  */
-export type DepotToolMode = 'place' | 'remove';
+export type DepotToolMode = 'dispatch' | 'place' | 'remove';
 
 /** Rotation applied by one press of a rotation control. */
 export const DEPOT_ROTATION_STEP_RADIANS: number = Math.PI / 12;

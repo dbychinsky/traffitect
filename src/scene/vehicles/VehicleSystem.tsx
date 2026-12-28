@@ -59,7 +59,10 @@ import {
     type VehicleModelPool,
     type VehicleModelSlot,
 } from '#/scene/vehicles/models/vehicleModelFactory';
-import { updateVehicleMeshes } from '#/scene/vehicles/vehicleMeshUpdates';
+import {
+    updateServiceCarMesh,
+    updateVehicleMeshes,
+} from '#/scene/vehicles/vehicleMeshUpdates';
 import { TrafficStatisticsPublisher } from '#/scene/vehicles/trafficStatisticsPublisher';
 import type { RoadNetwork } from '#/roads/network';
 import { getTrafficSigns } from '#/roads/trafficSigns';
@@ -91,8 +94,26 @@ import {
     ScenarioTrafficDemandSession,
     type ScenarioTrafficDemandSnapshot,
 } from '#/traffic/vehicles/scenarioTrafficDemandSession';
+import type { RoadServiceDepot } from '#/roadService/depot';
+import { resolveDepotDriveways } from '#/roadService/depotPlacement';
+import {
+    ServiceDispatch,
+    type ServiceDispatchMap,
+} from '#/roadService/serviceDispatch';
+import { getDepotGroundElevation } from '#/scene/roadService/depotGeometry';
+import { ROAD_ELEVATION } from '#/scene/roads/roadRenderGeometry';
+import {
+    createServiceCarModel,
+    type ServiceCarModel,
+} from '#/scene/vehicles/models/serviceCarModel';
+import {
+    useServiceDispatchStore,
+    type ServiceDispatchCommand,
+} from '#/state/serviceDispatchStore';
 
 const MAX_RENDER_FRAME_DELTA_SECONDS: number = 0.05;
+/** Distance between the centre and each axle of the service car. */
+const SERVICE_CAR_AXLE_OFFSET: number = 0.24;
 const EMPTY_TRAFFIC_SIGNAL_NODE_IDS: readonly string[] = Object.freeze([]);
 const ROUTE_SLOT_IDS: readonly RouteSlotId[] = ['a', 'b'];
 const VEHICLE_SLOT_INDICES: readonly number[] = Array.from(
@@ -155,6 +176,23 @@ export function VehicleSystem(): ReactElement {
         [network],
     );
     const laneGraphRef: RefObject<LaneGraph> = useRef(laneGraph);
+    const depots = useRoadEditorStore((state) => state.depots);
+    const dispatchCommand: ServiceDispatchCommand = useServiceDispatchStore(
+        (state) => state.command,
+    );
+    const serviceDispatch: ServiceDispatch = useMemo(
+        () => new ServiceDispatch(),
+        [],
+    );
+    const serviceCarModel: ServiceCarModel = useMemo(
+        () => createServiceCarModel(),
+        [],
+    );
+    const dispatchMap: ServiceDispatchMap = useMemo(
+        () => ({ depots, graph: laneGraph, network }),
+        [depots, laneGraph, network],
+    );
+    const dispatchMapRef: RefObject<ServiceDispatchMap> = useRef(dispatchMap);
     const statisticsPublisher: TrafficStatisticsPublisher = useMemo(
         () => new TrafficStatisticsPublisher(),
         [],
@@ -266,6 +304,31 @@ export function VehicleSystem(): ReactElement {
                 return;
         }
     }, [gameMode, laneGraph, network]);
+
+    // The simulation above already uses the new lane graph.
+    useEffect(() => {
+        dispatchMapRef.current = dispatchMap;
+        if (simulationRef.current !== null) {
+            serviceDispatch.updateMap(simulationRef.current, dispatchMap);
+        }
+    }, [dispatchMap, serviceDispatch]);
+
+    useEffect(() => {
+        if (dispatchCommand.type === 'none') return;
+
+        const map: ServiceDispatchMap = dispatchMapRef.current;
+        simulationRef.current ??= new VehicleSimulation(
+            map.graph,
+            null,
+            createSimulationOptions(map.network, map.graph),
+        );
+        applyServiceDispatchCommand(
+            dispatchCommand,
+            serviceDispatch,
+            simulationRef.current,
+            map,
+        );
+    }, [dispatchCommand, serviceDispatch]);
 
     useEffect(() => {
         const simulation: VehicleSimulation | null = simulationRef.current;
@@ -476,10 +539,28 @@ export function VehicleSystem(): ReactElement {
         const meshStartMilliseconds: number = isMeasuring
             ? performance.now()
             : 0;
+        const vehicles: readonly Vehicle[] =
+            simulation.getInterpolatedVehicles();
+        const vehicleSignals = simulation.getVehicleSignals();
         updateVehicleMeshes(
             vehicleModelPool.slots,
-            simulation.getInterpolatedVehicles(),
-            simulation.getVehicleSignals(),
+            vehicles,
+            vehicleSignals,
+            state.clock.elapsedTime,
+        );
+        syncServiceTrip(simulation, serviceDispatch);
+        updateServiceCarMesh(
+            serviceCarModel,
+            vehicles.find(
+                ({ vehicleTypeId }) => vehicleTypeId === 'service-car',
+            ) ?? null,
+            vehicleSignals,
+            (vehicle) =>
+                getServiceCarElevation(
+                    vehicle,
+                    serviceDispatch.getDepot(),
+                    dispatchMapRef.current.network,
+                ),
             state.clock.elapsedTime,
         );
         const meshMilliseconds: number = isMeasuring
@@ -508,6 +589,7 @@ export function VehicleSystem(): ReactElement {
                     dispose={null}
                 />
             ))}
+            <primitive object={serviceCarModel.group} dispose={null} />
         </group>
     );
 }
@@ -604,6 +686,83 @@ function createExperimentalLaneChangeGeometry(
             regionPreset.roadMarkingStandardId,
         ),
     };
+}
+
+function applyServiceDispatchCommand(
+    command: ServiceDispatchCommand,
+    dispatch: ServiceDispatch,
+    simulation: VehicleSimulation,
+    map: ServiceDispatchMap,
+): void {
+    const { setStatus, status } = useVehicleDemoStore.getState();
+    if (command.type === 'none') return;
+
+    useServiceDispatchStore
+        .getState()
+        .setResult(
+            command.type === 'send'
+                ? dispatch.send(simulation, map, command.point)
+                : dispatch.recall(simulation, map),
+        );
+    if (status === 'paused') {
+        // The simulation may be new, for example after a pause without cars.
+        simulation.pause();
+    } else if (simulation.getVehicles().length > 0) {
+        setStatus('running');
+    }
+}
+
+/** Publishes changes of the trip state to the controls and the depot. */
+function syncServiceTrip(
+    simulation: VehicleSimulation,
+    dispatch: ServiceDispatch,
+): void {
+    const { setTrip, vehicleId } = useServiceDispatchStore.getState();
+    const trip = dispatch.update(simulation);
+    if (trip !== null) {
+        // The depot shows the car again once it stands on its space.
+        setTrip(trip.status === 'parked' ? null : trip.vehicleId, trip.status);
+        return;
+    }
+
+    const wasOnTrip: boolean =
+        vehicleId !== null ||
+        useServiceDispatchStore.getState().status !== null;
+    if (!wasOnTrip) return;
+    setTrip(null, null);
+    const demoState: VehicleDemoState = useVehicleDemoStore.getState();
+    if (
+        demoState.status === 'running' &&
+        !demoState.automaticTrafficEnabled &&
+        simulation.getVehicles().length === 0
+    ) {
+        demoState.setStatus('idle');
+    }
+}
+
+/** Follows the lot and the raised driveways beside the road. */
+function getServiceCarElevation(
+    { headingRadians, path, position }: Vehicle,
+    depot: RoadServiceDepot | null,
+    network: RoadNetwork,
+): number {
+    if (path?.kind !== 'access' || depot === null || position === null) {
+        return ROAD_ELEVATION;
+    }
+
+    const driveways = resolveDepotDriveways(network, depot);
+    const elevations: readonly number[] = [-1, 1].map((side) =>
+        getDepotGroundElevation(depot, driveways, {
+            x:
+                position.x +
+                Math.cos(headingRadians) * SERVICE_CAR_AXLE_OFFSET * side,
+            z:
+                position.z +
+                Math.sin(headingRadians) * SERVICE_CAR_AXLE_OFFSET * side,
+        }),
+    );
+
+    return (elevations[0] + elevations[1]) / 2;
 }
 
 function applyVehicleCommand(

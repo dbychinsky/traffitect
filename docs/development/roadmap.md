@@ -249,7 +249,11 @@ Before enabling autonomous lane changes in Sandbox or North Village:
 - 022.2: A new depot has a fleet of five parked service vehicles, which is saved
   with the map.
   Complete.
-  Movement, purchases, and tasks are not implemented.
+- 022.3a: The service car leaves the depot, drives to a selected road point in
+  the ordinary traffic, and returns to its parking space.
+  Complete.
+  Road works, camps, purchases, and trips of several vehicles are not
+  implemented.
 
 ### Planned direction
 
