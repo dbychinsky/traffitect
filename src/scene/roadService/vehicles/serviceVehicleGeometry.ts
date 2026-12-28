@@ -241,8 +241,10 @@ function wheels(
     );
 }
 
-/** Creates a box; a positive pitch raises its front. */
-function box(
+/**
+ * Creates a coloured box; a positive pitch raises its front.
+ */
+export function box(
     color: string,
     size: Vector,
     center: Vector,
@@ -254,17 +256,20 @@ function box(
     );
 }
 
-/** Creates a cylinder along the wheel axis by default, or upright. */
-function cylinder(
+/**
+ * Creates a coloured cylinder along the wheel axis by default, or upright.
+ */
+export function cylinder(
     color: string,
     radius: number,
     length: number,
     center: Vector,
     segments: number,
     axis: 'y' | 'z' = 'z',
+    topRadius: number = radius,
 ): BufferGeometry {
     const geometry: BufferGeometry = new CylinderGeometry(
-        radius,
+        topRadius,
         radius,
         length,
         segments,
