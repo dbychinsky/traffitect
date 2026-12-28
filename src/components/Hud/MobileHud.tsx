@@ -1,4 +1,4 @@
-import { useState, type ReactElement } from 'react';
+import { useEffect, useState, type ReactElement } from 'react';
 import { FixedConstructionCrosshair } from '#/components/Hud/FixedConstructionCrosshair';
 import { HistoryPanel } from '#/components/Hud/HistoryPanel';
 import { HudIconButton } from '#/components/Hud/HudIconButton';
@@ -16,6 +16,7 @@ import {
     getHudTools,
     type HudToolDefinition,
 } from '#/components/Hud/editorToolRegistry';
+import { ScenarioGoalsPanel } from '#/components/Hud/ScenarioGoalsPanel';
 import { ToolCatalogue } from '#/components/Hud/ToolCatalogue';
 import { ToolCategoryRail } from '#/components/Hud/ToolCategoryRail';
 import { ToolSettings } from '#/components/Hud/ToolSettings';
@@ -34,6 +35,7 @@ import {
     useHudStore,
     type HudToolCategory,
 } from '#/state/hudStore';
+import { useScenarioGoalStore } from '#/gameplay/scenarioGoalStore';
 import { useHudWindowStore } from '#/state/hudWindowStore';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 import { useApproachPriorityStore } from '#/state/approachPriorityStore';
@@ -42,6 +44,7 @@ import mobileStyles from './MobileHud.module.css';
 const OVERLAY_WINDOW_IDS: Readonly<Record<MobileOverlay, HudWindowId | null>> =
     Object.freeze({
         'game-mode': null,
+        goals: 'scenario-goals',
         options: 'touch-settings',
         traffic: 'traffic',
         'traffic-demand': 'traffic-demand',
@@ -77,6 +80,9 @@ export function MobileHud(): ReactElement {
     const isScenario: boolean = useGameModeStore(
         (state) => state.mode === 'scenario',
     );
+    const hasGoals: boolean = useScenarioGoalStore(
+        (state) => state.scenario !== null,
+    );
     const setWindowCollapsed = useHudWindowStore((state) => state.setCollapsed);
     const {
         activeCategory,
@@ -86,6 +92,20 @@ export function MobileHud(): ReactElement {
     } = useEditorToolActions({
         closeCatalogueAfterToolSelection: false,
     });
+
+    // The result must not stay hidden behind the closed window.
+    useEffect(
+        () =>
+            useScenarioGoalStore.subscribe(({ outcome }, previous) => {
+                if (
+                    outcome !== previous.outcome &&
+                    (outcome === 'completed' || outcome === 'failed')
+                ) {
+                    setOverlay('goals');
+                }
+            }),
+        [],
+    );
 
     function selectCategory(category: HudToolCategory): void {
         if (activeCategory === category) {
@@ -147,6 +167,9 @@ export function MobileHud(): ReactElement {
                 onToggleOverlay={toggleOverlay}
             />
             {overlay === 'traffic' ? <TrafficWindow /> : null}
+            {overlay === 'goals' ? (
+                <ScenarioGoalsPanel onClose={() => setOverlay(null)} />
+            ) : null}
             {overlay === 'traffic-demand' ? <TrafficDemandPanel /> : null}
             {overlay === 'traffic-statistics' ? (
                 <TrafficStatisticsPanel />
@@ -250,6 +273,14 @@ export function MobileHud(): ReactElement {
             {isMapClear ? (
                 <div className={mobileStyles.mapControls}>
                     <HistoryPanel layout="mobile" />
+                    {hasGoals ? (
+                        <HudIconButton
+                            ariaLabel="Open goals"
+                            icon="goal"
+                            isExpanded={false}
+                            onClick={() => toggleOverlay('goals')}
+                        />
+                    ) : null}
                     {isScenario ? (
                         <HudIconButton
                             ariaLabel="Open traffic demand"

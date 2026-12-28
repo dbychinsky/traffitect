@@ -7,6 +7,7 @@ import {
     type TrafficHistorySample,
     type TrafficMetrics,
 } from '#/traffic/analytics/trafficMetrics';
+import type { ScenarioTrafficDemandSession } from '#/traffic/vehicles/scenarioTrafficDemandSession';
 import type { VehicleSimulation } from '#/traffic/vehicles/vehicleSimulation';
 
 /** Shortest real time between two statistics updates of the interface. */
@@ -18,6 +19,14 @@ export const TRAFFIC_STATISTICS_PUBLISH_INTERVAL_SECONDS: number = 1;
 export type TrafficStatisticsSource = Pick<
     VehicleSimulation,
     'getSimulationTimeSeconds' | 'getTrafficHistory' | 'getTrafficStatistics'
+>;
+
+/**
+ * Reads the trips that arrived at their assigned scenario location.
+ */
+export type ScenarioDemandSource = Pick<
+    ScenarioTrafficDemandSession,
+    'getSnapshot'
 >;
 
 /**
@@ -46,7 +55,11 @@ export class TrafficStatisticsPublisher {
     /**
      * Publishes a new snapshot when one is due.
      */
-    update(source: TrafficStatisticsSource | null, deltaSeconds: number): void {
+    update(
+        source: TrafficStatisticsSource | null,
+        deltaSeconds: number,
+        scenarioDemand: ScenarioDemandSource | null = null,
+    ): void {
         if (source === null) {
             if (useTrafficStatisticsStore.getState().snapshot !== null) {
                 useTrafficStatisticsStore.getState().setSnapshot(null);
@@ -85,6 +98,8 @@ export class TrafficStatisticsPublisher {
         } = source.getTrafficStatistics();
         this.readHistory(source);
         useTrafficStatisticsStore.getState().setSnapshot({
+            completedScenarioTrips:
+                scenarioDemand?.getSnapshot().completedTrips ?? 0,
             directionEfficiencies: readEfficiencies(directions),
             efficiencyHistory: this.efficiencyHistory,
             elements: { directions, intersections, lanes, segments },

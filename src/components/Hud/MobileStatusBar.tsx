@@ -14,6 +14,7 @@ import styles from './MobileStatusBar.module.css';
  */
 export type MobileOverlay =
     | 'game-mode'
+    | 'goals'
     | 'options'
     | 'traffic'
     | 'traffic-demand'

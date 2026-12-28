@@ -10,6 +10,7 @@ import {
 import { useVehicleDemoStore } from '#/state/vehicleDemoStore';
 
 const SNAPSHOT: TrafficStatisticsSnapshot = {
+    completedScenarioTrips: 0,
     directionEfficiencies: new Map(),
     elements: {
         directions: new Map(),
@@ -105,6 +106,7 @@ describe('TrafficStatisticsPanel', () => {
         act(() =>
             useTrafficStatisticsStore.setState({
                 snapshot: {
+                    completedScenarioTrips: 0,
                     directionEfficiencies: new Map(),
                     elements: {
                         directions: new Map(),

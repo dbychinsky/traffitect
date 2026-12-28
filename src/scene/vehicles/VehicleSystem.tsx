@@ -468,7 +468,11 @@ export function VehicleSystem(): ReactElement {
         generatorMilliseconds = isMeasuring
             ? performance.now() - generatorStartMilliseconds
             : 0;
-        statisticsPublisher.update(simulation, delta);
+        statisticsPublisher.update(
+            simulation,
+            delta,
+            scenarioDemandSessionRef.current,
+        );
         const meshStartMilliseconds: number = isMeasuring
             ? performance.now()
             : 0;

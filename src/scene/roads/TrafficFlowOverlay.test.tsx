@@ -72,6 +72,7 @@ function setEfficiencies(
 ): void {
     useTrafficStatisticsStore.setState({
         snapshot: {
+            completedScenarioTrips: 0,
             directionEfficiencies: new Map(directions),
             efficiencyHistory: [],
             elements: {

@@ -6,6 +6,12 @@
         "id": "north-village",
         "name": "North Village",
         "description": "Observe traffic on the main road and explore ways to improve the network.",
+        "goals": {
+            "completedTrips": 125,
+            "minimumEfficiency": 0.8,
+            "timeLimitSeconds": 300,
+            "trafficIntensity": "normal"
+        },
         "trafficLocations": [
             {
                 "accessPoints": [

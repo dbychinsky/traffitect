@@ -23,6 +23,8 @@ export interface TrafficStatisticsSnapshot {
     readonly simulationSeconds: number;
     readonly windowSeconds: number;
     readonly network: NetworkTrafficMetrics;
+    /** Trips that reached their assigned scenario location; 0 in Sandbox. */
+    readonly completedScenarioTrips: number;
     /** Points from the oldest to the latest finished interval. */
     readonly efficiencyHistory: readonly TrafficEfficiencyPoint[];
     /** Finished intervals from the oldest to the latest. */

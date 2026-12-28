@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, type ReactElement } from 'react';
+import { lazy, Suspense, useEffect, useState, type ReactElement } from 'react';
 import {
     EditorHud,
     GlobalSettingsPanel,
@@ -6,12 +6,14 @@ import {
     MobileHud,
     HudLeftColumn,
     ObjectStatisticsPanel,
+    ScenarioGoalsPanel,
     TrafficDemandPanel,
     TrafficStatisticsPanel,
     TrafficWindow,
 } from '#/components/Hud';
 import { useInterfaceLayout } from '#/components/Hud/useInterfaceLayout';
 import { useGameModeStore } from '#/gameplay/gameModeStore';
+import { watchScenarioGoals } from '#/gameplay/scenarioGoalStore';
 import styles from './App.module.css';
 
 const CityScene = lazy(() =>
@@ -36,6 +38,7 @@ export default function App(): ReactElement {
         (state) => state.isTrafficLocationsVisible,
     );
     const interfaceLayout = useInterfaceLayout();
+    useEffect(() => watchScenarioGoals(), []);
 
     if (
         import.meta.env.DEV &&
@@ -107,6 +110,7 @@ export default function App(): ReactElement {
                                     setLaneOverlayVisible(!isLaneOverlayVisible)
                                 }
                             />
+                            <ScenarioGoalsPanel />
                             <TrafficWindow />
                             <TrafficDemandPanel />
                         </HudRightColumn>

@@ -11,6 +11,7 @@ export type HudWindowId =
     | 'history'
     | 'mobile-history'
     | 'object-statistics'
+    | 'scenario-goals'
     | 'settings'
     | 'touch-settings'
     | 'tools'

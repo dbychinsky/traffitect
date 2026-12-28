@@ -117,6 +117,11 @@ removal tool.
 `e2e/object-statistics.mobile.spec.ts` checks selection by tap and the fit of the
 window in both orientations.
 
+`e2e/scenario-goals.desktop.spec.ts` checks the start, an attempt that does not
+count, and the retry in North Village, and completes an imported scenario with
+smaller goals.
+`e2e/scenario-goals.mobile.spec.ts` checks the Goals window on small screens.
+
 `e2e/autonomous-lane-changes.desktop.spec.ts` checks that the gameplay setting
 is off by default and can be toggled in Sandbox and North Village.
 Sandbox coverage preserves active traffic and assigned destinations while

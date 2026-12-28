@@ -229,7 +229,16 @@ Before enabling autonomous lane changes in Sandbox or North Village:
 - 021.5d: Selecting a road or intersection in the overlay shows its statistics and
   efficiency history, for roads also by direction and lane.
   Complete.
-- Scenario goals are not implemented and require separate approval.
+
+### 021.6 - Scenario goals
+
+- A scenario can define a timed attempt with goals for completed trips and flow
+  efficiency.
+  North Village has such goals.
+  Complete.
+  See [Scenario Goals](../features/scenario-goals.md).
+- Scores, saved results, further scenarios, and construction costs are not
+  implemented and require separate approval.
 
 ## Deferred and unresolved
 

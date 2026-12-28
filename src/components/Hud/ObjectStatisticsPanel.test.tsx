@@ -184,6 +184,7 @@ function publishStatistics(): void {
 
     useTrafficStatisticsStore.setState({
         snapshot: {
+            completedScenarioTrips: 0,
             directionEfficiencies: new Map(),
             efficiencyHistory: [],
             elements: { directions, intersections, lanes, segments },

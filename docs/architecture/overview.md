@@ -30,8 +30,8 @@ The application starts in `src/main.tsx`.
   settings, history controls, and editor keyboard shortcuts.
 - `HudLeftColumn` holds the title bar with the game mode menu and the docked
   `TrafficStatisticsPanel` and `ObjectStatisticsPanel`.
-- `HudRightColumn` holds the status strip and the docked `TrafficWindow` and
-  `TrafficDemandPanel`.
+- `HudRightColumn` holds the status strip and the docked `ScenarioGoalsPanel`,
+  `TrafficWindow`, and `TrafficDemandPanel`.
 - `MobileHud` replaces these parts on small screens.
 
 The scene reports its initial readiness through `useViewStore`.
@@ -807,6 +807,9 @@ vehicle data.
   layout in the browser.
 - `src/state/trafficStatisticsStore.ts` holds the latest statistics snapshot for
   the HUD and the traffic flow overlay.
+- `src/gameplay/scenarioGoalStore.ts` holds the attempt at the
+  [scenario goals](../features/scenario-goals.md); `scenarioGoals.ts` owns the
+  rules.
 - `vehicleRoutingStore` contains route UI state only.
   It does not own LaneGraph data or simulation state.
   The lane graph is rebuilt from the current `RoadNetwork` when required.

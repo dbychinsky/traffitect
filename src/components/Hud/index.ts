@@ -7,6 +7,7 @@ export { HudRightColumn } from './HudRightColumn';
 export { InterfaceModeControl } from './InterfaceModeControl';
 export { MobileHud } from './MobileHud';
 export { ObjectStatisticsPanel } from './ObjectStatisticsPanel';
+export { ScenarioGoalsPanel } from './ScenarioGoalsPanel';
 export { TrafficWindow } from './TrafficWindow';
 export { TrafficDemandPanel } from './TrafficDemandPanel';
 export { TrafficStatisticsPanel } from './TrafficStatisticsPanel';

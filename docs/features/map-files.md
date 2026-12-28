@@ -31,7 +31,8 @@ A map file is JSON with this header:
 | `scenario` | Only in scenario files; the scenario definition |
 
 The `scenario` object has `id`, `name`, `description`, `camera`,
-`trafficLocations`, `trafficRelationships`, and `trafficDemand`.
+`trafficLocations`, `trafficRelationships`, `trafficDemand`, and optional
+[`goals`](./scenario-goals.md#definition).
 Demand weights are integers from 0 to 100.
 Every relationship must connect two different known locations.
 A location may refer to a removed road; its access is then unavailable, as after

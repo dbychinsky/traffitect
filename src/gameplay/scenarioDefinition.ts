@@ -1,3 +1,4 @@
+import type { ScenarioGoals } from '#/gameplay/scenarioGoals';
 import type {
     ScenarioTrafficLocation,
     ScenarioTrafficRelationship,
@@ -11,6 +12,8 @@ export interface ScenarioDefinition {
     readonly id: string;
     readonly name: string;
     readonly description: string;
+    /** A scenario without goals is played freely. */
+    readonly goals?: ScenarioGoals;
     readonly initialNetwork: RoadNetwork;
     readonly initialCamera: {
         readonly position: readonly [number, number, number];

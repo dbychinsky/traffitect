@@ -40,6 +40,7 @@ large panel despite being contextual operations.
 | Traffic flow overlay                            | Simulation bar, beside Flow               |
 | Road and intersection statistics                | Click on the map with the overlay on      |
 | Lane overlay                                    | Interface settings, development builds    |
+| Scenario goals                                  | Goals window                              |
 | Map import/export                               | Folder button in the status strip         |
 
 ## Workspace Layout
@@ -49,8 +50,8 @@ large panel despite being contextual operations.
   the selected road or intersection.
 - Top-right: status strip with the display frame rate, region, map files, and
   settings.
-  The docked Traffic window and, in a scenario, the Traffic demand window are
-  below it.
+  The docked Traffic window and, in a scenario, the Goals and Traffic demand
+  windows are below it.
 - Bottom-left: simulation bar with start, pause, or resume, the simulation time,
   the vehicle count, and the flow efficiency.
   The last two open the Traffic and Traffic statistics windows.
@@ -68,7 +69,7 @@ A column scrolls when its windows do not fit.
 Small screens use a status bar at the top and the tool dock at the bottom.
 The status bar has the game mode menu and buttons for statistics, the traffic flow
 overlay, traffic, and start or pause.
-In a scenario, the button for traffic demand is beside Undo and Redo.
+In a scenario, the buttons for goals and traffic demand are beside Undo and Redo.
 Only one of these windows is open at a time.
 The statistics of a selected road or intersection give way to them.
 

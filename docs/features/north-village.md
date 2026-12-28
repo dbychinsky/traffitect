@@ -14,6 +14,8 @@ Restarting the scenario also requires confirmation and restores its original
 network and camera.
 Traffic is reset when changing modes or restarting.
 
+The scenario has [goals](./scenario-goals.md) for one timed attempt.
+
 Scenario state and the preserved Sandbox state do not survive a page reload.
 Export the scenario to a [map file](./map-files.md) to keep it.
 

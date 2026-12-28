@@ -118,6 +118,28 @@ describe('TrafficStatisticsPublisher', () => {
         expect(readSnapshot().efficiencyHistory).toHaveLength(3);
     });
 
+    it('publishes the trips of the scenario demand', () => {
+        const publisher = new TrafficStatisticsPublisher();
+        const source = createSource();
+        source.seconds = 1;
+        publisher.update(source, FRAME_SECONDS);
+        expect(readSnapshot().completedScenarioTrips).toBe(0);
+
+        source.seconds = 2;
+        publisher.update(source, TRAFFIC_STATISTICS_PUBLISH_INTERVAL_SECONDS, {
+            getSnapshot: () => ({
+                blockedSpawnAttempts: 0,
+                completedTrips: 7,
+                pendingLimitRejectedTrips: 0,
+                pendingTrips: 0,
+                relationships: [],
+                requestedTrips: 9,
+                spawnedTrips: 9,
+            }),
+        });
+        expect(readSnapshot().completedScenarioTrips).toBe(7);
+    });
+
     it('publishes direction and intersection efficiencies every time', () => {
         const publisher = new TrafficStatisticsPublisher();
         const source = createSource();

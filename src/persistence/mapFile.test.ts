@@ -14,6 +14,14 @@ describe('map files', () => {
         expect(file).toEqual({ kind: 'scenario', scenario: NORTH_VILLAGE });
     });
 
+    it('accepts a scenario without goals', () => {
+        const file = parseMapFile(editScenario({ goals: undefined }));
+
+        expect(file.kind === 'scenario' && 'goals' in file.scenario).toBe(
+            false,
+        );
+    });
+
     it('round-trips a road network', () => {
         const network = NORTH_VILLAGE.initialNetwork;
 
@@ -60,6 +68,11 @@ describe('map files', () => {
             editScenario({ camera: { position: [1, 2], target: [0, 0, 0] } }),
             'scenario.camera.position[2]',
         ],
+        [editScenario({ goals: null }), 'scenario.goals must be an object'],
+        [editGoals({ completedTrips: 0 }), 'scenario.goals.completedTrips'],
+        [editGoals({ minimumEfficiency: 80 }), 'goals.minimumEfficiency'],
+        [editGoals({ timeLimitSeconds: 59 }), 'goals.timeLimitSeconds'],
+        [editGoals({ trafficIntensity: 'rush' }), 'goals.trafficIntensity'],
         [editScenario({ trafficRelationships: [] }), 'must not be empty'],
         [
             editScenario({ trafficLocations: [] }),
@@ -103,5 +116,11 @@ function editFile(changes: Record<string, unknown>): string {
 function editScenario(changes: Record<string, unknown>): string {
     return editFile({
         scenario: { ...northVillageFile.scenario, ...changes },
+    });
+}
+
+function editGoals(changes: Record<string, unknown>): string {
+    return editScenario({
+        goals: { ...northVillageFile.scenario.goals, ...changes },
     });
 }

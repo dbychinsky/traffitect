@@ -1,4 +1,5 @@
 import type { ScenarioDefinition } from '#/gameplay/scenarioDefinition';
+import type { ScenarioGoals } from '#/gameplay/scenarioGoals';
 import type {
     ScenarioTrafficLocation,
     ScenarioTrafficRelationship,
@@ -15,6 +16,8 @@ import {
     type ParseRoadNetworkOptions,
 } from '#/persistence/roadNetworkFile';
 import type { RoadNetwork } from '#/roads/network';
+import type { TrafficIntensity } from '#/state/vehicleDemoStore';
+import { TRAFFIC_WINDOW_SECONDS } from '#/traffic/analytics/trafficAnalytics';
 
 /**
  * Describes the content of an imported map file.
@@ -28,6 +31,13 @@ const MAP_FILE_VERSION: number = 1;
 const MAXIMUM_DEMAND_WEIGHT: number = 100;
 const MAXIMUM_PENDING_TRIPS: number = 1000;
 const MAXIMUM_SEED: number = 0xffffffff;
+const MAXIMUM_GOAL_TRIPS: number = 10_000;
+const MAXIMUM_GOAL_SECONDS: number = 3600;
+const TRAFFIC_INTENSITIES: readonly TrafficIntensity[] = [
+    'high',
+    'low',
+    'normal',
+];
 const LOCATION_TYPES: readonly TrafficLocationType[] = [
     'employment',
     'external-connection',
@@ -145,6 +155,9 @@ export function parseScenarioValue(
             scenario.description,
             'scenario.description',
         ),
+        ...(scenario.goals === undefined
+            ? {}
+            : { goals: parseGoals(scenario.goals) }),
         initialNetwork: parseRoadNetwork(
             requireRecord(value.network, 'network'),
             options,
@@ -187,6 +200,42 @@ function requireSupportedHeader(value: Record<string, unknown>): void {
     if (value.version !== MAP_FILE_VERSION) {
         throw new Error('The map file version is not supported.');
     }
+}
+
+function parseGoals(value: unknown): ScenarioGoals {
+    const field: string = 'scenario.goals';
+    const goals = requireRecord(value, field);
+    const minimumEfficiency: number = requireFiniteNumber(
+        goals.minimumEfficiency,
+        `${field}.minimumEfficiency`,
+    );
+    if (minimumEfficiency <= 0 || minimumEfficiency > 1) {
+        throw new Error(
+            `${field}.minimumEfficiency must be above 0 and at most 1.`,
+        );
+    }
+
+    return {
+        completedTrips: requireInteger(
+            goals.completedTrips,
+            `${field}.completedTrips`,
+            1,
+            MAXIMUM_GOAL_TRIPS,
+        ),
+        minimumEfficiency,
+        // The efficiency goal needs one complete minute.
+        timeLimitSeconds: requireInteger(
+            goals.timeLimitSeconds,
+            `${field}.timeLimitSeconds`,
+            TRAFFIC_WINDOW_SECONDS,
+            MAXIMUM_GOAL_SECONDS,
+        ),
+        trafficIntensity: requireOption(
+            goals.trafficIntensity,
+            `${field}.trafficIntensity`,
+            TRAFFIC_INTENSITIES,
+        ),
+    };
 }
 
 function parseTrafficLocation(
