@@ -316,7 +316,7 @@ movement.
 
 The Hatchback model is `0.70 x 0.31 x 0.19`, and the Sedan model is `0.82 x 0.33
 x 0.18` in the renderer's X, Z, and Y axes respectively.
-All low-poly silhouettes remain inside their registered XZ footprints.
+All silhouettes remain inside their registered XZ footprints.
 A Hatchback can look like a crossover and a Sedan like a van.
 This choice and the visual height are decoration and do not affect movement.
 Vehicle rendering selects the model only from `vehicleTypeId` and updates pooled

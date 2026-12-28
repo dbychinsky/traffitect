@@ -78,10 +78,11 @@ export function LaneChangeFixtureScene({
         onSimulationStep();
         const vehicles = fixture.simulation.getInterpolatedVehicles();
         updateVehicleMeshes(
-            vehicleModels.slots,
+            vehicleModels,
             vehicles,
             fixture.simulation.getVehicleSignals(),
             state.clock.elapsedTime,
+            state.camera,
         );
         const controlled = vehicles.find(
             (vehicle) => vehicle.id === controlledVehicleId,
@@ -168,13 +169,7 @@ export function LaneChangeFixtureScene({
                         />
                     ) : null,
                 )}
-                {vehicleModels.slots.map((slot) => (
-                    <primitive
-                        key={slot.group.uuid}
-                        object={slot.group}
-                        dispose={null}
-                    />
-                ))}
+                <primitive object={vehicleModels.group} dispose={null} />
                 <mesh ref={marker} rotation-x={-Math.PI / 2} visible={false}>
                     <ringGeometry
                         args={[MARKER_INNER_RADIUS, MARKER_OUTER_RADIUS, 48]}

@@ -1,11 +1,22 @@
 import { Group, Mesh, MeshBasicMaterial, type BufferGeometry } from 'three';
 import {
-    BODY_WIDTH,
+    createEndPatcher,
+    sideRange,
+} from '#/scene/vehicles/models/vehicleBodyDetails';
+import { VEHICLE_FINISHES } from '#/scene/vehicles/models/vehicleBodyFinishes';
+import {
     VEHICLE_GROUND_Y,
-    getSideRange,
+    createVehicleBodyShell,
 } from '#/scene/vehicles/models/vehicleBodyGeometry';
+import {
+    type BodyEnd,
+    type VehicleBodyShell,
+} from '#/scene/vehicles/models/vehicleBodyShell';
 import type { VehicleBodyStyle } from '#/scene/vehicles/models/vehicleBodyStyles';
-import { createLightPatch } from '#/scene/vehicles/models/vehicleLightGeometry';
+import {
+    createSurfaceBuilder,
+    type SurfaceBuilder,
+} from '#/scene/vehicles/models/vehicleBodySurface';
 import { sceneColors } from '#/shared/theme/colors';
 import {
     isHeadlightFlashLit,
@@ -69,6 +80,15 @@ export function createVehicleSignalLampMaterials(): VehicleSignalLampMaterials {
     };
 }
 
+/** Distance of a lit lamp from the body. It covers the unlit lamp. */
+const LIT_LAMP_OFFSET: number = 0.0062;
+
+/** Contains an area on an end: shares of the half width and of the height. */
+interface LampArea {
+    readonly heights: readonly [low: number, high: number];
+    readonly range: readonly [inner: number, outer: number];
+}
+
 /**
  * Creates lamps that follow the nose and the tail of one body style.
  *
@@ -76,37 +96,48 @@ export function createVehicleSignalLampMaterials(): VehicleSignalLampMaterials {
  */
 export function createVehicleSignalLampGeometries(
     style: VehicleBodyStyle,
-    { length, width }: VehicleTypeDefinition,
+    definition: VehicleTypeDefinition,
 ): VehicleSignalLampGeometries {
+    const shell: VehicleBodyShell = createVehicleBodyShell(style, definition);
     const createLampGeometry = (
-        end: 'front' | 'rear',
+        end: BodyEnd,
         side: number,
-        inner: number,
-        outer: number,
+        { heights, range }: LampArea,
     ): BufferGeometry => {
-        const { belt }: { readonly belt: number } =
-            style.sections[end === 'front' ? 0 : style.sections.length - 1];
+        const surface: SurfaceBuilder = createSurfaceBuilder();
+        createEndPatcher(surface, shell, end)(
+            VEHICLE_FINISHES.headlight,
+            sideRange(side, ...range),
+            heights,
+            LIT_LAMP_OFFSET,
+            { isSwept: end === 'front' || !isVan },
+        );
 
-        return createLightPatch(style, length, (width * BODY_WIDTH) / 2, {
-            ...getSideRange(side, inner, outer),
-            color: sceneColors.vehicleFront,
-            coversShoulder: true,
-            end,
-            lowerY: belt - 0.026,
-            offset: 0.0045,
-            upperY: belt,
-        }).translate(0, VEHICLE_GROUND_Y, 0);
+        return surface.build().translate(0, VEHICLE_GROUND_Y, 0);
+    };
+    const isVan: boolean = style.id === 'van';
+    const front: LampArea['heights'] = [0.62, 1.4];
+    const rear: LampArea['heights'] = isVan ? [0.42, 1.2] : [0.6, 1.2];
+    const turnFront: LampArea = { heights: front, range: [0.76, 0.975] };
+    const flash: LampArea = { heights: front, range: [0.5, 0.74] };
+    const brake: LampArea = {
+        heights: rear,
+        range: isVan ? [0.74, 0.86] : [0.44, 0.74],
+    };
+    const turnRear: LampArea = {
+        heights: rear,
+        range: [isVan ? 0.87 : 0.76, 0.98],
     };
 
     return {
-        brake: SIDES.map((side) => createLampGeometry('rear', side, 0.2, 0.62)),
-        frontLeft: createLampGeometry('front', -1, 0.68, 0.96),
-        frontRight: createLampGeometry('front', 1, 0.68, 0.96),
+        brake: SIDES.map((side) => createLampGeometry('rear', side, brake)),
+        frontLeft: createLampGeometry('front', -1, turnFront),
+        frontRight: createLampGeometry('front', 1, turnFront),
         headlightFlash: SIDES.map((side) =>
-            createLampGeometry('front', side, 0.24, 0.66),
+            createLampGeometry('front', side, flash),
         ),
-        rearLeft: createLampGeometry('rear', -1, 0.64, 0.96),
-        rearRight: createLampGeometry('rear', 1, 0.64, 0.96),
+        rearLeft: createLampGeometry('rear', -1, turnRear),
+        rearRight: createLampGeometry('rear', 1, turnRear),
     };
 }
 

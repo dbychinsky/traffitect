@@ -3,7 +3,6 @@ import { useMemo, type ReactElement } from 'react';
 import {
     createVehicleModelPool,
     type VehicleModelPool,
-    type VehicleModelSlot,
 } from '#/scene/vehicles/models/vehicleModelFactory';
 import { updateVehicleMeshes } from '#/scene/vehicles/vehicleMeshUpdates';
 import { ASYMMETRIC_FIXTURE_MAXIMUM_VEHICLE_COUNT } from '#/traffic/vehicles/asymmetricFixtureTraffic';
@@ -30,22 +29,13 @@ export function AsymmetricGeometryFixtureTraffic({
     useFrame((state, delta) => {
         session.advance(Math.min(delta, MAX_RENDER_FRAME_DELTA_SECONDS));
         updateVehicleMeshes(
-            vehicleModelPool.slots,
+            vehicleModelPool,
             session.getInterpolatedVehicles(),
             session.getVehicleSignals(),
             state.clock.elapsedTime,
+            state.camera,
         );
     });
 
-    return (
-        <group>
-            {vehicleModelPool.slots.map((slot: VehicleModelSlot) => (
-                <primitive
-                    key={slot.group.uuid}
-                    object={slot.group}
-                    dispose={null}
-                />
-            ))}
-        </group>
-    );
+    return <primitive object={vehicleModelPool.group} dispose={null} />;
 }

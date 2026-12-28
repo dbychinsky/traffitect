@@ -1,12 +1,11 @@
+import { Group, type Camera } from 'three';
 import {
-    Group,
-    Mesh,
-    type BufferGeometry,
-    type Intersection,
-    type Raycaster,
-} from 'three';
-import { miniatureMaterial } from '#/scene/models/modelParts';
-import { createVehicleBodyGeometries } from '#/scene/vehicles/models/vehicleBodyGeometry';
+    createVehicleBodyInstances,
+    drawVehicleBodies,
+    type DrawnVehicle,
+    type VehicleAppearance,
+    type VehicleBodyInstances,
+} from '#/scene/vehicles/models/vehicleBodyInstances';
 import { VEHICLE_BODY_STYLES } from '#/scene/vehicles/models/vehicleBodyStyles';
 import {
     addVehicleSignalLamps,
@@ -19,71 +18,66 @@ import {
     type VehicleSignalLampMaterials,
     type VehicleSignalLamps,
 } from '#/scene/vehicles/models/vehicleSignalLamps';
+import { vehiclePaintColors } from '#/shared/theme/colors';
 import type { VehicleSignalState } from '#/traffic/vehicles/signals/vehicleSignals';
 import {
+    DEFAULT_VEHICLE_TYPE_ID,
     getVehicleTypeDefinition,
     type VehicleTypeId,
 } from '#/traffic/vehicles/vehicleTypes';
 
-type VehicleBodyGeometries = Readonly<
-    Record<VehicleTypeId, readonly BufferGeometry[]>
->;
 type VehicleLampGeometries = Readonly<
     Record<VehicleTypeId, readonly VehicleSignalLampGeometries[]>
 >;
 
 /**
- * Contains the two reusable model groups assigned to one pooled vehicle slot.
+ * Contains the reusable position, look, and lamps of one pooled vehicle.
+ *
+ * The body itself is an instance in `VehicleModelPool.bodies`.
  */
 export interface VehicleModelSlot {
-    readonly bodies: Readonly<Record<VehicleTypeId, Mesh>>;
-    /** Bodies of each type: all paints of a style, then the next style. */
-    readonly bodyGeometries: VehicleBodyGeometries;
+    /** Look of the shown vehicle. */
+    appearance: VehicleAppearance;
+    /** Places the vehicle and contains its lamps. */
     readonly group: Group;
-    readonly hatchback: Group;
     /** Signal lamps of each type in every body style, shared by all slots. */
     readonly lampGeometries: VehicleLampGeometries;
-    /**
-     * Switchable turn signal and brake lamps of each model.
-     */
-    readonly lamps: Readonly<Record<VehicleTypeId, VehicleSignalLamps>>;
-    readonly sedan: Group;
+    /** Switchable turn signal, brake, and headlight lamps. */
+    readonly lamps: VehicleSignalLamps;
 }
 
 /**
- * Contains all static model groups used by the vehicle renderer.
+ * Contains everything that the vehicle renderer draws.
  */
 export interface VehicleModelPool {
+    readonly bodies: VehicleBodyInstances;
+    /** Contains the bodies and all slots. Add it to the scene once. */
+    readonly group: Group;
     readonly slots: readonly VehicleModelSlot[];
 }
 
 /**
- * Creates a static pool of reusable hatchback and sedan model groups.
+ * Creates a static pool of reusable vehicle models.
  */
 export function createVehicleModelPool(slotCount: number): VehicleModelPool {
     const lampMaterials: VehicleSignalLampMaterials =
         createVehicleSignalLampMaterials();
-    const bodyGeometries: VehicleBodyGeometries = {
-        hatchback: createVehicleBodyGeometries(
-            getVehicleTypeDefinition('hatchback'),
-        ),
-        sedan: createVehicleBodyGeometries(getVehicleTypeDefinition('sedan')),
-    };
     const lampGeometries: VehicleLampGeometries = {
         hatchback: createLampGeometries('hatchback'),
         sedan: createLampGeometries('sedan'),
     };
     const slots: readonly VehicleModelSlot[] = Array.from(
         { length: Math.max(slotCount, 0) },
-        () =>
-            createVehicleModelSlot(
-                bodyGeometries,
-                lampMaterials,
-                lampGeometries,
-            ),
+        () => createVehicleModelSlot(lampMaterials, lampGeometries),
     );
+    const bodies: VehicleBodyInstances = createVehicleBodyInstances(
+        slots.length,
+    );
+    const group: Group = new Group();
+    group.name = 'vehicle-models';
+    group.add(bodies.group, ...slots.map((slot) => slot.group));
 
-    return Object.freeze({ slots: Object.freeze(slots) });
+    return Object.freeze({ bodies, group, slots: Object.freeze(slots) });
 }
 
 /**
@@ -97,23 +91,34 @@ export function setVehicleModelType(
     vehicleTypeId: VehicleTypeId,
     vehicleId: string = '',
 ): void {
-    const bodies: readonly BufferGeometry[] =
-        slot.bodyGeometries[vehicleTypeId];
-    const lamps: readonly VehicleSignalLampGeometries[] =
-        slot.lampGeometries[vehicleTypeId];
-    const bodyIndex: number = getVehicleBodyIndex(vehicleId, bodies.length);
-    const styleIndex: number = Math.floor(
-        (bodyIndex * lamps.length) / bodies.length,
+    const appearance: VehicleAppearance = getVehicleAppearance(
+        vehicleTypeId,
+        vehicleId,
+    );
+    setVehicleSignalLampGeometries(
+        slot.lamps,
+        slot.lampGeometries[vehicleTypeId][appearance.styleIndex],
+    );
+    slot.appearance = appearance;
+    slot.group.visible = true;
+}
+
+/** Returns the look that belongs to a vehicle id. */
+export function getVehicleAppearance(
+    vehicleTypeId: VehicleTypeId,
+    vehicleId: string,
+): VehicleAppearance {
+    const paintCount: number = vehiclePaintColors.length;
+    const bodyIndex: number = getVehicleBodyIndex(
+        vehicleId,
+        VEHICLE_BODY_STYLES[vehicleTypeId].length * paintCount,
     );
 
-    slot.bodies[vehicleTypeId].geometry = bodies[bodyIndex];
-    setVehicleSignalLampGeometries(
-        slot.lamps[vehicleTypeId],
-        lamps[styleIndex],
-    );
-    slot.group.visible = true;
-    slot.hatchback.visible = vehicleTypeId === 'hatchback';
-    slot.sedan.visible = vehicleTypeId === 'sedan';
+    return {
+        paintIndex: bodyIndex % paintCount,
+        styleIndex: Math.floor(bodyIndex / paintCount),
+        vehicleTypeId,
+    };
 }
 
 /**
@@ -136,63 +141,55 @@ export function getVehicleBodyIndex(
  */
 export function hideVehicleModel(slot: VehicleModelSlot): void {
     slot.group.visible = false;
-    slot.hatchback.visible = false;
-    slot.sedan.visible = false;
-    turnVehicleSignalLampsOff(slot.lamps.hatchback);
-    turnVehicleSignalLampsOff(slot.lamps.sedan);
+    turnVehicleSignalLampsOff(slot.lamps);
 }
 
 /**
- * Switches the turn signal and brake lamps of the shown model of a slot.
+ * Switches the lamps of the shown vehicle of a slot.
  */
 export function setVehicleModelSignals(
     slot: VehicleModelSlot,
-    vehicleTypeId: VehicleTypeId,
     signals: VehicleSignalState,
     timeSeconds: number,
 ): void {
-    applyVehicleSignalLamps(slot.lamps[vehicleTypeId], signals, timeSeconds);
+    applyVehicleSignalLamps(slot.lamps, signals, timeSeconds);
+}
+
+/**
+ * Draws the bodies of all shown slots at their current positions.
+ *
+ * Call it once per frame, after the slots have been updated.
+ */
+export function drawVehicleModels(
+    { bodies, slots }: VehicleModelPool,
+    camera: Camera,
+): void {
+    const shownVehicles: DrawnVehicle[] = [];
+    for (const { appearance, group } of slots) {
+        if (group.visible) shownVehicles.push({ appearance, model: group });
+    }
+    drawVehicleBodies(bodies, shownVehicles, camera);
 }
 
 function createVehicleModelSlot(
-    bodyGeometries: VehicleBodyGeometries,
     lampMaterials: VehicleSignalLampMaterials,
     lampGeometries: VehicleLampGeometries,
 ): VehicleModelSlot {
-    const bodies: Readonly<Record<VehicleTypeId, Mesh>> = {
-        hatchback: createBody(bodyGeometries.hatchback[0], 'hatchback-body'),
-        sedan: createBody(bodyGeometries.sedan[0], 'sedan-body'),
-    };
-    const hatchback: Group = createModel(bodies.hatchback, 'hatchback-model');
-    const sedan: Group = createModel(bodies.sedan, 'sedan-model');
     const group: Group = new Group();
 
     group.name = 'vehicle-model-slot';
     group.visible = false;
-    group.add(hatchback, sedan);
 
-    const lamps: Readonly<Record<VehicleTypeId, VehicleSignalLamps>> = {
-        hatchback: addVehicleSignalLamps(
-            hatchback,
+    return {
+        appearance: getVehicleAppearance(DEFAULT_VEHICLE_TYPE_ID, ''),
+        group,
+        lampGeometries,
+        lamps: addVehicleSignalLamps(
+            group,
             lampMaterials,
-            lampGeometries.hatchback[0],
-        ),
-        sedan: addVehicleSignalLamps(
-            sedan,
-            lampMaterials,
-            lampGeometries.sedan[0],
+            lampGeometries[DEFAULT_VEHICLE_TYPE_ID][0],
         ),
     };
-
-    return Object.freeze({
-        bodies,
-        bodyGeometries,
-        group,
-        hatchback,
-        lampGeometries,
-        lamps,
-        sedan,
-    });
 }
 
 function createLampGeometries(
@@ -204,32 +201,4 @@ function createLampGeometries(
             getVehicleTypeDefinition(vehicleTypeId),
         ),
     );
-}
-
-function createModel(body: Mesh, name: string): Group {
-    const model: Group = new Group();
-
-    model.name = name;
-    model.visible = false;
-    model.add(body);
-
-    return model;
-}
-
-function createBody(geometry: BufferGeometry, name: string): Mesh {
-    const mesh: Mesh = new Mesh(geometry, miniatureMaterial);
-
-    mesh.name = name;
-    mesh.castShadow = true;
-    mesh.raycast = ignoreVehicleRaycast;
-
-    return mesh;
-}
-
-function ignoreVehicleRaycast(
-    raycaster: Raycaster,
-    intersections: Intersection[],
-): void {
-    void raycaster;
-    void intersections;
 }

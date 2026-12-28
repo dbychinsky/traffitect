@@ -57,7 +57,6 @@ import {
 import {
     createVehicleModelPool,
     type VehicleModelPool,
-    type VehicleModelSlot,
 } from '#/scene/vehicles/models/vehicleModelFactory';
 import { updateVehicleMeshes } from '#/scene/vehicles/vehicleMeshUpdates';
 import { TrafficStatisticsPublisher } from '#/scene/vehicles/trafficStatisticsPublisher';
@@ -401,7 +400,13 @@ export function VehicleSystem(): ReactElement {
             const meshStartMilliseconds: number = isMeasuring
                 ? performance.now()
                 : 0;
-            updateVehicleMeshes(vehicleModelPool.slots, [], new Map(), 0);
+            updateVehicleMeshes(
+                vehicleModelPool,
+                [],
+                new Map(),
+                0,
+                state.camera,
+            );
             const emptyMeshMilliseconds: number = isMeasuring
                 ? performance.now() - meshStartMilliseconds
                 : 0;
@@ -477,10 +482,11 @@ export function VehicleSystem(): ReactElement {
             ? performance.now()
             : 0;
         updateVehicleMeshes(
-            vehicleModelPool.slots,
+            vehicleModelPool,
             simulation.getInterpolatedVehicles(),
             simulation.getVehicleSignals(),
             state.clock.elapsedTime,
+            state.camera,
         );
         const meshMilliseconds: number = isMeasuring
             ? performance.now() - meshStartMilliseconds
@@ -499,17 +505,7 @@ export function VehicleSystem(): ReactElement {
         );
     });
 
-    return (
-        <group>
-            {vehicleModelPool.slots.map((slot: VehicleModelSlot) => (
-                <primitive
-                    key={slot.group.uuid}
-                    object={slot.group}
-                    dispose={null}
-                />
-            ))}
-        </group>
-    );
+    return <primitive object={vehicleModelPool.group} dispose={null} />;
 }
 
 /**

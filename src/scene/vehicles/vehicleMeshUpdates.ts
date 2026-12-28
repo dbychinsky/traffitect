@@ -1,7 +1,10 @@
+import type { Camera } from 'three';
 import {
+    drawVehicleModels,
     hideVehicleModel,
     setVehicleModelSignals,
     setVehicleModelType,
+    type VehicleModelPool,
     type VehicleModelSlot,
 } from '#/scene/vehicles/models/vehicleModelFactory';
 import type { Vehicle } from '#/traffic/vehicles/vehicleModel';
@@ -14,14 +17,16 @@ const VEHICLE_ELEVATION: number = 0.16;
 
 /**
  * Places the pooled vehicle models on the latest vehicle snapshots and hides
- * unused slots.
+ * unused slots. Vehicles near the camera show more details.
  */
 export function updateVehicleMeshes(
-    slots: readonly VehicleModelSlot[],
+    pool: VehicleModelPool,
     vehicles: readonly Vehicle[],
     signals: ReadonlyMap<string, VehicleSignalState>,
     timeSeconds: number,
+    camera: Camera,
 ): void {
+    const { slots } = pool;
     for (let index: number = 0; index < slots.length; index += 1) {
         updateVehicleMesh(
             slots[index],
@@ -30,6 +35,7 @@ export function updateVehicleMeshes(
             timeSeconds,
         );
     }
+    drawVehicleModels(pool, camera);
 }
 
 function updateVehicleMesh(
@@ -56,7 +62,6 @@ function updateVehicleMesh(
     slot.group.rotation.y = -vehicle.headingRadians;
     setVehicleModelSignals(
         slot,
-        vehicle.vehicleTypeId,
         signals.get(vehicle.id) ?? SIGNALS_OFF,
         timeSeconds,
     );

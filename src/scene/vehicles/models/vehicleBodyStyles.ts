@@ -27,12 +27,20 @@ export interface BodySection {
     readonly x: number;
 }
 
+/** Lengthwise positions of the door edges as shares of the vehicle length. */
+export interface VehicleDoors {
+    /** Edges from the front to the rear. */
+    readonly edges: readonly number[];
+    /** Positions of the door handles. */
+    readonly handles: readonly number[];
+}
+
 /** Describes one body style of an ordinary vehicle. */
 export interface VehicleBodyStyle {
     readonly axles: readonly [front: number, rear: number];
+    readonly doors: VehicleDoors;
     /** Whether dark cladding protects the sills and the wheel arches. */
     readonly hasCladding: boolean;
-    readonly hasRoofRails: boolean;
     readonly id: VehicleBodyStyleId;
     /** Position of the door mirrors. */
     readonly mirror: { readonly x: number; readonly y: number };
@@ -44,12 +52,12 @@ export interface VehicleBodyStyle {
 
 const HATCHBACK: VehicleBodyStyle = {
     axles: [0.31, -0.3],
+    doors: { edges: [0.19, -0.083, -0.268], handles: [-0.045, -0.225] },
     hasCladding: false,
-    hasRoofRails: false,
     id: 'hatchback',
     mirror: { x: 0.182, y: 0.148 },
     sections: [
-        ...createNose(0.09, 0.125, 0.39),
+        ...createNose(0.097, 0.125, 0.39),
         ...createCabin([
             [0.25, 0.131, 0.143, 0.87, 'paint', 'glass'],
             [0.208, 0.132, 0.162, 0.845, 'glass', 'glass'],
@@ -68,12 +76,12 @@ const HATCHBACK: VehicleBodyStyle = {
 
 const CROSSOVER: VehicleBodyStyle = {
     axles: [0.305, -0.3],
+    doors: { edges: [0.18, -0.078, -0.27], handles: [-0.04, -0.225] },
     hasCladding: true,
-    hasRoofRails: true,
     id: 'crossover',
     mirror: { x: 0.17, y: 0.164 },
     sections: [
-        ...createNose(0.108, 0.142, 0.39),
+        ...createNose(0.115, 0.142, 0.39),
         ...createCabin([
             [0.24, 0.147, 0.159, 0.88, 'paint', 'glass'],
             [0.2, 0.148, 0.178, 0.855, 'glass', 'glass'],
@@ -92,12 +100,12 @@ const CROSSOVER: VehicleBodyStyle = {
 
 const SEDAN: VehicleBodyStyle = {
     axles: [0.315, -0.29],
+    doors: { edges: [0.155, -0.081, -0.25], handles: [-0.045, -0.21] },
     hasCladding: false,
-    hasRoofRails: false,
     id: 'sedan',
     mirror: { x: 0.145, y: 0.142 },
     sections: [
-        ...createNose(0.088, 0.123, 0.39),
+        ...createNose(0.094, 0.123, 0.39),
         ...createCabin([
             [0.205, 0.128, 0.139, 0.87, 'paint', 'glass'],
             [0.165, 0.129, 0.153, 0.84, 'glass', 'glass'],
@@ -117,12 +125,12 @@ const SEDAN: VehicleBodyStyle = {
 
 const VAN: VehicleBodyStyle = {
     axles: [0.33, -0.285],
+    doors: { edges: [0.245, 0.125, -0.11], handles: [0.15, 0.095] },
     hasCladding: true,
-    hasRoofRails: false,
     id: 'van',
     mirror: { x: 0.285, y: 0.176 },
     sections: [
-        ...createNose(0.112, 0.148, 0.42),
+        ...createNose(0.122, 0.148, 0.42),
         ...createCabin([
             [0.375, 0.152, 0.165, 0.88, 'paint', 'glass'],
             [0.335, 0.153, 0.191, 0.865, 'glass', 'glass'],
@@ -130,9 +138,9 @@ const VAN: VehicleBodyStyle = {
             [0.135, 0.156, 0.284, 0.83],
             [0.02, 0.156, 0.29, 0.84],
             [-0.36, 0.156, 0.29, 0.84],
-            [-0.452, 0.156, 0.281, 0.82, 'paint', 'glass'],
+            [-0.445, 0.156, 0.281, 0.82, 'paint', 'glass'],
         ]),
-        ...createTail(0.138, 0.154, -0.474),
+        ...createTail(0.138, 0.154, -0.462),
     ],
     sill: 0.034,
     wheelRadius: 0.051,
@@ -174,7 +182,7 @@ function createNose(
     high: number,
     rearX: number,
 ): readonly BodySection[] {
-    return createRoundedEnd(low, high, 0.488, rearX);
+    return createRoundedEnd(low, high, 0.475, rearX);
 }
 
 /** Creates a rounded tail below the rear window or the boot lid. */
@@ -183,8 +191,11 @@ function createTail(
     high: number,
     frontX: number,
 ): readonly BodySection[] {
-    return [...createRoundedEnd(low, high, -0.488, frontX)].reverse();
+    return [...createRoundedEnd(low, high, -0.475, frontX)].reverse();
 }
+
+/** Number of sections that round the nose or the tail in plan. */
+export const END_SECTION_COUNT: number = 6;
 
 /** Creates sections from the outer end of a body towards its middle. */
 function createRoundedEnd(
@@ -197,9 +208,11 @@ function createRoundedEnd(
 
     return (
         [
-            [0, 0, 0.7],
-            [0.14, 0.48, 0.86],
-            [0.42, 0.78, 0.95],
+            [0, 0, 0.66],
+            [0.07, 0.24, 0.79],
+            [0.18, 0.5, 0.88],
+            [0.38, 0.74, 0.945],
+            [0.65, 0.9, 0.98],
             [1, 1, 1],
         ] as const
     ).map(([distance, rise, width]) => {

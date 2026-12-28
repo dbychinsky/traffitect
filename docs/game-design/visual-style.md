@@ -27,6 +27,8 @@ orange road service.
 3. **Matte surfaces.**
    No metalness, gloss, or reflections.
    Without an environment map, metal renders black.
+   Ordinary vehicles are the only exception: their paint is satin, and their
+   glass reflects a simple sky.
 4. **Calm surroundings, clear accents.**
    Large areas are muted.
    Saturated colour belongs to vehicles, the road service, and information.
@@ -76,6 +78,7 @@ Do not write colours in components.
   A shadow must never hide them.
 
 Models use `miniatureMaterial`: matte, with vertex colours.
+Ordinary vehicles use `vehicleBodyMaterial.ts` instead.
 Asphalt keeps its scanned texture with softened relief.
 The ground has a small generated texture.
 Prefer vertex colours to a new texture.
@@ -96,8 +99,9 @@ Use `src/scene/models/modelParts.ts`:
 - The front faces positive x, and the origin is on the ground.
 - One model is one geometry and one draw call.
   Share it between all instances.
-- Budget: about 850 triangles and 900 vertices for ordinary traffic, and 1,700
-  triangles for a service vehicle.
+- Budget: 1,700 triangles for a service vehicle.
+  An ordinary vehicle has up to 9,000 triangles near the camera and up to 1,300
+  at a distance.
 - The glass of a service vehicle is one dark sloped hull below a painted roof.
   This makes the direction of a vehicle visible from above.
 - Give each machine one exaggerated feature: the sand in the dump truck, the
@@ -106,7 +110,9 @@ Use `src/scene/models/modelParts.ts`:
 
 ### Ordinary Vehicles
 
-Ordinary vehicles are Modern Stylized Low Poly models of current cars.
+Ordinary vehicles are Stylized Mid Poly models of current cars, without real
+brands.
+They should look like quality scale models, not like plastic blanks.
 They do not use the block parts above.
 
 ![Body styles](./images/visual-style-body-styles.jpg)
@@ -119,11 +125,36 @@ They do not use the block parts above.
 - `vehicleBodyStyles.ts` describes a body as cross-sections from the nose to the
   tail.
   Change proportions there.
-- `vehicleBodyGeometry.ts` connects the sections into one continuous surface
-  with open wheel arches.
-  `vehicleBodySurface.ts` shades it as a rounded body.
-- Lights and signal lamps are patches on this surface, not separate blocks.
-  Lit lamps continue over the shoulder, so they are visible from above.
+- `vehicleBodyShell.ts` turns the sections into one smooth surface with open
+  wheel arches.
+  The mesh and all details use the same surface functions.
+- `vehicleBodyDetails.ts` places the details on this surface: door seams,
+  handles, window frames, grilles, air intakes, lamps, plates, and wipers.
+  `vehicleWheelGeometry.ts` creates the tyres and a rim design for each style.
+- Every style needs its own details: a glass roof and rails for the crossover, a
+  spoiler for the hatchback, a boot lid and bright trim for the sedan, and roof
+  ribs, pressed panels, and rear doors for the van.
+- `vehicleBodyFinishes.ts` defines the finishes: satin paint, glossy glass,
+  bright metal, matte plastic, and matte rubber.
+  The gloss is a vertex attribute, so all finishes share one material.
+- Seams keep a hint of the paint.
+  Do not outline a body with black lines.
+- A soft contact shadow lies below each vehicle.
+- Lit lamps have the shape of the unlit lamps and stay visible from above.
+
+Each style has two levels of detail:
+
+| Level  | Used for                                             | Contents                                         |
+| ------ | ---------------------------------------------------- | ------------------------------------------------ |
+| `near` | Up to 100 nearest visible vehicles within 17 units   | All details                                      |
+| `far`  | All other vehicles, and the shadows of detailed ones | Shape, glass, lamps, cladding, rails, glass roof |
+
+Thin seams would flicker at a distance, so the `far` level must not contain them.
+A detail that identifies a style from the default camera belongs to both levels.
+
+Bodies are instanced: a detail must become a part of the shared geometry and must
+never add a draw call.
+
 - A style never exceeds the registered length and width.
   The visual height differs: about 0.21 for the sedan, 0.23 for the hatchback,
   0.25 for the crossover, and 0.29 for the van, measured from the road.
@@ -160,8 +191,23 @@ These are development measurements, not a guarantee for other devices.
 | 500 vehicles in isolation, frame time, ms | 9.7    | 8.5   |
 | North Village, frames per second, no cap  | 369    | 226   |
 
-The frame time includes the current vehicle bodies.
-The simpler bodies of the first restyle needed 7.1 ms.
+The table describes the first restyle with low-poly vehicle bodies.
+The Stylized Mid Poly bodies were compared with them later, with 500 vehicles in
+isolation:
+
+| Scenario                         | Low poly | Mid poly  |
+| -------------------------------- | -------- | --------- |
+| Whole group, draw calls          | 994      | 11        |
+| Whole group, triangles           | 802,282  | 1,209,746 |
+| Whole group, processor time, ms  | 3.1      | 0.9       |
+| Whole group, frame time, ms      | 8.2      | 6.9–7.2   |
+| Close to a dense jam, draw calls | 919      | 23        |
+| Close to a dense jam, triangles  | 741,656  | 1,945,815 |
+| Close to a dense jam, frame ms   | 7.1      | 11.9–12.6 |
+
+A close view of a dense jam is slower, because the graphics card draws 100
+detailed vehicles.
+Frame times vary with the other load of the graphics card.
 
 North Village has few vehicles, so the cost of the shadow map and the lit ground
 dominates there.

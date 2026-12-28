@@ -707,18 +707,23 @@ vehicle data.
   It does not store vehicle positions in React or Zustand state.
   It renders up to twenty stable vehicle slots and handles the development-only
   leader stop/resume commands.
-- `src/scene/vehicles/models/vehicleModelFactory.ts` creates the static low-poly
-  Hatchback and Sedan sub-models used by every pooled slot.
+- `src/scene/vehicles/models/vehicleModelFactory.ts` creates the pool of vehicle
+  slots.
+  A slot holds the position, the appearance, and the signal lamps of a vehicle.
   `vehicleBodyStyles.ts` describes two body styles for each type: hatchback and
   crossover, sedan and van.
-  `vehicleBodyGeometry.ts` turns each style into one geometry for each paint, so
-  a vehicle without lit lamps is one draw call plus its shadow.
-  `vehicleLightGeometry.ts` fits the lights and the signal lamps to the style.
+  `vehicleBodyGeometry.ts` turns each style into a detailed and a distant
+  geometry.
+  `vehicleBodyInstances.ts` draws all bodies as instanced meshes, selects the
+  level of detail from the camera, and adds the contact shadows.
+  The number of draw calls therefore does not depend on the number of vehicles;
+  only lit lamps are separate meshes.
+  `vehicleSignalLamps.ts` fits the signal lamps to the style.
   The style and the paint follow from the vehicle id and have no meaning for the
   simulation.
-  The factory reads length and width from `VehicleTypeDefinition`,
-  shares geometries and materials across slots, and exposes imperative
-  visibility switching by the registered `vehicleTypeId`.
+  The models read length and width from `VehicleTypeDefinition` and share
+  geometries and materials across slots.
+  `vehicleMeshUpdates.ts` updates the slots and the instances once per frame.
 - `src/performance/vehiclePerformanceMetrics.ts` provides a dev-only bounded
   measurement harness for complete React Three Fiber render loops,
   VehicleSystem, simulation, generator, mesh, draw-call, and triangle samples.
