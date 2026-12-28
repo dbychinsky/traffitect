@@ -4,7 +4,12 @@ import { useGameModeStore } from '#/gameplay/gameModeStore';
 import { NORTH_VILLAGE } from '#/gameplay/northVillage';
 import { createStartingFleet } from '#/roadService/serviceVehicles';
 import { createRoadNetwork, insertRoadSegment } from '#/roads/network';
-import { applyDepotTool, useDepotPlacementPreview } from '#/state/depotActions';
+import {
+    applyDepotTool,
+    finishDepotWork,
+    useDepotPlacementPreview,
+    useWorkZonePreview,
+} from '#/state/depotActions';
 import { useDepotToolStore } from '#/state/depotToolStore';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 
@@ -103,6 +108,60 @@ describe('depot tool', () => {
         expect(result.current?.error).toBe('no-road-access');
     });
 
+    it('sends a service car to a work zone and returns it', () => {
+        applyDepotTool({ x: 0, z: 4 });
+        const [depot] = editor().depots;
+        const { network } = editor();
+        const { result } = renderHook(() => useWorkZonePreview());
+        act(() => useDepotToolStore.getState().activate('work-zone'));
+
+        act(() => useDepotToolStore.getState().setTargetPoint({ x: 0, z: 1 }));
+        expect(result.current).not.toBeNull();
+        act(() => applyDepotTool({ x: 0, z: 1.2 }));
+        expect(editor().depots[0]).toBe(depot);
+
+        act(() => applyDepotTool({ x: 10, z: 2 }));
+        expect(states()).toEqual([
+            'working',
+            'parked',
+            'parked',
+            'parked',
+            'parked',
+        ]);
+        expect(editor().network).toBe(network);
+
+        // The busy car offers no other place.
+        const [busy] = editor().depots;
+        act(() =>
+            useDepotToolStore.getState().setTargetPoint({ x: -10, z: 2 }),
+        );
+        expect(result.current).toBeNull();
+        act(() => applyDepotTool({ x: -10, z: 2 }));
+        expect(editor().depots[0]).toBe(busy);
+
+        act(() => finishDepotWork('depot-1'));
+        expect(editor().depots).toEqual([depot]);
+        const { undoStack } = editor();
+        act(() => finishDepotWork('depot-1'));
+        expect(editor().undoStack).toBe(undoStack);
+        act(() => editor().undo());
+        expect(states()[0]).toBe('working');
+        act(() => editor().undo());
+        expect(states()[0]).toBe('parked');
+    });
+
+    it('uses the depot that the player selects', () => {
+        applyDepotTool({ x: -8, z: 4 });
+        applyDepotTool({ x: 8, z: 4 });
+        useDepotToolStore.getState().activate('work-zone');
+        applyDepotTool({ x: 8, z: 4 });
+        applyDepotTool({ x: 0, z: -2 });
+
+        expect(
+            editor().depots.map(({ vehicles }) => vehicles[0].state),
+        ).toEqual(['parked', 'working']);
+    });
+
     it('keeps Sandbox depots apart from a scenario', () => {
         applyDepotTool({ x: 0, z: 4 });
         const sandboxDepots = editor().depots;
@@ -114,6 +173,10 @@ describe('depot tool', () => {
         expect(editor().undoStack).toHaveLength(1);
     });
 });
+
+function states() {
+    return editor().depots[0].vehicles.map(({ state }) => state);
+}
 
 function editor() {
     return useRoadEditorStore.getState();

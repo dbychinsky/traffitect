@@ -9,12 +9,12 @@ import {
 } from '#/roads/network';
 import {
     DEPOT_LOT,
-    getDepotFrontDirection,
     getDepotGates,
     getDepotLotPolygon,
     getDepotParkingSpaces,
     type RoadServiceDepot,
 } from '#/roadService/depot';
+import { getFrontDirection } from '#/roadService/mapPose';
 import {
     createStartingFleet,
     SERVICE_VEHICLE_KINDS,
@@ -53,7 +53,7 @@ describe('depot model', () => {
         ]);
         for (const { center, headingRadians } of spaces) {
             expect(findDepotAtPoint([depot], center)).toBe(depot);
-            const front: RoadPoint = getDepotFrontDirection(depot);
+            const front: RoadPoint = getFrontDirection(depot);
             expect(Math.cos(headingRadians)).toBeCloseTo(front.x);
             expect(Math.sin(headingRadians)).toBeCloseTo(front.z);
         }
@@ -98,8 +98,8 @@ describe('depot placement', () => {
         const { depot, driveways, error } = propose(ROAD, pointer);
 
         expect(error).toBeNull();
-        expect(getDepotFrontDirection(depot).x).toBeCloseTo(front.x);
-        expect(getDepotFrontDirection(depot).z).toBeCloseTo(front.z);
+        expect(getFrontDirection(depot).x).toBeCloseTo(front.x);
+        expect(getFrontDirection(depot).z).toBeCloseTo(front.z);
         expect(driveways.map(({ kind }) => kind)).toEqual(['entrance', 'exit']);
         for (const { road, roadLeft } of driveways) {
             expect(road.segmentId).toBe(ROAD.segments[0].id);

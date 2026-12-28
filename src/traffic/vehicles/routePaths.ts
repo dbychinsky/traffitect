@@ -8,7 +8,6 @@ import type {
 } from '#/traffic/lanes/laneGraph';
 import { getLaneEndTangent } from '#/traffic/lanes/laneTangents';
 import type {
-    VehiclePathLocation,
     VehicleRoute,
     VehicleRouteStep,
 } from '#/traffic/vehicles/vehicleModel';
@@ -23,10 +22,8 @@ import {
  * Represents one physical lane or connection path in a validated vehicle route.
  */
 export interface VehicleRoutePath {
-    /** Whether the vehicle drives backward along the path. */
-    readonly isReversed?: boolean;
     readonly metrics: VehiclePathMetrics;
-    readonly step: VehiclePathLocation;
+    readonly step: VehicleRouteStep;
 }
 
 interface RoutePathGeometry {

@@ -53,7 +53,8 @@ Road works would then take simulated time and become part of the traffic that th
 player observes.
 This duration describes how work progresses; it is not a deadline.
 
-A basic [depot](../features/road-service-depot.md) can be placed on the map.
+A basic [depot](../features/road-service-depot.md) can be placed on the map, and
+its service car can stand in a work zone beside a road.
 The rest is not implemented, and its details are not decided.
 
 ## Out of Scope Until Separately Approved

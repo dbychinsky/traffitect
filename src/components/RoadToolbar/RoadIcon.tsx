@@ -24,6 +24,7 @@ export type RoadIconKind =
     | 'curved-four'
     | 'demand'
     | 'depot'
+    | 'work-zone'
     | 'drag'
     | 'goal'
     | 'history'
@@ -138,6 +139,15 @@ export function RoadIcon({
             <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
                 <path d="M7 40V19L24 9l17 10v21" />
                 <path d="M15 40V25h18v15M15 30h18M15 35h18" />
+            </svg>
+        );
+    }
+
+    if (kind === 'work-zone') {
+        return (
+            <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
+                <path d="M7 40h34" />
+                <path d="M13 40L22 9h4l9 31M18 24h12M16 32h16" />
             </svg>
         );
     }

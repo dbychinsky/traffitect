@@ -22,8 +22,8 @@ import {
 import type { VehicleSignalState } from '#/traffic/vehicles/signals/vehicleSignals';
 import {
     getVehicleTypeDefinition,
-    type PassengerVehicleTypeId,
     type VehicleTypeDefinition,
+    type VehicleTypeId,
 } from '#/traffic/vehicles/vehicleTypes';
 
 /**
@@ -35,9 +35,7 @@ export interface VehicleModelSlot {
     /**
      * Switchable turn signal and brake lamps of each model.
      */
-    readonly lamps: Readonly<
-        Record<PassengerVehicleTypeId, VehicleSignalLamps>
-    >;
+    readonly lamps: Readonly<Record<VehicleTypeId, VehicleSignalLamps>>;
     readonly sedan: Group;
 }
 
@@ -89,7 +87,7 @@ export function createVehicleModelPool(slotCount: number): VehicleModelPool {
     const sedanGeometries: VehicleModelGeometries =
         createSedanGeometries(sedanDefinition);
     const lampGeometries: Readonly<
-        Record<PassengerVehicleTypeId, VehicleSignalLampGeometries>
+        Record<VehicleTypeId, VehicleSignalLampGeometries>
     > = {
         hatchback: createVehicleSignalLampGeometries(hatchbackDefinition),
         sedan: createVehicleSignalLampGeometries(sedanDefinition),
@@ -114,7 +112,7 @@ export function createVehicleModelPool(slotCount: number): VehicleModelPool {
  */
 export function setVehicleModelType(
     slot: VehicleModelSlot,
-    vehicleTypeId: PassengerVehicleTypeId,
+    vehicleTypeId: VehicleTypeId,
 ): void {
     slot.group.visible = true;
     slot.hatchback.visible = vehicleTypeId === 'hatchback';
@@ -137,7 +135,7 @@ export function hideVehicleModel(slot: VehicleModelSlot): void {
  */
 export function setVehicleModelSignals(
     slot: VehicleModelSlot,
-    vehicleTypeId: PassengerVehicleTypeId,
+    vehicleTypeId: VehicleTypeId,
     signals: VehicleSignalState,
     timeSeconds: number,
 ): void {
@@ -150,7 +148,7 @@ function createVehicleModelSlot(
     materials: VehicleModelMaterials,
     lampMaterials: VehicleSignalLampMaterials,
     lampGeometries: Readonly<
-        Record<PassengerVehicleTypeId, VehicleSignalLampGeometries>
+        Record<VehicleTypeId, VehicleSignalLampGeometries>
     >,
 ): VehicleModelSlot {
     const hatchback: Group = createHatchbackModel(
@@ -164,21 +162,20 @@ function createVehicleModelSlot(
     group.visible = false;
     group.add(hatchback, sedan);
 
-    const lamps: Readonly<Record<PassengerVehicleTypeId, VehicleSignalLamps>> =
-        {
-            hatchback: addVehicleSignalLamps(
-                hatchback,
-                getVehicleTypeDefinition('hatchback'),
-                lampMaterials,
-                lampGeometries.hatchback,
-            ),
-            sedan: addVehicleSignalLamps(
-                sedan,
-                getVehicleTypeDefinition('sedan'),
-                lampMaterials,
-                lampGeometries.sedan,
-            ),
-        };
+    const lamps: Readonly<Record<VehicleTypeId, VehicleSignalLamps>> = {
+        hatchback: addVehicleSignalLamps(
+            hatchback,
+            getVehicleTypeDefinition('hatchback'),
+            lampMaterials,
+            lampGeometries.hatchback,
+        ),
+        sedan: addVehicleSignalLamps(
+            sedan,
+            getVehicleTypeDefinition('sedan'),
+            lampMaterials,
+            lampGeometries.sedan,
+        ),
+    };
 
     return Object.freeze({ group, hatchback, lamps, sedan });
 }

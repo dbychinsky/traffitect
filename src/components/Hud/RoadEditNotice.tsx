@@ -1,7 +1,9 @@
 import { useEffect, type ReactElement } from 'react';
 import {
     describeDepotPlacementError,
+    describeWorkZonePlacementError,
     useDepotPlacementPreview,
+    useWorkZonePreview,
 } from '#/state/depotActions';
 import { describeRoadPreviewRejection } from '#/state/roadEditMessages';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
@@ -18,7 +20,7 @@ interface RoadEditNoticeProps {
 }
 
 /**
- * Explains why a road preview, a depot preview, or a road removal is rejected.
+ * Explains why a road, depot, or work zone preview or a road removal is rejected.
  *
  * The same component serves the desktop and mobile HUDs, so both layouts show
  * the same wording.
@@ -38,10 +40,15 @@ export function RoadEditNotice({
             : null,
     );
     const depotError = useDepotPlacementPreview()?.error ?? null;
+    const workZoneError = useWorkZonePreview()?.error ?? null;
+    const objectRejection: string | null =
+        depotError !== null
+            ? describeDepotPlacementError(depotError)
+            : workZoneError !== null
+              ? describeWorkZonePlacementError(workZoneError)
+              : null;
     const message: string | null =
-        depotError === null
-            ? (previewRejection ?? editNotice)
-            : describeDepotPlacementError(depotError);
+        objectRejection ?? previewRejection ?? editNotice;
 
     useEffect(() => {
         if (editNotice === null) {

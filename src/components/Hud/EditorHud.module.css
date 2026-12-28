@@ -321,6 +321,14 @@
     gap: var(--space-1);
 }
 
+.segmentLabel {
+    align-self: center;
+    padding: 0 var(--space-1);
+    font-size: 0.75rem;
+    text-align: center;
+    white-space: nowrap;
+}
+
 .segmented {
     display: grid;
     grid-auto-columns: 1fr;

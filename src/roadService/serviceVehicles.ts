@@ -1,3 +1,5 @@
+import type { MapPose } from '#/roadService/mapPose';
+
 /**
  * Names the vehicles of the road service.
  */
@@ -18,22 +20,35 @@ export const SERVICE_VEHICLE_KINDS: readonly ServiceVehicleKind[] =
         'aerial-platform',
     ]);
 
-/**
- * Describes one vehicle that belongs to a depot.
- */
-export interface ServiceVehicle {
+interface FleetVehicle {
     /** Depot that owns the vehicle, also when it later leaves the lot. */
     readonly depotId: string;
     /** Identifier that is unique on the whole map. */
     readonly id: string;
     readonly kind: ServiceVehicleKind;
     readonly parkingSpaceId: string;
-    /**
-     * State in the map. A trip belongs to the running simulation, so a loaded
-     * map always starts with a parked vehicle.
-     */
+}
+
+/**
+ * Describes an available vehicle in its parking space.
+ */
+export interface ParkedServiceVehicle extends FleetVehicle {
     readonly state: 'parked';
 }
+
+/**
+ * Describes a vehicle that is busy in a work zone. Its parking space stays
+ * reserved.
+ */
+export interface WorkingServiceVehicle extends FleetVehicle {
+    readonly state: 'working';
+    readonly workZone: MapPose;
+}
+
+/**
+ * Describes one vehicle that belongs to a depot.
+ */
+export type ServiceVehicle = ParkedServiceVehicle | WorkingServiceVehicle;
 
 /**
  * Creates the starting fleet of a depot, one vehicle in each parking space.

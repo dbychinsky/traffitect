@@ -209,6 +209,13 @@ export const HUD_TOOLS: readonly HudToolDefinition[] = Object.freeze([
         label: 'Road service depot',
         shortLabel: 'Depot',
     },
+    {
+        category: 'service',
+        icon: 'work-zone',
+        id: 'work-zone',
+        label: 'Work zone',
+        shortLabel: 'Work zone',
+    },
 ]);
 
 /**

@@ -766,8 +766,6 @@ vehicle data.
 - Hatchback is the deterministic default type with dimensions `0.70 x 0.31 x
 0.19`.
 - Sedan is registered with dimensions `0.82 x 0.33 x 0.18`.
-- Service car is registered with dimensions `0.78 x 0.33 x 0.24`.
-  Automatic traffic never selects it.
 - `VehicleSimulation` resolves the selected definition once at spawn time and
   stores the stable `vehicleTypeId`, length, and width on every `Vehicle`.
   Collision, following, safe spawning, receiving-lane capacity, junction
@@ -821,15 +819,11 @@ vehicle data.
 
 ### Road Service
 
-- `src/roadService/` owns the depot model, its fleet, its placement rules, and
-  its road access.
-  It reads road geometry but does not change the road network or the lane graph.
-- `ServiceDispatch` sends the service car of a depot.
-  `VehicleSimulation` moves it: `RoadsideTripController` adds the paths beside
-  the road, and the road part is an ordinary route.
-- `src/state/serviceDispatchStore.ts` holds the orders and the trip state, and
-  `VehicleSystem` connects them with the simulation.
-- `src/scene/roadService/` renders depots and the placement preview.
+- `src/roadService/` owns the depot model, its fleet, its work zones, their
+  placement rules, and the road access.
+  It reads road geometry but does not change the road network, the lane graph, or
+  the traffic.
+- `src/scene/roadService/` renders depots, work zones, and the placement preview.
 - See [Road Service Depot](../features/road-service-depot.md).
 
 ### Shared Values

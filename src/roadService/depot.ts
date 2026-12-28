@@ -1,5 +1,11 @@
 import type { RoadPoint } from '#/roads/model';
 import {
+    getFootprintPolygon,
+    getFrontDirection,
+    toMapPoint,
+    type MapPose,
+} from '#/roadService/mapPose';
+import {
     getParkingSpaceId,
     SERVICE_VEHICLE_KINDS,
     type ServiceVehicle,
@@ -9,17 +15,11 @@ import {
  * Describes a road service depot placed on the map.
  *
  * A depot is an independent object. It stores no road identifiers, because
- * its road access follows from the current roads.
+ * its road access follows from the current roads. Its position is the centre of
+ * the paved lot, and its front with both gates faces the road.
  */
-export interface RoadServiceDepot {
+export interface RoadServiceDepot extends MapPose {
     readonly id: string;
-    /** Centre of the paved lot. */
-    readonly position: RoadPoint;
-    /**
-     * Rotation around the vertical axis, as in Three.js. At zero, the front of
-     * the lot with both gates faces negative z.
-     */
-    readonly rotationRadians: number;
     /** Vehicles that belong to the depot. */
     readonly vehicles: readonly ServiceVehicle[];
 }
@@ -96,59 +96,12 @@ export const DEPOT_GATE_CENTERS: Readonly<Record<DepotGateKind, number>> =
     Object.freeze({ entrance: -2.9, exit: 2.9 });
 
 /**
- * Converts a point from depot coordinates to the map.
- */
-export function toDepotWorldPoint(
-    { position, rotationRadians }: RoadServiceDepot,
-    x: number,
-    z: number,
-): RoadPoint {
-    const cosine: number = Math.cos(rotationRadians);
-    const sine: number = Math.sin(rotationRadians);
-
-    return {
-        x: position.x + x * cosine + z * sine,
-        z: position.z - x * sine + z * cosine,
-    };
-}
-
-/**
- * Returns the unit direction from the lot toward its road.
- */
-export function getDepotFrontDirection({
-    rotationRadians,
-}: RoadServiceDepot): RoadPoint {
-    return { x: -Math.sin(rotationRadians), z: -Math.cos(rotationRadians) };
-}
-
-/**
  * Returns the corners of the paved lot in order.
  */
 export function getDepotLotPolygon(
     depot: RoadServiceDepot,
 ): readonly RoadPoint[] {
-    const x: number = DEPOT_LOT.width / 2;
-    const z: number = DEPOT_LOT.depth / 2;
-
-    return [
-        toDepotWorldPoint(depot, -x, -z),
-        toDepotWorldPoint(depot, x, -z),
-        toDepotWorldPoint(depot, x, z),
-        toDepotWorldPoint(depot, -x, z),
-    ];
-}
-
-/**
- * Returns the centre of a parking space across the lot, in depot coordinates.
- */
-export function getParkingSpaceX(index: number): number {
-    const { centerX, width } = DEPOT_PARKING;
-
-    return (
-        centerX -
-        width / 2 +
-        ((index + 0.5) * width) / DEPOT_PARKING_SPACE_COUNT
-    );
+    return getFootprintPolygon(depot, DEPOT_LOT);
 }
 
 /**
@@ -157,12 +110,15 @@ export function getParkingSpaceX(index: number): number {
 export function getDepotParkingSpaces(
     depot: RoadServiceDepot,
 ): readonly DepotParkingSpace[] {
-    const front: RoadPoint = getDepotFrontDirection(depot);
+    const front: RoadPoint = getFrontDirection(depot);
+    const spaceWidth: number = DEPOT_PARKING.width / DEPOT_PARKING_SPACE_COUNT;
+    const firstX: number =
+        DEPOT_PARKING.centerX - DEPOT_PARKING.width / 2 + spaceWidth / 2;
 
     return Array.from({ length: DEPOT_PARKING_SPACE_COUNT }, (_, index) => ({
-        center: toDepotWorldPoint(
+        center: toMapPoint(
             depot,
-            getParkingSpaceX(index),
+            firstX + index * spaceWidth,
             DEPOT_PARKING.centerZ,
         ),
         headingRadians: Math.atan2(front.z, front.x),
@@ -180,8 +136,8 @@ export function getDepotGates(depot: RoadServiceDepot): readonly DepotGate[] {
 
         return {
             kind,
-            left: toDepotWorldPoint(depot, x - DEPOT_GATE_WIDTH / 2, z),
-            right: toDepotWorldPoint(depot, x + DEPOT_GATE_WIDTH / 2, z),
+            left: toMapPoint(depot, x - DEPOT_GATE_WIDTH / 2, z),
+            right: toMapPoint(depot, x + DEPOT_GATE_WIDTH / 2, z),
         };
     });
 }

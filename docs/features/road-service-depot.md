@@ -17,8 +17,8 @@ A new depot comes with a parked [fleet](#fleet).
 3. Click to place it, or press "Place depot" on a touch screen.
 
 A green preview can be placed; a red one shows the reason.
-A place is rejected when the lot leaves the build area, overlaps a road or
-another depot, when a driveway does not reach a road within about 17 metres, or
+A place is rejected when the lot leaves the build area, overlaps a road,
+another depot, or a work zone, when a driveway does not reach a road within about 17 metres, or
 when a driveway is too close to an intersection.
 
 "Remove" → "Remove depot" removes the highlighted depot.
@@ -34,9 +34,8 @@ Undo and Redo cover depots and roads in one history.
 - `getDepotParkingSpaces` returns five spaces with an id, a centre, and the
   heading of a vehicle that is ready to leave.
 - `resolveDepotDriveways` connects both gates with the road in front of them.
-  Each driveway names the road segment and the position along it.
-- `createDepotExit` and `createDepotEntrance` connect a parking space with the
-  nearest lane.
+  Each driveway names the road segment and the position along it, which is where
+  a future route can enter the lane graph.
 
 The road access is calculated from the current roads and is not stored.
 It therefore stays correct when a road is split, removed, or restored.
@@ -48,56 +47,53 @@ and aerial platform.
 They stand in the parking spaces and face the gates.
 
 Each `ServiceVehicle` has an `id` that is unique on the map, a `kind`, the
-`depotId` of its owner, a `parkingSpaceId`, and the `state`.
-The saved state is always `parked`: a trip belongs to the running simulation, so
-a loaded map starts with a complete depot.
+`depotId` of its owner, a `parkingSpaceId`, and the `state`: `parked` or
+`working`.
+A working vehicle also stores its `workZone`, and its parking space stays
+reserved.
 The fleet belongs to the depot: Undo, Redo, removal, and map files treat them
 together.
 
-## Service Car Dispatch
+## Work Zones
 
-The service car can leave the depot, drive to a point on a road, and return.
-Only one car can be on a trip.
-The controls are temporary and appear with the depot tool:
+A work zone shows where the road service works.
+The service car moves there instantly, so traffic jams never delay the work.
 
-1. Open "Service", press "Send", and click a road.
-   The depot with the shortest route sends its car.
-   Another click sends the same car to a new point.
-2. The car stops at the point with hazard lights and waits.
-3. Press "Return".
-   The car drives to the entrance and backs into its parking space.
-   A car that has not joined the traffic yet backs up directly.
+1. Open "Service" → "Work zone".
+   A frame marks the depot that sends its car.
+   Choose another one with the arrows or by clicking its lot.
+2. Point beside a road or an intersection.
+   The zone lies along the nearest road, directly behind the sidewalk.
+3. Click, or press "Set up work zone" on a touch screen.
+   The car leaves its parking space and stands between ten cones.
+   It is busy, so its depot cannot open another zone.
+4. Press "Finish work".
+   The zone disappears and the car is back in its parking space.
+   Click a zone to select its depot.
 
-A line below the buttons shows the current state.
+A place is rejected when no road is near, or when the zone leaves the build area
+or overlaps a road, a depot with its driveways, or another zone.
+The zone never covers a lane or a sidewalk and does not affect traffic.
+Undo, Redo, and map files include it, and it disappears with its depot.
 
-### Movement
+`workZone.ts` changes the state of the vehicles, and `workZonePlacement.ts`
+checks the place.
+Depots and work zones share `mapPose.ts` and `roadsidePlacement.ts`.
 
-`VehicleSimulation` moves the car like every other vehicle, so following
-distance, traffic lights, signs, priority, collisions, and pause work the same
-way.
-A trip only adds what other vehicles do not need:
+## Work Zone Object Models
 
-- `RoadsideAccess` describes a path beside the road and the lane position where
-  it starts or ends.
-- `RoadsideTripController` selects the stage of a trip (`leaving`, `merging`,
-  `road`, `entering`, or `backing`), its speed limit, and its route.
-- At the exit the car stops before the sidewalk until the lane has a gap.
-  Moving traffic must have time to react and to brake comfortably.
-- While the car joins or leaves a lane, other drivers follow the lane position
-  that it claims.
-- `ServiceDispatch` in `src/roadService/` selects the depot and adapts a trip to
-  an edited map.
+`src/scene/roadService/workZone/` contains a traffic cone, a striped barricade, a
+portable US road work sign, and a flashing orange beacon.
 
-Trips are not counted in the traffic statistics or the scenario goals.
+- `<WorkZoneObjectModel kind="road-work-sign" position={…} headingRadians={…} />`
+  renders one object.
+  The kinds are `traffic-cone`, `striped-barricade`, `road-work-sign`, and
+  `warning-beacon`; `isFlashing={false}` switches the beacon off.
+- `getWorkZoneObjectGeometry(kind)` provides the shared geometry for
+  `serviceVehicleMaterial` and an `InstancedMesh`.
 
-### Without a Route
-
-- An order without a route is rejected, and nothing moves.
-- A car without a way back stays at its point and returns when a road edit opens
-  a route.
-- A car whose exit loses its road waits on the lot.
-- A car whose lane was removed waits in place, like other vehicles.
-- Removing the depot or resetting the traffic ends the trip.
+The front faces positive x, and the origin is on the ground.
+A work zone uses only the cones so far.
 
 ## Service Vehicle Models
 
@@ -115,19 +111,14 @@ The front faces positive x, and the origin is on the road surface.
 
 ## Limitations
 
-- Only the service car moves, and the player cannot buy, sell, or replace
-  vehicles.
-  There are no tasks, camps, costs, or upgrades.
-- The car uses only the lane next to the depot, so it never crosses oncoming
-  traffic at a gate.
-  Vehicles cannot turn around at a dead end, so a return needs a road loop.
-- A waiting car blocks its lane.
-- In dense moving traffic the car can wait long at the exit, because other
-  drivers do not let it in.
-- The simulation has no speed setting yet.
-  The car uses simulation time, so a future setting will apply to it.
-- The depot does not change the lane graph.
-- Road construction rules are unchanged: a new road can cross a placed depot.
+- Service vehicles do not drive on roads, and the player cannot buy, sell, or
+  replace them.
+- Only the service car can work, one zone for each depot.
+  A zone has no road works, lane closures, timers, or costs.
+- The depot does not change the lane graph or the traffic, and vehicles do not
+  use its driveways.
+- Road construction rules are unchanged: a new road can cross a placed depot or
+  work zone.
 - A depot whose road is removed stays on the map without driveways.
 - The entrance is on the left when looking from the depot to the road, which
   suits right-hand traffic on the near side.

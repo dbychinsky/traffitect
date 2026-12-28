@@ -91,9 +91,11 @@ export function useEditorToolActions(
         const rememberedToolId: HudToolId | undefined =
             lastToolByCategory[category];
         const tools: readonly HudToolDefinition[] = getHudTools(category);
-        // A single tool needs no choice.
+        // A single tool needs no choice, and the road service starts with a
+        // depot.
         const rememberedTool: HudToolDefinition | undefined =
-            tools.length === 1
+            tools.length === 1 ||
+            (category === 'service' && rememberedToolId === undefined)
                 ? tools[0]
                 : tools.find((tool) => tool.id === rememberedToolId);
 
@@ -154,6 +156,8 @@ export function useEditorToolActions(
             useDepotToolStore.getState().activate('remove');
         } else if (tool.id === 'place-depot') {
             useDepotToolStore.getState().activate('place');
+        } else if (tool.id === 'work-zone') {
+            useDepotToolStore.getState().activate('work-zone');
         } else {
             selectTrafficSignMode(tool.id === 'sign-stop' ? 'stop' : 'yield');
         }

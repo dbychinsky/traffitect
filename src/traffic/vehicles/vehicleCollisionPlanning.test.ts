@@ -33,7 +33,7 @@ describe('physical collision planning for lane changes', () => {
         ]);
         if (metrics === null) throw new Error('Expected maneuver geometry.');
         changing.laneChange = {
-            continuation: { steps: [{ id: 'target', kind: 'lane' }] },
+            continuation: { steps: [target.step] },
             continuationPaths: [target],
             direction: 'left',
             metrics,
@@ -74,7 +74,7 @@ describe('physical collision planning for lane changes', () => {
             throw new Error('Expected maneuver and continuation geometry.');
         }
         changing.laneChange = {
-            continuation: { steps: [{ id: 'target', kind: 'lane' }] },
+            continuation: { steps: [target.step] },
             continuationPaths: [{ ...target, metrics: continuationMetrics }],
             direction: 'left',
             metrics: maneuverMetrics,
@@ -115,7 +115,7 @@ function createRuntime(
     path: VehicleRoutePath,
     distance: number = 0,
 ): VehicleRuntime {
-    const route: VehicleRoute = { steps: [{ id: path.step.id, kind: 'lane' }] };
+    const route: VehicleRoute = { steps: [path.step] };
     return createVehicleRuntime(
         id,
         route,

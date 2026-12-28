@@ -22,6 +22,7 @@ import {
     applyDepotTool,
     useDepotPlacementPreview,
     useDepotRemovalTarget,
+    useWorkZonePreview,
 } from '#/state/depotActions';
 import { useDepotToolStore } from '#/state/depotToolStore';
 import { useLaneConnectorStore } from '#/state/laneConnectorStore';
@@ -80,6 +81,7 @@ function useMobileToolAction(): MobileToolAction | null {
     const depotToolMode = useDepotToolStore((state) => state.mode);
     const depotPlacement = useDepotPlacementPreview();
     const depotRemovalTarget = useDepotRemovalTarget();
+    const workZonePlacement = useWorkZonePreview();
     const trafficSignEditMode: TrafficSignEditMode | null = useRoadEditorStore(
         (state) => state.trafficSignEditMode,
     );
@@ -179,11 +181,11 @@ function useMobileToolAction(): MobileToolAction | null {
         return null;
     }
 
-    if (depotToolMode === 'dispatch') {
+    if (depotToolMode === 'work-zone') {
         return {
-            canApply: targetPoint !== null,
-            instruction: 'Position a point on a road',
-            label: 'Send service car',
+            canApply: workZonePlacement?.error === null,
+            instruction: 'Position the work zone beside a road',
+            label: 'Set up work zone',
             onApply: () => {
                 if (targetPoint !== null) applyDepotTool(targetPoint);
             },

@@ -1,34 +1,36 @@
-import {
-    getRoadMaximumPavementOffset,
-    type RoadPoint,
-    type RoadProfile,
-} from '#/roads/model';
+import type { RoadPoint } from '#/roads/model';
 import {
     findNearestRoadSegment,
-    findRoadDirectionAtHit,
     type RoadNetwork,
     type RoadSegmentHit,
 } from '#/roads/network';
-import {
-    createRoadRenderLayout,
-    type RoadPavementLayout,
-    type RoadRenderLayout,
+import type {
+    RoadPavementLayout,
+    RoadRenderLayout,
 } from '#/roads/roadGeometry';
-import {
-    interpolatePoint,
-    normalizeAngle,
-} from '#/roads/roadNetworkPrimitives';
+import { interpolatePoint } from '#/roads/roadNetworkPrimitives';
 import { doesCircleIntersectRenderedPavement } from '#/roads/roadPavement';
 import {
     DEPOT_LOT,
-    getDepotFrontDirection,
     getDepotGates,
     getDepotLotPolygon,
-    toDepotWorldPoint,
     type DepotGate,
     type DepotGateKind,
     type RoadServiceDepot,
 } from '#/roadService/depot';
+import {
+    getFrontDirection,
+    isPointInFootprint,
+    type MapPose,
+} from '#/roadService/mapPose';
+import {
+    alignWithRoad,
+    doConvexShapesOverlap,
+    getRoadLayout,
+    isInsideBuildArea,
+    overlapsRoad,
+} from '#/roadService/roadsidePlacement';
+import { overlapsWorkZone } from '#/roadService/workZone';
 import { createStartingFleet } from '#/roadService/serviceVehicles';
 
 /**
@@ -54,6 +56,7 @@ export type DepotPlacementError =
     | 'outside-build-area'
     | 'overlaps-depot'
     | 'overlaps-road'
+    | 'overlaps-work-zone'
     | 'too-close-to-junction';
 
 /**
@@ -66,26 +69,16 @@ export interface DepotPlacement {
 }
 
 interface PlacementContext {
-    /** Driveways of placed depots, which the renderer reads every frame. */
-    readonly driveways: WeakMap<RoadServiceDepot, readonly DepotDriveway[]>;
     readonly junctions: RoadPavementLayout;
     readonly layout: RoadRenderLayout;
 }
 
 /** Longest driveway between a gate and the road pavement. */
 const MAXIMUM_DRIVEWAY_LENGTH: number = 3;
-/** Keeps the lot outside the sidewalk, which is 0.325 wide. */
-const ROAD_CLEARANCE: number = 0.45;
-const CLEARANCE_SAMPLE_RADIUS: number = 0.4;
-const CLEARANCE_SAMPLE_STEP: number = 0.5;
 const JUNCTION_CLEARANCE: number = 0.8;
 const MINIMUM_JUNCTION_ROADS: number = 3;
 const RAY_STEP: number = 0.05;
 const RAY_RADIUS: number = 0.01;
-/** Distance from a road edge within which a proposal aligns with the road. */
-const ALIGNMENT_DISTANCE: number = 6;
-const SETBACK_STEP: number = 0.2;
-const MAXIMUM_SETBACK_STEPS: number = 10;
 
 const contexts: WeakMap<RoadNetwork, PlacementContext> = new WeakMap();
 
@@ -103,12 +96,15 @@ export function proposeDepotPlacement(
     halfAreaSize: number,
     id: string,
 ): DepotPlacement {
-    const depot: RoadServiceDepot = alignWithRoad(network, {
-        id,
+    const pose: MapPose = {
         position: pointerPoint,
         rotationRadians: rotationOffsetRadians,
+    };
+    const depot: RoadServiceDepot = {
+        ...(alignWithRoad(network, pose, DEPOT_LOT) ?? pose),
+        id,
         vehicles: createStartingFleet(id),
-    });
+    };
     const driveways: readonly DepotDriveway[] = resolveDepotDriveways(
         network,
         depot,
@@ -137,12 +133,10 @@ export function resolveDepotDriveways(
     network: RoadNetwork,
     depot: RoadServiceDepot,
 ): readonly DepotDriveway[] {
-    const { driveways: cache, layout } = getContext(network);
-    const existing: readonly DepotDriveway[] | undefined = cache.get(depot);
-    if (existing !== undefined) return existing;
+    const { layout } = getContext(network);
+    const direction: RoadPoint = getFrontDirection(depot);
 
-    const direction: RoadPoint = getDepotFrontDirection(depot);
-    const driveways = getDepotGates(depot).flatMap((gate): DepotDriveway[] => {
+    return getDepotGates(depot).flatMap((gate) => {
         const roadLeft = findPavementEdge(layout, gate.left, direction);
         const roadRight = findPavementEdge(layout, gate.right, direction);
         if (roadLeft === null || roadRight === null) return [];
@@ -156,9 +150,6 @@ export function resolveDepotDriveways(
             ? []
             : [{ gate, kind: gate.kind, road, roadLeft, roadRight }];
     });
-    cache.set(depot, driveways);
-
-    return driveways;
 }
 
 /**
@@ -169,80 +160,9 @@ export function findDepotAtPoint(
     point: RoadPoint,
 ): RoadServiceDepot | null {
     return (
-        depots.find((depot) => {
-            const { x: frontX, z: frontZ } = getDepotFrontDirection(depot);
-            const dx: number = point.x - depot.position.x;
-            const dz: number = point.z - depot.position.z;
-
-            return (
-                Math.abs(dx * frontX + dz * frontZ) <= DEPOT_LOT.depth / 2 &&
-                Math.abs(dx * frontZ - dz * frontX) <= DEPOT_LOT.width / 2
-            );
-        }) ?? null
+        depots.find((depot) => isPointInFootprint(depot, DEPOT_LOT, point)) ??
+        null
     );
-}
-
-function alignWithRoad(
-    network: RoadNetwork,
-    proposal: RoadServiceDepot,
-): RoadServiceDepot {
-    const hit: RoadSegmentHit | null = findNearestRoadSegment(
-        network,
-        proposal.position,
-        ALIGNMENT_DISTANCE,
-    );
-    const roadAngle: number | null =
-        hit === null ? null : findRoadDirectionAtHit(network, hit);
-    const profile: RoadProfile | undefined = network.segments.find(
-        (segment) => segment.id === hit?.segmentId,
-    )?.profile;
-    if (hit === null || roadAngle === null || profile === undefined) {
-        return proposal;
-    }
-
-    const normal: RoadPoint = {
-        x: -Math.sin(roadAngle),
-        z: Math.cos(roadAngle),
-    };
-    const pointerOffset: number =
-        (proposal.position.x - hit.point.x) * normal.x +
-        (proposal.position.z - hit.point.z) * normal.z;
-    const side: number = pointerOffset < 0 ? -1 : 1;
-    const away: RoadPoint = { x: normal.x * side, z: normal.z * side };
-    const offset: number = proposal.rotationRadians;
-    const halfExtent: number =
-        (DEPOT_LOT.depth * Math.abs(Math.cos(offset)) +
-            DEPOT_LOT.width * Math.abs(Math.sin(offset))) /
-        2;
-    const minimumDistance: number =
-        getRoadMaximumPavementOffset(profile) + ROAD_CLEARANCE + halfExtent;
-
-    function atDistance(distance: number): RoadServiceDepot {
-        return {
-            ...proposal,
-            position: {
-                x: hit!.point.x + away.x * distance,
-                z: hit!.point.z + away.z * distance,
-            },
-            // The local back direction, positive z, points away from the road.
-            rotationRadians: normalizeAngle(
-                Math.atan2(away.x, away.z) + offset,
-            ),
-        };
-    }
-
-    const distance: number = Math.max(Math.abs(pointerOffset), minimumDistance);
-    let depot: RoadServiceDepot = atDistance(distance);
-    // The inside of a curve bends toward the corners of the lot.
-    for (
-        let step: number = 1;
-        step <= MAXIMUM_SETBACK_STEPS && overlapsRoad(network, depot);
-        step += 1
-    ) {
-        depot = atDistance(distance + step * SETBACK_STEP);
-    }
-
-    return depot;
 }
 
 function findPlacementError(
@@ -252,22 +172,15 @@ function findPlacementError(
     driveways: readonly DepotDriveway[],
     halfAreaSize: number,
 ): DepotPlacementError | null {
-    if (
-        getDepotLotPolygon(depot).some(
-            ({ x, z }) => Math.max(Math.abs(x), Math.abs(z)) > halfAreaSize,
-        )
-    ) {
+    if (!isInsideBuildArea(getDepotLotPolygon(depot), halfAreaSize)) {
         return 'outside-build-area';
     }
-    if (overlapsRoad(network, depot)) return 'overlaps-road';
+    if (overlapsRoad(network, depot, DEPOT_LOT)) return 'overlaps-road';
 
     const shapes = getOccupiedShapes(depot, driveways);
     if (
         depots.some((other) =>
-            getOccupiedShapes(
-                other,
-                resolveDepotDriveways(network, other),
-            ).some((otherShape) =>
+            getDepotOccupiedShapes(network, other).some((otherShape) =>
                 shapes.some((shape) =>
                     doConvexShapesOverlap(shape, otherShape),
                 ),
@@ -275,6 +188,9 @@ function findPlacementError(
         )
     ) {
         return 'overlaps-depot';
+    }
+    if (shapes.some((shape) => overlapsWorkZone(depots, shape))) {
+        return 'overlaps-work-zone';
     }
     if (driveways.length < getDepotGates(depot).length) return 'no-road-access';
 
@@ -296,9 +212,8 @@ function getContext(network: RoadNetwork): PlacementContext {
     const existing: PlacementContext | undefined = contexts.get(network);
     if (existing !== undefined) return existing;
 
-    const layout: RoadRenderLayout = createRoadRenderLayout(network);
+    const layout: RoadRenderLayout = getRoadLayout(network);
     const context: PlacementContext = {
-        driveways: new WeakMap(),
         // A join of two roads is an ordinary part of the road.
         junctions: {
             junctions: layout.junctions.filter(
@@ -315,34 +230,6 @@ function getContext(network: RoadNetwork): PlacementContext {
     contexts.set(network, context);
 
     return context;
-}
-
-/** Tests the complete lot with overlapping circles, including a clearance. */
-function overlapsRoad(network: RoadNetwork, depot: RoadServiceDepot): boolean {
-    const { layout } = getContext(network);
-    const columns: number = Math.ceil(DEPOT_LOT.width / CLEARANCE_SAMPLE_STEP);
-    const rows: number = Math.ceil(DEPOT_LOT.depth / CLEARANCE_SAMPLE_STEP);
-
-    for (let column: number = 0; column <= columns; column += 1) {
-        for (let row: number = 0; row <= rows; row += 1) {
-            const point: RoadPoint = toDepotWorldPoint(
-                depot,
-                (column / columns - 0.5) * DEPOT_LOT.width,
-                (row / rows - 0.5) * DEPOT_LOT.depth,
-            );
-            if (
-                doesCircleIntersectRenderedPavement(
-                    layout,
-                    point,
-                    CLEARANCE_SAMPLE_RADIUS,
-                )
-            ) {
-                return true;
-            }
-        }
-    }
-
-    return false;
 }
 
 function findPavementEdge(
@@ -364,6 +251,16 @@ function findPavementEdge(
     return null;
 }
 
+/**
+ * Returns the convex areas that a depot covers with its lot and driveways.
+ */
+export function getDepotOccupiedShapes(
+    network: RoadNetwork,
+    depot: RoadServiceDepot,
+): readonly (readonly RoadPoint[])[] {
+    return getOccupiedShapes(depot, resolveDepotDriveways(network, depot));
+}
+
 function getOccupiedShapes(
     depot: RoadServiceDepot,
     driveways: readonly DepotDriveway[],
@@ -377,29 +274,4 @@ function getOccupiedShapes(
             roadLeft,
         ]),
     ];
-}
-
-/** Tests two convex shapes with the separating axis theorem. */
-function doConvexShapesOverlap(
-    first: readonly RoadPoint[],
-    second: readonly RoadPoint[],
-): boolean {
-    return ![first, second].some((shape) =>
-        shape.some((point, index) => {
-            const next: RoadPoint = shape[(index + 1) % shape.length];
-            const axis: RoadPoint = {
-                x: next.z - point.z,
-                z: point.x - next.x,
-            };
-            const project = (corner: RoadPoint): number =>
-                corner.x * axis.x + corner.z * axis.z;
-            const firstRange: readonly number[] = first.map(project);
-            const secondRange: readonly number[] = second.map(project);
-
-            return (
-                Math.max(...firstRange) <= Math.min(...secondRange) ||
-                Math.max(...secondRange) <= Math.min(...firstRange)
-            );
-        }),
-    );
 }

@@ -8,21 +8,27 @@ import {
     type DepotPlacement,
     type DepotPlacementError,
 } from '#/roadService/depotPlacement';
+import {
+    findAvailableServiceCar,
+    findWorkingVehicle,
+    finishWork,
+    startWork,
+} from '#/roadService/workZone';
+import {
+    findWorkZoneDepotAtPoint,
+    proposeWorkZone,
+    type WorkZonePlacement,
+    type WorkZonePlacementError,
+} from '#/roadService/workZonePlacement';
 import { SCENE_SURFACE_SIZE } from '#/scene/sceneConstants';
 import {
     DEPOT_ROTATION_STEP_RADIANS,
     useDepotToolStore,
 } from '#/state/depotToolStore';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
-import {
-    useServiceDispatchStore,
-    type ServiceDispatchState,
-} from '#/state/serviceDispatchStore';
-import type { RoadsideTripStatus } from '#/traffic/vehicles/roadsideAccess';
 
 /**
- * Uses the active depot tool at a point: places a depot, removes a depot, or
- * sends the service car there.
+ * Applies the active depot tool at a point.
  *
  * An invalid placement changes nothing.
  */
@@ -44,9 +50,95 @@ export function applyDepotTool(point: RoadPoint): void {
     } else if (mode === 'remove') {
         const depot: RoadServiceDepot | null = findDepotAtPoint(depots, point);
         if (depot !== null) removeDepot(depot.id);
-    } else if (mode === 'dispatch') {
-        useServiceDispatchStore.getState().requestSend(point);
+    } else if (mode === 'work-zone') {
+        applyWorkZoneTool(point);
     }
+}
+
+/** Selects a depot, or sends the car of the selected depot to a work zone. */
+function applyWorkZoneTool(point: RoadPoint): void {
+    const { selectDepot, selectedDepotId, setTargetPoint } =
+        useDepotToolStore.getState();
+    const { depots, network, updateDepot } = useRoadEditorStore.getState();
+    const pointed: RoadServiceDepot | null = findPointedDepot(depots, point);
+    if (pointed !== null) {
+        selectDepot(pointed.id);
+        return;
+    }
+
+    const depot: RoadServiceDepot | null = selectWorkDepot(
+        depots,
+        selectedDepotId,
+    );
+    if (depot === null || findAvailableServiceCar(depot) === null) return;
+    const { error, zone } = proposeWorkZone(
+        network,
+        depots,
+        point,
+        SCENE_SURFACE_SIZE / 2,
+    );
+    if (error !== null) {
+        setTargetPoint(point);
+        return;
+    }
+    updateDepot(startWork(depot, zone));
+    // The panel keeps showing the depot whose car is busy now.
+    selectDepot(depot.id);
+    setTargetPoint(null);
+}
+
+/**
+ * Removes the work zone of a depot and returns its car to the parking space.
+ */
+export function finishDepotWork(depotId: string): void {
+    const { depots, updateDepot } = useRoadEditorStore.getState();
+    const depot: RoadServiceDepot | undefined = depots.find(
+        ({ id }) => id === depotId,
+    );
+    if (depot !== undefined && findWorkingVehicle(depot) !== null) {
+        updateDepot(finishWork(depot));
+    }
+}
+
+/**
+ * Returns the depot that sends the next service car.
+ *
+ * Without a choice of the player it is the first depot with an available car.
+ */
+export function useWorkDepot(): RoadServiceDepot | null {
+    const depots = useRoadEditorStore((state) => state.depots);
+    const isActive = useDepotToolStore((state) => state.mode === 'work-zone');
+    const selectedDepotId = useDepotToolStore((state) => state.selectedDepotId);
+
+    return isActive ? selectWorkDepot(depots, selectedDepotId) : null;
+}
+
+/**
+ * Returns the preview of a work zone, or null without an available car or a
+ * place to preview.
+ */
+export function useWorkZonePreview(): WorkZonePlacement | null {
+    const depot = useWorkDepot();
+    const depots = useRoadEditorStore((state) => state.depots);
+    const network = useRoadEditorStore((state) => state.network);
+    const point = useDepotToolStore((state) => state.targetPoint);
+    const isAvailable: boolean =
+        depot !== null && findAvailableServiceCar(depot) !== null;
+
+    return useMemo(
+        () =>
+            !isAvailable ||
+            point === null ||
+            findPointedDepot(depots, point) !== null
+                ? null
+                : proposeWorkZone(
+                      network,
+                      depots,
+                      point,
+                      SCENE_SURFACE_SIZE / 2,
+                  ),
+        [depots, isAvailable, network, point],
+    );
 }
 
 /**
@@ -101,38 +193,52 @@ export function describeDepotPlacementError(
             return 'The depot overlaps a road.';
         case 'too-close-to-junction':
             return 'The driveways are too close to an intersection.';
+        case 'overlaps-work-zone':
+            return 'The depot overlaps a work zone.';
     }
 }
 
 /**
- * Returns the player-facing state of the service car.
+ * Returns a concise player-facing reason why a work zone cannot be placed.
  */
-export function describeServiceTrip(
-    status: RoadsideTripStatus | null,
-    rejection: ServiceDispatchState['rejection'],
+export function describeWorkZonePlacementError(
+    error: WorkZonePlacementError,
 ): string {
-    if (rejection === 'no-road') return 'Select a point on a road.';
-    if (rejection === 'no-route') return 'No route for the service car.';
-
-    switch (status) {
-        case null:
-        case 'parked':
-            return 'Parked at the depot.';
-        case 'arrived':
-            return 'Waiting at the selected point.';
-        case 'driving':
-            return 'Driving to the selected point.';
-        case 'leaving':
-            return 'Leaving the depot.';
-        case 'parking':
-            return 'Parking at the depot.';
-        case 'returning':
-            return 'Returning to the depot.';
-        case 'waiting-for-gap':
-            return 'Giving way at the depot exit.';
-        case 'waiting-for-route':
-            return 'Waiting: no route is available.';
+    switch (error) {
+        case 'no-road-nearby':
+            return 'Place the work zone beside a road.';
+        case 'outside-build-area':
+            return 'The work zone must stay inside the build area.';
+        case 'overlaps-depot':
+            return 'The work zone overlaps a depot.';
+        case 'overlaps-road':
+            return 'The work zone overlaps another road.';
+        case 'overlaps-work-zone':
+            return 'The work zone overlaps another work zone.';
     }
+}
+
+/** Returns the depot whose lot or work zone contains a point. */
+function findPointedDepot(
+    depots: readonly RoadServiceDepot[],
+    point: RoadPoint,
+): RoadServiceDepot | null {
+    return (
+        findDepotAtPoint(depots, point) ??
+        findWorkZoneDepotAtPoint(depots, point)
+    );
+}
+
+function selectWorkDepot(
+    depots: readonly RoadServiceDepot[],
+    selectedDepotId: string | null,
+): RoadServiceDepot | null {
+    return (
+        depots.find(({ id }) => id === selectedDepotId) ??
+        depots.find((depot) => findAvailableServiceCar(depot) !== null) ??
+        depots[0] ??
+        null
+    );
 }
 
 function propose(

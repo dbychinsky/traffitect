@@ -119,7 +119,9 @@ export function MobileHud(): ReactElement {
     function selectTool(tool: HudToolDefinition): void {
         setCatalogueVisible(false);
         setSettingsVisible(
-            tool.id === 'traffic-lights' || tool.id === 'place-depot',
+            tool.id === 'traffic-lights' ||
+                tool.id === 'place-depot' ||
+                tool.id === 'work-zone',
         );
         handleSelectTool(tool);
     }

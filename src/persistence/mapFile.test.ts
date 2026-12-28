@@ -1,3 +1,4 @@
+import { startWork } from '#/roadService/workZone';
 import { createStartingFleet } from '#/roadService/serviceVehicles';
 import { describe, expect, it } from 'vitest';
 import { NORTH_VILLAGE } from '#/gameplay/northVillage';
@@ -53,6 +54,15 @@ describe('map files', () => {
                 // A fleet that differs from the starting fleet.
                 vehicles: createStartingFleet('depot-1').slice(1, 3),
             },
+            startWork(
+                {
+                    id: 'depot-2',
+                    position: { x: 20, z: 8 },
+                    rotationRadians: 0,
+                    vehicles: createStartingFleet('depot-2'),
+                },
+                { position: { x: 1, z: 2 }, rotationRadians: 3 },
+            ),
         ];
         const scenario = { ...NORTH_VILLAGE, initialDepots: depots };
 
@@ -138,6 +148,7 @@ describe('map files', () => {
         [editFleet({ depotId: 'depot-2' }), 'vehicles[0].depotId'],
         [editFleet({ kind: 'tank' }), 'vehicles[0].kind'],
         [editFleet({ state: 'moving' }), 'vehicles[0].state'],
+        [editFleet({ state: 'working' }), 'vehicles[0].workZone'],
         [
             editFleet({ parkingSpaceId: 'space-9' }),
             'vehicles[0].parkingSpaceId',

@@ -311,7 +311,7 @@ function runtimeOnLane(
     };
     const route: VehicleRoute = {
         start: { laneId: lane.id, distance: routeStart },
-        steps: [{ id: lane.id, kind: 'lane' }],
+        steps: [path.step],
     };
     const dynamics: VehicleDynamics = {
         comfortableBrakingDeceleration: 3.5,

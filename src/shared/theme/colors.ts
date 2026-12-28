@@ -78,6 +78,7 @@ export const sceneColors = {
     serviceVehicleBeacon: '#ff6a00',
     serviceVehicleDark: '#2b3136',
     serviceVehicleLight: '#e9e6dc',
+    serviceDepotSelection: '#8be3ff',
     serviceVehiclePaint: '#f2c230',
     vehicleBody: '#e85d3f',
     vehicleBrakeLight: '#ff2b2b',

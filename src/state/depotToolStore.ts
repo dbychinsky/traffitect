@@ -3,10 +3,9 @@ import type { RoadPoint } from '#/roads/model';
 import { useTouchPointerPresentationStore } from '#/state/touchPointerPresentationStore';
 
 /**
- * Selects the active depot operation. `dispatch` selects a road point for the
- * service car.
+ * Selects the active depot operation.
  */
-export type DepotToolMode = 'dispatch' | 'place' | 'remove';
+export type DepotToolMode = 'place' | 'remove' | 'work-zone';
 
 /** Rotation applied by one press of a rotation control. */
 export const DEPOT_ROTATION_STEP_RADIANS: number = Math.PI / 12;
@@ -20,11 +19,14 @@ export interface DepotToolState {
     readonly mode: DepotToolMode | null;
     /** Rotation relative to the direction of the nearest road. */
     readonly rotationSteps: number;
+    /** Depot that the player chose for the next work zone. */
+    readonly selectedDepotId: string | null;
     readonly targetPoint: RoadPoint | null;
     activate: (mode: DepotToolMode) => void;
     deactivate: () => void;
     resetRotation: () => void;
     rotate: (steps: number) => void;
+    selectDepot: (depotId: string) => void;
     setTargetPoint: (point: RoadPoint | null) => void;
 }
 
@@ -35,6 +37,7 @@ export const useDepotToolStore: UseBoundStore<StoreApi<DepotToolState>> =
     create<DepotToolState>()((set) => ({
         mode: null,
         rotationSteps: 0,
+        selectedDepotId: null,
         targetPoint: null,
         activate: (mode) =>
             set({
@@ -51,5 +54,6 @@ export const useDepotToolStore: UseBoundStore<StoreApi<DepotToolState>> =
                 rotationSteps:
                     (state.rotationSteps + steps) % ROTATION_STEPS_PER_TURN,
             })),
+        selectDepot: (selectedDepotId) => set({ selectedDepotId }),
         setTargetPoint: (targetPoint) => set({ targetPoint }),
     }));

@@ -271,6 +271,8 @@ export interface RoadEditorState extends MapSnapshot {
     ) => void;
     placeDepot: (depot: RoadServiceDepot) => void;
     removeDepot: (depotId: string) => void;
+    /** Replaces a depot by a changed one with the same id. */
+    updateDepot: (depot: RoadServiceDepot) => void;
     /** Replaces the complete map. A map without depots is the default. */
     replaceNetwork: (
         network: RoadNetwork,
@@ -1480,6 +1482,14 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                           redoStack: [],
                       };
             }),
+        updateDepot: (depot) =>
+            set((state) => ({
+                depots: state.depots.map((item) =>
+                    item.id === depot.id ? depot : item,
+                ),
+                undoStack: pushHistoryEntry(state.undoStack, state),
+                redoStack: [],
+            })),
         replaceNetwork: (network, depots = []) =>
             set((state) => ({
                 depots,

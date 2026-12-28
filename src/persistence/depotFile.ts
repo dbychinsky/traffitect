@@ -7,6 +7,7 @@ import {
     DEPOT_PARKING_SPACE_COUNT,
     type RoadServiceDepot,
 } from '#/roadService/depot';
+import type { MapPose } from '#/roadService/mapPose';
 import {
     createStartingFleet,
     getParkingSpaceId,
@@ -29,19 +30,11 @@ export function parseDepots(value: unknown): readonly RoadServiceDepot[] {
     ).map((candidate, index) => {
         const field: string = `depots[${index}]`;
         const depot = requireRecord(candidate, field);
-        const position = requireRecord(depot.position, `${field}.position`);
         const id: string = requireString(depot.id, `${field}.id`);
 
         return {
             id,
-            position: {
-                x: requireFiniteNumber(position.x, `${field}.position.x`),
-                z: requireFiniteNumber(position.z, `${field}.position.z`),
-            },
-            rotationRadians: requireFiniteNumber(
-                depot.rotationRadians,
-                `${field}.rotationRadians`,
-            ),
+            ...parsePose(depot, field),
             vehicles: parseVehicles(depot.vehicles, id, `${field}.vehicles`),
         };
     });
@@ -79,7 +72,7 @@ function parseVehicles(
             throw new Error(`${field}.depotId must be the id of its depot.`);
         }
 
-        return {
+        const fields = {
             depotId,
             id: requireString(vehicle.id, `${field}.id`),
             kind: requireOption(
@@ -92,10 +85,22 @@ function parseVehicles(
                 spaceIds,
                 `${field}.parkingSpaceId`,
             ),
-            state: requireOption(
-                vehicle.state,
-                ['parked'] as const,
-                `${field}.state`,
+        };
+        const state = requireOption(
+            vehicle.state,
+            ['parked', 'working'] as const,
+            `${field}.state`,
+        );
+        if (state === 'parked') return { ...fields, state };
+
+        const zoneField: string = `${field}.workZone`;
+
+        return {
+            ...fields,
+            state,
+            workZone: parsePose(
+                requireRecord(vehicle.workZone, zoneField),
+                zoneField,
             ),
         };
     });
@@ -105,6 +110,21 @@ function parseVehicles(
     );
 
     return vehicles;
+}
+
+function parsePose(value: Record<string, unknown>, field: string): MapPose {
+    const position = requireRecord(value.position, `${field}.position`);
+
+    return {
+        position: {
+            x: requireFiniteNumber(position.x, `${field}.position.x`),
+            z: requireFiniteNumber(position.z, `${field}.position.z`),
+        },
+        rotationRadians: requireFiniteNumber(
+            value.rotationRadians,
+            `${field}.rotationRadians`,
+        ),
+    };
 }
 
 function requireList(value: unknown, field: string): readonly unknown[] {

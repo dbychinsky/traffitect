@@ -44,6 +44,8 @@ Each depot has a unique `id`, a `position` with `x` and `z`,
 `rotationRadians`, and `vehicles` with the
 [fleet](./road-service-depot.md#fleet).
 Depots without `vehicles` receive the starting fleet.
+A vehicle with the state `working` also has a `workZone` with a `position` and
+`rotationRadians`.
 Files without `depots` were saved by earlier versions and contain none.
 
 Road network JSON without the header is still accepted, because earlier versions

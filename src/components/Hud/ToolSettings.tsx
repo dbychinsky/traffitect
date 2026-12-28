@@ -64,9 +64,13 @@ import {
 } from '#/state/laneMovementEditing';
 import { useLaneConnectorStore } from '#/state/laneConnectorStore';
 import { useApproachPriorityStore } from '#/state/approachPriorityStore';
-import { describeServiceTrip } from '#/state/depotActions';
 import { useDepotToolStore } from '#/state/depotToolStore';
-import { useServiceDispatchStore } from '#/state/serviceDispatchStore';
+import { finishDepotWork, useWorkDepot } from '#/state/depotActions';
+import type { RoadServiceDepot } from '#/roadService/depot';
+import {
+    findAvailableServiceCar,
+    findWorkingVehicle,
+} from '#/roadService/workZone';
 import { assignApproachPriority } from '#/state/approachPriorityActions';
 import {
     getApproachControls,
@@ -131,6 +135,9 @@ export function ToolSettings({
     }
     if (category === 'service' && selectedTool === 'place-depot') {
         return <DepotSettings layout={layout} />;
+    }
+    if (category === 'service' && selectedTool === 'work-zone') {
+        return <WorkZoneSettings layout={layout} />;
     }
     if (category === 'junctions' && selectedTool === 'lane-connector') {
         return <LaneConnectorSettings layout={layout} />;
@@ -1009,76 +1016,6 @@ function DepotSettings({
 }: {
     readonly layout: 'desktop' | 'mobile';
 }): ReactElement {
-    const isDispatching: boolean = useDepotToolStore(
-        (state) => state.mode === 'dispatch',
-    );
-
-    return (
-        <>
-            {isDispatching ? null : <DepotRotationSettings layout={layout} />}
-            <ServiceCarSettings isDispatching={isDispatching} layout={layout} />
-        </>
-    );
-}
-
-/** Temporary controls until road works send vehicles on their own. */
-function ServiceCarSettings({
-    isDispatching,
-    layout,
-}: {
-    readonly isDispatching: boolean;
-    readonly layout: 'desktop' | 'mobile';
-}): ReactElement {
-    const activate = useDepotToolStore((state) => state.activate);
-    const hasDepot: boolean = useRoadEditorStore(
-        (state) => state.depots.length > 0,
-    );
-    const rejection = useServiceDispatchStore((state) => state.rejection);
-    const requestReturn = useServiceDispatchStore(
-        (state) => state.requestReturn,
-    );
-    const status = useServiceDispatchStore((state) => state.status);
-
-    return (
-        <SettingsPanel layout={layout} title="Service car">
-            <div className={styles.segmented}>
-                <ActionButton
-                    isActive={isDispatching}
-                    isDisabled={!hasDepot && !isDispatching}
-                    label="Send service car"
-                    onClick={() =>
-                        activate(isDispatching ? 'place' : 'dispatch')
-                    }
-                >
-                    Send
-                </ActionButton>
-                <ActionButton
-                    isActive={status === 'returning'}
-                    isDisabled={
-                        status === null ||
-                        status === 'parked' ||
-                        status === 'parking'
-                    }
-                    label="Return service car"
-                    onClick={requestReturn}
-                >
-                    Return
-                </ActionButton>
-            </div>
-            <p className={styles.crosswalkInstruction} role="status">
-                {isDispatching && status === null && rejection === null
-                    ? 'Select a point on a road.'
-                    : describeServiceTrip(status, rejection)}
-            </p>
-        </SettingsPanel>
-    );
-}
-
-function DepotRotationSettings({
-    layout,
-}: {
-    readonly layout: 'desktop' | 'mobile';
-}): ReactElement {
     const rotationSteps: number = useDepotToolStore(
         (state) => state.rotationSteps,
     );
@@ -1118,6 +1055,79 @@ function DepotRotationSettings({
             ) : null}
         </SettingsPanel>
     );
+}
+
+function WorkZoneSettings({
+    layout,
+}: {
+    readonly layout: 'desktop' | 'mobile';
+}): ReactElement {
+    const depot = useWorkDepot();
+    const depots = useRoadEditorStore((state) => state.depots);
+    const selectDepot = useDepotToolStore((state) => state.selectDepot);
+    const isWorking: boolean =
+        depot !== null && findWorkingVehicle(depot) !== null;
+    const isAvailable: boolean =
+        depot !== null && findAvailableServiceCar(depot) !== null;
+    const instruction: string =
+        depot === null
+            ? 'Place a depot first.'
+            : isWorking
+              ? 'The service car is busy in a work zone.'
+              : isAvailable
+                ? 'Select a place beside a road.'
+                : 'This depot has no service car.';
+
+    function selectNeighbour(step: number): void {
+        const index: number = depots.findIndex(({ id }) => id === depot?.id);
+        selectDepot(depots[(index + step + depots.length) % depots.length].id);
+    }
+
+    return (
+        <SettingsPanel layout={layout} title="Work zone">
+            {depot === null ? null : (
+                <div className={styles.segmented}>
+                    {depots.length > 1 ? (
+                        <ActionButton
+                            isActive={false}
+                            label="Previous depot"
+                            onClick={() => selectNeighbour(-1)}
+                        >
+                            ‹
+                        </ActionButton>
+                    ) : null}
+                    <span className={styles.segmentLabel}>
+                        {getDepotLabel(depot)}
+                    </span>
+                    {depots.length > 1 ? (
+                        <ActionButton
+                            isActive={false}
+                            label="Next depot"
+                            onClick={() => selectNeighbour(1)}
+                        >
+                            ›
+                        </ActionButton>
+                    ) : null}
+                    <ActionButton
+                        isActive={false}
+                        isDisabled={!isWorking}
+                        label="Finish work"
+                        onClick={() => finishDepotWork(depot.id)}
+                    >
+                        Finish work
+                    </ActionButton>
+                </div>
+            )}
+            <p className={styles.crosswalkInstruction} role="status">
+                {instruction}
+            </p>
+        </SettingsPanel>
+    );
+}
+
+/** Turns `depot-2` into "Depot 2" and keeps other identifiers. */
+function getDepotLabel({ id }: RoadServiceDepot): string {
+    return id.replace(/^depot-(\d+)$/, 'Depot $1');
 }
 
 function SignSettings({
