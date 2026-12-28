@@ -2,7 +2,7 @@
 
 ## Checkpoint
 
-- Branch: `develop/022-road-service`.
+- Branch: `develop/022-road-service-vehicles`.
 - Milestone: 022 Road Service, based on 021 Gameplay Scenario with experimental 021.4a Lane Change
   Foundation, 021.4b marking eligibility, 021.4c turn planning, 021.4d
   discretionary passing, and 021.4e gameplay integration.
@@ -94,6 +94,8 @@
 - The player can place, rotate, remove, save, and restore
   [road service depots](../features/road-service-depot.md).
   They have no vehicles or tasks yet and do not affect traffic.
+  Static [service vehicle models](../features/road-service-depot.md#service-vehicle-models)
+  exist, but the game does not show them.
 - The [HUD](./ui-redesign.md) has a simulation bar, a tool dock at the bottom
   centre, and docked windows that the player can move.
 - New vehicles may spawn during an active lane change when their complete route

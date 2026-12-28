@@ -38,9 +38,24 @@ Undo and Redo cover depots and roads in one history.
 The road access is calculated from the current roads and is not stored.
 It therefore stays correct when a road is split, removed, or restored.
 
+## Service Vehicle Models
+
+`src/scene/roadService/vehicles/` contains static models of a service car, a dump
+truck, a road roller, a line-marking truck, and an aerial platform.
+They use the scale of ordinary vehicles and fit one lane.
+
+- `<ServiceVehicleModel kind="dump-truck" position={…} headingRadians={…} />`
+  renders one vehicle.
+- `getServiceVehicleGeometry(kind)` and `serviceVehicleMaterial` provide the
+  shared resources for an `InstancedMesh`.
+
+Each model is one draw call with vertex colours.
+The front faces positive x, and the origin is on the road surface.
+
 ## Limitations
 
-- There are no service vehicles, tasks, camps, costs, or upgrades.
+- The service vehicle models are not used in the game yet.
+  There are no tasks, camps, costs, or upgrades.
 - The depot does not change the lane graph or the traffic, and vehicles do not
   use its driveways.
 - Road construction rules are unchanged: a new road can cross a placed depot.
