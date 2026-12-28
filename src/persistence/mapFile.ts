@@ -16,8 +16,6 @@ import {
     type ParseRoadNetworkOptions,
 } from '#/persistence/roadNetworkFile';
 import type { RoadNetwork } from '#/roads/network';
-import type { TrafficIntensity } from '#/state/vehicleDemoStore';
-import { TRAFFIC_WINDOW_SECONDS } from '#/traffic/analytics/trafficAnalytics';
 
 /**
  * Describes the content of an imported map file.
@@ -32,12 +30,6 @@ const MAXIMUM_DEMAND_WEIGHT: number = 100;
 const MAXIMUM_PENDING_TRIPS: number = 1000;
 const MAXIMUM_SEED: number = 0xffffffff;
 const MAXIMUM_GOAL_TRIPS: number = 10_000;
-const MAXIMUM_GOAL_SECONDS: number = 3600;
-const TRAFFIC_INTENSITIES: readonly TrafficIntensity[] = [
-    'high',
-    'low',
-    'normal',
-];
 const LOCATION_TYPES: readonly TrafficLocationType[] = [
     'employment',
     'external-connection',
@@ -202,6 +194,7 @@ function requireSupportedHeader(value: Record<string, unknown>): void {
     }
 }
 
+/** Ignores the time limit and traffic intensity of earlier files. */
 function parseGoals(value: unknown): ScenarioGoals {
     const field: string = 'scenario.goals';
     const goals = requireRecord(value, field);
@@ -223,18 +216,6 @@ function parseGoals(value: unknown): ScenarioGoals {
             MAXIMUM_GOAL_TRIPS,
         ),
         minimumEfficiency,
-        // The efficiency goal needs one complete minute.
-        timeLimitSeconds: requireInteger(
-            goals.timeLimitSeconds,
-            `${field}.timeLimitSeconds`,
-            TRAFFIC_WINDOW_SECONDS,
-            MAXIMUM_GOAL_SECONDS,
-        ),
-        trafficIntensity: requireOption(
-            goals.trafficIntensity,
-            `${field}.trafficIntensity`,
-            TRAFFIC_INTENSITIES,
-        ),
     };
 }
 

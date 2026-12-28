@@ -90,7 +90,7 @@
   [its statistics](../features/traffic-analytics.md#road-and-intersection-statistics)
   and efficiency history, for roads also by direction and lane.
 - North Village has [goals](../features/scenario-goals.md): completed trips and flow
-  efficiency within five simulated minutes.
+  efficiency, without a time limit or failure.
 - The [HUD](./ui-redesign.md) has a simulation bar, a tool dock at the bottom
   centre, and docked windows that the player can move.
 - New vehicles may spawn during an active lane change when their complete route

@@ -36,6 +36,25 @@ The near-term focus is a working browser-based 3D prototype and credible traffic
 
 The game should remain responsive, and architectural choices should avoid tying per-vehicle simulation updates to React rendering.
 
+### 5. Calm Play Without Pressure
+
+Traffitect is a meditative simulator of a road service, not a race against time.
+The player can experiment freely and continue after reaching goals.
+
+Goals give a direction, but they do not end the game or cause failure.
+Simulated time is informative and must not limit the player.
+New gameplay restrictions require explicit approval before implementation.
+
+## Planned Direction: Road Service
+
+The player is planned to lead a road service with a transport depot, road crews,
+and temporary construction camps.
+Road works would then take simulated time and become part of the traffic that the
+player observes.
+This duration describes how work progresses; it is not a deadline.
+
+None of this is implemented, and the details are not decided.
+
 ## Out of Scope Until Separately Approved
 
 Full city growth or zoning, broader construction gameplay, accounts, backend services, and cloud saves are possible future directions, not commitments or current implementation requirements.

@@ -2,118 +2,91 @@ import { create, type StoreApi, type UseBoundStore } from 'zustand';
 import { useGameModeStore } from '#/gameplay/gameModeStore';
 import type { ScenarioDefinition } from '#/gameplay/scenarioDefinition';
 import {
+    areGoalsMet,
     EMPTY_GOAL_PROGRESS,
-    evaluateScenarioGoals,
-    hasDefaultDemand,
-    type ScenarioGoalOutcome,
     type ScenarioGoalProgress,
 } from '#/gameplay/scenarioGoals';
 import { useTrafficStatisticsStore } from '#/state/trafficStatisticsStore';
-import { useVehicleDemoStore } from '#/state/vehicleDemoStore';
 
 /**
- * Holds the current attempt at the goals of the active scenario.
+ * Holds the progress toward the goals of the active scenario.
  */
 export interface ScenarioGoalState {
-    readonly outcome: ScenarioGoalOutcome;
-    /** Stays at the deciding values after the attempt ended. */
+    /** Stays true until the scenario is restarted or left. */
+    readonly areReached: boolean;
+    /** Follows the current traffic, also after the goals were reached. */
     readonly progress: ScenarioGoalProgress;
-    /** The scenario of the attempt, or null without goals. */
+    /** The active scenario, or null without goals. */
     readonly scenario: ScenarioDefinition | null;
 }
 
-const NO_ATTEMPT: ScenarioGoalState = Object.freeze({
-    outcome: 'active',
+const NO_GOALS: ScenarioGoalState = Object.freeze({
+    areReached: false,
     progress: EMPTY_GOAL_PROGRESS,
     scenario: null,
 });
 
 /**
- * Exposes the attempt to the interface.
+ * Exposes the goal progress to the interface.
  */
 export const useScenarioGoalStore: UseBoundStore<StoreApi<ScenarioGoalState>> =
-    create<ScenarioGoalState>()(() => NO_ATTEMPT);
+    create<ScenarioGoalState>()(() => NO_GOALS);
 
 /**
- * Evaluates the goals whenever statistics or traffic settings change.
+ * Evaluates the goals whenever the statistics or the scenario change.
  *
  * Statistics arrive at most once per second. Returns the function that stops
  * the evaluation.
  */
 export function watchScenarioGoals(): () => void {
-    let latestSeconds: number = 0;
+    let scenarioRevision: number | null = null;
+    // Old statistics stay published until the traffic reset is processed.
+    let staleSeconds: number = 0;
 
     function update(): void {
-        const { mode, scenario, trafficDemandWeights } =
-            useGameModeStore.getState();
-        const goals = scenario.goals;
-        if (mode !== 'scenario' || goals === undefined) {
-            latestSeconds = 0;
+        const { cameraRevision, mode, scenario } = useGameModeStore.getState();
+        const { snapshot } = useTrafficStatisticsStore.getState();
+        if (mode !== 'scenario' || scenario.goals === undefined) {
+            scenarioRevision = null;
             if (useScenarioGoalStore.getState().scenario !== null) {
-                useScenarioGoalStore.setState(NO_ATTEMPT);
+                useScenarioGoalStore.setState(NO_GOALS);
             }
             return;
         }
 
-        const { snapshot } = useTrafficStatisticsStore.getState();
+        // Loading and restarting a scenario both advance the camera revision.
+        const isNewStart: boolean = scenarioRevision !== cameraRevision;
+        if (isNewStart) {
+            scenarioRevision = cameraRevision;
+            staleSeconds = snapshot?.simulationSeconds ?? 0;
+        }
+        if (snapshot === null || snapshot.simulationSeconds < staleSeconds) {
+            staleSeconds = 0;
+        }
+
         const progress: ScenarioGoalProgress =
-            snapshot === null
+            snapshot === null || staleSeconds > 0
                 ? EMPTY_GOAL_PROGRESS
                 : {
                       completedTrips: snapshot.completedScenarioTrips,
                       efficiency: snapshot.network.efficiency,
                       simulationSeconds: snapshot.simulationSeconds,
                   };
-        const attempt: ScenarioGoalState = useScenarioGoalStore.getState();
-        // A traffic reset turns the simulation clock back.
-        const isNewAttempt: boolean =
-            attempt.scenario !== scenario ||
-            progress.simulationSeconds < latestSeconds ||
-            latestSeconds === 0;
-        latestSeconds = progress.simulationSeconds;
-        if (!isNewAttempt && attempt.outcome !== 'active') return;
-
-        const { automaticTrafficEnabled, trafficIntensity } =
-            useVehicleDemoStore.getState();
-        const outcome: ScenarioGoalOutcome = evaluateScenarioGoals(
-            goals,
+        useScenarioGoalStore.setState((current) => ({
+            areReached:
+                (!isNewStart && current.areReached) ||
+                (scenario.goals !== undefined &&
+                    areGoalsMet(scenario.goals, progress)),
             progress,
-            trafficIntensity === goals.trafficIntensity &&
-                hasDefaultDemand(scenario, trafficDemandWeights) &&
-                (automaticTrafficEnabled || progress.simulationSeconds === 0),
-        );
-        if (
-            attempt.scenario !== scenario ||
-            attempt.outcome !== outcome ||
-            attempt.progress.completedTrips !== progress.completedTrips ||
-            attempt.progress.efficiency !== progress.efficiency ||
-            attempt.progress.simulationSeconds !== progress.simulationSeconds
-        ) {
-            useScenarioGoalStore.setState({ outcome, progress, scenario });
-        }
+            scenario,
+        }));
     }
 
     const unsubscribers: readonly (() => void)[] = [
         useGameModeStore.subscribe(update),
         useTrafficStatisticsStore.subscribe(update),
-        useVehicleDemoStore.subscribe(update),
     ];
     update();
 
     return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
-}
-
-/**
- * Restores the required traffic settings and resets traffic.
- *
- * The roads stay as the player built them.
- */
-export function restartScenarioAttempt(): void {
-    const { goals } = useGameModeStore.getState().scenario;
-    if (goals === undefined) return;
-
-    const traffic = useVehicleDemoStore.getState();
-    useGameModeStore.getState().resetTrafficDemandWeights();
-    traffic.setTrafficIntensity(goals.trafficIntensity);
-    traffic.requestCommand('reset');
 }

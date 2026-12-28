@@ -2,10 +2,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { useGameModeStore } from '#/gameplay/gameModeStore';
 import { NORTH_VILLAGE } from '#/gameplay/northVillage';
 import {
-    restartScenarioAttempt,
     useScenarioGoalStore,
     watchScenarioGoals,
 } from '#/gameplay/scenarioGoalStore';
+import type { ScenarioGoalProgress } from '#/gameplay/scenarioGoals';
 import { useTrafficStatisticsStore } from '#/state/trafficStatisticsStore';
 import { useVehicleDemoStore } from '#/state/vehicleDemoStore';
 
@@ -14,10 +14,8 @@ describe('scenario goals', () => {
 
     beforeEach(() => {
         useTrafficStatisticsStore.setState({ snapshot: null });
-        useVehicleDemoStore.setState({ trafficIntensity: 'normal' });
         useGameModeStore.getState().loadScenario(NORTH_VILLAGE);
         stopWatching = watchScenarioGoals();
-        useVehicleDemoStore.setState({ automaticTrafficEnabled: true });
     });
 
     afterEach(() => {
@@ -30,90 +28,82 @@ describe('scenario goals', () => {
         });
     });
 
-    it('completes when both goals are met together and keeps the result', () => {
+    it('reaches the goals when both are met together', () => {
         publish(200, 124, 0.9);
-        expect(readOutcome()).toBe('active');
+        expect(areReached()).toBe(false);
         publish(210, 125, 0.79);
-        expect(readOutcome()).toBe('active');
+        expect(areReached()).toBe(false);
         publish(220, 130, 0.8);
-        expect(readOutcome()).toBe('completed');
-
-        publish(320, 200, 0.1);
-        useVehicleDemoStore.getState().setTrafficIntensity('low');
-        expect(useScenarioGoalStore.getState()).toMatchObject({
-            outcome: 'completed',
-            progress: { completedTrips: 130, simulationSeconds: 220 },
-        });
+        expect(areReached()).toBe(true);
     });
 
-    it('fails at the time limit but accepts a success in the last second', () => {
-        publish(299, 110, 0.9);
-        publish(300, 124, 0.9);
-        expect(readOutcome()).toBe('failed');
-
-        publish(0, 0, null);
-        expect(readOutcome()).toBe('active');
-        publish(299, 124, 0.9);
-        publish(300, 125, 0.9);
-        expect(readOutcome()).toBe('completed');
+    it('has no time limit', () => {
+        publish(36_000, 124, 0.9);
+        expect(areReached()).toBe(false);
+        publish(36_001, 125, 0.9);
+        expect(areReached()).toBe(true);
     });
 
     it('needs a complete minute for the efficiency goal', () => {
         publish(59, 500, 1);
-        expect(readOutcome()).toBe('active');
+        expect(areReached()).toBe(false);
         publish(60, 500, 1);
-        expect(readOutcome()).toBe('completed');
+        expect(areReached()).toBe(true);
     });
 
-    it.each([
-        [
-            'intensity',
-            () => useVehicleDemoStore.getState().setTrafficIntensity('low'),
-        ],
-        [
-            'demand',
-            () =>
-                useGameModeStore
-                    .getState()
-                    .setTrafficDemandWeight(
-                        NORTH_VILLAGE.trafficRelationships[0].id,
-                        0,
-                    ),
-        ],
-        [
-            'stopped traffic',
-            () =>
-                useVehicleDemoStore
-                    .getState()
-                    .setAutomaticTrafficEnabled(false),
-        ],
-    ])('does not count an attempt with changed %s', (_, change) => {
-        publish(30, 5, 1);
-        change();
-        expect(readOutcome()).toBe('invalid');
+    it('allows other traffic settings on the way to the goals', () => {
+        publish(100, 50, 0.9);
+        useVehicleDemoStore.getState().setTrafficIntensity('low');
+        useGameModeStore
+            .getState()
+            .setTrafficDemandWeight(
+                NORTH_VILLAGE.trafficRelationships[0].id,
+                0,
+            );
+        useVehicleDemoStore.getState().setAutomaticTrafficEnabled(false);
+        expect(readProgress().completedTrips).toBe(50);
 
-        // Changing the setting back does not repair the attempt.
-        restartScenarioAttempt();
-        useVehicleDemoStore.setState({ automaticTrafficEnabled: true });
-        expect(readOutcome()).toBe('invalid');
-        expect(useVehicleDemoStore.getState().command.type).toBe('reset');
+        publish(400, 125, 0.9);
+        expect(areReached()).toBe(true);
+    });
+
+    it('keeps reached goals while play and progress continue', () => {
+        publish(220, 130, 0.8);
+        publish(320, 200, 0.1);
+        expect(areReached()).toBe(true);
+        expect(readProgress()).toEqual({
+            completedTrips: 200,
+            efficiency: 0.1,
+            simulationSeconds: 320,
+        });
+
+        // A traffic reset restarts the counters only.
         publish(0, 0, null);
-        expect(readOutcome()).toBe('active');
-        publish(20, 2, 1);
-        expect(readOutcome()).toBe('active');
+        expect(areReached()).toBe(true);
+        expect(readProgress().completedTrips).toBe(0);
     });
 
-    it('allows other settings again before traffic starts', () => {
-        useVehicleDemoStore.getState().setTrafficIntensity('high');
-        expect(readOutcome()).toBe('invalid');
-        useVehicleDemoStore.getState().setTrafficIntensity('normal');
-        expect(readOutcome()).toBe('active');
+    it('starts again with a restarted scenario despite old statistics', () => {
+        publish(220, 130, 0.8);
+        useGameModeStore.getState().restartScenario();
+        expect(areReached()).toBe(false);
+        // The simulation can publish once more before it is reset.
+        publish(221, 131, 0.8);
+        expect(areReached()).toBe(false);
+        expect(readProgress().completedTrips).toBe(0);
+
+        publish(0, 0, null);
+        publish(300, 125, 0.8);
+        expect(areReached()).toBe(true);
     });
 
-    it('has no attempt in Sandbox or without goals', () => {
-        publish(300, 0, 1);
+    it('is inactive in Sandbox and without goals', () => {
+        publish(300, 200, 1);
         useGameModeStore.getState().returnToSandbox();
-        expect(useScenarioGoalStore.getState().scenario).toBeNull();
+        expect(useScenarioGoalStore.getState()).toMatchObject({
+            areReached: false,
+            scenario: null,
+        });
 
         useGameModeStore
             .getState()
@@ -122,8 +112,12 @@ describe('scenario goals', () => {
     });
 });
 
-function readOutcome(): string {
-    return useScenarioGoalStore.getState().outcome;
+function areReached(): boolean {
+    return useScenarioGoalStore.getState().areReached;
+}
+
+function readProgress(): ScenarioGoalProgress {
+    return useScenarioGoalStore.getState().progress;
 }
 
 function publish(

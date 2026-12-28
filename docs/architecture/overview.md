@@ -807,7 +807,7 @@ vehicle data.
   layout in the browser.
 - `src/state/trafficStatisticsStore.ts` holds the latest statistics snapshot for
   the HUD and the traffic flow overlay.
-- `src/gameplay/scenarioGoalStore.ts` holds the attempt at the
+- `src/gameplay/scenarioGoalStore.ts` holds the progress toward the
   [scenario goals](../features/scenario-goals.md); `scenarioGoals.ts` owns the
   rules.
 - `vehicleRoutingStore` contains route UI state only.

@@ -232,13 +232,27 @@ Before enabling autonomous lane changes in Sandbox or North Village:
 
 ### 021.6 - Scenario goals
 
-- A scenario can define a timed attempt with goals for completed trips and flow
-  efficiency.
+- A scenario can define goals for completed trips and flow efficiency, without a
+  time limit, failure, or required traffic settings.
   North Village has such goals.
   Complete.
   See [Scenario Goals](../features/scenario-goals.md).
 - Scores, saved results, further scenarios, and construction costs are not
   implemented and require separate approval.
+
+## Planned direction: road service
+
+These mechanics are planned but not designed, scheduled, or implemented.
+Each one requires a separate request:
+
+- A transport depot as the base of the road service.
+- Road crews that travel to work sites.
+- Temporary construction camps near larger works.
+- Road works that take simulated time instead of finishing instantly.
+
+They must follow the
+[calm play principle](../game-design/concept.md#5-calm-play-without-pressure).
+Until then, road edits apply immediately.
 
 ## Deferred and unresolved
 

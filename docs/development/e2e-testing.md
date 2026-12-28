@@ -117,9 +117,9 @@ removal tool.
 `e2e/object-statistics.mobile.spec.ts` checks selection by tap and the fit of the
 window in both orientations.
 
-`e2e/scenario-goals.desktop.spec.ts` checks the start, an attempt that does not
-count, and the retry in North Village, and completes an imported scenario with
-smaller goals.
+`e2e/scenario-goals.desktop.spec.ts` checks that goal progress continues
+after a traffic setting changes, and that play continues after the goals of an
+imported scenario are reached.
 `e2e/scenario-goals.mobile.spec.ts` checks the Goals window on small screens.
 
 `e2e/autonomous-lane-changes.desktop.spec.ts` checks that the gameplay setting

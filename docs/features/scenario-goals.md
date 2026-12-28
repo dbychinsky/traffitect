@@ -1,11 +1,12 @@
 # Scenario Goals
 
-A scenario can define goals that turn it into a timed attempt.
-Sandbox and scenarios without goals are played freely.
+A scenario can define goals that give the player a direction.
+Goals do not limit play: there is no time limit, no failure, and no required
+traffic setting.
 
 ## Rules
 
-An attempt succeeds as soon as both goals are met at the same time:
+The goals are reached as soon as both are met at the same time:
 
 - **Completed trips**: vehicles that arrived at their assigned location.
   Vehicles of manual routes do not count.
@@ -14,54 +15,44 @@ An attempt succeeds as soon as both goals are met at the same time:
   It counts after one complete minute, because the first vehicles always drive
   freely.
 
-The time limit uses the simulation clock, so a pause costs no time.
-Roads can be edited before the start, during a pause, and while traffic runs.
-When the time limit passes first, the attempt fails.
-The result stays on screen while the simulation continues.
+Roads, traffic intensity, and demand can change at any time without losing
+progress.
+After the goals are reached, the simulation continues and the window keeps
+showing the current values.
+Reached goals stay reached until the scenario is restarted or left.
 
-An attempt counts only with the required traffic: the intensity of the scenario,
-its default demand weights, and automatic traffic that keeps running.
-The controls stay available, but another setting ends the attempt as not counted.
-Before the start, the settings can still be changed back.
-
-"Try again with these roads" restores the required settings and resets traffic.
-"Restart scenario" also restores the original roads.
+A traffic reset clears the completed trips, because it removes all vehicles, but
+not reached goals.
+"Restart scenario" starts from the original roads and clears both.
 
 ## North Village
 
-The goals are 125 completed trips and at least 80% flow within five simulated
-minutes at normal intensity.
+The goals are 125 completed trips and at least 80% flow.
 
-Complete attempts in the browser compared profiles of the direct road between
-`central-junction` and `employment-junction`:
-
-| Direct road                 | Result          | Trips | Flow in the last minute |
-| --------------------------- | --------------- | ----: | ----------------------: |
-| Original one-way road       | Failed          |   110 |                     87% |
-| Two lanes, both directions  | Failed          |   137 |                     62% |
-| Four lanes, both directions | Reached at 4:29 |   125 |                     92% |
-
-The original map completes too few trips. A shorter route alone is not enough if
-it causes a queue.
-The profiles were set in the scenario file before the start, not built with the
-editor tools. Other solutions were not measured.
+In one browser run at normal intensity, the unchanged roads reached them after
+5:33 of simulation time with 90% flow.
+The goals therefore do not require road improvements.
 
 ## Interface
 
-The Goals window shows the result, both goals, and the time left.
+The Goals window shows both goals and the simulation time, which is only
+informative.
 It is docked at the right on desktop.
-On a small screen, the flag button opens it, and a result opens it by itself.
+On a small screen, the flag button opens it, and it opens by itself when the
+goals are reached.
 
 ## Definition
 
 The optional `goals` object of a [scenario file](./map-files.md) has:
 
-| Field               | Value                      |
-| ------------------- | -------------------------- |
-| `completedTrips`    | Integer from 1 to 10000    |
-| `minimumEfficiency` | Above 0 and at most 1      |
-| `timeLimitSeconds`  | Integer from 60 to 3600    |
-| `trafficIntensity`  | `low`, `normal`, or `high` |
+| Field               | Value                   |
+| ------------------- | ----------------------- |
+| `completedTrips`    | Integer from 1 to 10000 |
+| `minimumEfficiency` | Above 0 and at most 1   |
+
+The first version of the goals also had `timeLimitSeconds` and
+`trafficIntensity`.
+Files with these fields still open, and the fields are ignored.
 
 An exported scenario keeps its goals and uses the current demand weights as its
 new default demand.
@@ -72,5 +63,4 @@ the statistics snapshot changes, at most once per second.
 ## Limitations
 
 - There are no scores, ratings, saved results, or construction costs.
-- Attempts are not exactly reproducible, because the time of road edits and frame
-  timing influence traffic.
+- Reached goals are kept in memory only.

@@ -93,14 +93,11 @@ export function MobileHud(): ReactElement {
         closeCatalogueAfterToolSelection: false,
     });
 
-    // The result must not stay hidden behind the closed window.
+    // Reached goals must not stay hidden behind the closed window.
     useEffect(
         () =>
-            useScenarioGoalStore.subscribe(({ outcome }, previous) => {
-                if (
-                    outcome !== previous.outcome &&
-                    (outcome === 'completed' || outcome === 'failed')
-                ) {
+            useScenarioGoalStore.subscribe(({ areReached }, previous) => {
+                if (areReached && !previous.areReached) {
                     setOverlay('goals');
                 }
             }),

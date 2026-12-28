@@ -16,7 +16,7 @@
     line-height: 1.35;
 }
 
-.status:not([data-outcome='active']) {
+.status[data-reached='true'] {
     color: var(--color-text-primary);
     font-size: 0.78rem;
     font-weight: 600;
@@ -59,20 +59,4 @@
 
 .goal[data-met='true'] .fill {
     background: var(--color-road-tool-accent);
-}
-
-.retry {
-    min-height: 2.25rem;
-    border: 1px solid var(--color-road-tool-accent);
-    border-radius: var(--radius-hud-control);
-    background: var(--color-hud-control-active);
-    color: var(--color-text-primary);
-    font: inherit;
-    font-size: 0.74rem;
-    cursor: pointer;
-}
-
-.retry:focus-visible {
-    outline: 2px solid var(--color-text-primary);
-    outline-offset: 2px;
 }

@@ -22,6 +22,17 @@ describe('map files', () => {
         );
     });
 
+    it('ignores the goal limits of earlier scenario files', () => {
+        expect(
+            parseMapFile(
+                editGoals({
+                    timeLimitSeconds: 300,
+                    trafficIntensity: 'normal',
+                }),
+            ),
+        ).toEqual({ kind: 'scenario', scenario: NORTH_VILLAGE });
+    });
+
     it('round-trips a road network', () => {
         const network = NORTH_VILLAGE.initialNetwork;
 
@@ -71,8 +82,6 @@ describe('map files', () => {
         [editScenario({ goals: null }), 'scenario.goals must be an object'],
         [editGoals({ completedTrips: 0 }), 'scenario.goals.completedTrips'],
         [editGoals({ minimumEfficiency: 80 }), 'goals.minimumEfficiency'],
-        [editGoals({ timeLimitSeconds: 59 }), 'goals.timeLimitSeconds'],
-        [editGoals({ trafficIntensity: 'rush' }), 'goals.trafficIntensity'],
         [editScenario({ trafficRelationships: [] }), 'must not be empty'],
         [
             editScenario({ trafficLocations: [] }),

@@ -9,7 +9,9 @@ import {
     returnToSandbox,
 } from './support/editor';
 
-test('counts an attempt only with the required traffic', async ({ page }) => {
+test('keeps the goal progress while the player experiments', async ({
+    page,
+}) => {
     const browserErrors = collectBrowserErrors(page);
     await openCleanEditor(page);
     page.on('dialog', (dialog) => void dialog.accept());
@@ -17,31 +19,27 @@ test('counts an attempt only with the required traffic', async ({ page }) => {
     await expect(goals).toHaveCount(0);
     await loadNorthVillage(page);
     await expect(goals).toContainText('0 / 125');
-    await expect(goals).toContainText('5:00');
+    await expect(goals).not.toContainText('Time left');
 
     await page.getByRole('button', { name: 'Start simulation' }).click();
-    await expect(goals).not.toContainText('5:00');
-    await expect(goals.getByRole('status')).toHaveText(
-        'Reach both goals at the same time.',
-    );
+    const time = goals.getByText(/^\d+:\d\d$/);
+    await expect(time).not.toHaveText('0:00', { timeout: 30_000 });
     await openTrafficWindow(page);
-    const intensity = page.getByRole('slider', { name: 'Traffic intensity' });
-    await intensity.press('Home');
-    await expect(goals.getByRole('status')).toContainText('does not count');
-
-    await goals.getByRole('button', { name: /Try again/ }).click();
+    await page.getByRole('slider', { name: 'Traffic intensity' }).press('Home');
+    const changedAt = await time.innerText();
+    await expect(time).not.toHaveText(changedAt, { timeout: 30_000 });
+    await expect(time).not.toHaveText('0:00');
     await expect(goals.getByRole('status')).toHaveText(
-        'Reach both goals at the same time.',
+        'Improve the network at your own pace.',
     );
-    await expect(page.getByText('Normal', { exact: true })).toBeVisible();
     await restartScenario(page);
-    await expect(goals).toContainText('5:00');
+    await expect(time).toHaveText('0:00');
     await returnToSandbox(page);
     await expect(goals).toHaveCount(0);
     expect(browserErrors).toEqual([]);
 });
 
-test('completes the goals of an imported scenario', async ({
+test('reaches the goals of an imported scenario and continues', async ({
     page,
 }, testInfo) => {
     test.setTimeout(240_000);
@@ -52,8 +50,6 @@ test('completes the goals of an imported scenario', async ({
     file.scenario.goals = {
         completedTrips: 2,
         minimumEfficiency: 0.1,
-        timeLimitSeconds: 120,
-        trafficIntensity: 'normal',
     };
     await openCleanEditor(page);
     page.on('dialog', (dialog) => void dialog.accept());
@@ -66,11 +62,15 @@ test('completes the goals of an imported scenario', async ({
     const goals = page.getByRole('region', { name: 'Goals', exact: true });
     await expect(goals).toContainText('0 / 2');
     await page.getByRole('button', { name: 'Start simulation' }).click();
-    await expect(goals.getByRole('status')).toHaveText(
-        /^Goals reached in 1:0\d\.$/,
-        { timeout: 200_000 },
-    );
-    await expect(goals.getByRole('img', { name: 'reached' })).toHaveCount(2);
-    await page.screenshot({ path: testInfo.outputPath('completed.png') });
+    await expect(goals.getByRole('status')).toContainText('Goals reached.', {
+        timeout: 200_000,
+    });
+    const time = goals.getByText(/^\d+:\d\d$/);
+    const reachedAt = await time.innerText();
+    await expect(time).not.toHaveText(reachedAt, { timeout: 30_000 });
+    await expect(
+        page.getByRole('button', { name: 'Pause simulation' }),
+    ).toBeEnabled();
+    await page.screenshot({ path: testInfo.outputPath('reached.png') });
     expect(browserErrors).toEqual([]);
 });

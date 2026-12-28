@@ -9,18 +9,13 @@ import { useInterfaceLayout } from '#/components/Hud/useInterfaceLayout';
 import {
     isEfficiencyGoalMet,
     isTripGoalMet,
-    type ScenarioGoalOutcome,
-    type ScenarioGoalProgress,
     type ScenarioGoals,
 } from '#/gameplay/scenarioGoals';
-import {
-    restartScenarioAttempt,
-    useScenarioGoalStore,
-} from '#/gameplay/scenarioGoalStore';
+import { useScenarioGoalStore } from '#/gameplay/scenarioGoalStore';
 import styles from './ScenarioGoalsPanel.module.css';
 
 /**
- * Shows the goals of the active scenario, the progress, and the result.
+ * Shows the goals of the active scenario and the progress toward them.
  */
 export function ScenarioGoalsPanel({
     onClose,
@@ -50,13 +45,21 @@ function ScenarioGoalsContent({
 }: {
     readonly goals: ScenarioGoals;
 }): ReactElement {
-    const outcome = useScenarioGoalStore((state) => state.outcome);
+    const areReached: boolean = useScenarioGoalStore(
+        (state) => state.areReached,
+    );
     const progress = useScenarioGoalStore((state) => state.progress);
 
     return (
         <div className={styles.content}>
-            <p className={styles.status} data-outcome={outcome} role="status">
-                {getOutcomeMessage(outcome, goals, progress)}
+            <p
+                className={styles.status}
+                data-reached={areReached}
+                role="status"
+            >
+                {areReached
+                    ? 'Goals reached. Keep improving the network as long as you like.'
+                    : 'Improve the network at your own pace.'}
             </p>
             <dl className={styles.goals}>
                 <Goal
@@ -72,27 +75,10 @@ function ScenarioGoalsContent({
                     value={`${formatEfficiency(progress.efficiency)} / ${formatEfficiency(goals.minimumEfficiency)}`}
                 />
                 <div className={styles.time}>
-                    <dt>Time left</dt>
-                    <dd>
-                        {formatDuration(
-                            Math.max(
-                                goals.timeLimitSeconds -
-                                    progress.simulationSeconds,
-                                0,
-                            ),
-                        )}
-                    </dd>
+                    <dt>Simulation time</dt>
+                    <dd>{formatDuration(progress.simulationSeconds)}</dd>
                 </div>
             </dl>
-            {outcome === 'active' ? null : (
-                <button
-                    className={styles.retry}
-                    type="button"
-                    onClick={restartScenarioAttempt}
-                >
-                    Try again with these roads
-                </button>
-            )}
         </div>
     );
 }
@@ -128,23 +114,4 @@ function Goal({
             </span>
         </div>
     );
-}
-
-function getOutcomeMessage(
-    outcome: ScenarioGoalOutcome,
-    goals: ScenarioGoals,
-    progress: ScenarioGoalProgress,
-): string {
-    switch (outcome) {
-        case 'completed':
-            return `Goals reached in ${formatDuration(progress.simulationSeconds)}.`;
-        case 'failed':
-            return 'Time is up. Improve the roads and try again.';
-        case 'invalid':
-            return `This attempt does not count. Goals need running automatic traffic with ${goals.trafficIntensity} intensity and the default demand.`;
-        case 'active':
-            return progress.simulationSeconds === 0
-                ? 'Improve the roads, then start the simulation.'
-                : 'Reach both goals at the same time.';
-    }
 }

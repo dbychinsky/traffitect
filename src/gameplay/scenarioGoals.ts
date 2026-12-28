@@ -1,20 +1,15 @@
-import type { ScenarioDefinition } from '#/gameplay/scenarioDefinition';
-import type { ScenarioTrafficDemandWeights } from '#/gameplay/scenarioTraffic';
-import type { TrafficIntensity } from '#/state/vehicleDemoStore';
 import { TRAFFIC_WINDOW_SECONDS } from '#/traffic/analytics/trafficAnalytics';
 
 /**
- * Describes what the player must reach in one attempt at a scenario.
+ * Describes what the player can work toward in a scenario.
+ *
+ * Goals never limit time, traffic settings, or road edits.
  */
 export interface ScenarioGoals {
     /** Trips that must arrive at their assigned location. */
     readonly completedTrips: number;
     /** Network flow efficiency of the last minute, from 0 to 1. */
     readonly minimumEfficiency: number;
-    /** Simulated time in which all goals must be met together. */
-    readonly timeLimitSeconds: number;
-    /** Traffic intensity that makes attempts comparable. */
-    readonly trafficIntensity: TrafficIntensity;
 }
 
 /**
@@ -23,13 +18,9 @@ export interface ScenarioGoals {
 export interface ScenarioGoalProgress {
     readonly completedTrips: number;
     readonly efficiency: number | null;
+    /** Decides only whether the efficiency covers a complete minute. */
     readonly simulationSeconds: number;
 }
-
-/**
- * Describes whether an attempt continues, ended, or does not count.
- */
-export type ScenarioGoalOutcome = 'active' | 'completed' | 'failed' | 'invalid';
 
 /**
  * Provides the progress before traffic starts.
@@ -67,35 +58,13 @@ export function isTripGoalMet(
 }
 
 /**
- * Decides the outcome of a running attempt.
+ * Tests whether all goals are met at the same time.
  */
-export function evaluateScenarioGoals(
+export function areGoalsMet(
     goals: ScenarioGoals,
     progress: ScenarioGoalProgress,
-    hasRequiredConditions: boolean,
-): ScenarioGoalOutcome {
-    if (!hasRequiredConditions) return 'invalid';
-    if (
-        isTripGoalMet(goals, progress) &&
-        isEfficiencyGoalMet(goals, progress) &&
-        progress.simulationSeconds <= goals.timeLimitSeconds
-    ) {
-        return 'completed';
-    }
-
-    return progress.simulationSeconds >= goals.timeLimitSeconds
-        ? 'failed'
-        : 'active';
-}
-
-/**
- * Tests whether the demand still has the weights of the scenario definition.
- */
-export function hasDefaultDemand(
-    scenario: ScenarioDefinition,
-    weights: ScenarioTrafficDemandWeights,
 ): boolean {
-    return scenario.trafficRelationships.every(
-        ({ id, weight }) => weights[id] === weight,
+    return (
+        isTripGoalMet(goals, progress) && isEfficiencyGoalMet(goals, progress)
     );
 }
