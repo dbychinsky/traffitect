@@ -99,6 +99,7 @@
 - The scene follows the [Stylized Miniature 3D](../game-design/visual-style.md)
   direction: matte models with soft edges, one sun with shadows, and a shared
   palette.
+  Ordinary traffic has four body styles: hatchback, crossover, sedan, and van.
   Game logic, road geometry, and vehicle footprints are unchanged.
 - The [HUD](./ui-redesign.md) has a simulation bar, a tool dock at the bottom
   centre, and docked windows that the player can move.

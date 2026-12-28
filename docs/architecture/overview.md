@@ -709,10 +709,14 @@ vehicle data.
   leader stop/resume commands.
 - `src/scene/vehicles/models/vehicleModelFactory.ts` creates the static low-poly
   Hatchback and Sedan sub-models used by every pooled slot.
-  `vehicleBodyGeometry.ts` merges each body into one geometry for each paint, so
+  `vehicleBodyStyles.ts` describes two body styles for each type: hatchback and
+  crossover, sedan and van.
+  `vehicleBodyGeometry.ts` turns each style into one geometry for each paint, so
   a vehicle without lit lamps is one draw call plus its shadow.
-  The paint follows from the vehicle id and has no meaning for the simulation.
-  The factory reads length, width, and height from `VehicleTypeDefinition`,
+  `vehicleLightGeometry.ts` fits the lights and the signal lamps to the style.
+  The style and the paint follow from the vehicle id and have no meaning for the
+  simulation.
+  The factory reads length and width from `VehicleTypeDefinition`,
   shares geometries and materials across slots, and exposes imperative
   visibility switching by the registered `vehicleTypeId`.
 - `src/performance/vehiclePerformanceMetrics.ts` provides a dev-only bounded

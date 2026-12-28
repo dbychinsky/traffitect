@@ -1,11 +1,11 @@
+import { Group, Mesh, MeshBasicMaterial, type BufferGeometry } from 'three';
 import {
-    BoxGeometry,
-    Group,
-    Mesh,
-    MeshBasicMaterial,
-    type BufferGeometry,
-} from 'three';
-import { VEHICLE_LIGHT_Y } from '#/scene/vehicles/models/vehicleBodyGeometry';
+    BODY_WIDTH,
+    VEHICLE_GROUND_Y,
+    getSideRange,
+} from '#/scene/vehicles/models/vehicleBodyGeometry';
+import type { VehicleBodyStyle } from '#/scene/vehicles/models/vehicleBodyStyles';
+import { createLightPatch } from '#/scene/vehicles/models/vehicleLightGeometry';
 import { sceneColors } from '#/shared/theme/colors';
 import {
     isHeadlightFlashLit,
@@ -14,6 +14,9 @@ import {
     type VehicleSignalState,
 } from '#/traffic/vehicles/signals/vehicleSignals';
 import type { VehicleTypeDefinition } from '#/traffic/vehicles/vehicleTypes';
+
+/** The left side comes first; right is positive on the local Z axis. */
+const SIDES: readonly number[] = [-1, 1];
 
 /**
  * Contains the switchable lamp meshes of one vehicle model.
@@ -31,17 +34,20 @@ export interface VehicleSignalLamps {
 }
 
 /**
- * Contains the materials that all pooled lamps share.
- */
-/**
- * Stores the signal lamp geometries of one vehicle type.
+ * Stores the signal lamp geometries of one body style.
  */
 export interface VehicleSignalLampGeometries {
-    readonly brake: BufferGeometry;
-    readonly headlightFlash: BufferGeometry;
-    readonly turn: BufferGeometry;
+    readonly brake: readonly BufferGeometry[];
+    readonly frontLeft: BufferGeometry;
+    readonly frontRight: BufferGeometry;
+    readonly headlightFlash: readonly BufferGeometry[];
+    readonly rearLeft: BufferGeometry;
+    readonly rearRight: BufferGeometry;
 }
 
+/**
+ * Contains the materials that all pooled lamps share.
+ */
 export interface VehicleSignalLampMaterials {
     readonly brake: MeshBasicMaterial;
     readonly headlightFlash: MeshBasicMaterial;
@@ -64,27 +70,43 @@ export function createVehicleSignalLampMaterials(): VehicleSignalLampMaterials {
 }
 
 /**
- * Creates the signal lamp geometries of one vehicle type.
+ * Creates lamps that follow the nose and the tail of one body style.
+ *
+ * Lit lamps continue over the shoulder, so they are visible from above.
  */
 export function createVehicleSignalLampGeometries(
-    definition: VehicleTypeDefinition,
+    style: VehicleBodyStyle,
+    { length, width }: VehicleTypeDefinition,
 ): VehicleSignalLampGeometries {
+    const createLampGeometry = (
+        end: 'front' | 'rear',
+        side: number,
+        inner: number,
+        outer: number,
+    ): BufferGeometry => {
+        const { belt }: { readonly belt: number } =
+            style.sections[end === 'front' ? 0 : style.sections.length - 1];
+
+        return createLightPatch(style, length, (width * BODY_WIDTH) / 2, {
+            ...getSideRange(side, inner, outer),
+            color: sceneColors.vehicleFront,
+            coversShoulder: true,
+            end,
+            lowerY: belt - 0.026,
+            offset: 0.0045,
+            upperY: belt,
+        }).translate(0, VEHICLE_GROUND_Y, 0);
+    };
+
     return {
-        brake: new BoxGeometry(
-            definition.length * 0.05,
-            definition.height * 0.14,
-            definition.width * 0.18,
+        brake: SIDES.map((side) => createLampGeometry('rear', side, 0.2, 0.62)),
+        frontLeft: createLampGeometry('front', -1, 0.68, 0.96),
+        frontRight: createLampGeometry('front', 1, 0.68, 0.96),
+        headlightFlash: SIDES.map((side) =>
+            createLampGeometry('front', side, 0.24, 0.66),
         ),
-        headlightFlash: new BoxGeometry(
-            definition.length * 0.06,
-            definition.height * 0.16,
-            definition.width * 0.24,
-        ),
-        turn: new BoxGeometry(
-            definition.length * 0.06,
-            definition.height * 0.14,
-            definition.width * 0.14,
-        ),
+        rearLeft: createLampGeometry('rear', -1, 0.64, 0.96),
+        rearRight: createLampGeometry('rear', 1, 0.64, 0.96),
     };
 }
 
@@ -92,57 +114,24 @@ export function createVehicleSignalLampGeometries(
  * Adds hidden turn signal and brake lamps to a vehicle model.
  *
  * The local X axis points forward and the local Z axis points to the right of
- * the vehicle, as for the rest of the model. The geometries depend only on the
- * vehicle type, so every model of the same type shares them.
+ * the vehicle, as for the rest of the model. Every model with the same body
+ * style shares the geometries.
  */
 export function addVehicleSignalLamps(
     model: Group,
-    definition: VehicleTypeDefinition,
     materials: VehicleSignalLampMaterials,
     geometries: VehicleSignalLampGeometries,
 ): VehicleSignalLamps {
-    const turnGeometry: BufferGeometry = geometries.turn;
-    const brakeGeometry: BufferGeometry = geometries.brake;
-    const headlightFlashGeometry: BufferGeometry = geometries.headlightFlash;
-    const frontX: number = definition.length * 0.46;
-    const rearX: number = -definition.length * 0.46;
-    const sideZ: number = definition.width * 0.4;
-    const brakeZ: number = definition.width * 0.18;
-    const headlightFlashX: number = definition.length * 0.465;
-    const headlightFlashZ: number = definition.width * 0.2;
+    const { brake, headlightFlash, turnSignal } = materials;
     const lamps: VehicleSignalLamps = {
-        brake: [
-            createLamp(brakeGeometry, materials.brake, rearX - 0.003, -brakeZ),
-            createLamp(brakeGeometry, materials.brake, rearX - 0.003, brakeZ),
-        ],
-        headlightFlash: [
-            createLamp(
-                headlightFlashGeometry,
-                materials.headlightFlash,
-                headlightFlashX,
-                -headlightFlashZ,
-            ),
-            createLamp(
-                headlightFlashGeometry,
-                materials.headlightFlash,
-                headlightFlashX,
-                headlightFlashZ,
-            ),
-        ],
-        frontLeft: createLamp(
-            turnGeometry,
-            materials.turnSignal,
-            frontX,
-            -sideZ,
+        brake: geometries.brake.map((item) => createLamp(item, brake)),
+        frontLeft: createLamp(geometries.frontLeft, turnSignal),
+        frontRight: createLamp(geometries.frontRight, turnSignal),
+        headlightFlash: geometries.headlightFlash.map((item) =>
+            createLamp(item, headlightFlash),
         ),
-        frontRight: createLamp(
-            turnGeometry,
-            materials.turnSignal,
-            frontX,
-            sideZ,
-        ),
-        rearLeft: createLamp(turnGeometry, materials.turnSignal, rearX, -sideZ),
-        rearRight: createLamp(turnGeometry, materials.turnSignal, rearX, sideZ),
+        rearLeft: createLamp(geometries.rearLeft, turnSignal),
+        rearRight: createLamp(geometries.rearRight, turnSignal),
     };
 
     model.add(
@@ -155,6 +144,23 @@ export function addVehicleSignalLamps(
     );
 
     return lamps;
+}
+
+/**
+ * Fits the lamps of one vehicle model to another body style.
+ */
+export function setVehicleSignalLampGeometries(
+    lamps: VehicleSignalLamps,
+    geometries: VehicleSignalLampGeometries,
+): void {
+    lamps.frontLeft.geometry = geometries.frontLeft;
+    lamps.frontRight.geometry = geometries.frontRight;
+    lamps.rearLeft.geometry = geometries.rearLeft;
+    lamps.rearRight.geometry = geometries.rearRight;
+    for (let index: number = 0; index < SIDES.length; index += 1) {
+        lamps.brake[index].geometry = geometries.brake[index];
+        lamps.headlightFlash[index].geometry = geometries.headlightFlash[index];
+    }
 }
 
 /**
@@ -208,13 +214,10 @@ export function turnVehicleSignalLampsOff(lamps: VehicleSignalLamps): void {
 function createLamp(
     geometry: BufferGeometry,
     material: MeshBasicMaterial,
-    x: number,
-    z: number,
 ): Mesh {
     const lamp: Mesh = new Mesh(geometry, material);
 
     lamp.name = 'vehicle-signal-lamp';
-    lamp.position.set(x, VEHICLE_LIGHT_Y, z);
     lamp.visible = false;
     // Vehicle lamps must not block road construction pointer input.
     lamp.raycast = (): void => undefined;

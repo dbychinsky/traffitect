@@ -96,13 +96,39 @@ Use `src/scene/models/modelParts.ts`:
 - The front faces positive x, and the origin is on the ground.
 - One model is one geometry and one draw call.
   Share it between all instances.
-- Budget: about 600 triangles for ordinary traffic and 1,700 for a service
-  vehicle.
-- Glass is one dark sloped hull below a painted roof.
+- Budget: about 850 triangles and 900 vertices for ordinary traffic, and 1,700
+  triangles for a service vehicle.
+- The glass of a service vehicle is one dark sloped hull below a painted roof.
   This makes the direction of a vehicle visible from above.
 - Give each machine one exaggerated feature: the sand in the dump truck, the
   drums and canopy of the roller, the tanks and arrow board of the line marker,
   the boom of the aerial platform, and the ladder on the service car.
+
+### Ordinary Vehicles
+
+Ordinary vehicles are Modern Stylized Low Poly models of current cars.
+They do not use the block parts above.
+
+![Body styles](./images/visual-style-body-styles.jpg)
+
+| Vehicle type | Body styles          | Recognised by                                      |
+| ------------ | -------------------- | -------------------------------------------------- |
+| Hatchback    | Hatchback, crossover | Short tail; high body, dark cladding, roof rails   |
+| Sedan        | Sedan, van           | Boot and arched roof; tall closed body, short nose |
+
+- `vehicleBodyStyles.ts` describes a body as cross-sections from the nose to the
+  tail.
+  Change proportions there.
+- `vehicleBodyGeometry.ts` connects the sections into one continuous surface
+  with open wheel arches.
+  `vehicleBodySurface.ts` shades it as a rounded body.
+- Lights and signal lamps are patches on this surface, not separate blocks.
+  Lit lamps continue over the shoulder, so they are visible from above.
+- A style never exceeds the registered length and width.
+  The visual height differs: about 0.21 for the sedan, 0.23 for the hatchback,
+  0.25 for the crossover, and 0.29 for the van, measured from the road.
+- The style and the paint follow from the vehicle id.
+  They have no meaning for the simulation.
 
 ## Checklist for Visual Changes
 
@@ -131,8 +157,11 @@ These are development measurements, not a guarantee for other devices.
 | Scenario                                  | Before | After |
 | ----------------------------------------- | ------ | ----- |
 | 500 vehicles in isolation, draw calls     | 2,947  | 994   |
-| 500 vehicles in isolation, frame time, ms | 9.7    | 7.6   |
+| 500 vehicles in isolation, frame time, ms | 9.7    | 8.5   |
 | North Village, frames per second, no cap  | 369    | 226   |
+
+The frame time includes the current vehicle bodies.
+The simpler bodies of the first restyle needed 7.1 ms.
 
 North Village has few vehicles, so the cost of the shadow map and the lit ground
 dominates there.

@@ -1,15 +1,33 @@
 import { describe, expect, it } from 'vitest';
-import { Box3, Mesh, type Group, type Object3D } from 'three';
+import {
+    Box3,
+    Mesh,
+    type BufferAttribute,
+    type BufferGeometry,
+    type Group,
+    type Object3D,
+} from 'three';
 import {
     createVehicleModelPool,
-    getVehiclePaintIndex,
+    getVehicleBodyIndex,
     hideVehicleModel,
     setVehicleModelSignals,
     setVehicleModelType,
     type VehicleModelSlot,
     type VehicleModelPool,
 } from '#/scene/vehicles/models/vehicleModelFactory';
-import { VEHICLE_GROUND_Y } from '#/scene/vehicles/models/vehicleBodyGeometry';
+import {
+    VEHICLE_GROUND_Y,
+    createVehicleBodyGeometries,
+} from '#/scene/vehicles/models/vehicleBodyGeometry';
+import {
+    VEHICLE_BODY_STYLES,
+    type VehicleBodyStyle,
+} from '#/scene/vehicles/models/vehicleBodyStyles';
+import {
+    SIGNAL_HEAD_HALF_HEIGHT,
+    SIGNAL_HEAD_HEIGHT,
+} from '#/traffic/signals/trafficSignalPlacement';
 import { SIGNALS_OFF } from '#/traffic/vehicles/signals/vehicleSignals';
 import {
     getVehicleTypeDefinition,
@@ -17,6 +35,7 @@ import {
 } from '#/traffic/vehicles/vehicleTypes';
 import type { VehicleSignalLamps } from '#/scene/vehicles/models/vehicleSignalLamps';
 
+const VEHICLE_TYPE_IDS = ['hatchback', 'sedan'] as const;
 const BOUNDS_EPSILON: number = 0.000001;
 
 describe('vehicleModelFactory', () => {
@@ -87,20 +106,11 @@ describe('vehicleModelFactory', () => {
         expect(lamps.headlightFlash.some((lamp) => lamp.visible)).toBe(false);
     });
 
-    it('keeps the lamps inside the vehicle footprint and shares their materials', () => {
-        const pool: VehicleModelPool = createVehicleModelPool(2);
-        const definition: VehicleTypeDefinition =
-            getVehicleTypeDefinition('sedan');
-        const lamp: Mesh = pool.slots[0].lamps.sedan.frontLeft;
+    it('shares the lamp materials between models', () => {
+        const [first, second] = createVehicleModelPool(2).slots;
 
-        expect(Math.abs(lamp.position.x)).toBeLessThanOrEqual(
-            definition.length / 2,
-        );
-        expect(Math.abs(lamp.position.z)).toBeLessThanOrEqual(
-            definition.width / 2,
-        );
-        expect(pool.slots[1].lamps.sedan.frontLeft.material).toBe(
-            lamp.material,
+        expect(second.lamps.sedan.frontLeft.material).toBe(
+            first.lamps.sedan.frontLeft.material,
         );
     });
 
@@ -159,18 +169,58 @@ describe('vehicleModelFactory', () => {
         expect(slot.sedan.visible).toBe(false);
     });
 
-    it('keeps both model footprints inside their registered dimensions', () => {
-        const pool: VehicleModelPool = createVehicleModelPool(1);
-        const slot: VehicleModelSlot = pool.slots[0];
+    it.each(VEHICLE_TYPE_IDS)(
+        'keeps every %s body and its lamps inside the registered footprint',
+        (typeId) => {
+            const slot: VehicleModelSlot = createVehicleModelPool(1).slots[0];
+            const bodies: readonly BufferGeometry[] =
+                slot.bodyGeometries[typeId];
+            const shownBodies: Set<BufferGeometry> = new Set();
 
-        assertFootprint(slot.hatchback, 'hatchback');
-        assertFootprint(slot.sedan, 'sedan');
+            for (let id: number = 0; id < bodies.length * 20; id += 1) {
+                setVehicleModelType(slot, typeId, `vehicle-${id}`);
+                const body: BufferGeometry = slot.bodies[typeId].geometry;
+                if (shownBodies.has(body)) continue;
 
-        const hatchbackBounds: Box3 = getBounds(slot.hatchback);
-        const sedanBounds: Box3 = getBounds(slot.sedan);
+                shownBodies.add(body);
+                // The bounds include the hidden lamps of the shown style.
+                assertFootprint(slot[typeId], typeId);
+                expect(getBounds(slot[typeId]).min.y).toBeCloseTo(
+                    VEHICLE_GROUND_Y,
+                );
+            }
 
-        expect(sedanBounds.max.x - sedanBounds.min.x).toBeGreaterThan(
-            hatchbackBounds.max.x - hatchbackBounds.min.x,
+            expect(shownBodies.size).toBe(bodies.length);
+        },
+    );
+
+    it('gives the four body styles different silhouettes', () => {
+        const heights: Readonly<Record<string, number>> = Object.fromEntries(
+            VEHICLE_TYPE_IDS.flatMap((typeId) => {
+                const bodies: readonly BufferGeometry[] =
+                    createVehicleBodyGeometries(
+                        getVehicleTypeDefinition(typeId),
+                    );
+                const styles: readonly VehicleBodyStyle[] =
+                    VEHICLE_BODY_STYLES[typeId];
+
+                return styles.map(({ id }, index) => {
+                    const body: BufferGeometry =
+                        bodies[(index * bodies.length) / styles.length];
+                    const bounds: Box3 = new Box3().setFromBufferAttribute(
+                        body.getAttribute('position') as BufferAttribute,
+                    );
+
+                    return [id, bounds.max.y - VEHICLE_GROUND_Y];
+                });
+            }),
+        );
+
+        expect(heights.sedan).toBeLessThan(heights.hatchback);
+        expect(heights.hatchback).toBeLessThan(heights.crossover);
+        expect(heights.crossover).toBeLessThan(heights.van);
+        expect(heights.van).toBeLessThan(
+            SIGNAL_HEAD_HEIGHT - SIGNAL_HEAD_HALF_HEIGHT,
         );
     });
 
@@ -188,23 +238,26 @@ describe('vehicleModelFactory', () => {
         }
     });
 
-    it('keeps the paint of a vehicle when it moves to another slot', () => {
+    it('keeps the appearance of a vehicle when it moves to another slot', () => {
         const [first, second] = createVehicleModelPool(2).slots;
 
         setVehicleModelType(first, 'sedan', 'vehicle-7');
         setVehicleModelType(second, 'sedan', 'vehicle-7');
 
         expect(second.bodies.sedan.geometry).toBe(first.bodies.sedan.geometry);
+        expect(second.lamps.sedan.frontLeft.geometry).toBe(
+            first.lamps.sedan.frontLeft.geometry,
+        );
     });
 
-    it('spreads the paints over consecutive vehicles', () => {
-        const paints: ReadonlySet<number> = new Set(
+    it('spreads the bodies over consecutive vehicles', () => {
+        const bodies: ReadonlySet<number> = new Set(
             Array.from({ length: 60 }, (_, index) =>
-                getVehiclePaintIndex(`vehicle-${index}`, 10),
+                getVehicleBodyIndex(`vehicle-${index}`, 10),
             ),
         );
 
-        expect(paints.size).toBeGreaterThanOrEqual(8);
+        expect(bodies.size).toBeGreaterThanOrEqual(8);
     });
 });
 
