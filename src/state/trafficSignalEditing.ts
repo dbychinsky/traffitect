@@ -10,7 +10,7 @@ import {
 } from '#/traffic/signals/trafficSignalProgram';
 import { nodeTouchesAsymmetricRoad } from '#/roads/roadProfileSupport';
 import { ASYMMETRIC_SIGNAL_UNSUPPORTED_MESSAGE } from '#/state/roadEditMessages';
-import { useRoadEditorStore } from '#/state/roadEditorStore';
+import { pushHistoryEntry, useRoadEditorStore } from '#/state/roadEditorStore';
 
 export type TrafficSignalEditResult =
     | { readonly success: true }
@@ -252,7 +252,7 @@ function saveNetwork(network: RoadNetwork): void {
     useRoadEditorStore.setState({
         network,
         redoStack: [],
-        undoStack: [...editor.undoStack, editor.network],
+        undoStack: pushHistoryEntry(editor.undoStack, editor),
     });
 }
 

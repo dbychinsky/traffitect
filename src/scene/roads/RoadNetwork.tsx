@@ -101,7 +101,9 @@ import {
     ROAD_END_CAP_SEGMENTS,
     type RoadEndCap,
 } from '#/roads/roadEndCaps';
-import { asphaltTint, loadAsphaltTextures } from '#/scene/roads/asphaltTexture';
+import { AsphaltMaterial } from '#/scene/roads/AsphaltMaterial';
+import { asphaltTint } from '#/scene/roads/asphaltTexture';
+import { asphaltTextures } from '#/scene/roads/sharedAsphaltTextures';
 import {
     createCrosswalkMarkingGeometry,
     createDashedTrajectoryGeometry,
@@ -148,7 +150,6 @@ const ANGLE_LABEL_GROUND_OFFSET: RoadPoint = { x: 0, z: 0 };
 const ROAD_LENGTH_LABEL_PROGRESS: number = 1;
 const ROAD_BLUEPRINT_OPACITY: number = 0.48;
 const ROAD_BLUEPRINT_MARKING_OPACITY: number = 0.9;
-const asphaltTextures = loadAsphaltTextures();
 const EMPTY_ROAD_MARKINGS: readonly RoadMarking[] = Object.freeze([]);
 
 /**
@@ -746,30 +747,6 @@ function CrosswalkPreview({
                 transparent
             />
         </mesh>
-    );
-}
-
-interface AsphaltMaterialProps {
-    readonly shouldDisableDepthWrite?: boolean;
-    readonly shouldUsePolygonOffset?: boolean;
-}
-
-function AsphaltMaterial({
-    shouldDisableDepthWrite: disableDepthWrite = false,
-    shouldUsePolygonOffset: usePolygonOffset = false,
-}: AsphaltMaterialProps): ReactElement {
-    return (
-        <meshStandardMaterial
-            color={asphaltTint}
-            map={asphaltTextures.map}
-            normalMap={asphaltTextures.normalMap}
-            roughnessMap={asphaltTextures.roughnessMap}
-            side={DoubleSide}
-            polygonOffset={usePolygonOffset}
-            polygonOffsetFactor={usePolygonOffset ? -1 : 0}
-            polygonOffsetUnits={usePolygonOffset ? -1 : 0}
-            depthWrite={!disableDepthWrite}
-        />
     );
 }
 

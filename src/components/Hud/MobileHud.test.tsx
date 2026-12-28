@@ -50,7 +50,7 @@ describe('MobileHud', () => {
             name: 'Editor tool categories',
         });
         expect(categoryNavigation).toHaveTextContent(
-            'RoadsJunctionsSignsMarkingsRemoveOptions',
+            'RoadsJunctionsSignsMarkingsRemoveServiceOptions',
         );
         expect(
             screen.getByRole('group', { name: 'History controls' }),

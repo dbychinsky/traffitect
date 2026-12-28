@@ -11,7 +11,7 @@ import type { TrafficElementReference } from '#/traffic/analytics/trafficMetrics
  * Identifies one top-level editor tool family exposed by the HUD.
  */
 export type HudToolCategory =
-    'demolition' | 'junctions' | 'markings' | 'roads' | 'signs';
+    'demolition' | 'junctions' | 'markings' | 'roads' | 'service' | 'signs';
 
 /**
  * Identifies a selectable scene object without duplicating its domain data.
@@ -105,7 +105,9 @@ export type HudToolId =
     | 'word-yield-ahead'
     | 'word-slow'
     | 'word-only'
+    | 'demolish-depot'
     | 'demolish-road'
+    | 'place-depot'
     | 'road-asymmetric-five-lane'
     | 'road-asymmetric-three-lane'
     | 'road-four-lane'

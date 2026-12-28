@@ -1,3 +1,4 @@
+import { useDepotToolStore } from '#/state/depotToolStore';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 import { useVehicleRoutingStore } from '#/state/vehicleRoutingStore';
 
@@ -33,7 +34,10 @@ export function useMobileTargeting(): boolean {
         (state) => state.selectionMode,
     );
 
+    const depotToolMode = useDepotToolStore((state) => state.mode);
+
     return (
+        depotToolMode !== null ||
         isRoadToolActive ||
         isRoadRemovalToolActive ||
         trafficSignEditMode !== null ||

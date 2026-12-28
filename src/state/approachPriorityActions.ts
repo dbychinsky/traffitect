@@ -7,7 +7,7 @@ import {
 import { setApproachControl } from '#/roads/markings/roadMarkingConfiguration';
 import { buildLaneGraph } from '#/traffic/lanes/laneGraph';
 import { createTrafficSignPlacements } from '#/traffic/signs/trafficSignPlacement';
-import { useRoadEditorStore } from '#/state/roadEditorStore';
+import { pushHistoryEntry, useRoadEditorStore } from '#/state/roadEditorStore';
 import { useApproachPriorityStore } from '#/state/approachPriorityStore';
 
 /**
@@ -40,7 +40,7 @@ export function assignApproachPriority(control: TrafficSignType | null): void {
     if (signNetwork === null || signNetwork === editor.network) return;
     useRoadEditorStore.setState({
         network: signNetwork,
-        undoStack: [...editor.undoStack, editor.network],
+        undoStack: pushHistoryEntry(editor.undoStack, editor),
         redoStack: [],
     });
 }

@@ -119,6 +119,8 @@ export function TouchConstructionInput(): ReactElement | null {
         if (isMobileTargetingActive) {
             return;
         }
+        // The next tool must receive the target even if the camera did not move.
+        latestCrosshairPoint.current = null;
         setTouchConstructionPoint(null);
         useTouchPointerPresentationStore.getState().clearScreenPoint();
         useTouchPointerPresentationStore.getState().clearTargetPoint();

@@ -573,3 +573,12 @@ async function attachCanvasScreenshot(
         contentType: 'image/png',
     });
 }
+
+/**
+ * Reads placed depots with their resolved road access.
+ */
+export async function inspectDepots(
+    page: Page,
+): Promise<readonly E2EDepotSnapshot[]> {
+    return page.evaluate(() => window.traffitect?.inspectDepots() ?? []);
+}

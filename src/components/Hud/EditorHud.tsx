@@ -12,6 +12,7 @@ import { useEditorToolActions } from '#/components/Hud/useEditorToolActions';
 import { useSimulationControl } from '#/components/Hud/useSimulationControl';
 import { useLaneConnectorStore } from '#/state/laneConnectorStore';
 import { useApproachPriorityStore } from '#/state/approachPriorityStore';
+import { useDepotToolStore } from '#/state/depotToolStore';
 import styles from './EditorHud.module.css';
 
 /**
@@ -153,7 +154,13 @@ function useEditorKeyboardShortcuts(
                 selectCategory(category);
                 return;
             }
+            const depotTool = useDepotToolStore.getState();
+            if (event.key.toLowerCase() === 'r' && depotTool.mode === 'place') {
+                depotTool.rotate(event.shiftKey ? -1 : 1);
+                return;
+            }
             if (event.key.toLowerCase() === 'r') {
+                depotTool.deactivate();
                 useLaneConnectorStore.getState().deactivate();
                 useApproachPriorityStore.getState().deactivate();
                 activateRoadTool();
@@ -168,6 +175,10 @@ function useEditorKeyboardShortcuts(
                 return;
             }
             if (event.key !== 'Escape') {
+                return;
+            }
+            if (depotTool.mode !== null) {
+                depotTool.deactivate();
                 return;
             }
             if (useLaneConnectorStore.getState().isActive) {

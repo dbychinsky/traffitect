@@ -36,7 +36,7 @@ describe('game mode switching', () => {
 
     it('loads a separate copy of the scenario and preserves Sandbox history', () => {
         const sandbox = createRoadNetwork();
-        const older = createRoadNetwork();
+        const older = { depots: [], network: createRoadNetwork() };
         useRoadEditorStore.setState({
             network: sandbox,
             undoStack: [older],

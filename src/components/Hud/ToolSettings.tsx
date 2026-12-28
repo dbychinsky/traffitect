@@ -64,6 +64,7 @@ import {
 } from '#/state/laneMovementEditing';
 import { useLaneConnectorStore } from '#/state/laneConnectorStore';
 import { useApproachPriorityStore } from '#/state/approachPriorityStore';
+import { useDepotToolStore } from '#/state/depotToolStore';
 import { assignApproachPriority } from '#/state/approachPriorityActions';
 import {
     getApproachControls,
@@ -125,6 +126,9 @@ export function ToolSettings({
     }
     if (category === 'roads') {
         return <RoadSettings layout={layout} />;
+    }
+    if (category === 'service' && selectedTool === 'place-depot') {
+        return <DepotSettings layout={layout} />;
     }
     if (category === 'junctions' && selectedTool === 'lane-connector') {
         return <LaneConnectorSettings layout={layout} />;
@@ -996,6 +1000,52 @@ function getPlacementErrorMessage(
         case 'too-far-from-junction':
             return 'Too far from the junction.';
     }
+}
+
+function DepotSettings({
+    layout,
+}: {
+    readonly layout: 'desktop' | 'mobile';
+}): ReactElement {
+    const rotationSteps: number = useDepotToolStore(
+        (state) => state.rotationSteps,
+    );
+    const resetRotation = useDepotToolStore((state) => state.resetRotation);
+    const rotate = useDepotToolStore((state) => state.rotate);
+
+    return (
+        <SettingsPanel layout={layout} title="Depot rotation">
+            <div className={styles.segmented}>
+                <ActionButton
+                    isActive={false}
+                    label="Rotate depot left"
+                    onClick={() => rotate(1)}
+                >
+                    ↺ 15°
+                </ActionButton>
+                <ActionButton
+                    isActive={false}
+                    label="Rotate depot right"
+                    onClick={() => rotate(-1)}
+                >
+                    ↻ 15°
+                </ActionButton>
+                <ActionButton
+                    isActive={false}
+                    isDisabled={rotationSteps === 0}
+                    label="Face the road"
+                    onClick={resetRotation}
+                >
+                    Face road
+                </ActionButton>
+            </div>
+            {layout === 'desktop' ? (
+                <p className={styles.crosswalkInstruction}>
+                    Press R or Shift+R to rotate.
+                </p>
+            ) : null}
+        </SettingsPanel>
+    );
 }
 
 function SignSettings({

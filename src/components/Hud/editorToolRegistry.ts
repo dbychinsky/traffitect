@@ -41,6 +41,7 @@ export const HUD_TOOL_CATEGORIES: readonly HudToolCategoryDefinition[] =
         { icon: 'stop-sign', id: 'signs' },
         { icon: 'markings', id: 'markings' },
         { icon: 'remove', id: 'demolition' },
+        { icon: 'depot', id: 'service' },
     ]);
 
 /**
@@ -194,6 +195,20 @@ export const HUD_TOOLS: readonly HudToolDefinition[] = Object.freeze([
         label: 'Remove road section',
         shortLabel: 'Road',
     },
+    {
+        category: 'demolition',
+        icon: 'depot',
+        id: 'demolish-depot',
+        label: 'Remove depot',
+        shortLabel: 'Depot',
+    },
+    {
+        category: 'service',
+        icon: 'depot',
+        id: 'place-depot',
+        label: 'Road service depot',
+        shortLabel: 'Depot',
+    },
 ]);
 
 /**
@@ -209,6 +224,8 @@ export function getHudCategoryLabel(category: HudToolCategory): string {
             return 'Markings';
         case 'roads':
             return 'Roads';
+        case 'service':
+            return 'Service';
         case 'signs':
             return 'Signs';
     }

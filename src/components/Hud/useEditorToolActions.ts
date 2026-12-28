@@ -21,6 +21,7 @@ import {
 } from '#/state/hudStore';
 import { useLaneConnectorStore } from '#/state/laneConnectorStore';
 import { useApproachPriorityStore } from '#/state/approachPriorityStore';
+import { useDepotToolStore } from '#/state/depotToolStore';
 
 interface EditorToolActionsOptions {
     readonly closeCatalogueAfterToolSelection?: boolean;
@@ -75,6 +76,7 @@ export function useEditorToolActions(
     function clearActiveEditor(): void {
         useLaneConnectorStore.getState().deactivate();
         useApproachPriorityStore.getState().deactivate();
+        useDepotToolStore.getState().deactivate();
         deactivateRoadTool();
         selectCrosswalkEditMode(null);
         selectTrafficSignMode(null);
@@ -88,9 +90,12 @@ export function useEditorToolActions(
 
         const rememberedToolId: HudToolId | undefined =
             lastToolByCategory[category];
-        const rememberedTool: HudToolDefinition | undefined = getHudTools(
-            category,
-        ).find((tool) => tool.id === rememberedToolId);
+        const tools: readonly HudToolDefinition[] = getHudTools(category);
+        // A single tool needs no choice.
+        const rememberedTool: HudToolDefinition | undefined =
+            tools.length === 1
+                ? tools[0]
+                : tools.find((tool) => tool.id === rememberedToolId);
 
         if (
             activeCategory !== category &&
@@ -145,6 +150,10 @@ export function useEditorToolActions(
                 .selectCrosswalkEditMode('place-crosswalk');
         } else if (tool.id === 'demolish-road') {
             selectRoadRemovalTool();
+        } else if (tool.id === 'demolish-depot') {
+            useDepotToolStore.getState().activate('remove');
+        } else if (tool.id === 'place-depot') {
+            useDepotToolStore.getState().activate('place');
         } else {
             selectTrafficSignMode(tool.id === 'sign-stop' ? 'stop' : 'yield');
         }

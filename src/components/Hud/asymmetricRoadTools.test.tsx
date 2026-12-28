@@ -66,7 +66,14 @@ describe('asymmetric road catalogue entries', () => {
             'Five-lane road 2+3',
         ]);
         expect(new Set(HUD_TOOLS.map((tool) => tool.category))).toEqual(
-            new Set(['junctions', 'roads', 'markings', 'signs', 'demolition']),
+            new Set([
+                'junctions',
+                'roads',
+                'markings',
+                'signs',
+                'demolition',
+                'service',
+            ]),
         );
     });
 

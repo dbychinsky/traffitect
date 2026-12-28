@@ -68,7 +68,8 @@ If the selected segment is six metres or shorter, the whole segment is removed.
 
 ## Undo and Redo
 
-Undo and redo operate on committed road actions.
+Undo and redo operate on committed road actions and on
+[depots](./road-service-depot.md).
 Undo restores the previous road network snapshot, including its nodes and
 connections.
 A new road action after undo clears the redo history.

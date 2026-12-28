@@ -57,7 +57,8 @@ large panel despite being contextual operations.
   The last two open the Traffic and Traffic statistics windows.
   The layers button beside them shows the traffic flow overlay.
 - Top centre: legend of the traffic flow overlay while it is on.
-- Bottom centre: tool dock with Roads, Junctions, Signs, Markings, and Remove.
+- Bottom centre: tool dock with Roads, Junctions, Signs, Markings, Remove, and
+  Service.
 - Above the dock: the catalogue of the open category and the settings of the
   active tool.
 - Bottom-right: History panel.
@@ -108,7 +109,8 @@ Escape first cancels a construction draft, then exits an active editor mode,
 then closes the contextual catalogue.
 Ctrl+Z, Ctrl+Y, R, and curved-road Enter behavior remain available.
 P starts, pauses, or resumes the simulation.
-The keys 1 to 5 open the tool categories.
+The keys 1 to 6 open the tool categories.
+While a depot is being placed, R and Shift+R rotate it.
 
 ## Tool Selection Hierarchy
 

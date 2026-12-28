@@ -15,13 +15,19 @@ import {
     requireString,
     type ParseRoadNetworkOptions,
 } from '#/persistence/roadNetworkFile';
+import { parseDepots } from '#/persistence/depotFile';
+import type { RoadServiceDepot } from '#/roadService/depot';
 import type { RoadNetwork } from '#/roads/network';
 
 /**
  * Describes the content of an imported map file.
  */
 export type MapFile =
-    | { readonly kind: 'road-network'; readonly network: RoadNetwork }
+    | {
+          readonly depots: readonly RoadServiceDepot[];
+          readonly kind: 'road-network';
+          readonly network: RoadNetwork;
+      }
     | { readonly kind: 'scenario'; readonly scenario: ScenarioDefinition };
 
 const MAP_FILE_FORMAT: string = 'traffitect-map';
@@ -42,12 +48,16 @@ const RELATIONSHIP_KINDS: readonly ScenarioTrafficRelationshipKind[] = [
 ];
 
 /**
- * Serializes a road network as a map file.
+ * Serializes roads and depots without a scenario as a map file.
  */
-export function serializeRoadNetworkFile(network: RoadNetwork): string {
+export function serializeRoadNetworkFile(
+    network: RoadNetwork,
+    depots: readonly RoadServiceDepot[] = [],
+): string {
     return serializeMapFile({
         kind: 'road-network',
         network: createExportableRoadNetwork(network),
+        depots,
     });
 }
 
@@ -55,12 +65,14 @@ export function serializeRoadNetworkFile(network: RoadNetwork): string {
  * Serializes a complete scenario as a map file.
  */
 export function serializeScenarioFile(scenario: ScenarioDefinition): string {
-    const { initialCamera, initialNetwork, ...definition } = scenario;
+    const { initialCamera, initialDepots, initialNetwork, ...definition } =
+        scenario;
 
     return serializeMapFile({
         kind: 'scenario',
         scenario: { ...definition, camera: initialCamera },
         network: createExportableRoadNetwork(initialNetwork),
+        depots: initialDepots,
     });
 }
 
@@ -78,6 +90,7 @@ export function parseMapFile(
 
     if (value.format === undefined) {
         return {
+            depots: [],
             kind: 'road-network',
             network: parseRoadNetwork(value, options),
         };
@@ -87,6 +100,7 @@ export function parseMapFile(
     switch (value.kind) {
         case 'road-network':
             return {
+                depots: parseDepots(value.depots),
                 kind: 'road-network',
                 network: parseRoadNetwork(
                     requireRecord(value.network, 'network'),
@@ -150,6 +164,7 @@ export function parseScenarioValue(
         ...(scenario.goals === undefined
             ? {}
             : { goals: parseGoals(scenario.goals) }),
+        initialDepots: parseDepots(value.depots),
         initialNetwork: parseRoadNetwork(
             requireRecord(value.network, 'network'),
             options,

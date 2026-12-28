@@ -1,4 +1,8 @@
 import { useEffect, type ReactElement } from 'react';
+import {
+    describeDepotPlacementError,
+    useDepotPlacementPreview,
+} from '#/state/depotActions';
 import { describeRoadPreviewRejection } from '#/state/roadEditMessages';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 import styles from './RoadEditNotice.module.css';
@@ -14,7 +18,7 @@ interface RoadEditNoticeProps {
 }
 
 /**
- * Explains why a road preview or a road removal is rejected.
+ * Explains why a road preview, a depot preview, or a road removal is rejected.
  *
  * The same component serves the desktop and mobile HUDs, so both layouts show
  * the same wording.
@@ -33,7 +37,11 @@ export function RoadEditNotice({
             ? describeRoadPreviewRejection(state.draft.previewValidation.reason)
             : null,
     );
-    const message: string | null = previewRejection ?? editNotice;
+    const depotError = useDepotPlacementPreview()?.error ?? null;
+    const message: string | null =
+        depotError === null
+            ? (previewRejection ?? editNotice)
+            : describeDepotPlacementError(depotError);
 
     useEffect(() => {
         if (editNotice === null) {

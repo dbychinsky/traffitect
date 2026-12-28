@@ -10,6 +10,7 @@ import { DEFAULT_MAP_SETTINGS } from '#/config/regions/regionConfig';
 import {
     MAXIMUM_HISTORY_ENTRIES,
     useRoadEditorStore,
+    type MapSnapshot,
     type RoadEditorState,
 } from '#/state/roadEditorStore';
 import type { RoadPoint, RoadPreviewValidation } from '#/roads/model';
@@ -80,8 +81,11 @@ describe('useRoadEditorStore', () => {
     });
 
     it('drops the oldest Undo snapshots beyond the history limit', () => {
-        const marker: RoadNetwork = createRoadNetwork();
-        const fullStack: readonly RoadNetwork[] = Array.from(
+        const marker: MapSnapshot = {
+            depots: [],
+            network: createRoadNetwork(),
+        };
+        const fullStack: readonly MapSnapshot[] = Array.from(
             { length: MAXIMUM_HISTORY_ENTRIES },
             () => marker,
         );

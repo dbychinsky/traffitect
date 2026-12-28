@@ -77,6 +77,8 @@ import { LaneConnectorOverlay } from '#/scene/roads/LaneConnectorOverlay';
 import { applyLaneConnectorSelection } from '#/state/laneConnectorActions';
 import { findLaneConnectorSelection } from '#/state/laneConnectorSelection';
 import { useLaneConnectorStore } from '#/state/laneConnectorStore';
+import { applyDepotTool } from '#/state/depotActions';
+import { useDepotToolStore } from '#/state/depotToolStore';
 import { useApproachPriorityStore } from '#/state/approachPriorityStore';
 import { useTouchGestureStore } from '#/state/touchGestureStore';
 import { findApproachPrioritySelection } from '#/state/approachPrioritySelection';
@@ -173,6 +175,7 @@ export function RoadEditorInput(): ReactElement {
         useRoadEditorStore((state) => state.selectLaneMovementOwner);
     const draft: RoadDraft | null = useRoadEditorStore((state) => state.draft);
     const network: RoadNetwork = useRoadEditorStore((state) => state.network);
+    const depotToolMode = useDepotToolStore((state) => state.mode);
     const activeCategory = useHudStore((state) => state.activeCategory);
     const selectHudObject = useHudStore((state) => state.selectObject);
     const isInspectingTraffic: boolean = useTrafficInspection();
@@ -349,6 +352,11 @@ export function RoadEditorInput(): ReactElement {
                 return;
             }
 
+            if (depotToolMode !== null) {
+                useDepotToolStore.getState().setTargetPoint(pointerPoint);
+                return;
+            }
+
             if (
                 activeCategory === 'junctions' &&
                 !isLaneConnectorActive &&
@@ -454,6 +462,7 @@ export function RoadEditorInput(): ReactElement {
         [
             activeCategory,
             crosswalkEditMode,
+            depotToolMode,
             draft,
             isApproachPriorityActive,
             isInspectingTraffic,
@@ -515,6 +524,7 @@ export function RoadEditorInput(): ReactElement {
         updateHoveredSelection(mobileTargetPoint);
     }, [
         crosswalkEditMode,
+        depotToolMode,
         draft,
         interfaceLayout,
         isLaneMovementToolActive,
@@ -640,6 +650,11 @@ export function RoadEditorInput(): ReactElement {
         }
 
         const pointerPoint: RoadPoint = toRoadPoint(event);
+
+        if (depotToolMode !== null && selectionMode === 'none') {
+            applyDepotTool(pointerPoint);
+            return;
+        }
 
         if (isLaneConnectorActive) {
             const selection = findLaneConnectorSelection(

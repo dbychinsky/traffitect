@@ -795,7 +795,10 @@ vehicle data.
 ### State Management
 
 - `src/state/viewStore.ts` contains the typed Zustand store for scene readiness.
-- `src/state/roadEditorStore.ts` owns the draft state and the road network.
+- `src/state/roadEditorStore.ts` owns the draft state, the road network, and the depots.
+  Its history entries are `MapSnapshot` objects with both.
+- `src/state/depotToolStore.ts` holds the transient depot tool state, and
+  `depotActions.ts` derives the preview and applies the tool.
 - `src/state/roadEditorHelpers.ts` contains pure preview, snapping, and magnet
   calculations used by the store actions.
 - `src/state/hudStore.ts` stores only the selected HUD category, tool, and scene
@@ -813,6 +816,14 @@ vehicle data.
 - `vehicleRoutingStore` contains route UI state only.
   It does not own LaneGraph data or simulation state.
   The lane graph is rebuilt from the current `RoadNetwork` when required.
+
+### Road Service
+
+- `src/roadService/` owns the depot model, its placement rules, and its road
+  access.
+  It reads road geometry but does not change the road network or the lane graph.
+- `src/scene/roadService/` renders depots and the placement preview.
+- See [Road Service Depot](../features/road-service-depot.md).
 
 ### Shared Values
 

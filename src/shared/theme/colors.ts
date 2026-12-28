@@ -3,6 +3,11 @@
  */
 export const sceneColors = {
     background: '#18232d',
+    depotAccent: '#e8892f',
+    depotDoor: '#8b949a',
+    depotRoof: '#aeb6ba',
+    depotWall: '#cfccc0',
+    depotWindow: '#48647a',
     ground: '#53616a',
     road: '#585858',
     roadAsphaltTint: '#ffffff',

@@ -18,6 +18,12 @@ import {
 } from '#/state/vehicleRoutingStore';
 import styles from './MobileToolActions.module.css';
 import type { PavementWordSelection } from '#/roads/markings/pavementWordPlacement';
+import {
+    applyDepotTool,
+    useDepotPlacementPreview,
+    useDepotRemovalTarget,
+} from '#/state/depotActions';
+import { useDepotToolStore } from '#/state/depotToolStore';
 import { useLaneConnectorStore } from '#/state/laneConnectorStore';
 
 interface MobileToolAction {
@@ -71,6 +77,9 @@ function useMobileToolAction(): MobileToolAction | null {
     const isLaneConnectorActive = useLaneConnectorStore(
         (state) => state.isActive,
     );
+    const depotToolMode = useDepotToolStore((state) => state.mode);
+    const depotPlacement = useDepotPlacementPreview();
+    const depotRemovalTarget = useDepotRemovalTarget();
     const trafficSignEditMode: TrafficSignEditMode | null = useRoadEditorStore(
         (state) => state.trafficSignEditMode,
     );
@@ -168,6 +177,27 @@ function useMobileToolAction(): MobileToolAction | null {
 
     if (isLaneConnectorActive) {
         return null;
+    }
+
+    if (depotToolMode !== null) {
+        const isPlacing: boolean = depotToolMode === 'place';
+
+        return {
+            canApply: isPlacing
+                ? depotPlacement?.error === null
+                : depotRemovalTarget !== null,
+            instruction: isPlacing
+                ? 'Position the depot beside a road'
+                : depotRemovalTarget === null
+                  ? 'Position a depot target'
+                  : 'Review the highlighted depot',
+            label: isPlacing ? 'Place depot' : 'Remove depot',
+            onApply: () => {
+                if (targetPoint !== null) {
+                    applyDepotTool(targetPoint);
+                }
+            },
+        };
     }
 
     if (trafficSignEditMode !== null) {

@@ -8,6 +8,16 @@ interface E2EScreenPoint {
     readonly y: number;
 }
 
+interface E2EDepotSnapshot {
+    readonly driveways: readonly {
+        readonly kind: string;
+        readonly segmentId: string;
+    }[];
+    readonly id: string;
+    readonly position: E2ERoadPoint;
+    readonly rotationRadians: number;
+}
+
 interface E2ERoadEditorSnapshot {
     readonly selectedRoadProfile: string;
     readonly selectedRoadShape: 'straight' | 'curved';
@@ -295,6 +305,7 @@ interface E2EVehiclePerformanceControls {
 interface E2ETraffitectDevTools {
     readonly exportNetwork: () => string;
     readonly projectRoadPoint: (point: E2ERoadPoint) => E2EScreenPoint | null;
+    readonly inspectDepots: () => readonly E2EDepotSnapshot[];
     readonly inspectRoadEditor: () => E2ERoadEditorSnapshot;
     readonly inspectRoadNetwork: () => E2ERoadNetworkSnapshot;
     readonly inspectTrafficSession: () => E2ETrafficSessionSnapshot | null;

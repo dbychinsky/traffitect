@@ -1,4 +1,5 @@
 import { createExportableRoadNetwork } from '#/persistence/roadNetworkFile';
+import { resolveDepotDriveways } from '#/roadService/depotPlacement';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 import { type RoadPoint, type RoadProfile } from '#/roads/model';
 import type { RoadShape } from '#/state/roadEditorStore';
@@ -30,6 +31,10 @@ export interface TraffitectDevTools {
      * Returns detached read-only editor state for browser assertions.
      */
     readonly inspectRoadEditor: () => DevRoadEditorSnapshot;
+    /**
+     * Returns detached depots with their resolved road access.
+     */
+    readonly inspectDepots: () => readonly DevDepotSnapshot[];
     /**
      * Returns detached road topology and lane graph data for browser assertions.
      */
@@ -80,6 +85,19 @@ export interface DevLaneConnectionSnapshot {
     readonly targetLaneId: string;
     readonly nodeId: string;
     readonly movement: LaneMovementType;
+}
+
+/**
+ * Describes a depot and the road segment behind each connected gate.
+ */
+export interface DevDepotSnapshot {
+    readonly driveways: readonly {
+        readonly kind: string;
+        readonly segmentId: string;
+    }[];
+    readonly id: string;
+    readonly position: RoadPoint;
+    readonly rotationRadians: number;
 }
 
 /**
@@ -142,6 +160,18 @@ export function registerDevNetworkExport(): void {
         exportNetwork: exportRoadNetworkJson,
         projectRoadPoint: (point: RoadPoint) =>
             roadPointProjector?.(point) ?? null,
+        inspectDepots: () => {
+            const { depots, network } = useRoadEditorStore.getState();
+
+            return depots.map((depot) => ({
+                driveways: resolveDepotDriveways(network, depot).map(
+                    ({ kind, road }) => ({ kind, segmentId: road.segmentId }),
+                ),
+                id: depot.id,
+                position: { ...depot.position },
+                rotationRadians: depot.rotationRadians,
+            }));
+        },
         inspectRoadNetwork: (): DevRoadNetworkSnapshot => {
             const network = useRoadEditorStore.getState().network;
             const graph = buildLaneGraph(network);

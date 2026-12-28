@@ -37,8 +37,37 @@ describe('map files', () => {
         const network = NORTH_VILLAGE.initialNetwork;
 
         expect(parseMapFile(serializeRoadNetworkFile(network))).toEqual({
+            depots: [],
             kind: 'road-network',
             network,
+        });
+    });
+
+    it('round-trips depots of Sandbox and scenario maps', () => {
+        const depots = [
+            {
+                id: 'depot-1',
+                position: { x: 4.25, z: -8 },
+                rotationRadians: 1.5,
+            },
+        ];
+        const scenario = { ...NORTH_VILLAGE, initialDepots: depots };
+
+        expect(
+            parseMapFile(
+                serializeRoadNetworkFile(NORTH_VILLAGE.initialNetwork, depots),
+            ),
+        ).toMatchObject({ depots });
+        expect(parseMapFile(serializeScenarioFile(scenario))).toEqual({
+            kind: 'scenario',
+            scenario,
+        });
+    });
+
+    it('opens earlier files without depots', () => {
+        expect(parseMapFile(editFile({ depots: undefined }))).toEqual({
+            kind: 'scenario',
+            scenario: NORTH_VILLAGE,
         });
     });
 
@@ -46,6 +75,7 @@ describe('map files', () => {
         const network = NORTH_VILLAGE.initialNetwork;
 
         expect(parseMapFile(JSON.stringify(network))).toEqual({
+            depots: [],
             kind: 'road-network',
             network,
         });
@@ -74,6 +104,21 @@ describe('map files', () => {
         [editFile({ version: 2 }), 'version is not supported'],
         [editFile({ kind: 'other' }), 'kind is not supported'],
         [editFile({ network: null }), 'network must be an object'],
+        [editFile({ depots: {} }), 'depots must be a list'],
+        [
+            editFile({ depots: [{ id: 'a', position: { x: 0 } }] }),
+            'depots[0].position.z',
+        ],
+        [
+            editFile({
+                depots: ['a', 'a'].map((id) => ({
+                    id,
+                    position: { x: 0, z: 0 },
+                    rotationRadians: 0,
+                })),
+            }),
+            'depots must have unique ids',
+        ],
         [editScenario({ name: '' }), 'scenario.name'],
         [
             editScenario({ camera: { position: [1, 2], target: [0, 0, 0] } }),

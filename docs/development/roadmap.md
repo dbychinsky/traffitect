@@ -240,12 +240,18 @@ Before enabling autonomous lane changes in Sandbox or North Village:
 - Scores, saved results, further scenarios, and construction costs are not
   implemented and require separate approval.
 
-## Planned direction: road service
+## 022 - Road service
+
+- 022.1: A basic depot with a building, four parking spaces, an entrance, and an
+  exit can be placed beside a road, removed, and saved.
+  Complete.
+  See [Road Service Depot](../features/road-service-depot.md).
+
+### Planned direction
 
 These mechanics are planned but not designed, scheduled, or implemented.
 Each one requires a separate request:
 
-- A transport depot as the base of the road service.
 - Road crews that travel to work sites.
 - Temporary construction camps near larger works.
 - Road works that take simulated time instead of finishing instantly.

@@ -166,6 +166,10 @@ Both tests take a few minutes each and can run together:
 npx playwright test e2e/autonomous-lane-changes-gameplay.desktop.spec.ts --project=chromium-desktop --workers=2 --fully-parallel
 ```
 
+`e2e/road-service-depot.desktop.spec.ts` checks the depot preview, rotation,
+placement, road access, removal, Undo, Redo, and a saved map.
+`e2e/road-service-depot.mobile.spec.ts` covers placement and removal by touch.
+
 `e2e/junction-angle.desktop.spec.ts` checks that the editor explains and rejects
 a road that joins another road at less than 20 degrees.
 
@@ -211,6 +215,8 @@ state.
 `window.traffitect.inspectRoadNetwork()` reports detached node and segment
 topology, physical lanes, candidate and effective lane connections, trajectory
 issues, and unavailable movement configuration keys.
+`window.traffitect.inspectDepots()` reports depots and the road segment behind
+each driveway.
 `window.traffitect.inspectTrafficSession()` reports detached active vehicle
 positions and routes, completed routes, automatic spawn attempts, observed
 connections, junction admission metrics, conflicting connections, and blocking

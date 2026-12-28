@@ -5,6 +5,7 @@ import { BuildAreaBoundary } from '#/scene/BuildAreaBoundary';
 import { SceneErrorBoundary } from '#/scene/SceneErrorBoundary';
 import { MapCameraControls } from '#/scene/camera/MapCameraControls';
 import { LaneOverlay } from '#/scene/lanes/LaneOverlay';
+import { RoadServiceDepots } from '#/scene/roadService/RoadServiceDepots';
 import { RoadEditorInput } from '#/scene/roads/RoadEditorInput';
 import { RoadNetwork } from '#/scene/roads/RoadNetwork';
 import { RouteOverlay } from '#/scene/routing/RouteOverlay';
@@ -31,6 +32,7 @@ function SceneContent({
     isLaneOverlayVisible,
     isTrafficLocationsVisible,
 }: SceneContentProps): ReactElement {
+    const depots = useRoadEditorStore((state) => state.depots);
     const network = useRoadEditorStore((state) => state.network);
 
     useEffect(() => {
@@ -56,6 +58,9 @@ function SceneContent({
                 <RoadNetwork
                     isTrafficLocationsVisible={isTrafficLocationsVisible}
                 />
+            </SceneErrorBoundary>
+            <SceneErrorBoundary label="Road service" resetKey={depots}>
+                <RoadServiceDepots />
             </SceneErrorBoundary>
             <SceneErrorBoundary label="Vehicle traffic" resetKey={network}>
                 <RouteOverlay />
