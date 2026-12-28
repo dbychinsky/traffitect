@@ -1,9 +1,5 @@
 import { Matrix4, type BufferGeometry } from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import {
-    box,
-    cylinder,
-} from '#/scene/roadService/vehicles/serviceVehicleGeometry';
+import { assembleModel, block, box, cylinder } from '#/scene/models/modelParts';
 import { sceneColors } from '#/shared/theme/colors';
 
 /**
@@ -16,7 +12,7 @@ const ORANGE: string = sceneColors.serviceVehicleBeacon;
 const WHITE: string = sceneColors.serviceVehicleLight;
 const DARK: string = sceneColors.serviceVehicleDark;
 
-const ROUND_SEGMENTS: number = 10;
+const ROUND_SEGMENTS: number = 12;
 const STRIPE_COUNT: number = 8;
 const STRIPE_WIDTH: number = 0.05;
 /** Centre of the diamond face of the sign above the ground. */
@@ -43,7 +39,7 @@ const PART_FACTORIES: Readonly<
  *
  * The front faces positive x, as for vehicles. The origin is on the ground
  * below the centre. Colours come from vertices, so one geometry with
- * `serviceVehicleMaterial` is ready for an `InstancedMesh`. Do not dispose or
+ * `miniatureMaterial` is ready for an `InstancedMesh`. Do not dispose or
  * change it.
  */
 export function getWorkZoneObjectGeometry(
@@ -52,9 +48,7 @@ export function getWorkZoneObjectGeometry(
     const existing: BufferGeometry | undefined = geometries.get(kind);
     if (existing !== undefined) return existing;
 
-    const parts: readonly BufferGeometry[] = PART_FACTORIES[kind]();
-    const geometry: BufferGeometry = mergeGeometries([...parts]);
-    parts.forEach((part) => part.dispose());
+    const geometry: BufferGeometry = assembleModel(PART_FACTORIES[kind]());
     geometries.set(kind, geometry);
 
     return geometry;
@@ -62,10 +56,10 @@ export function getWorkZoneObjectGeometry(
 
 function createTrafficConeParts(): readonly BufferGeometry[] {
     return [
-        box(DARK, [0.13, 0.015, 0.13], [0, 0.0075, 0]),
-        coneRing(ORANGE, 0.015, 0.075, 0.048, 0.034),
-        coneRing(WHITE, 0.075, 0.115, 0.034, 0.025),
-        coneRing(ORANGE, 0.115, 0.175, 0.025, 0.011),
+        block(ORANGE, [0.13, 0.02, 0.13], [0, 0.01, 0]),
+        coneRing(ORANGE, 0.02, 0.07, 0.05, 0.037),
+        coneRing(WHITE, 0.07, 0.115, 0.037, 0.026),
+        coneRing(ORANGE, 0.115, 0.178, 0.026, 0.013),
     ];
 }
 
@@ -113,7 +107,7 @@ function createRoadWorkSignParts(): readonly BufferGeometry[] {
 
 function createWarningBeaconParts(): readonly BufferGeometry[] {
     return [
-        box(DARK, [0.075, 0.034, 0.075], [0, 0.017, 0]),
+        block(DARK, [0.075, 0.034, 0.075], [0, 0.017, 0]),
         cylinder(
             ORANGE,
             BEACON_LENS_RADIUS,

@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { Box3, Mesh, type Group, type Object3D } from 'three';
 import {
     createVehicleModelPool,
+    getVehiclePaintIndex,
     hideVehicleModel,
     setVehicleModelSignals,
     setVehicleModelType,
     type VehicleModelSlot,
     type VehicleModelPool,
 } from '#/scene/vehicles/models/vehicleModelFactory';
+import { VEHICLE_GROUND_Y } from '#/scene/vehicles/models/vehicleBodyGeometry';
 import { SIGNALS_OFF } from '#/traffic/vehicles/signals/vehicleSignals';
 import {
     getVehicleTypeDefinition,
@@ -170,8 +172,39 @@ describe('vehicleModelFactory', () => {
         expect(sedanBounds.max.x - sedanBounds.min.x).toBeGreaterThan(
             hatchbackBounds.max.x - hatchbackBounds.min.x,
         );
-        expect(getMesh(slot.sedan, 'sedan-hood').position.x).toBeGreaterThan(0);
-        expect(getMesh(slot.sedan, 'sedan-trunk').position.x).toBeLessThan(0);
+    });
+
+    it('draws each body as one mesh that stands on the road', () => {
+        const slot: VehicleModelSlot = createVehicleModelPool(1).slots[0];
+
+        for (const typeId of ['hatchback', 'sedan'] as const) {
+            const body: Mesh = slot.bodies[typeId];
+            const visibleMeshes: Object3D[] = slot[typeId].children.filter(
+                (child) => child.visible,
+            );
+
+            expect(visibleMeshes).toEqual([body]);
+            expect(getBounds(slot[typeId]).min.y).toBeCloseTo(VEHICLE_GROUND_Y);
+        }
+    });
+
+    it('keeps the paint of a vehicle when it moves to another slot', () => {
+        const [first, second] = createVehicleModelPool(2).slots;
+
+        setVehicleModelType(first, 'sedan', 'vehicle-7');
+        setVehicleModelType(second, 'sedan', 'vehicle-7');
+
+        expect(second.bodies.sedan.geometry).toBe(first.bodies.sedan.geometry);
+    });
+
+    it('spreads the paints over consecutive vehicles', () => {
+        const paints: ReadonlySet<number> = new Set(
+            Array.from({ length: 60 }, (_, index) =>
+                getVehiclePaintIndex(`vehicle-${index}`, 10),
+            ),
+        );
+
+        expect(paints.size).toBeGreaterThanOrEqual(8);
     });
 });
 

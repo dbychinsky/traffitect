@@ -212,8 +212,7 @@ function TrafficSignalHead({
                 >
                     <meshStandardMaterial
                         color={sceneColors.trafficSignalPole}
-                        metalness={0.75}
-                        roughness={0.35}
+                        roughness={0.8}
                     />
                 </mesh>
             ) : null}
@@ -232,8 +231,7 @@ function TrafficSignalHead({
                 >
                     <meshStandardMaterial
                         color={sceneColors.trafficSignalPole}
-                        metalness={0.75}
-                        roughness={0.35}
+                        roughness={0.8}
                     />
                 </mesh>
             ) : null}
@@ -260,11 +258,14 @@ function TrafficSignalHead({
                 position={[head.x, head.y, head.z]}
                 rotation-y={placement.rotationY}
             >
-                <mesh geometry={SIGNAL_HOUSING_GEOMETRY} dispose={null}>
+                <mesh
+                    castShadow
+                    geometry={SIGNAL_HOUSING_GEOMETRY}
+                    dispose={null}
+                >
                     <meshStandardMaterial
                         color={sceneColors.trafficSignalHousing}
-                        metalness={0.35}
-                        roughness={0.6}
+                        roughness={0.8}
                     />
                 </mesh>
                 {[{ y: 0.075 }, { y: 0 }, { y: -0.075 }].map(({ y }, index) => {

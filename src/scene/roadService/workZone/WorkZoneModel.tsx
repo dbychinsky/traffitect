@@ -7,7 +7,7 @@ import {
     getWorkZoneVehicleHeading,
     WORK_ZONE_CONES,
 } from '#/roadService/workZone';
-import { serviceVehicleMaterial } from '#/scene/roadService/vehicles/serviceVehicleGeometry';
+import { miniatureMaterial } from '#/scene/models/modelParts';
 import { ServiceVehicleModel } from '#/scene/roadService/vehicles/ServiceVehicleModel';
 import { getWorkZoneObjectGeometry } from '#/scene/roadService/workZone/workZoneObjectGeometry';
 
@@ -25,7 +25,7 @@ interface WorkZoneModelProps {
  * Renders the cones of a work zone and the service vehicle between them.
  */
 export function WorkZoneModel({
-    material = serviceVehicleMaterial,
+    material = miniatureMaterial,
     vehicleKind,
     zone,
 }: WorkZoneModelProps): ReactElement {

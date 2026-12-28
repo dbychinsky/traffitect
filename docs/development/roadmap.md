@@ -255,6 +255,9 @@ Before enabling autonomous lane changes in Sandbox or North Village:
   A first version drove the car through the traffic (commit `5c0493e`).
   It was removed, because traffic jams must not delay road works.
   Road works, lane closures, timers, and costs are not implemented.
+- 022.4: Existing models, materials, and light follow the
+  [Stylized Miniature 3D](../game-design/visual-style.md) direction.
+  Complete; physical-device review remains open.
 
 ### Planned direction
 

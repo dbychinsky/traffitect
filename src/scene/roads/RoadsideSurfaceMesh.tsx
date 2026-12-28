@@ -45,7 +45,7 @@ export function RoadsideSurfaceMesh({
     const isSidewalk: boolean = treatment === 'sidewalk';
 
     return (
-        <mesh castShadow geometry={geometry} receiveShadow>
+        <mesh geometry={geometry} receiveShadow>
             <meshStandardMaterial
                 attach={`material-${ROADSIDE_TOP_MATERIAL_INDEX}`}
                 color={

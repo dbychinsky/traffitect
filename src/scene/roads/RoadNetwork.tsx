@@ -148,7 +148,7 @@ const MAGNET_MARKER_OFFSET: number = 0.42;
 const GUIDE_LABEL_GROUND_OFFSET: RoadPoint = { x: -2, z: -2 };
 const ANGLE_LABEL_GROUND_OFFSET: RoadPoint = { x: 0, z: 0 };
 const ROAD_LENGTH_LABEL_PROGRESS: number = 1;
-const ROAD_BLUEPRINT_OPACITY: number = 0.48;
+const ROAD_BLUEPRINT_OPACITY: number = 0.7;
 const ROAD_BLUEPRINT_MARKING_OPACITY: number = 0.9;
 const EMPTY_ROAD_MARKINGS: readonly RoadMarking[] = Object.freeze([]);
 

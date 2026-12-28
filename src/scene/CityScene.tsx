@@ -1,8 +1,10 @@
 import { Canvas, useThree } from '@react-three/fiber';
 import { useEffect, type ReactElement } from 'react';
-import { Vector3 } from 'three';
+import { NoToneMapping, PCFShadowMap, Vector3 } from 'three';
 import { BuildAreaBoundary } from '#/scene/BuildAreaBoundary';
+import { GroundSurface } from '#/scene/GroundSurface';
 import { SceneErrorBoundary } from '#/scene/SceneErrorBoundary';
+import { SceneLighting } from '#/scene/SceneLighting';
 import { MapCameraControls } from '#/scene/camera/MapCameraControls';
 import { LaneOverlay } from '#/scene/lanes/LaneOverlay';
 import { RoadServiceDepots } from '#/scene/roadService/RoadServiceDepots';
@@ -15,7 +17,6 @@ import {
     CAMERA_FIELD_OF_VIEW,
     CAMERA_INITIAL_POSITION,
 } from '#/scene/camera/cameraConstants';
-import { SCENE_VISUAL_SURFACE_SIZE } from '#/scene/sceneConstants';
 import { sceneColors } from '#/shared/theme/colors';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 import { useViewStore } from '#/state/viewStore';
@@ -42,17 +43,8 @@ function SceneContent({
     return (
         <>
             <color attach="background" args={[sceneColors.ground]} />
-            <ambientLight intensity={0.65} />
-            <directionalLight intensity={1.5} position={[8, 14, 6]} />
-            <mesh rotation-x={-Math.PI / 2}>
-                <planeGeometry
-                    args={[
-                        SCENE_VISUAL_SURFACE_SIZE,
-                        SCENE_VISUAL_SURFACE_SIZE,
-                    ]}
-                />
-                <meshBasicMaterial color={sceneColors.ground} />
-            </mesh>
+            <SceneLighting />
+            <GroundSurface />
             <BuildAreaBoundary />
             <SceneErrorBoundary label="Road network" resetKey={network}>
                 <RoadNetwork
@@ -112,6 +104,10 @@ function SceneDevDiagnostics(): null {
     return null;
 }
 
+/** Without tone mapping, a sunlit surface shows its exact colour token. */
+const RENDERER_OPTIONS = { toneMapping: NoToneMapping } as const;
+const SHADOW_OPTIONS = { type: PCFShadowMap } as const;
+
 interface CitySceneProps {
     readonly isLaneOverlayVisible: boolean;
     readonly isTrafficLocationsVisible: boolean;
@@ -133,6 +129,8 @@ export function CityScene({
                 near: 0.1,
                 position: CAMERA_INITIAL_POSITION,
             }}
+            gl={RENDERER_OPTIONS}
+            shadows={SHADOW_OPTIONS}
         >
             <SceneContent
                 isLaneOverlayVisible={isLaneOverlayVisible}

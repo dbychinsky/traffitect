@@ -1,14 +1,12 @@
 import {
-    BoxGeometry,
     Group,
     Mesh,
-    MeshStandardMaterial,
     type BufferGeometry,
     type Intersection,
-    type Material,
     type Raycaster,
 } from 'three';
-import { sceneColors } from '#/shared/theme/colors';
+import { miniatureMaterial } from '#/scene/models/modelParts';
+import { createVehicleBodyGeometries } from '#/scene/vehicles/models/vehicleBodyGeometry';
 import {
     addVehicleSignalLamps,
     applyVehicleSignalLamps,
@@ -26,10 +24,17 @@ import {
     type VehicleTypeId,
 } from '#/traffic/vehicles/vehicleTypes';
 
+type VehicleBodyGeometries = Readonly<
+    Record<VehicleTypeId, readonly BufferGeometry[]>
+>;
+
 /**
  * Contains the two reusable model groups assigned to one pooled vehicle slot.
  */
 export interface VehicleModelSlot {
+    readonly bodies: Readonly<Record<VehicleTypeId, Mesh>>;
+    /** Bodies of each type in every paint, shared by all slots. */
+    readonly bodyGeometries: VehicleBodyGeometries;
     readonly group: Group;
     readonly hatchback: Group;
     /**
@@ -46,46 +51,20 @@ export interface VehicleModelPool {
     readonly slots: readonly VehicleModelSlot[];
 }
 
-interface VehicleModelMaterials {
-    readonly hatchbackBody: MeshStandardMaterial;
-    readonly sedanBody: MeshStandardMaterial;
-    readonly cabin: MeshStandardMaterial;
-    readonly headlight: MeshStandardMaterial;
-    readonly taillight: MeshStandardMaterial;
-}
-
-interface VehicleModelGeometries {
-    readonly body: BufferGeometry;
-    readonly bodyPosition: VehicleModelPosition;
-    readonly cabin: BufferGeometry;
-    readonly cabinPosition: VehicleModelPosition;
-    readonly detail: BufferGeometry;
-    readonly hoodPosition: VehicleModelPosition;
-    readonly light: BufferGeometry;
-    readonly frontLightPosition: VehicleModelPosition;
-    readonly rearLightPosition: VehicleModelPosition;
-    readonly trunkPosition: VehicleModelPosition;
-    readonly window: BufferGeometry;
-    readonly windowPosition: VehicleModelPosition;
-}
-
-type VehicleModelPosition = readonly [number, number, number];
-
 /**
  * Creates a static pool of reusable hatchback and sedan model groups.
  */
 export function createVehicleModelPool(slotCount: number): VehicleModelPool {
-    const materials: VehicleModelMaterials = createVehicleModelMaterials();
     const lampMaterials: VehicleSignalLampMaterials =
         createVehicleSignalLampMaterials();
     const hatchbackDefinition: VehicleTypeDefinition =
         getVehicleTypeDefinition('hatchback');
     const sedanDefinition: VehicleTypeDefinition =
         getVehicleTypeDefinition('sedan');
-    const hatchbackGeometries: VehicleModelGeometries =
-        createHatchbackGeometries(hatchbackDefinition);
-    const sedanGeometries: VehicleModelGeometries =
-        createSedanGeometries(sedanDefinition);
+    const bodyGeometries: VehicleBodyGeometries = {
+        hatchback: createVehicleBodyGeometries(hatchbackDefinition),
+        sedan: createVehicleBodyGeometries(sedanDefinition),
+    };
     const lampGeometries: Readonly<
         Record<VehicleTypeId, VehicleSignalLampGeometries>
     > = {
@@ -96,9 +75,7 @@ export function createVehicleModelPool(slotCount: number): VehicleModelPool {
         { length: Math.max(slotCount, 0) },
         () =>
             createVehicleModelSlot(
-                hatchbackGeometries,
-                sedanGeometries,
-                materials,
+                bodyGeometries,
                 lampMaterials,
                 lampGeometries,
             ),
@@ -109,14 +86,38 @@ export function createVehicleModelPool(slotCount: number): VehicleModelPool {
 
 /**
  * Shows one registered vehicle type in a pooled model slot.
+ *
+ * The paint follows from the vehicle id. A vehicle therefore keeps its colour
+ * when it moves to another slot.
  */
 export function setVehicleModelType(
     slot: VehicleModelSlot,
     vehicleTypeId: VehicleTypeId,
+    vehicleId: string = '',
 ): void {
+    const paints: readonly BufferGeometry[] =
+        slot.bodyGeometries[vehicleTypeId];
+
+    slot.bodies[vehicleTypeId].geometry =
+        paints[getVehiclePaintIndex(vehicleId, paints.length)];
     slot.group.visible = true;
     slot.hatchback.visible = vehicleTypeId === 'hatchback';
     slot.sedan.visible = vehicleTypeId === 'sedan';
+}
+
+/**
+ * Returns a stable paint number for a vehicle id.
+ */
+export function getVehiclePaintIndex(
+    vehicleId: string,
+    paintCount: number,
+): number {
+    let hash: number = 0x811c9dc5;
+    for (let index: number = 0; index < vehicleId.length; index += 1) {
+        hash = Math.imul(hash ^ vehicleId.charCodeAt(index), 0x01000193);
+    }
+
+    return ((hash ^ (hash >>> 15)) >>> 0) % paintCount;
 }
 
 /**
@@ -143,19 +144,18 @@ export function setVehicleModelSignals(
 }
 
 function createVehicleModelSlot(
-    hatchbackGeometries: VehicleModelGeometries,
-    sedanGeometries: VehicleModelGeometries,
-    materials: VehicleModelMaterials,
+    bodyGeometries: VehicleBodyGeometries,
     lampMaterials: VehicleSignalLampMaterials,
     lampGeometries: Readonly<
         Record<VehicleTypeId, VehicleSignalLampGeometries>
     >,
 ): VehicleModelSlot {
-    const hatchback: Group = createHatchbackModel(
-        hatchbackGeometries,
-        materials,
-    );
-    const sedan: Group = createSedanModel(sedanGeometries, materials);
+    const bodies: Readonly<Record<VehicleTypeId, Mesh>> = {
+        hatchback: createBody(bodyGeometries.hatchback[0], 'hatchback-body'),
+        sedan: createBody(bodyGeometries.sedan[0], 'sedan-body'),
+    };
+    const hatchback: Group = createModel(bodies.hatchback, 'hatchback-model');
+    const sedan: Group = createModel(bodies.sedan, 'sedan-model');
     const group: Group = new Group();
 
     group.name = 'vehicle-model-slot';
@@ -177,236 +177,31 @@ function createVehicleModelSlot(
         ),
     };
 
-    return Object.freeze({ group, hatchback, lamps, sedan });
+    return Object.freeze({
+        bodies,
+        bodyGeometries,
+        group,
+        hatchback,
+        lamps,
+        sedan,
+    });
 }
 
-function createHatchbackModel(
-    geometries: VehicleModelGeometries,
-    materials: VehicleModelMaterials,
-): Group {
+function createModel(body: Mesh, name: string): Group {
     const model: Group = new Group();
 
-    model.name = 'hatchback-model';
+    model.name = name;
     model.visible = false;
-    model.add(
-        createMesh(
-            geometries.body,
-            materials.hatchbackBody,
-            'hatchback-body',
-            geometries.bodyPosition,
-        ),
-        createMesh(
-            geometries.cabin,
-            materials.hatchbackBody,
-            'hatchback-cabin',
-            geometries.cabinPosition,
-        ),
-        createMesh(
-            geometries.window,
-            materials.cabin,
-            'hatchback-window',
-            geometries.windowPosition,
-        ),
-        createMesh(
-            geometries.light,
-            materials.headlight,
-            'hatchback-headlights',
-            geometries.frontLightPosition,
-        ),
-        createMesh(
-            geometries.light,
-            materials.taillight,
-            'hatchback-taillights',
-            geometries.rearLightPosition,
-        ),
-    );
+    model.add(body);
 
     return model;
 }
 
-function createSedanModel(
-    geometries: VehicleModelGeometries,
-    materials: VehicleModelMaterials,
-): Group {
-    const model: Group = new Group();
-
-    model.name = 'sedan-model';
-    model.visible = false;
-    model.add(
-        createMesh(
-            geometries.body,
-            materials.sedanBody,
-            'sedan-body',
-            geometries.bodyPosition,
-        ),
-        createMesh(
-            geometries.detail,
-            materials.sedanBody,
-            'sedan-hood',
-            geometries.hoodPosition,
-        ),
-        createMesh(
-            geometries.detail,
-            materials.sedanBody,
-            'sedan-trunk',
-            geometries.trunkPosition,
-        ),
-        createMesh(
-            geometries.cabin,
-            materials.sedanBody,
-            'sedan-cabin',
-            geometries.cabinPosition,
-        ),
-        createMesh(
-            geometries.window,
-            materials.cabin,
-            'sedan-window',
-            geometries.windowPosition,
-        ),
-        createMesh(
-            geometries.light,
-            materials.headlight,
-            'sedan-headlights',
-            geometries.frontLightPosition,
-        ),
-        createMesh(
-            geometries.light,
-            materials.taillight,
-            'sedan-taillights',
-            geometries.rearLightPosition,
-        ),
-    );
-
-    return model;
-}
-
-function createHatchbackGeometries(
-    definition: VehicleTypeDefinition,
-): VehicleModelGeometries {
-    const cabinLength: number = definition.length * 0.55;
-    const cabinWidth: number = definition.width * 0.78;
-
-    return {
-        body: new BoxGeometry(
-            definition.length * 0.94,
-            definition.height * 0.55,
-            definition.width * 0.95,
-        ),
-        bodyPosition: [0, -definition.height * 0.225, 0],
-        cabin: new BoxGeometry(
-            cabinLength,
-            definition.height * 0.45,
-            cabinWidth,
-        ),
-        cabinPosition: [
-            -definition.length * 0.085,
-            definition.height * 0.275,
-            0,
-        ],
-        detail: new BoxGeometry(0.01, 0.01, 0.01),
-        hoodPosition: [0, 0, 0],
-        light: new BoxGeometry(
-            definition.length * 0.05,
-            definition.height * 0.12,
-            definition.width * 0.2,
-        ),
-        frontLightPosition: [definition.length * 0.43, 0, 0],
-        rearLightPosition: [-definition.length * 0.43, 0, 0],
-        trunkPosition: [0, 0, 0],
-        window: new BoxGeometry(
-            cabinLength * 0.78,
-            definition.height * 0.16,
-            cabinWidth * 0.8,
-        ),
-        windowPosition: [
-            -definition.length * 0.085,
-            definition.height * 0.3,
-            0,
-        ],
-    };
-}
-
-function createSedanGeometries(
-    definition: VehicleTypeDefinition,
-): VehicleModelGeometries {
-    const cabinLength: number = definition.length * 0.42;
-    const cabinWidth: number = definition.width * 0.78;
-
-    return {
-        body: new BoxGeometry(
-            definition.length * 0.94,
-            definition.height * 0.55,
-            definition.width * 0.95,
-        ),
-        bodyPosition: [0, -definition.height * 0.225, 0],
-        cabin: new BoxGeometry(
-            cabinLength,
-            definition.height * 0.45,
-            cabinWidth,
-        ),
-        cabinPosition: [
-            -definition.length * 0.03,
-            definition.height * 0.275,
-            0,
-        ],
-        detail: new BoxGeometry(
-            definition.length * 0.24,
-            definition.height * 0.12,
-            definition.width * 0.9,
-        ),
-        hoodPosition: [definition.length * 0.3, definition.height * 0.11, 0],
-        light: new BoxGeometry(
-            definition.length * 0.05,
-            definition.height * 0.12,
-            definition.width * 0.2,
-        ),
-        frontLightPosition: [definition.length * 0.43, 0, 0],
-        rearLightPosition: [-definition.length * 0.43, 0, 0],
-        trunkPosition: [-definition.length * 0.3, definition.height * 0.11, 0],
-        window: new BoxGeometry(
-            cabinLength * 0.78,
-            definition.height * 0.16,
-            cabinWidth * 0.8,
-        ),
-        windowPosition: [-definition.length * 0.03, definition.height * 0.3, 0],
-    };
-}
-
-function createVehicleModelMaterials(): VehicleModelMaterials {
-    return {
-        cabin: new MeshStandardMaterial({
-            color: sceneColors.background,
-            roughness: 0.35,
-        }),
-        hatchbackBody: new MeshStandardMaterial({
-            color: sceneColors.vehicleBody,
-            roughness: 0.65,
-        }),
-        headlight: new MeshStandardMaterial({
-            color: sceneColors.vehicleFront,
-            roughness: 0.45,
-        }),
-        sedanBody: new MeshStandardMaterial({
-            color: sceneColors.roadAngleSnap,
-            roughness: 0.65,
-        }),
-        taillight: new MeshStandardMaterial({
-            color: sceneColors.roadRemoval,
-            roughness: 0.45,
-        }),
-    };
-}
-
-function createMesh(
-    geometry: BufferGeometry,
-    material: Material,
-    name: string,
-    position: VehicleModelPosition = [0, 0, 0],
-): Mesh {
-    const mesh: Mesh = new Mesh(geometry, material);
+function createBody(geometry: BufferGeometry, name: string): Mesh {
+    const mesh: Mesh = new Mesh(geometry, miniatureMaterial);
 
     mesh.name = name;
-    mesh.position.set(...position);
+    mesh.castShadow = true;
     mesh.raycast = ignoreVehicleRaycast;
 
     return mesh;

@@ -101,7 +101,7 @@ function LaneUseControlSignMesh({
             rotation-y={calculateFaceRotation(sign.headingRadians)}
             scale={TRAFFIC_SIGN_DIMENSIONS.scale}
         >
-            <mesh position={[0, LANE_USE_SIGN_POLE_HEIGHT / 2, 0]}>
+            <mesh castShadow position={[0, LANE_USE_SIGN_POLE_HEIGHT / 2, 0]}>
                 <cylinderGeometry
                     args={[0.025, 0.025, LANE_USE_SIGN_POLE_HEIGHT, 8]}
                 />
@@ -110,7 +110,7 @@ function LaneUseControlSignMesh({
             <group
                 position={[0, LANE_USE_FACE_ELEVATION, LANE_USE_FACE_OFFSET]}
             >
-                <mesh>
+                <mesh castShadow>
                     <shapeGeometry
                         args={[
                             createRoundedRectShape(
@@ -471,14 +471,14 @@ function PedestrianCrossingSignMesh({
             rotation-y={calculateFaceRotation(sign.headingRadians)}
             scale={TRAFFIC_SIGN_DIMENSIONS.scale}
         >
-            <mesh position={[0, TRAFFIC_SIGN_POLE_HEIGHT / 2, 0]}>
+            <mesh castShadow position={[0, TRAFFIC_SIGN_POLE_HEIGHT / 2, 0]}>
                 <cylinderGeometry
                     args={[0.025, 0.025, TRAFFIC_SIGN_POLE_HEIGHT, 8]}
                 />
                 <meshStandardMaterial color={sceneColors.roadSignPost} />
             </mesh>
             <group position={[0, TRAFFIC_SIGN_FACE_HEIGHT, 0.04]}>
-                <mesh>
+                <mesh castShadow>
                     <shapeGeometry args={[diamond]} />
                     <meshBasicMaterial
                         color={sceneColors.pedestrianSignFace}
@@ -553,7 +553,7 @@ function TrafficSignMesh({
             rotation-y={faceRotation}
             scale={TRAFFIC_SIGN_DIMENSIONS.scale}
         >
-            <mesh position={[0, TRAFFIC_SIGN_POLE_HEIGHT / 2, 0]}>
+            <mesh castShadow position={[0, TRAFFIC_SIGN_POLE_HEIGHT / 2, 0]}>
                 <cylinderGeometry
                     args={[0.025, 0.025, TRAFFIC_SIGN_POLE_HEIGHT, 8]}
                 />
@@ -566,7 +566,7 @@ function TrafficSignMesh({
                     TRAFFIC_SIGN_FACE_OFFSET,
                 ]}
             >
-                <mesh>
+                <mesh castShadow>
                     <shapeGeometry args={[outerShape]} />
                     <meshBasicMaterial
                         color={presentation.faceColor}

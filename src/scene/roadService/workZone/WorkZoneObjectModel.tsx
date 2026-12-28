@@ -6,7 +6,7 @@ import {
     type Material,
     type Mesh,
 } from 'three';
-import { serviceVehicleMaterial } from '#/scene/roadService/vehicles/serviceVehicleGeometry';
+import { miniatureMaterial } from '#/scene/models/modelParts';
 import {
     BEACON_LENS_HEIGHT,
     BEACON_LENS_RADIUS,
@@ -52,7 +52,7 @@ export function WorkZoneObjectModel({
     headingRadians = 0,
     isFlashing = true,
     kind,
-    material = serviceVehicleMaterial,
+    material = miniatureMaterial,
     position = [0, 0, 0],
 }: WorkZoneObjectModelProps): ReactElement {
     return (

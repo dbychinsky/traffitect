@@ -2,8 +2,9 @@
 
 The depot is the base of the future road service.
 It is a separate object on the map, not a part of a road.
-It has a one-storey building, a paved lot of about 42 by 27 metres, five parking
-spaces, an entrance, and an exit.
+It has a one-storey building with a two-bay workshop and an office, a paved lot of
+about 42 by 27 metres, five parking spaces, an entrance, and an exit.
+The planted bed, barrels, and spare cones are decoration.
 A new depot comes with a parked [fleet](#fleet).
 
 ## Placing and Removing
@@ -16,7 +17,7 @@ A new depot comes with a parked [fleet](#fleet).
    "Face road" clears the rotation.
 3. Click to place it, or press "Place depot" on a touch screen.
 
-A green preview can be placed; a red one shows the reason.
+A mint preview can be placed; a red one shows the reason.
 A place is rejected when the lot leaves the build area, overlaps a road,
 another depot, or a work zone, when a driveway does not reach a road within about 17 metres, or
 when a driveway is too close to an intersection.
@@ -90,7 +91,7 @@ portable US road work sign, and a flashing orange beacon.
   The kinds are `traffic-cone`, `striped-barricade`, `road-work-sign`, and
   `warning-beacon`; `isFlashing={false}` switches the beacon off.
 - `getWorkZoneObjectGeometry(kind)` provides the shared geometry for
-  `serviceVehicleMaterial` and an `InstancedMesh`.
+  `miniatureMaterial` and an `InstancedMesh`.
 
 The front faces positive x, and the origin is on the ground.
 A work zone uses only the cones so far.
@@ -103,10 +104,11 @@ They use the scale of ordinary vehicles and fit one lane.
 
 - `<ServiceVehicleModel kind="dump-truck" position={…} headingRadians={…} />`
   renders one vehicle.
-- `getServiceVehicleGeometry(kind)` and `serviceVehicleMaterial` provide the
+- `getServiceVehicleGeometry(kind)` and `miniatureMaterial` provide the
   shared resources for an `InstancedMesh`.
 
 Each model is one draw call with vertex colours.
+[Visual Style](../game-design/visual-style.md) describes how to build a new one.
 The front faces positive x, and the origin is on the road surface.
 
 ## Limitations

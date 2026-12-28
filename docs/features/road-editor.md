@@ -272,6 +272,7 @@ The `roadAsphaltTint` scene colour token tints the colour map.
 The scan is very dark, so `ASPHALT_BRIGHTNESS` in
 `src/scene/roads/asphaltTexture.ts` multiplies the tint above white to reach a
 mid-grey road; raise or lower it to adjust the road brightness.
+`asphaltNormalScale` softens the scanned relief.
 Blueprint previews remain untextured and use the `road` colour token.
 Limitations: the textures load asynchronously, so road surfaces render without
 detail for a moment after start-up; the maps add about 10 MB to the repository;
@@ -290,9 +291,8 @@ adaptive triangle splitting increases the roadside vertex count (a rounded end
 cap alone adds hundreds of triangles; an ad-hoc test on a 9 by 9 grid of 144
 road segments built the sidewalk geometry in about 0.9 s with about 280 thousand
 vertices on the development machine, which is not a benchmark); the textures
-have colour only, without normal or roughness maps; the sidewalk is grey and
-does not yet match the warm beige of the reference mock-up; the sidewalk has no
-separate curb stone row next to the asphalt.
+have colour only, without normal or roughness maps; the sidewalk has no separate
+curb stone row next to the asphalt.
 The centre marking is dashed and stops before a junction.
 Construction previews use the same road-marking layout as committed roads with a
 translucent material.

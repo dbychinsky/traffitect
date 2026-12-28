@@ -7,7 +7,7 @@
   Foundation, 021.4b marking eligibility, 021.4c turn planning, 021.4d
   discretionary passing, and 021.4e gameplay integration.
 - Handoff baseline: `a304b14` - Fix lane change trajectory visualization.
-- Current checkpoint: 022.3 work zone deployment complete.
+- Current checkpoint: 022.4 stylized miniature graphics complete.
 - Next checkpoint: not selected; it requires a separate request.
   No additional 021.4e implementation is approved.
   Target-device performance and physical-device acceptance remain deferred.
@@ -96,6 +96,10 @@
   Each depot has a saved [fleet](../features/road-service-depot.md#fleet) of five
   parked service vehicles.
   They do not move, have no tasks, and do not affect traffic.
+- The scene follows the [Stylized Miniature 3D](../game-design/visual-style.md)
+  direction: matte models with soft edges, one sun with shadows, and a shared
+  palette.
+  Game logic, road geometry, and vehicle footprints are unchanged.
 - The [HUD](./ui-redesign.md) has a simulation bar, a tool dock at the bottom
   centre, and docked windows that the player can move.
 - New vehicles may spawn during an active lane change when their complete route

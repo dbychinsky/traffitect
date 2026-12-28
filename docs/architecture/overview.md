@@ -55,8 +55,12 @@ vehicle data.
   the part renders again when the road network changes, for example after Undo.
 - `useResourceDisposal` releases memoized geometries that are passed to R3F
   through props, because R3F does not dispose them.
-- The scene currently contains a neutral background, a ground plane, ambient
-  light, a directional light, map camera controls, and road rendering.
+- `GroundSurface` renders the meadow, and `SceneLighting` contains the sky light
+  and the sun.
+  Its shadow area follows the camera; `shadowView.ts` calculates it.
+- `src/scene/models/modelParts.ts` provides the softened parts and the one matte
+  material of all miniature models.
+  See [Visual Style](../game-design/visual-style.md).
 - Camera movement is handled by the control component and is not stored in React
   state or Zustand.
 - `src/scene/roads/RoadEditorInput.tsx` converts terrain pointer input into
@@ -705,6 +709,9 @@ vehicle data.
   leader stop/resume commands.
 - `src/scene/vehicles/models/vehicleModelFactory.ts` creates the static low-poly
   Hatchback and Sedan sub-models used by every pooled slot.
+  `vehicleBodyGeometry.ts` merges each body into one geometry for each paint, so
+  a vehicle without lit lamps is one draw call plus its shadow.
+  The paint follows from the vehicle id and has no meaning for the simulation.
   The factory reads length, width, and height from `VehicleTypeDefinition`,
   shares geometries and materials across slots, and exposes imperative
   visibility switching by the registered `vehicleTypeId`.
@@ -824,6 +831,8 @@ vehicle data.
   It reads road geometry but does not change the road network, the lane graph, or
   the traffic.
 - `src/scene/roadService/` renders depots, work zones, and the placement preview.
+  `depotModelGeometry.ts` merges the building, border, storage, and planting into
+  one shared geometry.
 - See [Road Service Depot](../features/road-service-depot.md).
 
 ### Shared Values

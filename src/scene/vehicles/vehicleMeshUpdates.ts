@@ -47,7 +47,7 @@ function updateVehicleMesh(
         return;
     }
 
-    setVehicleModelType(slot, vehicle.vehicleTypeId);
+    setVehicleModelType(slot, vehicle.vehicleTypeId, vehicle.id);
     slot.group.position.set(
         vehicle.position.x,
         VEHICLE_ELEVATION,

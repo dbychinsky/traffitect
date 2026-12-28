@@ -1,10 +1,8 @@
 import type { ReactElement } from 'react';
 import type { Material } from 'three';
 import type { ServiceVehicleKind } from '#/roadService/serviceVehicles';
-import {
-    getServiceVehicleGeometry,
-    serviceVehicleMaterial,
-} from '#/scene/roadService/vehicles/serviceVehicleGeometry';
+import { miniatureMaterial } from '#/scene/models/modelParts';
+import { getServiceVehicleGeometry } from '#/scene/roadService/vehicles/serviceVehicleGeometry';
 
 interface ServiceVehicleModelProps {
     /** Direction of travel, measured from x to z. */
@@ -22,7 +20,7 @@ interface ServiceVehicleModelProps {
 export function ServiceVehicleModel({
     headingRadians = 0,
     kind,
-    material = serviceVehicleMaterial,
+    material = miniatureMaterial,
     position = [0, 0, 0],
 }: ServiceVehicleModelProps): ReactElement {
     return (

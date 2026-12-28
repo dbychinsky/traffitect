@@ -5,6 +5,7 @@ import {
     MeshBasicMaterial,
     type BufferGeometry,
 } from 'three';
+import { VEHICLE_LIGHT_Y } from '#/scene/vehicles/models/vehicleBodyGeometry';
 import { sceneColors } from '#/shared/theme/colors';
 import {
     isHeadlightFlashLit,
@@ -213,7 +214,7 @@ function createLamp(
     const lamp: Mesh = new Mesh(geometry, material);
 
     lamp.name = 'vehicle-signal-lamp';
-    lamp.position.set(x, 0, z);
+    lamp.position.set(x, VEHICLE_LIGHT_Y, z);
     lamp.visible = false;
     // Vehicle lamps must not block road construction pointer input.
     lamp.raycast = (): void => undefined;

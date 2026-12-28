@@ -5,6 +5,7 @@ import {
     RepeatWrapping,
     SRGBColorSpace,
     TextureLoader,
+    Vector2,
     type ColorSpace,
     type Texture,
 } from 'three';
@@ -30,6 +31,10 @@ export const ASPHALT_BRIGHTNESS: number = 2.4;
 export const asphaltTint: Color = new Color(
     sceneColors.roadAsphaltTint,
 ).multiplyScalar(ASPHALT_BRIGHTNESS);
+
+/** Softens the scanned relief, so asphalt stays calm beside matte models. */
+export const asphaltNormalScale: Vector2 = new Vector2(0.45, 0.45);
+
 const ASPHALT_TEXTURE_DIRECTORY: string = `${import.meta.env.BASE_URL}textures/asphalt/`;
 
 /** Public URLs of the asphalt texture maps. */

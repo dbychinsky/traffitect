@@ -45,6 +45,12 @@ Goals give a direction, but they do not end the game or cause failure.
 Simulated time is informative and must not limit the player.
 New gameplay restrictions require explicit approval before implementation.
 
+### 6. Realistic Roads in a Miniature World
+
+Roads and traffic control stay realistic and readable.
+The world around them is a calm, stylized miniature.
+[Visual Style](./visual-style.md) defines colours, light, and models.
+
 ## Planned Direction: Road Service
 
 The player is planned to lead a road service with a transport depot, road crews,
