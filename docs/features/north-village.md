@@ -37,6 +37,8 @@ North Village defines four stable semantic traffic locations:
 Every location supports both arrivals and departures.
 The access points refer to road segment and boundary node IDs, not generated
 lane IDs.
+When a new side road splits the road of an access point, the piece at the
+boundary node serves it.
 The semantic location and trip relationship IDs remain part of the scenario
 definition when the road network is edited or the scenario is restarted.
 

@@ -139,6 +139,43 @@ export function hasSameRuntimeCurrentLaneGeometry(
 }
 
 /**
+ * Checks whether an edit changed a lane next to the current connection.
+ *
+ * A split or joined road can keep a lane ID for another part of the road. The
+ * position of a vehicle on a connection counts from the start of the lane
+ * before it, so that lane must not change at all.
+ */
+export function hasConnectionRoadChanged(
+    runtime: VehicleRuntime,
+    previousGraph: LaneGraph,
+    graph: LaneGraph,
+): boolean {
+    const { path } = runtime.currentVehicle;
+    const connection: LaneConnection | undefined =
+        path?.kind === 'connection'
+            ? previousGraph.connections.find(({ id }) => id === path.id)
+            : undefined;
+    if (connection === undefined) return false;
+
+    const getCenterline = (
+        { lanes }: LaneGraph,
+        laneId: string,
+    ): readonly RoadPoint[] | undefined =>
+        lanes.find(({ id }) => id === laneId)?.centerline;
+
+    return (
+        !areSameLaneGeometry(
+            getCenterline(previousGraph, connection.sourceLaneId),
+            getCenterline(graph, connection.sourceLaneId),
+        ) ||
+        !areSameLaneGeometry(
+            getCenterline(previousGraph, connection.targetLaneId)?.slice(0, 1),
+            getCenterline(graph, connection.targetLaneId)?.slice(0, 1),
+        )
+    );
+}
+
+/**
  * Checks whether an edit left both lanes of a maneuver unchanged.
  */
 export function hasSameLaneChangeGeometry(

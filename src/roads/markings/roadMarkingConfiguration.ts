@@ -1322,6 +1322,69 @@ export function remapSegmentCrosswalksForSplitSegment(
 }
 
 /**
+ * Moves the settings of a segment to the road that it forms with the segment
+ * before it.
+ *
+ * The joined road keeps the ID of the first segment, so only the settings of
+ * the second one change. Settings of the junction between them have no owner
+ * any more, and pruning removes them.
+ */
+export function remapMarkingsForJoinedSegments(
+    configuration: RoadMarkingConfiguration | undefined,
+    secondSegment: RoadSegment,
+    joinedSegment: RoadSegment,
+    firstLength: number,
+): RoadMarkingConfiguration | undefined {
+    const remapped: RoadMarkingConfiguration | undefined =
+        remapCrosswalkOverridesForSplitSegment(configuration, secondSegment, [
+            joinedSegment,
+        ]);
+    if (remapped === undefined) {
+        return undefined;
+    }
+
+    const moveAlongRoad = <
+        T extends {
+            readonly distanceAlongSegment: number;
+            readonly segmentId: RoadSegment['id'];
+        },
+    >(
+        marking: T,
+    ): T =>
+        marking.segmentId !== secondSegment.id
+            ? marking
+            : Object.freeze({
+                  ...marking,
+                  distanceAlongSegment:
+                      marking.distanceAlongSegment + firstLength,
+                  segmentId: joinedSegment.id,
+              });
+
+    return createMarkingConfiguration({
+        crosswalks: remapped.crosswalks,
+        laneMovements: remapped.laneMovements ?? [],
+        longitudinalMarkings: (remapped.longitudinalMarkings ?? []).map(
+            (override) =>
+                override.segmentId !== secondSegment.id
+                    ? override
+                    : Object.freeze({
+                          ...override,
+                          endDistance: override.endDistance + firstLength,
+                          segmentId: joinedSegment.id,
+                          startDistance: override.startDistance + firstLength,
+                      }),
+        ),
+        pavementWords: (remapped.pavementWords ?? []).map(moveAlongRoad),
+        segmentCrosswalks: (remapped.segmentCrosswalks ?? []).map(
+            moveAlongRoad,
+        ),
+        trafficControlMarkings: remapped.trafficControlMarkings ?? [],
+        approachControls: remapped.approachControls ?? [],
+        laneUseControlSigns: remapped.laneUseControlSigns ?? [],
+    });
+}
+
+/**
  * Retains segment crossings that remain on a partially removed segment and
  * translates their distance to the retained path origin.
  */

@@ -318,6 +318,27 @@ function resolveTrafficLocationLanes(
           };
 }
 
+/**
+ * Returns the road that serves an access point now.
+ *
+ * Building a side road splits a road, and the piece at the access point can get
+ * a new ID. The only road at the node is then the same street.
+ */
+export function findAccessSegmentId(
+    network: RoadNetwork,
+    { nodeId, segmentId }: TrafficLocationRoadAccess,
+): RoadSegmentId | null {
+    const connected = network.segments.filter(
+        (segment) =>
+            segment.startNodeId === nodeId || segment.endNodeId === nodeId,
+    );
+    if (connected.some((segment) => segment.id === segmentId)) {
+        return segmentId;
+    }
+
+    return connected.length === 1 ? connected[0].id : null;
+}
+
 function resolveMatchingAccessLanes(
     network: RoadNetwork,
     graph: LaneGraph,
@@ -325,13 +346,17 @@ function resolveMatchingAccessLanes(
     endpointLanes: readonly LaneEndpoint[],
     direction: 'arrival' | 'departure',
 ): readonly LaneEndpoint[] {
-    const roadSegmentsById: ReadonlyMap<
-        RoadSegmentId,
-        RoadNetwork['segments'][number]
-    > = new Map(network.segments.map((segment) => [segment.id, segment]));
-    const roadNodeIds: ReadonlySet<RoadNodeId> = new Set(
-        network.nodes.map((node) => node.id),
-    );
+    const accessSegments: readonly (readonly [RoadNodeId, RoadSegmentId])[] =
+        accessPoints.flatMap((accessPoint) => {
+            const segmentId: RoadSegmentId | null = findAccessSegmentId(
+                network,
+                accessPoint,
+            );
+
+            return segmentId === null
+                ? []
+                : [[accessPoint.nodeId, segmentId] as const];
+        });
     const lanesById: ReadonlyMap<string, Lane> = new Map(
         graph.lanes.map((lane) => [lane.id, lane]),
     );
@@ -342,22 +367,13 @@ function resolveMatchingAccessLanes(
             return false;
         }
 
-        return accessPoints.some((accessPoint) => {
-            const segment = roadSegmentsById.get(accessPoint.segmentId);
-            if (
-                !roadNodeIds.has(accessPoint.nodeId) ||
-                segment === undefined ||
-                (segment.startNodeId !== accessPoint.nodeId &&
-                    segment.endNodeId !== accessPoint.nodeId) ||
-                lane.segmentId !== accessPoint.segmentId
-            ) {
-                return false;
-            }
-
-            return direction === 'departure'
-                ? lane.startNodeId === accessPoint.nodeId
-                : lane.endNodeId === accessPoint.nodeId;
-        });
+        return accessSegments.some(
+            ([nodeId, segmentId]) =>
+                lane.segmentId === segmentId &&
+                (direction === 'departure'
+                    ? lane.startNodeId === nodeId
+                    : lane.endNodeId === nodeId),
+        );
     });
 }
 

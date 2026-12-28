@@ -5,6 +5,7 @@ import type {
     TrafficLocationLaneResolution,
 } from '#/gameplay/scenarioTraffic';
 import {
+    findAccessSegmentId,
     resolveTrafficLocationArrivalLanes,
     resolveTrafficLocationDepartureLanes,
 } from '#/gameplay/scenarioTraffic';
@@ -60,6 +61,12 @@ export function resolveScenarioTrafficLocationPresentations(
                     return [];
                 }
 
+                const accessSegment = {
+                    nodeId: accessPoint.nodeId,
+                    segmentId:
+                        findAccessSegmentId(network, accessPoint) ??
+                        accessPoint.segmentId,
+                };
                 const accessLocation: ScenarioTrafficLocation = {
                     ...location,
                     accessPoints: [accessPoint],
@@ -82,12 +89,12 @@ export function resolveScenarioTrafficLocationPresentations(
                         arrivalAvailable: hasMatchingAccessLane(
                             arrivalResolution,
                             graph,
-                            accessPoint,
+                            accessSegment,
                         ),
                         departureAvailable: hasMatchingAccessLane(
                             departureResolution,
                             graph,
-                            accessPoint,
+                            accessSegment,
                         ),
                         nodeId: accessPoint.nodeId,
                         position: node.point,

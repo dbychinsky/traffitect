@@ -6,6 +6,7 @@ import type {
     ScenarioTrafficRouteResolution,
 } from '#/gameplay/scenarioTraffic';
 import {
+    findAccessSegmentId,
     resolveScenarioTrafficRoute,
     resolveTrafficLocationArrivalLanes,
 } from '#/gameplay/scenarioTraffic';
@@ -369,6 +370,7 @@ export class ScenarioTrafficDemandSession {
                 destinationLocation !== undefined
                     ? balanceRouteAlternatives(
                           resolution.alternatives,
+                          this.network,
                           this.graph,
                           originLocation,
                           destinationLocation,
@@ -482,6 +484,7 @@ export class ScenarioTrafficDemandSession {
 
 function balanceRouteAlternatives(
     routes: readonly CalculatedRoute[],
+    network: RoadNetwork,
     graph: LaneGraph,
     origin: ScenarioTrafficLocation,
     destination: ScenarioTrafficLocation,
@@ -500,14 +503,16 @@ function balanceRouteAlternatives(
 
         const originAccessIndex: number = origin.accessPoints.findIndex(
             (accessPoint) =>
-                accessPoint.segmentId === startLane.segmentId &&
-                accessPoint.nodeId === startLane.startNodeId,
+                accessPoint.nodeId === startLane.startNodeId &&
+                findAccessSegmentId(network, accessPoint) ===
+                    startLane.segmentId,
         );
         const destinationAccessIndex: number =
             destination.accessPoints.findIndex(
                 (accessPoint) =>
-                    accessPoint.segmentId === destinationLane.segmentId &&
-                    accessPoint.nodeId === destinationLane.endNodeId,
+                    accessPoint.nodeId === destinationLane.endNodeId &&
+                    findAccessSegmentId(network, accessPoint) ===
+                        destinationLane.segmentId,
             );
         if (originAccessIndex < 0 || destinationAccessIndex < 0) {
             continue;

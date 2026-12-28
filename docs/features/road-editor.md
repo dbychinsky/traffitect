@@ -214,6 +214,14 @@ Invalid zero-length and duplicate segments do not change the network.
 
 Removal keeps the remaining road segment, its profile, and its curve shape.
 An unused endpoint node is removed from the network after the operation.
+When a removed road leaves exactly two roads at a node that continue each other
+with the same profile and direction, they become one road again.
+Its markings and signs are then the same as before the side road was built.
+Corners and changes of the profile stay separate roads.
+
+Vehicles on a road that an edit splits or joins keep driving toward their
+destination.
+A vehicle on a removed road stays where it is until a road returns below it.
 
 ## Rendering
 

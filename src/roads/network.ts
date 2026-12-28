@@ -42,6 +42,7 @@ import {
 } from '#/roads/trafficSigns';
 import {
     pruneRoadMarkingConfiguration,
+    remapMarkingsForJoinedSegments,
     remapSegmentCrosswalksForRetainedSegment,
     remapSegmentCrosswalksForSplitSegment,
     remapLongitudinalMarkingsForSplitSegment,
@@ -49,6 +50,7 @@ import {
     remapCrosswalkOverridesForSplitSegment,
     type RoadMarkingConfiguration,
 } from '#/roads/markings/roadMarkingConfiguration';
+import { joinRoadSegments } from '#/roads/roadSegmentJoin';
 import type { JunctionTrafficSignalController } from '#/traffic/signals/trafficSignalProgram';
 
 /**
@@ -781,6 +783,7 @@ export function removeRoadSection(
         const insertion: MutableRoadInsertion =
             createMutableRoadInsertion(network);
         removeSegmentFromInsertion(insertion, segmentId);
+        joinSplitSegments(insertion, segment);
         pruneOrphanNodes(insertion);
 
         return {
@@ -840,6 +843,7 @@ export function removeRoadSection(
         retainedRange[1],
     );
     removeSegmentFromInsertion(insertion, segmentId, replacement);
+    joinSplitSegments(insertion, segment);
     pruneOrphanNodes(insertion);
 
     return {
@@ -863,6 +867,65 @@ function removeSegmentFromInsertion(
         1,
         ...(replacement === null ? [] : [replacement]),
     );
+}
+
+/**
+ * Joins the roads that a removed road had split at its ends.
+ *
+ * Otherwise a road would keep a junction without a side road, which interrupts
+ * its markings.
+ */
+function joinSplitSegments(
+    insertion: MutableRoadInsertion,
+    removedSegment: RoadSegment,
+): void {
+    for (const nodeId of [
+        removedSegment.startNodeId,
+        removedSegment.endNodeId,
+    ]) {
+        const connected: readonly RoadSegment[] = insertion.segments.filter(
+            (segment) =>
+                segment.startNodeId === nodeId || segment.endNodeId === nodeId,
+        );
+        const first: RoadSegment | undefined = connected.find(
+            (segment) => segment.endNodeId === nodeId,
+        );
+        const second: RoadSegment | undefined = connected.find(
+            (segment) => segment.startNodeId === nodeId,
+        );
+        if (
+            connected.length !== 2 ||
+            first === undefined ||
+            second === undefined
+        ) {
+            continue;
+        }
+
+        const firstPoints = resolveRoadSegmentPoints(insertion, first);
+        const secondPoints = resolveRoadSegmentPoints(insertion, second);
+        if (firstPoints === null || secondPoints === null) {
+            continue;
+        }
+
+        const joined: RoadSegment | null = joinRoadSegments(first, second, [
+            firstPoints[0],
+            firstPoints[1],
+            secondPoints[1],
+        ]);
+        if (joined === null) {
+            continue;
+        }
+
+        removeSegmentFromInsertion(insertion, second.id);
+        removeSegmentFromInsertion(insertion, first.id, joined);
+        insertion.markingConfiguration = remapMarkingsForJoinedSegments(
+            insertion.markingConfiguration,
+            second,
+            joined,
+            calculateRoadSegmentPathLength(first, firstPoints),
+        );
+        remapTrafficSignsForSplitSegment(insertion, second, [joined]);
+    }
 }
 
 interface ResolvedCrossing extends SegmentCrossing {

@@ -180,11 +180,13 @@ import {
     type VehicleLaneOccupancyResult,
 } from '#/traffic/vehicles/vehicleLaneOccupancy';
 import { sampleVehiclePath } from '#/traffic/vehicles/vehiclePath';
+import { relocateVehicleRoute } from '#/traffic/vehicles/vehicleRelocation';
 import {
     findMatchingIntendedLaneStep,
     getIntendedRouteStepIndex,
     type ReconciledVehicleRoute,
     type ReconciledLaneChangeContinuation,
+    hasConnectionRoadChanged,
     hasSameRuntimeCurrentLaneGeometry,
     hasSameLaneChangeGeometry,
     createReconciledLaneChangeContinuation,
@@ -568,11 +570,20 @@ export class VehicleSimulation {
                         admittedConnectionGraph,
                     )
                 ) {
-                    nextSimulation.retainWaitingVehicle(
-                        cancelledRuntime,
-                        null,
-                        this.graph,
-                    );
+                    if (
+                        !nextSimulation.relocateVehicle(
+                            cancelledRuntime,
+                            false,
+                            this.graph,
+                            nextGraph,
+                        )
+                    ) {
+                        nextSimulation.retainWaitingVehicle(
+                            cancelledRuntime,
+                            null,
+                            this.graph,
+                        );
+                    }
                     continue;
                 }
             }
@@ -618,13 +629,34 @@ export class VehicleSimulation {
                 continue;
             }
 
-            if (
-                restoredRoute === null ||
-                !hasSameRuntimeCurrentLaneGeometry(
+            const isRoadUnchanged: boolean =
+                hasSameRuntimeCurrentLaneGeometry(
                     runtime,
                     this.graph,
                     admittedConnectionGraph,
-                ) ||
+                ) &&
+                !hasConnectionRoadChanged(
+                    runtime,
+                    this.graph,
+                    admittedConnectionGraph,
+                );
+            if (
+                (restoredRoute === null ||
+                    restoredRoute.shouldPause ||
+                    !isRoadUnchanged) &&
+                nextSimulation.relocateVehicle(
+                    runtime,
+                    this.vehiclesWaitingForRoute.has(runtime.currentVehicle.id),
+                    this.graph,
+                    nextGraph,
+                )
+            ) {
+                continue;
+            }
+
+            if (
+                restoredRoute === null ||
+                !isRoadUnchanged ||
                 !nextSimulation.restoreVehicleRuntime(
                     runtime,
                     restoredRoute,
@@ -1406,6 +1438,43 @@ export class VehicleSimulation {
             ),
             width: dimensions.width,
         };
+    }
+
+    /**
+     * Moves a vehicle to the lane that lies under it after a road edit.
+     *
+     * Decisions that refer to the previous lanes are made again.
+     */
+    private relocateVehicle(
+        runtime: VehicleRuntime,
+        wasWaitingForRoute: boolean,
+        previousGraph: LaneGraph,
+        nextGraph: LaneGraph,
+    ): boolean {
+        const relocatedRoute: ReconciledVehicleRoute | null =
+            relocateVehicleRoute(
+                runtime.currentVehicle,
+                runtime.route?.destination,
+                previousGraph,
+                nextGraph,
+            );
+
+        return (
+            relocatedRoute !== null &&
+            this.restoreVehicleRuntime(
+                {
+                    ...runtime,
+                    autonomousIntentRouteStepIndex: 0,
+                    isAutomaticMandatoryTurnIntent: false,
+                    mandatoryTurnIntent: null,
+                    overtaking: null,
+                },
+                relocatedRoute,
+                wasWaitingForRoute,
+                previousGraph,
+                null,
+            )
+        );
     }
 
     private restoreVehicleRuntime(

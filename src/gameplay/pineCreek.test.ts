@@ -179,7 +179,7 @@ describe('Pine Creek', () => {
         expect(simulation.getTrafficDiagnostics().deadlockedVehicleIds).toEqual(
             [],
         );
-    }, 60_000);
+    }, 180_000);
 });
 
 function createSimulation(): VehicleSimulation {

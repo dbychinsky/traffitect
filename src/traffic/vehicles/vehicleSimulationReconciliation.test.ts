@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { RoadNetwork, RoadNode, RoadSegment } from '#/roads/network';
+import {
+    insertRoadSegment,
+    removeRoadSection,
+    type RoadNetwork,
+    type RoadNode,
+    type RoadSegment,
+} from '#/roads/network';
 import { buildLaneGraph, type LaneGraph } from '#/traffic/lanes/laneGraph';
 import type { LaneMovementOwner } from '#/traffic/lanes/laneMovementConfiguration';
 import { findShortestRoute } from '#/traffic/routing/routeFinder';
@@ -271,6 +277,84 @@ describe('VehicleSimulation lane-use reconciliation', () => {
             'running',
         );
     });
+
+    it.each([
+        ['before the new junction', 'west-road:forward:0', 'east-road', 1],
+        ['inside the new junction', 'west-road:forward:0', 'east-road', 5],
+        ['behind the new junction', 'west-road:forward:0', 'east-road', 8],
+        ['toward the split road', 'east-road:backward:0', 'west-road', 2],
+    ])(
+        'keeps a vehicle %s driving when a side road is built and removed',
+        (_name, startLaneId, targetSegmentId, distance) => {
+            const network: RoadNetwork = createCrossNetwork();
+            const graph: LaneGraph = buildLaneGraph(network);
+            const direction: string = startLaneId.split(':')[1];
+            const routeResult = findShortestRoute(
+                graph,
+                { distance: 0, laneId: startLaneId },
+                { distance: 7, laneId: `${targetSegmentId}:${direction}:0` },
+            );
+            if (!routeResult.success) {
+                throw new Error('Expected a route through the junction.');
+            }
+            const simulation = new VehicleSimulation(graph);
+            simulation.spawn(
+                'vehicle-1',
+                createVehicleRouteSnapshot(routeResult.route),
+                distance,
+                1,
+                1,
+            );
+            const before = simulation.getVehicle('vehicle-1');
+            const built = insertRoadSegment(
+                network,
+                null,
+                { x: -5, z: 0 },
+                null,
+                { x: -5, z: 6 },
+                'two-lane',
+            );
+            if (!built.success) throw new Error(built.error);
+            const removed = removeRoadSection(
+                built.network,
+                built.segments[0].id,
+                { x: -5, z: 3 },
+            );
+            if (!removed.success) throw new Error(removed.error);
+
+            const split = simulation.reconcileLaneGraph(
+                buildLaneGraph(built.network),
+                {},
+            );
+            const joined = split.reconcileLaneGraph(
+                buildLaneGraph(removed.network),
+                {},
+            );
+            for (const edited of [split, joined]) {
+                const vehicle = edited.getVehicle('vehicle-1');
+                expect(vehicle?.movementState).toBe('running');
+                expect(vehicle?.speed).toBe(before?.speed);
+                expect(vehicle?.position?.x).toBeCloseTo(
+                    before?.position?.x ?? NaN,
+                );
+                expect(vehicle?.position?.z).toBeCloseTo(
+                    before?.position?.z ?? NaN,
+                );
+            }
+            expect(removed.network.segments).toHaveLength(
+                network.segments.length,
+            );
+
+            for (const edited of [split, joined]) {
+                for (let step: number = 0; step < 1500; step += 1) {
+                    edited.advance(0.02);
+                }
+                expect(edited.getVehicle('vehicle-1')?.movementState).toBe(
+                    'completed',
+                );
+            }
+        },
+    );
 
     it('keeps a vehicle in place and pauses it when its remaining route becomes illegal', () => {
         const network: RoadNetwork = createCrossNetwork();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { RoadNetwork } from '#/roads/network';
+import { insertRoadSegment, type RoadNetwork } from '#/roads/network';
 import { NORTH_VILLAGE } from '#/gameplay/northVillage';
 import {
     resolveScenarioTrafficRoute,
@@ -273,6 +273,42 @@ describe('scenario traffic locations', () => {
             reason: 'unreachable',
             status: 'unavailable',
         });
+    });
+
+    it('keeps the access when a new side road splits its road', () => {
+        const network: RoadNetwork = NORTH_VILLAGE.initialNetwork;
+        const location: ScenarioTrafficLocation =
+            getTrafficLocation('east-connection');
+        const [{ nodeId, segmentId }] = location.accessPoints;
+        const road = network.segments.find(({ id }) => id === segmentId);
+        const [start, end] = [road?.startNodeId, nodeId].map(
+            (id) => network.nodes.find((node) => node.id === id)?.point,
+        );
+        if (start === undefined || end === undefined) {
+            throw new Error('Expected the access road.');
+        }
+        const middle = { x: (start.x + end.x) / 2, z: (start.z + end.z) / 2 };
+        const result = insertRoadSegment(
+            network,
+            null,
+            middle,
+            null,
+            { x: middle.x, z: middle.z + 6 },
+            'two-lane',
+        );
+        if (!result.success) throw new Error(result.error);
+        const graph: LaneGraph = buildLaneGraph(result.network);
+
+        for (const resolution of [
+            resolveTrafficLocationArrivalLanes(result.network, graph, location),
+            resolveTrafficLocationDepartureLanes(
+                result.network,
+                graph,
+                location,
+            ),
+        ]) {
+            expect(resolution.status).toBe('available');
+        }
     });
 
     it('returns unavailable after a referenced road access is removed', () => {
