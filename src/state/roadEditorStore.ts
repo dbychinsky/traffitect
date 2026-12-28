@@ -73,6 +73,7 @@ import type { CrosswalkApproach } from '#/roads/markings/crosswalkMarkings';
 import type { CrosswalkApproachSelection } from '#/roads/markings/crosswalkPlacement';
 import { getRoadMarkingStandard } from '#/roads/markings/roadMarkingStandards';
 import type { RoadServiceDepot } from '#/roadService/depot';
+import type { SceneryObject } from '#/scenery/scenery';
 import { createRoadRenderLayout } from '#/roads/roadGeometry';
 import { buildLaneGraph } from '#/traffic/lanes/laneGraph';
 import type { TrafficSignApproachSelection } from '#/traffic/signs/trafficSignPlacement';
@@ -127,11 +128,12 @@ export type CrosswalkEditMode =
 export type PavementWordEditorMode = PavementWordEditMode;
 
 /**
- * Contains everything that the player builds. Undo restores it as one unit.
+ * Contains everything that is placed on the map. Undo restores it as one unit.
  */
 export interface MapSnapshot {
     readonly depots: readonly RoadServiceDepot[];
     readonly network: RoadNetwork;
+    readonly scenery: readonly SceneryObject[];
 }
 
 /**
@@ -273,10 +275,11 @@ export interface RoadEditorState extends MapSnapshot {
     removeDepot: (depotId: string) => void;
     /** Replaces a depot by a changed one with the same id. */
     updateDepot: (depot: RoadServiceDepot) => void;
-    /** Replaces the complete map. A map without depots is the default. */
+    /** Replaces the complete map. By default, it has only roads. */
     replaceNetwork: (
         network: RoadNetwork,
         depots?: readonly RoadServiceDepot[],
+        scenery?: readonly SceneryObject[],
     ) => void;
 }
 
@@ -319,9 +322,12 @@ export const MAXIMUM_HISTORY_ENTRIES: number = 200;
  */
 export function pushHistoryEntry(
     stack: readonly MapSnapshot[],
-    { depots, network }: MapSnapshot,
+    { depots, network, scenery }: MapSnapshot,
 ): readonly MapSnapshot[] {
-    const next: readonly MapSnapshot[] = [...stack, { depots, network }];
+    const next: readonly MapSnapshot[] = [
+        ...stack,
+        { depots, network, scenery },
+    ];
 
     return next.length > MAXIMUM_HISTORY_ENTRIES
         ? next.slice(next.length - MAXIMUM_HISTORY_ENTRIES)
@@ -349,6 +355,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
         mapSettings: DEFAULT_MAP_SETTINGS,
         depots: [],
         network: createRoadNetwork(),
+        scenery: [],
         undoStack: [],
         redoStack: [],
         draft: null,
@@ -1490,10 +1497,11 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                 undoStack: pushHistoryEntry(state.undoStack, state),
                 redoStack: [],
             })),
-        replaceNetwork: (network, depots = []) =>
+        replaceNetwork: (network, depots = [], scenery = []) =>
             set((state) => ({
                 depots,
                 network,
+                scenery,
                 undoStack: pushHistoryEntry(state.undoStack, state),
                 redoStack: [],
                 draft: null,

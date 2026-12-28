@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
-import { NORTH_VILLAGE } from '#/gameplay/northVillage';
 import { useGameModeStore } from '#/gameplay/gameModeStore';
+import { SCENARIOS } from '#/gameplay/scenarios';
 import { HudPanel } from '#/components/Hud/HudPanel';
 import styles from './GameModePanel.module.css';
 
@@ -56,21 +56,24 @@ export function GameModePanel({
                 Autonomous lane changes (experimental)
             </label>
             {mode === 'sandbox' ? (
-                <button
-                    type="button"
-                    onClick={() => {
-                        if (
-                            window.confirm(
-                                'Load North Village? Current traffic will be reset. Your Sandbox roads will be preserved.',
-                            )
-                        ) {
-                            loadScenario(NORTH_VILLAGE);
-                            onModeChange?.();
-                        }
-                    }}
-                >
-                    Load North Village
-                </button>
+                SCENARIOS.map((scenario) => (
+                    <button
+                        key={scenario.id}
+                        type="button"
+                        onClick={() => {
+                            if (
+                                window.confirm(
+                                    `Load ${scenario.name}? Current traffic will be reset. Your Sandbox roads will be preserved.`,
+                                )
+                            ) {
+                                loadScenario(scenario);
+                                onModeChange?.();
+                            }
+                        }}
+                    >
+                        Load {scenario.name}
+                    </button>
+                ))
             ) : (
                 <>
                     <label className={styles.visibilityToggle}>

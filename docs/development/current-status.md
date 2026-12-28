@@ -7,7 +7,7 @@
   Foundation, 021.4b marking eligibility, 021.4c turn planning, 021.4d
   discretionary passing, and 021.4e gameplay integration.
 - Handoff baseline: `a304b14` - Fix lane change trajectory visualization.
-- Current checkpoint: 022.4 stylized miniature graphics complete.
+- Current checkpoint: 022.5 Pine Creek map complete.
 - Next checkpoint: not selected; it requires a separate request.
   No additional 021.4e implementation is approved.
   Target-device performance and physical-device acceptance remain deferred.
@@ -91,6 +91,10 @@
   and efficiency history, for roads also by direction and lane.
 - North Village has [goals](../features/scenario-goals.md): completed trips and flow
   efficiency, without a time limit or failure.
+- [Pine Creek](../features/pine-creek.md) is a second scenario: a small town with
+  static buildings, a depot, and an overloaded crossing without traffic lights.
+  Buildings and surroundings are saved in the map as scenery.
+  They have no effect on traffic or construction yet.
 - The player can place, rotate, remove, save, and restore
   [road service depots](../features/road-service-depot.md).
   Each depot has a saved [fleet](../features/road-service-depot.md#fleet) of five
@@ -230,6 +234,7 @@ The 021.4e.3c acceptance is complete.
 
 - [Architecture overview](../architecture/overview.md)
 - [Vehicle Routing and lane-change fixture](../features/vehicle-routing.md)
+- [Pine Creek](../features/pine-creek.md)
 - [North Village](../features/north-village.md)
 - [Longitudinal marking management](./longitudinal-marking-management.md)
 - [Traffic Lights](../features/traffic-lights.md)

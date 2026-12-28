@@ -84,6 +84,7 @@ describe('useRoadEditorStore', () => {
         const marker: MapSnapshot = {
             depots: [],
             network: createRoadNetwork(),
+            scenery: [],
         };
         const fullStack: readonly MapSnapshot[] = Array.from(
             { length: MAXIMUM_HISTORY_ENTRIES },

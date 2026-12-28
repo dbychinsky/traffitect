@@ -161,6 +161,24 @@ never add a draw call.
 - The style and the paint follow from the vehicle id.
   They have no meaning for the simulation.
 
+## Buildings and Surroundings
+
+`src/scene/scenery/` contains the models of the
+[scenery](../features/map-files.md#scenery).
+
+- Silhouette and roof identify a building from above: gables for homes, flat
+  roofs with a parapet for shops, long ribbed roofs for warehouses, and a
+  saw-tooth roof with chimneys for the factory.
+- The four house variants change only wall and roof colours.
+  Neighbours should differ.
+- Teal and blue roofs are allowed; orange stays with the road service.
+- A model stays inside the bounds of its kind in `SCENERY_KINDS`; a test checks
+  this.
+- Flat ground lies below the road surface, so a road always covers it.
+- All objects with the same kind and variant are one instanced mesh.
+- Set a house back from the sidewalk, and vary trees by kind, size, and
+  distance.
+
 ## Checklist for Visual Changes
 
 1. Compare the scene from the far, default, and closest camera, and on a phone
@@ -209,6 +227,11 @@ A close view of a dense jam is slower, because the graphics card draws 100
 detailed vehicles.
 Frame times vary with the other load of the graphics card.
 
+Pine Creek has about 970 scenery objects with about 320,000 triangles.
+They add about 90 draw calls and, without a frame limit at 1600 by 900, about 1.5
+ms to a median frame: 5.8 instead of 4.4 ms without traffic.
+With traffic, the frame rate stayed at the limit of 60 FPS.
+
 North Village has few vehicles, so the cost of the shadow map and the lit ground
 dominates there.
 
@@ -218,5 +241,5 @@ dominates there.
 - The ground texture repeats every 40 scene units, which can be noticed from the
   highest camera.
 - The backs of generated signs are plain and dark.
-- The surroundings are empty: trees and houses outside the depot are not part of
-  the current scope.
+- Only maps with scenery, such as Pine Creek, have buildings and trees.
+  The player cannot place them.

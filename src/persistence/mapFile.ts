@@ -16,8 +16,10 @@ import {
     type ParseRoadNetworkOptions,
 } from '#/persistence/roadNetworkFile';
 import { parseDepots } from '#/persistence/depotFile';
+import { parseScenery } from '#/persistence/sceneryFile';
 import type { RoadServiceDepot } from '#/roadService/depot';
 import type { RoadNetwork } from '#/roads/network';
+import type { SceneryObject } from '#/scenery/scenery';
 
 /**
  * Describes the content of an imported map file.
@@ -27,6 +29,7 @@ export type MapFile =
           readonly depots: readonly RoadServiceDepot[];
           readonly kind: 'road-network';
           readonly network: RoadNetwork;
+          readonly scenery: readonly SceneryObject[];
       }
     | { readonly kind: 'scenario'; readonly scenario: ScenarioDefinition };
 
@@ -48,16 +51,18 @@ const RELATIONSHIP_KINDS: readonly ScenarioTrafficRelationshipKind[] = [
 ];
 
 /**
- * Serializes roads and depots without a scenario as a map file.
+ * Serializes the map without a scenario as a map file.
  */
 export function serializeRoadNetworkFile(
     network: RoadNetwork,
     depots: readonly RoadServiceDepot[] = [],
+    scenery: readonly SceneryObject[] = [],
 ): string {
     return serializeMapFile({
         kind: 'road-network',
         network: createExportableRoadNetwork(network),
         depots,
+        scenery,
     });
 }
 
@@ -65,14 +70,20 @@ export function serializeRoadNetworkFile(
  * Serializes a complete scenario as a map file.
  */
 export function serializeScenarioFile(scenario: ScenarioDefinition): string {
-    const { initialCamera, initialDepots, initialNetwork, ...definition } =
-        scenario;
+    const {
+        initialCamera,
+        initialDepots,
+        initialNetwork,
+        initialScenery,
+        ...definition
+    } = scenario;
 
     return serializeMapFile({
         kind: 'scenario',
         scenario: { ...definition, camera: initialCamera },
         network: createExportableRoadNetwork(initialNetwork),
         depots: initialDepots,
+        scenery: initialScenery,
     });
 }
 
@@ -93,6 +104,7 @@ export function parseMapFile(
             depots: [],
             kind: 'road-network',
             network: parseRoadNetwork(value, options),
+            scenery: [],
         };
     }
 
@@ -106,6 +118,7 @@ export function parseMapFile(
                     requireRecord(value.network, 'network'),
                     options,
                 ),
+                scenery: parseScenery(value.scenery),
             };
         case 'scenario':
             return {
@@ -169,6 +182,7 @@ export function parseScenarioValue(
             requireRecord(value.network, 'network'),
             options,
         ),
+        initialScenery: parseScenery(value.scenery),
         initialCamera: {
             position: parseVector(camera.position, 'scenario.camera.position'),
             target: parseVector(camera.target, 'scenario.camera.target'),

@@ -19,8 +19,8 @@ import styles from './MapFileControls.module.css';
 /**
  * Saves the current map to a file and loads maps from files.
  *
- * Sandbox saves its roads and depots. A scenario is saved completely, with the
- * current roads, depots, and traffic demand.
+ * Sandbox saves its roads, depots, and scenery. A scenario is saved completely,
+ * with the current map and traffic demand.
  */
 export function MapFileControls(): ReactElement {
     const mode = useGameModeStore((state) => state.mode);
@@ -82,7 +82,9 @@ export function MapFileControls(): ReactElement {
 
 function applyMapFile(file: MapFile): void {
     if (file.kind === 'road-network') {
-        useRoadEditorStore.getState().replaceNetwork(file.network, file.depots);
+        useRoadEditorStore
+            .getState()
+            .replaceNetwork(file.network, file.depots, file.scenery);
         return;
     }
 
@@ -99,12 +101,12 @@ function applyMapFile(file: MapFile): void {
 function exportCurrentMap(): void {
     const { mode, scenario, trafficDemandWeights } =
         useGameModeStore.getState();
-    const { depots, network } = useRoadEditorStore.getState();
+    const { depots, network, scenery } = useRoadEditorStore.getState();
 
     if (mode === 'sandbox') {
         downloadJson(
             'traffitect-roads.json',
-            serializeRoadNetworkFile(network, depots),
+            serializeRoadNetworkFile(network, depots, scenery),
         );
         return;
     }
@@ -115,6 +117,7 @@ function exportCurrentMap(): void {
             ...scenario,
             initialDepots: depots,
             initialNetwork: network,
+            initialScenery: scenery,
             trafficRelationships: scenario.trafficRelationships.map(
                 (relationship) => ({
                     ...relationship,

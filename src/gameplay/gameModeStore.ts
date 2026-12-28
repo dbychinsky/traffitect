@@ -58,7 +58,7 @@ function resetTraffic(): void {
 function restoreEditor(snapshot: EditorSnapshot): void {
     useRoadEditorStore
         .getState()
-        .replaceNetwork(snapshot.network, snapshot.depots);
+        .replaceNetwork(snapshot.network, snapshot.depots, snapshot.scenery);
     useRoadEditorStore.setState({
         undoStack: snapshot.undoStack,
         redoStack: snapshot.redoStack,
@@ -69,6 +69,7 @@ function createScenarioEditor(scenario: ScenarioDefinition): EditorSnapshot {
     return {
         depots: scenario.initialDepots,
         network: structuredClone(scenario.initialNetwork),
+        scenery: scenario.initialScenery,
         undoStack: [],
         redoStack: [],
     };
@@ -87,7 +88,7 @@ export const useGameModeStore: UseBoundStore<StoreApi<GameModeState>> =
         isTrafficLocationsVisible: true,
         trafficDemandWeights: createDefaultTrafficDemandWeights(NORTH_VILLAGE),
         loadScenario: (scenario) => {
-            const { depots, network, undoStack, redoStack } =
+            const { depots, network, scenery, undoStack, redoStack } =
                 useRoadEditorStore.getState();
             resetTraffic();
             restoreEditor(createScenarioEditor(scenario));
@@ -97,7 +98,7 @@ export const useGameModeStore: UseBoundStore<StoreApi<GameModeState>> =
                 // Another scenario must not replace the preserved Sandbox.
                 sandbox:
                     state.mode === 'sandbox'
-                        ? { depots, network, undoStack, redoStack }
+                        ? { depots, network, scenery, undoStack, redoStack }
                         : state.sandbox,
                 cameraRevision: state.cameraRevision + 1,
                 isTrafficLocationsVisible: true,

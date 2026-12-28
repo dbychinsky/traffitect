@@ -10,6 +10,7 @@ import { LaneOverlay } from '#/scene/lanes/LaneOverlay';
 import { RoadServiceDepots } from '#/scene/roadService/RoadServiceDepots';
 import { RoadEditorInput } from '#/scene/roads/RoadEditorInput';
 import { RoadNetwork } from '#/scene/roads/RoadNetwork';
+import { SceneryObjects } from '#/scene/scenery/SceneryObjects';
 import { RouteOverlay } from '#/scene/routing/RouteOverlay';
 import { VehicleSystem } from '#/scene/vehicles/VehicleSystem';
 import {
@@ -35,6 +36,7 @@ function SceneContent({
 }: SceneContentProps): ReactElement {
     const depots = useRoadEditorStore((state) => state.depots);
     const network = useRoadEditorStore((state) => state.network);
+    const scenery = useRoadEditorStore((state) => state.scenery);
 
     useEffect(() => {
         useViewStore.getState().markSceneReady();
@@ -50,6 +52,9 @@ function SceneContent({
                 <RoadNetwork
                     isTrafficLocationsVisible={isTrafficLocationsVisible}
                 />
+            </SceneErrorBoundary>
+            <SceneErrorBoundary label="Scenery" resetKey={scenery}>
+                <SceneryObjects />
             </SceneErrorBoundary>
             <SceneErrorBoundary label="Road service" resetKey={depots}>
                 <RoadServiceDepots />

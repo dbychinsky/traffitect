@@ -106,7 +106,39 @@ export const sceneColors = {
     skyLight: '#e9f1f6',
     groundLight: '#b7b08d',
     sunLight: '#fff0d8',
+    sceneryBrick: '#b9745f',
+    sceneryBrickLight: '#cf9a7d',
+    sceneryConcrete: '#cdc9be',
+    sceneryCropGreen: '#b3bd6e',
+    sceneryCropGold: '#dcc47c',
+    sceneryDoor: '#7a4f42',
+    sceneryDriveway: '#c4beb2',
+    sceneryFence: '#f3eee2',
+    sceneryLawn: '#98ba78',
+    sceneryLawnLight: '#a9c67f',
+    sceneryLot: '#7b7f82',
+    sceneryPine: '#54826a',
+    sceneryPineDark: '#457260',
+    sceneryPineLight: '#6b9678',
+    scenerySand: '#d9cba6',
+    scenerySoil: '#b39a74',
+    sceneryTrim: '#f7f1e4',
+    sceneryWater: '#78b3c4',
+    sceneryWaterLight: '#93c5cf',
 } as const;
+
+/**
+ * Wall and roof colours of the house variants.
+ */
+export const houseColors: readonly {
+    readonly roof: string;
+    readonly wall: string;
+}[] = [
+    { roof: '#b5614f', wall: '#f3e6cc' },
+    { roof: '#5f7d92', wall: '#e9e4d8' },
+    { roof: '#7d6355', wall: '#c9d6cb' },
+    { roof: '#6c7f6c', wall: '#ecd9a4' },
+];
 
 /**
  * Body colours of ordinary vehicles. Orange belongs to the road service.

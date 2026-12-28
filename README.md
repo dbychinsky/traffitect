@@ -9,6 +9,7 @@ construction, a road network, a lane graph, deterministic routing, and fixed
 step traffic simulation.
 The prototype also includes automatic traffic generation, junction right-of-way
 handling, rerouting, and vehicle signals.
+Two scenarios are included: the town of Pine Creek and North Village.
 Maps and scenarios can be exported to and imported from files.
 Automatic saves and Web Worker simulation are planned
 for later stages.

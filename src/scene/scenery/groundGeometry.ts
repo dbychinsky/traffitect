@@ -1,0 +1,593 @@
+import { BufferAttribute, BufferGeometry } from 'three';
+import {
+    assembleModel,
+    blob,
+    block,
+    box,
+    cylinder,
+    hull,
+    wheels,
+} from '#/scene/models/modelParts';
+import {
+    houseColors,
+    sceneColors,
+    vehiclePaintColors,
+} from '#/shared/theme/colors';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+
+type Parts = readonly BufferGeometry[];
+
+const {
+    foliageDark,
+    foliageLight,
+    foliageTrunk,
+    roadCurbTop,
+    roadMarking,
+    sceneryConcrete,
+    sceneryCropGold,
+    sceneryCropGreen,
+    sceneryDriveway,
+    sceneryFence,
+    sceneryLawn,
+    sceneryLawnLight,
+    sceneryLot,
+    sceneryPine,
+    sceneryPineDark,
+    sceneryPineLight,
+    scenerySand,
+    scenerySoil,
+    sceneryTrim,
+    sceneryWater,
+    sceneryWaterLight,
+} = sceneColors;
+
+/**
+ * Tops of the flat layers. Roads and depot lots lie above them, so a road that
+ * crosses scenery always stays visible.
+ */
+const LAYERS = Object.freeze({
+    access: 0.016,
+    detail: 0.034,
+    surface: 0.024,
+    water: 0.03,
+});
+
+/**
+ * Creates a lawn with a driveway and a garden path.
+ *
+ * The first bit of the variant selects the garden, and each variant has another
+ * car or none.
+ */
+export function createHouseYard(variant: number): BufferGeometry {
+    const hasShed: boolean = variant % 2 === 0;
+    const carPaint: number | undefined = [2, 6, undefined, 1][variant];
+    const halfWidth: number = 2.2;
+    const front: number = -2.4;
+    const back: number = 2.4;
+    const fence: Parts = hasShed
+        ? createFence(
+              [
+                  [-halfWidth + 0.05, front + 0.1],
+                  [0.2, front + 0.1],
+              ],
+              7,
+          )
+        : [
+              ...[-1.9, -1.45, -1, -0.55].map((x) =>
+                  blob(foliageDark, [0.5, 0.24, 0.24], [x, 0.1, front + 0.14]),
+              ),
+          ];
+
+    return mergeGeometries([
+        flat(hasShed ? sceneryLawn : sceneryLawnLight, [4.36, 4.76], [0, 0]),
+        flat(sceneryDriveway, [0.72, 2.7], [1.05, front + 1.35], 'detail'),
+        flat(sceneryDriveway, [0.2, 1.7], [0.32, front + 0.85], 'detail'),
+        assembleModel([
+            ...fence,
+            ...createFence(
+                [
+                    [-halfWidth + 0.05, back - 0.05],
+                    [halfWidth - 0.05, back - 0.05],
+                ],
+                9,
+            ),
+            // Garden behind the house.
+            ...(hasShed
+                ? [
+                      block(
+                          houseColors[2].roof,
+                          [0.5, 0.3, 0.4],
+                          [-1.55, 0.15, 1.85],
+                      ),
+                      block(
+                          houseColors[2].wall,
+                          [0.56, 0.05, 0.46],
+                          [-1.55, 0.32, 1.85],
+                      ),
+                  ]
+                : [
+                      block(sceneryTrim, [1.1, 0.05, 0.66], [-1.2, 0.03, 1.8]),
+                      box(sceneryWater, [0.96, 0.01, 0.52], [-1.2, 0.058, 1.8]),
+                  ]),
+            ...(carPaint === undefined
+                ? []
+                : createParkedCar(carPaint, [1.05, -1.35])),
+            ...[-0.35, 0, 0.75].map((x, index) =>
+                blob(
+                    index === 1 ? foliageLight : foliageDark,
+                    [0.22, 0.2, 0.2],
+                    [x - 0.75, 0.08, -0.72],
+                ),
+            ),
+        ]),
+    ]);
+}
+
+/** Creates a parking area; its second variant is long-stay and half empty. */
+export function createParkingLot(variant: number): BufferGeometry {
+    const spaceCount: number = 9;
+    const spaceWidth: number = 0.52;
+    const left: number = (-spaceCount * spaceWidth) / 2;
+    const occupied: readonly (readonly [number, number, number])[] =
+        variant === 0
+            ? [
+                  [0, 0, 1],
+                  [2, 0, 0],
+                  [3, 0, 5],
+                  [6, 0, 3],
+                  [8, 0, 6],
+                  [1, 1, 8],
+                  [4, 1, 2],
+                  [5, 1, 9],
+                  [7, 1, 0],
+              ]
+            : [
+                  [1, 0, 6],
+                  [5, 0, 1],
+                  [6, 0, 5],
+                  [3, 1, 0],
+                  [8, 1, 4],
+              ];
+    const rowZ = (row: number): number => (row === 0 ? -1.1 : 1.1);
+
+    return mergeGeometries([
+        flat(sceneryLot, [4.94, 3.34], [0, 0]),
+        ...[0, 1].flatMap((row) =>
+            Array.from({ length: spaceCount + 1 }, (_, index) =>
+                flat(
+                    roadMarking,
+                    [0.035, 0.95],
+                    [left + index * spaceWidth, rowZ(row)],
+                    'detail',
+                ),
+            ),
+        ),
+        assembleModel([
+            ...[-1, 1].flatMap((side) => [
+                block(roadCurbTop, [5, 0.07, 0.07], [0, 0.035, side * 1.665]),
+                block(
+                    roadCurbTop,
+                    [0.07, 0.07, 1.1],
+                    [side * 2.465, 0.035, -1.1],
+                ),
+                block(
+                    roadCurbTop,
+                    [0.07, 0.07, 1.1],
+                    [side * 2.465, 0.035, 1.1],
+                ),
+            ]),
+            ...occupied.flatMap(([space, row, paint]) =>
+                createParkedCar(paint, [
+                    left + (space + 0.5) * spaceWidth,
+                    rowZ(row),
+                ]),
+            ),
+        ]),
+    ]);
+}
+
+/** Creates a paved strip between a road and a parking or loading area. */
+export function createDriveway(): BufferGeometry {
+    return flat(sceneryLot, [1.1, 2], [0, 0], 'access');
+}
+
+/** Creates a concrete yard with containers, pallets, and a fence. */
+export function createStorageYard(): BufferGeometry {
+    const colors: readonly string[] = [
+        houseColors[0].roof,
+        houseColors[1].roof,
+        sceneColors.depotRoof,
+        sceneColors.serviceCargo,
+    ];
+
+    return mergeGeometries([
+        flat(sceneryConcrete, [4.36, 3.16], [0, 0]),
+        assembleModel([
+            ...(
+                [
+                    [-1.35, 1.15, 0.02, 0],
+                    [-1.35, 0.75, 0.02, 1],
+                    [-1.35, 0.95, 0.34, 2],
+                    [0.05, 1.15, 0.02, 3],
+                    [0.05, 0.75, 0.02, 0],
+                    [1.45, 1.1, 0.02, 1],
+                ] as const
+            ).flatMap(([x, z, y, color]) => [
+                block(colors[color], [1.2, 0.31, 0.34], [x, y + 0.155, z]),
+                ...[-0.4, -0.2, 0, 0.2, 0.4].map((offset) =>
+                    box(
+                        colors[color],
+                        [0.05, 0.24, 0.36],
+                        [x + offset, y + 0.155, z],
+                    ),
+                ),
+            ]),
+            ...(
+                [
+                    [-1.7, -0.9],
+                    [-1.3, -0.95],
+                    [1.6, -0.2],
+                    [1.65, -0.65],
+                ] as const
+            ).flatMap(([x, z]) => [
+                box(foliageTrunk, [0.3, 0.05, 0.3], [x, 0.045, z]),
+                block(
+                    sceneColors.serviceCargo,
+                    [0.26, 0.2, 0.26],
+                    [x, 0.17, z],
+                ),
+            ]),
+            ...createFence(
+                [
+                    [-2.14, 1.54],
+                    [2.14, 1.54],
+                ],
+                9,
+                sceneColors.serviceMetal,
+            ),
+        ]),
+    ]);
+}
+
+/** Creates the town park with crossing paths, a fountain, and benches. */
+export function createPark(): BufferGeometry {
+    return mergeGeometries([
+        flat(sceneryLawnLight, [5.96, 5.96], [0, 0]),
+        flat(scenerySand, [5.96, 0.42], [0, 0], 'detail'),
+        flat(scenerySand, [0.42, 5.96], [0, 0], 'detail'),
+        assembleModel([
+            cylinder(scenerySand, 1.12, 0.04, [0, 0.02, 0], 28, 'y'),
+            cylinder(sceneryTrim, 0.62, 0.15, [0, 0.075, 0], 24, 'y'),
+            cylinder(sceneryWater, 0.53, 0.02, [0, 0.146, 0], 24, 'y'),
+            cylinder(sceneryTrim, 0.09, 0.34, [0, 0.24, 0], 12, 'y'),
+            cylinder(sceneryTrim, 0.1, 0.06, [0, 0.4, 0], 18, 'y', 0.26),
+            cylinder(sceneryWaterLight, 0.22, 0.012, [0, 0.434, 0], 18, 'y'),
+        ]),
+        assembleModel([
+            ...[0, 1, 2, 3].flatMap((side) =>
+                [
+                    block(foliageTrunk, [0.5, 0.03, 0.14], [1.7, 0.12, 0.36]),
+                    block(foliageTrunk, [0.5, 0.12, 0.03], [1.7, 0.2, 0.43]),
+                    box(sceneryLot, [0.03, 0.12, 0.12], [1.5, 0.06, 0.36]),
+                    box(sceneryLot, [0.03, 0.12, 0.12], [1.9, 0.06, 0.36]),
+                    ...createFlowers(1.45, -1.45),
+                ].map((part) => part.rotateY((side * Math.PI) / 2)),
+            ),
+        ]),
+    ]);
+}
+
+/** Creates rows of crops or of young plants beside the town. */
+export function createField(variant: number): BufferGeometry {
+    const [soil, crop] = (
+        [
+            [sceneryCropGold, sceneryCropGold],
+            [scenerySoil, sceneryCropGreen],
+        ] as const
+    )[variant];
+    const rowCount: number = 13;
+
+    return mergeGeometries([
+        flat(soil, [6.96, 5.96], [0, 0]),
+        assembleModel(
+            Array.from({ length: rowCount }, (_, index) =>
+                hull(
+                    crop,
+                    { maxX: 3.35, minX: -3.35, width: 0.3, y: 0 },
+                    {
+                        maxX: 3.3,
+                        minX: -3.3,
+                        width: 0.14,
+                        y: variant === 0 ? 0.2 : 0.14,
+                    },
+                ).translate(0, 0, (index - (rowCount - 1) / 2) * 0.44),
+            ),
+        ),
+    ]);
+}
+
+/**
+ * Creates one bend of the creek.
+ *
+ * Both ends cross the middle of their edge in the same direction. Pieces that
+ * lie in one line therefore form a continuous creek.
+ */
+export function createCreek(variant: number): BufferGeometry {
+    const bends: CreekBends = (
+        [
+            [0.5, 0],
+            [0.9, -0.2],
+            [0.1, 0.2],
+        ] as const
+    )[variant];
+    const bank: BufferGeometry = createCreekBand(
+        bends,
+        0.62,
+        0.018,
+        scenerySand,
+    );
+    const water: BufferGeometry = createCreekBand(
+        bends,
+        0.44,
+        LAYERS.water,
+        sceneryWater,
+    );
+    const current: BufferGeometry = createCreekBand(
+        bends,
+        0.12,
+        LAYERS.detail,
+        sceneryWaterLight,
+    );
+
+    return mergeGeometries([
+        bank,
+        water,
+        current,
+        assembleModel(
+            (
+                [
+                    [-3.7, 0.72, 0.24],
+                    [-3.4, -0.98, 0.18],
+                    [3.5, 0.62, 0.26],
+                    [3.75, -0.9, 0.2],
+                ] as const
+            ).map(([x, z, size]) =>
+                blob(
+                    sceneryConcrete,
+                    [size, size * 0.6, size * 0.8],
+                    [x, 0, z],
+                ),
+            ),
+        ),
+    ]);
+}
+
+/** Creates a deciduous tree with a crown of three soft shapes. */
+export function createRoundTree(variant: number): BufferGeometry {
+    const [scale, lower, upper] = (
+        [
+            [1, foliageDark, foliageLight],
+            [0.78, foliageLight, sceneryCropGreen],
+            [1.16, sceneryPineLight, foliageDark],
+        ] as const
+    )[variant];
+
+    return assembleModel([
+        cylinder(foliageTrunk, 0.045, 0.42, [0, 0.21, 0], 7, 'y', 0.03),
+        blob(lower, [0.66, 0.54, 0.62], [0, 0.6, 0]),
+        blob(upper, [0.46, 0.4, 0.44], [0.07, 0.82, -0.04]),
+        blob(lower, [0.36, 0.32, 0.34], [-0.2, 0.68, 0.13]),
+    ]).scale(scale, scale, scale);
+}
+
+/** Creates a conifer with three stacked cones. */
+export function createPineTree(variant: number): BufferGeometry {
+    const [scale, color] = (
+        [
+            [1, sceneryPine],
+            [0.76, sceneryPineLight],
+            [1.22, sceneryPineDark],
+        ] as const
+    )[variant];
+
+    return assembleModel([
+        cylinder(foliageTrunk, 0.045, 0.24, [0, 0.12, 0], 7, 'y'),
+        cylinder(color, 0.29, 0.44, [0, 0.38, 0], 9, 'y', 0.1),
+        cylinder(color, 0.23, 0.42, [0, 0.66, 0], 9, 'y', 0.07),
+        cylinder(color, 0.16, 0.42, [0, 0.95, 0], 9, 'y', 0.005),
+    ]).scale(scale, scale, scale);
+}
+
+/** Creates a small group of low shrubs. */
+export function createShrub(variant: number): BufferGeometry {
+    const [first, second] =
+        variant === 0
+            ? [foliageDark, foliageLight]
+            : [sceneryPineLight, sceneryCropGreen];
+
+    return assembleModel([
+        blob(first, [0.32, 0.26, 0.3], [-0.08, 0.1, 0.02]),
+        blob(second, [0.24, 0.19, 0.22], [0.13, 0.07, -0.05]),
+    ]);
+}
+
+/** Creates a thin sheet; only its top is visible. */
+function flat(
+    color: string,
+    [width, depth]: readonly [width: number, depth: number],
+    [x, z]: readonly [x: number, z: number],
+    layer: keyof typeof LAYERS = 'surface',
+): BufferGeometry {
+    return box(color, [width, 0.02, depth], [x, LAYERS[layer] - 0.01, z]);
+}
+
+function createFence(
+    [[startX, startZ], [endX, endZ]]: readonly [
+        readonly [x: number, z: number],
+        readonly [x: number, z: number],
+    ],
+    postCount: number,
+    color: string = sceneryFence,
+): Parts {
+    const length: number = endX - startX;
+
+    return [
+        ...Array.from({ length: postCount }, (_, index) => {
+            const share: number = index / (postCount - 1);
+
+            return box(
+                color,
+                [0.035, 0.2, 0.035],
+                [
+                    startX + length * share,
+                    0.1,
+                    startZ + (endZ - startZ) * share,
+                ],
+            );
+        }),
+        ...[0.08, 0.16].map((y) =>
+            box(
+                color,
+                [length, 0.025, 0.018],
+                [startX + length / 2, y, startZ],
+            ),
+        ),
+    ];
+}
+
+function createFlowers(x: number, z: number): Parts {
+    const colors: readonly string[] = [
+        vehiclePaintColors[1],
+        vehiclePaintColors[4],
+        vehiclePaintColors[7],
+        sceneryTrim,
+    ];
+
+    return [
+        cylinder(scenerySoil, 0.44, 0.05, [x, 0.03, z], 18, 'y'),
+        ...Array.from({ length: 9 }, (_, index) => {
+            const angle: number = (index * Math.PI * 2) / 8;
+            const radius: number = index === 8 ? 0 : 0.27;
+
+            return blob(
+                colors[index % colors.length],
+                [0.15, 0.13, 0.15],
+                [
+                    x + Math.cos(angle) * radius,
+                    0.09,
+                    z + Math.sin(angle) * radius,
+                ],
+            );
+        }),
+    ];
+}
+
+/** Creates a simple car that stands along z and is seen from a distance. */
+function createParkedCar(
+    paintIndex: number,
+    [x, z]: readonly [x: number, z: number],
+): Parts {
+    const paint: string = vehiclePaintColors[paintIndex];
+
+    return [
+        block(paint, [0.74, 0.11, 0.32], [0, 0.12, 0]),
+        hull(
+            sceneColors.vehicleWindow,
+            { maxX: 0.2, minX: -0.28, width: 0.29, y: 0.17 },
+            { maxX: 0.08, minX: -0.2, width: 0.24, y: 0.255 },
+        ),
+        block(paint, [0.27, 0.02, 0.24], [-0.06, 0.262, 0]),
+        ...wheels(
+            { hub: sceneColors.vehicleHub, tyre: sceneColors.vehicleTyre },
+            [-0.23, 0.23],
+            0.065,
+            0.33,
+        ),
+    ].map((part) => part.rotateY(Math.PI / 2).translate(x, LAYERS.surface, z));
+}
+
+/**
+ * Amplitudes of one and of two waves over the length of a creek piece. The
+ * first plus twice the second is 0.5 in all variants, so their ends match.
+ */
+type CreekBends = readonly [single: number, double: number];
+
+function createCreekBand(
+    [single, double]: CreekBends,
+    halfWidth: number,
+    y: number,
+    color: string,
+): BufferGeometry {
+    const length: number = 8;
+    const stepCount: number = 28;
+    const positions: number[] = [];
+    const indices: number[] = [];
+
+    for (let step: number = 0; step <= stepCount; step += 1) {
+        const share: number = step / stepCount;
+        const angle: number = share * Math.PI * 2;
+        const slope: number =
+            ((single * Math.cos(angle) + 2 * double * Math.cos(2 * angle)) *
+                Math.PI *
+                2) /
+            length;
+        const normalLength: number = Math.hypot(slope, 1);
+        const x: number = (share - 0.5) * length;
+        const z: number =
+            single * Math.sin(angle) + double * Math.sin(2 * angle);
+        for (const side of [-1, 1]) {
+            positions.push(
+                x - (side * halfWidth * slope) / normalLength,
+                y,
+                z + (side * halfWidth) / normalLength,
+            );
+        }
+        if (step > 0) {
+            const first: number = (step - 1) * 2;
+            indices.push(
+                first,
+                first + 1,
+                first + 2,
+                first + 1,
+                first + 3,
+                first + 2,
+            );
+        }
+    }
+
+    // A coloured box provides the attributes that all model parts share.
+    const template: BufferGeometry = box(color, [1, 1, 1], [0, 0, 0]);
+    const templateColor = template.getAttribute('color');
+    const vertexCount: number = positions.length / 3;
+    const geometry: BufferGeometry = new BufferGeometry();
+    geometry.setAttribute(
+        'position',
+        new BufferAttribute(new Float32Array(positions), 3),
+    );
+    geometry.setAttribute(
+        'normal',
+        new BufferAttribute(
+            new Float32Array(
+                Array.from({ length: vertexCount }, () => [0, 1, 0]).flat(),
+            ),
+            3,
+        ),
+    );
+    geometry.setAttribute(
+        'color',
+        new BufferAttribute(
+            new Float32Array(
+                Array.from({ length: vertexCount }, () => [
+                    templateColor.getX(0),
+                    templateColor.getY(0),
+                    templateColor.getZ(0),
+                ]).flat(),
+            ),
+            3,
+        ),
+    );
+    geometry.setIndex(indices);
+    template.dispose();
+
+    return geometry;
+}

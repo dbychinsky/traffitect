@@ -258,6 +258,11 @@ Before enabling autonomous lane changes in Sandbox or North Village:
 - 022.4: Existing models, materials, and light follow the
   [Stylized Miniature 3D](../game-design/visual-style.md) direction.
   Complete; physical-device review remains open.
+- 022.5: [Pine Creek](../features/pine-creek.md), a small town with static
+  buildings that are saved in the map, is available for the first career
+  scenario.
+  Complete.
+  Career rules, municipal orders, and road widening are not implemented.
 
 ### Planned direction
 

@@ -35,6 +35,26 @@ describe('GameModeMenu', () => {
         ).not.toBeInTheDocument();
     });
 
+    it('offers Pine Creek and North Village as separate maps', () => {
+        vi.spyOn(window, 'confirm').mockReturnValue(true);
+        render(<TestMenu />);
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Game mode: Sandbox' }),
+        );
+
+        expect(
+            screen
+                .getAllByRole('button', { name: /^Load / })
+                .map((button) => button.textContent),
+        ).toEqual(['Load Pine Creek', 'Load North Village']);
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Load Pine Creek' }),
+        );
+        expect(
+            screen.getByRole('button', { name: 'Game mode: Pine Creek' }),
+        ).toBeInTheDocument();
+    });
+
     it('closes when the player presses outside it', () => {
         render(<TestMenu />);
         fireEvent.click(

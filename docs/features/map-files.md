@@ -7,16 +7,16 @@ The controls are part of the desktop interface; the mobile layout does not show
 them yet.
 
 - In Sandbox, the export contains the road network with its markings, signs,
-  lane connections, and traffic signals, and the
-  [depots](./road-service-depot.md).
+  lane connections, and traffic signals, the [depots](./road-service-depot.md),
+  and the [scenery](#scenery).
 - In a scenario, the export contains the complete scenario: the current roads
-  and depots, the camera, the traffic locations, the trip relationships with the current
+  depots, and scenery, the camera, the traffic locations, the trip relationships with the current
   demand weights, and the demand seed.
   Active vehicles and the elapsed simulation time are not saved.
 
-Importing a road network replaces the current roads and depots and can be undone.
+Importing a road network replaces the current map and can be undone.
 Importing a scenario asks for confirmation, resets traffic, and preserves the
-Sandbox roads, exactly like loading North Village.
+Sandbox map, exactly like loading a bundled scenario.
 An invalid file changes nothing and reports the first problem.
 
 ## Format
@@ -30,6 +30,7 @@ A map file is JSON with this header:
 | `kind`     | `road-network` or `scenario`                    |
 | `network`  | The road network                                |
 | `depots`   | Optional; a list of road service depots         |
+| `scenery`  | Optional; a list of buildings and surroundings  |
 | `scenario` | Only in scenario files; the scenario definition |
 
 The `scenario` object has `id`, `name`, `description`, `camera`,
@@ -51,6 +52,24 @@ Files without `depots` were saved by earlier versions and contain none.
 Road network JSON without the header is still accepted, because earlier versions
 copied networks in that form.
 
-North Village itself is such a file:
+The bundled maps are such files, and their content is not defined in code:
+[`pine-creek.json`](../../src/gameplay/scenarios/pine-creek.json) and
 [`north-village.json`](../../src/gameplay/scenarios/north-village.json).
-Its content is not defined in code.
+
+## Scenery
+
+Each object in `scenery` has these fields:
+
+| Field             | Value                                                         |
+| ----------------- | ------------------------------------------------------------- |
+| `id`              | Unique text                                                   |
+| `kind`            | A name from `SCENERY_KINDS`, such as `cottage` or `warehouse` |
+| `position`        | Centre of the object, with `x` and `z`                        |
+| `rotationRadians` | Rotation; at zero, the front faces negative z                 |
+| `variant`         | Optional; the number of the appearance, 0 by default          |
+
+[`scenery.ts`](../../src/scenery/scenery.ts) defines the category, the bounds,
+and the number of variants of each kind.
+The bounds are not saved, so an object always has the size of its model.
+Objects may overlap roads and each other.
+Files without `scenery` were saved by earlier versions and contain none.

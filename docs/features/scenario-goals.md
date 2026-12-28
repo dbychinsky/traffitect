@@ -33,6 +33,13 @@ In one browser run at normal intensity, the unchanged roads reached them after
 5:33 of simulation time with 90% flow.
 The goals therefore do not require road improvements.
 
+## Pine Creek
+
+The goals are 150 completed trips and at least 85% flow.
+In three simulated runs of eight minutes at normal intensity, the unchanged roads
+reached 150 trips, but the flow then stayed between 60% and 82%.
+The goals therefore normally require road improvements.
+
 ## Interface
 
 The Goals window shows both goals and the simulation time, which is only

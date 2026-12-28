@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { NORTH_VILLAGE } from '#/gameplay/northVillage';
+import { PINE_CREEK } from '#/gameplay/pineCreek';
 import { useGameModeStore } from '#/gameplay/gameModeStore';
 import { createRoadNetwork } from '#/roads/network';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
@@ -36,7 +37,11 @@ describe('game mode switching', () => {
 
     it('loads a separate copy of the scenario and preserves Sandbox history', () => {
         const sandbox = createRoadNetwork();
-        const older = { depots: [], network: createRoadNetwork() };
+        const older = {
+            depots: [],
+            network: createRoadNetwork(),
+            scenery: [],
+        };
         useRoadEditorStore.setState({
             network: sandbox,
             undoStack: [older],
@@ -55,6 +60,20 @@ describe('game mode switching', () => {
         expect(restored.network).toBe(sandbox);
         expect(restored.undoStack).toEqual([older]);
         expect(restored.redoStack).toEqual([older]);
+    });
+
+    it('shows the scenery of a scenario and removes it in Sandbox', () => {
+        const getScenery = () => useRoadEditorStore.getState().scenery;
+
+        useGameModeStore.getState().loadScenario(PINE_CREEK);
+        expect(getScenery()).toBe(PINE_CREEK.initialScenery);
+
+        useRoadEditorStore.setState({ scenery: [] });
+        useGameModeStore.getState().restartScenario();
+        expect(getScenery()).toBe(PINE_CREEK.initialScenery);
+
+        useGameModeStore.getState().returnToSandbox();
+        expect(getScenery()).toEqual([]);
     });
 
     it('restarts the scenario without changing its initial definition', () => {

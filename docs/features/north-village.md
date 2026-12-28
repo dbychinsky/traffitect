@@ -1,7 +1,7 @@
 # North Village
 
-The game mode menu beside the game title loads North Village into the existing
-road editor.
+The game mode menu beside the game title loads North Village or
+[Pine Creek](./pine-creek.md) into the existing road editor.
 The map uses the same road construction, intersection editing and traffic
 controls as Sandbox.
 Select "Load North Village" and confirm the traffic reset to start.

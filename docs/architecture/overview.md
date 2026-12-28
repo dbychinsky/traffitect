@@ -844,6 +844,18 @@ vehicle data.
   one shared geometry.
 - See [Road Service Depot](../features/road-service-depot.md).
 
+### Scenery
+
+- `src/scenery/scenery.ts` owns the catalogue of static buildings, ground areas,
+  and plants with their categories and bounds.
+  It does not depend on roads, traffic, or Three.js.
+- The road editor store keeps the scenery of the current map beside the depots,
+  so Undo, scenarios, and map files treat the map as one unit.
+- `src/scene/scenery/` contains the models and renders one instanced mesh for
+  each kind and variant.
+- See [Pine Creek](../features/pine-creek.md) and
+  [Map Files](../features/map-files.md#scenery).
+
 ### Shared Values
 
 - `src/shared/theme/colors.ts` centralizes the colors used by the 3D scene.

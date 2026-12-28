@@ -42,6 +42,7 @@ describe('map files', () => {
             depots: [],
             kind: 'road-network',
             network,
+            scenery: [],
         });
     });
 
@@ -90,6 +91,68 @@ describe('map files', () => {
         ).toEqual([{ ...depot, vehicles: createStartingFleet('depot-7') }]);
     });
 
+    it('round-trips the scenery of Sandbox and scenario maps', () => {
+        const scenery = [
+            {
+                id: 'cottage-1',
+                kind: 'cottage' as const,
+                position: { x: 4.5, z: -8 },
+                rotationRadians: 1.25,
+                variant: 3,
+            },
+            {
+                id: 'round-tree-1',
+                kind: 'round-tree' as const,
+                position: { x: 2, z: 3 },
+                rotationRadians: 0,
+                variant: 0,
+            },
+        ];
+        const scenario = { ...NORTH_VILLAGE, initialScenery: scenery };
+
+        expect(
+            parseMapFile(
+                serializeRoadNetworkFile(
+                    NORTH_VILLAGE.initialNetwork,
+                    [],
+                    scenery,
+                ),
+            ),
+        ).toMatchObject({ scenery });
+        expect(parseMapFile(serializeScenarioFile(scenario))).toEqual({
+            kind: 'scenario',
+            scenario,
+        });
+    });
+
+    it('opens earlier files without scenery', () => {
+        expect(NORTH_VILLAGE.initialScenery).toEqual([]);
+        expect(parseMapFile(editFile({ scenery: undefined }))).toEqual({
+            kind: 'scenario',
+            scenario: NORTH_VILLAGE,
+        });
+    });
+
+    it.each([
+        [{ kind: 'castle' }, 'scenery[0].kind must be one of'],
+        [{ variant: 4 }, 'scenery[0].variant must be an integer from 0 to 3.'],
+        [{ position: { x: 'a', z: 0 } }, 'scenery[0].position.x'],
+    ])('rejects scenery with %j', (change, message) => {
+        const object = {
+            id: 'cottage-1',
+            kind: 'cottage',
+            position: { x: 0, z: 0 },
+            rotationRadians: 0,
+        };
+
+        expect(() =>
+            parseMapFile(editFile({ scenery: [{ ...object, ...change }] })),
+        ).toThrow(message);
+        expect(() =>
+            parseMapFile(editFile({ scenery: [object, object] })),
+        ).toThrow('scenery must have unique ids.');
+    });
+
     it('opens earlier files without depots', () => {
         expect(parseMapFile(editFile({ depots: undefined }))).toEqual({
             kind: 'scenario',
@@ -104,6 +167,7 @@ describe('map files', () => {
             depots: [],
             kind: 'road-network',
             network,
+            scenery: [],
         });
     });
 

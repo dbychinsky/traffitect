@@ -1,13 +1,14 @@
 import {
-    requireFiniteNumber,
-    requireRecord,
-    requireString,
-} from '#/persistence/roadNetworkFile';
+    parsePose,
+    requireList,
+    requireOption,
+    requireUnique,
+} from '#/persistence/mapObjectFile';
+import { requireRecord, requireString } from '#/persistence/roadNetworkFile';
 import {
     DEPOT_PARKING_SPACE_COUNT,
     type RoadServiceDepot,
 } from '#/roadService/depot';
-import type { MapPose } from '#/roadService/mapPose';
 import {
     createStartingFleet,
     getParkingSpaceId,
@@ -110,42 +111,4 @@ function parseVehicles(
     );
 
     return vehicles;
-}
-
-function parsePose(value: Record<string, unknown>, field: string): MapPose {
-    const position = requireRecord(value.position, `${field}.position`);
-
-    return {
-        position: {
-            x: requireFiniteNumber(position.x, `${field}.position.x`),
-            z: requireFiniteNumber(position.z, `${field}.position.z`),
-        },
-        rotationRadians: requireFiniteNumber(
-            value.rotationRadians,
-            `${field}.rotationRadians`,
-        ),
-    };
-}
-
-function requireList(value: unknown, field: string): readonly unknown[] {
-    if (!Array.isArray(value)) throw new Error(`${field} must be a list.`);
-
-    return value;
-}
-
-function requireOption<Option extends string>(
-    value: unknown,
-    options: readonly Option[],
-    field: string,
-): Option {
-    const option: Option | undefined = options.find((item) => item === value);
-    if (option === undefined) {
-        throw new Error(`${field} must be one of: ${options.join(', ')}.`);
-    }
-
-    return option;
-}
-
-function requireUnique(values: readonly string[], message: string): void {
-    if (new Set(values).size !== values.length) throw new Error(message);
 }
