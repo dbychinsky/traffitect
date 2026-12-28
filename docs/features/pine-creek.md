@@ -99,7 +99,8 @@ They have no effect on traffic, and roads and depots can be built through them.
 `getSceneryPolygon` returns the bounds on the map, so that a later construction
 rule can take them into account.
 
-`SceneryObjects` renders all objects of one appearance as one instanced mesh.
+`SceneryObjects` renders them as instanced meshes with
+[levels of detail](../architecture/level-of-detail.md).
 See [Visual Style](../game-design/visual-style.md).
 
 ## Limitations

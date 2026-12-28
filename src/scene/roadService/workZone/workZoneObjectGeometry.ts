@@ -48,10 +48,17 @@ export function getWorkZoneObjectGeometry(
     const existing: BufferGeometry | undefined = geometries.get(kind);
     if (existing !== undefined) return existing;
 
-    const geometry: BufferGeometry = assembleModel(PART_FACTORIES[kind]());
+    const geometry: BufferGeometry = createWorkZoneObjectGeometry(kind);
     geometries.set(kind, geometry);
 
     return geometry;
+}
+
+/** Creates a new geometry, for a model that contains the object as a part. */
+export function createWorkZoneObjectGeometry(
+    kind: WorkZoneObjectKind,
+): BufferGeometry {
+    return assembleModel(PART_FACTORIES[kind]());
 }
 
 function createTrafficConeParts(): readonly BufferGeometry[] {

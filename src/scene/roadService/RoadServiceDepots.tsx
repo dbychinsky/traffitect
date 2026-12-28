@@ -1,5 +1,10 @@
 import { useMemo, type ReactElement } from 'react';
-import { DoubleSide, MeshStandardMaterial, type BufferGeometry } from 'three';
+import {
+    DoubleSide,
+    Matrix4,
+    MeshStandardMaterial,
+    type BufferGeometry,
+} from 'three';
 import type { RoadNetwork } from '#/roads/network';
 import {
     DEPOT_LOT,
@@ -12,19 +17,26 @@ import {
     resolveDepotDriveways,
     type DepotDriveway,
 } from '#/roadService/depotPlacement';
-import type { WorkingServiceVehicle } from '#/roadService/serviceVehicles';
+import type {
+    ServiceVehicleKind,
+    WorkingServiceVehicle,
+} from '#/roadService/serviceVehicles';
 import { findWorkingVehicle } from '#/roadService/workZone';
-import { miniatureMaterial } from '#/scene/models/modelParts';
+import { LodObjects } from '#/scene/lod/LodObjects';
+import type { LodObject } from '#/scene/lod/lodInstances';
 import {
     createDepotDrivewayGeometry,
     DEPOT_LOT_ELEVATION,
 } from '#/scene/roadService/depotGeometry';
 import {
     getDepotMarkingGeometry,
+    getDepotModel,
     getDepotModelGeometry,
 } from '#/scene/roadService/depotModelGeometry';
 import { WorkZoneModel } from '#/scene/roadService/workZone/WorkZoneModel';
+import { getWorkZoneLodObjects } from '#/scene/roadService/workZone/workZoneLodObjects';
 import { ServiceVehicleModel } from '#/scene/roadService/vehicles/ServiceVehicleModel';
+import { getServiceVehicleModel } from '#/scene/roadService/vehicles/serviceVehicleGeometry';
 import { AsphaltMaterial } from '#/scene/roads/AsphaltMaterial';
 import { createPolygonGeometry } from '#/scene/roads/roadRenderGeometry';
 import {
@@ -58,9 +70,19 @@ export function RoadServiceDepots(): ReactElement {
     const removalTarget = useDepotRemovalTarget();
     const workDepot = useWorkDepot();
     const workZonePreview = useWorkZonePreview();
+    const removalTargetId: string | undefined = removalTarget?.id;
+    // A depot that is about to be removed has the colour of the editor.
+    const objects: readonly LodObject[] = useMemo(
+        () =>
+            depots
+                .filter(({ id }) => id !== removalTargetId)
+                .flatMap(getDepotLodObjects),
+        [depots, removalTargetId],
+    );
 
     return (
         <group name="road-service-depots">
+            <LodObjects name="road-service-models" objects={objects} />
             {depots.map((depot) => (
                 <PlacedDepot
                     key={depot.id}
@@ -120,9 +142,9 @@ function PlacedDepot({
     return (
         <>
             <DepotModel depot={depot} driveways={driveways} tint={tint} />
-            {working === null ? null : (
+            {working === null || tint === null ? null : (
                 <WorkZoneModel
-                    material={tint === null ? undefined : getTintMaterial(tint)}
+                    material={getTintMaterial(tint)}
                     vehicleKind={working.kind}
                     zone={working.workZone}
                 />
@@ -177,7 +199,9 @@ function DepotModel({ depot, driveways, tint }: DepotModelProps): ReactElement {
             <mesh geometry={lotGeometry} receiveShadow>
                 <PavementMaterial tint={tint} />
             </mesh>
-            <ParkedVehicles depot={depot} tint={tint} />
+            {tint === null ? null : (
+                <TintedDepotModels depot={depot} tint={tint} />
+            )}
             {driveways.map((driveway) => (
                 <Driveway key={driveway.kind} driveway={driveway} tint={tint} />
             ))}
@@ -185,18 +209,6 @@ function DepotModel({ depot, driveways, tint }: DepotModelProps): ReactElement {
                 position={[depot.position.x, 0, depot.position.z]}
                 rotation-y={depot.rotationRadians}
             >
-                <mesh
-                    castShadow
-                    dispose={null}
-                    geometry={getDepotModelGeometry()}
-                    material={
-                        tint === null
-                            ? miniatureMaterial
-                            : getTintMaterial(tint)
-                    }
-                    position-y={DEPOT_LOT_ELEVATION}
-                    receiveShadow
-                />
                 <mesh dispose={null} geometry={getDepotMarkingGeometry()}>
                     <meshBasicMaterial
                         opacity={tint === null ? 1 : PREVIEW_OPACITY}
@@ -209,39 +221,95 @@ function DepotModel({ depot, driveways, tint }: DepotModelProps): ReactElement {
     );
 }
 
-function ParkedVehicles({
+/** Returns the building, the parked vehicles, and the work zone of a depot. */
+function getDepotLodObjects(depot: RoadServiceDepot): readonly LodObject[] {
+    const working: WorkingServiceVehicle | null = findWorkingVehicle(depot);
+
+    return [
+        {
+            matrix: new Matrix4()
+                .makeRotationY(depot.rotationRadians)
+                .setPosition(
+                    depot.position.x,
+                    DEPOT_LOT_ELEVATION,
+                    depot.position.z,
+                ),
+            model: getDepotModel(),
+        },
+        ...getParkedVehicles(depot).map(({ kind, space }) => ({
+            matrix: new Matrix4()
+                .makeRotationY(-space.headingRadians)
+                .setPosition(
+                    space.center.x,
+                    DEPOT_LOT_ELEVATION,
+                    space.center.z,
+                ),
+            model: getServiceVehicleModel(kind),
+        })),
+        ...(working === null
+            ? []
+            : getWorkZoneLodObjects(working.workZone, working.kind)),
+    ];
+}
+
+interface ParkedVehicle {
+    readonly id: string;
+    readonly kind: ServiceVehicleKind;
+    readonly space: DepotParkingSpace;
+}
+
+function getParkedVehicles(depot: RoadServiceDepot): readonly ParkedVehicle[] {
+    const spaces: readonly DepotParkingSpace[] = getDepotParkingSpaces(depot);
+
+    return depot.vehicles.flatMap(({ id, kind, parkingSpaceId, state }) => {
+        const space: DepotParkingSpace | undefined = spaces.find(
+            (item) => item.id === parkingSpaceId,
+        );
+
+        return state === 'parked' && space !== undefined
+            ? [{ id, kind, space }]
+            : [];
+    });
+}
+
+/** Renders the building and the parked vehicles in one editor colour. */
+function TintedDepotModels({
     depot,
     tint,
 }: {
     readonly depot: RoadServiceDepot;
-} & TintProps): ReactElement {
-    const spaces: readonly DepotParkingSpace[] = getDepotParkingSpaces(depot);
+    readonly tint: string;
+}): ReactElement {
+    const material: MeshStandardMaterial = getTintMaterial(tint);
 
     return (
         <>
-            {depot.vehicles.map(({ id, kind, parkingSpaceId, state }) => {
-                if (state !== 'parked') return null;
-                const space: DepotParkingSpace | undefined = spaces.find(
-                    (item) => item.id === parkingSpaceId,
-                );
-                if (space === undefined) return null;
-
-                return (
-                    <ServiceVehicleModel
-                        key={id}
-                        headingRadians={space.headingRadians}
-                        kind={kind}
-                        material={
-                            tint === null ? undefined : getTintMaterial(tint)
-                        }
-                        position={[
-                            space.center.x,
-                            DEPOT_LOT_ELEVATION,
-                            space.center.z,
-                        ]}
-                    />
-                );
-            })}
+            <mesh
+                castShadow
+                dispose={null}
+                geometry={getDepotModelGeometry()}
+                material={material}
+                position={[
+                    depot.position.x,
+                    DEPOT_LOT_ELEVATION,
+                    depot.position.z,
+                ]}
+                receiveShadow
+                rotation-y={depot.rotationRadians}
+            />
+            {getParkedVehicles(depot).map(({ id, kind, space }) => (
+                <ServiceVehicleModel
+                    key={id}
+                    headingRadians={space.headingRadians}
+                    kind={kind}
+                    material={material}
+                    position={[
+                        space.center.x,
+                        DEPOT_LOT_ELEVATION,
+                        space.center.z,
+                    ]}
+                />
+            ))}
         </>
     );
 }

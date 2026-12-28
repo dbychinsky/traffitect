@@ -34,6 +34,7 @@ export function AsymmetricGeometryFixtureTraffic({
             session.getVehicleSignals(),
             state.clock.elapsedTime,
             state.camera,
+            state.size.height,
         );
     });
 

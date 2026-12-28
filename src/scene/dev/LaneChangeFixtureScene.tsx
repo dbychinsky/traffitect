@@ -83,6 +83,7 @@ export function LaneChangeFixtureScene({
             fixture.simulation.getVehicleSignals(),
             state.clock.elapsedTime,
             state.camera,
+            state.size.height,
         );
         const controlled = vehicles.find(
             (vehicle) => vehicle.id === controlledVehicleId,

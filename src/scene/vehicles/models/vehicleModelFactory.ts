@@ -8,42 +8,29 @@ import {
 } from '#/scene/vehicles/models/vehicleBodyInstances';
 import { VEHICLE_BODY_STYLES } from '#/scene/vehicles/models/vehicleBodyStyles';
 import {
-    addVehicleSignalLamps,
-    applyVehicleSignalLamps,
-    createVehicleSignalLampGeometries,
-    createVehicleSignalLampMaterials,
-    setVehicleSignalLampGeometries,
-    turnVehicleSignalLampsOff,
-    type VehicleSignalLampGeometries,
-    type VehicleSignalLampMaterials,
-    type VehicleSignalLamps,
+    getVehicleLampState,
+    VEHICLE_LAMPS_OFF,
+    type VehicleLampState,
 } from '#/scene/vehicles/models/vehicleSignalLamps';
 import { vehiclePaintColors } from '#/shared/theme/colors';
 import type { VehicleSignalState } from '#/traffic/vehicles/signals/vehicleSignals';
 import {
     DEFAULT_VEHICLE_TYPE_ID,
-    getVehicleTypeDefinition,
     type VehicleTypeId,
 } from '#/traffic/vehicles/vehicleTypes';
 
-type VehicleLampGeometries = Readonly<
-    Record<VehicleTypeId, readonly VehicleSignalLampGeometries[]>
->;
-
 /**
- * Contains the reusable position, look, and lamps of one pooled vehicle.
+ * Contains the reusable position and look of one pooled vehicle.
  *
- * The body itself is an instance in `VehicleModelPool.bodies`.
+ * The body and the lamps are instances in `VehicleModelPool.bodies`.
  */
-export interface VehicleModelSlot {
+export interface VehicleModelSlot extends DrawnVehicle {
     /** Look of the shown vehicle. */
     appearance: VehicleAppearance;
-    /** Places the vehicle and contains its lamps. */
+    /** Places the vehicle. A hidden group belongs to an unused slot. */
     readonly group: Group;
-    /** Signal lamps of each type in every body style, shared by all slots. */
-    readonly lampGeometries: VehicleLampGeometries;
-    /** Switchable turn signal, brake, and headlight lamps. */
-    readonly lamps: VehicleSignalLamps;
+    lampState: VehicleLampState;
+    vehicleId: string;
 }
 
 /**
@@ -51,7 +38,7 @@ export interface VehicleModelSlot {
  */
 export interface VehicleModelPool {
     readonly bodies: VehicleBodyInstances;
-    /** Contains the bodies and all slots. Add it to the scene once. */
+    /** Contains all batches. Add it to the scene once. */
     readonly group: Group;
     readonly slots: readonly VehicleModelSlot[];
 }
@@ -60,22 +47,16 @@ export interface VehicleModelPool {
  * Creates a static pool of reusable vehicle models.
  */
 export function createVehicleModelPool(slotCount: number): VehicleModelPool {
-    const lampMaterials: VehicleSignalLampMaterials =
-        createVehicleSignalLampMaterials();
-    const lampGeometries: VehicleLampGeometries = {
-        hatchback: createLampGeometries('hatchback'),
-        sedan: createLampGeometries('sedan'),
-    };
     const slots: readonly VehicleModelSlot[] = Array.from(
         { length: Math.max(slotCount, 0) },
-        () => createVehicleModelSlot(lampMaterials, lampGeometries),
+        createVehicleModelSlot,
     );
     const bodies: VehicleBodyInstances = createVehicleBodyInstances(
         slots.length,
     );
     const group: Group = new Group();
     group.name = 'vehicle-models';
-    group.add(bodies.group, ...slots.map((slot) => slot.group));
+    group.add(bodies.group);
 
     return Object.freeze({ bodies, group, slots: Object.freeze(slots) });
 }
@@ -91,15 +72,12 @@ export function setVehicleModelType(
     vehicleTypeId: VehicleTypeId,
     vehicleId: string = '',
 ): void {
-    const appearance: VehicleAppearance = getVehicleAppearance(
-        vehicleTypeId,
-        vehicleId,
-    );
-    setVehicleSignalLampGeometries(
-        slot.lamps,
-        slot.lampGeometries[vehicleTypeId][appearance.styleIndex],
-    );
-    slot.appearance = appearance;
+    slot.appearance = getVehicleAppearance(vehicleTypeId, vehicleId);
+    if (slot.vehicleId !== vehicleId) {
+        // The detail of another vehicle says nothing about this one.
+        slot.detailLevel = null;
+        slot.vehicleId = vehicleId;
+    }
     slot.group.visible = true;
 }
 
@@ -141,7 +119,7 @@ export function getVehicleBodyIndex(
  */
 export function hideVehicleModel(slot: VehicleModelSlot): void {
     slot.group.visible = false;
-    turnVehicleSignalLampsOff(slot.lamps);
+    slot.lampState = VEHICLE_LAMPS_OFF;
 }
 
 /**
@@ -152,7 +130,7 @@ export function setVehicleModelSignals(
     signals: VehicleSignalState,
     timeSeconds: number,
 ): void {
-    applyVehicleSignalLamps(slot.lamps, signals, timeSeconds);
+    slot.lampState = getVehicleLampState(signals, timeSeconds);
 }
 
 /**
@@ -163,42 +141,26 @@ export function setVehicleModelSignals(
 export function drawVehicleModels(
     { bodies, slots }: VehicleModelPool,
     camera: Camera,
+    viewportHeight: number,
 ): void {
-    const shownVehicles: DrawnVehicle[] = [];
-    for (const { appearance, group } of slots) {
-        if (group.visible) shownVehicles.push({ appearance, model: group });
-    }
-    drawVehicleBodies(bodies, shownVehicles, camera);
+    drawVehicleBodies(
+        bodies,
+        slots.filter(({ group }) => group.visible),
+        camera,
+        viewportHeight,
+    );
 }
 
-function createVehicleModelSlot(
-    lampMaterials: VehicleSignalLampMaterials,
-    lampGeometries: VehicleLampGeometries,
-): VehicleModelSlot {
+function createVehicleModelSlot(): VehicleModelSlot {
     const group: Group = new Group();
-
     group.name = 'vehicle-model-slot';
     group.visible = false;
 
     return {
         appearance: getVehicleAppearance(DEFAULT_VEHICLE_TYPE_ID, ''),
+        detailLevel: null,
         group,
-        lampGeometries,
-        lamps: addVehicleSignalLamps(
-            group,
-            lampMaterials,
-            lampGeometries[DEFAULT_VEHICLE_TYPE_ID][0],
-        ),
+        lampState: VEHICLE_LAMPS_OFF,
+        vehicleId: '',
     };
-}
-
-function createLampGeometries(
-    vehicleTypeId: VehicleTypeId,
-): readonly VehicleSignalLampGeometries[] {
-    return VEHICLE_BODY_STYLES[vehicleTypeId].map((style) =>
-        createVehicleSignalLampGeometries(
-            style,
-            getVehicleTypeDefinition(vehicleTypeId),
-        ),
-    );
 }

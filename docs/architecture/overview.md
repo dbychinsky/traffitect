@@ -61,6 +61,9 @@ vehicle data.
 - `src/scene/models/modelParts.ts` provides the softened parts and the one matte
   material of all miniature models.
   See [Visual Style](../game-design/visual-style.md).
+- `src/scene/lod/` selects the detail of models from their size on the screen and
+  draws them as instanced meshes.
+  See [Level of Detail](./level-of-detail.md).
 - Camera movement is handled by the control component and is not stored in React
   state or Zustand.
 - `src/scene/roads/RoadEditorInput.tsx` converts terrain pointer input into
@@ -539,7 +542,7 @@ vehicle data.
   React or Three.js.
 - `VehicleSimulation.getVehicleSignals()` derives the state from the route,
   position, and speed.
-  `src/scene/vehicles/models/vehicleSignalLamps.ts` only switches lamp meshes
+  `src/scene/vehicles/models/vehicleSignalLamps.ts` only selects the lit lamps
   from that state and the render clock.
 - See [Vehicle Signals](../features/vehicle-signals.md).
 
@@ -709,15 +712,14 @@ vehicle data.
   leader stop/resume commands.
 - `src/scene/vehicles/models/vehicleModelFactory.ts` creates the pool of vehicle
   slots.
-  A slot holds the position, the appearance, and the signal lamps of a vehicle.
+  A slot holds the position, the appearance, and the lit lamps of a vehicle.
   `vehicleBodyStyles.ts` describes two body styles for each type: hatchback and
   crossover, sedan and van.
-  `vehicleBodyGeometry.ts` turns each style into a detailed and a distant
-  geometry.
-  `vehicleBodyInstances.ts` draws all bodies as instanced meshes, selects the
-  level of detail from the camera, and adds the contact shadows.
-  The number of draw calls therefore does not depend on the number of vehicles;
-  only lit lamps are separate meshes.
+  `vehicleBodyGeometry.ts` turns each style into three
+  [levels of detail](./level-of-detail.md).
+  `vehicleBodyInstances.ts` draws all bodies, lit lamps, and contact shadows as
+  instanced meshes.
+  The number of draw calls therefore does not depend on the number of vehicles.
   `vehicleSignalLamps.ts` fits the signal lamps to the style.
   The style and the paint follow from the vehicle id and have no meaning for the
   simulation.
@@ -851,8 +853,8 @@ vehicle data.
   It does not depend on roads, traffic, or Three.js.
 - The road editor store keeps the scenery of the current map beside the depots,
   so Undo, scenarios, and map files treat the map as one unit.
-- `src/scene/scenery/` contains the models and renders one instanced mesh for
-  each kind and variant.
+- `src/scene/scenery/` contains the models and renders them as instanced meshes
+  with [levels of detail](./level-of-detail.md).
 - See [Pine Creek](../features/pine-creek.md) and
   [Map Files](../features/map-files.md#scenery).
 

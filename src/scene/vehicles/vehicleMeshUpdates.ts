@@ -17,7 +17,7 @@ const VEHICLE_ELEVATION: number = 0.16;
 
 /**
  * Places the pooled vehicle models on the latest vehicle snapshots and hides
- * unused slots. Vehicles near the camera show more details.
+ * unused slots. The height of the viewport in pixels selects the detail.
  */
 export function updateVehicleMeshes(
     pool: VehicleModelPool,
@@ -25,6 +25,7 @@ export function updateVehicleMeshes(
     signals: ReadonlyMap<string, VehicleSignalState>,
     timeSeconds: number,
     camera: Camera,
+    viewportHeight: number,
 ): void {
     const { slots } = pool;
     for (let index: number = 0; index < slots.length; index += 1) {
@@ -35,7 +36,7 @@ export function updateVehicleMeshes(
             timeSeconds,
         );
     }
-    drawVehicleModels(pool, camera);
+    drawVehicleModels(pool, camera, viewportHeight);
 }
 
 function updateVehicleMesh(

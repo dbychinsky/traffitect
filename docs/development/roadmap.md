@@ -263,6 +263,10 @@ Before enabling autonomous lane changes in Sandbox or North Village:
   scenario.
   Complete.
   Career rules, municipal orders, and road widening are not implemented.
+- 022.6: Models have three
+  [levels of detail](../architecture/level-of-detail.md) that follow their size on
+  the screen.
+  Complete; physical-device review remains open.
 
 ### Planned direction
 

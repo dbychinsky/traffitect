@@ -1,12 +1,22 @@
-import { BufferAttribute, BufferGeometry } from 'three';
+import {
+    BufferAttribute,
+    BufferGeometry,
+    ConeGeometry,
+    CylinderGeometry,
+    PlaneGeometry,
+} from 'three';
+import type { DetailLevel } from '#/scene/lod/detailLevels';
 import {
     assembleModel,
     blob,
     block,
     box,
     cylinder,
+    getModelDetail,
     hull,
+    paint,
     wheels,
+    type Vector,
 } from '#/scene/models/modelParts';
 import {
     houseColors,
@@ -214,7 +224,10 @@ export function createStorageYard(): BufferGeometry {
                 ] as const
             ).flatMap(([x, z, y, color]) => [
                 block(colors[color], [1.2, 0.31, 0.34], [x, y + 0.155, z]),
-                ...[-0.4, -0.2, 0, 0.2, 0.4].map((offset) =>
+                ...(getModelDetail() === 0
+                    ? [-0.4, -0.2, 0, 0.2, 0.4]
+                    : []
+                ).map((offset) =>
                     box(
                         colors[color],
                         [0.05, 0.24, 0.36],
@@ -364,38 +377,83 @@ export function createCreek(variant: number): BufferGeometry {
 
 /** Creates a deciduous tree with a crown of three soft shapes. */
 export function createRoundTree(variant: number): BufferGeometry {
-    const [scale, lower, upper] = (
+    const [lower, upper] = (
         [
-            [1, foliageDark, foliageLight],
-            [0.78, foliageLight, sceneryCropGreen],
-            [1.16, sceneryPineLight, foliageDark],
+            [foliageDark, foliageLight],
+            [foliageLight, sceneryCropGreen],
+            [sceneryPineLight, foliageDark],
         ] as const
     )[variant];
+    if (getModelDetail() > 0) {
+        return assembleModel([
+            ...(getModelDetail() === 1 ? [createCoarseTrunk(0.4)] : []),
+            blob(lower, [0.68, 0.56, 0.64], [-0.02, 0.6, 0]),
+            // The light top stays, because it gives the crown its colour.
+            blob(upper, [0.46, 0.4, 0.44], [0.07, 0.82, -0.04]),
+        ]);
+    }
 
     return assembleModel([
         cylinder(foliageTrunk, 0.045, 0.42, [0, 0.21, 0], 7, 'y', 0.03),
         blob(lower, [0.66, 0.54, 0.62], [0, 0.6, 0]),
         blob(upper, [0.46, 0.4, 0.44], [0.07, 0.82, -0.04]),
         blob(lower, [0.36, 0.32, 0.34], [-0.2, 0.68, 0.13]),
-    ]).scale(scale, scale, scale);
+    ]);
 }
 
 /** Creates a conifer with three stacked cones. */
 export function createPineTree(variant: number): BufferGeometry {
-    const [scale, color] = (
-        [
-            [1, sceneryPine],
-            [0.76, sceneryPineLight],
-            [1.22, sceneryPineDark],
-        ] as const
-    )[variant];
+    const color: string = [sceneryPine, sceneryPineLight, sceneryPineDark][
+        variant
+    ];
+    const detail: DetailLevel = getModelDetail();
+    if (detail === 2) {
+        return assembleModel([createCone(color, 0.29, 0.08, 1.16)]);
+    }
+    if (detail === 1) {
+        return assembleModel([
+            createCoarseTrunk(0.24),
+            createCone(color, 0.31, 0.16, 0.6),
+            createCone(color, 0.25, 0.45, 0.52),
+            createCone(color, 0.17, 0.74, 0.42),
+        ]);
+    }
 
     return assembleModel([
         cylinder(foliageTrunk, 0.045, 0.24, [0, 0.12, 0], 7, 'y'),
         cylinder(color, 0.29, 0.44, [0, 0.38, 0], 9, 'y', 0.1),
         cylinder(color, 0.23, 0.42, [0, 0.66, 0], 9, 'y', 0.07),
         cylinder(color, 0.16, 0.42, [0, 0.95, 0], 9, 'y', 0.005),
-    ]).scale(scale, scale, scale);
+    ]);
+}
+
+/** Creates a pointed layer of a distant conifer. */
+function createCone(
+    color: string,
+    radius: number,
+    bottom: number,
+    height: number,
+): BufferGeometry {
+    return paint(
+        new ConeGeometry(radius, height, 6).translate(
+            0,
+            bottom + height / 2,
+            0,
+        ),
+        color,
+    );
+}
+
+/** Creates a trunk without its hidden ends. */
+function createCoarseTrunk(height: number): BufferGeometry {
+    return paint(
+        new CylinderGeometry(0.035, 0.045, height, 4, 1, true).translate(
+            0,
+            height / 2,
+            0,
+        ),
+        foliageTrunk,
+    );
 }
 
 /** Creates a small group of low shrubs. */
@@ -418,7 +476,42 @@ function flat(
     [x, z]: readonly [x: number, z: number],
     layer: keyof typeof LAYERS = 'surface',
 ): BufferGeometry {
-    return box(color, [width, 0.02, depth], [x, LAYERS[layer] - 0.01, z]);
+    const top: number = LAYERS[layer];
+    if (getModelDetail() > 0) {
+        return createPanel(color, [width, depth], [x, top, z]);
+    }
+
+    return box(color, [width, 0.02, depth], [x, top - 0.01, z]);
+}
+
+/** Creates a rectangle on the ground. */
+function createPanel(
+    color: string,
+    [width, depth]: readonly [width: number, depth: number],
+    center: Vector,
+): BufferGeometry {
+    return paint(
+        new PlaneGeometry(width, depth)
+            .rotateX(-Math.PI / 2)
+            .translate(...center),
+        color,
+    );
+}
+
+/** Creates a rail that is visible from the street and from the garden. */
+function createRail(
+    color: string,
+    length: number,
+    x: number,
+    y: number,
+    z: number,
+): Parts {
+    return [0, Math.PI].map((angle) =>
+        paint(
+            new PlaneGeometry(length, 0.05).rotateY(angle).translate(x, y, z),
+            color,
+        ),
+    );
 }
 
 function createFence(
@@ -430,6 +523,16 @@ function createFence(
     color: string = sceneryFence,
 ): Parts {
     const length: number = endX - startX;
+    const middle: number = startX + length / 2;
+    const detail: DetailLevel = getModelDetail();
+    // Rails alone show a distant fence.
+    if (detail > 0) {
+        const heights: readonly number[] = detail === 1 ? [0.08, 0.16] : [0.14];
+
+        return heights.flatMap((y) =>
+            createRail(color, length, middle, y, startZ),
+        );
+    }
 
     return [
         ...Array.from({ length: postCount }, (_, index) => {
@@ -446,11 +549,7 @@ function createFence(
             );
         }),
         ...[0.08, 0.16].map((y) =>
-            box(
-                color,
-                [length, 0.025, 0.018],
-                [startX + length / 2, y, startZ],
-            ),
+            box(color, [length, 0.025, 0.018], [middle, y, startZ]),
         ),
     ];
 }
@@ -519,7 +618,7 @@ function createCreekBand(
     color: string,
 ): BufferGeometry {
     const length: number = 8;
-    const stepCount: number = 28;
+    const stepCount: number = getModelDetail() === 0 ? 28 : 12;
     const positions: number[] = [];
     const indices: number[] = [];
 

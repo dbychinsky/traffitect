@@ -1,4 +1,5 @@
 import { Matrix4, Vector3 } from 'three';
+import { isBelowLimit } from '#/scene/lod/detailLevels';
 
 /**
  * Describes the square ground area that receives detailed shadows.
@@ -14,6 +15,9 @@ export const SUN_DIRECTION: Vector3 = new Vector3(-0.5, 0.95, 0.42).normalize();
 /** Depth of the shadow camera, which covers every object above the ground. */
 export const SHADOW_CAMERA_DEPTH: number = 220;
 
+/** Size of the shadow area above which small shadows lose their details. */
+const OVERVIEW_HALF_SIZE: number = 75;
+
 /** Share of the camera distance that the shadow area covers on each side. */
 const COVERAGE: number = 0.95;
 const MINIMUM_HALF_SIZE: number = 5;
@@ -26,6 +30,7 @@ const LIGHT_ROTATION: Matrix4 = new Matrix4().lookAt(
     new Vector3(0, 1, 0),
 );
 const INVERSE_LIGHT_ROTATION: Matrix4 = LIGHT_ROTATION.clone().invert();
+const offset: Vector3 = new Vector3();
 
 /**
  * Returns the shadow area for a camera above the ground.
@@ -56,4 +61,36 @@ export function getShadowView(
     center.y = Math.round(center.y / texel) * texel;
 
     return { center: center.applyMatrix4(LIGHT_ROTATION), halfSize };
+}
+
+/**
+ * Returns the resolution of the shadow map for the current shadow area.
+ *
+ * On an overview of the map, a shadow is only a few pixels wide. A quarter of
+ * the texels is then enough. `isReduced` tells whether this is the case now.
+ */
+export function getShadowMapSize(
+    { halfSize }: ShadowView,
+    maximumSize: number,
+    isReduced: boolean,
+): number {
+    return isBelowLimit(halfSize, OVERVIEW_HALF_SIZE, !isReduced)
+        ? maximumSize
+        : maximumSize / 2;
+}
+
+/**
+ * Returns whether an object can cast a shadow inside the shadow area.
+ *
+ * Seen from the sun, the object has to overlap the square of the shadow map.
+ */
+export function isInShadowView(
+    { center, halfSize }: ShadowView,
+    position: Vector3,
+    radius: number,
+): boolean {
+    const reach: number = halfSize + radius;
+    offset.copy(position).sub(center).applyMatrix4(INVERSE_LIGHT_ROTATION);
+
+    return Math.abs(offset.x) < reach && Math.abs(offset.y) < reach;
 }

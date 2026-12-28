@@ -1,5 +1,6 @@
 import type { BufferGeometry } from 'three';
 import type { ServiceVehicleKind } from '#/roadService/serviceVehicles';
+import { createLodModel, type LodModel } from '#/scene/lod/lodModel';
 import {
     assembleModel,
     blob,
@@ -27,7 +28,7 @@ const WHEEL_COLORS = {
 const ROUND_SEGMENTS: number = 10;
 const DRUM_SEGMENTS: number = 20;
 
-const geometries: Map<ServiceVehicleKind, BufferGeometry> = new Map();
+const models: Map<ServiceVehicleKind, LodModel> = new Map();
 
 const PART_FACTORIES: Readonly<
     Record<ServiceVehicleKind, () => readonly BufferGeometry[]>
@@ -40,7 +41,7 @@ const PART_FACTORIES: Readonly<
 };
 
 /**
- * Returns the shared geometry of a vehicle.
+ * Returns the shared detailed geometry of a vehicle.
  *
  * The front faces positive x, as for ordinary vehicles. The origin is on the
  * road surface below the centre. One geometry with `miniatureMaterial` is
@@ -49,13 +50,20 @@ const PART_FACTORIES: Readonly<
 export function getServiceVehicleGeometry(
     kind: ServiceVehicleKind,
 ): BufferGeometry {
-    const existing: BufferGeometry | undefined = geometries.get(kind);
+    return getServiceVehicleModel(kind).levels[0];
+}
+
+/** Returns the shared model of a vehicle with all of its detail levels. */
+export function getServiceVehicleModel(kind: ServiceVehicleKind): LodModel {
+    const existing: LodModel | undefined = models.get(kind);
     if (existing !== undefined) return existing;
 
-    const geometry: BufferGeometry = assembleModel(PART_FACTORIES[kind]());
-    geometries.set(kind, geometry);
+    const model: LodModel = createLodModel(kind, () =>
+        assembleModel(PART_FACTORIES[kind]()),
+    );
+    models.set(kind, model);
 
-    return geometry;
+    return model;
 }
 
 /** Creates a compact van with a ladder on its roof rack. */

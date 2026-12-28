@@ -1,31 +1,23 @@
 import type { ReactElement } from 'react';
-import type { BufferGeometry, Material } from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { Material } from 'three';
 import type { MapPose } from '#/roadService/mapPose';
 import type { ServiceVehicleKind } from '#/roadService/serviceVehicles';
-import {
-    getWorkZoneVehicleHeading,
-    WORK_ZONE_CONES,
-} from '#/roadService/workZone';
-import { miniatureMaterial } from '#/scene/models/modelParts';
+import { getWorkZoneVehicleHeading } from '#/roadService/workZone';
 import { ServiceVehicleModel } from '#/scene/roadService/vehicles/ServiceVehicleModel';
-import { getWorkZoneObjectGeometry } from '#/scene/roadService/workZone/workZoneObjectGeometry';
-
-/** All cones of a zone form one static mesh, shared by every zone. */
-const conesGeometry: BufferGeometry = createConesGeometry();
+import { workZoneConesModel } from '#/scene/roadService/workZone/workZoneLodObjects';
 
 interface WorkZoneModelProps {
-    /** Replaces the colours, for example in a placement preview. */
-    readonly material?: Material;
+    /** Shows the state of the editor instead of the real colours. */
+    readonly material: Material;
     readonly vehicleKind: ServiceVehicleKind;
     readonly zone: MapPose;
 }
 
 /**
- * Renders the cones of a work zone and the service vehicle between them.
+ * Renders a work zone in one colour, for a preview or a removal target.
  */
 export function WorkZoneModel({
-    material = miniatureMaterial,
+    material,
     vehicleKind,
     zone,
 }: WorkZoneModelProps): ReactElement {
@@ -36,7 +28,7 @@ export function WorkZoneModel({
             <mesh
                 castShadow
                 dispose={null}
-                geometry={conesGeometry}
+                geometry={workZoneConesModel.levels[0]}
                 material={material}
                 position={[x, 0, z]}
                 receiveShadow
@@ -50,14 +42,4 @@ export function WorkZoneModel({
             />
         </group>
     );
-}
-
-function createConesGeometry(): BufferGeometry {
-    const cones: readonly BufferGeometry[] = WORK_ZONE_CONES.map(({ x, z }) =>
-        getWorkZoneObjectGeometry('traffic-cone').clone().translate(x, 0, z),
-    );
-    const geometry: BufferGeometry = mergeGeometries([...cones]);
-    cones.forEach((cone) => cone.dispose());
-
-    return geometry;
 }

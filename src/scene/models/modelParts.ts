@@ -1,4 +1,5 @@
 import {
+    BufferAttribute,
     BufferGeometry,
     CircleGeometry,
     Color,
@@ -6,6 +7,7 @@ import {
     Float32BufferAttribute,
     IcosahedronGeometry,
     MeshLambertMaterial,
+    OctahedronGeometry,
     Vector3,
     BoxGeometry,
 } from 'three';
@@ -13,6 +15,7 @@ import {
     mergeGeometries,
     mergeVertices,
 } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { DetailLevel } from '#/scene/lod/detailLevels';
 
 /** Contains the x, y, and z components of a size or a position. */
 export type Vector = readonly [x: number, y: number, z: number];
@@ -33,6 +36,26 @@ const BASE_SHADE: number = 0.72;
 /** Share of the model height over which the contact shading fades out. */
 const BASE_SHADE_HEIGHT: number = 0.45;
 
+/**
+ * Second largest dimension that a part needs to exist at each detail level. A
+ * long and thin part therefore disappears as early as a small one.
+ */
+const MINIMUM_PART_SIZES: Readonly<Record<DetailLevel, number>> = {
+    0: 0,
+    1: 0.045,
+    2: 0.13,
+};
+/** A thinner box is a panel on a larger part, without visible edges. */
+const PANEL_THICKNESS: number = 0.035;
+/** Coarse balls lie inside the ideal one, so they need to be larger. */
+const COARSE_BALL_SCALE: number = 1.12;
+const COARSEST_BALL_SCALE: number = 1.25;
+/** Size above which even a minimal ball needs a round outline. */
+const LARGE_BALL_SIZE: number = 0.5;
+const WIDE_CYLINDER_RADIUS: number = 0.25;
+
+let detailLevel: DetailLevel = 0;
+
 const CORNER_SIGNS: readonly Vector[] = [-1, 1].flatMap((x) =>
     [-1, 1].flatMap((y) => [-1, 1].map((z): Vector => [x, y, z])),
 );
@@ -43,6 +66,33 @@ const CORNER_SIGNS: readonly Vector[] = [-1, 1].flatMap((x) =>
 export const miniatureMaterial: MeshLambertMaterial = new MeshLambertMaterial({
     vertexColors: true,
 });
+
+/**
+ * Builds a model while all part functions use a detail level.
+ *
+ * Every level comes from the same description of the model, so the levels
+ * cannot drift apart when somebody changes it.
+ */
+export function buildAtDetail<Model>(
+    level: DetailLevel,
+    build: () => Model,
+): Model {
+    const previous: DetailLevel = detailLevel;
+    detailLevel = level;
+    try {
+        return build();
+    } finally {
+        detailLevel = previous;
+    }
+}
+
+/**
+ * Returns the detail level of the model under construction, for models that
+ * replace several parts by one.
+ */
+export function getModelDetail(): DetailLevel {
+    return detailLevel;
+}
 
 /**
  * Merges coloured parts into one geometry and darkens its base softly.
@@ -94,10 +144,12 @@ export function box(
     center: Vector,
     pitchRadians: number = 0,
 ): BufferGeometry {
-    return paint(
-        new BoxGeometry(...size).rotateZ(pitchRadians).translate(...center),
-        color,
-    );
+    if (isTooSmall(size)) return createEmptyPart();
+
+    const geometry: BufferGeometry = new BoxGeometry(...size);
+    if (detailLevel > 0) keepLargeFaces(geometry, size);
+
+    return paint(geometry.rotateZ(pitchRadians).translate(...center), color);
 }
 
 /**
@@ -113,6 +165,8 @@ export function hull(
     top: HullLevel,
     bevel: number = MAXIMUM_BEVEL,
 ): BufferGeometry {
+    if (detailLevel > 0) return createPlainHull(color, bottom, top);
+
     const corners: readonly Vector3[] = CORNER_SIGNS.map(([x, y, z]) => {
         const level: HullLevel = y < 0 ? bottom : top;
 
@@ -220,11 +274,14 @@ export function cylinder(
     axis: 'y' | 'z' = 'z',
     topRadius: number = radius,
 ): BufferGeometry {
+    const diameter: number = Math.max(radius, topRadius) * 2;
+    if (isTooSmall([diameter, diameter, length])) return createEmptyPart();
+
     const geometry: BufferGeometry = new CylinderGeometry(
         topRadius,
         radius,
         length,
-        segments,
+        getSegmentCount(segments, diameter / 2),
     );
     if (axis === 'z') geometry.rotateX(Math.PI / 2);
 
@@ -239,7 +296,9 @@ export function blob(
     size: Vector,
     center: Vector,
 ): BufferGeometry {
-    const sphere: BufferGeometry = new IcosahedronGeometry(0.5, 1);
+    if (isTooSmall(size)) return createEmptyPart();
+
+    const sphere: BufferGeometry = createUnitBall(Math.max(...size));
     sphere.deleteAttribute('uv');
     sphere.deleteAttribute('normal');
     const geometry: BufferGeometry = mergeVertices(sphere);
@@ -259,6 +318,12 @@ export function wheels(
 ): BufferGeometry[] {
     const thickness: number = 0.05;
     const y: number = groundY + radius;
+    if (detailLevel === 2) {
+        // One dark bar for each axle keeps the gap below the body visible.
+        return axles.map((x) =>
+            box(colors.tyre, [radius * 1.8, radius * 1.8, width], [x, y, 0]),
+        );
+    }
 
     return axles.flatMap((x) =>
         [-1, 1].flatMap((side) => [
@@ -270,7 +335,10 @@ export function wheels(
                 WHEEL_SEGMENTS,
             ),
             paint(
-                new CircleGeometry(radius * 0.56, HUB_SEGMENTS)
+                new CircleGeometry(
+                    radius * 0.56,
+                    detailLevel === 0 ? HUB_SEGMENTS : 5,
+                )
                     .rotateY(side < 0 ? Math.PI : 0)
                     .translate(x, y, side * (width / 2 + 0.001)),
                 colors.hub,
@@ -282,7 +350,81 @@ export function wheels(
 const WHEEL_SEGMENTS: number = 12;
 const HUB_SEGMENTS: number = 8;
 
-function paint(geometry: BufferGeometry, value: string): BufferGeometry {
+function isTooSmall(size: Vector): boolean {
+    const [, middle] = [...size].sort((a, b) => a - b);
+
+    return middle < MINIMUM_PART_SIZES[detailLevel];
+}
+
+function createUnitBall(size: number): BufferGeometry {
+    if (detailLevel === 0) return new IcosahedronGeometry(0.5, 1);
+
+    return detailLevel === 2 && size < LARGE_BALL_SIZE
+        ? new OctahedronGeometry(0.5 * COARSEST_BALL_SCALE, 0)
+        : new IcosahedronGeometry(0.5 * COARSE_BALL_SCALE, 0);
+}
+
+/** Creates a part without faces, which merges like any other part. */
+function createEmptyPart(): BufferGeometry {
+    const geometry: BufferGeometry = new BufferGeometry();
+    for (const name of ['position', 'normal', 'color']) {
+        geometry.setAttribute(name, new Float32BufferAttribute([], 3));
+    }
+    geometry.setIndex(new BufferAttribute(new Uint16Array(0), 1));
+
+    return geometry;
+}
+
+/** Removes the narrow edges of a thin panel, which leaves two faces. */
+function keepLargeFaces(geometry: BufferGeometry, size: Vector): void {
+    const thickness: number = Math.min(...size);
+    if (thickness >= PANEL_THICKNESS) return;
+
+    // A box has six indices for each side: +x, -x, +y, -y, +z, and -z.
+    const first: number = size.indexOf(thickness) * 12;
+    const indices: readonly number[] = Array.from(geometry.index?.array ?? []);
+    geometry.setIndex(indices.slice(first, first + 12));
+}
+
+/** Creates a hull with sharp edges, which needs only twelve triangles. */
+function createPlainHull(
+    color: string,
+    bottom: HullLevel,
+    top: HullLevel,
+): BufferGeometry {
+    const size: Vector = [
+        Math.max(bottom.maxX - bottom.minX, top.maxX - top.minX),
+        Math.abs(top.y - bottom.y),
+        Math.max(bottom.width, top.width),
+    ];
+    if (isTooSmall(size)) return createEmptyPart();
+
+    const geometry: BufferGeometry = new BoxGeometry(1, 1, 1);
+    const positions = geometry.getAttribute('position');
+    for (let index: number = 0; index < positions.count; index += 1) {
+        const level: HullLevel = positions.getY(index) < 0 ? bottom : top;
+        positions.setXYZ(
+            index,
+            positions.getX(index) < 0 ? level.minX : level.maxX,
+            level.y,
+            positions.getZ(index) * level.width,
+        );
+    }
+    geometry.computeVertexNormals();
+    keepLargeFaces(geometry, size);
+
+    return paint(geometry, color);
+}
+
+function getSegmentCount(segments: number, radius: number): number {
+    if (detailLevel === 0) return segments;
+    if (detailLevel === 1) return Math.max(Math.ceil(segments / 2), 6);
+
+    return radius > WIDE_CYLINDER_RADIUS ? 8 : 5;
+}
+
+/** Gives all vertices of a part one colour. */
+export function paint(geometry: BufferGeometry, value: string): BufferGeometry {
     const { b, g, r }: Color = new Color(value);
     const vertexCount: number = geometry.getAttribute('position').count;
 

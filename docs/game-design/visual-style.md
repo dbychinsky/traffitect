@@ -71,7 +71,8 @@ Do not write colours in components.
   colours.
 - The shadow area follows the camera (`shadowView.ts`) and moves in whole texels,
   which keeps static shadows still.
-  The shadow map has 2048 pixels, or 1024 on touch devices.
+  The shadow map has 2048 pixels, or 1024 on touch devices, and half of that when
+  the whole map is visible.
 - Vehicles, buildings, equipment, poles, and signs cast shadows.
   Roads, curbs, and markings only receive them, or ignore them.
 - Markings, sign faces, and signal lenses use unlit materials.
@@ -97,11 +98,12 @@ Use `src/scene/models/modelParts.ts`:
 | `assembleModel`      | Merges the parts and darkens the base of the model |
 
 - The front faces positive x, and the origin is on the ground.
-- One model is one geometry and one draw call.
-  Share it between all instances.
+- Build a model with `createLodModel`, which creates its three
+  [levels of detail](../architecture/level-of-detail.md) from the same parts.
+  Each level is one geometry that all instances share.
 - Budget: 1,700 triangles for a service vehicle.
-  An ordinary vehicle has up to 9,000 triangles near the camera and up to 1,300
-  at a distance.
+  An ordinary vehicle has up to 9,000 triangles near the camera, up to 1,300 at a
+  distance, and up to 160 on an overview.
 - The glass of a service vehicle is one dark sloped hull below a painted roof.
   This makes the direction of a vehicle visible from above.
 - Give each machine one exaggerated feature: the sand in the dump truck, the
@@ -142,15 +144,16 @@ They do not use the block parts above.
 - A soft contact shadow lies below each vehicle.
 - Lit lamps have the shape of the unlit lamps and stay visible from above.
 
-Each style has two levels of detail:
+Each style has three levels of detail:
 
-| Level  | Used for                                             | Contents                                         |
-| ------ | ---------------------------------------------------- | ------------------------------------------------ |
-| `near` | Up to 100 nearest visible vehicles within 17 units   | All details                                      |
-| `far`  | All other vehicles, and the shadows of detailed ones | Shape, glass, lamps, cladding, rails, glass roof |
+| Level     | Used for                                                | Contents                                         |
+| --------- | ------------------------------------------------------- | ------------------------------------------------ |
+| `near`    | Up to 100 nearest vehicles, longer than about 50 pixels | All details                                      |
+| `far`     | Smaller vehicles, and the shadows of detailed ones      | Shape, glass, lamps, cladding, rails, glass roof |
+| `minimal` | Vehicles shorter than about 17 pixels                   | Silhouette, glass, wheels, and lamps             |
 
 Thin seams would flicker at a distance, so the `far` level must not contain them.
-A detail that identifies a style from the default camera belongs to both levels.
+A detail that identifies a style from a medium distance belongs to both levels.
 
 Bodies are instanced: a detail must become a part of the shared geometry and must
 never add a draw call.

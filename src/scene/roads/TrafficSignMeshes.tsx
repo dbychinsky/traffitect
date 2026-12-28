@@ -19,12 +19,13 @@ import {
 import { TRAFFIC_SIGN_DIMENSIONS } from '#/roads/trafficSignDimensions';
 import type { LaneMovementType } from '#/traffic/lanes/laneGraph';
 import type { TrafficSignApproachSelection } from '#/traffic/signs/trafficSignPlacement';
+import { SignInstances, type SignInstance } from '#/scene/roads/SignInstances';
+import {
+    getPedestrianSignModels,
+    getTrafficSignModels,
+} from '#/scene/roads/trafficSignModels';
 import { sceneColors } from '#/shared/theme/colors';
 
-const TRAFFIC_SIGN_FACE_HEIGHT: number = 1.35;
-const TRAFFIC_SIGN_FACE_RADIUS: number = 0.27;
-const TRAFFIC_SIGN_FACE_OFFSET: number = 0.04;
-const TRAFFIC_SIGN_POLE_HEIGHT: number = 1.42;
 const LANE_USE_SIGN_POLE_HEIGHT: number = 1.62;
 const LANE_USE_FACE_ELEVATION: number = 1.68;
 const LANE_USE_FACE_OFFSET: number = 0.04;
@@ -37,6 +38,9 @@ interface LaneUseSignFaceLayout {
 }
 
 const LANE_USE_FACE_CACHE: Map<string, LaneUseSignFaceLayout> = new Map();
+
+/** A stable default, so an omitted list does not rebuild the signs. */
+const NO_SIGNS: readonly never[] = [];
 
 interface TrafficSignMeshesProps {
     readonly hoveredApproach: TrafficSignApproachSelection | null;
@@ -51,23 +55,22 @@ interface TrafficSignMeshesProps {
  */
 export function TrafficSignMeshes({
     hoveredApproach,
-    laneUseControlSigns = [],
-    pedestrianSigns = [],
+    laneUseControlSigns = NO_SIGNS,
+    pedestrianSigns = NO_SIGNS,
     signs,
     standardId,
 }: TrafficSignMeshesProps): ReactElement {
+    const instances: readonly SignInstance[] = useMemo(
+        () => [
+            ...signs.map((sign) => createTrafficSignInstance(sign, standardId)),
+            ...pedestrianSigns.map(createPedestrianSignInstance),
+        ],
+        [pedestrianSigns, signs, standardId],
+    );
+
     return (
         <group>
-            {signs.map((sign) => (
-                <TrafficSignMesh
-                    key={sign.id}
-                    sign={sign}
-                    standardId={standardId}
-                />
-            ))}
-            {pedestrianSigns.map((sign) => (
-                <PedestrianCrossingSignMesh key={sign.id} sign={sign} />
-            ))}
+            <SignInstances signs={instances} />
             {laneUseControlSigns.map((sign) => (
                 <LaneUseControlSignMesh
                     key={sign.id}
@@ -458,33 +461,15 @@ function createRoundedRectShape(
     return shape;
 }
 
-function PedestrianCrossingSignMesh({
-    sign,
-}: {
-    readonly sign: PedestrianCrossingSignAssembly;
-}): ReactElement {
-    const diamond = useMemo(() => createDiamondShape(0.3), []);
-
-    return (
-        <group
-            position={[sign.position.x, 0, sign.position.z]}
-            rotation-y={calculateFaceRotation(sign.headingRadians)}
-            scale={TRAFFIC_SIGN_DIMENSIONS.scale}
-        >
-            <mesh castShadow position={[0, TRAFFIC_SIGN_POLE_HEIGHT / 2, 0]}>
-                <cylinderGeometry
-                    args={[0.025, 0.025, TRAFFIC_SIGN_POLE_HEIGHT, 8]}
-                />
-                <meshStandardMaterial color={sceneColors.roadSignPost} />
-            </mesh>
-            <group position={[0, TRAFFIC_SIGN_FACE_HEIGHT, 0.04]}>
-                <mesh castShadow>
-                    <shapeGeometry args={[diamond]} />
-                    <meshBasicMaterial
-                        color={sceneColors.pedestrianSignFace}
-                        side={DoubleSide}
-                    />
-                </mesh>
+function createPedestrianSignInstance({
+    headingRadians,
+    id,
+    position,
+}: PedestrianCrossingSignAssembly): SignInstance {
+    return {
+        id: `pedestrian:${id}`,
+        label: (
+            <>
                 <Text
                     anchorX="center"
                     anchorY="middle"
@@ -495,18 +480,6 @@ function PedestrianCrossingSignMesh({
                 >
                     PED
                 </Text>
-                <mesh position={[0, -0.46, 0]}>
-                    <planeGeometry
-                        args={[
-                            TRAFFIC_SIGN_DIMENSIONS.pedestrianPlateWidth,
-                            0.18,
-                        ]}
-                    />
-                    <meshBasicMaterial
-                        color={sceneColors.pedestrianSignPlate}
-                        side={DoubleSide}
-                    />
-                </mesh>
                 <Text
                     anchorX="center"
                     anchorY="middle"
@@ -517,94 +490,39 @@ function PedestrianCrossingSignMesh({
                 >
                     ↓
                 </Text>
-            </group>
-        </group>
-    );
+            </>
+        ),
+        models: getPedestrianSignModels(),
+        position,
+        rotationY: calculateFaceRotation(headingRadians),
+    };
 }
 
-interface TrafficSignMeshProps {
-    readonly sign: TrafficSign;
-    readonly standardId: TrafficSignStandardId;
-}
-
-function TrafficSignMesh({
-    sign,
-    standardId,
-}: TrafficSignMeshProps): ReactElement {
+function createTrafficSignInstance(
+    { headingRadians, id, position, type }: TrafficSign,
+    standardId: TrafficSignStandardId,
+): SignInstance {
     const presentation: TrafficSignPresentation =
-        resolveTrafficSignPresentation(standardId, sign.type);
-    const faceRotation: number = calculateFaceRotation(sign.headingRadians);
-    const outerShape: Shape = useMemo(
-        () => createSignShape(presentation.shape, TRAFFIC_SIGN_FACE_RADIUS),
-        [presentation.shape],
-    );
-    const innerShape: Shape = useMemo(
-        () => createSignShape(presentation.shape, 0.235),
-        [presentation.shape],
-    );
-    const faceShape: Shape = useMemo(
-        () => createSignShape(presentation.shape, 0.205),
-        [presentation.shape],
-    );
+        resolveTrafficSignPresentation(standardId, type);
 
-    return (
-        <group
-            position={[sign.position.x, 0, sign.position.z]}
-            rotation-y={faceRotation}
-            scale={TRAFFIC_SIGN_DIMENSIONS.scale}
-        >
-            <mesh castShadow position={[0, TRAFFIC_SIGN_POLE_HEIGHT / 2, 0]}>
-                <cylinderGeometry
-                    args={[0.025, 0.025, TRAFFIC_SIGN_POLE_HEIGHT, 8]}
-                />
-                <meshStandardMaterial color={sceneColors.roadSignPost} />
-            </mesh>
-            <group
-                position={[
-                    0,
-                    TRAFFIC_SIGN_FACE_HEIGHT,
-                    TRAFFIC_SIGN_FACE_OFFSET,
-                ]}
+    return {
+        id: `traffic:${id}`,
+        label: (
+            <Text
+                anchorX="center"
+                anchorY="middle"
+                color={presentation.labelColor}
+                depthOffset={-0.02}
+                fontSize={type === 'stop' ? 0.1 : 0.065}
+                position={[0, 0, 0.02]}
             >
-                <mesh castShadow>
-                    <shapeGeometry args={[outerShape]} />
-                    <meshBasicMaterial
-                        color={presentation.faceColor}
-                        side={DoubleSide}
-                    />
-                </mesh>
-                <mesh position={[0, 0, 0.006]}>
-                    <shapeGeometry args={[innerShape]} />
-                    <meshBasicMaterial
-                        color={sceneColors.roadSignWhite}
-                        side={DoubleSide}
-                    />
-                </mesh>
-                <mesh position={[0, 0, 0.012]}>
-                    <shapeGeometry args={[faceShape]} />
-                    <meshBasicMaterial
-                        color={
-                            presentation.shape === 'octagon'
-                                ? presentation.faceColor
-                                : sceneColors.roadSignWhite
-                        }
-                        side={DoubleSide}
-                    />
-                </mesh>
-                <Text
-                    anchorX="center"
-                    anchorY="middle"
-                    color={presentation.labelColor}
-                    depthOffset={-0.02}
-                    fontSize={sign.type === 'stop' ? 0.1 : 0.065}
-                    position={[0, 0, 0.02]}
-                    rotation={[0, 0, 0]}
-                >
-                    {presentation.label}
-                </Text>
-            </group>
-        </group>
-    );
+                {presentation.label}
+            </Text>
+        ),
+        models: getTrafficSignModels(presentation),
+        position,
+        rotationY: calculateFaceRotation(headingRadians),
+    };
 }
 
 interface TrafficSignApproachMarkerProps {
@@ -629,61 +547,6 @@ function TrafficSignApproachMarker({
             />
         </mesh>
     );
-}
-
-function createSignShape(
-    shape: TrafficSignPresentation['shape'],
-    radius: number,
-): Shape {
-    return shape === 'octagon'
-        ? createOctagonShape(radius)
-        : createYieldTriangleShape(radius);
-}
-
-function createOctagonShape(radius: number): Shape {
-    const shape: Shape = new Shape();
-
-    for (let index: number = 0; index < 8; index += 1) {
-        const angle: number = Math.PI / 8 + (index * Math.PI) / 4;
-        const point: [number, number] = [
-            Math.cos(angle) * radius,
-            Math.sin(angle) * radius,
-        ];
-
-        if (index === 0) {
-            shape.moveTo(point[0], point[1]);
-        } else {
-            shape.lineTo(point[0], point[1]);
-        }
-    }
-
-    shape.closePath();
-    return shape;
-}
-
-function createYieldTriangleShape(radius: number): Shape {
-    const shape: Shape = new Shape();
-    const points: readonly [number, number][] = [
-        [0, -radius],
-        [radius, radius * 0.8],
-        [-radius, radius * 0.8],
-    ];
-
-    shape.moveTo(points[0][0], points[0][1]);
-    shape.lineTo(points[1][0], points[1][1]);
-    shape.lineTo(points[2][0], points[2][1]);
-    shape.closePath();
-    return shape;
-}
-
-function createDiamondShape(radius: number): Shape {
-    const shape = new Shape();
-    shape.moveTo(0, radius);
-    shape.lineTo(radius, 0);
-    shape.lineTo(0, -radius);
-    shape.lineTo(-radius, 0);
-    shape.closePath();
-    return shape;
 }
 
 function calculateFaceRotation(headingRadians: number): number {

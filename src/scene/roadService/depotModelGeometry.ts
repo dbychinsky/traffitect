@@ -8,6 +8,7 @@ import {
     DEPOT_PARKING,
     DEPOT_PARKING_SPACE_COUNT,
 } from '#/roadService/depot';
+import { createLodModel, type LodModel } from '#/scene/lod/lodModel';
 import {
     assembleModel,
     blob,
@@ -17,7 +18,7 @@ import {
     hull,
 } from '#/scene/models/modelParts';
 import { DEPOT_LOT_ELEVATION } from '#/scene/roadService/depotGeometry';
-import { getWorkZoneObjectGeometry } from '#/scene/roadService/workZone/workZoneObjectGeometry';
+import { createWorkZoneObjectGeometry } from '#/scene/roadService/workZone/workZoneObjectGeometry';
 import { sceneColors } from '#/shared/theme/colors';
 
 const ACCENT: string = sceneColors.depotAccent;
@@ -46,7 +47,7 @@ const ROOF_TOP: number = 0.79;
 const OFFICE_HEIGHT: number = 0.5;
 const BAY_COUNT: number = 2;
 
-let modelGeometry: BufferGeometry | null = null;
+let model: LodModel | null = null;
 let markingGeometry: BufferGeometry | null = null;
 
 /**
@@ -56,15 +57,22 @@ let markingGeometry: BufferGeometry | null = null;
  * belongs to `miniatureMaterial`. Do not dispose or change it.
  */
 export function getDepotModelGeometry(): BufferGeometry {
-    modelGeometry ??= mergeGeometries([
-        // Each group receives its own contact shading.
-        assembleModel([...createWorkshopParts(), ...createOfficeParts()]),
-        assembleModel(createStorageParts()),
-        assembleModel(createPlantingParts()),
-        assembleModel(createBorderParts()),
-    ]);
+    return getDepotModel().levels[0];
+}
 
-    return modelGeometry;
+/** Returns the shared depot model with all of its detail levels. */
+export function getDepotModel(): LodModel {
+    model ??= createLodModel('depot', () =>
+        mergeGeometries([
+            // Each group receives its own contact shading.
+            assembleModel([...createWorkshopParts(), ...createOfficeParts()]),
+            assembleModel(createStorageParts()),
+            assembleModel(createPlantingParts()),
+            assembleModel(createBorderParts()),
+        ]),
+    );
+
+    return model;
 }
 
 /**
@@ -293,9 +301,11 @@ function createStorageParts(): readonly BufferGeometry[] {
         block(sceneColors.serviceCargo, [0.24, 0.11, 0.26], [x, 0.08, 1.4]),
         block(DOOR, [0.24, 0.05, 0.12], [x, 0.16, 1.35]),
         ...[0.95, 1.12].map((z) =>
-            getWorkZoneObjectGeometry('traffic-cone')
-                .clone()
-                .translate(x + 0.04, 0, z),
+            createWorkZoneObjectGeometry('traffic-cone').translate(
+                x + 0.04,
+                0,
+                z,
+            ),
         ),
     ];
 }

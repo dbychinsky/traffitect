@@ -38,7 +38,7 @@ const RIM_DESIGNS: Readonly<Record<VehicleBodyStyleId, RimDesign>> = {
 export function addWheels(
     surface: SurfaceBuilder,
     { halfWidth, length, style }: VehicleBodyShell,
-    level: VehicleDetailLevel,
+    level: Exclude<VehicleDetailLevel, 'minimal'>,
 ): void {
     for (const axle of style.axles) {
         addWheel(

@@ -7,7 +7,7 @@
   Foundation, 021.4b marking eligibility, 021.4c turn planning, 021.4d
   discretionary passing, and 021.4e gameplay integration.
 - Handoff baseline: `a304b14` - Fix lane change trajectory visualization.
-- Current checkpoint: 022.5 Pine Creek map complete.
+- Current checkpoint: 022.6 Level of detail complete.
 - Next checkpoint: not selected; it requires a separate request.
   No additional 021.4e implementation is approved.
   Target-device performance and physical-device acceptance remain deferred.
@@ -105,7 +105,9 @@
   palette.
   Ordinary traffic has four Stylized Mid Poly body styles: hatchback, crossover,
   sedan, and van.
-  They are instanced and have two levels of detail.
+  Vehicles, buildings, plants, equipment, and signs are instanced and have three
+  [levels of detail](../architecture/level-of-detail.md) that follow their size on
+  the screen.
   Game logic, road geometry, and vehicle footprints are unchanged.
 - The [HUD](./ui-redesign.md) has a simulation bar, a tool dock at the bottom
   centre, and docked windows that the player can move.

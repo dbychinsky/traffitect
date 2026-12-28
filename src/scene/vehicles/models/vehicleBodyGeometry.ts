@@ -6,6 +6,7 @@ import {
 } from '#/scene/vehicles/models/vehicleBodyDetails';
 import {
     createBodyShell,
+    createMinimalShellGeometry,
     createShellGeometry,
     type VehicleBodyShell,
     type VehicleDetailLevel,
@@ -45,6 +46,14 @@ export function createVehicleBodyGeometry(
     level: VehicleDetailLevel,
 ): BufferGeometry {
     const shell: VehicleBodyShell = createVehicleBodyShell(style, definition);
+    if (level === 'minimal') {
+        return assembleModel([createMinimalShellGeometry(shell)]).translate(
+            0,
+            VEHICLE_GROUND_Y,
+            0,
+        );
+    }
+
     const wheels: SurfaceBuilder = createSurfaceBuilder();
     const details: SurfaceBuilder = createSurfaceBuilder(ROUND_CREASE_ANGLE);
     addWheels(wheels, shell, level);

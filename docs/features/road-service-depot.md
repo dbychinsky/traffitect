@@ -103,13 +103,12 @@ truck, a road roller, a line-marking truck, and an aerial platform.
 They use the scale of ordinary vehicles and fit one lane.
 
 - `<ServiceVehicleModel kind="dump-truck" position={…} headingRadians={…} />`
-  renders one vehicle.
-- `getServiceVehicleGeometry(kind)` and `miniatureMaterial` provide the
-  shared resources for an `InstancedMesh`.
-
-Each model is one draw call with vertex colours.
-[Visual Style](../game-design/visual-style.md) describes how to build a new one.
-The front faces positive x, and the origin is on the road surface.
+  renders one complete vehicle, for example in a preview.
+- `getServiceVehicleModel(kind)` provides the vehicle with its
+  [levels of detail](../architecture/level-of-detail.md) for `<LodObjects>`.
+  Placed depots use it.
+  [Visual Style](../game-design/visual-style.md) describes how to build a new one.
+  The front faces positive x, and the origin is on the road surface.
 
 ## Limitations
 

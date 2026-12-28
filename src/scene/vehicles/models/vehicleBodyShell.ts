@@ -20,8 +20,11 @@ import {
 /** Names the ends of a body. */
 export type BodyEnd = 'front' | 'rear';
 
-/** Names the amount of geometry: `near` for close views, `far` for the rest. */
-export type VehicleDetailLevel = 'far' | 'near';
+/**
+ * Names the amount of geometry: `near` has all details, `far` only the large
+ * ones, and `minimal` keeps the silhouette, the windows, and the wheels.
+ */
+export type VehicleDetailLevel = 'far' | 'minimal' | 'near';
 
 /** Contains the measured cross-section at one lengthwise position. */
 interface MeasuredSection {
@@ -309,7 +312,7 @@ export function createBodyShell(
 /** Creates the painted body with its windows and open wheel arches. */
 export function createShellGeometry(
     shell: VehicleBodyShell,
-    level: VehicleDetailLevel,
+    level: Exclude<VehicleDetailLevel, 'minimal'>,
 ): readonly BufferGeometry[] {
     // Separate surfaces keep a crisp shoulder line between the two halves.
     const lowerBody: SurfaceBuilder = createSurfaceBuilder();
@@ -318,6 +321,122 @@ export function createShellGeometry(
     addUpperBody(upperBody, shell, level);
 
     return [lowerBody.build(), upperBody.build()];
+}
+
+/**
+ * Creates the body for a view in which the vehicle is a few pixels long.
+ *
+ * It follows the same sections, but without rounded edges and wheel arches.
+ */
+export function createMinimalShellGeometry(
+    shell: VehicleBodyShell,
+): BufferGeometry {
+    const { halfWidth, length, style } = shell;
+    const { headlight, paint, plastic, rearLamp, rubber } = VEHICLE_FINISHES;
+    const surface: SurfaceBuilder = createSurfaceBuilder();
+    const sections: readonly BodySection[] = getMinimalSections(style);
+    const getRing = (section: BodySection): readonly Vector3Tuple[] => {
+        const x: number = section.x * length;
+        const side: number = section.width * halfWidth;
+
+        return [
+            [x, style.sill, side],
+            [x, section.belt, side],
+            [x, section.top, section.upperWidth * halfWidth],
+            [x, section.top, 0],
+        ];
+    };
+
+    sections.slice(1).forEach((rear, index) => {
+        const front: BodySection = sections[index];
+        const frontRing: readonly Vector3Tuple[] = getRing(front);
+        const rearRing: readonly Vector3Tuple[] = getRing(rear);
+        const finishes: readonly VehicleFinish[] = [
+            paint,
+            // A dark pillar is too thin to see between two windows.
+            SURFACE_FINISHES[
+                front.side === 'pillar' ? 'glass' : (front.side ?? 'paint')
+            ],
+            SURFACE_FINISHES[front.upper ?? 'paint'],
+        ];
+        finishes.forEach((finish, row) =>
+            surface.addMirrored(finish, [
+                frontRing[row],
+                frontRing[row + 1],
+                rearRing[row + 1],
+                rearRing[row],
+            ]),
+        );
+    });
+
+    const nose: readonly Vector3Tuple[] = getRing(sections[0]);
+    const tail: readonly Vector3Tuple[] = getRing(
+        sections[sections.length - 1],
+    );
+    addUnderside(surface, nose[0], tail[0]);
+    for (const [ring, isFront] of [
+        [nose, true],
+        [tail, false],
+    ] as const) {
+        addBand(surface, paint, ring[0], ring[1], isFront);
+        addBand(surface, paint, ring[1], ring[2], isFront);
+        const x: number = ring[0][0] + (isFront ? 0.004 : -0.004);
+        const [, shoulder, side] = ring[1];
+        const lamp: readonly Vector3Tuple[] = [
+            [x, shoulder * 0.62, side * 0.45],
+            [x, shoulder * 0.62, side],
+            [x, shoulder * 1.02, side],
+            [x, shoulder * 1.02, side * 0.45],
+        ];
+        surface.addMirrored(
+            isFront ? headlight : rearLamp,
+            isFront ? [...lamp].reverse() : lamp,
+        );
+    }
+
+    // Each wheel is one dark plate on the side of the body.
+    for (const axle of style.axles) {
+        const x: number = axle * length;
+        const radius: number = style.wheelRadius;
+        const z: number = halfWidth * 1.005;
+        surface.addMirrored(
+            style.hasCladding ? plastic : rubber,
+            Array.from({ length: 6 }, (_, index): Vector3Tuple => {
+                const angle: number = (index * Math.PI) / 3 + Math.PI / 6;
+
+                return [
+                    x + Math.cos(angle) * radius,
+                    radius + Math.sin(angle) * radius,
+                    z,
+                ];
+            }),
+        );
+    }
+
+    return surface.build();
+}
+
+/** Returns the sections at which the outline or a surface changes. */
+function getMinimalSections({
+    sections,
+}: VehicleBodyStyle): readonly BodySection[] {
+    const last: number = sections.length - 1;
+
+    return sections.filter((section, index) => {
+        if (index === 0 || index === last) return true;
+        const isInsideEnd: boolean =
+            index < END_SECTION_COUNT - 1 ||
+            index > last - END_SECTION_COUNT + 1;
+        if (isInsideEnd) return index === 2 || index === last - 2;
+
+        const previous: BodySection = sections[index - 1];
+
+        return (
+            section.upper !== previous.upper ||
+            ((section.side ?? 'paint') === 'paint') !==
+                ((previous.side ?? 'paint') === 'paint')
+        );
+    });
 }
 
 /** Returns 1 for the nose and -1 for the tail. */

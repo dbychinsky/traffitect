@@ -1,0 +1,265 @@
+import {
+    Group,
+    Matrix4,
+    Sphere,
+    Vector3,
+    type BufferGeometry,
+    type Camera,
+    type Material,
+} from 'three';
+import {
+    isBelowLimit,
+    MINIMUM_OBJECT_PIXELS,
+    MINIMUM_SHADOW_PIXELS,
+    MODEL_DETAIL_LIMITS,
+    selectDetailLevel,
+    type DetailLevel,
+    type DetailLimits,
+} from '#/scene/lod/detailLevels';
+import {
+    createInstanceBatch,
+    createShadowBatch,
+    type InstanceBatch,
+} from '#/scene/lod/instanceBatch';
+import type { LodModel } from '#/scene/lod/lodModel';
+import {
+    canCastShadow,
+    createLodView,
+    getPixelsPerUnit,
+    updateLodView,
+    type LodView,
+} from '#/scene/lod/lodView';
+
+/** Places one static model in the scene. */
+export interface LodObject {
+    readonly matrix: Matrix4;
+    readonly model: LodModel;
+}
+
+/** Keeps objects readable that would become too small on the screen. */
+export interface LodMagnification {
+    readonly maximum: number;
+    /** Scale in pixels per unit below which the objects start to grow. */
+    readonly pixelsPerUnit: number;
+}
+
+/** Describes a group of static objects with one material. */
+export interface LodInstancesOptions {
+    readonly limits?: DetailLimits;
+    readonly magnification?: LodMagnification;
+    readonly material: Material;
+    readonly name: string;
+}
+
+/** Draws many static objects with a few instanced draw calls. */
+export interface LodInstances {
+    readonly dispose: () => void;
+    /** Returns the level that an object has now. */
+    readonly getLevel: (index: number) => DetailLevel;
+    readonly group: Group;
+    /**
+     * Selects what to draw for a camera. It does nothing and returns false
+     * while the camera and the viewport stay the same.
+     */
+    readonly update: (camera: Camera, viewportHeight: number) => boolean;
+}
+
+interface ModelBatches {
+    readonly levels: Readonly<Record<DetailLevel, InstanceBatch>>;
+    readonly shadow: ShadowBatches | null;
+}
+
+interface ShadowBatches {
+    readonly far: InstanceBatch;
+    readonly near: InstanceBatch;
+}
+
+/** Contains the changing state of one object. */
+interface ObjectState {
+    readonly batches: ModelBatches;
+    readonly bounds: Sphere;
+    isShadowless: boolean | null;
+    isTiny: boolean | null;
+    level: DetailLevel | null;
+    readonly matrix: Matrix4;
+}
+
+const scaledMatrix: Matrix4 = new Matrix4();
+const scaleVector: Vector3 = new Vector3();
+const visibleBounds: Sphere = new Sphere();
+
+/** Creates the instanced meshes for a fixed list of objects. */
+export function createLodInstances(
+    objects: readonly LodObject[],
+    {
+        limits = MODEL_DETAIL_LIMITS,
+        magnification,
+        material,
+        name,
+    }: LodInstancesOptions,
+): LodInstances {
+    const group: Group = new Group();
+    group.name = name;
+    const batches: InstanceBatch[] = [];
+    const addBatch = (batch: InstanceBatch): InstanceBatch => {
+        batches.push(batch);
+        group.add(batch.mesh);
+
+        return batch;
+    };
+    const states: readonly ObjectState[] = createStates(
+        objects,
+        material,
+        addBatch,
+    );
+    const view: LodView = createLodView();
+
+    function draw(state: ObjectState, id: number): void {
+        const { bounds, matrix } = state;
+        const pixelsPerUnit: number = getPixelsPerUnit(view, bounds.center);
+        const diameter: number = bounds.radius * 2 * pixelsPerUnit;
+        state.level = selectDetailLevel(pixelsPerUnit, limits, state.level);
+        state.isTiny = isBelowLimit(
+            diameter,
+            MINIMUM_OBJECT_PIXELS,
+            state.isTiny,
+        );
+        state.isShadowless = isBelowLimit(
+            diameter,
+            MINIMUM_SHADOW_PIXELS,
+            state.isShadowless,
+        );
+        const { levels, shadow } = state.batches;
+        const growth: number = getGrowth(magnification, pixelsPerUnit);
+        visibleBounds.set(bounds.center, bounds.radius * growth);
+        // A growing object has a new matrix for every camera position.
+        const add = (batch: InstanceBatch): void =>
+            growth === 1
+                ? batch.add(matrix, undefined, id)
+                : batch.add(
+                      scaledMatrix
+                          .copy(matrix)
+                          .scale(scaleVector.setScalar(growth)),
+                  );
+
+        if (!state.isTiny && view.frustum.intersectsSphere(visibleBounds)) {
+            add(levels[state.level]);
+        }
+        if (
+            shadow !== null &&
+            !state.isShadowless &&
+            canCastShadow(view, visibleBounds)
+        ) {
+            add(state.level === 2 ? shadow.far : shadow.near);
+        }
+    }
+
+    return {
+        dispose: () => batches.forEach((batch) => batch.dispose()),
+        getLevel: (index) => states[index].level ?? 0,
+        group,
+        update: (camera, viewportHeight) => {
+            if (!updateLodView(view, camera, viewportHeight)) return false;
+
+            batches.forEach((batch) => batch.reset());
+            states.forEach(draw);
+            batches.forEach((batch) => batch.commit());
+
+            return true;
+        },
+    };
+}
+
+function createStates(
+    objects: readonly LodObject[],
+    material: Material,
+    addBatch: (batch: InstanceBatch) => InstanceBatch,
+): readonly ObjectState[] {
+    const modelCounts: ReadonlyMap<string, number> = countKeys(
+        objects.map(({ model }) => model.key),
+    );
+    const shadowCounts: ReadonlyMap<string, number> = countKeys(
+        objects.flatMap(({ model }) => model.shadow?.key ?? []),
+    );
+    const modelBatches: Map<string, ModelBatches> = new Map();
+    const shadowBatches: Map<string, ShadowBatches> = new Map();
+
+    function getShadowBatches({ shadow }: LodModel): ShadowBatches | null {
+        if (shadow === null) return null;
+        const existing = shadowBatches.get(shadow.key);
+        if (existing !== undefined) return existing;
+
+        const create = (geometry: BufferGeometry): InstanceBatch =>
+            addBatch(
+                createShadowBatch(
+                    geometry,
+                    shadowCounts.get(shadow.key) ?? 0,
+                    `${shadow.key}-shadow`,
+                ),
+            );
+        const created: ShadowBatches = {
+            far: create(shadow.far),
+            near: create(shadow.near),
+        };
+        shadowBatches.set(shadow.key, created);
+
+        return created;
+    }
+
+    function getModelBatches(model: LodModel): ModelBatches {
+        const existing = modelBatches.get(model.key);
+        if (existing !== undefined) return existing;
+
+        const create = (level: DetailLevel): InstanceBatch =>
+            addBatch(
+                createInstanceBatch(
+                    model.levels[level],
+                    material,
+                    modelCounts.get(model.key) ?? 0,
+                    { name: `${model.key}-${level}`, receiveShadow: true },
+                ),
+            );
+        const created: ModelBatches = {
+            levels: { 0: create(0), 1: create(1), 2: create(2) },
+            shadow: getShadowBatches(model),
+        };
+        modelBatches.set(model.key, created);
+
+        return created;
+    }
+
+    return objects.map(({ matrix, model }) => ({
+        batches: getModelBatches(model),
+        bounds: getBounds(model).applyMatrix4(matrix),
+        isShadowless: null,
+        isTiny: null,
+        level: null,
+        matrix,
+    }));
+}
+
+function countKeys(keys: readonly string[]): ReadonlyMap<string, number> {
+    const counts: Map<string, number> = new Map();
+    for (const key of keys) counts.set(key, (counts.get(key) ?? 0) + 1);
+
+    return counts;
+}
+
+function getBounds({ levels }: LodModel): Sphere {
+    const geometry: BufferGeometry = levels[0];
+    if (geometry.boundingSphere === null) geometry.computeBoundingSphere();
+
+    return geometry.boundingSphere?.clone() ?? new Sphere();
+}
+
+function getGrowth(
+    magnification: LodMagnification | undefined,
+    pixelsPerUnit: number,
+): number {
+    if (magnification === undefined) return 1;
+
+    return Math.min(
+        Math.max(magnification.pixelsPerUnit / pixelsPerUnit, 1),
+        magnification.maximum,
+    );
+}

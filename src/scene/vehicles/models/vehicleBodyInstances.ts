@@ -1,28 +1,51 @@
 import {
     BufferGeometry,
     Color,
-    DynamicDrawUsage,
     Float32BufferAttribute,
-    Frustum,
     Group,
-    InstancedMesh,
-    Matrix4,
     MeshBasicMaterial,
-    MeshLambertMaterial,
     Sphere,
-    Vector3,
     type Camera,
+    type MeshLambertMaterial,
     type Object3D,
 } from 'three';
+import {
+    selectDetailLevel,
+    VEHICLE_DETAIL_LIMITS,
+    type DetailLevel,
+} from '#/scene/lod/detailLevels';
+import {
+    createInstanceBatch,
+    createShadowBatch,
+    type InstanceBatch,
+} from '#/scene/lod/instanceBatch';
+import {
+    canCastShadow,
+    createLodView,
+    getPixelsPerUnit,
+    updateLodView,
+    type LodView,
+} from '#/scene/lod/lodView';
 import {
     VEHICLE_GROUND_Y,
     createVehicleBodyGeometry,
 } from '#/scene/vehicles/models/vehicleBodyGeometry';
 import { createVehicleBodyMaterial } from '#/scene/vehicles/models/vehicleBodyMaterial';
+import type { VehicleDetailLevel } from '#/scene/vehicles/models/vehicleBodyShell';
 import {
     VEHICLE_BODY_STYLES,
+    type VehicleBodyStyle,
     type VehicleBodyStyleId,
 } from '#/scene/vehicles/models/vehicleBodyStyles';
+import {
+    createVehicleSignalLampGeometries,
+    createVehicleSignalLampMaterials,
+    VEHICLE_LAMP_IDS,
+    type VehicleLampId,
+    type VehicleLampState,
+    type VehicleSignalLampGeometries,
+    type VehicleSignalLampMaterials,
+} from '#/scene/vehicles/models/vehicleSignalLamps';
 import { vehiclePaintColors } from '#/shared/theme/colors';
 import {
     VEHICLE_TYPES,
@@ -30,12 +53,10 @@ import {
     type VehicleTypeId,
 } from '#/traffic/vehicles/vehicleTypes';
 
-/** Camera distance up to which a vehicle shows all of its details. */
-export const NEAR_DETAIL_DISTANCE: number = 17;
 /** Largest number of detailed vehicles. It limits the cost of a dense jam. */
 export const MAXIMUM_DETAILED_VEHICLES: number = 100;
 /** Radius around a vehicle for the visibility test. */
-const VISIBILITY_RADIUS: number = 0.8;
+const VISIBILITY_RADIUS: number = 0.6;
 
 /** Extent of the contact shadow beyond the footprint. */
 const CONTACT_SHADOW_MARGIN: number = 0.045;
@@ -51,46 +72,59 @@ export interface VehicleAppearance {
     readonly vehicleTypeId: VehicleTypeId;
 }
 
-/** Contains the instanced meshes of one body style. */
+/** Contains the batches of one body style. */
 export interface VehicleStyleInstances {
-    readonly far: InstancedMesh;
+    readonly bodies: Readonly<Record<DetailLevel, InstanceBatch>>;
     readonly id: VehicleBodyStyleId;
-    readonly near: InstancedMesh;
-    /**
-     * Simple bodies that only cast the shadows of the detailed ones. They keep
-     * the shadow pass cheap.
-     */
-    readonly nearShadow: InstancedMesh;
+    readonly lamps: Readonly<Record<VehicleLampId, InstanceBatch>>;
+    readonly shadows: {
+        readonly far: InstanceBatch;
+        readonly near: InstanceBatch;
+    };
 }
 
-/** Draws all vehicle bodies of a pool with a few instanced draw calls. */
+/** Draws all vehicles of a pool with a few instanced draw calls. */
 export interface VehicleBodyInstances {
-    readonly contactShadows: Readonly<Record<VehicleTypeId, InstancedMesh>>;
+    readonly batches: readonly InstanceBatch[];
+    readonly contactShadows: Readonly<Record<VehicleTypeId, InstanceBatch>>;
     readonly group: Group;
     readonly styles: Readonly<
         Record<VehicleTypeId, readonly VehicleStyleInstances[]>
     >;
+    readonly view: LodView;
 }
 
 /** Contains one vehicle to draw in the current frame. */
 export interface DrawnVehicle {
     readonly appearance: VehicleAppearance;
-    readonly model: Object3D;
+    /** Keeps the level of the previous frame, or null for a new vehicle. */
+    detailLevel: DetailLevel | null;
+    /** Places the vehicle in the pool. */
+    readonly group: Object3D;
+    readonly lampState: VehicleLampState;
 }
+
+const bounds: Sphere = new Sphere();
 
 const PAINTS: readonly Color[] = vehiclePaintColors.map(
     (paint) => new Color(paint),
 );
 
-/** Creates empty instanced meshes for a number of vehicles. */
+const GEOMETRY_LEVELS: Readonly<Record<DetailLevel, VehicleDetailLevel>> = {
+    0: 'near',
+    1: 'far',
+    2: 'minimal',
+};
+
+/** Creates empty batches for a number of vehicles. */
 export function createVehicleBodyInstances(
     capacity: number,
 ): VehicleBodyInstances {
-    const bodyMaterial: MeshLambertMaterial = createVehicleBodyMaterial();
-    const shadowMaterial: MeshBasicMaterial = new MeshBasicMaterial({
-        colorWrite: false,
-        depthWrite: false,
-    });
+    const material: MeshLambertMaterial = createVehicleBodyMaterial();
+    const simpleMaterial: MeshLambertMaterial =
+        createVehicleBodyMaterial('simple');
+    const lampMaterials: VehicleSignalLampMaterials =
+        createVehicleSignalLampMaterials();
     const contactMaterial: MeshBasicMaterial = new MeshBasicMaterial({
         depthWrite: false,
         polygonOffset: true,
@@ -101,72 +135,99 @@ export function createVehicleBodyInstances(
     });
     const group: Group = new Group();
     group.name = 'vehicle-bodies';
-    const addMesh = (
-        name: string,
-        geometry: BufferGeometry,
-        material: MeshBasicMaterial | MeshLambertMaterial,
-        castShadow: boolean,
-    ): InstancedMesh => {
-        const mesh: InstancedMesh = new InstancedMesh(
-            geometry,
-            material,
-            Math.max(capacity, 1),
-        );
-        mesh.name = name;
-        mesh.castShadow = castShadow;
-        mesh.count = 0;
-        // The instances spread over the whole map.
-        mesh.frustumCulled = false;
-        mesh.instanceMatrix.setUsage(DynamicDrawUsage);
-        // Vehicles must not block road construction pointer input.
-        mesh.raycast = (): void => undefined;
-        group.add(mesh);
+    const batches: InstanceBatch[] = [];
+    const add = (batch: InstanceBatch): InstanceBatch => {
+        batches.push(batch);
+        group.add(batch.mesh);
 
-        return mesh;
+        return batch;
+    };
+    const createStyle = (
+        style: VehicleBodyStyle,
+        definition: VehicleTypeDefinition,
+    ): VehicleStyleInstances => {
+        const { id } = style;
+        const createGeometry = (level: DetailLevel): BufferGeometry =>
+            createVehicleBodyGeometry(
+                style,
+                definition,
+                GEOMETRY_LEVELS[level],
+            );
+        const reduced: BufferGeometry = createGeometry(1);
+        const minimal: BufferGeometry = createGeometry(2);
+        const createBody = (
+            geometry: BufferGeometry,
+            level: DetailLevel,
+        ): InstanceBatch => {
+            const batch: InstanceBatch = add(
+                createInstanceBatch(
+                    geometry,
+                    level === 0 ? material : simpleMaterial,
+                    capacity,
+                    { name: `${id}-${GEOMETRY_LEVELS[level]}` },
+                ),
+            );
+            // An instance colour must exist before the first render, because
+            // it is a part of the shader program.
+            batch.mesh.setColorAt(0, PAINTS[0]);
+
+            return batch;
+        };
+        const lampGeometries: VehicleSignalLampGeometries =
+            createVehicleSignalLampGeometries(style, definition);
+        const createLamp = (lamp: VehicleLampId): InstanceBatch =>
+            add(
+                createInstanceBatch(
+                    lampGeometries[lamp],
+                    lampMaterials[lamp],
+                    capacity,
+                    { name: `${id}-${lamp}` },
+                ),
+            );
+
+        return {
+            bodies: {
+                0: createBody(createGeometry(0), 0),
+                1: createBody(reduced, 1),
+                2: createBody(minimal, 2),
+            },
+            id,
+            lamps: {
+                brake: createLamp('brake'),
+                headlightFlash: createLamp('headlightFlash'),
+                left: createLamp('left'),
+                right: createLamp('right'),
+            },
+            shadows: {
+                far: add(
+                    createShadowBatch(minimal, capacity, `${id}-far-shadow`),
+                ),
+                near: add(
+                    createShadowBatch(reduced, capacity, `${id}-near-shadow`),
+                ),
+            },
+        };
     };
     const createStyles = (
         definition: VehicleTypeDefinition,
     ): readonly VehicleStyleInstances[] =>
-        VEHICLE_BODY_STYLES[definition.id].map((style) => {
-            const near: BufferGeometry = createVehicleBodyGeometry(
-                style,
-                definition,
-                'near',
-            );
-            const far: BufferGeometry = createVehicleBodyGeometry(
-                style,
-                definition,
-                'far',
-            );
-            const instances: VehicleStyleInstances = {
-                far: addMesh(`${style.id}-far`, far, bodyMaterial, true),
-                id: style.id,
-                near: addMesh(`${style.id}-near`, near, bodyMaterial, false),
-                nearShadow: addMesh(
-                    `${style.id}-near-shadow`,
-                    far,
-                    shadowMaterial,
-                    true,
-                ),
-            };
-            // An instance colour must exist before the first render, because it
-            // is a part of the shader program.
-            instances.far.setColorAt(0, PAINTS[0]);
-            instances.near.setColorAt(0, PAINTS[0]);
-
-            return instances;
-        });
+        VEHICLE_BODY_STYLES[definition.id].map((style) =>
+            createStyle(style, definition),
+        );
     const createContactShadow = (
         definition: VehicleTypeDefinition,
-    ): InstancedMesh =>
-        addMesh(
-            `${definition.id}-contact-shadow`,
-            createContactShadowGeometry(definition),
-            contactMaterial,
-            false,
+    ): InstanceBatch =>
+        add(
+            createInstanceBatch(
+                createContactShadowGeometry(definition),
+                contactMaterial,
+                capacity,
+                { name: `${definition.id}-contact-shadow` },
+            ),
         );
 
     return {
+        batches,
         contactShadows: {
             hatchback: createContactShadow(VEHICLE_TYPES.hatchback),
             sedan: createContactShadow(VEHICLE_TYPES.sedan),
@@ -176,100 +237,100 @@ export function createVehicleBodyInstances(
             hatchback: createStyles(VEHICLE_TYPES.hatchback),
             sedan: createStyles(VEHICLE_TYPES.sedan),
         },
+        view: createLodView(),
     };
 }
 
 /**
- * Writes the vehicles of one frame into the instanced meshes.
+ * Writes the vehicles of one frame into the batches.
  *
- * The nearest visible vehicles use the detailed geometry.
+ * The size on the screen selects the detail of each vehicle. When too many
+ * vehicles are close, only the nearest ones are detailed.
  */
 export function drawVehicleBodies(
     instances: VehicleBodyInstances,
     vehicles: Iterable<DrawnVehicle>,
     camera: Camera,
+    viewportHeight: number,
 ): void {
-    const meshes: readonly InstancedMesh[] = Object.values(
-        instances.styles,
-    ).flatMap((styles) =>
-        styles.flatMap(({ far, near, nearShadow }) => [far, near, nearShadow]),
-    );
-    const contactShadows: readonly InstancedMesh[] = Object.values(
-        instances.contactShadows,
-    );
-    for (const mesh of [...meshes, ...contactShadows]) mesh.count = 0;
-
+    const { batches, group, view } = instances;
+    for (const batch of batches) batch.reset();
+    updateLodView(view, camera, viewportHeight);
     // The pool may be moved, for example in the fixture scenes.
-    instances.group.updateWorldMatrix(true, false);
-    camera.updateWorldMatrix(true, false);
-    const eye: Vector3 = instances.group.worldToLocal(
-        new Vector3().setFromMatrixPosition(camera.matrixWorld),
-    );
-    const view: Frustum = new Frustum().setFromProjectionMatrix(
-        new Matrix4()
-            .copy(camera.matrixWorld)
-            .invert()
-            .premultiply(camera.projectionMatrix)
-            .multiply(instances.group.matrixWorld),
-    );
-    const bounds: Sphere = new Sphere(new Vector3(), VISIBILITY_RADIUS);
+    group.updateWorldMatrix(true, false);
+    bounds.radius = VISIBILITY_RADIUS;
 
     const closeVehicles: { distance: number; vehicle: DrawnVehicle }[] = [];
-    const drawFar = ({ appearance, model }: DrawnVehicle): void =>
-        addInstance(
-            instances.styles[appearance.vehicleTypeId][appearance.styleIndex]
-                .far,
-            model.matrix,
-            PAINTS[appearance.paintIndex],
-        );
-
     for (const vehicle of vehicles) {
-        const { appearance, model } = vehicle;
+        const { appearance, group: model } = vehicle;
         model.updateMatrix();
-        addInstance(
-            instances.contactShadows[appearance.vehicleTypeId],
-            model.matrix,
+        bounds.center.copy(model.position).applyMatrix4(group.matrixWorld);
+        const level: DetailLevel = selectDetailLevel(
+            getPixelsPerUnit(view, bounds.center),
+            VEHICLE_DETAIL_LIMITS,
+            vehicle.detailLevel,
         );
-        const distance: number = model.position.distanceTo(eye);
-        bounds.center.copy(model.position);
-        if (distance < NEAR_DETAIL_DISTANCE && view.intersectsSphere(bounds)) {
-            closeVehicles.push({ distance, vehicle });
+        vehicle.detailLevel = level;
+        // A vehicle outside the view can still cast a visible shadow.
+        if (canCastShadow(view, bounds)) {
+            const { shadows } = getStyle(instances, appearance);
+            (level === 2 ? shadows.far : shadows.near).add(model.matrix);
+        }
+        if (!view.frustum.intersectsSphere(bounds)) continue;
+
+        drawLamps(instances, vehicle, level);
+        if (level < 2) {
+            instances.contactShadows[appearance.vehicleTypeId].add(
+                model.matrix,
+            );
+        }
+        if (level === 0) {
+            closeVehicles.push({
+                distance: view.eye.distanceTo(bounds.center),
+                vehicle,
+            });
         } else {
-            drawFar(vehicle);
+            drawBody(instances, vehicle, level);
         }
     }
 
     closeVehicles.sort((a, b) => a.distance - b.distance);
-    closeVehicles.forEach(({ vehicle }, index) => {
-        if (index >= MAXIMUM_DETAILED_VEHICLES) {
-            drawFar(vehicle);
-            return;
-        }
-
-        const { appearance, model } = vehicle;
-        const { near, nearShadow } =
-            instances.styles[appearance.vehicleTypeId][appearance.styleIndex];
-        addInstance(near, model.matrix, PAINTS[appearance.paintIndex]);
-        addInstance(nearShadow, model.matrix);
-    });
-
-    for (const mesh of [...meshes, ...contactShadows]) {
-        mesh.visible = mesh.count > 0;
-        mesh.instanceMatrix.needsUpdate = mesh.visible;
-        if (mesh.instanceColor !== null) {
-            mesh.instanceColor.needsUpdate = mesh.visible;
-        }
-    }
+    closeVehicles.forEach(({ vehicle }, index) =>
+        drawBody(instances, vehicle, index < MAXIMUM_DETAILED_VEHICLES ? 0 : 1),
+    );
+    for (const batch of batches) batch.commit();
 }
 
-function addInstance(
-    mesh: InstancedMesh,
-    matrix: Matrix4,
-    paint?: Color,
+function getStyle(
+    { styles }: VehicleBodyInstances,
+    { styleIndex, vehicleTypeId }: VehicleAppearance,
+): VehicleStyleInstances {
+    return styles[vehicleTypeId][styleIndex];
+}
+
+function drawBody(
+    instances: VehicleBodyInstances,
+    { appearance, group }: DrawnVehicle,
+    level: DetailLevel,
 ): void {
-    mesh.setMatrixAt(mesh.count, matrix);
-    if (paint !== undefined) mesh.setColorAt(mesh.count, paint);
-    mesh.count += 1;
+    getStyle(instances, appearance).bodies[level].add(
+        group.matrix,
+        PAINTS[appearance.paintIndex],
+    );
+}
+
+function drawLamps(
+    instances: VehicleBodyInstances,
+    { appearance, group, lampState }: DrawnVehicle,
+    level: DetailLevel,
+): void {
+    const { lamps } = getStyle(instances, appearance);
+    for (const id of VEHICLE_LAMP_IDS) {
+        // On the whole map, only brake lights are large enough to see.
+        if (lampState[id] && (level < 2 || id === 'brake')) {
+            lamps[id].add(group.matrix);
+        }
+    }
 }
 
 /**

@@ -406,6 +406,7 @@ export function VehicleSystem(): ReactElement {
                 new Map(),
                 0,
                 state.camera,
+                state.size.height,
             );
             const emptyMeshMilliseconds: number = isMeasuring
                 ? performance.now() - meshStartMilliseconds
@@ -487,6 +488,7 @@ export function VehicleSystem(): ReactElement {
             simulation.getVehicleSignals(),
             state.clock.elapsedTime,
             state.camera,
+            state.size.height,
         );
         const meshMilliseconds: number = isMeasuring
             ? performance.now() - meshStartMilliseconds

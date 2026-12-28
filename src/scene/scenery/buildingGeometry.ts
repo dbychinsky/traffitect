@@ -5,6 +5,7 @@ import {
     block,
     box,
     cylinder,
+    getModelDetail,
     hull,
 } from '#/scene/models/modelParts';
 import { houseColors, sceneColors } from '#/shared/theme/colors';
@@ -592,9 +593,16 @@ function createWindow(
     width: number,
     height: number,
 ): Parts {
+    const pane: BufferGeometry = box(
+        GLASS,
+        [width, height, 0.02],
+        [x, y, z - 0.012],
+    );
+    if (getModelDetail() === 2) return [pane];
+
     return [
         box(TRIM, [width + 0.05, height + 0.05, 0.02], [x, y, z - 0.004]),
-        box(GLASS, [width, height, 0.02], [x, y, z - 0.012]),
+        pane,
         box(TRIM, [0.016, height, 0.01], [x, y, z - 0.02]),
     ];
 }
@@ -605,7 +613,9 @@ function createSideWindows(
     positions: readonly number[],
 ): Parts {
     return positions.flatMap((z) => [
-        box(TRIM, [0.02, 0.24, 0.29], [x, y, z]),
+        ...(getModelDetail() === 2
+            ? []
+            : [box(TRIM, [0.02, 0.24, 0.29], [x, y, z])]),
         box(GLASS, [0.032, 0.19, 0.24], [x, y, z]),
     ]);
 }

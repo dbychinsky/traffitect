@@ -57,7 +57,7 @@ import {
     type RoadNetwork as RoadNetworkData,
     type RoadSegmentHit,
 } from '#/roads/network';
-import { getTrafficSigns } from '#/roads/trafficSigns';
+import { getTrafficSigns, type TrafficSign } from '#/roads/trafficSigns';
 import type { TrafficControlMarkingSelection } from '#/roads/markings/trafficControlMarkingPlacement';
 import { resolveSectionLongitudinalOverrides } from '#/roads/markings/longitudinalMarkingResolution';
 import type { LongitudinalMarkingSelection } from '#/roads/markings/longitudinalMarkingPlacement';
@@ -224,6 +224,13 @@ export function RoadNetwork({
                 ).map((controller) => controller.nodeId),
             ),
         [laneGraph, network.trafficSignalControllers],
+    );
+    const displayedTrafficSigns: readonly TrafficSign[] = useMemo(
+        () =>
+            getTrafficSigns(network).filter(
+                (sign) => !signalizedNodeIds.has(sign.nodeId),
+            ),
+        [network, signalizedNodeIds],
     );
     const crosswalks: readonly RoadCrosswalk[] = useMemo(
         () => buildMapCrosswalks(network, layout, laneGraph, markingStandard),
@@ -471,9 +478,7 @@ export function RoadNetwork({
                     hoveredApproach={hoveredTrafficSignApproach}
                     laneUseControlSigns={displayedLaneUseControlSigns}
                     pedestrianSigns={pedestrianSignAssemblies}
-                    signs={getTrafficSigns(network).filter(
-                        (sign) => !signalizedNodeIds.has(sign.nodeId),
-                    )}
+                    signs={displayedTrafficSigns}
                     standardId={activeRegion.trafficSignStandardId}
                 />
             </Suspense>
