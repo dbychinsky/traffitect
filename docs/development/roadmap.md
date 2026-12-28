@@ -242,10 +242,14 @@ Before enabling autonomous lane changes in Sandbox or North Village:
 
 ## 022 - Road service
 
-- 022.1: A basic depot with a building, four parking spaces, an entrance, and an
+- 022.1: A basic depot with a building, parking spaces, an entrance, and an
   exit can be placed beside a road, removed, and saved.
   Complete.
   See [Road Service Depot](../features/road-service-depot.md).
+- 022.2: A new depot has a fleet of five parked service vehicles, which is saved
+  with the map.
+  Complete.
+  Movement, purchases, and tasks are not implemented.
 
 ### Planned direction
 

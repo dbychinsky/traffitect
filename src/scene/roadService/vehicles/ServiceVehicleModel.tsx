@@ -1,14 +1,17 @@
 import type { ReactElement } from 'react';
+import type { Material } from 'three';
+import type { ServiceVehicleKind } from '#/roadService/serviceVehicles';
 import {
     getServiceVehicleGeometry,
     serviceVehicleMaterial,
-    type ServiceVehicleKind,
 } from '#/scene/roadService/vehicles/serviceVehicleGeometry';
 
 interface ServiceVehicleModelProps {
     /** Direction of travel, measured from x to z. */
     readonly headingRadians?: number;
     readonly kind: ServiceVehicleKind;
+    /** Replaces the vehicle colours, for example in a placement preview. */
+    readonly material?: Material;
     /** Point on the road surface below the centre of the vehicle. */
     readonly position?: readonly [number, number, number];
 }
@@ -19,6 +22,7 @@ interface ServiceVehicleModelProps {
 export function ServiceVehicleModel({
     headingRadians = 0,
     kind,
+    material = serviceVehicleMaterial,
     position = [0, 0, 0],
 }: ServiceVehicleModelProps): ReactElement {
     return (
@@ -26,7 +30,7 @@ export function ServiceVehicleModel({
             castShadow
             dispose={null}
             geometry={getServiceVehicleGeometry(kind)}
-            material={serviceVehicleMaterial}
+            material={material}
             name={kind}
             position={[...position]}
             receiveShadow

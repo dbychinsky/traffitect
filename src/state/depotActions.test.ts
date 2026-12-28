@@ -2,6 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useGameModeStore } from '#/gameplay/gameModeStore';
 import { NORTH_VILLAGE } from '#/gameplay/northVillage';
+import { createStartingFleet } from '#/roadService/serviceVehicles';
 import { createRoadNetwork, insertRoadSegment } from '#/roads/network';
 import { applyDepotTool, useDepotPlacementPreview } from '#/state/depotActions';
 import { useDepotToolStore } from '#/state/depotToolStore';
@@ -32,6 +33,9 @@ describe('depot tool', () => {
         applyDepotTool({ x: 0, z: 4 });
 
         expect(editor().depots.map(({ id }) => id)).toEqual(['depot-1']);
+        expect(editor().depots[0].vehicles).toEqual(
+            createStartingFleet('depot-1'),
+        );
         expect(editor().network).toBe(network);
         expect(useDepotToolStore.getState().targetPoint).toBeNull();
     });

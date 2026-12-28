@@ -29,6 +29,7 @@ import {
     type DepotGateKind,
     type RoadServiceDepot,
 } from '#/roadService/depot';
+import { createStartingFleet } from '#/roadService/serviceVehicles';
 
 /**
  * Describes a paved driveway from a gate to the edge of a road.
@@ -104,6 +105,7 @@ export function proposeDepotPlacement(
         id,
         position: pointerPoint,
         rotationRadians: rotationOffsetRadians,
+        vehicles: createStartingFleet(id),
     });
     const driveways: readonly DepotDriveway[] = resolveDepotDriveways(
         network,

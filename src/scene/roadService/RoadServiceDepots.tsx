@@ -1,5 +1,5 @@
 import { useMemo, type ReactElement } from 'react';
-import { DoubleSide, type BufferGeometry } from 'three';
+import { DoubleSide, MeshStandardMaterial, type BufferGeometry } from 'three';
 import type { RoadNetwork } from '#/roads/network';
 import {
     DEPOT_BUILDING,
@@ -9,6 +9,8 @@ import {
     DEPOT_PARKING,
     DEPOT_PARKING_SPACE_COUNT,
     getDepotLotPolygon,
+    getDepotParkingSpaces,
+    type DepotParkingSpace,
     type RoadServiceDepot,
 } from '#/roadService/depot';
 import {
@@ -19,6 +21,7 @@ import {
     createDepotDrivewayGeometry,
     DEPOT_LOT_ELEVATION,
 } from '#/scene/roadService/depotGeometry';
+import { ServiceVehicleModel } from '#/scene/roadService/vehicles/ServiceVehicleModel';
 import { AsphaltMaterial } from '#/scene/roads/AsphaltMaterial';
 import { createPolygonGeometry } from '#/scene/roads/roadRenderGeometry';
 import {
@@ -41,6 +44,8 @@ const LINE_WIDTH: number = 0.05;
 const LINE_ELEVATION: number = DEPOT_LOT_ELEVATION + 0.008;
 const FACADE_DEPTH: number = 0.03;
 const PREVIEW_OPACITY: number = 0.55;
+
+const tintMaterials: Map<string, MeshStandardMaterial> = new Map();
 
 /**
  * Renders the placed depots and the preview of the depot tool.
@@ -122,6 +127,7 @@ function DepotModel({ depot, driveways, tint }: DepotModelProps): ReactElement {
             <mesh geometry={lotGeometry} receiveShadow>
                 <PavementMaterial tint={tint} />
             </mesh>
+            <ParkedVehicles depot={depot} tint={tint} />
             {driveways.map((driveway) => (
                 <Driveway key={driveway.kind} driveway={driveway} tint={tint} />
             ))}
@@ -133,6 +139,42 @@ function DepotModel({ depot, driveways, tint }: DepotModelProps): ReactElement {
                 <ParkingLines tint={tint} />
                 <LotBorder tint={tint} />
             </group>
+        </>
+    );
+}
+
+function ParkedVehicles({
+    depot,
+    tint,
+}: {
+    readonly depot: RoadServiceDepot;
+} & TintProps): ReactElement {
+    const spaces: readonly DepotParkingSpace[] = getDepotParkingSpaces(depot);
+
+    return (
+        <>
+            {depot.vehicles.map(({ id, kind, parkingSpaceId }) => {
+                const space: DepotParkingSpace | undefined = spaces.find(
+                    (item) => item.id === parkingSpaceId,
+                );
+                if (space === undefined) return null;
+
+                return (
+                    <ServiceVehicleModel
+                        key={id}
+                        headingRadians={space.headingRadians}
+                        kind={kind}
+                        material={
+                            tint === null ? undefined : getTintMaterial(tint)
+                        }
+                        position={[
+                            space.center.x,
+                            DEPOT_LOT_ELEVATION,
+                            space.center.z,
+                        ]}
+                    />
+                );
+            })}
         </>
     );
 }
@@ -343,6 +385,21 @@ function Line({
 
 function PavementMaterial({ tint }: TintProps): ReactElement {
     return tint === null ? <AsphaltMaterial /> : <TintMaterial tint={tint} />;
+}
+
+/** Returns one shared material for each of the few editor colours. */
+function getTintMaterial(tint: string): MeshStandardMaterial {
+    const existing: MeshStandardMaterial | undefined = tintMaterials.get(tint);
+    if (existing !== undefined) return existing;
+
+    const material: MeshStandardMaterial = new MeshStandardMaterial({
+        color: tint,
+        opacity: PREVIEW_OPACITY,
+        transparent: true,
+    });
+    tintMaterials.set(tint, material);
+
+    return material;
 }
 
 function TintMaterial({ tint }: { readonly tint: string }): ReactElement {

@@ -1,3 +1,4 @@
+import { createStartingFleet } from '#/roadService/serviceVehicles';
 import { describe, expect, it } from 'vitest';
 import { NORTH_VILLAGE } from '#/gameplay/northVillage';
 import northVillageFile from '#/gameplay/scenarios/north-village.json';
@@ -49,6 +50,8 @@ describe('map files', () => {
                 id: 'depot-1',
                 position: { x: 4.25, z: -8 },
                 rotationRadians: 1.5,
+                // A fleet that differs from the starting fleet.
+                vehicles: createStartingFleet('depot-1').slice(1, 3),
             },
         ];
         const scenario = { ...NORTH_VILLAGE, initialDepots: depots };
@@ -62,6 +65,19 @@ describe('map files', () => {
             kind: 'scenario',
             scenario,
         });
+    });
+
+    it('gives the starting fleet to depots of earlier files', () => {
+        const depot = {
+            id: 'depot-7',
+            position: { x: 0, z: 0 },
+            rotationRadians: 0,
+        };
+        const file = parseMapFile(editFile({ depots: [depot] }));
+
+        expect(
+            file.kind === 'scenario' ? file.scenario.initialDepots : [],
+        ).toEqual([{ ...depot, vehicles: createStartingFleet('depot-7') }]);
     });
 
     it('opens earlier files without depots', () => {
@@ -118,6 +134,18 @@ describe('map files', () => {
                 })),
             }),
             'depots must have unique ids',
+        ],
+        [editFleet({ depotId: 'depot-2' }), 'vehicles[0].depotId'],
+        [editFleet({ kind: 'tank' }), 'vehicles[0].kind'],
+        [editFleet({ state: 'moving' }), 'vehicles[0].state'],
+        [
+            editFleet({ parkingSpaceId: 'space-9' }),
+            'vehicles[0].parkingSpaceId',
+        ],
+        [editFleet({ parkingSpaceId: 'space-2' }), 'different parking spaces'],
+        [
+            editFleet({ id: 'depot-1-dump-truck' }),
+            'Service vehicles must have unique ids',
         ],
         [editScenario({ name: '' }), 'scenario.name'],
         [
@@ -176,5 +204,21 @@ function editScenario(changes: Record<string, unknown>): string {
 function editGoals(changes: Record<string, unknown>): string {
     return editScenario({
         goals: { ...northVillageFile.scenario.goals, ...changes },
+    });
+}
+
+/** Changes the first vehicle of a depot in the file. */
+function editFleet(changes: Record<string, unknown>): string {
+    const [first, ...others] = createStartingFleet('depot-1');
+
+    return editFile({
+        depots: [
+            {
+                id: 'depot-1',
+                position: { x: 0, z: 0 },
+                rotationRadians: 0,
+                vehicles: [{ ...first, ...changes }, ...others],
+            },
+        ],
     });
 }

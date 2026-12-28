@@ -1,4 +1,9 @@
 import type { RoadPoint } from '#/roads/model';
+import {
+    getParkingSpaceId,
+    SERVICE_VEHICLE_KINDS,
+    type ServiceVehicle,
+} from '#/roadService/serviceVehicles';
 
 /**
  * Describes a road service depot placed on the map.
@@ -15,10 +20,12 @@ export interface RoadServiceDepot {
      * the lot with both gates faces negative z.
      */
     readonly rotationRadians: number;
+    /** Vehicles that belong to the depot. */
+    readonly vehicles: readonly ServiceVehicle[];
 }
 
 /**
- * Describes one parking space for a future service vehicle.
+ * Describes one parking space for a service vehicle.
  */
 export interface DepotParkingSpace {
     readonly id: string;
@@ -54,12 +61,12 @@ export const DEPOT_LOT: DepotRectangle = Object.freeze({
     centerX: 0,
     centerZ: 0,
     depth: 4.6,
-    width: 6.4,
+    width: 7.2,
 });
 
 /** Outline of the single-storey building. */
 export const DEPOT_BUILDING: DepotRectangle = Object.freeze({
-    centerX: -1.6,
+    centerX: -2,
     centerZ: 1.225,
     depth: 1.75,
     width: 2.8,
@@ -67,14 +74,14 @@ export const DEPOT_BUILDING: DepotRectangle = Object.freeze({
 
 /** Area that holds all parking spaces beside the building. */
 export const DEPOT_PARKING: DepotRectangle = Object.freeze({
-    centerX: 1.65,
+    centerX: 1.6,
     centerZ: 1.225,
     depth: 1.75,
-    width: 2.7,
+    width: 3.4,
 });
 
-/** Number of parking spaces of a basic depot. */
-export const DEPOT_PARKING_SPACE_COUNT: number = 4;
+/** Number of parking spaces: one for each vehicle of the starting fleet. */
+export const DEPOT_PARKING_SPACE_COUNT: number = SERVICE_VEHICLE_KINDS.length;
 
 /** Width of an entrance or exit. */
 export const DEPOT_GATE_WIDTH: number = 0.9;
@@ -86,7 +93,7 @@ export const DEPOT_GATE_WIDTH: number = 0.9;
  * entrance first.
  */
 export const DEPOT_GATE_CENTERS: Readonly<Record<DepotGateKind, number>> =
-    Object.freeze({ entrance: -2.5, exit: 2.5 });
+    Object.freeze({ entrance: -2.9, exit: 2.9 });
 
 /**
  * Converts a point from depot coordinates to the map.
@@ -132,7 +139,7 @@ export function getDepotLotPolygon(
 }
 
 /**
- * Returns the parking spaces that future service vehicles can occupy.
+ * Returns the parking spaces of the service vehicles.
  */
 export function getDepotParkingSpaces(
     depot: RoadServiceDepot,
@@ -149,7 +156,7 @@ export function getDepotParkingSpaces(
             DEPOT_PARKING.centerZ,
         ),
         headingRadians: Math.atan2(front.z, front.x),
-        id: `space-${index + 1}`,
+        id: getParkingSpaceId(index),
     }));
 }
 

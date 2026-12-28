@@ -7,27 +7,8 @@ import {
     type BufferGeometry,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { ServiceVehicleKind } from '#/roadService/serviceVehicles';
 import { sceneColors } from '#/shared/theme/colors';
-
-/**
- * Names the vehicles of the road service.
- */
-export type ServiceVehicleKind =
-    | 'aerial-platform'
-    | 'dump-truck'
-    | 'line-marker'
-    | 'road-roller'
-    | 'service-car';
-
-/** Lists all road service vehicles. */
-export const SERVICE_VEHICLE_KINDS: readonly ServiceVehicleKind[] =
-    Object.freeze([
-        'service-car',
-        'dump-truck',
-        'road-roller',
-        'line-marker',
-        'aerial-platform',
-    ]);
 
 type Vector = readonly [x: number, y: number, z: number];
 

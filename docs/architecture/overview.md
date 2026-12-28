@@ -819,8 +819,8 @@ vehicle data.
 
 ### Road Service
 
-- `src/roadService/` owns the depot model, its placement rules, and its road
-  access.
+- `src/roadService/` owns the depot model, its fleet, its placement rules, and
+  its road access.
   It reads road geometry but does not change the road network or the lane graph.
 - `src/scene/roadService/` renders depots and the placement preview.
 - See [Road Service Depot](../features/road-service-depot.md).

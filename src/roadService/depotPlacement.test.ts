@@ -16,6 +16,10 @@ import {
     type RoadServiceDepot,
 } from '#/roadService/depot';
 import {
+    createStartingFleet,
+    SERVICE_VEHICLE_KINDS,
+} from '#/roadService/serviceVehicles';
+import {
     findDepotAtPoint,
     proposeDepotPlacement,
     resolveDepotDriveways,
@@ -34,9 +38,10 @@ describe('depot model', () => {
         id: 'depot-1',
         position: { x: 3, z: -4 },
         rotationRadians: 0.7,
+        vehicles: createStartingFleet('depot-1'),
     };
 
-    it('provides four separate parking spaces inside the lot', () => {
+    it('provides five separate parking spaces inside the lot', () => {
         const spaces = getDepotParkingSpaces(depot);
 
         expect(spaces.map(({ id }) => id)).toEqual([
@@ -44,6 +49,7 @@ describe('depot model', () => {
             'space-2',
             'space-3',
             'space-4',
+            'space-5',
         ]);
         for (const { center, headingRadians } of spaces) {
             expect(findDepotAtPoint([depot], center)).toBe(depot);
@@ -51,7 +57,23 @@ describe('depot model', () => {
             expect(Math.cos(headingRadians)).toBeCloseTo(front.x);
             expect(Math.sin(headingRadians)).toBeCloseTo(front.z);
         }
-        expect(distance(spaces[0].center, spaces[1].center)).toBeCloseTo(0.675);
+        expect(distance(spaces[0].center, spaces[1].center)).toBeCloseTo(0.68);
+    });
+
+    it('parks one vehicle of each kind in its own space', () => {
+        const { vehicles } = depot;
+
+        expect(vehicles.map(({ kind }) => kind)).toEqual(SERVICE_VEHICLE_KINDS);
+        expect(vehicles.map(({ parkingSpaceId }) => parkingSpaceId)).toEqual(
+            getDepotParkingSpaces(depot).map(({ id }) => id),
+        );
+        expect(new Set(vehicles.map(({ id }) => id)).size).toBe(5);
+        expect(
+            vehicles.every(
+                ({ depotId, state }) =>
+                    depotId === depot.id && state === 'parked',
+            ),
+        ).toBe(true);
     });
 
     it('has both gates on the front edge', () => {
@@ -152,7 +174,7 @@ describe('depot placement', () => {
         );
 
         expect(propose(crossing, { x: 1.5, z: 2 }).error).not.toBeNull();
-        expect(propose(crossing, { x: 4.4, z: 3 }).error).toBe(
+        expect(propose(crossing, { x: 4.7, z: 3 }).error).toBe(
             'too-close-to-junction',
         );
         expect(propose(crossing, { x: 7, z: 3 }).error).toBeNull();

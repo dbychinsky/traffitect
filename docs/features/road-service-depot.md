@@ -2,8 +2,9 @@
 
 The depot is the base of the future road service.
 It is a separate object on the map, not a part of a road.
-It has a one-storey building, a paved lot of about 37 by 27 metres, four parking
+It has a one-storey building, a paved lot of about 42 by 27 metres, five parking
 spaces, an entrance, and an exit.
+A new depot comes with a parked [fleet](#fleet).
 
 ## Placing and Removing
 
@@ -28,8 +29,9 @@ Undo and Redo cover depots and roads in one history.
 
 `src/roadService/` is independent of React, Three.js, and the editor state.
 
-- `RoadServiceDepot` stores an id, the centre of the lot, and the rotation.
-- `getDepotParkingSpaces` returns four spaces with an id, a centre, and the
+- `RoadServiceDepot` stores an id, the centre of the lot, the rotation, and the
+  vehicles.
+- `getDepotParkingSpaces` returns five spaces with an id, a centre, and the
   heading of a vehicle that is ready to leave.
 - `resolveDepotDriveways` connects both gates with the road in front of them.
   Each driveway names the road segment and the position along it, which is where
@@ -37,6 +39,18 @@ Undo and Redo cover depots and roads in one history.
 
 The road access is calculated from the current roads and is not stored.
 It therefore stays correct when a road is split, removed, or restored.
+
+## Fleet
+
+Every new depot has one service car, dump truck, road roller, line-marking truck,
+and aerial platform.
+They stand in the parking spaces and face the gates.
+
+Each `ServiceVehicle` has an `id` that is unique on the map, a `kind`, the
+`depotId` of its owner, a `parkingSpaceId`, and the `state`, which is always
+`parked`.
+The fleet belongs to the depot: Undo, Redo, removal, and map files treat them
+together.
 
 ## Service Vehicle Models
 
@@ -54,7 +68,7 @@ The front faces positive x, and the origin is on the road surface.
 
 ## Limitations
 
-- The service vehicle models are not used in the game yet.
+- Service vehicles do not move, and the player cannot buy, sell, or replace them.
   There are no tasks, camps, costs, or upgrades.
 - The depot does not change the lane graph or the traffic, and vehicles do not
   use its driveways.
