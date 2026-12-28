@@ -18,6 +18,7 @@ import {
 import { parseDepots } from '#/persistence/depotFile';
 import { parseScenery } from '#/persistence/sceneryFile';
 import type { RoadServiceDepot } from '#/roadService/depot';
+import { connectDetachedRoadEnds } from '#/roads/detachedRoadEnds';
 import type { RoadNetwork } from '#/roads/network';
 import type { SceneryObject } from '#/scenery/scenery';
 
@@ -103,7 +104,7 @@ export function parseMapFile(
         return {
             depots: [],
             kind: 'road-network',
-            network: parseRoadNetwork(value, options),
+            network: connectDetachedRoadEnds(parseRoadNetwork(value, options)),
             scenery: [],
         };
     }
@@ -114,9 +115,11 @@ export function parseMapFile(
             return {
                 depots: parseDepots(value.depots),
                 kind: 'road-network',
-                network: parseRoadNetwork(
-                    requireRecord(value.network, 'network'),
-                    options,
+                network: connectDetachedRoadEnds(
+                    parseRoadNetwork(
+                        requireRecord(value.network, 'network'),
+                        options,
+                    ),
                 ),
                 scenery: parseScenery(value.scenery),
             };

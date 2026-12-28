@@ -77,7 +77,10 @@ function createLaneEndpoint(lane: Lane): LaneEndpoint | null {
         : null;
 }
 
-function calculateLaneLength(lane: Lane): number {
+/**
+ * Returns the length of a lane centerline.
+ */
+export function calculateLaneLength(lane: Lane): number {
     let length: number = 0;
 
     for (let index: number = 1; index < lane.centerline.length; index += 1) {

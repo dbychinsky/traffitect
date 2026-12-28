@@ -194,6 +194,7 @@ segment.
 
 A connection to the middle of a segment splits that segment at a new shared
 node.
+A road end on another road within 0.85 of its junction uses that junction.
 Crossing straight roads are split automatically and form a connected
 intersection.
 Straight/curve crossings work in either construction order, including two

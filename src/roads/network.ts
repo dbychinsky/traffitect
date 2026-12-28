@@ -487,7 +487,20 @@ export function findNearestRoadConnection(
         }
     }
 
-    return nearestConnection;
+    // The pointer can be far from a junction at the edge of a wide road while
+    // the road axis point is right next to it.
+    const projectedNode: RoadNode | null =
+        nearestConnection === null
+            ? null
+            : findNearestRoadNode(
+                  network,
+                  nearestConnection.point,
+                  CROSSING_NODE_MERGE_DISTANCE,
+              );
+
+    return projectedNode === null
+        ? nearestConnection
+        : { point: projectedNode.point, nodeId: projectedNode.id };
 }
 
 /**
@@ -1119,14 +1132,25 @@ function appendInsertedSegments(
     profile: RoadProfile,
     curve?: QuadraticCurve,
 ): readonly RoadSegment[] {
+    // An end on an existing road uses the node of that crossing. The node can be
+    // a nearby junction, so the end point alone would not find it.
     const startNode: RoadNode = resolveInsertionEndpoint(
         insertion,
-        startNodeId,
+        startNodeId ??
+            crossings.find(
+                (crossing) => crossing.candidateProgress <= GEOMETRY_EPSILON,
+            )?.nodeId ??
+            null,
         startPoint,
     );
     const endNode: RoadNode = resolveInsertionEndpoint(
         insertion,
-        endNodeId,
+        endNodeId ??
+            crossings.find(
+                (crossing) =>
+                    crossing.candidateProgress >= 1 - GEOMETRY_EPSILON,
+            )?.nodeId ??
+            null,
         endPoint,
     );
     const points: readonly SegmentPoint[] = deduplicateSegmentPoints([

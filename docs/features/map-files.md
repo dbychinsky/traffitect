@@ -49,6 +49,9 @@ A vehicle with the state `working` also has a `workZone` with a `position` and
 `rotationRadians`.
 Files without `depots` were saved by earlier versions and contain none.
 
+Earlier versions could leave a road end beside a junction without connecting it.
+Importing a road network connects such ends; scenario files are not changed.
+
 Road network JSON without the header is still accepted, because earlier versions
 copied networks in that form.
 

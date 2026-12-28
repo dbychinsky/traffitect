@@ -160,6 +160,47 @@ describe('map files', () => {
         });
     });
 
+    it('connects road ends that an earlier editor left beside a junction', () => {
+        const node = (id: string, x: number, z: number) => ({
+            id,
+            point: { x, z },
+        });
+        const file = parseMapFile(
+            JSON.stringify({
+                nodes: [
+                    node('node-1', 0, 0),
+                    node('node-2', 10, 0),
+                    node('node-3', 20, 0),
+                    // On the axis of the first road, beside node-2.
+                    node('node-4', 9.8, 0),
+                    node('node-5', 9.8, 10),
+                    // A separate road end that only comes close to a junction.
+                    node('node-6', 10, -0.6),
+                    node('node-7', 10, -10),
+                ],
+                segments: [
+                    ['segment-1', 'node-1', 'node-2'],
+                    ['segment-2', 'node-2', 'node-3'],
+                    ['segment-3', 'node-4', 'node-5'],
+                    ['segment-4', 'node-6', 'node-7'],
+                ].map(([id, startNodeId, endNodeId]) => ({
+                    id,
+                    startNodeId,
+                    endNodeId,
+                    profile: 'two-lane',
+                })),
+            }),
+        );
+
+        const network = file.kind === 'road-network' ? file.network : null;
+        expect(network?.nodes.map(({ id }) => id)).not.toContain('node-4');
+        expect(network?.segments[2]).toMatchObject({
+            startNodeId: 'node-2',
+            endNodeId: 'node-5',
+        });
+        expect(network?.segments[3].startNodeId).toBe('node-6');
+    });
+
     it('still opens a road network copied without the map file header', () => {
         const network = NORTH_VILLAGE.initialNetwork;
 

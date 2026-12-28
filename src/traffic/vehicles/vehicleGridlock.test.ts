@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildLaneGraph, type LaneGraph } from '#/traffic/lanes/laneGraph';
 import { AutomaticTrafficGenerator } from '#/traffic/vehicles/automaticTrafficGenerator';
 import { CLOSE_JUNCTION_LOOP_NETWORK } from '#/traffic/vehicles/closeJunctionLoop.fixture';
+import { ONE_WAY_RING_ROAD_NETWORK } from '#/traffic/vehicles/oneWayRingRoad.fixture';
 import {
     findGridlockGroups,
     type GridlockVehicleState,
@@ -10,6 +11,8 @@ import type { Vehicle, VehicleRoute } from '#/traffic/vehicles/vehicleModel';
 import { VehicleSimulation } from '#/traffic/vehicles/vehicleSimulation';
 
 const STEP_SECONDS: number = 0.02;
+/** Leaves room behind it for a hatchback but not for a sedan. */
+const PARKED_POSITION: number = 1.3;
 const SHORT_LANE_ID: string = 'segment-2:forward:1';
 const ENTRY_LANE_ID: string = 'segment-1:forward:1';
 const LANE_BEHIND_SHORT_LANE_ID: string = 'segment-7:forward:0';
@@ -117,6 +120,76 @@ describe('ring of short lanes', () => {
         );
 
         expect(reconciled.getTrafficDiagnostics()).toEqual(diagnosticsBefore);
+    });
+});
+
+describe('ring of longer lanes', () => {
+    it('keeps dense traffic leaving the network after the ring has filled up', () => {
+        const graph: LaneGraph = buildLaneGraph(ONE_WAY_RING_ROAD_NETWORK);
+        const simulation = new VehicleSimulation(graph, null, {});
+        const generator = new AutomaticTrafficGenerator(graph, {
+            seed: 1,
+            spawnIntervalSeconds: 1,
+        });
+        const completedByMinute: number[] = [];
+        let spawnedVehicleCount: number = 0;
+
+        for (let step: number = 1; step <= 240 / STEP_SECONDS; step += 1) {
+            if (generator.advance(STEP_SECONDS, simulation).vehicle !== null) {
+                spawnedVehicleCount += 1;
+            }
+            simulation.advance(STEP_SECONDS);
+
+            if (step % Math.round(60 / STEP_SECONDS) === 0) {
+                completedByMinute.push(simulation.getCompletedVehicleCount());
+            }
+        }
+
+        const [, secondMinute, thirdMinute, fourthMinute] = completedByMinute;
+        expect(thirdMinute - secondMinute).toBeGreaterThanOrEqual(8);
+        expect(fourthMinute - thirdMinute).toBeGreaterThanOrEqual(8);
+        // Nothing is removed to make room.
+        expect(
+            simulation.getCompletedVehicleCount() +
+                simulation.getVehicles().length,
+        ).toBe(spawnedVehicleCount);
+    }, 90_000);
+
+    it('lets a short car go when only the longer car behind it lacks room', () => {
+        const simulation = new VehicleSimulation(
+            buildLaneGraph(ONE_WAY_RING_ROAD_NETWORK),
+            null,
+            { fixedStepSeconds: STEP_SECONDS },
+        );
+        const route: VehicleRoute = {
+            steps: [
+                { id: 'segment-1:forward:0', kind: 'lane' },
+                {
+                    id: 'node-10:segment-1:forward:0:segment-12:forward:0:right',
+                    kind: 'connection',
+                },
+                { id: 'segment-12:forward:0', kind: 'lane' },
+            ],
+        };
+        simulation.spawn(
+            'parked',
+            { steps: [{ id: 'segment-12:forward:0', kind: 'lane' }] },
+            PARKED_POSITION,
+            0,
+            0,
+            'hatchback',
+        );
+        simulation.spawn('short', route, 4, 0, 1, 'hatchback');
+        simulation.spawn('long', route, 2.5, 0, 1, 'sedan');
+
+        advance(simulation, 20);
+
+        expect(simulation.getVehicle('short')?.path?.id).toBe(
+            'segment-12:forward:0',
+        );
+        expect(simulation.getVehicle('long')?.path?.id).toBe(
+            'segment-1:forward:0',
+        );
     });
 });
 

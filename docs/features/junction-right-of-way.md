@@ -121,6 +121,27 @@ A steady stream on a heavy road would hold a lighter road back for as long as
 the stream lasts.
 Courtesy prevents that, see below.
 
+## Rings of full lanes
+
+When the lanes of a ring are all full, every first vehicle waits for the next
+lane and nobody can move again.
+Three rules keep such a ring moving:
+
+- A vehicle does not take the last place of a lane when that would close a ring
+  of full lanes.
+  The last place on a ring lane is also kept for traffic that already circulates
+  there, so vehicles from outside wait.
+  Other vehicles do not yield to a vehicle that waits for this reason.
+- If a ring fills up anyway, its first vehicles may enter their junctions
+  together, so every queue moves up.
+  Right of way, signals, and conflicts still apply.
+- Only the first vehicle for a connection needs room on the receiving lane.
+  A longer vehicle behind it does not hold it back.
+
+No vehicle is removed.
+Too much traffic for the roads still causes long queues, which the player solves
+by changing the network.
+
 ## Courtesy for a long-waiting vehicle
 
 A vehicle that has stood at the head of its approach for 10 s receives
@@ -208,6 +229,10 @@ cross in the middle of the junction.
 - `src/traffic/intersections/priorityCycles.ts` reports cycles of yield
   decisions.
 - `src/traffic/intersections/priorityModel.ts` holds the shared decision types.
+- `src/traffic/vehicles/laneQueueForecast.ts` decides whether a vehicle would
+  close a ring of full lanes.
+- `src/traffic/vehicles/vehicleLaneRing.ts` finds the vehicles that move together
+  to release a full ring.
 
 ## Limitations
 

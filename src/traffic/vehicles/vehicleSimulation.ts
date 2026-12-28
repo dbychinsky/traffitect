@@ -62,6 +62,7 @@ import {
     type VehicleRoutePath,
 } from '#/traffic/vehicles/routePaths';
 import {
+    calculateLaneLength,
     findExitLaneEndpoints,
     type LaneEndpoint,
 } from '#/traffic/routing/laneEndpoints';
@@ -84,10 +85,19 @@ import {
     getRequiredVehicleStopClearance,
 } from '#/traffic/vehicles/vehicleMotionPlanning';
 import {
+    getAbsoluteLaneProgress,
     getDistanceToVehicleAhead,
     getLaneStartOffset,
 } from '#/traffic/vehicles/vehicleRouteProgress';
 import type { CalculatedRoute } from '#/traffic/routing/model';
+import {
+    findReachableLaneIds,
+    LaneQueueForecast,
+} from '#/traffic/vehicles/laneQueueForecast';
+import {
+    findLaneLeaders,
+    findLaneRingLeaders,
+} from '#/traffic/vehicles/vehicleLaneRing';
 import {
     createDetourVehicleRoute,
     findVehicleDetour,
@@ -215,10 +225,21 @@ export class VehicleSimulation {
     private readonly speed: number;
     private readonly rerouteWaitSeconds: number;
     private exitLanes: readonly LaneEndpoint[] | null = null;
+    private laneLengths: ReadonlyMap<string, number> | null = null;
+    private readonly reachableLaneIds: Map<string, ReadonlySet<string>> =
+        new Map();
     private connectionMovements: ReadonlyMap<string, LaneMovementType> | null =
         null;
     private rerouteCount: number = 0;
     private gridlockCheckSeconds: number = 0;
+    /** Vehicles that own a place on their receiving lane. */
+    private admittedVehicleIds: ReadonlySet<VehicleId> = new Set();
+    /**
+     * Connections that vehicles of a full lane ring may enter without room
+     * ahead, by vehicle.
+     */
+    private readonly ringReleaseConnectionIds: Map<VehicleId, string> =
+        new Map();
     private readonly defaultVehicleTypeId: VehicleTypeId;
     private readonly legacyVehicleDimensions: VehicleDimensions | null;
     private readonly defaultRoute: VehicleRoute | null;
@@ -1005,6 +1026,8 @@ export class VehicleSimulation {
             this.totalJunctionAdmissions = 0;
             this.rerouteCount = 0;
             this.gridlockCheckSeconds = 0;
+            this.ringReleaseConnectionIds.clear();
+            this.admittedVehicleIds = new Set();
             this.deadlockFirstObservedSecondsByKey.clear();
             this.deadlockGroupKeys.clear();
             this.physicalCollisionBlockerIdsByVehicle.clear();
@@ -1922,6 +1945,7 @@ export class VehicleSimulation {
         }
 
         this.gridlockCheckSeconds = 0;
+        this.releaseLaneRings();
 
         const dependenciesByVehicleId: ReadonlyMap<
             VehicleId,
@@ -2005,6 +2029,41 @@ export class VehicleSimulation {
             this.resolvedDeadlocks,
             this.getReceivingLaneWaitingDistance,
         );
+    }
+
+    /**
+     * Lets the first vehicles of a ring of full lanes move together.
+     */
+    private releaseLaneRings(): void {
+        for (const runtime of findLaneRingLeaders(
+            this.vehicles,
+            this.getReceivingLaneWaitingDistance,
+        )) {
+            this.ringReleaseConnectionIds.set(
+                runtime.currentVehicle.id,
+                runtime.routePaths[runtime.routeStepIndex + 1].step.id,
+            );
+        }
+    }
+
+    /**
+     * Returns the released connections and forgets the vehicles that entered
+     * them, changed their route, or left the simulation.
+     */
+    private getRingReleaseConnectionIds(): ReadonlySet<string> {
+        for (const [vehicleId, connectionId] of this.ringReleaseConnectionIds) {
+            const runtime: VehicleRuntime | undefined =
+                this.vehicles.get(vehicleId);
+
+            if (
+                runtime?.routePaths[runtime.routeStepIndex + 1]?.step.id !==
+                connectionId
+            ) {
+                this.ringReleaseConnectionIds.delete(vehicleId);
+            }
+        }
+
+        return new Set(this.ringReleaseConnectionIds.values());
     }
 
     /**
@@ -2319,6 +2378,40 @@ export class VehicleSimulation {
         this.rerouteCount += 1;
     }
 
+    private readonly isLaneReachable = (
+        fromLaneId: string,
+        toLaneId: string,
+    ): boolean => {
+        let reachable: ReadonlySet<string> | undefined =
+            this.reachableLaneIds.get(fromLaneId);
+
+        if (reachable === undefined) {
+            reachable = findReachableLaneIds(this.graph, fromLaneId);
+            this.reachableLaneIds.set(fromLaneId, reachable);
+        }
+
+        return reachable.has(toLaneId);
+    };
+
+    private createLaneQueueForecast(
+        admittedVehicleIds: ReadonlySet<VehicleId>,
+    ): LaneQueueForecast {
+        this.laneLengths ??= new Map(
+            this.graph.lanes.map((lane) => [
+                lane.id,
+                calculateLaneLength(lane),
+            ]),
+        );
+        const laneLengths: ReadonlyMap<string, number> = this.laneLengths;
+
+        return new LaneQueueForecast(
+            this.vehicles.values(),
+            admittedVehicleIds,
+            (laneId) => laneLengths.get(laneId) ?? 0,
+            this.isLaneReachable,
+        );
+    }
+
     private getExitLanes(): readonly LaneEndpoint[] {
         this.exitLanes ??= findExitLaneEndpoints(this.graph);
         return this.exitLanes;
@@ -2369,6 +2462,11 @@ export class VehicleSimulation {
                 blockedConnectionIds,
                 jammedConnectionIds,
             );
+        const ringHeldVehicleIds: ReadonlySet<VehicleId> =
+            this.updateAdmittedVehicles(
+                junctionStatesByVehicleId,
+                admission.yieldingVehicleIds,
+            );
         this.priorityCycleResolutions += admission.priorityCycleResolutions;
         this.deadlockBreakResolutions += admission.deadlockBreakResolutions;
         this.updateCourtesySignalState(admission);
@@ -2401,7 +2499,8 @@ export class VehicleSimulation {
 
             if (
                 !isMandatoryStop &&
-                !admission.yieldingVehicleIds.has(vehicle.id)
+                !admission.yieldingVehicleIds.has(vehicle.id) &&
+                !ringHeldVehicleIds.has(vehicle.id)
             ) {
                 continue;
             }
@@ -2426,6 +2525,65 @@ export class VehicleSimulation {
         }
 
         return stopDistances;
+    }
+
+    /**
+     * Remembers the vehicles that may enter their junctions now, and returns
+     * the ones that wait to keep a place free in a ring of lanes.
+     *
+     * Vehicles are checked one after another, so two of them cannot take the
+     * last two places of one ring at different junctions in the same step.
+     */
+    private updateAdmittedVehicles(
+        statesByVehicleId: ReadonlyMap<VehicleId, JunctionVehicleState>,
+        yieldingVehicleIds: ReadonlySet<VehicleId>,
+    ): ReadonlySet<VehicleId> {
+        const admittedVehicleIds: Set<VehicleId> = new Set();
+        const candidates: VehicleRuntime[] = [];
+
+        for (const runtime of findLaneLeaders(
+            this.vehicles.values(),
+        ).values()) {
+            const vehicleId: VehicleId = runtime.currentVehicle.id;
+            const state: JunctionVehicleState | undefined =
+                statesByVehicleId.get(vehicleId);
+            if (
+                state === undefined ||
+                state.isInConnection ||
+                state.isDistant === true ||
+                yieldingVehicleIds.has(vehicleId)
+            ) {
+                continue;
+            }
+            if (
+                state.isCommittedToEntry === true ||
+                this.admittedVehicleIds.has(vehicleId) ||
+                this.ringReleaseConnectionIds.has(vehicleId)
+            ) {
+                admittedVehicleIds.add(vehicleId);
+            } else {
+                candidates.push(runtime);
+            }
+        }
+
+        const heldVehicleIds: Set<VehicleId> = new Set();
+        let forecast: LaneQueueForecast =
+            this.createLaneQueueForecast(admittedVehicleIds);
+
+        for (const runtime of candidates) {
+            const vehicleId: VehicleId = runtime.currentVehicle.id;
+
+            if (forecast.canEnterNextLane(runtime)) {
+                admittedVehicleIds.add(vehicleId);
+                forecast = this.createLaneQueueForecast(admittedVehicleIds);
+            } else {
+                heldVehicleIds.add(vehicleId);
+            }
+        }
+
+        this.admittedVehicleIds = admittedVehicleIds;
+
+        return heldVehicleIds;
     }
 
     /**
@@ -2543,6 +2701,37 @@ export class VehicleSimulation {
     }
 
     /**
+     * Returns the first vehicle that approaches each connection.
+     *
+     * Only this vehicle needs room now. A longer vehicle behind it must not
+     * close the connection for it.
+     */
+    private findFirstApproachingVehicles(): Iterable<VehicleRuntime> {
+        const firstByConnection: Map<string, VehicleRuntime> = new Map();
+
+        for (const runtime of this.vehicles.values()) {
+            const nextPath: VehicleRoutePath | undefined =
+                runtime.routePaths[runtime.routeStepIndex + 1];
+            if (nextPath?.step.kind !== 'connection') {
+                continue;
+            }
+
+            const first: VehicleRuntime | undefined = firstByConnection.get(
+                nextPath.step.id,
+            );
+            if (
+                first === undefined ||
+                getAbsoluteLaneProgress(runtime) >
+                    getAbsoluteLaneProgress(first)
+            ) {
+                firstByConnection.set(nextPath.step.id, runtime);
+            }
+        }
+
+        return firstByConnection.values();
+    }
+
+    /**
      * Finds connections whose receiving lane has no room now, and among them
      * the jammed ones, which a standing vehicle blocks.
      * A lane that only passing traffic fills frees up by itself.
@@ -2553,8 +2742,10 @@ export class VehicleSimulation {
     } {
         const blockedConnectionIds: Set<string> = new Set();
         const jammedConnectionIds: Set<string> = new Set();
+        const releasedConnectionIds: ReadonlySet<string> =
+            this.getRingReleaseConnectionIds();
 
-        for (const runtime of this.vehicles.values()) {
+        for (const runtime of this.findFirstApproachingVehicles()) {
             const targetLaneId: string | null =
                 getApproachingTargetLaneId(runtime);
             const nextPath: VehicleRoutePath | undefined =
@@ -2567,6 +2758,7 @@ export class VehicleSimulation {
             if (
                 targetLaneId === null ||
                 nextPath?.step.kind !== 'connection' ||
+                releasedConnectionIds.has(nextPath.step.id) ||
                 !this.junctionCoordinator.hasConflicts(nextPath.step.id)
             ) {
                 continue;
@@ -2590,6 +2782,27 @@ export class VehicleSimulation {
                 check.blocker.currentVehicle.speed <= ONCOMING_MINIMUM_SPEED
             ) {
                 jammedConnectionIds.add(nextPath.step.id);
+            }
+        }
+
+        // Nobody yields to a vehicle that waits to keep a ring of lanes moving.
+        const forecast: LaneQueueForecast = this.createLaneQueueForecast(
+            this.admittedVehicleIds,
+        );
+        for (const runtime of findLaneLeaders(
+            this.vehicles.values(),
+        ).values()) {
+            const connectionId: string | undefined =
+                runtime.routePaths[runtime.routeStepIndex + 1]?.step.id;
+            if (
+                connectionId !== undefined &&
+                !this.admittedVehicleIds.has(runtime.currentVehicle.id) &&
+                !releasedConnectionIds.has(connectionId) &&
+                this.junctionCoordinator.hasConflicts(connectionId) &&
+                !forecast.canEnterNextLane(runtime)
+            ) {
+                blockedConnectionIds.add(connectionId);
+                jammedConnectionIds.add(connectionId);
             }
         }
 

@@ -1367,6 +1367,60 @@ describe('road network', () => {
         });
     });
 
+    it('connects to a junction next to the road axis point under the pointer', () => {
+        const network: RoadNetwork = expectSuccess(
+            addRoadSegment(
+                createRoadNetwork(),
+                null,
+                FIRST_POINT,
+                null,
+                SECOND_POINT,
+                'four-lane',
+            ),
+        ).network;
+
+        // The pointer is on the pavement edge, too far from the node itself.
+        expect(findNearestRoadConnection(network, { x: 0.3, z: 1.1 })).toEqual({
+            point: FIRST_POINT,
+            nodeId: network.nodes[0].id,
+        });
+    });
+
+    it('starts and ends a road at the junctions next to its end points', () => {
+        const firstRoad: RoadNetwork = expectSuccess(
+            addRoadSegment(
+                createRoadNetwork(),
+                null,
+                FIRST_POINT,
+                null,
+                SECOND_POINT,
+            ),
+        ).network;
+        const network: RoadNetwork = expectSuccess(
+            addRoadSegment(firstRoad, null, { x: 0, z: 8 }, null, {
+                x: 10,
+                z: 8,
+            }),
+        ).network;
+        const [firstStart, , secondStart] = network.nodes;
+
+        const result = insertRoadSegment(
+            network,
+            null,
+            { x: 0.3, z: 0 },
+            null,
+            { x: 0.3, z: 8 },
+        );
+
+        expect(result.success && result.segments).toEqual([
+            expect.objectContaining({
+                startNodeId: firstStart.id,
+                endNodeId: secondStart.id,
+            }),
+        ]);
+        expect(result.success && result.network.nodes).toHaveLength(4);
+    });
+
     it('rejects zero-length segments without changing the network', () => {
         const network: RoadNetwork = createRoadNetwork();
         const result: AddRoadSegmentResult = addRoadSegment(
