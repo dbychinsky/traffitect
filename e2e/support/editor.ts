@@ -73,11 +73,30 @@ export async function loadPineCreek(page: Page): Promise<void> {
 /**
  * Imports North Village, a small network with goals that only tests use.
  *
- * The caller accepts the confirmation dialog.
+ * The mobile interface has no map import, so a mobile page switches to the
+ * desktop interface for this step. The caller accepts the confirmation dialog.
  */
 export async function loadNorthVillage(page: Page): Promise<void> {
+    const options = page.getByRole('button', { name: 'Options', exact: true });
+    const interfaceMode = page.getByRole('combobox', {
+        name: 'Interface mode',
+    });
+    const isMobile: boolean = await options.isVisible();
+    if (isMobile) {
+        await options.click();
+        await interfaceMode.selectOption('desktop');
+    }
+
     await page.getByRole('button', { name: 'Import and export' }).click();
     await page.getByLabel('Map file').setInputFiles(NORTH_VILLAGE_FILE);
+    await expect(
+        page.getByRole('button', { name: 'Game mode: North Village' }),
+    ).toBeVisible();
+
+    if (isMobile) {
+        await page.getByRole('button', { name: 'Diagnostics' }).click();
+        await interfaceMode.selectOption('auto');
+    }
     await expect(
         page.getByRole('button', { name: 'Game mode: North Village' }),
     ).toBeVisible();

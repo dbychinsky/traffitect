@@ -404,10 +404,13 @@ test('A10 admits concurrent vehicles safely at an asymmetric four-way junction',
     expect(initial.spawnedVehicleIds.length).toBeGreaterThan(0);
     expect(initial.conflictingConnectionPairs.length).toBeGreaterThan(0);
 
+    // The vehicles keep moving, so the checks below use the polled snapshot.
+    let concurrentSnapshot = await inspectTrafficSession(page);
     await expect
         .poll(
             async () => {
                 const snapshot = await inspectTrafficSession(page);
+                concurrentSnapshot = snapshot;
                 const approachingVehicles = snapshot.activeVehicles.filter(
                     (vehicle) =>
                         vehicle.path?.kind === 'lane' &&
@@ -429,19 +432,6 @@ test('A10 admits concurrent vehicles safely at an asymmetric four-way junction',
             { timeout: 30_000 },
         )
         .toBeGreaterThanOrEqual(2);
-    const concurrentSnapshot = await inspectTrafficSession(page);
-    const approachingVehicleCount = concurrentSnapshot.activeVehicles.filter(
-        (vehicle) =>
-            vehicle.path?.kind === 'lane' &&
-            approachLaneIds.has(vehicle.path.id) &&
-            vehicle.position !== null &&
-            junction !== undefined &&
-            Math.hypot(
-                vehicle.position.x - junction.point.x,
-                vehicle.position.z - junction.point.z,
-            ) <= JUNCTION_DISTANCE,
-    ).length;
-    expect(approachingVehicleCount).toBeGreaterThanOrEqual(2);
     expect(
         concurrentSnapshot.junctionMetrics.totalJunctionAdmissions,
     ).toBeGreaterThan(0);

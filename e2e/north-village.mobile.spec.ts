@@ -15,6 +15,7 @@ const LOCATION_LABELS: readonly string[] = [
 ];
 
 test('opens and exits North Village on mobile', async ({ page }, testInfo) => {
+    test.setTimeout(60_000);
     await openCleanEditor(page);
     page.on('dialog', (dialog) => void dialog.accept());
     await loadNorthVillage(page);
