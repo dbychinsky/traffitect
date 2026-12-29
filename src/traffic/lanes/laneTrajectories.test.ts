@@ -459,6 +459,7 @@ function createTestLane(
         endNodeId,
         centerline,
         width: 0.625,
+        speedLimit: 2,
         connectivity: { incomingLaneIds: [], outgoingLaneIds: [] },
     };
 }
@@ -742,6 +743,7 @@ describe('pavement-aware lateral shifts and tight turns', () => {
             endNodeId: 'node',
             centerline,
             width: 0.625,
+            speedLimit: 2,
         };
     }
 

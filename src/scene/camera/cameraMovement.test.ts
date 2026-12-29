@@ -39,7 +39,7 @@ describe('getCameraMoveSpeed', () => {
     it('scales movement with camera distance within comfortable bounds', () => {
         expect(getCameraMoveSpeed(2)).toBe(2.5);
         expect(getCameraMoveSpeed(20)).toBe(7);
-        expect(getCameraMoveSpeed(100)).toBe(12);
+        expect(getCameraMoveSpeed(100)).toBe(24);
     });
 });
 

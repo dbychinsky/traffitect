@@ -3,6 +3,7 @@ import type {
     RoadProfile,
     RoadProfileDefinition,
 } from '#/roads/model';
+import type { TurningCircle } from '#/roads/turningCircles';
 
 /**
  * Describes one visible road section trimmed to meet intersection geometry.
@@ -91,6 +92,7 @@ export interface JunctionBoundaryBezier {
 export interface RoadRenderLayout {
     readonly sections: readonly RoadRenderSection[];
     readonly junctions: readonly RoadJunctionPolygon[];
+    readonly turningCircles?: readonly TurningCircle[];
 }
 
 /**
@@ -99,6 +101,7 @@ export interface RoadRenderLayout {
 export interface RoadPavementLayout {
     readonly sections: readonly RoadPavementSection[];
     readonly junctions: readonly RoadPavementJunction[];
+    readonly turningCircles?: readonly Pick<TurningCircle, 'points'>[];
 }
 
 /**

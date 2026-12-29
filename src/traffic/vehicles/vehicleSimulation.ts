@@ -17,6 +17,7 @@ import type {
     TrafficSimulationDiagnostics,
     ExperimentalLaneChangeGeometry,
     VehicleSimulationOptions,
+    VehicleTripOptions,
 } from '#/traffic/vehicles/vehicleSimulationTypes';
 export type {
     ExperimentalLaneChangeGeometry,
@@ -55,6 +56,7 @@ import {
 } from '#/traffic/vehicles/vehicleModel';
 import {
     DEFAULT_VEHICLE_TYPE_ID,
+    isHeavyVehicle,
     type VehicleTypeId,
 } from '#/traffic/vehicles/vehicleTypes';
 import {
@@ -108,6 +110,7 @@ import {
     type JunctionAdmissionDecision,
     type JunctionVehicleState,
 } from '#/traffic/vehicles/junctionCoordinator';
+import { getFrontmostApproachingVehicles } from '#/traffic/vehicles/junctionCoordinatorGraph';
 import { planTurnSignal } from '#/traffic/vehicles/signals/turnSignalPlanner';
 import {
     COURTESY_FLASH_SEQUENCE_SECONDS,
@@ -777,6 +780,7 @@ export class VehicleSimulation {
         initialSpeed: number = this.speed,
         desiredSpeed: number = this.speed,
         vehicleTypeId?: VehicleTypeId,
+        trip: VehicleTripOptions = {},
     ): Vehicle | null {
         const routePaths: readonly VehicleRoutePath[] =
             route === undefined
@@ -787,11 +791,28 @@ export class VehicleSimulation {
             vehicleId,
             route,
             routePaths,
-            this.createVehicleDynamics(vehicleId, desiredSpeed, vehicleTypeId),
+            {
+                ...this.createVehicleDynamics(
+                    vehicleId,
+                    trip.driver?.desiredSpeed ?? desiredSpeed,
+                    vehicleTypeId,
+                ),
+                ...(trip.driver === undefined
+                    ? {}
+                    : {
+                          aggression: trip.driver.aggression,
+                          headwaySeconds: trip.driver.headwaySeconds,
+                          maximumAcceleration: trip.driver.maximumAcceleration,
+                      }),
+                ...(trip.arrivalSpeed === undefined
+                    ? {}
+                    : { arrivalSpeed: trip.arrivalSpeed }),
+            },
             initialDistance,
             initialSpeed,
             vehicleTypeId ?? this.defaultVehicleTypeId,
         );
+        runtime.departureHoldSeconds = trip.departureHoldSeconds ?? 0;
         if (runtime.currentVehicle.movementState === 'unavailable') {
             this.vehicles.set(vehicleId, runtime);
             this.analytics.forgetVehicle(vehicleId);
@@ -1574,6 +1595,7 @@ export class VehicleSimulation {
             runtime.mandatoryTurnRetrySeconds;
         restoredRuntime.discretionaryLaneChangeCooldownSeconds =
             runtime.discretionaryLaneChangeCooldownSeconds;
+        restoredRuntime.departureHoldSeconds = runtime.departureHoldSeconds;
         restoredRuntime.reactionDelayRemainingSeconds =
             runtime.reactionDelayRemainingSeconds;
         restoredRuntime.standstillSeconds = runtime.standstillSeconds;
@@ -2211,21 +2233,29 @@ export class VehicleSimulation {
         const stalledIds: ReadonlySet<VehicleId> = new Set(
             stalledRuntimes.map((runtime) => runtime.currentVehicle.id),
         );
-        const statesByVehicleId: Map<VehicleId, JunctionVehicleState> =
-            new Map();
+        const junctionStates: JunctionVehicleState[] = [];
         const dependenciesByVehicleId: Map<
             VehicleId,
             readonly VehicleBlockingDependency[]
         > = new Map();
 
-        for (const runtime of stalledRuntimes) {
+        for (const runtime of this.vehicles.values()) {
             const state: JunctionVehicleState | null =
                 this.createJunctionStateForRuntime(runtime);
 
-            if (state !== null) {
-                statesByVehicleId.set(runtime.currentVehicle.id, state);
-            }
+            if (state !== null) junctionStates.push(state);
         }
+        // As in the admission, a vehicle behind the first one of its lane
+        // neither waits for others at the junction nor makes them wait.
+        const statesByVehicleId: ReadonlyMap<VehicleId, JunctionVehicleState> =
+            new Map(
+                [
+                    ...getFrontmostApproachingVehicles(junctionStates),
+                    ...junctionStates.filter((state) => state.isInConnection),
+                ]
+                    .filter(({ id }) => stalledIds.has(id))
+                    .map((state) => [state.id, state]),
+            );
 
         const pathIndex: VehiclePathIndex = createVehiclePathIndex(
             this.vehicles,
@@ -2326,6 +2356,10 @@ export class VehicleSimulation {
                 continue;
             }
 
+            runtime.departureHoldSeconds = Math.max(
+                0,
+                runtime.departureHoldSeconds - this.fixedStepSeconds,
+            );
             const leader: VehicleLeader | null = findLeader(runtime, pathIndex);
 
             if (leader === null) {
@@ -2404,6 +2438,12 @@ export class VehicleSimulation {
     }
 
     private tryRerouteWaitingVehicle(runtime: VehicleRuntime): void {
+        // A detour would lead a bus or a truck off the highway.
+        if (isHeavyVehicle(runtime.currentVehicle.vehicleTypeId)) {
+            runtime.standstillSeconds = 0;
+            return;
+        }
+
         const currentPath: VehicleRoutePath | undefined =
             runtime.routePaths[runtime.routeStepIndex];
         const nextPath: VehicleRoutePath | undefined =

@@ -5,7 +5,13 @@ import { expect, type Page, type TestInfo } from '@playwright/test';
  */
 export type AsymmetricRoadTool = 'Three-lane road 1+2' | 'Five-lane road 2+3';
 export type StandardRoadTool =
-    'One-lane road' | 'Two-lane road' | 'Four-lane road';
+    'One-lane road' | 'Two-lane road' | 'Four-lane road' | 'Highway';
+
+/**
+ * Map file of North Village, a network that only tests use.
+ */
+export const NORTH_VILLAGE_FILE: string =
+    'src/test/fixtures/north-village.json';
 
 /**
  * Names tracked screenshots captured during real road construction.
@@ -52,13 +58,26 @@ export async function openGameModeMenu(page: Page): Promise<void> {
 }
 
 /**
- * Loads North Village through the game mode menu.
+ * Loads the bundled town through the game mode menu.
+ *
+ * The caller accepts the confirmation dialog.
+ */
+export async function loadPineCreek(page: Page): Promise<void> {
+    await openGameModeMenu(page);
+    await page.getByRole('button', { name: 'Load Pine Creek' }).click();
+    await expect(
+        page.getByRole('button', { name: 'Game mode: Pine Creek' }),
+    ).toBeVisible();
+}
+
+/**
+ * Imports North Village, a small network with goals that only tests use.
  *
  * The caller accepts the confirmation dialog.
  */
 export async function loadNorthVillage(page: Page): Promise<void> {
-    await openGameModeMenu(page);
-    await page.getByRole('button', { name: 'Load North Village' }).click();
+    await page.getByRole('button', { name: 'Import and export' }).click();
+    await page.getByLabel('Map file').setInputFiles(NORTH_VILLAGE_FILE);
     await expect(
         page.getByRole('button', { name: 'Game mode: North Village' }),
     ).toBeVisible();

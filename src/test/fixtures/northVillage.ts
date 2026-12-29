@@ -1,11 +1,11 @@
-import northVillageFile from '#/gameplay/scenarios/north-village.json';
+import northVillageFile from '#/test/fixtures/north-village.json';
 import type { ScenarioDefinition } from '#/gameplay/scenarioDefinition';
 import { parseScenarioValue } from '#/persistence/mapFile';
 
 /**
- * Provides the bundled first scenario.
+ * Provides a small road network with goals and trip demand for tests.
  *
- * Its content lives in a map file with the same format as exported scenarios.
+ * The game does not offer it as a map.
  */
 export const NORTH_VILLAGE: ScenarioDefinition =
     parseScenarioValue(northVillageFile);

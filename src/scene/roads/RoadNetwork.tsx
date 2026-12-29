@@ -84,6 +84,8 @@ import {
 import type { TrafficControlMarkingEditMode } from '#/state/trafficControlMarkingEditing';
 import { buildPedestrianCrossingSignAssemblies } from '#/roads/pedestrianCrossingSigns';
 import { buildLaneUseControlSigns } from '#/roads/laneUseControlSigns';
+import { buildSpeedLimitSigns } from '#/roads/speedLimitSigns';
+import { resolveParkingPlaces } from '#/scenery/parking';
 import { createLaneUseControlSignContext } from '#/scene/roads/laneUseControlSignResolution';
 import { buildLaneGraph, type LaneGraph } from '#/traffic/lanes/laneGraph';
 import { ScenarioTrafficLocations } from '#/scene/ScenarioTrafficLocations';
@@ -103,6 +105,7 @@ import {
     ROAD_END_CAP_SEGMENTS,
     type RoadEndCap,
 } from '#/roads/roadEndCaps';
+import type { TurningCircle } from '#/roads/turningCircles';
 import { AsphaltMaterial } from '#/scene/roads/AsphaltMaterial';
 import { asphaltTint } from '#/scene/roads/asphaltTexture';
 import { asphaltTextures } from '#/scene/roads/sharedAsphaltTextures';
@@ -189,6 +192,9 @@ export function RoadNetwork({
     );
     const hoveredTrafficSignApproach = useRoadEditorStore(
         (state) => state.hoveredTrafficSignApproach,
+    );
+    const isSpeedLimitToolActive: boolean = useRoadEditorStore(
+        (state) => state.isSpeedLimitToolActive,
     );
     const crosswalkEditMode: CrosswalkEditMode | null = useRoadEditorStore(
         (state) => state.crosswalkEditMode,
@@ -346,6 +352,29 @@ export function RoadNetwork({
         ],
         [pedestrianSignAssemblies, displayedLaneUseControlSigns],
     );
+    const scenery = useRoadEditorStore((state) => state.scenery);
+    const speedLimitSigns = useMemo(
+        () =>
+            buildSpeedLimitSigns(
+                network,
+                layout,
+                activeRegion.trafficSignStandardId,
+                [
+                    ...getTrafficSigns(network).map((sign) => sign.position),
+                    ...signalSignPositions,
+                    ...[...resolveParkingPlaces(scenery).values()].map(
+                        ({ entrance }) => entrance.position,
+                    ),
+                ],
+            ),
+        [
+            activeRegion.trafficSignStandardId,
+            layout,
+            network,
+            scenery,
+            signalSignPositions,
+        ],
+    );
     const crosswalkGeometry: BufferGeometry = useMemo(
         () => createCrosswalkMarkingGeometry(crosswalkStripes),
         [crosswalkStripes],
@@ -386,6 +415,12 @@ export function RoadNetwork({
             ? createRoadCurveGuide(draft.points, draft.previewPoint)
             : null;
     const draftStartPoint: RoadPoint | null = getDraftStartPoint(draft);
+    const speedLimitSection: RoadRenderSection | undefined =
+        isSpeedLimitToolActive
+            ? layout.sections.find(
+                  ({ id }) => id === hoveredRoadSegment?.segmentId,
+              )
+            : undefined;
 
     return (
         <group>
@@ -405,6 +440,12 @@ export function RoadNetwork({
                     }
                     section={section}
                     standard={markingLayout.standard}
+                />
+            ))}
+            {(layout.turningCircles ?? []).map((circle) => (
+                <TurningCircleSurface
+                    key={[...circle.segmentIds].join()}
+                    points={circle.points}
                 />
             ))}
             <TrafficFlowOverlay layout={layout} />
@@ -450,6 +491,7 @@ export function RoadNetwork({
                     laneUseControlSigns={displayedLaneUseControlSigns}
                     pedestrianSigns={pedestrianSignAssemblies}
                     signs={displayedTrafficSigns}
+                    speedLimitSigns={speedLimitSigns}
                     standardId={activeRegion.trafficSignStandardId}
                 />
             </Suspense>
@@ -500,6 +542,9 @@ export function RoadNetwork({
             {isRoadRemovalToolActive && hoveredRoadSegment !== null ? (
                 <RoadRemovalMarker hit={hoveredRoadSegment} />
             ) : null}
+            {speedLimitSection === undefined ? null : (
+                <SpeedLimitRoadHighlight section={speedLimitSection} />
+            )}
             <TrafficControlMarkingEditorPreview
                 standard={markingLayout.standard}
             />
@@ -568,6 +613,27 @@ interface RoadJunctionProps {
     readonly junction: RoadJunctionPolygon;
     readonly markings: readonly RoadMarking[];
     readonly standard: RoadMarkingStandard;
+}
+
+/** Paves the middle of a turning circle. */
+function TurningCircleSurface({
+    points,
+}: Pick<TurningCircle, 'points'>): ReactElement {
+    const geometry: BufferGeometry = useMemo(
+        () => createPolygonGeometry(points, ROAD_ELEVATION),
+        [points],
+    );
+    useResourceDisposal(geometry, disposeResource);
+
+    return (
+        <mesh
+            geometry={geometry}
+            receiveShadow
+            renderOrder={ROAD_SECTION_RENDER_ORDER}
+        >
+            <AsphaltMaterial />
+        </mesh>
+    );
 }
 
 function RoadJunction({
@@ -778,7 +844,11 @@ function RoadPathSurface({
     return (
         <group>
             {geometry === null ? null : (
-                <mesh geometry={geometry} receiveShadow>
+                <mesh
+                    geometry={geometry}
+                    receiveShadow
+                    renderOrder={ROAD_SECTION_RENDER_ORDER}
+                >
                     <meshStandardMaterial
                         color={mode === 'built' ? asphaltTint : color}
                         map={mode === 'built' ? asphaltTextures.map : null}
@@ -1426,6 +1496,34 @@ function RoadRemovalMarker({ hit }: RoadRemovalMarkerProps): ReactElement {
         >
             <ringGeometry args={[0.16, 0.28, END_CAP_SEGMENTS]} />
             <meshBasicMaterial color={sceneColors.roadRemoval} />
+        </mesh>
+    );
+}
+
+/** Marks the complete road that the speed limit tool would change. */
+function SpeedLimitRoadHighlight({
+    section,
+}: Pick<CommittedRoadSectionProps, 'section'>): ReactElement {
+    const geometry: BufferGeometry = useMemo(
+        () =>
+            createProfileRoadStripGeometry(
+                section.pathPoints,
+                section.profile,
+                ROAD_ELEVATION + ROAD_MARKING_ELEVATION,
+            ),
+        [section],
+    );
+    useResourceDisposal(geometry, disposeResource);
+
+    return (
+        <mesh geometry={geometry} renderOrder={3}>
+            <meshBasicMaterial
+                color={sceneColors.roadSignSelection}
+                depthWrite={false}
+                opacity={0.4}
+                side={DoubleSide}
+                transparent
+            />
         </mesh>
     );
 }

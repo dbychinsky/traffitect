@@ -74,7 +74,7 @@ describe('TrafficStatisticsPanel', () => {
         expect(readMetrics()).toEqual({
             'Active vehicles': '23',
             'Average delay': '4.2 s',
-            'Average speed': '1.8 units/s',
+            'Average speed': '22.9 mph',
             'Average trip time': '1:05',
             'Completed trips': '41',
             'Congested vehicles': '2',

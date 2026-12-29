@@ -4,6 +4,8 @@
 
 The current implementation includes semantic STOP and YIELD signs and
 automatically derived US lane-use control signs (R3-8 and eligible R3-7).
+Speed limit signs are described in
+[Highways and Speed Limits](./highways-and-speed-limits.md#speed-limit-signs).
 
 Signs are associated with an incoming road approach identified by its junction
 node and road segment. They are not attached to individual lanes.

@@ -25,20 +25,9 @@ A traffic reset clears the completed trips, because it removes all vehicles, but
 not reached goals.
 "Restart scenario" starts from the original roads and clears both.
 
-## North Village
-
-The goals are 125 completed trips and at least 80% flow.
-
-In one browser run at normal intensity, the unchanged roads reached them after
-5:33 of simulation time with 90% flow.
-The goals therefore do not require road improvements.
-
-## Pine Creek
-
-The goals are 150 completed trips and at least 85% flow.
-In three simulated runs of eight minutes at normal intensity, the unchanged roads
-reached 150 trips, but the flow then stayed between 60% and 82%.
-The goals therefore normally require road improvements.
+Pine Creek has no goals.
+A scenario file can define them, such as the North Village map of the automated
+tests with 125 completed trips and at least 80% flow.
 
 ## Interface
 

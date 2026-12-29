@@ -316,7 +316,8 @@ export function doesCircleIntersectRenderedPavement(
     );
 }
 
-function distanceToSegment(
+/** Returns the distance from a point to a straight line segment. */
+export function distanceToSegment(
     point: RoadPoint,
     start: RoadPoint,
     end: RoadPoint,
@@ -413,6 +414,10 @@ function getPavementIndex(layout: RoadPavementLayout): PavementIndex {
                 endDescriptor.leftBoundaryOffset,
             );
         }
+    }
+
+    for (const { points } of layout.turningCircles ?? []) {
+        appendPolygonTriangles(triangles, points);
     }
 
     const index: PavementIndex = createPavementIndex(triangles);

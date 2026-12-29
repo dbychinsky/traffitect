@@ -19,6 +19,9 @@ The road editing tools include removal of six metres from a road toward the
 nearest node.
 The network operation has a hard six-metre safety limit.
 
+It also creates [highways](./highways-and-speed-limits.md), which are always
+one-way, and sets the speed limit of a road.
+
 In development builds only, it also creates the asymmetric three-lane (1+2) and
 five-lane (2+3) roads, straight and curved, with an orientation control.
 See `docs/development/asymmetric-road-profiles-020-8-1.md`.
@@ -85,6 +88,7 @@ Curved roads do not display circular guides.
 ## Build Area
 
 Roads can be built only inside the square build area.
+It is 200 by 200 units, or about 1170 by 1170 meters (`SCENE_SURFACE_SIZE`).
 A thin white line outlines its border, so the limit stays visible while drawing.
 
 ## Angle Snap
@@ -262,6 +266,7 @@ New maps use the US region and US road-marking standard.
 Europe is reserved as a future regional preset and is not selectable.
 The US standard renders white edges and same-direction dividers, plus yellow
 opposing-direction centre lines and one-way left edges.
+The left edge is the left side of the direction of travel.
 At multiway junctions, section-owned edge lines, dividers, centre lines, and
 one-way arrows terminate against the shared rounded pavement boundary.
 Offset edge lines follow their own valid pavement boundary, while paired

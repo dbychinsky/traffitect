@@ -216,6 +216,7 @@ function useEditorKeyboardShortcuts(
                 trafficControlMarkingEditMode !== null ||
                 isLongitudinalMarkingToolActive ||
                 useRoadEditorStore.getState().isLaneMovementToolActive ||
+                useRoadEditorStore.getState().isSpeedLimitToolActive ||
                 useRoadEditorStore.getState().pavementWordEditMode !== null
             ) {
                 deactivateRoadTool();

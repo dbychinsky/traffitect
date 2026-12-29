@@ -41,6 +41,7 @@ export type LaneChangeAdmissionResult =
       };
 
 const SAMPLE_INTERVAL_SECONDS: number = 0.1;
+const SAMPLE_INTERVAL_DISTANCE: number = 0.1;
 const MAXIMUM_ADMISSION_HORIZON_SECONDS: number = 60;
 const POSITION_TOLERANCE: number = 0.0001;
 
@@ -157,13 +158,23 @@ function evaluateOtherVehicle(
     }
     const isLeader: boolean = otherStart >= egoStart;
     if (isSource && !isLeader) return { success: true };
-    const isSafe = hasSafePredictedGap(
-        request,
-        other,
-        otherMetrics,
-        otherStart,
-        isLeader,
-    );
+    // A driver in the flow follows closely. The leader of the lane that the
+    // driver leaves therefore counts only until the vehicle is beside it.
+    const isSafe: boolean =
+        isSource && request.vehicle.dynamics.aggression !== undefined
+            ? leavesLaneBehindLeader(
+                  request,
+                  otherVehicle,
+                  otherMetrics,
+                  otherStart,
+              )
+            : hasSafePredictedGap(
+                  request,
+                  other,
+                  otherMetrics,
+                  otherStart,
+                  isLeader,
+              );
     if (isSafe) return { success: true };
     return {
         success: false,
@@ -173,6 +184,56 @@ function evaluateOtherVehicle(
               ? 'unsafe-target-leader'
               : 'unsafe-target-follower',
     };
+}
+
+/**
+ * Checks that a vehicle moves out from behind its leader before it comes closer
+ * than the minimum gap. The vehicle is at least as fast as the leader here.
+ *
+ * The vehicle still follows both lanes during the maneuver, so it slows down if
+ * the leader brakes.
+ */
+function leavesLaneBehindLeader(
+    { maneuver, vehicle }: LaneChangeAdmissionRequest,
+    leader: Vehicle,
+    laneMetrics: VehiclePathMetrics,
+    leaderStart: number,
+): boolean {
+    const ego: Vehicle = vehicle.currentVehicle;
+    const minimumDistance: number =
+        (ego.length + leader.length) / 2 + ego.minimumFollowingGap;
+    const clearOffset: number = (ego.width + leader.width) / 2;
+    const leaderShare: number =
+        leader.speed > 0 ? leader.speed / Math.max(ego.speed, leader.speed) : 0;
+    // Steps of time would never end for a vehicle that has almost stopped.
+    const count: number = Math.max(
+        1,
+        Math.ceil(maneuver.length / SAMPLE_INTERVAL_DISTANCE),
+    );
+    for (let index: number = 0; index <= count; index += 1) {
+        const distance: number = (maneuver.length * index) / count;
+        const position: RoadPoint = sampleVehiclePath(
+            maneuver,
+            distance,
+        ).position;
+        const along: number | null = projectDistance(laneMetrics, position);
+        if (along === null) return false;
+        const lanePoint: RoadPoint = sampleVehiclePath(
+            laneMetrics,
+            along,
+        ).position;
+        if (
+            Math.hypot(position.x - lanePoint.x, position.z - lanePoint.z) >=
+            clearOffset
+        ) {
+            return true;
+        }
+        if (leaderStart + leaderShare * distance - along < minimumDistance) {
+            return false;
+        }
+    }
+
+    return true;
 }
 
 function hasSafePredictedGap(

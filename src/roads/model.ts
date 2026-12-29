@@ -20,11 +20,12 @@ export type RoadNodeId = string;
 export type RoadSegmentId = string;
 /**
  * Names the road cross sections that the road editor offers: balanced
- * bidirectional roads and one-way roads.
+ * bidirectional roads, one-way roads, and one carriageway of a highway.
  */
 export type StandardRoadProfile =
     | 'two-lane'
     | 'four-lane'
+    | 'highway'
     | 'one-way-one-lane'
     | 'one-way-two-lane'
     | 'one-way-four-lane';
@@ -71,6 +72,14 @@ export const FOUR_LANE_ROAD_WIDTH: number = 2.5;
  * Total paved width of a one-way road with one lane in scene metres.
  */
 export const ONE_WAY_ONE_LANE_ROAD_WIDTH: number = TWO_LANE_ROAD_WIDTH / 2;
+/**
+ * Width of the paved shoulder on each side of a highway carriageway.
+ *
+ * It is half a lane, about six feet. US freeways have a narrower left and a
+ * wider right shoulder. Equal shoulders keep the lanes in line with a two-lane
+ * one-way road, so both can continue each other.
+ */
+export const HIGHWAY_SHOULDER_WIDTH: number = TWO_LANE_ROAD_WIDTH / 4;
 
 /**
  * Describes the directional lanes and pavement of a supported road profile.
@@ -83,6 +92,8 @@ export interface RoadProfileDescriptor {
     readonly backwardLaneCount: number;
     readonly totalLaneCount: number;
     readonly laneWidth: number;
+    /** Paved width between the outermost lanes and each pavement edge. */
+    readonly shoulderWidth: number;
     readonly pavedWidth: number;
     readonly forwardPavedWidth: number;
     readonly backwardPavedWidth: number;
@@ -103,6 +114,7 @@ const ROAD_PROFILE_LANE_COUNTS: Readonly<
 > = {
     'two-lane': [1, 1],
     'four-lane': [2, 2],
+    highway: [2, 0],
     'one-way-one-lane': [1, 0],
     'one-way-two-lane': [2, 0],
     'one-way-four-lane': [4, 0],
@@ -165,7 +177,10 @@ export function getRoadProfileDescriptor(
         ROAD_PROFILE_LANE_COUNTS[profile];
     const laneWidth: number = TWO_LANE_ROAD_WIDTH / 2;
     const totalLaneCount: number = forwardLaneCount + backwardLaneCount;
-    const pavedWidth: number = totalLaneCount * laneWidth;
+    const shoulderWidth: number = isHighwayProfile(profile)
+        ? HIGHWAY_SHOULDER_WIDTH
+        : 0;
+    const pavedWidth: number = totalLaneCount * laneWidth + 2 * shoulderWidth;
     const isOneWay: boolean = backwardLaneCount === 0;
     const leftPavementOffset: number = isOneWay
         ? pavedWidth / 2
@@ -179,8 +194,9 @@ export function getRoadProfileDescriptor(
         backwardLaneCount,
         totalLaneCount,
         laneWidth,
+        shoulderWidth,
         pavedWidth,
-        forwardPavedWidth: forwardLaneCount * laneWidth,
+        forwardPavedWidth: isOneWay ? pavedWidth : forwardLaneCount * laneWidth,
         backwardPavedWidth: backwardLaneCount * laneWidth,
         leftPavementOffset,
         rightPavementOffset,
@@ -188,7 +204,8 @@ export function getRoadProfileDescriptor(
         rightBoundaryOffset: rightPavementOffset,
         forwardLaneCenterOffsets: Array.from(
             { length: forwardLaneCount },
-            (_, index) => rightPavementOffset - (index + 0.5) * laneWidth,
+            (_, index) =>
+                rightPavementOffset - shoulderWidth - (index + 0.5) * laneWidth,
         ),
         backwardLaneCenterOffsets: Array.from(
             { length: backwardLaneCount },
@@ -248,6 +265,16 @@ export function isOneWayRoadProfile(profile: RoadProfileDefinition): boolean {
 }
 
 /**
+ * Returns whether a road is a carriageway of a highway.
+ *
+ * A highway has shoulders. It has no sidewalks, crosswalks, driveways, or
+ * buildings at its side.
+ */
+export function isHighwayProfile(profile: RoadProfileDefinition): boolean {
+    return profile === 'highway';
+}
+
+/**
  * Returns whether a road profile is one of the two four-lane profiles.
  *
  * Asymmetric profiles are never wide, even when they have five lanes.
@@ -260,14 +287,14 @@ export function isWideRoadProfile(profile: RoadProfile): boolean {
  * Returns the profile with the same lane count and the requested direction
  * mode.
  *
- * An asymmetric profile has no one-way variant, so it is returned unchanged
- * and never becomes a balanced or one-way profile.
+ * An asymmetric profile has no one-way variant, and a highway has no two-way
+ * variant, so both are returned unchanged.
  */
 export function getRoadProfileWithDirection(
     profile: RoadProfile,
     isOneWay: boolean,
 ): RoadProfile {
-    if (isAsymmetricRoadProfile(profile)) {
+    if (isAsymmetricRoadProfile(profile) || isHighwayProfile(profile)) {
         return profile;
     }
 

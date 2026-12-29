@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { insertRoadSegment, type RoadNetwork } from '#/roads/network';
-import { NORTH_VILLAGE } from '#/gameplay/northVillage';
+import { NORTH_VILLAGE } from '#/test/fixtures/northVillage';
 import {
     resolveScenarioTrafficRoute,
     resolveTrafficLocationArrivalLanes,

@@ -67,7 +67,11 @@ export function getLongitudinalMarkingBoundaries(
     const boundaries: LongitudinalMarkingBoundary[] = [
         {
             id: 'edge:left',
-            offset: -layout.leftPavementOffset + edgeInset,
+            offset: -getEdgeLineOffset(
+                layout.leftPavementOffset,
+                layout,
+                edgeInset,
+            ),
             role: 'road-edge',
         },
     ];
@@ -75,7 +79,9 @@ export function getLongitudinalMarkingBoundaries(
 
     for (let lane: number = 1; lane < layout.totalLaneCount; lane += 1) {
         const offset: number =
-            -layout.leftPavementOffset + lane * layout.laneWidth;
+            -layout.leftPavementOffset +
+            layout.shoulderWidth +
+            lane * layout.laneWidth;
         const isCenter: boolean =
             layout.directionMode === 'bidirectional' &&
             lane === layout.backwardLaneCount;
@@ -96,11 +102,29 @@ export function getLongitudinalMarkingBoundaries(
 
     boundaries.push({
         id: 'edge:right',
-        offset: layout.rightPavementOffset - edgeInset,
+        offset: getEdgeLineOffset(
+            layout.rightPavementOffset,
+            layout,
+            edgeInset,
+        ),
         role: 'road-edge',
     });
 
     return Object.freeze(boundaries.map((boundary) => Object.freeze(boundary)));
+}
+
+/**
+ * Returns the distance from the reference path to the edge line of one side.
+ *
+ * The line separates the lanes from a shoulder. Without a shoulder, it lies on
+ * the lane, inside the pavement edge.
+ */
+export function getEdgeLineOffset(
+    pavementOffset: number,
+    { shoulderWidth }: Pick<RoadProfileDescriptor, 'shoulderWidth'>,
+    edgeInset: number,
+): number {
+    return pavementOffset - Math.max(shoulderWidth, edgeInset);
 }
 
 /**

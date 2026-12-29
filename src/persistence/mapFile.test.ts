@@ -1,8 +1,11 @@
 import { startWork } from '#/roadService/workZone';
 import { createStartingFleet } from '#/roadService/serviceVehicles';
 import { describe, expect, it } from 'vitest';
-import { NORTH_VILLAGE } from '#/gameplay/northVillage';
-import northVillageFile from '#/gameplay/scenarios/north-village.json';
+import { PINE_CREEK } from '#/gameplay/pineCreek';
+import { getRoadSpeedLimit, setRoadSpeedLimit } from '#/roads/speedLimits';
+import { createHighwayNetwork } from '#/test/fixtures/highwayNetwork';
+import { NORTH_VILLAGE } from '#/test/fixtures/northVillage';
+import northVillageFile from '#/test/fixtures/north-village.json';
 import {
     parseMapFile,
     serializeRoadNetworkFile,
@@ -44,6 +47,36 @@ describe('map files', () => {
             network,
             scenery: [],
         });
+    });
+
+    it('round-trips a highway and speed limits', () => {
+        const network = setRoadSpeedLimit(
+            createHighwayNetwork(),
+            'highway-1',
+            45,
+        );
+        const file = parseMapFile(serializeRoadNetworkFile(network));
+
+        expect(file.kind === 'road-network' && file.network).toMatchObject({
+            segments: network.segments,
+        });
+        expect(network.segments[0].speedLimit).toBe(45);
+    });
+
+    it('opens earlier files without speed limits', () => {
+        expect(JSON.stringify(northVillageFile)).not.toContain('speedLimit');
+        const file = parseMapFile(JSON.stringify(northVillageFile));
+
+        expect(
+            file.kind === 'scenario' &&
+                file.scenario.initialNetwork.segments.map(getRoadSpeedLimit),
+        ).toEqual(
+            northVillageFile.network.segments.map(({ profile }) =>
+                profile === 'two-lane' || profile === 'one-way-one-lane'
+                    ? 25
+                    : 35,
+            ),
+        );
     });
 
     it('round-trips depots of Sandbox and scenario maps', () => {
@@ -229,8 +262,52 @@ describe('map files', () => {
         });
     });
 
+    it('keeps parking places and turning circles of a town', () => {
+        expect(parseMapFile(serializeScenarioFile(PINE_CREEK))).toEqual({
+            kind: 'scenario',
+            scenario: PINE_CREEK,
+        });
+    });
+
+    it('accepts older locations without parking places', () => {
+        const { trafficLocations } = northVillageFile.scenario;
+
+        expect(
+            trafficLocations.some((location) => 'parkingIds' in location),
+        ).toBe(false);
+        expect(parseMapFile(editFile({})).kind).toBe('scenario');
+    });
+
     it.each([
         ['{not-json', 'not valid JSON'],
+        [
+            editLocation({ parkingIds: 'home' }),
+            'trafficLocations[0].parkingIds',
+        ],
+        [editLocation({ parkingIds: [1] }), 'parkingIds[0]'],
+        [editLocation({ parkingIds: ['a', 'a'] }), 'parkingIds must be unique'],
+        [
+            editFile({
+                network: {
+                    ...northVillageFile.network,
+                    segments: northVillageFile.network.segments.map(
+                        (segment) => ({ ...segment, isTurningCircle: 'yes' }),
+                    ),
+                },
+            }),
+            'isTurningCircle must be true or absent',
+        ],
+        ...[27, 75, 0, '25', null].map((speedLimit): [string, string] => [
+            editFile({
+                network: {
+                    ...northVillageFile.network,
+                    segments: northVillageFile.network.segments.map(
+                        (segment) => ({ ...segment, speedLimit }),
+                    ),
+                },
+            }),
+            'speedLimit must be a multiple of 5 mph from 15 to 70',
+        ]),
         ['{"format":"other"}', 'not a Traffitect map'],
         [editFile({ version: 2 }), 'version is not supported'],
         [editFile({ kind: 'other' }), 'kind is not supported'],
@@ -314,6 +391,15 @@ function editFile(changes: Record<string, unknown>): string {
 function editScenario(changes: Record<string, unknown>): string {
     return editFile({
         scenario: { ...northVillageFile.scenario, ...changes },
+    });
+}
+
+/** Changes the first traffic location in the file. */
+function editLocation(changes: Record<string, unknown>): string {
+    const [first, ...others] = northVillageFile.scenario.trafficLocations;
+
+    return editScenario({
+        trafficLocations: [{ ...first, ...changes }, ...others],
     });
 }
 

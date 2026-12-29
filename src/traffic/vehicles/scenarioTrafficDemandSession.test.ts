@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NORTH_VILLAGE } from '#/gameplay/northVillage';
+import { NORTH_VILLAGE } from '#/test/fixtures/northVillage';
 import { resolveScenarioTrafficRoute } from '#/gameplay/scenarioTraffic';
 import type {
     ScenarioTrafficLocation,

@@ -60,6 +60,12 @@ export function addBodyDetails(
     addMirrors(context);
 
     switch (shell.style.id) {
+        case 'bus':
+        case 'truck':
+            break;
+        case 'coupe':
+            addRearSpoiler(context);
+            break;
         case 'crossover':
             addRoofRails(context);
             addSunroof(context);
@@ -281,6 +287,8 @@ function addDoors({ shell, surface }: DetailContext): void {
         });
     }
 
+    if (style.id === 'bus' || style.id === 'truck') return;
+
     // The fuel flap is only on the right side.
     const flapX: number = (style.axles[1] - 0.06) * length;
     const flapY: number = getSection(flapX).belt - 0.022;
@@ -352,7 +360,11 @@ function addSideWindows({ shell, surface }: DetailContext): void {
         offset: INLAY,
         stations: getSteps(from - 0.02, from, 3),
     });
-    if (style.id !== 'van') {
+    if (
+        style.id === 'crossover' ||
+        style.id === 'hatchback' ||
+        style.id === 'sedan'
+    ) {
         // A post separates the small quarter window behind the rear door.
         const quarter: number = to + (from - to) * 0.14;
         addPost(glossBlack, quarter, 0.0055, 0.006);
@@ -1262,6 +1274,8 @@ function findWindows(
             from = null;
         }
     }
+
+    if (from !== null) throw new Error('A window must end inside the body.');
 
     return ranges;
 }

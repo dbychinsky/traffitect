@@ -39,7 +39,7 @@ verified capability.
 - 021: Sandbox and North Village use the shared editor and simulation.
   North Village includes an editable scenario, seeded origin-destination demand,
   demand weights, location presentation and development diagnostics.
-  See [North Village](../features/north-village.md).
+  See [Scenarios](../features/scenarios.md).
   This is implemented scope, not final gameplay acceptance.
 - 021.4a: An experimental lane-change foundation supports explicit requests,
   physical trajectories, signaling, gap checks and controlled multi-vehicle
@@ -201,7 +201,9 @@ This completes the browser checkpoint only.
 It does not change the default-off setting or remove the broader constraints
 below.
 
-Before enabling autonomous lane changes in Sandbox or North Village:
+Autonomous lane changes were later turned on by default, because drivers need
+them to overtake (022.9).
+The last condition below is still open:
 
 - Support active maneuver reconciliation during road and marking edits.
 - Validate spawning and removal behavior and evaluate reservation granularity.
@@ -265,6 +267,38 @@ Before enabling autonomous lane changes in Sandbox or North Village:
   [levels of detail](../architecture/level-of-detail.md) that follow their size on
   the screen.
   Complete; physical-device review remains open.
+- 022.7: Pine Creek is a larger town beside a highway, and
+  [cars belong to its homes](../features/scenarios.md#town-traffic).
+  Complete.
+  The first Pine Creek map was removed, and North Village became test data.
+- 022.8: [Highways and speed limits](../features/highways-and-speed-limits.md):
+  a highway profile with shoulders, limits in mph for every road, and US speed
+  limit signs.
+  Complete for level roads; the stages below are open.
+- 022.9: Vehicle classes have their own speed and
+  [driver aggression](../features/vehicle-routing.md#vehicle-classes-and-drivers).
+  Drivers follow speed limits and overtake on roads with several lanes.
+  Complete.
+  Overtaking through the oncoming lane requires a separate request.
+- 022.10: The build area is twice as wide and long, and models
+  [dissolve between detail levels](../architecture/level-of-detail.md#transitions).
+  Complete.
+- 022.11: The [asset gallery](../features/asset-gallery.md) shows every 3D model of
+  the game on its own page.
+  Complete.
+
+### Highway stages
+
+These stages are planned but not designed or implemented.
+Each one requires a separate request:
+
+1. Ramps: one-way connectors that leave and join a highway beside its lanes, with
+   gore markings and an advisory speed.
+2. Acceleration and deceleration lanes: a third lane of limited length that
+   vehicles use to merge, which needs a merge rule in the simulation.
+3. Bridges: roads at two heights, which need elevation in the road network, the
+   geometry, the lane graph, and the map files.
+   Main Street of Pine Creek can then cross the highway without STOP signs.
 
 ### Planned direction
 
@@ -294,8 +328,7 @@ Until then, road edits apply immediately.
   claims.
 - SCHOOL, BUMP and HUMP pavement word templates and overhead lane-use signs are
   deferred.
-- Dedicated short right-turn lanes, local widening, highway-specific road
-  profiles, other regional standards, larger traffic management systems,
+- Dedicated short right-turn lanes, local widening, other regional standards, larger traffic management systems,
   pedestrian simulation, full city development, zoning, broader construction
   gameplay, accounts, backend services and cloud saves require separate
   approval.

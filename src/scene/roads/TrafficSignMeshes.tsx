@@ -16,12 +16,17 @@ import {
     resolveLaneUseSignLaneGraphics,
     type LaneUseSignLaneGraphic,
 } from '#/roads/laneUseSignGraphics';
-import { TRAFFIC_SIGN_DIMENSIONS } from '#/roads/trafficSignDimensions';
+import type { SpeedLimitSign } from '#/roads/speedLimitSigns';
+import {
+    SPEED_LIMIT_SIGN_FACES,
+    TRAFFIC_SIGN_DIMENSIONS,
+} from '#/roads/trafficSignDimensions';
 import type { LaneMovementType } from '#/traffic/lanes/laneGraph';
 import type { TrafficSignApproachSelection } from '#/traffic/signs/trafficSignPlacement';
 import { SignInstances, type SignInstance } from '#/scene/roads/SignInstances';
 import {
     getPedestrianSignModels,
+    getSpeedLimitSignModels,
     getTrafficSignModels,
 } from '#/scene/roads/trafficSignModels';
 import { sceneColors } from '#/shared/theme/colors';
@@ -47,6 +52,7 @@ interface TrafficSignMeshesProps {
     readonly laneUseControlSigns?: readonly LaneUseControlSign[];
     readonly pedestrianSigns?: readonly PedestrianCrossingSignAssembly[];
     readonly signs: readonly TrafficSign[];
+    readonly speedLimitSigns?: readonly SpeedLimitSign[];
     readonly standardId: TrafficSignStandardId;
 }
 
@@ -58,14 +64,16 @@ export function TrafficSignMeshes({
     laneUseControlSigns = NO_SIGNS,
     pedestrianSigns = NO_SIGNS,
     signs,
+    speedLimitSigns = NO_SIGNS,
     standardId,
 }: TrafficSignMeshesProps): ReactElement {
     const instances: readonly SignInstance[] = useMemo(
         () => [
             ...signs.map((sign) => createTrafficSignInstance(sign, standardId)),
             ...pedestrianSigns.map(createPedestrianSignInstance),
+            ...speedLimitSigns.map(createSpeedLimitSignInstance),
         ],
-        [pedestrianSigns, signs, standardId],
+        [pedestrianSigns, signs, speedLimitSigns, standardId],
     );
 
     return (
@@ -517,6 +525,49 @@ function createPedestrianSignInstance({
             </>
         ),
         models: getPedestrianSignModels(),
+        position,
+        rotationY: calculateFaceRotation(headingRadians),
+    };
+}
+
+function createSpeedLimitSignInstance({
+    headingRadians,
+    id,
+    position,
+    size,
+    speedLimit,
+}: SpeedLimitSign): SignInstance {
+    const [width, height] = SPEED_LIMIT_SIGN_FACES[size];
+
+    return {
+        id,
+        label: (
+            <>
+                <Text
+                    anchorX="center"
+                    anchorY="middle"
+                    color={sceneColors.roadSignLegend}
+                    depthOffset={-0.02}
+                    fontSize={width * 0.23}
+                    lineHeight={1.05}
+                    position={[0, height * 0.23, 0.02]}
+                    textAlign="center"
+                >
+                    {'SPEED\nLIMIT'}
+                </Text>
+                <Text
+                    anchorX="center"
+                    anchorY="middle"
+                    color={sceneColors.roadSignLegend}
+                    depthOffset={-0.02}
+                    fontSize={width * 0.6}
+                    position={[0, height * -0.2, 0.02]}
+                >
+                    {speedLimit}
+                </Text>
+            </>
+        ),
+        models: getSpeedLimitSignModels(size),
         position,
         rotationY: calculateFaceRotation(headingRadians),
     };

@@ -119,10 +119,14 @@ They do not use the block parts above.
 
 ![Body styles](./images/visual-style-body-styles.jpg)
 
-| Vehicle type | Body styles          | Recognised by                                      |
-| ------------ | -------------------- | -------------------------------------------------- |
-| Hatchback    | Hatchback, crossover | Short tail; high body, dark cladding, roof rails   |
-| Sedan        | Sedan, van           | Boot and arched roof; tall closed body, short nose |
+| Vehicle type | Body styles          | Recognised by                                    |
+| ------------ | -------------------- | ------------------------------------------------ |
+| Hatchback    | Hatchback, crossover | Short tail; high body, dark cladding, roof rails |
+| Sedan        | Sedan                | Boot and arched roof                             |
+| Minivan      | Van                  | Tall closed body, short nose                     |
+| Coupe        | Coupe                | Very low roof, long nose, spoiler                |
+| Bus          | Bus                  | Long body with a band of large windows           |
+| Truck        | Truck                | Cab with a separate box                          |
 
 - `vehicleBodyStyles.ts` describes a body as cross-sections from the nose to the
   tail.
@@ -136,6 +140,8 @@ They do not use the block parts above.
 - Every style needs its own details: a glass roof and rails for the crossover, a
   spoiler for the hatchback, a boot lid and bright trim for the sedan, and roof
   ribs, pressed panels, and rear doors for the van.
+  The coupe has a low roof and a spoiler, the bus has large windows on all sides,
+  and the truck has a cab and a separate box with sharp edges.
 - `vehicleBodyFinishes.ts` defines the finishes: satin paint, glossy glass,
   bright metal, matte plastic, and matte rubber.
   The gloss is a vertex attribute, so all finishes share one material.
@@ -160,7 +166,9 @@ never add a draw call.
 
 - A style never exceeds the registered length and width.
   The visual height differs: about 0.21 for the sedan, 0.23 for the hatchback,
-  0.25 for the crossover, and 0.29 for the van, measured from the road.
+  0.25 for the crossover, 0.30 for the van, 0.18 for the coupe, 0.50 for the bus,
+  and 0.51 for the truck, measured from the road.
+  Every vehicle must fit below the signal heads.
 - The style and the paint follow from the vehicle id.
   They have no meaning for the simulation.
 
@@ -230,8 +238,9 @@ A close view of a dense jam is slower, because the graphics card draws 100
 detailed vehicles.
 Frame times vary with the other load of the graphics card.
 
-Pine Creek has about 970 scenery objects with about 320,000 triangles.
-They add about 90 draw calls and, without a frame limit at 1600 by 900, about 1.5
+The first Pine Creek map, which was replaced later, had about 970 scenery
+objects with about 320,000 triangles.
+They added about 90 draw calls and, without a frame limit at 1600 by 900, about 1.5
 ms to a median frame: 5.8 instead of 4.4 ms without traffic.
 With traffic, the frame rate stayed at the limit of 60 FPS.
 

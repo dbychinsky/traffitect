@@ -30,6 +30,7 @@ import {
     canAppendRoadPoint,
     getRoadProfileWithDirection,
     isAsymmetricRoadProfile,
+    isHighwayProfile,
     isOneWayRoadProfile,
     reverseAsymmetricRoadProfile,
     type RoadDraft,
@@ -75,6 +76,7 @@ import { getRoadMarkingStandard } from '#/roads/markings/roadMarkingStandards';
 import type { RoadServiceDepot } from '#/roadService/depot';
 import type { SceneryObject } from '#/scenery/scenery';
 import { createRoadRenderLayout } from '#/roads/roadGeometry';
+import { setRoadSpeedLimit } from '#/roads/speedLimits';
 import { buildLaneGraph } from '#/traffic/lanes/laneGraph';
 import type { TrafficSignApproachSelection } from '#/traffic/signs/trafficSignPlacement';
 import type { TrafficControlMarkingApproach } from '#/roads/markings/roadMarkingConfiguration';
@@ -170,6 +172,12 @@ export interface RoadEditorState extends MapSnapshot {
      */
     readonly longitudinalMarkingAnchor: LongitudinalMarkingSelection | null;
     readonly isLaneMovementToolActive: boolean;
+    readonly isSpeedLimitToolActive: boolean;
+    /**
+     * Limit in miles per hour that the speed limit tool sets. Null restores
+     * the limit of the road profile.
+     */
+    readonly selectedSpeedLimit: number | null;
     readonly selectedLaneMovementOwner: LaneMovementOwner | null;
     readonly isRoadMagnetEnabled: boolean;
     readonly isAngleSnapEnabled: boolean;
@@ -261,6 +269,10 @@ export interface RoadEditorState extends MapSnapshot {
      * network.
      */
     cancelLongitudinalMarkingAnchor: () => void;
+    /** Starts the speed limit tool with a limit, or with null as default. */
+    selectSpeedLimitTool: (speedLimit: number | null) => void;
+    /** Sets the selected limit on the complete road at a point. */
+    setSpeedLimitAtPoint: (pointerPoint: RoadPoint) => void;
     selectLaneMovementTool: (isActive: boolean) => void;
     selectLaneMovementOwner: (owner: LaneMovementOwner) => void;
     toggleLaneMovement: (movement: LaneMovementType) => void;
@@ -293,7 +305,8 @@ const INACTIVE_TRAFFIC_CONTROL_MARKING_EDITING = Object.freeze({
 });
 
 /**
- * Clears the active longitudinal marking tool when another tool starts.
+ * Clears the active longitudinal marking, lane movement, or speed limit tool
+ * when another tool starts.
  * The tool settings stay for the session.
  */
 const INACTIVE_LONGITUDINAL_MARKING_EDITING = Object.freeze({
@@ -301,6 +314,7 @@ const INACTIVE_LONGITUDINAL_MARKING_EDITING = Object.freeze({
     hoveredLongitudinalMarking: null,
     longitudinalMarkingAnchor: null,
     isLaneMovementToolActive: false,
+    isSpeedLimitToolActive: false,
     selectedLaneMovementOwner: null,
 });
 
@@ -370,6 +384,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
         hoveredCrosswalkApproach: null,
         selectedSegmentCrosswalkId: null,
         longitudinalMarkingSettings: DEFAULT_LONGITUDINAL_MARKING_TOOL_SETTINGS,
+        selectedSpeedLimit: null,
         isRoadMagnetEnabled: true,
         isAngleSnapEnabled: true,
         selectedRoadShape: 'straight',
@@ -913,7 +928,8 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
         toggleOneWayRoad: () =>
             set((state) =>
                 state.selectedRoadProfile === 'one-way-one-lane' ||
-                isAsymmetricRoadProfile(state.selectedRoadProfile)
+                isAsymmetricRoadProfile(state.selectedRoadProfile) ||
+                isHighwayProfile(state.selectedRoadProfile)
                     ? state
                     : {
                           selectedRoadProfile: getRoadProfileWithDirection(
@@ -1333,6 +1349,51 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
             }),
         cancelLongitudinalMarkingAnchor: () =>
             set({ longitudinalMarkingAnchor: null }),
+        selectSpeedLimitTool: (speedLimit: number | null) =>
+            set((state) => ({
+                ...INACTIVE_LONGITUDINAL_MARKING_EDITING,
+                ...INACTIVE_TRAFFIC_CONTROL_MARKING_EDITING,
+                ...INACTIVE_PAVEMENT_WORD_EDITING,
+                isSpeedLimitToolActive: true,
+                selectedSpeedLimit: speedLimit,
+                crosswalkEditMode: null,
+                draft: null,
+                isRoadToolActive: false,
+                isRoadRemovalToolActive: false,
+                trafficSignEditMode: null,
+                hoveredRoadConnection: null,
+                // A new limit keeps the road that a touch target points at.
+                hoveredRoadSegment: state.isSpeedLimitToolActive
+                    ? state.hoveredRoadSegment
+                    : null,
+                hoveredTrafficSignApproach: null,
+                hoveredCrosswalkApproach: null,
+                selectedSegmentCrosswalkId: null,
+            })),
+        setSpeedLimitAtPoint: (pointerPoint: RoadPoint) =>
+            set((state) => {
+                const hit: RoadSegmentHit | null = findNearestRoadSegment(
+                    state.network,
+                    pointerPoint,
+                );
+                if (hit === null || !state.isSpeedLimitToolActive) {
+                    return state;
+                }
+
+                const network: RoadNetwork = setRoadSpeedLimit(
+                    state.network,
+                    hit.segmentId,
+                    state.selectedSpeedLimit,
+                );
+
+                return network === state.network
+                    ? state
+                    : {
+                          network,
+                          undoStack: pushHistoryEntry(state.undoStack, state),
+                          redoStack: [],
+                      };
+            }),
         selectLaneMovementTool: (isActive: boolean) =>
             set({
                 ...INACTIVE_LONGITUDINAL_MARKING_EDITING,

@@ -17,6 +17,7 @@ import {
     CAMERA_FAR_CLIP,
     CAMERA_FIELD_OF_VIEW,
     CAMERA_INITIAL_POSITION,
+    CAMERA_NEAR_CLIP,
 } from '#/scene/camera/cameraConstants';
 import { sceneColors } from '#/shared/theme/colors';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
@@ -131,7 +132,7 @@ export function CityScene({
             camera={{
                 far: CAMERA_FAR_CLIP,
                 fov: CAMERA_FIELD_OF_VIEW,
-                near: 0.1,
+                near: CAMERA_NEAR_CLIP,
                 position: CAMERA_INITIAL_POSITION,
             }}
             gl={RENDERER_OPTIONS}

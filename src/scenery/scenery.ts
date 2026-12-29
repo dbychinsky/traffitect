@@ -9,23 +9,38 @@ import {
  * Names the static objects that surround the roads.
  */
 export type SceneryKind =
+    | 'ambulance-station'
+    | 'birch-tree'
     | 'bungalow'
     | 'church'
+    | 'city-hall'
     | 'cottage'
     | 'creek'
+    | 'department-store'
     | 'diner'
     | 'driveway'
     | 'factory'
     | 'family-house'
     | 'field'
+    | 'fire-station'
+    | 'footpath'
     | 'gas-station'
+    | 'home-driveway'
     | 'house-yard'
+    | 'maple-tree'
     | 'park'
+    | 'parking-entrance'
     | 'parking-lot'
     | 'pine-tree'
+    | 'police-station'
     | 'round-tree'
+    | 'school'
+    | 'shop'
+    | 'shop-forecourt'
     | 'shop-row'
     | 'shrub'
+    | 'sports-field'
+    | 'station-apron'
     | 'storage-tanks'
     | 'storage-yard'
     | 'supermarket'
@@ -68,23 +83,38 @@ export interface SceneryObject extends MapPose {
 export const SCENERY_KINDS: Readonly<
     Record<SceneryKind, SceneryKindDescriptor>
 > = Object.freeze({
+    'ambulance-station': describe('building', 3.4, 3.6, 1),
+    'birch-tree': describe('plant', 0.7, 0.7, 3),
     bungalow: describe('building', 2.3, 1.5, 4),
     church: describe('building', 1.6, 2.9, 1),
+    'city-hall': describe('building', 8, 6, 1),
     cottage: describe('building', 1.6, 1.6, 4),
     creek: describe('ground', 8.5, 3.4, 3),
+    'department-store': describe('building', 8, 6, 1),
     diner: describe('building', 2.6, 1.6, 1),
     driveway: describe('ground', 1.1, 2, 1),
     factory: describe('building', 5.2, 3.2, 1),
     'family-house': describe('building', 2.2, 1.75, 4),
     field: describe('ground', 7, 6, 2),
+    'fire-station': describe('building', 4.6, 3.8, 1),
+    footpath: describe('ground', 0.6, 1.8, 1),
     'gas-station': describe('building', 3.2, 2.8, 1),
+    'home-driveway': describe('ground', 2.3, 1.75, 2),
     'house-yard': describe('ground', 4.4, 4.8, 4),
+    'maple-tree': describe('plant', 0.9, 0.9, 3),
     park: describe('ground', 6, 6, 1),
-    'parking-lot': describe('ground', 5, 3.4, 2),
+    'parking-entrance': describe('ground', 1.6, 2.5, 1),
+    'parking-lot': describe('ground', 5, 3.4, 3),
     'pine-tree': describe('plant', 0.8, 0.8, 3),
+    'police-station': describe('building', 4.6, 3.8, 1),
     'round-tree': describe('plant', 0.9, 0.9, 3),
+    school: describe('building', 14, 12, 1),
+    shop: describe('building', 2.4, 2.2, 4),
+    'shop-forecourt': describe('ground', 2.4, 2.1, 1),
     'shop-row': describe('building', 4.5, 1.9, 2),
     shrub: describe('plant', 0.5, 0.4, 2),
+    'sports-field': describe('ground', 5, 8, 1),
+    'station-apron': describe('ground', 3.4, 1.45, 1),
     'storage-tanks': describe('building', 2.4, 1.4, 1),
     'storage-yard': describe('ground', 4.4, 3.2, 1),
     supermarket: describe('building', 4.8, 2.8, 1),
@@ -92,6 +122,16 @@ export const SCENERY_KINDS: Readonly<
     warehouse: describe('building', 4.4, 2.8, 2),
     'water-tower': describe('building', 1.2, 1.2, 1),
 });
+
+/** Kinds that connect a building with a road, so they touch its pavement. */
+const ROAD_ACCESS_KINDS: ReadonlySet<SceneryKind> = new Set([
+    'driveway',
+    'footpath',
+    'home-driveway',
+    'parking-entrance',
+    'shop-forecourt',
+    'station-apron',
+]);
 
 /**
  * Returns the bounds of an object as a rectangle on the map.
@@ -101,6 +141,15 @@ export const SCENERY_KINDS: Readonly<
  */
 export function getSceneryPolygon(object: SceneryObject): readonly RoadPoint[] {
     return getFootprintPolygon(object, SCENERY_KINDS[object.kind].footprint);
+}
+
+/**
+ * Returns whether an object connects a building with a road.
+ *
+ * Its front lies at the road.
+ */
+export function isRoadAccess({ kind }: Pick<SceneryObject, 'kind'>): boolean {
+    return ROAD_ACCESS_KINDS.has(kind);
 }
 
 /**

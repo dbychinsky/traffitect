@@ -7,7 +7,7 @@
   Foundation, 021.4b marking eligibility, 021.4c turn planning, 021.4d
   discretionary passing, and 021.4e gameplay integration.
 - Handoff baseline: `a304b14` - Fix lane change trajectory visualization.
-- Current checkpoint: 022.6 Level of detail complete.
+- Current checkpoint: 022.11 asset gallery complete.
 - Next checkpoint: not selected; it requires a separate request.
   No additional 021.4e implementation is approved.
   Target-device performance and physical-device acceptance remain deferred.
@@ -66,8 +66,8 @@
   repeated passes.
   Occupied target gaps, stopped leaders, and prohibited markings leave the
   vehicle on its route.
-- Sandbox and North Village expose autonomous lane changes as an experimental
-  opt-in that is off by default.
+- The game exposes autonomous lane changes as an experimental setting that is on
+  by default.
   Browser acceptance covers toggling with active traffic, destination
   preservation, road edits, a matched North Village comparison, and unsafe
   stopped-queue rejection in both modes.
@@ -89,12 +89,22 @@
 - With the overlay on, selecting a road or intersection shows
   [its statistics](../features/traffic-analytics.md#road-and-intersection-statistics)
   and efficiency history, for roads also by direction and lane.
-- North Village has [goals](../features/scenario-goals.md): completed trips and flow
-  efficiency, without a time limit or failure.
-- [Pine Creek](../features/pine-creek.md) is a second scenario: a small town with
-  static buildings, a depot, and an overloaded crossing without traffic lights.
+- A scenario can have [goals](../features/scenario-goals.md): completed trips and
+  flow efficiency, without a time limit or failure.
+- [Pine Creek](../features/pine-creek.md) is the only bundled scenario: a town
+  beside a highway with homes, shops, public buildings, and turning circles.
   Buildings and surroundings are saved in the map as scenery.
-  They have no effect on traffic or construction yet.
+  North Village is now test data and not part of the game.
+- Six [vehicle classes](../features/vehicle-routing.md#vehicle-classes-and-drivers)
+  have their own speed and driver aggression.
+  Drivers follow speed limits, join the flow, and overtake on roads with several
+  lanes.
+  Buses and trucks use only the highway.
+- Cars belong to homes and drive to shops, parking lots, and the highway and back.
+  See [Town traffic](../features/scenarios.md#town-traffic).
+- [Highways and speed limits](../features/highways-and-speed-limits.md): the
+  editor builds highways with shoulders and sets the limit of every road in mph.
+  US speed limit signs follow the limits.
 - The player can place, rotate, remove, save, and restore
   [road service depots](../features/road-service-depot.md).
   Each depot has a saved [fleet](../features/road-service-depot.md#fleet) of five
@@ -103,12 +113,14 @@
 - The scene follows the [Stylized Miniature 3D](../game-design/visual-style.md)
   direction: matte models with soft edges, one sun with shadows, and a shared
   palette.
-  Ordinary traffic has four Stylized Mid Poly body styles: hatchback, crossover,
-  sedan, and van.
+  Ordinary traffic has seven Stylized Mid Poly body styles: hatchback, crossover,
+  sedan, van, coupe, bus, and truck.
   Vehicles, buildings, plants, equipment, and signs are instanced and have three
   [levels of detail](../architecture/level-of-detail.md) that follow their size on
   the screen.
   Game logic, road geometry, and vehicle footprints are unchanged.
+- The [asset gallery](../features/asset-gallery.md) at `/assets` shows the existing
+  models with their detail levels, paint, and lamps, without a simulation.
 - The [HUD](./ui-redesign.md) has a simulation bar, a tool dock at the bottom
   centre, and docked windows that the player can move.
 - New vehicles may spawn during an active lane change when their complete route
@@ -132,8 +144,8 @@
 
 ## Limitations and unresolved problems
 
-- Autonomous lane changing is an experimental Sandbox and North Village opt-in,
-  off by default.
+- Autonomous lane changing is an experimental setting.
+  It is on by default, although it has not been measured on target devices.
   Disabling the setting stops new autonomous maneuvers while accepted physical
   maneuvers finish.
 - Enabled traffic uses a detached marking snapshot that is refreshed on road and
@@ -230,14 +242,15 @@ The 021.4e.3c acceptance is complete.
   300, and 55 ms with 500, measured in Node.js on the development machine.
   The long-term 500-vehicle target is therefore not reached yet.
 - Target-device performance and physical-device behavior remain unverified.
-- Keep autonomous lane changes experimental and off by default.
+- Autonomous lane changes stay experimental.
+  They were turned on by default later, when drivers learned to overtake.
 
 ## References
 
 - [Architecture overview](../architecture/overview.md)
 - [Vehicle Routing and lane-change fixture](../features/vehicle-routing.md)
 - [Pine Creek](../features/pine-creek.md)
-- [North Village](../features/north-village.md)
+- [Scenarios](../features/scenarios.md)
 - [Longitudinal marking management](./longitudinal-marking-management.md)
 - [Traffic Lights](../features/traffic-lights.md)
 - [Testing guide](./testing.md) and [E2E testing](./e2e-testing.md)

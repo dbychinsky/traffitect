@@ -127,6 +127,12 @@ function useMobileToolAction(): MobileToolAction | null {
     const selectedPavementWordId: string | null = useRoadEditorStore(
         (state) => state.selectedPavementWordId,
     );
+    const isSpeedLimitToolActive: boolean = useRoadEditorStore(
+        (state) => state.isSpeedLimitToolActive,
+    );
+    const setSpeedLimitAtPoint = useRoadEditorStore(
+        (state) => state.setSpeedLimitAtPoint,
+    );
     const hoveredRoadSegment = useRoadEditorStore(
         (state) => state.hoveredRoadSegment,
     );
@@ -382,6 +388,22 @@ function useMobileToolAction(): MobileToolAction | null {
             onApply: () => {
                 if (targetPoint !== null) {
                     removeRoadAtPoint(targetPoint);
+                }
+            },
+        };
+    }
+
+    if (isSpeedLimitToolActive) {
+        return {
+            canApply: hoveredRoadSegment !== null,
+            instruction:
+                hoveredRoadSegment === null
+                    ? 'Position a road target'
+                    : 'Review the highlighted road',
+            label: 'Set speed limit',
+            onApply: () => {
+                if (targetPoint !== null) {
+                    setSpeedLimitAtPoint(targetPoint);
                 }
             },
         };

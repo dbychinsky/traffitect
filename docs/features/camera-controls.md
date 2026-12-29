@@ -30,4 +30,5 @@ A right-button drag only pans.
 ## Limits
 
 The camera stays above the ground plane through a constrained polar angle.
-Zoom limits allow a close road view and a broad overview of the prototype map.
+Zoom limits allow a close road view and an overview of the whole build area.
+The largest distance is 180 units.

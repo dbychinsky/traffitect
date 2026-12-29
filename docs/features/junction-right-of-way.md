@@ -37,6 +37,7 @@ All lanes of a road have the same weight.
 | `one-way-one-lane`  | 1      |
 | `two-lane`          | 2      |
 | `one-way-two-lane`  | 2      |
+| `highway`           | 2      |
 | `four-lane`         | 4      |
 | `one-way-four-lane` | 4      |
 

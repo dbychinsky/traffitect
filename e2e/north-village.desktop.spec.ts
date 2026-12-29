@@ -30,7 +30,7 @@ test('loads, edits and restarts North Village without losing Sandbox roads', asy
 
     page.once('dialog', (dialog) => void dialog.dismiss());
     await openGameModeMenu(page);
-    await page.getByRole('button', { name: 'Load North Village' }).click();
+    await page.getByRole('button', { name: 'Load Pine Creek' }).click();
     expect(await readExportedNetwork(page)).toEqual(sandbox);
     page.on('dialog', (dialog) => void dialog.accept());
     await loadNorthVillage(page);

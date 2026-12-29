@@ -2,6 +2,7 @@ import type { RoadIconKind } from '#/components/RoadToolbar/RoadIcon';
 import {
     getRoadProfileLaneCount,
     isAsymmetricRoadProfile,
+    isHighwayProfile,
     getRoadProfileWithDirection,
     isOneWayRoadProfile,
     type AsymmetricRoadProfile,
@@ -89,6 +90,13 @@ export const HUD_TOOLS: readonly HudToolDefinition[] = Object.freeze([
         id: 'road-four-lane',
         label: 'Four-lane road',
         shortLabel: 'Four-lane',
+    },
+    {
+        category: 'roads',
+        icon: 'highway',
+        id: 'road-highway',
+        label: 'Highway',
+        shortLabel: 'Highway',
     },
     {
         category: 'roads',
@@ -187,6 +195,13 @@ export const HUD_TOOLS: readonly HudToolDefinition[] = Object.freeze([
         id: 'sign-yield',
         label: 'YIELD sign',
         shortLabel: 'YIELD',
+    },
+    {
+        category: 'signs',
+        icon: 'speed-limit',
+        id: 'sign-speed-limit',
+        label: 'Speed limit',
+        shortLabel: 'Limit',
     },
     {
         category: 'demolition',
@@ -328,12 +343,14 @@ export function isHudRoadTool(
     | 'road-asymmetric-five-lane'
     | 'road-asymmetric-three-lane'
     | 'road-four-lane'
+    | 'road-highway'
     | 'road-one-lane'
     | 'road-two-lane'
 > {
     return (
         isHudAsymmetricRoadTool(tool) ||
         tool === 'road-four-lane' ||
+        tool === 'road-highway' ||
         tool === 'road-one-lane' ||
         tool === 'road-two-lane'
     );
@@ -377,6 +394,7 @@ export function getRoadProfileForHudTool(
         | 'road-asymmetric-five-lane'
         | 'road-asymmetric-three-lane'
         | 'road-four-lane'
+        | 'road-highway'
         | 'road-one-lane'
         | 'road-two-lane'
     >,
@@ -391,11 +409,15 @@ export function getRoadProfileForHudTool(
             : family.forwardLight;
     }
 
+    if (tool === 'road-highway') return 'highway';
+
     return tool === 'road-one-lane'
         ? 'one-way-one-lane'
         : getRoadProfileWithDirection(
               tool === 'road-four-lane' ? 'four-lane' : 'two-lane',
-              isOneWayRoadProfile(selectedProfile),
+              // A highway is always one-way, so it is no choice to preserve.
+              isOneWayRoadProfile(selectedProfile) &&
+                  !isHighwayProfile(selectedProfile),
           );
 }
 

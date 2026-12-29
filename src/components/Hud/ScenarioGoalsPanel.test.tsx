@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MobileHud } from '#/components/Hud/MobileHud';
 import { ScenarioGoalsPanel } from '#/components/Hud/ScenarioGoalsPanel';
-import { NORTH_VILLAGE } from '#/gameplay/northVillage';
+import { NORTH_VILLAGE } from '#/test/fixtures/northVillage';
 import {
     useScenarioGoalStore,
     type ScenarioGoalState,

@@ -44,7 +44,8 @@ vehicle data.
 ### Application Setup
 
 - `src/main.tsx` is the browser entry point.
-- `src/App.tsx` is the application composition root.
+- `src/AppRouter.tsx` shows the game or loads the asset gallery at `/assets`.
+- `src/App.tsx` is the composition root of the game.
 - `ErrorBoundary` wraps the application.
   After an unexpected failure it offers to save the map to a file and to reload.
 - `src/App.module.css` provides the application-level layout.
@@ -287,8 +288,12 @@ vehicle data.
   region settings.
   A future shoulder treatment can reuse the same exterior pavement union
   without changing lane geometry.
-  Highway profiles, shoulders, and region-dependent roadside rules are not
-  implemented.
+  The one exception is the `highway` profile, whose sides have no curb or
+  sidewalk.
+  Region-dependent roadside rules are not implemented.
+- `src/roads/speedLimits.ts` owns the limits of road segments in miles per hour.
+  `src/roads/speedLimitSigns.ts` derives the signs from them, and the lane graph
+  converts them to world units per second for the simulation.
 
 ### Lane Graph
 
@@ -715,8 +720,8 @@ vehicle data.
 - `src/scene/vehicles/models/vehicleModelFactory.ts` creates the pool of vehicle
   slots.
   A slot holds the position, the appearance, and the lit lamps of a vehicle.
-  `vehicleBodyStyles.ts` describes two body styles for each type: hatchback and
-  crossover, sedan and van.
+  `vehicleBodyStyles.ts` describes the body styles of each type.
+  Hatchbacks also have a crossover style, and every other type has one style.
   `vehicleBodyGeometry.ts` turns each style into three
   [levels of detail](./level-of-detail.md).
   `vehicleBodyInstances.ts` draws all bodies, lit lamps, and contact shadows as
@@ -859,6 +864,24 @@ vehicle data.
   with [levels of detail](./level-of-detail.md).
 - See [Pine Creek](../features/pine-creek.md) and
   [Map Files](../features/map-files.md#scenery).
+
+### Asset Gallery
+
+- `src/assetGallery/registry/` lists the models of the game as data.
+  The previews reuse the models and renderers of `src/scene/`; nothing in the game
+  depends on the gallery, except the address of its link.
+- One canvas draws all card pictures and the viewer.
+- See [Asset Gallery](../features/asset-gallery.md).
+
+### Town Traffic
+
+- `src/scenery/parking.ts` derives parking spaces from scenery.
+- `src/traffic/parking/` connects them with the current lanes and owns the cars of
+  a town.
+  It does not depend on React or Three.js.
+- `ScenarioTrafficDemandSession` requests the trips, `VehicleSimulation` moves the
+  cars on the road, and the renderer draws the result of `getDisplayedVehicles`.
+- See [Town traffic](../features/scenarios.md#town-traffic).
 
 ### Shared Values
 

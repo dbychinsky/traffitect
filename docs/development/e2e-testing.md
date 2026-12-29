@@ -146,20 +146,17 @@ source gap or redirect destinations.
 These tests are not included in the automatic traffic performance comparison.
 
 `e2e/autonomous-lane-changes-gameplay.desktop.spec.ts` imports a Sandbox map
-from `e2e/fixtures/` or loads North Village, enables the setting, and runs automatic traffic at high
-intensity for 110 simulation seconds in Sandbox and 180 in North Village.
-Sandbox requires completed mandatory-turn, traffic-distribution, and overtaking
-lane changes.
+from `e2e/fixtures/` or loads North Village and runs automatic traffic at high intensity for 110 simulation seconds in Sandbox and 180 in North Village.
+Sandbox requires completed mandatory-turn and traffic-distribution lane changes.
 North Village requires mandatory turns and either of the other two, because
-passes are rare there and frame timing decides whether one happens.
+passes are rare and frame timing decides whether one happens.
 Both require stable destinations, arrivals only at assigned destinations, no lane
 change reversed within five seconds, and no sampled conflict or deadlock.
 The attached `lane-change-evidence` JSON lists every maneuver with its cause,
 time, and outcome.
 Driver parameters are the gameplay defaults.
 To repeat a run manually, import the Sandbox file with "Files" and "Import from
-file" or load North Village, enable autonomous lane changes, and start automatic traffic at high
-intensity.
+file" or load North Village, and start automatic traffic at high intensity.
 Both tests take a few minutes each and can run together:
 
 ```sh
@@ -169,6 +166,8 @@ npx playwright test e2e/autonomous-lane-changes-gameplay.desktop.spec.ts --proje
 `e2e/road-service-depot.desktop.spec.ts` checks the depot preview, rotation,
 placement, road access, removal, Undo, Redo, and a saved map.
 `e2e/road-service-depot.mobile.spec.ts` covers placement and removal by touch.
+
+`e2e/highway.desktop.spec.ts` builds a highway and changes its speed limit.
 
 `e2e/junction-angle.desktop.spec.ts` checks that the editor explains and rejects
 a road that joins another road at less than 20 degrees.

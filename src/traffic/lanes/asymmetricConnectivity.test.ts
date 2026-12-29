@@ -28,7 +28,7 @@ import {
     getLaneEndTangent,
     getLaneStartTangent,
 } from '#/traffic/lanes/laneTangents';
-import { LARGEST_VEHICLE_DIMENSIONS } from '#/traffic/vehicles/vehicleTypes';
+import { LARGEST_PASSENGER_CAR_DIMENSIONS } from '#/traffic/vehicles/vehicleTypes';
 
 const ASYMMETRIC_PROFILES: readonly AsymmetricRoadProfile[] = [
     'asymmetric-1-forward-2-backward',
@@ -357,8 +357,8 @@ describe('asymmetric junction lane connectivity', () => {
                     isVehiclePathWithinPavement(
                         fixture,
                         trajectory.points,
-                        LARGEST_VEHICLE_DIMENSIONS.length,
-                        LARGEST_VEHICLE_DIMENSIONS.width,
+                        LARGEST_PASSENGER_CAR_DIMENSIONS.length,
+                        LARGEST_PASSENGER_CAR_DIMENSIONS.width,
                     ),
                 ).toBe(true);
             }
@@ -394,8 +394,8 @@ describe('asymmetric junction lane connectivity', () => {
                     isVehiclePathWithinPavement(
                         fixture,
                         trajectory!.points,
-                        LARGEST_VEHICLE_DIMENSIONS.length,
-                        LARGEST_VEHICLE_DIMENSIONS.width,
+                        LARGEST_PASSENGER_CAR_DIMENSIONS.length,
+                        LARGEST_PASSENGER_CAR_DIMENSIONS.width,
                     ),
                 ).toBe(true);
             }
@@ -628,8 +628,8 @@ describe('asymmetric junction lane connectivity', () => {
             isVehiclePathWithinPavement(
                 fixture,
                 trajectory!.points,
-                LARGEST_VEHICLE_DIMENSIONS.length,
-                LARGEST_VEHICLE_DIMENSIONS.width,
+                LARGEST_PASSENGER_CAR_DIMENSIONS.length,
+                LARGEST_PASSENGER_CAR_DIMENSIONS.width,
             ),
         ).toBe(true);
     });
@@ -668,8 +668,8 @@ describe('asymmetric junction lane connectivity', () => {
                 isVehiclePathWithinPavement(
                     fixture,
                     trajectory!.points,
-                    LARGEST_VEHICLE_DIMENSIONS.length,
-                    LARGEST_VEHICLE_DIMENSIONS.width,
+                    LARGEST_PASSENGER_CAR_DIMENSIONS.length,
+                    LARGEST_PASSENGER_CAR_DIMENSIONS.width,
                 ),
             ).toBe(true);
 
@@ -734,8 +734,8 @@ describe('asymmetric junction lane connectivity', () => {
                 isVehiclePathWithinPavement(
                     reducedFixture,
                     trajectory.points,
-                    LARGEST_VEHICLE_DIMENSIONS.length,
-                    LARGEST_VEHICLE_DIMENSIONS.width,
+                    LARGEST_PASSENGER_CAR_DIMENSIONS.length,
+                    LARGEST_PASSENGER_CAR_DIMENSIONS.width,
                 ),
             ).toBe(true);
         }

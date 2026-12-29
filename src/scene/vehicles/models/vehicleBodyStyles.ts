@@ -1,7 +1,8 @@
 import type { VehicleTypeId } from '#/traffic/vehicles/vehicleTypes';
 
 /** Names the visual body styles of ordinary vehicles. */
-export type VehicleBodyStyleId = 'crossover' | 'hatchback' | 'sedan' | 'van';
+export type VehicleBodyStyleId =
+    'bus' | 'coupe' | 'crossover' | 'hatchback' | 'sedan' | 'truck' | 'van';
 
 /** Names the surface between one body section and the next one. */
 export type BodySurface = 'glass' | 'paint' | 'pillar';
@@ -35,8 +36,18 @@ export interface VehicleDoors {
     readonly handles: readonly number[];
 }
 
+/** Describes the box of a truck. Lengths are shares of the vehicle length. */
+export interface CargoBox {
+    readonly bottom: number;
+    readonly front: number;
+    readonly rear: number;
+    readonly top: number;
+}
+
 /** Describes one body style of an ordinary vehicle. */
 export interface VehicleBodyStyle {
+    /** Separate box behind the cab. */
+    readonly cargoBox?: CargoBox;
     readonly axles: readonly [front: number, rear: number];
     readonly doors: VehicleDoors;
     /** Whether dark cladding protects the sills and the wheel arches. */
@@ -146,6 +157,86 @@ const VAN: VehicleBodyStyle = {
     wheelRadius: 0.051,
 };
 
+const COUPE: VehicleBodyStyle = {
+    axles: [0.32, -0.29],
+    doors: { edges: [0.13, -0.14], handles: [-0.1] },
+    hasCladding: false,
+    id: 'coupe',
+    mirror: { x: 0.115, y: 0.128 },
+    sections: [
+        ...createNose(0.078, 0.108, 0.39),
+        ...createCabin([
+            [0.17, 0.118, 0.127, 0.84, 'paint', 'glass'],
+            [0.13, 0.119, 0.139, 0.8, 'glass', 'glass'],
+            [0.0, 0.12, 0.17, 0.68, 'glass'],
+            [-0.05, 0.121, 0.175, 0.67, 'glass'],
+            [-0.11, 0.123, 0.174, 0.67, 'pillar'],
+            [-0.14, 0.125, 0.171, 0.67, 'paint', 'glass'],
+            [-0.3, 0.13, 0.146, 0.76],
+            [-0.37, 0.13, 0.141, 0.8],
+        ]),
+        ...createTail(0.112, 0.13, -0.445),
+    ],
+    sill: 0.024,
+    wheelRadius: 0.053,
+};
+
+const BUS: VehicleBodyStyle = {
+    axles: [0.32, -0.27],
+    doors: { edges: [0.445, 0.385], handles: [] },
+    hasCladding: true,
+    id: 'bus',
+    mirror: { x: 0.455, y: 0.36 },
+    sections: [
+        ...createNose(0.17, 0.2, 0.464),
+        ...createCabin([
+            [0.46, 0.2, 0.215, 0.94, 'paint', 'glass'],
+            [0.456, 0.2, 0.25, 0.93, 'glass', 'glass'],
+            [0.436, 0.2, 0.47, 0.9, 'glass'],
+            [0.42, 0.2, 0.488, 0.9, 'glass'],
+            [0.27, 0.2, 0.492, 0.9, 'pillar'],
+            [0.262, 0.2, 0.492, 0.9, 'glass'],
+            [0.1, 0.2, 0.492, 0.9, 'pillar'],
+            [0.092, 0.2, 0.492, 0.9, 'glass'],
+            [-0.07, 0.2, 0.492, 0.9, 'pillar'],
+            [-0.078, 0.2, 0.492, 0.9, 'glass'],
+            [-0.24, 0.2, 0.492, 0.9, 'pillar'],
+            [-0.248, 0.2, 0.492, 0.9, 'glass'],
+            [-0.41, 0.2, 0.49, 0.9],
+            [-0.448, 0.2, 0.475, 0.89, 'paint', 'glass'],
+            [-0.458, 0.2, 0.3, 0.91],
+        ]),
+        ...createTail(0.17, 0.2, -0.464),
+    ],
+    sill: 0.045,
+    wheelRadius: 0.078,
+};
+
+const TRUCK: VehicleBodyStyle = {
+    axles: [0.34, -0.29],
+    cargoBox: { bottom: 0.175, front: 0.225, rear: -0.472, top: 0.512 },
+    doors: { edges: [0.415, 0.275], handles: [0.3] },
+    hasCladding: true,
+    id: 'truck',
+    mirror: { x: 0.43, y: 0.3 },
+    sections: [
+        ...createNose(0.19, 0.21, 0.455),
+        ...createCabin([
+            [0.45, 0.21, 0.225, 0.93, 'paint', 'glass'],
+            [0.445, 0.21, 0.25, 0.92, 'glass', 'glass'],
+            [0.415, 0.21, 0.38, 0.87, 'glass'],
+            [0.39, 0.21, 0.395, 0.87, 'glass'],
+            [0.3, 0.21, 0.4, 0.87],
+            [0.25, 0.21, 0.395, 0.87],
+            [0.24, 0.172, 0.178, 0.87],
+            [-0.4, 0.172, 0.178, 0.87],
+        ]),
+        ...createTail(0.165, 0.172, -0.455),
+    ],
+    sill: 0.05,
+    wheelRadius: 0.078,
+};
+
 /**
  * Contains the body styles that share the footprint of each vehicle type.
  *
@@ -153,7 +244,14 @@ const VAN: VehicleBodyStyle = {
  */
 export const VEHICLE_BODY_STYLES: Readonly<
     Record<VehicleTypeId, readonly VehicleBodyStyle[]>
-> = { hatchback: [HATCHBACK, CROSSOVER], sedan: [SEDAN, VAN] };
+> = {
+    bus: [BUS],
+    coupe: [COUPE],
+    hatchback: [HATCHBACK, CROSSOVER],
+    minivan: [VAN],
+    sedan: [SEDAN],
+    truck: [TRUCK],
+};
 
 type CabinRow = readonly [
     x: number,

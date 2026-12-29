@@ -18,6 +18,7 @@ import {
     type RoadRenderSection,
 } from '#/roads/roadGeometry';
 import {
+    getRoadProfileDescriptor,
     getRoadWidth,
     isAsymmetricRoadProfile,
     isOneWayRoadProfile,
@@ -362,15 +363,22 @@ function buildRoadMarkingsInternal(
 ): RoadMarkingLayout {
     const standard: RoadMarkingStandard = resolveRoadMarkingStandard(options);
     const markings: RoadMarking[] = [];
-    const sections: readonly RoadRenderSection[] = [...layout.sections].sort(
-        compareById,
-    );
+    const turningCircles = layout.turningCircles ?? [];
+    const sections: readonly RoadRenderSection[] = layout.sections
+        .filter(
+            ({ id }) =>
+                !turningCircles.some(({ segmentIds }) => segmentIds.has(id)),
+        )
+        .sort(compareById);
     const junctions: readonly RoadJunctionPolygon[] = [
         ...layout.junctions,
     ].sort(compareJunctions);
     const junctionsById: ReadonlyMap<string, RoadJunctionPolygon> = new Map(
         junctions.map((junction) => [junction.nodeId, junction]),
     );
+    // There is only one way to go in a turning circle, so it needs no arrows.
+    const isTurningCircleNode = (nodeId: string): boolean =>
+        turningCircles.some(({ nodeIds }) => nodeIds.has(nodeId));
     const trafficControlMarkings: readonly ResolvedTrafficControlMarking[] =
         options.laneGraph !== undefined && options.trafficSigns !== undefined
             ? resolveTrafficControlMarkings(
@@ -399,6 +407,8 @@ function buildRoadMarkingsInternal(
     }
 
     for (const junction of junctions) {
+        if (isTurningCircleNode(junction.nodeId)) continue;
+
         markings.push(
             ...buildJunctionMarkings(
                 junction,
@@ -416,7 +426,12 @@ function buildRoadMarkingsInternal(
     if (options.laneGraph !== undefined) {
         markings.push(
             ...resolveLaneUseArrowMarkings(
-                options.laneGraph,
+                {
+                    ...options.laneGraph,
+                    lanes: options.laneGraph.lanes.filter(
+                        ({ endNodeId }) => !isTurningCircleNode(endNodeId),
+                    ),
+                },
                 options.laneMovementConfigurations ?? [],
                 standard,
                 options.crosswalks ?? [],
@@ -1264,6 +1279,29 @@ function buildProfileTransitionMarkings(
     const isWideAtStart: boolean = isWideRoadProfile(startProfile);
     const dividerMarkings: DashedRoadLineMarking[] = [];
 
+    if (!isWideAtStart && !isWideRoadProfile(endProfile)) {
+        const divider: DashedRoadLineMarking | null = hasMatchingLanes(
+            startProfile,
+            endProfile,
+        )
+            ? createDashedLineMarking(
+                  `junction:${junctionId}:profile-transition:lane`,
+                  parent,
+                  path,
+                  0,
+                  fullPath.endDistance,
+                  'lane-divider',
+                  transitionPresentation.dividerColor,
+                  standard,
+                  true,
+              )
+            : null;
+
+        return [...edgeMarkings, centreMarking, divider].filter(
+            (marking) => marking !== null,
+        );
+    }
+
     for (const side of [-1, 1] as const) {
         const dividerPath: readonly RoadPoint[] | null =
             createTransitionDividerPath(path, isWideAtStart, side);
@@ -1308,6 +1346,22 @@ function buildProfileTransitionMarkings(
     return centreMarking === null
         ? [...edgeMarkings, ...dividerMarkings]
         : [...edgeMarkings, centreMarking, ...dividerMarkings];
+}
+
+/** Tests for two one-way roads whose lanes continue each other. */
+function hasMatchingLanes(
+    startProfile: RoadProfile,
+    endProfile: RoadProfile,
+): boolean {
+    const [start, end] = [startProfile, endProfile].map(
+        getRoadProfileDescriptor,
+    );
+
+    return (
+        start.directionMode === 'one-way' &&
+        end.directionMode === 'one-way' &&
+        start.totalLaneCount === end.totalLaneCount
+    );
 }
 
 function buildRoadEdgeMarkings(
@@ -2073,15 +2127,9 @@ function getDividerOffset(
 }
 
 function getDirectionalArrowOffsets(profile: RoadProfile): readonly number[] {
-    const width: number = getRoadWidth(profile);
-
-    if (profile === 'one-way-one-lane') {
-        return [0];
-    }
-
-    return profile === 'one-way-four-lane'
-        ? [-0.375 * width, -0.125 * width, 0.125 * width, 0.375 * width]
-        : [-0.25 * width, 0.25 * width];
+    return [
+        ...getRoadProfileDescriptor(profile).forwardLaneCenterOffsets,
+    ].reverse();
 }
 
 /**

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { TrafficDemandPanel } from '#/components/Hud/TrafficDemandPanel';
-import { NORTH_VILLAGE } from '#/gameplay/northVillage';
+import { NORTH_VILLAGE } from '#/test/fixtures/northVillage';
 import { useGameModeStore } from '#/gameplay/gameModeStore';
 import { useHudWindowStore } from '#/state/hudWindowStore';
 

@@ -10,7 +10,11 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { TrafficSignPresentation } from '#/config/regions/trafficSignPresentation';
-import { TRAFFIC_SIGN_DIMENSIONS } from '#/roads/trafficSignDimensions';
+import type { SpeedLimitSignSize } from '#/roads/speedLimitSigns';
+import {
+    SPEED_LIMIT_SIGN_FACES,
+    TRAFFIC_SIGN_DIMENSIONS,
+} from '#/roads/trafficSignDimensions';
 import type { DetailLimits } from '#/scene/lod/detailLevels';
 import type { LodMagnification } from '#/scene/lod/lodInstances';
 import type { LodModel } from '#/scene/lod/lodModel';
@@ -44,7 +48,10 @@ export const signFaceMaterial: MeshBasicMaterial = new MeshBasicMaterial({
     vertexColors: true,
 });
 
-type SignOutline = TrafficSignPresentation['shape'] | 'diamond';
+type SignOutline = TrafficSignPresentation['shape'] | 'diamond' | 'rectangle';
+type FaceSize = readonly [width: number, height: number];
+
+const COMMON_FACE_SIZE: FaceSize = [0.44, 0.44];
 
 /** Contains the two models of one sign, which need different materials. */
 export interface SignModels {
@@ -115,16 +122,69 @@ export function getPedestrianSignModels(): SignModels {
     });
 }
 
+/** Returns the shared models of a speed limit sign without its text. */
+export function getSpeedLimitSignModels(size: SpeedLimitSignSize): SignModels {
+    const face: FaceSize = SPEED_LIMIT_SIGN_FACES[size];
+    const [width, height] = face;
+
+    return getSignModels(
+        `speed-limit:${size}`,
+        'rectangle',
+        () => {
+            const { roadSignLegend, roadSignWhite } = sceneColors;
+            const createFace = (borderWidth: number): BufferGeometry[] => [
+                createFrame(face, 0, width * 0.04, roadSignWhite),
+                createFrame(face, width * 0.04, borderWidth, roadSignLegend),
+                createBar(
+                    roadSignWhite,
+                    [
+                        width * 0.92 - 2 * borderWidth,
+                        height - width * 0.08 - 2 * borderWidth,
+                    ],
+                    0,
+                    0,
+                ),
+            ];
+
+            return {
+                0: createFace(width * 0.035),
+                // Bars replace the two words and the number.
+                1: [
+                    ...createFace(width * 0.035),
+                    createBar(
+                        roadSignLegend,
+                        [width * 0.62, height * 0.07],
+                        height * 0.31,
+                    ),
+                    createBar(
+                        roadSignLegend,
+                        [width * 0.5, height * 0.07],
+                        height * 0.15,
+                    ),
+                    createBar(
+                        roadSignLegend,
+                        [width * 0.56, height * 0.28],
+                        height * -0.17,
+                    ),
+                ],
+                2: createFace(width * 0.08),
+            };
+        },
+        face,
+    );
+}
+
 function getSignModels(
     key: string,
     outline: SignOutline,
     createFaces: () => Readonly<Record<0 | 1 | 2, readonly BufferGeometry[]>>,
+    size: FaceSize = COMMON_FACE_SIZE,
 ): SignModels {
     const existing: SignModels | undefined = models.get(key);
     if (existing !== undefined) return existing;
 
     const faces = createFaces();
-    const shadow: BufferGeometry = createShadowGeometry(outline);
+    const shadow: BufferGeometry = createShadowGeometry(outline, size);
     const created: SignModels = {
         face: {
             key: `sign-face:${key}`,
@@ -138,7 +198,11 @@ function getSignModels(
         post: {
             key: 'sign-post',
             levels: { 0: createPost(8), 1: createPost(5), 2: createPost(4) },
-            shadow: { far: shadow, key: `sign:${outline}`, near: shadow },
+            shadow: {
+                far: shadow,
+                key: `sign:${outline}:${size.join()}`,
+                near: shadow,
+            },
         },
     };
     models.set(key, created);
@@ -160,13 +224,12 @@ function createPost(segments: number): BufferGeometry {
 }
 
 /** Creates the post with a closed face, because a plane casts no shadow. */
-function createShadowGeometry(outline: SignOutline): BufferGeometry {
+function createShadowGeometry(
+    outline: SignOutline,
+    size: FaceSize,
+): BufferGeometry {
     const { roadSignPost } = sceneColors;
-    const face: BufferGeometry = box(
-        roadSignPost,
-        [0.44, 0.44, 0.02],
-        [0, 0, 0],
-    );
+    const face: BufferGeometry = box(roadSignPost, [...size, 0.02], [0, 0, 0]);
     if (outline === 'diamond') face.rotateZ(Math.PI / 4);
 
     return assembleModel([
@@ -202,13 +265,38 @@ function createRing(
     return paint(new ShapeGeometry(shape), color);
 }
 
+/** Creates a rectangular frame. The inset is measured from the sign edge. */
+function createFrame(
+    [width, height]: FaceSize,
+    inset: number,
+    frameWidth: number,
+    color: string,
+): BufferGeometry {
+    const createCorners = (margin: number): Vector2[] => {
+        const x: number = width / 2 - margin;
+        const y: number = height / 2 - margin;
+
+        return [
+            new Vector2(-x, -y),
+            new Vector2(x, -y),
+            new Vector2(x, y),
+            new Vector2(-x, y),
+        ];
+    };
+    const shape: Shape = new Shape(createCorners(inset));
+    shape.holes.push(new Path(createCorners(inset + frameWidth)));
+
+    return paint(new ShapeGeometry(shape), color);
+}
+
 function createBar(
     color: string,
-    [width, height]: readonly [width: number, height: number],
+    [width, height]: FaceSize,
     y: number,
+    layer: number = LEGEND_LAYER,
 ): BufferGeometry {
     return paint(
-        new PlaneGeometry(width, height).translate(0, y, LEGEND_LAYER),
+        new PlaneGeometry(width, height).translate(0, y, layer),
         color,
     );
 }

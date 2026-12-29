@@ -293,8 +293,28 @@ function parseTrafficLocation(
             `${field}.displayName`,
         ),
         id: requireString(location.id, `${field}.id`),
+        ...(location.parkingIds === undefined
+            ? {}
+            : {
+                  parkingIds: parseParkingIds(
+                      location.parkingIds,
+                      `${field}.parkingIds`,
+                  ),
+              }),
         type: requireOption(location.type, `${field}.type`, LOCATION_TYPES),
     };
+}
+
+/** An ID may refer to a removed object, which then receives no trips. */
+function parseParkingIds(value: unknown, field: string): readonly string[] {
+    const ids: readonly string[] = requireArray(value, field).map((id, index) =>
+        requireString(id, `${field}[${index}]`),
+    );
+    if (new Set(ids).size !== ids.length) {
+        throw new Error(`${field} must be unique.`);
+    }
+
+    return ids;
 }
 
 function parseTrafficRelationship(

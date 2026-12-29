@@ -1,5 +1,6 @@
 import {
     getRoadProfileDescriptor,
+    isHighwayProfile,
     isOneWayRoadProfile,
     type RoadPoint,
     type RoadProfileDescriptor,
@@ -142,7 +143,14 @@ export function buildRoadCrosswalks(
             continue;
         }
 
-        for (const approach of createApproachCandidates(junction, laneGraph)) {
+        const approaches: readonly ApproachCandidate[] =
+            createApproachCandidates(junction, laneGraph);
+        // A highway has no sidewalk that a crossing could lead to.
+        if (approaches.some(isHighwayApproach)) {
+            continue;
+        }
+
+        for (const approach of approaches) {
             const crosswalk: RoadCrosswalk | null = createCrosswalk(
                 junction,
                 approach.segmentId,
@@ -174,6 +182,12 @@ export function buildRoadCrosswalks(
                 first.crosswalk.id.localeCompare(second.crosswalk.id),
             )
             .map(({ crosswalk }) => crosswalk),
+    );
+}
+
+function isHighwayApproach({ allLaneEndpoints }: ApproachCandidate): boolean {
+    return allLaneEndpoints.some(({ lane }) =>
+        isHighwayProfile(lane.roadProfile),
     );
 }
 

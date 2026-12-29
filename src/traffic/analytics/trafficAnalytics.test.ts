@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NORTH_VILLAGE } from '#/gameplay/northVillage';
+import { NORTH_VILLAGE } from '#/test/fixtures/northVillage';
 import { setLaneMovementEditorMovements } from '#/state/laneMovementEditing';
 import type { RoadProfile } from '#/roads/model';
 import type { RoadNetwork, RoadSegment } from '#/roads/network';

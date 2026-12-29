@@ -21,8 +21,8 @@ safe-spawn check.
 The simulation API also accepts a different route for each vehicle.
 Automatic traffic can gradually add up to fifty active vehicles to the shared
 simulation.
-Sandbox and North Village expose an experimental autonomous lane-change toggle,
-which is off by default.
+The game exposes an experimental autonomous lane-change toggle, which is on by
+default because [drivers](#vehicle-classes-and-drivers) need it to overtake.
 When enabled, it connects mandatory-turn preparation, delay-based traffic
 distribution, overtaking, and returning right to ordinary vehicle simulation.
 An assigned destination is retained when a shorter route is selected through a
@@ -33,7 +33,8 @@ A driver that holds for a lane does not claim the junction.
 The setting changes the existing simulation without resetting traffic.
 Disabling it stops new autonomous maneuvers; accepted signaling and executing
 maneuvers continue to completion.
-This opt-in is experimental and has not been measured at the 500-vehicle target.
+This setting is experimental and has not been measured at the 500-vehicle target
+or on target devices.
 Experimental requests evaluate predicted source and target lane gaps before
 signaling and recheck them before lateral movement.
 They also check effective longitudinal markings using a precomputed snapshot.
@@ -69,7 +70,7 @@ a single vehicle.
 The separate `experimentalMultiVehicleLaneChanges` option allows explicit
 requests with surrounding traffic.
 It requires `experimentalLaneChangeLayout`; without it the constructor throws.
-The gameplay opt-in enables the multi-vehicle mechanisms only when a matching
+The gameplay setting enables the multi-vehicle mechanisms only when a matching
 road-layout and marking snapshot is available.
 The simulation exposes a read-only lane occupancy snapshot, with conservative
 footprint intervals on both lanes while a lane change is executing.
@@ -84,7 +85,7 @@ conservatively without assuming that trajectory length equals lane progress.
 Invalid occupancy blocks affected lanes rather than treating them as empty.
 Ordinary traffic retains its existing following path when no lane change is
 executing.
-The opt-in development-only overtaking behavior considers a slower vehicle
+The overtaking behavior considers a slower vehicle
 ahead, attempts a marking- and gap-checked left lane change, and requests a
 return to the original lane after passing.
 The normal lane-change admission check governs both maneuvers.
@@ -275,6 +276,56 @@ Route A and Route B use distinct path and endpoint markers.
 Editing one slot never changes the other slot or the routes of already spawned
 vehicles.
 Road editing and route selection do not operate on the same click.
+
+## Vehicle Classes and Drivers
+
+Automatic traffic consists of six vehicle classes.
+Speeds are in miles per hour and apply to a street with a limit of 25 mph:
+
+| Class     | Speed | Aggression | Where it drives  |
+| --------- | ----- | ---------- | ---------------- |
+| Hatchback | 25    | 2          | Everywhere       |
+| Minivan   | 26    | 2          | Everywhere       |
+| Sedan     | 28    | 2          | Everywhere       |
+| Coupe     | 37    | 3          | Everywhere       |
+| Bus       | 22    | 1          | Only the highway |
+| Truck     | 20    | 1          | Only the highway |
+
+On a road with another speed limit, a driver keeps the same difference from the
+limit, but never drives slower than 60% of it.
+Drivers of one class differ by up to 5%.
+A driver slows down softly before a slower road, and turns at a junction at no
+more than 25 mph plus the difference of the class.
+
+The aggression of a driver sets the time gap and the wish to overtake:
+
+| Aggression | Time gap | Overtakes                                                |
+| ---------- | -------- | -------------------------------------------------------- |
+| 1          | 0.9 s    | Never                                                    |
+| 2          | 0.7 s    | In 30% of cases, a vehicle that is at least 6 mph slower |
+| 3          | 0.45 s   | In 80% of cases, a vehicle that is at least 3 mph slower |
+
+A driver who decides not to overtake thinks about it again after 10 seconds.
+Otherwise the driver joins the flow: the vehicle brakes softly, takes the speed
+of the vehicle ahead, and keeps the time gap.
+
+A driver may start a pass from close behind.
+The check of the lane that the driver leaves requires only that the vehicle is
+beside its leader before the minimum gap is reached.
+The checks of the passing lane stay the same as for every lane change.
+A driver who leaves the map may do so on any lane of the same road.
+
+The driver comes from the vehicle ID, so a scenario stays reproducible.
+Vehicles of the two manual routes have no driver and ignore speed limits and
+classes.
+
+Limitations:
+
+- Drivers overtake only on roads with several lanes in their direction, not
+  through the oncoming lane.
+- Buses and trucks appear only on trips that stay on roads with the highway
+  profile, on maps with town traffic.
+- Routes are chosen by length, not by travel time.
 
 ## Routing and Movement
 

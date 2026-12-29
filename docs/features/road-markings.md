@@ -14,6 +14,8 @@ Generated on the road network:
 
 - Lane lines, edge lines, centre lines, and double yellow lines.
 - One-way through arrows.
+- Highway edge lines between the lanes and the shoulders, see
+  [Highways and Speed Limits](highways-and-speed-limits.md).
 - STOP lines and YIELD lines (shark's teeth).
 - Longitudinal bar crosswalks, see
   [Urban Pedestrian Crosswalks](pedestrian-crosswalks.md).

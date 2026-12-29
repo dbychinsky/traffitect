@@ -84,9 +84,9 @@ export function SignInstances({
     );
     useResourceDisposal(faces, disposeResource);
     useResourceDisposal(posts, disposeResource);
-    useFrame(({ camera, size }) => {
-        faces.update(camera, size.height);
-        posts.update(camera, size.height);
+    useFrame(({ camera, size }, deltaSeconds) => {
+        faces.update(camera, size.height, deltaSeconds);
+        posts.update(camera, size.height, deltaSeconds);
         labels.current?.children.forEach((label, index) => {
             label.visible = faces.getLevel(index) === 0;
         });

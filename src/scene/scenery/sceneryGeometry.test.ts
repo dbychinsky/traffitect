@@ -1,5 +1,10 @@
 import { Vector3, type Box3, type BufferGeometry } from 'three';
 import { describe, expect, it } from 'vitest';
+import { ROAD_ELEVATION } from '#/scene/roads/roadRenderGeometry';
+import {
+    ROAD_SIDEWALK_HEIGHT,
+    ROAD_SIDEWALK_WIDTH,
+} from '#/scene/roads/roadsideRenderGeometry';
 import { SCENERY_KINDS, type SceneryKind } from '#/scenery/scenery';
 import type { DetailLevel } from '#/scene/lod/detailLevels';
 import {
@@ -69,6 +74,32 @@ describe('scenery models', () => {
         }
     });
 });
+
+it.each(['home-driveway', 'shop-forecourt', 'station-apron'] as const)(
+    'keeps every %s below the sidewalk and off the road',
+    (kind) => {
+        const { footprint, variantCount } = SCENERY_KINDS[kind];
+        // Lines of parking spaces lie behind the sidewalk and may be higher.
+        const sidewalkEdge: number = ROAD_SIDEWALK_WIDTH - footprint.depth / 2;
+
+        for (let variant: number = 0; variant < variantCount; variant++) {
+            for (const level of LEVELS) {
+                const geometry = getSceneryModel(kind, variant).levels[level];
+                const positions = geometry.getAttribute('position');
+
+                expect(getBounds(geometry).min.z).toBeGreaterThanOrEqual(
+                    -footprint.depth / 2,
+                );
+                for (let index: number = 0; index < positions.count; index++) {
+                    if (positions.getZ(index) > sidewalkEdge) continue;
+                    expect(positions.getY(index)).toBeLessThan(
+                        ROAD_ELEVATION + ROAD_SIDEWALK_HEIGHT,
+                    );
+                }
+            }
+        }
+    },
+);
 
 function getBounds(geometry: BufferGeometry): Box3 {
     geometry.computeBoundingBox();

@@ -1,4 +1,4 @@
-import type { RoadNetwork } from '#/roads/network';
+import { getSegmentShoulderWidth, type RoadNetwork } from '#/roads/network';
 import type { RoadPoint } from '#/roads/model';
 import type { TrafficSign, TrafficSignApproach } from '#/roads/trafficSigns';
 import type { Lane, LaneGraph } from '#/traffic/lanes/laneGraph';
@@ -130,6 +130,7 @@ export function createTrafficSignPlacements(
                         sign.segmentId !== approach.segmentId,
                 )
                 .map((sign) => sign.position),
+            getSegmentShoulderWidth(network, approach.segmentId),
         );
         if (placement === null) continue;
 
@@ -315,6 +316,7 @@ export function getDistanceFromSignToLaneEnd(
 function createApproachPlacement(
     lanes: readonly Lane[],
     occupiedPositions: readonly RoadPoint[],
+    shoulderWidth: number,
 ): TrafficSignPlacement | null {
     const candidates: readonly {
         readonly lane: Lane;
@@ -337,7 +339,7 @@ function createApproachPlacement(
             : current,
     );
     const lateralDistance: number =
-        selected.lane.width / 2 + SIGN_LATERAL_OFFSET;
+        selected.lane.width / 2 + shoulderWidth + SIGN_LATERAL_OFFSET;
     const signClearance: number = getStopYieldSignClearanceRadius();
     let preferredPlacement: TrafficSignPlacement | null = null;
 

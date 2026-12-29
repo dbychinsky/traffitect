@@ -12,8 +12,13 @@ import type {
 } from '#/traffic/routing/model';
 import { createVehicleRouteSnapshot } from '#/traffic/vehicles/vehicleSpawning';
 import type { Vehicle, VehicleRoute } from '#/traffic/vehicles/vehicleModel';
-import type { VehicleTypeId } from '#/traffic/vehicles/vehicleTypes';
+import { createVehicleDriver } from '#/traffic/vehicles/vehicleDrivers';
+import {
+    selectVehicleTypeId,
+    type VehicleTypeId,
+} from '#/traffic/vehicles/vehicleTypes';
 import { VehicleSimulation } from '#/traffic/vehicles/vehicleSimulation';
+import type { VehicleTripOptions } from '#/traffic/vehicles/vehicleSimulationTypes';
 import {
     DEFAULT_FIXED_STEP_SECONDS,
     getNonNegativeFiniteSeconds,
@@ -171,40 +176,57 @@ export class AutomaticTrafficGenerator {
     }
 
     /**
+     * Returns whether the fleet has room for another vehicle.
+     */
+    canSpawn(simulation: VehicleSimulation): boolean {
+        return simulation.getVehicles().length < this.maximumActiveVehicleCount;
+    }
+
+    /**
      * Safely admits a caller-selected route using this generator's vehicle type
      * selection while preserving the caller's stable vehicle ID.
+     *
+     * A requested type is never replaced by another one.
      */
     trySpawnRoute(
         vehicleId: string,
         route: CalculatedRoute,
         simulation: VehicleSimulation,
+        requestedTypeId?: VehicleTypeId,
+        trip?: VehicleTripOptions,
     ): AutomaticTrafficGenerationResult {
         if (simulation.getVehicles().length >= this.maximumActiveVehicleCount) {
             return createGenerationResult('maximum-active-vehicles');
         }
 
         const vehicleTypeId: VehicleTypeId =
-            this.vehicleTypeId ?? this.selectAutomaticVehicleType();
+            requestedTypeId ??
+            this.vehicleTypeId ??
+            this.selectAutomaticVehicleType();
         const routeSnapshot: VehicleRoute = createVehicleRouteSnapshot(route);
         const vehicle: Vehicle | null = simulation.spawn(
             vehicleId,
             routeSnapshot,
             0,
-            undefined,
+            trip?.departureHoldSeconds === undefined ? undefined : 0,
             undefined,
             vehicleTypeId,
+            {
+                ...trip,
+                driver:
+                    trip?.driver ??
+                    createVehicleDriver(vehicleTypeId, vehicleId),
+            },
         );
         if (vehicle !== null) {
             return { isAttempted: true, reason: 'spawned', vehicle };
         }
 
-        if (this.vehicleTypeId === undefined) {
-            const alternateVehicle: Vehicle | null = simulation.spawn(
+        if (requestedTypeId === undefined && this.vehicleTypeId === undefined) {
+            const alternateVehicle: Vehicle | null = spawnAutomaticVehicle(
+                simulation,
                 vehicleId,
                 routeSnapshot,
-                0,
-                undefined,
-                undefined,
                 getAlternateVehicleTypeId(vehicleTypeId),
             );
             if (alternateVehicle !== null) {
@@ -336,12 +358,10 @@ export class AutomaticTrafficGenerator {
                 this.vehicleTypeId ?? this.selectAutomaticVehicleType();
             const routeSnapshot: VehicleRoute =
                 createVehicleRouteSnapshot(route);
-            const vehicle: Vehicle | null = simulation.spawn(
+            const vehicle: Vehicle | null = spawnAutomaticVehicle(
+                simulation,
                 `automatic-${this.nextVehicleSequence}`,
                 routeSnapshot,
-                0,
-                undefined,
-                undefined,
                 vehicleTypeId,
             );
 
@@ -355,12 +375,10 @@ export class AutomaticTrafficGenerator {
                 continue;
             }
 
-            const fallbackVehicle: Vehicle | null = simulation.spawn(
+            const fallbackVehicle: Vehicle | null = spawnAutomaticVehicle(
+                simulation,
                 `automatic-${this.nextVehicleSequence}`,
                 routeSnapshot,
-                0,
-                undefined,
-                undefined,
                 getAlternateVehicleTypeId(vehicleTypeId),
             );
 
@@ -422,22 +440,18 @@ export class AutomaticTrafficGenerator {
     ): Vehicle | null {
         const vehicleTypeId: VehicleTypeId =
             this.vehicleTypeId ?? this.selectAutomaticVehicleType();
-        const vehicle: Vehicle | null = simulation.spawn(
+        const vehicle: Vehicle | null = spawnAutomaticVehicle(
+            simulation,
             `automatic-${this.nextVehicleSequence}`,
             route,
-            0,
-            undefined,
-            undefined,
             vehicleTypeId,
         );
 
         if (vehicle === null && this.vehicleTypeId === undefined) {
-            const fallbackVehicle: Vehicle | null = simulation.spawn(
+            const fallbackVehicle: Vehicle | null = spawnAutomaticVehicle(
+                simulation,
                 `automatic-${this.nextVehicleSequence}`,
                 route,
-                0,
-                undefined,
-                undefined,
                 getAlternateVehicleTypeId(vehicleTypeId),
             );
 
@@ -471,7 +485,7 @@ export class AutomaticTrafficGenerator {
     }
 
     private selectAutomaticVehicleType(): VehicleTypeId {
-        return this.nextRandomUnit() < 0.5 ? 'hatchback' : 'sedan';
+        return selectVehicleTypeId('passenger-car', this.nextRandomUnit());
     }
 
     private selectRouteAttempt(): CalculatedRoute | null {
@@ -534,6 +548,24 @@ export class AutomaticTrafficGenerator {
             this.recentRouteKeys.shift();
         }
     }
+}
+
+/** Spawns a vehicle at the start of a route with the driver of its type. */
+function spawnAutomaticVehicle(
+    simulation: VehicleSimulation,
+    vehicleId: string,
+    route: VehicleRoute,
+    vehicleTypeId: VehicleTypeId,
+): Vehicle | null {
+    return simulation.spawn(
+        vehicleId,
+        route,
+        0,
+        undefined,
+        undefined,
+        vehicleTypeId,
+        { driver: createVehicleDriver(vehicleTypeId, vehicleId) },
+    );
 }
 
 function getAlternateVehicleTypeId(

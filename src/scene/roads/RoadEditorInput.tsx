@@ -168,6 +168,11 @@ export function RoadEditorInput(): ReactElement {
     const editLongitudinalMarking: (
         selection: LongitudinalMarkingSelection,
     ) => void = useRoadEditorStore((state) => state.editLongitudinalMarking);
+    const isSpeedLimitToolActive: boolean = useRoadEditorStore(
+        (state) => state.isSpeedLimitToolActive,
+    );
+    const setSpeedLimitAtPoint: (pointerPoint: RoadPoint) => void =
+        useRoadEditorStore((state) => state.setSpeedLimitAtPoint);
     const isLaneMovementToolActive: boolean = useRoadEditorStore(
         (state) => state.isLaneMovementToolActive,
     );
@@ -433,7 +438,7 @@ export function RoadEditorInput(): ReactElement {
                 return;
             }
 
-            if (isRoadRemovalToolActive) {
+            if (isRoadRemovalToolActive || isSpeedLimitToolActive) {
                 setHoveredRoadSegment(
                     findNearestRoadSegment(network, pointerPoint),
                 );
@@ -471,6 +476,7 @@ export function RoadEditorInput(): ReactElement {
             isLongitudinalMarkingToolActive,
             isRoadRemovalToolActive,
             isRoadToolActive,
+            isSpeedLimitToolActive,
             laneGraph,
             layout,
             network,
@@ -531,6 +537,7 @@ export function RoadEditorInput(): ReactElement {
         isLongitudinalMarkingToolActive,
         isRoadRemovalToolActive,
         isRoadToolActive,
+        isSpeedLimitToolActive,
         mobileTargetPoint,
         network,
         roadMarkingStandard,
@@ -782,6 +789,11 @@ export function RoadEditorInput(): ReactElement {
 
         if (isRoadRemovalToolActive) {
             removeRoadAtPoint(pointerPoint);
+            return;
+        }
+
+        if (isSpeedLimitToolActive) {
+            setSpeedLimitAtPoint(pointerPoint);
             return;
         }
 

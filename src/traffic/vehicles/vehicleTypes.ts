@@ -1,22 +1,37 @@
+import { fromMilesPerHour } from '#/shared/speed';
+
 /**
  * Identifies a registered vehicle type.
  */
-export type VehicleTypeId = 'hatchback' | 'sedan';
+export type VehicleTypeId =
+    'bus' | 'coupe' | 'hatchback' | 'minivan' | 'sedan' | 'truck';
 
 /**
- * Identifies the broad category used by the current passenger vehicles.
+ * Identifies the broad category of a vehicle type.
  */
-export type VehicleCategory = 'passenger-car';
+export type VehicleCategory = 'heavy-vehicle' | 'passenger-car';
+
+/**
+ * Describes how strongly a driver wants to pass slower vehicles: 1 is calm, 2
+ * is normal, and 3 is aggressive.
+ */
+export type DriverAggression = 1 | 2 | 3;
 
 /**
  * Defines immutable physical data for one vehicle type.
  */
 export interface VehicleTypeDefinition {
+    readonly aggression: DriverAggression;
     readonly category: VehicleCategory;
+    /** Average free-driving speed of the drivers of this type. */
+    readonly desiredSpeed: number;
     readonly displayName: string;
     readonly height: number;
     readonly id: VehicleTypeId;
     readonly length: number;
+    readonly maximumAcceleration: number;
+    /** Share of this type among automatic vehicles of its category. */
+    readonly share: number;
     readonly width: number;
 }
 
@@ -26,21 +41,77 @@ export interface VehicleTypeDefinition {
 export const VEHICLE_TYPES: Readonly<
     Record<VehicleTypeId, VehicleTypeDefinition>
 > = Object.freeze({
-    hatchback: Object.freeze({
+    bus: Object.freeze({
+        aggression: 1,
+        category: 'heavy-vehicle',
+        desiredSpeed: fromMilesPerHour(22),
+        displayName: 'Bus',
+        height: 0.5,
+        id: 'bus',
+        length: 1.7,
+        maximumAcceleration: 0.8,
+        share: 1,
+        width: 0.42,
+    }),
+    coupe: Object.freeze({
+        aggression: 3,
         category: 'passenger-car',
+        desiredSpeed: fromMilesPerHour(37),
+        displayName: 'Sports coupe',
+        height: 0.17,
+        id: 'coupe',
+        length: 0.78,
+        maximumAcceleration: 1.8,
+        share: 8,
+        width: 0.33,
+    }),
+    hatchback: Object.freeze({
+        aggression: 2,
+        category: 'passenger-car',
+        desiredSpeed: fromMilesPerHour(25),
         displayName: 'Hatchback',
         height: 0.19,
         id: 'hatchback',
         length: 0.7,
+        maximumAcceleration: 1.2,
+        share: 25,
         width: 0.31,
     }),
-    sedan: Object.freeze({
+    minivan: Object.freeze({
+        aggression: 2,
         category: 'passenger-car',
+        desiredSpeed: fromMilesPerHour(26),
+        displayName: 'Minivan',
+        height: 0.29,
+        id: 'minivan',
+        length: 0.82,
+        maximumAcceleration: 1.1,
+        share: 20,
+        width: 0.33,
+    }),
+    sedan: Object.freeze({
+        aggression: 2,
+        category: 'passenger-car',
+        desiredSpeed: fromMilesPerHour(28),
         displayName: 'Sedan',
         height: 0.18,
         id: 'sedan',
         length: 0.82,
+        maximumAcceleration: 1.3,
+        share: 35,
         width: 0.33,
+    }),
+    truck: Object.freeze({
+        aggression: 1,
+        category: 'heavy-vehicle',
+        desiredSpeed: fromMilesPerHour(20),
+        displayName: 'Truck',
+        height: 0.51,
+        id: 'truck',
+        length: 1.4,
+        maximumAcceleration: 0.7,
+        share: 2,
+        width: 0.42,
     }),
 });
 
@@ -73,13 +144,6 @@ export function getLargestVehicleDimensions(
 }
 
 /**
- * Contains the length and width of the largest registered vehicle of any
- * category.
- */
-export const LARGEST_VEHICLE_DIMENSIONS: VehicleBodyDimensions =
-    getLargestVehicleDimensions();
-
-/**
  * Contains the length and width of the largest registered passenger car.
  */
 export const LARGEST_PASSENGER_CAR_DIMENSIONS: VehicleBodyDimensions =
@@ -104,4 +168,33 @@ export function getVehicleTypeDefinition(
     vehicleTypeId: VehicleTypeId,
 ): VehicleTypeDefinition {
     return VEHICLE_TYPES[vehicleTypeId];
+}
+
+/**
+ * Returns whether a type is a bus or a truck, which stays on the highway.
+ */
+export function isHeavyVehicle(vehicleTypeId: VehicleTypeId): boolean {
+    return VEHICLE_TYPES[vehicleTypeId].category === 'heavy-vehicle';
+}
+
+/**
+ * Selects an automatic vehicle type of one category by its share.
+ *
+ * The fraction lies between 0 and 1.
+ */
+export function selectVehicleTypeId(
+    category: VehicleCategory,
+    fraction: number,
+): VehicleTypeId {
+    const types: readonly VehicleTypeDefinition[] = Object.values(
+        VEHICLE_TYPES,
+    ).filter((type) => type.category === category);
+    let remaining: number =
+        fraction * types.reduce((total, { share }) => total + share, 0);
+    for (const { id, share } of types) {
+        remaining -= share;
+        if (remaining < 0) return id;
+    }
+
+    return types[types.length - 1].id;
 }

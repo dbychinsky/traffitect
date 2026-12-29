@@ -18,6 +18,11 @@ import {
     wheels,
     type Vector,
 } from '#/scene/models/modelParts';
+import { ROAD_ELEVATION } from '#/scene/roads/roadRenderGeometry';
+import {
+    ROAD_SIDEWALK_HEIGHT,
+    ROAD_SIDEWALK_WIDTH,
+} from '#/scene/roads/roadsideRenderGeometry';
 import {
     houseColors,
     sceneColors,
@@ -28,8 +33,13 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 type Parts = readonly BufferGeometry[];
 
 const {
+    foliageBirchBark,
+    foliageBirchMark,
     foliageDark,
     foliageLight,
+    foliageMapleGold,
+    foliageMapleOrange,
+    foliageMapleRed,
     foliageTrunk,
     roadCurbTop,
     roadMarking,
@@ -133,7 +143,12 @@ export function createHouseYard(variant: number): BufferGeometry {
     ]);
 }
 
-/** Creates a parking area; its second variant is long-stay and half empty. */
+/**
+ * Creates a parking area.
+ *
+ * The first variant is full, the second is long-stay and half empty, and the
+ * third has no cars, so that vehicles of the traffic can use it.
+ */
 export function createParkingLot(variant: number): BufferGeometry {
     const spaceCount: number = 9;
     const spaceWidth: number = 0.52;
@@ -151,13 +166,15 @@ export function createParkingLot(variant: number): BufferGeometry {
                   [5, 1, 9],
                   [7, 1, 0],
               ]
-            : [
-                  [1, 0, 6],
-                  [5, 0, 1],
-                  [6, 0, 5],
-                  [3, 1, 0],
-                  [8, 1, 4],
-              ];
+            : variant === 1
+              ? [
+                    [1, 0, 6],
+                    [5, 0, 1],
+                    [6, 0, 5],
+                    [3, 1, 0],
+                    [8, 1, 4],
+                ]
+              : [];
     const rowZ = (row: number): number => (row === 0 ? -1.1 : 1.1);
 
     return mergeGeometries([
@@ -199,6 +216,77 @@ export function createParkingLot(variant: number): BufferGeometry {
 /** Creates a paved strip between a road and a parking or loading area. */
 export function createDriveway(): BufferGeometry {
     return flat(sceneryLot, [1.1, 2], [0, 0], 'access');
+}
+
+/**
+ * Creates a paved entrance from a parking lot to a road.
+ *
+ * The asphalt rises gently from the lot to the sidewalk, which continues across
+ * the entrance and slopes down to the road at the front.
+ */
+export function createParkingEntrance(): BufferGeometry {
+    const lotEdge: number = -1.235;
+    /** The pavement of the road starts here, below the front of the slope. */
+    const roadEdge: number = 1.155;
+    const sidewalkEdge: number = roadEdge - ROAD_SIDEWALK_WIDTH;
+    const sidewalkTop: number = ROAD_ELEVATION + ROAD_SIDEWALK_HEIGHT + 0.003;
+    const length: number = sidewalkEdge - lotEdge;
+    const rise: number = sidewalkTop - LAYERS.detail;
+    const pitch: number = Math.atan2(rise, length);
+    const thickness: number = 0.1;
+    const centerX: number = (sidewalkEdge + lotEdge) / 2;
+    const centerY: number = LAYERS.detail + (rise - thickness) / 2;
+
+    // The parts are built along x, with the road at the positive end.
+    return mergeGeometries([
+        box(sceneryLot, [length + 0.02, thickness, 1.1], [0, 0, 0])
+            .rotateZ(pitch)
+            .translate(centerX, centerY, 0),
+        ...[-1, 1].map((side) =>
+            block(
+                roadCurbTop,
+                [length, thickness, 0.07],
+                [centerX, centerY + 0.04, side * 0.585],
+                pitch,
+            ),
+        ),
+    ]).rotateY(Math.PI / 2);
+}
+
+/**
+ * Creates the driveway and the garden path of a home.
+ *
+ * The second variant has room for two cars beside each other. The driveway ends
+ * below the sidewalk, so it also fits the curved sidewalk of a turning circle.
+ */
+export function createHomeDriveway(variant: number): BufferGeometry {
+    const width: number = variant === 0 ? 0.54 : 1;
+
+    return mergeGeometries([
+        flat(sceneryDriveway, [width, 1.42], [0.62, -0.14], 'detail'),
+        flat(scenerySand, [0.2, 1.45], [-0.04, 0.15], 'detail'),
+    ]);
+}
+
+/** Creates the paved area in front of a shop with three parking spaces. */
+export function createShopForecourt(): BufferGeometry {
+    return mergeGeometries([
+        flat(sceneryLot, [1.6, 1.8], [0.4, 0.15], 'detail'),
+        ...[-0.35, 0.15, 0.65, 1.15].map((x) =>
+            box(roadMarking, [0.03, 0.012, 0.9], [x, 0.036, 0.52]),
+        ),
+        flat(scenerySand, [0.6, 1.8], [-0.75, 0.15], 'detail'),
+    ]);
+}
+
+/** Creates the paved exit of a police, fire, or ambulance station. */
+export function createStationApron(): BufferGeometry {
+    return flat(sceneryLot, [3.3, 1.13], [0, 0.16], 'detail');
+}
+
+/** Creates a path from the sidewalk to the door of a building. */
+export function createFootpath(): BufferGeometry {
+    return flat(scenerySand, [0.56, 1.5], [0, 0.15], 'detail');
 }
 
 /** Creates a concrete yard with containers, pallets, and a fence. */
@@ -401,6 +489,60 @@ export function createRoundTree(variant: number): BufferGeometry {
     ]);
 }
 
+/** Creates a slender birch with a pale trunk that has dark marks. */
+export function createBirchTree(variant: number): BufferGeometry {
+    const [lower, upper] = (
+        [
+            [foliageLight, sceneryCropGreen],
+            [foliageDark, foliageLight],
+            [foliageMapleGold, sceneryCropGreen],
+        ] as const
+    )[variant];
+    if (getModelDetail() > 0) {
+        return assembleModel([
+            createCoarseTrunk(0.5, foliageBirchBark),
+            blob(lower, [0.5, 0.58, 0.48], [-0.02, 0.68, 0]),
+            blob(upper, [0.34, 0.46, 0.32], [0.03, 0.96, -0.02]),
+        ]);
+    }
+
+    return assembleModel([
+        cylinder(foliageBirchBark, 0.036, 0.52, [0, 0.26, 0], 7, 'y', 0.026),
+        ...[0.12, 0.23, 0.33].map((height) =>
+            cylinder(foliageBirchMark, 0.037, 0.022, [0, height, 0], 7, 'y'),
+        ),
+        blob(lower, [0.46, 0.54, 0.44], [0, 0.68, 0]),
+        blob(upper, [0.34, 0.46, 0.32], [0.03, 0.96, -0.02]),
+        blob(lower, [0.26, 0.28, 0.26], [-0.13, 0.55, 0.09]),
+    ]);
+}
+
+/** Creates a maple with a broad crown in autumn colours. */
+export function createMapleTree(variant: number): BufferGeometry {
+    const [lower, upper] = (
+        [
+            [foliageMapleOrange, foliageMapleGold],
+            [foliageMapleRed, foliageMapleOrange],
+            [foliageMapleGold, foliageLight],
+        ] as const
+    )[variant];
+    if (getModelDetail() > 0) {
+        return assembleModel([
+            createCoarseTrunk(0.4),
+            blob(lower, [0.76, 0.46, 0.72], [0, 0.55, 0]),
+            blob(upper, [0.52, 0.38, 0.5], [0.02, 0.76, -0.02]),
+        ]);
+    }
+
+    return assembleModel([
+        cylinder(foliageTrunk, 0.052, 0.4, [0, 0.2, 0], 7, 'y', 0.036),
+        blob(lower, [0.5, 0.42, 0.46], [-0.13, 0.56, 0.1]),
+        blob(lower, [0.48, 0.4, 0.46], [0.14, 0.54, 0.06]),
+        blob(lower, [0.46, 0.4, 0.44], [0.02, 0.57, -0.15]),
+        blob(upper, [0.5, 0.38, 0.48], [0.02, 0.76, -0.01]),
+    ]);
+}
+
 /** Creates a conifer with three stacked cones. */
 export function createPineTree(variant: number): BufferGeometry {
     const color: string = [sceneryPine, sceneryPineLight, sceneryPineDark][
@@ -445,14 +587,17 @@ function createCone(
 }
 
 /** Creates a trunk without its hidden ends. */
-function createCoarseTrunk(height: number): BufferGeometry {
+function createCoarseTrunk(
+    height: number,
+    color: string = foliageTrunk,
+): BufferGeometry {
     return paint(
         new CylinderGeometry(0.035, 0.045, height, 4, 1, true).translate(
             0,
             height / 2,
             0,
         ),
-        foliageTrunk,
+        color,
     );
 }
 

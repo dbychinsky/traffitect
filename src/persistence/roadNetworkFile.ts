@@ -5,6 +5,7 @@ import {
     type RoadProfile,
 } from '#/roads/model';
 import type { RoadNetwork, RoadNode, RoadSegment } from '#/roads/network';
+import { isSpeedLimit, SPEED_LIMITS } from '#/roads/speedLimits';
 import {
     findRoadProfileSupportIssues,
     findSignalizedAsymmetricNodeIds,
@@ -1148,9 +1149,30 @@ function parseSegments(
                       `segments[${index}].controlPoint`,
                   );
 
-        return controlPoint === undefined
-            ? { endNodeId, id, profile, startNodeId }
-            : { controlPoint, endNodeId, id, profile, startNodeId };
+        if (
+            segment.isTurningCircle !== undefined &&
+            segment.isTurningCircle !== true
+        ) {
+            throw new Error(
+                `segments[${index}].isTurningCircle must be true or absent.`,
+            );
+        }
+        const speedLimit: unknown = segment.speedLimit;
+        if (speedLimit !== undefined && !isSpeedLimit(speedLimit)) {
+            throw new Error(
+                `segments[${index}].speedLimit must be a multiple of 5 mph from ${SPEED_LIMITS[0]} to ${SPEED_LIMITS.at(-1)}, or absent.`,
+            );
+        }
+
+        return {
+            ...(controlPoint === undefined ? {} : { controlPoint }),
+            endNodeId,
+            id,
+            profile,
+            startNodeId,
+            ...(segment.isTurningCircle ? { isTurningCircle: true } : {}),
+            ...(speedLimit === undefined ? {} : { speedLimit }),
+        };
     });
 }
 
@@ -1221,6 +1243,7 @@ function parseRoadProfile(
     if (
         value === 'two-lane' ||
         value === 'four-lane' ||
+        value === 'highway' ||
         value === 'one-way-one-lane' ||
         value === 'one-way-two-lane' ||
         value === 'one-way-four-lane'

@@ -27,6 +27,7 @@ export type RoadIconKind =
     | 'work-zone'
     | 'drag'
     | 'goal'
+    | 'highway'
     | 'history'
     | 'lane-lines'
     | 'line-dashed'
@@ -45,6 +46,7 @@ export type RoadIconKind =
     | 'restore'
     | 'road-type'
     | 'settings'
+    | 'speed-limit'
     | 'stop-line'
     | 'stop-sign'
     | 'traffic-light'
@@ -331,6 +333,27 @@ export function RoadIcon({
             <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
                 <path d="m16 8 16 0 8 8v16l-8 8H16l-8-8V16l8-8Z" />
                 <path d="M16 24h16" />
+            </svg>
+        );
+    }
+
+    if (kind === 'speed-limit') {
+        return (
+            <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
+                <rect height="36" rx="3" width="28" x="10" y="6" />
+                <path d="M17 13h14M18 19h12" />
+                <path d="M23 26h-6v5h4a3 3 0 0 1 0 6h-4M31 26v11" />
+            </svg>
+        );
+    }
+
+    if (kind === 'highway') {
+        return (
+            <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
+                <path d="M8 8h32M8 40h32" />
+                <path d="M8 14h32M8 34h32" />
+                <path d="M8 24h20" strokeDasharray="5 4" />
+                <path d="M33 19l6 5-6 5" />
             </svg>
         );
     }

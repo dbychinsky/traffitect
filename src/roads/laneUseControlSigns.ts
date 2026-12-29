@@ -1,5 +1,5 @@
 import type { RoadPoint } from '#/roads/model';
-import type { RoadNetwork } from '#/roads/network';
+import { getSegmentShoulderWidth, type RoadNetwork } from '#/roads/network';
 import type { TrafficSignApproach } from '#/roads/trafficSigns';
 import {
     createApproachAnchorAtDistance,
@@ -103,7 +103,8 @@ export function buildLaneUseControlSigns(
             type,
             side,
             laneMovements.length,
-            context.sidewalkWidth,
+            context.sidewalkWidth / 2 +
+                getSegmentShoulderWidth(network, segmentId),
             occupiedPositions,
         );
         if (placement.position === null || placement.anchor === null) {
@@ -156,7 +157,7 @@ function findAvailablePosition(
     type: LaneUseControlSignType,
     side: -1 | 1,
     laneCount: number,
-    sidewalkWidth: number,
+    roadsideOffset: number,
     occupiedPositions: readonly OccupiedSignPosition[],
 ): {
     readonly anchor: TrafficSignApproachAnchor | null;
@@ -188,7 +189,7 @@ function findAvailablePosition(
 
         const lateralOffset: number =
             roadsideLane.lane.width / 2 +
-            sidewalkWidth / 2 +
+            roadsideOffset +
             SIGN_ROADSIDE_CLEARANCE;
         const position: RoadPoint = {
             x:

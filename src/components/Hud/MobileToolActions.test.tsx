@@ -1,7 +1,8 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { MobileToolActions } from '#/components/Hud/MobileToolActions';
-import { createRoadNetwork } from '#/roads/network';
+import { createRoadNetwork, findNearestRoadSegment } from '#/roads/network';
+import { createHighwayNetwork } from '#/test/fixtures/highwayNetwork';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 import { useTouchPointerPresentationStore } from '#/state/touchPointerPresentationStore';
 import { useVehicleRoutingStore } from '#/state/vehicleRoutingStore';
@@ -93,6 +94,33 @@ describe('MobileToolActions', () => {
         expect(
             screen.getByRole('button', { name: 'Remove road' }),
         ).toBeDisabled();
+    });
+
+    it('sets the speed limit of the targeted road, which Undo restores', () => {
+        const network = createHighwayNetwork();
+        useRoadEditorStore.setState({ network, redoStack: [], undoStack: [] });
+        useRoadEditorStore.getState().selectSpeedLimitTool(40);
+        render(<MobileToolActions />);
+        const button = screen.getByRole('button', { name: 'Set speed limit' });
+        expect(button).toBeDisabled();
+
+        const point = { x: 0, z: -10 };
+        act(() => {
+            useTouchPointerPresentationStore.getState().setTargetPoint(point);
+            useRoadEditorStore
+                .getState()
+                .setHoveredRoadSegment(findNearestRoadSegment(network, point));
+        });
+        fireEvent.click(button);
+        const readLimit = () =>
+            useRoadEditorStore.getState().network.segments[0].speedLimit;
+
+        expect(readLimit()).toBe(40);
+        // The same limit again is no edit.
+        fireEvent.click(button);
+        expect(useRoadEditorStore.getState().undoStack).toHaveLength(1);
+        useRoadEditorStore.getState().undo();
+        expect(readLimit()).toBeUndefined();
     });
 
     it('keeps an unfinished longitudinal section action explicit', () => {

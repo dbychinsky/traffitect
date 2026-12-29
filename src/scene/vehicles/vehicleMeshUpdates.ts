@@ -2,12 +2,13 @@ import type { Camera } from 'three';
 import {
     drawVehicleModels,
     hideVehicleModel,
+    keepVehicleDetails,
     setVehicleModelSignals,
     setVehicleModelType,
     type VehicleModelPool,
     type VehicleModelSlot,
 } from '#/scene/vehicles/models/vehicleModelFactory';
-import type { Vehicle } from '#/traffic/vehicles/vehicleModel';
+import { getCarId, type DisplayedVehicle } from '#/traffic/parking/townTraffic';
 import {
     SIGNALS_OFF,
     type VehicleSignalState,
@@ -21,13 +22,18 @@ const VEHICLE_ELEVATION: number = 0.16;
  */
 export function updateVehicleMeshes(
     pool: VehicleModelPool,
-    vehicles: readonly Vehicle[],
+    vehicles: readonly DisplayedVehicle[],
     signals: ReadonlyMap<string, VehicleSignalState>,
     timeSeconds: number,
     camera: Camera,
     viewportHeight: number,
+    deltaSeconds: number,
 ): void {
     const { slots } = pool;
+    keepVehicleDetails(
+        slots,
+        vehicles.slice(0, slots.length).map(({ id }) => getCarId(id)),
+    );
     for (let index: number = 0; index < slots.length; index += 1) {
         updateVehicleMesh(
             slots[index],
@@ -36,12 +42,12 @@ export function updateVehicleMeshes(
             timeSeconds,
         );
     }
-    drawVehicleModels(pool, camera, viewportHeight);
+    drawVehicleModels(pool, camera, viewportHeight, deltaSeconds);
 }
 
 function updateVehicleMesh(
     slot: VehicleModelSlot,
-    vehicle: Vehicle | null,
+    vehicle: DisplayedVehicle | null,
     signals: ReadonlyMap<string, VehicleSignalState>,
     timeSeconds: number,
 ): void {
@@ -54,7 +60,7 @@ function updateVehicleMesh(
         return;
     }
 
-    setVehicleModelType(slot, vehicle.vehicleTypeId, vehicle.id);
+    setVehicleModelType(slot, vehicle.vehicleTypeId, getCarId(vehicle.id));
     slot.group.position.set(
         vehicle.position.x,
         VEHICLE_ELEVATION,

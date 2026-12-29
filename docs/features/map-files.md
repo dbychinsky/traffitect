@@ -55,9 +55,20 @@ Importing a road network connects such ends; scenario files are not changed.
 Road network JSON without the header is still accepted, because earlier versions
 copied networks in that form.
 
-The bundled maps are such files, and their content is not defined in code:
-[`pine-creek.json`](../../src/gameplay/scenarios/pine-creek.json) and
-[`north-village.json`](../../src/gameplay/scenarios/north-village.json).
+The bundled map is such a file, and its content is not defined in code:
+[`pine-creek.json`](../../src/gameplay/scenarios/pine-creek.json).
+
+Some optional fields were added later, and files without them stay valid:
+
+- `speedLimit` of a road segment is a
+  [limit in mph](./highways-and-speed-limits.md#speed-limits) from 15 to 70 in
+  steps of 5.
+  Without it, the road profile sets the limit.
+- `isTurningCircle` of a road segment is `true` for a part of a
+  [turning circle](./pine-creek.md#turning-circles).
+- `parkingIds` of a traffic location lists the scenery objects where its cars
+  park.
+  The IDs must be unique, and an ID of a removed object has no effect.
 
 ## Scenery
 

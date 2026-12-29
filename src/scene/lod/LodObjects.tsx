@@ -23,7 +23,7 @@ interface LodObjectsProps {
  * Renders static models with the detail that the current camera needs.
  *
  * React creates the instances only when the list of objects changes. The frame
- * loop then changes them directly, and only while the camera moves.
+ * loop then changes them directly, and only while the camera moves or a level changes.
  */
 export function LodObjects({
     material = miniatureMaterial,
@@ -35,8 +35,8 @@ export function LodObjects({
         [material, name, objects],
     );
     useResourceDisposal(instances, disposeResource);
-    useFrame(({ camera, size }) => {
-        instances.update(camera, size.height);
+    useFrame(({ camera, size }, deltaSeconds) => {
+        instances.update(camera, size.height, deltaSeconds);
     });
 
     return <primitive dispose={null} object={instances.group} />;

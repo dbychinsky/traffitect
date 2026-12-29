@@ -1,111 +1,94 @@
 # Pine Creek
 
-Pine Creek is a small American town and the planned map of the first career
-scenario.
+Pine Creek is a town beside a highway.
+Its layout follows a hand-drawn plan.
 Select "Load Pine Creek" in the game mode menu.
-Restarting, returning to Sandbox, traffic demand, and goals work as in
-[North Village](./north-village.md), which stays a separate map.
+Restarting, returning to Sandbox, and the traffic demand work as described in
+[Scenarios](./scenarios.md).
+The map has no goals and is played freely.
 
 ![Pine Creek](./screenshots/pine-creek.jpg)
 
 The complete map is one [map file](./map-files.md):
 [`pine-creek.json`](../../src/gameplay/scenarios/pine-creek.json).
 
-## Layout
+## Roads
 
-| Area                 | Contents                                                                                                    |
-| -------------------- | ----------------------------------------------------------------------------------------------------------- |
-| Pine Hill            | The largest residential area, in the north-west, on Oak, Birch, Maple, and Elm streets                      |
-| Hillside             | Homes in the north-east                                                                                     |
-| Creekside            | Homes in the south-west, above the creek                                                                    |
-| Town centre          | Shops, a supermarket, a diner, a fuel station, the town hall, a church, and a park around the main crossing |
-| Mill Road industry   | Warehouses, a factory, tanks, and storage yards in the south-east                                           |
-| Road service depot   | One depot with the starting fleet on the industrial road                                                    |
-| Fields, woods, creek | Surroundings, partly outside the build area                                                                 |
+- The [highway](./highways-and-speed-limits.md) in the west consists of two
+  carriageways with two lanes each.
+  The western road runs south, and the eastern road runs north.
+  Both reach the border of the build area.
+- Main Street leads from the highway through the town centre to the east.
+- Central Avenue crosses the whole town from north to south.
+- All streets have one lane in each direction.
+- The speed limits are 45 mph on the highway, 35 mph on Main Street, 30 mph on
+  Central Avenue, and 25 mph on all other streets.
+  The highway is below its default of 55 mph because Main Street crosses it at
+  grade.
+- Dead ends with homes finish in a [turning circle](#turning-circles).
+- Two short access roads connect Main Street with the parking of the city hall
+  and of the department store.
+  The parking of the supermarket has its entrance on Central Avenue.
+- Main Street between the highway and Maple Street, and Central Avenue between
+  Park Street and Oak Street, have free land for a later widening to two lanes in
+  each direction.
+  Only driveways, forecourts, and paths stand on it.
 
-Main Street runs from west to east and Pine Avenue from north to south.
-Both continue as external connections: Route 9 west and east, Lake Road in the
-north, and Valley Road in the south.
-All other streets are side streets with a STOP sign where they join them.
-Every road has two lanes.
+The main crossing of Main Street and Central Avenue has traffic lights.
+At every other junction, one street has priority and the others have STOP signs.
 
-## The main crossing
+### Turning circles
 
-Main Street and Pine Avenue meet at the node `center`.
-The crossing has a STOP sign on all four approaches and no traffic lights.
-Almost every trip has to use it, because no other road connects the northern and
-western homes with the shops and the industry.
+A turning circle is one paved area without an island, lane markings, or signs.
+In the road network it is a ring of short one-way segments with
+`isTurningCircle`, so vehicles use it like every other road and drive around it
+counterclockwise.
+When a player removes a part of the ring, the rest is an ordinary curved road.
+There is no tool to build a turning circle yet.
 
-Measured in the simulation with the default demand over five minutes for low and
-high intensity and eight minutes for normal intensity.
-The trips are those of the last minute.
-The queue share is the part of the time after the first minute in which one
-approach had at least four waiting vehicles.
+## Buildings
 
-| Traffic intensity          | Queue share | Longest queue | Trips through the crossing |
-| -------------------------- | ----------- | ------------- | -------------------------- |
-| Low                        | 0%          | 1             | 12 per minute              |
-| Normal, three demand seeds | 52–87%      | 8–12          | 24–33 per minute           |
-| High                       | 100%        | 12            | 28 per minute              |
+| Place                    | Buildings                                                                  |
+| ------------------------ | -------------------------------------------------------------------------- |
+| Main crossing            | City hall, two-storey department store, police, fire and ambulance station |
+| Main Street, Park Street | 19 shops and the water tower                                               |
+| North of the city hall   | Park                                                                       |
+| South of the centre      | School with a sports field, and a supermarket with parking                 |
+| All other streets        | 150 homes                                                                  |
 
-Normal intensity requests 30 trips per minute, which is about the capacity of
-the crossing.
-In the default sequence of trips, the queue builds up in the first three minutes
-and then stays.
-Traffic never stopped permanently in these runs.
+Every home has a driveway for one or two cars and a garden path.
+Shops have a forecourt with three parking spaces.
+The other buildings have a path or a paved exit to their street.
+Birches, maples in autumn colours, other deciduous trees, and pines grow around
+the two parks.
+The buildings are static [scenery](./map-files.md#scenery).
 
-Removing the four STOP signs alone is not a solution: at normal intensity, the
-queue share fell to 26%, and the flow stayed below the scenario goal.
+## Traffic
 
-### Land for a reconstruction
+Cars belong to the town and do not appear at the ends of its streets:
 
-The land up to 3.2 units from the centre line is free for 12 units along every
-approach.
-A road half with a sidewalk is 0.95 wide.
-An additional lane of 0.625 therefore fits on both sides together with a moved
-sidewalk, and no building has to be moved.
-Only paved driveways cross this land.
-A test protects it, because the map file itself does not mark it.
+- Every space of a driveway owns one car.
+  The car is parked there at the start and always returns to it.
+- Residents drive to the shops and the parking lots, or leave on the highway.
+  They return after a visit of 25 to 90 seconds.
+- Visitors enter the map only on the highway, park at a shop, and leave again.
+- The highway also carries through traffic in both directions.
+  About 40% of these vehicles are trucks and buses.
 
-Turn lanes of a limited length and movable sidewalks are not implemented.
-
-## Demand
-
-| Origin       | Destination        | Role               | Default weight |
-| ------------ | ------------------ | ------------------ | -------------: |
-| Pine Hill    | Mill Road industry | Primary commute    |             20 |
-| Creekside    | Town centre        | Primary commute    |             14 |
-| Hillside     | Mill Road industry | Primary commute    |             18 |
-| Route 9 west | Mill Road industry | Primary commute    |              8 |
-| Pine Hill    | Town centre        | Primary commute    |              5 |
-| Valley Road  | Town centre        | Primary commute    |              8 |
-| Town centre  | Pine Hill          | Limited reverse    |              6 |
-| Industry     | Pine Hill          | Limited reverse    |              8 |
-| Town centre  | Creekside          | Limited reverse    |              9 |
-| Route 9 east | Route 9 west       | Limited background |              8 |
-| Route 9 west | Route 9 east       | Limited background |              4 |
-| Lake Road    | Valley Road        | Limited background |              4 |
-| Valley Road  | Lake Road          | Limited background |              4 |
-
-Trips start and end at the ends of the streets, as on every scenario map.
-They have no connection to single buildings.
-
-## Buildings and surroundings
-
-Buildings, yards, trees, and the creek are static
-[scenery](./map-files.md#scenery) of the map.
-They have no effect on traffic, and roads and depots can be built through them.
-`SCENERY_KINDS` marks buildings and stores the bounds of every kind, and
-`getSceneryPolygon` returns the bounds on the map, so that a later construction
-rule can take them into account.
-
-`SceneryObjects` renders them as instanced meshes with
-[levels of detail](../architecture/level-of-detail.md).
-See [Visual Style](../game-design/visual-style.md).
+[Town traffic](./scenarios.md#town-traffic) describes the rules.
 
 ## Limitations
 
-- The player cannot place, select, move, or remove scenery.
-- Economy, population, pedestrians, municipal orders, and road widening are not
-  implemented.
-- The town was not reviewed on a physical phone.
+- At most 197 vehicles drive at the same time, one for each car of the homes.
+- The streets become crowded.
+  In simulated runs of five to twelve minutes at normal and high intensity, 100 to
+  170 vehicles were driving and the flow fell to about 30% to 40%, without a
+  deadlock.
+  Wider roads and more traffic lights are left to the player.
+- A driver who cannot reach the near side of the road without a long detour
+  crosses the opposite lane.
+- The police, fire, and ambulance stations, the school, and the park have no
+  trips.
+- Buses and trucks drive only on the highway.
+- The highway junctions are at grade, with STOP signs on Main Street.
+- Detailed models of the public buildings and shops do not exist yet.

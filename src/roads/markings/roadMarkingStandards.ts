@@ -57,7 +57,11 @@ export interface RoadDividerPresentation {
  */
 export interface RoadProfileMarkingPresentation {
     readonly dividerPresentations: readonly RoadDividerPresentation[];
-    readonly edgeColors: readonly [RoadMarkingColor, RoadMarkingColor];
+    /** Colours of the left and the right edge line. */
+    readonly edgeColors: readonly [
+        left: RoadMarkingColor,
+        right: RoadMarkingColor,
+    ];
 }
 
 /**
@@ -333,6 +337,17 @@ export const ROAD_MARKING_STANDARDS: Readonly<
                 ]),
                 edgeColors: Object.freeze(['white', 'white'] as const),
             }),
+            highway: Object.freeze({
+                dividerPresentations: Object.freeze([
+                    Object.freeze({
+                        color: 'white',
+                        offsetFactor: 0,
+                        pattern: 'dashed',
+                        role: 'lane-divider',
+                    }),
+                ]),
+                edgeColors: Object.freeze(['yellow', 'white'] as const),
+            }),
             'one-way-four-lane': Object.freeze({
                 dividerPresentations: Object.freeze([
                     Object.freeze({
@@ -354,11 +369,11 @@ export const ROAD_MARKING_STANDARDS: Readonly<
                         role: 'lane-divider',
                     }),
                 ]),
-                edgeColors: Object.freeze(['white', 'yellow'] as const),
+                edgeColors: Object.freeze(['yellow', 'white'] as const),
             }),
             'one-way-one-lane': Object.freeze({
                 dividerPresentations: Object.freeze([]),
-                edgeColors: Object.freeze(['white', 'yellow'] as const),
+                edgeColors: Object.freeze(['yellow', 'white'] as const),
             }),
             'one-way-two-lane': Object.freeze({
                 dividerPresentations: Object.freeze([
@@ -369,7 +384,7 @@ export const ROAD_MARKING_STANDARDS: Readonly<
                         role: 'lane-divider',
                     }),
                 ]),
-                edgeColors: Object.freeze(['white', 'yellow'] as const),
+                edgeColors: Object.freeze(['yellow', 'white'] as const),
             }),
             'two-lane': Object.freeze({
                 dividerPresentations: Object.freeze([

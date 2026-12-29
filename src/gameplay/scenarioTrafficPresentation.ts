@@ -9,7 +9,9 @@ import {
     resolveTrafficLocationArrivalLanes,
     resolveTrafficLocationDepartureLanes,
 } from '#/gameplay/scenarioTraffic';
+import type { ParkingPlace } from '#/scenery/parking';
 import type { Lane, LaneGraph } from '#/traffic/lanes/laneGraph';
+import { resolveParkingAccess } from '#/traffic/parking/parkingAccess';
 
 /**
  * Describes one current or last-known access marker for a scenario location.
@@ -37,12 +39,15 @@ export interface ScenarioTrafficLocationPresentation {
  *
  * Missing nodes use their initial scenario position only to display an
  * explicitly unavailable marker and preserve the location's visual identity.
+ *
+ * A location of buildings has a label in their middle and no access markers.
  */
 export function resolveScenarioTrafficLocationPresentations(
     network: RoadNetwork,
     graph: LaneGraph,
     locations: readonly ScenarioTrafficLocation[],
     initialNetwork: RoadNetwork,
+    parkingPlaces: ReadonlyMap<string, ParkingPlace> = new Map(),
 ): readonly ScenarioTrafficLocationPresentation[] {
     const currentNodesById = new Map(
         network.nodes.map((node) => [node.id, node] as const),
@@ -52,6 +57,25 @@ export function resolveScenarioTrafficLocationPresentations(
     );
 
     return locations.map((location) => {
+        if (location.parkingIds !== undefined) {
+            const places: readonly ParkingPlace[] = location.parkingIds
+                .map((id) => parkingPlaces.get(id))
+                .filter((place) => place !== undefined);
+
+            return {
+                accessMarkers: [],
+                isAvailable: places.some(
+                    (place) =>
+                        resolveParkingAccess(network, graph, place).arrivals
+                            .length > 0,
+                ),
+                labelPosition: calculateLabelPosition(
+                    places.map(({ entrance }) => entrance),
+                ),
+                location,
+            };
+        }
+
         const accessMarkers: readonly ScenarioTrafficAccessMarker[] =
             location.accessPoints.flatMap((accessPoint) => {
                 const node =
@@ -144,7 +168,7 @@ function hasMatchingAccessLane(
 }
 
 function calculateLabelPosition(
-    accessMarkers: readonly ScenarioTrafficAccessMarker[],
+    accessMarkers: readonly { readonly position: RoadPoint }[],
 ): RoadPoint | null {
     if (accessMarkers.length === 0) {
         return null;

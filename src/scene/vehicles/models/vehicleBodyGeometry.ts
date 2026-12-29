@@ -5,6 +5,7 @@ import {
     addDistantDetails,
 } from '#/scene/vehicles/models/vehicleBodyDetails';
 import {
+    addCargoBox,
     createBodyShell,
     createMinimalShellGeometry,
     createShellGeometry,
@@ -54,9 +55,11 @@ export function createVehicleBodyGeometry(
         );
     }
 
-    const wheels: SurfaceBuilder = createSurfaceBuilder();
+    // The box of a truck keeps its sharp edges, unlike the small details.
+    const angularParts: SurfaceBuilder = createSurfaceBuilder();
     const details: SurfaceBuilder = createSurfaceBuilder(ROUND_CREASE_ANGLE);
-    addWheels(wheels, shell, level);
+    addWheels(angularParts, shell, level);
+    addCargoBox(angularParts, shell, level);
     if (level === 'near') {
         addBodyDetails(details, shell);
     } else {
@@ -65,7 +68,7 @@ export function createVehicleBodyGeometry(
 
     return assembleModel([
         ...createShellGeometry(shell, level),
-        wheels.build(),
+        angularParts.build(),
         details.build(),
     ]).translate(0, VEHICLE_GROUND_Y, 0);
 }

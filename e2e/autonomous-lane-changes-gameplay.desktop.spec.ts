@@ -12,22 +12,19 @@ import {
 /** A lane change reversed within this time brought no benefit. */
 const MINIMUM_LANE_USE_SECONDS: number = 5;
 const SNAPSHOT_INTERVAL_MILLISECONDS: number = 250;
+// Most drivers rarely overtake, so a short run may have no pass at all. The
+// tests of the simulation cover passes.
 const SCENARIOS = [
     {
         gameMode: 'Sandbox',
         file: 'lane-change-gameplay-sandbox.json',
         simulationSeconds: 110,
-        requiredCauses: [
-            ['mandatory-turn'],
-            ['overtaking'],
-            ['traffic-distribution'],
-        ],
+        requiredCauses: [['mandatory-turn'], ['traffic-distribution']],
     },
     {
         gameMode: 'North Village',
         file: null,
         simulationSeconds: 180,
-        // Passes are too rare on this map to require one in every run.
         requiredCauses: [
             ['mandatory-turn'],
             ['overtaking', 'traffic-distribution'],
@@ -58,8 +55,7 @@ for (const { gameMode, file, simulationSeconds, requiredCauses } of SCENARIOS) {
         const laneChangeToggle = page.getByRole('checkbox', {
             name: 'Autonomous lane changes (experimental)',
         });
-        await expect(laneChangeToggle).not.toBeChecked();
-        await laneChangeToggle.check();
+        await expect(laneChangeToggle).toBeChecked();
 
         await startAndObserveAutomaticTraffic(page, testInfo, 'high');
         await openGameModeMenu(page);

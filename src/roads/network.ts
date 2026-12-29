@@ -1,6 +1,7 @@
 import {
     canAppendRoadPoint,
     getRoadMaximumPavementOffset,
+    getRoadProfileDescriptor,
     type RoadNodeId,
     type RoadPoint,
     type RoadProfile,
@@ -50,7 +51,7 @@ import {
     remapCrosswalkOverridesForSplitSegment,
     type RoadMarkingConfiguration,
 } from '#/roads/markings/roadMarkingConfiguration';
-import { joinRoadSegments } from '#/roads/roadSegmentJoin';
+import { getKeptSegmentData, joinRoadSegments } from '#/roads/roadSegmentJoin';
 import { remapTrafficSignalsForReplacedSegment } from '#/roads/trafficSignalRemap';
 import type { JunctionTrafficSignalController } from '#/traffic/signals/trafficSignalProgram';
 
@@ -71,6 +72,10 @@ export interface RoadSegment {
     readonly endNodeId: RoadNodeId;
     readonly profile: RoadProfile;
     readonly controlPoint?: RoadPoint;
+    /** The segment belongs to the paved turning area of a dead end. */
+    readonly isTurningCircle?: true;
+    /** Posted limit in miles per hour. Without it, the profile sets one. */
+    readonly speedLimit?: number;
 }
 
 /**
@@ -591,6 +596,7 @@ function createRetainedRoadSegment(
         ...(retainedCurve === null
             ? {}
             : { controlPoint: retainedCurve.controlPoint }),
+        ...getKeptSegmentData(segment),
     };
 }
 
@@ -659,6 +665,22 @@ export function getConnectedNodeIds(
     }
 
     return [...connectedNodeIds];
+}
+
+/**
+ * Returns the width of the shoulder beside the outer lane of a road segment.
+ */
+export function getSegmentShoulderWidth(
+    network: RoadNetwork,
+    segmentId: RoadSegmentId,
+): number {
+    const segment: RoadSegment | undefined = network.segments.find(
+        ({ id }) => id === segmentId,
+    );
+
+    return segment === undefined
+        ? 0
+        : getRoadProfileDescriptor(segment.profile).shoulderWidth;
 }
 
 /**
@@ -1116,7 +1138,7 @@ function replaceSegmentWithPieces(
                   controlPoint: segment.controlPoint,
                   endPoint: getRoadNode(insertion, segment.endNodeId)!.point,
               },
-    );
+    ).map((piece) => ({ ...piece, ...getKeptSegmentData(segment) }));
 
     insertion.segments.splice(segmentIndex, 1, ...pieces);
     insertion.markingConfiguration = remapCrosswalkOverridesForSplitSegment(

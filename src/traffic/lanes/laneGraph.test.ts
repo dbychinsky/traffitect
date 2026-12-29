@@ -38,7 +38,7 @@ import {
     type ResolvedLaneConnectionTrajectories,
 } from '#/traffic/lanes/laneTrajectories';
 import {
-    LARGEST_VEHICLE_DIMENSIONS,
+    LARGEST_PASSENGER_CAR_DIMENSIONS,
     VEHICLE_TYPES,
 } from '#/traffic/vehicles/vehicleTypes';
 
@@ -311,8 +311,8 @@ describe('buildLaneGraph', () => {
             isVehiclePathWithinPavement(
                 layout,
                 trajectory!.points,
-                LARGEST_VEHICLE_DIMENSIONS.length,
-                LARGEST_VEHICLE_DIMENSIONS.width,
+                LARGEST_PASSENGER_CAR_DIMENSIONS.length,
+                LARGEST_PASSENGER_CAR_DIMENSIONS.width,
             ),
         ).toBe(true);
     });

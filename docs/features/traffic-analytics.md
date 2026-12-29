@@ -1,7 +1,6 @@
 # Traffic Analytics
 
-The simulation collects traffic statistics in Sandbox and in scenarios such as
-North Village.
+The simulation collects traffic statistics in Sandbox and in scenarios.
 The [Traffic statistics window](#user-interface) shows the network statistics,
 and the [traffic flow overlay](#traffic-flow-overlay) shows the efficiency of each
 road direction and intersection on the map.
@@ -174,8 +173,8 @@ desktop.
 
 ![Statistics of one road direction](screenshots/object-statistics-road.png)
 
-- The window shows efficiency, active and congested vehicles, average speed,
-  average delay, throughput, and the efficiency history of the last ten simulated
+- The window shows efficiency, active and congested vehicles, average speed
+  in mph, average delay, throughput, and the efficiency history of the last ten simulated
   minutes.
 - For a road, a list compares the whole road, each direction, and each lane.
   Selecting an entry shows its values and history and outlines that part on the

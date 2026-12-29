@@ -7,7 +7,7 @@ import type { RouteSlotId } from '#/state/vehicleRoutingStore';
 import type { Vehicle, VehicleRoute } from '#/traffic/vehicles/vehicleModel';
 import {
     getVehicleTypeDefinition,
-    LARGEST_VEHICLE_DIMENSIONS,
+    LARGEST_PASSENGER_CAR_DIMENSIONS,
     type VehicleTypeId,
 } from '#/traffic/vehicles/vehicleTypes';
 import { resolveVehicleRoutePaths } from '#/traffic/vehicles/routePaths';
@@ -22,7 +22,8 @@ import {
  */
 export const MAX_ROUTE_VEHICLE_COUNT: number = 50;
 const SPAWN_CLEARANCE_BUFFER: number = 0.02;
-const MAX_REGISTERED_VEHICLE_LENGTH: number = LARGEST_VEHICLE_DIMENSIONS.length;
+const MAX_PASSENGER_CAR_LENGTH: number =
+    LARGEST_PASSENGER_CAR_DIMENSIONS.length;
 
 /**
  * Describes one immutable route snapshot and its requested vehicle count.
@@ -125,7 +126,7 @@ function getVehicleSpawnDistance(
 ): number {
     const vehicleLength: number =
         vehicleTypeId === undefined
-            ? MAX_REGISTERED_VEHICLE_LENGTH
+            ? MAX_PASSENGER_CAR_LENGTH
             : getVehicleTypeDefinition(vehicleTypeId).length;
     const spacing: number =
         vehicleLength +

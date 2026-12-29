@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { NORTH_VILLAGE } from '#/gameplay/northVillage';
+import { NORTH_VILLAGE } from '#/test/fixtures/northVillage';
 import type { RoadNetwork } from '#/roads/network';
 import { createRoadRenderLayout } from '#/roads/roadGeometry';
 import { getRoadMarkingStandard } from '#/roads/markings/roadMarkingStandards';

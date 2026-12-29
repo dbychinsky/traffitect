@@ -8,6 +8,11 @@ import {
     type Material,
 } from 'three';
 import {
+    advanceDetailFade,
+    createDetailFade,
+    type DetailFade,
+} from '#/scene/lod/detailFade';
+import {
     isBelowLimit,
     MINIMUM_OBJECT_PIXELS,
     MINIMUM_SHADOW_PIXELS,
@@ -16,6 +21,11 @@ import {
     type DetailLevel,
     type DetailLimits,
 } from '#/scene/lod/detailLevels';
+import {
+    createFadeBatch,
+    createFadeMaterial,
+    type FadeBatch,
+} from '#/scene/lod/fadeBatch';
 import {
     createInstanceBatch,
     createShadowBatch,
@@ -59,12 +69,19 @@ export interface LodInstances {
     readonly group: Group;
     /**
      * Selects what to draw for a camera. It does nothing and returns false
-     * while the camera and the viewport stay the same.
+     * while the camera and the viewport stay the same and no level changes.
      */
-    readonly update: (camera: Camera, viewportHeight: number) => boolean;
+    readonly update: (
+        camera: Camera,
+        viewportHeight: number,
+        deltaSeconds: number,
+    ) => boolean;
 }
 
-type LevelBatches = Readonly<Record<DetailLevel, InstanceBatch>>;
+interface LevelBatches {
+    readonly fading: Readonly<Record<DetailLevel, FadeBatch>>;
+    readonly full: Readonly<Record<DetailLevel, InstanceBatch>>;
+}
 
 interface ShadowBatches {
     readonly far: InstanceBatch;
@@ -74,9 +91,9 @@ interface ShadowBatches {
 /** Contains the changing state of one object. */
 interface ObjectState {
     readonly bounds: Sphere;
+    readonly detail: DetailFade;
     isShadowless: boolean | null;
     isTiny: boolean | null;
-    level: DetailLevel | null;
     readonly levels: LevelBatches;
     readonly matrix: Matrix4;
     readonly shadow: ShadowBatches | null;
@@ -98,25 +115,29 @@ export function createLodInstances(
 ): LodInstances {
     const group: Group = new Group();
     group.name = name;
-    const batches: InstanceBatch[] = [];
-    const addBatch = (batch: InstanceBatch): InstanceBatch => {
+    const batches: Omit<InstanceBatch, 'add'>[] = [];
+    const addBatch = <Batch extends InstanceBatch | FadeBatch>(
+        batch: Batch,
+    ): Batch => {
         batches.push(batch);
         group.add(batch.mesh);
 
         return batch;
     };
+    const fadeMaterial: Material = createFadeMaterial(material);
     const states: readonly ObjectState[] = createStates(
         objects,
         material,
+        fadeMaterial,
         addBatch,
     );
+    let isFading: boolean = false;
     const view: LodView = createLodView();
 
-    function draw(state: ObjectState, id: number): void {
-        const { bounds, levels, matrix, shadow } = state;
+    function draw(state: ObjectState, id: number, deltaSeconds: number): void {
+        const { bounds, detail, levels, matrix, shadow } = state;
         const pixelsPerUnit: number = getPixelsPerUnit(view, bounds.center);
         const diameter: number = bounds.radius * 2 * pixelsPerUnit;
-        state.level = selectDetailLevel(pixelsPerUnit, limits, state.level);
         state.isTiny = isBelowLimit(
             diameter,
             MINIMUM_OBJECT_PIXELS,
@@ -129,37 +150,61 @@ export function createLodInstances(
         );
         const growth: number = getGrowth(magnification, pixelsPerUnit);
         visibleBounds.set(bounds.center, bounds.radius * growth);
-        // A growing object has a new matrix for every camera position.
-        const add = (batch: InstanceBatch): void =>
+        const placed: Matrix4 =
             growth === 1
-                ? batch.add(matrix, undefined, id)
-                : batch.add(
-                      scaledMatrix
-                          .copy(matrix)
-                          .scale(scaleVector.setScalar(growth)),
-                  );
+                ? matrix
+                : scaledMatrix
+                      .copy(matrix)
+                      .scale(scaleVector.setScalar(growth));
+        // A growing object has a new matrix for every camera position.
+        const fixedId: number | undefined = growth === 1 ? id : undefined;
 
-        if (!state.isTiny && view.frustum.intersectsSphere(visibleBounds)) {
-            add(levels[state.level]);
+        const isVisible: boolean =
+            !state.isTiny && view.frustum.intersectsSphere(visibleBounds);
+        const level: DetailLevel = advanceDetailFade(
+            detail,
+            selectDetailLevel(pixelsPerUnit, limits, detail.level),
+            deltaSeconds,
+            isVisible,
+        );
+        if (isVisible && detail.previous === null) {
+            levels.full[level].add(placed, undefined, fixedId);
+        } else if (isVisible && detail.previous !== null) {
+            isFading = true;
+            levels.fading[level].add(placed, detail.progress, 'in');
+            levels.fading[detail.previous].add(placed, detail.progress, 'out');
         }
         if (
             shadow !== null &&
             !state.isShadowless &&
             canCastShadow(view, visibleBounds)
         ) {
-            add(state.level === 2 ? shadow.far : shadow.near);
+            (level === 2 ? shadow.far : shadow.near).add(
+                placed,
+                undefined,
+                fixedId,
+            );
         }
     }
 
     return {
-        dispose: () => batches.forEach((batch) => batch.dispose()),
-        getLevel: (index) => states[index].level ?? 0,
+        dispose: () => {
+            batches.forEach((batch) => batch.dispose());
+            fadeMaterial.dispose();
+        },
+        getLevel: (index) => states[index].detail.level ?? 0,
         group,
-        update: (camera, viewportHeight) => {
-            if (!updateLodView(view, camera, viewportHeight)) return false;
+        update: (camera, viewportHeight, deltaSeconds) => {
+            const isChanged: boolean = updateLodView(
+                view,
+                camera,
+                viewportHeight,
+            );
+            if (!isChanged && !isFading) return false;
 
+            isFading = false;
             batches.forEach((batch) => batch.reset());
-            states.forEach(draw);
+            states.forEach((state, id) => draw(state, id, deltaSeconds));
             batches.forEach((batch) => batch.commit());
 
             return true;
@@ -170,7 +215,8 @@ export function createLodInstances(
 function createStates(
     objects: readonly LodObject[],
     material: Material,
-    addBatch: (batch: InstanceBatch) => InstanceBatch,
+    fadeMaterial: Material,
+    addBatch: <Batch extends InstanceBatch | FadeBatch>(batch: Batch) => Batch,
 ): readonly ObjectState[] {
     const modelCounts: ReadonlyMap<string, number> = countKeys(
         objects.map(({ model }) => model.key),
@@ -216,10 +262,22 @@ function createStates(
                     { name: `${model.key}-${level}`, receiveShadow: true },
                 ),
             );
+        const createFading = (level: DetailLevel): FadeBatch =>
+            addBatch(
+                createFadeBatch(
+                    model.levels[level],
+                    fadeMaterial,
+                    modelCounts.get(model.key) ?? 0,
+                    { name: `${model.key}-${level}-fade`, receiveShadow: true },
+                ),
+            );
         const created: LevelBatches = {
-            0: create(0),
-            1: create(1),
-            2: create(2),
+            fading: {
+                0: createFading(0),
+                1: createFading(1),
+                2: createFading(2),
+            },
+            full: { 0: create(0), 1: create(1), 2: create(2) },
         };
         levelBatches.set(model.key, created);
 
@@ -228,9 +286,9 @@ function createStates(
 
     return objects.map(({ matrix, model }) => ({
         bounds: getBounds(model).applyMatrix4(matrix),
+        detail: createDetailFade(),
         isShadowless: null,
         isTiny: null,
-        level: null,
         levels: getLevelBatches(model),
         matrix,
         // Models with the same key can still cast different shadows.

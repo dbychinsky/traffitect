@@ -1,6 +1,7 @@
 import {
     FOUR_LANE_ROAD_WIDTH,
     getRoadWidth,
+    isOneWayRoadProfile,
     isWideRoadProfile,
     orientRoadProfile,
     TWO_LANE_ROAD_WIDTH,
@@ -15,6 +16,7 @@ import {
     type RoadSegment,
 } from '#/roads/network';
 import { createSegmentPath } from '#/roads/roadCurveGeometry';
+import { findTurningCircles } from '#/roads/turningCircles';
 import {
     calculateNodeDegrees,
     calculateMinimumJunctionTrim,
@@ -109,7 +111,7 @@ export function createRoadRenderLayout(network: RoadNetwork): RoadRenderLayout {
             ),
     );
 
-    return { sections, junctions };
+    return { sections, junctions, turningCircles: findTurningCircles(network) };
 }
 
 function createRenderSection(
@@ -327,10 +329,8 @@ function resolveJunctionProfile(
 }
 
 function createRoadJoin(network: RoadNetwork, node: RoadNode): RoadJoin | null {
-    const incidentRoads: ReturnType<typeof getIncidentRoads> = getIncidentRoads(
-        network,
-        node,
-    );
+    const incidentRoads: ReturnType<typeof getIncidentRoads> =
+        orderInTravelDirection(getIncidentRoads(network, node));
 
     if (incidentRoads.length !== 2) {
         return null;
@@ -426,6 +426,24 @@ function createRoadJoin(network: RoadNetwork, node: RoadNode): RoadJoin | null {
             getIncidentRoadJoinPoint(incidentRoads[1], tangentDistance),
         ),
     };
+}
+
+/**
+ * Puts the road that leads traffic to the join first.
+ *
+ * Only a one-way road has such an order. Its left and right edge lines differ,
+ * so the join must follow the direction of travel.
+ */
+function orderInTravelDirection(
+    roads: ReturnType<typeof getIncidentRoads>,
+): ReturnType<typeof getIncidentRoads> {
+    const [first, second] = roads;
+    const isReversed: boolean =
+        roads.length === 2 &&
+        ((isOneWayRoadProfile(first.profile) && first.isStartingAtNode) ||
+            (isOneWayRoadProfile(second.profile) && !second.isStartingAtNode));
+
+    return isReversed ? [second, first] : roads;
 }
 
 function createCurveConnector(

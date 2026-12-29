@@ -44,6 +44,8 @@ export interface Vehicle {
     readonly comfortableBrakingDeceleration: number;
     readonly desiredSpeed: number;
     readonly headingRadians: number;
+    /** Time gap to a moving vehicle ahead. Drivers with it join the flow. */
+    readonly headwaySeconds?: number;
     readonly id: VehicleId;
     readonly length: number;
     readonly width: number;

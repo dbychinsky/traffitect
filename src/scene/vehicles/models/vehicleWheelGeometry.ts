@@ -27,9 +27,12 @@ interface RimDesign {
 }
 
 const RIM_DESIGNS: Readonly<Record<VehicleBodyStyleId, RimDesign>> = {
+    bus: { count: 8, hubAngle: 0.4, rimAngle: 0.3 },
+    coupe: { count: 5, hubAngle: 0.3, rimAngle: 0.14 },
     crossover: { count: 5, hubAngle: 0.5, rimAngle: 0.26 },
     hatchback: { count: 5, hubAngle: 0.42, rimAngle: 0.2 },
     sedan: { count: 10, hubAngle: 0.24, rimAngle: 0.1 },
+    truck: { count: 8, hubAngle: 0.4, rimAngle: 0.3 },
     // A closed steel wheel with small openings.
     van: { count: 6, hubAngle: 0.5, rimAngle: 0.36 },
 };

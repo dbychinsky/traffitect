@@ -18,11 +18,16 @@ import type {
     IndexedVehicle,
     VehiclePathIndex,
 } from '#/traffic/vehicles/vehiclePathIndex';
+import { FLOW_BRAKING_DECELERATION } from '#/traffic/vehicles/vehicleSimulationConstants';
 import {
+    getPathDesiredSpeed,
     type VehicleLeader,
     type VehicleRuntime,
     type VehicleStepPlan,
 } from '#/traffic/vehicles/vehicleSimulationRuntime';
+
+/** Drivers brake gently before they turn off the road. */
+const ARRIVAL_BRAKING_SHARE: number = 0.4;
 
 /**
  * Returns the deterministic reaction delay assigned to a vehicle.
@@ -62,6 +67,12 @@ export function calculateVehicleStepPlan(
         return { nextSpeed: 0, travelDistance: 0 };
     }
 
+    if (runtime.departureHoldSeconds > 0) {
+        const heldPlan: VehicleStepPlan = { nextSpeed: 0, travelDistance: 0 };
+        plans.set(vehicleId, heldPlan);
+        return heldPlan;
+    }
+
     visitingVehicleIds.add(vehicleId);
 
     const leader: VehicleLeader | null = findLeader(
@@ -79,12 +90,21 @@ export function calculateVehicleStepPlan(
         runtime.currentVehicle,
         junctionStopDistances.get(vehicleId),
     );
+    const arrivalTargetSpeed: number = calculateArrivalTargetSpeed(runtime);
+    const limitTargetSpeed: number = calculateLimitTargetSpeed(runtime);
     const plannedTargetSpeed: number =
         laneChangeContext === null
-            ? Math.min(targetSpeed, junctionTargetSpeed)
+            ? Math.min(
+                  targetSpeed,
+                  junctionTargetSpeed,
+                  arrivalTargetSpeed,
+                  limitTargetSpeed,
+              )
             : Math.min(
                   targetSpeed,
                   junctionTargetSpeed,
+                  arrivalTargetSpeed,
+                  limitTargetSpeed,
                   getLaneChangeFollowingTargetSpeed(runtime, laneChangeContext),
               );
     const nextSpeed: number = calculateNextSpeed(
@@ -134,6 +154,63 @@ export function calculateVehicleStepPlan(
     visitingVehicleIds.delete(vehicleId);
     plans.set(vehicleId, plan);
     return plan;
+}
+
+/**
+ * Returns the speed that lets a vehicle turn off the road at its destination.
+ */
+function calculateArrivalTargetSpeed(runtime: VehicleRuntime): number {
+    const { arrivalSpeed, comfortableBrakingDeceleration } = runtime.dynamics;
+    const { desiredSpeed } = runtime.currentVehicle;
+    if (arrivalSpeed === undefined) return Infinity;
+
+    const deceleration: number =
+        comfortableBrakingDeceleration * ARRIVAL_BRAKING_SHARE;
+    const brakingDistance: number =
+        desiredSpeed ** 2 / (2 * Math.max(deceleration, Number.EPSILON));
+    let remaining: number = -runtime.currentVehicle.progress;
+    for (
+        let index: number = runtime.routeStepIndex;
+        index < runtime.routePaths.length && remaining < brakingDistance;
+        index += 1
+    ) {
+        remaining += runtime.routePaths[index].metrics.length;
+    }
+
+    return Math.sqrt(
+        arrivalSpeed ** 2 + 2 * deceleration * Math.max(remaining, 0),
+    );
+}
+
+/**
+ * Returns the speed that lets a vehicle reach slower roads and turns ahead at
+ * their speed.
+ */
+function calculateLimitTargetSpeed(runtime: VehicleRuntime): number {
+    const { currentVehicle, dynamics, routePaths, routeStepIndex } = runtime;
+    if (dynamics.aggression === undefined) return Infinity;
+
+    const brakingDistance: number =
+        currentVehicle.desiredSpeed ** 2 / (2 * FLOW_BRAKING_DECELERATION);
+    let distance: number =
+        routePaths[routeStepIndex].metrics.length - currentVehicle.progress;
+    let targetSpeed: number = Infinity;
+    for (
+        let index: number = routeStepIndex + 1;
+        index < routePaths.length && distance < brakingDistance;
+        index += 1
+    ) {
+        targetSpeed = Math.min(
+            targetSpeed,
+            Math.sqrt(
+                getPathDesiredSpeed(dynamics, routePaths[index]) ** 2 +
+                    2 * FLOW_BRAKING_DECELERATION * Math.max(distance, 0),
+            ),
+        );
+        distance += routePaths[index].metrics.length;
+    }
+
+    return targetSpeed;
 }
 
 /**

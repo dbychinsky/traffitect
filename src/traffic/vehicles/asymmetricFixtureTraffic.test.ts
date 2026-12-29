@@ -1,3 +1,4 @@
+import { fromMilesPerHour } from '#/shared/speed';
 import { describe, expect, it } from 'vitest';
 import {
     createAsymmetricGeometryFixtures,
@@ -32,7 +33,8 @@ const STEP_SECONDS: number = DEFAULT_FIXED_STEP_SECONDS;
 const FULL_LAP_SECONDS: number = 200;
 /** Largest centerline deviation of a vehicle on a lane or connection path. */
 const PATH_DEVIATION_TOLERANCE: number = 0.05;
-const VEHICLE_SPEED: number = 2;
+/** A coupe on the fastest road of the fixtures. */
+const MAXIMUM_VEHICLE_SPEED: number = fromMilesPerHour(50);
 const STATIONARY_DISTANCE: number = 0.01;
 const JUMP_TOLERANCE_FACTOR: number = 1.5;
 const MAXIMUM_SIMULTANEOUS_SECONDS: number = 90;
@@ -336,7 +338,7 @@ describe('asymmetric fixture traffic', () => {
     it('moves continuously along lane centerlines and junction trajectories', () => {
         expect(run.maximumPathDeviation).toBeLessThan(PATH_DEVIATION_TOLERANCE);
         expect(run.maximumJump).toBeLessThan(
-            VEHICLE_SPEED * STEP_SECONDS * JUMP_TOLERANCE_FACTOR,
+            MAXIMUM_VEHICLE_SPEED * STEP_SECONDS * JUMP_TOLERANCE_FACTOR,
         );
     });
 

@@ -6,9 +6,11 @@ import {
     type VehicleMovementState,
     type VehicleRoute,
 } from '#/traffic/vehicles/vehicleModel';
+import { adaptToSpeedLimit } from '#/traffic/vehicles/vehicleDrivers';
 import {
     getVehicleTypeDefinition,
     type VehicleTypeDefinition,
+    type DriverAggression,
     type VehicleTypeId,
 } from '#/traffic/vehicles/vehicleTypes';
 import { type VehicleRoutePath } from '#/traffic/vehicles/routePaths';
@@ -96,6 +98,10 @@ export interface VehicleRuntime {
     overtaking: VehicleOvertaking | null;
     /** Simulated delay before the driver considers overtaking again. */
     overtakingRetrySeconds: number;
+    /** Number of times the driver refused to pass a slower vehicle. */
+    overtakingRefusalCount?: number;
+    /** Vehicle that the driver decided to pass as soon as it is possible. */
+    overtakingTargetId?: VehicleId;
     /** Simulated delay before another discretionary lane change is considered. */
     discretionaryLaneChangeCooldownSeconds: number;
     mandatoryTurnIntent: VehicleRoute | null;
@@ -123,6 +129,8 @@ export interface VehicleRuntime {
      * Defers gratitude until no directional turn signal remains required.
      */
     isGratitudePending: boolean;
+    /** Time in which the vehicle still moves from its parking space to the lane. */
+    departureHoldSeconds: number;
     reactionDelayRemainingSeconds: number;
     route: VehicleRoute | null;
     routePaths: readonly VehicleRoutePath[];
@@ -148,8 +156,16 @@ export interface VehicleOvertaking {
 }
 
 export interface VehicleDynamics {
+    /** Without it, any vehicle passes slower ones with a fixed advantage. */
+    readonly aggression?: DriverAggression;
+    /**
+     * Speed at the end of the route of a vehicle that turns off the road there.
+     * Without it, the vehicle leaves the map at its driving speed.
+     */
+    readonly arrivalSpeed?: number;
     readonly comfortableBrakingDeceleration: number;
     readonly desiredSpeed: number;
+    readonly headwaySeconds?: number;
     readonly length: number;
     readonly maximumAcceleration: number;
     readonly minimumFollowingGap: number;
@@ -203,6 +219,23 @@ export interface PhysicalStepPlanResolution {
     readonly plan: VehicleStepPlan;
 }
 
+/**
+ * Returns the free-driving speed of a vehicle on one path of its route.
+ *
+ * Only a vehicle with a driver follows the speed limit.
+ */
+export function getPathDesiredSpeed(
+    { aggression, desiredSpeed }: VehicleDynamics,
+    { speedLimit }: VehicleRoutePath,
+): number {
+    return aggression === undefined ||
+        speedLimit === undefined ||
+        !Number.isFinite(speedLimit) ||
+        desiredSpeed <= 0
+        ? desiredSpeed
+        : adaptToSpeedLimit(desiredSpeed, speedLimit);
+}
+
 export function createVehicleOnPath(
     vehicleId: VehicleId,
     path: VehicleRoutePath,
@@ -216,8 +249,9 @@ export function createVehicleOnPath(
 
     return Object.freeze({
         comfortableBrakingDeceleration: dynamics.comfortableBrakingDeceleration,
-        desiredSpeed: dynamics.desiredSpeed,
+        desiredSpeed: getPathDesiredSpeed(dynamics, path),
         headingRadians: sample.headingRadians,
+        headwaySeconds: dynamics.headwaySeconds,
         id: vehicleId,
         length: dynamics.length,
         maximumAcceleration: dynamics.maximumAcceleration,
@@ -287,6 +321,7 @@ export function createVehicleRuntime(
             gratitudeHazardFlashElapsedSeconds: null,
             headlightFlashElapsedSeconds: null,
             isGratitudePending: false,
+            departureHoldSeconds: 0,
             reactionDelayRemainingSeconds: 0,
             previousVehicle: unavailableVehicle,
             route: null,
@@ -328,6 +363,7 @@ export function createVehicleRuntime(
         gratitudeHazardFlashElapsedSeconds: null,
         headlightFlashElapsedSeconds: null,
         isGratitudePending: false,
+        departureHoldSeconds: 0,
         reactionDelayRemainingSeconds: 0,
         previousVehicle: initialVehicle,
         route,

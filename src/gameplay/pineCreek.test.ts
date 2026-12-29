@@ -1,202 +1,316 @@
 import { describe, expect, it } from 'vitest';
 import { PINE_CREEK } from '#/gameplay/pineCreek';
-import { resolveScenarioTrafficRoute } from '#/gameplay/scenarioTraffic';
-import type { RoadPoint } from '#/roads/model';
-import {
-    getDepotOccupiedShapes,
-    resolveDepotDriveways,
-} from '#/roadService/depotPlacement';
+import { resolveTrafficVolume } from '#/gameplay/trafficVolume';
 import {
     doConvexShapesOverlap,
     overlapsRoad,
 } from '#/roadService/roadsidePlacement';
-import { SERVICE_VEHICLE_KINDS } from '#/roadService/serviceVehicles';
+import type { RoadPoint } from '#/roads/model';
+import type { RoadNetwork } from '#/roads/network';
+import { findTurningCircles } from '#/roads/turningCircles';
+import { resolveParkingPlaces } from '#/scenery/parking';
 import {
     getSceneryPolygon,
     isBuilding,
+    isRoadAccess,
     SCENERY_KINDS,
+    type SceneryKind,
     type SceneryObject,
 } from '#/scenery/scenery';
 import { buildLaneGraph } from '#/traffic/lanes/laneGraph';
+import { resolveParkingAccess } from '#/traffic/parking/parkingAccess';
+import { getEffectiveTrafficSignalControllers } from '#/traffic/signals/trafficSignalProgram';
 import { AutomaticTrafficGenerator } from '#/traffic/vehicles/automaticTrafficGenerator';
 import { ScenarioTrafficDemandSession } from '#/traffic/vehicles/scenarioTrafficDemandSession';
 import { VehicleSimulation } from '#/traffic/vehicles/vehicleSimulation';
 
-const MAIN_CROSSING: string = 'center';
-/**
- * Land beside the main crossing that a turn lane and a moved sidewalk need.
- * A lane is 0.625 wide and a sidewalk 0.325.
- */
-const RESERVE_LENGTH: number = 12;
-const RESERVE_HALF_WIDTH: number = 3.2;
-/** The queue needs this time to build up at normal intensity. */
-const WARM_UP_SECONDS: number = 180;
+/** Parts of Main Street and Central Avenue that need land for four lanes. */
+const WIDENED_SEGMENT_IDS: ReadonlySet<string> = new Set([
+    'main-2',
+    'main-3',
+    'main-4',
+    'main-5',
+    'central-4',
+    'central-5',
+]);
 
 const network = PINE_CREEK.initialNetwork;
 const graph = buildLaneGraph(network);
-const buildings: readonly SceneryObject[] =
-    PINE_CREEK.initialScenery.filter(isBuilding);
+const circles = findTurningCircles(network);
+const parkingPlaces = resolveParkingPlaces(PINE_CREEK.initialScenery);
+const signalControllers = getEffectiveTrafficSignalControllers(
+    graph,
+    network.trafficSignalControllers ?? [],
+);
 
 describe('Pine Creek', () => {
-    it('has homes, shops, and industry', () => {
-        const kinds = new Set(buildings.map(({ kind }) => kind));
+    it('has traffic lights or one street with priority at every junction', () => {
+        const signalized = new Set(
+            signalControllers.map(({ nodeId }) => nodeId),
+        );
+        const circleNodeIds = new Set(
+            circles.flatMap(({ nodeIds }) => [...nodeIds]),
+        );
+        const unregulated = network.nodes.filter(({ id }) => {
+            const approaches = new Set(
+                graph.lanes
+                    .filter(({ endNodeId }) => endNodeId === id)
+                    .map(({ segmentId }) => segmentId),
+            );
+            const roads = network.segments.filter(
+                ({ endNodeId, startNodeId }) =>
+                    endNodeId === id || startNodeId === id,
+            );
+            const stops = (network.trafficSigns ?? []).filter(
+                ({ nodeId }) => nodeId === id,
+            );
+            const priorityCount: number = approaches.size - stops.length;
 
-        for (const kind of [
-            'cottage',
-            'family-house',
-            'bungalow',
-            'shop-row',
-            'supermarket',
-            'warehouse',
-            'factory',
-        ] as const) {
-            expect(kinds).toContain(kind);
-        }
+            return (
+                roads.length > 2 &&
+                !signalized.has(id) &&
+                // Its entry and its exit do not cross.
+                !circleNodeIds.has(id) &&
+                (priorityCount < 1 || priorityCount > 2)
+            );
+        });
+
+        expect([...signalized]).toEqual(['center']);
+        expect(unregulated.map(({ id }) => id)).toEqual([]);
     });
 
-    it('keeps buildings clear of roads, depots, and each other', () => {
+    it('has the public buildings and the shops of the plan', () => {
+        const countKind = (kind: SceneryKind): number =>
+            PINE_CREEK.initialScenery.filter((object) => object.kind === kind)
+                .length;
+
+        for (const kind of [
+            'ambulance-station',
+            'city-hall',
+            'department-store',
+            'fire-station',
+            'police-station',
+            'school',
+            'supermarket',
+            'water-tower',
+        ] as const) {
+            expect(countKind(kind), kind).toBe(1);
+        }
+        expect(countKind('shop')).toBe(19);
+    });
+
+    it('keeps buildings clear of roads and each other', () => {
+        const buildings = PINE_CREEK.initialScenery.filter(isBuilding);
         const shapes = buildings.map(getSceneryPolygon);
-        const depotShapes = PINE_CREEK.initialDepots.flatMap((depot) =>
-            getDepotOccupiedShapes(network, depot),
-        );
 
         buildings.forEach((building, index) => {
-            const { footprint } = SCENERY_KINDS[building.kind];
-            const others = [...shapes.slice(index + 1), ...depotShapes];
-
             expect(
-                overlapsRoad(network, building, footprint),
+                overlapsRoad(
+                    network,
+                    building,
+                    SCENERY_KINDS[building.kind].footprint,
+                ),
                 building.id,
             ).toBe(false);
             expect(
-                others.some((shape) =>
-                    doConvexShapesOverlap(shapes[index], shape),
-                ),
+                shapes
+                    .slice(index + 1)
+                    .some((shape) =>
+                        doConvexShapesOverlap(shapes[index], shape),
+                    ),
                 building.id,
             ).toBe(false);
         });
     });
 
-    it('reserves land for a turn lane on every approach of the crossing', () => {
-        const reserve: readonly (readonly RoadPoint[])[] = [
-            createRectangle(RESERVE_LENGTH, RESERVE_HALF_WIDTH),
-            createRectangle(RESERVE_HALF_WIDTH, RESERVE_LENGTH),
-        ];
-        // A paved access can cross the reserve, but nothing may stand there.
-        const obstacles = PINE_CREEK.initialScenery.filter(
-            ({ kind }) => kind !== 'driveway',
+    it('reserves land for four lanes on the main streets', () => {
+        const mainStreets = network.segments.filter(({ id }) =>
+            WIDENED_SEGMENT_IDS.has(id),
         );
+        const widenedNetwork: RoadNetwork = {
+            ...network,
+            segments: network.segments.map((segment) =>
+                WIDENED_SEGMENT_IDS.has(segment.id)
+                    ? { ...segment, profile: 'four-lane' }
+                    : segment,
+            ),
+        };
 
+        expect(mainStreets.map(({ profile }) => profile)).toEqual(
+            Array(WIDENED_SEGMENT_IDS.size).fill('two-lane'),
+        );
         expect(
-            network.nodes.find(({ id }) => id === MAIN_CROSSING)?.point,
-        ).toEqual({ x: 0, z: 0 });
-        expect(
-            obstacles
+            PINE_CREEK.initialScenery
+                .filter((object) => !isRoadAccess(object))
                 .filter((object) =>
-                    reserve.some((shape) =>
-                        doConvexShapesOverlap(shape, getSceneryPolygon(object)),
+                    overlapsRoad(
+                        widenedNetwork,
+                        object,
+                        SCENERY_KINDS[object.kind].footprint,
                     ),
                 )
                 .map(({ id }) => id),
         ).toEqual([]);
     });
 
-    it('starts with a connected depot and its complete fleet', () => {
-        const [depot, ...others] = PINE_CREEK.initialDepots;
-
-        expect(others).toEqual([]);
-        expect(resolveDepotDriveways(network, depot)).toHaveLength(2);
-        expect(depot.vehicles.map(({ kind }) => kind)).toEqual(
-            SERVICE_VEHICLE_KINDS,
+    it('connects every parking lot with a road', () => {
+        const lots = PINE_CREEK.initialScenery.filter(
+            ({ kind }) => kind === 'parking-lot',
         );
-    });
+        const entrances = PINE_CREEK.initialScenery.filter(
+            ({ kind }) => kind === 'parking-entrance',
+        );
 
-    it('has a route for every trip relationship', () => {
-        for (const {
-            destinationLocationId,
-            id,
-            originLocationId,
-        } of PINE_CREEK.trafficRelationships) {
+        expect(lots).toHaveLength(3);
+        for (const lot of lots) {
+            const entrance = entrances.find((candidate) =>
+                doConvexShapesOverlap(
+                    getSceneryPolygon(lot),
+                    getSceneryPolygon(candidate),
+                ),
+            );
+
+            expect(entrance, lot.id).toBeDefined();
+            if (entrance === undefined) continue;
             expect(
-                resolveScenarioTrafficRoute(
+                overlapsRoad(
                     network,
-                    graph,
-                    PINE_CREEK.trafficLocations,
-                    originLocationId,
-                    destinationLocationId,
-                ).status,
-                id,
-            ).toBe('available');
+                    entrance,
+                    SCENERY_KINDS[entrance.kind].footprint,
+                ),
+                lot.id,
+            ).toBe(true);
         }
     });
 
-    it('has queues at a main crossing without signals that keep moving', () => {
-        const simulation = createSimulation();
+    it('connects every building with a road', () => {
+        const accesses = PINE_CREEK.initialScenery.filter(isRoadAccess);
+        const touchesRoad = (object: SceneryObject): boolean =>
+            // An access ends at the pavement edge, so it is widened a little.
+            overlapsRoad(network, object, {
+                depth: SCENERY_KINDS[object.kind].footprint.depth + 0.8,
+                width: SCENERY_KINDS[object.kind].footprint.width,
+            });
+        const isConnected = (building: SceneryObject): boolean =>
+            accesses.some(
+                (access) =>
+                    touchesRoad(access) &&
+                    doConvexShapesOverlap(
+                        getSceneryPolygon(access),
+                        getEnlargedPolygon(building),
+                    ),
+            );
+
+        expect(
+            PINE_CREEK.initialScenery
+                .filter(isBuilding)
+                .filter((building) => !isConnected(building))
+                .map(({ id }) => id),
+        ).toEqual([]);
+    });
+
+    it('lets a car reach every parking place and gives some homes two', () => {
+        const homes = [...parkingPlaces.values()].filter(({ id }) =>
+            id.startsWith('home-driveway'),
+        );
+        const carCounts = new Set(homes.map(({ spaces }) => spaces.length));
+
+        expect(homes).toHaveLength(150);
+        expect([...carCounts].sort()).toEqual([1, 2]);
+        expect(
+            [...parkingPlaces.values()]
+                .filter(
+                    (place) =>
+                        resolveParkingAccess(network, graph, place).arrivals
+                            .length === 0,
+                )
+                .map(({ id }) => id),
+        ).toEqual([]);
+        expect(
+            PINE_CREEK.trafficLocations
+                .flatMap(({ parkingIds = [] }) => parkingIds)
+                .sort(),
+        ).toEqual([...parkingPlaces.keys()].sort());
+    });
+
+    it('ends residential streets with a turning circle', () => {
+        const deadEndIds = network.nodes
+            .filter(
+                ({ id }) =>
+                    network.segments.filter(
+                        ({ endNodeId, startNodeId }) =>
+                            endNodeId === id || startNodeId === id,
+                    ).length === 1,
+            )
+            .map(({ id }) => id);
+
+        expect(circles).toHaveLength(17);
+        // Only the highway, two lot entrances, and Central Avenue end openly.
+        expect(deadEndIds.sort()).toEqual([
+            'central-north-end',
+            'central-south-end',
+            'highway-north-end',
+            'highway-north-start',
+            'highway-south-end',
+            'highway-south-start',
+            'parking-end',
+            'store-end',
+        ]);
+    });
+
+    it('lets cars enter the map only on the highway', () => {
+        expect(
+            PINE_CREEK.trafficLocations
+                .flatMap(({ accessPoints }) =>
+                    accessPoints.map(({ nodeId }) => nodeId),
+                )
+                .sort(),
+        ).toEqual([
+            'highway-north-end',
+            'highway-north-start',
+            'highway-south-end',
+            'highway-south-start',
+        ]);
+    });
+
+    it('keeps traffic moving at normal intensity', () => {
+        const simulation = new VehicleSimulation(graph, null, {
+            approachControls: network.markingConfiguration?.approachControls,
+            trafficSignalControllers: signalControllers,
+            trafficSigns: network.trafficSigns,
+        });
+        const { intervalSeconds, maximumVehicleCount } =
+            resolveTrafficVolume(PINE_CREEK);
         const generator = new AutomaticTrafficGenerator(graph, {
-            spawnIntervalSeconds: 2,
+            maximumActiveVehicleCount: maximumVehicleCount,
+            spawnIntervalSeconds: intervalSeconds.normal,
         });
         const session = new ScenarioTrafficDemandSession(network, graph, {
             ...PINE_CREEK.trafficDemand,
             locations: PINE_CREEK.trafficLocations,
+            parkingPlaces,
             relationships: PINE_CREEK.trafficRelationships,
         });
-        const approachLaneIds = new Set(
-            graph.lanes
-                .filter(({ endNodeId }) => endNodeId === MAIN_CROSSING)
-                .map(({ id }) => id),
-        );
-        const waiting: number[] = [];
 
-        for (
-            let second: number = 1;
-            second <= WARM_UP_SECONDS + 60;
-            second += 1
-        ) {
-            for (let step: number = 0; step < 50; step += 1) {
-                session.advance(0.02, simulation, generator);
-                simulation.advance(0.02);
-            }
-            if (second > WARM_UP_SECONDS) {
-                waiting.push(
-                    simulation
-                        .getVehicles()
-                        .filter(
-                            ({ path, speed }) =>
-                                path !== null &&
-                                approachLaneIds.has(path.id) &&
-                                speed < 0.5,
-                        ).length,
-                );
-            }
+        for (let step: number = 0; step < 180 * 50; step += 1) {
+            session.advance(0.02, simulation, generator);
+            simulation.advance(0.02);
+            session.updateCompletedTrips(simulation, 0.02);
         }
-        session.updateCompletedTrips(simulation);
-        const queued: number = waiting.filter((count) => count >= 4).length;
 
-        expect(network.trafficSignalControllers ?? []).toEqual([]);
-        expect(approachLaneIds.size).toBe(4);
-        expect(queued / waiting.length).toBeGreaterThan(0.5);
-        expect(session.getSnapshot().completedTrips).toBeGreaterThan(60);
+        expect(session.getSnapshot().completedTrips).toBeGreaterThan(30);
         expect(simulation.getTrafficDiagnostics().deadlockedVehicleIds).toEqual(
             [],
         );
-    }, 180_000);
+    }, 120_000);
 });
 
-function createSimulation(): VehicleSimulation {
-    return new VehicleSimulation(graph, null, {
-        approachControls: network.markingConfiguration?.approachControls,
-        trafficSigns: network.trafficSigns,
-    });
-}
+/** Returns the outline of a building with a small margin around it. */
+function getEnlargedPolygon(building: SceneryObject): readonly RoadPoint[] {
+    const { x, z } = building.position;
 
-function createRectangle(
-    halfWidth: number,
-    halfDepth: number,
-): readonly RoadPoint[] {
-    return [
-        { x: -halfWidth, z: -halfDepth },
-        { x: halfWidth, z: -halfDepth },
-        { x: halfWidth, z: halfDepth },
-        { x: -halfWidth, z: halfDepth },
-    ];
+    return getSceneryPolygon(building).map((point) => ({
+        x: x + (point.x - x) * 1.25,
+        z: z + (point.z - z) * 1.25,
+    }));
 }

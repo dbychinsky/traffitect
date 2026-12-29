@@ -17,7 +17,7 @@ import {
     type RoadRenderSection,
 } from '#/roads/roadGeometry';
 import { resolveRoadSegmentPoints, type RoadSegment } from '#/roads/network';
-import type { RoadPoint } from '#/roads/model';
+import { isHighwayProfile, type RoadPoint } from '#/roads/model';
 import type { LaneGraph } from '#/traffic/lanes/laneGraph';
 import { calculateRoadPathLength } from '#/roads/roadNetworkPrimitives';
 
@@ -129,7 +129,11 @@ function buildSegmentCrosswalks(
         const section: RoadRenderSection | undefined = sectionsById.get(
             placement.segmentId,
         );
-        if (segment === undefined || section === undefined) {
+        if (
+            segment === undefined ||
+            section === undefined ||
+            isHighwayProfile(segment.profile)
+        ) {
             continue;
         }
 

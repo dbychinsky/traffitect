@@ -1,64 +1,50 @@
-# North Village
+# Scenarios
 
-The game mode menu beside the game title loads North Village or
-[Pine Creek](./pine-creek.md) into the existing road editor.
-The map uses the same road construction, intersection editing and traffic
+The game mode menu beside the game title loads [Pine Creek](./pine-creek.md) into
+the existing road editor.
+Other scenarios can be imported as [map files](./map-files.md).
+A scenario uses the same road construction, intersection editing, and traffic
 controls as Sandbox.
-Select "Load North Village" and confirm the traffic reset to start.
-The scenario starts with the camera at its configured overview.
+Loading it requires a confirmation, because traffic is reset.
 
 The game preserves the Sandbox road network and undo and redo history in memory.
 Returning to Sandbox restores that state.
 The current scenario edits and active traffic are discarded after confirmation.
 Restarting the scenario also requires confirmation and restores its original
 network and camera.
-Traffic is reset when changing modes or restarting.
 
-The scenario has [goals](./scenario-goals.md) without a time limit.
+A scenario can have [goals](./scenario-goals.md) without a time limit.
 
 Scenario state and the preserved Sandbox state do not survive a page reload.
-Export the scenario to a [map file](./map-files.md) to keep it.
+Export the scenario to a map file to keep it.
 
-The scenario is defined by
-[`north-village.json`](../../src/gameplay/scenarios/north-village.json), not by
-code, and other scenarios can be imported in the same format.
+The automated tests use a second scenario, North Village.
+It is not part of the game:
+[`north-village.json`](../../src/test/fixtures/north-village.json).
 
 ## Traffic locations and trip relationships
 
-North Village defines four stable semantic traffic locations:
+A scenario defines semantic traffic locations.
+A location is residential, employment, or an external connection, and it has one
+of two kinds of access:
 
-| Location                                        | Type                | Road access                                                                                      |
-| ----------------------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------ |
-| Residential area (`residential`)                | Residential         | `residential-north-road` at `residential-north`; `residential-south-road` at `residential-south` |
-| Employment area (`employment`)                  | Employment          | `employment-north-road` at `employment-north`; `segment-1` at `employment-south`                 |
-| Western external connection (`west-connection`) | External connection | `western-connection` at `west`                                                                   |
-| Eastern external connection (`east-connection`) | External connection | `eastern-connection` at `east`                                                                   |
+- `accessPoints` refer to road segments and boundary nodes.
+  Vehicles appear and disappear there.
+- `parkingIds` refer to driveways, forecourts, and parking lots of the scenery.
+  [Town traffic](#town-traffic) moves these vehicles.
 
-Every location supports both arrivals and departures.
 The access points refer to road segment and boundary node IDs, not generated
 lane IDs.
 When a new side road splits the road of an access point, the piece at the
 boundary node serves it.
-The semantic location and trip relationship IDs remain part of the scenario
-definition when the road network is edited or the scenario is restarted.
+The location and trip relationship IDs remain part of the scenario definition
+when the road network is edited or the scenario is restarted.
 
-The initial origin-destination relationship weights are:
-
-| Origin                      | Destination                 | Role               | Default weight |
-| --------------------------- | --------------------------- | ------------------ | -------------: |
-| Residential area            | Employment area             | Primary commute    |             50 |
-| Western external connection | Employment area             | Primary commute    |             20 |
-| Eastern external connection | Employment area             | Primary commute    |             15 |
-| Employment area             | Residential area            | Limited reverse    |              6 |
-| Employment area             | Western external connection | Limited reverse    |              2 |
-| Employment area             | Eastern external connection | Limited reverse    |              2 |
-| Western external connection | Eastern external connection | Limited background |              3 |
-| Eastern external connection | Western external connection | Limited background |              2 |
-
+Trip relationships connect an origin with a destination and have a weight.
 The collapsible Traffic demand panel lets players set each runtime weight to an
 integer from 0 to 100 and displays its effective percentage of enabled demand.
-The immutable scenario definition retains the defaults shown above.
-The panel is available only in North Village and is collapsed by default.
+The immutable scenario definition retains the defaults.
+The panel is available only in a scenario and is collapsed by default.
 On a small screen, the "Open traffic demand" button opens it.
 These are gameplay tuning values, not traffic survey data.
 Seeded weighted selection makes the request sequence reproducible.
@@ -68,14 +54,6 @@ A zero weight disables new requests for that relationship.
 When all weights are zero, no new requests are generated.
 Existing pending trips are preserved and may still be served after their
 relationship is disabled.
-
-For example, the western external-to-employment route enters through
-`western-connection`, follows `western-main` to `central-junction`, traverses
-the northern one-way loop, then reaches one of the employment access roads.
-The direct road between `central-junction` and `employment-junction` is one-way
-toward the west, so only westbound traffic can use it.
-Residential trips use either residential access road before joining the
-network toward the employment area.
 
 Arrival and departure lanes are resolved from the current `RoadNetwork` and
 `LaneGraph` each time they are requested.
@@ -87,7 +65,7 @@ results; trips are not redirected to other locations.
 Legal route alternatives are balanced across reachable origin and destination
 access-point pairs, rather than always selecting the shortest access pair.
 
-Automatic North Village traffic uses the existing fixed-step generator and
+Automatic scenario traffic uses the existing fixed-step generator and
 collision-safe vehicle spawning.
 Each generated trip uses its selected relationship as the destination.
 Detours preserve the assigned lane position rather than selecting another exit.
@@ -120,19 +98,52 @@ currently valid arrival lane at the relationship's destination location.
 Any valid access point of that semantic location is accepted.
 Completion at another location or before the arrival endpoint is not counted.
 
+## Town traffic
+
+A location with `parkingIds` consists of buildings.
+[`townTraffic.ts`](../../src/traffic/parking/townTraffic.ts) owns its cars:
+
+- Each parking space of a residential location owns one car.
+  The vehicle keeps its ID, type, and colour for all trips.
+- A requested trip from homes starts with a parked car.
+  Without a free car or a free space at the destination, the request waits.
+- A trip from an external connection creates a visitor, who leaves the map on the
+  same connection after the visit.
+- The way back is a separate trip of the same relationship in the accounting.
+- A car backs out of a driveway and drives forward out of a parking lot.
+  It waits for a gap in the traffic and does not make others brake hard.
+- A driver prefers the near side of the road and crosses the opposite lane only
+  when the way along the near side is more than 30 units longer.
+- The entrance uses the closest current road, so it survives road edits.
+  A home without a road has no trips.
+- When a road edit ends a trip, a resident starts again at home and a visitor
+  disappears.
+
+`VehicleSimulation` moves the cars on the road.
+Between a lane and a parking space, a car follows a fixed curve and does not
+react to other vehicles.
+Parked cars are drawn but are not part of the simulation.
+
+The origin of trips with parking spaces must be a residential location.
+
+In a town, all cars of the homes may drive at the same time, but at most 200.
+Trips are requested twice as often as on other maps, which allow 50 vehicles.
+[`trafficVolume.ts`](../../src/gameplay/trafficVolume.ts) defines both values.
+
 ## Location presentation
 
-The scenario interface displays all four semantic traffic locations.
+The scenario interface displays all semantic traffic locations.
 Residential and employment locations use muted green and blue accents.
 External connections use neutral styling.
-Each location has compact arrival (`IN`) and departure (`OUT`) markers at its
-configured road access points.
+A location of buildings has one label in their middle.
+Every other location has compact arrival (`IN`) and departure (`OUT`) markers at
+its road access points.
 Access markers resolve from the current road network and lane graph.
 Unavailable access is shown as inactive, while location labels retain a
 last-known anchor if a referenced node is removed.
 The Show traffic locations checkbox hides labels and access markers without
 changing traffic demand or simulation state.
 The presentation is scenario-only and returns to its visible default after
-loading or restarting North Village.
-The initial scenario camera zooms out on narrow portrait screens to keep all
-four location labels in view.
+loading or restarting a scenario.
+The initial scenario camera zooms out on narrow portrait screens to keep the
+location labels in view.

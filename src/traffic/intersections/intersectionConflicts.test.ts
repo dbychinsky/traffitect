@@ -873,6 +873,7 @@ function createManualLane(
         roadProfile: 'two-lane',
         segmentId: `${id}:segment`,
         startNodeId: side === 'source' ? `${id}:start` : 'center',
+        speedLimit: 2,
         width,
     };
 }

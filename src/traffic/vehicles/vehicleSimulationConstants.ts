@@ -9,6 +9,16 @@ export const DEFAULT_VEHICLE_SPEED: number = 2;
 export const DEFAULT_COMFORTABLE_BRAKING_DECELERATION: number = 3.5;
 
 /**
+ * Provides the soft deceleration of a driver who approaches slower traffic.
+ */
+export const FLOW_BRAKING_DECELERATION: number = 1.2;
+
+/**
+ * Limits how much slower than the vehicle ahead a driver becomes to open a gap.
+ */
+export const FLOW_GAP_RECOVERY_SHARE: number = 0.1;
+
+/**
  * Provides the maximum acceleration used by vehicle dynamics.
  */
 export const DEFAULT_MAXIMUM_ACCELERATION: number = 1.2;

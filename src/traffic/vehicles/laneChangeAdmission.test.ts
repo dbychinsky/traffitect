@@ -60,6 +60,41 @@ describe('lane change gap acceptance', () => {
         ).toEqual({ success: false, reason: 'unsafe-source-leader' });
     });
 
+    it('lets a driver in the flow leave the lane close behind its leader', () => {
+        const request = createDriverRequest(1);
+
+        // The generic check expects the leader to brake and needs more space.
+        expect(
+            evaluateLaneChangeAdmission({
+                ...createRequest(),
+                vehicles: [runtimeOnLane(request.source, 'leader', 11.5, 1)],
+            }).success,
+        ).toBe(false);
+        expect(
+            evaluateLaneChangeAdmission({
+                ...request,
+                vehicles: [runtimeOnLane(request.source, 'leader', 11.5, 1)],
+            }),
+        ).toEqual({ success: true });
+        expect(
+            evaluateLaneChangeAdmission({
+                ...request,
+                vehicles: [runtimeOnLane(request.source, 'leader', 11.5, 0)],
+            }),
+        ).toEqual({ success: false, reason: 'unsafe-source-leader' });
+    });
+
+    it('checks a driver who has almost stopped without endless steps', () => {
+        const request = createDriverRequest(1e-9);
+
+        expect(
+            evaluateLaneChangeAdmission({
+                ...request,
+                vehicles: [runtimeOnLane(request.source, 'leader', 30, 0)],
+            }),
+        ).toEqual({ success: true });
+    }, 1000);
+
     it.each([
         ['source leader', 'source', 11, 'unsafe-source-leader'],
         ['target leader', 'target', 11, 'unsafe-target-leader'],
@@ -249,6 +284,19 @@ function createRequest(
         maneuver,
         vehicle: runtimeOnLane(source, 'ego', startDistance, 1),
         vehicles: [],
+    };
+}
+
+function createDriverRequest(speed: number): LaneChangeAdmissionRequest {
+    const request = createRequest();
+
+    return {
+        ...request,
+        vehicle: {
+            ...request.vehicle,
+            currentVehicle: { ...request.vehicle.currentVehicle, speed },
+            dynamics: { ...request.vehicle.dynamics, aggression: 2 },
+        },
     };
 }
 

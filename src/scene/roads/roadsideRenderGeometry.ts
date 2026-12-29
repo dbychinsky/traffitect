@@ -17,13 +17,18 @@ import {
     calculatePolygonSignedArea,
     triangulateRoadPolygon,
 } from '#/roads/roadGeometryPrimitives';
+import { distanceToSegment } from '#/roads/roadPavement';
 import { getRoadEndCap, ROAD_END_CAP_SEGMENTS } from '#/roads/roadEndCaps';
 import type {
     RoadPavementJunction,
     RoadPavementLayout,
     RoadPavementSection,
 } from '#/roads/roadGeometry';
-import { getRoadProfileDescriptor, type RoadPoint } from '#/roads/model';
+import {
+    getRoadProfileDescriptor,
+    isHighwayProfile,
+    type RoadPoint,
+} from '#/roads/model';
 import type { RoadsideTreatment } from '#/roads/roadsideTreatment';
 import { ROAD_ELEVATION } from '#/scene/roads/roadRenderGeometry';
 import {
@@ -51,6 +56,10 @@ export const ROAD_CURB_HEIGHT: number = 0.07;
  * Width of the pedestrian band measured from the pavement edge.
  */
 export const ROAD_SIDEWALK_WIDTH: number = 0.325;
+/** Makes the cut along a highway wider than the band that it removes. */
+const HIGHWAY_BAND_MARGIN: number = 0.05;
+/** Largest distance between a road end and the edge of its junction. */
+const JUNCTION_EDGE_TOLERANCE: number = 0.01;
 
 /**
  * Height of the sidewalk above the asphalt surface.
@@ -67,10 +76,16 @@ const ROAD_SIDEWALK_FILLET_EDGE_USAGE: number = 0.95;
 const ROAD_SIDEWALK_FILLET_STEP: number = Math.PI / 12;
 const ROAD_SIDEWALK_ELEVATION: number = ROAD_ELEVATION + ROAD_SIDEWALK_HEIGHT;
 const ROAD_WEDGE_MINIMUM_TURN: number = 0.002;
+/** Bends up to about 20 degrees belong to a curve and not to a corner. */
+const SMOOTH_JOINT_MINIMUM_COSINE: number = 0.94;
 const ROAD_MINIMUM_CONTOUR_EDGE_LENGTH: number = 0.02;
 const ROAD_SIDEWALK_CORNER_SEGMENTS: number = 12;
 const ROAD_GEOMETRY_EPSILON: number = 0.000001;
+/** Stays above the epsilon after rounding to 32-bit positions. */
+const MINIMUM_TRIANGLE_DOUBLE_AREA: number = 0.000002;
 const ROAD_PAVEMENT_SNAP_PRECISION: number = 1_000;
+/** Steps per scene unit for operations that fail with the exact points. */
+const FALLBACK_SNAP_PRECISIONS: readonly number[] = [10_000, 4_096, 1_000];
 
 /** Material slot of horizontal roadside surfaces. */
 export const ROADSIDE_TOP_MATERIAL_INDEX: number = 0;
@@ -181,6 +196,7 @@ interface RoadsideGeometryBuilder {
  * The curb or sidewalk band is derived with boolean polygon operations.
  * This avoids self-intersecting offsets at concave junction corners.
  * The sidewalk replaces the curb: its raised edge meets the asphalt directly.
+ * A highway has neither of them.
  */
 export function createRoadsideGeometry(
     layout: RoadPavementLayout,
@@ -204,13 +220,21 @@ export function createRoadsideGeometry(
     if (treatment === 'sidewalk') {
         appendSidewalkPolygons(
             builder,
-            createSmoothedSidewalkPolygons(pavementUnion),
+            removeHighwaySides(
+                createSmoothedSidewalkPolygons(pavementUnion),
+                layout,
+                ROAD_SIDEWALK_WIDTH,
+            ),
             edgeFrames,
         );
     } else {
         appendCurbPolygons(
             builder,
-            createPavementBandPolygons(pavementUnion, ROAD_CURB_WIDTH),
+            removeHighwaySides(
+                createPavementBandPolygons(pavementUnion, ROAD_CURB_WIDTH),
+                layout,
+                ROAD_CURB_WIDTH,
+            ),
             edgeFrames,
         );
     }
@@ -218,6 +242,123 @@ export function createRoadsideGeometry(
     setRoadsideGeometryAttributes(geometry, builder);
 
     return geometry;
+}
+
+/** Cuts the band along highways out of the band of the complete network. */
+function removeHighwaySides(
+    band: MultiPolygon,
+    layout: RoadPavementLayout,
+    bandWidth: number,
+): MultiPolygon {
+    const width: number = bandWidth + HIGHWAY_BAND_MARGIN;
+    const { leftBoundaryOffset, rightBoundaryOffset } =
+        getRoadProfileDescriptor('highway');
+    const createStrip = (path: readonly RoadPoint[]): Polygon => [
+        createRoadPavementRing(
+            path,
+            rightBoundaryOffset + width,
+            rightBoundaryOffset + width,
+            leftBoundaryOffset - width,
+            leftBoundaryOffset - width,
+        ),
+    ];
+    const strips: readonly Polygon[] = [
+        ...layout.sections.flatMap((section) =>
+            isHighwayProfile(section.profile)
+                ? [
+                      createStrip(section.pathPoints),
+                      ...createSectionEndCapPolygons(section, width),
+                  ]
+                : [],
+        ),
+        ...layout.junctions.flatMap(({ pathPoints, pathProfiles }) =>
+            pathPoints !== null && pathProfiles?.every(isHighwayProfile)
+                ? [createStrip(pathPoints)]
+                : [],
+        ),
+        ...createBareJunctionSides(layout, width),
+    ];
+
+    return band.length === 0 || strips.length === 0
+        ? band
+        : runPolygonOperation(difference, [band, ...strips]);
+}
+
+/**
+ * Covers the band beside a junction where a highway continues straight and no
+ * road joins, such as the far side of a T-junction.
+ */
+function createBareJunctionSides(
+    { junctions, sections }: RoadPavementLayout,
+    width: number,
+): readonly Polygon[] {
+    const { rightBoundaryOffset } = getRoadProfileDescriptor('highway');
+    const ends: readonly RoadPoint[] = sections.flatMap(
+        ({ pathPoints, profile }) =>
+            isHighwayProfile(profile)
+                ? [pathPoints[0], pathPoints[pathPoints.length - 1]]
+                : [],
+    );
+
+    return junctions.flatMap(({ pathPoints, points }) => {
+        if (pathPoints !== null) return [];
+
+        const junctionEnds: readonly RoadPoint[] = ends.filter(
+            (end) => distanceToRing(end, points) < JUNCTION_EDGE_TOLERANCE,
+        );
+
+        return junctionEnds.flatMap((start, index) =>
+            junctionEnds.slice(index + 1).flatMap((end) => {
+                const length: number = calculateDistance(start, end);
+                if (length < JUNCTION_EDGE_TOLERANCE) return [];
+
+                const normal: RoadPoint = {
+                    x: -(end.z - start.z) / length,
+                    z: (end.x - start.x) / length,
+                };
+                const offsets: readonly number[] = points.map(
+                    ({ x, z }) =>
+                        (x - start.x) * normal.x + (z - start.z) * normal.z,
+                );
+
+                return [-1, 1].flatMap((side): Polygon[] => {
+                    const extent: number = Math.max(
+                        ...offsets.map((offset) => offset * side),
+                    );
+                    if (
+                        extent >
+                        rightBoundaryOffset + JUNCTION_EDGE_TOLERANCE
+                    ) {
+                        return [];
+                    }
+                    const shift = (point: RoadPoint, offset: number) => ({
+                        x: point.x + normal.x * offset * side,
+                        z: point.z + normal.z * offset * side,
+                    });
+                    const outer: number = rightBoundaryOffset + width;
+
+                    return [
+                        [
+                            createClosedRing([
+                                start,
+                                end,
+                                shift(end, outer),
+                                shift(start, outer),
+                            ]),
+                        ],
+                    ];
+                });
+            }),
+        );
+    });
+}
+
+function distanceToRing(point: RoadPoint, ring: readonly RoadPoint[]): number {
+    return Math.min(
+        ...ring.map((start, index) =>
+            distanceToSegment(point, start, ring[(index + 1) % ring.length]),
+        ),
+    );
 }
 
 /**
@@ -235,10 +376,60 @@ function createPavementUnion(layout: RoadPavementLayout): MultiPolygon {
     const pavementPolygons: readonly Polygon[] = [
         ...layout.sections.map(createSectionPavementPolygon),
         ...layout.junctions.flatMap(createJunctionPavementPolygons),
-        ...layout.sections.flatMap(createSectionEndCapPolygons),
+        ...layout.sections.flatMap((section) =>
+            createSectionEndCapPolygons(section),
+        ),
+        ...(layout.turningCircles ?? []).map(({ points }): Polygon => [
+            createClosedRing(points),
+        ]),
     ].filter((polygon: Polygon) => polygon.length > 0);
 
     return createPolygonUnion(pavementPolygons);
+}
+
+/**
+ * Runs a boolean operation that can fail for almost identical coordinates.
+ *
+ * The library then reports an incomplete ring. Coarser coordinates, still far
+ * below a visible size, join such points and let the operation finish.
+ */
+function runPolygonOperation(
+    operation: typeof union,
+    shapes: readonly (MultiPolygon | Polygon)[],
+): MultiPolygon {
+    try {
+        return operation(shapes[0], ...shapes.slice(1));
+    } catch (error) {
+        for (const precision of FALLBACK_SNAP_PRECISIONS) {
+            const snapped = shapes.map((shape) => snapShape(shape, precision));
+            try {
+                return operation(snapped[0], ...snapped.slice(1));
+            } catch {
+                // The next precision is coarser.
+            }
+        }
+        throw error;
+    }
+}
+
+function snapShape(
+    shape: MultiPolygon | Polygon,
+    precision: number,
+): MultiPolygon {
+    const polygons: MultiPolygon = isMultiPolygon(shape) ? shape : [shape];
+
+    return polygons.map((polygon) =>
+        polygon.map((ring) =>
+            ring.map(([x, z]): Pair => [
+                Math.round(x * precision) / precision,
+                Math.round(z * precision) / precision,
+            ]),
+        ),
+    );
+}
+
+function isMultiPolygon(shape: MultiPolygon | Polygon): shape is MultiPolygon {
+    return Array.isArray(shape[0]?.[0]?.[0]);
 }
 
 function createPolygonUnion(polygons: readonly Polygon[]): MultiPolygon {
@@ -246,7 +437,7 @@ function createPolygonUnion(polygons: readonly Polygon[]): MultiPolygon {
         return [];
     }
 
-    return union(polygons[0], ...polygons.slice(1));
+    return runPolygonOperation(union, polygons);
 }
 
 function createExteriorContoursFromUnion(
@@ -331,6 +522,7 @@ function createSectionPavementPolygon(section: RoadPavementSection): Polygon {
 
 function createSectionEndCapPolygons(
     section: RoadPavementSection,
+    margin: number = 0,
 ): readonly Polygon[] {
     const startCap = section.hasStartCap
         ? getRoadEndCap(section.pathPoints, section.profile, 'start')
@@ -345,7 +537,7 @@ function createSectionEndCapPolygons(
             : [
                   createCirclePolygon(
                       startCap.center,
-                      startCap.radius,
+                      startCap.radius + margin,
                       ROAD_END_CAP_SEGMENTS,
                   ),
               ]),
@@ -354,7 +546,7 @@ function createSectionEndCapPolygons(
             : [
                   createCirclePolygon(
                       endCap.center,
-                      endCap.radius,
+                      endCap.radius + margin,
                       ROAD_END_CAP_SEGMENTS,
                   ),
               ]),
@@ -454,7 +646,10 @@ function createPavementBandPolygons(
         return [];
     }
 
-    return difference(dilatePolygons(pavementUnion, width), pavementUnion);
+    return runPolygonOperation(difference, [
+        dilatePolygons(pavementUnion, width),
+        pavementUnion,
+    ]);
 }
 
 /**
@@ -496,7 +691,7 @@ function createSmoothedSidewalkPolygons(
             }),
     );
 
-    return difference(smoothedOutline, pavementUnion);
+    return runPolygonOperation(difference, [smoothedOutline, pavementUnion]);
 }
 
 interface ContourFillet {
@@ -679,7 +874,7 @@ function dilatePolygons(shape: MultiPolygon, width: number): MultiPolygon {
 
     return extensionPolygons.length === 0
         ? shape
-        : union(shape, ...extensionPolygons);
+        : runPolygonOperation(union, [shape, ...extensionPolygons]);
 }
 
 function resolveExteriorSide(pavementContour: PavementContour): 1 | -1 {
@@ -696,23 +891,75 @@ function createPavementExtensionPolygons(
     const contour: readonly RoadPoint[] = pavementContour.points;
     const exteriorSide: 1 | -1 = resolveExteriorSide(pavementContour);
     const extensionPolygons: Polygon[] = [];
+    const joints: readonly (RoadPoint | null)[] = contour.map((vertex, index) =>
+        createSmoothJoint(
+            contour[(index + contour.length - 1) % contour.length],
+            vertex,
+            contour[(index + 1) % contour.length],
+            exteriorSide * width,
+        ),
+    );
 
     for (let index: number = 0; index < contour.length; index += 1) {
         const previous: RoadPoint =
             contour[(index + contour.length - 1) % contour.length];
         const start: RoadPoint = contour[index];
-        const end: RoadPoint = contour[(index + 1) % contour.length];
+        const endIndex: number = (index + 1) % contour.length;
+        const end: RoadPoint = contour[endIndex];
 
         extensionPolygons.push(
-            createPavementEdgePolygon(start, end, exteriorSide, width),
+            createPavementEdgePolygon(
+                start,
+                end,
+                exteriorSide,
+                width,
+                joints[index],
+                joints[endIndex],
+            ),
         );
 
-        if (hasExteriorWedge(previous, start, end, exteriorSide)) {
+        if (
+            joints[index] === null &&
+            hasExteriorWedge(previous, start, end, exteriorSide)
+        ) {
             extensionPolygons.push(createPavementCornerPolygon(start, width));
         }
     }
 
     return extensionPolygons;
+}
+
+/**
+ * Returns the common outer corner of two bands that meet at a gentle bend.
+ *
+ * Bands with a common corner neither overlap nor leave a gap. A finely sampled
+ * curve then needs no circle at each of its points. Returns null for a sharp
+ * bend or for edges that are too short for the width of the band.
+ */
+function createSmoothJoint(
+    previous: RoadPoint,
+    vertex: RoadPoint,
+    next: RoadPoint,
+    signedWidth: number,
+): RoadPoint | null {
+    const incoming: RoadPoint = normalizeDirection(previous, vertex);
+    const outgoing: RoadPoint = normalizeDirection(vertex, next);
+    const cosine: number = incoming.x * outgoing.x + incoming.z * outgoing.z;
+    if (cosine < SMOOTH_JOINT_MINIMUM_COSINE) return null;
+
+    const halfTangent: number = Math.sqrt((1 - cosine) / (1 + cosine));
+    const shortestEdge: number = Math.min(
+        calculateDistance(previous, vertex),
+        calculateDistance(vertex, next),
+    );
+    if (halfTangent * Math.abs(signedWidth) > shortestEdge * 0.45) return null;
+
+    const scale: number = signedWidth / (1 + cosine);
+
+    return {
+        x: vertex.x - (incoming.z + outgoing.z) * scale,
+        z: vertex.z + (incoming.x + outgoing.x) * scale,
+    };
 }
 
 /**
@@ -746,6 +993,8 @@ function createPavementEdgePolygon(
     end: RoadPoint,
     exteriorSide: 1 | -1,
     width: number,
+    startJoint: RoadPoint | null,
+    endJoint: RoadPoint | null,
 ): Polygon {
     const direction: RoadPoint = normalizeDirection(start, end);
     const normal: RoadPoint = { x: -direction.z, z: direction.x };
@@ -758,8 +1007,10 @@ function createPavementEdgePolygon(
         [
             toPair(start),
             toPair(end),
-            toPair({ x: end.x + offset.x, z: end.z + offset.z }),
-            toPair({ x: start.x + offset.x, z: start.z + offset.z }),
+            toPair(endJoint ?? { x: end.x + offset.x, z: end.z + offset.z }),
+            toPair(
+                startJoint ?? { x: start.x + offset.x, z: start.z + offset.z },
+            ),
             toPair(start),
         ],
     ];
@@ -916,8 +1167,11 @@ function findNearestEdge(
     x: number,
     z: number,
 ): PavementEdgeProjection | null {
-    let nearest: PavementEdgeProjection | null = null;
+    let nearest: PavementEdgeFrame | null = null;
+    let nearestProjection: number = 0;
+    let nearestSquaredDistance: number = Infinity;
 
+    // This runs for every corner of every triangle, so it creates no objects.
     for (const frame of frames) {
         const offsetX: number = x - frame.startX;
         const offsetZ: number = z - frame.startZ;
@@ -927,23 +1181,26 @@ function findNearestEdge(
             frame.length,
             Math.max(0, projection),
         );
+        const excess: number = projection - clampedProjection;
         const perpendicular: number =
             offsetX * frame.directionZ - offsetZ * frame.directionX;
-        const distance: number = Math.hypot(
-            projection - clampedProjection,
-            perpendicular,
-        );
+        const squaredDistance: number =
+            excess * excess + perpendicular * perpendicular;
 
-        if (nearest === null || distance < nearest.distance) {
-            nearest = {
-                along: frame.offset + clampedProjection,
-                distance,
-                frame,
-            };
+        if (squaredDistance < nearestSquaredDistance) {
+            nearest = frame;
+            nearestProjection = clampedProjection;
+            nearestSquaredDistance = squaredDistance;
         }
     }
 
-    return nearest;
+    return nearest === null
+        ? null
+        : {
+              along: nearest.offset + nearestProjection,
+              distance: Math.sqrt(nearestSquaredDistance),
+              frame: nearest,
+          };
 }
 
 /**
@@ -1323,7 +1580,7 @@ function appendNondegenerateTriangle(
         firstEdge.x * secondEdge.y - firstEdge.y * secondEdge.x,
     );
 
-    if (doubleArea > ROAD_GEOMETRY_EPSILON) {
+    if (doubleArea > MINIMUM_TRIANGLE_DOUBLE_AREA) {
         indices.push(firstIndex, secondIndex, thirdIndex);
     }
 }

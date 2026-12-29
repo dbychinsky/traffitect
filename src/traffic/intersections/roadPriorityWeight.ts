@@ -17,6 +17,7 @@ export const ROAD_PRIORITY_WEIGHTS: Readonly<
     'asymmetric-2-forward-3-backward': 5,
     'asymmetric-3-forward-2-backward': 5,
     'four-lane': 4,
+    highway: 2,
     'one-way-four-lane': 4,
     'one-way-one-lane': 1,
     'one-way-two-lane': 2,

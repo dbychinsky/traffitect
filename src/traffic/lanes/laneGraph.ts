@@ -15,6 +15,7 @@ import {
     type RoadRenderLayout,
 } from '#/roads/roadGeometry';
 import type { RoadPavementLayout } from '#/roads/roadGeometryTypes';
+import { getRoadSpeedLimit } from '#/roads/speedLimits';
 import { resolveAutomaticNarrowing } from '#/traffic/lanes/automaticNarrowing';
 import {
     resolveRoadSegmentPoints,
@@ -30,7 +31,7 @@ import {
     resolveLaneConnectionTrajectories,
     type ResolvedLaneConnectionTrajectories,
 } from '#/traffic/lanes/laneTrajectories';
-import { LARGEST_VEHICLE_DIMENSIONS } from '#/traffic/vehicles/vehicleTypes';
+import { LARGEST_PASSENGER_CAR_DIMENSIONS } from '#/traffic/vehicles/vehicleTypes';
 import { getLaneMovementConfigurations } from '#/roads/markings/roadMarkingConfiguration';
 import {
     createLaneMovementOwnerKey,
@@ -39,6 +40,7 @@ import {
     type LaneMovementOwner,
 } from '#/traffic/lanes/laneMovementConfiguration';
 import { compareById } from '#/shared/compareById';
+import { fromMilesPerHour } from '#/shared/speed';
 import {
     offsetPoint,
     calculateDistance,
@@ -127,6 +129,8 @@ export interface PhysicalLane {
     /** Centerline ordered in the direction of travel. */
     readonly centerline: readonly RoadPoint[];
     readonly width: number;
+    /** Speed limit in world units per second. */
+    readonly speedLimit: number;
 }
 
 /**
@@ -146,6 +150,8 @@ export interface PhysicalLaneSegment {
     readonly startNodeId: RoadNodeId;
     readonly endNodeId: RoadNodeId;
     readonly profile: RoadProfileDefinition;
+    /** Limit in miles per hour. Without it, the profile sets one. */
+    readonly speedLimit?: number;
     /** Untrimmed reference path from the start node to the end node. */
     readonly referencePath: readonly RoadPoint[];
     /**
@@ -181,8 +187,9 @@ export interface LaneGraph {
 }
 
 const MINIMUM_PATH_LENGTH: number = 0.000001;
-const MAXIMUM_VEHICLE_LENGTH: number = LARGEST_VEHICLE_DIMENSIONS.length;
-const MAXIMUM_VEHICLE_WIDTH: number = LARGEST_VEHICLE_DIMENSIONS.width;
+/** Heavy vehicles only drive straight on along a highway. */
+const MAXIMUM_VEHICLE_LENGTH: number = LARGEST_PASSENGER_CAR_DIMENSIONS.length;
+const MAXIMUM_VEHICLE_WIDTH: number = LARGEST_PASSENGER_CAR_DIMENSIONS.width;
 
 /**
  * Describes physical lanes and the pavement between them without a road
@@ -736,6 +743,7 @@ function appendSegmentLanes(
         startNodeId: segment.startNodeId,
         endNodeId: segment.endNodeId,
         profile: segment.profile,
+        speedLimit: segment.speedLimit,
         referencePath: fullCenterPath,
         trimmedReferencePath: centerPath,
     })) {
@@ -995,6 +1003,7 @@ function createPhysicalLane(
             direction === 'forward' ? segment.endNodeId : segment.startNodeId,
         centerline: immutableCenterline,
         width,
+        speedLimit: fromMilesPerHour(getRoadSpeedLimit(segment)),
     });
 }
 

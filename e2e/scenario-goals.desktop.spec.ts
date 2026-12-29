@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import {
     collectBrowserErrors,
     loadNorthVillage,
+    NORTH_VILLAGE_FILE,
     openCleanEditor,
     openTrafficWindow,
     restartScenario,
@@ -44,9 +45,9 @@ test('reaches the goals of an imported scenario and continues', async ({
 }, testInfo) => {
     test.setTimeout(240_000);
     const browserErrors = collectBrowserErrors(page);
-    const file = JSON.parse(
-        readFileSync('src/gameplay/scenarios/north-village.json', 'utf8'),
-    ) as { scenario: Record<string, unknown> };
+    const file = JSON.parse(readFileSync(NORTH_VILLAGE_FILE, 'utf8')) as {
+        scenario: Record<string, unknown>;
+    };
     file.scenario.goals = {
         completedTrips: 2,
         minimumEfficiency: 0.1,

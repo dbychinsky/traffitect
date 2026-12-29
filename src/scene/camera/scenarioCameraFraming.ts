@@ -1,7 +1,7 @@
 import { CAMERA_MAX_DISTANCE } from '#/scene/camera/cameraConstants';
 
 const REFERENCE_ASPECT_RATIO: number = 1.6;
-const SCENARIO_PORTRAIT_MAX_DISTANCE: number = 120;
+const SCENARIO_PORTRAIT_MAX_DISTANCE: number = 240;
 
 /**
  * Returns a scenario camera limit that keeps location presentation in view.

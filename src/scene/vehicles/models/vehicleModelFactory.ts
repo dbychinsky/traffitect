@@ -1,5 +1,10 @@
 import { Group, type Camera } from 'three';
 import {
+    createDetailFade,
+    resetDetailFade,
+    type DetailFade,
+} from '#/scene/lod/detailFade';
+import {
     createVehicleBodyInstances,
     drawVehicleBodies,
     type DrawnVehicle,
@@ -75,10 +80,35 @@ export function setVehicleModelType(
     slot.appearance = getVehicleAppearance(vehicleTypeId, vehicleId);
     if (slot.vehicleId !== vehicleId) {
         // The detail of another vehicle says nothing about this one.
-        slot.detailLevel = null;
+        resetDetailFade(slot.detail);
         slot.vehicleId = vehicleId;
     }
     slot.group.visible = true;
+}
+
+/**
+ * Lets every vehicle keep its detail when it moves to another slot.
+ *
+ * Slots follow the order of the vehicles, so most of them get another vehicle
+ * when one leaves. Call it before the slots are updated.
+ */
+export function keepVehicleDetails(
+    slots: readonly VehicleModelSlot[],
+    vehicleIds: readonly string[],
+): void {
+    if (vehicleIds.every((id, index) => slots[index]?.vehicleId === id)) {
+        return;
+    }
+
+    const details: ReadonlyMap<string, DetailFade> = new Map(
+        slots
+            .filter(({ group }) => group.visible)
+            .map(({ detail, vehicleId }) => [vehicleId, detail]),
+    );
+    slots.forEach((slot, index) => {
+        slot.vehicleId = vehicleIds[index] ?? '';
+        slot.detail = details.get(slot.vehicleId) ?? createDetailFade();
+    });
 }
 
 /** Returns the look that belongs to a vehicle id. */
@@ -142,12 +172,14 @@ export function drawVehicleModels(
     { bodies, slots }: VehicleModelPool,
     camera: Camera,
     viewportHeight: number,
+    deltaSeconds: number,
 ): void {
     drawVehicleBodies(
         bodies,
         slots.filter(({ group }) => group.visible),
         camera,
         viewportHeight,
+        deltaSeconds,
     );
 }
 
@@ -158,7 +190,7 @@ function createVehicleModelSlot(): VehicleModelSlot {
 
     return {
         appearance: getVehicleAppearance(DEFAULT_VEHICLE_TYPE_ID, ''),
-        detailLevel: null,
+        detail: createDetailFade(),
         group,
         lampState: VEHICLE_LAMPS_OFF,
         vehicleId: '',

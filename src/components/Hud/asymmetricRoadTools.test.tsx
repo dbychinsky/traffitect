@@ -62,6 +62,7 @@ describe('asymmetric road catalogue entries', () => {
             'One-lane road',
             'Two-lane road',
             'Four-lane road',
+            'Highway',
             'Three-lane road 1+2',
             'Five-lane road 2+3',
         ]);
@@ -84,6 +85,7 @@ describe('asymmetric road catalogue entries', () => {
             'road-one-lane',
             'road-two-lane',
             'road-four-lane',
+            'road-highway',
         ]);
     });
 
@@ -130,6 +132,15 @@ describe('asymmetric road catalogue entries', () => {
         ).toBe('two-lane');
         expect(getRoadProfileForHudTool('four-lane', 'road-one-lane')).toBe(
             'one-way-one-lane',
+        );
+    });
+
+    it('resolves the highway and does not keep its direction afterwards', () => {
+        expect(getRoadProfileForHudTool('two-lane', 'road-highway')).toBe(
+            'highway',
+        );
+        expect(getRoadProfileForHudTool('highway', 'road-four-lane')).toBe(
+            'four-lane',
         );
     });
 

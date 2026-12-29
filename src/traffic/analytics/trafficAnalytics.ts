@@ -175,7 +175,12 @@ export class TrafficAnalytics {
         );
         if (trip === undefined) return;
 
-        const desiredSpeed: number = vehicle.dynamics.normalDesiredSpeed;
+        // The driver adapts to the speed limit of the road. A driver who was
+        // told to stop still wants to drive at the normal speed.
+        const desiredSpeed: number =
+            vehicle.currentVehicle.desiredSpeed > 0
+                ? vehicle.currentVehicle.desiredSpeed
+                : vehicle.dynamics.normalDesiredSpeed;
         const freeFlowSeconds: number =
             desiredSpeed > 0
                 ? Math.min(distance / desiredSpeed, stepSeconds)

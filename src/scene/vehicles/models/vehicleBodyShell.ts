@@ -93,6 +93,8 @@ const COLUMN_STEP: number = 0.028;
 /** Distance of the columns in the rounded nose and tail. */
 const END_COLUMN_STEP: number = 0.009;
 const OUTLINE_SEARCH_STEPS: number = 14;
+/** Distance of the details of a cargo box from its sides. */
+const CARGO_DETAIL_OFFSET: number = 0.0015;
 
 type Knots = readonly (readonly [position: number, value: number])[];
 
@@ -394,6 +396,8 @@ export function createMinimalShellGeometry(
         );
     }
 
+    addCargoBox(surface, shell, 'minimal');
+
     // Each wheel is one dark plate on the side of the body.
     for (const axle of style.axles) {
         const x: number = axle * length;
@@ -414,6 +418,71 @@ export function createMinimalShellGeometry(
     }
 
     return surface.build();
+}
+
+/** Adds the box of a truck. Close views also show its frame and doors. */
+export function addCargoBox(
+    surface: SurfaceBuilder,
+    { halfWidth, length, style }: VehicleBodyShell,
+    level: VehicleDetailLevel,
+): void {
+    const { cargoBox } = style;
+    if (cargoBox === undefined) return;
+
+    const { glossBlack, paint, plate, seam } = VEHICLE_FINISHES;
+    const { bottom, top } = cargoBox;
+    const front: number = cargoBox.front * length;
+    const rear: number = cargoBox.rear * length;
+    const side: number = halfWidth;
+    surface.addMirrored(plate, [
+        [front, bottom, side],
+        [front, top, side],
+        [rear, top, side],
+        [rear, bottom, side],
+    ]);
+    surface.addMirrored(plate, [
+        [front, top, side],
+        [front, top, 0],
+        [rear, top, 0],
+        [rear, top, side],
+    ]);
+    surface.addMirrored(glossBlack, [
+        [front, bottom, side],
+        [rear, bottom, side],
+        [rear, bottom, 0],
+        [front, bottom, 0],
+    ]);
+    addBand(surface, plate, [front, bottom, side], [front, top, side], true);
+    addBand(surface, plate, [rear, bottom, side], [rear, top, side], false);
+    if (level === 'minimal') return;
+
+    // A stripe in the colour of the cab joins both parts.
+    const stripe: number = side + CARGO_DETAIL_OFFSET;
+    surface.addMirrored(paint, [
+        [front, bottom + 0.03, stripe],
+        [front, bottom + 0.075, stripe],
+        [rear, bottom + 0.075, stripe],
+        [rear, bottom + 0.03, stripe],
+    ]);
+    if (level === 'far') return;
+
+    const back: number = rear - CARGO_DETAIL_OFFSET;
+    // The gap between the rear doors and their lower edge.
+    surface.addQuad(seam, [
+        [back, bottom + 0.02, -0.002],
+        [back, bottom + 0.02, 0.002],
+        [back, top - 0.02, 0.002],
+        [back, top - 0.02, -0.002],
+    ]);
+    for (const share of [0.3, 0.8]) {
+        const z: number = side * share;
+        surface.addMirrored(glossBlack, [
+            [back, bottom + 0.02, z - 0.002],
+            [back, bottom + 0.02, z + 0.002],
+            [back, top - 0.02, z + 0.002],
+            [back, top - 0.02, z - 0.002],
+        ]);
+    }
 }
 
 /** Returns the sections at which the outline or a surface changes. */

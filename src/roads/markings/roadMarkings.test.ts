@@ -29,7 +29,12 @@ import {
     SHALLOW_Y_JUNCTION_NETWORK,
     SHORT_SECTION_BETWEEN_JUNCTIONS_NETWORK,
 } from '#/roads/junctionRounding.fixture';
-import { getRoadWidth, type RoadPoint, type RoadProfile } from '#/roads/model';
+import {
+    getRoadWidth,
+    HIGHWAY_SHOULDER_WIDTH,
+    type RoadPoint,
+    type RoadProfile,
+} from '#/roads/model';
 import {
     buildRoadMarkings,
     ROAD_MARKING_JUNCTION_INSET,
@@ -214,6 +219,7 @@ describe('buildRoadMarkings', () => {
         'one-way-one-lane',
         'one-way-two-lane',
         'one-way-four-lane',
+        'highway',
     ] as const)(
         'uses a white right edge and yellow left edge for %s',
         (profile) => {
@@ -225,19 +231,18 @@ describe('buildRoadMarkings', () => {
             );
 
             expect(edgeMarkings.map((marking) => marking.color)).toEqual([
-                'white',
                 'yellow',
+                'white',
             ]);
+            // The road runs along +x, so its left side is at negative z.
+            const edgeOffset: number =
+                getRoadWidth(profile) / 2 -
+                (profile === 'highway'
+                    ? HIGHWAY_SHOULDER_WIDTH
+                    : DEFAULT_ROAD_MARKING_STANDARD.edgeInset);
             expect(
                 edgeMarkings.map((marking) => marking.path.points[0].z),
-            ).toEqual(
-                expect.arrayContaining([
-                    -getRoadWidth(profile) / 2 +
-                        DEFAULT_ROAD_MARKING_STANDARD.edgeInset,
-                    getRoadWidth(profile) / 2 -
-                        DEFAULT_ROAD_MARKING_STANDARD.edgeInset,
-                ]),
-            );
+            ).toEqual([-edgeOffset, edgeOffset]);
         },
     );
 
@@ -260,8 +265,8 @@ describe('buildRoadMarkings', () => {
             (marking: SolidRoadLineMarking) => marking.color === 'white',
         );
 
-        expect(yellowEdge?.path.points[0].z).toBeLessThan(0);
-        expect(whiteEdge?.path.points[0].z).toBeGreaterThan(0);
+        expect(yellowEdge?.path.points[0].z).toBeGreaterThan(0);
+        expect(whiteEdge?.path.points[0].z).toBeLessThan(0);
     });
 
     it.each([
@@ -966,9 +971,69 @@ describe('buildRoadMarkings', () => {
         );
 
         expect(edgeMarkings.map((marking) => marking.color)).toEqual([
-            'white',
             'yellow',
+            'white',
         ]);
+    });
+
+    it.each([false, true])(
+        'keeps the edge colours in a bend of a highway (stored in reverse: %s)',
+        (isReversed) => {
+            const segments: RoadNetwork['segments'] = [
+                {
+                    endNodeId: 'bend',
+                    id: 'first',
+                    profile: 'highway',
+                    startNodeId: 'start',
+                },
+                {
+                    endNodeId: 'end',
+                    id: 'second',
+                    profile: 'highway',
+                    startNodeId: 'bend',
+                },
+            ];
+            const edges: readonly SolidRoadLineMarking[] = findMarkings(
+                buildRoadMarkings(
+                    createRoadRenderLayout({
+                        nodes: [
+                            { id: 'start', point: { x: -10, z: 0 } },
+                            { id: 'bend', point: { x: 0, z: 0 } },
+                            { id: 'end', point: { x: 0, z: 10 } },
+                        ],
+                        segments: isReversed
+                            ? [...segments].reverse()
+                            : segments,
+                    }),
+                ),
+                'solid-line',
+            ).filter(({ parent }) => parent.type === 'junction');
+
+            // The road turns right, so the left line is the longer one.
+            expect(edges).toHaveLength(2);
+            const [yellow, white] = ['yellow', 'white'].map(
+                (color) => edges.find((edge) => edge.color === color)!.path,
+            );
+            expect(yellow.endDistance).toBeGreaterThan(white.endDistance);
+        },
+    );
+
+    it('continues the lane line between a highway and a two-lane one-way road', () => {
+        const lines = findMarkings(
+            buildRoadMarkings(
+                createRoadRenderLayout(
+                    createProfileTransitionNetwork(
+                        'highway',
+                        'one-way-two-lane',
+                    ),
+                ),
+            ),
+            'dashed-line',
+        ).filter(({ parent }) => parent.type === 'junction');
+
+        expect(lines).toHaveLength(1);
+        expect(lines[0].color).toBe('white');
+        expect(lines[0].path.points.every(({ z }) => z === 0)).toBe(true);
     });
 
     it('uses white edges and yellow centre markings through a two-way transition', () => {

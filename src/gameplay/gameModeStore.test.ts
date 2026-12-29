@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { NORTH_VILLAGE } from '#/gameplay/northVillage';
+import { NORTH_VILLAGE } from '#/test/fixtures/northVillage';
 import { PINE_CREEK } from '#/gameplay/pineCreek';
 import { useGameModeStore } from '#/gameplay/gameModeStore';
 import { createRoadNetwork } from '#/roads/network';
@@ -17,22 +17,22 @@ afterEach(() => {
 });
 
 describe('game mode switching', () => {
-    it('keeps autonomous lane changes opt-in across both game modes', () => {
+    it('starts with autonomous lane changes and keeps the choice in both game modes', () => {
+        expect(
+            useGameModeStore.getState().isAutonomousLaneChangingEnabled,
+        ).toBe(true);
+
+        useGameModeStore.getState().setAutonomousLaneChangingEnabled(false);
+        useGameModeStore.getState().loadScenario(NORTH_VILLAGE);
         expect(
             useGameModeStore.getState().isAutonomousLaneChangingEnabled,
         ).toBe(false);
 
-        useGameModeStore.getState().setAutonomousLaneChangingEnabled(true);
-        useGameModeStore.getState().loadScenario(NORTH_VILLAGE);
-        expect(
-            useGameModeStore.getState().isAutonomousLaneChangingEnabled,
-        ).toBe(true);
-
         useGameModeStore.getState().returnToSandbox();
         expect(
             useGameModeStore.getState().isAutonomousLaneChangingEnabled,
-        ).toBe(true);
-        useGameModeStore.getState().setAutonomousLaneChangingEnabled(false);
+        ).toBe(false);
+        useGameModeStore.getState().setAutonomousLaneChangingEnabled(true);
     });
 
     it('loads a separate copy of the scenario and preserves Sandbox history', () => {

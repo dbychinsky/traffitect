@@ -84,6 +84,7 @@ export function LaneChangeFixtureScene({
             state.clock.elapsedTime,
             state.camera,
             state.size.height,
+            delta,
         );
         const controlled = vehicles.find(
             (vehicle) => vehicle.id === controlledVehicleId,

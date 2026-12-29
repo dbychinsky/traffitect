@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { NORTH_VILLAGE } from '#/gameplay/northVillage';
+import { NORTH_VILLAGE } from '#/test/fixtures/northVillage';
 import {
     resolveScenarioTrafficLocationPresentations,
     type ScenarioTrafficLocationPresentation,
 } from '#/gameplay/scenarioTrafficPresentation';
 import type { RoadNetwork } from '#/roads/network';
+import {
+    SMALL_TOWN_LOCATIONS,
+    SMALL_TOWN_NETWORK,
+    SMALL_TOWN_PLACES,
+} from '#/traffic/parking/smallTown.fixture';
 import { buildLaneGraph, type LaneGraph } from '#/traffic/lanes/laneGraph';
 
 describe('scenario traffic location presentation', () => {
@@ -39,6 +44,23 @@ describe('scenario traffic location presentation', () => {
                         marker.arrivalAvailable && marker.departureAvailable,
                 ),
         ).toBe(true);
+    });
+
+    it('labels buildings in their middle without access markers', () => {
+        const resolve = (network: RoadNetwork) =>
+            resolveScenarioTrafficLocationPresentations(
+                network,
+                buildLaneGraph(network),
+                SMALL_TOWN_LOCATIONS,
+                SMALL_TOWN_NETWORK,
+                SMALL_TOWN_PLACES,
+            );
+        const [homes] = resolve(SMALL_TOWN_NETWORK);
+
+        expect(homes.accessMarkers).toEqual([]);
+        expect(homes.isAvailable).toBe(true);
+        expect(homes.labelPosition?.x).toBeCloseTo(-19.38);
+        expect(resolve({ nodes: [], segments: [] })[0].isAvailable).toBe(false);
     });
 
     it('moves marker positions with current road nodes without changing location identity', () => {

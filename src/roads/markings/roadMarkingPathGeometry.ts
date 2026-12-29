@@ -1,5 +1,11 @@
 import { calculatePathOffsetPoint } from '#/roads/roadGeometry';
-import { getRoadWidth, type RoadPoint, type RoadProfile } from '#/roads/model';
+import {
+    getRoadProfileDescriptor,
+    getRoadWidth,
+    type RoadPoint,
+    type RoadProfile,
+} from '#/roads/model';
+import { getEdgeLineOffset } from '#/roads/markings/longitudinalMarkingBoundaries';
 import type { RoadMarkingPath } from '#/roads/markings/roadMarkings';
 import type { RoadMarkingStandard } from '#/roads/markings/roadMarkingStandards';
 import type { JunctionBoundarySegment } from '#/roads/roadGeometryTypes';
@@ -141,9 +147,13 @@ export function createTransitionEdgePath(
     standard: RoadMarkingStandard,
 ): readonly RoadPoint[] | null {
     const progresses: readonly number[] = calculatePathProgresses(points);
-    const startOffset: number =
-        getRoadWidth(startProfile) / 2 - standard.edgeInset;
-    const endOffset: number = getRoadWidth(endProfile) / 2 - standard.edgeInset;
+    const [startOffset, endOffset] = [startProfile, endProfile].map((profile) =>
+        getEdgeLineOffset(
+            getRoadWidth(profile) / 2,
+            getRoadProfileDescriptor(profile),
+            standard.edgeInset,
+        ),
+    );
     const edgePoints: readonly RoadPoint[] = points.map(
         (_: RoadPoint, index: number) =>
             calculatePathOffsetPoint(

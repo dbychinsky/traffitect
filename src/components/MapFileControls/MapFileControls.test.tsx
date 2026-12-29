@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MapFileControls } from '#/components/MapFileControls';
 import { useGameModeStore } from '#/gameplay/gameModeStore';
-import { NORTH_VILLAGE } from '#/gameplay/northVillage';
+import { NORTH_VILLAGE } from '#/test/fixtures/northVillage';
 import type { ScenarioDefinition } from '#/gameplay/scenarioDefinition';
 import {
     parseMapFile,

@@ -1,3 +1,4 @@
+import { resetDetailFade } from '#/scene/lod/detailFade';
 import { describe, expect, it } from 'vitest';
 import {
     Color,
@@ -11,6 +12,7 @@ import {
     drawVehicleModels,
     getVehicleBodyIndex,
     hideVehicleModel,
+    keepVehicleDetails,
     setVehicleModelSignals,
     setVehicleModelType,
     type VehicleModelPool,
@@ -37,6 +39,7 @@ import {
 import { SIGNALS_OFF } from '#/traffic/vehicles/signals/vehicleSignals';
 import {
     getVehicleTypeDefinition,
+    VEHICLE_TYPES,
     type VehicleTypeDefinition,
 } from '#/traffic/vehicles/vehicleTypes';
 
@@ -44,7 +47,7 @@ const DETAIL_LEVELS = ['near', 'far', 'minimal'] as const;
 const VIEWPORT_HEIGHT: number = 900;
 /** Camera distances at which a vehicle has the levels 0, 1, and 2. */
 const DISTANCES: readonly number[] = [6, 25, 80];
-const STYLES = (['hatchback', 'sedan'] as const).flatMap((typeId) =>
+const STYLES = Object.values(VEHICLE_TYPES).flatMap(({ id: typeId }) =>
     VEHICLE_BODY_STYLES[typeId].map((style) => ({ style, typeId })),
 );
 const BOUNDS_EPSILON: number = 0.000001;
@@ -84,7 +87,7 @@ describe('vehicleModelFactory', () => {
         };
 
         setVehicleModelSignals(slot, signals, 0);
-        drawVehicleModels(pool, createCamera(), VIEWPORT_HEIGHT);
+        drawVehicleModels(pool, createCamera(), VIEWPORT_HEIGHT, 0);
 
         expect(lamps.brake.getCount()).toBe(1);
         expect(lamps.right.getCount()).toBe(1);
@@ -92,13 +95,13 @@ describe('vehicleModelFactory', () => {
         expect(lamps.headlightFlash.mesh.visible).toBe(false);
 
         // Only the brake lights are large enough for an overview.
-        drawVehicleModels(pool, createCamera(DISTANCES[2]), VIEWPORT_HEIGHT);
+        drawVehicleModels(pool, createCamera(DISTANCES[2]), VIEWPORT_HEIGHT, 0);
 
         expect(lamps.brake.getCount()).toBe(1);
         expect(lamps.right.getCount()).toBe(0);
 
         hideVehicleModel(slot);
-        drawVehicleModels(pool, createCamera(), VIEWPORT_HEIGHT);
+        drawVehicleModels(pool, createCamera(), VIEWPORT_HEIGHT, 0);
 
         expect(slot.lampState).toEqual(VEHICLE_LAMPS_OFF);
         expect(lamps.brake.getCount()).toBe(0);
@@ -181,7 +184,7 @@ describe('vehicleModelFactory', () => {
             );
 
             expect(near).toBeLessThan(9000);
-            expect(far).toBeLessThan(1300);
+            expect(far).toBeLessThan(1350);
             expect(minimal).toBeLessThan(160);
         }
     });
@@ -207,7 +210,7 @@ describe('vehicleModelFactory', () => {
         },
     );
 
-    it('gives the four body styles different silhouettes', () => {
+    it('gives the body styles different silhouettes', () => {
         const heights: Readonly<Record<string, number>> = Object.fromEntries(
             STYLES.map(({ style, typeId }) => [
                 style.id,
@@ -221,10 +224,13 @@ describe('vehicleModelFactory', () => {
             ]),
         );
 
+        expect(heights.coupe).toBeLessThan(heights.sedan);
         expect(heights.sedan).toBeLessThan(heights.hatchback);
         expect(heights.hatchback).toBeLessThan(heights.crossover);
         expect(heights.crossover).toBeLessThan(heights.van);
-        expect(heights.van).toBeLessThan(
+        expect(heights.van).toBeLessThan(heights.bus);
+        expect(heights.bus).toBeLessThan(heights.truck);
+        expect(heights.truck).toBeLessThan(
             SIGNAL_HEAD_HEIGHT - SIGNAL_HEAD_HALF_HEIGHT,
         );
     });
@@ -237,8 +243,8 @@ describe('vehicleModelFactory', () => {
             pool.bodies.styles.sedan[slot.appearance.styleIndex];
 
         DISTANCES.forEach((distance, level) => {
-            slot.detailLevel = null;
-            drawVehicleModels(pool, createCamera(distance), VIEWPORT_HEIGHT);
+            resetDetailFade(slot.detail);
+            drawVehicleModels(pool, createCamera(distance), VIEWPORT_HEIGHT, 0);
 
             expect(getCounts(bodies)).toEqual(
                 [0, 1, 2].map((item) => (item === level ? 1 : 0)),
@@ -248,13 +254,30 @@ describe('vehicleModelFactory', () => {
         });
 
         // A taller viewport shows the same vehicle larger.
-        slot.detailLevel = null;
+        resetDetailFade(slot.detail);
         drawVehicleModels(
             pool,
             createCamera(DISTANCES[1]),
             VIEWPORT_HEIGHT * 4,
+            0,
         );
         expect(getCounts(bodies)).toEqual([1, 0, 0]);
+    });
+
+    it('keeps the transition of a vehicle that moves to another slot', () => {
+        const pool: VehicleModelPool = createVehicleModelPool(2);
+        const [first, second] = pool.slots;
+        setVehicleModelType(first, 'sedan', 'leaving');
+        setVehicleModelType(second, 'sedan', 'staying');
+        const { detail } = second;
+
+        keepVehicleDetails(pool.slots, ['leaving', 'staying']);
+        expect(second.detail).toBe(detail);
+        keepVehicleDetails(pool.slots, ['staying']);
+        setVehicleModelType(first, 'sedan', 'staying');
+
+        expect(first.detail).toBe(detail);
+        expect(second.detail).not.toBe(detail);
     });
 
     it('draws only the shadow of a vehicle behind the camera', () => {
@@ -266,7 +289,7 @@ describe('vehicleModelFactory', () => {
         behind.group.position.set(0, 0, 8);
         hideVehicleModel(hidden);
 
-        drawVehicleModels(pool, createCamera(), VIEWPORT_HEIGHT);
+        drawVehicleModels(pool, createCamera(), VIEWPORT_HEIGHT, 0);
 
         const { appearance } = visible;
         const { bodies, shadows }: VehicleStyleInstances =
@@ -291,7 +314,7 @@ describe('vehicleModelFactory', () => {
             slot.group.position.z = -index * 0.01;
         });
 
-        drawVehicleModels(pool, createCamera(), VIEWPORT_HEIGHT);
+        drawVehicleModels(pool, createCamera(), VIEWPORT_HEIGHT, 0);
 
         const { bodies } =
             pool.bodies.styles.sedan[pool.slots[0].appearance.styleIndex];

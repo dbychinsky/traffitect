@@ -17,38 +17,70 @@ import {
     createWaterTower,
 } from '#/scene/scenery/buildingGeometry';
 import {
+    createAmbulanceStation,
+    createCityHall,
+    createDepartmentStore,
+    createFireStation,
+    createPoliceStation,
+    createSchool,
+    createShop,
+    createSportsField,
+} from '#/scene/scenery/civicBuildingGeometry';
+import {
+    createBirchTree,
     createCreek,
     createDriveway,
     createField,
+    createFootpath,
+    createHomeDriveway,
     createHouseYard,
     createPark,
+    createParkingEntrance,
     createParkingLot,
+    createMapleTree,
     createPineTree,
     createRoundTree,
+    createShopForecourt,
     createShrub,
+    createStationApron,
     createStorageYard,
 } from '#/scene/scenery/groundGeometry';
 
 const BUILDERS: Readonly<
     Record<SceneryKind, (variant: number) => BufferGeometry>
 > = {
+    'ambulance-station': createAmbulanceStation,
+    'birch-tree': createBirchTree,
     bungalow: createBungalow,
     church: createChurch,
+    'city-hall': createCityHall,
     cottage: createCottage,
     creek: createCreek,
+    'department-store': createDepartmentStore,
     diner: createDiner,
     driveway: createDriveway,
     factory: createFactory,
     'family-house': createFamilyHouse,
     field: createField,
+    'fire-station': createFireStation,
+    footpath: createFootpath,
     'gas-station': createGasStation,
+    'home-driveway': createHomeDriveway,
     'house-yard': createHouseYard,
+    'maple-tree': createMapleTree,
     park: createPark,
+    'parking-entrance': createParkingEntrance,
     'parking-lot': createParkingLot,
     'pine-tree': createPineTree,
+    'police-station': createPoliceStation,
     'round-tree': createRoundTree,
+    school: createSchool,
+    shop: createShop,
+    'shop-forecourt': createShopForecourt,
     'shop-row': createShopRow,
     shrub: createShrub,
+    'sports-field': createSportsField,
+    'station-apron': createStationApron,
     'storage-tanks': createStorageTanks,
     'storage-yard': createStorageYard,
     supermarket: createSupermarket,
@@ -59,23 +91,36 @@ const BUILDERS: Readonly<
 
 /** Sizes of the variants of a kind that differ in more than their colours. */
 const VARIANT_SCALES: Partial<Record<SceneryKind, readonly number[]>> = {
+    'birch-tree': [1, 0.82, 1.14],
+    'maple-tree': [1, 0.8, 1.14],
     'pine-tree': [1, 0.76, 1.22],
     'round-tree': [1, 0.78, 1.16],
 };
 
 /** Kinds whose variants have the same shape, so they share their shadows. */
 const SAME_SHAPE_KINDS: ReadonlySet<SceneryKind> = new Set([
+    'birch-tree',
     'bungalow',
     'cottage',
     'family-house',
+    'maple-tree',
     'pine-tree',
     'round-tree',
+    'shop',
     'shrub',
     'warehouse',
 ]);
 
 /** Kinds that are too low to cast a visible shadow. */
-const FLAT_KINDS: ReadonlySet<SceneryKind> = new Set(['creek', 'driveway']);
+const FLAT_KINDS: ReadonlySet<SceneryKind> = new Set([
+    'creek',
+    'driveway',
+    'footpath',
+    'home-driveway',
+    'parking-entrance',
+    'shop-forecourt',
+    'station-apron',
+]);
 
 const models: Map<string, LodModel> = new Map();
 

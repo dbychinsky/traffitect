@@ -5,6 +5,7 @@ import {
     type InstancedMesh,
 } from 'three';
 import { describe, expect, it } from 'vitest';
+import { DETAIL_FADE_SECONDS } from '#/scene/lod/detailFade';
 import {
     createLodInstances,
     type LodInstances,
@@ -39,7 +40,7 @@ describe('createLodInstances', () => {
     it('draws an object at exactly one level for its size', () => {
         LEVEL_DISTANCES.forEach((distance, level) => {
             const instances = create([place(createHouse('house'), 0, 0)]);
-            instances.update(createCamera(distance), VIEWPORT_HEIGHT);
+            instances.update(createCamera(distance), VIEWPORT_HEIGHT, 0);
 
             expect(instances.getLevel(0)).toBe(level);
             expect(getVisibleNames(instances)).toEqual([
@@ -53,15 +54,15 @@ describe('createLodInstances', () => {
         const instances = create([place(createHouse('house'), 0, 0)]);
         const camera: PerspectiveCamera = createCamera(20);
 
-        expect(instances.update(camera, VIEWPORT_HEIGHT)).toBe(true);
+        expect(instances.update(camera, VIEWPORT_HEIGHT, 0)).toBe(true);
         const version: number = getMesh(instances, 'house-0').instanceMatrix
             .version;
 
-        expect(instances.update(camera, VIEWPORT_HEIGHT)).toBe(false);
+        expect(instances.update(camera, VIEWPORT_HEIGHT, 0)).toBe(false);
 
         // The same objects need no new upload after a small movement either.
         camera.position.x += 0.1;
-        expect(instances.update(camera, VIEWPORT_HEIGHT)).toBe(true);
+        expect(instances.update(camera, VIEWPORT_HEIGHT, 0)).toBe(true);
         expect(getMesh(instances, 'house-0').instanceMatrix.version).toBe(
             version,
         );
@@ -74,7 +75,7 @@ describe('createLodInstances', () => {
             place(house, 0, 13),
             place(house, 500, 0),
         ]);
-        instances.update(createCamera(15), VIEWPORT_HEIGHT);
+        instances.update(createCamera(15), VIEWPORT_HEIGHT, 0);
 
         expect(getMesh(instances, 'house-0').count).toBe(1);
         expect(getShadowCount(instances, 'house-shadow')).toBe(2);
@@ -82,7 +83,7 @@ describe('createLodInstances', () => {
 
     it('draws casters only in the shadow pass', () => {
         const instances = create([place(createHouse('house'), 0, 0)]);
-        instances.update(createCamera(15), VIEWPORT_HEIGHT);
+        instances.update(createCamera(15), VIEWPORT_HEIGHT, 0);
 
         const shadow: InstancedMesh = getMesh(instances, 'house-shadow');
         expect(shadow.castShadow).toBe(true);
@@ -95,7 +96,7 @@ describe('createLodInstances', () => {
             place(createHouse('red', 'house'), 0, 0),
             place(createHouse('blue', 'house'), 2, 0),
         ]);
-        instances.update(createCamera(15), VIEWPORT_HEIGHT);
+        instances.update(createCamera(15), VIEWPORT_HEIGHT, 0);
 
         expect(getVisibleNames(instances)).toEqual([
             'blue-0',
@@ -112,11 +113,36 @@ describe('createLodInstances', () => {
             place(createHouse('post', 'square'), 2, 0),
             place(createHouse('post', 'square'), 4, 0),
         ]);
-        instances.update(createCamera(15), VIEWPORT_HEIGHT);
+        instances.update(createCamera(15), VIEWPORT_HEIGHT, 0);
 
         expect(getMesh(instances, 'post-0').count).toBe(3);
         expect(getShadowCount(instances, 'round-shadow')).toBe(1);
         expect(getShadowCount(instances, 'square-shadow')).toBe(2);
+    });
+
+    it('dissolves one level into the next one', () => {
+        const instances = create([place(createHouse('house'), 0, 0)]);
+        const camera: PerspectiveCamera = createCamera(LEVEL_DISTANCES[1]);
+        settle(instances, createCamera(LEVEL_DISTANCES[0]));
+
+        instances.update(camera, VIEWPORT_HEIGHT, 0);
+        expect(getVisibleNames(instances)).toEqual([
+            'house-0-fade',
+            'house-1-fade',
+            'house-shadow',
+        ]);
+
+        // The transition continues while the camera stands still.
+        expect(
+            instances.update(camera, VIEWPORT_HEIGHT, DETAIL_FADE_SECONDS / 4),
+        ).toBe(true);
+        expect(getFade(instances, 'house-1-fade')).toBeCloseTo(0.25);
+        expect(getFade(instances, 'house-0-fade')).toBeCloseTo(0.25 - 2);
+
+        instances.update(camera, VIEWPORT_HEIGHT, DETAIL_FADE_SECONDS);
+        expect(getVisibleNames(instances)).toEqual(['house-1', 'house-shadow']);
+        instances.update(camera, VIEWPORT_HEIGHT, 0);
+        expect(instances.update(camera, VIEWPORT_HEIGHT, 0)).toBe(false);
     });
 
     it('hides tiny objects, and their shadows even earlier', () => {
@@ -125,11 +151,11 @@ describe('createLodInstances', () => {
         );
         const instances = create([place(tiny, 0, 0)]);
 
-        instances.update(createCamera(15), VIEWPORT_HEIGHT);
+        settle(instances, createCamera(15));
         expect(getVisibleNames(instances)).toEqual(['tiny-0', 'tiny-shadow']);
-        instances.update(createCamera(85), VIEWPORT_HEIGHT);
+        settle(instances, createCamera(85));
         expect(getVisibleNames(instances)).toEqual(['tiny-2']);
-        instances.update(createCamera(300), VIEWPORT_HEIGHT);
+        settle(instances, createCamera(300));
         expect(getVisibleNames(instances)).toEqual([]);
     });
 
@@ -143,7 +169,7 @@ describe('createLodInstances', () => {
             },
         );
         const getScale = (distance: number, name: string): number => {
-            instances.update(createCamera(distance), VIEWPORT_HEIGHT);
+            settle(instances, createCamera(distance));
             const matrix: Matrix4 = new Matrix4();
             getMesh(instances, name).getMatrixAt(0, matrix);
             expect(matrix.elements[12]).toBe(3);
@@ -161,6 +187,12 @@ function create(objects: readonly LodObject[]): LodInstances {
         material: new MeshBasicMaterial(),
         name: 'test',
     });
+}
+
+/** Shows the objects after all transitions have finished. */
+function settle(instances: LodInstances, camera: PerspectiveCamera): void {
+    instances.update(camera, VIEWPORT_HEIGHT, 1);
+    instances.update(camera, VIEWPORT_HEIGHT, 1);
 }
 
 function createHouse(key: string, shadowKey: string = key): LodModel {
@@ -202,6 +234,10 @@ function getVisibleNames({ group }: LodInstances): readonly string[] {
         .filter((child) => child.visible)
         .map((child) => child.name)
         .sort();
+}
+
+function getFade(instances: LodInstances, name: string): number {
+    return getMesh(instances, name).geometry.getAttribute('detailFade').getX(0);
 }
 
 /** Returns the number of instances that the shadow pass would draw. */

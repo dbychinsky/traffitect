@@ -24,18 +24,18 @@ describe('GameModeMenu', () => {
             screen.getByRole('button', { name: 'Game mode: Sandbox' }),
         );
         fireEvent.click(
-            screen.getByRole('button', { name: 'Load North Village' }),
+            screen.getByRole('button', { name: 'Load Pine Creek' }),
         );
 
         expect(
-            screen.getByRole('button', { name: 'Game mode: North Village' }),
+            screen.getByRole('button', { name: 'Game mode: Pine Creek' }),
         ).toHaveAttribute('aria-expanded', 'false');
         expect(
             screen.queryByRole('region', { name: 'Game mode' }),
         ).not.toBeInTheDocument();
     });
 
-    it('offers Pine Creek and North Village as separate maps', () => {
+    it('offers every bundled scenario as a separate map', () => {
         vi.spyOn(window, 'confirm').mockReturnValue(true);
         render(<TestMenu />);
         fireEvent.click(
@@ -46,7 +46,7 @@ describe('GameModeMenu', () => {
             screen
                 .getAllByRole('button', { name: /^Load / })
                 .map((button) => button.textContent),
-        ).toEqual(['Load Pine Creek', 'Load North Village']);
+        ).toEqual(['Load Pine Creek']);
         fireEvent.click(
             screen.getByRole('button', { name: 'Load Pine Creek' }),
         );
@@ -61,7 +61,7 @@ describe('GameModeMenu', () => {
             screen.getByRole('button', { name: 'Game mode: Sandbox' }),
         );
         fireEvent.pointerDown(
-            screen.getByRole('button', { name: 'Load North Village' }),
+            screen.getByRole('button', { name: 'Load Pine Creek' }),
         );
         expect(
             screen.getByRole('region', { name: 'Game mode' }),
@@ -80,7 +80,7 @@ describe('GameModeMenu', () => {
             screen.getByRole('button', { name: 'Game mode: Sandbox' }),
         );
         const loadButton = screen.getByRole('button', {
-            name: 'Load North Village',
+            name: 'Load Pine Creek',
         });
         fireEvent.click(loadButton);
         expect(loadButton).toBeInTheDocument();

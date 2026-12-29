@@ -52,6 +52,13 @@ export interface ScenarioTrafficLocation {
     readonly capabilities: TrafficLocationCapabilities;
     readonly displayName: string;
     readonly id: TrafficLocationId;
+    /**
+     * Scenery objects with parking spaces where trips start and end.
+     *
+     * A residential location owns one car for each of its spaces. A location
+     * with this list does not use its access points.
+     */
+    readonly parkingIds?: readonly string[];
     readonly type: TrafficLocationType;
 }
 

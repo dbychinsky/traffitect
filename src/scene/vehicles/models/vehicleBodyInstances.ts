@@ -6,14 +6,21 @@ import {
     MeshBasicMaterial,
     Sphere,
     type Camera,
+    type Material,
     type MeshLambertMaterial,
     type Object3D,
 } from 'three';
+import { advanceDetailFade, type DetailFade } from '#/scene/lod/detailFade';
 import {
     selectDetailLevel,
     VEHICLE_DETAIL_LIMITS,
     type DetailLevel,
 } from '#/scene/lod/detailLevels';
+import {
+    createFadeBatch,
+    createFadeMaterial,
+    type FadeBatch,
+} from '#/scene/lod/fadeBatch';
 import {
     createInstanceBatch,
     createShadowBatch,
@@ -56,7 +63,7 @@ import {
 /** Largest number of detailed vehicles. It limits the cost of a dense jam. */
 export const MAXIMUM_DETAILED_VEHICLES: number = 100;
 /** Radius around a vehicle for the visibility test. */
-const VISIBILITY_RADIUS: number = 0.6;
+const VISIBILITY_RADIUS: number = 1.1;
 
 /** Extent of the contact shadow beyond the footprint. */
 const CONTACT_SHADOW_MARGIN: number = 0.045;
@@ -75,6 +82,8 @@ export interface VehicleAppearance {
 /** Contains the batches of one body style. */
 export interface VehicleStyleInstances {
     readonly bodies: Readonly<Record<DetailLevel, InstanceBatch>>;
+    /** Contains the bodies whose level is changing. */
+    readonly fadingBodies: Readonly<Record<DetailLevel, FadeBatch>>;
     readonly id: VehicleBodyStyleId;
     readonly lamps: Readonly<Record<VehicleLampId, InstanceBatch>>;
     readonly shadows: {
@@ -85,7 +94,7 @@ export interface VehicleStyleInstances {
 
 /** Draws all vehicles of a pool with a few instanced draw calls. */
 export interface VehicleBodyInstances {
-    readonly batches: readonly InstanceBatch[];
+    readonly batches: readonly Omit<InstanceBatch, 'add'>[];
     readonly contactShadows: Readonly<Record<VehicleTypeId, InstanceBatch>>;
     readonly group: Group;
     readonly styles: Readonly<
@@ -97,8 +106,8 @@ export interface VehicleBodyInstances {
 /** Contains one vehicle to draw in the current frame. */
 export interface DrawnVehicle {
     readonly appearance: VehicleAppearance;
-    /** Keeps the level of the previous frame, or null for a new vehicle. */
-    detailLevel: DetailLevel | null;
+    /** Keeps the detail level of the previous frame. */
+    detail: DetailFade;
     /** Places the vehicle in the pool. */
     readonly group: Object3D;
     readonly lampState: VehicleLampState;
@@ -123,6 +132,8 @@ export function createVehicleBodyInstances(
     const material: MeshLambertMaterial = createVehicleBodyMaterial();
     const simpleMaterial: MeshLambertMaterial =
         createVehicleBodyMaterial('simple');
+    const fadeMaterial: Material = createFadeMaterial(material);
+    const simpleFadeMaterial: Material = createFadeMaterial(simpleMaterial);
     const lampMaterials: VehicleSignalLampMaterials =
         createVehicleSignalLampMaterials();
     const contactMaterial: MeshBasicMaterial = new MeshBasicMaterial({
@@ -135,8 +146,10 @@ export function createVehicleBodyInstances(
     });
     const group: Group = new Group();
     group.name = 'vehicle-bodies';
-    const batches: InstanceBatch[] = [];
-    const add = (batch: InstanceBatch): InstanceBatch => {
+    const batches: Omit<InstanceBatch, 'add'>[] = [];
+    const add = <Batch extends InstanceBatch | FadeBatch>(
+        batch: Batch,
+    ): Batch => {
         batches.push(batch);
         group.add(batch.mesh);
 
@@ -173,6 +186,23 @@ export function createVehicleBodyInstances(
 
             return batch;
         };
+        const createFadingBody = (
+            geometry: BufferGeometry,
+            level: DetailLevel,
+        ): FadeBatch => {
+            const batch: FadeBatch = add(
+                createFadeBatch(
+                    geometry,
+                    level === 0 ? fadeMaterial : simpleFadeMaterial,
+                    capacity,
+                    { name: `${id}-${GEOMETRY_LEVELS[level]}-fade` },
+                ),
+            );
+            batch.mesh.setColorAt(0, PAINTS[0]);
+
+            return batch;
+        };
+        const detailed: BufferGeometry = createGeometry(0);
         const lampGeometries: VehicleSignalLampGeometries =
             createVehicleSignalLampGeometries(style, definition);
         const createLamp = (lamp: VehicleLampId): InstanceBatch =>
@@ -187,9 +217,14 @@ export function createVehicleBodyInstances(
 
         return {
             bodies: {
-                0: createBody(createGeometry(0), 0),
+                0: createBody(detailed, 0),
                 1: createBody(reduced, 1),
                 2: createBody(minimal, 2),
+            },
+            fadingBodies: {
+                0: createFadingBody(detailed, 0),
+                1: createFadingBody(reduced, 1),
+                2: createFadingBody(minimal, 2),
             },
             id,
             lamps: {
@@ -228,16 +263,26 @@ export function createVehicleBodyInstances(
 
     return {
         batches,
-        contactShadows: {
-            hatchback: createContactShadow(VEHICLE_TYPES.hatchback),
-            sedan: createContactShadow(VEHICLE_TYPES.sedan),
-        },
+        contactShadows: mapVehicleTypes(createContactShadow),
         group,
-        styles: {
-            hatchback: createStyles(VEHICLE_TYPES.hatchback),
-            sedan: createStyles(VEHICLE_TYPES.sedan),
-        },
+        styles: mapVehicleTypes(createStyles),
         view: createLodView(),
+    };
+}
+
+/** Creates one value for every vehicle type. */
+function mapVehicleTypes<Value>(
+    create: (definition: VehicleTypeDefinition) => Value,
+): Readonly<Record<VehicleTypeId, Value>> {
+    const { bus, coupe, hatchback, minivan, sedan, truck } = VEHICLE_TYPES;
+
+    return {
+        bus: create(bus),
+        coupe: create(coupe),
+        hatchback: create(hatchback),
+        minivan: create(minivan),
+        sedan: create(sedan),
+        truck: create(truck),
     };
 }
 
@@ -252,6 +297,7 @@ export function drawVehicleBodies(
     vehicles: Iterable<DrawnVehicle>,
     camera: Camera,
     viewportHeight: number,
+    deltaSeconds: number,
 ): void {
     const { batches, group, view } = instances;
     for (const batch of batches) batch.reset();
@@ -265,18 +311,24 @@ export function drawVehicleBodies(
         const { appearance, group: model } = vehicle;
         model.updateMatrix();
         bounds.center.copy(model.position).applyMatrix4(group.matrixWorld);
-        const level: DetailLevel = selectDetailLevel(
-            getPixelsPerUnit(view, bounds.center),
-            VEHICLE_DETAIL_LIMITS,
-            vehicle.detailLevel,
+        const { detail } = vehicle;
+        const isVisible: boolean = view.frustum.intersectsSphere(bounds);
+        const level: DetailLevel = advanceDetailFade(
+            detail,
+            selectDetailLevel(
+                getPixelsPerUnit(view, bounds.center),
+                VEHICLE_DETAIL_LIMITS,
+                detail.level,
+            ),
+            deltaSeconds,
+            isVisible,
         );
-        vehicle.detailLevel = level;
         // A vehicle outside the view can still cast a visible shadow.
         if (canCastShadow(view, bounds)) {
             const { shadows } = getStyle(instances, appearance);
             (level === 2 ? shadows.far : shadows.near).add(model.matrix);
         }
-        if (!view.frustum.intersectsSphere(bounds)) continue;
+        if (!isVisible) continue;
 
         drawLamps(instances, vehicle, level);
         if (level < 2) {
@@ -284,19 +336,19 @@ export function drawVehicleBodies(
                 model.matrix,
             );
         }
-        if (level === 0) {
+        if (level === 0 || detail.previous === 0) {
             closeVehicles.push({
                 distance: view.eye.distanceTo(bounds.center),
                 vehicle,
             });
         } else {
-            drawBody(instances, vehicle, level);
+            drawBody(instances, vehicle);
         }
     }
 
     closeVehicles.sort((a, b) => a.distance - b.distance);
     closeVehicles.forEach(({ vehicle }, index) =>
-        drawBody(instances, vehicle, index < MAXIMUM_DETAILED_VEHICLES ? 0 : 1),
+        drawBody(instances, vehicle, index >= MAXIMUM_DETAILED_VEHICLES),
     );
     for (const batch of batches) batch.commit();
 }
@@ -310,13 +362,21 @@ function getStyle(
 
 function drawBody(
     instances: VehicleBodyInstances,
-    { appearance, group }: DrawnVehicle,
-    level: DetailLevel,
+    { appearance, detail, group }: DrawnVehicle,
+    isReduced: boolean = false,
 ): void {
-    getStyle(instances, appearance).bodies[level].add(
-        group.matrix,
-        PAINTS[appearance.paintIndex],
-    );
+    const { bodies, fadingBodies } = getStyle(instances, appearance);
+    const paint: Color = PAINTS[appearance.paintIndex];
+    const level: DetailLevel = detail.level ?? 0;
+    if (isReduced) {
+        bodies[1].add(group.matrix, paint);
+    } else if (detail.previous === null) {
+        bodies[level].add(group.matrix, paint);
+    } else {
+        const { previous, progress } = detail;
+        fadingBodies[level].add(group.matrix, progress, 'in', paint);
+        fadingBodies[previous].add(group.matrix, progress, 'out', paint);
+    }
 }
 
 function drawLamps(

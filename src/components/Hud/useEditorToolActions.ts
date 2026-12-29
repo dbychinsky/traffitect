@@ -134,6 +134,9 @@ export function useEditorToolActions(
             useRoadEditorStore
                 .getState()
                 .selectCrosswalkEditMode('place-crosswalk');
+        } else if (tool.id === 'sign-speed-limit') {
+            const editor = useRoadEditorStore.getState();
+            editor.selectSpeedLimitTool(editor.selectedSpeedLimit);
         } else if (tool.id === 'demolish-road') {
             selectRoadRemovalTool();
         } else if (tool.id === 'demolish-depot') {

@@ -36,7 +36,7 @@ describe('road marking standards', () => {
         expect(
             DEFAULT_ROAD_MARKING_STANDARD.profileMarkings['one-way-two-lane']
                 .edgeColors,
-        ).toEqual(['white', 'yellow']);
+        ).toEqual(['yellow', 'white']);
         expect(DEFAULT_ROAD_MARKING_STANDARD.profileTransition).toEqual({
             dividerColor: 'white',
             narrowCentrePattern: 'solid',

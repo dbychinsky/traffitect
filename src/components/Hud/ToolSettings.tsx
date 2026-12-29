@@ -4,6 +4,7 @@ import { HudPanel } from '#/components/Hud/HudPanel';
 import {
     getRoadProfileLaneCount,
     isAsymmetricRoadProfile,
+    isHighwayProfile,
     isOneWayRoadProfile,
     type RoadProfile,
 } from '#/roads/model';
@@ -46,7 +47,12 @@ import {
 } from '#/state/trafficControlMarkingEditing';
 import { SnappingControl } from '#/components/RoadToolbar/SnappingControl';
 import styles from './EditorHud.module.css';
-import type { RoadNetwork } from '#/roads/network';
+import type { RoadNetwork, RoadSegment } from '#/roads/network';
+import {
+    DEFAULT_SPEED_LIMITS,
+    getRoadSpeedLimit,
+    SPEED_LIMITS,
+} from '#/roads/speedLimits';
 import type { PavementWordEditorMode } from '#/state/roadEditorStore';
 import { getLaneMovementConfiguration } from '#/roads/markings/roadMarkingConfiguration';
 import {
@@ -181,6 +187,9 @@ export function ToolSettings({
         (selectedTool === 'sign-stop' || selectedTool === 'sign-yield')
     ) {
         return <SignSettings layout={layout} />;
+    }
+    if (category === 'signs' && selectedTool === 'sign-speed-limit') {
+        return <SpeedLimitSettings layout={layout} />;
     }
     return null;
 }
@@ -631,6 +640,7 @@ function RoadSettings({
                             ariaLabel="Two-way road"
                             icon="two-way"
                             isActive={!isOneWayRoadProfile(selectedRoadProfile)}
+                            isDisabled={isHighwayProfile(selectedRoadProfile)}
                             onClick={() => {
                                 if (isOneWayRoadProfile(selectedRoadProfile)) {
                                     toggleOneWayRoad();
@@ -643,7 +653,8 @@ function RoadSettings({
                             isActive={isOneWayRoadProfile(selectedRoadProfile)}
                             isDisabled={
                                 selectedRoadProfile === 'one-way-one-lane' ||
-                                isAsymmetricRoadProfile(selectedRoadProfile)
+                                isAsymmetricRoadProfile(selectedRoadProfile) ||
+                                isHighwayProfile(selectedRoadProfile)
                             }
                             onClick={toggleOneWayRoad}
                         />
@@ -1166,6 +1177,69 @@ function SignSettings({
                     Remove
                 </ActionButton>
             </div>
+        </SettingsPanel>
+    );
+}
+
+function SpeedLimitSettings({
+    layout,
+}: {
+    readonly layout: 'desktop' | 'mobile';
+}): ReactElement {
+    const speedLimit: number | null = useRoadEditorStore(
+        (state) => state.selectedSpeedLimit,
+    );
+    const selectSpeedLimit = useRoadEditorStore(
+        (state) => state.selectSpeedLimitTool,
+    );
+    const hoveredRoad: RoadSegment | undefined = useRoadEditorStore((state) =>
+        state.network.segments.find(
+            ({ id }) => id === state.hoveredRoadSegment?.segmentId,
+        ),
+    );
+    // Without a limit, the buttons start at a residential street.
+    const index: number = SPEED_LIMITS.indexOf(
+        speedLimit ?? DEFAULT_SPEED_LIMITS['two-lane'],
+    );
+
+    return (
+        <SettingsPanel layout={layout} title="Speed limit">
+            <div className={styles.segmented}>
+                <ActionButton
+                    isActive={false}
+                    isDisabled={index === 0}
+                    label="Lower speed limit"
+                    onClick={() => selectSpeedLimit(SPEED_LIMITS[index - 1])}
+                >
+                    −
+                </ActionButton>
+                <output
+                    aria-label="Selected speed limit"
+                    className={styles.segmentLabel}
+                >
+                    {speedLimit === null ? 'Road type' : `${speedLimit} mph`}
+                </output>
+                <ActionButton
+                    isActive={false}
+                    isDisabled={index === SPEED_LIMITS.length - 1}
+                    label="Raise speed limit"
+                    onClick={() => selectSpeedLimit(SPEED_LIMITS[index + 1])}
+                >
+                    +
+                </ActionButton>
+                <ActionButton
+                    isActive={speedLimit === null}
+                    label="Use the limit of the road type"
+                    onClick={() => selectSpeedLimit(null)}
+                >
+                    Auto
+                </ActionButton>
+            </div>
+            <p className={styles.crosswalkInstruction} role="status">
+                {hoveredRoad === undefined
+                    ? 'Select a road.'
+                    : `This road: ${getRoadSpeedLimit(hoveredRoad)} mph.`}
+            </p>
         </SettingsPanel>
     );
 }

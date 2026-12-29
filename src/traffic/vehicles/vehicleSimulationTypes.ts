@@ -1,3 +1,4 @@
+import type { VehicleDriver } from '#/traffic/vehicles/vehicleDrivers';
 import type { VehicleTypeId } from '#/traffic/vehicles/vehicleTypes';
 import type { TrafficSign } from '#/roads/trafficSigns';
 import type { ApproachControl } from '#/roads/markings/roadMarkingConfiguration';
@@ -13,6 +14,18 @@ import type {
     JunctionTrafficSignalController,
     TrafficSignalRightOnRedPolicy,
 } from '#/traffic/signals/trafficSignalProgram';
+
+/**
+ * Describes a trip that starts or ends at a parking space beside the road.
+ */
+export interface VehicleTripOptions {
+    /** Speed at the end of the route, where the vehicle turns off the road. */
+    readonly arrivalSpeed?: number;
+    /** Time in which the vehicle still moves from its parking space. */
+    readonly departureHoldSeconds?: number;
+    /** Without a driver, the vehicle keeps the speed of the simulation. */
+    readonly driver?: VehicleDriver;
+}
 
 /**
  * Reports junction admission and clearance events collected by the simulation.

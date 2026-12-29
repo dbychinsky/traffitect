@@ -13,7 +13,7 @@ export interface ShadowView {
 export const SUN_DIRECTION: Vector3 = new Vector3(-0.5, 0.95, 0.42).normalize();
 
 /** Depth of the shadow camera, which covers every object above the ground. */
-export const SHADOW_CAMERA_DEPTH: number = 220;
+export const SHADOW_CAMERA_DEPTH: number = 440;
 
 /** Size of the shadow area above which small shadows lose their details. */
 const OVERVIEW_HALF_SIZE: number = 75;

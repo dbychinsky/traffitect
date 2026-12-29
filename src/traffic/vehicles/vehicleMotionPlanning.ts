@@ -1,6 +1,8 @@
 import type { Vehicle, VehicleId } from '#/traffic/vehicles/vehicleModel';
 import {
     DISTANCE_EPSILON,
+    FLOW_BRAKING_DECELERATION,
+    FLOW_GAP_RECOVERY_SHARE,
     JUNCTION_STOP_FRONT_GAP,
     MAX_FOLLOWING_GAP_VARIATION,
 } from '#/traffic/vehicles/vehicleSimulationConstants';
@@ -74,6 +76,36 @@ export function calculateTargetSpeed(
     return Math.min(
         vehicle.desiredSpeed,
         Math.sqrt(Math.max(safeSpeedSquared, 0)),
+        calculateFlowSpeed(
+            vehicle.headwaySeconds,
+            leader.runtime.currentVehicle.speed,
+            stoppingGap,
+        ),
+    );
+}
+
+/**
+ * Returns the speed at which a driver joins the flow behind a vehicle.
+ *
+ * A faster driver slows down early and then keeps the speed of the vehicle
+ * ahead. Without this, it would brake late and speed up again all the time.
+ */
+function calculateFlowSpeed(
+    headwaySeconds: number | undefined,
+    leaderSpeed: number,
+    gap: number,
+): number {
+    if (headwaySeconds === undefined) return Number.POSITIVE_INFINITY;
+
+    const headway: number = leaderSpeed * headwaySeconds;
+    if (gap < headway) {
+        return (
+            leaderSpeed * (1 - FLOW_GAP_RECOVERY_SHARE * (1 - gap / headway))
+        );
+    }
+
+    return Math.sqrt(
+        leaderSpeed ** 2 + 2 * FLOW_BRAKING_DECELERATION * (gap - headway),
     );
 }
 

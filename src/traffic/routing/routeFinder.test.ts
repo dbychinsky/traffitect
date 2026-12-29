@@ -515,6 +515,7 @@ function createLane(id: string, segmentId: string): Lane {
         index: 0,
         segmentId,
         roadProfile: 'two-lane',
+        speedLimit: 2,
         startNodeId: `${segmentId}-start`,
         width: 0.625,
     };

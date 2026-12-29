@@ -1,4 +1,9 @@
-import type { ReactElement } from 'react';
+import { useMemo, type ReactElement } from 'react';
+import { useGameModeStore } from '#/gameplay/gameModeStore';
+import {
+    resolveTrafficVolume,
+    type TrafficVolume,
+} from '#/gameplay/trafficVolume';
 import {
     useVehicleDemoStore,
     type VehicleDemoCommand,
@@ -69,6 +74,12 @@ export function RouteControls({
     );
     const isLeaderStopped: boolean = useVehicleDemoStore(
         (state) => state.leaderStopped,
+    );
+    const gameMode = useGameModeStore((state) => state.mode);
+    const scenario = useGameModeStore((state) => state.scenario);
+    const volume: TrafficVolume = useMemo(
+        () => resolveTrafficVolume(gameMode === 'scenario' ? scenario : null),
+        [gameMode, scenario],
     );
     const vehicleStatus: VehicleDemoStatus = useVehicleDemoStore(
         (state) => state.status,
@@ -147,6 +158,7 @@ export function RouteControls({
                     canResume={canResume}
                     isGenerating={isAutomaticTrafficEnabled}
                     trafficIntensity={trafficIntensity}
+                    volume={volume}
                     onReset={() => requestCommand('reset')}
                     onPauseResume={() =>
                         requestCommand(canPause ? 'pause' : 'resume')

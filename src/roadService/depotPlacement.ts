@@ -1,4 +1,4 @@
-import type { RoadPoint } from '#/roads/model';
+import { isHighwayProfile, type RoadPoint } from '#/roads/model';
 import {
     findNearestRoadSegment,
     type RoadNetwork,
@@ -127,7 +127,8 @@ export function proposeDepotPlacement(
  * Connects the gates with the road in front of them.
  *
  * The result depends only on the current roads, so it stays correct after
- * splits, removals, and Undo. A gate without a road has no driveway.
+ * splits, removals, and Undo. A gate without a road has no driveway, and a
+ * highway has no driveways.
  */
 export function resolveDepotDriveways(
     network: RoadNetwork,
@@ -146,10 +147,16 @@ export function resolveDepotDriveways(
             interpolatePoint(roadLeft, roadRight, 0.5),
         );
 
-        return road === null
+        return road === null || isHighwaySegment(network, road.segmentId)
             ? []
             : [{ gate, kind: gate.kind, road, roadLeft, roadRight }];
     });
+}
+
+function isHighwaySegment(network: RoadNetwork, segmentId: string): boolean {
+    return network.segments.some(
+        ({ id, profile }) => id === segmentId && isHighwayProfile(profile),
+    );
 }
 
 /**

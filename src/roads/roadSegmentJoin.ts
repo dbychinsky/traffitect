@@ -1,6 +1,7 @@
 import type { RoadPoint } from '#/roads/model';
 import type { RoadSegment } from '#/roads/network';
 import { getQuadraticCurvePoint } from '#/roads/roadCurveIntersections';
+import { getRoadSpeedLimit } from '#/roads/speedLimits';
 import {
     calculateDistance,
     dotProduct,
@@ -8,6 +9,17 @@ import {
     projectPointOntoSegment,
     subtractPoints,
 } from '#/roads/roadNetworkPrimitives';
+
+/** Returns the data that a part of a road shares with the complete road. */
+export function getKeptSegmentData({
+    isTurningCircle,
+    speedLimit,
+}: RoadSegment): Pick<RoadSegment, 'isTurningCircle' | 'speedLimit'> {
+    return {
+        ...(isTurningCircle ? { isTurningCircle } : {}),
+        ...(speedLimit === undefined ? {} : { speedLimit }),
+    };
+}
 
 /** Two roads continue each other when no point moves farther than this. */
 const JOIN_TOLERANCE: number = 0.01;
@@ -32,7 +44,9 @@ export function joinRoadSegments(
     if (
         first.endNodeId !== second.startNodeId ||
         first.startNodeId === second.endNodeId ||
-        first.profile !== second.profile
+        first.profile !== second.profile ||
+        first.isTurningCircle !== second.isTurningCircle ||
+        getRoadSpeedLimit(first) !== getRoadSpeedLimit(second)
     ) {
         return null;
     }
@@ -42,6 +56,7 @@ export function joinRoadSegments(
         id: first.id,
         profile: first.profile,
         startNodeId: first.startNodeId,
+        ...getKeptSegmentData(first),
     };
 
     if (first.controlPoint === undefined && second.controlPoint === undefined) {

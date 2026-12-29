@@ -1,9 +1,6 @@
 import type { ChangeEvent, ReactElement } from 'react';
-import {
-    TRAFFIC_INTENSITY_INTERVAL_SECONDS,
-    type TrafficIntensity,
-} from '#/state/vehicleDemoStore';
-import { MAXIMUM_AUTOMATIC_VEHICLE_COUNT } from '#/traffic/vehicles/automaticTrafficGenerator';
+import { type TrafficIntensity } from '#/state/vehicleDemoStore';
+import type { TrafficVolume } from '#/gameplay/trafficVolume';
 import styles from './RouteControls.module.css';
 
 const TRAFFIC_INTENSITY_OPTIONS: readonly TrafficIntensity[] = [
@@ -24,6 +21,7 @@ interface AutomaticTrafficControlsProps {
     readonly canResume: boolean;
     readonly isGenerating: boolean;
     readonly trafficIntensity: TrafficIntensity;
+    readonly volume: TrafficVolume;
     readonly onIntensityChange: (intensity: TrafficIntensity) => void;
     readonly onPauseResume: () => void;
     readonly onReset: () => void;
@@ -38,14 +36,14 @@ export function AutomaticTrafficControls({
     canResume,
     isGenerating,
     trafficIntensity,
+    volume,
     onIntensityChange,
     onPauseResume,
     onReset,
     onStart,
     onStop,
 }: AutomaticTrafficControlsProps): ReactElement {
-    const intervalSeconds: number =
-        TRAFFIC_INTENSITY_INTERVAL_SECONDS[trafficIntensity];
+    const intervalSeconds: number = volume.intervalSeconds[trafficIntensity];
     const intensityIndex: number =
         TRAFFIC_INTENSITY_OPTIONS.indexOf(trafficIntensity);
 
@@ -53,7 +51,7 @@ export function AutomaticTrafficControls({
         <div className={styles.automaticControls}>
             <p className={styles.automaticSummary}>
                 Active vehicles: {activeVehicleCount} /{' '}
-                {MAXIMUM_AUTOMATIC_VEHICLE_COUNT}
+                {volume.maximumVehicleCount}
             </p>
             <label className={styles.intensity}>
                 <span className={styles.selectionLabel}>Intensity</span>

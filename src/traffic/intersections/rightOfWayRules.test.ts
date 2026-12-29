@@ -47,6 +47,7 @@ describe('road priority weights', () => {
             'asymmetric-2-forward-3-backward',
             'asymmetric-3-forward-2-backward',
             'four-lane',
+            'highway',
             'one-way-four-lane',
             'one-way-one-lane',
             'one-way-two-lane',
@@ -186,6 +187,7 @@ function createLane(id: string, roadProfile: RoadProfile): Lane {
         index: 0,
         roadProfile,
         segmentId: `${id}:segment`,
+        speedLimit: 2,
         startNodeId: `${id}:start`,
         width: 0.625,
     };

@@ -1,7 +1,13 @@
 /**
  * Farthest distance that the camera renders.
  */
-export const CAMERA_FAR_CLIP: number = 400;
+export const CAMERA_FAR_CLIP: number = 800;
+/**
+ * Nearest distance that the camera renders.
+ *
+ * A larger value keeps thin road layers apart on a distant overview.
+ */
+export const CAMERA_NEAR_CLIP: number = 0.3;
 /**
  * Vertical field of view of the camera in degrees.
  */
@@ -25,7 +31,7 @@ export const CAMERA_MIN_DISTANCE: number = 4;
 /**
  * Farthest allowed distance from the camera to its target.
  */
-export const CAMERA_MAX_DISTANCE: number = 90;
+export const CAMERA_MAX_DISTANCE: number = 180;
 /**
  * Smallest allowed polar angle in radians, the steepest top-down view.
  */
@@ -65,7 +71,7 @@ export const CAMERA_KEYBOARD_ROTATION_SPEED: number = Math.PI / 2;
 /**
  * Highest keyboard movement speed in scene metres per second.
  */
-export const CAMERA_MAX_MOVE_SPEED: number = 12;
+export const CAMERA_MAX_MOVE_SPEED: number = 24;
 /**
  * Lowest keyboard movement speed in scene metres per second.
  */

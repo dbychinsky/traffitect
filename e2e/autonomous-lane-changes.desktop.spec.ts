@@ -29,6 +29,8 @@ const MINIMUM_SECONDS_BETWEEN_LANE_CHANGES: number = 1;
 
 test.use({ video: 'on', trace: 'on' });
 
+const NEW_ROAD_EXIT_LANE_ID: string = 'segment-2:forward:0';
+
 test('Sandbox preserves active destinations and traffic during toggles and road edits', async ({
     page,
 }, testInfo) => {
@@ -40,7 +42,8 @@ test('Sandbox preserves active destinations and traffic during toggles and road 
     const autonomousLaneChanges = page.getByRole('checkbox', {
         name: AUTONOMOUS_LANE_CHANGE_LABEL,
     });
-    await expect(autonomousLaneChanges).not.toBeChecked();
+    await expect(autonomousLaneChanges).toBeChecked();
+    await autonomousLaneChanges.uncheck();
     await selectRoadTool(page, 'Four-lane road');
     await constructRoad(
         page,
@@ -114,7 +117,8 @@ test('North Village compares matched traffic with autonomy disabled and enabled'
     const autonomousLaneChanges = page.getByRole('checkbox', {
         name: AUTONOMOUS_LANE_CHANGE_LABEL,
     });
-    await expect(autonomousLaneChanges).not.toBeChecked();
+    await expect(autonomousLaneChanges).toBeChecked();
+    await autonomousLaneChanges.uncheck();
     await confirmAndLoadNorthVillage(page);
 
     const disabledTrial: TrafficTrial = await runTrafficTrial(
@@ -191,7 +195,8 @@ for (const gameMode of ['Sandbox', 'North Village'] as const) {
         const autonomousLaneChanges = page.getByRole('checkbox', {
             name: AUTONOMOUS_LANE_CHANGE_LABEL,
         });
-        await expect(autonomousLaneChanges).not.toBeChecked();
+        await expect(autonomousLaneChanges).toBeChecked();
+        await autonomousLaneChanges.uncheck();
         if (gameMode === 'North Village') {
             await confirmAndLoadNorthVillage(page);
         }
@@ -896,7 +901,11 @@ function expectSurvivingDestinations(
             E2ETrafficVehicle['destination'] | undefined =
             previousDestinations.get(vehicle.id);
         if (previousDestination === undefined) continue;
-        expect(vehicle.destination).toEqual(previousDestination);
+        // A driver who cannot reach the previous exit lane any more leaves on
+        // the new road.
+        expect([previousDestination?.laneId, NEW_ROAD_EXIT_LANE_ID]).toContain(
+            vehicle.destination?.laneId,
+        );
     }
 }
 

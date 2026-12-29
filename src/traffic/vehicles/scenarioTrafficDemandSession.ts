@@ -10,13 +10,25 @@ import {
     resolveScenarioTrafficRoute,
     resolveTrafficLocationArrivalLanes,
 } from '#/gameplay/scenarioTraffic';
+import type { ParkingPlace } from '#/scenery/parking';
 import type { LaneGraph } from '#/traffic/lanes/laneGraph';
+import {
+    TownTraffic,
+    type DisplayedVehicle,
+    type TownTripResult,
+} from '#/traffic/parking/townTraffic';
 import type { CalculatedRoute } from '#/traffic/routing/model';
 import type { AutomaticTrafficGenerationResult } from '#/traffic/vehicles/automaticTrafficGenerator';
 import { AutomaticTrafficGenerator } from '#/traffic/vehicles/automaticTrafficGenerator';
 import { VehicleSimulation } from '#/traffic/vehicles/vehicleSimulation';
+import {
+    isHighwayRoute,
+    selectHeavyVehicleTypeId,
+} from '#/traffic/vehicles/highwayTraffic';
 import type { Vehicle } from '#/traffic/vehicles/vehicleModel';
 
+/** Each attempt can search a new route, so one request does not try them all. */
+const MAXIMUM_TOWN_ATTEMPTS: number = 3;
 const ARRIVAL_POSITION_TOLERANCE: number = 0.00001;
 
 /**
@@ -52,6 +64,8 @@ export interface ScenarioTrafficDemandSnapshot {
 export interface ScenarioTrafficDemandSessionOptions {
     readonly locations: readonly ScenarioTrafficLocation[];
     readonly maximumPendingTrips: number;
+    /** Parking places for locations that consist of buildings. */
+    readonly parkingPlaces?: ReadonlyMap<string, ParkingPlace>;
     readonly relationships: readonly ScenarioTrafficRelationship[];
     readonly seed: number;
     readonly weights?: ScenarioTrafficDemandWeights;
@@ -99,6 +113,7 @@ export class ScenarioTrafficDemandSession {
     private readonly relationships: readonly ScenarioTrafficRelationship[];
     private weights: ScenarioTrafficDemandWeights;
     private readonly seed: number;
+    private readonly town: TownTraffic | null;
     private randomState: number;
     private nextTripSequence: number = 1;
     private network: RoadNetwork;
@@ -120,6 +135,15 @@ export class ScenarioTrafficDemandSession {
         );
         this.seed = options.seed;
         this.randomState = this.seed;
+        this.town = options.locations.some(
+            ({ parkingIds }) => parkingIds !== undefined,
+        )
+            ? new TownTraffic(network, graph, {
+                  locations: options.locations,
+                  places: options.parkingPlaces ?? new Map(),
+                  seed: options.seed,
+              })
+            : null;
         this.relationshipById = new Map(
             this.relationships.map((relationship) => [
                 relationship.id,
@@ -143,6 +167,16 @@ export class ScenarioTrafficDemandSession {
         simulation: VehicleSimulation,
         trafficGenerator: AutomaticTrafficGenerator,
     ): AutomaticTrafficGenerationResult {
+        for (const relationshipId of this.town?.startReturnTrips(
+            simulation,
+            trafficGenerator,
+        ) ?? []) {
+            const demand: MutableRelationshipDemand =
+                this.getDemand(relationshipId);
+            demand.requestedTrips += 1;
+            demand.spawnedTrips += 1;
+        }
+
         return trafficGenerator.advanceWithSpawnAttempt(elapsedSeconds, () =>
             this.requestAndServeTrips(simulation, trafficGenerator),
         );
@@ -151,8 +185,26 @@ export class ScenarioTrafficDemandSession {
     /**
      * Counts completed vehicles even while automatic spawning is stopped.
      */
-    updateCompletedTrips(simulation: VehicleSimulation): void {
+    updateCompletedTrips(
+        simulation: VehicleSimulation,
+        elapsedSeconds: number = 0,
+    ): void {
         this.collectCompletedTrips(simulation);
+        for (const relationshipId of this.town?.update(
+            simulation,
+            elapsedSeconds,
+        ) ?? []) {
+            this.getDemand(relationshipId).completedTrips += 1;
+        }
+    }
+
+    /**
+     * Returns the vehicles to draw, including the parked cars of the town.
+     */
+    getDisplayedVehicles(
+        vehicles: readonly Vehicle[],
+    ): readonly DisplayedVehicle[] {
+        return this.town?.getDisplayedVehicles(vehicles) ?? vehicles;
     }
 
     /**
@@ -166,6 +218,7 @@ export class ScenarioTrafficDemandSession {
         this.network = network;
         this.graph = graph;
         this.routeAlternativesByRelationshipId.clear();
+        this.town?.updateNetwork(network, graph);
     }
 
     /**
@@ -224,6 +277,7 @@ export class ScenarioTrafficDemandSession {
      * Resets deterministic demand scheduling and all trip accounting.
      */
     reset(): void {
+        this.town?.reset();
         this.pendingTrips.length = 0;
         this.routeAlternativesByRelationshipId.clear();
         this.routeCursorByRelationshipId.clear();
@@ -246,6 +300,7 @@ export class ScenarioTrafficDemandSession {
         this.requestTrip();
         let attemptedBlockedSpawn: boolean = false;
         const pendingTripCount: number = this.pendingTrips.length;
+        let townAttemptCount: number = 0;
 
         for (
             let attemptIndex: number = 0;
@@ -256,6 +311,44 @@ export class ScenarioTrafficDemandSession {
                 this.pendingTrips.shift();
             if (trip === undefined) {
                 break;
+            }
+
+            const relationship: ScenarioTrafficRelationship | undefined =
+                this.relationshipById.get(trip.relationshipId);
+            if (
+                this.town !== null &&
+                relationship !== undefined &&
+                this.town.serves(relationship)
+            ) {
+                if (townAttemptCount >= MAXIMUM_TOWN_ATTEMPTS) {
+                    this.pendingTrips.push(trip);
+                    continue;
+                }
+                townAttemptCount += 1;
+                const demand: MutableRelationshipDemand = this.getDemand(
+                    trip.relationshipId,
+                );
+                const result: TownTripResult = this.town.startTrip(
+                    relationship,
+                    simulation,
+                    trafficGenerator,
+                );
+                if (result.status === 'started') {
+                    demand.spawnedTrips += 1;
+                    return {
+                        isAttempted: true,
+                        reason: 'spawned',
+                        vehicle: result.vehicle,
+                    };
+                }
+                if (result.status === 'blocked') {
+                    demand.blockedSpawnAttempts += 1;
+                    attemptedBlockedSpawn = true;
+                } else {
+                    demand.unavailableRouteAttempts += 1;
+                }
+                this.pendingTrips.push(trip);
+                continue;
             }
 
             const route: CalculatedRoute | null = this.selectCurrentRoute(
@@ -269,7 +362,15 @@ export class ScenarioTrafficDemandSession {
             }
 
             const result: AutomaticTrafficGenerationResult =
-                trafficGenerator.trySpawnRoute(trip.id, route, simulation);
+                trafficGenerator.trySpawnRoute(
+                    trip.id,
+                    route,
+                    simulation,
+                    this.town !== null &&
+                        isHighwayRoute(this.network, this.graph, route)
+                        ? selectHeavyVehicleTypeId(`${this.seed}:${trip.id}`)
+                        : undefined,
+                );
             if (result.reason === 'spawned' && result.vehicle !== null) {
                 const demand: MutableRelationshipDemand = this.getDemand(
                     trip.relationshipId,

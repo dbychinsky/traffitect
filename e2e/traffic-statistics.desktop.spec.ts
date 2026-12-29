@@ -144,6 +144,7 @@ test('selecting Junctions in North Village keeps the editor running', async ({
 
 async function readMetric(page: Page, label: string): Promise<string> {
     return page
+        .getByRole('region', { name: 'Traffic statistics', exact: true })
         .getByRole('term')
         .filter({ hasText: label })
         .locator('+ dd')

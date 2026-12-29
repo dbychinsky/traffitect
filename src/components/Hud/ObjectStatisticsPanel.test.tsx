@@ -72,7 +72,7 @@ describe('ObjectStatisticsPanel', () => {
         expect(readMetrics()).toEqual({
             'Active vehicles': '6',
             'Average delay': '2.0 s',
-            'Average speed': '1.5 units/s',
+            'Average speed': '19.6 mph',
             'Congested vehicles': '1',
             Throughput: '9 vehicles/min',
         });

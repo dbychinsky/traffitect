@@ -28,8 +28,15 @@ import {
     getDistanceToVehicleAhead,
     getAbsoluteLaneProgress,
 } from '#/traffic/vehicles/vehicleRouteProgress';
+import {
+    findExitLaneEndpoints,
+    type LaneEndpoint,
+} from '#/traffic/routing/laneEndpoints';
 import { findShortestRoute } from '#/traffic/routing/routeFinder';
-import type { RoutingLanePosition } from '#/traffic/routing/model';
+import type {
+    RoutingLanePosition,
+    RoutingResult,
+} from '#/traffic/routing/model';
 import { DISTANCE_EPSILON } from '#/traffic/vehicles/vehicleSimulationConstants';
 import { type RoadRenderLayout } from '#/roads/roadGeometry';
 import {
@@ -46,6 +53,10 @@ import {
     laneChangeMarkingsMatchGeometry,
     type LaneChangeMarkingSnapshot,
 } from '#/traffic/lanes/laneChangeMarkingSnapshot';
+import {
+    getMinimumOvertakingAdvantage,
+    wantsToOvertake,
+} from '#/traffic/vehicles/vehicleDrivers';
 import { planMandatoryTurnLane } from '#/traffic/lanes/mandatoryTurnLanePlan';
 import {
     estimateLaneTrafficDelaySeconds,
@@ -84,6 +95,13 @@ const OVERTAKING_RETURN_MANEUVER_DISTANCE: number = 12;
 const OVERTAKING_LANE_END_BUFFER: number = 8;
 const OVERTAKING_PASSING_CLEARANCE: number = 5;
 const OVERTAKING_RETRY_SECONDS: number = 0.5;
+/** Distance at which a driver has caught up with a slower vehicle. */
+const OVERTAKING_DECISION_DISTANCE: number = 14;
+/** Time in which a driver moves to the passing lane. */
+const OVERTAKING_MANEUVER_SECONDS: number = 3;
+const OVERTAKING_MINIMUM_DRIVER_DISTANCE: number = 6;
+/** Time after which a driver who refused to pass thinks about it again. */
+const OVERTAKING_DECISION_SECONDS: number = 10;
 const OVERTAKING_COOLDOWN_SECONDS: number = 12;
 const TRAFFIC_DISTRIBUTION_LOOKAHEAD_DISTANCE: number = 40;
 const TRAFFIC_DISTRIBUTION_MINIMUM_BENEFIT_SECONDS: number = 2.5;
@@ -475,6 +493,62 @@ export class LaneChangeController {
         return true;
     }
 
+    /**
+     * Finds the rest of a route from the lane beside the current one.
+     *
+     * A driver who leaves the map may do so on any lane of the same road.
+     */
+    private findRouteAfterLaneChange(
+        { dynamics }: VehicleRuntime,
+        start: RoutingLanePosition,
+        destination: RoutingLanePosition,
+    ): RoutingResult {
+        const found: RoutingResult = findShortestRoute(
+            this.graph,
+            start,
+            destination,
+        );
+        if (
+            found.success ||
+            dynamics.aggression === undefined ||
+            dynamics.arrivalSpeed !== undefined
+        ) {
+            return found;
+        }
+
+        const exitLanes: readonly LaneEndpoint[] = findExitLaneEndpoints(
+            this.graph,
+        );
+        if (!exitLanes.some(({ laneId }) => laneId === destination.laneId)) {
+            return found;
+        }
+
+        const exitLane: Lane | undefined = this.graph.lanes.find(
+            ({ id }) => id === destination.laneId,
+        );
+        const parallelLaneIds: ReadonlySet<string> = new Set(
+            this.graph.lanes
+                .filter(
+                    ({ direction, segmentId }) =>
+                        segmentId === exitLane?.segmentId &&
+                        direction === exitLane.direction,
+                )
+                .map(({ id }) => id),
+        );
+        for (const { laneId, length } of exitLanes) {
+            if (!parallelLaneIds.has(laneId)) continue;
+
+            const alternative: RoutingResult = findShortestRoute(
+                this.graph,
+                start,
+                { distance: length, laneId },
+            );
+            if (alternative.success) return alternative;
+        }
+
+        return found;
+    }
+
     private prepareLaneChange(
         runtime: VehicleRuntime,
         layout: RoadRenderLayout,
@@ -541,8 +615,8 @@ export class LaneChangeController {
             return { success: false, reason: initial.reason };
         }
 
-        const found = findShortestRoute(
-            this.graph,
+        const found: RoutingResult = this.findRouteAfterLaneChange(
+            runtime,
             { laneId: target.id, distance: initial.targetEndDistance },
             destination,
         );
@@ -787,12 +861,22 @@ export class LaneChangeController {
         const leader: VehicleRuntime | undefined =
             this.findOvertakingLeader(runtime);
         if (leader === undefined) return;
+        if (!decideToOvertake(runtime, leader)) {
+            runtime.overtakingRetrySeconds = OVERTAKING_DECISION_SECONDS;
+            return;
+        }
         const maneuverDistance: number = Math.min(
             OVERTAKING_MAXIMUM_MANEUVER_DISTANCE,
-            Math.max(
-                OVERTAKING_MINIMUM_MANEUVER_DISTANCE,
-                remainingLaneDistance - OVERTAKING_LANE_END_BUFFER,
-            ),
+            runtime.dynamics.aggression === undefined
+                ? Math.max(
+                      OVERTAKING_MINIMUM_MANEUVER_DISTANCE,
+                      remainingLaneDistance - OVERTAKING_LANE_END_BUFFER,
+                  )
+                : Math.max(
+                      OVERTAKING_MINIMUM_DRIVER_DISTANCE,
+                      runtime.currentVehicle.speed *
+                          OVERTAKING_MANEUVER_SECONDS,
+                  ),
         );
         if (
             this.leavesTurnLaneTooLate(
@@ -829,16 +913,27 @@ export class LaneChangeController {
     private findOvertakingLeader(
         runtime: VehicleRuntime,
     ): VehicleRuntime | undefined {
+        const { aggression } = runtime.dynamics;
+        // A driver in the flow already drives as slowly as the vehicle ahead.
+        const speed: number =
+            aggression === undefined
+                ? runtime.currentVehicle.speed
+                : runtime.currentVehicle.desiredSpeed;
+        const minimumAdvantage: number =
+            aggression === undefined
+                ? OVERTAKING_MINIMUM_SPEED_ADVANTAGE
+                : getMinimumOvertakingAdvantage(aggression);
         let nearestLeader: VehicleRuntime | undefined;
-        let nearestDistance: number = OVERTAKING_LEADER_DETECTION_DISTANCE;
+        let nearestDistance: number =
+            aggression === undefined
+                ? OVERTAKING_LEADER_DETECTION_DISTANCE
+                : OVERTAKING_DECISION_DISTANCE;
         for (const candidate of this.vehicles.values()) {
             if (
                 candidate.currentVehicle.id === runtime.currentVehicle.id ||
                 candidate.currentVehicle.speed <
                     OVERTAKING_MINIMUM_LEADER_SPEED ||
-                candidate.currentVehicle.speed +
-                    OVERTAKING_MINIMUM_SPEED_ADVANTAGE >=
-                    runtime.currentVehicle.speed
+                candidate.currentVehicle.speed + minimumAdvantage >= speed
             ) {
                 continue;
             }
@@ -933,6 +1028,8 @@ export class LaneChangeController {
             return;
         }
         for (const runtime of this.vehicles.values()) {
+            // A calm driver stays in the lane.
+            if (runtime.dynamics.aggression === 1) continue;
             if (this.hasImminentMandatoryTurn(runtime)) {
                 this.setTrafficDistributionDecision(
                     runtime,
@@ -1539,6 +1636,38 @@ function getMinimumLaneChangeDistance(
         source.width * 0.75,
         runtime.currentVehicle.width * 2,
     );
+}
+
+/**
+ * Returns whether the driver wants to pass a slower vehicle.
+ *
+ * The decision to pass stays valid until the driver finds a safe moment.
+ */
+function decideToOvertake(
+    runtime: VehicleRuntime,
+    leader: VehicleRuntime,
+): boolean {
+    const { aggression } = runtime.dynamics;
+    const leaderId: VehicleId = leader.currentVehicle.id;
+    if (aggression === undefined || runtime.overtakingTargetId === leaderId) {
+        return true;
+    }
+
+    const refusalCount: number = runtime.overtakingRefusalCount ?? 0;
+    if (
+        !wantsToOvertake(
+            aggression,
+            runtime.currentVehicle.id,
+            leaderId,
+            refusalCount,
+        )
+    ) {
+        runtime.overtakingRefusalCount = refusalCount + 1;
+        return false;
+    }
+
+    runtime.overtakingTargetId = leaderId;
+    return true;
 }
 
 /**

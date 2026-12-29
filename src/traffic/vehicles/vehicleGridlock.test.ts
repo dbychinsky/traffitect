@@ -146,8 +146,10 @@ describe('ring of longer lanes', () => {
         }
 
         const [, secondMinute, thirdMinute, fourthMinute] = completedByMinute;
-        expect(thirdMinute - secondMinute).toBeGreaterThanOrEqual(8);
-        expect(fourthMinute - thirdMinute).toBeGreaterThanOrEqual(8);
+        // A platoon that leaves together makes single minutes uneven.
+        expect(fourthMinute - secondMinute).toBeGreaterThanOrEqual(16);
+        expect(thirdMinute).toBeGreaterThan(secondMinute);
+        expect(fourthMinute).toBeGreaterThan(thirdMinute);
         // Nothing is removed to make room.
         expect(
             simulation.getCompletedVehicleCount() +

@@ -27,7 +27,12 @@ import {
     type InsertRoadSegmentResult,
     type RoadNetwork,
 } from '#/roads/network';
-import { getRoadWidth, type RoadPoint, type RoadProfile } from '#/roads/model';
+import {
+    getRoadWidth,
+    isOneWayRoadProfile,
+    type RoadPoint,
+    type RoadProfile,
+} from '#/roads/model';
 import { calculateRoadPathLength } from '#/roads/roadNetworkPrimitives';
 
 type AddedRoadSegment = Extract<
@@ -167,8 +172,12 @@ describe('createRoadRenderLayout', () => {
                         (index === 0) !== reversed
                             ? section.pathPoints.length - 1
                             : 0;
+                    // The connector follows the direction of a one-way road.
                     const joinIndex: number =
-                        index === 0 ? 0 : connector.length - 1;
+                        (index === 0) !==
+                        (reversed && isOneWayRoadProfile(profile))
+                            ? 0
+                            : connector.length - 1;
                     expect(connector[joinIndex].x).toBeCloseTo(
                         section.pathPoints[sectionIndex].x,
                         8,

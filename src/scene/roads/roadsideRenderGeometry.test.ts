@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { PINE_CREEK } from '#/gameplay/pineCreek';
 import { ACUTE_EDITOR_JUNCTION_NETWORK } from '#/roads/acuteJunction.fixture';
 import {
     ACUTE_T_JUNCTION_NETWORK,
@@ -50,6 +51,26 @@ const MAX_STRAIGHT_TOP_TRIANGLES: number = 1200;
 
 /** Texture coordinates are stored as 32-bit floats, which limits precision. */
 const UV_FLOAT_TOLERANCE: number = 1e-4;
+
+describe('createRoadsideGeometry with many curved roads', () => {
+    // The exact outlines of these turning circles make the clipping library
+    // fail with an incomplete ring.
+    it.each(['curb', 'sidewalk'] as const)(
+        'builds the %s of a town with turning circles',
+        (treatment) => {
+            const geometry = createRoadsideGeometry(
+                createRoadRenderLayout(PINE_CREEK.initialNetwork),
+                treatment,
+            );
+            const positions = geometry.getAttribute('position');
+
+            expect(positions.count).toBeGreaterThan(0);
+            expect(Array.from(positions.array).every(Number.isFinite)).toBe(
+                true,
+            );
+        },
+    );
+});
 
 describe('createRoadsideGeometry texture mapping', () => {
     const layout: RoadRenderLayout = createRoadRenderLayout(

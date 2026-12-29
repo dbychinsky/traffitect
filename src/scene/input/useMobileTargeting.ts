@@ -27,6 +27,9 @@ export function useMobileTargeting(): boolean {
     const isLaneMovementToolActive: boolean = useRoadEditorStore(
         (state) => state.isLaneMovementToolActive,
     );
+    const isSpeedLimitToolActive: boolean = useRoadEditorStore(
+        (state) => state.isSpeedLimitToolActive,
+    );
     const pavementWordEditMode = useRoadEditorStore(
         (state) => state.pavementWordEditMode,
     );
@@ -45,6 +48,7 @@ export function useMobileTargeting(): boolean {
         trafficControlMarkingEditMode !== null ||
         isLongitudinalMarkingToolActive ||
         isLaneMovementToolActive ||
+        isSpeedLimitToolActive ||
         pavementWordEditMode !== null ||
         routeSelectionMode !== 'none'
     );

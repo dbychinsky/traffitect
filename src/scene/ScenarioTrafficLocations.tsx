@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react';
+import { useMemo, type ReactElement } from 'react';
 import { Html } from '@react-three/drei';
 import { useGameModeStore } from '#/gameplay/gameModeStore';
 import {
@@ -6,6 +6,7 @@ import {
     type ScenarioTrafficLocationPresentation,
 } from '#/gameplay/scenarioTrafficPresentation';
 import type { RoadNetwork } from '#/roads/network';
+import { resolveParkingPlaces } from '#/scenery/parking';
 import type { LaneGraph } from '#/traffic/lanes/laneGraph';
 import styles from './ScenarioTrafficLocations.module.css';
 
@@ -27,6 +28,10 @@ export function ScenarioTrafficLocations({
     network,
 }: ScenarioTrafficLocationsProps): ReactElement | null {
     const scenario = useGameModeStore((state) => state.scenario);
+    const parkingPlaces = useMemo(
+        () => resolveParkingPlaces(scenario.initialScenery),
+        [scenario],
+    );
 
     if (!isVisible) {
         return null;
@@ -37,6 +42,7 @@ export function ScenarioTrafficLocations({
         graph,
         scenario.trafficLocations,
         scenario.initialNetwork,
+        parkingPlaces,
     );
 
     return (

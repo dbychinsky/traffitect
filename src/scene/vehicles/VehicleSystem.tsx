@@ -12,11 +12,14 @@ import {
     type VehiclePerformanceControls,
 } from '#/performance/vehiclePerformanceMetrics';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
+import {
+    resolveTrafficVolume,
+    type TrafficVolume,
+} from '#/gameplay/trafficVolume';
 import { useGameModeStore, type GameMode } from '#/gameplay/gameModeStore';
 import type { ScenarioDefinition } from '#/gameplay/scenarioDefinition';
 import type { ScenarioTrafficDemandWeights } from '#/gameplay/scenarioTraffic';
 import {
-    TRAFFIC_INTENSITY_INTERVAL_SECONDS,
     useVehicleDemoStore,
     type VehicleDemoCommand,
     type TrafficIntensity,
@@ -31,6 +34,7 @@ import {
     type VehicleRoutingStatus,
     type VehicleRoutingState,
 } from '#/state/vehicleRoutingStore';
+import { resolveParkingPlaces } from '#/scenery/parking';
 import { buildLaneGraph, type LaneGraph } from '#/traffic/lanes/laneGraph';
 import { findShortestRoute } from '#/traffic/routing/routeFinder';
 import {
@@ -94,10 +98,11 @@ import {
 const MAX_RENDER_FRAME_DELTA_SECONDS: number = 0.05;
 const EMPTY_TRAFFIC_SIGNAL_NODE_IDS: readonly string[] = Object.freeze([]);
 const ROUTE_SLOT_IDS: readonly RouteSlotId[] = ['a', 'b'];
-const VEHICLE_SLOT_INDICES: readonly number[] = Array.from(
-    { length: MAX_ROUTE_VEHICLE_COUNT * ROUTE_SLOT_IDS.length },
-    (_, index) => index,
-);
+/** Leaves room for the parked cars of a town beside the moving vehicles. */
+const MAXIMUM_PARKED_VEHICLE_COUNT: number = 400;
+const MAXIMUM_MOVING_VEHICLE_COUNT: number =
+    MAX_ROUTE_VEHICLE_COUNT * ROUTE_SLOT_IDS.length;
+
 /**
  * Runs and renders the routed vehicle fleet without React frame state.
  */
@@ -122,7 +127,10 @@ export function VehicleSystem(): ReactElement {
     const simulationRef: RefObject<VehicleSimulation | null> =
         useRef<VehicleSimulation | null>(null);
     const vehicleModelPool: VehicleModelPool = useMemo(
-        () => createVehicleModelPool(VEHICLE_SLOT_INDICES.length),
+        () =>
+            createVehicleModelPool(
+                MAXIMUM_MOVING_VEHICLE_COUNT + MAXIMUM_PARKED_VEHICLE_COUNT,
+            ),
         [],
     );
     const rendererInfoRef: RefObject<{
@@ -402,11 +410,13 @@ export function VehicleSystem(): ReactElement {
                 : 0;
             updateVehicleMeshes(
                 vehicleModelPool,
-                [],
+                scenarioDemandSessionRef.current?.getDisplayedVehicles([]) ??
+                    [],
                 new Map(),
                 0,
                 state.camera,
                 state.size.height,
+                delta,
             );
             const emptyMeshMilliseconds: number = isMeasuring
                 ? performance.now() - meshStartMilliseconds
@@ -426,8 +436,17 @@ export function VehicleSystem(): ReactElement {
         const simulationStartMilliseconds: number = isMeasuring
             ? performance.now()
             : 0;
-        simulation.advance(Math.min(delta, MAX_RENDER_FRAME_DELTA_SECONDS));
-        scenarioDemandSessionRef.current?.updateCompletedTrips(simulation);
+        const elapsedSeconds: number = Math.min(
+            delta,
+            MAX_RENDER_FRAME_DELTA_SECONDS,
+        );
+        simulation.advance(elapsedSeconds);
+        scenarioDemandSessionRef.current?.updateCompletedTrips(
+            simulation,
+            useVehicleDemoStore.getState().status === 'paused'
+                ? 0
+                : elapsedSeconds,
+        );
         recordTraversedConnections(
             simulation.getVehicles(),
             observedConnectionIdsRef.current,
@@ -457,7 +476,7 @@ export function VehicleSystem(): ReactElement {
             : 0;
         const generationResult: AutomaticTrafficGenerationResult | null =
             advanceAutomaticTraffic(
-                Math.min(delta, MAX_RENDER_FRAME_DELTA_SECONDS),
+                elapsedSeconds,
                 simulation,
                 automaticTrafficGeneratorRef,
                 laneGraphRef.current,
@@ -484,11 +503,14 @@ export function VehicleSystem(): ReactElement {
             : 0;
         updateVehicleMeshes(
             vehicleModelPool,
-            simulation.getInterpolatedVehicles(),
+            scenarioDemandSessionRef.current?.getDisplayedVehicles(
+                simulation.getInterpolatedVehicles(),
+            ) ?? simulation.getInterpolatedVehicles(),
             simulation.getVehicleSignals(),
             state.clock.elapsedTime,
             state.camera,
             state.size.height,
+            delta,
         );
         const meshMilliseconds: number = isMeasuring
             ? performance.now() - meshStartMilliseconds
@@ -705,6 +727,7 @@ function createAutomaticTrafficGenerator(
     seed?: number,
 ): AutomaticTrafficGenerator {
     return new AutomaticTrafficGenerator(graph, {
+        maximumActiveVehicleCount: getTrafficVolume().maximumVehicleCount,
         spawnIntervalSeconds: getAutomaticTrafficIntervalSeconds(
             useVehicleDemoStore.getState().trafficIntensity,
         ),
@@ -721,16 +744,24 @@ function createScenarioDemandSession(
     return new ScenarioTrafficDemandSession(network, graph, {
         locations: scenario.trafficLocations,
         maximumPendingTrips: scenario.trafficDemand.maximumPendingTrips,
+        parkingPlaces: resolveParkingPlaces(scenario.initialScenery),
         relationships: scenario.trafficRelationships,
         seed: scenario.trafficDemand.seed,
         weights,
     });
 }
 
+/** Returns the limits of the current map. */
+function getTrafficVolume(): TrafficVolume {
+    const { mode, scenario } = useGameModeStore.getState();
+
+    return resolveTrafficVolume(mode === 'scenario' ? scenario : null);
+}
+
 function getAutomaticTrafficIntervalSeconds(
     intensity: TrafficIntensity,
 ): number {
-    return TRAFFIC_INTENSITY_INTERVAL_SECONDS[intensity];
+    return getTrafficVolume().intervalSeconds[intensity];
 }
 
 function advanceAutomaticTraffic(
@@ -986,7 +1017,7 @@ function spawnVehicleRoutesForSlots(
         simulation,
         requests,
         spawnBatchIdRef.current,
-        VEHICLE_SLOT_INDICES.length,
+        MAXIMUM_MOVING_VEHICLE_COUNT,
     );
     spawnBatchIdRef.current += 1;
     simulationRef.current = simulation;

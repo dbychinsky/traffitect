@@ -6,7 +6,7 @@ import {
 import type { RoadProfile } from '#/roads/model';
 import type { RoadNetwork } from '#/roads/network';
 import { buildLaneGraph } from '#/traffic/lanes/laneGraph';
-import { LARGEST_VEHICLE_DIMENSIONS } from '#/traffic/vehicles/vehicleTypes';
+import { LARGEST_PASSENGER_CAR_DIMENSIONS } from '#/traffic/vehicles/vehicleTypes';
 
 describe('lanes through a road that continues with another width', () => {
     it.each<[RoadProfile, RoadProfile, number]>([
@@ -34,8 +34,8 @@ describe('lanes through a road that continues with another width', () => {
                 findFirstVehiclePavementViolation(
                     layout,
                     points,
-                    LARGEST_VEHICLE_DIMENSIONS.length,
-                    LARGEST_VEHICLE_DIMENSIONS.width,
+                    LARGEST_PASSENGER_CAR_DIMENSIONS.length,
+                    LARGEST_PASSENGER_CAR_DIMENSIONS.width,
                 ),
                 connectionId,
             ).toBeNull();

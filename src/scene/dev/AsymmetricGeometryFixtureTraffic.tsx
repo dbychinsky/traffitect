@@ -35,6 +35,7 @@ export function AsymmetricGeometryFixtureTraffic({
             state.clock.elapsedTime,
             state.camera,
             state.size.height,
+            delta,
         );
     });
 

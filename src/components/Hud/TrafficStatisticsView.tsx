@@ -6,6 +6,7 @@ import {
     formatMeasurement,
     MISSING_VALUE_LABEL,
 } from '#/components/Hud/trafficStatisticsFormat';
+import { toMilesPerHour } from '#/shared/speed';
 import type { TrafficEfficiencyPoint } from '#/state/trafficStatisticsStore';
 import type { TrafficMetrics } from '#/traffic/analytics/trafficMetrics';
 import styles from './TrafficStatisticsView.module.css';
@@ -69,8 +70,10 @@ export function TrafficStatisticsView({
                     <TrafficMetric
                         label="Average speed"
                         value={formatMeasurement(
-                            metrics?.averageSpeed ?? null,
-                            'units/s',
+                            metrics?.averageSpeed == null
+                                ? null
+                                : toMilesPerHour(metrics.averageSpeed),
+                            'mph',
                         )}
                     />
                     <TrafficMetric

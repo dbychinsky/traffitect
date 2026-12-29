@@ -1,4 +1,5 @@
 import type { LaneUseControlSignType } from '#/roads/laneUseControlSigns';
+import type { SpeedLimitSignSize } from '#/roads/speedLimitSigns';
 
 /**
  * Contains the shared visual scale and world-space bounds of roadside signs.
@@ -15,6 +16,20 @@ export const TRAFFIC_SIGN_DIMENSIONS = Object.freeze({
     laneUseR38FaceHeight: 0.74,
     laneUseR38TwoLaneWidth: 0.9,
     laneUseR38ThreeLaneWidth: 1.3,
+});
+
+/**
+ * Width and height of each R2-1 size in the units of a sign model.
+ *
+ * The MUTCD sizes are 24 x 30, 30 x 36, and 36 x 48 inches. The scale is that
+ * of a 30-inch STOP sign.
+ */
+export const SPEED_LIMIT_SIGN_FACES: Readonly<
+    Record<SpeedLimitSignSize, readonly [width: number, height: number]>
+> = Object.freeze({
+    freeway: Object.freeze([0.6, 0.8] as const),
+    'multi-lane': Object.freeze([0.5, 0.6] as const),
+    'single-lane': Object.freeze([0.4, 0.5] as const),
 });
 
 /**
