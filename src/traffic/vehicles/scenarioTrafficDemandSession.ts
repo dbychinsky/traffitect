@@ -410,11 +410,10 @@ export class ScenarioTrafficDemandSession {
             }
 
             const completedVehicle = simulation.getVehicle(vehicleId);
-            if (completedVehicle?.movementState !== 'completed') {
-                continue;
-            }
-
-            if (this.hasReachedDestination(completedVehicle, relationshipId)) {
+            if (
+                completedVehicle?.movementState === 'completed' &&
+                this.hasReachedDestination(completedVehicle, relationshipId)
+            ) {
                 this.getDemand(relationshipId).completedTrips += 1;
             }
             this.relationshipIdByVehicleId.delete(vehicleId);

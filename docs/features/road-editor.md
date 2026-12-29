@@ -221,7 +221,12 @@ Corners and changes of the profile stay separate roads.
 
 Vehicles on a road that an edit splits or joins keep driving toward their
 destination.
-A vehicle on a removed road stays where it is until a road returns below it.
+A vehicle on a removed road disappears with the road.
+This includes a vehicle that is turning into or out of that road.
+A vehicle whose destination cannot be reached any more drives to the nearest
+road end instead.
+It disappears when it cannot reach a road end.
+Undo restores the road, but neither removed vehicles nor previous destinations.
 
 ## Rendering
 

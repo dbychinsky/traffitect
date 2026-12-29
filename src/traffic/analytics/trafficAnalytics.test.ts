@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { NORTH_VILLAGE } from '#/gameplay/northVillage';
+import { setLaneMovementEditorMovements } from '#/state/laneMovementEditing';
 import type { RoadProfile } from '#/roads/model';
 import type { RoadNetwork, RoadSegment } from '#/roads/network';
 import {
@@ -187,7 +188,22 @@ describe('traffic analytics', () => {
         expect(finished.network.averageTripSeconds).toBeGreaterThan(7);
     });
 
-    it('counts the delay of a vehicle that waits for a removed road', () => {
+    it('counts the delay of a vehicle that waits for a prohibited movement', () => {
+        const network = createCrossing();
+        const restrictedNetwork = setLaneMovementEditorMovements(
+            network,
+            buildLaneGraph(network),
+            {
+                direction: 'forward',
+                laneIndex: 0,
+                nodeId: 'center',
+                segmentId: 'west-road',
+            },
+            ['left'],
+        );
+        if (restrictedNetwork === null) {
+            throw new Error('Expected a valid lane movement configuration.');
+        }
         const simulation = createSimulation();
         spawnThrough(simulation, 'waiting');
         spawnThrough(
@@ -198,15 +214,32 @@ describe('traffic analytics', () => {
         );
         advance(simulation, 1);
         const edited = simulation.reconcileLaneGraph(
+            buildLaneGraph(restrictedNetwork),
+            {},
+        );
+        advance(edited, 8);
+
+        const statistics = edited.getTrafficStatistics().network;
+        expect(edited.getVehicle('waiting')?.speed).toBe(0);
+        expect(statistics.congestedVehicles).toBe(1);
+        expect(statistics.averageDelaySeconds).toBeGreaterThan(3.9);
+    });
+
+    it('drops the trip of a vehicle that is removed with its road', () => {
+        const simulation = createSimulation();
+        spawnThrough(simulation, 'removed');
+        advance(simulation, 1);
+        const edited = simulation.reconcileLaneGraph(
             buildLaneGraph(createCrossing(['west-road'])),
             {},
         );
         advance(edited, 8);
 
         const { network } = edited.getTrafficStatistics();
-        expect(edited.getVehicle('waiting')?.speed).toBe(0);
-        expect(network.congestedVehicles).toBe(1);
-        expect(network.averageDelaySeconds).toBeGreaterThan(3.9);
+        expect(edited.getVehicle('removed')).toBeNull();
+        expect(edited.getCompletedVehicleCount()).toBe(0);
+        expect(network.activeVehicles).toBe(0);
+        expect(network.congestedVehicles).toBe(0);
     });
 
     it('does not count a lane change as a lane departure', () => {

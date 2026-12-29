@@ -153,6 +153,7 @@ Marking edits refresh the snapshot used by future requests but do not invalidate
 a trajectory already being executed.
 If an edit changes or removes either occupied lane, the vehicle stops at its
 exact current position and releases the reservation.
+It leaves the simulation instead when no road remains below it.
 Undo or Redo can resume the saved trajectory only after both lane geometries
 match again.
 If a Lane Connector edit makes the original destination unreachable, the
@@ -484,6 +485,11 @@ keep both route calculations.
 They preserve compatible vehicle runtimes and positions, simulation progress,
 pause state, and applicable courtesy and deadlock diagnostics. Vehicles whose
 routes become unavailable wait in place and can resume if a valid route returns.
+Vehicles whose road was removed leave the simulation.
+After a road geometry edit, a vehicle that cannot reach its destination gets a
+route to the nearest reachable exit lane.
+It leaves the simulation when there is none.
+Lane-movement edits do not change destinations.
 Vehicles on changed lane geometry remain at their exact pre-edit position rather
 than being projected onto the replacement lane.
 

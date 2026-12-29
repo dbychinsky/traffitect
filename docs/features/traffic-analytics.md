@@ -89,8 +89,13 @@ Elements without vehicles during an interval are omitted.
   Data of removed roads, lanes, and intersections is dropped, because a later
   road can reuse an identifier.
   Splitting a road creates new roads with empty statistics.
-- A vehicle that waits for a removed road stays active and accumulates delay.
-- A vehicle that is removed without arriving is not a completed trip.
+- A vehicle that waits because of a prohibited movement stays active and
+  accumulates delay.
+- A vehicle that a road edit sends to another road end completes its trip there.
+  Scenario goals do not count that trip, unless the road end belongs to the
+  assigned location.
+- A vehicle that is removed without arriving, for example with its road, is not
+  a completed trip.
 - Statistics are not saved to map files.
 
 ## User Interface

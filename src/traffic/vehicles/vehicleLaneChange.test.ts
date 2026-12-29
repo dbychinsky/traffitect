@@ -4,6 +4,7 @@ import { applyLongitudinalMarkingEdit } from '#/roads/markings/roadMarkingConfig
 import { distanceToPathPoint } from '#/roads/markings/roadMarkingResolution';
 import {
     createRoadNetwork,
+    insertRoadSegment,
     removeRoadSection,
     type RoadNetwork,
 } from '#/roads/network';
@@ -458,51 +459,46 @@ describe('controlled vehicle lane changes', () => {
         );
     });
 
-    it('suspends on a removed active road and resumes only when Undo restores its geometry', () => {
+    it('suspends when a side road splits the active road and resumes only when Undo restores its geometry', () => {
         const fixture = createFixture(false, 'left');
         const simulation = fixture.simulation;
         startExecutingLaneChange(fixture);
-        const beforeDeletion = simulation.getVehicle('car')!;
+        const beforeEdit = simulation.getVehicle('car')!;
         const originalManeuver = simulation.getLaneChange('car')!;
-        const sourceLane = fixture.graph.lanes.find(
-            (lane) => lane.id === beforeDeletion.path?.id,
-        )!;
-        const removal = removeRoadSection(
+        const split = insertRoadSegment(
             fixture.network,
-            sourceLane.segmentId,
-            { x: 20, z: 0 },
-            100,
+            null,
+            { x: 30, z: 0 },
+            null,
+            { x: 30, z: -20 },
+            'two-lane',
         );
-        if (!removal.success) {
-            throw new Error('Expected the active road to be removable.');
-        }
-        const deletedGraph = buildLaneGraph(removal.network);
-        const deleted = simulation.reconcileLaneGraph(
-            deletedGraph,
+        if (!split.success) throw new Error(split.error);
+        const splitGraph = buildLaneGraph(split.network);
+        const edited = simulation.reconcileLaneGraph(
+            splitGraph,
             {},
-            createLaneChangeGeometry(removal.network, deletedGraph),
+            createLaneChangeGeometry(split.network, splitGraph),
         );
-        const heldVehicle = deleted.getVehicle('car')!;
+        const heldVehicle = edited.getVehicle('car')!;
 
-        expect(heldVehicle.position).toEqual(beforeDeletion.position);
+        expect(heldVehicle.position).toEqual(beforeEdit.position);
         expect(heldVehicle.movementState).toBe('paused');
-        expect(deleted.getVehicleRoute('car')?.destination).toEqual(
+        expect(edited.getVehicleRoute('car')?.destination).toEqual(
             fixture.destination,
         );
-        expect(deleted.getLaneChange('car')).toBeNull();
-        expect(deleted.getLaneChangeReservations()).toEqual([]);
-        deleted.advance(2);
-        expect(deleted.getVehicle('car')?.position).toEqual(
-            beforeDeletion.position,
-        );
+        expect(edited.getLaneChange('car')).toBeNull();
+        expect(edited.getLaneChangeReservations()).toEqual([]);
+        edited.advance(2);
+        expect(edited.getVehicle('car')?.position).toEqual(beforeEdit.position);
 
-        const restored = deleted.reconcileLaneGraph(
+        const restored = edited.reconcileLaneGraph(
             fixture.graph,
             {},
             createLaneChangeGeometry(fixture.network, fixture.graph),
         );
         expect(restored.getVehicle('car')?.position).toEqual(
-            beforeDeletion.position,
+            beforeEdit.position,
         );
         expect(restored.getVehicle('car')?.movementState).toBe('running');
         expect(restored.getLaneChange('car')?.progress).toBe(
@@ -514,18 +510,69 @@ describe('controlled vehicle lane changes', () => {
         expect(restored.getLaneChangeReservations()).toHaveLength(1);
 
         const redone = restored.reconcileLaneGraph(
-            deletedGraph,
+            splitGraph,
             {},
-            createLaneChangeGeometry(removal.network, deletedGraph),
+            createLaneChangeGeometry(split.network, splitGraph),
         );
-        expect(redone.getVehicle('car')?.position).toEqual(
-            beforeDeletion.position,
-        );
+        expect(redone.getVehicle('car')?.position).toEqual(beforeEdit.position);
         expect(redone.getVehicle('car')?.movementState).toBe('paused');
         expect(redone.getVehicleRoute('car')?.destination).toEqual(
             fixture.destination,
         );
         expect(redone.getLaneChangeReservations()).toEqual([]);
+    });
+
+    it('finishes a lane change toward the nearest exit when its destination is removed', () => {
+        const fixture = createFixture(false, 'left', true);
+        startExecutingLaneChange(fixture);
+        const destinationSegmentId = fixture.graph.lanes.find(
+            ({ id }) => id === fixture.destination.laneId,
+        )?.segmentId;
+        expect(destinationSegmentId).not.toBe(fixture.target.segmentId);
+        const network = {
+            ...fixture.network,
+            segments: fixture.network.segments.filter(
+                ({ id }) => id !== destinationSegmentId,
+            ),
+        };
+        const graph = buildLaneGraph(network);
+        const edited = fixture.simulation.reconcileLaneGraph(
+            graph,
+            {},
+            createLaneChangeGeometry(network, graph),
+        );
+
+        expect(edited.getLaneChange('car')?.phase).toBe('executing');
+        expect(edited.getVehicle('car')?.movementState).toBe('running');
+        runUntilLaneChangeFinishes(edited);
+        expect(edited.getVehicle('car')?.movementState).toBe('running');
+        expect(edited.getVehicleRoute('car')?.destination).not.toEqual(
+            fixture.destination,
+        );
+    });
+
+    it('removes a vehicle that changes lanes on a removed road', () => {
+        const fixture = createFixture(false, 'left');
+        startExecutingLaneChange(fixture);
+        const removal = removeRoadSection(
+            fixture.network,
+            fixture.target.segmentId,
+            { x: 20, z: 0 },
+            100,
+        );
+        if (!removal.success) {
+            throw new Error('Expected the active road to be removable.');
+        }
+        const graph = buildLaneGraph(removal.network);
+        const edited = fixture.simulation.reconcileLaneGraph(
+            graph,
+            {},
+            createLaneChangeGeometry(removal.network, graph),
+        );
+
+        expect(edited.getVehicle('car')).toBeNull();
+        expect(edited.getLaneChange('car')).toBeNull();
+        expect(edited.getLaneChangeReservations()).toEqual([]);
     });
 
     it('cancels only during signaling and restores the route indicator', () => {
@@ -737,7 +784,11 @@ describe('controlled vehicle lane changes', () => {
     });
 });
 
-function createFixture(curved: boolean, direction: 'left' | 'right') {
+function createFixture(
+    curved: boolean,
+    direction: 'left' | 'right',
+    isDestinationRemote: boolean = false,
+) {
     let network: RoadNetwork = createRoadNetwork();
     network = connectRoad(
         network,
@@ -782,6 +833,11 @@ function createFixture(curved: boolean, direction: 'left' | 'right') {
             lane.index === (direction === 'left' ? 1 : 0),
     )!;
     for (const candidate of graph.lanes) {
+        const isNearFirstRoad: boolean = [
+            candidate.startNodeId,
+            candidate.endNodeId,
+        ].some((id) => [source.startNodeId, source.endNodeId].includes(id));
+        if (isDestinationRemote && isNearFirstRoad) continue;
         const distance =
             createVehiclePathMetrics(candidate.centerline)!.length / 2;
         const destination = { laneId: candidate.id, distance };

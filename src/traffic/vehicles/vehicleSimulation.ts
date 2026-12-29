@@ -180,7 +180,15 @@ import {
     type VehicleLaneOccupancyResult,
 } from '#/traffic/vehicles/vehicleLaneOccupancy';
 import { sampleVehiclePath } from '#/traffic/vehicles/vehiclePath';
-import { relocateVehicleRoute } from '#/traffic/vehicles/vehicleRelocation';
+import type { RoutingLanePosition } from '#/traffic/routing/model';
+import {
+    createRedirectedRuntime,
+    hasRoadGeometryChanged,
+    isVehicleRoadRemoved,
+    relocateVehicleRoute,
+    resolveDestinationAfterRoadEdit,
+    type VehicleDestinationAfterRoadEdit,
+} from '#/traffic/vehicles/vehicleRelocation';
 import {
     findMatchingIntendedLaneStep,
     getIntendedRouteStepIndex,
@@ -482,6 +490,9 @@ export class VehicleSimulation {
      * Vehicles that have already entered a removed connection keep that
      * connection until they exit it, so an admitted movement is never stopped
      * or teleported inside a junction.
+     * A vehicle whose road was removed leaves the simulation without completing
+     * its trip. A vehicle that cannot reach its destination after a road edit
+     * drives to the nearest exit, and leaves the simulation when there is none.
      */
     reconcileLaneGraph(
         nextGraph: LaneGraph,
@@ -552,7 +563,35 @@ export class VehicleSimulation {
             admittedConnectionGraph,
         );
 
-        for (const runtime of this.vehicles.values()) {
+        const isRoadEdit: boolean = hasRoadGeometryChanged(
+            this.graph,
+            nextGraph,
+        );
+        for (const previousRuntime of this.vehicles.values()) {
+            const previousDestination: RoutingLanePosition | undefined =
+                previousRuntime.route?.destination;
+            const destination: VehicleDestinationAfterRoadEdit | null =
+                isRoadEdit && previousDestination !== undefined
+                    ? resolveDestinationAfterRoadEdit(
+                          previousRuntime,
+                          previousDestination,
+                          this.graph,
+                          nextGraph,
+                      )
+                    : null;
+            if (destination?.destination === null) {
+                nextSimulation.forgetRemovedVehicle(
+                    previousRuntime.currentVehicle.id,
+                );
+                continue;
+            }
+            const isRedirected: boolean = destination?.isRedirected === true;
+            const nextDestination: RoutingLanePosition | undefined =
+                destination?.destination ?? previousDestination;
+            const runtime: VehicleRuntime =
+                isRedirected && nextDestination !== undefined
+                    ? createRedirectedRuntime(previousRuntime, nextDestination)
+                    : previousRuntime;
             const laneChange: VehicleLaneChange | null = runtime.laneChange;
             if (laneChange?.phase === 'signaling') {
                 nextSimulation.laneChanges.recordEditCancellation(
@@ -573,15 +612,17 @@ export class VehicleSimulation {
                     if (
                         !nextSimulation.relocateVehicle(
                             cancelledRuntime,
+                            nextDestination,
                             false,
                             this.graph,
                             nextGraph,
                         )
                     ) {
-                        nextSimulation.retainWaitingVehicle(
+                        nextSimulation.retainOrRemoveVehicle(
                             cancelledRuntime,
                             null,
                             this.graph,
+                            nextGraph,
                         );
                     }
                     continue;
@@ -595,7 +636,10 @@ export class VehicleSimulation {
                         : runtime,
                     nextGraph,
                     this.graph,
-                    this.vehiclesWaitingForRoute.has(runtime.currentVehicle.id),
+                    isRedirected ||
+                        this.vehiclesWaitingForRoute.has(
+                            runtime.currentVehicle.id,
+                        ),
                 );
 
             const maneuver: VehicleLaneChange | null =
@@ -620,10 +664,11 @@ export class VehicleSimulation {
                         ),
                     );
                 if (!canContinue) {
-                    nextSimulation.retainWaitingVehicle(
+                    nextSimulation.retainOrRemoveVehicle(
                         runtime,
                         maneuver,
                         this.graph,
+                        nextGraph,
                     );
                 }
                 continue;
@@ -646,6 +691,7 @@ export class VehicleSimulation {
                     !isRoadUnchanged) &&
                 nextSimulation.relocateVehicle(
                     runtime,
+                    nextDestination,
                     this.vehiclesWaitingForRoute.has(runtime.currentVehicle.id),
                     this.graph,
                     nextGraph,
@@ -669,10 +715,11 @@ export class VehicleSimulation {
                           ),
                 )
             ) {
-                nextSimulation.retainWaitingVehicle(
+                nextSimulation.retainOrRemoveVehicle(
                     runtime,
                     runtime.suspendedLaneChange,
                     this.graph,
+                    nextGraph,
                 );
             }
         }
@@ -1447,6 +1494,7 @@ export class VehicleSimulation {
      */
     private relocateVehicle(
         runtime: VehicleRuntime,
+        nextDestination: RoutingLanePosition | undefined,
         wasWaitingForRoute: boolean,
         previousGraph: LaneGraph,
         nextGraph: LaneGraph,
@@ -1454,8 +1502,7 @@ export class VehicleSimulation {
         const relocatedRoute: ReconciledVehicleRoute | null =
             relocateVehicleRoute(
                 runtime.currentVehicle,
-                runtime.route?.destination,
-                previousGraph,
+                nextDestination,
                 nextGraph,
             );
 
@@ -1650,6 +1697,39 @@ export class VehicleSimulation {
                     this.getCompletedStopDistance(connectionId),
             ) <= DISTANCE_EPSILON
         );
+    }
+
+    /**
+     * Holds a vehicle that cannot continue after a road edit, or removes it when
+     * its road is gone.
+     */
+    private retainOrRemoveVehicle(
+        runtime: VehicleRuntime,
+        suspendedLaneChange: VehicleLaneChange | null,
+        previousGraph: LaneGraph,
+        nextGraph: LaneGraph,
+    ): void {
+        const vehicle: Vehicle = runtime.currentVehicle;
+        if (!isVehicleRoadRemoved(vehicle, previousGraph, nextGraph)) {
+            this.retainWaitingVehicle(
+                runtime,
+                suspendedLaneChange,
+                previousGraph,
+            );
+            return;
+        }
+
+        this.forgetRemovedVehicle(vehicle.id);
+    }
+
+    /**
+     * Clears state that refers to a vehicle left out after a road edit.
+     */
+    private forgetRemovedVehicle(vehicleId: VehicleId): void {
+        this.laneChanges.forgetVehicle(vehicleId);
+        if (this.stoppedLeaderId === vehicleId) {
+            this.stoppedLeaderId = null;
+        }
     }
 
     private retainWaitingVehicle(
