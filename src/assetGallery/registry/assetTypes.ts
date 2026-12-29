@@ -64,6 +64,12 @@ export interface AssetFocus {
     readonly z: number;
 }
 
+/** Describes a colour that the game paints a model with. */
+export interface AssetPaint {
+    readonly color: string;
+    readonly name: string;
+}
+
 /** Describes one card of the gallery. */
 export interface Asset {
     /** Index of the first shown colour. Only models with paint have one. */
@@ -75,7 +81,7 @@ export interface Asset {
     readonly model: AssetModel;
     readonly name: string;
     /** Colours that the game paints this model with. */
-    readonly paints?: readonly string[];
+    readonly paints?: readonly AssetPaint[];
     readonly subcategory: AssetSubcategoryId;
     /** Number of appearances. One by default. */
     readonly variantCount?: number;

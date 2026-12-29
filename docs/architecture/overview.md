@@ -870,7 +870,7 @@ vehicle data.
 - `src/assetGallery/registry/` lists the models of the game as data.
   The previews reuse the models and renderers of `src/scene/`; nothing in the game
   depends on the gallery, except the address of its link.
-- One canvas draws all card pictures and the viewer.
+- One canvas draws the pictures of all cards, also while a user changes one.
 - See [Asset Gallery](../features/asset-gallery.md).
 
 ### Town Traffic

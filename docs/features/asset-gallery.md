@@ -11,29 +11,30 @@ On a touch layout, the link is in the **Options** window.
 - The search finds assets whose name contains every typed word, inside the
   selected category.
   If it finds nothing, one button shows all assets again.
-- Each card shows a picture and the name of a model.
-  Drag the picture sideways, or press the left and right arrow keys on a focused
-  card, to rotate the model in place.
-  The card keeps its last angle until the page is closed.
-- A click or a tap without a drag opens the viewer, which starts with its own
-  first view.
-  On a touch screen, a vertical swipe on a picture still scrolls the page.
+- Each card shows a model with its name, category, and number of triangles, and
+  contains all its controls.
+  There is no separate view of a model.
 
-## Viewer
+## Cards
 
-- Drag to rotate, use the wheel or pinch to zoom, or use the buttons.
-  **Reset** returns to the first view.
-- **Level of detail** shows a level of the game. It exists only for models with
-  [levels of detail](../architecture/level-of-detail.md).
-- **Wireframe** shows the edges of the triangles.
-  Letters on signs stay solid, because a shader draws them.
+- Drag the picture to rotate and tilt the model in place.
+  On a touch screen, a vertical swipe still scrolls the page.
+- The buttons rotate and zoom, also from the keyboard.
+  **Reset** returns to the first view and keeps the other choices.
+- Drop-down lists contain the choices that a model supports:
+    - **Paint** exists only for vehicles that the game paints.
+    - **Lights** exist only for traffic vehicles: brake lights, turn signals, hazard
+      lights, and the headlight flash.
+      Blinking lamps stay lit when the system asks for reduced motion.
+    - **Detail** exists only for models with
+      [levels of detail](../architecture/level-of-detail.md).
+    - **Display** switches to a wireframe of the triangles.
+      Letters on signs stay solid, because a shader draws them.
+    - **Variant** shows the other appearances of a building or a plant.
 - The number of triangles belongs to the shown level.
   It includes switched lamps, but not shadows or the ground.
-- **Variant** shows the other appearances of a building or a plant.
-- **Paint** exists only for vehicles that the game paints.
-- **Lights** exist only for traffic vehicles: brake lights, both turn signals, and
-  the headlight flash. Both turn signals together are the hazard lights.
-- Escape closes the viewer, and the focus returns to the card.
+
+A card keeps its choices until the page is closed.
 
 ## How it works
 
@@ -43,12 +44,15 @@ On a touch layout, the link is in the **Options** window.
 - `AssetPreview` renders an entry with the geometry, materials, and components of
   the game.
   Roads are small sample networks that the road renderer of the game draws.
-- `AssetStage` owns the only scene canvas.
-  While the viewer is closed, it draws the pictures of visible cards one after
-  another and then stops rendering.
-  A card that the user rotates comes first: each frame is copied from this canvas
-  to a plain 2D canvas in the card, so there is no second scene context.
-  Pictures are kept until the page is closed.
+- `AssetStage` owns the only scene canvas, which is outside the visible page.
+  It draws the pictures of visible cards one after another and then stops
+  rendering.
+  A changed card comes first: each frame is copied from this canvas to a plain 2D
+  canvas in the card, so there is no second scene context.
+- `thumbnailStore.ts` keeps the look of every changed card (`AssetLook`), the
+  finished pictures, and the order in which the stage draws.
+- A card with blinking lamps has two pictures, lit and dark. CSS alternates them,
+  so blinking needs no rendering.
 - The text renderer (`troika-three-text`) creates one more small WebGL context
   for its letters, as it does in the game.
 - `AppRouter` loads the page only at its address.

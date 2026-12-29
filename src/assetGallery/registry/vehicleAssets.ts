@@ -1,5 +1,6 @@
 import type {
     Asset,
+    AssetPaint,
     AssetSubcategoryId,
 } from '#/assetGallery/registry/assetTypes';
 import {
@@ -35,6 +36,24 @@ const SERVICE_VEHICLE_NAMES: Readonly<Record<ServiceVehicleKind, string>> = {
     'service-car': 'Service car',
 };
 
+/** Names of the paints in the order of the palette. */
+export const PAINT_NAMES: readonly string[] = [
+    'Cream',
+    'Red',
+    'Blue',
+    'Teal',
+    'Yellow',
+    'Grey',
+    'Silver',
+    'Purple',
+    'Light blue',
+    'Green',
+];
+
+const PAINTS: readonly AssetPaint[] = vehiclePaintColors.map(
+    (color, index) => ({ color, name: PAINT_NAMES[index] }),
+);
+
 const trafficVehicles: readonly Asset[] = Object.values(VEHICLE_TYPES)
     .flatMap(({ id: typeId }) =>
         VEHICLE_BODY_STYLES[typeId].map((style, styleIndex) => ({
@@ -53,7 +72,7 @@ const trafficVehicles: readonly Asset[] = Object.values(VEHICLE_TYPES)
             levels: [0, 1, 2],
             model: { kind: 'vehicle', styleIndex, typeId },
             name,
-            paints: vehiclePaintColors,
+            paints: PAINTS,
             subcategory,
         };
     });

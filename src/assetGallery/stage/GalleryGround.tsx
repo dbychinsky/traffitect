@@ -17,7 +17,7 @@ const groundMaterial: MeshLambertMaterial = createGroundMaterial();
 /**
  * Renders the grass of the game with smaller triangles.
  *
- * The viewer comes much closer to the ground than the camera of the game. On
+ * The camera comes much closer to the ground than the camera of the game. On
  * triangles as large as the map, shadows of small objects lose their shape.
  */
 export function GalleryGround(): ReactElement {

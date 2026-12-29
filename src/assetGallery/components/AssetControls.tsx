@@ -1,188 +1,211 @@
-import type { ReactElement, ReactNode, RefObject } from 'react';
-import type { AssetCamera, AssetView } from '#/assetGallery/stage/AssetStage';
+import type { ReactElement, ReactNode } from 'react';
+import type { Asset } from '#/assetGallery/registry/assetTypes';
+import {
+    getFirstLook,
+    moveLook,
+    type AssetLook,
+} from '#/assetGallery/stage/assetLook';
 import type { AssetPreviewOptions } from '#/assetGallery/stage/assetPreviewOptions';
+import {
+    getLook,
+    useThumbnailStore,
+} from '#/assetGallery/stage/thumbnailStore';
 import { HudIconButton } from '#/components/Hud/HudIconButton';
 import {
     VEHICLE_LAMP_IDS,
-    type VehicleLampId,
+    VEHICLE_LAMPS_OFF,
+    type VehicleLampState,
 } from '#/scene/vehicles/models/vehicleSignalLamps';
 import styles from '#/assetGallery/components/AssetGallery.module.css';
 
-const LAMP_LABELS: Readonly<Record<VehicleLampId, string>> = {
-    brake: 'Brake lights',
-    headlightFlash: 'Headlight flash',
-    left: 'Left turn signal',
-    right: 'Right turn signal',
-};
+const LEVEL_LABELS = ['Full', 'Reduced', 'Minimal'] as const;
 
-const LEVEL_LABELS = {
-    0: 'Full',
-    1: 'Reduced',
-    2: 'Minimal',
-} as const;
+/** Lists the lights that a vehicle can show in traffic. */
+const LIGHTS: readonly (readonly [label: string, lamps: VehicleLampState])[] = [
+    ['Off', VEHICLE_LAMPS_OFF],
+    ['Brake lights', { ...VEHICLE_LAMPS_OFF, brake: true }],
+    ['Left turn signal', { ...VEHICLE_LAMPS_OFF, left: true }],
+    ['Right turn signal', { ...VEHICLE_LAMPS_OFF, right: true }],
+    ['Hazard lights', { ...VEHICLE_LAMPS_OFF, left: true, right: true }],
+    ['Headlight flash', { ...VEHICLE_LAMPS_OFF, headlightFlash: true }],
+];
 
 const ROTATION_STEP: number = Math.PI / 8;
 const ZOOM_STEP: number = 0.8;
 
 interface AssetControlsProps {
-    readonly cameraRef: RefObject<AssetCamera | null>;
-    readonly onChange: (view: AssetView) => void;
-    readonly triangleCount: number | null;
-    readonly view: AssetView;
+    readonly asset: Asset;
 }
 
-/** Changes the camera and the look of the model in the viewer. */
-export function AssetControls({
-    cameraRef,
-    onChange,
-    triangleCount,
-    view,
-}: AssetControlsProps): ReactElement {
-    const { asset, isWireframe, options } = view;
-    const { levels, model, paints = [], variantCount = 1 } = asset;
+/** Changes the camera and the look of the model on one card. */
+export function AssetControls({ asset }: AssetControlsProps): ReactElement {
+    const { id, levels, model, paints = [], variantCount = 1 } = asset;
+    const look: AssetLook = useThumbnailStore((state) => getLook(state, asset));
+    const { angle, isWireframe, options, zoom } = look;
+    const setLook = (next: AssetLook): void =>
+        useThumbnailStore.getState().change(id, next);
     const change = (changes: Partial<AssetPreviewOptions>): void =>
-        onChange({ ...view, options: { ...options, ...changes } });
+        setLook({ ...look, options: { ...options, ...changes } });
 
     return (
         <div className={styles.controls}>
-            <p className={styles.triangles} role="status">
-                {triangleCount === null
-                    ? 'Counting triangles…'
-                    : `${triangleCount.toLocaleString('en-US')} triangles`}
-            </p>
-            <ControlGroup label="Camera">
+            <div className={styles.buttons}>
                 <HudIconButton
                     ariaLabel="Rotate left"
+                    isSmall
                     icon="undo"
-                    onClick={() => cameraRef.current?.rotate(-ROTATION_STEP)}
+                    onClick={() =>
+                        setLook(
+                            moveLook(look, { angle: angle - ROTATION_STEP }),
+                        )
+                    }
                 />
                 <HudIconButton
                     ariaLabel="Rotate right"
+                    isSmall
                     icon="redo"
-                    onClick={() => cameraRef.current?.rotate(ROTATION_STEP)}
+                    onClick={() =>
+                        setLook(
+                            moveLook(look, { angle: angle + ROTATION_STEP }),
+                        )
+                    }
                 />
                 <OptionButton
                     label="Zoom in"
-                    onClick={() => cameraRef.current?.zoom(ZOOM_STEP)}
+                    onClick={() =>
+                        setLook(moveLook(look, { zoom: zoom * ZOOM_STEP }))
+                    }
                 >
                     +
                 </OptionButton>
                 <OptionButton
                     label="Zoom out"
-                    onClick={() => cameraRef.current?.zoom(1 / ZOOM_STEP)}
+                    onClick={() =>
+                        setLook(moveLook(look, { zoom: zoom / ZOOM_STEP }))
+                    }
                 >
                     −
                 </OptionButton>
-                <OptionButton onClick={() => cameraRef.current?.reset()}>
+                <OptionButton
+                    label="Reset view"
+                    onClick={() => setLook(moveLook(look, getFirstLook(asset)))}
+                >
                     Reset
                 </OptionButton>
-            </ControlGroup>
-            {levels.length > 1 ? (
-                <ControlGroup label="Level of detail">
-                    {levels.map((level) => (
-                        <OptionButton
-                            key={level}
-                            isPressed={options.level === level}
-                            onClick={() => change({ level })}
-                        >
-                            {`${level} ${LEVEL_LABELS[level]}`}
-                        </OptionButton>
-                    ))}
-                </ControlGroup>
-            ) : null}
-            <ControlGroup label="Display">
-                <OptionButton
-                    isPressed={isWireframe}
-                    onClick={() =>
-                        onChange({ ...view, isWireframe: !isWireframe })
+            </div>
+            <div className={styles.choices}>
+                {paints.length > 1 ? (
+                    <Choice
+                        label="Paint"
+                        options={paints.map(({ name }) => name)}
+                        swatch={paints[options.paintIndex].color}
+                        value={options.paintIndex}
+                        onChange={(paintIndex) => change({ paintIndex })}
+                    />
+                ) : null}
+                {model.kind === 'vehicle' ? (
+                    <Choice
+                        label="Lights"
+                        options={LIGHTS.map(([label]) => label)}
+                        value={LIGHTS.findIndex(([, lamps]) =>
+                            VEHICLE_LAMP_IDS.every(
+                                (lampId) =>
+                                    lamps[lampId] === options.lamps[lampId],
+                            ),
+                        )}
+                        onChange={(index) =>
+                            change({ lamps: LIGHTS[index][1] })
+                        }
+                    />
+                ) : null}
+                {levels.length > 1 ? (
+                    <Choice
+                        label="Detail"
+                        options={levels.map(
+                            (level) => `${level} ${LEVEL_LABELS[level]}`,
+                        )}
+                        value={levels.indexOf(options.level)}
+                        onChange={(index) => change({ level: levels[index] })}
+                    />
+                ) : null}
+                <Choice
+                    label="Display"
+                    options={['Solid', 'Wireframe']}
+                    value={isWireframe ? 1 : 0}
+                    onChange={(index) =>
+                        setLook({ ...look, isWireframe: index === 1 })
                     }
-                >
-                    Wireframe
-                </OptionButton>
-            </ControlGroup>
-            {variantCount > 1 ? (
-                <ControlGroup label="Variant">
-                    {Array.from({ length: variantCount }, (_, variant) => (
-                        <OptionButton
-                            key={variant}
-                            isPressed={options.variant === variant}
-                            label={`Variant ${variant + 1}`}
-                            onClick={() => change({ variant })}
-                        >
-                            {variant + 1}
-                        </OptionButton>
-                    ))}
-                </ControlGroup>
-            ) : null}
-            {paints.length > 1 ? (
-                <ControlGroup label="Paint">
-                    {paints.map((paint, paintIndex) => (
-                        <button
-                            key={paint}
-                            aria-label={`Paint ${paintIndex + 1}`}
-                            aria-pressed={options.paintIndex === paintIndex}
-                            className={styles.swatch}
-                            style={{ backgroundColor: paint }}
-                            type="button"
-                            onClick={() => change({ paintIndex })}
-                        />
-                    ))}
-                </ControlGroup>
-            ) : null}
-            {model.kind === 'vehicle' ? (
-                <ControlGroup label="Lights">
-                    {VEHICLE_LAMP_IDS.map((id) => (
-                        <OptionButton
-                            key={id}
-                            isPressed={options.lamps[id]}
-                            onClick={() =>
-                                change({
-                                    lamps: {
-                                        ...options.lamps,
-                                        [id]: !options.lamps[id],
-                                    },
-                                })
-                            }
-                        >
-                            {LAMP_LABELS[id]}
-                        </OptionButton>
-                    ))}
-                </ControlGroup>
-            ) : null}
+                />
+                {variantCount > 1 ? (
+                    <Choice
+                        label="Variant"
+                        options={Array.from(
+                            { length: variantCount },
+                            (_, variant) => `${variant + 1}`,
+                        )}
+                        value={options.variant}
+                        onChange={(variant) => change({ variant })}
+                    />
+                ) : null}
+            </div>
         </div>
     );
 }
 
-function ControlGroup({
-    children,
+/** Renders a labelled drop-down list whose values are the option indices. */
+function Choice({
     label,
+    onChange,
+    options,
+    swatch,
+    value,
 }: {
-    readonly children: ReactNode;
     readonly label: string;
+    readonly onChange: (index: number) => void;
+    readonly options: readonly string[];
+    /** Colour of the current option. */
+    readonly swatch?: string;
+    readonly value: number;
 }): ReactElement {
     return (
-        <fieldset className={styles.controlGroup}>
-            <legend>{label}</legend>
-            {children}
-        </fieldset>
+        <label className={styles.choice}>
+            <span>{label}</span>
+            <span className={styles.select}>
+                {swatch === undefined ? null : (
+                    <span
+                        className={styles.swatch}
+                        style={{ backgroundColor: swatch }}
+                    />
+                )}
+                <select
+                    value={value}
+                    onChange={(event) =>
+                        onChange(Number(event.currentTarget.value))
+                    }
+                >
+                    {options.map((option, index) => (
+                        <option key={option} value={index}>
+                            {option}
+                        </option>
+                    ))}
+                </select>
+            </span>
+        </label>
     );
 }
 
 function OptionButton({
     children,
-    isPressed,
     label,
     onClick,
 }: {
     readonly children: ReactNode;
-    readonly isPressed?: boolean;
-    readonly label?: string;
+    readonly label: string;
     readonly onClick: () => void;
 }): ReactElement {
     return (
         <button
             aria-label={label}
-            aria-pressed={isPressed}
             className={styles.option}
             type="button"
             onClick={onClick}

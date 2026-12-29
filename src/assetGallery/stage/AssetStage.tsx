@@ -1,16 +1,15 @@
-import { CameraControls, type CameraControlsImpl } from '@react-three/drei';
 import { Canvas, useFrame } from '@react-three/fiber';
 import {
-    useEffect,
+    memo,
     useMemo,
     useRef,
+    useState,
     type ReactElement,
     type RefObject,
 } from 'react';
 import {
     Box3,
     NoToneMapping,
-    Object3D,
     PCFShadowMap,
     PerspectiveCamera,
     Vector3,
@@ -20,19 +19,24 @@ import type { Asset, AssetFocus } from '#/assetGallery/registry/assetTypes';
 import { ASSETS } from '#/assetGallery/registry/assetRegistry';
 import { AssetPreview } from '#/assetGallery/stage/AssetPreview';
 import {
-    getDefaultPreviewOptions,
-    type AssetPreviewOptions,
-} from '#/assetGallery/stage/assetPreviewOptions';
+    getCameraDirection,
+    hasSameModel,
+    isBlinking,
+    type AssetLook,
+} from '#/assetGallery/stage/assetLook';
+import type { AssetPreviewOptions } from '#/assetGallery/stage/assetPreviewOptions';
 import {
     countTriangles,
     frameBounds,
     getVisibleBounds,
     isModelFading,
     isModelLoaded,
-    type CameraFrame,
 } from '#/assetGallery/stage/modelInspection';
 import {
+    getNextAssetId,
+    getLook,
     useThumbnailStore,
+    type AssetPicture,
     type LivePicture,
 } from '#/assetGallery/stage/thumbnailStore';
 import {
@@ -50,70 +54,36 @@ import {
     disposeResource,
     useResourceDisposal,
 } from '#/scene/useResourceDisposal';
+import { VEHICLE_LAMPS_OFF } from '#/scene/vehicles/models/vehicleSignalLamps';
 import { sceneColors } from '#/shared/theme/colors';
 
 /** The same output as in the game, see `CityScene`. */
 const RENDERER_OPTIONS = { toneMapping: NoToneMapping } as const;
 const SHADOW_OPTIONS = { type: PCFShadowMap } as const;
 
-const DEFAULT_VIEW: readonly [number, number, number] = [1, 0.75, 1];
-const CAMERA_DISTANCE_LIMITS = { maximum: 2.2, minimum: 0.3 } as const;
-/** The camera stays above the ground. */
-const MAXIMUM_POLAR_ANGLE: number = Math.PI / 2 - 0.03;
 /** Shares of the camera distance that keep thin road layers apart. */
 const NEAR_CLIP_SHARE: number = 0.03;
 
 /** Position from which every model is inside the view. */
 const FIRST_CAMERA_POSITION: readonly [number, number, number] = [2, 2, 5];
 /**
- * Frames that place the camera again. Signs and road objects choose their
- * instances from the camera of the previous frame.
+ * Frames that a picture needs. The light follows the camera of the previous
+ * frame. Signs and road objects also choose their instances from that camera.
  */
-const FRAMING_FRAMES: number = 5;
-/** Frames that place the camera, the light, and the instances of a model. */
-const THUMBNAIL_FRAMES: number = 6;
+const PICTURE_FRAMES = { fixed: 2, instanced: 6 } as const;
 /** Longest time that a card waits for a font or a texture. */
-const THUMBNAIL_TIMEOUT_SECONDS: number = 4;
-const THUMBNAIL_PIXEL_RATIO: number = 1.5;
-const THUMBNAIL_QUALITY: number = 0.85;
-
-/** Lets the buttons of the viewer move the camera. */
-export interface AssetCamera {
-    readonly reset: () => void;
-    readonly rotate: (radians: number) => void;
-    /** A factor below one brings the camera closer. */
-    readonly zoom: (factor: number) => void;
-}
-
-/** Describes the model in the viewer. */
-export interface AssetView {
-    readonly asset: Asset;
-    readonly isWireframe: boolean;
-    readonly options: AssetPreviewOptions;
-}
-
-interface AssetStageProps {
-    readonly cameraRef: RefObject<AssetCamera | null>;
-    readonly onTriangleCount: (count: number) => void;
-    /** Without a view, the stage draws the pictures of the cards. */
-    readonly view: AssetView | null;
-}
+const PICTURE_TIMEOUT_SECONDS: number = 4;
+const PICTURE_PIXEL_RATIO: number = 1.5;
+const PICTURE_QUALITY: number = 0.85;
 
 /**
  * Owns the only WebGL context of the gallery.
  *
- * It shows the model of the viewer. While the viewer is closed, it draws the
- * card that the user rotates, then the requested card pictures one after another,
- * and then stops.
+ * It draws the card that the user changes, then the requested card pictures one
+ * after another, and then stops.
  */
-export function AssetStage({
-    cameraRef,
-    onTriangleCount,
-    view,
-}: AssetStageProps): ReactElement {
-    const requestedId: string | undefined = useThumbnailStore(
-        (state) => state.live?.assetId ?? state.queue[0],
-    );
+export function AssetStage(): ReactElement {
+    const requestedId: string | undefined = useThumbnailStore(getNextAssetId);
     const requested: Asset | undefined = ASSETS.find(
         ({ id }) => id === requestedId,
     );
@@ -121,170 +91,64 @@ export function AssetStage({
     return (
         <Canvas
             camera={{ far: CAMERA_FAR_CLIP, fov: CAMERA_FIELD_OF_VIEW }}
-            dpr={view === null ? THUMBNAIL_PIXEL_RATIO : [1, 2]}
-            frameloop={
-                view === null && requested === undefined ? 'never' : 'always'
-            }
+            dpr={PICTURE_PIXEL_RATIO}
+            frameloop={requested === undefined ? 'never' : 'always'}
             gl={RENDERER_OPTIONS}
             shadows={SHADOW_OPTIONS}
         >
             <color attach="background" args={[sceneColors.ground]} />
             <SceneLighting />
             <GalleryGround />
-            {view !== null ? (
-                <ViewedAsset
-                    key={view.asset.id}
-                    cameraRef={cameraRef}
-                    view={view}
-                    onTriangleCount={onTriangleCount}
-                />
-            ) : requested !== undefined ? (
+            {requested === undefined ? null : (
                 <CardAsset key={requested.id} asset={requested} />
-            ) : null}
+            )}
         </Canvas>
     );
 }
 
-function ViewedAsset({
-    cameraRef,
-    onTriangleCount,
-    view: { asset, isWireframe, options },
-}: AssetStageProps & { readonly view: AssetView }): ReactElement {
+/** Draws the pictures of a card once, or live while it changes. */
+function CardAsset({ asset }: { readonly asset: Asset }): ReactElement {
+    const { id } = asset;
+    const look: AssetLook = useThumbnailStore((state) => getLook(state, asset));
+    const { isWireframe, options } = look;
+    /** Contains the finished picture while the one with dark lamps is drawn. */
+    const [lit, setLit] = useState<Omit<AssetPicture, 'unlitImage'> | null>(
+        null,
+    );
+    const isUnlit: boolean = lit?.look === look;
+    const shownOptions: AssetPreviewOptions = useMemo(
+        () => (isUnlit ? switchOffBlinkingLamps(options) : options),
+        [isUnlit, options],
+    );
     const model = useRef<Group>(null);
-    const controls = useRef<CameraControlsImpl>(null);
-    const frame = useRef<CameraFrame | null>(null);
-    const framing = useRef({ frames: 0, size: '' });
-    const shownCount = useRef<number>(0);
+    const progress = useRef<PictureProgress>({
+        bounds: null,
+        frames: 0,
+        isDone: false,
+        look,
+        seconds: 0,
+        triangleCount: 0,
+    });
     const wireframes: WireframeMaterials = useMemo(
         () => createWireframeMaterials(),
         [],
     );
     useResourceDisposal(wireframes, disposeResource);
 
-    useEffect(() => {
-        const moveToFrame = (isSmooth: boolean): void => {
-            if (frame.current === null) return;
-            const { position, target } = frame.current;
-            void controls.current?.setLookAt(
-                ...position.toArray(),
-                ...target.toArray(),
-                isSmooth,
-            );
-        };
-        cameraRef.current = {
-            reset: () => moveToFrame(true),
-            rotate: (radians) =>
-                void controls.current?.rotate(radians, 0, true),
-            zoom: (factor) => {
-                const { current } = controls;
-                if (current !== null) {
-                    void current.dollyTo(current.distance * factor, true);
-                }
-            },
-        };
-
-        return () => {
-            cameraRef.current = null;
-        };
-    }, [cameraRef]);
-
-    // The count belongs to one look. Flashing lamps must not change it.
-    useEffect(() => {
-        shownCount.current = 0;
-    }, [asset, options]);
-
-    useFrame(({ camera, size }) => {
-        const sizeKey: string = `${size.width}x${size.height}`;
-        if (
-            model.current === null ||
-            controls.current === null ||
-            !(camera instanceof PerspectiveCamera)
-        ) {
-            return;
-        }
-        const { current } = framing;
-        if (current.size !== sizeKey) {
-            if (current.size === '') moveToStart(camera);
-            framing.current = { frames: 0, size: sizeKey };
-
-            return;
-        }
-        if (current.frames >= FRAMING_FRAMES) return;
-
-        const bounds: Box3 | null = getAssetBounds(asset, model.current);
-        if (bounds === null) return;
-
-        frame.current = frameBounds(bounds, getViewDirection(asset), camera);
-
-        if (!isModelFading(model.current)) current.frames += 1;
-        const { distance, position, target } = frame.current;
-        setNearClip(camera, distance);
-        controls.current.minDistance =
-            distance * CAMERA_DISTANCE_LIMITS.minimum;
-        controls.current.maxDistance =
-            distance * CAMERA_DISTANCE_LIMITS.maximum;
-        void controls.current.setLookAt(
-            ...position.toArray(),
-            ...target.toArray(),
-            false,
-        );
-    });
-
-    // The first frames can contain another detail level.
-    const isFramed = (root: Group): boolean =>
-        framing.current.frames >= FRAMING_FRAMES && !isModelFading(root);
-
-    useFrame(({ camera, gl, scene }) => {
-        const root: Group | null = model.current;
-        const render = (): void => gl.render(scene, camera);
-        if (root === null || !isWireframe) {
-            render();
-        } else {
-            wireframes.render(root, render);
-        }
-        if (root === null || !isFramed(root)) return;
-
-        const count: number = countTriangles(root);
-        if (count > shownCount.current) {
-            shownCount.current = count;
-            onTriangleCount(count);
-        }
-    }, 1);
-
-    return (
-        <>
-            <CameraControls
-                ref={controls}
-                maxPolarAngle={MAXIMUM_POLAR_ANGLE}
-            />
-            <ModelGroup asset={asset} modelRef={model} options={options} />
-        </>
-    );
-}
-
-/** Draws the picture of a card once, or live while the user rotates it. */
-function CardAsset({ asset }: { readonly asset: Asset }): ReactElement {
-    const model = useRef<Group>(null);
-    const progress = useRef<PictureProgress>({
-        bounds: null,
-        frames: 0,
-        isDone: false,
-        seconds: 0,
-    });
-    const options: AssetPreviewOptions = useMemo(
-        () => getDefaultPreviewOptions(asset),
-        [asset],
-    );
-
     useFrame(({ camera, gl, scene }, deltaSeconds) => {
         const { current } = progress;
-        const { angles, complete, live } = useThumbnailStore.getState();
+        const {
+            complete,
+            countTriangles: setTriangleCount,
+            live,
+        } = useThumbnailStore.getState();
         const livePicture: LivePicture | null =
-            live?.assetId === asset.id ? live : null;
-        if (livePicture?.isHeld) current.isDone = false;
+            live?.assetId === id ? live : null;
+        followLook(current, look);
+        const root: Group | null = model.current;
         if (
-            current.isDone ||
-            model.current === null ||
+            (current.isDone && !isUnlit) ||
+            root === null ||
             !(camera instanceof PerspectiveCamera)
         ) {
             return;
@@ -292,39 +156,77 @@ function CardAsset({ asset }: { readonly asset: Asset }): ReactElement {
         if (current.seconds === 0) {
             current.seconds = Math.max(deltaSeconds, Number.EPSILON);
             moveToStart(camera);
-
-            return;
+            if (!hasFixedGeometry(asset)) return;
         }
         current.seconds += deltaSeconds;
-        const isReady: boolean = updateProgress(current, asset, model.current);
+        const isReady: boolean = updateProgress(current, asset, root);
         if (current.bounds !== null) {
-            const frame: CameraFrame = frameBounds(
-                current.bounds,
-                getViewDirection(asset, angles.get(asset.id)),
-                camera,
-            );
-            setNearClip(camera, frame.distance);
-            camera.position.copy(frame.position);
-            camera.lookAt(frame.target);
-            camera.updateMatrixWorld();
+            placeCamera(camera, current.bounds, asset, look);
         }
-        gl.render(scene, camera);
+        const render = (): void => gl.render(scene, camera);
+        if (isWireframe) wireframes.render(root, render);
+        else render();
         if (!isReady) return;
 
         // The canvas keeps its picture only until the end of this frame.
+        const takePicture = (): string =>
+            gl.domElement.toDataURL('image/webp', PICTURE_QUALITY);
+        if (lit !== null && isUnlit) {
+            setLit(null);
+            void storePicture(
+                asset,
+                { ...lit, unlitImage: takePicture() },
+                complete,
+            );
+
+            return;
+        }
+        const triangleCount: number = countTriangles(root);
+        if (triangleCount !== current.triangleCount) {
+            current.triangleCount = triangleCount;
+            setTriangleCount(id, triangleCount);
+        }
         if (livePicture !== null) {
             copyPicture(gl.domElement, livePicture.canvas);
             if (livePicture.isHeld) return;
         }
         current.isDone = true;
-        const picture: HTMLImageElement = new Image();
-        picture.src = gl.domElement.toDataURL('image/webp', THUMBNAIL_QUALITY);
-        const finish = (): void => complete(asset.id, picture.src);
-        // A decoded picture replaces the live one without a flash.
-        void picture.decode().then(finish, finish);
+        const picture = { image: takePicture(), look };
+        if (isBlinking(look)) setLit(picture);
+        else
+            void storePicture(
+                asset,
+                { ...picture, unlitImage: null },
+                complete,
+            );
     }, 1);
 
-    return <ModelGroup asset={asset} modelRef={model} options={options} />;
+    return <ModelGroup asset={asset} modelRef={model} options={shownOptions} />;
+}
+
+/** Stores pictures after they are decoded, so they appear without a flash. */
+async function storePicture(
+    asset: Asset,
+    picture: AssetPicture,
+    complete: (asset: Asset, picture: AssetPicture) => void,
+): Promise<void> {
+    await Promise.allSettled(
+        [picture.image, picture.unlitImage].map((source) => {
+            const image: HTMLImageElement = new Image();
+            image.src = source ?? picture.image;
+
+            return image.decode();
+        }),
+    );
+    complete(asset, picture);
+}
+
+function switchOffBlinkingLamps(
+    options: AssetPreviewOptions,
+): AssetPreviewOptions {
+    const { brake } = options.lamps;
+
+    return { ...options, lamps: { ...VEHICLE_LAMPS_OFF, brake } };
 }
 
 /** Contains the state of one card picture. */
@@ -333,7 +235,24 @@ interface PictureProgress {
     /** Frames since the model has all its parts. */
     frames: number;
     isDone: boolean;
+    look: AssetLook;
     seconds: number;
+    triangleCount: number;
+}
+
+/** Starts another picture when the user has changed the card. */
+function followLook(progress: PictureProgress, look: AssetLook): void {
+    const { look: previous } = progress;
+    if (previous === look) return;
+
+    progress.isDone = false;
+    progress.look = look;
+    if (hasSameModel(previous, look)) return;
+
+    // The model has changed, so its bounds and parts have to settle again.
+    progress.frames = 0;
+    progress.seconds = Number.EPSILON;
+    progress.triangleCount = 0;
 }
 
 /**
@@ -345,7 +264,10 @@ function updateProgress(
     asset: Asset,
     root: Group,
 ): boolean {
-    if (progress.frames >= THUMBNAIL_FRAMES) return true;
+    const frameCount: number = hasFixedGeometry(asset)
+        ? PICTURE_FRAMES.fixed
+        : PICTURE_FRAMES.instanced;
+    if (progress.frames >= frameCount) return true;
 
     progress.bounds = getAssetBounds(asset, root);
     progress.frames =
@@ -354,8 +276,8 @@ function updateProgress(
             : progress.frames + 1;
 
     return (
-        progress.frames >= THUMBNAIL_FRAMES ||
-        progress.seconds > THUMBNAIL_TIMEOUT_SECONDS
+        progress.frames >= frameCount ||
+        progress.seconds > PICTURE_TIMEOUT_SECONDS
     );
 }
 
@@ -372,7 +294,8 @@ function copyPicture(
     target.getContext('2d')?.drawImage(source, 0, 0);
 }
 
-function ModelGroup({
+/** A rotation changes only the camera, so the model does not render again. */
+const ModelGroup = memo(function ModelGroup({
     asset,
     modelRef,
     options,
@@ -388,6 +311,11 @@ function ModelGroup({
             </SceneErrorBoundary>
         </group>
     );
+});
+
+/** Returns whether the preview itself selects the geometry of the model. */
+function hasFixedGeometry({ model: { kind } }: Asset): boolean {
+    return kind === 'lod' || kind === 'vehicle';
 }
 
 /** Returns null while the model has no visible parts. */
@@ -398,18 +326,22 @@ function getAssetBounds({ focus }: Asset, root: Group): Box3 | null {
     return bounds.isEmpty() || root.children.length === 0 ? null : bounds;
 }
 
-/**
- * Returns the direction to the camera. The camera moves against the angle, so
- * the model follows the pointer.
- */
-function getViewDirection(
-    { viewDirection = DEFAULT_VIEW }: Asset,
-    angle: number = 0,
-): Vector3 {
-    return new Vector3(...viewDirection).applyAxisAngle(
-        Object3D.DEFAULT_UP,
-        -angle,
+function placeCamera(
+    camera: PerspectiveCamera,
+    bounds: Box3,
+    asset: Asset,
+    look: AssetLook,
+): void {
+    const { distance, position, target } = frameBounds(
+        bounds,
+        getCameraDirection(asset, look),
+        camera,
     );
+    camera.near = distance * look.zoom * NEAR_CLIP_SHARE;
+    camera.updateProjectionMatrix();
+    camera.position.lerpVectors(target, position, look.zoom);
+    camera.lookAt(target);
+    camera.updateMatrixWorld();
 }
 
 /** Shows the whole model before its bounds are known. */
@@ -424,9 +356,4 @@ function getFocusBounds({ radius, x, z }: AssetFocus): Box3 {
         new Vector3(x - radius, 0, z - radius),
         new Vector3(x + radius, 0.1, z + radius),
     );
-}
-
-function setNearClip(camera: PerspectiveCamera, distance: number): void {
-    camera.near = distance * NEAR_CLIP_SHARE;
-    camera.updateProjectionMatrix();
 }

@@ -1,3 +1,5 @@
+import { PAINT_NAMES } from '#/assetGallery/registry/vehicleAssets';
+import { vehiclePaintColors } from '#/shared/theme/colors';
 import { describe, expect, it } from 'vitest';
 import { isAssetGalleryPath } from '#/assetGallery/assetGalleryRoute';
 import {
@@ -98,5 +100,10 @@ describe('asset gallery route', () => {
         expect(
             isAssetGalleryPath('/traffitect/assets', '/traffitect/assets'),
         ).toBe(true);
+    });
+
+    it('names every paint of the vehicle palette', () => {
+        expect(PAINT_NAMES).toHaveLength(vehiclePaintColors.length);
+        expect(new Set(PAINT_NAMES).size).toBe(PAINT_NAMES.length);
     });
 });

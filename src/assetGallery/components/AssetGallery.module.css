@@ -128,25 +128,15 @@
     display: grid;
     min-width: 0;
     align-content: start;
-    gap: 2px;
-    padding: 0 0 var(--space-2);
     border: 1px solid var(--color-hud-control-border);
     border-radius: var(--radius-hud);
     background: var(--color-hud-surface);
-    color: var(--color-text-primary);
-    cursor: pointer;
     overflow: hidden;
-    text-align: left;
-}
-
-.card:hover {
-    border-color: var(--color-road-tool-accent);
 }
 
 .picture {
     position: relative;
     display: block;
-    margin-bottom: var(--space-1);
     cursor: grab;
     /* A vertical swipe scrolls the page, a horizontal one rotates. */
     touch-action: pan-y;
@@ -159,9 +149,31 @@
     cursor: grabbing;
 }
 
-.picture canvas {
+.picture canvas,
+.picture .unlit {
     position: absolute;
     inset: 0;
+}
+
+/* Turn signals change every 0.4 seconds, as in traffic. */
+.unlit {
+    animation: blink 0.8s step-end infinite;
+}
+
+@keyframes blink {
+    0% {
+        opacity: 0;
+    }
+
+    50% {
+        opacity: 1;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .picture .unlit {
+        display: none;
+    }
 }
 
 .picture img,
@@ -172,20 +184,26 @@
     object-fit: cover;
 }
 
-.cardName,
-.cardCategory {
-    padding: 0 var(--space-2);
-    overflow-wrap: anywhere;
+.cardHeader {
+    display: grid;
+    align-items: baseline;
+    padding: var(--space-2) var(--space-2) 0;
+    column-gap: var(--space-2);
+    grid-template-columns: minmax(0, 1fr) auto;
 }
 
-.cardName {
-    font-size: 0.85rem;
-    font-weight: 650;
-}
-
-.cardCategory {
+.cardHeader h2,
+.cardHeader p {
+    margin: 0;
     color: var(--color-text-muted);
-    font-size: 0.72rem;
+    font-size: 0.7rem;
+}
+
+.cardHeader h2 {
+    color: var(--color-text-primary);
+    font-size: 0.85rem;
+    grid-column: 1 / -1;
+    overflow-wrap: anywhere;
 }
 
 .empty {
@@ -196,7 +214,7 @@
 }
 
 /* Card pictures have this size. The canvas must keep a layout to be drawn. */
-.hiddenStage {
+.stage {
     position: fixed;
     top: 0;
     left: -100vw;
@@ -206,118 +224,80 @@
     visibility: hidden;
 }
 
-.hiddenStage .stage {
-    width: 100%;
-    height: 100%;
-}
-
-.viewer {
-    position: fixed;
-    inset: 0;
-    z-index: 1;
-    display: grid;
-    background: var(--color-scene-background);
-    grid-template:
-        'stage header' auto 'stage controls' minmax(0, 1fr) / minmax(0, 1fr)
-        20rem;
-}
-
-.viewer:focus {
-    outline: none;
-}
-
-.viewer .stage {
-    min-width: 0;
-    min-height: 0;
-    grid-area: stage;
-    touch-action: none;
-}
-
-.viewerHeader {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2);
-    padding: var(--space-4) var(--space-4) var(--space-2);
-    grid-area: header;
-}
-
-.viewerHeader h2 {
-    margin: 0;
-    font-size: 1.1rem;
-}
-
 .controls {
     display: grid;
-    align-content: start;
-    gap: var(--space-4);
-    padding: 0 var(--space-4) var(--space-4);
-    grid-area: controls;
-    overflow-y: auto;
+    gap: var(--space-2);
+    padding: var(--space-2);
 }
 
-.triangles {
-    margin: 0;
-    color: var(--color-text-muted);
-    font-size: 0.85rem;
-}
-
-.controlGroup {
+.buttons {
     display: flex;
-    min-width: 0;
     flex-wrap: wrap;
-    gap: var(--space-1);
-    margin: 0;
-    padding: 0;
-    border: 0;
+    gap: 2px;
 }
 
-.controlGroup legend {
-    padding: 0 0 var(--space-1);
+.choices {
+    display: grid;
+    gap: var(--space-1);
+}
+
+.choice {
+    display: grid;
+    align-items: center;
     color: var(--color-text-muted);
     font-size: 0.72rem;
+    grid-template-columns: 3rem minmax(0, 1fr);
+}
+
+.select {
+    display: flex;
+    align-items: center;
+    border: 1px solid var(--color-hud-control-border);
+    border-radius: var(--radius-hud-control);
+    background: var(--color-hud-control);
+}
+
+.select select {
+    width: 100%;
+    min-width: 0;
+    height: 1.75rem;
+    border: 0;
+    border-radius: var(--radius-hud-control);
+    background: var(--color-hud-control);
+    color: var(--color-text-primary);
+    cursor: pointer;
+    font-size: 0.75rem;
 }
 
 .option {
-    min-width: 2.25rem;
-    height: 2.25rem;
-    padding: 0 var(--space-2);
+    min-width: 1.75rem;
+    height: 1.75rem;
+    padding: 0 var(--space-1);
     border: 1px solid transparent;
     border-radius: var(--radius-hud-control);
     background: var(--color-hud-control);
     color: var(--color-text-primary);
     cursor: pointer;
-    font-size: 0.8rem;
+    font-size: 0.75rem;
 }
 
 .option:hover {
     border-color: var(--color-hud-control-border);
 }
 
-.option[aria-pressed='true'] {
-    border-color: var(--color-road-tool-accent);
-    background: var(--color-hud-control-active);
-}
-
 .swatch {
-    width: 2.25rem;
-    height: 2.25rem;
-    border: 2px solid var(--color-hud-control-border);
-    border-radius: var(--radius-hud-control);
-    cursor: pointer;
-}
-
-.swatch[aria-pressed='true'] {
-    border-color: var(--color-text-primary);
-    box-shadow: inset 0 0 0 2px var(--color-hud-surface);
+    width: 1rem;
+    height: 1rem;
+    margin-left: var(--space-1);
+    flex: none;
+    border-radius: 3px;
 }
 
 .search:focus-visible,
 .category:focus-visible,
 .subcategory:focus-visible,
-.card:focus-visible,
 .option:focus-visible,
-.swatch:focus-visible {
+.select select:focus-visible {
     outline: 2px solid var(--color-text-primary);
     outline-offset: 2px;
 }
@@ -371,24 +351,6 @@
 
     .grid {
         gap: var(--space-2);
-        grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
-    }
-}
-
-/* On a narrow or low screen, the model stays visible above its controls. */
-@media (max-width: 48rem) and (orientation: portrait) {
-    .viewer {
-        grid-template:
-            'header' auto 'stage' minmax(0, 1fr) 'controls' minmax(0, 45dvh)
-            / minmax(0, 1fr);
-    }
-
-    .viewerHeader {
-        padding: var(--space-2);
-    }
-
-    .controls {
-        padding: var(--space-2);
-        gap: var(--space-2);
+        grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
     }
 }

@@ -1,27 +1,20 @@
-import {
-    fireEvent,
-    render,
-    screen,
-    waitFor,
-    within,
-} from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AssetGalleryPage from '#/assetGallery/AssetGalleryPage';
 import { ASSETS, findAssets } from '#/assetGallery/registry/assetRegistry';
-import type { AssetView } from '#/assetGallery/stage/AssetStage';
-import { useThumbnailStore } from '#/assetGallery/stage/thumbnailStore';
+import type { Asset } from '#/assetGallery/registry/assetTypes';
+import type { AssetLook } from '#/assetGallery/stage/assetLook';
+import {
+    getLook,
+    getNextAssetId,
+    useThumbnailStore,
+} from '#/assetGallery/stage/thumbnailStore';
 
-const stage = vi.hoisted(() => ({
-    view: null as AssetView | null,
-}));
+const SEDAN: string = 'vehicle-sedan';
 
 /** The test environment has no WebGL. */
 vi.mock('#/assetGallery/stage/AssetStage', () => ({
-    AssetStage: ({ view }: { readonly view: AssetView | null }) => {
-        stage.view = view;
-
-        return <canvas data-testid="stage" />;
-    },
+    AssetStage: () => <canvas data-testid="stage" />,
 }));
 
 let showCards: (isIntersecting: boolean) => void;
@@ -52,10 +45,11 @@ beforeEach(() => {
         },
     );
     useThumbnailStore.setState({
-        angles: new Map(),
-        images: new Map(),
         live: null,
+        looks: new Map(),
+        pictures: new Map(),
         queue: [],
+        triangleCounts: new Map(),
     });
 });
 
@@ -64,11 +58,44 @@ afterEach(() => {
 });
 
 function getCards(): readonly HTMLElement[] {
-    return within(screen.getByRole('main')).getAllByRole('button');
+    return within(screen.getByRole('main')).getAllByRole('article');
 }
 
-function openSedan(): void {
-    fireEvent.click(screen.getByRole('button', { name: /^Sedan/ }));
+function getCard(name: string): HTMLElement {
+    return screen.getByRole('article', { name });
+}
+
+function choose(card: HTMLElement, list: string, option: string): void {
+    const select = within(card).getByRole('combobox', { name: list });
+    const { value } = within(select).getByRole<HTMLOptionElement>('option', {
+        name: option,
+    });
+    fireEvent.change(select, { target: { value } });
+}
+
+function press(parent: HTMLElement, name: string): void {
+    fireEvent.click(within(parent).getByRole('button', { name }));
+}
+
+function getAsset(assetId: string): Asset {
+    const asset = ASSETS.find(({ id }) => id === assetId);
+    if (asset === undefined) throw new Error('Expected an asset.');
+
+    return asset;
+}
+
+function getCurrentLook(assetId: string): AssetLook {
+    return getLook(useThumbnailStore.getState(), getAsset(assetId));
+}
+
+function complete(assetId: string, look: AssetLook): void {
+    act(() =>
+        useThumbnailStore.getState().complete(getAsset(assetId), {
+            image: 'data:,',
+            look,
+            unlitImage: null,
+        }),
+    );
 }
 
 describe('AssetGalleryPage', () => {
@@ -113,140 +140,157 @@ describe('AssetGalleryPage', () => {
         expect(useThumbnailStore.getState().queue).toEqual([]);
     });
 
-    describe('rotation in a card', () => {
-        const getSedan = (): HTMLElement =>
-            screen.getByRole('button', { name: /^Sedan/ });
-
-        function press(moves: readonly number[]): void {
-            const picture = getSedan().firstElementChild;
+    describe('drag on a picture', () => {
+        function drag(
+            [x, y]: readonly [x: number, y: number],
+            pointerType: string = 'mouse',
+        ): HTMLElement {
+            const picture = getCard('Sedan').firstElementChild;
             if (!(picture instanceof HTMLElement)) {
                 throw new Error('Expected a picture.');
             }
             // The test environment does not capture pointers.
             picture.setPointerCapture = vi.fn();
-            const pointer = { button: 0, isPrimary: true, pointerId: 1 };
-            fireEvent.pointerDown(picture, { ...pointer, clientX: 100 });
-            for (const clientX of moves) {
-                fireEvent.pointerMove(picture, { ...pointer, clientX });
-            }
-        }
-
-        function lift(): void {
-            const picture = getSedan().firstElementChild;
-            if (picture === null) throw new Error('Expected a picture.');
-            fireEvent.pointerUp(picture, { pointerId: 1 });
-            fireEvent.click(picture, { detail: 1 });
-        }
-
-        it('rotates the model with a drag and does not open it', () => {
-            render(<AssetGalleryPage />);
-            press([103, 150]);
-            const { angles, live } = useThumbnailStore.getState();
-            expect(angles.get('vehicle-sedan')).toBeGreaterThan(0);
-            expect(live).toMatchObject({
-                assetId: 'vehicle-sedan',
-                isHeld: true,
+            const pointer = { isPrimary: true, pointerId: 1, pointerType };
+            fireEvent.pointerDown(picture, {
+                ...pointer,
+                button: 0,
+                clientX: 100,
+                clientY: 100,
             });
-            expect(getSedan().querySelector('canvas')).toBe(live?.canvas);
+            fireEvent.pointerMove(picture, {
+                ...pointer,
+                clientX: 100 + x,
+                clientY: 100 + y,
+            });
 
-            lift();
+            return picture;
+        }
 
-            expect(screen.queryByRole('dialog')).toBeNull();
+        it('rotates and tilts the model live until the pointer is lifted', () => {
+            render(<AssetGalleryPage />);
+            const picture = drag([50, 10]);
+            const { angle, elevation } = getCurrentLook(SEDAN);
+            expect(angle).toBeCloseTo(0.5);
+            const { live } = useThumbnailStore.getState();
+            expect(live).toMatchObject({ assetId: SEDAN, isHeld: true });
+            expect(picture.querySelector('canvas')).toBe(live?.canvas);
+
+            fireEvent.pointerUp(picture, { pointerId: 1 });
             expect(useThumbnailStore.getState().live?.isHeld).toBe(false);
+
+            // The next drag continues from the last view.
+            drag([-50, 10]);
+            expect(getCurrentLook(SEDAN).angle).toBeCloseTo(0);
+            expect(getCurrentLook(SEDAN).elevation).toBeCloseTo(
+                elevation + 0.1,
+            );
         });
 
-        it('opens the model after a press without a drag', () => {
+        it('leaves a vertical swipe with a finger to the page', () => {
             render(<AssetGalleryPage />);
-            press([102]);
-            lift();
+            drag([1, 60], 'touch');
 
-            expect(screen.getByRole('dialog', { name: 'Sedan' })).toBeVisible();
             expect(useThumbnailStore.getState().live).toBeNull();
         });
+    });
 
-        it('opens the model with a click after an earlier drag', () => {
+    it('changes the look of one card only', () => {
+        render(<AssetGalleryPage />);
+        const hatchback = getCurrentLook('vehicle-hatchback');
+        const sedan = getCard('Sedan');
+        choose(sedan, 'Paint', 'Blue');
+        choose(sedan, 'Lights', 'Hazard lights');
+        choose(sedan, 'Detail', '2 Minimal');
+        choose(sedan, 'Display', 'Wireframe');
+        press(sedan, 'Zoom in');
+
+        const look = getCurrentLook(SEDAN);
+        expect(look).toMatchObject({
+            isWireframe: true,
+            options: {
+                lamps: { brake: false, left: true, right: true },
+                level: 2,
+                paintIndex: 2,
+            },
+        });
+        expect(look.zoom).toBeLessThan(1);
+        expect(
+            within(sedan).getByRole('combobox', { name: 'Lights' }),
+        ).toHaveDisplayValue('Hazard lights');
+        expect(getCurrentLook('vehicle-hatchback')).toBe(hatchback);
+
+        // Only the camera returns to its first position.
+        press(sedan, 'Reset view');
+        expect(getCurrentLook(SEDAN)).toMatchObject({
+            isWireframe: true,
+            options: look.options,
+            zoom: 1,
+        });
+    });
+
+    it('offers only the lists that a model supports', () => {
+        render(<AssetGalleryPage />);
+        const getLists = (name: string): readonly (string | null)[] =>
+            [...getCard(name).querySelectorAll('label > span:first-child')].map(
+                ({ textContent }) => textContent,
+            );
+
+        expect(getLists('Sedan')).toEqual([
+            'Paint',
+            'Lights',
+            'Detail',
+            'Display',
+        ]);
+        expect(getLists('Bungalow')).toEqual(['Detail', 'Display', 'Variant']);
+        expect(getLists('Traffic cone')).toEqual(['Display']);
+    });
+
+    it('shows the number of triangles on the card', () => {
+        render(<AssetGalleryPage />);
+        act(() => useThumbnailStore.getState().countTriangles(SEDAN, 6334));
+
+        expect(
+            within(getCard('Sedan')).getByText('6,334 triangles'),
+        ).toBeVisible();
+    });
+
+    describe('order of the pictures', () => {
+        const getNext = (): string | undefined =>
+            getNextAssetId(useThumbnailStore.getState());
+
+        it('draws a changed card before the requested ones', () => {
             render(<AssetGalleryPage />);
-            press([150]);
-            lift();
-            press([]);
-            lift();
+            act(() => useThumbnailStore.getState().request('depot'));
+            press(getCard('Sedan'), 'Zoom in');
+            expect(getNext()).toBe(SEDAN);
 
-            expect(screen.getByRole('dialog', { name: 'Sedan' })).toBeVisible();
+            complete(SEDAN, getCurrentLook(SEDAN));
+
+            expect(useThumbnailStore.getState().live).toBeNull();
+            expect(getNext()).toBe('depot');
         });
 
-        it('continues from the last angle with the arrow keys', () => {
+        it('draws again when the look changed during the last picture', () => {
             render(<AssetGalleryPage />);
-            const getAngle = (): number =>
-                useThumbnailStore.getState().angles.get('vehicle-sedan') ?? 0;
-            fireEvent.keyDown(getSedan(), { key: 'ArrowRight' });
-            fireEvent.keyDown(getSedan(), { key: 'ArrowRight' });
-            const angle = getAngle();
-            fireEvent.keyUp(getSedan(), { key: 'ArrowRight' });
-            expect(useThumbnailStore.getState().live?.isHeld).toBe(false);
+            press(getCard('Sedan'), 'Zoom in');
+            const oldLook = getCurrentLook(SEDAN);
+            press(getCard('Sedan'), 'Zoom in');
 
-            fireEvent.keyDown(getSedan(), { key: 'ArrowLeft' });
+            complete(SEDAN, oldLook);
 
-            expect(getAngle()).toBeCloseTo(angle / 2);
+            expect(getNext()).toBe(SEDAN);
         });
 
-        it('keeps the last picture of a card when another one rotates', () => {
-            const { complete, release, rotate } = useThumbnailStore.getState();
-            rotate('first', 1);
-            release('first');
-            rotate('second', 1);
-            expect(useThumbnailStore.getState().queue).toEqual(['first']);
-
-            complete('first', 'data:,');
+        it('does not request a finished picture again', () => {
+            render(<AssetGalleryPage />);
+            fireEvent.change(screen.getByRole('searchbox'), {
+                target: { value: 'sedan' },
+            });
+            complete(SEDAN, getCurrentLook(SEDAN));
+            act(() => showCards(true));
 
             expect(useThumbnailStore.getState().queue).toEqual([]);
-            expect(useThumbnailStore.getState().live?.assetId).toBe('second');
         });
-    });
-
-    it('changes the look of the opened model', () => {
-        render(<AssetGalleryPage />);
-        expect(stage.view).toBeNull();
-        openSedan();
-        const viewer = within(screen.getByRole('dialog', { name: 'Sedan' }));
-
-        fireEvent.click(viewer.getByRole('button', { name: '2 Minimal' }));
-        fireEvent.click(viewer.getByRole('button', { name: 'Wireframe' }));
-        fireEvent.click(viewer.getByRole('button', { name: 'Paint 3' }));
-        fireEvent.click(viewer.getByRole('button', { name: 'Brake lights' }));
-
-        expect(stage.view).toMatchObject({
-            isWireframe: true,
-            options: { lamps: { brake: true }, level: 2, paintIndex: 2 },
-        });
-    });
-
-    it('offers only the controls that a model supports', () => {
-        render(<AssetGalleryPage />);
-        fireEvent.click(screen.getByRole('button', { name: /^Traffic cone/ }));
-        const viewer = within(screen.getByRole('dialog'));
-
-        expect(viewer.getByRole('group', { name: 'Camera' })).toBeVisible();
-        for (const name of ['Level of detail', 'Lights', 'Paint', 'Variant']) {
-            expect(viewer.queryByRole('group', { name })).toBeNull();
-        }
-    });
-
-    it('closes with Escape, returns the focus, and keeps one canvas', async () => {
-        render(<AssetGalleryPage />);
-        const canvas = screen.getByTestId('stage');
-        openSedan();
-        const dialog = screen.getByRole('dialog');
-        expect(dialog).toHaveFocus();
-        expect(screen.getByTestId('stage')).toBe(canvas);
-
-        fireEvent.keyDown(dialog, { key: 'Escape' });
-
-        expect(screen.queryByRole('dialog')).toBeNull();
-        await waitFor(() =>
-            expect(
-                screen.getByRole('button', { name: /^Sedan/ }),
-            ).toHaveFocus(),
-        );
-        expect(screen.getByTestId('stage')).toBe(canvas);
     });
 });
