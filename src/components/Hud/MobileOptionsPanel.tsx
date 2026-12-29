@@ -1,4 +1,5 @@
 import type { ReactElement } from 'react';
+import { AssetGalleryLink } from '#/components/Hud/AssetGalleryLink';
 import { InterfaceModeControl } from '#/components/Hud/InterfaceModeControl';
 import {
     getHudLayoutBucket,
@@ -59,6 +60,7 @@ export function MobileOptionsPanel(): ReactElement {
                 {isPointerVisible ? 'Hide pointer' : 'Show pointer'}
             </button>
             <InterfaceModeControl />
+            <AssetGalleryLink />
             <button
                 className={styles.resetLayout}
                 type="button"

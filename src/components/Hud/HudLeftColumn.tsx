@@ -1,5 +1,6 @@
 import { useState, type ReactElement, type ReactNode } from 'react';
 import { BrandHeader } from '#/components/BrandHeader';
+import { AssetGalleryLink } from '#/components/Hud/AssetGalleryLink';
 import { GameModeMenu } from '#/components/Hud/GameModeMenu';
 import { TrafficFlowLegend } from '#/components/Hud/TrafficFlowLegend';
 import styles from './Hud.module.css';
@@ -20,6 +21,7 @@ export function HudLeftColumn({ children }: HudLeftColumnProps): ReactElement {
             <div className={styles.titleBar} data-hud-window-obstacle>
                 <BrandHeader isCompact />
                 <GameModeMenu isOpen={isMenuOpen} onOpenChange={setMenuOpen} />
+                <AssetGalleryLink />
             </div>
             <TrafficFlowLegend className={styles.flowLegend} />
             <div className={`${styles.column} ${styles.leftColumn}`}>

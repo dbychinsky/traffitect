@@ -1,6 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import App from '#/App';
+import { AppRouter } from '#/AppRouter';
 import { ErrorBoundary } from '#/components/ErrorBoundary';
 import { exportCurrentMap } from '#/components/MapFileControls';
 import '#/styles/tokens/tokens.css';
@@ -18,7 +18,7 @@ if (rootElement === null) {
 createRoot(rootElement).render(
     <StrictMode>
         <ErrorBoundary onSave={exportCurrentMap}>
-            <App />
+            <AppRouter />
         </ErrorBoundary>
     </StrictMode>,
 );

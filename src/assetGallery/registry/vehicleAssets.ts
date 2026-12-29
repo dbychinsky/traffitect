@@ -1,0 +1,72 @@
+import type {
+    Asset,
+    AssetSubcategoryId,
+} from '#/assetGallery/registry/assetTypes';
+import {
+    SERVICE_VEHICLE_KINDS,
+    type ServiceVehicleKind,
+} from '#/roadService/serviceVehicles';
+import { getServiceVehicleModel } from '#/scene/roadService/vehicles/serviceVehicleGeometry';
+import {
+    VEHICLE_BODY_STYLES,
+    type VehicleBodyStyleId,
+} from '#/scene/vehicles/models/vehicleBodyStyles';
+import { vehiclePaintColors } from '#/shared/theme/colors';
+import { VEHICLE_TYPES } from '#/traffic/vehicles/vehicleTypes';
+
+/** A new body style has to be named here before the project compiles. */
+const BODY_STYLES: Readonly<
+    Record<VehicleBodyStyleId, readonly [name: string, AssetSubcategoryId]>
+> = {
+    bus: ['City bus', 'vehicles-public'],
+    coupe: ['Sports coupe', 'vehicles-passenger'],
+    crossover: ['Crossover', 'vehicles-passenger'],
+    hatchback: ['Hatchback', 'vehicles-passenger'],
+    sedan: ['Sedan', 'vehicles-passenger'],
+    truck: ['Box truck', 'vehicles-commercial'],
+    van: ['Minivan', 'vehicles-passenger'],
+};
+
+const SERVICE_VEHICLE_NAMES: Readonly<Record<ServiceVehicleKind, string>> = {
+    'aerial-platform': 'Aerial platform',
+    'dump-truck': 'Dump truck',
+    'line-marker': 'Line marker',
+    'road-roller': 'Road roller',
+    'service-car': 'Service car',
+};
+
+const trafficVehicles: readonly Asset[] = Object.values(VEHICLE_TYPES)
+    .flatMap(({ id: typeId }) =>
+        VEHICLE_BODY_STYLES[typeId].map((style, styleIndex) => ({
+            style,
+            styleIndex,
+            typeId,
+        })),
+    )
+    .map(({ style, styleIndex, typeId }, index) => {
+        const [name, subcategory] = BODY_STYLES[style.id];
+
+        return {
+            // Neighbouring cards show different colours.
+            defaultPaintIndex: (index + 1) % vehiclePaintColors.length,
+            id: `vehicle-${style.id}`,
+            levels: [0, 1, 2],
+            model: { kind: 'vehicle', styleIndex, typeId },
+            name,
+            paints: vehiclePaintColors,
+            subcategory,
+        };
+    });
+
+const serviceVehicles: readonly Asset[] = SERVICE_VEHICLE_KINDS.map((kind) => ({
+    id: `service-${kind}`,
+    levels: [0, 1, 2],
+    model: { getModel: () => getServiceVehicleModel(kind), kind: 'lod' },
+    name: SERVICE_VEHICLE_NAMES[kind],
+    subcategory: 'vehicles-service',
+}));
+
+export const vehicleAssets: readonly Asset[] = [
+    ...trafficVehicles,
+    ...serviceVehicles,
+];

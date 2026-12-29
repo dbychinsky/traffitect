@@ -1,0 +1,394 @@
+.page {
+    display: grid;
+    height: 100dvh;
+    grid-template-rows: auto minmax(0, 1fr);
+}
+
+.header {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    padding: var(--space-2) var(--space-4);
+    background: var(--color-hud-surface);
+}
+
+.header h1 {
+    margin: 0;
+    font-size: 1rem;
+    white-space: nowrap;
+}
+
+.search {
+    width: 18rem;
+    min-width: 0;
+    height: 2.5rem;
+    padding: 0 var(--space-2);
+    border: 1px solid var(--color-hud-control-border);
+    border-radius: var(--radius-hud-control);
+    background: var(--color-hud-control);
+    color: var(--color-text-primary);
+}
+
+.search::placeholder {
+    color: var(--color-text-muted);
+}
+
+.total {
+    margin: 0 0 0 auto;
+    color: var(--color-text-muted);
+    font-size: 0.8rem;
+    white-space: nowrap;
+}
+
+.body {
+    display: grid;
+    min-height: 0;
+    grid-template-columns: 15rem minmax(0, 1fr);
+}
+
+.navigation {
+    padding: var(--space-2);
+    border-right: 1px solid var(--color-hud-control-border);
+    overflow-y: auto;
+}
+
+.navigation ul {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    gap: 2px;
+    list-style: none;
+}
+
+.navigation > ul {
+    gap: var(--space-1);
+}
+
+.category,
+.subcategory {
+    display: flex;
+    width: 100%;
+    min-height: 2.25rem;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: 0 var(--space-2);
+    border: 0;
+    border-radius: var(--radius-hud-control);
+    background: transparent;
+    color: var(--color-text-primary);
+    cursor: pointer;
+    font-size: 0.85rem;
+    font-weight: 650;
+    text-align: left;
+}
+
+.subcategory {
+    min-height: 1.9rem;
+    padding-left: var(--space-5);
+    color: var(--color-text-muted);
+    font-size: 0.8rem;
+    font-weight: 400;
+}
+
+.category:hover,
+.subcategory:hover {
+    background: var(--color-hud-control);
+}
+
+.category[aria-current],
+.subcategory[aria-current] {
+    background: var(--color-hud-control-active);
+    color: var(--color-text-primary);
+}
+
+.count {
+    font-size: 0.72rem;
+    font-weight: 400;
+}
+
+.content {
+    padding: var(--space-4);
+    overflow-y: auto;
+}
+
+.hint {
+    margin: 0 0 var(--space-2);
+    color: var(--color-text-muted);
+    font-size: 0.8rem;
+}
+
+.grid {
+    display: grid;
+    gap: var(--space-4);
+    grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+}
+
+.card {
+    display: grid;
+    min-width: 0;
+    align-content: start;
+    gap: 2px;
+    padding: 0 0 var(--space-2);
+    border: 1px solid var(--color-hud-control-border);
+    border-radius: var(--radius-hud);
+    background: var(--color-hud-surface);
+    color: var(--color-text-primary);
+    cursor: pointer;
+    overflow: hidden;
+    text-align: left;
+}
+
+.card:hover {
+    border-color: var(--color-road-tool-accent);
+}
+
+.picture {
+    position: relative;
+    display: block;
+    margin-bottom: var(--space-1);
+    cursor: grab;
+    /* A vertical swipe scrolls the page, a horizontal one rotates. */
+    touch-action: pan-y;
+    user-select: none;
+    aspect-ratio: 4 / 3;
+    background: var(--color-hud-control);
+}
+
+.picture:active {
+    cursor: grabbing;
+}
+
+.picture canvas {
+    position: absolute;
+    inset: 0;
+}
+
+.picture img,
+.picture canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.cardName,
+.cardCategory {
+    padding: 0 var(--space-2);
+    overflow-wrap: anywhere;
+}
+
+.cardName {
+    font-size: 0.85rem;
+    font-weight: 650;
+}
+
+.cardCategory {
+    color: var(--color-text-muted);
+    font-size: 0.72rem;
+}
+
+.empty {
+    display: grid;
+    justify-items: center;
+    padding: 4rem var(--space-4);
+    color: var(--color-text-muted);
+}
+
+/* Card pictures have this size. The canvas must keep a layout to be drawn. */
+.hiddenStage {
+    position: fixed;
+    top: 0;
+    left: -100vw;
+    width: 20rem;
+    height: 15rem;
+    pointer-events: none;
+    visibility: hidden;
+}
+
+.hiddenStage .stage {
+    width: 100%;
+    height: 100%;
+}
+
+.viewer {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    display: grid;
+    background: var(--color-scene-background);
+    grid-template:
+        'stage header' auto 'stage controls' minmax(0, 1fr) / minmax(0, 1fr)
+        20rem;
+}
+
+.viewer:focus {
+    outline: none;
+}
+
+.viewer .stage {
+    min-width: 0;
+    min-height: 0;
+    grid-area: stage;
+    touch-action: none;
+}
+
+.viewerHeader {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: var(--space-4) var(--space-4) var(--space-2);
+    grid-area: header;
+}
+
+.viewerHeader h2 {
+    margin: 0;
+    font-size: 1.1rem;
+}
+
+.controls {
+    display: grid;
+    align-content: start;
+    gap: var(--space-4);
+    padding: 0 var(--space-4) var(--space-4);
+    grid-area: controls;
+    overflow-y: auto;
+}
+
+.triangles {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: 0.85rem;
+}
+
+.controlGroup {
+    display: flex;
+    min-width: 0;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.controlGroup legend {
+    padding: 0 0 var(--space-1);
+    color: var(--color-text-muted);
+    font-size: 0.72rem;
+}
+
+.option {
+    min-width: 2.25rem;
+    height: 2.25rem;
+    padding: 0 var(--space-2);
+    border: 1px solid transparent;
+    border-radius: var(--radius-hud-control);
+    background: var(--color-hud-control);
+    color: var(--color-text-primary);
+    cursor: pointer;
+    font-size: 0.8rem;
+}
+
+.option:hover {
+    border-color: var(--color-hud-control-border);
+}
+
+.option[aria-pressed='true'] {
+    border-color: var(--color-road-tool-accent);
+    background: var(--color-hud-control-active);
+}
+
+.swatch {
+    width: 2.25rem;
+    height: 2.25rem;
+    border: 2px solid var(--color-hud-control-border);
+    border-radius: var(--radius-hud-control);
+    cursor: pointer;
+}
+
+.swatch[aria-pressed='true'] {
+    border-color: var(--color-text-primary);
+    box-shadow: inset 0 0 0 2px var(--color-hud-surface);
+}
+
+.search:focus-visible,
+.category:focus-visible,
+.subcategory:focus-visible,
+.card:focus-visible,
+.option:focus-visible,
+.swatch:focus-visible {
+    outline: 2px solid var(--color-text-primary);
+    outline-offset: 2px;
+}
+
+.category:focus-visible,
+.subcategory:focus-visible {
+    outline-offset: -2px;
+}
+
+@media (max-width: 48rem) {
+    .header {
+        flex-wrap: wrap;
+        gap: var(--space-2);
+        padding: var(--space-2);
+    }
+
+    .search {
+        width: 100%;
+        order: 1;
+    }
+
+    .body {
+        grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+    }
+
+    /* The categories become one row that scrolls sideways. */
+    .navigation {
+        padding: var(--space-1) var(--space-2);
+        border-right: 0;
+        border-bottom: 1px solid var(--color-hud-control-border);
+        overflow: auto hidden;
+    }
+
+    .navigation ul,
+    .navigation li {
+        display: flex;
+        gap: var(--space-1);
+    }
+
+    .category,
+    .subcategory {
+        width: auto;
+        min-height: 2.75rem;
+        padding: 0 var(--space-2);
+        white-space: nowrap;
+    }
+
+    .content {
+        padding: var(--space-2);
+    }
+
+    .grid {
+        gap: var(--space-2);
+        grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+    }
+}
+
+/* On a narrow or low screen, the model stays visible above its controls. */
+@media (max-width: 48rem) and (orientation: portrait) {
+    .viewer {
+        grid-template:
+            'header' auto 'stage' minmax(0, 1fr) 'controls' minmax(0, 45dvh)
+            / minmax(0, 1fr);
+    }
+
+    .viewerHeader {
+        padding: var(--space-2);
+    }
+
+    .controls {
+        padding: var(--space-2);
+        gap: var(--space-2);
+    }
+}

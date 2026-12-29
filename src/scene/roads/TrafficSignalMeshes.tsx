@@ -115,7 +115,8 @@ interface TrafficSignalHeadProps {
     >[number];
 }
 
-function TrafficSignalHead({
+/** Renders one signal head with its support. */
+export function TrafficSignalHead({
     controller,
     placement,
 }: TrafficSignalHeadProps): ReactElement {

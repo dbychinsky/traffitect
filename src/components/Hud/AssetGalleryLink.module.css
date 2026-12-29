@@ -1,0 +1,24 @@
+.link {
+    display: flex;
+    height: 2.75rem;
+    align-items: center;
+    justify-content: center;
+    padding: 0 var(--space-2);
+    border-radius: var(--radius-hud-control);
+    color: var(--color-text-primary);
+    font-size: 0.8rem;
+    font-weight: 650;
+    text-decoration: none;
+    /* The HUD layer itself lets the pointer reach the map. */
+    pointer-events: auto;
+    white-space: nowrap;
+}
+
+.link:hover {
+    background: var(--color-hud-control);
+}
+
+.link:focus-visible {
+    outline: 2px solid var(--color-text-primary);
+    outline-offset: -2px;
+}
