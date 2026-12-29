@@ -180,9 +180,14 @@ import {
     type VehicleLaneOccupancyResult,
 } from '#/traffic/vehicles/vehicleLaneOccupancy';
 import { sampleVehiclePath } from '#/traffic/vehicles/vehiclePath';
+import {
+    createVehiclePathIndex,
+    type VehiclePathIndex,
+} from '#/traffic/vehicles/vehiclePathIndex';
 import type { RoutingLanePosition } from '#/traffic/routing/model';
 import {
     createRedirectedRuntime,
+    createRuntimeWithMovedDestination,
     hasRoadGeometryChanged,
     isVehicleRoadRemoved,
     relocateLaneChange,
@@ -586,10 +591,20 @@ export class VehicleSimulation {
             const isRedirected: boolean = destination?.isRedirected === true;
             const nextDestination: RoutingLanePosition | undefined =
                 destination?.destination ?? previousDestination;
+            const isDestinationMoved: boolean =
+                nextDestination !== previousDestination;
             const runtime: VehicleRuntime =
-                isRedirected && nextDestination !== undefined
-                    ? createRedirectedRuntime(previousRuntime, nextDestination)
-                    : previousRuntime;
+                nextDestination === undefined || !isDestinationMoved
+                    ? previousRuntime
+                    : isRedirected
+                      ? createRedirectedRuntime(
+                            previousRuntime,
+                            nextDestination,
+                        )
+                      : createRuntimeWithMovedDestination(
+                            previousRuntime,
+                            nextDestination,
+                        );
             const laneChange: VehicleLaneChange | null = runtime.laneChange;
             if (laneChange?.phase === 'signaling') {
                 nextSimulation.laneChanges.recordEditCancellation(
@@ -643,7 +658,7 @@ export class VehicleSimulation {
                         : runtime,
                     nextGraph,
                     this.graph,
-                    isRedirected ||
+                    isDestinationMoved ||
                         this.vehiclesWaitingForRoute.has(
                             runtime.currentVehicle.id,
                         ),
@@ -1853,6 +1868,9 @@ export class VehicleSimulation {
             this.fixedStepSeconds,
         );
 
+        const pathIndex: VehiclePathIndex = createVehiclePathIndex(
+            this.vehicles,
+        );
         for (const runtime of this.vehicles.values()) {
             if (runtime.currentVehicle.movementState !== 'running') {
                 continue;
@@ -1860,7 +1878,7 @@ export class VehicleSimulation {
 
             calculateVehicleStepPlan(
                 runtime,
-                this.vehicles,
+                pathIndex,
                 this.fixedStepSeconds,
                 plans,
                 visitingVehicleIds,
@@ -2209,14 +2227,14 @@ export class VehicleSimulation {
             }
         }
 
+        const pathIndex: VehiclePathIndex = createVehiclePathIndex(
+            this.vehicles,
+        );
         for (const runtime of stalledRuntimes) {
             const dependencies: Map<string, VehicleBlockingDependency> =
                 new Map();
             const vehicleId: VehicleId = runtime.currentVehicle.id;
-            const leader: VehicleLeader | null = findLeader(
-                runtime,
-                this.vehicles,
-            );
+            const leader: VehicleLeader | null = findLeader(runtime, pathIndex);
 
             if (
                 leader !== null &&
@@ -2300,15 +2318,15 @@ export class VehicleSimulation {
      * Advances driver reaction timers once before calculating the step plans.
      */
     private updateReactionDelays(): void {
+        const pathIndex: VehiclePathIndex = createVehiclePathIndex(
+            this.vehicles,
+        );
         for (const runtime of this.vehicles.values()) {
             if (runtime.currentVehicle.movementState !== 'running') {
                 continue;
             }
 
-            const leader: VehicleLeader | null = findLeader(
-                runtime,
-                this.vehicles,
-            );
+            const leader: VehicleLeader | null = findLeader(runtime, pathIndex);
 
             if (leader === null) {
                 continue;
@@ -2410,7 +2428,10 @@ export class VehicleSimulation {
             return;
         }
 
-        const leader: VehicleLeader | null = findLeader(runtime, this.vehicles);
+        const leader: VehicleLeader | null = findLeader(
+            runtime,
+            createVehiclePathIndex(this.vehicles),
+        );
         const previousPath: VehicleRoutePath | undefined =
             runtime.routePaths[runtime.routeStepIndex - 1];
 

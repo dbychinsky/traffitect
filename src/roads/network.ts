@@ -51,6 +51,7 @@ import {
     type RoadMarkingConfiguration,
 } from '#/roads/markings/roadMarkingConfiguration';
 import { joinRoadSegments } from '#/roads/roadSegmentJoin';
+import { remapTrafficSignalsForReplacedSegment } from '#/roads/trafficSignalRemap';
 import type { JunctionTrafficSignalController } from '#/traffic/signals/trafficSignalProgram';
 
 /**
@@ -924,7 +925,7 @@ function joinSplitSegments(
             joined,
             calculateRoadSegmentPathLength(first, firstPoints),
         );
-        remapTrafficSignsForSplitSegment(insertion, second, [joined]);
+        remapTrafficControlForReplacedSegment(insertion, second, [joined]);
     }
 }
 
@@ -936,7 +937,7 @@ interface MutableRoadInsertion {
     markingConfiguration?: RoadMarkingConfiguration;
     readonly nodes: RoadNode[];
     segments: RoadSegment[];
-    readonly trafficSignalControllers: JunctionTrafficSignalController[];
+    trafficSignalControllers: readonly JunctionTrafficSignalController[];
     trafficSigns: TrafficSign[];
 }
 
@@ -994,7 +995,7 @@ function createMutableRoadInsertion(
         markingConfiguration: network.markingConfiguration,
         nodes: [...network.nodes],
         segments: [...network.segments],
-        trafficSignalControllers: [...(network.trafficSignalControllers ?? [])],
+        trafficSignalControllers: network.trafficSignalControllers ?? [],
         trafficSigns: [...getTrafficSigns(network)],
     };
 }
@@ -1141,7 +1142,24 @@ function replaceSegmentWithPieces(
         pieces,
         insertion.nodes,
     );
-    remapTrafficSignsForSplitSegment(insertion, segment, pieces);
+    remapTrafficControlForReplacedSegment(insertion, segment, pieces);
+}
+
+function remapTrafficControlForReplacedSegment(
+    insertion: MutableRoadInsertion,
+    originalSegment: RoadSegment,
+    replacementSegments: readonly RoadSegment[],
+): void {
+    remapTrafficSignsForSplitSegment(
+        insertion,
+        originalSegment,
+        replacementSegments,
+    );
+    insertion.trafficSignalControllers = remapTrafficSignalsForReplacedSegment(
+        insertion.trafficSignalControllers,
+        originalSegment,
+        replacementSegments,
+    );
 }
 
 function remapTrafficSignsForSplitSegment(

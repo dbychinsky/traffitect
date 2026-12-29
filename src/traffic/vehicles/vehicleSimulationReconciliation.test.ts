@@ -6,6 +6,7 @@ import {
     type RoadNode,
     type RoadSegment,
 } from '#/roads/network';
+import { calculateRoadPathLength } from '#/roads/roadNetworkPrimitives';
 import { buildLaneGraph, type LaneGraph } from '#/traffic/lanes/laneGraph';
 import type { LaneMovementOwner } from '#/traffic/lanes/laneMovementConfiguration';
 import { findExitLaneEndpoints } from '#/traffic/routing/laneEndpoints';
@@ -486,6 +487,57 @@ describe('VehicleSimulation lane-use reconciliation', () => {
             }
         },
     );
+
+    it('drives to the end of a road that became longer again', () => {
+        const network: RoadNetwork = createCrossNetwork();
+        const built = insertRoadSegment(
+            network,
+            null,
+            { x: -5, z: 0 },
+            null,
+            { x: -5, z: 6 },
+            'two-lane',
+        );
+        if (!built.success) throw new Error(built.error);
+        const removed = removeRoadSection(built.network, built.segments[0].id, {
+            x: -5,
+            z: 3,
+        });
+        if (!removed.success) throw new Error(removed.error);
+        const splitGraph: LaneGraph = buildLaneGraph(built.network);
+        // The first piece keeps the ID of the road, but not its length.
+        const exitLane = splitGraph.lanes.find(
+            ({ id }) => id === 'west-road:backward:0',
+        );
+        if (exitLane === undefined) throw new Error('Expected an exit lane.');
+        const routeResult = findShortestRoute(
+            splitGraph,
+            { distance: 0, laneId: 'east-road:backward:0' },
+            {
+                distance: calculateRoadPathLength(exitLane.centerline),
+                laneId: exitLane.id,
+            },
+        );
+        if (!routeResult.success) throw new Error('Expected a route.');
+        const simulation = new VehicleSimulation(splitGraph);
+        simulation.spawn(
+            'vehicle-1',
+            createVehicleRouteSnapshot(routeResult.route),
+            2,
+        );
+
+        const joined = simulation.reconcileLaneGraph(
+            buildLaneGraph(removed.network),
+            {},
+        );
+        for (let step: number = 0; step < 1500; step += 1) joined.advance(0.02);
+
+        const vehicle = joined.getVehicle('vehicle-1');
+        expect(vehicle?.movementState).toBe('completed');
+        expect(vehicle?.position?.x).toBeCloseTo(
+            exitLane.centerline.at(-1)?.x ?? NaN,
+        );
+    });
 
     it('keeps a vehicle in place and pauses it when its remaining route becomes illegal', () => {
         const network: RoadNetwork = createCrossNetwork();

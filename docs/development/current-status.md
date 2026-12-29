@@ -226,8 +226,10 @@ The 021.4e.3c acceptance is complete.
   A road edit discarded a pass in progress.
   Drivers stopped preparing for turns after about two junctions, so they took
   avoidable detours.
-- Target-device performance, physical-device behavior, and the long-term
-  500-vehicle target remain unverified.
+- On a 6 x 6 grid, one fixed step takes about 6 ms with 150 vehicles, 21 ms with
+  300, and 55 ms with 500, measured in Node.js on the development machine.
+  The long-term 500-vehicle target is therefore not reached yet.
+- Target-device performance and physical-device behavior remain unverified.
 - Keep autonomous lane changes experimental and off by default.
 
 ## References

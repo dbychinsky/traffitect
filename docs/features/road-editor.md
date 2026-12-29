@@ -55,8 +55,8 @@ separately and do not mutate the road network.
 10. Select "Remove road section", move over a road, and click to remove six
     metres toward the nearest node.
 11. Use the left and right buttons in the History section, or press `Ctrl+Z` to
-    undo the latest committed road construction or removal and `Ctrl+Y` to redo
-    an undone action.
+    undo the latest committed road construction or removal and `Ctrl+Y` or
+    `Ctrl+Shift+Z` to redo an undone action.
 
 The straight road tool remains selected and active after each committed segment.
 The editor returns to an idle state, and the next click starts a new segment.
@@ -203,6 +203,8 @@ Curves are split with De Casteljau subdivision to preserve their exact shape.
 Connection snapping projects onto the actual curve rather than its chord.
 Straight and curved road endpoints can connect to the middle of a curved road.
 The first piece of a split segment keeps the original segment ID.
+Signs and traffic light programs of both ends move to the piece that touches
+their junction.
 
 Overlapping collinear roads are rejected to prevent duplicate surfaces.
 This includes curves whose control point lies on their endpoint line.

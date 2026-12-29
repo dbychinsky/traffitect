@@ -3,6 +3,7 @@ import {
     calculateReactionDelay,
     calculateVehicleStepPlan,
 } from '#/traffic/vehicles/vehicleStepPlanning';
+import { createVehiclePathIndex } from '#/traffic/vehicles/vehiclePathIndex';
 import {
     createVehicleRuntime,
     type VehicleDynamics,
@@ -53,7 +54,9 @@ describe('vehicle step planning', () => {
 
         calculateVehicleStepPlan(
             runtime,
-            new Map([[runtime.currentVehicle.id, runtime]]),
+            createVehiclePathIndex(
+                new Map([[runtime.currentVehicle.id, runtime]]),
+            ),
             0.02,
             plans,
             new Set(),

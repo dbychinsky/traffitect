@@ -16,6 +16,9 @@ import { limitVehicleStepToDistance } from '#/traffic/vehicles/vehicleMotionPlan
 import type { VehicleRoutePath } from '#/traffic/vehicles/routePaths';
 import { sampleVehiclePath } from '#/traffic/vehicles/vehiclePath';
 
+/** Covers small gaps between the paths of a route. */
+const MEETING_MARGIN: number = 1;
+
 /**
  * Resolves one vehicle's step against already resolved physical motions.
  */
@@ -31,6 +34,18 @@ export function findSafePhysicalStepPlan(
     if (originalPlan.travelDistance <= DISTANCE_EPSILON) {
         return { blockerIds, plan: originalPlan };
     }
+
+    // Sampling a motion is expensive, so distant vehicles are left out first.
+    const nearbyRuntimes: readonly VehicleRuntime[] = orderedRuntimes.filter(
+        (other) =>
+            other.currentVehicle.id !== runtime.currentVehicle.id &&
+            canVehiclesMeet(
+                runtime.currentVehicle,
+                originalPlan.travelDistance,
+                other.currentVehicle,
+                resolvedPlans.get(other.currentVehicle.id)?.travelDistance ?? 0,
+            ),
+    );
 
     // Other vehicles keep their resolved step while this one is shortened, so
     // their motion is sampled at most once.
@@ -66,11 +81,7 @@ export function findSafePhysicalStepPlan(
                 originalPlan.nextSpeed,
             );
 
-        for (const otherRuntime of orderedRuntimes) {
-            if (otherRuntime.currentVehicle.id === runtime.currentVehicle.id) {
-                continue;
-            }
-
+        for (const otherRuntime of nearbyRuntimes) {
             if (
                 isVehicleMotionOverlapping(
                     candidateMotion,
@@ -116,6 +127,30 @@ export function findSafePhysicalStepPlan(
             fixedStepSeconds,
         ),
     };
+}
+
+/**
+ * Rejects vehicles that are too far apart to touch during one step.
+ */
+function canVehiclesMeet(
+    first: Vehicle,
+    firstDistance: number,
+    second: Vehicle,
+    secondDistance: number,
+): boolean {
+    if (first.position === null || second.position === null) {
+        return true;
+    }
+
+    const reach: number =
+        firstDistance +
+        secondDistance +
+        (first.length + first.width + second.length + second.width) / 2 +
+        MEETING_MARGIN;
+    const x: number = first.position.x - second.position.x;
+    const z: number = first.position.z - second.position.z;
+
+    return x * x + z * z <= reach * reach;
 }
 
 function createVehicleMotionSamples(

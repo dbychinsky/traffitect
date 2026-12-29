@@ -343,6 +343,30 @@ export function resolveDestinationAfterRoadEdit(
 }
 
 /**
+ * Moves the destination of a vehicle that keeps its trip on the edited network.
+ *
+ * The place stays the same, but its lane has another ID or length.
+ */
+export function createRuntimeWithMovedDestination(
+    runtime: VehicleRuntime,
+    destination: RoutingLanePosition,
+): VehicleRuntime {
+    return {
+        ...runtime,
+        // The driver calculates an automatic turn again for the new position.
+        ...(runtime.isAutomaticMandatoryTurnIntent
+            ? {
+                  autonomousIntentRouteStepIndex: -1,
+                  isAutomaticMandatoryTurnIntent: false,
+                  mandatoryTurnIntent: null,
+              }
+            : {}),
+        route:
+            runtime.route === null ? null : { ...runtime.route, destination },
+    };
+}
+
+/**
  * Gives a vehicle a new destination and drops decisions about the previous one.
  */
 export function createRedirectedRuntime(

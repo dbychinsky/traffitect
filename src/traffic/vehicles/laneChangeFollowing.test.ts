@@ -21,6 +21,7 @@ import {
     type VehicleStepPlan,
 } from '#/traffic/vehicles/vehicleSimulationRuntime';
 import { calculateVehicleStepPlan } from '#/traffic/vehicles/vehicleStepPlanning';
+import { createVehiclePathIndex } from '#/traffic/vehicles/vehiclePathIndex';
 
 describe('lane-change-aware following', () => {
     it.each(['source', 'target'] as const)(
@@ -418,7 +419,7 @@ function plan(
 ): VehicleStepPlan {
     return calculateVehicleStepPlan(
         runtime,
-        vehicles,
+        createVehiclePathIndex(vehicles),
         0.02,
         new Map(),
         new Set(),
@@ -435,7 +436,7 @@ function planAll(
     for (const runtime of vehicles.values()) {
         calculateVehicleStepPlan(
             runtime,
-            vehicles,
+            createVehiclePathIndex(vehicles),
             0.02,
             plans,
             new Set(),

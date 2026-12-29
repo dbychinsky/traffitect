@@ -14,6 +14,10 @@ import {
     limitLaneChangeFollowingStep,
     type LaneChangeFollowingContext,
 } from '#/traffic/vehicles/laneChangeFollowing';
+import type {
+    IndexedVehicle,
+    VehiclePathIndex,
+} from '#/traffic/vehicles/vehiclePathIndex';
 import {
     type VehicleLeader,
     type VehicleRuntime,
@@ -40,7 +44,7 @@ export function calculateReactionDelay(
  */
 export function calculateVehicleStepPlan(
     runtime: VehicleRuntime,
-    vehicles: ReadonlyMap<VehicleId, VehicleRuntime>,
+    pathIndex: VehiclePathIndex,
     fixedStepSeconds: number,
     plans: Map<VehicleId, VehicleStepPlan>,
     visitingVehicleIds: Set<VehicleId>,
@@ -62,7 +66,7 @@ export function calculateVehicleStepPlan(
 
     const leader: VehicleLeader | null = findLeader(
         runtime,
-        vehicles,
+        pathIndex,
         laneChangeContext !== null &&
             (laneChangeContext.occupanciesByVehicle.has(vehicleId) ||
                 laneChangeContext.invalidVehicleIds.has(vehicleId)),
@@ -99,7 +103,7 @@ export function calculateVehicleStepPlan(
         requestedDistance,
         nextSpeed,
         fixedStepSeconds,
-        vehicles,
+        pathIndex,
         plans,
         visitingVehicleIds,
         junctionStopDistances,
@@ -137,43 +141,63 @@ export function calculateVehicleStepPlan(
  */
 export function findLeader(
     follower: VehicleRuntime,
-    vehicles: ReadonlyMap<VehicleId, VehicleRuntime>,
+    pathIndex: VehiclePathIndex,
     excludeLaneChangePairs: boolean = false,
 ): VehicleLeader | null {
-    let closestLeader: VehicleLeader | null = null;
+    let closest: IndexedVehicle | null = null;
+    let closestDistance: number = Infinity;
 
-    const candidates: Iterable<VehicleRuntime> = excludeLaneChangePairs
-        ? [...vehicles.values()].sort((first, second) =>
-              first.currentVehicle.id.localeCompare(second.currentVehicle.id),
-          )
-        : vehicles.values();
-    for (const candidate of candidates) {
-        if (
-            candidate.currentVehicle.id === follower.currentVehicle.id ||
-            candidate.currentVehicle.movementState === 'unavailable' ||
-            candidate.currentVehicle.movementState === 'completed' ||
-            (excludeLaneChangePairs &&
-                sharesExecutingLaneChange(follower, candidate))
-        ) {
-            continue;
+    // Only a vehicle on the remaining route can be ahead.
+    for (
+        let index: number = follower.routeStepIndex;
+        index < follower.routePaths.length;
+        index += 1
+    ) {
+        for (const candidate of pathIndex.getVehicles(
+            follower.routePaths[index].step,
+        )) {
+            const { runtime } = candidate;
+            if (
+                runtime.currentVehicle.id === follower.currentVehicle.id ||
+                (excludeLaneChangePairs &&
+                    sharesExecutingLaneChange(follower, runtime))
+            ) {
+                continue;
+            }
+
+            const distance: number | null = getDistanceToVehicleAhead(
+                follower,
+                runtime,
+            );
+            if (
+                distance !== null &&
+                (distance < closestDistance ||
+                    (distance === closestDistance &&
+                        closest !== null &&
+                        isEarlier(candidate, closest, excludeLaneChangePairs)))
+            ) {
+                closest = candidate;
+                closestDistance = distance;
+            }
         }
-
-        const distance: number | null = getDistanceToVehicleAhead(
-            follower,
-            candidate,
-        );
-
-        if (
-            distance === null ||
-            (closestLeader !== null && distance >= closestLeader.distance)
-        ) {
-            continue;
-        }
-
-        closestLeader = { distance, runtime: candidate };
     }
 
-    return closestLeader;
+    return closest === null
+        ? null
+        : { distance: closestDistance, runtime: closest.runtime };
+}
+
+/** Breaks a tie between two vehicles at the same distance. */
+function isEarlier(
+    first: IndexedVehicle,
+    second: IndexedVehicle,
+    isSortedById: boolean,
+): boolean {
+    return isSortedById
+        ? first.runtime.currentVehicle.id.localeCompare(
+              second.runtime.currentVehicle.id,
+          ) < 0
+        : first.order < second.order;
 }
 
 function sharesExecutingLaneChange(
@@ -244,7 +268,7 @@ function createSafeStepPlan(
     requestedDistance: number,
     nextSpeed: number,
     fixedStepSeconds: number,
-    vehicles: ReadonlyMap<VehicleId, VehicleRuntime>,
+    pathIndex: VehiclePathIndex,
     plans: Map<VehicleId, VehicleStepPlan>,
     visitingVehicleIds: Set<VehicleId>,
     junctionStopDistances: ReadonlyMap<VehicleId, number>,
@@ -258,7 +282,7 @@ function createSafeStepPlan(
         leader.runtime.currentVehicle.movementState === 'running'
             ? calculateVehicleStepPlan(
                   leader.runtime,
-                  vehicles,
+                  pathIndex,
                   fixedStepSeconds,
                   plans,
                   visitingVehicleIds,
