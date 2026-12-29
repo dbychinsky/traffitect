@@ -39,6 +39,7 @@ import { useScenarioGoalStore } from '#/gameplay/scenarioGoalStore';
 import { useHudWindowStore } from '#/state/hudWindowStore';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 import { useApproachPriorityStore } from '#/state/approachPriorityStore';
+import { useVehicleRoutingStore } from '#/state/vehicleRoutingStore';
 import mobileStyles from './MobileHud.module.css';
 
 const OVERLAY_WINDOW_IDS: Readonly<Record<MobileOverlay, HudWindowId | null>> =
@@ -60,6 +61,9 @@ export function MobileHud(): ReactElement {
     const [areSettingsVisible, setSettingsVisible] = useState(false);
     const isRoadToolActive = useRoadEditorStore(
         (state) => state.isRoadToolActive,
+    );
+    const isRouteSelectionActive: boolean = useVehicleRoutingStore(
+        (state) => state.selectionMode !== 'none',
     );
     const approachPriorityNodeId = useApproachPriorityStore(
         (state) => state.nodeId,
@@ -233,10 +237,13 @@ export function MobileHud(): ReactElement {
                 {isToolSelected && !isCatalogueVisible ? (
                     <RoadEditNotice layout="mobile" />
                 ) : null}
-                {isRoadToolActive && !isCatalogueVisible ? (
+                {isRoadToolActive &&
+                !isRouteSelectionActive &&
+                !isCatalogueVisible ? (
                     <MobileConstructionActions />
                 ) : null}
-                {!isRoadToolActive && isToolSelected && !isCatalogueVisible ? (
+                {isRouteSelectionActive ||
+                (!isRoadToolActive && isToolSelected && !isCatalogueVisible) ? (
                     <MobileToolActions />
                 ) : null}
                 {(areSettingsVisible && isToolSelected) ||

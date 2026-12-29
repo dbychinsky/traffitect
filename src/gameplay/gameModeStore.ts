@@ -2,6 +2,7 @@ import { create, type StoreApi, type UseBoundStore } from 'zustand';
 import { NORTH_VILLAGE } from '#/gameplay/northVillage';
 import type { ScenarioDefinition } from '#/gameplay/scenarioDefinition';
 import type { ScenarioTrafficDemandWeights } from '#/gameplay/scenarioTraffic';
+import { replaceEditorMap } from '#/state/editorSession';
 import { useRoadEditorStore, type MapSnapshot } from '#/state/roadEditorStore';
 import { useVehicleDemoStore } from '#/state/vehicleDemoStore';
 
@@ -56,9 +57,7 @@ function resetTraffic(): void {
 }
 
 function restoreEditor(snapshot: EditorSnapshot): void {
-    useRoadEditorStore
-        .getState()
-        .replaceNetwork(snapshot.network, snapshot.depots, snapshot.scenery);
+    replaceEditorMap(snapshot.network, snapshot.depots, snapshot.scenery);
     useRoadEditorStore.setState({
         undoStack: snapshot.undoStack,
         redoStack: snapshot.redoStack,

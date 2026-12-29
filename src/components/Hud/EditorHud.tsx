@@ -131,12 +131,18 @@ function useEditorKeyboardShortcuts(
             if (isEditableTarget(event.target)) {
                 return;
             }
-            if (event.ctrlKey && event.key.toLowerCase() === 'z') {
+            const letter: string | null = getShortcutLetter(event);
+            const isCommand: boolean = event.ctrlKey || event.metaKey;
+            if (isCommand && letter === 'z') {
                 event.preventDefault();
-                undo();
+                if (event.shiftKey) {
+                    redo();
+                } else {
+                    undo();
+                }
                 return;
             }
-            if (event.ctrlKey && event.key.toLowerCase() === 'y') {
+            if (isCommand && letter === 'y') {
                 event.preventDefault();
                 redo();
                 return;
@@ -144,7 +150,7 @@ function useEditorKeyboardShortcuts(
             if (event.ctrlKey || event.metaKey || event.altKey) {
                 return;
             }
-            if (event.key.toLowerCase() === 'p' && !event.repeat) {
+            if (letter === 'p' && !event.repeat) {
                 runSimulationControl();
                 return;
             }
@@ -155,11 +161,11 @@ function useEditorKeyboardShortcuts(
                 return;
             }
             const depotTool = useDepotToolStore.getState();
-            if (event.key.toLowerCase() === 'r' && depotTool.mode === 'place') {
+            if (letter === 'r' && depotTool.mode === 'place') {
                 depotTool.rotate(event.shiftKey ? -1 : 1);
                 return;
             }
-            if (event.key.toLowerCase() === 'r') {
+            if (letter === 'r') {
                 depotTool.deactivate();
                 useLaneConnectorStore.getState().deactivate();
                 useApproachPriorityStore.getState().deactivate();
@@ -208,7 +214,9 @@ function useEditorKeyboardShortcuts(
                 trafficSignEditMode !== null ||
                 crosswalkEditMode !== null ||
                 trafficControlMarkingEditMode !== null ||
-                isLongitudinalMarkingToolActive
+                isLongitudinalMarkingToolActive ||
+                useRoadEditorStore.getState().isLaneMovementToolActive ||
+                useRoadEditorStore.getState().pavementWordEditMode !== null
             ) {
                 deactivateRoadTool();
                 return;
@@ -246,6 +254,19 @@ function useEditorKeyboardShortcuts(
         trafficSignEditMode,
         undo,
     ]);
+}
+
+/**
+ * Returns the Latin letter of a shortcut in every keyboard layout.
+ *
+ * Layouts such as Russian report another character, so the position of the key
+ * decides there.
+ */
+function getShortcutLetter({ code, key }: KeyboardEvent): string | null {
+    const letter: string = key.toLowerCase();
+    if (/^[a-z]$/.test(letter)) return letter;
+
+    return /^Key[A-Z]$/.test(code) ? code.slice(-1).toLowerCase() : null;
 }
 
 function isEditableTarget(target: EventTarget | null): boolean {

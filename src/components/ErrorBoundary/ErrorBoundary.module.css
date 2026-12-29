@@ -1,0 +1,52 @@
+.root {
+    display: grid;
+    min-height: 100dvh;
+    place-items: center;
+    padding: var(--space-4);
+    background: var(--color-scene-background);
+    color: var(--color-text-primary);
+}
+
+.panel {
+    display: grid;
+    max-width: 28rem;
+    gap: var(--space-4);
+    padding: var(--space-5);
+    border: 1px solid var(--color-panel-border);
+    border-radius: var(--radius-panel);
+    background: var(--color-panel-surface);
+}
+
+.title,
+.text {
+    margin: 0;
+}
+
+.title {
+    font-size: 1.25rem;
+}
+
+.text {
+    color: var(--color-text-muted);
+}
+
+.actions {
+    display: flex;
+    gap: var(--space-2);
+}
+
+.actions button {
+    min-height: 2.75rem;
+    padding: 0 var(--space-4);
+    border: 1px solid var(--color-hud-control-border);
+    border-radius: var(--radius-hud-control);
+    background: var(--color-hud-control);
+    color: var(--color-text-primary);
+    cursor: pointer;
+    font: inherit;
+}
+
+.actions button:focus-visible {
+    outline: 2px solid var(--color-road-tool-accent);
+    outline-offset: 2px;
+}

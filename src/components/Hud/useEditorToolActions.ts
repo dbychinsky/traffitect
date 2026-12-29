@@ -22,6 +22,7 @@ import {
 import { useLaneConnectorStore } from '#/state/laneConnectorStore';
 import { useApproachPriorityStore } from '#/state/approachPriorityStore';
 import { useDepotToolStore } from '#/state/depotToolStore';
+import { deactivateEditorTools } from '#/state/editorSession';
 
 interface EditorToolActionsOptions {
     readonly closeCatalogueAfterToolSelection?: boolean;
@@ -48,12 +49,6 @@ export function useEditorToolActions(
     const selectCategory = useHudStore((state) => state.selectCategory);
     const selectHudTool = useHudStore((state) => state.selectTool);
     const closeCatalogue = useHudStore((state) => state.closeCatalogue);
-    const deactivateRoadTool: () => void = useRoadEditorStore(
-        (state) => state.deactivateRoadTool,
-    );
-    const selectCrosswalkEditMode: (mode: null) => void = useRoadEditorStore(
-        (state) => state.selectCrosswalkEditMode,
-    );
     const selectTrafficSignMode: (mode: TrafficSignEditMode | null) => void =
         useRoadEditorStore((state) => state.selectTrafficSignMode);
     const selectRoadRemovalTool: () => void = useRoadEditorStore(
@@ -73,19 +68,8 @@ export function useEditorToolActions(
         (state) => state.selectedRoadShape,
     );
 
-    function clearActiveEditor(): void {
-        useLaneConnectorStore.getState().deactivate();
-        useApproachPriorityStore.getState().deactivate();
-        useDepotToolStore.getState().deactivate();
-        deactivateRoadTool();
-        selectCrosswalkEditMode(null);
-        selectTrafficSignMode(null);
-        selectLaneMovementTool(false);
-        selectPavementWordEditMode(null);
-    }
-
     function handleSelectCategory(category: HudToolCategory): void {
-        clearActiveEditor();
+        deactivateEditorTools();
         selectCategory(category);
 
         const rememberedToolId: HudToolId | undefined =
@@ -114,7 +98,7 @@ export function useEditorToolActions(
             tool.category === 'junctions' && hudSelection?.kind === 'junction'
                 ? hudSelection.id
                 : null;
-        clearActiveEditor();
+        deactivateEditorTools();
         selectHudTool(tool.category, tool.id);
 
         if (isHudRoadTool(tool.id)) {
@@ -168,7 +152,7 @@ export function useEditorToolActions(
     }
 
     function handleCloseCatalogue(): void {
-        clearActiveEditor();
+        deactivateEditorTools();
         closeCatalogue();
     }
 

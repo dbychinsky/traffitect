@@ -15,6 +15,7 @@ import { useInterfaceLayoutStore } from '#/state/interfaceLayoutStore';
 import { useLaneConnectorStore } from '#/state/laneConnectorStore';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 import { useApproachPriorityStore } from '#/state/approachPriorityStore';
+import { useVehicleRoutingStore } from '#/state/vehicleRoutingStore';
 import { useTouchPointerPresentationStore } from '#/state/touchPointerPresentationStore';
 
 describe('MobileHud', () => {
@@ -312,6 +313,36 @@ describe('MobileHud', () => {
         expect(
             screen.getByRole('region', { name: 'Lane lines settings' }),
         ).toBeInTheDocument();
+    });
+
+    it.each([
+        ['without a tool', () => undefined],
+        [
+            'while the road tool is active',
+            () => {
+                useHudStore.getState().selectTool('roads', 'road-two-lane');
+                useRoadEditorStore.getState().activateRoadTool();
+            },
+        ],
+    ])('confirms a manual route start %s', (_name, prepare) => {
+        prepare();
+        useRoadEditorStore.setState({
+            network: PERPENDICULAR_T_JUNCTION_NETWORK,
+        });
+        useVehicleRoutingStore.getState().setSelectionMode('start');
+        useTouchPointerPresentationStore.setState({
+            targetPoint: PERPENDICULAR_T_JUNCTION_NETWORK.nodes[0].point,
+        });
+        render(<MobileHud />);
+
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Confirm route start' }),
+        );
+
+        const { selectionMode, slots } = useVehicleRoutingStore.getState();
+        expect(selectionMode).toBe('none');
+        expect(slots.a.start).not.toBeNull();
+        useVehicleRoutingStore.getState().clearRoute();
     });
 
     it('opens touch and interface preferences from Options', () => {

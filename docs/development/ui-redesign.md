@@ -107,7 +107,13 @@ R3F scene input.
 `EditorHud` is the single keyboard coordinator for editor shortcuts.
 Escape first cancels a construction draft, then exits an active editor mode,
 then closes the contextual catalogue.
-Ctrl+Z, Ctrl+Y, R, and curved-road Enter behavior remain available.
+Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z, R, and curved-road Enter behavior remain
+available.
+Letter shortcuts use the key position when a keyboard layout, such as Russian,
+has no Latin letter on the key.
+A click on the map starts a road only while the HUD shows no other category.
+Loading, restarting, or importing a map closes the active tool, because its
+selections refer to the previous map.
 P starts, pauses, or resumes the simulation.
 The keys 1 to 6 open the tool categories.
 While a depot is being placed, R and Shift+R rotate it.

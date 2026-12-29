@@ -45,6 +45,8 @@ vehicle data.
 
 - `src/main.tsx` is the browser entry point.
 - `src/App.tsx` is the application composition root.
+- `ErrorBoundary` wraps the application.
+  After an unexpected failure it offers to save the map to a file and to reload.
 - `src/App.module.css` provides the application-level layout.
 
 ### 3D Scene and Road Editor

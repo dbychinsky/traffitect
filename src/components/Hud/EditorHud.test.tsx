@@ -165,6 +165,64 @@ describe('EditorHud', () => {
         expect(useHudStore.getState().activeCategory).toBeNull();
     });
 
+    it.each([
+        [
+            'a pavement word',
+            () =>
+                useRoadEditorStore.getState().selectPavementWordEditMode({
+                    action: 'place',
+                    templateId: 'SLOW',
+                }),
+            () => useRoadEditorStore.getState().pavementWordEditMode === null,
+        ],
+        [
+            'lane-use arrows',
+            () => useRoadEditorStore.getState().selectLaneMovementTool(true),
+            () => !useRoadEditorStore.getState().isLaneMovementToolActive,
+        ],
+    ])('uses Escape to stop editing %s', (_name, activate, isInactive) => {
+        render(<EditorHud />);
+        act(() => {
+            useHudStore.getState().selectCategory('markings');
+            activate();
+        });
+        expect(isInactive()).toBe(false);
+
+        fireEvent.keyDown(window, { key: 'Escape' });
+
+        expect(isInactive()).toBe(true);
+        expect(useHudStore.getState().activeCategory).toBe('markings');
+    });
+
+    it('runs letter shortcuts in a Russian keyboard layout', () => {
+        const undo = vi.fn();
+        const redo = vi.fn();
+        const original = useRoadEditorStore.getState();
+        useRoadEditorStore.setState({ redo, undo });
+        render(<EditorHud />);
+
+        fireEvent.keyDown(window, { code: 'KeyZ', ctrlKey: true, key: 'я' });
+        expect(undo).toHaveBeenCalledOnce();
+        fireEvent.keyDown(window, { code: 'KeyY', ctrlKey: true, key: 'н' });
+        fireEvent.keyDown(window, {
+            code: 'KeyZ',
+            ctrlKey: true,
+            key: 'Я',
+            shiftKey: true,
+        });
+        expect(redo).toHaveBeenCalledTimes(2);
+        expect(undo).toHaveBeenCalledOnce();
+        fireEvent.keyDown(window, { code: 'KeyR', key: 'к' });
+        expect(useRoadEditorStore.getState().isRoadToolActive).toBe(true);
+
+        act(() =>
+            useRoadEditorStore.setState({
+                redo: original.redo,
+                undo: original.undo,
+            }),
+        );
+    });
+
     it('deactivates the editor tool when its catalogue is closed', () => {
         render(<EditorHud />);
 

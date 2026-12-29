@@ -793,6 +793,10 @@ export function RoadEditorInput(): ReactElement {
         }
 
         if (!isRoadToolActive) {
+            // A click must not build a road while the HUD shows another tool.
+            if (activeCategory !== null && activeCategory !== 'roads') {
+                return;
+            }
             activateRoadTool();
         }
 

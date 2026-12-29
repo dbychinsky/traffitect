@@ -177,6 +177,41 @@ function useMobileToolAction(): MobileToolAction | null {
         (state) => state.setDestination,
     );
 
+    const lanePosition: LanePositionSelection | null =
+        targetPoint === null
+            ? null
+            : findClosestLanePosition(laneGraph.lanes, targetPoint);
+
+    // A route endpoint is a single choice, so it pauses the active tool.
+    if (routeSelectionMode !== 'none') {
+        return {
+            canApply: lanePosition !== null,
+            instruction:
+                lanePosition === null
+                    ? 'Position a route lane target'
+                    : 'Review the highlighted route lane',
+            label:
+                routeSelectionMode === 'start'
+                    ? 'Confirm route start'
+                    : 'Confirm route destination',
+            onApply: () => {
+                if (lanePosition === null) {
+                    return;
+                }
+
+                const position = {
+                    distance: lanePosition.distance,
+                    laneId: lanePosition.laneId,
+                };
+                if (routeSelectionMode === 'start') {
+                    setStart(position);
+                    return;
+                }
+                setDestination(position);
+            },
+        };
+    }
+
     if (isLaneConnectorActive) {
         return null;
     }
@@ -352,10 +387,6 @@ function useMobileToolAction(): MobileToolAction | null {
         };
     }
 
-    const lanePosition: LanePositionSelection | null =
-        targetPoint === null
-            ? null
-            : findClosestLanePosition(laneGraph.lanes, targetPoint);
     const laneMovementOwner: LaneMovementOwner | null =
         findEditableLaneMovementOwner(laneGraph, lanePosition?.laneId);
 
@@ -371,35 +402,6 @@ function useMobileToolAction(): MobileToolAction | null {
                 if (laneMovementOwner !== null) {
                     selectLaneMovementOwner(laneMovementOwner);
                 }
-            },
-        };
-    }
-
-    if (routeSelectionMode !== 'none') {
-        return {
-            canApply: lanePosition !== null,
-            instruction:
-                lanePosition === null
-                    ? 'Position a route lane target'
-                    : 'Review the highlighted route lane',
-            label:
-                routeSelectionMode === 'start'
-                    ? 'Confirm route start'
-                    : 'Confirm route destination',
-            onApply: () => {
-                if (lanePosition === null) {
-                    return;
-                }
-
-                const position = {
-                    distance: lanePosition.distance,
-                    laneId: lanePosition.laneId,
-                };
-                if (routeSelectionMode === 'start') {
-                    setStart(position);
-                    return;
-                }
-                setDestination(position);
             },
         };
     }

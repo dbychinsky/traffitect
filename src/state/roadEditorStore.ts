@@ -413,6 +413,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                 isRoadToolActive: false,
                 isRoadRemovalToolActive: false,
                 trafficSignEditMode: null,
+                hoveredTrafficSignApproach: null,
                 crosswalkEditMode: null,
                 ...INACTIVE_TRAFFIC_CONTROL_MARKING_EDITING,
                 ...INACTIVE_LONGITUDINAL_MARKING_EDITING,
