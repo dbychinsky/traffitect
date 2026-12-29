@@ -15,7 +15,10 @@ import {
     findShortestRoute,
     findShortestRouteToAny,
 } from '#/traffic/routing/routeFinder';
-import { resolveVehicleRoutePaths } from '#/traffic/vehicles/routePaths';
+import {
+    resolveVehicleRoutePaths,
+    type VehicleRoutePath,
+} from '#/traffic/vehicles/routePaths';
 import type {
     Vehicle,
     VehicleRoute,
@@ -28,8 +31,8 @@ import {
 } from '#/traffic/vehicles/vehiclePath';
 import {
     areSameLaneGeometry,
+    createRouteFromLane,
     createVehicleRouteFromCalculatedRoute,
-    hasSameLaneChangeGeometry,
     type ReconciledVehicleRoute,
 } from '#/traffic/vehicles/vehicleRouteReconciliation';
 import type {
@@ -41,10 +44,21 @@ import type {
 const PATH_TOLERANCE: number = 0.05;
 /** Largest difference between the direction of a path and of a vehicle. */
 const HEADING_TOLERANCE: number = Math.PI / 12;
+/** The same limit for a vehicle between two lanes, which drives at an angle. */
+const LANE_CHANGE_HEADING_TOLERANCE: number = Math.PI / 4;
+
+/**
+ * Selects how far a path can be from a vehicle.
+ *
+ * `exact` accepts only a path that lies under the vehicle. `nearest` accepts any
+ * path of a lane that the vehicle stands on, so the vehicle can move sideways.
+ */
+type PathMatch = 'exact' | 'nearest';
 
 interface PathLocation {
     readonly distance: number;
     readonly length: number;
+    readonly offset: number;
 }
 
 /**
@@ -62,6 +76,7 @@ export function relocateVehicleRoute(
     vehicle: Vehicle,
     nextDestination: RoutingLanePosition | undefined,
     nextGraph: LaneGraph,
+    match: PathMatch = 'exact',
 ): ReconciledVehicleRoute | null {
     if (vehicle.position === null || nextDestination === undefined) {
         return null;
@@ -71,6 +86,7 @@ export function relocateVehicleRoute(
         nextGraph,
         vehicle.position,
         vehicle.headingRadians,
+        match,
     );
     if (start !== null) {
         const result = findShortestRoute(nextGraph, start, nextDestination);
@@ -89,7 +105,149 @@ export function relocateVehicleRoute(
         vehicle.position,
         vehicle.headingRadians,
         nextDestination,
+        match,
     );
+}
+
+/**
+ * Continues an executing lane change on the edited network.
+ *
+ * The destination is a place on the edited network.
+ * The vehicle keeps its trajectory. The lanes at both ends of it can have other
+ * IDs and lengths after the edit. It returns null when the trajectory does not
+ * connect two lanes of one road any more.
+ */
+export function relocateLaneChange(
+    runtime: VehicleRuntime,
+    maneuver: VehicleLaneChange,
+    nextDestination: RoutingLanePosition | undefined,
+    previousGraph: LaneGraph,
+    nextGraph: LaneGraph,
+): VehicleRuntime | null {
+    const ends: LaneChangeEnds | null = findLaneChangeEnds(maneuver, nextGraph);
+    if (ends === null) {
+        return null;
+    }
+
+    // A driver that prepares a turn can have another destination after the lane
+    // change.
+    const continuationDestination: RoutingLanePosition | undefined =
+        maneuver.continuation.destination;
+    const hasOwnContinuation: boolean =
+        continuationDestination !== undefined &&
+        (continuationDestination.laneId !==
+            runtime.route?.destination?.laneId ||
+            continuationDestination.distance !==
+                runtime.route.destination.distance);
+    const { route } = createRouteFromLane(
+        nextGraph,
+        ends.source,
+        nextDestination,
+    );
+    const routePaths: readonly VehicleRoutePath[] = resolveVehicleRoutePaths(
+        nextGraph,
+        route,
+    );
+    const continuation: ReconciledVehicleRoute = createRouteFromLane(
+        nextGraph,
+        ends.target,
+        hasOwnContinuation && continuationDestination !== undefined
+            ? relocateLanePosition(
+                  continuationDestination,
+                  previousGraph,
+                  nextGraph,
+              )
+            : nextDestination,
+    );
+    const continuationPaths: readonly VehicleRoutePath[] =
+        resolveVehicleRoutePaths(nextGraph, continuation.route);
+    if (
+        routePaths.length !== route.steps.length ||
+        continuationPaths.length !== continuation.route.steps.length
+    ) {
+        return null;
+    }
+
+    const areLanesUnchanged: boolean = [
+        [maneuver.sourceLaneId, ends.source.laneId],
+        [maneuver.targetLaneId, ends.target.laneId],
+    ].every(
+        ([previousId, nextId]) =>
+            previousId === nextId &&
+            areSameLaneGeometry(
+                previousGraph.lanes.find(({ id }) => id === previousId)
+                    ?.centerline,
+                nextGraph.lanes.find(({ id }) => id === nextId)?.centerline,
+            ),
+    );
+
+    return {
+        ...runtime,
+        ...(areLanesUnchanged
+            ? {}
+            : {
+                  autonomousIntentRouteStepIndex: 0,
+                  isAutomaticMandatoryTurnIntent: false,
+                  mandatoryTurnIntent: null,
+                  overtaking: null,
+              }),
+        currentVehicle: Object.freeze({
+            ...runtime.currentVehicle,
+            path: { id: ends.source.laneId, kind: 'lane' as const },
+            // The new route starts where the lane change started.
+            progress:
+                (maneuver.sourceDistance * maneuver.progress) /
+                maneuver.metrics.length,
+        }),
+        laneChange: {
+            ...maneuver,
+            continuation: continuation.route,
+            continuationPaths,
+            continuationShouldPause: continuation.shouldPause,
+            sourceLaneId: ends.source.laneId,
+            sourceStartProgress: 0,
+            targetLaneId: ends.target.laneId,
+        },
+        route,
+        routePaths,
+        routeStepIndex: 0,
+        waitingLaneGeometry: null,
+    };
+}
+
+interface LaneChangeEnds {
+    readonly source: RoutingLanePosition;
+    readonly target: RoutingLanePosition;
+}
+
+function findLaneChangeEnds(
+    { metrics }: VehicleLaneChange,
+    graph: LaneGraph,
+): LaneChangeEnds | null {
+    const [source, target] = [0, metrics.length].map((distance) => {
+        const { headingRadians, position } = sampleVehiclePath(
+            metrics,
+            distance,
+        );
+
+        return findLaneAt(graph, position, headingRadians);
+    });
+    if (source === null || target === null) {
+        return null;
+    }
+
+    const sourceLane: Lane | undefined = graph.lanes.find(
+        ({ id }) => id === source.laneId,
+    );
+    const targetLane: Lane | undefined = graph.lanes.find(
+        ({ id }) => id === target.laneId,
+    );
+
+    return source.laneId !== target.laneId &&
+        sourceLane?.segmentId === targetLane?.segmentId &&
+        sourceLane?.direction === targetLane?.direction
+        ? { source, target }
+        : null;
 }
 
 /**
@@ -191,26 +349,24 @@ export function createRedirectedRuntime(
     runtime: VehicleRuntime,
     destination: RoutingLanePosition,
 ): VehicleRuntime {
-    const redirectManeuver = (
-        maneuver: VehicleLaneChange | null,
-    ): VehicleLaneChange | null =>
-        maneuver === null
-            ? null
-            : {
-                  ...maneuver,
-                  continuation: { ...maneuver.continuation, destination },
-              };
-
     return {
         ...runtime,
         autonomousIntentRouteStepIndex: 0,
         isAutomaticMandatoryTurnIntent: false,
-        laneChange: redirectManeuver(runtime.laneChange),
+        laneChange:
+            runtime.laneChange === null
+                ? null
+                : {
+                      ...runtime.laneChange,
+                      continuation: {
+                          ...runtime.laneChange.continuation,
+                          destination,
+                      },
+                  },
         mandatoryTurnIntent: null,
         overtaking: null,
         route:
             runtime.route === null ? null : { ...runtime.route, destination },
-        suspendedLaneChange: redirectManeuver(runtime.suspendedLaneChange),
     };
 }
 
@@ -245,18 +401,17 @@ function findNextLaneStart(
     const { headingRadians, path, position } = runtime.currentVehicle;
     const maneuver: VehicleLaneChange | null = getExecutingLaneChange(runtime);
     if (maneuver !== null) {
-        return hasSameLaneChangeGeometry(
-            runtime,
+        const ends: LaneChangeEnds | null = findLaneChangeEnds(
             maneuver,
-            previousGraph,
             nextGraph,
-        )
-            ? {
-                  distance:
-                      maneuver.sourceStartProgress + maneuver.sourceDistance,
-                  laneId: maneuver.targetLaneId,
-              }
-            : null;
+        );
+        if (ends !== null) {
+            return ends.target;
+        }
+
+        return position === null
+            ? null
+            : findLaneAt(nextGraph, position, headingRadians, 'nearest');
     }
     if (path?.kind === 'connection') {
         const targetLaneId: string | undefined = previousGraph.connections.find(
@@ -282,7 +437,7 @@ function getExecutingLaneChange(
 ): VehicleLaneChange | null {
     return runtime.laneChange?.phase === 'executing'
         ? runtime.laneChange
-        : runtime.suspendedLaneChange;
+        : null;
 }
 
 /**
@@ -390,20 +545,32 @@ function findLaneAt(
     graph: LaneGraph,
     position: RoadPoint,
     headingRadians: number,
+    match: PathMatch = 'exact',
 ): RoutingLanePosition | null {
+    let nearest: PathLocation | null = null;
+    let laneId: string | null = null;
+
     for (const lane of graph.lanes) {
         const location: PathLocation | null = locateOnPath(
             lane.centerline,
             position,
             headingRadians,
+            lane.width,
+            match,
         );
 
-        if (location !== null) {
-            return { distance: location.distance, laneId: lane.id };
+        if (
+            location !== null &&
+            (nearest === null || location.offset < nearest.offset)
+        ) {
+            nearest = location;
+            laneId = lane.id;
         }
     }
 
-    return null;
+    return nearest === null || laneId === null
+        ? null
+        : { distance: nearest.distance, laneId };
 }
 
 /**
@@ -415,6 +582,7 @@ function findRouteFromConnection(
     position: RoadPoint,
     headingRadians: number,
     destination: RoutingLanePosition,
+    match: PathMatch,
 ): ReconciledVehicleRoute | null {
     const connectionsById: ReadonlyMap<string, LaneConnection> = new Map(
         graph.connections.map((connection) => [connection.id, connection]),
@@ -428,13 +596,15 @@ function findRouteFromConnection(
     for (const { connectionId, points } of graph.trajectories) {
         const connection: LaneConnection | undefined =
             connectionsById.get(connectionId);
+        const sourceLane: Lane | undefined = graph.lanes.find(
+            ({ id }) => id === connection?.sourceLaneId,
+        );
         const location: PathLocation | null = locateOnPath(
             points,
             position,
             headingRadians,
-        );
-        const sourceLane: Lane | undefined = graph.lanes.find(
-            ({ id }) => id === connection?.sourceLaneId,
+            sourceLane?.width ?? 0,
+            match,
         );
         if (
             connection === undefined ||
@@ -489,9 +659,14 @@ function locateOnPath(
     points: readonly RoadPoint[],
     position: RoadPoint,
     headingRadians: number,
+    width: number,
+    match: PathMatch,
 ): PathLocation | null {
+    const headingTolerance: number =
+        match === 'exact' ? HEADING_TOLERANCE : LANE_CHANGE_HEADING_TOLERANCE;
     let length: number = 0;
-    let nearestOffset: number = PATH_TOLERANCE;
+    let nearestOffset: number =
+        PATH_TOLERANCE + (match === 'exact' ? 0 : width / 2);
     let nearestDistance: number | null = null;
 
     for (let index: number = 1; index < points.length; index += 1) {
@@ -511,7 +686,7 @@ function locateOnPath(
         const turn: number = normalizeAngle(
             Math.atan2(end.z - start.z, end.x - start.x) - headingRadians,
         );
-        if (offset <= nearestOffset && Math.abs(turn) <= HEADING_TOLERANCE) {
+        if (offset <= nearestOffset && Math.abs(turn) <= headingTolerance) {
             nearestOffset = offset;
             nearestDistance = length + calculateDistance(start, nearest);
         }
@@ -520,5 +695,9 @@ function locateOnPath(
 
     return nearestDistance === null
         ? null
-        : { distance: Math.min(nearestDistance, length), length };
+        : {
+              distance: Math.min(nearestDistance, length),
+              length,
+              offset: nearestOffset,
+          };
 }

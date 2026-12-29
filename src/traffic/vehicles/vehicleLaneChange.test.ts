@@ -459,68 +459,79 @@ describe('controlled vehicle lane changes', () => {
         );
     });
 
-    it('suspends when a side road splits the active road and resumes only when Undo restores its geometry', () => {
-        const fixture = createFixture(false, 'left');
-        const simulation = fixture.simulation;
+    it('continues when a side road splits the active road and when Undo joins it again', () => {
+        const fixture = createFixture(false, 'left', true);
         startExecutingLaneChange(fixture);
-        const beforeEdit = simulation.getVehicle('car')!;
-        const originalManeuver = simulation.getLaneChange('car')!;
-        const split = insertRoadSegment(
-            fixture.network,
-            null,
-            { x: 30, z: 0 },
-            null,
-            { x: 30, z: -20 },
-            'two-lane',
-        );
-        if (!split.success) throw new Error(split.error);
-        const splitGraph = buildLaneGraph(split.network);
-        const edited = simulation.reconcileLaneGraph(
-            splitGraph,
-            {},
-            createLaneChangeGeometry(split.network, splitGraph),
-        );
-        const heldVehicle = edited.getVehicle('car')!;
+        const { network, graph } = buildSideRoad(fixture.network, 30);
+        const steps = [
+            { graph, network },
+            { graph: fixture.graph, network: fixture.network },
+        ];
+        let simulation = fixture.simulation;
 
-        expect(heldVehicle.position).toEqual(beforeEdit.position);
-        expect(heldVehicle.movementState).toBe('paused');
-        expect(edited.getVehicleRoute('car')?.destination).toEqual(
+        for (const step of steps) {
+            const vehicle = simulation.getVehicle('car')!;
+            const maneuver = simulation.getLaneChange('car')!;
+            simulation = simulation.reconcileLaneGraph(
+                step.graph,
+                {},
+                createLaneChangeGeometry(step.network, step.graph),
+            );
+
+            expect(simulation.getVehicle('car')?.position).toEqual(
+                vehicle.position,
+            );
+            expect(simulation.getVehicle('car')?.speed).toBe(vehicle.speed);
+            expect(simulation.getVehicle('car')?.movementState).toBe('running');
+            expect(simulation.getLaneChange('car')?.progress).toBe(
+                maneuver.progress,
+            );
+            expect(simulation.getLaneChangeReservations()).toHaveLength(1);
+            simulation.advance(0.5);
+            expect(
+                simulation.getLaneChange('car')?.progress ?? 0,
+            ).toBeGreaterThan(maneuver.progress);
+        }
+
+        expect(simulation.getVehicleRoute('car')?.destination).toEqual(
             fixture.destination,
         );
-        expect(edited.getLaneChange('car')).toBeNull();
-        expect(edited.getLaneChangeReservations()).toEqual([]);
-        edited.advance(2);
-        expect(edited.getVehicle('car')?.position).toEqual(beforeEdit.position);
-
-        const restored = edited.reconcileLaneGraph(
-            fixture.graph,
-            {},
-            createLaneChangeGeometry(fixture.network, fixture.graph),
-        );
-        expect(restored.getVehicle('car')?.position).toEqual(
-            beforeEdit.position,
-        );
-        expect(restored.getVehicle('car')?.movementState).toBe('running');
-        expect(restored.getLaneChange('car')?.progress).toBe(
-            originalManeuver.progress,
-        );
-        expect(restored.getVehicleRoute('car')?.destination).toEqual(
-            fixture.destination,
-        );
-        expect(restored.getLaneChangeReservations()).toHaveLength(1);
-
-        const redone = restored.reconcileLaneGraph(
-            splitGraph,
-            {},
-            createLaneChangeGeometry(split.network, splitGraph),
-        );
-        expect(redone.getVehicle('car')?.position).toEqual(beforeEdit.position);
-        expect(redone.getVehicle('car')?.movementState).toBe('paused');
-        expect(redone.getVehicleRoute('car')?.destination).toEqual(
-            fixture.destination,
-        );
-        expect(redone.getLaneChangeReservations()).toEqual([]);
+        runUntilLaneChangeFinishes(simulation);
+        expectTripToEnd(simulation);
     });
+
+    it.each([4, 6, 8, 10])(
+        'joins a lane when a junction at %s m cuts the lane change',
+        (junctionX) => {
+            const fixture = createFixture(false, 'left', true);
+            startExecutingLaneChange(fixture);
+            fixture.simulation.advance(1);
+            expect(fixture.simulation.getLaneChange('car')?.phase).toBe(
+                'executing',
+            );
+            const before = fixture.simulation.getVehicle('car')!;
+            const { network, graph } = buildSideRoad(
+                fixture.network,
+                junctionX,
+            );
+            const edited = fixture.simulation.reconcileLaneGraph(
+                graph,
+                {},
+                createLaneChangeGeometry(network, graph),
+            );
+            const vehicle = edited.getVehicle('car')!;
+
+            expect(vehicle.movementState).toBe('running');
+            expect(vehicle.speed).toBeCloseTo(before.speed);
+            expect(
+                Math.hypot(
+                    vehicle.position!.x - before.position!.x,
+                    vehicle.position!.z - before.position!.z,
+                ),
+            ).toBeLessThanOrEqual(fixture.target.width / 2 + 0.05);
+            expectTripToEnd(edited);
+        },
+    );
 
     it('finishes a lane change toward the nearest exit when its destination is removed', () => {
         const fixture = createFixture(false, 'left', true);
@@ -897,6 +908,31 @@ function startExecutingLaneChange(
     );
     fixture.simulation.advance(0.5);
     expect(fixture.simulation.getLaneChange('car')?.phase).toBe('executing');
+}
+
+function buildSideRoad(network: RoadNetwork, x: number) {
+    const split = insertRoadSegment(
+        network,
+        null,
+        { x, z: 0 },
+        null,
+        { x, z: -20 },
+        'two-lane',
+    );
+    if (!split.success) throw new Error(split.error);
+    return { graph: buildLaneGraph(split.network), network: split.network };
+}
+
+function expectTripToEnd(simulation: VehicleSimulation): void {
+    for (
+        let index = 0;
+        index < 3000 &&
+        simulation.getVehicle('car')?.movementState !== 'completed';
+        index += 1
+    ) {
+        simulation.advance(0.1);
+    }
+    expect(simulation.getVehicle('car')?.movementState).toBe('completed');
 }
 
 function runUntilLaneChangeFinishes(simulation: VehicleSimulation): void {

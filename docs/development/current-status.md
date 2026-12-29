@@ -118,15 +118,13 @@
   maneuvers.
   Signaling maneuvers are cancelled before lateral movement and their
   reservations are released.
-  Executing maneuvers keep their captured trajectory when both lane geometries
-  remain unchanged, and their continuation is rebuilt toward the original
-  destination.
-  If either occupied lane changes or disappears, the vehicle is held at its
-  exact current position without a reservation.
-  Undo can resume the saved maneuver only after both original lane geometries
-  return.
-  A destination disconnected during an executing maneuver is preserved and the
-  vehicle waits on the target lane after finishing the physical transition.
+  Executing maneuvers keep their captured trajectory while it still connects two
+  lanes of one road, and their continuation is rebuilt toward the destination.
+  If an edit cuts the trajectory, the vehicle joins the nearest lane or junction
+  path, or leaves the simulation when none remains.
+  A destination disconnected by a Lane Connector edit during an executing
+  maneuver is preserved and the vehicle waits on the target lane after finishing
+  the physical transition.
 - Editor browser acceptance covers road construction and removal, marking
   changes, Lane Connector edits, Undo, and Redo.
   Paused automatic traffic remains present at the same positions during road

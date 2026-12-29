@@ -146,16 +146,18 @@ Gap-based reservations remain unavailable in experimental simulations.
 Road and marking edits reconcile experimental maneuvers by phase.
 An edit during signaling cancels the maneuver before lateral movement and
 releases its reservation.
-An executing maneuver retains its captured trajectory when the source and
-target lane geometry is unchanged; its continuation is rebuilt from the target
-lane toward the original destination.
+An executing maneuver keeps its captured trajectory while that trajectory still
+leads from one lane of a road to another lane of the same road.
+These lanes can have other IDs and lengths after the edit, for example when a
+side road splits the road.
+The continuation is rebuilt from the target lane toward the destination.
 Marking edits refresh the snapshot used by future requests but do not invalidate
 a trajectory already being executed.
-If an edit changes or removes either occupied lane, the vehicle stops at its
-exact current position and releases the reservation.
-It leaves the simulation instead when no road remains below it.
-Undo or Redo can resume the saved trajectory only after both lane geometries
-match again.
+If an edit cuts the trajectory, for example with a new junction, the maneuver is
+cancelled.
+The vehicle then joins the nearest lane or junction path, which can move it
+sideways by up to half a lane, and keeps driving.
+It leaves the simulation when no such path remains.
 If a Lane Connector edit makes the original destination unreachable, the
 vehicle completes the physical lane change and waits on the target lane with
 its destination retained until a route becomes available.

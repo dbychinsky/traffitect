@@ -6,10 +6,7 @@ import {
 } from '#/traffic/lanes/laneGraph';
 import type { RoadPoint } from '#/roads/model';
 import { createLanesWithConnectivity } from '#/traffic/lanes/laneConnectivity';
-import {
-    type VehicleLaneChange,
-    type VehicleRuntime,
-} from '#/traffic/vehicles/vehicleSimulationRuntime';
+import { type VehicleRuntime } from '#/traffic/vehicles/vehicleSimulationRuntime';
 import {
     type Vehicle,
     type VehicleId,
@@ -77,15 +74,6 @@ export function getIntendedRouteStepIndex(
  */
 export interface ReconciledVehicleRoute {
     readonly initialDistance: number;
-    readonly route: VehicleRoute;
-    readonly shouldPause: boolean;
-}
-
-/**
- * Describes how an executing lane change continues after a network edit.
- */
-export interface ReconciledLaneChangeContinuation {
-    readonly paths: readonly VehicleRoutePath[];
     readonly route: VehicleRoute;
     readonly shouldPause: boolean;
 }
@@ -173,102 +161,6 @@ export function hasConnectionRoadChanged(
             getCenterline(graph, connection.targetLaneId)?.slice(0, 1),
         )
     );
-}
-
-/**
- * Checks whether an edit left both lanes of a maneuver unchanged.
- */
-export function hasSameLaneChangeGeometry(
-    runtime: VehicleRuntime,
-    maneuver: VehicleLaneChange,
-    previousGraph: LaneGraph,
-    graph: LaneGraph,
-): boolean {
-    const sourcePath: VehicleRoutePath | undefined =
-        runtime.routePaths[runtime.routeStepIndex];
-    const targetPath: VehicleRoutePath | undefined =
-        maneuver.continuationPaths[0];
-    const sourceLane: Lane | undefined = graph.lanes.find(
-        (candidate) => candidate.id === maneuver.sourceLaneId,
-    );
-    const targetLane: Lane | undefined = graph.lanes.find(
-        (candidate) => candidate.id === maneuver.targetLaneId,
-    );
-    const previousSourceLane: Lane | undefined = previousGraph.lanes.find(
-        (candidate) => candidate.id === maneuver.sourceLaneId,
-    );
-    const previousTargetLane: Lane | undefined = previousGraph.lanes.find(
-        (candidate) => candidate.id === maneuver.targetLaneId,
-    );
-    const sourceGeometry: readonly RoadPoint[] | undefined =
-        maneuver.sourceLaneGeometry ?? previousSourceLane?.centerline;
-    const targetGeometry: readonly RoadPoint[] | undefined =
-        maneuver.targetLaneGeometry ?? previousTargetLane?.centerline;
-    return (
-        sourcePath?.step.kind === 'lane' &&
-        sourcePath.step.id === maneuver.sourceLaneId &&
-        targetPath?.step.kind === 'lane' &&
-        targetPath?.step.id === maneuver.targetLaneId &&
-        sourceGeometry !== undefined &&
-        targetGeometry !== undefined &&
-        sourceLane !== undefined &&
-        targetLane !== undefined &&
-        areSameLaneGeometry(sourceGeometry, sourceLane.centerline) &&
-        areSameLaneGeometry(targetGeometry, targetLane.centerline)
-    );
-}
-
-/**
- * Rebuilds the route after a maneuver toward its original destination.
- */
-export function createReconciledLaneChangeContinuation(
-    graph: LaneGraph,
-    maneuver: VehicleLaneChange,
-): ReconciledLaneChangeContinuation | null {
-    const start: RoutingLanePosition =
-        maneuver.continuation.start?.laneId === maneuver.targetLaneId
-            ? maneuver.continuation.start
-            : {
-                  distance:
-                      maneuver.sourceStartProgress + maneuver.sourceDistance,
-                  laneId: maneuver.targetLaneId,
-              };
-    const destination: RoutingLanePosition | undefined =
-        maneuver.continuation.destination;
-    if (destination !== undefined) {
-        const result = findShortestRoute(graph, start, destination);
-        if (result.success) {
-            const route: VehicleRoute = createVehicleRouteFromCalculatedRoute(
-                result.route,
-            );
-            const paths: readonly VehicleRoutePath[] = resolveVehicleRoutePaths(
-                graph,
-                route,
-            );
-            if (
-                paths.length === route.steps.length &&
-                paths[0]?.step.kind === 'lane' &&
-                paths[0].step.id === maneuver.targetLaneId
-            ) {
-                return { paths, route, shouldPause: false };
-            }
-        }
-    }
-
-    const route: VehicleRoute = {
-        ...(destination === undefined ? {} : { destination }),
-        start,
-        steps: Object.freeze([{ id: maneuver.targetLaneId, kind: 'lane' }]),
-    };
-    const paths: readonly VehicleRoutePath[] = resolveVehicleRoutePaths(
-        graph,
-        route,
-    );
-    return paths.length === 1 &&
-        paths[0]?.step.kind === 'lane' &&
-        paths[0].step.id === maneuver.targetLaneId
-        ? { paths, route, shouldPause: true }
-        : null;
 }
 
 /**
@@ -419,12 +311,20 @@ function createLaneReconciliationRoute(
     ) {
         return { initialDistance: 0, route: suffixRoute, shouldPause: false };
     }
-    if (runtime.route?.destination !== undefined) {
-        const routeResult = findShortestRoute(
-            nextGraph,
-            start,
-            runtime.route.destination,
-        );
+
+    return createRouteFromLane(nextGraph, start, runtime.route?.destination);
+}
+
+/**
+ * Finds a route from a lane. Without one, the vehicle has to wait on that lane.
+ */
+export function createRouteFromLane(
+    graph: LaneGraph,
+    start: RoutingLanePosition,
+    destination: RoutingLanePosition | undefined,
+): ReconciledVehicleRoute {
+    if (destination !== undefined) {
+        const routeResult = findShortestRoute(graph, start, destination);
         if (routeResult.success) {
             return {
                 initialDistance: 0,
@@ -437,9 +337,7 @@ function createLaneReconciliationRoute(
     return {
         initialDistance: 0,
         route: {
-            ...(runtime.route?.destination === undefined
-                ? {}
-                : { destination: runtime.route.destination }),
+            ...(destination === undefined ? {} : { destination }),
             start,
             steps: Object.freeze([{ id: start.laneId, kind: 'lane' }]),
         },

@@ -648,16 +648,6 @@ export class LaneChangeController {
                 metrics,
                 sourceStartProgress: vehicle.progress,
                 sourceDistance: longitudinalDistance,
-                sourceLaneGeometry: Object.freeze(
-                    source.centerline.map((point) =>
-                        Object.freeze({ ...point }),
-                    ),
-                ),
-                targetLaneGeometry: Object.freeze(
-                    target.centerline.map((point) =>
-                        Object.freeze({ ...point }),
-                    ),
-                ),
                 continuation,
                 continuationPaths,
                 progress: 0,
