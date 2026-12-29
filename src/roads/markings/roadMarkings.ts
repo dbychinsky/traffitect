@@ -426,26 +426,32 @@ function buildRoadMarkingsInternal(
     }
     markings.push(
         ...(options.pavementWordPlacements ?? []).map(
-            (placement): PavementSymbolRoadMarking => ({
-                color: 'white',
-                id: placement.id,
-                kind: 'pavement-symbol',
-                parent: {
-                    id: placement.id,
-                    type: 'section',
-                },
-                polygons: placePavementWords(placement.layout, placement.pose),
-                role: 'pavement-message',
-                symbol: {
-                    type: 'word-message',
-                    words: PAVEMENT_WORD_TEMPLATES[placement.templateId]
-                        .wordsInTravelOrder,
-                },
-            }),
+            createPavementWordMarking,
         ),
     );
 
     return Object.freeze({ markings: Object.freeze(markings), standard });
+}
+
+/** Describes one painted word message. */
+export function createPavementWordMarking({
+    id,
+    layout,
+    pose,
+    templateId,
+}: PavementWordRenderPlacement): PavementSymbolRoadMarking {
+    return {
+        color: 'white',
+        id,
+        kind: 'pavement-symbol',
+        parent: { id, type: 'section' },
+        polygons: placePavementWords(layout, pose),
+        role: 'pavement-message',
+        symbol: {
+            type: 'word-message',
+            words: PAVEMENT_WORD_TEMPLATES[templateId].wordsInTravelOrder,
+        },
+    };
 }
 
 /**

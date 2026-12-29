@@ -20,6 +20,7 @@ import {
 } from '#/roads/roadGeometry';
 import {
     buildRoadMarkings,
+    createPavementWordMarking,
     type RoadMarking,
     type RoadMarkingLayout,
 } from '#/roads/markings/roadMarkings';
@@ -42,6 +43,7 @@ import {
     calculateCurveGuideLabelPoint,
     createPreviewRoad,
     createRoadMarkingsByParentId,
+    getStandaloneRoadMarkings,
     getDraftStartPoint,
     getPointAtPathProgress,
     toGuideLabelPosition,
@@ -259,22 +261,6 @@ export function RoadNetwork({
             ),
         [crosswalks, layout, markingStandard, network],
     );
-    const hoveredPavementWord = useRoadEditorStore(
-        (state) => state.hoveredPavementWord,
-    );
-    const displayedPavementWordPlacements: readonly PavementWordRenderPlacement[] =
-        useMemo(
-            () =>
-                hoveredPavementWord?.placement === null ||
-                hoveredPavementWord?.placement === undefined ||
-                hoveredPavementWord.isExisting
-                    ? pavementWordPlacements
-                    : [
-                          ...pavementWordPlacements,
-                          hoveredPavementWord.placement,
-                      ],
-            [hoveredPavementWord, pavementWordPlacements],
-        );
     const markingLayout: RoadMarkingLayout = useMemo(
         () =>
             buildRoadMarkings(layout, {
@@ -287,7 +273,7 @@ export function RoadNetwork({
                     layout,
                     markingStandard,
                 ),
-                pavementWordPlacements: displayedPavementWordPlacements,
+                pavementWordPlacements,
                 standardId: activeRegion.roadMarkingStandardId,
                 trafficControlOverrides:
                     getTrafficControlMarkingOverrides(network),
@@ -300,7 +286,7 @@ export function RoadNetwork({
             layout,
             markingStandard,
             network,
-            displayedPavementWordPlacements,
+            pavementWordPlacements,
         ],
     );
     const crosswalkStripes: readonly CrosswalkStripeMarking[] = useMemo(
@@ -373,30 +359,15 @@ export function RoadNetwork({
     )
         ? (hoveredCrosswalkApproach?.crosswalk ?? null)
         : null;
-    const trafficControlMarkings: readonly RoadMarking[] = useMemo(() => {
-        const signalizedApproachPrefixes: readonly string[] = [
-            ...signalizedNodeIds,
-        ].map((nodeId) => `${nodeId}|`);
-
-        return markingLayout.markings.filter(
-            (marking) =>
-                marking.parent.type === 'approach' &&
-                !(
-                    (marking.kind === 'stop-line' ||
-                        marking.kind === 'yield-line') &&
-                    signalizedApproachPrefixes.some((prefix) =>
-                        marking.parent.id.startsWith(prefix),
-                    )
-                ),
-        );
-    }, [markingLayout, signalizedNodeIds]);
-    const trafficControlMarkingGeometries: readonly RoadMarkingGeometry[] =
-        useMemo(
-            () => createRoadMarkingGeometries(trafficControlMarkings),
-            [trafficControlMarkings],
-        );
+    const standaloneMarkingGeometries: readonly RoadMarkingGeometry[] = useMemo(
+        () =>
+            createRoadMarkingGeometries(
+                getStandaloneRoadMarkings(markingLayout, signalizedNodeIds),
+            ),
+        [markingLayout, signalizedNodeIds],
+    );
     useResourceDisposal(
-        trafficControlMarkingGeometries,
+        standaloneMarkingGeometries,
         disposeRoadMarkingGeometries,
     );
     const markingsByParentId: ReadonlyMap<string, readonly RoadMarking[]> =
@@ -450,7 +421,7 @@ export function RoadNetwork({
                 />
             ))}
             <RoadMarkingMeshes
-                markingGeometries={trafficControlMarkingGeometries}
+                markingGeometries={standaloneMarkingGeometries}
                 standard={markingLayout.standard}
             />
             <CrosswalkMarkingsMesh
@@ -532,6 +503,7 @@ export function RoadNetwork({
             <TrafficControlMarkingEditorPreview
                 standard={markingLayout.standard}
             />
+            <PavementWordPreview standard={markingLayout.standard} />
             <LongitudinalMarkingEditorPreview
                 layout={layout}
                 network={network}
@@ -1374,6 +1346,41 @@ function TrafficControlMarkingEditorPreview({
                 </mesh>
             ) : null}
         </group>
+    );
+}
+
+interface PavementWordPreviewProps {
+    readonly standard: RoadMarkingStandard;
+}
+
+/**
+ * Shows the word message at the pointer before it is painted.
+ *
+ * It is separate from the committed markings, so pointer movement does not
+ * rebuild the markings of the whole map.
+ */
+function PavementWordPreview({
+    standard,
+}: PavementWordPreviewProps): ReactElement | null {
+    const placement: PavementWordRenderPlacement | null = useRoadEditorStore(
+        ({ hoveredPavementWord }) =>
+            hoveredPavementWord === null || hoveredPavementWord.isExisting
+                ? null
+                : hoveredPavementWord.placement,
+    );
+    const geometries: readonly RoadMarkingGeometry[] = useMemo(
+        () =>
+            createRoadMarkingGeometries(
+                placement === null
+                    ? []
+                    : [createPavementWordMarking(placement)],
+            ),
+        [placement],
+    );
+    useResourceDisposal(geometries, disposeRoadMarkingGeometries);
+
+    return placement === null ? null : (
+        <RoadMarkingMeshes markingGeometries={geometries} standard={standard} />
     );
 }
 

@@ -516,7 +516,24 @@ function getBoundaryIntersectionDistances(
     return distances;
 }
 
+/** Every marking path is clipped against the same immutable boundaries. */
+const boundarySamples: WeakMap<JunctionBoundarySegment, readonly RoadPoint[]> =
+    new WeakMap();
+
 function sampleBoundarySegment(
+    segment: JunctionBoundarySegment,
+): readonly RoadPoint[] {
+    const existing: readonly RoadPoint[] | undefined =
+        boundarySamples.get(segment);
+    if (existing !== undefined) return existing;
+
+    const samples: readonly RoadPoint[] = createBoundarySamples(segment);
+    boundarySamples.set(segment, samples);
+
+    return samples;
+}
+
+function createBoundarySamples(
     segment: JunctionBoundarySegment,
 ): readonly RoadPoint[] {
     if (segment.kind === 'line') {

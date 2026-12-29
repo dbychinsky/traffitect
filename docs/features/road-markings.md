@@ -211,6 +211,8 @@ distance along the segment.
 The generated glyph polygons are never persisted.
 Placement avoids junction clearance, crosswalks, traffic-control paint, and
 other words.
+The word at the pointer is drawn separately, so pointer movement does not rebuild
+the markings of the map.
 
 ### Island crosshatch
 

@@ -33,6 +33,41 @@ export function createRoadMarkingsByParentId(
 }
 
 /**
+ * Returns the markings that no road section or junction draws itself.
+ *
+ * These are the markings of approaches and the painted words. A junction with
+ * traffic lights shows no STOP or YIELD line.
+ */
+export function getStandaloneRoadMarkings(
+    { markings }: RoadMarkingLayout,
+    signalizedNodeIds: ReadonlySet<string>,
+): readonly RoadMarking[] {
+    const signalizedPrefixes: readonly string[] = [...signalizedNodeIds].map(
+        (nodeId) => `${nodeId}|`,
+    );
+
+    return markings.filter((marking) => {
+        if (marking.kind === 'pavement-symbol') {
+            return (
+                marking.role === 'pavement-message' ||
+                marking.parent.type === 'approach'
+            );
+        }
+
+        return (
+            marking.parent.type === 'approach' &&
+            !(
+                (marking.kind === 'stop-line' ||
+                    marking.kind === 'yield-line') &&
+                signalizedPrefixes.some((prefix) =>
+                    marking.parent.id.startsWith(prefix),
+                )
+            )
+        );
+    });
+}
+
+/**
  * Creates the current preview road from the editor draft.
  */
 export function createPreviewRoad(

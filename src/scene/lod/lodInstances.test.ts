@@ -105,6 +105,20 @@ describe('createLodInstances', () => {
         expect(getShadowCount(instances, 'house-shadow')).toBe(2);
     });
 
+    it('gives variants of one model their own shadows', () => {
+        const post: LodModel = createHouse('post', 'round');
+        const instances = create([
+            place(post, 0, 0),
+            place(createHouse('post', 'square'), 2, 0),
+            place(createHouse('post', 'square'), 4, 0),
+        ]);
+        instances.update(createCamera(15), VIEWPORT_HEIGHT);
+
+        expect(getMesh(instances, 'post-0').count).toBe(3);
+        expect(getShadowCount(instances, 'round-shadow')).toBe(1);
+        expect(getShadowCount(instances, 'square-shadow')).toBe(2);
+    });
+
     it('hides tiny objects, and their shadows even earlier', () => {
         const tiny: LodModel = createLodModel('tiny', () =>
             assembleModel([block('#ffffff', [0.2, 0.2, 0.2], [0, 0, 0])]),

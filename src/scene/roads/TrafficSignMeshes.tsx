@@ -1,4 +1,4 @@
-import { useMemo, type ReactElement } from 'react';
+import { Suspense, useMemo, type ReactElement } from 'react';
 import { Text } from '@react-three/drei';
 import { DoubleSide, Shape } from 'three';
 import type {
@@ -182,16 +182,13 @@ function LaneUseControlSignMesh({
                                       ]}
                                   />
                                   {laneGraphic.only ? (
-                                      <Text
-                                          anchorX="center"
-                                          anchorY="middle"
+                                      <LaneUseSignText
                                           color={presentation.legendColor}
-                                          depthOffset={-0.02}
                                           fontSize={0.075}
                                           position={[laneCenter, -0.22, 0.03]}
                                       >
                                           ONLY
-                                      </Text>
+                                      </LaneUseSignText>
                                   ) : null}
                               </group>
                           );
@@ -209,20 +206,47 @@ function LaneUseControlSignMesh({
                                       position={[0, 0.24, 0.02]}
                                   />
                               ) : null}
-                              <Text
-                                  anchorX="center"
-                                  anchorY="middle"
+                              <LaneUseSignText
                                   color={presentation.legendColor}
-                                  depthOffset={-0.02}
                                   fontSize={0.105}
                                   position={[0, -0.11 - index * 0.15, 0.02]}
                               >
                                   {line}
-                              </Text>
+                              </LaneUseSignText>
                           </group>
                       ))}
             </group>
         </group>
+    );
+}
+
+interface LaneUseSignTextProps {
+    readonly children: string;
+    readonly color: string;
+    readonly fontSize: number;
+    readonly position: readonly [number, number, number];
+}
+
+/** Draws a legend that must not hide other signs while its font loads. */
+function LaneUseSignText({
+    children,
+    color,
+    fontSize,
+    position: [x, y, z],
+}: LaneUseSignTextProps): ReactElement {
+    return (
+        <Suspense fallback={null}>
+            <Text
+                anchorX="center"
+                anchorY="middle"
+                color={color}
+                depthOffset={-0.02}
+                fontSize={fontSize}
+                position={[x, y, z]}
+            >
+                {children}
+            </Text>
+        </Suspense>
     );
 }
 

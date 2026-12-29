@@ -64,10 +64,7 @@ export interface LodInstances {
     readonly update: (camera: Camera, viewportHeight: number) => boolean;
 }
 
-interface ModelBatches {
-    readonly levels: Readonly<Record<DetailLevel, InstanceBatch>>;
-    readonly shadow: ShadowBatches | null;
-}
+type LevelBatches = Readonly<Record<DetailLevel, InstanceBatch>>;
 
 interface ShadowBatches {
     readonly far: InstanceBatch;
@@ -76,12 +73,13 @@ interface ShadowBatches {
 
 /** Contains the changing state of one object. */
 interface ObjectState {
-    readonly batches: ModelBatches;
     readonly bounds: Sphere;
     isShadowless: boolean | null;
     isTiny: boolean | null;
     level: DetailLevel | null;
+    readonly levels: LevelBatches;
     readonly matrix: Matrix4;
+    readonly shadow: ShadowBatches | null;
 }
 
 const scaledMatrix: Matrix4 = new Matrix4();
@@ -115,7 +113,7 @@ export function createLodInstances(
     const view: LodView = createLodView();
 
     function draw(state: ObjectState, id: number): void {
-        const { bounds, matrix } = state;
+        const { bounds, levels, matrix, shadow } = state;
         const pixelsPerUnit: number = getPixelsPerUnit(view, bounds.center);
         const diameter: number = bounds.radius * 2 * pixelsPerUnit;
         state.level = selectDetailLevel(pixelsPerUnit, limits, state.level);
@@ -129,7 +127,6 @@ export function createLodInstances(
             MINIMUM_SHADOW_PIXELS,
             state.isShadowless,
         );
-        const { levels, shadow } = state.batches;
         const growth: number = getGrowth(magnification, pixelsPerUnit);
         visibleBounds.set(bounds.center, bounds.radius * growth);
         // A growing object has a new matrix for every camera position.
@@ -181,7 +178,7 @@ function createStates(
     const shadowCounts: ReadonlyMap<string, number> = countKeys(
         objects.flatMap(({ model }) => model.shadow?.key ?? []),
     );
-    const modelBatches: Map<string, ModelBatches> = new Map();
+    const levelBatches: Map<string, LevelBatches> = new Map();
     const shadowBatches: Map<string, ShadowBatches> = new Map();
 
     function getShadowBatches({ shadow }: LodModel): ShadowBatches | null {
@@ -206,8 +203,8 @@ function createStates(
         return created;
     }
 
-    function getModelBatches(model: LodModel): ModelBatches {
-        const existing = modelBatches.get(model.key);
+    function getLevelBatches(model: LodModel): LevelBatches {
+        const existing = levelBatches.get(model.key);
         if (existing !== undefined) return existing;
 
         const create = (level: DetailLevel): InstanceBatch =>
@@ -219,22 +216,25 @@ function createStates(
                     { name: `${model.key}-${level}`, receiveShadow: true },
                 ),
             );
-        const created: ModelBatches = {
-            levels: { 0: create(0), 1: create(1), 2: create(2) },
-            shadow: getShadowBatches(model),
+        const created: LevelBatches = {
+            0: create(0),
+            1: create(1),
+            2: create(2),
         };
-        modelBatches.set(model.key, created);
+        levelBatches.set(model.key, created);
 
         return created;
     }
 
     return objects.map(({ matrix, model }) => ({
-        batches: getModelBatches(model),
         bounds: getBounds(model).applyMatrix4(matrix),
         isShadowless: null,
         isTiny: null,
         level: null,
+        levels: getLevelBatches(model),
         matrix,
+        // Models with the same key can still cast different shadows.
+        shadow: getShadowBatches(model),
     }));
 }
 
