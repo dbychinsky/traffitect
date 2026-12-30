@@ -3,6 +3,11 @@ import { calculateDistance } from '#/roads/roadNetworkPrimitives';
 import { toMapPoint, type MapPose } from '#/roadService/mapPose';
 import { doConvexShapesOverlap } from '#/roadService/roadsidePlacement';
 import {
+    FIRE_YARD_SIDE_AISLE_X,
+    FIRE_YARD_SIDE_ROW_X,
+    FIRE_YARD_SIDE_SPACES,
+} from '#/scenery/fireStationLayout';
+import {
     MEDICAL_CENTER_AISLE_X,
     MEDICAL_CENTER_SPACES,
 } from '#/scenery/medicalCenterLayout';
@@ -118,7 +123,18 @@ const POLICE_VISITOR_LOT: LotLayout = createPoliceStationLot(
 );
 const PATROL_LOT: LotLayout = createPoliceStationLot('patrol');
 const POLICE_EMERGENCY_LOT: LotLayout = createPoliceStationLot('emergency');
+const FIRE_STATION_EMERGENCY_LOT: LotLayout = createAisleLot(
+    FIRE_YARD_SIDE_AISLE_X,
+    FIRE_YARD_SIDE_SPACES.filter(({ use }) => use === 'emergency').map(
+        ({ z }) => ({ side: -1, x: FIRE_YARD_SIDE_ROW_X, z }),
+    ),
+);
 
+/** Marked spaces at the main entrance for vehicles on a call. */
+const STOP_LOTS: Partial<Record<SceneryKind, LotLayout>> = {
+    'fire-station-complex': FIRE_STATION_EMERGENCY_LOT,
+    'police-station': POLICE_EMERGENCY_LOT,
+};
 /** Spaces that belong to the emergency vehicles of a building. */
 const EMERGENCY_LOTS: Partial<Record<SceneryKind, LotLayout>> = {
     'medical-center': AMBULANCE_LOT,
@@ -195,12 +211,9 @@ export function resolveEmergencyStop(
     building: SceneryObject,
     scenery: readonly SceneryObject[],
 ): ParkingPlace | null {
-    if (building.kind === 'police-station') {
-        const lot: ParkingPlace | null = resolveLot(
-            building,
-            POLICE_EMERGENCY_LOT,
-            scenery,
-        );
+    const layout: LotLayout | undefined = STOP_LOTS[building.kind];
+    if (layout !== undefined) {
+        const lot: ParkingPlace | null = resolveLot(building, layout, scenery);
 
         return lot && { ...lot, id: `${building.id}-stop` };
     }

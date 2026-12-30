@@ -118,22 +118,6 @@ export function createSchool(): BufferGeometry {
     );
 }
 
-/** Creates a red fire station with three gates and a hose tower. */
-export function createFireStation(): BufferGeometry {
-    return assembleModel([
-        ...createWing({
-            center: [0, 0.05],
-            size: [4.6, 3.6],
-            roof: BRICK,
-            storeys: 1.4,
-            wall: RED,
-        }),
-        ...createGates([-1.4, 0, 1.4], -1.76),
-        block(RED, [0.9, 1.2, 0.9], [1.75, 1.2, 1.25]),
-        block(TRIM, [1, 0.08, 1], [1.75, 1.84, 1.25]),
-    ]);
-}
-
 /** Creates a white ambulance station with two gates and a red cross. */
 export function createAmbulanceStation(): BufferGeometry {
     return assembleModel([

@@ -6,6 +6,17 @@ export const LETTER_STROKES: Readonly<
     Record<string, readonly (readonly LetterPoint[])[]>
 > = {
     ' ': [],
+    '1': [
+        [
+            [0.4, 3],
+            [1.2, 4],
+            [1.2, 0],
+        ],
+        [
+            [0.4, 0],
+            [2, 0],
+        ],
+    ],
     A: [
         [
             [0, 0],

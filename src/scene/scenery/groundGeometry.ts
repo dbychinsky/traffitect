@@ -713,6 +713,25 @@ function createFence(
     ];
 }
 
+/** Creates a round bush of two shades; the size changes along a row. */
+export function createBush(x: number, z: number, index: number): Parts {
+    const size: number = [1, 0.84, 1.1, 0.92][index % 4];
+
+    return [
+        blob(
+            sceneColors.foliageDark,
+            [0.3 * size, 0.26 * size, 0.24 * size],
+            [x, 0.15, z],
+        ),
+        blob(
+            sceneColors.foliageLight,
+            [0.19 * size, 0.15 * size, 0.16 * size],
+            [x + 0.03, 0.15 + 0.08 * size, z - 0.03],
+        ),
+    ];
+}
+
+/** Creates a round flower bed. */
 function createFlowers(x: number, z: number): Parts {
     const colors: readonly string[] = [
         vehiclePaintColors[1],

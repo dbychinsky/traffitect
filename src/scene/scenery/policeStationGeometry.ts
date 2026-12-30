@@ -14,11 +14,9 @@ import {
     createReflections,
     createWindow,
 } from '#/scene/scenery/buildingWindows';
-import {
-    createLettering,
-    createPoliceEmblem,
-} from '#/scene/scenery/policeSignage';
-import { flat } from '#/scene/scenery/groundGeometry';
+import { createPoliceEmblem } from '#/scene/scenery/policeSignage';
+import { createLettering } from '#/scene/scenery/signLettering';
+import { createBush, flat } from '#/scene/scenery/groundGeometry';
 import {
     createAmbulanceSymbol,
     createArrow,
@@ -60,6 +58,7 @@ const {
     foliageLight: HEDGE_LIGHT,
     foliageTrunk: WOOD,
     policeFascia: FASCIA,
+    policeLettering: LETTERING,
     policePanelWhite: WHITE,
     roadCurbTop: CURB,
     roadMarking: LINE,
@@ -349,12 +348,18 @@ function createPortico(): Parts {
                 line,
                 [HALL_X + 0.12, y + 0.055 - index * 0.11, PORTICO_Z],
                 1.36,
+                LETTERING,
             ),
         ),
         // Small emblem of the police next to the name.
         ...createPoliceEmblem([HALL_X - 0.59, y, PORTICO_Z], 0.18),
         // The same name for drivers on the parking.
-        ...createLettering(NAME_LINES.join(' '), [0, 0, 0], 2.08).map((part) =>
+        ...createLettering(
+            NAME_LINES.join(' '),
+            [0, 0, 0],
+            2.08,
+            LETTERING,
+        ).map((part) =>
             part
                 .rotateY(-Math.PI / 2)
                 .translate(OFFICES.right + 0.06, OFFICES_HEIGHT - 0.09, 1.15),
@@ -454,20 +459,6 @@ function createLawns(): Parts {
         ),
         ...createBush(0.82, -2.5, 1),
         ...createTree(-2.95, -2.35),
-    ];
-}
-
-/** Creates a round bush of two shades; the size changes along a row. */
-function createBush(x: number, z: number, index: number): Parts {
-    const size: number = [1, 0.84, 1.1, 0.92][index % 4];
-
-    return [
-        blob(HEDGE, [0.3 * size, 0.26 * size, 0.24 * size], [x, 0.15, z]),
-        blob(
-            HEDGE_LIGHT,
-            [0.19 * size, 0.15 * size, 0.16 * size],
-            [x + 0.03, 0.15 + 0.08 * size, z - 0.03],
-        ),
     ];
 }
 

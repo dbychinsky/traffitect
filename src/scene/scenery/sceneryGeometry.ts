@@ -20,11 +20,12 @@ import {
     createAmbulanceStation,
     createCityHall,
     createDepartmentStore,
-    createFireStation,
     createSchool,
     createShop,
     createSportsField,
 } from '#/scene/scenery/civicBuildingGeometry';
+import { createFireStation } from '#/scene/scenery/fireStationGeometry';
+import { createFireStationSite } from '#/scene/scenery/fireStationSiteGeometry';
 import {
     createBirchTree,
     createCreek,
@@ -64,6 +65,7 @@ const BUILDERS: Readonly<
     'family-house': createFamilyHouse,
     field: createField,
     'fire-station': createFireStation,
+    'fire-station-complex': createFireStationSite,
     footpath: createFootpath,
     'gas-station': createGasStation,
     'home-driveway': createHomeDriveway,

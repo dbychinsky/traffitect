@@ -105,8 +105,10 @@
   trip and plan lane changes on roads with several lanes.
 - Ambulances and patrol cars drive to calls at addresses and return, see
   [Emergency Vehicles](../features/emergency-vehicles.md).
-  A patrol car also watches the traffic from the roadside.
+  Two patrol cars drive around the town all the time.
   Vehicles signal when they leave or join the road beside a site.
+- New Town has a [fire station site](../features/scenarios.md) with a yard before
+  its gates. It has no fire engines yet.
 - Cars belong to homes and drive to shops, parking lots, and the highway and back.
   See [Town traffic](../features/scenarios.md#town-traffic).
 - [Highways and speed limits](../features/highways-and-speed-limits.md): the

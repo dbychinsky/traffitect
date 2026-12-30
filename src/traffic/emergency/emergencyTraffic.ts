@@ -148,6 +148,8 @@ const SCENE_OFFSET: number = 0.12;
 /** Before the entrance of its base, a vehicle returns to its lane. */
 const TURN_OFF_PREPARATION_DISTANCE: number = 2.5;
 const JAM_SECONDS: number = 6;
+/** A patrol car this close to the end of its way has arrived. */
+const PATROL_END_DISTANCE: number = 0.05;
 /** After this time, the drivers of a standing queue squeeze to the side. */
 const SQUEEZE_DELAY_SECONDS: number = 1;
 const SQUEEZE_SECONDS: number = 6;
@@ -231,7 +233,8 @@ export class EmergencyTraffic {
                 emergency === undefined ||
                 runtime.laneChange !== null ||
                 runtime.departureHoldSeconds > 0 ||
-                emergency.phase === 'returning'
+                emergency.phase === 'returning' ||
+                emergency.phase === 'patrolling'
             ) {
                 continue;
             }
@@ -271,6 +274,11 @@ export class EmergencyTraffic {
                     break;
                 case 'turning':
                     this.continueTurn(runtime, emergency);
+                    break;
+                case 'patrolling':
+                    if (!this.continuePatrol(runtime, emergency)) {
+                        strandedIds.push(runtime.currentVehicle.id);
+                    }
                     break;
                 case 'returning':
                     break;
@@ -418,7 +426,8 @@ export class EmergencyTraffic {
         const isYielding: boolean =
             runtime.laneChange === null &&
             runtime.departureHoldSeconds <= 0 &&
-            runtime.emergency === undefined &&
+            (runtime.emergency === undefined ||
+                runtime.emergency.phase === 'patrolling') &&
             emergencies.some((emergency) => this.mustYield(runtime, emergency));
         runtime.isMakingRoom = isYielding;
         runtime.emergencySpeedLimit = undefined;
@@ -1229,6 +1238,44 @@ export class EmergencyTraffic {
         }
     }
 
+    /**
+     * Turns a patrol car around at the end of its way and sends it to the next
+     * point. Returns false when no road leads to another one.
+     */
+    private continuePatrol(
+        runtime: VehicleRuntime,
+        emergency: EmergencyDrive,
+    ): boolean {
+        const { patrol } = emergency.call;
+        if (
+            patrol === undefined ||
+            runtime.laneChange !== null ||
+            runtime.currentVehicle.speed > STANDSTILL_SPEED ||
+            getRemainingDistance(runtime) > PATROL_END_DISTANCE
+        ) {
+            return true;
+        }
+
+        const segmentId: string | undefined = this.getLane(runtime)?.segmentId;
+        const points = patrol.points.filter(
+            ({ laneId }) => this.lanesById.get(laneId)?.segmentId !== segmentId,
+        );
+        for (let tried: number = 0; tried < points.length; tried += 1) {
+            const point = points[emergency.patrolLeg % points.length];
+            emergency.patrolLeg += 1;
+            const turn = this.createTurn(runtime, [point]);
+            if (turn === null) continue;
+
+            // The car waits for room to turn, as it does after a call.
+            emergency.turn = turn;
+            emergency.phase = 'at-scene';
+            emergency.blockedSeconds = 0;
+            return true;
+        }
+
+        return false;
+    }
+
     /** Returns false when no road leads back. */
     private continueScene(
         runtime: VehicleRuntime,
@@ -1510,8 +1557,13 @@ export function findCheapestRoute(
 }
 
 function startReturn(emergency: EmergencyDrive): void {
-    emergency.phase =
-        emergency.call.bringsPatient === true ? 'transporting' : 'returning';
+    if (emergency.call.patrol !== undefined) emergency.phase = 'patrolling';
+    else {
+        emergency.phase =
+            emergency.call.bringsPatient === true
+                ? 'transporting'
+                : 'returning';
+    }
     emergency.targetOffset = 0;
     emergency.blockedSeconds = 0;
 }

@@ -23,6 +23,7 @@ export type SceneryKind =
     | 'family-house'
     | 'field'
     | 'fire-station'
+    | 'fire-station-complex'
     | 'footpath'
     | 'gas-station'
     | 'home-driveway'
@@ -97,7 +98,8 @@ export const SCENERY_KINDS: Readonly<
     factory: describe('building', 5.2, 3.2, 1),
     'family-house': describe('building', 2.2, 1.75, 4),
     field: describe('ground', 7, 6, 2),
-    'fire-station': describe('building', 4.6, 3.8, 1),
+    'fire-station': describe('building', 5.6, 3.8, 1),
+    'fire-station-complex': describe('building', 8.4, 9.1, 1),
     footpath: describe('ground', 0.6, 1.8, 1),
     'gas-station': describe('building', 3.2, 2.8, 1),
     'home-driveway': describe('ground', 2.3, 1.75, 2),

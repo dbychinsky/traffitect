@@ -295,9 +295,12 @@ The last condition below is still open:
   drivers make room.
 - 022.14: The police station has its own parking and four patrol cars of two types
   that drive to calls like the ambulances.
-  A patrol car also watches the traffic from the roadside, emergency vehicles
+  Two patrol cars drive around the town all the time, emergency vehicles
   stop on the building's side of the street, and vehicles signal when they leave
   or join the road beside a site.
+- 022.15: New Town has a fire station site: a brick station with two gates, a free
+  yard before them, marked spaces, and a red space in which ambulances on a call
+  stop. Fire engines are planned.
 
 ### Highway stages
 

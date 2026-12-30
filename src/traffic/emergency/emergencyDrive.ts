@@ -12,6 +12,11 @@ export interface EmergencyCall {
     readonly bringsPatient?: boolean;
     /** The trip ends beside the road and not at a scene on the road. */
     readonly endsAtSite?: boolean;
+    /**
+     * Keeps driving from one point to the next without beacons and priority,
+     * until the roads do not allow it.
+     */
+    readonly patrol?: Patrol;
     /** Lane positions from which the vehicle can enter its base. */
     readonly returnTo: readonly RoutingLanePosition[];
     /** Time that the vehicle stands at the scene. */
@@ -23,7 +28,17 @@ export interface EmergencyCall {
     readonly sceneAfterTurn?: RoutingLanePosition;
 }
 
+/** The round of a patrol car. */
+export interface Patrol {
+    /** Selects the point after the first one. */
+    readonly firstLeg: number;
+    /** Places near dead ends at which the car turns around. */
+    readonly points: readonly RoutingLanePosition[];
+}
+
 export type EmergencyPhase =
+    /** Drives on its round as an ordinary vehicle. */
+    | 'patrolling'
     /** Drives to the scene with beacons and has priority. */
     | 'responding'
     /** Stands at the scene. */
@@ -64,6 +79,8 @@ export interface EmergencyDrive {
     readonly call: EmergencyCall;
     phase: EmergencyPhase;
     remainingSceneSeconds: number;
+    /** Counts the points of a patrol. */
+    patrolLeg: number;
     /** Stop that the vehicle still has to turn around for. */
     sceneAhead: RoutingLanePosition | null;
     /** Chosen lateral position in the lane, or in the lane beside it. */
@@ -83,7 +100,8 @@ export function createEmergencyDrive(call: EmergencyCall): EmergencyDrive {
     return {
         blockedSeconds: 0,
         call,
-        phase: call.endsAtSite === true ? 'transporting' : 'responding',
+        patrolLeg: call.patrol?.firstLeg ?? 0,
+        phase: getFirstPhase(call),
         remainingSceneSeconds: call.sceneSeconds,
         sceneAhead: call.sceneAfterTurn ?? null,
         squeezeSeconds: 0,
@@ -94,10 +112,17 @@ export function createEmergencyDrive(call: EmergencyCall): EmergencyDrive {
     };
 }
 
+function getFirstPhase({ endsAtSite, patrol }: EmergencyCall): EmergencyPhase {
+    if (patrol !== undefined) return 'patrolling';
+
+    return endsAtSite === true ? 'transporting' : 'responding';
+}
+
 /** Returns whether the beacons of a vehicle flash. */
 export function hasActiveBeacons(drive: EmergencyDrive | undefined): boolean {
     return (
         drive !== undefined &&
+        drive.call.patrol === undefined &&
         (drive.phase !== 'returning' ||
             drive.call.bringsPatient === true ||
             drive.call.endsAtSite === true)

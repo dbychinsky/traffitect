@@ -67,6 +67,41 @@ describe('emergency traffic', () => {
         expect(car?.position?.z).toBeCloseTo(LANE_CENTER, 2);
     });
 
+    it('lets a patrol car make room like every driver', () => {
+        const simulation = createSimulation();
+        const id: string = 'patrol';
+        simulation.spawn(
+            id,
+            getRoute(EASTBOUND, 17, 'main-3:forward:0', 36),
+            0,
+            0,
+            undefined,
+            'police-sedan',
+            {
+                driver: createVehicleDriver('police-sedan', id),
+                emergency: {
+                    patrol: { firstLeg: 0, points: [] },
+                    returnTo: [],
+                    sceneSeconds: 0,
+                },
+            },
+        );
+        spawnAmbulance(simulation, 12);
+        let maximumZ: number = 0;
+
+        driveToScene(simulation, () => {
+            maximumZ = Math.max(
+                maximumZ,
+                simulation.getVehicle(id)?.position?.z ?? 0,
+            );
+            expect(simulation.getVehicleSignals().get(id)?.beacons).not.toBe(
+                true,
+            );
+        });
+
+        expect(maximumZ).toBeGreaterThan(LANE_CENTER + 0.1);
+    });
+
     it('waits for a car that turns across its lane', () => {
         const simulation = createSimulation();
         spawnAmbulance(simulation, 6);

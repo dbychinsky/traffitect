@@ -7,6 +7,16 @@ editor:
 - New Town is the start of a town: a highway, a narrow Main Street, and one crossing
   in the centre of the map with a department store, a medical center, the police,
   and the fire station.
+  The fire station has brick walls, a red gable roof, two gates, and the name of
+  the town; it has no fire engines yet.
+  The station, its yard, and trees form one site, which begins at the same
+  distance from Main Street as the medical center.
+  The yard has one driveway to Main Street, straight to the gates. The ground
+  before the gates is free, and a yellow no-parking zone lies before the door of
+  the offices. The other side has a red space for ambulances, two accessible
+  spaces, and two more; further spaces lie along the street. A curb and a row of
+  bushes surround the yard. Ambulances on a call stop in the red space; visitor
+  traffic does not use the spaces yet.
   The buildings leave room for four-lane streets in every direction; trees
   along the streets would then stand on the sidewalk.
   Visitors from the highway park at the store, at the medical center, and at the

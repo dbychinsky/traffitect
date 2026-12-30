@@ -330,10 +330,10 @@
         },
         {
             "id": "fire-station-1",
-            "kind": "fire-station",
+            "kind": "fire-station-complex",
             "position": {
-                "x": -4.2,
-                "z": 3.8
+                "x": -6.2,
+                "z": 6.45
             },
             "rotationRadians": 0,
             "variant": 0
@@ -342,11 +342,11 @@
             "id": "station-apron-3",
             "kind": "station-apron",
             "position": {
-                "x": -4.2,
+                "x": -4.61,
                 "z": 1.35
             },
             "rotationRadians": 0,
-            "variant": 0
+            "variant": 1
         },
         {
             "id": "police-station-1",

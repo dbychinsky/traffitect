@@ -12,12 +12,12 @@ import type {
     ParkingPose,
 } from '#/scenery/parking';
 import type { SceneryObject } from '#/scenery/scenery';
-import { resolveDutyPosts, type DutyPost } from '#/traffic/emergency/dutyPosts';
-import type { EmergencyCall } from '#/traffic/emergency/emergencyDrive';
+import type { EmergencyCall, Patrol } from '#/traffic/emergency/emergencyDrive';
 import {
     findCheapestRoute,
     type PriorityExit,
 } from '#/traffic/emergency/emergencyTraffic';
+import { resolvePatrolPoints } from '#/traffic/emergency/patrolPoints';
 import type { Lane, LaneGraph } from '#/traffic/lanes/laneGraph';
 import {
     projectOntoLane,
@@ -36,6 +36,7 @@ import {
 import {
     createArrivalPath,
     createDeparturePath,
+    createStopExitPath,
     createLotExitPath,
     createUnloadedPath,
     createUnloadingPath,
@@ -102,11 +103,12 @@ type UnitPhase =
     | 'leaving-doors';
 
 interface CallPlan {
-    readonly address: Address;
+    /** Null on a patrol, which leads to no building. */
+    readonly address: Address | null;
+    /** Set when the car drives its round instead of to an emergency. */
+    readonly patrol: Patrol | null;
     /** Stop on the building's side, which the vehicle reaches by a U-turn. */
     readonly sceneAfterTurn: RoutingLanePosition | null;
-    /** Set when the trip leads to a post instead of an emergency. */
-    readonly post: DutyPost | null;
     readonly departure: ParkingLanePosition;
     readonly returnTo: readonly RoutingLanePosition[];
     readonly route: CalculatedRoute;
@@ -126,8 +128,7 @@ interface UnitState {
     bringsPatient: boolean;
     /** Signal of a vehicle that comes close to its turn off the road. */
     approachSignal: TurnSignalSide | null;
-    /** Signal while the vehicle pulls out of its post. */
-    pullOutSignal: TurnSignalSide | null;
+    isPatrol: boolean;
     /** Way into the space, while the vehicle is still on the road. */
     arrival: ParkingMotion | null;
     motion: ParkingMotion | null;
@@ -139,8 +140,6 @@ interface UnitState {
     nextCheckAt: number;
     phase: UnitPhase;
     plan: CallPlan | null;
-    /** Post of the current duty, from the start until the way back. */
-    post: DutyPost | null;
     tripCount: number;
     vehicleId: string;
     /** Way out of the space that is not free yet. */
@@ -170,10 +169,6 @@ const FIRST_CALL_SECONDS: Readonly<Record<EmergencyServiceId, number>> = {
 };
 const MINIMUM_CALL_PAUSE_SECONDS: number = 10;
 const MAXIMUM_CALL_PAUSE_SECONDS: number = 25;
-/** One patrol car at a time watches the traffic from a roadside. */
-const FIRST_DUTY_SECONDS: number = 3;
-const DUTY_SECONDS: number = 45;
-const DUTY_PAUSE_SECONDS: number = 15;
 const RETRY_SECONDS: number = 0.5;
 /** Pause between two looks at a way that is not free. */
 const SITE_RETRY_SECONDS: number = 0.2;
@@ -191,6 +186,11 @@ const ENTRY_NOTICE_DISTANCE: number = 7;
 /** From here, an emergency vehicle joins a free road without a stop at the exit. */
 const EXIT_DECISION_SECONDS: number = 2.5;
 /** Share of the calls after which a patient is brought to the doors. */
+/** Patrol cars that drive around the town all the time. */
+const PATROL_CARS: number = 2;
+const FIRST_PATROL_SECONDS: number = 3;
+/** The second patrol car starts this long after the first one. */
+const PATROL_GAP_SECONDS: number = 12;
 const PATIENT_SHARE: number = 0.2;
 const UNLOADING_SECONDS: number = 8;
 /** Room at both ends of a road for stopping and turning around. */
@@ -209,18 +209,17 @@ const MINIMUM_CALL_DISTANCE: number = 6;
 const ARRIVAL_TOLERANCE: number = 2.5;
 
 /**
- * Sends the ambulances and the patrol cars to the addresses of a map, and one
- * patrol car at a time to watch the traffic beside a street.
+ * Sends the ambulances and the patrol cars to the addresses of a map and keeps
+ * two patrol cars on their rounds.
  *
  * `VehicleSimulation` moves them on the road. This class only selects the calls
  * and moves the vehicles between the road and their reserved spaces.
  */
 export class EmergencyDispatch {
     private calls: readonly ServiceCalls[] = [];
-    private duty = { nextAt: 0, randomState: 0 };
-    private lastPostId: string | null = null;
+    private patrol = { nextAt: 0, startCount: 0 };
+    private patrolPoints: readonly RoutingLanePosition[] = [];
     private otherSiteBodies: readonly SiteBody[] = [];
-    private posts: readonly DutyPost[] = [];
     private simulationSeconds: number = 0;
     private states: readonly UnitState[] = [];
 
@@ -230,10 +229,10 @@ export class EmergencyDispatch {
         private readonly units: readonly EmergencyVehicle[],
         private readonly addresses: readonly Address[],
         private readonly seed: number,
-        /** Posts need an empty place beside a street. */
+        /** A patrol keeps away from parking entrances. */
         private readonly scenery: readonly SceneryObject[],
     ) {
-        this.posts = resolveDutyPosts(network, graph, scenery);
+        this.patrolPoints = resolvePatrolPoints(network, graph, scenery);
         this.reset();
     }
 
@@ -241,15 +240,15 @@ export class EmergencyDispatch {
     updateNetwork(network: RoadNetwork, graph: LaneGraph): void {
         this.network = network;
         this.graph = graph;
-        this.posts = resolveDutyPosts(network, graph, this.scenery);
+        this.patrolPoints = resolvePatrolPoints(network, graph, this.scenery);
         for (const state of this.states) {
             if (state.phase !== 'leaving-site') continue;
             state.phase = 'parked';
             state.address = null;
             state.exit = null;
             state.motion = null;
+            state.isPatrol = false;
             state.plan = null;
-            state.post = null;
             state.wantedMotion = null;
         }
     }
@@ -257,8 +256,7 @@ export class EmergencyDispatch {
     /** Returns all vehicles to their spaces. */
     reset(): void {
         this.simulationSeconds = 0;
-        this.duty = { nextAt: FIRST_DUTY_SECONDS, randomState: this.seed };
-        this.lastPostId = null;
+        this.patrol = { nextAt: FIRST_PATROL_SECONDS, startCount: 0 };
         this.calls = [...new Set(this.units.map(({ service }) => service))].map(
             (id) => ({
                 id,
@@ -269,16 +267,15 @@ export class EmergencyDispatch {
         this.states = this.units.map((unit) => ({
             address: null,
             approachSignal: null,
-            pullOutSignal: null,
             unit,
             arrival: null,
             bringsPatient: false,
             exit: null,
+            isPatrol: false,
             motion: null,
             nextCheckAt: 0,
             phase: 'parked',
             plan: null,
-            post: null,
             tripCount: 0,
             vehicleId: unit.id,
             wantedMotion: null,
@@ -303,12 +300,13 @@ export class EmergencyDispatch {
         );
         if (!acceptsCalls) return;
 
+        // The patrols take their cars before the calls do.
+        this.updatePatrol();
         for (const calls of this.calls) {
             if (this.simulationSeconds >= calls.nextCallAt) {
                 this.receiveCall(calls);
             }
         }
-        this.updateDuty();
     }
 
     /** Returns the vehicles that move beside the road or want to start. */
@@ -376,9 +374,9 @@ export class EmergencyDispatch {
                         movementState: 'paused',
                         signals: {
                             ...SIGNALS_OFF,
-                            // A patrol car on duty needs no beacons.
+                            // A patrol car needs no beacons.
                             beacons:
-                                !isOnDuty(state) &&
+                                !isPatrolling(state) &&
                                 (state.phase === 'leaving-site' ||
                                     isStanding(state.phase)),
                         },
@@ -413,10 +411,7 @@ export class EmergencyDispatch {
                     : getExitSignal(position, plan.departure.pose);
             case 'driving':
                 if (motion !== null && isMoving) {
-                    return (
-                        state.pullOutSignal ??
-                        getDepartureSignal(position, motion)
-                    );
+                    return getDepartureSignal(position, motion);
                 }
                 return arrival === null
                     ? state.approachSignal
@@ -443,6 +438,11 @@ export class EmergencyDispatch {
                 if (plan !== null) this.approachRoad(state, plan, simulation);
                 return;
             case 'driving':
+                // A patrol never turns off the road on its round.
+                if (state.isPatrol) {
+                    this.followTrip(state, simulation);
+                    return;
+                }
                 state.approachSignal = this.getApproachSignal(
                     state,
                     simulation,
@@ -457,9 +457,7 @@ export class EmergencyDispatch {
                 if (this.isMotionFinished(state)) {
                     state.exit = null;
                     state.phase = 'at-stop';
-                    state.nextCheckAt =
-                        this.simulationSeconds +
-                        (state.post === null ? SCENE_SECONDS : DUTY_SECONDS);
+                    state.nextCheckAt = this.simulationSeconds + SCENE_SECONDS;
                 }
                 return;
             case 'at-stop':
@@ -624,7 +622,7 @@ export class EmergencyDispatch {
             EXIT_CLAIM_SECONDS;
         // Without beacons, a car waits for a gap like every driver.
         state.exit =
-            plan.post === null && isClaiming
+            plan.patrol === null && isClaiming
                 ? this.createExit(site.exit ?? site.place, plan.departure)
                 : null;
         if (
@@ -646,7 +644,7 @@ export class EmergencyDispatch {
         const place: ParkingPlace | null = getDestination(state);
         const vehicle: Vehicle | null = simulation.getVehicle(state.vehicleId);
         const isUrgent: boolean =
-            !isOnDuty(state) &&
+            !isPatrolling(state) &&
             ((state.address?.stop ?? null) !== null || state.bringsPatient);
         if (
             !isUrgent ||
@@ -696,9 +694,10 @@ export class EmergencyDispatch {
     private joinRoad(
         state: UnitState,
         current: ParkingMotion,
-        { address, departure, post, returnTo, route, sceneAfterTurn }: CallPlan,
+        plan: CallPlan,
         simulation: VehicleSimulation,
     ): void {
+        const { address, departure, patrol, route } = plan;
         const { site, spaceIndex } = state.unit;
         if (site === null) return;
 
@@ -729,43 +728,25 @@ export class EmergencyDispatch {
             simulation,
             {
                 departureSpeed: EMERGENCY_YARD_SPEED,
-                ...(post === null
-                    ? {
-                          emergency:
-                              address.stop === null
-                                  ? {
-                                        bringsPatient,
-                                        returnTo,
-                                        sceneSeconds: SCENE_SECONDS,
-                                        ...(sceneAfterTurn && {
-                                            sceneAfterTurn,
-                                        }),
-                                    }
-                                  : SITE_CALL,
-                      }
-                    : {}),
+                emergency: createCall(plan, bringsPatient),
             },
         );
         if (!hasStarted) return;
 
         state.address = address;
         state.bringsPatient = bringsPatient;
+        state.isPatrol = patrol !== null;
         state.plan = null;
-        state.post = post;
-        state.pullOutSignal = null;
     }
 
     /** Backs out of a stop and starts the way back to the base. */
     private leaveStop(state: UnitState, simulation: VehicleSimulation): void {
         const { address, unit, bringsPatient } = state;
         const stop: ParkingPlace | null = address?.stop ?? null;
-        const { post } = state;
         const way =
             stop === null || unit.site === null
                 ? null
-                : post === null
-                  ? this.findWay(stop, this.getReturnPositions(unit.site))
-                  : this.findPostWay(post, this.getReturnPositions(unit.site));
+                : this.findWay(stop, this.getReturnPositions(unit.site));
         if (stop === null || way === null) {
             this.returnHome(state);
             return;
@@ -775,13 +756,7 @@ export class EmergencyDispatch {
         // Without a patient, the vehicle waits for a gap like every driver.
         state.exit = bringsPatient ? this.createExit(stop, departure) : null;
         const motion: ParkingMotion = createParkingMotion(
-            // A car leaves its post forward, not backward like a driveway.
-            post === null
-                ? createDeparturePath(departure.pose, stop, stop.spaces[0])
-                : createArrivalPath(stop.spaces[0].pose, stop, {
-                      aisle: null,
-                      pose: departure.pose,
-                  }),
+            createStopExitPath(departure.pose, stop),
             this.simulationSeconds,
         );
         if (
@@ -795,9 +770,6 @@ export class EmergencyDispatch {
             )
         ) {
             state.address = null;
-            state.post = null;
-            // A post lies on the right of its lane.
-            state.pullOutSignal = post === null ? null : 'left';
         }
     }
 
@@ -858,9 +830,9 @@ export class EmergencyDispatch {
     private returnHome(state: UnitState): void {
         state.address = null;
         state.exit = null;
+        state.isPatrol = false;
         state.motion = null;
         state.phase = 'parked';
-        state.post = null;
     }
 
     private followTrip(state: UnitState, simulation: VehicleSimulation): void {
@@ -904,94 +876,48 @@ export class EmergencyDispatch {
         else state.phase = state.bringsPatient ? 'delivering' : 'parking';
     }
 
-    /** Sends the next patrol car to a post some time after the last one. */
-    private updateDuty(): void {
-        if (this.states.some(isOnDuty)) {
-            this.duty.nextAt = this.simulationSeconds + DUTY_PAUSE_SECONDS;
+    /** Keeps a fixed number of patrol cars on their rounds. */
+    private updatePatrol(): void {
+        const points: readonly RoutingLanePosition[] = this.patrolPoints;
+        if (
+            points.length < 2 ||
+            this.states.filter(isPatrolling).length >= PATROL_CARS ||
+            this.simulationSeconds < this.patrol.nextAt
+        ) {
             return;
         }
-        if (this.simulationSeconds < this.duty.nextAt) return;
 
-        const available: readonly UnitState[] = this.states.filter(
+        const state: UnitState | undefined = this.states.find(
             ({ unit, phase, plan }) =>
                 unit.service === 'police' &&
                 phase === 'parked' &&
                 plan === null &&
                 unit.site !== null,
         );
-        // The same post twice in a row would look like a broken car.
-        const posts: readonly DutyPost[] = this.posts.filter(
-            ({ place }) =>
-                this.posts.length < 2 || place.id !== this.lastPostId,
-        );
-        const state: UnitState | undefined =
-            available[
-                Math.floor(getNextRandomUnit(this.duty) * available.length)
-            ];
-        const post: DutyPost | undefined =
-            posts[Math.floor(getNextRandomUnit(this.duty) * posts.length)];
-        const plan: CallPlan | null =
-            state === undefined || post === undefined
+        const site: EmergencySite | null = state?.unit.site ?? null;
+        // The cars start toward different ends of the town.
+        const firstLeg: number = this.patrol.startCount;
+        const way =
+            site === null
                 ? null
-                : this.createDutyPlan(state.unit, post);
-        if (state === undefined || post === undefined || plan === null) {
-            this.duty.nextAt = this.simulationSeconds + RETRY_SECONDS;
+                : this.findWay(site.exit ?? site.place, [
+                      points[firstLeg % points.length],
+                  ]);
+        if (state === undefined || site === null || way === null) {
+            this.patrol.startCount += 1;
+            this.patrol.nextAt = this.simulationSeconds + RETRY_SECONDS;
             return;
         }
 
-        state.plan = plan;
-        this.lastPostId = post.place.id;
-    }
-
-    private createDutyPlan(
-        { site }: EmergencyVehicle,
-        post: DutyPost,
-    ): CallPlan | null {
-        if (site === null) return null;
-
-        const returnTo: readonly RoutingLanePosition[] =
-            this.getReturnPositions(site);
-        const way = this.findWay(site.exit ?? site.place, [post.arrival]);
-        if (way === null || this.findPostWay(post, returnTo) === null) {
-            return null;
-        }
-
-        const { position } = post.place.spaces[0].pose;
-
-        return {
-            address: {
-                buildingId: post.place.id,
-                entrances: [],
-                front: position,
-                stop: post.place,
-            },
-            post,
-            returnTo,
+        this.patrol.startCount += 1;
+        this.patrol.nextAt = this.simulationSeconds + PATROL_GAP_SECONDS;
+        state.plan = {
+            address: null,
+            patrol: { firstLeg: firstLeg + 1, points },
+            returnTo: this.getReturnPositions(site),
             sceneAfterTurn: null,
             ...way,
         };
-    }
-
-    /** Finds the way home from a post, without a U-turn if possible. */
-    private findPostWay(
-        post: DutyPost,
-        returnTo: readonly RoutingLanePosition[],
-    ): Pick<CallPlan, 'departure' | 'route'> | null {
-        for (const departure of post.departures) {
-            const way = this.findRoute(departure, returnTo);
-            if (way !== null) return way;
-        }
-
-        return null;
-    }
-
-    private findRoute(
-        departure: ParkingLanePosition,
-        destinations: readonly RoutingLanePosition[],
-    ): Pick<CallPlan, 'departure' | 'route'> | null {
-        const route = findCheapestRoute(this.graph, departure, destinations);
-
-        return route === null ? null : { departure, route };
     }
 
     /** Gives one call to a free vehicle of a service, or tries again soon. */
@@ -1053,7 +979,7 @@ export class EmergencyDispatch {
                 ? null
                 : {
                       address,
-                      post: null,
+                      patrol: null,
                       returnTo,
                       sceneAfterTurn: null,
                       ...way,
@@ -1070,7 +996,7 @@ export class EmergencyDispatch {
         if (way !== null && way.route.distance >= MINIMUM_CALL_DISTANCE) {
             return {
                 address,
-                post: null,
+                patrol: null,
                 returnTo,
                 sceneAfterTurn: null,
                 ...way,
@@ -1123,7 +1049,7 @@ export class EmergencyDispatch {
             ? null
             : {
                   address,
-                  post: null,
+                  patrol: null,
                   returnTo,
                   sceneAfterTurn: stop,
                   ...way,
@@ -1274,8 +1200,24 @@ export class EmergencyDispatch {
     }
 }
 
-function isOnDuty({ plan, post }: UnitState): boolean {
-    return post !== null || (plan?.post ?? null) !== null;
+function isPatrolling({ isPatrol, plan }: UnitState): boolean {
+    return isPatrol || (plan?.patrol ?? null) !== null;
+}
+
+/** Describes how the simulation drives a trip of a call or a patrol. */
+function createCall(
+    { address, patrol, returnTo, sceneAfterTurn }: CallPlan,
+    bringsPatient: boolean,
+): EmergencyCall {
+    if (patrol !== null) return { patrol, returnTo, sceneSeconds: 0 };
+    if (address === null || address.stop !== null) return SITE_CALL;
+
+    return {
+        bringsPatient,
+        returnTo,
+        sceneSeconds: SCENE_SECONDS,
+        ...(sceneAfterTurn && { sceneAfterTurn }),
+    };
 }
 
 function getNextRandomUnit(calls: Pick<ServiceCalls, 'randomState'>): number {

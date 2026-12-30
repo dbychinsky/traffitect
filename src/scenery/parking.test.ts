@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+    FIRE_YARD_DRIVEWAY_X,
+    FIRE_YARD_NO_PARKING_ZONE,
+    FIRE_YARD_SIDE_AISLE_X,
+    FIRE_YARD_SIDE_ROW_X,
+    FIRE_YARD_SIDE_SPACES,
+    FIRE_YARD_SPACE_DEPTH,
+} from '#/scenery/fireStationLayout';
+import {
     MEDICAL_CENTER_NO_PARKING_ZONE,
     MEDICAL_CENTER_SPACES,
 } from '#/scenery/medicalCenterLayout';
@@ -113,6 +121,39 @@ describe('resolveParkingPlaces', () => {
         expect(stop?.spaces).toHaveLength(1);
         expect(new Set(spaces.map(({ x, z }) => `${x}:${z}`)).size).toBe(14);
         expect(resolveEmergencySite(station, [station])).toBeNull();
+    });
+
+    it('marks a red and two accessible spaces at a fire station', () => {
+        expect(FIRE_YARD_SIDE_SPACES.map(({ use }) => use)).toEqual([
+            'emergency',
+            'accessible',
+            'accessible',
+            'visitor',
+            'visitor',
+        ]);
+        // The yellow zone leaves the spaces free.
+        expect(
+            FIRE_YARD_NO_PARKING_ZONE.x - FIRE_YARD_NO_PARKING_ZONE.width / 2,
+        ).toBeGreaterThan(FIRE_YARD_SIDE_ROW_X + FIRE_YARD_SPACE_DEPTH / 2);
+    });
+
+    it('stops an ambulance at a fire station in the red space', () => {
+        const station = createObject('station', 'fire-station-complex', 0, 0);
+        const entrance = {
+            ...createObject('entrance', 'station-apron', 0, 1),
+            position: { x: FIRE_YARD_DRIVEWAY_X, z: -5.1 },
+        };
+        const stop = resolveEmergencyStop(station, [station, entrance]);
+
+        expect(stop?.spaces).toHaveLength(1);
+        expect(stop?.spaces[0].pose.position).toEqual({
+            x: FIRE_YARD_SIDE_ROW_X,
+            z: FIRE_YARD_SIDE_SPACES[0].z,
+        });
+        // The way in faces the gates; the turn into the space starts beside it.
+        expect(stop?.entrance.position.x).toBeCloseTo(FIRE_YARD_DRIVEWAY_X);
+        expect(stop?.spaces[0].aisle?.position.x).toBe(FIRE_YARD_SIDE_AISLE_X);
+        expect(resolveEmergencyStop(station, [station])).toBeNull();
     });
 
     it('keeps two spaces of a medical center free for ambulances', () => {

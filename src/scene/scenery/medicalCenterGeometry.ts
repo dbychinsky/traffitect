@@ -15,6 +15,7 @@ import { createPanel, flat } from '#/scene/scenery/groundGeometry';
 import {
     createAmbulanceSymbol,
     createArrow,
+    createNoParkingZone,
     createWheelchairSymbol,
 } from '#/scene/scenery/parkingMarkings';
 import {
@@ -208,7 +209,7 @@ function createGround(): Parts {
                 ),
             ];
         }),
-        ...createNoParkingZone(),
+        ...createEntranceZone(),
         // The hatched area under the canopy stays free for ambulances.
         ...[-1, 1].flatMap((side) =>
             Array.from({ length: 4 }, (_, index) =>
@@ -233,46 +234,15 @@ function touchesNoParkingZone(z: number): boolean {
 }
 
 /** Creates the yellow frame and the diagonal stripes before the entrance. */
-function createNoParkingZone(): Parts {
+function createEntranceZone(): Parts {
     const { length, x, z } = MEDICAL_CENTER_NO_PARKING_ZONE;
-    const lineWidth: number = 0.04;
-    const halfWidth: number = MEDICAL_CENTER_SPACE_DEPTH / 2 - 0.02;
-    const halfLength: number = length / 2 - 0.02;
-    const reach: number = halfWidth + halfLength;
-    const stripeCount: number = 8;
-    const stripes: Parts = Array.from({ length: stripeCount }, (_, index) => {
-        // Every stripe follows the line x + z = sum.
-        const sum: number = -reach + ((index + 0.5) * 2 * reach) / stripeCount;
-        const start: number = Math.max(-halfWidth, sum - halfLength);
-        const end: number = Math.min(halfWidth, sum + halfLength);
-        const middle: number = (start + end) / 2;
-
-        return flat(
-            HATCH,
-            [(end - start) * Math.SQRT2, lineWidth],
-            [0, 0],
-            'detail',
-        )
-            .rotateY(Math.PI / 4)
-            .translate(x + middle, 0, z + sum - middle);
-    });
 
     return [
-        ...stripes,
-        ...[-1, 1].flatMap((side) => [
-            flat(
-                HATCH,
-                [halfWidth * 2 + lineWidth, lineWidth],
-                [x, z + side * halfLength],
-                'detail',
-            ),
-            flat(
-                HATCH,
-                [lineWidth, halfLength * 2 + lineWidth],
-                [x + side * halfWidth, z],
-                'detail',
-            ),
-        ]),
+        ...createNoParkingZone(
+            [x, z],
+            [MEDICAL_CENTER_SPACE_DEPTH - 0.04, length - 0.04],
+            8,
+        ),
         // Painted edge of the walkway.
         block(HATCH, [0.05, 0.07, length], [WALKWAY_EDGE_X - 0.02, 0.035, z]),
     ];

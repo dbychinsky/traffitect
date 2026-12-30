@@ -183,14 +183,19 @@ function getArrivalHoldDistance(runtime: VehicleRuntime): number {
         : Infinity;
 }
 
-/** An ambulance on a call drives to the scene and not to a parking space. */
+/**
+ * Returns whether a vehicle stops at the end of its route. An ambulance on a
+ * call drives to the scene and not to a parking space.
+ */
 export function isWaitingForArrival({
     emergency,
     isArrivalHeld,
 }: VehicleRuntime): boolean {
     return (
         isArrivalHeld === true &&
-        (emergency === undefined || emergency.phase === 'returning')
+        (emergency === undefined ||
+            emergency.phase === 'returning' ||
+            emergency.phase === 'patrolling')
     );
 }
 

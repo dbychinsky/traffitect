@@ -16,6 +16,7 @@ import { sceneColors } from '#/shared/theme/colors';
 type Parts = readonly BufferGeometry[];
 
 const LINE: string = sceneColors.roadMarking;
+const HATCH: string = sceneColors.serviceVehiclePaint;
 /** Lies above the coloured spaces. */
 const SYMBOL_Y: number = 0.036;
 
@@ -61,6 +62,52 @@ export function createAmbulanceSymbol(x: number, z: number): Parts {
             z,
         ),
     );
+}
+
+/** Creates a yellow frame with diagonal stripes where nobody may park. */
+export function createNoParkingZone(
+    [x, z]: readonly [x: number, z: number],
+    [width, depth]: readonly [width: number, depth: number],
+    stripeCount: number,
+): Parts {
+    const lineWidth: number = 0.04;
+    const halfWidth: number = width / 2;
+    const halfDepth: number = depth / 2;
+    const reach: number = halfWidth + halfDepth;
+    const stripes: Parts = Array.from({ length: stripeCount }, (_, index) => {
+        // Every stripe follows the line x + z = sum.
+        const sum: number = -reach + ((index + 0.5) * 2 * reach) / stripeCount;
+        const start: number = Math.max(-halfWidth, sum - halfDepth);
+        const end: number = Math.min(halfWidth, sum + halfDepth);
+        const middle: number = (start + end) / 2;
+
+        return flat(
+            HATCH,
+            [(end - start) * Math.SQRT2, lineWidth],
+            [0, 0],
+            'detail',
+        )
+            .rotateY(Math.PI / 4)
+            .translate(x + middle, 0, z + sum - middle);
+    });
+
+    return [
+        ...stripes,
+        ...[-1, 1].flatMap((side) => [
+            flat(
+                HATCH,
+                [width + lineWidth, lineWidth],
+                [x, z + side * halfDepth],
+                'detail',
+            ),
+            flat(
+                HATCH,
+                [lineWidth, depth + lineWidth],
+                [x + side * halfWidth, z],
+                'detail',
+            ),
+        ]),
+    ];
 }
 
 /** Lines of the wheelchair user; the second coordinate points up. */

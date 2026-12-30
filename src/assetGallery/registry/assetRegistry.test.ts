@@ -39,7 +39,7 @@ describe('asset registry', () => {
     it('finds all searched words in any order and case', () => {
         expect(
             findAssets('all', ' STATION fire').map(({ name }) => name),
-        ).toEqual(['Fire station']);
+        ).toEqual(['Small fire station', 'Fire station']);
         expect(findAssets('vehicles', 'fire')).toEqual([]);
         expect(findAssets('all', '')).toHaveLength(ASSETS.length);
     });

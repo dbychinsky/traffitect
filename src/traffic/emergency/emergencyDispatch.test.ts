@@ -11,6 +11,7 @@ import {
     type EmergencyServiceId,
 } from '#/scenery/emergencyVehicles';
 import { EmergencyDispatch } from '#/traffic/emergency/emergencyDispatch';
+import { resolvePatrolPoints } from '#/traffic/emergency/patrolPoints';
 import { buildLaneGraph } from '#/traffic/lanes/laneGraph';
 import type { SiteBody } from '#/traffic/parking/siteTraffic';
 import type { DisplayedVehicle } from '#/traffic/parking/townTraffic';
@@ -65,6 +66,69 @@ describe('emergency dispatch', () => {
         expect(tripIds.size).toBeGreaterThan(1);
         expect(returned.size).toBeGreaterThan(0);
     });
+
+    it.each([
+        ['New Town', NEW_TOWN],
+        ['Pine Creek', PINE_CREEK],
+    ])(
+        'keeps two patrol cars on the streets of %s without beacons',
+        (_, scenario) => {
+            const { run } = createDispatch(scenario, [], 'police');
+            /** Steps with beacons, places at dead ends, and standstills. */
+            const trips: Map<
+                string,
+                {
+                    beacons: number;
+                    ends: Set<string>;
+                    lastSeen: number;
+                    still: number;
+                    longestStill: number;
+                }
+            > = new Map();
+            const points = resolvePatrolPoints(
+                scenario.initialNetwork,
+                buildLaneGraph(scenario.initialNetwork),
+                scenario.initialScenery,
+            );
+            let steps: number = 0;
+
+            run(300, true, (vehicles, simulation) => {
+                steps += 1;
+                for (const { id, position, signals } of vehicles) {
+                    const state = simulation.getVehicle(id);
+                    if (state === null || position === null) continue;
+                    const trip = trips.get(id) ?? {
+                        beacons: 0,
+                        ends: new Set<string>(),
+                        lastSeen: 0,
+                        still: 0,
+                        longestStill: 0,
+                    };
+                    trips.set(id, trip);
+                    trip.lastSeen = steps;
+                    trip.still = state.speed === 0 ? trip.still + 1 : 0;
+                    trip.longestStill = Math.max(trip.longestStill, trip.still);
+                    if (signals?.beacons) trip.beacons += 1;
+                    const lane = state.path?.id;
+                    const point = points.find(({ laneId }) => laneId === lane);
+                    if (point && state.speed === 0) {
+                        trip.ends.add(point.laneId);
+                    }
+                }
+            });
+
+            // A patrol trip lasts until the end and visits several dead ends.
+            const patrols = [...trips.values()].filter(
+                ({ ends, lastSeen }) => ends.size > 1 && lastSeen === steps,
+            );
+            expect(patrols).toHaveLength(2);
+            expect(patrols.map(({ beacons }) => beacons)).toEqual([0, 0]);
+            // It never stays stuck for a minute.
+            for (const { longestStill } of patrols) {
+                expect(longestStill * STEP_SECONDS).toBeLessThan(60);
+            }
+        },
+    );
 
     it('stops beside a building', () => {
         const { run } = createDispatch(PINE_CREEK);
@@ -146,33 +210,26 @@ describe('emergency dispatch', () => {
         const homes = new Map(
             units.map(({ id, parkingPose }) => [id, parkingPose.position]),
         );
-        const still: Map<string, { at: string; seconds: number }> = new Map();
-        const watched: Set<string> = new Set();
+        const away: Set<string> = new Set();
         const returned: Set<string> = new Set();
 
         run(150, true, (vehicles) => {
             for (const { id, position, signals } of vehicles) {
-                const home = homes.get(id);
+                const unit: string = id.split('#')[0];
+                const home = homes.get(unit);
                 if (home === undefined || position === null) continue;
-                const at: string = `${position.x},${position.z}`;
-                const before = still.get(id);
-                const seconds: number =
-                    before?.at === at ? before.seconds + STEP_SECONDS : 0;
-                still.set(id, { at, seconds });
-                const distance: number = Math.hypot(
-                    position.x - home.x,
-                    position.z - home.z,
-                );
-                // Longer than a stop at a call, without beacons.
-                if (distance > 5 && seconds > 30) {
-                    expect(signals?.beacons).toBe(false);
-                    watched.add(id);
+                const distance: number = calculateDistance(position, home);
+                if (distance > 8) away.add(unit);
+                if (distance < 0.5 && away.has(unit)) {
+                    // A patient would be brought back with beacons.
+                    expect(signals?.beacons).not.toBe(true);
+                    returned.add(unit);
+                    // It leaves with beacons for its next call.
+                    away.delete(unit);
                 }
-                if (distance < 0.001 && watched.has(id)) returned.add(id);
             }
         });
 
-        expect(watched.size).toBeGreaterThan(0);
         expect(returned.size).toBeGreaterThan(0);
     });
 

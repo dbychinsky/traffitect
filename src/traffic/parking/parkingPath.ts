@@ -144,6 +144,19 @@ export function createDeparturePath(
     );
 }
 
+/** Creates the way from a stop to a lane, also out of a space at an aisle. */
+export function createStopExitPath(
+    lanePose: ParkingPose,
+    stop: ParkingPlace,
+): ParkingPath {
+    const [space] = stop.spaces;
+    const toLane: ParkingPath = createDeparturePath(lanePose, stop, space);
+    const toExit: ParkingPath | null = createLotExitPath(stop, space);
+
+    // The share 0 keeps the whole first path.
+    return toExit === null ? toLane : joinPaths(toExit, 0, toLane);
+}
+
 /** Continues one path with another one, from a share of the first path. */
 export function joinPaths(
     first: ParkingPath,

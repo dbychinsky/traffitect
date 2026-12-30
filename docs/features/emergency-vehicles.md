@@ -3,7 +3,7 @@
 The two ambulances of a medical center and the four patrol cars of a police
 station drive to calls and return to their spaces.
 Each service gets its own calls from the same rules.
-A patrol car also watches the traffic from the roadside.
+Two patrol cars also drive around the town all the time.
 
 ## Status
 
@@ -17,7 +17,7 @@ Implemented:
   Each call takes one vehicle, so the number of vehicles that are out depends on
   how long a call lasts.
   Calls arrive only while automatic traffic is running.
-- Police [duty at the roadside](#duty-at-the-roadside).
+- Police [patrols](#patrols).
 - Flashing beacons on the way to the call and at the scene, and ordinary driving
   without beacons on the way back.
 - After about 20% of the calls, the ambulance brings a patient: it returns with
@@ -29,8 +29,7 @@ Implemented:
 Not implemented:
 
 - Siren sound.
-- Fire engines, patrols that drive around, speed checks, and pursuits.
-  Drivers do not slow down for a patrol car on duty.
+- Fire engines, speed checks, and pursuits.
 - Accidents, visible patients, and trips to a filling station.
   The vehicle only stands at the address for 7 seconds.
 
@@ -68,16 +67,22 @@ The rules below are the same for ambulances and patrol cars.
 The calls come from a seeded random sequence, so the same traffic gives the same
 result.
 
-## Duty at the roadside
+## Patrols
 
-- One patrol car at a time watches the traffic.
-  The first one leaves after 3 seconds, and the next one 15 seconds after the
-  previous duty.
-- The posts are free places at the right edge of a street, away from objects and
-  the highway.
-- The car drives there without beacons and waits 45 seconds.
-- It leaves without beacons and priority, forward or with a U-turn, and drives
-  home.
+- Two patrol cars drive around the town all the time, without beacons and
+  priority.
+  The first one leaves after 3 seconds, and the second one 12 seconds later.
+  They leave only while automatic traffic is running.
+- A patrol car drives from one dead end of a street to another and turns around
+  there in three moves.
+  It does not use the highway to get to a point, unless that way is cheaper.
+- A dead end with a parking entrance beside it is left out, so the turn does not
+  block the entrance.
+  A map with fewer than two other dead ends has no patrols.
+- A patrol car makes room for an ambulance like every other driver.
+- It takes no calls. The other two patrol cars serve the calls.
+- When the roads are edited so that no way leads on, the car is back in its space
+  and starts again.
 
 ## Rules for driving with beacons
 
@@ -113,8 +118,9 @@ result.
 ## Rules at the scene
 
 - The ambulance drives to the main entrance.
-  At a fire station, it stands on the wide apron in front of the gates, and at a
-  police station in the red space, so it blocks nobody.
+  At a police station and at a fire station site, it stands in the red space, so
+  it blocks no traffic.
+  A small fire station has the stop on the wide apron before its gates.
 - At any other building, it stands on the street in front of the door, at the
   right edge of its lane.
   It stops up to 1.5 units beside the door when another entrance is in the way.
@@ -151,13 +157,16 @@ and residents.
 - `src/traffic/emergency/emergencyTraffic.ts` holds the driving rules and runs
   inside the fixed step of `VehicleSimulation`.
 - `src/traffic/emergency/emergencyDrive.ts` holds the state of one call.
-- `src/traffic/emergency/dutyPosts.ts` finds the posts of a patrol car.
+- `src/traffic/emergency/patrolPoints.ts` finds the places at which a patrol turns
+  around.
 - `src/traffic/parking/siteSignals.ts` sets the turn signals beside the road.
 - `src/traffic/emergency/lateralPosition.ts` moves a vehicle beside the centre of
   its lane.
 - `src/scenery/emergencyVehicles.ts` finds the vehicles, their spaces, and the
   exit of each site.
 - `src/scenery/policeStationLayout.ts` holds the spaces of the police station.
+- `src/scenery/fireStationLayout.ts` holds the layout of the fire station
+  site.
 - `src/scene/vehicles/models/policeCarModel.ts` draws the patrol cars.
 
 ## Limitations

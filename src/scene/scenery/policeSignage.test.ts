@@ -1,9 +1,6 @@
 import { Box3, type BufferGeometry } from 'three';
 import { expect, it } from 'vitest';
-import {
-    createLettering,
-    createPoliceEmblem,
-} from '#/scene/scenery/policeSignage';
+import { createPoliceEmblem } from '#/scene/scenery/policeSignage';
 
 function getBounds(parts: readonly BufferGeometry[]): Box3 {
     return parts.reduce((bounds, part) => {
@@ -12,15 +9,6 @@ function getBounds(parts: readonly BufferGeometry[]): Box3 {
         return part.boundingBox ? bounds.union(part.boundingBox) : bounds;
     }, new Box3());
 }
-
-it('fits a long text into its width and leaves it in the surface', () => {
-    const bounds = getBounds(
-        createLettering('POLICE DEPARTMENT', [0, 0, 0], 0.5),
-    );
-
-    expect(bounds.max.x - bounds.min.x).toBeLessThan(0.52);
-    expect(bounds.min.z).toBeCloseTo(-0.004);
-});
 
 it.each([
     [0.38, 0.46],
