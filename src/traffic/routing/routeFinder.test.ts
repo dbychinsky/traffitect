@@ -10,8 +10,15 @@ import {
 import {
     findShortestRoute,
     findShortestRouteToAny,
+    type RouteSearchOptions,
 } from '#/traffic/routing/routeFinder';
 import type { RoutingResult } from '#/traffic/routing/model';
+import {
+    createBlockNetwork,
+    getBlockSide,
+    getBlockSideSegmentIds,
+    type BlockSide,
+} from '#/traffic/routing/roadBlock.fixture';
 
 const NODES = [
     { id: 'west', point: { x: -10, z: 0 } },
@@ -62,6 +69,7 @@ describe('findShortestRoute', () => {
 
         expect(result).toEqual({
             route: {
+                costSeconds: calculateLaneLength(lane) / lane.speedLimit,
                 destination: {
                     distance: calculateLaneLength(lane),
                     laneId: lane.id,
@@ -168,6 +176,7 @@ describe('findShortestRoute', () => {
 
         expect(result).toEqual({
             route: {
+                costSeconds: expect.any(Number),
                 destination: { distance: 2, laneId: 'start:forward:0' },
                 distance: 16,
                 start: { distance: 8, laneId: 'start:forward:0' },
@@ -379,6 +388,98 @@ describe('findShortestRoute', () => {
         expect(excluded).toEqual({ reason: 'unreachable', success: false });
     });
 });
+
+describe('route choice between two ways around a block', () => {
+    it('prefers the wider road with the higher speed limit', () => {
+        expect(findWayAround('four-lane', 'two-lane')).toBe('north');
+        expect(findWayAround('two-lane', 'four-lane')).toBe('south');
+    });
+
+    it('avoids the faster road while a queue makes it slower', () => {
+        const getLaneDelaySeconds = (laneId: string): number =>
+            laneId.startsWith('north:') ? 30 : 0;
+
+        expect(
+            findWayAround('four-lane', 'two-lane', { getLaneDelaySeconds }),
+        ).toBe('south');
+    });
+
+    it('leaves the planned roads only for a clear advantage', () => {
+        const plan: RouteSearchOptions = {
+            otherRoadCostFactor: 1.3,
+            plannedSegmentIds: new Set([
+                'start',
+                'approach',
+                ...getBlockSideSegmentIds('north'),
+            ]),
+        };
+        const delayNorth =
+            (seconds: number) =>
+            (laneId: string): number =>
+                laneId.startsWith('north:') ? seconds : 0;
+
+        expect(
+            findWayAround('two-lane', 'two-lane', {
+                ...plan,
+                getLaneDelaySeconds: delayNorth(2),
+            }),
+        ).toBe('north');
+        expect(
+            findWayAround('two-lane', 'two-lane', {
+                ...plan,
+                getLaneDelaySeconds: delayNorth(30),
+            }),
+        ).toBe('south');
+    });
+
+    it('keeps the physical length of the route', () => {
+        const graph: LaneGraph = buildBlockGraph('two-lane', 'two-lane');
+        const free: RoutingResult = findRouteAroundBlock(graph);
+        const delayed: RoutingResult = findRouteAroundBlock(graph, {
+            getLaneDelaySeconds: () => 10,
+        });
+        if (!free.success || !delayed.success) {
+            throw new Error('Expected two routes.');
+        }
+
+        expect(delayed.route.distance).toBeCloseTo(free.route.distance);
+        expect(delayed.route.costSeconds).toBeGreaterThan(
+            free.route.costSeconds + 30,
+        );
+    });
+});
+
+function findRouteAroundBlock(
+    graph: LaneGraph,
+    options?: RouteSearchOptions,
+): RoutingResult {
+    return findShortestRoute(
+        graph,
+        { distance: 0, laneId: 'start:forward:0' },
+        { distance: 5, laneId: 'end:forward:0' },
+        options,
+    );
+}
+
+function buildBlockGraph(
+    northProfile: RoadProfile,
+    southProfile: RoadProfile,
+): LaneGraph {
+    return buildLaneGraph(createBlockNetwork(northProfile, southProfile));
+}
+
+function findWayAround(
+    northProfile: RoadProfile,
+    southProfile: RoadProfile,
+    options?: RouteSearchOptions,
+): BlockSide | null {
+    const result: RoutingResult = findRouteAroundBlock(
+        buildBlockGraph(northProfile, southProfile),
+        options,
+    );
+
+    return result.success ? getBlockSide(result.route.steps) : null;
+}
 
 function buildGraph(segments: readonly RoadSegment[]): LaneGraph {
     return buildLaneGraph({ nodes: NODES, segments });

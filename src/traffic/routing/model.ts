@@ -1,3 +1,4 @@
+import type { RoadSegmentId } from '#/roads/model';
 import type { LaneConnectionId, LaneId } from '#/traffic/lanes/laneGraph';
 
 /**
@@ -20,8 +21,19 @@ export interface RoutingStep {
  * Represents a legal route between two directed positions in a lane graph.
  */
 export interface CalculatedRoute {
+    /**
+     * Travel time that the search minimized, in seconds.
+     *
+     * It includes the delays and preferences of the search options.
+     */
+    readonly costSeconds: number;
     readonly destination: RoutingLanePosition;
+    /** Physical length in world units. */
     readonly distance: number;
+    /**
+     * Roads of a plan with a lane change. Without one, the steps contain them.
+     */
+    readonly plannedSegmentIds?: readonly RoadSegmentId[];
     readonly start: RoutingLanePosition;
     readonly steps: readonly RoutingStep[];
 }

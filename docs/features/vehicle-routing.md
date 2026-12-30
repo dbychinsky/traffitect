@@ -325,13 +325,69 @@ Limitations:
   through the oncoming lane.
 - Buses and trucks appear only on trips that stay on roads with the highway
   profile, on maps with town traffic.
-- Routes are chosen by length, not by travel time.
+- A driver knows the queues of the whole map, as if with a navigation app.
+
+## Road Choice
+
+A route has the shortest travel time, not the shortest length:
+
+- Every lane takes its length divided by the speed limit, so a wide road with a
+  limit of 35 mph is preferred to a narrow one with 25 mph.
+- A right turn adds 1.5 seconds and a left turn adds 3 seconds.
+- In traffic with drivers, every road also adds the delay of its current queue.
+
+`RoadCongestion` estimates the delay for each direction of a road once per
+simulated second.
+A standing vehicle adds 2.5 seconds, a slow vehicle adds a part of that, and the
+lanes of the direction share the sum.
+The estimate follows changes over about 10 seconds, so one red light does not
+send everybody to another road.
+
+A driver compares the roads when a trip starts and again on every new road.
+The driver leaves the planned roads only when another way
+is clearly faster.
+The time of other roads counts 1.1 to 1.4 times. The factor comes from the
+vehicle ID, so some drivers go around a queue early and others wait.
+The destination never changes.
+
+### Lane Changes in a Route
+
+A driver can plan to change lanes on a road with several lanes.
+Without that, a car that turns into the inner lane of a widened road could not
+reach the narrow road ahead, and the search would reject the wide road.
+
+- Every lane change adds 2 seconds and needs 5 units of road.
+- The route of a vehicle still has only connected steps. It follows the plan up to
+  the first lane change and then continues legally from the current lane.
+  `plannedSegmentIds` keeps the roads of the plan.
+- The vehicle prepares for the other lane as it does for a turn. This also applies
+  to going straight on when the current lane only turns.
+- On a short road, the driver tries a quicker lane change when a long one would
+  cross the solid line before the junction.
+- The driver waits up to 15 seconds for a gap in the lane that the plan needs.
+  After that, the vehicle takes the legal way of its own lane, which can be a lap
+  around the block. This still happens sometimes in dense traffic on short roads.
+
+Planning needs autonomous lane changes and road geometry with markings.
+
+### Reaction to Queues
+
+These vehicles do not react to queues:
+
+- Vehicles of the two manual routes, which have no driver.
+- Buses and trucks, which stay on the highway.
+- Vehicles already on the road while autonomous lane changes are off. New trips
+  still avoid queues then.
+
+The option `avoidsCongestion` of `VehicleSimulation` enables the reaction to
+queues.
+The game sets it; fixtures with fixed routes do not.
 
 ## Routing and Movement
 
 The routing engine searches the current immutable LaneGraph using Dijkstra's
 algorithm.
-It minimizes lane-centerline and junction-trajectory distance, traverses only
+It minimizes [travel time](#road-choice), traverses only
 permitted directed connections with resolved trajectories, and returns an
 explicit unavailable result for disconnected or otherwise unreachable endpoints.
 Equal-cost routes use deterministic ID-based ordering.
@@ -354,8 +410,8 @@ The check includes manual lane movement settings.
 If an assignment is unsafe or loses access, the original automatic connections
 remain in place.
 Manual Lane Connector candidates remain available independently of narrowing.
-Routing does not currently plan lane changes, so some otherwise plausible
-narrowing assignments must be skipped.
+This check does not count on [lane changes](#lane-changes-in-a-route), so some
+otherwise plausible narrowing assignments must be skipped.
 
 Curved lane connections are checked against the rendered pavement before they
 become routable.

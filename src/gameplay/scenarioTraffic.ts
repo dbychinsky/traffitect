@@ -10,7 +10,10 @@ import type {
     CalculatedRoute,
     RoutingLanePosition,
 } from '#/traffic/routing/model';
-import { findShortestRoute } from '#/traffic/routing/routeFinder';
+import {
+    findShortestRoute,
+    type RouteSearchOptions,
+} from '#/traffic/routing/routeFinder';
 
 /**
  * Identifies a scenario traffic location independently of generated lane IDs.
@@ -150,7 +153,7 @@ export type ScenarioTrafficRouteResolution =
           readonly status: 'unavailable';
       };
 
-const ROUTE_DISTANCE_TIE_EPSILON: number = 0.000001;
+const ROUTE_COST_TIE_EPSILON: number = 0.000001;
 
 /**
  * Resolves departure lanes against the current network and lane graph.
@@ -175,7 +178,7 @@ export function resolveTrafficLocationArrivalLanes(
 }
 
 /**
- * Resolves the shortest legal route using current location access and graph data.
+ * Resolves the fastest legal route using current location access and graph data.
  */
 export function resolveScenarioTrafficRoute(
     network: RoadNetwork,
@@ -183,6 +186,7 @@ export function resolveScenarioTrafficRoute(
     locations: readonly ScenarioTrafficLocation[],
     originLocationId: TrafficLocationId,
     destinationLocationId: TrafficLocationId,
+    routeOptions: RouteSearchOptions = {},
 ): ScenarioTrafficRouteResolution {
     const origin: ScenarioTrafficLocation | undefined = locations.find(
         (location) => location.id === originLocationId,
@@ -251,6 +255,7 @@ export function resolveScenarioTrafficRoute(
             graph,
             departureResolution.laneEndpoints,
             destinationPositions,
+            routeOptions,
         );
 
     const route: CalculatedRoute | undefined = alternatives[0];
@@ -388,6 +393,7 @@ function findLocationRouteAlternatives(
     graph: LaneGraph,
     departures: readonly LaneEndpoint[],
     destinations: readonly RoutingLanePosition[],
+    routeOptions: RouteSearchOptions,
 ): readonly CalculatedRoute[] {
     const routesByKey: Map<string, CalculatedRoute> = new Map();
 
@@ -397,7 +403,12 @@ function findLocationRouteAlternatives(
             laneId: departure.laneId,
         };
         for (const destination of destinations) {
-            const result = findShortestRoute(graph, start, destination);
+            const result = findShortestRoute(
+                graph,
+                start,
+                destination,
+                routeOptions,
+            );
             if (result.success) {
                 routesByKey.set(createRouteKey(result.route), result.route);
             }
@@ -412,9 +423,10 @@ function compareRoutes(
     second: CalculatedRoute,
 ): number {
     if (
-        Math.abs(first.distance - second.distance) > ROUTE_DISTANCE_TIE_EPSILON
+        Math.abs(first.costSeconds - second.costSeconds) >
+        ROUTE_COST_TIE_EPSILON
     ) {
-        return first.distance < second.distance ? -1 : 1;
+        return first.costSeconds < second.costSeconds ? -1 : 1;
     }
 
     return compareRouteKeys(first, second);

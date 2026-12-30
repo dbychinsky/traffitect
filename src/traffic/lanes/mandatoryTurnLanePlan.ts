@@ -2,10 +2,19 @@ import {
     findAdjacentLane,
     type LaneChangeDirection,
 } from '#/traffic/lanes/laneAdjacency';
-import type { Lane, LaneGraph } from '#/traffic/lanes/laneGraph';
+import type {
+    Lane,
+    LaneGraph,
+    LaneMovementType,
+} from '#/traffic/lanes/laneGraph';
 import type { RoutingLanePosition } from '#/traffic/routing/model';
 import type { VehicleRoute } from '#/traffic/vehicles/vehicleModel';
 import { resolveVehicleRoutePaths } from '#/traffic/vehicles/routePaths';
+
+const routeValidityByGraph: WeakMap<
+    LaneGraph,
+    WeakMap<VehicleRoute, boolean>
+> = new WeakMap();
 
 /**
  * Describes a physical lane and a separate intended, legal vehicle route.
@@ -19,7 +28,9 @@ export interface MandatoryTurnLanePlanRequest {
 }
 
 /**
- * Describes the next adjacent lane needed for a planned turn.
+ * Describes the next adjacent lane needed for a planned movement.
+ *
+ * Going straight on also needs another lane when the current one only turns.
  */
 export type MandatoryTurnLanePlan =
     | {
@@ -28,13 +39,13 @@ export type MandatoryTurnLanePlan =
           readonly nextLaneId: string;
           readonly intendedLaneId: string;
           readonly connectionId: string;
-          readonly movement: 'left' | 'right';
+          readonly movement: LaneMovementType;
           readonly destination: RoutingLanePosition;
       }
     | {
           readonly status: 'ready';
           readonly connectionId: string;
-          readonly movement: 'left' | 'right';
+          readonly movement: LaneMovementType;
           readonly destination: RoutingLanePosition;
       }
     | { readonly status: 'not-a-turn' }
@@ -96,7 +107,13 @@ export function planMandatoryTurnLane(
     ) {
         return { status: 'unavailable', reason: 'invalid-lane' };
     }
-    if (connection.movement === 'straight') return { status: 'not-a-turn' };
+    if (
+        connection.movement === 'straight' &&
+        (source.id === intended.id ||
+            canGoStraight(request.graph, source, connection.nodeId))
+    ) {
+        return { status: 'not-a-turn' };
+    }
     if (source.id === intended.id) {
         return {
             status: 'ready',
@@ -115,7 +132,27 @@ export function planMandatoryTurnLane(
     );
 }
 
+/**
+ * Checks a route once for each graph: vehicles ask for their plan every step,
+ * while routes and graphs never change in place.
+ */
 function isValidRoute(graph: LaneGraph, route: VehicleRoute): boolean {
+    let routes: WeakMap<VehicleRoute, boolean> | undefined =
+        routeValidityByGraph.get(graph);
+    if (routes === undefined) {
+        routes = new WeakMap();
+        routeValidityByGraph.set(graph, routes);
+    }
+    let isValid: boolean | undefined = routes.get(route);
+    if (isValid === undefined) {
+        isValid = checkRoute(graph, route);
+        routes.set(route, isValid);
+    }
+
+    return isValid;
+}
+
+function checkRoute(graph: LaneGraph, route: VehicleRoute): boolean {
     if (
         route.start === undefined ||
         route.destination === undefined ||
@@ -137,6 +174,15 @@ function isValidRoute(graph: LaneGraph, route: VehicleRoute): boolean {
     return resolveVehicleRoutePaths(graph, route).length === route.steps.length;
 }
 
+function canGoStraight(graph: LaneGraph, lane: Lane, nodeId: string): boolean {
+    return graph.connections.some(
+        (connection) =>
+            connection.sourceLaneId === lane.id &&
+            connection.nodeId === nodeId &&
+            connection.movement === 'straight',
+    );
+}
+
 function areLanesCompatible(source: Lane, intended: Lane): boolean {
     return (
         source.segmentId === intended.segmentId &&
@@ -150,7 +196,7 @@ function findNextLane(
     source: Lane,
     intended: Lane,
     connectionId: string,
-    movement: 'left' | 'right',
+    movement: LaneMovementType,
     destination: RoutingLanePosition,
 ): MandatoryTurnLanePlan {
     const direction: LaneChangeDirection =

@@ -26,7 +26,10 @@ import {
     type ParkingPath,
 } from '#/traffic/parking/parkingPath';
 import type { CalculatedRoute } from '#/traffic/routing/model';
-import { findShortestRoute } from '#/traffic/routing/routeFinder';
+import {
+    findShortestRoute,
+    type RouteSearchOptions,
+} from '#/traffic/routing/routeFinder';
 import type { AutomaticTrafficGenerator } from '#/traffic/vehicles/automaticTrafficGenerator';
 import { getNonNegativeFiniteSeconds } from '#/traffic/vehicles/fixedStep';
 import type { Vehicle } from '#/traffic/vehicles/vehicleModel';
@@ -126,8 +129,8 @@ const MINIMUM_VISIT_SECONDS: number = 25;
 const MAXIMUM_VISIT_SECONDS: number = 90;
 const MINIMUM_REST_SECONDS: number = 15;
 const UNREACHABLE_RETRY_SECONDS: number = 5;
-/** Extra distance that a driver accepts instead of crossing the other lane. */
-const FAR_SIDE_PENALTY: number = 30;
+/** Extra time that a driver accepts instead of crossing the other lane. */
+const FAR_SIDE_PENALTY_SECONDS: number = 15;
 const DEPARTURE_CANDIDATE_COUNT: number = 4;
 /** A completed vehicle this close to an entrance has reached it. */
 const ARRIVAL_TOLERANCE: number = 2.5;
@@ -291,6 +294,7 @@ export class TownTraffic {
             const plan: DeparturePlan | null = this.createPlan(
                 car.space?.place ?? origin,
                 destination?.place ?? target,
+                simulation.getTripRouteOptions(),
             );
             if (plan === null) continue;
 
@@ -349,7 +353,10 @@ export class TownTraffic {
                 // Searching one route per call keeps a frame short.
                 if (plannedCount > 0) continue;
                 plannedCount += 1;
-                car.plan = this.createReturnPlan(car);
+                car.plan = this.createReturnPlan(
+                    car,
+                    simulation.getTripRouteOptions(),
+                );
             }
             if (car.plan === null) {
                 car.nextDepartureAt =
@@ -651,20 +658,25 @@ export class TownTraffic {
         );
     }
 
-    private createReturnPlan(car: TownCar): DeparturePlan | null {
+    private createReturnPlan(
+        car: TownCar,
+        routeOptions: RouteSearchOptions,
+    ): DeparturePlan | null {
         const outside = this.locations.get(car.outsideLocationId ?? '');
         const origin = car.space?.place ?? outside;
         const target = car.home?.place ?? outside;
 
         return origin === undefined || target === undefined
             ? null
-            : this.createPlan(origin, target);
+            : this.createPlan(origin, target, routeOptions);
     }
 
     private createPlan(
         origin: ParkingPlace | ScenarioTrafficLocation,
         target: ParkingPlace | ScenarioTrafficLocation,
+        routeOptions: RouteSearchOptions,
     ): DeparturePlan | null {
+        const highestSpeedLimit: number = this.getHighestSpeedLimit();
         const departures: readonly PlannedLanePosition[] =
             'spaces' in origin
                 ? this.getAccess(origin).departures.map(createPlannedPosition)
@@ -679,13 +691,14 @@ export class TownTraffic {
         for (const departure of departures) {
             for (const arrival of arrivals) {
                 const penalty: number = departure.penalty + arrival.penalty;
-                // A route is never shorter than the straight line.
+                // No route is faster than a straight road with the highest limit.
                 if (
                     penalty +
                         Math.hypot(
                             departure.point.x - arrival.point.x,
                             departure.point.z - arrival.point.z,
-                        ) >=
+                        ) /
+                            highestSpeedLimit >=
                     bestCost
                 ) {
                     continue;
@@ -695,10 +708,11 @@ export class TownTraffic {
                     this.graph,
                     departure.position,
                     arrival.position,
+                    routeOptions,
                 );
                 if (!result.success) continue;
 
-                const cost: number = result.route.distance + penalty;
+                const cost: number = result.route.costSeconds + penalty;
                 if (cost < bestCost) {
                     bestCost = cost;
                     best = { departure: departure.lane, route: result.route };
@@ -707,6 +721,13 @@ export class TownTraffic {
         }
 
         return best;
+    }
+
+    private getHighestSpeedLimit(): number {
+        return this.graph.lanes.reduce(
+            (highest, { speedLimit }) => Math.max(highest, speedLimit),
+            0,
+        );
     }
 
     private getMapEdgeLanes(
@@ -852,7 +873,7 @@ interface PlannedLanePosition {
 function createPlannedPosition(lane: ParkingLanePosition): PlannedLanePosition {
     return {
         lane,
-        penalty: lane.isNearSide ? 0 : FAR_SIDE_PENALTY,
+        penalty: lane.isNearSide ? 0 : FAR_SIDE_PENALTY_SECONDS,
         point: lane.pose.position,
         position: { distance: lane.distance, laneId: lane.laneId },
     };

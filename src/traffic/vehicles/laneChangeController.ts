@@ -17,13 +17,18 @@ import {
     type Vehicle,
     type VehicleId,
     type VehicleRoute,
+    type VehicleRouteStep,
 } from '#/traffic/vehicles/vehicleModel';
 import {
     resolveVehicleRoutePaths,
     type VehicleRoutePath,
 } from '#/traffic/vehicles/routePaths';
 import { compareVehicleRuntimes } from '#/traffic/vehicles/vehicleCollisionPlanning';
-import { estimateVehicleTravelTimeSeconds } from '#/traffic/vehicles/vehicleMotionPlanning';
+import {
+    estimateVehicleTravelTimeSeconds,
+    getStableVehicleFraction,
+} from '#/traffic/vehicles/vehicleMotionPlanning';
+import { isHeavyVehicle } from '#/traffic/vehicles/vehicleTypes';
 import {
     getDistanceToVehicleAhead,
     getAbsoluteLaneProgress,
@@ -32,8 +37,12 @@ import {
     findExitLaneEndpoints,
     type LaneEndpoint,
 } from '#/traffic/routing/laneEndpoints';
-import { findShortestRoute } from '#/traffic/routing/routeFinder';
+import {
+    findShortestRoute,
+    type RouteSearchOptions,
+} from '#/traffic/routing/routeFinder';
 import type {
+    CalculatedRoute,
     RoutingLanePosition,
     RoutingResult,
 } from '#/traffic/routing/model';
@@ -67,7 +76,11 @@ import {
     collectLaneChangeReservations,
     findLaneChangeReservationConflict,
 } from '#/traffic/vehicles/laneChangeReservations';
-import { findAutonomousTurnRouteIntent } from '#/traffic/vehicles/vehicleAutonomousRouteIntent';
+import {
+    findFastestRouteOnRoad,
+    selectTurnRouteIntent,
+} from '#/traffic/vehicles/vehicleAutonomousRouteIntent';
+import type { RoadCongestion } from '#/traffic/vehicles/roadCongestion';
 import {
     LANE_CHANGE_SIGNAL_LEAD_SECONDS,
     MAXIMUM_LANE_CHANGE_DURATION_SECONDS,
@@ -84,8 +97,15 @@ import {
     createVehicleRouteFromCalculatedRoute,
 } from '#/traffic/vehicles/vehicleRouteReconciliation';
 const MANDATORY_TURN_PREPARATION_DISTANCE: number = 38;
+/** Shares of the available distance for quicker changes to a turn lane. */
+const QUICK_LANE_CHANGE_SHARES: readonly number[] = [0.7, 0.5];
+/** A detour must save at least about a tenth of the remaining time. */
+const MINIMUM_OTHER_ROAD_COST_FACTOR: number = 1.1;
+const OTHER_ROAD_COST_FACTOR_VARIATION: number = 0.3;
 /** How long a driver holds for a preferred lane before using its own lane. */
 const PREFERRED_LANE_PATIENCE_SECONDS: number = 5;
+/** Longer wait of a driver whose plan needs the lane: missing it costs a lap. */
+const PLANNED_LANE_PATIENCE_SECONDS: number = 15;
 const OVERTAKING_MINIMUM_SPEED_ADVANTAGE: number = 0.5;
 const OVERTAKING_MINIMUM_LEADER_SPEED: number = 0.25;
 const OVERTAKING_LEADER_DETECTION_DISTANCE: number = 28;
@@ -204,6 +224,7 @@ export class LaneChangeController {
     private readonly rejections: Map<VehicleId, string> = new Map();
     private readonly distributionDecisions: Map<VehicleId, string> = new Map();
     private readonly history: LaneChangeHistory = new LaneChangeHistory();
+    private readonly segmentIdsByLaneId: ReadonlyMap<string, string>;
 
     constructor(
         private readonly graph: LaneGraph,
@@ -211,7 +232,11 @@ export class LaneChangeController {
         private readonly fixedStepSeconds: number,
         configuration: LaneChangeConfiguration,
         private readonly getSimulationSeconds: () => number,
+        private readonly congestion: RoadCongestion | null,
     ) {
+        this.segmentIdsByLaneId = new Map(
+            graph.lanes.map(({ id, segmentId }) => [id, segmentId]),
+        );
         this.layout = configuration.layout;
         this.markings = configuration.markings;
         this.isAutonomous = configuration.isAutonomous;
@@ -240,6 +265,13 @@ export class LaneChangeController {
      */
     isAutonomousEnabled(): boolean {
         return this.isAutonomous;
+    }
+
+    /**
+     * Returns whether a route may depend on a later lane change.
+     */
+    canPlanLaneChanges(): boolean {
+        return this.isAutonomous && this.hasGeometry();
     }
 
     /**
@@ -414,12 +446,20 @@ export class LaneChangeController {
         ) {
             return { success: false, reason: 'lane-reserved' };
         }
-        const prepared = this.prepareLaneChange(
-            runtime,
-            layout,
-            direction,
-            longitudinalDistance,
-        );
+        const prepared: LaneChangePreparationResult =
+            cause === 'mandatory-turn'
+                ? this.prepareTurnLaneChange(
+                      runtime,
+                      layout,
+                      direction,
+                      longitudinalDistance,
+                  )
+                : this.prepareLaneChange(
+                      runtime,
+                      layout,
+                      direction,
+                      longitudinalDistance,
+                  );
         if (!prepared.success) return prepared;
         const currentPath: VehicleRoutePath | undefined =
             runtime.routePaths[runtime.routeStepIndex];
@@ -494,19 +534,72 @@ export class LaneChangeController {
     }
 
     /**
+     * Returns whether a driver may leave the chosen roads because of a queue.
+     *
+     * Vehicles of the manual routes have no driver, and buses and trucks stay on
+     * the highway.
+     */
+    private canAvoidCongestion({
+        currentVehicle,
+        dynamics,
+    }: VehicleRuntime): boolean {
+        return (
+            this.congestion !== null &&
+            dynamics.aggression !== undefined &&
+            !isHeavyVehicle(currentVehicle.vehicleTypeId)
+        );
+    }
+
+    /**
+     * Returns how a driver compares roads during a trip.
+     *
+     * The driver knows the current queues, but leaves the planned roads only for
+     * a clear advantage. Without this preference, similar roads would change the
+     * decision again and again.
+     */
+    private createRouteOptions(
+        runtime: VehicleRuntime,
+        plannedRoute: VehicleRoute,
+    ): RouteSearchOptions {
+        const { congestion } = this;
+        if (congestion === null || !this.canAvoidCongestion(runtime)) return {};
+
+        return {
+            allowsLaneChanges: this.canPlanLaneChanges(),
+            getLaneDelaySeconds: (laneId) =>
+                congestion.getLaneDelaySeconds(laneId),
+            otherRoadCostFactor: getOtherRoadCostFactor(
+                runtime.currentVehicle.id,
+            ),
+            plannedSegmentIds: new Set(
+                plannedRoute.plannedSegmentIds ??
+                    plannedRoute.steps.flatMap(
+                        ({ id }) => this.segmentIdsByLaneId.get(id) ?? [],
+                    ),
+            ),
+        };
+    }
+
+    /**
      * Finds the rest of a route from the lane beside the current one.
      *
      * A driver who leaves the map may do so on any lane of the same road.
      */
     private findRouteAfterLaneChange(
-        { dynamics }: VehicleRuntime,
+        runtime: VehicleRuntime,
         start: RoutingLanePosition,
         destination: RoutingLanePosition,
     ): RoutingResult {
+        const { dynamics } = runtime;
+        const options: RouteSearchOptions = this.createRouteOptions(
+            runtime,
+            runtime.mandatoryTurnIntent ?? getRemainingRoute(runtime),
+        );
         const found: RoutingResult = findShortestRoute(
             this.graph,
             start,
             destination,
+            options,
         );
         if (
             found.success ||
@@ -542,11 +635,82 @@ export class LaneChangeController {
                 this.graph,
                 start,
                 { distance: length, laneId },
+                options,
             );
             if (alternative.success) return alternative;
         }
 
         return found;
+    }
+
+    /**
+     * Rebuilds a signaled maneuver with the rules that it was requested with.
+     */
+    private prepareActiveLaneChange(
+        runtime: VehicleRuntime,
+        layout: RoadRenderLayout,
+        { direction, sourceDistance }: VehicleLaneChange,
+    ): LaneChangePreparationResult {
+        return runtime.mandatoryTurnIntent !== null &&
+            runtime.overtaking === null
+            ? this.prepareTurnLaneChange(
+                  runtime,
+                  layout,
+                  direction,
+                  sourceDistance,
+              )
+            : this.prepareLaneChange(
+                  runtime,
+                  layout,
+                  direction,
+                  sourceDistance,
+              );
+    }
+
+    /**
+     * Prepares a change to the lane of the next turn.
+     *
+     * On a short road, a long maneuver would cross the solid line before the
+     * junction, so the driver also tries to change more quickly.
+     */
+    private prepareTurnLaneChange(
+        runtime: VehicleRuntime,
+        layout: RoadRenderLayout,
+        direction: LaneChangeDirection,
+        distance: number,
+    ): LaneChangePreparationResult {
+        let prepared: LaneChangePreparationResult = this.prepareLaneChange(
+            runtime,
+            layout,
+            direction,
+            distance,
+        );
+        const source: Lane | undefined = this.graph.lanes.find(
+            ({ id }) => id === runtime.currentVehicle.path?.id,
+        );
+        if (source === undefined) return prepared;
+
+        const minimumDistance: number = getMinimumLaneChangeDistance(
+            runtime,
+            source,
+        );
+        for (const share of QUICK_LANE_CHANGE_SHARES) {
+            if (
+                prepared.success ||
+                prepared.reason !== 'prohibited-marking' ||
+                distance * share < minimumDistance
+            ) {
+                break;
+            }
+            prepared = this.prepareLaneChange(
+                runtime,
+                layout,
+                direction,
+                distance * share,
+            );
+        }
+
+        return prepared;
     }
 
     private prepareLaneChange(
@@ -762,12 +926,7 @@ export class LaneChangeController {
             );
             const prepared: LaneChangePreparationResult =
                 rejection === null
-                    ? this.prepareLaneChange(
-                          runtime,
-                          layout,
-                          maneuver.direction,
-                          maneuver.sourceDistance,
-                      )
+                    ? this.prepareActiveLaneChange(runtime, layout, maneuver)
                     : { success: false, reason: rejection };
             if (!prepared.success) {
                 this.rejectLaneChange(runtime, prepared.reason);
@@ -1238,6 +1397,10 @@ export class LaneChangeController {
             this.graph,
             { laneId: target.id, distance: startDistance },
             destination,
+            {
+                ...this.createRouteOptions(runtime, getRemainingRoute(runtime)),
+                allowsLaneChanges: false,
+            },
         );
         if (!candidateRoute.success) return false;
         const candidateMovements: readonly RouteMovement[] =
@@ -1408,7 +1571,10 @@ export class LaneChangeController {
         return (
             holdDistance < -DISTANCE_EPSILON ||
             (holdDistance <= runtime.currentVehicle.length &&
-                runtime.standstillSeconds >= PREFERRED_LANE_PATIENCE_SECONDS)
+                runtime.standstillSeconds >=
+                    (this.canAvoidCongestion(runtime)
+                        ? PLANNED_LANE_PATIENCE_SECONDS
+                        : PREFERRED_LANE_PATIENCE_SECONDS))
         );
     }
 
@@ -1491,13 +1657,23 @@ export class LaneChangeController {
             runtime.route?.destination;
         return !this.isAutonomous || destination === undefined
             ? null
-            : findAutonomousTurnRouteIntent(
-                  this.graph,
-                  lane,
-                  runtime.currentVehicle.progress,
-                  currentPathLength,
-                  destination,
-                  runtime.avoidedConnectionIds,
+            : selectTurnRouteIntent(
+                  findFastestRouteOnRoad(
+                      this.graph,
+                      lane,
+                      runtime.currentVehicle.progress,
+                      currentPathLength,
+                      destination,
+                      {
+                          ...this.createRouteOptions(
+                              runtime,
+                              runtime.mandatoryTurnIntent ??
+                                  getRemainingRoute(runtime),
+                          ),
+                          excludedConnectionIds: runtime.avoidedConnectionIds,
+                      },
+                  ),
+                  lane.id,
               );
     }
 
@@ -1583,8 +1759,11 @@ export class LaneChangeController {
 
     /**
      * Refreshes the turn that an autonomous vehicle prepares for.
+     *
+     * A driver who sees a queue ahead can choose other roads here.
      */
     updateAutonomousTurnRouteIntent(runtime: VehicleRuntime): void {
+        const isNewTrip: boolean = runtime.autonomousIntentRouteStepIndex < 0;
         runtime.autonomousIntentRouteStepIndex = runtime.routeStepIndex;
         if (
             runtime.mandatoryTurnIntent !== null &&
@@ -1613,18 +1792,103 @@ export class LaneChangeController {
             return;
         }
 
-        const intent: VehicleRoute | null = findAutonomousTurnRouteIntent(
+        const { otherRoadCostFactor, plannedSegmentIds, ...trafficOptions } =
+            this.createRouteOptions(runtime, getRemainingRoute(runtime));
+        const fastestRoute: CalculatedRoute | null = findFastestRouteOnRoad(
             this.graph,
             currentLane,
             runtime.currentVehicle.progress,
             currentPath.metrics.length,
             destination,
-            runtime.avoidedConnectionIds,
+            {
+                ...trafficOptions,
+                // The first lane of a new trip did not follow from a choice.
+                ...(isNewTrip
+                    ? {}
+                    : { otherRoadCostFactor, plannedSegmentIds }),
+                excludedConnectionIds: runtime.avoidedConnectionIds,
+            },
         );
+        const intent: VehicleRoute | null = selectTurnRouteIntent(
+            fastestRoute,
+            currentLane.id,
+        );
+        if (intent === null && fastestRoute !== null) {
+            this.followOtherRoads(runtime, fastestRoute);
+        }
         runtime.mandatoryTurnIntent = intent;
         runtime.isAutomaticMandatoryTurnIntent = intent !== null;
         runtime.mandatoryTurnRetrySeconds = 0;
     }
+
+    /**
+     * Replaces the rest of a route behind the current lane.
+     *
+     * The driven part stays in the route, because the tail of the vehicle can
+     * still be inside the previous junction.
+     */
+    private followOtherRoads(
+        runtime: VehicleRuntime,
+        { plannedSegmentIds, steps }: CalculatedRoute,
+    ): void {
+        const { route, routeStepIndex } = runtime;
+        if (
+            route === null ||
+            runtime.laneChange !== null ||
+            routeStepIndex === route.steps.length - 1 ||
+            !this.canAvoidCongestion(runtime)
+        ) {
+            return;
+        }
+
+        const remainingSteps: readonly VehicleRouteStep[] =
+            getRemainingRoute(runtime).steps;
+        if (
+            steps.length === remainingSteps.length &&
+            steps.every(({ id }, index) => id === remainingSteps[index].id)
+        ) {
+            runtime.route = { ...route, plannedSegmentIds };
+            return;
+        }
+
+        const nextRoute: VehicleRoute = {
+            ...route,
+            plannedSegmentIds,
+            steps: Object.freeze([
+                ...route.steps.slice(0, routeStepIndex),
+                ...steps.map(({ id, kind }) => ({ id, kind })),
+            ]),
+        };
+        const nextPaths: readonly VehicleRoutePath[] = resolveVehicleRoutePaths(
+            this.graph,
+            nextRoute,
+        );
+        if (nextPaths.length !== nextRoute.steps.length) return;
+
+        runtime.route = nextRoute;
+        runtime.routePaths = nextPaths;
+        runtime.completedStopConnectionId = null;
+    }
+}
+
+function getRemainingRoute({
+    route,
+    routeStepIndex,
+}: VehicleRuntime): VehicleRoute {
+    return { ...route, steps: route?.steps.slice(routeStepIndex) ?? [] };
+}
+
+/**
+ * Returns how much worse a driver considers a road outside the plan.
+ *
+ * Some drivers look for a way around early, others wait in the queue longer.
+ */
+function getOtherRoadCostFactor(vehicleId: VehicleId): number {
+    return (
+        MINIMUM_OTHER_ROAD_COST_FACTOR +
+        getStableVehicleFraction(`${vehicleId}:road-choice`) *
+            OTHER_ROAD_COST_FACTOR_VARIATION
+    );
 }
 
 function getMinimumLaneChangeDistance(

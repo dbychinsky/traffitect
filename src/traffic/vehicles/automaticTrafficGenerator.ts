@@ -4,7 +4,10 @@ import {
     findExitLaneEndpoints,
     type LaneEndpoint,
 } from '#/traffic/routing/laneEndpoints';
-import { findShortestRoute } from '#/traffic/routing/routeFinder';
+import {
+    findShortestRoute,
+    type RouteSearchOptions,
+} from '#/traffic/routing/routeFinder';
 import type {
     CalculatedRoute,
     RoutingLanePosition,
@@ -244,7 +247,7 @@ export class AutomaticTrafficGenerator {
     /**
      * Selects one legal route from the immutable lane graph snapshot.
      */
-    selectRoute(): CalculatedRoute | null {
+    selectRoute(routeOptions: RouteSearchOptions = {}): CalculatedRoute | null {
         let fallbackRoute: CalculatedRoute | null = null;
 
         for (
@@ -252,7 +255,8 @@ export class AutomaticTrafficGenerator {
             attempt < this.maximumRouteAttempts;
             attempt += 1
         ) {
-            const route: CalculatedRoute | null = this.selectRouteAttempt();
+            const route: CalculatedRoute | null =
+                this.selectRouteAttempt(routeOptions);
 
             if (route === null) {
                 continue;
@@ -345,7 +349,9 @@ export class AutomaticTrafficGenerator {
             attempt < MAXIMUM_SPAWN_ROUTE_ATTEMPTS;
             attempt += 1
         ) {
-            const route: CalculatedRoute | null = this.selectRoute();
+            const route: CalculatedRoute | null = this.selectRoute(
+                simulation.getTripRouteOptions(),
+            );
 
             // selectRoute already exhausted its own attempts; retrying only
             // repeats the same failing route searches.
@@ -488,7 +494,9 @@ export class AutomaticTrafficGenerator {
         return selectVehicleTypeId('passenger-car', this.nextRandomUnit());
     }
 
-    private selectRouteAttempt(): CalculatedRoute | null {
+    private selectRouteAttempt(
+        routeOptions: RouteSearchOptions,
+    ): CalculatedRoute | null {
         if (this.entryLanes.length === 0 || this.exitLanes.length === 0) {
             return null;
         }
@@ -500,6 +508,7 @@ export class AutomaticTrafficGenerator {
             this.graph,
             start,
             destination,
+            routeOptions,
         );
 
         return result.success &&

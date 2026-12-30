@@ -118,6 +118,13 @@ export interface VehicleSimulationOptions {
      */
     readonly autonomousLaneChangesEnabled?: boolean;
     /**
+     * Lets drivers choose their roads by the current traffic.
+     *
+     * A driver looks at the traffic again on every new road. This needs
+     * autonomous lane changes; without them only new trips avoid queues.
+     */
+    readonly avoidsCongestion?: boolean;
+    /**
      * Enables isolated single-vehicle lane-change experiments on a snapshot.
      */
     readonly experimentalLaneChangeLayout?: RoadRenderLayout;

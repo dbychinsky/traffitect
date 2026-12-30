@@ -286,6 +286,10 @@ The last condition below is still open:
 - 022.11: The [asset gallery](../features/asset-gallery.md) shows every 3D model of
   the game on its own page.
   Complete.
+- 022.12: Drivers choose roads by
+  [travel time and current queues](../features/vehicle-routing.md#road-choice)
+  instead of length, and routes can include lane changes.
+  Complete.
 
 ### Highway stages
 

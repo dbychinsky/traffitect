@@ -554,6 +554,7 @@ function createSimulationOptions(
     );
 
     const baseOptions: VehicleSimulationOptions = {
+        avoidsCongestion: true,
         crossingStops: createCrossingStops(
             buildMapCrosswalks(
                 network,

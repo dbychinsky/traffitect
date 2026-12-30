@@ -1,4 +1,4 @@
-import type { RoadPoint } from '#/roads/model';
+import type { RoadPoint, RoadSegmentId } from '#/roads/model';
 import type { LaneConnectionId, LaneId } from '#/traffic/lanes/laneGraph';
 import type { RoutingLanePosition } from '#/traffic/routing/model';
 import type { VehicleTypeId } from '#/traffic/vehicles/vehicleTypes';
@@ -72,6 +72,8 @@ export interface VehicleRouteStep {
  */
 export interface VehicleRoute {
     readonly destination?: RoutingLanePosition;
+    /** Roads that the driver plans to use after a lane change. */
+    readonly plannedSegmentIds?: readonly RoadSegmentId[];
     readonly start?: RoutingLanePosition;
     readonly steps: readonly VehicleRouteStep[];
 }

@@ -18,6 +18,7 @@ import {
     type TownTripResult,
 } from '#/traffic/parking/townTraffic';
 import type { CalculatedRoute } from '#/traffic/routing/model';
+import type { RouteSearchOptions } from '#/traffic/routing/routeFinder';
 import type { AutomaticTrafficGenerationResult } from '#/traffic/vehicles/automaticTrafficGenerator';
 import { AutomaticTrafficGenerator } from '#/traffic/vehicles/automaticTrafficGenerator';
 import { VehicleSimulation } from '#/traffic/vehicles/vehicleSimulation';
@@ -29,6 +30,8 @@ import type { Vehicle } from '#/traffic/vehicles/vehicleModel';
 
 /** Each attempt can search a new route, so one request does not try them all. */
 const MAXIMUM_TOWN_ATTEMPTS: number = 3;
+/** Time for which trips of one relationship use the same view of the traffic. */
+const ROUTE_REFRESH_SECONDS: number = 5;
 const ARRIVAL_POSITION_TOLERANCE: number = 0.00001;
 
 /**
@@ -80,6 +83,11 @@ interface MutableRelationshipDemand {
     unavailableRouteAttempts: number;
 }
 
+interface RouteAlternatives {
+    readonly resolvedAt: number;
+    readonly routes: readonly CalculatedRoute[];
+}
+
 interface PendingScenarioTrip {
     readonly id: string;
     readonly relationshipId: string;
@@ -88,8 +96,9 @@ interface PendingScenarioTrip {
 /**
  * Schedules weighted scenario trips through the existing automatic generator.
  *
- * Pending routes are resolved only at scheduled spawn attempts and after a
- * network update.
+ * Pending routes are resolved only at scheduled spawn attempts. They are
+ * resolved again after a network update, and regularly while drivers look at the
+ * traffic.
  */
 export class ScenarioTrafficDemandSession {
     private readonly demandByRelationshipId: Map<
@@ -103,7 +112,7 @@ export class ScenarioTrafficDemandSession {
     >;
     private readonly routeAlternativesByRelationshipId: Map<
         string,
-        readonly CalculatedRoute[]
+        RouteAlternatives
     > = new Map();
     private readonly routeCursorByRelationshipId: Map<string, number> =
         new Map();
@@ -353,6 +362,7 @@ export class ScenarioTrafficDemandSession {
 
             const route: CalculatedRoute | null = this.selectCurrentRoute(
                 trip.relationshipId,
+                simulation,
             );
             if (route === null) {
                 this.getDemand(trip.relationshipId).unavailableRouteAttempts +=
@@ -438,10 +448,21 @@ export class ScenarioTrafficDemandSession {
         return this.relationships.at(-1) ?? null;
     }
 
-    private selectCurrentRoute(relationshipId: string): CalculatedRoute | null {
-        let alternatives: readonly CalculatedRoute[] | undefined =
+    private selectCurrentRoute(
+        relationshipId: string,
+        simulation: VehicleSimulation,
+    ): CalculatedRoute | null {
+        const routeOptions: RouteSearchOptions =
+            simulation.getTripRouteOptions();
+        const now: number = simulation.getSimulationTimeSeconds();
+        const known: RouteAlternatives | undefined =
             this.routeAlternativesByRelationshipId.get(relationshipId);
-        if (alternatives === undefined) {
+        const isOutdated: boolean =
+            known === undefined ||
+            (routeOptions.getLaneDelaySeconds !== undefined &&
+                Math.abs(now - known.resolvedAt) >= ROUTE_REFRESH_SECONDS);
+        let alternatives: readonly CalculatedRoute[] = known?.routes ?? [];
+        if (isOutdated) {
             const relationship: ScenarioTrafficRelationship | undefined =
                 this.relationshipById.get(relationshipId);
             if (relationship === undefined) {
@@ -455,6 +476,7 @@ export class ScenarioTrafficDemandSession {
                     this.locations,
                     relationship.originLocationId,
                     relationship.destinationLocationId,
+                    routeOptions,
                 );
             const originLocation: ScenarioTrafficLocation | undefined =
                 this.locations.find(
@@ -477,10 +499,10 @@ export class ScenarioTrafficDemandSession {
                           destinationLocation,
                       )
                     : [];
-            this.routeAlternativesByRelationshipId.set(
-                relationshipId,
-                alternatives,
-            );
+            this.routeAlternativesByRelationshipId.set(relationshipId, {
+                resolvedAt: now,
+                routes: alternatives,
+            });
         }
 
         if (alternatives.length === 0) {

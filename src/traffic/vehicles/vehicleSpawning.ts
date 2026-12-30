@@ -51,6 +51,9 @@ export function createVehicleRouteSnapshot(
 ): VehicleRoute {
     return Object.freeze({
         destination: freezeLanePosition(route.destination),
+        ...(route.plannedSegmentIds === undefined
+            ? {}
+            : { plannedSegmentIds: route.plannedSegmentIds }),
         start: freezeLanePosition(route.start),
         steps: Object.freeze(
             route.steps.map((step) =>

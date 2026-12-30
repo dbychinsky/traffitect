@@ -100,6 +100,9 @@
   Drivers follow speed limits, join the flow, and overtake on roads with several
   lanes.
   Buses and trucks use only the highway.
+- Drivers choose [the fastest roads](../features/vehicle-routing.md#road-choice)
+  by speed limits, turns, and current queues. They can go around a queue during a
+  trip and plan lane changes on roads with several lanes.
 - Cars belong to homes and drive to shops, parking lots, and the highway and back.
   See [Town traffic](../features/scenarios.md#town-traffic).
 - [Highways and speed limits](../features/highways-and-speed-limits.md): the

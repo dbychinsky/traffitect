@@ -1,5 +1,8 @@
+import type { RoadSegmentId } from '#/roads/model';
+import { getConnectionSpeedLimit } from '#/traffic/lanes/connectionSpeed';
 import type {
     Lane,
+    LaneConnection,
     LaneConnectionId,
     LaneConnectionTrajectory,
     LaneGraph,
@@ -15,20 +18,54 @@ import { compareById } from '#/shared/compareById';
 import { calculateRoadPathLength } from '#/roads/roadNetworkPrimitives';
 
 const COST_TIE_EPSILON: number = 0.000001;
+/** Time to slow down, look, and speed up again for a turn at a junction. */
+const RIGHT_TURN_SECONDS: number = 1.5;
+/** A left turn also waits for oncoming vehicles. */
+const LEFT_TURN_SECONDS: number = 3;
+const DEFAULT_OTHER_ROAD_COST_FACTOR: number = 1;
+/** Time that a change to the next lane costs a driver. */
+export const LANE_CHANGE_SECONDS: number = 2;
+/** Length that a driver needs to find a gap and change one lane. */
+const LANE_CHANGE_DISTANCE: number = 5;
 
 /**
- * Restricts which lane connections a route search may use.
+ * Restricts and weights the lanes and connections of a route search.
  */
 export interface RouteSearchOptions {
     /**
      * Connections that the route must not traverse, for example a blocked turn.
      */
     readonly excludedConnectionIds?: ReadonlySet<LaneConnectionId>;
+    /**
+     * Returns the time that traffic adds to a drive along a complete lane.
+     */
+    readonly getLaneDelaySeconds?: (laneId: LaneId) => number;
+    /**
+     * Roads that the driver already chose.
+     *
+     * Every other road costs `otherRoadCostFactor` times more, so a driver
+     * leaves the chosen roads only for a clear advantage.
+     */
+    readonly plannedSegmentIds?: ReadonlySet<RoadSegmentId>;
+    readonly otherRoadCostFactor?: number;
+    /**
+     * Lets the driver change lanes on roads with several lanes.
+     *
+     * The steps of the result stay connected: they follow the plan up to the
+     * first lane change, and then lead to the destination without one. A driver
+     * who misses the change can therefore still arrive.
+     */
+    readonly allowsLaneChanges?: boolean;
+    /** Excludes a change from the first lane of the route. */
+    readonly keepsStartLane?: boolean;
 }
 
 /**
- * Finds the deterministic shortest legal route between two directed lane
- * positions.
+ * Finds the deterministic legal route with the shortest travel time between two
+ * directed lane positions.
+ *
+ * The time follows from the speed limits and the turns. The options can add the
+ * delays of the current traffic.
  */
 export function findShortestRoute(
     graph: LaneGraph,
@@ -36,9 +73,7 @@ export function findShortestRoute(
     destination: RoutingLanePosition,
     options: RouteSearchOptions = {},
 ): RoutingResult {
-    const lanesById: ReadonlyMap<LaneId, Lane> = new Map(
-        graph.lanes.map((lane) => [lane.id, lane]),
-    );
+    const { lanesById } = getRoutingGraph(graph);
     const startLane: Lane | undefined = lanesById.get(start.laneId);
     const destinationLane: Lane | undefined = lanesById.get(destination.laneId);
 
@@ -53,20 +88,17 @@ export function findShortestRoute(
         return { reason: 'invalid-destination', success: false };
     }
 
-    return findRoute(
+    return findConnectedRoute(
         normalizeLanePosition(start, startLane),
         [normalizeLanePosition(destination, destinationLane)],
-        lanesById,
-        createTraversableConnectionsBySourceLaneId(
-            graph,
-            options.excludedConnectionIds,
-        ),
+        graph,
+        options,
     );
 }
 
 /**
- * Finds the deterministic shortest legal route to the nearest of several
- * destinations with one graph search.
+ * Finds the deterministic legal route with the shortest travel time to any of
+ * several destinations with one graph search.
  *
  * Invalid destinations are ignored.
  * The result is `invalid-destination` only when none of them is valid.
@@ -77,9 +109,7 @@ export function findShortestRouteToAny(
     destinations: readonly RoutingLanePosition[],
     options: RouteSearchOptions = {},
 ): RoutingResult {
-    const lanesById: ReadonlyMap<LaneId, Lane> = new Map(
-        graph.lanes.map((lane) => [lane.id, lane]),
-    );
+    const { lanesById } = getRoutingGraph(graph);
 
     const startLane: Lane | undefined = lanesById.get(start.laneId);
 
@@ -100,19 +130,130 @@ export function findShortestRouteToAny(
         return { reason: 'invalid-destination', success: false };
     }
 
-    return findRoute(
+    return findConnectedRoute(
         normalizeLanePosition(start, startLane),
         validDestinations,
-        lanesById,
-        createTraversableConnectionsBySourceLaneId(
-            graph,
-            options.excludedConnectionIds,
-        ),
+        graph,
+        options,
     );
 }
 
+/**
+ * Finds a route and replaces everything after its first lane change with
+ * connected steps.
+ */
+function findConnectedRoute(
+    start: RoutingLanePosition,
+    destinations: readonly RoutingLanePosition[],
+    graph: LaneGraph,
+    options: RouteSearchOptions,
+): RoutingResult {
+    const { lanesById } = getRoutingGraph(graph);
+    const planned: PlannedRoute | null = findRoute(
+        start,
+        destinations,
+        createRouteSearch(graph, options),
+    );
+    if (planned === null) return { reason: 'unreachable', success: false };
+
+    const { connectedStepCount, route } = planned;
+    if (connectedStepCount === null) return { route, success: true };
+
+    const connectedSteps: readonly RoutingStep[] = route.steps.slice(
+        0,
+        connectedStepCount,
+    );
+    const laneId: LaneId = connectedSteps[connectedStepCount - 1].id;
+    const rest: PlannedRoute | null = findRoute(
+        {
+            distance: connectedStepCount === 1 ? start.distance : 0,
+            laneId,
+        },
+        [route.destination],
+        createRouteSearch(graph, {
+            excludedConnectionIds: options.excludedConnectionIds,
+        }),
+    );
+    if (rest === null) {
+        return findConnectedRoute(start, destinations, graph, {
+            ...options,
+            allowsLaneChanges: false,
+        });
+    }
+
+    return {
+        route: Object.freeze({
+            ...route,
+            plannedSegmentIds: Object.freeze([
+                ...new Set(
+                    route.steps.flatMap(
+                        ({ id }) => lanesById.get(id)?.segmentId ?? [],
+                    ),
+                ),
+            ]),
+            steps: Object.freeze([
+                ...connectedSteps,
+                ...rest.route.steps.slice(1),
+            ]),
+        }),
+        success: true,
+    };
+}
+
+interface PlannedRoute {
+    /** Number of steps up to the first lane change, or null without one. */
+    readonly connectedStepCount: number | null;
+    readonly route: CalculatedRoute;
+}
+
+/** Contains what every step of one route search reads. */
+interface RouteSearch extends RoutingGraph {
+    readonly allowsLaneChanges: boolean;
+    readonly excludedConnectionIds: ReadonlySet<LaneConnectionId> | undefined;
+    readonly getLaneSeconds: (lane: Lane, distance: number) => number;
+    readonly keepsStartLane: boolean;
+}
+
+function createRouteSearch(
+    graph: LaneGraph,
+    {
+        allowsLaneChanges = false,
+        excludedConnectionIds,
+        getLaneDelaySeconds,
+        keepsStartLane = false,
+        otherRoadCostFactor = DEFAULT_OTHER_ROAD_COST_FACTOR,
+        plannedSegmentIds,
+    }: RouteSearchOptions,
+): RouteSearch {
+    const routingGraph: RoutingGraph = getRoutingGraph(graph);
+
+    return {
+        ...routingGraph,
+        allowsLaneChanges,
+        excludedConnectionIds,
+        getLaneSeconds: (lane, distance) => {
+            const length: number = getLaneLength(routingGraph, lane);
+            const delay: number =
+                getLaneDelaySeconds === undefined || length <= COST_TIE_EPSILON
+                    ? 0
+                    : getLaneDelaySeconds(lane.id) * (distance / length);
+            const factor: number =
+                plannedSegmentIds === undefined ||
+                plannedSegmentIds.has(lane.segmentId)
+                    ? 1
+                    : otherRoadCostFactor;
+
+            return (distance / lane.speedLimit + delay) * factor;
+        },
+        keepsStartLane,
+    };
+}
+
 interface RouteSearchState {
+    readonly connectedStepCount: number | null;
+    /** Travel time in seconds. */
     readonly cost: number;
+    readonly distance: number;
     readonly laneId: LaneId;
     readonly steps: readonly RoutingStep[];
 }
@@ -120,12 +261,8 @@ interface RouteSearchState {
 function findRoute(
     start: RoutingLanePosition,
     destinations: readonly RoutingLanePosition[],
-    lanesById: ReadonlyMap<LaneId, Lane>,
-    connectionsBySourceLaneId: ReadonlyMap<
-        LaneId,
-        readonly TraversableConnection[]
-    >,
-): RoutingResult {
+    search: RouteSearch,
+): PlannedRoute | null {
     const pendingStates: RouteSearchState[] = [
         createInitialState(start.laneId),
     ];
@@ -137,24 +274,32 @@ function findRoute(
     const requiresStartLaneReentry: boolean = (
         destinationsByLaneId.get(start.laneId) ?? []
     ).some((destination) => destination.distance < start.distance);
-    let bestRoute: CalculatedRoute | null = null;
+    let best: PlannedRoute | null = null;
 
     while (pendingStates.length > 0) {
         const state: RouteSearchState = takeBestState(pendingStates);
 
         if (
-            bestRoute !== null &&
-            state.cost > bestRoute.distance + COST_TIE_EPSILON
+            best !== null &&
+            state.cost > best.route.costSeconds + COST_TIE_EPSILON
         ) {
             break;
         }
 
         for (const destination of destinationsByLaneId.get(state.laneId) ??
             []) {
-            bestRoute = selectShorterRoute(
-                bestRoute,
-                createDestinationRoute(state, start, destination, lanesById),
+            const route: CalculatedRoute | null = createDestinationRoute(
+                state,
+                start,
+                destination,
+                search,
             );
+            if (
+                route !== null &&
+                (best === null || compareRoutes(route, best.route) < 0)
+            ) {
+                best = { connectedStepCount: state.connectedStepCount, route };
+            }
         }
         if (state.laneId === start.laneId && state.steps.length > 1) {
             continue;
@@ -164,15 +309,12 @@ function findRoute(
             bestCostsByLaneId,
             state,
             start,
-            lanesById,
-            connectionsBySourceLaneId,
+            search,
             requiresStartLaneReentry,
         );
     }
 
-    return bestRoute === null
-        ? { reason: 'unreachable', success: false }
-        : { route: bestRoute, success: true };
+    return best;
 }
 
 function groupDestinationsByLaneId(
@@ -193,7 +335,9 @@ function groupDestinationsByLaneId(
 
 function createInitialState(laneId: LaneId): RouteSearchState {
     return {
+        connectedStepCount: null,
         cost: 0,
+        distance: 0,
         laneId,
         steps: Object.freeze([{ id: laneId, kind: 'lane' }]),
     };
@@ -203,7 +347,7 @@ function createDestinationRoute(
     state: RouteSearchState,
     start: RoutingLanePosition,
     destination: RoutingLanePosition,
-    lanesById: ReadonlyMap<LaneId, Lane>,
+    { getLaneSeconds, lanesById }: RouteSearch,
 ): CalculatedRoute | null {
     if (state.laneId !== destination.laneId) {
         return null;
@@ -224,12 +368,21 @@ function createDestinationRoute(
         return null;
     }
 
+    const laneTravelDistance: number = Math.max(initialLaneTravelDistance, 0);
+
     return Object.freeze({
+        costSeconds: state.cost + getLaneSeconds(lane, laneTravelDistance),
         destination,
-        distance: state.cost + Math.max(initialLaneTravelDistance, 0),
+        distance: state.distance + laneTravelDistance,
         start,
         steps: state.steps,
     });
+}
+
+/** Contains a lane that a driver can use to leave a road. */
+interface RoadExit {
+    readonly laneChangeCount: number;
+    readonly laneId: LaneId;
 }
 
 function appendNextStates(
@@ -237,73 +390,172 @@ function appendNextStates(
     bestCostsByLaneId: Map<LaneId, number>,
     state: RouteSearchState,
     start: RoutingLanePosition,
-    lanesById: ReadonlyMap<LaneId, Lane>,
-    connectionsBySourceLaneId: ReadonlyMap<
-        LaneId,
-        readonly TraversableConnection[]
-    >,
+    search: RouteSearch,
     requiresStartLaneReentry: boolean,
 ): void {
+    const { connectionsBySourceLaneId, excludedConnectionIds, lanesById } =
+        search;
     const lane: Lane | undefined = lanesById.get(state.laneId);
 
     if (lane === undefined) {
         return;
     }
 
+    const isStartLane: boolean = state.steps.length === 1;
     const laneTravelDistance: number =
-        calculateLaneLength(lane) -
-        (state.steps.length === 1 ? start.distance : 0);
+        getLaneLength(search, lane) - (isStartLane ? start.distance : 0);
+    const laneEndCost: number =
+        state.cost + search.getLaneSeconds(lane, laneTravelDistance);
 
-    for (const connection of connectionsBySourceLaneId.get(lane.id) ?? []) {
-        const cost: number =
-            state.cost + laneTravelDistance + connection.distance;
-        if (
-            requiresStartLaneReentry &&
-            connection.targetLaneId === start.laneId &&
-            state.laneId !== start.laneId
-        ) {
+    for (const { laneChangeCount, laneId } of getRoadExits(
+        lane.id,
+        laneTravelDistance,
+        isStartLane,
+        search,
+    )) {
+        for (const connection of connectionsBySourceLaneId.get(laneId) ?? []) {
+            if (excludedConnectionIds?.has(connection.id) === true) {
+                continue;
+            }
+
+            const { targetLaneId } = connection;
+            const cost: number =
+                laneEndCost +
+                laneChangeCount * LANE_CHANGE_SECONDS +
+                connection.seconds;
+            const isReentry: boolean =
+                requiresStartLaneReentry &&
+                targetLaneId === start.laneId &&
+                state.laneId !== start.laneId;
+            if (!isReentry) {
+                const bestCost: number | undefined =
+                    bestCostsByLaneId.get(targetLaneId);
+
+                if (
+                    bestCost !== undefined &&
+                    cost >= bestCost - COST_TIE_EPSILON
+                ) {
+                    continue;
+                }
+                bestCostsByLaneId.set(targetLaneId, cost);
+            }
+
             pendingStates.push({
+                connectedStepCount:
+                    state.connectedStepCount ??
+                    (laneChangeCount === 0 ? null : state.steps.length),
                 cost,
-                laneId: connection.targetLaneId,
+                distance:
+                    state.distance + laneTravelDistance + connection.distance,
+                laneId: targetLaneId,
                 steps: Object.freeze([
                     ...state.steps,
                     { id: connection.id, kind: 'connection' },
-                    { id: connection.targetLaneId, kind: 'lane' },
+                    { id: targetLaneId, kind: 'lane' },
                 ]),
             });
-            continue;
         }
-        const bestCost: number | undefined = bestCostsByLaneId.get(
-            connection.targetLaneId,
-        );
-
-        if (bestCost !== undefined && cost >= bestCost - COST_TIE_EPSILON) {
-            continue;
-        }
-
-        bestCostsByLaneId.set(connection.targetLaneId, cost);
-        pendingStates.push({
-            cost,
-            laneId: connection.targetLaneId,
-            steps: Object.freeze([
-                ...state.steps,
-                { id: connection.id, kind: 'connection' },
-                { id: connection.targetLaneId, kind: 'lane' },
-            ]),
-        });
     }
+}
+
+/** Returns the current lane and the lanes that a driver can still reach. */
+function getRoadExits(
+    laneId: LaneId,
+    distance: number,
+    isStartLane: boolean,
+    { allowsLaneChanges, keepsStartLane, parallelLanesById }: RouteSearch,
+): readonly RoadExit[] {
+    const current: RoadExit = { laneChangeCount: 0, laneId };
+    if (!allowsLaneChanges || (isStartLane && keepsStartLane)) return [current];
+
+    return [
+        current,
+        ...(parallelLanesById.get(laneId) ?? []).filter(
+            ({ laneChangeCount }) =>
+                laneChangeCount * LANE_CHANGE_DISTANCE <= distance,
+        ),
+    ];
 }
 
 interface TraversableConnection {
     readonly distance: number;
     readonly id: LaneConnectionId;
+    readonly seconds: number;
     readonly targetLaneId: LaneId;
+}
+
+type TraversableConnectionsBySourceLaneId = ReadonlyMap<
+    LaneId,
+    readonly TraversableConnection[]
+>;
+
+/** Contains what every search of one lane graph needs. */
+interface RoutingGraph {
+    readonly connectionsBySourceLaneId: TraversableConnectionsBySourceLaneId;
+    readonly laneLengthsById: ReadonlyMap<LaneId, number>;
+    readonly lanesById: ReadonlyMap<LaneId, Lane>;
+    /** Other lanes of the same road and direction. */
+    readonly parallelLanesById: ReadonlyMap<LaneId, readonly RoadExit[]>;
+}
+
+/** Lane graphs never change, so every search of a graph shares this result. */
+const routingGraphs: WeakMap<LaneGraph, RoutingGraph> = new WeakMap();
+
+function getRoutingGraph(graph: LaneGraph): RoutingGraph {
+    let routingGraph: RoutingGraph | undefined = routingGraphs.get(graph);
+    if (routingGraph === undefined) {
+        const lanesById: ReadonlyMap<LaneId, Lane> = new Map(
+            graph.lanes.map((lane) => [lane.id, lane]),
+        );
+        routingGraph = {
+            connectionsBySourceLaneId:
+                createTraversableConnectionsBySourceLaneId(graph, lanesById),
+            laneLengthsById: new Map(
+                graph.lanes.map((lane) => [lane.id, calculateLaneLength(lane)]),
+            ),
+            lanesById,
+            parallelLanesById: createParallelLanes(graph.lanes),
+        };
+        routingGraphs.set(graph, routingGraph);
+    }
+
+    return routingGraph;
+}
+
+function getLaneLength({ laneLengthsById }: RoutingGraph, lane: Lane): number {
+    return laneLengthsById.get(lane.id) ?? calculateLaneLength(lane);
+}
+
+function createParallelLanes(
+    lanes: readonly Lane[],
+): ReadonlyMap<LaneId, readonly RoadExit[]> {
+    return new Map(
+        lanes.map((lane) => [
+            lane.id,
+            lanes
+                .filter(
+                    ({ direction, id, segmentId }) =>
+                        id !== lane.id &&
+                        segmentId === lane.segmentId &&
+                        direction === lane.direction,
+                )
+                .map(({ id, index }) => ({
+                    laneChangeCount: Math.abs(index - lane.index),
+                    laneId: id,
+                }))
+                .sort(
+                    (first, second) =>
+                        first.laneChangeCount - second.laneChangeCount ||
+                        first.laneId.localeCompare(second.laneId),
+                ),
+        ]),
+    );
 }
 
 function createTraversableConnectionsBySourceLaneId(
     graph: LaneGraph,
-    excludedConnectionIds: ReadonlySet<LaneConnectionId> | undefined,
-): ReadonlyMap<LaneId, readonly TraversableConnection[]> {
+    lanesById: ReadonlyMap<LaneId, Lane>,
+): TraversableConnectionsBySourceLaneId {
     const invalidConnectionIds: ReadonlySet<LaneConnectionId> = new Set(
         graph.trajectoryIssues.map((issue) => issue.connectionId),
     );
@@ -325,7 +577,6 @@ function createTraversableConnectionsBySourceLaneId(
 
         if (
             invalidConnectionIds.has(connection.id) ||
-            excludedConnectionIds?.has(connection.id) === true ||
             trajectory === undefined
         ) {
             continue;
@@ -333,9 +584,18 @@ function createTraversableConnectionsBySourceLaneId(
 
         const connections: TraversableConnection[] =
             connectionsBySourceLaneId.get(connection.sourceLaneId) ?? [];
+        const distance: number = calculateRoadPathLength(trajectory.points);
         connections.push({
-            distance: calculateRoadPathLength(trajectory.points),
+            distance,
             id: connection.id,
+            seconds:
+                distance /
+                    getConnectionSpeedLimit(
+                        lanesById.get(connection.sourceLaneId),
+                        lanesById.get(connection.targetLaneId),
+                        connection.movement,
+                    ) +
+                getTurnSeconds(connection),
             targetLaneId: connection.targetLaneId,
         });
         connectionsBySourceLaneId.set(connection.sourceLaneId, connections);
@@ -351,33 +611,31 @@ function createTraversableConnectionsBySourceLaneId(
     );
 }
 
-function takeBestState(states: RouteSearchState[]): RouteSearchState {
-    states.sort(compareStates);
-    const state: RouteSearchState | undefined = states.shift();
+function getTurnSeconds({ movement }: LaneConnection): number {
+    switch (movement) {
+        case 'left':
+            return LEFT_TURN_SECONDS;
+        case 'right':
+            return RIGHT_TURN_SECONDS;
+        case 'straight':
+            return 0;
+    }
+}
 
+function takeBestState(states: RouteSearchState[]): RouteSearchState {
+    let bestIndex: number = 0;
+    for (let index: number = 1; index < states.length; index += 1) {
+        if (compareStates(states[index], states[bestIndex]) < 0) {
+            bestIndex = index;
+        }
+    }
+
+    const [state] = states.splice(bestIndex, 1);
     if (state === undefined) {
         throw new Error('Expected a pending route search state.');
     }
 
     return state;
-}
-
-function selectShorterRoute(
-    currentRoute: CalculatedRoute | null,
-    candidateRoute: CalculatedRoute | null,
-): CalculatedRoute | null {
-    if (candidateRoute === null) {
-        return currentRoute;
-    }
-
-    if (
-        currentRoute === null ||
-        compareRoutes(candidateRoute, currentRoute) < 0
-    ) {
-        return candidateRoute;
-    }
-
-    return currentRoute;
 }
 
 function isValidLanePosition(
@@ -420,8 +678,8 @@ function compareRoutes(
     first: CalculatedRoute,
     second: CalculatedRoute,
 ): number {
-    if (!isCostTie(first.distance, second.distance)) {
-        return first.distance - second.distance;
+    if (!isCostTie(first.costSeconds, second.costSeconds)) {
+        return first.costSeconds - second.costSeconds;
     }
 
     return getRouteKey(first.steps).localeCompare(getRouteKey(second.steps));

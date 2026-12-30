@@ -96,6 +96,7 @@ function createRoute(
     routeDestination: RoutingLanePosition,
 ): CalculatedRoute {
     return {
+        costSeconds: 1,
         destination: routeDestination,
         distance: Math.abs(routeDestination.distance - routeStart.distance),
         start: routeStart,

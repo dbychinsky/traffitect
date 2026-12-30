@@ -92,6 +92,8 @@ import {
     getLaneStartOffset,
 } from '#/traffic/vehicles/vehicleRouteProgress';
 import type { CalculatedRoute } from '#/traffic/routing/model';
+import type { RouteSearchOptions } from '#/traffic/routing/routeFinder';
+import { RoadCongestion } from '#/traffic/vehicles/roadCongestion';
 import {
     findReachableLaneIds,
     LaneQueueForecast,
@@ -300,6 +302,8 @@ export class VehicleSimulation {
     private trafficDiagnostics: TrafficSimulationDiagnostics =
         createEmptyTrafficDiagnostics();
     private readonly analytics: TrafficAnalytics;
+    /** Null when drivers do not look at the traffic. */
+    private readonly congestion: RoadCongestion | null;
 
     constructor(
         graph: LaneGraph,
@@ -348,12 +352,17 @@ export class VehicleSimulation {
         this.defaultRoute = route;
         this.graph = graph;
         this.analytics = new TrafficAnalytics(graph);
+        this.congestion =
+            options.avoidsCongestion === true
+                ? new RoadCongestion(graph)
+                : null;
         this.laneChanges = new LaneChangeController(
             graph,
             this.vehicles,
             this.fixedStepSeconds,
             laneChangeConfiguration,
             () => this.simulationSeconds,
+            this.congestion,
         );
         this.junctionCoordinator = new JunctionCoordinator(
             graph,
@@ -715,6 +724,9 @@ export class VehicleSimulation {
                 );
             }
         }
+        if (this.congestion !== null) {
+            nextSimulation.congestion?.restoreFrom(this.congestion);
+        }
         nextSimulation.analytics.restoreFrom(
             this.analytics,
             nextSimulation.vehicles,
@@ -952,6 +964,21 @@ export class VehicleSimulation {
     }
 
     /**
+     * Returns how a driver who starts now chooses the roads of a trip.
+     */
+    getTripRouteOptions(): RouteSearchOptions {
+        const congestion: RoadCongestion | null = this.congestion;
+
+        return congestion === null
+            ? {}
+            : {
+                  allowsLaneChanges: this.laneChanges.canPlanLaneChanges(),
+                  getLaneDelaySeconds: (laneId) =>
+                      congestion.getLaneDelaySeconds(laneId),
+              };
+    }
+
+    /**
      * Returns the bounded history of traffic totals for charts.
      */
     getTrafficHistory(): readonly TrafficHistorySample[] {
@@ -1102,6 +1129,7 @@ export class VehicleSimulation {
             this.isPausedByUser = false;
             this.vehicles.clear();
             this.analytics.clear();
+            this.congestion?.reset();
             this.laneChanges.forgetVehicle();
             this.vehiclesWaitingForRoute.clear();
             this.completedVehicles.clear();
@@ -1869,8 +1897,18 @@ export class VehicleSimulation {
         return true;
     }
 
+    private *getCurrentVehicles(): Iterable<Vehicle> {
+        for (const { currentVehicle } of this.vehicles.values()) {
+            yield currentVehicle;
+        }
+    }
+
     private advanceFixedStepForVehicles(): void {
         this.simulationSeconds += this.fixedStepSeconds;
+        this.congestion?.advance(
+            this.getCurrentVehicles(),
+            this.fixedStepSeconds,
+        );
         for (const runtime of this.trafficSignalRuntimes.values()) {
             runtime.advance(this.fixedStepSeconds);
         }
@@ -2506,6 +2544,7 @@ export class VehicleSimulation {
             },
             destination: runtime.route?.destination,
             exitLanes: this.getExitLanes(),
+            searchOptions: this.getTripRouteOptions(),
         });
 
         runtime.standstillSeconds = 0;

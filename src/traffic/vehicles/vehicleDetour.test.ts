@@ -80,6 +80,7 @@ describe('createDetourVehicleRoute', () => {
     it('keeps the first lane offset and the route destination', () => {
         const route: VehicleRoute = createDetourVehicleRoute(
             {
+                costSeconds: 4,
                 destination: { distance: 5, laneId: 'b' },
                 distance: 9,
                 start: { distance: 3, laneId: 'a' },

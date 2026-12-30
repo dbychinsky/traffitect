@@ -8,6 +8,7 @@ import type {
 import {
     findShortestRoute,
     findShortestRouteToAny,
+    type RouteSearchOptions,
 } from '#/traffic/routing/routeFinder';
 import type { VehicleRoute } from '#/traffic/vehicles/vehicleModel';
 
@@ -32,6 +33,10 @@ export interface VehicleDetourRequest {
      * Network boundary exits used when no destination was assigned.
      */
     readonly exitLanes: readonly LaneEndpoint[];
+    /**
+     * Delays of the current traffic, when drivers look at it.
+     */
+    readonly searchOptions?: RouteSearchOptions;
 }
 
 /**
@@ -44,7 +49,8 @@ export function findVehicleDetour(
     graph: LaneGraph,
     request: VehicleDetourRequest,
 ): CalculatedRoute | null {
-    const options: { excludedConnectionIds: ReadonlySet<string> } = {
+    const options: RouteSearchOptions = {
+        ...request.searchOptions,
         excludedConnectionIds: request.avoidedConnectionIds,
     };
 
@@ -91,6 +97,9 @@ export function createDetourVehicleRoute(
 ): VehicleRoute {
     return Object.freeze({
         destination: Object.freeze({ ...route.destination }),
+        ...(route.plannedSegmentIds === undefined
+            ? {}
+            : { plannedSegmentIds: route.plannedSegmentIds }),
         start: Object.freeze({
             distance: laneStartOffset,
             laneId: route.start.laneId,

@@ -1,5 +1,5 @@
 import type { RoadPoint } from '#/roads/model';
-import { fromMilesPerHour } from '#/shared/speed';
+import { getConnectionSpeedLimit } from '#/traffic/lanes/connectionSpeed';
 import type {
     Lane,
     LaneConnection,
@@ -28,9 +28,6 @@ export interface VehicleRoutePath {
     readonly speedLimit?: number;
     readonly step: VehicleRouteStep;
 }
-
-/** Speed at which a vehicle turns at a junction. */
-const MAXIMUM_TURN_SPEED: number = fromMilesPerHour(25);
 
 interface RoutePathGeometry {
     /**
@@ -128,10 +125,7 @@ function createRoutePath(
           });
 }
 
-/**
- * Returns the speed limit of a lane. A connection keeps the lower limit of both
- * lanes, and a turn is never faster than an ordinary street.
- */
+/** Returns the speed limit of a lane or a connection. */
 function getStepSpeedLimit(
     { id, kind }: VehicleRouteStep,
     laneById: ReadonlyMap<LaneId, Lane>,
@@ -142,14 +136,10 @@ function getStepSpeedLimit(
     const connection: LaneConnection | undefined = connectionById.get(id);
     if (connection === undefined) return undefined;
 
-    return Math.min(
-        laneById.get(connection.sourceLaneId)?.speedLimit ??
-            Number.POSITIVE_INFINITY,
-        laneById.get(connection.targetLaneId)?.speedLimit ??
-            Number.POSITIVE_INFINITY,
-        connection.movement === 'straight'
-            ? Number.POSITIVE_INFINITY
-            : MAXIMUM_TURN_SPEED,
+    return getConnectionSpeedLimit(
+        laneById.get(connection.sourceLaneId),
+        laneById.get(connection.targetLaneId),
+        connection.movement,
     );
 }
 

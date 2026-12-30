@@ -421,6 +421,9 @@ export function createVehicleRouteFromCalculatedRoute(
 ): VehicleRoute {
     return {
         destination: route.destination,
+        ...(route.plannedSegmentIds === undefined
+            ? {}
+            : { plannedSegmentIds: route.plannedSegmentIds }),
         start: route.start,
         steps: Object.freeze(
             route.steps.map((step) => ({ id: step.id, kind: step.kind })),

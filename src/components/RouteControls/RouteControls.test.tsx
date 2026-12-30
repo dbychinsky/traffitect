@@ -14,6 +14,7 @@ import { RouteControls } from '#/components/RouteControls/RouteControls';
 const start = { distance: 2, laneId: 'road:forward:0' } as const;
 const destination = { distance: 8, laneId: 'road:forward:0' } as const;
 const route: CalculatedRoute = {
+    costSeconds: 3,
     destination,
     distance: 6,
     start,

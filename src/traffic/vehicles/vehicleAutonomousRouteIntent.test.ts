@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { createLaneChangeFixture } from '#/scene/dev/laneChangeFixture';
 import { findShortestRoute } from '#/traffic/routing/routeFinder';
 import { createVehiclePathMetrics } from '#/traffic/vehicles/vehiclePath';
-import { findAutonomousTurnRouteIntent } from '#/traffic/vehicles/vehicleAutonomousRouteIntent';
+import {
+    findFastestRouteOnRoad,
+    selectTurnRouteIntent,
+} from '#/traffic/vehicles/vehicleAutonomousRouteIntent';
 import { VehicleSimulation } from '#/traffic/vehicles/vehicleSimulation';
 import type { VehicleRuntime } from '#/traffic/vehicles/vehicleSimulationRuntime';
 
@@ -39,13 +42,16 @@ describe('autonomous mandatory-turn route intent', () => {
                     destination,
                 );
                 if (!routeResult.success) return null;
-                const intent = findAutonomousTurnRouteIntent(
-                    fixture.graph,
-                    currentLane,
-                    0,
-                    currentMetrics.length,
-                    destination,
-                    new Set(),
+                const intent = selectTurnRouteIntent(
+                    findFastestRouteOnRoad(
+                        fixture.graph,
+                        currentLane,
+                        0,
+                        currentMetrics.length,
+                        destination,
+                        {},
+                    ),
+                    currentLane.id,
                 );
                 return intent === null
                     ? null
@@ -122,13 +128,16 @@ describe('autonomous mandatory-turn route intent', () => {
             laneId: destinationLane.id,
         };
 
-        const intent = findAutonomousTurnRouteIntent(
-            fixture.graph,
-            currentLane,
-            10,
-            currentLaneMetrics.length,
-            destination,
-            new Set(),
+        const intent = selectTurnRouteIntent(
+            findFastestRouteOnRoad(
+                fixture.graph,
+                currentLane,
+                10,
+                currentLaneMetrics.length,
+                destination,
+                {},
+            ),
+            currentLane.id,
         );
 
         expect(intent).not.toBeNull();
@@ -155,13 +164,16 @@ describe('autonomous mandatory-turn route intent', () => {
         }
 
         expect(
-            findAutonomousTurnRouteIntent(
-                fixture.graph,
-                currentLane,
-                runtime.currentVehicle.progress,
-                currentPath.metrics.length,
-                destination,
-                new Set(),
+            selectTurnRouteIntent(
+                findFastestRouteOnRoad(
+                    fixture.graph,
+                    currentLane,
+                    runtime.currentVehicle.progress,
+                    currentPath.metrics.length,
+                    destination,
+                    {},
+                ),
+                currentLane.id,
             ),
         ).toBeNull();
     });

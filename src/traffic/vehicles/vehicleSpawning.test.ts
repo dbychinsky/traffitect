@@ -161,6 +161,7 @@ describe('vehicleSpawning', () => {
             steps: [{ id: 'east-west-road:forward:0', kind: 'lane' }],
         };
         const calculatedRoute: CalculatedRoute = {
+            costSeconds: 3,
             destination: route.destination!,
             start: route.start!,
             steps: route.steps,
