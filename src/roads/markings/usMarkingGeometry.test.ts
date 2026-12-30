@@ -29,7 +29,7 @@ describe('US pavement marking dimensions', () => {
         expect(standard.dashGap / scale).toBeCloseTo(9.144);
         expect(standard.dashGap / standard.dashLength).toBeCloseTo(3);
         expect(standard.trafficControl.stopLineWidth / scale).toBeCloseTo(
-            0.6096,
+            0.3048,
         );
         expect(standard.doubleSolidLineGap).toBeGreaterThan(standard.lineWidth);
         expect(standard.crosswalk.controlMarkingGap / scale).toBeCloseTo(

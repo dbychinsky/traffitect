@@ -24,13 +24,19 @@ interface RimDesign {
     /** Half angle of a spoke at the hub and at the rim. */
     readonly hubAngle: number;
     readonly rimAngle: number;
+    /** Marks a painted steel wheel instead of a bright rim. */
+    readonly isDark?: boolean;
 }
 
 const RIM_DESIGNS: Readonly<Record<VehicleBodyStyleId, RimDesign>> = {
+    ambulance: { count: 8, hubAngle: 0.4, rimAngle: 0.3 },
     bus: { count: 8, hubAngle: 0.4, rimAngle: 0.3 },
     coupe: { count: 5, hubAngle: 0.3, rimAngle: 0.14 },
     crossover: { count: 5, hubAngle: 0.5, rimAngle: 0.26 },
     hatchback: { count: 5, hubAngle: 0.42, rimAngle: 0.2 },
+    // Black steel wheels with a light cap.
+    'police-sedan': { count: 5, hubAngle: 0.5, isDark: true, rimAngle: 0.4 },
+    'police-suv': { count: 5, hubAngle: 0.5, isDark: true, rimAngle: 0.4 },
     sedan: { count: 10, hubAngle: 0.24, rimAngle: 0.1 },
     truck: { count: 8, hubAngle: 0.4, rimAngle: 0.3 },
     // A closed steel wheel with small openings.
@@ -61,7 +67,11 @@ function addWheel(
     design: RimDesign,
     level: VehicleDetailLevel,
 ): void {
-    const { chrome, plastic, rim, rubber } = VEHICLE_FINISHES;
+    const { chrome, plastic, rubber } = VEHICLE_FINISHES;
+    const rim: VehicleFinish =
+        design.isDark === true
+            ? VEHICLE_FINISHES.lampHousing
+            : VEHICLE_FINISHES.rim;
     const point = (
         angle: number,
         share: number,

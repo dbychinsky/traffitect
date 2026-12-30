@@ -19,7 +19,6 @@ import {
 } from 'react';
 import {
     CAMERA_BOUNDARY_FRICTION,
-    CAMERA_BOUNDARY_MARGIN,
     CAMERA_INITIAL_TARGET,
     CAMERA_KEYBOARD_ROTATION_SPEED,
     CAMERA_MAX_DISTANCE,
@@ -109,9 +108,9 @@ interface SingleCameraPointer {
 export function MapCameraControls(): ReactElement {
     const controlsRef: RefObject<CameraControlsImpl | null> =
         useRef<CameraControlsApi>(null);
+    // The centre of the screen can reach every edge of the build area.
     const cameraBoundary: Box3 = useMemo(() => {
-        const boundaryHalfSize: number =
-            SCENE_SURFACE_SIZE / 2 - CAMERA_BOUNDARY_MARGIN;
+        const boundaryHalfSize: number = SCENE_SURFACE_SIZE / 2;
 
         return new Box3(
             new Vector3(-boundaryHalfSize, -1, -boundaryHalfSize),

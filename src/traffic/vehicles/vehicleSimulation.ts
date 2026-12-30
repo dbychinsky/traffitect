@@ -1,3 +1,14 @@
+import {
+    createEmergencyDrive,
+    hasActiveBeacons,
+    isDrivingWithPriority,
+} from '#/traffic/emergency/emergencyDrive';
+import {
+    EmergencyTraffic,
+    type JunctionApproach,
+    type CrossingBody,
+    type PriorityExit,
+} from '#/traffic/emergency/emergencyTraffic';
 import { TrafficAnalytics } from '#/traffic/analytics/trafficAnalytics';
 import type {
     TrafficHistorySample,
@@ -11,6 +22,7 @@ import {
 } from '#/traffic/lanes/laneGraph';
 import type { RoadPoint } from '#/roads/model';
 import type {
+    HeldArrival,
     JunctionCrossingStop,
     JunctionSimulationMetrics,
     TrafficDeadlockGroup,
@@ -77,6 +89,7 @@ import {
     type ReceivingLaneCheck,
 } from '#/traffic/vehicles/vehicleJunctionProgress';
 import {
+    previewVehicleAfterDistance,
     compareVehicleRuntimes,
     completeVehicle,
     findSafePhysicalStepPlan,
@@ -85,6 +98,7 @@ import {
 import {
     getRequiredVehicleCenterDistance,
     getRequiredVehicleStopClearance,
+    limitVehicleStepToDistance,
 } from '#/traffic/vehicles/vehicleMotionPlanning';
 import {
     getAbsoluteLaneProgress,
@@ -148,7 +162,9 @@ import {
     calculateReactionDelay,
     calculateVehicleStepPlan,
     findLeader,
+    getRemainingRouteDistance,
     interpolateVehicle,
+    isWaitingForArrival,
 } from '#/traffic/vehicles/vehicleStepPlanning';
 import {
     isVehicleFootprintOverlapping,
@@ -230,6 +246,9 @@ const STOP_SIGN_COMPLETION_TOLERANCE: number = 0.08;
  * Runs multiple vehicles over immutable routes using shared fixed steps.
  */
 export class VehicleSimulation {
+    private readonly emergencyTraffic: EmergencyTraffic;
+    /** Emergency vehicles that wait at a junction for another one. */
+    private priorityWaits: Map<VehicleId, VehicleId> = new Map();
     private readonly laneChanges: LaneChangeController;
     private simulationOptions: VehicleSimulationOptions;
     private isPausedByUser: boolean = false;
@@ -262,6 +281,8 @@ export class VehicleSimulation {
     private readonly legacyVehicleDimensions: VehicleDimensions | null;
     private readonly defaultRoute: VehicleRoute | null;
     private readonly completedVehicles: Map<VehicleId, Vehicle> = new Map();
+    /** Vehicles that left their route and still block a part of the lane. */
+    private readonly turningOff: Map<VehicleId, VehicleRuntime> = new Map();
     private readonly vehicles: Map<VehicleId, VehicleRuntime> = new Map();
     private readonly vehiclesWaitingForRoute: Set<VehicleId> = new Set();
     private readonly graph: LaneGraph;
@@ -364,6 +385,17 @@ export class VehicleSimulation {
             () => this.simulationSeconds,
             this.congestion,
         );
+        this.emergencyTraffic = new EmergencyTraffic({
+            fixedStepSeconds: this.fixedStepSeconds,
+            getJunctionApproach: (runtime) => this.getJunctionApproach(runtime),
+            graph,
+            onRouteChanged: (runtime) => {
+                if (this.laneChanges.isAutonomousEnabled()) {
+                    this.laneChanges.updateAutonomousTurnRouteIntent(runtime);
+                }
+            },
+            vehicles: this.vehicles,
+        });
         this.junctionCoordinator = new JunctionCoordinator(
             graph,
             this.fixedStepSeconds,
@@ -724,6 +756,9 @@ export class VehicleSimulation {
                 );
             }
         }
+        for (const [vehicleId, runtime] of nextSimulation.vehicles) {
+            runtime.emergency ??= this.vehicles.get(vehicleId)?.emergency;
+        }
         if (this.congestion !== null) {
             nextSimulation.congestion?.restoreFrom(this.congestion);
         }
@@ -824,7 +859,12 @@ export class VehicleSimulation {
             initialSpeed,
             vehicleTypeId ?? this.defaultVehicleTypeId,
         );
+        runtime.isArrivalHeld = trip.waitsForArrival === true;
         runtime.departureHoldSeconds = trip.departureHoldSeconds ?? 0;
+        runtime.departureSpeed = trip.departureSpeed;
+        if (trip.emergency !== undefined) {
+            runtime.emergency = createEmergencyDrive(trip.emergency);
+        }
         if (runtime.currentVehicle.movementState === 'unavailable') {
             this.vehicles.set(vehicleId, runtime);
             this.analytics.forgetVehicle(vehicleId);
@@ -1077,6 +1117,143 @@ export class VehicleSimulation {
     }
 
     /**
+     * Returns the way to the end of the route while a vehicle needs permission
+     * to turn off the road there, or null for all other vehicles.
+     */
+    getHeldArrival(vehicleId: VehicleId): HeldArrival | null {
+        const runtime: VehicleRuntime | undefined =
+            this.vehicles.get(vehicleId);
+        const metrics = runtime?.routePaths.at(-1)?.metrics;
+        if (
+            runtime === undefined ||
+            metrics === undefined ||
+            !isWaitingForArrival(runtime)
+        ) {
+            return null;
+        }
+
+        return {
+            distance: getRemainingRouteDistance(runtime),
+            pose: sampleVehiclePath(metrics, metrics.length),
+            speed: runtime.currentVehicle.speed,
+        };
+    }
+
+    /** Returns the distance to the end of the route, or null without one. */
+    getRemainingDistance(vehicleId: VehicleId): number | null {
+        const runtime: VehicleRuntime | undefined =
+            this.vehicles.get(vehicleId);
+
+        return runtime === undefined
+            ? null
+            : getRemainingRouteDistance(runtime);
+    }
+
+    /** Returns the part of the road that a turning ambulance needs. */
+    getEmergencyTurnArea(vehicleId: VehicleId): VehicleFootprint | null {
+        const runtime: VehicleRuntime | undefined =
+            this.vehicles.get(vehicleId);
+        const turn = runtime?.emergency?.turn ?? null;
+        if (turn === null) return null;
+
+        return {
+            headingRadians: turn.headingRadians,
+            length: turn.halfLength * 2,
+            position: turn.center,
+            width: turn.halfWidth * 2,
+        };
+    }
+
+    /** Sets the exits at which emergency vehicles want to join the road. */
+    setPriorityExits(exits: readonly PriorityExit[]): void {
+        this.emergencyTraffic.setPriorityExits(exits);
+    }
+
+    /** Shows emergency vehicles who is turning off the road or onto it. */
+    setCrossingBodies(bodies: readonly CrossingBody[]): void {
+        this.emergencyTraffic.setCrossingBodies(bodies);
+    }
+
+    /** Returns whether a driver stops before an exit with priority. */
+    isHeldForExit(vehicleId: VehicleId): boolean {
+        return this.vehicles.get(vehicleId)?.isHeldForExit === true;
+    }
+
+    /** Returns whether a driver stands because of an emergency vehicle. */
+    isWaitingForEmergency(vehicleId: VehicleId): boolean {
+        return this.vehicles.get(vehicleId)?.emergencySpeedLimit !== undefined;
+    }
+
+    /**
+     * Returns where a vehicle will be on its route after a distance, or null
+     * for a vehicle that is not on the road.
+     */
+    previewVehicle(vehicleId: VehicleId, distance: number): Vehicle | null {
+        const runtime: VehicleRuntime | undefined =
+            this.vehicles.get(vehicleId);
+
+        return runtime === undefined
+            ? null
+            : previewVehicleAfterDistance(
+                  runtime,
+                  distance,
+                  runtime.currentVehicle.speed,
+              );
+    }
+
+    /**
+     * Lets a vehicle complete its route and turn off the road. Its body still
+     * blocks the lane for some time afterwards.
+     */
+    releaseArrival(vehicleId: VehicleId, turnOffSeconds: number): void {
+        const runtime: VehicleRuntime | undefined =
+            this.vehicles.get(vehicleId);
+        if (runtime === undefined) return;
+
+        runtime.isArrivalHeld = false;
+        runtime.turnOffSeconds = turnOffSeconds;
+    }
+
+    /** Returns all vehicles that others on the same lane have to follow. */
+    private getLaneRuntimes(): ReadonlyMap<VehicleId, VehicleRuntime> {
+        return this.turningOff.size === 0
+            ? this.vehicles
+            : new Map([...this.vehicles, ...this.turningOff]);
+    }
+
+    /** Keeps the body of a completed vehicle on the lane for its turn. */
+    private startTurningOff(runtime: VehicleRuntime): void {
+        const { currentVehicle, turnOffSeconds = 0 } = runtime;
+        if (turnOffSeconds <= 0) return;
+
+        const standing: Vehicle = Object.freeze({
+            ...currentVehicle,
+            movementState: 'paused',
+            speed: 0,
+        });
+        this.turningOff.set(currentVehicle.id, {
+            ...runtime,
+            currentVehicle: standing,
+            departureHoldSeconds: turnOffSeconds,
+            previousVehicle: standing,
+            // A completed route has no current step any more.
+            routeStepIndex: Math.min(
+                runtime.routeStepIndex,
+                runtime.routePaths.length - 1,
+            ),
+        });
+    }
+
+    private updateTurningOff(): void {
+        for (const [vehicleId, runtime] of this.turningOff) {
+            runtime.departureHoldSeconds -= this.fixedStepSeconds;
+            if (runtime.departureHoldSeconds <= 0) {
+                this.turningOff.delete(vehicleId);
+            }
+        }
+    }
+
+    /**
      * Smoothly stops the leading active vehicle without pausing other vehicles.
      */
     stopLeadingVehicle(): VehicleId | null {
@@ -1134,6 +1311,7 @@ export class VehicleSimulation {
             this.vehiclesWaitingForRoute.clear();
             this.completedVehicles.clear();
             this.junctionCoordinator.reset();
+            this.priorityWaits.clear();
             this.blockedExitAdmissionDenials = 0;
             this.deadlockBreakResolutions = 0;
             this.deadlockRecoveryAttempts = 0;
@@ -1227,6 +1405,7 @@ export class VehicleSimulation {
                 turnSignal === null;
 
             signals.set(vehicle.id, {
+                beacons: hasActiveBeacons(runtime.emergency),
                 brakeLights:
                     vehicle.speed <= STANDSTILL_SPEED ||
                     runtime.previousVehicle.speed - vehicle.speed >
@@ -1252,6 +1431,13 @@ export class VehicleSimulation {
     ): TurnSignalSide | null {
         if (runtime.laneChange !== null) {
             return runtime.laneChange.direction;
+        }
+        if (runtime.isMakingRoom === true) return 'right';
+        if (
+            runtime.passedEmergencyId !== undefined ||
+            runtime.emergency?.phase === 'turning'
+        ) {
+            return 'left';
         }
 
         const vehicle: Vehicle = runtime.currentVehicle;
@@ -1624,6 +1810,8 @@ export class VehicleSimulation {
         restoredRuntime.discretionaryLaneChangeCooldownSeconds =
             runtime.discretionaryLaneChangeCooldownSeconds;
         restoredRuntime.departureHoldSeconds = runtime.departureHoldSeconds;
+        restoredRuntime.departureSpeed = runtime.departureSpeed;
+        restoredRuntime.isArrivalHeld = runtime.isArrivalHeld;
         restoredRuntime.reactionDelayRemainingSeconds =
             runtime.reactionDelayRemainingSeconds;
         restoredRuntime.standstillSeconds = runtime.standstillSeconds;
@@ -1918,10 +2106,12 @@ export class VehicleSimulation {
         this.laneChanges.prepareTrafficDistributionLaneChanges();
         this.laneChanges.prepareDiscretionaryOvertakes();
 
-        const plans: Map<VehicleId, VehicleStepPlan> = new Map();
+        const plans: Map<VehicleId, VehicleStepPlan> =
+            this.emergencyTraffic.prepareStep();
         const visitingVehicleIds: Set<VehicleId> = new Set();
         const junctionStopDistances: ReadonlyMap<VehicleId, number> =
             this.createJunctionStopDistances();
+        this.holdWaitingPriorityVehicles(plans, junctionStopDistances);
         const laneChangeContext = createLaneChangeFollowingContext(
             this.graph,
             this.vehicles,
@@ -1929,7 +2119,7 @@ export class VehicleSimulation {
         );
 
         const pathIndex: VehiclePathIndex = createVehiclePathIndex(
-            this.vehicles,
+            this.getLaneRuntimes(),
         );
         for (const runtime of this.vehicles.values()) {
             if (runtime.currentVehicle.movementState !== 'running') {
@@ -2015,10 +2205,22 @@ export class VehicleSimulation {
             }
         }
 
+        for (const vehicleId of this.emergencyTraffic.finishStep()) {
+            const runtime: VehicleRuntime | undefined =
+                this.vehicles.get(vehicleId);
+            if (runtime === undefined) continue;
+            runtime.currentVehicle = completeVehicle(runtime.currentVehicle);
+            completedVehicleIds.push(vehicleId);
+            this.completedVehicles.set(vehicleId, runtime.currentVehicle);
+        }
         this.laneChanges.activateReadyLaneChanges();
         this.rerouteWaitingVehicles(plans);
 
+        this.updateTurningOff();
         for (const vehicleId of completedVehicleIds) {
+            const runtime: VehicleRuntime | undefined =
+                this.vehicles.get(vehicleId);
+            if (runtime !== undefined) this.startTurningOff(runtime);
             this.vehicles.delete(vehicleId);
             this.laneChanges.forgetVehicle(vehicleId);
             this.analytics.completeTrip(vehicleId, this.simulationSeconds);
@@ -2296,7 +2498,7 @@ export class VehicleSimulation {
             );
 
         const pathIndex: VehiclePathIndex = createVehiclePathIndex(
-            this.vehicles,
+            this.getLaneRuntimes(),
         );
         for (const runtime of stalledRuntimes) {
             const dependencies: Map<string, VehicleBlockingDependency> =
@@ -2387,17 +2589,28 @@ export class VehicleSimulation {
      */
     private updateReactionDelays(): void {
         const pathIndex: VehiclePathIndex = createVehiclePathIndex(
-            this.vehicles,
+            this.getLaneRuntimes(),
         );
         for (const runtime of this.vehicles.values()) {
             if (runtime.currentVehicle.movementState !== 'running') {
                 continue;
             }
 
+            const isJoiningRoad: boolean = runtime.departureHoldSeconds > 0;
             runtime.departureHoldSeconds = Math.max(
                 0,
                 runtime.departureHoldSeconds - this.fixedStepSeconds,
             );
+            if (
+                isJoiningRoad &&
+                runtime.departureHoldSeconds === 0 &&
+                runtime.departureSpeed !== undefined
+            ) {
+                runtime.currentVehicle = Object.freeze({
+                    ...runtime.currentVehicle,
+                    speed: runtime.departureSpeed,
+                });
+            }
             const leader: VehicleLeader | null = findLeader(runtime, pathIndex);
 
             if (leader === null) {
@@ -2439,7 +2652,10 @@ export class VehicleSimulation {
             ) {
                 continue;
             }
-            if (!plans.has(runtime.currentVehicle.id)) {
+            if (
+                !plans.has(runtime.currentVehicle.id) ||
+                hasActiveBeacons(runtime.emergency)
+            ) {
                 continue;
             }
 
@@ -2508,7 +2724,7 @@ export class VehicleSimulation {
 
         const leader: VehicleLeader | null = findLeader(
             runtime,
-            createVehiclePathIndex(this.vehicles),
+            createVehiclePathIndex(this.getLaneRuntimes()),
         );
         const previousPath: VehicleRoutePath | undefined =
             runtime.routePaths[runtime.routeStepIndex - 1];
@@ -2631,6 +2847,7 @@ export class VehicleSimulation {
         const junctionVehicles: JunctionVehicleState[] = [];
         const junctionStatesByVehicleId: Map<VehicleId, JunctionVehicleState> =
             new Map();
+        const priorityStates: JunctionVehicleState[] = [];
 
         for (const runtime of this.vehicles.values()) {
             const nextPath: VehicleRoutePath | undefined =
@@ -2643,10 +2860,17 @@ export class VehicleSimulation {
                         : null,
                 );
 
+            if (state !== null && isDrivingWithPriority(runtime.emergency)) {
+                priorityStates.push(state);
+            }
+
             // A driver that holds for another lane does not claim the junction,
             // so nobody yields to it until it is ready to enter.
+            // An emergency vehicle does not wait for its turn at a junction.
             if (
                 state !== null &&
+                (state.isInConnection ||
+                    !isDrivingWithPriority(runtime.emergency)) &&
                 (state.isInConnection ||
                     state.isCommittedToEntry === true ||
                     this.laneChanges.getMandatoryTurnWaitDistance(
@@ -2672,11 +2896,15 @@ export class VehicleSimulation {
                 blockedConnectionIds,
                 jammedConnectionIds,
             );
-        const ringHeldVehicleIds: ReadonlySet<VehicleId> =
-            this.updateAdmittedVehicles(
+        const heldVehicleIds: ReadonlySet<VehicleId> = new Set([
+            ...this.updateAdmittedVehicles(
                 junctionStatesByVehicleId,
                 admission.yieldingVehicleIds,
-            );
+            ),
+            ...this.findVehiclesOutsideReservedJunctions(
+                junctionStatesByVehicleId,
+            ),
+        ]);
         this.priorityCycleResolutions += admission.priorityCycleResolutions;
         this.deadlockBreakResolutions += admission.deadlockBreakResolutions;
         this.updateCourtesySignalState(admission);
@@ -2687,6 +2915,10 @@ export class VehicleSimulation {
                 blockedConnectionIds.has(vehicle.connectionId),
         ).length;
         const stopDistances: Map<VehicleId, number> = new Map();
+        const waitingPriorityStates: ReadonlyMap<
+            VehicleId,
+            JunctionVehicleState
+        > = this.findWaitingPriorityStates(priorityStates);
 
         for (const runtime of this.vehicles.values()) {
             const vehicle: Vehicle = runtime.currentVehicle;
@@ -2702,15 +2934,17 @@ export class VehicleSimulation {
                 continue;
             }
             const junctionState: JunctionVehicleState | undefined =
-                junctionStatesByVehicleId.get(vehicle.id);
+                junctionStatesByVehicleId.get(vehicle.id) ??
+                waitingPriorityStates.get(vehicle.id);
             const isMandatoryStop: boolean =
                 junctionState?.approachControl === 'stop' &&
                 junctionState.hasCompletedStop !== true;
 
             if (
                 !isMandatoryStop &&
+                !waitingPriorityStates.has(vehicle.id) &&
                 !admission.yieldingVehicleIds.has(vehicle.id) &&
-                !ringHeldVehicleIds.has(vehicle.id)
+                !heldVehicleIds.has(vehicle.id)
             ) {
                 continue;
             }
@@ -2735,6 +2969,144 @@ export class VehicleSimulation {
         }
 
         return stopDistances;
+    }
+
+    /**
+     * Emergency vehicles do not wait for their turn, so two of them could meet
+     * in a junction and block each other for good. The one that is inside goes
+     * first, then one that pulls out of a site, because it joins the road too
+     * fast to stop, then the closer one. The other one waits for it, and the
+     * order stays until the first one has left the junction.
+     */
+    private findWaitingPriorityStates(
+        states: readonly JunctionVehicleState[],
+    ): ReadonlyMap<VehicleId, JunctionVehicleState> {
+        const near = states.filter(({ isDistant }) => isDistant !== true);
+        const getRank = ({ id, isInConnection }: JunctionVehicleState) => {
+            if (isInConnection) return 0;
+
+            return (this.vehicles.get(id)?.departureHoldSeconds ?? 0) > 0
+                ? 1
+                : 2;
+        };
+        const isAhead = (
+            other: JunctionVehicleState,
+            state: JunctionVehicleState,
+        ): boolean => {
+            if (this.priorityWaits.get(other.id) === state.id) return false;
+            const gap: number =
+                getRank(state) - getRank(other) ||
+                (state.approachDistance ?? 0) - (other.approachDistance ?? 0);
+
+            return gap > 0 || (gap === 0 && other.id < state.id);
+        };
+        const waiting: Map<VehicleId, JunctionVehicleState> = new Map();
+        const waits: Map<VehicleId, VehicleId> = new Map();
+
+        for (const state of near) {
+            if (state.isInConnection) continue;
+
+            const conflicting = near.filter(
+                (other) =>
+                    other !== state &&
+                    this.junctionCoordinator.haveConflict(
+                        state.connectionId,
+                        other.connectionId,
+                    ),
+            );
+            const leader =
+                conflicting.find(
+                    ({ id }) => this.priorityWaits.get(state.id) === id,
+                ) ?? conflicting.find((other) => isAhead(other, state));
+            if (leader === undefined) continue;
+
+            waiting.set(state.id, state);
+            waits.set(state.id, leader.id);
+            this.priorityWaits.set(state.id, leader.id);
+        }
+        this.priorityWaits = waits;
+
+        return waiting;
+    }
+
+    /**
+     * Vehicles with priority are planned before the junction rules, so their
+     * wait for another one limits their plans here.
+     */
+    private holdWaitingPriorityVehicles(
+        plans: Map<VehicleId, VehicleStepPlan>,
+        stopDistances: ReadonlyMap<VehicleId, number>,
+    ): void {
+        for (const vehicleId of this.priorityWaits.keys()) {
+            const plan: VehicleStepPlan | undefined = plans.get(vehicleId);
+            const distance: number | undefined = stopDistances.get(vehicleId);
+            const runtime: VehicleRuntime | undefined =
+                this.vehicles.get(vehicleId);
+            if (
+                plan === undefined ||
+                distance === undefined ||
+                runtime === undefined
+            ) {
+                continue;
+            }
+
+            plans.set(
+                vehicleId,
+                limitVehicleStepToDistance(
+                    runtime.currentVehicle,
+                    plan.travelDistance,
+                    plan.nextSpeed,
+                    distance,
+                    this.fixedStepSeconds,
+                ),
+            );
+        }
+    }
+
+    /** Returns the drivers who wait while an emergency vehicle crosses. */
+    private findVehiclesOutsideReservedJunctions(
+        statesByVehicleId: ReadonlyMap<VehicleId, JunctionVehicleState>,
+    ): readonly VehicleId[] {
+        const reservedNodes = this.emergencyTraffic.getReservedNodes();
+        if (reservedNodes.size === 0) return [];
+
+        return [...statesByVehicleId.values()]
+            .filter(
+                ({ connectionId, id, isCommittedToEntry, isInConnection }) => {
+                    const runtime: VehicleRuntime | undefined =
+                        this.vehicles.get(id);
+
+                    return (
+                        runtime !== undefined &&
+                        !isInConnection &&
+                        isCommittedToEntry !== true &&
+                        this.junctionCoordinator.hasConflicts(connectionId) &&
+                        this.emergencyTraffic.mustKeepJunctionFree(
+                            runtime,
+                            reservedNodes,
+                        )
+                    );
+                },
+            )
+            .map(({ id }) => id);
+    }
+
+    private getJunctionApproach(runtime: VehicleRuntime): JunctionApproach {
+        const state: JunctionVehicleState | null =
+            this.createJunctionStateForRuntime(runtime);
+        if (
+            state === null ||
+            state.isInConnection ||
+            !this.junctionCoordinator.hasConflicts(state.connectionId)
+        ) {
+            return 'none';
+        }
+
+        return (state.approachControl ?? null) !== null ||
+            state.signalAdmission === 'stopped' ||
+            state.signalAdmission === 'right-on-red'
+            ? 'controlled'
+            : 'clear';
     }
 
     /**

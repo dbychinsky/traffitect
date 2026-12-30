@@ -17,6 +17,10 @@ export interface ParkingPath {
 
 /** Length of the turn between the aisle of a lot and a space. */
 const AISLE_TURN_DISTANCE: number = 0.6;
+/** The front of the longest vehicle stays off the road while it waits. */
+const EXIT_STOP_DISTANCE: number = 0.55;
+/** Way from the entrance to the turn into the lane of the doors. */
+const ENTRANCE_TURN_DISTANCE: number = 1.3;
 const HANDLE_SHARE: number = 0.45;
 const LEG_STEP_COUNT: number = 12;
 
@@ -28,40 +32,98 @@ export function createArrivalPath(
     place: ParkingPlace,
     { aisle, pose }: ParkingSpace,
 ): ParkingPath {
-    return createPath(
-        aisle === null
-            ? createLeg(lanePose, pose)
-            : [
-                  ...createLeg(lanePose, place.entrance),
-                  ...createLeg(
-                      place.entrance,
-                      movePose(aisle, -AISLE_TURN_DISTANCE),
-                  ),
-                  ...createLeg(movePose(aisle, -AISLE_TURN_DISTANCE), pose),
-              ],
-    );
+    if (aisle === null) return createPath(createLeg(lanePose, pose));
+
+    const entrance: ParkingPose = moveRight(place.entrance, place.laneOffset);
+    const turn: ParkingPose = getSpaceTurn(place, aisle);
+
+    return createPath([
+        ...createLeg(lanePose, entrance),
+        ...createLeg(entrance, turn),
+        ...createLeg(turn, pose),
+    ]);
+}
+
+/**
+ * Creates the way from a lane to the doors of a building beside the aisle. The
+ * waypoint is the start of the lane that leads to them.
+ */
+export function createUnloadingPath(
+    lanePose: ParkingPose,
+    place: ParkingPlace,
+    { doors, waypoint }: UnloadingWay,
+): ParkingPath {
+    const turn: ParkingPose = getEntranceTurn(place);
+
+    return createPath([
+        ...createLeg(lanePose, moveRight(place.entrance, place.laneOffset)),
+        ...createLeg(moveRight(place.entrance, place.laneOffset), turn),
+        ...createLeg(turn, waypoint),
+        ...createLeg(waypoint, doors),
+    ]);
+}
+
+/** Creates the way from the doors back into the aisle and to a space. */
+export function createUnloadedPath(
+    place: ParkingPlace,
+    { aisle, pose }: ParkingSpace,
+    { doors, waypoint }: UnloadingWay,
+): ParkingPath | null {
+    if (aisle === null) return null;
+
+    const entranceTurn: ParkingPose = getEntranceTurn(place);
+    const turn: ParkingPose = getSpaceTurn(place, aisle);
+
+    return createPath([
+        ...createLeg(waypoint, doors).reverse(),
+        ...createLeg(entranceTurn, waypoint).reverse(),
+        ...createLeg(entranceTurn, turn),
+        ...createLeg(turn, pose),
+    ]);
+}
+
+/** Describes the lane that leads to the doors of a building. */
+export interface UnloadingWay {
+    readonly doors: ParkingPose;
+    readonly waypoint: ParkingPose;
+}
+
+/** Returns the place in the aisle from which a vehicle turns to the doors. */
+function getEntranceTurn({ entrance, laneOffset }: ParkingPlace): ParkingPose {
+    return moveRight(movePose(entrance, ENTRANCE_TURN_DISTANCE), laneOffset);
+}
+
+/** Returns the place in the aisle from which a vehicle turns into a space. */
+function getSpaceTurn(place: ParkingPlace, aisle: ParkingPose): ParkingPose {
+    return moveRight(movePose(aisle, -AISLE_TURN_DISTANCE), place.laneOffset);
 }
 
 /**
  * Creates the way out of a space of a lot to its entrance.
  *
  * The vehicle backs into the aisle and continues forward. Returns null for a
- * space directly beside the road.
+ * space directly beside the road. Waypoints lead to an exit away from the
+ * aisle.
  */
 export function createLotExitPath(
     place: ParkingPlace,
     { aisle, pose }: ParkingSpace,
+    waypoints: readonly ParkingPose[] = [],
 ): ParkingPath | null {
     if (aisle === null) return null;
 
-    const outward: ParkingPose = movePose(
-        turnAround(aisle),
-        -AISLE_TURN_DISTANCE,
+    const outward: ParkingPose = moveRight(
+        movePose(turnAround(aisle), -AISLE_TURN_DISTANCE),
+        place.laneOffset,
     );
+
+    const stops: readonly ParkingPose[] = [...waypoints, getExitPose(place)];
 
     return createPath([
         ...createLeg(outward, pose).reverse(),
-        ...createLeg(outward, turnAround(place.entrance)),
+        ...stops.flatMap((stop, index) =>
+            createLeg(index === 0 ? outward : stops[index - 1], stop),
+        ),
     ]);
 }
 
@@ -78,8 +140,55 @@ export function createDeparturePath(
     return createPath(
         aisle === null
             ? createLeg(lanePose, pose).reverse()
-            : createLeg(turnAround(place.entrance), lanePose),
+            : createLeg(getExitPose(place), lanePose),
     );
+}
+
+/** Continues one path with another one, from a share of the first path. */
+export function joinPaths(
+    first: ParkingPath,
+    share: number,
+    second: ParkingPath,
+): ParkingPath {
+    const distance: number = share * first.length;
+
+    return createPath([
+        sampleParkingPath(first, share),
+        ...first.poses.filter(
+            (_, index) => first.poseDistances[index] > distance,
+        ),
+        ...second.poses,
+    ]);
+}
+
+/**
+ * Creates a turn in three moves on a two-lane road: forward to the left,
+ * back, and forward into the opposite lane.
+ */
+export function createTurnAroundPath(
+    start: ParkingPose,
+    end: ParkingPose,
+): ParkingPath {
+    const { headingRadians, position } = start;
+    const forward: RoadPoint = {
+        x: Math.cos(headingRadians),
+        z: Math.sin(headingRadians),
+    };
+    const place = (ahead: number, left: number, turn: number): ParkingPose => ({
+        headingRadians: headingRadians - turn,
+        position: {
+            x: position.x + forward.x * ahead + forward.z * left,
+            z: position.z + forward.z * ahead - forward.x * left,
+        },
+    });
+    const across: ParkingPose = place(0.62, 0.36, (Math.PI * 65) / 180);
+    const back: ParkingPose = place(0.62, 0.16, (Math.PI * 115) / 180);
+
+    return createPath([
+        ...createLeg(start, across),
+        ...createLeg(back, across).reverse(),
+        ...createLeg(back, end),
+    ]);
 }
 
 /**
@@ -162,6 +271,26 @@ function movePose(pose: ParkingPose, distance: number): ParkingPose {
         position: {
             x: position.x + Math.cos(headingRadians) * distance,
             z: position.z + Math.sin(headingRadians) * distance,
+        },
+    };
+}
+
+/** Returns the place at which a vehicle waits for a gap on the road. */
+function getExitPose({ entrance, laneOffset }: ParkingPlace): ParkingPose {
+    return moveRight(
+        movePose(turnAround(entrance), -EXIT_STOP_DISTANCE),
+        laneOffset,
+    );
+}
+
+function moveRight(pose: ParkingPose, distance: number): ParkingPose {
+    const { headingRadians, position } = pose;
+
+    return {
+        headingRadians,
+        position: {
+            x: position.x - Math.sin(headingRadians) * distance,
+            z: position.z + Math.cos(headingRadians) * distance,
         },
     };
 }

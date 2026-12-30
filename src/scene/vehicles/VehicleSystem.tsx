@@ -90,6 +90,10 @@ import {
 } from '#/traffic/signals/trafficSignalPresentation';
 import type { CalculatedRoute, RoutingResult } from '#/traffic/routing/model';
 import type { Vehicle } from '#/traffic/vehicles/vehicleModel';
+import { resolveAddresses } from '#/scenery/addresses';
+import { resolveEmergencyVehicles } from '#/scenery/emergencyVehicles';
+import { EmergencyDispatch } from '#/traffic/emergency/emergencyDispatch';
+import type { DisplayedVehicle } from '#/traffic/parking/townTraffic';
 import {
     ScenarioTrafficDemandSession,
     type ScenarioTrafficDemandSnapshot,
@@ -162,6 +166,9 @@ export function VehicleSystem(): ReactElement {
         [network],
     );
     const laneGraphRef: RefObject<LaneGraph> = useRef(laneGraph);
+    const scenery = useRoadEditorStore((state) => state.scenery);
+    const emergencyDispatchRef: RefObject<EmergencyDispatch | null> =
+        useRef<EmergencyDispatch | null>(null);
     const statisticsPublisher: TrafficStatisticsPublisher = useMemo(
         () => new TrafficStatisticsPublisher(),
         [],
@@ -169,7 +176,19 @@ export function VehicleSystem(): ReactElement {
 
     useEffect(() => {
         laneGraphRef.current = laneGraph;
-    }, [laneGraph]);
+        emergencyDispatchRef.current?.updateNetwork(network, laneGraph);
+    }, [laneGraph, network]);
+
+    useEffect(() => {
+        emergencyDispatchRef.current = new EmergencyDispatch(
+            useRoadEditorStore.getState().network,
+            laneGraphRef.current,
+            resolveEmergencyVehicles(scenery),
+            resolveAddresses(scenery),
+            scenario.trafficDemand.seed,
+            scenery,
+        );
+    }, [scenario, scenery]);
 
     useEffect(() => {
         if (gameMode !== 'scenario') {
@@ -385,6 +404,7 @@ export function VehicleSystem(): ReactElement {
             automaticTrafficGeneratorRef,
             scenarioDemandSessionRef,
         );
+        if (command.type === 'reset') emergencyDispatchRef.current?.reset();
         statisticsPublisher.requestUpdate();
     }, [command, statisticsPublisher]);
 
@@ -410,8 +430,11 @@ export function VehicleSystem(): ReactElement {
                 : 0;
             updateVehicleMeshes(
                 vehicleModelPool,
-                scenarioDemandSessionRef.current?.getDisplayedVehicles([]) ??
+                getDisplayedVehicles(
                     [],
+                    scenarioDemandSessionRef.current,
+                    emergencyDispatchRef.current,
+                ),
                 new Map(),
                 0,
                 state.camera,
@@ -446,6 +469,12 @@ export function VehicleSystem(): ReactElement {
             useVehicleDemoStore.getState().status === 'paused'
                 ? 0
                 : elapsedSeconds,
+        );
+        updateEmergencyDispatch(
+            emergencyDispatchRef.current,
+            scenarioDemandSessionRef.current,
+            simulation,
+            elapsedSeconds,
         );
         recordTraversedConnections(
             simulation.getVehicles(),
@@ -503,9 +532,11 @@ export function VehicleSystem(): ReactElement {
             : 0;
         updateVehicleMeshes(
             vehicleModelPool,
-            scenarioDemandSessionRef.current?.getDisplayedVehicles(
+            getDisplayedVehicles(
                 simulation.getInterpolatedVehicles(),
-            ) ?? simulation.getInterpolatedVehicles(),
+                scenarioDemandSessionRef.current,
+                emergencyDispatchRef.current,
+            ),
             simulation.getVehicleSignals(),
             state.clock.elapsedTime,
             state.camera,
@@ -530,6 +561,35 @@ export function VehicleSystem(): ReactElement {
     });
 
     return <primitive object={vehicleModelPool.group} dispose={null} />;
+}
+
+/** Adds the vehicles that stand or move beside the road. */
+function getDisplayedVehicles(
+    vehicles: readonly Vehicle[],
+    session: ScenarioTrafficDemandSession | null,
+    dispatch: EmergencyDispatch | null,
+): readonly DisplayedVehicle[] {
+    const townVehicles: readonly DisplayedVehicle[] =
+        session?.getDisplayedVehicles(vehicles) ?? vehicles;
+
+    return dispatch?.getDisplayedVehicles(townVehicles) ?? townVehicles;
+}
+
+function updateEmergencyDispatch(
+    dispatch: EmergencyDispatch | null,
+    session: ScenarioTrafficDemandSession | null,
+    simulation: VehicleSimulation,
+    elapsedSeconds: number,
+): void {
+    const { automaticTrafficEnabled, status } = useVehicleDemoStore.getState();
+    if (dispatch === null || status === 'paused') return;
+
+    dispatch.update(simulation, {
+        acceptsCalls: automaticTrafficEnabled,
+        elapsedSeconds,
+        siteBodies: session?.getSiteBodies() ?? [],
+    });
+    session?.setOtherSiteBodies(dispatch.getSiteBodies());
 }
 
 /**

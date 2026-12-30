@@ -60,6 +60,7 @@ export function addBodyDetails(
     addMirrors(context);
 
     switch (shell.style.id) {
+        case 'ambulance':
         case 'bus':
         case 'truck':
             break;
@@ -75,6 +76,10 @@ export function addBodyDetails(
             addRearSpoiler(context);
             addAntenna(context);
             break;
+        case 'police-suv':
+            addRearSpoiler(context);
+            break;
+        case 'police-sedan':
         case 'sedan':
             addBootLid(context);
             addAntenna(context);
@@ -219,15 +224,17 @@ function addDoors({ shell, surface }: DetailContext): void {
             width: SEAM_WIDTH,
         });
     const last: number = edges.length - 1;
-    const isVan: boolean = style.id === 'van';
+    /** The doors end before the rear wheel arch. */
+    const hasStraightDoors: boolean =
+        style.id === 'ambulance' || style.id === 'van';
 
     edges.forEach((edge, index) => {
         const x: number = edge * length;
         const top: number =
-            isVan && index > 0
+            hasStraightDoors && index > 0
                 ? getRoofEdge(x) - 0.006
                 : getSection(x).belt - 0.001;
-        if (index < last || isVan) {
+        if (index < last || hasStraightDoors) {
             line(
                 getSideHeights(x, bottom, top).map((y): SurfacePoint => [x, y]),
             );
@@ -259,7 +266,7 @@ function addDoors({ shell, surface }: DetailContext): void {
         ]);
     });
 
-    const rearEnd: number = isVan
+    const rearEnd: number = hasStraightDoors
         ? edges[last] * length
         : style.axles[1] * length + style.wheelRadius + ARCH_GAP + 0.0125;
     line([

@@ -8,9 +8,13 @@ This document describes the signal core and the current signals.
 
 Implemented:
 
-- Turn signals for left and right turns.
+- Turn signals for left and right turns, also for vehicles that turn off the
+  road to a site or join it from one.
 - Brake lights.
 - Headlight flash of a vehicle that lets a long-waiting vehicle go first.
+- Red and white beacons of an ambulance and red and blue beacons of a patrol car
+  with a call, see
+  [Emergency Vehicles](emergency-vehicles.md).
 - Head and tail light state.
   Both are on for every active vehicle.
 
@@ -60,6 +64,20 @@ The signal belongs to the next left or right movement of the vehicle route.
 A straight movement never signals.
 The signal side is the side of the turn.
 
+### Entering and leaving a site
+
+Parking lots, driveways, and other sites are not part of the lane graph, so
+`src/traffic/parking/siteSignals.ts` sets these signals.
+
+- A vehicle that turns off the road signals the side of the place from 3 units
+  before the turn until it is 1.8 units away from the lane.
+- A vehicle that leaves signals toward the direction in which it joins the road,
+  while it waits at the exit of a lot and until it is in its lane.
+- A patrol car that pulls out of its post signals left.
+
+`TownTraffic` and `EmergencyDispatch` add the side to the displayed vehicle, and
+the renderer shows it instead of the route signal.
+
 ## Experimental lane-change signals
 
 An explicit lane-change request activates the indicator for 0.5 simulated
@@ -89,6 +107,12 @@ The simulation keeps the remaining flash time of each vehicle.
 
 Two bright lamps over the headlights blink at 3 Hz, faster than a turn signal.
 They are lit during the first half of each period.
+
+## Beacons
+
+The red lights on the two sides alternate with double flashes, and the white
+light in the middle has its own rhythm.
+A soft glow keeps them visible from above and at every detail level.
 
 ## Limitations
 

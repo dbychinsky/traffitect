@@ -1,0 +1,922 @@
+{
+    "format": "traffitect-map",
+    "version": 1,
+    "kind": "scenario",
+    "scenario": {
+        "id": "new-town",
+        "name": "New Town",
+        "description": "The start of a town. A narrow main street leads from the highway to a crossing with a department store, a medical center, the police, and the fire station.",
+        "trafficLocations": [
+            {
+                "id": "highway-north",
+                "displayName": "Highway north",
+                "type": "external-connection",
+                "accessPoints": [
+                    {
+                        "nodeId": "highway-south-start",
+                        "segmentId": "highway-south-1"
+                    },
+                    {
+                        "nodeId": "highway-north-end",
+                        "segmentId": "highway-north-2"
+                    }
+                ],
+                "capabilities": {
+                    "canArrive": true,
+                    "canDepart": true
+                }
+            },
+            {
+                "id": "highway-south",
+                "displayName": "Highway south",
+                "type": "external-connection",
+                "accessPoints": [
+                    {
+                        "nodeId": "highway-north-start",
+                        "segmentId": "highway-north-1"
+                    },
+                    {
+                        "nodeId": "highway-south-end",
+                        "segmentId": "highway-south-2"
+                    }
+                ],
+                "capabilities": {
+                    "canArrive": true,
+                    "canDepart": true
+                }
+            },
+            {
+                "id": "commerce",
+                "displayName": "Shops and services",
+                "type": "employment",
+                "accessPoints": [],
+                "parkingIds": [
+                    "parking-lot-1",
+                    "medical-center-1",
+                    "police-station-1"
+                ],
+                "capabilities": {
+                    "canArrive": true,
+                    "canDepart": true
+                }
+            }
+        ],
+        "trafficRelationships": [
+            {
+                "id": "highway-north-to-commerce",
+                "originLocationId": "highway-north",
+                "destinationLocationId": "commerce",
+                "kind": "limited-reverse",
+                "weight": 7
+            },
+            {
+                "id": "highway-south-to-commerce",
+                "originLocationId": "highway-south",
+                "destinationLocationId": "commerce",
+                "kind": "limited-reverse",
+                "weight": 7
+            },
+            {
+                "id": "highway-north-to-highway-south",
+                "originLocationId": "highway-north",
+                "destinationLocationId": "highway-south",
+                "kind": "limited-background",
+                "weight": 10
+            },
+            {
+                "id": "highway-south-to-highway-north",
+                "originLocationId": "highway-south",
+                "destinationLocationId": "highway-north",
+                "kind": "limited-background",
+                "weight": 10
+            }
+        ],
+        "trafficDemand": {
+            "maximumPendingTrips": 64,
+            "seed": 2024
+        },
+        "camera": {
+            "position": [-20, 84, 62],
+            "target": [-20, 0, 6]
+        }
+    },
+    "network": {
+        "nodes": [
+            {
+                "id": "highway-south-start",
+                "point": {
+                    "x": -84,
+                    "z": -100
+                }
+            },
+            {
+                "id": "highway-south-main",
+                "point": {
+                    "x": -84,
+                    "z": 0
+                }
+            },
+            {
+                "id": "highway-south-end",
+                "point": {
+                    "x": -84,
+                    "z": 100
+                }
+            },
+            {
+                "id": "highway-north-start",
+                "point": {
+                    "x": -76,
+                    "z": 100
+                }
+            },
+            {
+                "id": "highway-north-main",
+                "point": {
+                    "x": -76,
+                    "z": 0
+                }
+            },
+            {
+                "id": "highway-north-end",
+                "point": {
+                    "x": -76,
+                    "z": -100
+                }
+            },
+            {
+                "id": "center",
+                "point": {
+                    "x": 0,
+                    "z": 0
+                }
+            },
+            {
+                "id": "main-east-end",
+                "point": {
+                    "x": 40,
+                    "z": 0
+                }
+            },
+            {
+                "id": "central-north-end",
+                "point": {
+                    "x": 0,
+                    "z": -40
+                }
+            },
+            {
+                "id": "central-south-end",
+                "point": {
+                    "x": 0,
+                    "z": 63
+                }
+            }
+        ],
+        "segments": [
+            {
+                "id": "highway-south-1",
+                "startNodeId": "highway-south-start",
+                "endNodeId": "highway-south-main",
+                "profile": "highway",
+                "speedLimit": 45
+            },
+            {
+                "id": "highway-south-2",
+                "startNodeId": "highway-south-main",
+                "endNodeId": "highway-south-end",
+                "profile": "highway",
+                "speedLimit": 45
+            },
+            {
+                "id": "highway-north-1",
+                "startNodeId": "highway-north-start",
+                "endNodeId": "highway-north-main",
+                "profile": "highway",
+                "speedLimit": 45
+            },
+            {
+                "id": "highway-north-2",
+                "startNodeId": "highway-north-main",
+                "endNodeId": "highway-north-end",
+                "profile": "highway",
+                "speedLimit": 45
+            },
+            {
+                "id": "main-1",
+                "startNodeId": "highway-south-main",
+                "endNodeId": "highway-north-main",
+                "profile": "two-lane",
+                "speedLimit": 35
+            },
+            {
+                "id": "main-2",
+                "startNodeId": "highway-north-main",
+                "endNodeId": "center",
+                "profile": "two-lane",
+                "speedLimit": 35
+            },
+            {
+                "id": "main-3",
+                "startNodeId": "center",
+                "endNodeId": "main-east-end",
+                "profile": "two-lane",
+                "speedLimit": 35
+            },
+            {
+                "id": "central-1",
+                "startNodeId": "central-north-end",
+                "endNodeId": "center",
+                "profile": "two-lane",
+                "speedLimit": 30
+            },
+            {
+                "id": "central-2",
+                "startNodeId": "center",
+                "endNodeId": "central-south-end",
+                "profile": "two-lane",
+                "speedLimit": 30
+            }
+        ],
+        "trafficSigns": [
+            {
+                "headingRadians": 0,
+                "id": "traffic-sign:highway-north-main:main-1",
+                "nodeId": "highway-north-main",
+                "position": {
+                    "x": -77.7875,
+                    "z": 0.805
+                },
+                "segmentId": "main-1",
+                "type": "stop"
+            },
+            {
+                "headingRadians": 3.141592653589793,
+                "id": "traffic-sign:highway-north-main:main-2",
+                "nodeId": "highway-north-main",
+                "position": {
+                    "x": -74.2125,
+                    "z": -0.805
+                },
+                "segmentId": "main-2",
+                "type": "stop"
+            },
+            {
+                "headingRadians": 3.141592653589793,
+                "id": "traffic-sign:highway-south-main:main-1",
+                "nodeId": "highway-south-main",
+                "position": {
+                    "x": -82.2125,
+                    "z": -0.805
+                },
+                "segmentId": "main-1",
+                "type": "stop"
+            },
+            {
+                "headingRadians": 1.5707963267948966,
+                "id": "traffic-sign:center:central-1",
+                "nodeId": "center",
+                "position": {
+                    "x": -0.805,
+                    "z": -1.475
+                },
+                "segmentId": "central-1",
+                "type": "stop"
+            },
+            {
+                "headingRadians": -1.5707963267948966,
+                "id": "traffic-sign:center:central-2",
+                "nodeId": "center",
+                "position": {
+                    "x": 0.805,
+                    "z": 1.475
+                },
+                "segmentId": "central-2",
+                "type": "stop"
+            }
+        ]
+    },
+    "depots": [],
+    "scenery": [
+        {
+            "id": "medical-center-1",
+            "kind": "medical-center",
+            "position": {
+                "x": 6.6,
+                "z": 4.9
+            },
+            "rotationRadians": 0,
+            "variant": 0
+        },
+        {
+            "id": "station-apron-1",
+            "kind": "station-apron",
+            "position": {
+                "x": 8.95,
+                "z": 1.35
+            },
+            "rotationRadians": 0,
+            "variant": 1
+        },
+        {
+            "id": "station-apron-2",
+            "kind": "station-apron",
+            "position": {
+                "x": 3.45,
+                "z": 1.35
+            },
+            "rotationRadians": 0,
+            "variant": 1
+        },
+        {
+            "id": "fire-station-1",
+            "kind": "fire-station",
+            "position": {
+                "x": -4.2,
+                "z": 3.8
+            },
+            "rotationRadians": 0,
+            "variant": 0
+        },
+        {
+            "id": "station-apron-3",
+            "kind": "station-apron",
+            "position": {
+                "x": -4.2,
+                "z": 1.35
+            },
+            "rotationRadians": 0,
+            "variant": 0
+        },
+        {
+            "id": "police-station-1",
+            "kind": "police-station",
+            "position": {
+                "x": 6.0,
+                "z": -5.9
+            },
+            "rotationRadians": 3.141592653589793,
+            "variant": 0
+        },
+        {
+            "id": "station-apron-4",
+            "kind": "station-apron",
+            "position": {
+                "x": 4.1,
+                "z": -1.35
+            },
+            "rotationRadians": 3.141592653589793,
+            "variant": 2
+        },
+        {
+            "id": "footpath-police",
+            "kind": "footpath",
+            "position": {
+                "x": 8.0,
+                "z": -1.02
+            },
+            "rotationRadians": 3.141592653589793,
+            "variant": 0
+        },
+        {
+            "id": "department-store-1",
+            "kind": "department-store",
+            "position": {
+                "x": -4.9,
+                "z": -7
+            },
+            "rotationRadians": -1.5707963267948966,
+            "variant": 0
+        },
+        {
+            "id": "footpath-1",
+            "kind": "footpath",
+            "position": {
+                "x": -1.5,
+                "z": -7
+            },
+            "rotationRadians": -1.5707963267948966,
+            "variant": 0
+        },
+        {
+            "id": "parking-lot-1",
+            "kind": "parking-lot",
+            "position": {
+                "x": -6.2,
+                "z": -5.5
+            },
+            "rotationRadians": 1.5707963267948966,
+            "variant": 2
+        },
+        {
+            "id": "parking-entrance-1",
+            "kind": "parking-entrance",
+            "position": {
+                "x": -6.2,
+                "z": -1.8
+            },
+            "rotationRadians": 3.141592653589793,
+            "variant": 0
+        },
+        {
+            "id": "footpath-2",
+            "kind": "footpath",
+            "position": {
+                "x": 5.275,
+                "z": 1.02
+            },
+            "rotationRadians": 0,
+            "variant": 0
+        },
+        {
+            "id": "medical-shrub-14",
+            "kind": "shrub",
+            "position": {
+                "x": 10.84,
+                "z": 2.69
+            },
+            "rotationRadians": 1.571,
+            "variant": 1
+        },
+        {
+            "id": "medical-shrub-15",
+            "kind": "shrub",
+            "position": {
+                "x": 10.84,
+                "z": 3.18
+            },
+            "rotationRadians": 1.571,
+            "variant": 0
+        },
+        {
+            "id": "medical-shrub-16",
+            "kind": "shrub",
+            "position": {
+                "x": 10.84,
+                "z": 3.67
+            },
+            "rotationRadians": 1.571,
+            "variant": 1
+        },
+        {
+            "id": "medical-shrub-17",
+            "kind": "shrub",
+            "position": {
+                "x": 10.84,
+                "z": 4.16
+            },
+            "rotationRadians": 1.571,
+            "variant": 0
+        },
+        {
+            "id": "medical-shrub-18",
+            "kind": "shrub",
+            "position": {
+                "x": 10.84,
+                "z": 4.65
+            },
+            "rotationRadians": 1.571,
+            "variant": 1
+        },
+        {
+            "id": "medical-shrub-19",
+            "kind": "shrub",
+            "position": {
+                "x": 10.84,
+                "z": 5.14
+            },
+            "rotationRadians": 1.571,
+            "variant": 0
+        },
+        {
+            "id": "medical-shrub-20",
+            "kind": "shrub",
+            "position": {
+                "x": 10.84,
+                "z": 5.63
+            },
+            "rotationRadians": 1.571,
+            "variant": 1
+        },
+        {
+            "id": "medical-shrub-21",
+            "kind": "shrub",
+            "position": {
+                "x": 10.84,
+                "z": 6.12
+            },
+            "rotationRadians": 1.571,
+            "variant": 0
+        },
+        {
+            "id": "medical-shrub-22",
+            "kind": "shrub",
+            "position": {
+                "x": 10.84,
+                "z": 6.61
+            },
+            "rotationRadians": 1.571,
+            "variant": 1
+        },
+        {
+            "id": "medical-shrub-23",
+            "kind": "shrub",
+            "position": {
+                "x": 10.84,
+                "z": 7.1
+            },
+            "rotationRadians": 1.571,
+            "variant": 0
+        },
+        {
+            "id": "medical-shrub-24",
+            "kind": "shrub",
+            "position": {
+                "x": 10.84,
+                "z": 7.59
+            },
+            "rotationRadians": 1.571,
+            "variant": 1
+        },
+        {
+            "id": "medical-tree-1",
+            "kind": "round-tree",
+            "position": {
+                "x": 3.15,
+                "z": 8.4
+            },
+            "rotationRadians": 0,
+            "variant": 0
+        },
+        {
+            "id": "medical-tree-2",
+            "kind": "maple-tree",
+            "position": {
+                "x": 4.3,
+                "z": 8.4
+            },
+            "rotationRadians": 1.571,
+            "variant": 0
+        },
+        {
+            "id": "medical-tree-3",
+            "kind": "round-tree",
+            "position": {
+                "x": 5.45,
+                "z": 8.4
+            },
+            "rotationRadians": 3.142,
+            "variant": 1
+        },
+        {
+            "id": "medical-tree-4",
+            "kind": "birch-tree",
+            "position": {
+                "x": 6.6,
+                "z": 8.4
+            },
+            "rotationRadians": -1.571,
+            "variant": 0
+        },
+        {
+            "id": "medical-tree-5",
+            "kind": "round-tree",
+            "position": {
+                "x": 7.75,
+                "z": 8.4
+            },
+            "rotationRadians": 0,
+            "variant": 0
+        },
+        {
+            "id": "medical-tree-6",
+            "kind": "maple-tree",
+            "position": {
+                "x": 8.9,
+                "z": 8.4
+            },
+            "rotationRadians": 1.571,
+            "variant": 1
+        },
+        {
+            "id": "medical-tree-7",
+            "kind": "round-tree",
+            "position": {
+                "x": 10.05,
+                "z": 8.4
+            },
+            "rotationRadians": 3.142,
+            "variant": 0
+        },
+        {
+            "id": "medical-park-tree-1",
+            "kind": "round-tree",
+            "position": {
+                "x": 2.13,
+                "z": 3.4
+            },
+            "rotationRadians": 0,
+            "variant": 0
+        },
+        {
+            "id": "medical-park-tree-2",
+            "kind": "maple-tree",
+            "position": {
+                "x": 2.13,
+                "z": 4.65
+            },
+            "rotationRadians": 1.571,
+            "variant": 1
+        },
+        {
+            "id": "medical-park-tree-3",
+            "kind": "round-tree",
+            "position": {
+                "x": 2.13,
+                "z": 5.95
+            },
+            "rotationRadians": 3.142,
+            "variant": 0
+        },
+        {
+            "id": "medical-park-tree-4",
+            "kind": "birch-tree",
+            "position": {
+                "x": 2.13,
+                "z": 7.25
+            },
+            "rotationRadians": 0,
+            "variant": 2
+        },
+        {
+            "id": "police-shrub-1",
+            "kind": "shrub",
+            "position": {
+                "x": 2.35,
+                "z": -9.55
+            },
+            "rotationRadians": -1.571,
+            "variant": 0
+        },
+        {
+            "id": "police-shrub-2",
+            "kind": "shrub",
+            "position": {
+                "x": 2.35,
+                "z": -9.06
+            },
+            "rotationRadians": -1.571,
+            "variant": 1
+        },
+        {
+            "id": "police-shrub-3",
+            "kind": "shrub",
+            "position": {
+                "x": 2.35,
+                "z": -8.57
+            },
+            "rotationRadians": -1.571,
+            "variant": 0
+        },
+        {
+            "id": "police-shrub-4",
+            "kind": "shrub",
+            "position": {
+                "x": 2.35,
+                "z": -8.08
+            },
+            "rotationRadians": -1.571,
+            "variant": 1
+        },
+        {
+            "id": "police-shrub-5",
+            "kind": "shrub",
+            "position": {
+                "x": 2.35,
+                "z": -7.59
+            },
+            "rotationRadians": -1.571,
+            "variant": 0
+        },
+        {
+            "id": "police-shrub-6",
+            "kind": "shrub",
+            "position": {
+                "x": 2.35,
+                "z": -7.1
+            },
+            "rotationRadians": -1.571,
+            "variant": 1
+        },
+        {
+            "id": "police-shrub-7",
+            "kind": "shrub",
+            "position": {
+                "x": 2.35,
+                "z": -6.61
+            },
+            "rotationRadians": -1.571,
+            "variant": 0
+        },
+        {
+            "id": "police-shrub-8",
+            "kind": "shrub",
+            "position": {
+                "x": 2.35,
+                "z": -6.12
+            },
+            "rotationRadians": -1.571,
+            "variant": 1
+        },
+        {
+            "id": "police-shrub-9",
+            "kind": "shrub",
+            "position": {
+                "x": 2.35,
+                "z": -5.63
+            },
+            "rotationRadians": -1.571,
+            "variant": 0
+        },
+        {
+            "id": "police-shrub-10",
+            "kind": "shrub",
+            "position": {
+                "x": 2.35,
+                "z": -5.14
+            },
+            "rotationRadians": -1.571,
+            "variant": 1
+        },
+        {
+            "id": "police-shrub-11",
+            "kind": "shrub",
+            "position": {
+                "x": 2.35,
+                "z": -4.65
+            },
+            "rotationRadians": -1.571,
+            "variant": 0
+        },
+        {
+            "id": "police-shrub-12",
+            "kind": "shrub",
+            "position": {
+                "x": 2.35,
+                "z": -4.16
+            },
+            "rotationRadians": -1.571,
+            "variant": 1
+        },
+        {
+            "id": "police-shrub-13",
+            "kind": "shrub",
+            "position": {
+                "x": 2.35,
+                "z": -3.67
+            },
+            "rotationRadians": -1.571,
+            "variant": 0
+        },
+        {
+            "id": "police-shrub-14",
+            "kind": "shrub",
+            "position": {
+                "x": 2.35,
+                "z": -3.18
+            },
+            "rotationRadians": -1.571,
+            "variant": 1
+        },
+        {
+            "id": "police-shrub-15",
+            "kind": "shrub",
+            "position": {
+                "x": 2.35,
+                "z": -2.69
+            },
+            "rotationRadians": -1.571,
+            "variant": 0
+        },
+        {
+            "id": "police-shrub-16",
+            "kind": "shrub",
+            "position": {
+                "x": 2.35,
+                "z": -2.2
+            },
+            "rotationRadians": -1.571,
+            "variant": 1
+        },
+        {
+            "id": "police-tree-1",
+            "kind": "round-tree",
+            "position": {
+                "x": 1.7,
+                "z": -9.4
+            },
+            "rotationRadians": 0,
+            "variant": 0
+        },
+        {
+            "id": "police-tree-2",
+            "kind": "maple-tree",
+            "position": {
+                "x": 1.7,
+                "z": -8.15
+            },
+            "rotationRadians": 1.571,
+            "variant": 1
+        },
+        {
+            "id": "police-tree-3",
+            "kind": "birch-tree",
+            "position": {
+                "x": 1.7,
+                "z": -6.9
+            },
+            "rotationRadians": 3.142,
+            "variant": 0
+        },
+        {
+            "id": "police-tree-4",
+            "kind": "round-tree",
+            "position": {
+                "x": 1.7,
+                "z": -5.65
+            },
+            "rotationRadians": -1.571,
+            "variant": 1
+        },
+        {
+            "id": "police-tree-5",
+            "kind": "maple-tree",
+            "position": {
+                "x": 1.7,
+                "z": -4.4
+            },
+            "rotationRadians": 0,
+            "variant": 0
+        },
+        {
+            "id": "police-tree-6",
+            "kind": "birch-tree",
+            "position": {
+                "x": 1.7,
+                "z": -3.15
+            },
+            "rotationRadians": 1.571,
+            "variant": 1
+        },
+        {
+            "id": "medical-street-tree-1",
+            "kind": "round-tree",
+            "position": {
+                "x": 1.7,
+                "z": 2.75
+            },
+            "rotationRadians": 0,
+            "variant": 1
+        },
+        {
+            "id": "medical-street-tree-2",
+            "kind": "maple-tree",
+            "position": {
+                "x": 1.7,
+                "z": 4.02
+            },
+            "rotationRadians": 1.571,
+            "variant": 0
+        },
+        {
+            "id": "medical-street-tree-3",
+            "kind": "birch-tree",
+            "position": {
+                "x": 1.7,
+                "z": 5.32
+            },
+            "rotationRadians": 3.142,
+            "variant": 1
+        },
+        {
+            "id": "medical-street-tree-4",
+            "kind": "round-tree",
+            "position": {
+                "x": 1.7,
+                "z": 6.62
+            },
+            "rotationRadians": -1.571,
+            "variant": 0
+        },
+        {
+            "id": "medical-street-tree-5",
+            "kind": "maple-tree",
+            "position": {
+                "x": 1.7,
+                "z": 7.9
+            },
+            "rotationRadians": 0,
+            "variant": 1
+        }
+    ]
+}

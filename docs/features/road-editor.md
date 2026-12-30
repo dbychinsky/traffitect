@@ -42,8 +42,9 @@ separately and do not mutate the road network.
    In development builds, the "Three-lane 1+2" and "Five-lane 2+3" roads have
    no one-way variant; "Reverse asymmetry" switches 1+2 with 2+1 and 2+3 with
    3+2 along the construction direction.
-4. Click the terrain with the left mouse button to set the start point, or press
-   `R` and then click.
+4. Click the terrain with the left mouse button to set the start point.
+   `R` selects the last road tool again.
+   Without a selected tool, a click on the map does nothing.
 5. Move the mouse to preview the next road section.
 6. For a straight road, click the left mouse button again to commit the segment.
 7. Move near a committed road endpoint or surface to show the connection snap

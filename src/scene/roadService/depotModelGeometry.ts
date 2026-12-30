@@ -11,7 +11,7 @@ import {
 import { createLodModel, type LodModel } from '#/scene/lod/lodModel';
 import {
     assembleModel,
-    blob,
+    foliage,
     block,
     box,
     cylinder,
@@ -328,7 +328,7 @@ function createPlantingParts(): readonly BufferGeometry[] {
                 [1.9, 0.17, foliageLight],
             ] as const
         ).map(([x, size, color]) =>
-            blob(
+            foliage(
                 color,
                 [size * 1.15, size * 0.85, size],
                 [x, 0.05 + size * 0.3, z],
@@ -357,12 +357,12 @@ function createTreeParts(
 
     return [
         cylinder(foliageTrunk, 0.024, 0.24, [x, 0.14, z], 8, 'y', 0.018),
-        blob(
+        foliage(
             foliageDark,
             [0.32 * scale, 0.27 * scale, 0.31 * scale],
             [x, 0.33, z],
         ),
-        blob(
+        foliage(
             foliageLight,
             [0.24 * scale, 0.21 * scale, 0.23 * scale],
             [x + 0.02, 0.33 + 0.12 * scale, z - 0.01],

@@ -98,6 +98,7 @@ export const ASSET_CATEGORIES = [
             { id: 'vehicles-passenger', label: 'Passenger' },
             { id: 'vehicles-commercial', label: 'Commercial' },
             { id: 'vehicles-public', label: 'Public transport' },
+            { id: 'vehicles-emergency', label: 'Emergency' },
             { id: 'vehicles-service', label: 'Road service' },
         ],
     },

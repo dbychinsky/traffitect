@@ -28,6 +28,13 @@ describe('editorConstructionController', () => {
         expect(useRoadEditorStore.getState().undoStack).toHaveLength(1);
     });
 
+    it('does not start a road without a selected road tool', () => {
+        editorConstructionController.confirm({ x: 0, z: 0 });
+
+        expect(useRoadEditorStore.getState().draft).toBeNull();
+        expect(useRoadEditorStore.getState().isRoadToolActive).toBe(false);
+    });
+
     it('cancels a draft without changing the road network', () => {
         useRoadEditorStore.getState().activateRoadTool();
         editorConstructionController.confirm({ x: 0, z: 0 });

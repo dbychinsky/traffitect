@@ -5,6 +5,7 @@ import {
     TURN_SIGNAL_MINIMUM_LEAD_DISTANCE,
 } from '#/traffic/vehicles/signals/turnSignalPlanner';
 import {
+    isBeaconLit,
     isFlashingLampLit,
     isHeadlightFlashLit,
     isLeftTurnLampLit,
@@ -125,5 +126,21 @@ describe('flashing lamps', () => {
         expect(isHeadlightFlashLit(flash, 0.5)).toBe(true);
         expect(isHeadlightFlashLit(flash, 0.7)).toBe(false);
         expect(isHeadlightFlashLit(SIGNALS_OFF, 0)).toBe(false);
+    });
+
+    it('alternates the two sides of the beacons', () => {
+        const active: VehicleSignalState = { ...SIGNALS_OFF, beacons: true };
+        const seen: Set<string> = new Set();
+        for (let time: number = 0; time < 5; time += 0.02) {
+            const left: boolean = isBeaconLit(active, 'left', time);
+            const right: boolean = isBeaconLit(active, 'right', time);
+            expect(left && right).toBe(false);
+            if (left) seen.add('left');
+            if (right) seen.add('right');
+            if (isBeaconLit(active, 'white', time)) seen.add('white');
+        }
+
+        expect(seen.size).toBe(3);
+        expect(isBeaconLit(SIGNALS_OFF, 'left', 0)).toBe(false);
     });
 });

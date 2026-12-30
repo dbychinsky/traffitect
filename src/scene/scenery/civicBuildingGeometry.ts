@@ -38,7 +38,6 @@ const {
     roadSignRed: RED,
     sceneryBrick: BRICK,
     sceneryBrickLight: BRICK_LIGHT,
-    sceneryConcrete: CONCRETE,
     sceneryCropGold: GOLD,
     sceneryLawnLight: LAWN,
     sceneryTrim: TRIM,
@@ -132,21 +131,6 @@ export function createFireStation(): BufferGeometry {
         ...createGates([-1.4, 0, 1.4], -1.76),
         block(RED, [0.9, 1.2, 0.9], [1.75, 1.2, 1.25]),
         block(TRIM, [1, 0.08, 1], [1.75, 1.84, 1.25]),
-    ]);
-}
-
-/** Creates a police station with a blue band. */
-export function createPoliceStation(): BufferGeometry {
-    return assembleModel([
-        ...createWing({
-            center: [0, 0.05],
-            size: [4.6, 3.6],
-            roof: SLATE,
-            storeys: 2,
-            wall: CONCRETE,
-        }),
-        block(SLATE, [4.58, 0.2, 3.58], [0, 0.6, 0.05]),
-        block(TRIM, [1, 0.46, 0.1], [0, 0.23, -1.78]),
     ]);
 }
 

@@ -1,3 +1,5 @@
+import type { RoadPoint } from '#/roads/model';
+import type { EmergencyCall } from '#/traffic/emergency/emergencyDrive';
 import type { VehicleDriver } from '#/traffic/vehicles/vehicleDrivers';
 import type { VehicleTypeId } from '#/traffic/vehicles/vehicleTypes';
 import type { TrafficSign } from '#/roads/trafficSigns';
@@ -23,8 +25,29 @@ export interface VehicleTripOptions {
     readonly arrivalSpeed?: number;
     /** Time in which the vehicle still moves from its parking space. */
     readonly departureHoldSeconds?: number;
+    /** Speed at which the vehicle reaches the lane after that time. */
+    readonly departureSpeed?: number;
     /** Without a driver, the vehicle keeps the speed of the simulation. */
     readonly driver?: VehicleDriver;
+    /**
+     * The vehicle stops at the end of its route until the hold is released, see
+     * `VehicleSimulation.releaseArrival`.
+     */
+    readonly waitsForArrival?: boolean;
+    /** Gives the vehicle priority until it has served the call. */
+    readonly emergency?: EmergencyCall;
+}
+
+/** Describes a vehicle that is about to turn off the road. */
+export interface HeldArrival {
+    /** Distance to the end of the route. */
+    readonly distance: number;
+    /** Position at the end of the route. */
+    readonly pose: {
+        readonly headingRadians: number;
+        readonly position: RoadPoint;
+    };
+    readonly speed: number;
 }
 
 /**

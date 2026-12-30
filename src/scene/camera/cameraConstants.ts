@@ -41,10 +41,6 @@ export const CAMERA_MIN_POLAR_ANGLE: number = 0.35;
  */
 export const CAMERA_MAX_POLAR_ANGLE: number = 0.95;
 /**
- * Margin beyond the build area where the camera target can still move.
- */
-export const CAMERA_BOUNDARY_MARGIN: number = 20;
-/**
  * Resistance applied when the camera target pushes against the boundary.
  */
 export const CAMERA_BOUNDARY_FRICTION: number = 0.15;

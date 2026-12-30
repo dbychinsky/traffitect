@@ -1,5 +1,6 @@
-import { MeshBasicMaterial, type BufferGeometry } from 'three';
+import { DoubleSide, MeshBasicMaterial, type BufferGeometry } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { EMERGENCY_VEHICLE_MODELS } from '#/scene/vehicles/models/emergencyVehicleModels';
 import {
     createEndPatcher,
     sideRange,
@@ -20,6 +21,7 @@ import {
 } from '#/scene/vehicles/models/vehicleBodySurface';
 import { sceneColors } from '#/shared/theme/colors';
 import {
+    isBeaconLit,
     isHeadlightFlashLit,
     isLeftTurnLampLit,
     isRightTurnLampLit,
@@ -31,9 +33,18 @@ import type { VehicleTypeDefinition } from '#/traffic/vehicles/vehicleTypes';
 const SIDES: readonly number[] = [-1, 1];
 
 /** Names the lamps of a vehicle that switch together. */
-export type VehicleLampId = 'brake' | 'headlightFlash' | 'left' | 'right';
+export type VehicleLampId = OrdinaryLampId | BeaconLampId;
+
+/** Every vehicle has these lamps. */
+export type OrdinaryLampId = 'brake' | 'headlightFlash' | 'left' | 'right';
+
+/** Only emergency vehicles have beacons. */
+export type BeaconLampId = 'beaconLeft' | 'beaconRight' | 'beaconWhite';
 
 export const VEHICLE_LAMP_IDS: readonly VehicleLampId[] = [
+    'beaconLeft',
+    'beaconRight',
+    'beaconWhite',
     'brake',
     'headlightFlash',
     'left',
@@ -43,12 +54,17 @@ export const VEHICLE_LAMP_IDS: readonly VehicleLampId[] = [
 /** Tells which lamps of one vehicle are lit. */
 export type VehicleLampState = Readonly<Record<VehicleLampId, boolean>>;
 
-/** Contains one geometry for each group of lamps of a body style. */
-export type VehicleSignalLampGeometries = Readonly<
-    Record<VehicleLampId, BufferGeometry>
+/** Contains one value for each group of lamps of a body style. */
+export type VehicleLampParts<Part> = Readonly<
+    Record<OrdinaryLampId, Part> & Partial<Record<BeaconLampId, Part>>
 >;
 
+export type VehicleSignalLampGeometries = VehicleLampParts<BufferGeometry>;
+
 export const VEHICLE_LAMPS_OFF: VehicleLampState = Object.freeze({
+    beaconLeft: false,
+    beaconRight: false,
+    beaconWhite: false,
     brake: false,
     headlightFlash: false,
     left: false,
@@ -70,7 +86,18 @@ export function createVehicleSignalLampMaterials(): VehicleSignalLampMaterials {
         color: sceneColors.vehicleTurnSignal,
     });
 
+    // The vertices contain the colours of the beacons.
+    const beacon: MeshBasicMaterial = new MeshBasicMaterial({
+        depthWrite: false,
+        side: DoubleSide,
+        transparent: true,
+        vertexColors: true,
+    });
+
     return {
+        beaconLeft: beacon,
+        beaconRight: beacon,
+        beaconWhite: beacon,
         brake: new MeshBasicMaterial({ color: sceneColors.vehicleBrakeLight }),
         headlightFlash: new MeshBasicMaterial({
             color: sceneColors.vehicleHeadlightFlash,
@@ -136,6 +163,7 @@ export function createVehicleSignalLampGeometries(
         ]);
 
     return {
+        ...createBeaconLamps(style),
         brake: mergeGeometries(
             SIDES.map((side) => createLampGeometry('rear', side, brake)),
         ),
@@ -147,12 +175,29 @@ export function createVehicleSignalLampGeometries(
     };
 }
 
+function createBeaconLamps({
+    id,
+}: VehicleBodyStyle): Partial<Record<BeaconLampId, BufferGeometry>> {
+    const beacons = EMERGENCY_VEHICLE_MODELS[id]?.createBeacons();
+
+    return beacons === undefined
+        ? {}
+        : {
+              beaconLeft: beacons.left,
+              beaconRight: beacons.right,
+              beaconWhite: beacons.white,
+          };
+}
+
 /** Returns the lamps that match the signals of a vehicle at a time. */
 export function getVehicleLampState(
     signals: VehicleSignalState,
     timeSeconds: number,
 ): VehicleLampState {
     return {
+        beaconLeft: isBeaconLit(signals, 'left', timeSeconds),
+        beaconRight: isBeaconLit(signals, 'right', timeSeconds),
+        beaconWhite: isBeaconLit(signals, 'white', timeSeconds),
         brake: signals.brakeLights,
         headlightFlash: isHeadlightFlashLit(signals, timeSeconds),
         left: isLeftTurnLampLit(signals, timeSeconds),

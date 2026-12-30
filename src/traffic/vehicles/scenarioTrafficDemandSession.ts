@@ -1,3 +1,4 @@
+import type { SiteBody } from '#/traffic/parking/siteTraffic';
 import type { RoadNetwork } from '#/roads/network';
 import type {
     ScenarioTrafficLocation,
@@ -205,6 +206,16 @@ export class ScenarioTrafficDemandSession {
         ) ?? []) {
             this.getDemand(relationshipId).completedTrips += 1;
         }
+    }
+
+    /** Sets the vehicles of other owners that move beside the road. */
+    setOtherSiteBodies(bodies: readonly SiteBody[]): void {
+        this.town?.setOtherSiteBodies(bodies);
+    }
+
+    /** Returns the cars that move beside the road or wait there for a gap. */
+    getSiteBodies(): readonly SiteBody[] {
+        return this.town?.getSiteBodies() ?? [];
     }
 
     /**

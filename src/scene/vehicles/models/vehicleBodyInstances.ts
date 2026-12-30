@@ -33,6 +33,7 @@ import {
     updateLodView,
     type LodView,
 } from '#/scene/lod/lodView';
+import { EMERGENCY_VEHICLE_MODELS } from '#/scene/vehicles/models/emergencyVehicleModels';
 import {
     VEHICLE_GROUND_Y,
     createVehicleBodyGeometry,
@@ -49,6 +50,7 @@ import {
     createVehicleSignalLampMaterials,
     VEHICLE_LAMP_IDS,
     type VehicleLampId,
+    type VehicleLampParts,
     type VehicleLampState,
     type VehicleSignalLampGeometries,
     type VehicleSignalLampMaterials,
@@ -85,7 +87,7 @@ export interface VehicleStyleInstances {
     /** Contains the bodies whose level is changing. */
     readonly fadingBodies: Readonly<Record<DetailLevel, FadeBatch>>;
     readonly id: VehicleBodyStyleId;
-    readonly lamps: Readonly<Record<VehicleLampId, InstanceBatch>>;
+    readonly lamps: VehicleLampParts<InstanceBatch>;
     readonly shadows: {
         readonly far: InstanceBatch;
         readonly near: InstanceBatch;
@@ -118,6 +120,19 @@ const bounds: Sphere = new Sphere();
 const PAINTS: readonly Color[] = vehiclePaintColors.map(
     (paint) => new Color(paint),
 );
+
+/** The livery already contains the colours of an emergency vehicle. */
+const LIVERY_PAINT: Color = new Color(1, 1, 1);
+
+/** Returns the colour that a vehicle multiplies its painted surfaces by. */
+export function getVehiclePaint(
+    vehicleTypeId: VehicleTypeId,
+    paintIndex: number,
+): Color {
+    return VEHICLE_TYPES[vehicleTypeId].category === 'emergency-vehicle'
+        ? LIVERY_PAINT
+        : PAINTS[paintIndex];
+}
 
 const GEOMETRY_LEVELS: Readonly<Record<DetailLevel, VehicleDetailLevel>> = {
     0: 'near',
@@ -161,6 +176,7 @@ export function createVehicleBodyInstances(
     ): VehicleStyleInstances => {
         const { id } = style;
         const createGeometry = (level: DetailLevel): BufferGeometry =>
+            EMERGENCY_VEHICLE_MODELS[id]?.createBody(level) ??
             createVehicleBodyGeometry(
                 style,
                 definition,
@@ -205,15 +221,16 @@ export function createVehicleBodyInstances(
         const detailed: BufferGeometry = createGeometry(0);
         const lampGeometries: VehicleSignalLampGeometries =
             createVehicleSignalLampGeometries(style, definition);
-        const createLamp = (lamp: VehicleLampId): InstanceBatch =>
+        const createLamp = (
+            lamp: VehicleLampId,
+            geometry: BufferGeometry,
+        ): InstanceBatch =>
             add(
-                createInstanceBatch(
-                    lampGeometries[lamp],
-                    lampMaterials[lamp],
-                    capacity,
-                    { name: `${id}-${lamp}` },
-                ),
+                createInstanceBatch(geometry, lampMaterials[lamp], capacity, {
+                    name: `${id}-${lamp}`,
+                }),
             );
+        const { beaconLeft, beaconRight, beaconWhite } = lampGeometries;
 
         return {
             bodies: {
@@ -228,10 +245,22 @@ export function createVehicleBodyInstances(
             },
             id,
             lamps: {
-                brake: createLamp('brake'),
-                headlightFlash: createLamp('headlightFlash'),
-                left: createLamp('left'),
-                right: createLamp('right'),
+                ...(beaconLeft && {
+                    beaconLeft: createLamp('beaconLeft', beaconLeft),
+                }),
+                ...(beaconRight && {
+                    beaconRight: createLamp('beaconRight', beaconRight),
+                }),
+                ...(beaconWhite && {
+                    beaconWhite: createLamp('beaconWhite', beaconWhite),
+                }),
+                brake: createLamp('brake', lampGeometries.brake),
+                headlightFlash: createLamp(
+                    'headlightFlash',
+                    lampGeometries.headlightFlash,
+                ),
+                left: createLamp('left', lampGeometries.left),
+                right: createLamp('right', lampGeometries.right),
             },
             shadows: {
                 far: add(
@@ -274,13 +303,19 @@ export function createVehicleBodyInstances(
 function mapVehicleTypes<Value>(
     create: (definition: VehicleTypeDefinition) => Value,
 ): Readonly<Record<VehicleTypeId, Value>> {
-    const { bus, coupe, hatchback, minivan, sedan, truck } = VEHICLE_TYPES;
+    const { ambulance, bus, coupe, hatchback, minivan, sedan, truck } =
+        VEHICLE_TYPES;
+    const policeSedan = VEHICLE_TYPES['police-sedan'];
+    const policeSuv = VEHICLE_TYPES['police-suv'];
 
     return {
+        ambulance: create(ambulance),
         bus: create(bus),
         coupe: create(coupe),
         hatchback: create(hatchback),
         minivan: create(minivan),
+        'police-sedan': create(policeSedan),
+        'police-suv': create(policeSuv),
         sedan: create(sedan),
         truck: create(truck),
     };
@@ -366,7 +401,10 @@ function drawBody(
     isReduced: boolean = false,
 ): void {
     const { bodies, fadingBodies } = getStyle(instances, appearance);
-    const paint: Color = PAINTS[appearance.paintIndex];
+    const paint: Color = getVehiclePaint(
+        appearance.vehicleTypeId,
+        appearance.paintIndex,
+    );
     const level: DetailLevel = detail.level ?? 0;
     if (isReduced) {
         bodies[1].add(group.matrix, paint);
@@ -386,9 +424,12 @@ function drawLamps(
 ): void {
     const { lamps } = getStyle(instances, appearance);
     for (const id of VEHICLE_LAMP_IDS) {
-        // On the whole map, only brake lights are large enough to see.
-        if (lampState[id] && (level < 2 || id === 'brake')) {
-            lamps[id].add(group.matrix);
+        // On the whole map, only these lights are large enough to see.
+        if (
+            lampState[id] &&
+            (level < 2 || id === 'brake' || id.startsWith('beacon'))
+        ) {
+            lamps[id]?.add(group.matrix);
         }
     }
 }

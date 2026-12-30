@@ -4,12 +4,21 @@ import { fromMilesPerHour } from '#/shared/speed';
  * Identifies a registered vehicle type.
  */
 export type VehicleTypeId =
-    'bus' | 'coupe' | 'hatchback' | 'minivan' | 'sedan' | 'truck';
+    | 'ambulance'
+    | 'bus'
+    | 'coupe'
+    | 'hatchback'
+    | 'minivan'
+    | 'police-sedan'
+    | 'police-suv'
+    | 'sedan'
+    | 'truck';
 
 /**
  * Identifies the broad category of a vehicle type.
  */
-export type VehicleCategory = 'heavy-vehicle' | 'passenger-car';
+export type VehicleCategory =
+    'emergency-vehicle' | 'heavy-vehicle' | 'passenger-car';
 
 /**
  * Describes how strongly a driver wants to pass slower vehicles: 1 is calm, 2
@@ -41,6 +50,18 @@ export interface VehicleTypeDefinition {
 export const VEHICLE_TYPES: Readonly<
     Record<VehicleTypeId, VehicleTypeDefinition>
 > = Object.freeze({
+    ambulance: Object.freeze({
+        aggression: 2,
+        category: 'emergency-vehicle',
+        desiredSpeed: fromMilesPerHour(34),
+        displayName: 'Ambulance',
+        height: 0.41,
+        id: 'ambulance',
+        length: 0.92,
+        maximumAcceleration: 1.5,
+        share: 1,
+        width: 0.37,
+    }),
     bus: Object.freeze({
         aggression: 1,
         category: 'heavy-vehicle',
@@ -88,6 +109,30 @@ export const VEHICLE_TYPES: Readonly<
         maximumAcceleration: 1.1,
         share: 20,
         width: 0.33,
+    }),
+    'police-sedan': Object.freeze({
+        aggression: 2,
+        category: 'emergency-vehicle',
+        desiredSpeed: fromMilesPerHour(36),
+        displayName: 'Police sedan',
+        height: 0.23,
+        id: 'police-sedan',
+        length: 0.84,
+        maximumAcceleration: 1.8,
+        share: 1,
+        width: 0.34,
+    }),
+    'police-suv': Object.freeze({
+        aggression: 2,
+        category: 'emergency-vehicle',
+        desiredSpeed: fromMilesPerHour(35),
+        displayName: 'Police SUV',
+        height: 0.28,
+        id: 'police-suv',
+        length: 0.84,
+        maximumAcceleration: 1.7,
+        share: 1,
+        width: 0.34,
     }),
     sedan: Object.freeze({
         aggression: 2,

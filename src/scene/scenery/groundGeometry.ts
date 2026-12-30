@@ -9,6 +9,7 @@ import type { DetailLevel } from '#/scene/lod/detailLevels';
 import {
     assembleModel,
     blob,
+    foliage,
     block,
     box,
     cylinder,
@@ -94,7 +95,11 @@ export function createHouseYard(variant: number): BufferGeometry {
           )
         : [
               ...[-1.9, -1.45, -1, -0.55].map((x) =>
-                  blob(foliageDark, [0.5, 0.24, 0.24], [x, 0.1, front + 0.14]),
+                  foliage(
+                      foliageDark,
+                      [0.5, 0.24, 0.24],
+                      [x, 0.1, front + 0.14],
+                  ),
               ),
           ];
 
@@ -133,7 +138,7 @@ export function createHouseYard(variant: number): BufferGeometry {
                 ? []
                 : createParkedCar(carPaint, [1.05, -1.35])),
             ...[-0.35, 0, 0.75].map((x, index) =>
-                blob(
+                foliage(
                     index === 1 ? foliageLight : foliageDark,
                     [0.22, 0.2, 0.2],
                     [x - 0.75, 0.08, -0.72],
@@ -279,9 +284,18 @@ export function createShopForecourt(): BufferGeometry {
     ]);
 }
 
-/** Creates the paved exit of a police, fire, or ambulance station. */
-export function createStationApron(): BufferGeometry {
-    return flat(sceneryLot, [3.3, 1.13], [0, 0.16], 'detail');
+/**
+ * Creates the paved exit of a police, fire, or ambulance station.
+ *
+ * The second variant is as narrow as one driveway.
+ */
+export function createStationApron(variant: number): BufferGeometry {
+    return flat(
+        sceneryLot,
+        [[3.3, 1.5, 1.25][variant], 1.13],
+        [0, 0.16],
+        'detail',
+    );
 }
 
 /** Creates a path from the sidewalk to the door of a building. */
@@ -475,17 +489,17 @@ export function createRoundTree(variant: number): BufferGeometry {
     if (getModelDetail() > 0) {
         return assembleModel([
             ...(getModelDetail() === 1 ? [createCoarseTrunk(0.4)] : []),
-            blob(lower, [0.68, 0.56, 0.64], [-0.02, 0.6, 0]),
+            foliage(lower, [0.68, 0.56, 0.64], [-0.02, 0.6, 0]),
             // The light top stays, because it gives the crown its colour.
-            blob(upper, [0.46, 0.4, 0.44], [0.07, 0.82, -0.04]),
+            foliage(upper, [0.46, 0.4, 0.44], [0.07, 0.82, -0.04]),
         ]);
     }
 
     return assembleModel([
         cylinder(foliageTrunk, 0.045, 0.42, [0, 0.21, 0], 7, 'y', 0.03),
-        blob(lower, [0.66, 0.54, 0.62], [0, 0.6, 0]),
-        blob(upper, [0.46, 0.4, 0.44], [0.07, 0.82, -0.04]),
-        blob(lower, [0.36, 0.32, 0.34], [-0.2, 0.68, 0.13]),
+        foliage(lower, [0.66, 0.54, 0.62], [0, 0.6, 0]),
+        foliage(upper, [0.46, 0.4, 0.44], [0.07, 0.82, -0.04]),
+        foliage(lower, [0.36, 0.32, 0.34], [-0.2, 0.68, 0.13]),
     ]);
 }
 
@@ -501,8 +515,8 @@ export function createBirchTree(variant: number): BufferGeometry {
     if (getModelDetail() > 0) {
         return assembleModel([
             createCoarseTrunk(0.5, foliageBirchBark),
-            blob(lower, [0.5, 0.58, 0.48], [-0.02, 0.68, 0]),
-            blob(upper, [0.34, 0.46, 0.32], [0.03, 0.96, -0.02]),
+            foliage(lower, [0.5, 0.58, 0.48], [-0.02, 0.68, 0]),
+            foliage(upper, [0.34, 0.46, 0.32], [0.03, 0.96, -0.02]),
         ]);
     }
 
@@ -511,9 +525,9 @@ export function createBirchTree(variant: number): BufferGeometry {
         ...[0.12, 0.23, 0.33].map((height) =>
             cylinder(foliageBirchMark, 0.037, 0.022, [0, height, 0], 7, 'y'),
         ),
-        blob(lower, [0.46, 0.54, 0.44], [0, 0.68, 0]),
-        blob(upper, [0.34, 0.46, 0.32], [0.03, 0.96, -0.02]),
-        blob(lower, [0.26, 0.28, 0.26], [-0.13, 0.55, 0.09]),
+        foliage(lower, [0.46, 0.54, 0.44], [0, 0.68, 0]),
+        foliage(upper, [0.34, 0.46, 0.32], [0.03, 0.96, -0.02]),
+        foliage(lower, [0.26, 0.28, 0.26], [-0.13, 0.55, 0.09]),
     ]);
 }
 
@@ -529,17 +543,17 @@ export function createMapleTree(variant: number): BufferGeometry {
     if (getModelDetail() > 0) {
         return assembleModel([
             createCoarseTrunk(0.4),
-            blob(lower, [0.76, 0.46, 0.72], [0, 0.55, 0]),
-            blob(upper, [0.52, 0.38, 0.5], [0.02, 0.76, -0.02]),
+            foliage(lower, [0.76, 0.46, 0.72], [0, 0.55, 0]),
+            foliage(upper, [0.52, 0.38, 0.5], [0.02, 0.76, -0.02]),
         ]);
     }
 
     return assembleModel([
         cylinder(foliageTrunk, 0.052, 0.4, [0, 0.2, 0], 7, 'y', 0.036),
-        blob(lower, [0.5, 0.42, 0.46], [-0.13, 0.56, 0.1]),
-        blob(lower, [0.48, 0.4, 0.46], [0.14, 0.54, 0.06]),
-        blob(lower, [0.46, 0.4, 0.44], [0.02, 0.57, -0.15]),
-        blob(upper, [0.5, 0.38, 0.48], [0.02, 0.76, -0.01]),
+        foliage(lower, [0.5, 0.42, 0.46], [-0.13, 0.56, 0.1]),
+        foliage(lower, [0.48, 0.4, 0.46], [0.14, 0.54, 0.06]),
+        foliage(lower, [0.46, 0.4, 0.44], [0.02, 0.57, -0.15]),
+        foliage(upper, [0.5, 0.38, 0.48], [0.02, 0.76, -0.01]),
     ]);
 }
 
@@ -609,13 +623,13 @@ export function createShrub(variant: number): BufferGeometry {
             : [sceneryPineLight, sceneryCropGreen];
 
     return assembleModel([
-        blob(first, [0.32, 0.26, 0.3], [-0.08, 0.1, 0.02]),
-        blob(second, [0.24, 0.19, 0.22], [0.13, 0.07, -0.05]),
+        foliage(first, [0.32, 0.26, 0.3], [-0.08, 0.1, 0.02]),
+        foliage(second, [0.24, 0.19, 0.22], [0.13, 0.07, -0.05]),
     ]);
 }
 
 /** Creates a thin sheet; only its top is visible. */
-function flat(
+export function flat(
     color: string,
     [width, depth]: readonly [width: number, depth: number],
     [x, z]: readonly [x: number, z: number],
@@ -630,7 +644,7 @@ function flat(
 }
 
 /** Creates a rectangle on the ground. */
-function createPanel(
+export function createPanel(
     color: string,
     [width, depth]: readonly [width: number, depth: number],
     center: Vector,

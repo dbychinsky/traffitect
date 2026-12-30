@@ -596,6 +596,11 @@ export class JunctionCoordinator {
         });
     }
 
+    /** Returns whether two movements through a junction cross or merge. */
+    haveConflict(first: LaneConnectionId, second: LaneConnectionId): boolean {
+        return this.decisionsByPair.has(createConnectionPairKey(first, second));
+    }
+
     /**
      * Clears deterministic fairness state when a simulation is reset.
      */

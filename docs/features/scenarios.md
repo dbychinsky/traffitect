@@ -1,7 +1,19 @@
 # Scenarios
 
-The game mode menu beside the game title loads [Pine Creek](./pine-creek.md) into
-the existing road editor.
+The game mode menu beside the game title loads a scenario into the existing road
+editor:
+
+- [Pine Creek](./pine-creek.md) is a complete town.
+- New Town is the start of a town: a highway, a narrow Main Street, and one crossing
+  in the centre of the map with a department store, a medical center, the police,
+  and the fire station.
+  The buildings leave room for four-lane streets in every direction; trees
+  along the streets would then stand on the sidewalk.
+  Visitors from the highway park at the store, at the medical center, and at the
+  police station.
+  The medical center also has a small paved park with benches and flower beds.
+  Nobody lives there yet.
+
 Other scenarios can be imported as [map files](./map-files.md).
 A scenario uses the same road construction, intersection editing, and traffic
 controls as Sandbox.

@@ -1,3 +1,8 @@
+import type { EmergencyDrive } from '#/traffic/emergency/emergencyDrive';
+import {
+    applyLateralPosition,
+    type LateralPosition,
+} from '#/traffic/emergency/lateralPosition';
 import {
     DEFAULT_VEHICLE_LENGTH,
     DEFAULT_VEHICLE_WIDTH,
@@ -113,6 +118,20 @@ export interface VehicleRuntime {
      */
     readonly avoidedConnectionIds: Set<string>;
     dynamics: VehicleDynamics;
+    /** Present on a vehicle that serves an emergency call. */
+    emergency?: EmergencyDrive;
+    /** Highest speed while the driver lets an emergency vehicle pass. */
+    emergencySpeedLimit?: number;
+    /** The driver moves to the edge of the road for an emergency vehicle. */
+    isMakingRoom?: boolean;
+    /** Speed at the end of the departure hold. */
+    departureSpeed?: number;
+    /** The driver lets an emergency vehicle onto the road. */
+    isHeldForExit?: boolean;
+    /** Standing emergency vehicle that the driver passes on the left. */
+    passedEmergencyId?: VehicleId;
+    /** Lateral position before the current step. */
+    lateralBeforeStep?: LateralPosition;
     /**
      * Connection for which the vehicle has completed its required full stop.
      */
@@ -131,6 +150,10 @@ export interface VehicleRuntime {
     isGratitudePending: boolean;
     /** Time in which the vehicle still moves from its parking space to the lane. */
     departureHoldSeconds: number;
+    /** The vehicle must not turn off the road at the end of its route yet. */
+    isArrivalHeld?: boolean;
+    /** Time in which its body still blocks the lane after it turned off. */
+    turnOffSeconds?: number;
     reactionDelayRemainingSeconds: number;
     route: VehicleRoute | null;
     routePaths: readonly VehicleRoutePath[];
@@ -166,6 +189,8 @@ export interface VehicleDynamics {
     readonly comfortableBrakingDeceleration: number;
     readonly desiredSpeed: number;
     readonly headwaySeconds?: number;
+    /** Position beside the centre of the lane. */
+    readonly lateral?: LateralPosition;
     readonly length: number;
     readonly maximumAcceleration: number;
     readonly minimumFollowingGap: number;
@@ -245,7 +270,11 @@ export function createVehicleOnPath(
     dynamics: VehicleDynamics,
     vehicleTypeId: VehicleTypeId,
 ): Vehicle {
-    const sample: VehiclePathSample = sampleVehiclePath(path.metrics, progress);
+    const center: VehiclePathSample = sampleVehiclePath(path.metrics, progress);
+    const sample: VehiclePathSample =
+        dynamics.lateral === undefined
+            ? center
+            : applyLateralPosition(center, dynamics.lateral);
 
     return Object.freeze({
         comfortableBrakingDeceleration: dynamics.comfortableBrakingDeceleration,

@@ -93,10 +93,10 @@ export function getCameraDirection(
 /** Returns whether a look contains lamps that blink in traffic. */
 export function isBlinking({
     options: {
-        lamps: { headlightFlash, left, right },
+        lamps: { beaconLeft, headlightFlash, left, right },
     },
 }: AssetLook): boolean {
-    return headlightFlash || left || right;
+    return beaconLeft || headlightFlash || left || right;
 }
 
 function getFirstDirection({ viewDirection = DEFAULT_VIEW }: Asset): Vector3 {

@@ -1,14 +1,14 @@
 import { useLayoutEffect, type ReactElement } from 'react';
-import { Color, Matrix4 } from 'three';
+import { Matrix4 } from 'three';
 import type { AssetModel } from '#/assetGallery/registry/assetTypes';
 import type { AssetPreviewOptions } from '#/assetGallery/stage/assetPreviewOptions';
 import { VEHICLE_GROUND_Y } from '#/scene/vehicles/models/vehicleBodyGeometry';
 import {
     createVehicleBodyInstances,
+    getVehiclePaint,
     type VehicleBodyInstances,
 } from '#/scene/vehicles/models/vehicleBodyInstances';
 import { VEHICLE_LAMP_IDS } from '#/scene/vehicles/models/vehicleSignalLamps';
-import { vehiclePaintColors } from '#/shared/theme/colors';
 
 const PLACEMENT: Matrix4 = new Matrix4().makeTranslation(
     0,
@@ -35,14 +35,11 @@ export function VehiclePreview({
     useLayoutEffect(() => {
         const style = instances.styles[typeId][styleIndex];
         for (const batch of instances.batches) batch.reset();
-        style.bodies[level].add(
-            PLACEMENT,
-            new Color(vehiclePaintColors[paintIndex]),
-        );
+        style.bodies[level].add(PLACEMENT, getVehiclePaint(typeId, paintIndex));
         style.shadows[level === 2 ? 'far' : 'near'].add(PLACEMENT);
         if (level < 2) instances.contactShadows[typeId].add(PLACEMENT);
         for (const id of VEHICLE_LAMP_IDS) {
-            if (lamps[id]) style.lamps[id].add(PLACEMENT);
+            if (lamps[id]) style.lamps[id]?.add(PLACEMENT);
         }
         for (const batch of instances.batches) batch.commit();
     });

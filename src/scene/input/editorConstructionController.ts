@@ -11,8 +11,12 @@ export const editorConstructionController = Object.freeze({
     cancel(): void {
         useRoadEditorStore.getState().cancelRoad();
     },
+    /** Places a point only while a road tool is selected. */
     confirm(point: RoadPoint): void {
-        useRoadEditorStore.getState().placeRoadPoint(point);
+        const editor = useRoadEditorStore.getState();
+        if (editor.isRoadToolActive) {
+            editor.placeRoadPoint(point);
+        }
     },
     finish(): void {
         useRoadEditorStore.getState().finishRoadWithoutPreviewSection();

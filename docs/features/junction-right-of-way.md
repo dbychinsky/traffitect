@@ -17,7 +17,22 @@ Implemented:
 Not implemented:
 
 - Traffic lights and main-road markings.
-- Pedestrians, emergency vehicles, and roundabout rules.
+- Pedestrians and roundabout rules.
+
+An ambulance or a patrol car with beacons goes first, see
+[Emergency Vehicles](emergency-vehicles.md).
+When two of them have conflicting movements, one waits for the other: the one
+inside the junction goes first, then one that pulls out of a site, then the
+closer one.
+The order stays until the first one has left the junction.
+
+A vehicle whose tail is still in the junction exit keeps its claim on the
+junction.
+After it has stood there for 12 seconds, it loses the claim, so that a long queue
+cannot keep a crossing movement waiting for good.
+
+Also not implemented:
+
 - Rules for vehicles already inside the junction beyond physical collision
   avoidance, which stays authoritative in the simulation.
 

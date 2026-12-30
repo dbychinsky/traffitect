@@ -290,6 +290,14 @@ The last condition below is still open:
   [travel time and current queues](../features/vehicle-routing.md#road-choice)
   instead of length, and routes can include lane changes.
   Complete.
+- 022.13: The New Town map has a detailed medical center, and its ambulances
+  [drive to calls](../features/emergency-vehicles.md) with beacons while other
+  drivers make room.
+- 022.14: The police station has its own parking and four patrol cars of two types
+  that drive to calls like the ambulances.
+  A patrol car also watches the traffic from the roadside, emergency vehicles
+  stop on the building's side of the street, and vehicles signal when they leave
+  or join the road beside a site.
 
 ### Highway stages
 

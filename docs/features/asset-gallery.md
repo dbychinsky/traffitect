@@ -26,6 +26,8 @@ On a touch layout, the link is in the **Options** window.
     - **Paint** exists only for vehicles that the game paints.
     - **Lights** exist only for traffic vehicles: brake lights, turn signals, hazard
       lights, and the headlight flash.
+      Emergency vehicles also have beacons.
+      The vehicles of the road service have no lights in the game yet.
       Blinking lamps stay lit when the system asks for reduced motion.
     - **Detail** exists only for models with
       [levels of detail](../architecture/level-of-detail.md).

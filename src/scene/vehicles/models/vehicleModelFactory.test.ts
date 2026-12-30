@@ -1,11 +1,12 @@
 import { resetDetailFade } from '#/scene/lod/detailFade';
 import { describe, expect, it } from 'vitest';
 import {
+    BufferGeometry,
     Color,
+    Float32BufferAttribute,
     Matrix4,
     PerspectiveCamera,
     type Box3,
-    type BufferGeometry,
 } from 'three';
 import {
     createVehicleModelPool,
@@ -134,7 +135,7 @@ describe('vehicleModelFactory', () => {
                 expect(getBounds(body).min.y).toBeCloseTo(VEHICLE_GROUND_Y);
             }
             for (const lamp of Object.values(lamps)) {
-                assertFootprint(lamp, definition);
+                assertFootprint(withoutGlow(lamp), definition);
             }
         },
     );
@@ -346,6 +347,32 @@ function assertFootprint(
     expect(max.x).toBeLessThanOrEqual(length / 2 + BOUNDS_EPSILON);
     expect(min.z).toBeGreaterThanOrEqual(-width / 2 - BOUNDS_EPSILON);
     expect(max.z).toBeLessThanOrEqual(width / 2 + BOUNDS_EPSILON);
+}
+
+/** Removes the transparent glow, which may extend beyond the vehicle. */
+function withoutGlow(lamp: BufferGeometry): BufferGeometry {
+    if (!lamp.hasAttribute('color')) return lamp;
+
+    const colors = lamp.getAttribute('color');
+    const solid = lamp.clone();
+    const index = solid.getIndex();
+    if (index === null) throw new Error('Expected an indexed lamp.');
+    const used: number[] = Array.from(index.array).filter(
+        (vertex) => colors.getW(vertex) === 1,
+    );
+    const positions = solid.getAttribute('position');
+
+    return new BufferGeometry().setAttribute(
+        'position',
+        new Float32BufferAttribute(
+            used.flatMap((vertex) => [
+                positions.getX(vertex),
+                positions.getY(vertex),
+                positions.getZ(vertex),
+            ]),
+            3,
+        ),
+    );
 }
 
 function getBounds(geometry: BufferGeometry): Box3 {

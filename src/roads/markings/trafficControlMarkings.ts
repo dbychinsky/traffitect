@@ -462,23 +462,30 @@ function createApproachKey(approach: TrafficControlMarkingApproach): string {
     return `${approach.nodeId}|${approach.segmentId}`;
 }
 
+/** Free space at both ends of a STOP line, in widths of a normal line. */
+const STOP_LINE_INSET_SHARE: number = 1.5;
+
 function createStopLineMarking(
     parentId: string,
     crossSection: ApproachCrossSection,
     standard: RoadMarkingStandard,
 ): StopLineRoadMarking {
+    // The line ends before the lines along both sides of the lanes.
+    const inset: number = standard.lineWidth * STOP_LINE_INSET_SHARE;
+    const leftOffset: number = crossSection.leftOffset + inset;
+    const rightOffset: number = crossSection.rightOffset - inset;
     const startPoint: RoadPoint = moveAlongNormal(
         crossSection.center,
         crossSection.normal,
-        crossSection.leftOffset,
+        leftOffset,
     );
     const endPoint: RoadPoint = moveAlongNormal(
         crossSection.center,
         crossSection.normal,
-        crossSection.rightOffset,
+        rightOffset,
     );
     const path: RoadMarkingPath = Object.freeze({
-        endDistance: crossSection.rightOffset - crossSection.leftOffset,
+        endDistance: rightOffset - leftOffset,
         points: Object.freeze([startPoint, endPoint]),
         startDistance: 0,
     });

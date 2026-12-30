@@ -58,6 +58,10 @@ A sign stands on the right side of the traffic after the start of a road:
 - where traffic enters at an open road end,
 - after a junction where any connected road has another limit.
 
+A sign behind a junction of three or more roads stands 5 units away from its
+node, so it is clear of the crosswalks.
+On a shorter road it stands closer.
+
 Turning circles have no signs.
 A sign moves along the road when another sign or a parking entrance is in the
 way.

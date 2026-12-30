@@ -9,7 +9,7 @@ construction, a road network, a lane graph, deterministic routing, and fixed
 step traffic simulation.
 The prototype also includes automatic traffic generation, junction right-of-way
 handling, rerouting, and vehicle signals.
-One scenario is included: the town of Pine Creek, where cars belong to homes and
+The main scenario is the town of Pine Creek, where cars belong to homes and
 drive to shops.
 Maps and scenarios can be exported to and imported from files.
 The [asset gallery](docs/features/asset-gallery.md) at `/assets` shows every 3D

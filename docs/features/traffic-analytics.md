@@ -189,8 +189,8 @@ desktop.
 - The selection is also cleared when the road or intersection leaves the network
   through demolition, a split, Undo or Redo, an import, or a mode change.
   An intersection that keeps fewer than three roads has no statistics.
-- Without the overlay, a click on the map without a tool still starts a road.
-  With it, choose a road tool or press R first.
+- Without the overlay, a click on the map without a tool does nothing.
+  To build a road, choose a road tool or press R first.
 - On a small screen, the window replaces the map controls and the legend and
   leaves the lower part of the map free in portrait orientation.
 - A paused simulation keeps its values, and another object can be selected.

@@ -433,6 +433,9 @@ export class LaneChangeController {
         }
         if (runtime.laneChange !== null)
             return { success: false, reason: 'already-active' };
+        // The trajectory of a lane change starts in the centre of the lane.
+        if (runtime.dynamics.lateral !== undefined)
+            return { success: false, reason: 'outside-lane-centre' };
         const reservedLaneIds: readonly string[] = this.findRequestedLaneIds(
             runtime,
             direction,

@@ -187,9 +187,6 @@ export function RoadEditorInput(): ReactElement {
     const mapSettings: MapSettings = useRoadEditorStore(
         (state) => state.mapSettings,
     );
-    const activateRoadTool: () => void = useRoadEditorStore(
-        (state) => state.activateRoadTool,
-    );
     const removeRoadAtPoint: (pointerPoint: RoadPoint) => void =
         useRoadEditorStore((state) => state.removeRoadAtPoint);
     const setHoveredRoadConnection: (
@@ -804,12 +801,9 @@ export function RoadEditorInput(): ReactElement {
             return;
         }
 
+        // Without a selected tool, a click on the map does nothing.
         if (!isRoadToolActive) {
-            // A click must not build a road while the HUD shows another tool.
-            if (activeCategory !== null && activeCategory !== 'roads') {
-                return;
-            }
-            activateRoadTool();
+            return;
         }
 
         setHoveredRoadConnection(null);

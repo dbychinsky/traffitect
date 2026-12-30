@@ -85,7 +85,7 @@ describe('Pine Creek', () => {
                 .length;
 
         for (const kind of [
-            'ambulance-station',
+            'medical-center',
             'city-hall',
             'department-store',
             'fire-station',

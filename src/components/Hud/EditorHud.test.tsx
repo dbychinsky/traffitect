@@ -128,6 +128,21 @@ describe('EditorHud', () => {
         expect(useRoadEditorStore.getState().isRoadToolActive).toBe(true);
     });
 
+    it('shows no selected road after Escape stops the road tool', () => {
+        render(<EditorHud />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Roads' }));
+        const card = screen.getByRole('button', { name: 'Four-lane road' });
+        fireEvent.click(card);
+        expect(card).toHaveAttribute('aria-pressed', 'true');
+
+        fireEvent.keyDown(window, { key: 'Escape' });
+        expect(card).toHaveAttribute('aria-pressed', 'false');
+
+        fireEvent.click(card);
+        expect(useRoadEditorStore.getState().isRoadToolActive).toBe(true);
+    });
+
     it('selects crosswalk actions from the contextual settings window', () => {
         render(<EditorHud />);
 

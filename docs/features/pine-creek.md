@@ -48,17 +48,26 @@ There is no tool to build a turning circle yet.
 
 ## Buildings
 
-| Place                    | Buildings                                                                  |
-| ------------------------ | -------------------------------------------------------------------------- |
-| Main crossing            | City hall, two-storey department store, police, fire and ambulance station |
-| Main Street, Park Street | 19 shops and the water tower                                               |
-| North of the city hall   | Park                                                                       |
-| South of the centre      | School with a sports field, and a supermarket with parking                 |
-| All other streets        | 150 homes                                                                  |
+| Place                    | Buildings                                                            |
+| ------------------------ | -------------------------------------------------------------------- |
+| Main crossing            | City hall, two-storey department store, fire station, medical center |
+| Main Street, Park Street | 19 shops, the police station, and the water tower                    |
+| North of the city hall   | Park                                                                 |
+| South of the centre      | School with a sports field, and a supermarket with parking           |
+| All other streets        | 150 homes                                                            |
 
 Every home has a driveway for one or two cars and a garden path.
 Shops have a forecourt with three parking spaces.
 The other buildings have a path or a paved exit to their street.
+The medical center shares one parking: 13 spaces for visitors, four of
+them marked for people with disabilities, and two red spaces for ambulances.
+The area in front of its entrance has yellow stripes, and nobody parks there.
+A lane leads from the parking under the canopy of the building and back to Main
+Street.
+The two ambulances and the four patrol cars drive to calls, see
+[Emergency Vehicles](emergency-vehicles.md).
+Beside the low wing, patients have a small paved park with benches and flower
+beds.
 Birches, maples in autumn colours, other deciduous trees, and pines grow around
 the two parks.
 The buildings are static [scenery](./map-files.md#scenery).
@@ -87,8 +96,7 @@ Cars belong to the town and do not appear at the ends of its streets:
   Wider roads and more traffic lights are left to the player.
 - A driver who cannot reach the near side of the road without a long detour
   crosses the opposite lane.
-- The police, fire, and ambulance stations, the school, and the park have no
-  trips.
+- The fire station, the school, and the park have no trips.
 - Buses and trucks drive only on the highway.
 - The highway junctions are at grade, with STOP signs on Main Street.
 - Detailed models of the public buildings and shops do not exist yet.

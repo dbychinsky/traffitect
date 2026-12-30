@@ -67,9 +67,13 @@ function updateVehicleMesh(
         vehicle.position.z,
     );
     slot.group.rotation.y = -vehicle.headingRadians;
+    const lights: VehicleSignalState =
+        vehicle.signals ?? signals.get(vehicle.id) ?? SIGNALS_OFF;
     setVehicleModelSignals(
         slot,
-        signals.get(vehicle.id) ?? SIGNALS_OFF,
+        vehicle.turnSignal === undefined
+            ? lights
+            : { ...lights, turnSignal: vehicle.turnSignal },
         timeSeconds,
     );
 }

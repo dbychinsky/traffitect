@@ -89,7 +89,8 @@ export function resolveParkingAccess(
     };
 }
 
-interface LaneProjection {
+/** Contains the point of a lane that is closest to a position. */
+export interface LaneProjection {
     readonly distance: number;
     readonly laneId: LaneId;
     readonly metrics: VehiclePathMetrics;
@@ -114,7 +115,11 @@ function createLanePosition(
     };
 }
 
-function projectOntoLane(lane: Lane, point: RoadPoint): LaneProjection | null {
+/** Returns the closest point of a lane, or null for a lane without length. */
+export function projectOntoLane(
+    lane: Lane,
+    point: RoadPoint,
+): LaneProjection | null {
     const metrics: VehiclePathMetrics | null = createVehiclePathMetrics(
         lane.centerline,
     );

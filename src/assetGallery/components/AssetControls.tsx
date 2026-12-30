@@ -16,6 +16,7 @@ import {
     VEHICLE_LAMPS_OFF,
     type VehicleLampState,
 } from '#/scene/vehicles/models/vehicleSignalLamps';
+import { VEHICLE_TYPES } from '#/traffic/vehicles/vehicleTypes';
 import styles from '#/assetGallery/components/AssetGallery.module.css';
 
 const LEVEL_LABELS = ['Full', 'Reduced', 'Minimal'] as const;
@@ -30,6 +31,12 @@ const LIGHTS: readonly (readonly [label: string, lamps: VehicleLampState])[] = [
     ['Headlight flash', { ...VEHICLE_LAMPS_OFF, headlightFlash: true }],
 ];
 
+/** In the pictures, the other side is lit while this one is dark. */
+const EMERGENCY_LIGHTS: typeof LIGHTS = [
+    ...LIGHTS,
+    ['Beacons', { ...VEHICLE_LAMPS_OFF, beaconLeft: true }],
+];
+
 const ROTATION_STEP: number = Math.PI / 8;
 const ZOOM_STEP: number = 0.8;
 
@@ -42,6 +49,11 @@ export function AssetControls({ asset }: AssetControlsProps): ReactElement {
     const { id, levels, model, paints = [], variantCount = 1 } = asset;
     const look: AssetLook = useThumbnailStore((state) => getLook(state, asset));
     const { angle, isWireframe, options, zoom } = look;
+    const lights: typeof LIGHTS =
+        model.kind === 'vehicle' &&
+        VEHICLE_TYPES[model.typeId].category === 'emergency-vehicle'
+            ? EMERGENCY_LIGHTS
+            : LIGHTS;
     const setLook = (next: AssetLook): void =>
         useThumbnailStore.getState().change(id, next);
     const change = (changes: Partial<AssetPreviewOptions>): void =>
@@ -106,15 +118,15 @@ export function AssetControls({ asset }: AssetControlsProps): ReactElement {
                 {model.kind === 'vehicle' ? (
                     <Choice
                         label="Lights"
-                        options={LIGHTS.map(([label]) => label)}
-                        value={LIGHTS.findIndex(([, lamps]) =>
+                        options={lights.map(([label]) => label)}
+                        value={lights.findIndex(([, lamps]) =>
                             VEHICLE_LAMP_IDS.every(
                                 (lampId) =>
                                     lamps[lampId] === options.lamps[lampId],
                             ),
                         )}
                         onChange={(index) =>
-                            change({ lamps: LIGHTS[index][1] })
+                            change({ lamps: lights[index][1] })
                         }
                     />
                 ) : null}

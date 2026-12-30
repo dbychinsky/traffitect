@@ -160,6 +160,10 @@ describe('asymmetric road infrastructure', () => {
                             (point.z - anchor.center.z) * normal.z +
                             lane.width / 2,
                     );
+                    // The line does not touch the lines beside the lanes.
+                    const endGap: number =
+                        DEFAULT_ROAD_MARKING_STANDARD.edgeInset +
+                        DEFAULT_ROAD_MARKING_STANDARD.lineWidth * 1.5;
                     const actualOffsets = resolved.marking.path.points.map(
                         (point) =>
                             (point.x - anchor.center.x) * normal.x +
@@ -172,13 +176,12 @@ describe('asymmetric road infrastructure', () => {
                                     (point.x - anchor.center.x) * normal.x +
                                     (point.z - anchor.center.z) * normal.z -
                                     lane.width / 2 +
-                                    DEFAULT_ROAD_MARKING_STANDARD.edgeInset,
+                                    endGap,
                             ),
                         ),
                     );
                     expect(Math.max(...actualOffsets)).toBeCloseTo(
-                        Math.max(...expectedOffsets) -
-                            DEFAULT_ROAD_MARKING_STANDARD.edgeInset,
+                        Math.max(...expectedOffsets) - endGap,
                     );
                 } else {
                     expect(resolved.marking.triangles.length).toBeGreaterThan(

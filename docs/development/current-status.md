@@ -7,7 +7,7 @@
   Foundation, 021.4b marking eligibility, 021.4c turn planning, 021.4d
   discretionary passing, and 021.4e gameplay integration.
 - Handoff baseline: `a304b14` - Fix lane change trajectory visualization.
-- Current checkpoint: 022.11 asset gallery complete.
+- Current checkpoint: 022.14 police station and patrol cars complete.
 - Next checkpoint: not selected; it requires a separate request.
   No additional 021.4e implementation is approved.
   Target-device performance and physical-device acceptance remain deferred.
@@ -91,7 +91,7 @@
   and efficiency history, for roads also by direction and lane.
 - A scenario can have [goals](../features/scenario-goals.md): completed trips and
   flow efficiency, without a time limit or failure.
-- [Pine Creek](../features/pine-creek.md) is the only bundled scenario: a town
+- [Pine Creek](../features/pine-creek.md) is the main bundled scenario: a town
   beside a highway with homes, shops, public buildings, and turning circles.
   Buildings and surroundings are saved in the map as scenery.
   North Village is now test data and not part of the game.
@@ -103,6 +103,10 @@
 - Drivers choose [the fastest roads](../features/vehicle-routing.md#road-choice)
   by speed limits, turns, and current queues. They can go around a queue during a
   trip and plan lane changes on roads with several lanes.
+- Ambulances and patrol cars drive to calls at addresses and return, see
+  [Emergency Vehicles](../features/emergency-vehicles.md).
+  A patrol car also watches the traffic from the roadside.
+  Vehicles signal when they leave or join the road beside a site.
 - Cars belong to homes and drive to shops, parking lots, and the highway and back.
   See [Town traffic](../features/scenarios.md#town-traffic).
 - [Highways and speed limits](../features/highways-and-speed-limits.md): the

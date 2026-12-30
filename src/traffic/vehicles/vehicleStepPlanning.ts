@@ -1,3 +1,4 @@
+import { isPassingBesideLane } from '#/traffic/emergency/emergencyDrive';
 import type { Vehicle, VehicleId } from '#/traffic/vehicles/vehicleModel';
 import {
     calculateJunctionTargetSpeed,
@@ -86,21 +87,32 @@ export function calculateVehicleStepPlan(
         leader !== null && runtime.reactionDelayRemainingSeconds > 0
             ? runtime.currentVehicle.speed
             : calculateTargetSpeed(runtime.currentVehicle, leader);
+    const junctionStopDistance: number | undefined =
+        junctionStopDistances.get(vehicleId);
     const junctionTargetSpeed: number = calculateJunctionTargetSpeed(
         runtime.currentVehicle,
-        junctionStopDistances.get(vehicleId),
+        junctionStopDistance,
     );
-    const arrivalTargetSpeed: number = calculateArrivalTargetSpeed(runtime);
+    const holdDistance: number = getArrivalHoldDistance(runtime);
+    const arrivalTargetSpeed: number = Math.min(
+        calculateArrivalTargetSpeed(runtime),
+        Math.sqrt(
+            2 * runtime.dynamics.comfortableBrakingDeceleration * holdDistance,
+        ),
+    );
     const limitTargetSpeed: number = calculateLimitTargetSpeed(runtime);
+    const emergencySpeedLimit: number = runtime.emergencySpeedLimit ?? Infinity;
     const plannedTargetSpeed: number =
         laneChangeContext === null
             ? Math.min(
+                  emergencySpeedLimit,
                   targetSpeed,
                   junctionTargetSpeed,
                   arrivalTargetSpeed,
                   limitTargetSpeed,
               )
             : Math.min(
+                  emergencySpeedLimit,
                   targetSpeed,
                   junctionTargetSpeed,
                   arrivalTargetSpeed,
@@ -138,22 +150,62 @@ export function calculateVehicleStepPlan(
                   laneChangeContext,
                   fixedStepSeconds,
               );
-    const junctionStopDistance: number | undefined =
-        junctionStopDistances.get(vehicleId);
+    const stopDistance: number = Math.min(
+        junctionStopDistance ?? Infinity,
+        holdDistance,
+    );
     const plan: VehicleStepPlan =
-        junctionStopDistance === undefined
+        stopDistance === Infinity
             ? laneFollowingPlan
             : limitVehicleStepToDistance(
                   runtime.currentVehicle,
                   laneFollowingPlan.travelDistance,
                   laneFollowingPlan.nextSpeed,
-                  junctionStopDistance,
+                  stopDistance,
                   fixedStepSeconds,
               );
 
     visitingVehicleIds.delete(vehicleId);
     plans.set(vehicleId, plan);
     return plan;
+}
+
+/** A held vehicle stops here, so that it does not complete its route. */
+const ARRIVAL_HOLD_DISTANCE: number = 0.02;
+
+/** Returns the distance to the place at which a held vehicle stops. */
+function getArrivalHoldDistance(runtime: VehicleRuntime): number {
+    return isWaitingForArrival(runtime)
+        ? Math.max(
+              0,
+              getRemainingRouteDistance(runtime) - ARRIVAL_HOLD_DISTANCE,
+          )
+        : Infinity;
+}
+
+/** An ambulance on a call drives to the scene and not to a parking space. */
+export function isWaitingForArrival({
+    emergency,
+    isArrivalHeld,
+}: VehicleRuntime): boolean {
+    return (
+        isArrivalHeld === true &&
+        (emergency === undefined || emergency.phase === 'returning')
+    );
+}
+
+/** Returns the distance to the end of the route. */
+export function getRemainingRouteDistance({
+    currentVehicle,
+    routePaths,
+    routeStepIndex,
+}: VehicleRuntime): number {
+    return routePaths
+        .slice(routeStepIndex)
+        .reduce(
+            (total, { metrics }) => total + metrics.length,
+            -currentVehicle.progress,
+        );
 }
 
 /**
@@ -186,7 +238,7 @@ function calculateArrivalTargetSpeed(runtime: VehicleRuntime): number {
  * Returns the speed that lets a vehicle reach slower roads and turns ahead at
  * their speed.
  */
-function calculateLimitTargetSpeed(runtime: VehicleRuntime): number {
+export function calculateLimitTargetSpeed(runtime: VehicleRuntime): number {
     const { currentVehicle, dynamics, routePaths, routeStepIndex } = runtime;
     if (dynamics.aggression === undefined) return Infinity;
 
@@ -236,6 +288,8 @@ export function findLeader(
             const { runtime } = candidate;
             if (
                 runtime.currentVehicle.id === follower.currentVehicle.id ||
+                runtime.currentVehicle.id === follower.passedEmergencyId ||
+                isPassingBesideLane(runtime) ||
                 (excludeLaneChangePairs &&
                     sharesExecutingLaneChange(follower, runtime))
             ) {

@@ -21,6 +21,9 @@ import {
     getRequiredVehicleStopClearance,
 } from '#/traffic/vehicles/vehicleMotionPlanning';
 
+/** A tail that stands this long in a junction exit claims it no longer. */
+const STANDING_TAIL_SECONDS: number = 12;
+
 /**
  * Creates the coordinator view of one vehicle's current junction state.
  */
@@ -37,7 +40,10 @@ export function createJunctionVehicleState(
     if (
         currentPath?.step.kind === 'lane' &&
         previousPath?.step.kind === 'connection' &&
-        isTailInJunctionExit(vehicle)
+        isTailInJunctionExit(vehicle) &&
+        // A queue that stays for long would keep the others waiting for good,
+        // although they can pass its tail.
+        runtime.standstillSeconds < STANDING_TAIL_SECONDS
     ) {
         return {
             approachControl,

@@ -19,10 +19,13 @@ import { VEHICLE_TYPES } from '#/traffic/vehicles/vehicleTypes';
 const BODY_STYLES: Readonly<
     Record<VehicleBodyStyleId, readonly [name: string, AssetSubcategoryId]>
 > = {
+    ambulance: ['Ambulance', 'vehicles-emergency'],
     bus: ['City bus', 'vehicles-public'],
     coupe: ['Sports coupe', 'vehicles-passenger'],
     crossover: ['Crossover', 'vehicles-passenger'],
     hatchback: ['Hatchback', 'vehicles-passenger'],
+    'police-sedan': ['Police sedan', 'vehicles-emergency'],
+    'police-suv': ['Police SUV', 'vehicles-emergency'],
     sedan: ['Sedan', 'vehicles-passenger'],
     truck: ['Box truck', 'vehicles-commercial'],
     van: ['Minivan', 'vehicles-passenger'],
@@ -55,6 +58,7 @@ const PAINTS: readonly AssetPaint[] = vehiclePaintColors.map(
 );
 
 const trafficVehicles: readonly Asset[] = Object.values(VEHICLE_TYPES)
+    .filter(({ category }) => category !== 'emergency-vehicle')
     .flatMap(({ id: typeId }) =>
         VEHICLE_BODY_STYLES[typeId].map((style, styleIndex) => ({
             style,
@@ -85,7 +89,25 @@ const serviceVehicles: readonly Asset[] = SERVICE_VEHICLE_KINDS.map((kind) => ({
     subcategory: 'vehicles-service',
 }));
 
+/** Emergency vehicles have a fixed livery instead of paints. */
+const emergencyVehicles: readonly Asset[] = Object.values(VEHICLE_TYPES)
+    .filter(({ category }) => category === 'emergency-vehicle')
+    .flatMap(({ id: typeId }) =>
+        VEHICLE_BODY_STYLES[typeId].map(({ id }, styleIndex): Asset => {
+            const [name, subcategory] = BODY_STYLES[id];
+
+            return {
+                id: `vehicle-${id}`,
+                levels: [0, 1, 2],
+                model: { kind: 'vehicle', styleIndex, typeId },
+                name,
+                subcategory,
+            };
+        }),
+    );
+
 export const vehicleAssets: readonly Asset[] = [
     ...trafficVehicles,
+    ...emergencyVehicles,
     ...serviceVehicles,
 ];

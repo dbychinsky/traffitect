@@ -2,7 +2,16 @@ import type { VehicleTypeId } from '#/traffic/vehicles/vehicleTypes';
 
 /** Names the visual body styles of ordinary vehicles. */
 export type VehicleBodyStyleId =
-    'bus' | 'coupe' | 'crossover' | 'hatchback' | 'sedan' | 'truck' | 'van';
+    | 'ambulance'
+    | 'bus'
+    | 'coupe'
+    | 'crossover'
+    | 'hatchback'
+    | 'police-sedan'
+    | 'police-suv'
+    | 'sedan'
+    | 'truck'
+    | 'van';
 
 /** Names the surface between one body section and the next one. */
 export type BodySurface = 'glass' | 'paint' | 'pillar';
@@ -238,6 +247,46 @@ const TRUCK: VehicleBodyStyle = {
 };
 
 /**
+ * Describes an ambulance.
+ */
+export const AMBULANCE_BODY_STYLE: VehicleBodyStyle & {
+    readonly cargoBox: CargoBox;
+} = {
+    axles: [0.325, -0.28],
+    cargoBox: { bottom: 0.158, front: 0.135, rear: -0.474, top: 0.402 },
+    doors: { edges: [0.262, 0.142], handles: [0.158] },
+    hasCladding: false,
+    id: 'ambulance',
+    mirror: { x: 0.255, y: 0.222 },
+    sections: [
+        ...createNose(0.135, 0.165, 0.42),
+        ...createCabin([
+            [0.3, 0.19, 0.202, 0.9, 'paint', 'glass'],
+            [0.27, 0.198, 0.232, 0.89, 'glass', 'glass'],
+            [0.2, 0.2, 0.302, 0.86, 'glass'],
+            [0.15, 0.2, 0.31, 0.86],
+            [0.125, 0.2, 0.31, 0.86],
+            [0.12, 0.16, 0.166, 0.9],
+            [-0.41, 0.16, 0.166, 0.9],
+        ]),
+        ...createTail(0.15, 0.16, -0.455),
+    ],
+    sill: 0.036,
+    wheelRadius: 0.064,
+};
+
+/** Names the body styles of the police. */
+export type PoliceStyleId = 'police-sedan' | 'police-suv';
+
+/** Describes the patrol cars, which are ordinary bodies with other equipment. */
+export const POLICE_BODY_STYLES: Readonly<
+    Record<PoliceStyleId, VehicleBodyStyle>
+> = {
+    'police-sedan': { ...SEDAN, id: 'police-sedan' },
+    'police-suv': { ...CROSSOVER, id: 'police-suv' },
+};
+
+/**
  * Contains the body styles that share the footprint of each vehicle type.
  *
  * The simulation knows only the type. The style is decoration.
@@ -245,10 +294,13 @@ const TRUCK: VehicleBodyStyle = {
 export const VEHICLE_BODY_STYLES: Readonly<
     Record<VehicleTypeId, readonly VehicleBodyStyle[]>
 > = {
+    ambulance: [AMBULANCE_BODY_STYLE],
     bus: [BUS],
     coupe: [COUPE],
     hatchback: [HATCHBACK, CROSSOVER],
     minivan: [VAN],
+    'police-sedan': [POLICE_BODY_STYLES['police-sedan']],
+    'police-suv': [POLICE_BODY_STYLES['police-suv']],
     sedan: [SEDAN],
     truck: [TRUCK],
 };

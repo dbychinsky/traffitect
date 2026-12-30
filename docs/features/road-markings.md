@@ -89,7 +89,7 @@ Where MUTCD gives a range, the table shows the selected value.
 | Normal line width                 | 4 in              | 0.0174       |
 | Broken line, dash and gap         | 10 ft and 30 ft   | 0.521, 1.56  |
 | Double line, centre spacing       | 8 in              | 0.0347       |
-| STOP line width (12–24 in)        | 24 in             | 0.104        |
+| STOP line width (12–24 in)        | 12 in             | 0.052        |
 | YIELD triangle base (12–24 in)    | 18 in             | 0.078        |
 | YIELD triangle height             | 1.5 × base        | 0.117        |
 | YIELD triangle gap (3–12 in)      | 6 in              | 0.026        |

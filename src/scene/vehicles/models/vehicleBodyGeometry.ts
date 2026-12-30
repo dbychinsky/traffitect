@@ -27,10 +27,13 @@ export const VEHICLE_GROUND_Y: number = -0.12;
 /** Share of the registered width that the body uses between the mirrors. */
 const BODY_WIDTH: number = 0.94;
 
+/** Contains the outer size of a vehicle in world units. */
+export type VehicleBodySize = Pick<VehicleTypeDefinition, 'length' | 'width'>;
+
 /** Creates the surface of a body style for a registered vehicle type. */
 export function createVehicleBodyShell(
     style: VehicleBodyStyle,
-    { length, width }: VehicleTypeDefinition,
+    { length, width }: VehicleBodySize,
 ): VehicleBodyShell {
     return createBodyShell(style, length, (width * BODY_WIDTH) / 2);
 }
@@ -43,7 +46,7 @@ export function createVehicleBodyShell(
  */
 export function createVehicleBodyGeometry(
     style: VehicleBodyStyle,
-    definition: VehicleTypeDefinition,
+    definition: VehicleBodySize,
     level: VehicleDetailLevel,
 ): BufferGeometry {
     const shell: VehicleBodyShell = createVehicleBodyShell(style, definition);

@@ -32,6 +32,7 @@ const SCENERY: Readonly<
     'home-driveway': ['Home driveway', 'buildings-grounds'],
     'house-yard': ['House yard', 'buildings-grounds'],
     'maple-tree': ['Maple', 'nature-trees'],
+    'medical-center': ['Medical center', 'buildings-services'],
     park: ['Park', 'nature-vegetation'],
     'parking-entrance': ['Parking entrance', 'buildings-grounds'],
     'parking-lot': ['Parking lot', 'buildings-grounds'],

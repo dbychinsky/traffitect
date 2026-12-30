@@ -36,6 +36,8 @@ export interface SpeedLimitSign {
 /** Distance from the start of a road to its sign. */
 const SIGN_DISTANCE: number = 1.4;
 const SIGN_DISTANCE_STEP: number = 0.4;
+/** A sign behind a crossing stands clear of its crosswalks and turning cars. */
+const JUNCTION_SIGN_DISTANCE: number = 5;
 /** Free road behind a sign, so it does not stand at the next stop line. */
 const SIGN_END_CLEARANCE: number = 1.2;
 /** Distance between the pavement and the post, in the middle of a sidewalk. */
@@ -80,11 +82,19 @@ export function buildSpeedLimitSigns(
                 direction === 'forward'
                     ? segment.startNodeId
                     : segment.endNodeId;
-            if (!needsSign(segment, roadsByNodeId.get(startNodeId) ?? [])) {
-                continue;
-            }
+            const roadsAtStart: readonly RoadSegment[] =
+                roadsByNodeId.get(startNodeId) ?? [];
+            if (!needsSign(segment, roadsAtStart)) continue;
 
-            const pose = findSignPose(section, direction, layout, occupied);
+            const pose = findSignPose(
+                section,
+                direction,
+                layout,
+                occupied,
+                roadsAtStart.length > 2
+                    ? JUNCTION_SIGN_DISTANCE
+                    : SIGN_DISTANCE,
+            );
             if (pose === null) continue;
 
             occupied.push(pose.position);
@@ -133,6 +143,7 @@ function findSignPose(
     direction: 'backward' | 'forward',
     layout: RoadRenderLayout,
     occupied: readonly RoadPoint[],
+    preferredDistance: number,
 ): Pick<SpeedLimitSign, 'headingRadians' | 'position'> | null {
     const path: readonly RoadPoint[] =
         direction === 'forward' ? pathPoints : [...pathPoints].reverse();
@@ -143,8 +154,14 @@ function findSignPose(
         SIGN_LATERAL_OFFSET;
     const length: number = calculateRoadPathLength(path);
 
+    // A short road still gets its sign, closer to its start.
+    const firstDistance: number = Math.max(
+        SIGN_DISTANCE,
+        Math.min(preferredDistance, length - SIGN_END_CLEARANCE),
+    );
+
     for (
-        let distance: number = SIGN_DISTANCE;
+        let distance: number = firstDistance;
         distance <= length - SIGN_END_CLEARANCE;
         distance += SIGN_DISTANCE_STEP
     ) {

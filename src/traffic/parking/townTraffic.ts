@@ -22,9 +22,29 @@ import {
     createArrivalPath,
     createDeparturePath,
     createLotExitPath,
-    sampleParkingPath,
     type ParkingPath,
 } from '#/traffic/parking/parkingPath';
+import {
+    APPROACH_SIGNAL_DISTANCE,
+    getArrivalSignal,
+    getDepartureSignal,
+    getExitSignal,
+    getSideOfLane,
+} from '#/traffic/parking/siteSignals';
+import {
+    createParkingMotion,
+    getParkingMotionPose,
+    isParkingMotionFinished,
+    YARD_SPEED,
+    type ParkingMotion,
+} from '#/traffic/parking/parkingMotion';
+import {
+    canStartSiteMotion,
+    createSiteBody,
+    getArrivalDelay,
+    getTurnOffSeconds,
+    type SiteBody,
+} from '#/traffic/parking/siteTraffic';
 import type { CalculatedRoute } from '#/traffic/routing/model';
 import {
     findShortestRoute,
@@ -32,6 +52,10 @@ import {
 } from '#/traffic/routing/routeFinder';
 import type { AutomaticTrafficGenerator } from '#/traffic/vehicles/automaticTrafficGenerator';
 import { getNonNegativeFiniteSeconds } from '#/traffic/vehicles/fixedStep';
+import type {
+    TurnSignalSide,
+    VehicleSignalState,
+} from '#/traffic/vehicles/signals/vehicleSignals';
 import type { Vehicle } from '#/traffic/vehicles/vehicleModel';
 import type { VehicleSimulation } from '#/traffic/vehicles/vehicleSimulation';
 import { createVehicleDriver } from '#/traffic/vehicles/vehicleDrivers';
@@ -46,7 +70,12 @@ import {
 export type DisplayedVehicle = Pick<
     Vehicle,
     'headingRadians' | 'id' | 'movementState' | 'position' | 'vehicleTypeId'
->;
+> & {
+    /** Lights of a vehicle that the simulation does not move. */
+    readonly signals?: VehicleSignalState;
+    /** Signal of a turn off the road or onto it, which the lanes do not know. */
+    readonly turnSignal?: TurnSignalSide;
+};
 
 /**
  * Reports the result of an attempt to start a requested trip.
@@ -68,12 +97,6 @@ export interface TownTrafficOptions {
 interface SpaceReference {
     readonly index: number;
     readonly place: ParkingPlace;
-}
-
-interface CarMotion {
-    readonly path: ParkingPath;
-    readonly seconds: number;
-    readonly startedAt: number;
 }
 
 /**
@@ -102,7 +125,9 @@ interface TownCar {
     readonly home: SpaceReference | null;
     readonly id: string;
     readonly typeId: VehicleTypeId;
-    motion: CarMotion | null;
+    /** Way into the space, while the car is still on the road. */
+    arrival: CarArrival | null;
+    motion: ParkingMotion | null;
     /** Time of the next departure; a car at home waits for a request. */
     nextDepartureAt: number;
     /** Way back, kept while the car waits for a gap in the traffic. */
@@ -112,8 +137,17 @@ interface TownCar {
     trip: CarTrip | null;
     tripCount: number;
     vehicleId: string;
+    /** Signal of a car that comes close to its turn off the road. */
+    approachSignal: TurnSignalSide | null;
     /** Location outside the map that the car returns to or comes from. */
     outsideLocationId: string | null;
+}
+
+interface CarArrival {
+    /** The way is free, so the car does not stop on the road. */
+    readonly isGranted: boolean;
+    readonly motion: ParkingMotion;
+    readonly retryAt: number;
 }
 
 interface DeparturePlan {
@@ -121,14 +155,12 @@ interface DeparturePlan {
     readonly route: CalculatedRoute;
 }
 
-/** Speed at which a car leaves the lane and moves on private ground. */
-const YARD_SPEED: number = 0.9;
-/** The motion eases in or out, so its average is lower than its top speed. */
-const EASING_SHARE: number = 1.5;
 const MINIMUM_VISIT_SECONDS: number = 25;
 const MAXIMUM_VISIT_SECONDS: number = 90;
 const MINIMUM_REST_SECONDS: number = 15;
 const UNREACHABLE_RETRY_SECONDS: number = 5;
+/** Pause between two looks at a way that is not free. */
+const SITE_RETRY_SECONDS: number = 0.2;
 /** Extra time that a driver accepts instead of crossing the other lane. */
 const FAR_SIDE_PENALTY_SECONDS: number = 15;
 const DEPARTURE_CANDIDATE_COUNT: number = 4;
@@ -158,6 +190,7 @@ export class TownTraffic {
     private readonly places: ReadonlyMap<string, ParkingPlace>;
     private readonly seed: number;
     private cars: TownCar[] = [];
+    private otherSiteBodies: readonly SiteBody[] = [];
     private nextVisitorSequence: number = 1;
     private randomState: number;
     /** The clock of the simulation stops while no vehicle uses the roads. */
@@ -195,6 +228,48 @@ export class TownTraffic {
         this.graph = graph;
         this.accessByPlaceId.clear();
         for (const car of this.cars) car.plan = null;
+    }
+
+    /** Sets the vehicles of other owners that move beside the road. */
+    setOtherSiteBodies(bodies: readonly SiteBody[]): void {
+        this.otherSiteBodies = bodies;
+    }
+
+    /** Returns the cars that move beside the road or wait there for a gap. */
+    getSiteBodies(): readonly SiteBody[] {
+        return this.cars.flatMap((car) => {
+            const { arrival, motion, phase } = car;
+            if (arrival !== null) {
+                return [
+                    createSiteBody(
+                        car,
+                        arrival.motion,
+                        this.simulationSeconds,
+                        {
+                            isArriving: true,
+                            isWaiting: !arrival.isGranted,
+                        },
+                    ),
+                ];
+            }
+
+            return motion === null ||
+                (phase !== 'leaving-lot' && this.isMotionFinished(car))
+                ? []
+                : [
+                      createSiteBody(car, motion, this.simulationSeconds, {
+                          isArriving: phase === 'parking',
+                      }),
+                  ];
+        });
+    }
+
+    /** Returns whether a car moves between its space and the road. */
+    private hasMovingCar(placeId: string): boolean {
+        return this.cars.some(
+            (car) =>
+                car.space?.place.id === placeId && !this.isMotionFinished(car),
+        );
     }
 
     /**
@@ -246,6 +321,7 @@ export class TownTraffic {
                 this.abandonTrip(car, trip);
             }
         }
+        this.grantArrivals(simulation);
         for (const car of this.cars) {
             if (car.phase === 'parking' && this.isMotionFinished(car)) {
                 car.phase = 'parked';
@@ -363,7 +439,12 @@ export class TownTraffic {
                     this.simulationSeconds + UNREACHABLE_RETRY_SECONDS;
                 continue;
             }
-            if (car.phase === 'parked' && this.startLeavingLot(car)) continue;
+            if (
+                car.phase === 'parked' &&
+                this.startLeavingLot(car, simulation)
+            ) {
+                continue;
+            }
             if (!generator.canSpawn(simulation)) continue;
 
             const { space } = car;
@@ -394,10 +475,14 @@ export class TownTraffic {
     ): readonly DisplayedVehicle[] {
         const displayed: DisplayedVehicle[] = vehicles.map((vehicle) => {
             const car = this.carsByVehicleId.get(vehicle.id);
+            if (car === undefined) return vehicle;
 
-            return car === undefined || this.isMotionFinished(car)
-                ? vehicle
-                : { ...vehicle, ...this.getMotionPose(car) };
+            return this.addTurnSignal(
+                car,
+                this.isMotionFinished(car)
+                    ? vehicle
+                    : { ...vehicle, ...this.getMotionPose(car) },
+            );
         });
         for (const car of this.cars) {
             if (car.phase === 'driving' || car.phase === 'away') continue;
@@ -407,20 +492,60 @@ export class TownTraffic {
                     ? getSpace(car.space)
                     : this.getMotionPose(car);
             if (pose === null) continue;
-            displayed.push({
-                headingRadians: pose.headingRadians,
-                id: car.id,
-                movementState: 'paused',
-                position: pose.position,
-                vehicleTypeId: car.typeId,
-            });
+            displayed.push(
+                this.addTurnSignal(car, {
+                    headingRadians: pose.headingRadians,
+                    id: car.id,
+                    movementState: 'paused',
+                    position: pose.position,
+                    vehicleTypeId: car.typeId,
+                }),
+            );
         }
 
         return displayed;
     }
 
+    private addTurnSignal(
+        car: TownCar,
+        vehicle: DisplayedVehicle,
+    ): DisplayedVehicle {
+        const turnSignal: TurnSignalSide | null =
+            vehicle.position === null
+                ? null
+                : this.getTurnSignal(car, vehicle.position);
+
+        return turnSignal === null ? vehicle : { ...vehicle, turnSignal };
+    }
+
+    private getTurnSignal(
+        car: TownCar,
+        position: RoadPoint,
+    ): TurnSignalSide | null {
+        const { arrival, motion, phase, plan } = car;
+        if (phase === 'leaving-lot') {
+            const departure = plan?.departure ?? null;
+
+            return departure === null
+                ? null
+                : getExitSignal(position, departure.pose);
+        }
+        if (motion !== null && !this.isMotionFinished(car)) {
+            return phase === 'parking'
+                ? getArrivalSignal(position, motion)
+                : getDepartureSignal(position, motion);
+        }
+        if (phase !== 'driving') return null;
+
+        return arrival === null
+            ? car.approachSignal
+            : getArrivalSignal(position, arrival.motion);
+    }
+
     private createCar(id: string, home: SpaceReference | null): TownCar {
         return {
+            approachSignal: null,
+            arrival: null,
             home,
             id,
             motion: null,
@@ -457,7 +582,7 @@ export class TownTraffic {
                 car.home !== null &&
                 placeIds.has(car.home.place.id) &&
                 car.nextDepartureAt <= this.simulationSeconds &&
-                !this.isPlaceBusy(car.home.place),
+                !this.hasMovingCar(car.home.place.id),
         );
         const picked: TownCar[] = [];
         while (
@@ -488,10 +613,82 @@ export class TownTraffic {
         );
     }
 
-    /** Cars beside each other would touch if they moved at the same time. */
-    private isPlaceBusy({ id }: ParkingPlace): boolean {
-        return this.cars.some(
-            (car) => car.space?.place.id === id && !this.isMotionFinished(car),
+    /** Lets cars turn off the road as soon as their way is free. */
+    private grantArrivals(simulation: VehicleSimulation): void {
+        for (const [vehicleId, car] of this.carsByVehicleId) {
+            const destination = car.trip?.destination ?? null;
+            car.approachSignal = null;
+            if (destination !== null) {
+                const near = simulation.getHeldArrival(vehicleId);
+                if (near !== null && near.distance < APPROACH_SIGNAL_DISTANCE) {
+                    car.approachSignal = getSideOfLane(
+                        near.pose,
+                        destination.place.entrance.position,
+                    );
+                }
+            }
+            if (
+                destination === null ||
+                car.arrival?.isGranted === true ||
+                this.simulationSeconds < (car.arrival?.retryAt ?? 0)
+            ) {
+                continue;
+            }
+
+            const held = simulation.getHeldArrival(vehicleId);
+            const delay: number | null =
+                held === null ? null : getArrivalDelay(held);
+            if (held === null || delay === null) {
+                car.arrival = null;
+                continue;
+            }
+
+            const { index, place } = destination;
+            const motion: ParkingMotion = createParkingMotion(
+                createArrivalPath(held.pose, place, place.spaces[index]),
+                this.simulationSeconds + delay,
+            );
+            const isGranted: boolean = this.canStart(car, motion, simulation, {
+                isArriving: true,
+                lanePose: held.pose,
+            });
+            car.arrival = {
+                isGranted,
+                motion,
+                retryAt: this.simulationSeconds + SITE_RETRY_SECONDS,
+            };
+            if (isGranted) {
+                simulation.releaseArrival(
+                    vehicleId,
+                    getTurnOffSeconds(car.typeId),
+                );
+            }
+        }
+    }
+
+    private canStart(
+        car: TownCar,
+        motion: ParkingMotion,
+        simulation: VehicleSimulation,
+        {
+            isArriving = false,
+            lanePose,
+            yieldsToWaiting,
+        }: {
+            readonly isArriving?: boolean;
+            readonly lanePose?: ParkingPose;
+            readonly yieldsToWaiting?: boolean;
+        },
+    ): boolean {
+        return canStartSiteMotion(
+            createSiteBody(car, motion, this.simulationSeconds, {
+                isArriving,
+            }),
+            {
+                bodies: [...this.getSiteBodies(), ...this.otherSiteBodies],
+                road: simulation,
+            },
+            { lanePose, yieldsToWaiting },
         );
     }
 
@@ -505,10 +702,7 @@ export class TownTraffic {
         const { space } = car;
         let path: ParkingPath | null = null;
         if (space !== null && departure !== null) {
-            if (
-                (car.phase === 'parked' && this.isPlaceBusy(space.place)) ||
-                !isRoadClear(simulation.getVehicles(), departure.pose)
-            ) {
+            if (!isRoadClear(simulation.getVehicles(), departure.pose)) {
                 return null;
             }
             path = createDeparturePath(
@@ -518,8 +712,19 @@ export class TownTraffic {
             );
         }
 
-        const motion: CarMotion | null =
+        const motion: ParkingMotion | null =
             path === null ? null : this.createMotion(path);
+        if (
+            motion !== null &&
+            departure !== null &&
+            !this.canStart(car, motion, simulation, {
+                lanePose: departure.pose,
+                yieldsToWaiting: car.phase === 'parked',
+            })
+        ) {
+            car.nextDepartureAt = this.simulationSeconds + SITE_RETRY_SECONDS;
+            return null;
+        }
         const vehicleId: string = `${car.id}${TRIP_SEPARATOR}${car.tripCount + 1}`;
         const { vehicle } = generator.trySpawnRoute(
             vehicleId,
@@ -531,7 +736,7 @@ export class TownTraffic {
                 driver: createVehicleDriver(car.typeId, car.id),
                 ...(trip.destination === null
                     ? {}
-                    : { arrivalSpeed: YARD_SPEED }),
+                    : { arrivalSpeed: YARD_SPEED, waitsForArrival: true }),
                 ...(motion === null
                     ? {}
                     : { departureHoldSeconds: motion.seconds }),
@@ -551,7 +756,10 @@ export class TownTraffic {
     }
 
     /** Returns false for a space directly beside the road. */
-    private startLeavingLot(car: TownCar): boolean {
+    private startLeavingLot(
+        car: TownCar,
+        simulation: VehicleSimulation,
+    ): boolean {
         if (car.space === null) return false;
 
         const { index, place } = car.space;
@@ -561,10 +769,12 @@ export class TownTraffic {
         );
         if (path === null) return false;
 
-        // One car at a time drives through the aisle.
-        if (!this.isPlaceBusy(place)) {
-            car.motion = this.createMotion(path);
+        const motion: ParkingMotion = this.createMotion(path);
+        if (this.canStart(car, motion, simulation, { yieldsToWaiting: true })) {
+            car.motion = motion;
             car.phase = 'leaving-lot';
+        } else {
+            car.nextDepartureAt = this.simulationSeconds + SITE_RETRY_SECONDS;
         }
         return true;
     }
@@ -577,6 +787,7 @@ export class TownTraffic {
         }
 
         const { index, place } = trip.destination;
+        car.arrival = null;
         car.space = trip.destination;
         car.phase = 'parking';
         car.motion = this.createMotion(
@@ -619,6 +830,7 @@ export class TownTraffic {
             return;
         }
 
+        car.arrival = null;
         car.motion = null;
         car.phase = 'parked';
         car.plan = null;
@@ -802,36 +1014,22 @@ export class TownTraffic {
               );
     }
 
-    private createMotion(path: ParkingPath): CarMotion {
-        return {
-            path,
-            seconds: (path.length * EASING_SHARE) / YARD_SPEED,
-            startedAt: this.simulationSeconds,
-        };
+    private createMotion(path: ParkingPath): ParkingMotion {
+        return createParkingMotion(path, this.simulationSeconds);
     }
 
     private isMotionFinished({ motion }: TownCar): boolean {
-        return (
-            motion === null ||
-            this.simulationSeconds >= motion.startedAt + motion.seconds
-        );
+        return isParkingMotionFinished(motion, this.simulationSeconds);
     }
 
     private getMotionPose(car: TownCar): ParkingPose | null {
-        if (car.motion === null) return null;
-
-        const { path, seconds, startedAt } = car.motion;
-        const time: number =
-            seconds === 0
-                ? 1
-                : Math.min(1, (this.simulationSeconds - startedAt) / seconds);
-        // An arriving car keeps its speed at first and stops gently.
-        const share: number =
-            car.phase === 'parking'
-                ? 1 - (1 - time) ** EASING_SHARE
-                : time * time * (3 - 2 * time);
-
-        return sampleParkingPath(path, share);
+        return car.motion === null
+            ? null
+            : getParkingMotionPose(
+                  car.motion,
+                  this.simulationSeconds,
+                  car.phase === 'parking',
+              );
     }
 
     private pickVisitTime(): number {
@@ -880,7 +1078,7 @@ function createPlannedPosition(lane: ParkingLanePosition): PlannedLanePosition {
 }
 
 /** Checks the lane beside an entrance, so that no driver has to brake hard. */
-function isRoadClear(
+export function isRoadClear(
     vehicles: readonly Vehicle[],
     { headingRadians, position }: ParkingPose,
 ): boolean {

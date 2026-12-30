@@ -224,9 +224,18 @@ async function storePicture(
 function switchOffBlinkingLamps(
     options: AssetPreviewOptions,
 ): AssetPreviewOptions {
-    const { brake } = options.lamps;
+    const { beaconLeft, brake } = options.lamps;
 
-    return { ...options, lamps: { ...VEHICLE_LAMPS_OFF, brake } };
+    return {
+        ...options,
+        lamps: {
+            ...VEHICLE_LAMPS_OFF,
+            // The two sides of the beacons flash in turn.
+            beaconRight: beaconLeft,
+            beaconWhite: beaconLeft,
+            brake,
+        },
+    };
 }
 
 /** Contains the state of one card picture. */

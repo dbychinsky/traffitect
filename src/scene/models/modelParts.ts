@@ -31,6 +31,8 @@ export interface HullLevel {
 /** Share of the smallest side that a block edge is rounded by. */
 const BEVEL_SHARE: number = 0.28;
 const MAXIMUM_BEVEL: number = 0.022;
+/** Splits of the faces of a leaf ball at the two closer detail levels. */
+const FOLIAGE_SUBDIVISIONS: readonly [number, number] = [3, 1];
 /** Brightness of the lowest vertices, which imitates soft contact shading. */
 const BASE_SHADE: number = 0.72;
 /** Share of the model height over which the contact shading fades out. */
@@ -296,9 +298,38 @@ export function blob(
     size: Vector,
     center: Vector,
 ): BufferGeometry {
+    return isTooSmall(size)
+        ? createEmptyPart()
+        : createBall(createUnitBall(Math.max(...size)), color, size, center);
+}
+
+/**
+ * Creates a ball for the leaves of a tree or a shrub. Crowns are large round
+ * shapes, so they need more faces than other balls to look round.
+ */
+export function foliage(
+    color: string,
+    size: Vector,
+    center: Vector,
+): BufferGeometry {
     if (isTooSmall(size)) return createEmptyPart();
 
-    const sphere: BufferGeometry = createUnitBall(Math.max(...size));
+    return createBall(
+        detailLevel === 2
+            ? createUnitBall(Math.max(...size))
+            : new IcosahedronGeometry(0.5, FOLIAGE_SUBDIVISIONS[detailLevel]),
+        color,
+        size,
+        center,
+    );
+}
+
+function createBall(
+    sphere: BufferGeometry,
+    color: string,
+    size: Vector,
+    center: Vector,
+): BufferGeometry {
     sphere.deleteAttribute('uv');
     sphere.deleteAttribute('normal');
     const geometry: BufferGeometry = mergeVertices(sphere);

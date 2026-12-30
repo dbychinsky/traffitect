@@ -430,17 +430,19 @@ export function addCargoBox(
     if (cargoBox === undefined) return;
 
     const { glossBlack, paint, plate, seam } = VEHICLE_FINISHES;
+    // The box and the cab of an ambulance are one white body.
+    const panel: VehicleFinish = style.id === 'ambulance' ? paint : plate;
     const { bottom, top } = cargoBox;
     const front: number = cargoBox.front * length;
     const rear: number = cargoBox.rear * length;
     const side: number = halfWidth;
-    surface.addMirrored(plate, [
+    surface.addMirrored(panel, [
         [front, bottom, side],
         [front, top, side],
         [rear, top, side],
         [rear, bottom, side],
     ]);
-    surface.addMirrored(plate, [
+    surface.addMirrored(panel, [
         [front, top, side],
         [front, top, 0],
         [rear, top, 0],
@@ -452,8 +454,8 @@ export function addCargoBox(
         [rear, bottom, 0],
         [front, bottom, 0],
     ]);
-    addBand(surface, plate, [front, bottom, side], [front, top, side], true);
-    addBand(surface, plate, [rear, bottom, side], [rear, top, side], false);
+    addBand(surface, panel, [front, bottom, side], [front, top, side], true);
+    addBand(surface, panel, [rear, bottom, side], [rear, top, side], false);
     if (level === 'minimal') return;
 
     // A stripe in the colour of the cab joins both parts.
@@ -464,7 +466,8 @@ export function addCargoBox(
         [rear, bottom + 0.075, stripe],
         [rear, bottom + 0.03, stripe],
     ]);
-    if (level === 'far') return;
+    // An ambulance has other doors, which belong to its own model.
+    if (level === 'far' || style.id === 'ambulance') return;
 
     const back: number = rear - CARGO_DETAIL_OFFSET;
     // The gap between the rear doors and their lower edge.

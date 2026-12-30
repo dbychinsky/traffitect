@@ -49,7 +49,13 @@ export function EditorHud(): ReactElement {
                     {activeCategory === null ? null : (
                         <ToolCatalogue
                             category={activeCategory}
-                            selectedTool={selectedTool}
+                            selectedTool={
+                                // Escape can stop a road tool while its
+                                // catalogue stays open.
+                                activeCategory === 'roads' && !isRoadToolActive
+                                    ? undefined
+                                    : selectedTool
+                            }
                             onClose={handleCloseCatalogue}
                             onSelectTool={handleSelectTool}
                         />

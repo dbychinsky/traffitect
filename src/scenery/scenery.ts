@@ -28,6 +28,7 @@ export type SceneryKind =
     | 'home-driveway'
     | 'house-yard'
     | 'maple-tree'
+    | 'medical-center'
     | 'park'
     | 'parking-entrance'
     | 'parking-lot'
@@ -102,11 +103,12 @@ export const SCENERY_KINDS: Readonly<
     'home-driveway': describe('ground', 2.3, 1.75, 2),
     'house-yard': describe('ground', 4.4, 4.8, 4),
     'maple-tree': describe('plant', 0.9, 0.9, 3),
+    'medical-center': describe('building', 8, 6, 1),
     park: describe('ground', 6, 6, 1),
     'parking-entrance': describe('ground', 1.6, 2.5, 1),
     'parking-lot': describe('ground', 5, 3.4, 3),
     'pine-tree': describe('plant', 0.8, 0.8, 3),
-    'police-station': describe('building', 4.6, 3.8, 1),
+    'police-station': describe('building', 7, 8, 1),
     'round-tree': describe('plant', 0.9, 0.9, 3),
     school: describe('building', 14, 12, 1),
     shop: describe('building', 2.4, 2.2, 4),
@@ -114,7 +116,7 @@ export const SCENERY_KINDS: Readonly<
     'shop-row': describe('building', 4.5, 1.9, 2),
     shrub: describe('plant', 0.5, 0.4, 2),
     'sports-field': describe('ground', 5, 8, 1),
-    'station-apron': describe('ground', 3.4, 1.45, 1),
+    'station-apron': describe('ground', 3.4, 1.45, 3),
     'storage-tanks': describe('building', 2.4, 1.4, 1),
     'storage-yard': describe('ground', 4.4, 3.2, 1),
     supermarket: describe('building', 4.8, 2.8, 1),

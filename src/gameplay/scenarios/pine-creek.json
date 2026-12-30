@@ -208,7 +208,9 @@
                     "shop-forecourt-19",
                     "parking-lot-1",
                     "parking-lot-2",
-                    "parking-lot-3"
+                    "parking-lot-3",
+                    "medical-center-1",
+                    "police-station-1"
                 ],
                 "capabilities": {
                     "canArrive": true,
@@ -4157,11 +4159,11 @@
             "variant": 0
         },
         {
-            "id": "ambulance-station-1",
-            "kind": "ambulance-station",
+            "id": "medical-center-1",
+            "kind": "medical-center",
             "position": {
-                "x": -9,
-                "z": -2.2
+                "x": -13.2,
+                "z": -1.1
             },
             "rotationRadians": 0,
             "variant": 0
@@ -4170,30 +4172,50 @@
             "id": "station-apron-2",
             "kind": "station-apron",
             "position": {
-                "x": -9,
+                "x": -10.85,
                 "z": -4.65
             },
             "rotationRadians": 0,
-            "variant": 0
+            "variant": 1
+        },
+        {
+            "id": "station-apron-4",
+            "kind": "station-apron",
+            "position": {
+                "x": -16.35,
+                "z": -4.65
+            },
+            "rotationRadians": 0,
+            "variant": 1
         },
         {
             "id": "police-station-1",
             "kind": "police-station",
             "position": {
-                "x": 4.2,
-                "z": -2.2
+                "x": -27.5,
+                "z": -11.9
             },
-            "rotationRadians": 0,
+            "rotationRadians": 3.141592653589793,
             "variant": 0
         },
         {
             "id": "station-apron-3",
             "kind": "station-apron",
             "position": {
-                "x": 4.2,
-                "z": -4.65
+                "x": -29.4,
+                "z": -7.35
             },
-            "rotationRadians": 0,
+            "rotationRadians": 3.141592653589793,
+            "variant": 2
+        },
+        {
+            "id": "footpath-police",
+            "kind": "footpath",
+            "position": {
+                "x": -25.5,
+                "z": -7.02
+            },
+            "rotationRadians": 3.141592653589793,
             "variant": 0
         },
         {
@@ -4530,7 +4552,7 @@
             "id": "shop-12",
             "kind": "shop",
             "position": {
-                "x": -17.733,
+                "x": -18.733,
                 "z": -2.175
             },
             "rotationRadians": 0,
@@ -4540,7 +4562,7 @@
             "id": "shop-forecourt-12",
             "kind": "shop-forecourt",
             "position": {
-                "x": -17.733,
+                "x": -18.733,
                 "z": -4.325
             },
             "rotationRadians": 0,
@@ -8285,6 +8307,176 @@
             },
             "rotationRadians": 0.598,
             "variant": 1
+        },
+        {
+            "id": "footpath-medical-center",
+            "kind": "footpath",
+            "position": {
+                "x": -14.525,
+                "z": -4.98
+            },
+            "rotationRadians": 0,
+            "variant": 0
+        },
+        {
+            "id": "medical-shrub-14",
+            "kind": "shrub",
+            "position": {
+                "x": -8.96,
+                "z": -3.31
+            },
+            "rotationRadians": 1.571,
+            "variant": 1
+        },
+        {
+            "id": "medical-shrub-15",
+            "kind": "shrub",
+            "position": {
+                "x": -8.96,
+                "z": -2.82
+            },
+            "rotationRadians": 1.571,
+            "variant": 0
+        },
+        {
+            "id": "medical-shrub-16",
+            "kind": "shrub",
+            "position": {
+                "x": -8.96,
+                "z": -2.33
+            },
+            "rotationRadians": 1.571,
+            "variant": 1
+        },
+        {
+            "id": "medical-shrub-17",
+            "kind": "shrub",
+            "position": {
+                "x": -8.96,
+                "z": -1.84
+            },
+            "rotationRadians": 1.571,
+            "variant": 0
+        },
+        {
+            "id": "medical-shrub-18",
+            "kind": "shrub",
+            "position": {
+                "x": -8.96,
+                "z": -1.35
+            },
+            "rotationRadians": 1.571,
+            "variant": 1
+        },
+        {
+            "id": "medical-shrub-19",
+            "kind": "shrub",
+            "position": {
+                "x": -8.96,
+                "z": -0.86
+            },
+            "rotationRadians": 1.571,
+            "variant": 0
+        },
+        {
+            "id": "medical-shrub-20",
+            "kind": "shrub",
+            "position": {
+                "x": -8.96,
+                "z": -0.37
+            },
+            "rotationRadians": 1.571,
+            "variant": 1
+        },
+        {
+            "id": "medical-tree-1",
+            "kind": "round-tree",
+            "position": {
+                "x": -16.65,
+                "z": 2.4
+            },
+            "rotationRadians": 0,
+            "variant": 0
+        },
+        {
+            "id": "medical-tree-2",
+            "kind": "maple-tree",
+            "position": {
+                "x": -15.5,
+                "z": 2.4
+            },
+            "rotationRadians": 1.571,
+            "variant": 0
+        },
+        {
+            "id": "medical-tree-3",
+            "kind": "round-tree",
+            "position": {
+                "x": -14.35,
+                "z": 2.4
+            },
+            "rotationRadians": 3.142,
+            "variant": 1
+        },
+        {
+            "id": "medical-tree-4",
+            "kind": "birch-tree",
+            "position": {
+                "x": -13.2,
+                "z": 2.4
+            },
+            "rotationRadians": -1.571,
+            "variant": 0
+        },
+        {
+            "id": "medical-tree-5",
+            "kind": "round-tree",
+            "position": {
+                "x": -12.05,
+                "z": 2.4
+            },
+            "rotationRadians": 0,
+            "variant": 0
+        },
+        {
+            "id": "medical-tree-6",
+            "kind": "maple-tree",
+            "position": {
+                "x": -10.9,
+                "z": 2.4
+            },
+            "rotationRadians": 1.571,
+            "variant": 1
+        },
+        {
+            "id": "medical-tree-7",
+            "kind": "round-tree",
+            "position": {
+                "x": -9.75,
+                "z": 2.4
+            },
+            "rotationRadians": 3.142,
+            "variant": 0
+        },
+        {
+            "id": "medical-park-tree-1",
+            "kind": "round-tree",
+            "position": {
+                "x": -17.67,
+                "z": -0.05
+            },
+            "rotationRadians": 3.142,
+            "variant": 0
+        },
+        {
+            "id": "medical-park-tree-2",
+            "kind": "birch-tree",
+            "position": {
+                "x": -17.67,
+                "z": 1.25
+            },
+            "rotationRadians": 0,
+            "variant": 2
         }
     ]
 }

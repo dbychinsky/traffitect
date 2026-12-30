@@ -134,7 +134,10 @@ describe('AssetGalleryPage', () => {
         expect(useThumbnailStore.getState().queue).toEqual([]);
 
         showCards(true);
-        expect(useThumbnailStore.getState().queue).toEqual(['vehicle-sedan']);
+        expect(useThumbnailStore.getState().queue).toEqual([
+            'vehicle-sedan',
+            'vehicle-police-sedan',
+        ]);
 
         showCards(false);
         expect(useThumbnailStore.getState().queue).toEqual([]);
@@ -295,7 +298,7 @@ describe('AssetGalleryPage', () => {
             complete(SEDAN, getCurrentLook(SEDAN));
             act(() => showCards(true));
 
-            expect(useThumbnailStore.getState().queue).toEqual([]);
+            expect(useThumbnailStore.getState().queue).not.toContain(SEDAN);
         });
     });
 });

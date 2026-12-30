@@ -11,6 +11,8 @@ export type TurnSignalSide = 'left' | 'right';
  * signal looks and future systems, such as horns or sirens, can extend it.
  */
 export interface VehicleSignalState {
+    /** Flashes the beacons of an emergency vehicle. */
+    readonly beacons?: boolean;
     /**
      * Lit while the brake pedal would be pressed or the vehicle is held still.
      */
@@ -83,6 +85,41 @@ export const COURTESY_FLASH_COUNT: number = 2;
 export const COURTESY_FLASH_SEQUENCE_SECONDS: number =
     COURTESY_FLASH_DURATION_SECONDS * COURTESY_FLASH_COUNT +
     COURTESY_FLASH_INTERVAL_SECONDS;
+
+/** Duration in which each side of the beacons flashes twice. */
+const BEACON_CYCLE_SECONDS: number = 0.8;
+const BEACON_FLASH_SECONDS: number = 0.12;
+const BEACON_SECOND_FLASH_START: number = 0.18;
+const WHITE_BEACON_CYCLE_SECONDS: number = 0.55;
+
+/** Names the beacons that flash together. */
+export type BeaconGroup = 'left' | 'right' | 'white';
+
+/**
+ * Returns whether a group of beacons is lit at the given time.
+ *
+ * The two sides alternate with double flashes, and the white light in the
+ * middle has its own rhythm.
+ */
+export function isBeaconLit(
+    signals: VehicleSignalState,
+    group: BeaconGroup,
+    timeSeconds: number,
+): boolean {
+    if (signals.beacons !== true) return false;
+    if (group === 'white') {
+        return timeSeconds % WHITE_BEACON_CYCLE_SECONDS < BEACON_FLASH_SECONDS;
+    }
+
+    const shift: number = group === 'left' ? 0 : BEACON_CYCLE_SECONDS / 2;
+    const phase: number = (timeSeconds + shift) % BEACON_CYCLE_SECONDS;
+
+    return (
+        phase < BEACON_FLASH_SECONDS ||
+        (phase >= BEACON_SECOND_FLASH_START &&
+            phase < BEACON_SECOND_FLASH_START + BEACON_FLASH_SECONDS)
+    );
+}
 
 /**
  * Returns whether the flashing headlights of a vehicle are lit at the given

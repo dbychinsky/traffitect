@@ -46,7 +46,7 @@ describe('GameModeMenu', () => {
             screen
                 .getAllByRole('button', { name: /^Load / })
                 .map((button) => button.textContent),
-        ).toEqual(['Load Pine Creek']);
+        ).toEqual(['Load Pine Creek', 'Load New Town']);
         fireEvent.click(
             screen.getByRole('button', { name: 'Load Pine Creek' }),
         );
