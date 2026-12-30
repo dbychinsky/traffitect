@@ -27,14 +27,15 @@ export const SIGN_POLE_HEIGHT: number = 1.42;
 export const SIGN_FACE_OFFSET: number = 0.04;
 /** Height of the plate below a pedestrian crossing sign. */
 const PLATE_OFFSET: number = -0.46;
-const ARROW_OFFSET: number = -0.28;
+/** Height of the arrow on that plate. */
+const ARROW_HEIGHT: number = 0.14;
 const LEGEND_LAYER: number = 0.012;
 
 /**
- * Detail limits of signs. A sign has real text only while its letters are at
- * least four pixels high.
+ * Detail limits of signs. They have only two levels: the complete sign, and one
+ * with bars instead of letters. No scale is below zero, so level 2 never occurs.
  */
-export const SIGN_DETAIL_LIMITS: DetailLimits = [130, 30];
+export const SIGN_DETAIL_LIMITS: DetailLimits = [30, 0];
 
 /** Keeps the shape and the colour of a sign readable on the whole map. */
 export const SIGN_MAGNIFICATION: LodMagnification = {
@@ -71,24 +72,14 @@ export function getTrafficSignModels(
         const isOctagon: boolean = shape === 'octagon';
         const white: string = sceneColors.roadSignWhite;
         const middle: string = isOctagon ? faceColor : white;
-        const full: readonly BufferGeometry[] = [
-            createRing(shape, 0.27, 0.235, faceColor),
-            createRing(shape, 0.235, 0.205, white),
-            createRing(shape, 0.205, 0, middle),
-        ];
 
         return {
-            0: full,
-            // A bar replaces the letters that are too small to read.
-            1: [
-                ...full.map((part) => part.clone()),
-                createBar(labelColor, [0.29, 0.07], 0),
-            ],
-            // A wider border survives a face of a few pixels.
-            2: [
-                createRing(shape, 0.27, 0.205, isOctagon ? white : faceColor),
+            face: [
+                createRing(shape, 0.27, 0.235, faceColor),
+                createRing(shape, 0.235, 0.205, white),
                 createRing(shape, 0.205, 0, middle),
             ],
+            legend: [createBar(labelColor, [0.29, 0.07], 0)],
         };
     });
 }
@@ -101,23 +92,18 @@ export function getPedestrianSignModels(): SignModels {
             pedestrianSignLegend,
             pedestrianSignPlate,
         } = sceneColors;
-        const createFace = (): readonly BufferGeometry[] => [
-            createRing('diamond', 0.3, 0, pedestrianSignFace),
-            createBar(
-                pedestrianSignPlate,
-                [TRAFFIC_SIGN_DIMENSIONS.pedestrianPlateWidth, 0.18],
-                PLATE_OFFSET,
-            ),
-        ];
 
         return {
-            0: createFace(),
-            1: [
-                ...createFace(),
-                createBar(pedestrianSignLegend, [0.2, 0.08], 0),
-                createBar(pedestrianSignLegend, [0.03, 0.1], ARROW_OFFSET),
+            face: [
+                createRing('diamond', 0.3, 0, pedestrianSignFace),
+                createBar(
+                    pedestrianSignPlate,
+                    [TRAFFIC_SIGN_DIMENSIONS.pedestrianPlateWidth, 0.18],
+                    PLATE_OFFSET,
+                ),
+                createDownArrow(pedestrianSignLegend, PLATE_OFFSET),
             ],
-            2: createFace(),
+            legend: [createBar(pedestrianSignLegend, [0.2, 0.08], 0)],
         };
     });
 }
@@ -132,25 +118,29 @@ export function getSpeedLimitSignModels(size: SpeedLimitSignSize): SignModels {
         'rectangle',
         () => {
             const { roadSignLegend, roadSignWhite } = sceneColors;
-            const createFace = (borderWidth: number): BufferGeometry[] => [
-                createFrame(face, 0, width * 0.04, roadSignWhite),
-                createFrame(face, width * 0.04, borderWidth, roadSignLegend),
-                createBar(
-                    roadSignWhite,
-                    [
-                        width * 0.92 - 2 * borderWidth,
-                        height - width * 0.08 - 2 * borderWidth,
-                    ],
-                    0,
-                    0,
-                ),
-            ];
+            const borderWidth: number = width * 0.035;
 
             return {
-                0: createFace(width * 0.035),
-                // Bars replace the two words and the number.
-                1: [
-                    ...createFace(width * 0.035),
+                face: [
+                    createFrame(face, 0, width * 0.04, roadSignWhite),
+                    createFrame(
+                        face,
+                        width * 0.04,
+                        borderWidth,
+                        roadSignLegend,
+                    ),
+                    createBar(
+                        roadSignWhite,
+                        [
+                            width * 0.92 - 2 * borderWidth,
+                            height - width * 0.08 - 2 * borderWidth,
+                        ],
+                        0,
+                        0,
+                    ),
+                ],
+                // The bars replace the two words and the number.
+                legend: [
                     createBar(
                         roadSignLegend,
                         [width * 0.62, height * 0.07],
@@ -167,37 +157,41 @@ export function getSpeedLimitSignModels(size: SpeedLimitSignSize): SignModels {
                         height * -0.17,
                     ),
                 ],
-                2: createFace(width * 0.08),
             };
         },
         face,
     );
 }
 
+/** Contains the coloured parts of a sign face. */
+interface SignFaceParts {
+    readonly face: readonly BufferGeometry[];
+    /** Bars that replace letters that are too small to read. */
+    readonly legend: readonly BufferGeometry[];
+}
+
 function getSignModels(
     key: string,
     outline: SignOutline,
-    createFaces: () => Readonly<Record<0 | 1 | 2, readonly BufferGeometry[]>>,
+    createParts: () => SignFaceParts,
     size: FaceSize = COMMON_FACE_SIZE,
 ): SignModels {
     const existing: SignModels | undefined = models.get(key);
     if (existing !== undefined) return existing;
 
-    const faces = createFaces();
+    const { face, legend } = createParts();
+    const distantFace: BufferGeometry = mergeFace([...face, ...legend]);
+    const distantPost: BufferGeometry = createPost(5);
     const shadow: BufferGeometry = createShadowGeometry(outline, size);
     const created: SignModels = {
         face: {
             key: `sign-face:${key}`,
-            levels: {
-                0: mergeFace(faces[0]),
-                1: mergeFace(faces[1]),
-                2: mergeFace(faces[2]),
-            },
+            levels: { 0: mergeFace(face), 1: distantFace, 2: distantFace },
             shadow: null,
         },
         post: {
             key: 'sign-post',
-            levels: { 0: createPost(8), 1: createPost(5), 2: createPost(4) },
+            levels: { 0: createPost(8), 1: distantPost, 2: distantPost },
             shadow: {
                 far: shadow,
                 key: `sign:${outline}:${size.join()}`,
@@ -239,10 +233,11 @@ function createShadowGeometry(
 }
 
 function mergeFace(parts: readonly BufferGeometry[]): BufferGeometry {
-    const geometry: BufferGeometry = mergeGeometries([...parts]);
-    parts.forEach((part) => part.dispose());
-
-    return geometry.translate(0, SIGN_FACE_HEIGHT, SIGN_FACE_OFFSET);
+    return mergeGeometries([...parts]).translate(
+        0,
+        SIGN_FACE_HEIGHT,
+        SIGN_FACE_OFFSET,
+    );
 }
 
 /**
@@ -299,6 +294,22 @@ function createBar(
         new PlaneGeometry(width, height).translate(0, y, layer),
         color,
     );
+}
+
+/** Creates an arrow as a shape, because the font of the signs has none. */
+function createDownArrow(color: string, y: number): BufferGeometry {
+    const end: number = ARROW_HEIGHT / 2;
+    const shape: Shape = new Shape([
+        new Vector2(0, -end),
+        new Vector2(0.06, 0),
+        new Vector2(0.016, 0),
+        new Vector2(0.016, end),
+        new Vector2(-0.016, end),
+        new Vector2(-0.016, 0),
+        new Vector2(-0.06, 0),
+    ]);
+
+    return paint(new ShapeGeometry(shape).translate(0, y, LEGEND_LAYER), color);
 }
 
 function getOutlinePoints(outline: SignOutline, radius: number): Vector2[] {

@@ -1,7 +1,8 @@
-import { Line, Text } from '@react-three/drei';
+import { Line } from '@react-three/drei';
 import { Suspense, type ReactElement } from 'react';
 import type { RoadNetwork } from '#/roads/network';
 import type { RoadPoint } from '#/roads/model';
+import { SceneText } from '#/scene/text/SceneText';
 import { sceneColors } from '#/shared/theme/colors';
 import { getApproachControls } from '#/roads/markings/roadMarkingConfiguration';
 import { useApproachPriorityStore } from '#/state/approachPriorityStore';
@@ -110,7 +111,7 @@ function Marker({
             />
             {control !== 'junction' || isSelected ? (
                 <Suspense fallback={null}>
-                    <Text
+                    <SceneText
                         position={[0, isSelected ? 0.22 : 0.04, 0]}
                         fontSize={isSelected ? 0.22 : 0.2}
                         color={sceneColors.approachPriorityLabel}
@@ -121,7 +122,7 @@ function Marker({
                         raycast={() => {}}
                     >
                         {isSelected ? 'SELECTED' : control.toUpperCase()}
-                    </Text>
+                    </SceneText>
                 </Suspense>
             ) : null}
         </group>

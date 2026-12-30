@@ -14,8 +14,10 @@ import {
     frameBounds,
     getVisibleBounds,
     isModelFading,
+    isModelLoaded,
 } from '#/assetGallery/stage/modelInspection';
 import { createWireframeMaterials } from '#/assetGallery/stage/wireframeMaterials';
+import { TEXT_PLACEHOLDER_NAME } from '#/scene/text/textPlaceholder';
 
 const TRIANGLES_PER_BOX: number = 12;
 
@@ -91,6 +93,17 @@ describe('model inspection', () => {
 
         expect(Math.max(...reach)).toBeLessThan(1);
         expect(Math.max(...reach)).toBeGreaterThan(0.75);
+    });
+
+    it('waits for a text whose font is still loading', () => {
+        const root = new Group().add(new Mesh(new BoxGeometry()));
+        const placeholder = new Group();
+        placeholder.name = TEXT_PLACEHOLDER_NAME;
+        root.add(new Group().add(placeholder));
+
+        expect(isModelLoaded(root)).toBe(false);
+        placeholder.removeFromParent();
+        expect(isModelLoaded(root)).toBe(true);
     });
 });
 

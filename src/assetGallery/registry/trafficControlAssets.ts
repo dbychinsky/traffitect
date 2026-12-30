@@ -6,6 +6,9 @@ import { workZoneConesModel } from '#/scene/roadService/workZone/workZoneLodObje
 /** Signs and signals are read from the front. */
 const FRONT: Asset['viewDirection'] = [0.28, 0.16, 1];
 
+/** Signs have one level fewer than other models. */
+const SIGN_LEVELS: Asset['levels'] = [0, 1];
+
 const SPEED_LIMIT_SIGNS: Readonly<
     Record<SpeedLimitSignSize, readonly [name: string, speedLimit: number]>
 > = {
@@ -17,7 +20,7 @@ const SPEED_LIMIT_SIGNS: Readonly<
 const signAssets: readonly Asset[] = [
     {
         id: 'sign-stop',
-        levels: [0, 1, 2],
+        levels: SIGN_LEVELS,
         model: { kind: 'sign', sign: { type: 'stop' } },
         name: 'STOP sign',
         subcategory: 'signs-priority',
@@ -25,7 +28,7 @@ const signAssets: readonly Asset[] = [
     },
     {
         id: 'sign-yield',
-        levels: [0, 1, 2],
+        levels: SIGN_LEVELS,
         model: { kind: 'sign', sign: { type: 'yield' } },
         name: 'YIELD sign',
         subcategory: 'signs-priority',
@@ -33,7 +36,7 @@ const signAssets: readonly Asset[] = [
     },
     {
         id: 'sign-pedestrian',
-        levels: [0, 1, 2],
+        levels: SIGN_LEVELS,
         model: { kind: 'sign', sign: { type: 'pedestrian' } },
         name: 'Pedestrian crossing sign',
         subcategory: 'signs-priority',
@@ -45,7 +48,7 @@ const signAssets: readonly Asset[] = [
 
             return {
                 id: `sign-speed-${size}`,
-                levels: [0, 1, 2],
+                levels: SIGN_LEVELS,
                 model: {
                     kind: 'sign',
                     sign: { size, speedLimit, type: 'speed-limit' },

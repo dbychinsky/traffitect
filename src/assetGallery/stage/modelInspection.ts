@@ -9,6 +9,7 @@ import {
     type Object3D,
     type PerspectiveCamera,
 } from 'three';
+import { TEXT_PLACEHOLDER_NAME } from '#/scene/text/textPlaceholder';
 
 /** Space around a model on the screen. */
 const FRAME_MARGIN: number = 1.12;
@@ -119,6 +120,8 @@ export function isModelFading(root: Object3D): boolean {
 
 /** Returns whether all textures and texts of a model have been loaded. */
 export function isModelLoaded(root: Object3D): boolean {
+    if (root.getObjectByName(TEXT_PLACEHOLDER_NAME) !== undefined) return false;
+
     let isLoaded: boolean = true;
     forEachVisibleMesh(root, (mesh) => {
         if (isTextMesh(mesh)) {

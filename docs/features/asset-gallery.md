@@ -14,6 +14,7 @@ On a touch layout, the link is in the **Options** window.
 - Each card shows a model with its name, category, and number of triangles, and
   contains all its controls.
   There is no separate view of a model.
+- A desktop window wider than 80rem shows six cards in a row.
 
 ## Cards
 
@@ -28,6 +29,7 @@ On a touch layout, the link is in the **Options** window.
       Blinking lamps stay lit when the system asks for reduced motion.
     - **Detail** exists only for models with
       [levels of detail](../architecture/level-of-detail.md).
+      Signs have two levels, other models have three.
     - **Display** switches to a wireframe of the triangles.
       Letters on signs stay solid, because a shader draws them.
     - **Variant** shows the other appearances of a building or a plant.
@@ -49,6 +51,8 @@ A card keeps its choices until the page is closed.
   rendering.
   A changed card comes first: each frame is copied from this canvas to a plain 2D
   canvas in the card, so there is no second scene context.
+- A picture waits until the textures and the fonts of its model are loaded, for
+  at most 4 seconds.
 - `thumbnailStore.ts` keeps the look of every changed card (`AssetLook`), the
   finished pictures, and the order in which the stage draws.
 - A card with blinking lamps has two pictures, lit and dark. CSS alternates them,

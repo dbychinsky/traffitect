@@ -1,4 +1,4 @@
-import { Billboard, Line, Text } from '@react-three/drei';
+import { Billboard, Line } from '@react-three/drei';
 import { useMemo, type ReactElement } from 'react';
 import { BufferGeometry, CircleGeometry, DoubleSide } from 'three';
 import type {
@@ -22,6 +22,7 @@ import {
 } from '#/traffic/lanes/asymmetricFixtureLanes';
 import type { LaneMovementType } from '#/traffic/lanes/laneGraph';
 import { LANE_MOVEMENT_COLORS } from '#/scene/dev/laneMovementColors';
+import { SceneText } from '#/scene/text/SceneText';
 import { sceneColors } from '#/shared/theme/colors';
 import {
     disposeResource,
@@ -306,7 +307,7 @@ function FixtureLabel({ fixture }: FixtureLabelProps): ReactElement {
                 fixture.origin.z,
             ]}
         >
-            <Text
+            <SceneText
                 anchorX="center"
                 anchorY="bottom"
                 color={sceneColors.roadMarking}
@@ -317,7 +318,7 @@ function FixtureLabel({ fixture }: FixtureLabelProps): ReactElement {
                 textAlign="center"
             >
                 {`${fixture.title}\n${profileDescriptions.join('\n')}`}
-            </Text>
+            </SceneText>
         </Billboard>
     );
 }

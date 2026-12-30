@@ -244,6 +244,11 @@ describe('AssetGalleryPage', () => {
         ]);
         expect(getLists('Bungalow')).toEqual(['Detail', 'Display', 'Variant']);
         expect(getLists('Traffic cone')).toEqual(['Display']);
+        expect(
+            within(getCard('STOP sign')).getByRole('combobox', {
+                name: 'Detail',
+            }),
+        ).toHaveTextContent('0 Full1 Reduced');
     });
 
     it('shows the number of triangles on the card', () => {

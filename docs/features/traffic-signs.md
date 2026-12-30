@@ -108,6 +108,11 @@ STOP, YIELD, and pedestrian crossing signs are instanced.
 Their text exists only near the camera, and distant signs grow slightly to stay
 readable; see [Level of Detail](../architecture/level-of-detail.md).
 
+All texts in the scene use `SceneText` (`src/scene/text/`) with a local copy of
+Noto Sans Regular, so they need no network.
+The font is under the SIL Open Font License (`OFL.txt`) and has only Latin
+letters. For any other character, the text library asks a public server.
+
 Roadside sign assemblies use a shared visual scale of `0.3` relative to the
 original scene geometry. At this scale, STOP/YIELD faces are about `0.162`
 world units across and their poles are `0.426` units high and `0.015` units in

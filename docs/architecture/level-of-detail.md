@@ -32,7 +32,7 @@ covers in every model.
 | ----------------- | ------------: | ------------: |
 | Models            |            27 |            15 |
 | Ordinary vehicles |            64 |            21 |
-| Signs             |           130 |            30 |
+| Signs             |            30 |         never |
 
 - An object has to cross a limit by 10% before it changes (`DETAIL_HYSTERESIS`),
   so it cannot change back and forth at a limit.
@@ -41,8 +41,8 @@ covers in every model.
   casts no shadow.
 - An object dissolves from one level into the next one, see
   [Transitions](#transitions).
-- Real sign text exists only at level 0.
-  At level 1, a bar replaces the letters.
+- Signs have only two levels.
+  Level 0 has the real text, and at level 1 bars replace the letters.
 - Below 38 pixels per unit, signs grow gradually up to 1.8 times their size, so
   their shape and colour stay visible on the whole map.
 - On an overview, vehicles show only their brake lights.

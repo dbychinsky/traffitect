@@ -1,5 +1,4 @@
 import { Suspense, useMemo, type ReactElement } from 'react';
-import { Text } from '@react-three/drei';
 import { DoubleSide, Shape } from 'three';
 import type {
     TrafficSignPresentation,
@@ -24,11 +23,13 @@ import {
 import type { LaneMovementType } from '#/traffic/lanes/laneGraph';
 import type { TrafficSignApproachSelection } from '#/traffic/signs/trafficSignPlacement';
 import { SignInstances, type SignInstance } from '#/scene/roads/SignInstances';
+import { TEXT_PLACEHOLDER_NAME } from '#/scene/text/textPlaceholder';
 import {
     getPedestrianSignModels,
     getSpeedLimitSignModels,
     getTrafficSignModels,
 } from '#/scene/roads/trafficSignModels';
+import { SceneText } from '#/scene/text/SceneText';
 import { sceneColors } from '#/shared/theme/colors';
 
 const LANE_USE_SIGN_POLE_HEIGHT: number = 1.62;
@@ -243,8 +244,8 @@ function LaneUseSignText({
     position: [x, y, z],
 }: LaneUseSignTextProps): ReactElement {
     return (
-        <Suspense fallback={null}>
-            <Text
+        <Suspense fallback={<group name={TEXT_PLACEHOLDER_NAME} />}>
+            <SceneText
                 anchorX="center"
                 anchorY="middle"
                 color={color}
@@ -253,7 +254,7 @@ function LaneUseSignText({
                 position={[x, y, z]}
             >
                 {children}
-            </Text>
+            </SceneText>
         </Suspense>
     );
 }
@@ -501,28 +502,16 @@ function createPedestrianSignInstance({
     return {
         id: `pedestrian:${id}`,
         label: (
-            <>
-                <Text
-                    anchorX="center"
-                    anchorY="middle"
-                    color={sceneColors.pedestrianSignLegend}
-                    depthOffset={-0.02}
-                    fontSize={0.12}
-                    position={[0, 0, 0.02]}
-                >
-                    PED
-                </Text>
-                <Text
-                    anchorX="center"
-                    anchorY="middle"
-                    color={sceneColors.pedestrianSignLegend}
-                    depthOffset={-0.02}
-                    fontSize={0.13}
-                    position={[0, -0.28, 0.02]}
-                >
-                    ↓
-                </Text>
-            </>
+            <SceneText
+                anchorX="center"
+                anchorY="middle"
+                color={sceneColors.pedestrianSignLegend}
+                depthOffset={-0.02}
+                fontSize={0.12}
+                position={[0, 0, 0.02]}
+            >
+                PED
+            </SceneText>
         ),
         models: getPedestrianSignModels(),
         position,
@@ -543,7 +532,7 @@ function createSpeedLimitSignInstance({
         id,
         label: (
             <>
-                <Text
+                <SceneText
                     anchorX="center"
                     anchorY="middle"
                     color={sceneColors.roadSignLegend}
@@ -554,8 +543,8 @@ function createSpeedLimitSignInstance({
                     textAlign="center"
                 >
                     {'SPEED\nLIMIT'}
-                </Text>
-                <Text
+                </SceneText>
+                <SceneText
                     anchorX="center"
                     anchorY="middle"
                     color={sceneColors.roadSignLegend}
@@ -564,7 +553,7 @@ function createSpeedLimitSignInstance({
                     position={[0, height * -0.2, 0.02]}
                 >
                     {speedLimit}
-                </Text>
+                </SceneText>
             </>
         ),
         models: getSpeedLimitSignModels(size),
@@ -583,7 +572,7 @@ function createTrafficSignInstance(
     return {
         id: `traffic:${id}`,
         label: (
-            <Text
+            <SceneText
                 anchorX="center"
                 anchorY="middle"
                 color={presentation.labelColor}
@@ -592,7 +581,7 @@ function createTrafficSignInstance(
                 position={[0, 0, 0.02]}
             >
                 {presentation.label}
-            </Text>
+            </SceneText>
         ),
         models: getTrafficSignModels(presentation),
         position,

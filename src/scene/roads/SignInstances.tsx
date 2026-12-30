@@ -15,6 +15,7 @@ import {
     type LodInstances,
 } from '#/scene/lod/lodInstances';
 import { miniatureMaterial } from '#/scene/models/modelParts';
+import { TEXT_PLACEHOLDER_NAME } from '#/scene/text/textPlaceholder';
 import {
     SIGN_DETAIL_LIMITS,
     SIGN_FACE_HEIGHT,
@@ -97,7 +98,7 @@ export function SignInstances({
             <primitive dispose={null} object={faces.group} />
             <primitive dispose={null} object={posts.group} />
             {/* The signs do not wait for the font of their texts. */}
-            <Suspense fallback={null}>
+            <Suspense fallback={<group name={TEXT_PLACEHOLDER_NAME} />}>
                 <group ref={labels}>
                     {signs.map(({ id, label, position, rotationY }) => (
                         <group
