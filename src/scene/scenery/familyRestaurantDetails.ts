@@ -1,11 +1,13 @@
 import { PlaneGeometry, type BufferGeometry } from 'three';
 import {
+    blob,
     block,
     box,
     cylinder,
     getModelDetail,
     paint,
 } from '#/scene/models/modelParts';
+import { createPanel } from '#/scene/scenery/groundGeometry';
 import { createLettering } from '#/scene/scenery/signLettering';
 import type { BusinessArea } from '#/scenery/localBusinessLayout';
 import { sceneColors } from '#/shared/theme/colors';
@@ -86,6 +88,225 @@ export function createRestaurantRoofDetails(area: BusinessArea): Parts {
             [length, 0.05, 0.1],
             [x, eaves + rise + 0.015, z],
         ),
+    ];
+}
+
+/** Fall of the porch roof from the wall to its posts. */
+const PORCH_FALL: number = 0.07;
+const PORCH_ROOF_HEIGHT: number = 0.625;
+const PORCH_ROOF_THICKNESS: number = 0.04;
+
+/**
+ * Creates a porch roof that falls to the street, with shingle courses, a light
+ * fascia, and a string of lamps below its edge.
+ */
+export function createRestaurantPorchRoof(
+    color: string,
+    area: BusinessArea,
+    porchDepth: number,
+): Parts {
+    const width: number = area.right - area.left;
+    const x: number = (area.left + area.right) / 2;
+    const z: number = area.front - porchDepth / 2;
+    const pitch: number = -Math.atan(PORCH_FALL / porchDepth);
+    const top: number = PORCH_ROOF_THICKNESS / 2;
+    const level = getModelDetail();
+    const rows: number = level === 0 ? 5 : level === 1 ? 2 : 0;
+    /** Places a part of the roof, given from its middle, on the slope. */
+    const slope = (part: BufferGeometry): BufferGeometry =>
+        part.rotateX(pitch).translate(x, PORCH_ROOF_HEIGHT, z);
+    const rowStep: number = porchDepth / (rows + 1);
+
+    return [
+        slope(
+            block(
+                color,
+                [width, PORCH_ROOF_THICKNESS, porchDepth],
+                [0, 0, 0],
+                0,
+                0.01,
+            ),
+        ),
+        ...Array.from({ length: rows }, (_, row) => {
+            const offset: number = (row + 1) * rowStep - porchDepth / 2;
+
+            return [
+                slope(
+                    box(
+                        sceneColors.sceneryWoodDark,
+                        [width - 0.05, 0.012, 0.016],
+                        [0, top + 0.004, offset],
+                    ),
+                ),
+                // Joints of the shingles break from row to row.
+                ...(level === 0
+                    ? Array.from({ length: 8 }, (_, column) =>
+                          slope(
+                              createPanel(
+                                  sceneColors.sceneryWoodDark,
+                                  [0.012, rowStep - 0.03],
+                                  [
+                                      -width / 2 +
+                                          0.2 +
+                                          column * 0.32 +
+                                          (row % 2) * 0.16,
+                                      top + 0.006,
+                                      offset + rowStep / 2,
+                                  ],
+                              ),
+                          ),
+                      )
+                    : []),
+            ];
+        }).flat(),
+        // The fascia outlines the edge towards the street and both ends.
+        slope(
+            box(
+                sceneColors.sceneryTrim,
+                [width + 0.03, 0.05, 0.03],
+                [0, 0, -porchDepth / 2],
+            ),
+        ),
+        ...[-1, 1].map((side) =>
+            slope(
+                box(
+                    sceneColors.sceneryTrim,
+                    [0.03, 0.05, porchDepth],
+                    [(side * width) / 2, 0, 0],
+                ),
+            ),
+        ),
+        ...(level === 0
+            ? Array.from({ length: 13 }, (_, index) =>
+                  box(
+                      sceneColors.sceneryCropGold,
+                      [0.03, 0.038, 0.03],
+                      [
+                          area.left + ((index + 0.5) * width) / 13,
+                          // The string sags between its hooks.
+                          index % 2 === 0 ? 0.54 : 0.522,
+                          area.front - porchDepth - 0.032,
+                      ],
+                  ),
+              )
+            : []),
+    ];
+}
+
+/** Sizes of the gable above the door. */
+export interface RestaurantGable {
+    readonly center: readonly [x: number, z: number];
+    readonly eaves: number;
+    readonly height: number;
+    readonly length: number;
+    readonly span: number;
+}
+
+/**
+ * Adds barge boards, shingle courses, a finial, and a round window between
+ * wooden battens to the gable above the door.
+ */
+export function createRestaurantGableDetails({
+    center: [x, z],
+    eaves,
+    height,
+    length,
+    span,
+}: RestaurantGable): Parts {
+    const half: number = span / 2;
+    const slopeLength: number = Math.hypot(half, height);
+    const angle: number = Math.atan2(height, half);
+    const front: number = z - length / 2;
+    // The wall inside the gable is smaller than the roof.
+    const wallFront: number = front - 0.006;
+    const wallHalf: number = half * 0.8;
+    const wallHeight: number = height * 0.8;
+    const windowY: number = eaves + wallHeight * 0.46;
+    const level = getModelDetail();
+
+    return [
+        ...[-1, 1].flatMap((side) => [
+            block(
+                sceneColors.sceneryTrim,
+                [slopeLength, 0.042, 0.035],
+                [x + (side * half) / 2, eaves + height / 2 + 0.012, front],
+                -side * angle,
+            ),
+            ...(level === 0
+                ? [0.3, 0.55, 0.8].map((share) =>
+                      block(
+                          sceneColors.sceneryWoodDark,
+                          [0.016, 0.014, length - 0.04],
+                          [
+                              x + side * half * share,
+                              eaves + height * (1 - share) + 0.012,
+                              z,
+                          ],
+                          -side * angle,
+                      ),
+                  )
+                : []),
+        ]),
+        // Ridge with a finial above the front.
+        box(
+            sceneColors.sceneryWoodDark,
+            [0.06, 0.035, length],
+            [x, eaves + height + 0.012, z],
+        ),
+        cylinder(
+            sceneColors.sceneryTrim,
+            0.012,
+            0.11,
+            [x, eaves + height + 0.07, front + 0.02],
+            6,
+            'y',
+        ),
+        blob(
+            sceneColors.sceneryCropGold,
+            [0.045, 0.045, 0.045],
+            [x, eaves + height + 0.14, front + 0.02],
+        ),
+        // Round window with its frame and cross.
+        cylinder(
+            sceneColors.sceneryTrim,
+            0.082,
+            0.02,
+            [x, windowY, wallFront],
+            14,
+            'z',
+        ),
+        cylinder(
+            sceneColors.vehicleGlass,
+            0.06,
+            0.026,
+            [x, windowY, wallFront - 0.002],
+            14,
+            'z',
+        ),
+        ...(level === 0
+            ? [
+                  box(
+                      sceneColors.sceneryTrim,
+                      [0.13, 0.012, 0.01],
+                      [x, windowY, wallFront - 0.018],
+                  ),
+                  box(
+                      sceneColors.sceneryTrim,
+                      [0.012, 0.13, 0.01],
+                      [x, windowY, wallFront - 0.018],
+                  ),
+                  ...[-0.3, -0.18, 0.18, 0.3].map((offset) => {
+                      const top: number =
+                          wallHeight * (1 - Math.abs(offset) / wallHalf);
+
+                      return box(
+                          sceneColors.sceneryWoodDark,
+                          [0.022, top, 0.014],
+                          [x + offset, eaves + top / 2, wallFront],
+                      );
+                  }),
+              ]
+            : []),
     ];
 }
 

@@ -4,7 +4,10 @@ import { assembleModel, block, box, cylinder } from '#/scene/models/modelParts';
 import { createGable, createHipRoof } from '#/scene/scenery/buildingGeometry';
 import {
     createRestaurantEntranceDetails,
+    createRestaurantGableDetails,
     createRestaurantPorchDetails,
+    createRestaurantPorchRoof,
+    type RestaurantGable,
     createRestaurantRoofDetails,
     createRestaurantSign,
 } from '#/scene/scenery/familyRestaurantDetails';
@@ -412,6 +415,14 @@ export function createFamilyRestaurant(variant: number): BufferGeometry {
         ? [porchZ + DINER_TABLE_ROW_OFFSET, porchZ - DINER_TABLE_ROW_OFFSET]
         : [porchZ + RESTAURANT_TABLE_ROW_OFFSET];
 
+    const gable: RestaurantGable = {
+        center: [pathX, area.front - 0.02],
+        eaves: 0.62,
+        height: 0.42,
+        length: 0.78,
+        span: 1.16,
+    };
+
     return createBusiness(
         'family-restaurant',
         [
@@ -434,14 +445,8 @@ export function createFamilyRestaurant(variant: number): BufferGeometry {
                       ),
                   ]),
             // Gable above the door with the name of the restaurant.
-            ...createGable(roof, WOOD, {
-                axis: 'z',
-                center: [pathX, area.front - 0.02],
-                eaves: 0.62,
-                height: 0.42,
-                length: 0.78,
-                span: 1.16,
-            }),
+            ...createGable(roof, WOOD, { axis: 'z', ...gable }),
+            ...(isDiner ? createRestaurantGableDetails(gable) : []),
             block(
                 WOOD,
                 [1.06, 0.13, 0.05],
@@ -455,7 +460,17 @@ export function createFamilyRestaurant(variant: number): BufferGeometry {
                 [pathX, area.front - porchDepth - 0.03],
             ),
             // Porch with posts of wood.
-            block(roof, [width, 0.04, porchDepth], [x, 0.6, porchZ], 0, 0.01),
+            ...(isDiner
+                ? createRestaurantPorchRoof(roof, area, porchDepth)
+                : [
+                      block(
+                          roof,
+                          [width, 0.04, porchDepth],
+                          [x, 0.6, porchZ],
+                          0,
+                          0.01,
+                      ),
+                  ]),
             block(
                 WOOD_DARK,
                 [width, 0.05, 0.05],

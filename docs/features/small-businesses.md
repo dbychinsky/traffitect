@@ -20,6 +20,9 @@ The [asset gallery](./asset-gallery.md) shows both stores.
 
 The Family Diner appearance has shingle courses, gutters, a distinctive sign,
 and a deeper furnished porch with two rows of outdoor tables.
+Its porch roof slopes to the street and has a light fascia and a string of
+lamps.
+The gable above the door has barge boards, a finial, and a round window.
 The clear space behind the last parking row gives vehicles an approach to its
 paved service yard; the parking aisle still ends at a curb.
 Vehicles use the same street entrance to arrive and depart.
