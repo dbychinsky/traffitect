@@ -131,6 +131,7 @@ export const sceneColors = {
     sceneryBrickLight: '#cf9a7d',
     sceneryConcrete: '#cdc9be',
     sceneryCropGreen: '#b3bd6e',
+    sceneryHedge: '#668f5a',
     sceneryCropGold: '#dcc47c',
     sceneryDoor: '#7a4f42',
     sceneryDriveway: '#c4beb2',

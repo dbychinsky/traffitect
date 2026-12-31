@@ -22,9 +22,10 @@ import {
  */
 
 /** An item with the free radius around it. A crown can hang over a path. */
-export type GreeneryItem = 'shrub' | 'street-lamp' | 'tree';
+export type GreeneryItem = 'hedge' | 'shrub' | 'street-lamp' | 'tree';
 
 export const ITEM_RADII: Readonly<Record<GreeneryItem, number>> = {
+    hedge: 0.2,
     shrub: 0.16,
     'street-lamp': 0.12,
     tree: 0.32,
@@ -92,8 +93,14 @@ export function plantStreets(
     layout: RoadRenderLayout,
     land: UsedLand,
     place: PlaceItem,
+    isClaimed: (point: RoadPoint) => boolean = () => false,
 ): void {
     const visited: Set<string> = new Set();
+    // A composed row keeps its trees and lamps, but no scattered shrubs.
+    const placeOutsideRows: PlaceItem = (object, item) =>
+        item === 'shrub' && isClaimed(object.position)
+            ? false
+            : place(object, item);
 
     for (const { pathPoints, profile } of layout.sections) {
         const edge: number =
@@ -107,7 +114,11 @@ export function plantStreets(
                     const id: string = `street:${slot.id}:${side}`;
                     if (visited.has(id)) continue;
                     visited.add(id);
-                    plantStreetSlot({ ...slot, edge, id, side }, land, place);
+                    plantStreetSlot(
+                        { ...slot, edge, id, side },
+                        land,
+                        placeOutsideRows,
+                    );
                 }
             }
         }
@@ -232,10 +243,15 @@ function plantStreetSlot(
 }
 
 /** Fills the blocks between the streets with groups of plants. */
-export function plantBlocks(land: UsedLand, place: PlaceItem): void {
+export function plantBlocks(
+    land: UsedLand,
+    place: PlaceItem,
+    isClaimed: (point: RoadPoint) => boolean = () => false,
+): void {
     for (const cell of land.cells) {
         const id: string = `block:${cell.column}:${cell.row}`;
         const center: RoadPoint = getCellCenter(cell);
+        if (isClaimed(center)) continue;
         const richness: number = getLandNoise(
             'greenery',
             center.x,
@@ -329,7 +345,7 @@ function getGroup(
 }
 
 /** Neighbouring trees often have the same kind. Conifers grow outside. */
-function getTreeKind(
+export function getTreeKind(
     id: string,
     { x, z }: RoadPoint,
     distance: number,
@@ -344,13 +360,13 @@ function getTreeKind(
     return choice < 0.68 ? 'birch-tree' : 'maple-tree';
 }
 
-function tryPlaces(placeAttempt: (attempt: number) => boolean): void {
+export function tryPlaces(placeAttempt: (attempt: number) => boolean): void {
     for (let attempt: number = 0; attempt < PLACE_ATTEMPTS; attempt += 1) {
         if (placeAttempt(attempt)) return;
     }
 }
 
-function createObject(
+export function createObject(
     id: string,
     kind: SceneryKind,
     position: RoadPoint,

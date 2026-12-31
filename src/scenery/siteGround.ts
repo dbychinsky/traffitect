@@ -20,12 +20,14 @@ import {
 import {
     BUSINESS_AISLE_HALF_WIDTH,
     BUSINESS_SITES,
+    type BusinessSite,
 } from '#/scenery/localBusinessLayout';
 import {
     BUSINESS_PATH_WIDTH,
     getBusinessGround,
     getGroceryGround,
     TIMBER_YARD,
+    type BusinessGround,
 } from '#/scenery/localBusinessGround';
 import {
     getSceneryFootprint,
@@ -38,7 +40,16 @@ import {
     shiftArea,
     type SiteArea,
     type SiteGround,
+    type SitePlanting,
 } from '#/scenery/siteArea';
+import {
+    getBusinessPlanting,
+    getGroceryPlanting,
+    getPlantedAreas,
+    getShoppingCenterPlanting,
+} from '#/scenery/sitePlanting';
+import { toMapPoint } from '#/roadService/mapPose';
+import type { RoadPoint } from '#/roads/model';
 import { POLICE_STATION_PARKING_Z } from '#/scenery/policeStationLayout';
 import {
     SHOPPING_CENTER_AISLE_Z,
@@ -81,20 +92,40 @@ export const SHOPPING_CENTER_GROUND: SiteGround = createShoppingCenterGround();
 const GROUNDS: Partial<Record<SceneryKind, readonly SiteGround[]>> = {
     'department-store': [SHOPPING_CENTER_GROUND],
     'family-restaurant': [
-        getBusinessGround(
+        createPlantedGround(
             { ...BUSINESS_SITES['family-restaurant'], isDeadEnd: true },
             true,
         ),
-        getBusinessGround(BUSINESS_SITES['family-restaurant']),
+        createPlantedGround(BUSINESS_SITES['family-restaurant']),
     ],
     'fire-station-complex': [FIRE_STATION_GROUND],
-    'grocery-store': [getGroceryGround(BUSINESS_SITES['grocery-store'])],
+    'grocery-store': [createGroceryStoreGround()],
     'hardware-store': [createHardwareStoreGround(), FARM_SUPPLY_GROUND],
-    'local-shops': [getBusinessGround(BUSINESS_SITES['local-shops'])],
+    'local-shops': [createPlantedGround(BUSINESS_SITES['local-shops'])],
     'medical-center': [MEDICAL_CENTER_GROUND],
-    pharmacy: [getBusinessGround(BUSINESS_SITES.pharmacy)],
+    pharmacy: [createPlantedGround(BUSINESS_SITES.pharmacy)],
     'police-station': [POLICE_STATION_GROUND],
 };
+
+/** Returns the ground of a described site with its own planting. */
+export function getSiteGround(
+    kind: SceneryKind,
+    variant: number,
+): SiteGround & { readonly planting: SitePlanting } {
+    const grounds: readonly SiteGround[] | undefined = GROUNDS[kind];
+    if (grounds === undefined) throw new Error(`No ground for ${kind}.`);
+    const ground: SiteGround = grounds[variant] ?? grounds[0];
+
+    return {
+        ...ground,
+        planting: ground.planting ?? {
+            beds: [],
+            hedges: [],
+            shrubs: [],
+            trees: [],
+        },
+    };
+}
 
 /**
  * Lists the areas of an object on which nothing can grow. An object without a
@@ -105,9 +136,14 @@ export function getUsedAreas(
 ): readonly SiteArea[] {
     const grounds: readonly SiteGround[] | undefined = GROUNDS[object.kind];
     if (grounds !== undefined) {
-        const { asphalt, covered } = grounds[object.variant] ?? grounds[0];
+        const { asphalt, covered, planting } =
+            grounds[object.variant] ?? grounds[0];
 
-        return [...asphalt, ...covered];
+        return [
+            ...asphalt,
+            ...covered,
+            ...(planting === undefined ? [] : getPlantedAreas(planting)),
+        ];
     }
     const { centerZ = 0, depth, width } = getSceneryFootprint(object);
 
@@ -121,8 +157,39 @@ export function getUsedAreas(
     ];
 }
 
+/** Returns the same areas as map rectangles around an object. */
+export function getUsedPolygons(
+    object: SceneryObject,
+): readonly (readonly RoadPoint[])[] {
+    return getUsedAreas(object).map(({ back, front, left, right }) => [
+        toMapPoint(object, left, front),
+        toMapPoint(object, right, front),
+        toMapPoint(object, right, back),
+        toMapPoint(object, left, back),
+    ]);
+}
+
+function createPlantedGround(
+    site: BusinessSite,
+    isDiner: boolean = false,
+): SiteGround {
+    const ground: BusinessGround = getBusinessGround(site, isDiner);
+
+    return { ...ground, planting: getBusinessPlanting(site, ground) };
+}
+
+function createGroceryStoreGround(): SiteGround {
+    const site: BusinessSite = BUSINESS_SITES['grocery-store'];
+    const ground: BusinessGround = getGroceryGround(site);
+
+    return {
+        ...ground,
+        planting: getGroceryPlanting(ground, site.centerZ ?? 0, site.depth),
+    };
+}
+
 function createHardwareStoreGround(): SiteGround {
-    const ground: SiteGround = getBusinessGround(
+    const ground: SiteGround = createPlantedGround(
         BUSINESS_SITES['hardware-store'],
     );
 
@@ -343,6 +410,7 @@ function createShoppingCenterGround(): SiteGround {
                 right: rowEdge,
             },
         ],
+        planting: getShoppingCenterPlanting(),
         covered: [
             promenade,
             // The plaza with its composed planting before the shops.

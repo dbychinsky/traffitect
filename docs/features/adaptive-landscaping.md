@@ -56,6 +56,9 @@ Buildings never move, turn, or change their size.
 - **Asphalt** for vehicles.
 - **Covered** areas: the building, walks, terraces, and composed beds.
 - **Entrances**, where asphalt continues without a curb.
+- **Planting** of the site itself: beds, a hedge at the back, shrubs, and young
+  trees. `sitePlanting.ts` describes it, the model draws it, and generated
+  greenery keeps off it. It does not change the curbs.
 
 Everything else is open ground, also inside the bounds of the site and on the
 islands of a parking.
@@ -69,15 +72,21 @@ An object without a described site covers its whole footprint.
 
 1. Plants and furniture of the map that would stand on asphalt or on a sidewalk
    are left out.
-2. `plantStreets` follows the roads near buildings with informal trees and
+2. `plantRows` composes rows of neighbouring sites that face the same way:
+   one clipped hedge midway between two neighbours, a group of plants at both
+   ends of each hedge, and a belt of trees and shrubs behind the row.
+   A site without neighbours is not a row.
+3. `plantStreets` follows the roads near buildings with informal trees and
    shrubs. Distances, setbacks, and gaps vary.
    Shopping streets also have street lamps; homes and grocery stores do not.
-3. `plantBlocks` fills the open land in cells of 2 by 2 units with single trees,
+4. `plantBlocks` fills the open land in cells of 2 by 2 units with single trees,
    trees with shrubs, shrubs, and copses.
    Smooth noise decides where groups are frequent and where a lawn stays open.
    Land between two sites is planted more often.
    Outside of the blocks only groves continue, and they end 13 units from the last
    building.
+
+Steps 3 and 4 scatter no shrubs on the ground of a row, which step 2 composed.
 
 An item needs free land around it.
 It keeps away from asphalt, sidewalks, driveways, walks, buildings, and depots,
@@ -97,7 +106,8 @@ The [map file](./map-files.md) format did not change.
 They are ordinary scenery kinds, so they are drawn as instanced meshes with
 [levels of detail](../architecture/level-of-detail.md).
 
-New Town has about 590 generated objects and Pine Creek about 1,760.
+New Town has about 760 generated objects, about 110 of them pieces of hedge, and
+Pine Creek about 1,760.
 Tests limit these numbers.
 On the development machine, an update takes about 10 ms in New Town and 45 ms in
 Pine Creek. It runs only when roads, depots, or scenery change.
@@ -107,11 +117,18 @@ Pine Creek. It runs only when roads, depots, or scenery change.
 A building without its own ground needs nothing: greenery grows around it.
 For a building with a parking, add its areas to `siteGround.ts`, and draw them in
 the model with `createSiteAsphalt` and `createSiteCurbs`.
+Add its plants to `sitePlanting.ts` and draw them with `createSitePlanting`.
+Add its kind to `ROW_KINDS` in `streetRows.ts` when it shares hedges with
+neighbours.
 
 ## Limitations
 
 - Plants know the ground plan of a site, but not small objects such as lamps or a
   chimney. A crown can touch them.
+- The planting of a site is part of its model, so it does not give way to roads.
+  It stays inside the ground that roads cannot take.
+- Only the commercial street of New Town has rows. Medical center, police, and
+  fire station have no planting of their own.
 - Saved maps keep their own plants, including the former hedges beside the medical
   center and the police station.
 - The rules check the asphalt that is drawn, including the corners of junctions.
@@ -125,7 +142,8 @@ the model with `createSiteAsphalt` and `createSiteCurbs`.
 - `src/scenery/siteGround.ts` and `localBusinessGround.ts` describe the ground of
   sites; `src/scene/scenery/siteGroundGeometry.ts` draws it.
 - `src/scenery/landscape.ts` checks which places are free.
-  `greenery.ts` proposes the plants, `usedLand.ts` indexes the land in use, and
+  `streetRows.ts` and `greenery.ts` propose the plants, `usedLand.ts` indexes
+  the land in use, and
   `landNoise.ts` provides the repeatable noise.
 - `src/scene/groundMaterial.ts` shades the common ground.
 - `src/state/roadConstructionValidation.ts` applies the rules to road previews.

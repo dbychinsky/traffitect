@@ -19,8 +19,10 @@ import {
     ITEM_RADII,
     plantBlocks,
     plantStreets,
+    type GreeneryItem,
     type PlaceItem,
 } from '#/scenery/greenery';
+import { plantRows } from '#/scenery/streetRows';
 import { getSceneryRole, SIDEWALK_WIDTH } from '#/scenery/territory';
 import { createUsedLand, type UsedLand } from '#/scenery/usedLand';
 
@@ -122,8 +124,9 @@ export function resolveLandscape(
 
         return true;
     };
-    plantStreets(layout, land, place);
-    plantBlocks(land, place);
+    const isInRow = plantRows(kept, place);
+    plantStreets(layout, land, place, isInRow);
+    plantBlocks(land, place, isInRow);
 
     return [...kept, ...added];
 }
@@ -165,9 +168,7 @@ function createPlacedItems(scenery: readonly SceneryObject[]): PlacedItems {
         if (category === 'plant' || category === 'furniture') {
             add({
                 position,
-                radius: ITEM_RADII[
-                    category === 'plant' && kind !== 'shrub' ? 'tree' : 'shrub'
-                ],
+                radius: ITEM_RADII[getItem(kind)],
             });
         }
     }
@@ -189,6 +190,12 @@ function createPlacedItems(scenery: readonly SceneryObject[]): PlacedItems {
             );
         },
     };
+}
+
+function getItem(kind: SceneryKind): GreeneryItem {
+    if (kind === 'hedge' || kind === 'shrub') return kind;
+
+    return SCENERY_KINDS[kind].category === 'plant' ? 'tree' : 'shrub';
 }
 
 /** Returns the area at each junction that drivers need to see. */

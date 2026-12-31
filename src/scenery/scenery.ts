@@ -45,6 +45,7 @@ export type SceneryKind =
     | 'gas-station'
     | 'grocery-store'
     | 'hardware-store'
+    | 'hedge'
     | 'home-driveway'
     | 'house-yard'
     | 'local-shops'
@@ -104,6 +105,9 @@ export interface SceneryObject extends MapPose {
     readonly variant: number;
 }
 
+/** Length of the piece of hedge that stands on the map as one object. */
+export const HEDGE_SEGMENT_LENGTH: number = 0.5;
+
 /** Describes every kind of scenery. One scene unit is about 5.85 m. */
 export const SCENERY_KINDS: Readonly<
     Record<SceneryKind, SceneryKindDescriptor>
@@ -147,6 +151,7 @@ export const SCENERY_KINDS: Readonly<
     'gas-station': describe('building', 3.2, 2.8, 1),
     'grocery-store': describeBusiness('grocery-store'),
     'hardware-store': describeBusiness('hardware-store'),
+    hedge: describe('plant', HEDGE_SEGMENT_LENGTH, 0.2, 2),
     'home-driveway': describe('ground', 2.3, 1.75, 2),
     'house-yard': describe('ground', 4.4, 4.8, 4),
     'local-shops': describeBusiness('local-shops'),

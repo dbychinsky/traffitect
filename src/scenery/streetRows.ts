@@ -1,0 +1,300 @@
+import type { RoadPoint } from '#/roads/model';
+import { toMapPoint } from '#/roadService/mapPose';
+import {
+    createObject,
+    getTreeKind,
+    tryPlaces,
+    type GreeneryItem,
+    type PlaceItem,
+} from '#/scenery/greenery';
+import { getNoise } from '#/scenery/landNoise';
+import { LOCAL_BUSINESS_KINDS } from '#/scenery/localBusinessLayout';
+import {
+    getSceneryFootprint,
+    HEDGE_SEGMENT_LENGTH,
+    type SceneryKind,
+    type SceneryObject,
+} from '#/scenery/scenery';
+import type { SiteArea } from '#/scenery/siteArea';
+import { getUsedPolygons } from '#/scenery/siteGround';
+
+/*
+ * The composition of a row of neighbouring sites along a street. Neighbours
+ * share one clipped hedge with a group of plants at each end, and one belt of
+ * trees closes the back of the row. A site without neighbours is not a row.
+ */
+
+const ROW_KINDS: ReadonlySet<SceneryKind> = new Set([
+    ...LOCAL_BUSINESS_KINDS,
+    'department-store',
+    'fire-station-complex',
+]);
+
+/** Sites farther apart than this are not neighbours. */
+const MAXIMUM_GAP: number = 2.4;
+/** Neighbours overlap by at least this depth. */
+const MINIMUM_SHARED_DEPTH: number = 1.5;
+/** The last site of a row has its hedge this far from its ground. */
+const OUTER_MARGIN: number = 0.45;
+/** Room for the group of plants before the hedge. */
+const HEDGE_START: number = 1.05;
+const BELT_STEP: number = 1.25;
+/** Distance from a site to the middle of the belt behind it. */
+const BELT_SETBACK: number = 0.65;
+/** The belt owns the ground up to this distance behind a site. */
+const BELT_DEPTH: number = 2.2;
+
+interface RowSite {
+    readonly object: SceneryObject;
+    /** Bounds of the ground in use, in the coordinates of the object. */
+    readonly used: SiteArea;
+}
+
+type Member = readonly [item: GreeneryItem, x: number, z: number];
+
+/** Before the hedge, at the street. */
+const FRONT_GROUP: readonly Member[] = [
+    ['tree', 0, 0.55],
+    ['shrub', -0.22, 0.02],
+    ['shrub', 0.22, -0.02],
+];
+/** Where the hedge meets the belt. */
+const END_GROUP: readonly Member[] = [
+    ['tree', 0, 0.3],
+    ['shrub', -0.45, 0.2],
+    ['shrub', 0.45, 0.35],
+];
+const BELT_GROUP: readonly Member[] = [
+    ['tree', 0, 0],
+    ['tree', 0.55, 0.55],
+    ['shrub', 0.45, -0.12],
+    ['shrub', -0.22, 0.45],
+    ['shrub', 0.1, 0.86],
+];
+
+/**
+ * Plants the rows of a map and returns whether a point belongs to one, so
+ * that no other greenery is scattered there.
+ */
+export function plantRows(
+    scenery: readonly SceneryObject[],
+    place: PlaceItem,
+): (point: RoadPoint) => boolean {
+    const sites: readonly RowSite[] = scenery
+        .filter(({ kind }) => ROW_KINDS.has(kind))
+        .map((object) => ({
+            object,
+            used: getBounds(object, getUsedPolygons(object).flat()),
+        }));
+    const claims: { object: SceneryObject; area: SiteArea }[] = [];
+
+    for (const site of sites) {
+        const before: SiteArea | undefined = findNeighbour(site, sites, -1);
+        const after: SiteArea | undefined = findNeighbour(site, sites, 1);
+        if (before === undefined && after === undefined) continue;
+        const { object, used } = site;
+        const { centerZ = 0, depth } = getSceneryFootprint(object);
+        const front: number = centerZ - depth / 2;
+        const left: number =
+            before === undefined
+                ? used.left - OUTER_MARGIN
+                : (before.right + used.left) / 2;
+        const right: number =
+            after === undefined
+                ? used.right + OUTER_MARGIN
+                : (used.right + after.left) / 2;
+
+        // The left site of two neighbours plants their hedge.
+        plantBoundary(
+            object,
+            `row:${object.id}:after`,
+            right,
+            front,
+            after === undefined ? used.back : Math.min(used.back, after.back),
+            place,
+        );
+        if (before === undefined) {
+            plantBoundary(
+                object,
+                `row:${object.id}:before`,
+                left,
+                front,
+                used.back,
+                place,
+            );
+        }
+        plantBelt(object, left, right, used.back, place);
+        claims.push({
+            object,
+            area: {
+                back: used.back + BELT_DEPTH,
+                front,
+                left: left - OUTER_MARGIN,
+                right: right + OUTER_MARGIN,
+            },
+        });
+    }
+
+    return (point) =>
+        claims.some(({ area, object }) => {
+            const { x, z } = toLocalPoint(object, point);
+
+            return (
+                x >= area.left &&
+                x <= area.right &&
+                z >= area.front &&
+                z <= area.back
+            );
+        });
+}
+
+function toLocalPoint(
+    { position, rotationRadians }: SceneryObject,
+    point: RoadPoint,
+): RoadPoint {
+    const cosine: number = Math.cos(rotationRadians);
+    const sine: number = Math.sin(rotationRadians);
+    const x: number = point.x - position.x;
+    const z: number = point.z - position.z;
+
+    return { x: x * cosine - z * sine, z: x * sine + z * cosine };
+}
+
+function getBounds(
+    object: SceneryObject,
+    points: readonly RoadPoint[],
+): SiteArea {
+    const local: readonly RoadPoint[] = points.map((point) =>
+        toLocalPoint(object, point),
+    );
+
+    return {
+        back: Math.max(...local.map(({ z }) => z)),
+        front: Math.min(...local.map(({ z }) => z)),
+        left: Math.min(...local.map(({ x }) => x)),
+        right: Math.max(...local.map(({ x }) => x)),
+    };
+}
+
+/** Returns the bounds of the next site on one side that faces the same way. */
+function findNeighbour(
+    { object, used }: RowSite,
+    sites: readonly RowSite[],
+    side: -1 | 1,
+): SiteArea | undefined {
+    const getGap = (other: SiteArea): number =>
+        side === 1 ? other.left - used.right : used.left - other.right;
+
+    return sites
+        .filter(
+            (other) =>
+                other.object !== object &&
+                Math.cos(
+                    other.object.rotationRadians - object.rotationRadians,
+                ) > 0.99,
+        )
+        .map((other) => getBounds(object, getUsedPolygons(other.object).flat()))
+        .filter(
+            (other) =>
+                getGap(other) > 0 &&
+                getGap(other) <= MAXIMUM_GAP &&
+                Math.min(used.back, other.back) -
+                    Math.max(used.front, other.front) >
+                    MINIMUM_SHARED_DEPTH,
+        )
+        .sort((first, second) => getGap(first) - getGap(second))[0];
+}
+
+/** Plants one hedge from the street to the back with its two groups. */
+function plantBoundary(
+    object: SceneryObject,
+    id: string,
+    x: number,
+    front: number,
+    back: number,
+    place: PlaceItem,
+): void {
+    plantGroup(object, `${id}:front`, x, front, FRONT_GROUP, place, 0);
+    const start: number = front + HEDGE_START;
+    const count: number = Math.floor((back - start) / HEDGE_SEGMENT_LENGTH);
+    for (let index: number = 0; index < count; index += 1) {
+        const segmentId: string = `${id}:hedge:${index}`;
+        const position: RoadPoint = toMapPoint(
+            object,
+            x,
+            start + (index + 0.5) * HEDGE_SEGMENT_LENGTH,
+        );
+        place(
+            createObject(
+                segmentId,
+                'hedge',
+                position,
+                object.rotationRadians + Math.PI / 2,
+            ),
+            'hedge',
+        );
+    }
+    plantGroup(object, `${id}:end`, x, back, END_GROUP, place, 0.08);
+}
+
+/** Closes the back of a site with overlapping groups of trees. */
+function plantBelt(
+    object: SceneryObject,
+    left: number,
+    right: number,
+    back: number,
+    place: PlaceItem,
+): void {
+    const count: number = Math.max(1, Math.floor((right - left) / BELT_STEP));
+    const step: number = (right - left) / count;
+    for (let index: number = 0; index < count; index += 1) {
+        const id: string = `row:${object.id}:belt:${index}`;
+        const x: number =
+            left + (index + 0.3) * step + (getNoise(`${id}:x`) - 0.5) * 0.3;
+        const z: number = back + BELT_SETBACK + getNoise(`${id}:z`) * 0.35;
+        plantGroup(object, id, x, z, BELT_GROUP, place, 0.16);
+    }
+}
+
+function plantGroup(
+    object: SceneryObject,
+    id: string,
+    x: number,
+    z: number,
+    members: readonly Member[],
+    place: PlaceItem,
+    jitter: number,
+): void {
+    members.forEach(([item, dx, dz], index) => {
+        const memberId: string = `${id}:${index}`;
+        const getPosition = (attempt: number): RoadPoint =>
+            toMapPoint(
+                object,
+                x +
+                    dx +
+                    (getNoise(`${memberId}:x:${attempt}`) - 0.5) *
+                        (jitter + attempt * 0.12),
+                z +
+                    dz +
+                    (getNoise(`${memberId}:z:${attempt}`) - 0.5) *
+                        (jitter + attempt * 0.12),
+            );
+        // Every few groups have a conifer for a darker accent.
+        const distance: number = getNoise(`${id}:conifer`) < 0.3 ? 4 : 0;
+
+        tryPlaces((attempt) => {
+            const position: RoadPoint = getPosition(attempt);
+
+            return place(
+                createObject(
+                    memberId,
+                    item === 'tree'
+                        ? getTreeKind(memberId, position, distance)
+                        : 'shrub',
+                    position,
+                ),
+                item,
+            );
+        });
+    });
+}

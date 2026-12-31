@@ -61,6 +61,7 @@ const SCENERY: Readonly<
     'shop-forecourt': ['Shop forecourt', 'buildings-grounds'],
     'shop-row': ['Shop row', 'buildings-commercial'],
     shrub: ['Shrub', 'nature-bushes'],
+    hedge: ['Hedge', 'nature-bushes'],
     'sports-field': ['Sports field', 'buildings-grounds'],
     'station-apron': ['Station apron', 'buildings-grounds'],
     'storage-tanks': ['Storage tanks', 'buildings-industrial'],

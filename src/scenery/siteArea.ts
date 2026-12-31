@@ -6,6 +6,22 @@ export interface SiteArea {
     readonly right: number;
 }
 
+/** A tree or a shrub; `look` chooses the appearance. */
+export interface SitePlant {
+    readonly look: number;
+    readonly x: number;
+    readonly z: number;
+}
+
+export interface SitePlanting {
+    /** Curbed soil with shrubs along a walk. */
+    readonly beds: readonly SiteArea[];
+    /** Clipped hedges; the longer side gives their direction. */
+    readonly hedges: readonly SiteArea[];
+    readonly shrubs: readonly SitePlant[];
+    readonly trees: readonly SitePlant[];
+}
+
 /**
  * Describes how a site uses its land, in the local coordinates of its object.
  *
@@ -14,6 +30,8 @@ export interface SiteArea {
  * edge of its own.
  */
 export interface SiteGround {
+    /** Plants of the site itself. They do not affect its curbs. */
+    readonly planting?: SitePlanting;
     /** Asphalt for vehicles. A curb separates it from open ground. */
     readonly asphalt: readonly SiteArea[];
     /** Buildings, walks, terraces, and composed beds. Nothing else grows here. */

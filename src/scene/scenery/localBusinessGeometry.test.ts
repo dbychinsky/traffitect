@@ -56,12 +56,14 @@ describe('models of small businesses', () => {
         }
         for (const [x, z] of [
             [1.5, 1.5],
-            [-0.6, 2.45],
-            [-1.6, 2.45],
-            [-0.1, -2.2],
+            [-0.1, -2.45],
             [3.1, 2.18],
         ]) {
             expect(heightAt(x, z)).toBe(0);
+        }
+        // A clipped hedge closes the back of the site.
+        for (const x of [-1.6, -0.6]) {
+            expect(heightAt(x, 2.46)).toBeGreaterThan(0.15);
         }
         material.dispose();
     });
@@ -99,13 +101,16 @@ describe('models of small businesses', () => {
                     new Vector3(0, -1, 0),
                 ).intersectObject(mesh)[0]?.point.y ?? 0;
             const { depth, centerZ = 0 } = BUSINESS_SITES['grocery-store'];
-            // The common ground lies open behind the parking, beside the side
-            // way, and on the islands at both ends of the first row.
-            expect(heightAt(2.125, centerZ + depth / 2 - 0.1)).toBe(0);
+            // A hedge closes the back of the site.
+            expect(heightAt(2.125, centerZ + depth / 2 - 0.1)).toBeGreaterThan(
+                0.15,
+            );
+            // The common ground lies open beside the side way and on the
+            // islands at both ends of the first row.
             for (const [x, z] of [
                 [3.5, 0],
-                [-3.4, 3.2],
-                [1.1, 3.2],
+                [-3.9, 3],
+                [0.6, 2.85],
             ]) {
                 expect(heightAt(x, z)).toBe(0);
             }

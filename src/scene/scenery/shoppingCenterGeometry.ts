@@ -5,10 +5,10 @@ import {
     block,
     box,
     cylinder,
-    foliage,
     getModelDetail,
 } from '#/scene/models/modelParts';
-import { createBush, flat } from '#/scene/scenery/groundGeometry';
+import { createBush, createTree, flat } from '#/scene/scenery/groundGeometry';
+import { createSitePlanting } from '#/scene/scenery/sitePlantingGeometry';
 import {
     createArrow,
     createNoParkingZone,
@@ -34,6 +34,7 @@ import {
     createSiteCurbs,
 } from '#/scene/scenery/siteGroundGeometry';
 import { SHOPPING_CENTER_GROUND } from '#/scenery/siteGround';
+import { getShoppingCenterPlanting } from '#/scenery/sitePlanting';
 import {
     SHOPPING_CENTER_AISLE_Z,
     SHOPPING_CENTER_BUILDING,
@@ -56,10 +57,6 @@ type Parts = readonly BufferGeometry[];
 
 const {
     depotRoof: CONTAINER,
-    foliageDark: LEAVES,
-    foliageLight: LEAVES_LIGHT,
-    foliageMapleGold: LEAVES_GOLD,
-    foliageMapleOrange: LEAVES_ORANGE,
     foliageTrunk: WOOD,
     policeFascia: DARK,
     roadCurbTop: CURB,
@@ -315,23 +312,7 @@ function createWalkways(): Parts {
             ],
         ),
         ...createSiteCurbs(SHOPPING_CENTER_GROUND),
-    ];
-}
-
-/** Creates a small tree that fits on a parking island. */
-export function createTree(x: number, z: number, variant: 0 | 1 | 2): Parts {
-    const [lower, upper] = (
-        [
-            [LEAVES, LEAVES_LIGHT],
-            [LEAVES_ORANGE, LEAVES_GOLD],
-            [LEAVES_GOLD, LEAVES_LIGHT],
-        ] as const
-    )[variant];
-
-    return [
-        cylinder(WOOD, 0.03, 0.46, [x, 0.29, z], 6, 'y', 0.022),
-        foliage(lower, [0.44, 0.48, 0.46], [x, 0.68, z]),
-        foliage(upper, [0.32, 0.34, 0.32], [x + 0.04, 0.88, z - 0.04]),
+        ...createSitePlanting(getShoppingCenterPlanting()),
     ];
 }
 

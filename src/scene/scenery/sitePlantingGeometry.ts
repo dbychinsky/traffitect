@@ -1,0 +1,35 @@
+import type { BufferGeometry } from 'three';
+import {
+    createBush,
+    createHedge,
+    createTree,
+} from '#/scene/scenery/groundGeometry';
+import { createPlantingBed } from '#/scene/scenery/siteGroundGeometry';
+import type { SitePlanting } from '#/scenery/siteArea';
+import { sceneColors } from '#/shared/theme/colors';
+
+/** Creates the beds, hedges, shrubs, and young trees of a site. */
+export function createSitePlanting({
+    beds,
+    hedges,
+    shrubs,
+    trees,
+}: SitePlanting): readonly BufferGeometry[] {
+    return [
+        ...beds.flatMap(createPlantingBed),
+        ...hedges.flatMap(createHedge),
+        ...shrubs.flatMap(({ look, x, z }) =>
+            createBush(
+                x,
+                z,
+                look,
+                look % 3 === 2
+                    ? sceneColors.foliageLight
+                    : sceneColors.foliageDark,
+            ),
+        ),
+        ...trees.flatMap(({ look, x, z }) =>
+            createTree(x, z, (look % 3) as 0 | 1 | 2),
+        ),
+    ];
+}

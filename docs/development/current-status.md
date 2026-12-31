@@ -119,7 +119,10 @@
 - A town is one [environment](../game-design/visual-style.md#city-environment):
   all sites share the ground of the map, and
   [adaptive landscaping](../features/adaptive-landscaping.md) plants streets and
-  blocks across the edges of sites and gives way to roads.
+  blocks and gives way to roads.
+- Main Street of New Town is a dense commercial row: sites keep their own
+  planting, neighbours share hedges, and belts of trees close the back. Other
+  parts of the town await a separate request.
   The editor rejects roads that would hit a building or a parking, or leave no
   room for a sidewalk. It protects road service depots as well.
 - The [upgrade mode](../features/road-editor.md#upgrading) of the road tool changes

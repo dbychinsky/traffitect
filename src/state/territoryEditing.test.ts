@@ -43,8 +43,8 @@ describe('roads beside buildings in the editor', () => {
 
     it('restores the landscaping with undo and redo', () => {
         const before = getLandscape();
-        // The street takes the greenery between two small businesses.
-        build(-18.9, -14, -3);
+        // The street takes greenery at the end of the commercial row.
+        build(-41, -14, -3);
         const changed = getLandscape();
 
         expect(changed).not.toEqual(before);

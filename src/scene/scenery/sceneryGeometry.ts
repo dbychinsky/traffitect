@@ -41,6 +41,7 @@ import {
     createRoundTree,
     createShopForecourt,
     createShrub,
+    createHedgeSegment,
     createStationApron,
     createStorageYard,
 } from '#/scene/scenery/groundGeometry';
@@ -104,6 +105,7 @@ const BUILDERS: Readonly<
     'shop-forecourt': createShopForecourt,
     'shop-row': createShopRow,
     shrub: createShrub,
+    hedge: createHedgeSegment,
     'sports-field': createSportsField,
     'station-apron': createStationApron,
     'storage-tanks': createStorageTanks,

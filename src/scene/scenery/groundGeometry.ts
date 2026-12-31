@@ -29,6 +29,8 @@ import {
     sceneColors,
     vehiclePaintColors,
 } from '#/shared/theme/colors';
+import { HEDGE_SEGMENT_LENGTH } from '#/scenery/scenery';
+import type { SiteArea } from '#/scenery/siteArea';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 type Parts = readonly BufferGeometry[];
@@ -748,6 +750,72 @@ export function createBush(
             [x + 0.03, 0.15 + 0.08 * size, z - 0.03],
         ),
     ];
+}
+
+/** Creates a small tree that fits on a parking island. */
+export function createTree(x: number, z: number, variant: 0 | 1 | 2): Parts {
+    const [lower, upper] = (
+        [
+            [foliageDark, foliageLight],
+            [foliageMapleOrange, foliageMapleGold],
+            [foliageMapleGold, foliageLight],
+        ] as const
+    )[variant];
+
+    return [
+        cylinder(foliageTrunk, 0.03, 0.46, [x, 0.29, z], 6, 'y', 0.022),
+        foliage(lower, [0.44, 0.48, 0.46], [x, 0.68, z]),
+        foliage(upper, [0.32, 0.34, 0.32], [x + 0.04, 0.88, z - 0.04]),
+    ];
+}
+
+/** Length of one clipped piece of a hedge. */
+const HEDGE_PIECE: number = 0.34;
+const HEDGE_HEIGHT: number = 0.2;
+
+/** Creates a clipped hedge along the longer side of an area. */
+export function createHedge({ back, front, left, right }: SiteArea): Parts {
+    const isAlongX: boolean = right - left >= back - front;
+    const length: number = isAlongX ? right - left : back - front;
+    const thickness: number = isAlongX ? back - front : right - left;
+    const x: number = (left + right) / 2;
+    const z: number = (front + back) / 2;
+    // One piece shows a distant hedge.
+    const count: number =
+        getModelDetail() > 1
+            ? 1
+            : Math.max(1, Math.round(length / HEDGE_PIECE));
+    const piece: number = length / count;
+
+    return Array.from({ length: count }, (_, index) => {
+        const offset: number = (index + 0.5) * piece - length / 2;
+        // Uneven tops look clipped by hand.
+        const height: number = HEDGE_HEIGHT + (index % 3) * 0.012;
+        const size: number = piece + (count > 1 ? 0.04 : 0);
+
+        return block(
+            sceneColors.sceneryHedge,
+            isAlongX ? [size, height, thickness] : [thickness, height, size],
+            isAlongX
+                ? [x + offset, height / 2, z]
+                : [x, height / 2, z + offset],
+        );
+    });
+}
+
+/** Creates a piece of hedge that the town puts between neighbours. */
+export function createHedgeSegment(variant: number): BufferGeometry {
+    const half: number = HEDGE_SEGMENT_LENGTH / 2;
+    const thickness: number = variant === 0 ? 0.17 : 0.2;
+
+    return assembleModel(
+        createHedge({
+            back: thickness / 2,
+            front: -thickness / 2,
+            left: -half,
+            right: half,
+        }),
+    );
 }
 
 /** Creates a round flower bed. */

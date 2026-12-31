@@ -327,6 +327,10 @@ The last condition below is still open:
   [environment](../game-design/visual-style.md#city-environment): one ground
   without green bases or site borders, curbs only where asphalt meets open ground,
   and greenery for streets and blocks in New Town and Pine Creek. Complete.
+- 022.22: The commercial street of New Town is composed as one block: sites stand
+  closer together, keep their own planting, share hedges with neighbours, and
+  have belts of trees behind them.
+  Complete for Main Street. Other blocks need a separate request.
 
 ### Highway stages
 

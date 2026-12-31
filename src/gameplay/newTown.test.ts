@@ -14,6 +14,7 @@ import {
     getSceneryFootprint,
     isBuilding,
 } from '#/scenery/scenery';
+import { getUsedPolygons } from '#/scenery/siteGround';
 import { buildLaneGraph } from '#/traffic/lanes/laneGraph';
 import { resolveParkingAccess } from '#/traffic/parking/parkingAccess';
 import { findShortestRoute } from '#/traffic/routing/routeFinder';
@@ -26,7 +27,8 @@ const graph = buildLaneGraph(NEW_TOWN.initialNetwork);
 describe('New Town', () => {
     it('keeps buildings clear of roads and each other', () => {
         const buildings = NEW_TOWN.initialScenery.filter(isBuilding);
-        const shapes = buildings.map(getSceneryPolygon);
+        // Bounds of neighbours may share open ground, but never ground in use.
+        const shapes = buildings.map(getUsedPolygons);
 
         buildings.forEach((building, index) => {
             expect(
@@ -40,8 +42,11 @@ describe('New Town', () => {
             expect(
                 shapes
                     .slice(index + 1)
+                    .flat()
                     .some((shape) =>
-                        doConvexShapesOverlap(shapes[index], shape),
+                        shapes[index].some((own) =>
+                            doConvexShapesOverlap(own, shape),
+                        ),
                     ),
                 building.id,
             ).toBe(false);

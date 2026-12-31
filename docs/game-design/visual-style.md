@@ -207,23 +207,30 @@ A model that looks complete in the asset gallery can still look wrong in a town.
   A model never draws a lawn, a green base, or a grass colour of its own; it
   leaves the ground open instead, also on the islands of a parking.
   Shades of the ground belong to the map and ignore the edges of sites.
-- **No visible site edges.**
-  The bounds of a site exist only as data.
-  Nothing marks them: no curb, hedge, fence line, or change of colour.
+- **No ruled site edges.**
+  Nothing draws the bounds of a site: no curb, green base, or change of colour.
+  Neighbours on a street share one clipped hedge, with a group of plants at each
+  end; never two hedges side by side.
   A fence is right only around goods or machines.
 - **Curbs have a function.**
   They separate asphalt from open ground, and paving from a bed of soil.
   `createSiteCurbs` finds these edges, so do not place curbs around a site by hand.
   A lawn beside a lawn or beside a walk has no curb.
-- **Greenery belongs to streets and blocks.**
-  Models contain only plants in beds, planters, and composed plazas.
-  [Adaptive landscaping](../features/adaptive-landscaping.md) grows everything
-  else across the edges of sites: informal trees along streets, groups between
-  buildings, and groves that become rare in the meadow.
-- **Groups and clearings, not rows.**
-  Mix sizes and kinds, let neighbouring trees share a kind, and leave open lawns.
-  Avoid equal distances and hedges around a building.
-  More trees do not repair a visible site edge.
+- **A dense street.**
+  Neighbouring commercial sites on an authored map leave about one unit between
+  their ground in use.
+  The setback from the roadway stays, so a street can still become wider.
+- **Every building keeps its own planting.**
+  Beds with clipped shrubs before the front, shrubs and young trees at the ends
+  of parking rows, and a hedge at the back are part of the site.
+- **The town grows the rest.**
+  [Adaptive landscaping](../features/adaptive-landscaping.md) plants the hedges
+  between neighbours, a belt of trees behind a row, informal trees along streets,
+  groups between buildings, and groves that become rare in the meadow.
+- **Groups, not scattered singles.**
+  Mix sizes and kinds, and let neighbouring trees share a kind.
+  A gap between buildings gets a composed group, and the open meadow stays open.
+  More trees do not repair a wide gap or a visible site edge.
 - **Continuous walks.**
   Sidewalks, footpaths, garden paths, and walkways are light concrete and meet
   without a gap, from the street to the door.

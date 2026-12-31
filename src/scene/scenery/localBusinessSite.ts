@@ -20,6 +20,7 @@ import {
     createSiteAsphalt,
     createSiteCurbs,
 } from '#/scene/scenery/siteGroundGeometry';
+import { createSitePlanting } from '#/scene/scenery/sitePlantingGeometry';
 import {
     getBusinessGround,
     getGroceryGround,
@@ -38,6 +39,10 @@ import {
     type BusinessSite,
     type BusinessSpace,
 } from '#/scenery/localBusinessLayout';
+import {
+    getBusinessPlanting,
+    getGroceryPlanting,
+} from '#/scenery/sitePlanting';
 import { sceneColors } from '#/shared/theme/colors';
 
 /* The ground around a small business: parking, walks, curbs, and yard. */
@@ -126,6 +131,9 @@ export function createGrocerySurroundings(site: BusinessSite): Parts {
 
     return [
         ...createSiteCurbs(ground),
+        ...createSitePlanting(
+            getGroceryPlanting(ground, site.centerZ ?? 0, site.depth),
+        ),
         ...createLamp(1.42, 3.5, 0.86),
         ...createLamp(1.12, 5.12, 0.86),
         ...createNoParkingZone(
@@ -212,7 +220,7 @@ function createRowMarkings(row: readonly BusinessSpace[]): Parts {
     ];
 }
 
-/** Creates the curbs, the wheel stops, and the yard around the building. */
+/** Creates the curbs, the wheel stops, the yard, and the planting of a site. */
 export function createBusinessSurroundings(
     site: BusinessSite,
     isDiner: boolean = false,
@@ -233,6 +241,7 @@ export function createBusinessSurroundings(
             ? []
             : createLamp(aisleX, site.depth / 2 - 0.18, 0.86)),
         ...createWasteEnclosure(ground.wasteEnclosure),
+        ...createSitePlanting(getBusinessPlanting(site, ground)),
     ];
 }
 

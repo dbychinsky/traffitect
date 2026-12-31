@@ -47,8 +47,9 @@ The scenario buttons in the top bar load a scenario into the existing road edito
   Main Street on the way to the highway.
   All sites stand close to the streets and leave room for the widest road,
   with three lanes on their side.
-  All sites share the ground of the map, and
-  [greenery](./adaptive-landscaping.md) grows across their edges.
+  All sites share the ground of the map.
+  On Main Street, neighbouring sites stand close together, share hedges, and have
+  belts of [greenery](./adaptive-landscaping.md) behind them.
   It gives way to a wider road.
   Visitors from the highway park at the store, at the small businesses, at the
   medical center, and at the police station.

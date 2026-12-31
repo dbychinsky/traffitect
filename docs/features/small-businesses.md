@@ -32,8 +32,8 @@ doors with a paved walk for customers from the parking are at the other.
 The accessible spaces are beside these doors.
 Its 13 parking spaces lie behind the building.
 Vehicles reach them by a side driveway and leave by the same street entrance.
-Open ground lies at both ends of the row behind the store, beside the driveway,
-and around the outer row.
+Shrubs and young trees stand at both ends of the row behind the store, beside
+the driveway, and around the outer row, and a hedge closes the back.
 Fenced waste containers stand at the dead end of the rear aisle.
 A crossing, a bench, flower tubs, bollards, and two lamps are on the parking side.
 Roadside planting is adaptive and does not add a decorative street lamp.
@@ -63,8 +63,10 @@ The path to the street is as wide as the footpath that it continues.
   Most sites have parking beside the building.
   A walkway and a yard for deliveries belong to the site.
   The rest is the common ground of the map with the
-  [greenery of the town](./adaptive-landscaping.md), so a site has no visible edge.
+  [greenery of the town](./adaptive-landscaping.md).
   A curb runs only between asphalt and open ground.
+- Each site has beds with shrubs before its front, low shrubs at the ends of its
+  parking rows, and a hedge at the back.
 - A `station-apron` at the aisle connects the site with the street.
   Without it, the parking is not used.
 - The building and the parking are protected, and the land before the site is
@@ -74,7 +76,9 @@ The path to the street is as wide as the footpath that it continues.
 
 ## New Town
 
-Eight sites stand along both sides of Main Street, west of the crossing.
+Eight sites stand close together along both sides of Main Street, west of the
+crossing. Neighbours share a hedge, and belts of trees close the back of both
+rows.
 Buildings of the same kind have different appearances and do not face each other.
 Visitors from the highway park at all of them.
 
