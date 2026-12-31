@@ -7,6 +7,7 @@ import type { DetailLevel } from '#/scene/lod/detailLevels';
 import type { LodModel } from '#/scene/lod/lodModel';
 import type { FlagMount } from '#/scene/scenery/sceneryFlag';
 import type { WorkZoneObjectKind } from '#/scene/roadService/workZone/workZoneObjectGeometry';
+import type { WideningConcept } from '#/roads/widening/wideningConcepts';
 import type { LaneMovementType } from '#/traffic/lanes/laneGraph';
 import type { TrafficSignalHeadIndication } from '#/traffic/signals/trafficSignalPlacement';
 import type { VehicleTypeId } from '#/traffic/vehicles/vehicleTypes';
@@ -59,6 +60,11 @@ export type AssetModel =
           readonly styleIndex: number;
           readonly typeId: VehicleTypeId;
       }
+    | {
+          readonly kind: 'widening';
+          /** Null shows the transition of the current road network. */
+          readonly createConcept: (() => WideningConcept) | null;
+      }
     | { readonly kind: 'work-zone'; readonly object: WorkZoneObjectKind };
 
 /** Limits the first view of a road sample to its interesting part. */
@@ -89,6 +95,8 @@ export interface Asset {
     readonly subcategory: AssetSubcategoryId;
     /** Number of appearances. One by default. */
     readonly variantCount?: number;
+    /** Names of the appearances. They are numbered by default. */
+    readonly variantNames?: readonly string[];
     /** Direction from the model to the first camera position. */
     readonly viewDirection?: readonly [x: number, y: number, z: number];
 }
@@ -98,9 +106,7 @@ export const ASSET_CATEGORIES = [
     {
         id: 'agriculture',
         label: 'Agricultural Equipment',
-        subcategories: [
-            { id: 'agriculture-equipment', label: 'Equipment' },
-        ],
+        subcategories: [{ id: 'agriculture-equipment', label: 'Equipment' }],
     },
     {
         id: 'vehicles',
@@ -140,6 +146,7 @@ export const ASSET_CATEGORIES = [
             { id: 'roads-urban', label: 'Urban' },
             { id: 'roads-highways', label: 'Highways' },
             { id: 'roads-junctions', label: 'Junctions' },
+            { id: 'roads-widening', label: 'Widening prototypes' },
         ],
     },
     {

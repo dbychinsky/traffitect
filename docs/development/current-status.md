@@ -8,6 +8,10 @@
   discretionary passing, and 021.4e gameplay integration.
 - Handoff baseline: `a304b14` - Fix lane change trajectory visualization.
 - Current checkpoint: 022.14 police station and patrol cars complete.
+- Waiting for a visual decision: the
+  [widening prototypes](../features/asset-gallery.md#widening-prototypes) in the
+  asset gallery.
+  The road network still uses the old transitions.
 - Next checkpoint: not selected; it requires a separate request.
   No additional 021.4e implementation is approved.
   Target-device performance and physical-device acceptance remain deferred.

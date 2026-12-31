@@ -41,6 +41,9 @@ export const ROAD_MARKING_ELEVATION: number = 0.012;
 const ROAD_MARKING_JOIN_SEGMENTS: number = 8;
 const TRAJECTORY_DASH_LENGTH: number = 0.32;
 const TRAJECTORY_GAP_LENGTH: number = 0.42;
+/** A path with this distance between its points gets even dashes. */
+export const TRAJECTORY_DASH_PERIOD: number =
+    TRAJECTORY_DASH_LENGTH + TRAJECTORY_GAP_LENGTH;
 const TRAJECTORY_WIDTH: number = 0.06;
 const TRAJECTORY_ELEVATION: number = ROAD_ELEVATION + 0.08;
 const ROAD_MARKING_COLORS: readonly RoadMarkingColor[] = ['white', 'yellow'];
@@ -786,7 +789,7 @@ function appendDashedTrajectorySegment(
     for (
         let dashStart: number = 0;
         dashStart < length;
-        dashStart += TRAJECTORY_DASH_LENGTH + TRAJECTORY_GAP_LENGTH
+        dashStart += TRAJECTORY_DASH_PERIOD
     ) {
         appendMarkingQuad(
             positions,

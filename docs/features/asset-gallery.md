@@ -39,7 +39,8 @@ On a touch layout, the link is in the **Options** window.
       Signs have two levels, other models have three.
     - **Display** switches to a wireframe of the triangles.
       Letters on signs stay solid, because a shader draws them.
-    - **Variant** shows the other appearances of a building or a plant.
+    - **Variant** shows the other appearances of a building or a plant, and the
+      driver paths of a widening prototype.
 - The number of triangles belongs to the shown level.
   It includes switched lamps, but not shadows or the ground.
 
@@ -94,6 +95,39 @@ A card keeps its choices until the page is closed.
 
 `viewDirection` changes the first view of an asset, and `focus` limits it to a part
 of a road sample.
+
+## Widening prototypes
+
+**Roads > Widening prototypes** compares the current change from two to four lanes
+with possible replacements.
+They wait for a visual decision: the road editor, the lane graph, and the
+simulation do not use them.
+
+| Prototype                      | Left curb            | Right curb           |
+| ------------------------------ | -------------------- | -------------------- |
+| Both sides                     | One lane ends        | One lane opens       |
+| One added lane                 | Straight             | One lane opens       |
+| One side only, 2 to 4 lanes    | Straight             | Two tapers           |
+| Right-turn lane                | Straight             | Turn lane opens      |
+| Left-turn lane, painted island | Moves by half a lane | Moves by half a lane |
+
+- `src/roads/widening/taperGeometry.ts` describes a curb, a painted line, or a
+  driver path as an offset from the road with tapers.
+  Outside its tapers, a line is parallel to the road.
+  A `straight` taper has rounded ends; a `reverse-curve` taper has two equal
+  curves.
+- A lane opens over 8 units of length for each unit of width.
+  A lane that ends, or that moves sideways, uses the longer US merging taper
+  `L = W * S^2 / 60` for 30 mph.
+- A dotted line crosses the opening of a new lane.
+  The dashed or solid lane line starts where the lane has its full width.
+  The line of a lane that ends stops before the taper.
+- The sidewalk comes from the roadside generator of the game.
+  Trees and hedges keep their distance from the curb, and houses do not move.
+- **Variant > Driver paths** shows the way of a driver through each lane.
+
+The prototypes are straight, their junction has no signals, and the notice before
+a lane ends is much shorter than on a real road.
 
 ## Limitations
 

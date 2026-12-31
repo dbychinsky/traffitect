@@ -716,7 +716,8 @@ interface RoadMarkingMeshesProps {
     readonly isTransparent?: boolean;
 }
 
-function RoadMarkingMeshes({
+/** Renders one mesh for each paint colour of prepared road markings. */
+export function RoadMarkingMeshes({
     color,
     isDepthTestEnabled: depthTest = true,
     markingGeometries,

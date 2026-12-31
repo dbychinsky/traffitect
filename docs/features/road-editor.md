@@ -314,6 +314,9 @@ open.
 The four-lane dividers merge into the centre marking inside the transition.
 Transitions between two one-way profiles do not add an opposing-direction centre
 marking.
+A collinear transition has straight edges with a corner at each end.
+The [widening prototypes](./asset-gallery.md#widening-prototypes) show possible
+replacements, which the road network does not use yet.
 
 Committed road surfaces use the scanned `Clean Asphalt` material from Poly Haven
 (CC0), stored as 2K JPG colour, OpenGL normal, and roughness maps in
