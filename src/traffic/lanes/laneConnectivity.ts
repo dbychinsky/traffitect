@@ -36,7 +36,17 @@ interface LaneGroup {
     readonly segmentId: string;
 }
 
+/** Lanes of an approach that only turn, counted from each side. */
+interface TurnOnlyLanes {
+    readonly left: number;
+    readonly right: number;
+}
+
+const NO_TURN_ONLY_LANES: TurnOnlyLanes = { left: 0, right: 0 };
+
 const STRAIGHT_ANGLE_TOLERANCE: number = Math.PI / 6;
+/** Lanes merge into a narrower road ahead instead of turning off. */
+const MINIMUM_SPLIT_LANE_COUNT: number = 2;
 const U_TURN_ANGLE_TOLERANCE: number = Math.PI - STRAIGHT_ANGLE_TOLERANCE;
 
 /**
@@ -212,6 +222,10 @@ function appendNodeConnections(
             .size === 2;
 
     for (const incomingGroup of incomingGroups) {
+        const turnOnly: TurnOnlyLanes = isBend
+            ? NO_TURN_ONLY_LANES
+            : getTurnOnlyLanes(incomingGroup, outgoingGroups);
+
         for (const outgoingGroup of outgoingGroups) {
             appendGroupConnections(
                 connections,
@@ -220,6 +234,7 @@ function appendNodeConnections(
                 incomingGroup,
                 outgoingGroup,
                 isBend,
+                turnOnly,
             );
         }
         if (!isBend) {
@@ -232,6 +247,41 @@ function appendNodeConnections(
             );
         }
     }
+}
+
+/**
+ * Finds the lanes of an approach that find no lane straight ahead, because the
+ * road behind the junction is narrower. Only as many lanes go straight as that
+ * road can take; the others turn. The added lane next to the centre line turns
+ * left first. Without a road to turn into, the lanes merge behind the junction.
+ * They also merge when the road ahead has a single lane.
+ */
+function getTurnOnlyLanes(
+    incomingGroup: LaneGroup,
+    outgoingGroups: readonly LaneGroup[],
+): TurnOnlyLanes {
+    const movements = outgoingGroups
+        .filter(({ segmentId }) => segmentId !== incomingGroup.segmentId)
+        .map(({ lanes }) => ({
+            laneCount: lanes.length,
+            movement: classifyLaneMovement(incomingGroup.lanes[0], lanes[0]),
+        }));
+    const straightLaneCount: number = Math.max(
+        0,
+        ...movements
+            .filter(({ movement }) => movement === 'straight')
+            .map(({ laneCount }) => laneCount),
+    );
+    const excess: number = incomingGroup.lanes.length - straightLaneCount;
+    if (straightLaneCount < MINIMUM_SPLIT_LANE_COUNT || excess <= 0) {
+        return NO_TURN_ONLY_LANES;
+    }
+
+    const canTurnLeft: boolean = movements.some((m) => m.movement === 'left');
+    const canTurnRight: boolean = movements.some((m) => m.movement === 'right');
+    const left: number = canTurnLeft ? (canTurnRight ? 1 : excess) : 0;
+
+    return { left, right: canTurnRight ? excess - left : 0 };
 }
 
 /**
@@ -318,6 +368,7 @@ function appendGroupConnections(
     incomingGroup: LaneGroup,
     outgoingGroup: LaneGroup,
     isBend: boolean,
+    turnOnly: TurnOnlyLanes,
 ): void {
     if (incomingGroup.segmentId === outgoingGroup.segmentId) {
         return;
@@ -345,15 +396,27 @@ function appendGroupConnections(
         // A left turn ends in the leftmost lane, next to the median, and a
         // right turn in the rightmost lane (index 0).
         // At a bend every lane keeps its index instead.
+        // Lanes beside a lane that only turns right keep their order.
         const targetLane: PhysicalLane =
             movement === 'left' && !isBend
                 ? outgoingGroup.lanes[outgoingGroup.lanes.length - 1]
-                : mappedLane;
+                : movement === 'straight'
+                  ? getMappedTargetLane(
+                        sourceLane,
+                        outgoingGroup,
+                        turnOnly.right,
+                    )
+                  : mappedLane;
 
         if (
             movement !== null &&
             (isBend ||
-                isCompatibleSourceLane(sourceLane, incomingGroup, movement))
+                isCompatibleSourceLane(
+                    sourceLane,
+                    incomingGroup,
+                    movement,
+                    turnOnly,
+                ))
         ) {
             appendConnection(
                 connections,
@@ -436,9 +499,13 @@ function appendCandidateGroupConnections(
 function getMappedTargetLane(
     sourceLane: PhysicalLane,
     targetGroup: LaneGroup,
+    shift: number = 0,
 ): PhysicalLane {
     const lastTargetIndex: number = targetGroup.lanes.length - 1;
-    const targetIndex: number = Math.min(sourceLane.index, lastTargetIndex);
+    const targetIndex: number = Math.min(
+        Math.max(sourceLane.index - shift, 0),
+        lastTargetIndex,
+    );
 
     return targetGroup.lanes[targetIndex];
 }
@@ -479,9 +546,13 @@ function isCompatibleSourceLane(
     sourceLane: PhysicalLane,
     sourceGroup: LaneGroup,
     movement: LaneMovementType,
+    turnOnly: TurnOnlyLanes,
 ): boolean {
     if (movement === 'straight') {
-        return true;
+        return (
+            sourceLane.index >= turnOnly.right &&
+            sourceLane.index < sourceGroup.lanes.length - turnOnly.left
+        );
     }
 
     return movement === 'right'

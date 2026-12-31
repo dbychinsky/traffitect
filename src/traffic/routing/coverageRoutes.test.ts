@@ -29,8 +29,8 @@ describe('fixture lane graph', () => {
     it('contains every validated automatic connection of the three junctions', () => {
         const graph: LaneGraph = createGraph();
 
-        expect(graph.connections).toHaveLength(35);
-        expect(graph.trajectories).toHaveLength(35);
+        expect(graph.connections).toHaveLength(33);
+        expect(graph.trajectories).toHaveLength(33);
         expect(graph.trajectoryIssues).toEqual([]);
         expect(new Set(graph.lanes.map((lane) => lane.id)).size).toBe(
             graph.lanes.length,
@@ -54,13 +54,13 @@ describe('fixture lane graph', () => {
 });
 
 describe('connection coverage routes', () => {
-    it('traverses all 35 effective connections', () => {
+    it('traverses all 33 effective connections', () => {
         const graph: LaneGraph = createGraph();
         const routeConnectionIds: ReadonlySet<string> = getRouteConnectionIds(
             createConnectionCoverageRoutes(graph),
         );
 
-        expect(routeConnectionIds.size).toBe(35);
+        expect(routeConnectionIds.size).toBe(33);
         expect(routeConnectionIds).toEqual(
             new Set(graph.connections.map((connection) => connection.id)),
         );
@@ -140,7 +140,7 @@ describe('connection coverage routes', () => {
         const connection = graph.connections[0];
 
         expect(getRouteConnectionIds(routes).has(connectionId)).toBe(false);
-        expect(getRouteConnectionIds(routes).size).toBe(34);
+        expect(getRouteConnectionIds(routes).size).toBe(32);
         expect(
             findShortestRoute(
                 invalidGraph,

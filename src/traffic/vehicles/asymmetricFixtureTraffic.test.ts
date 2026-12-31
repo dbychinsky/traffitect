@@ -46,7 +46,7 @@ const JUNCTION_FIXTURE_IDS: readonly string[] = [
 const EXPECTED_CONNECTION_COUNTS: ReadonlyMap<string, number> = new Map([
     ['asymmetric-t-junction', 7],
     ['mixed-four-way', 12],
-    ['angled-four-way', 16],
+    ['angled-four-way', 14],
 ]);
 
 const fixtures: readonly AsymmetricGeometryFixture[] =
@@ -280,12 +280,12 @@ describe('asymmetric fixture traffic', () => {
         ).toEqual([]);
     });
 
-    it('drives through all 35 automatic connections', () => {
+    it('drives through all 33 automatic connections', () => {
         const connectionIds: ReadonlySet<string> = new Set(
             traffic.graph.connections.map((connection) => connection.id),
         );
 
-        expect(connectionIds.size).toBe(35);
+        expect(connectionIds.size).toBe(33);
         expect(run.traversedConnectionIds).toEqual(connectionIds);
     });
 

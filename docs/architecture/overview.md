@@ -344,6 +344,12 @@ vehicle data.
   edge in a left turn.
   This is the default lane organization until a user changes the lane
   connections.
+  At a junction where the road ahead has two or more lanes, only as many lanes
+  drive straight on as it can take.
+  The other lanes only turn: the lane next to the centre line turns left first,
+  and further lanes turn right.
+  When the approach has no road to turn into, or the road ahead has one lane,
+  its lanes merge behind the junction.
   A node of exactly two roads is a bend or joint, not a junction: every lane
   continues into the next road with the same right-relative index, whatever the
   angle, so no lane of a bent four-lane road ends at the node.

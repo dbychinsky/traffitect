@@ -251,6 +251,57 @@ describe('directed lane connectivity', () => {
         ]);
     });
 
+    it.each<[string, readonly string[], readonly string[]]>([
+        [
+            'both turns',
+            ['north', 'south'],
+            ['right,straight', 'straight', 'left'],
+        ],
+        ['a left turn only', ['south'], ['straight', 'straight', 'left']],
+        ['a right turn only', ['north'], ['right', 'straight', 'straight']],
+    ])(
+        'sends only as many lanes straight as the road ahead has, with %s',
+        (_, sideRoads, expectedMovements) => {
+            const graph: LaneGraph = buildLaneGraph(
+                createCrossNetwork([
+                    createSegment(
+                        'west-road',
+                        'west',
+                        'center',
+                        'asymmetric-3-forward-2-backward',
+                    ),
+                    createSegment('east-road', 'center', 'east', 'four-lane'),
+                    ...sideRoads.map((side) =>
+                        createSegment(`${side}-road`, 'center', side),
+                    ),
+                ]),
+            );
+            const movements: string[] = [0, 1, 2].map((index) =>
+                graph.connections
+                    .filter(
+                        ({ sourceLaneId }) =>
+                            sourceLaneId === `west-road:forward:${index}`,
+                    )
+                    .map(({ movement }) => movement)
+                    .sort()
+                    .join(),
+            );
+            const straightTargets: string[] = graph.connections
+                .filter(
+                    ({ movement, sourceLaneId }) =>
+                        movement === 'straight' &&
+                        sourceLaneId.startsWith('west-road:'),
+                )
+                .map(({ targetLaneId }) => targetLaneId);
+
+            expect(movements).toEqual(expectedMovements);
+            expect(straightTargets.sort()).toEqual([
+                'east-road:forward:0',
+                'east-road:forward:1',
+            ]);
+        },
+    );
+
     it.each<[RoadProfile, RoadProfile]>([
         ['two-lane', 'two-lane'],
         ['two-lane', 'four-lane'],

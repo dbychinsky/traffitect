@@ -167,7 +167,21 @@ function expectAutomaticPolicy(
                 ).toHaveLength(1);
             }
         } else {
-            expect(target.index).toBe(Math.min(source.index, targetCount - 1));
+            // Lanes beside a lane that only turns right keep their order.
+            const turnOnlyRight: number = lanes.filter(
+                (lane) =>
+                    lane.segmentId === source.segmentId &&
+                    lane.direction === source.direction &&
+                    lane.index < source.index &&
+                    !connections.some(
+                        (other) =>
+                            other.sourceLaneId === lane.id &&
+                            other.movement === 'straight',
+                    ),
+            ).length;
+            expect(target.index).toBe(
+                Math.min(source.index - turnOnlyRight, targetCount - 1),
+            );
         }
     }
 }
@@ -600,7 +614,7 @@ describe('asymmetric junction lane connectivity', () => {
     it.each([
         ['asymmetric-t-junction', 7],
         ['mixed-four-way', 12],
-        ['angled-four-way', 16],
+        ['angled-four-way', 14],
     ])(
         'builds a valid trajectory for every automatic connection of %s',
         (fixtureId, automaticCount) => {
