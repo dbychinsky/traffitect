@@ -16,6 +16,7 @@ import {
     createWallLamp,
     placeOnWall,
 } from '#/scene/scenery/shoppingCenterFacade';
+import { SHOPPING_CENTER_BUILDING } from '#/scenery/shoppingCenterLayout';
 import { sceneColors } from '#/shared/theme/colors';
 
 /*
@@ -53,14 +54,7 @@ const {
     serviceVehicleDark: ROOF,
 } = sceneColors;
 
-/** Bounds of the complete building with its pavilions. */
-export const SHOPPING_CENTER_BUILDING: Block = {
-    back: 3.15,
-    front: 0.97,
-    left: -3.6,
-    right: 3,
-};
-const MAIN: Block = { back: 3.15, front: 1.05, left: -3.54, right: 2.94 };
+const MAIN: Block = { back: -0.35, front: -2.45, left: -2.89, right: 3.59 };
 const MAIN_X: number = (MAIN.left + MAIN.right) / 2;
 const MAIN_HEIGHT: number = 1.3;
 /** The brick of the lower storey ends here. */
@@ -71,29 +65,29 @@ const SIGN_Y: number = 0.685;
 
 const PAVILIONS: readonly Pavilion[] = [
     {
-        back: 2.1,
+        back: -1.4,
         doorSides: [1],
         front: SHOPPING_CENTER_BUILDING.front,
         height: 1.46,
         left: SHOPPING_CENTER_BUILDING.left,
-        right: -2.25,
+        right: -1.6,
         shops: ['BAKERY CAFE'],
     },
     {
-        back: 1.9,
+        back: -1.6,
         doorSides: [1, -1],
         front: SHOPPING_CENTER_BUILDING.front,
         height: 1.54,
-        left: -1.2,
-        right: 0.6,
+        left: -0.55,
+        right: 1.25,
         shops: ['HARDWARE', 'PHARMACY'],
     },
     {
-        back: 2.1,
+        back: -1.4,
         doorSides: [-1],
         front: SHOPPING_CENTER_BUILDING.front,
         height: 1.46,
-        left: 1.65,
+        left: 2.3,
         right: SHOPPING_CENTER_BUILDING.right,
         shops: ['OUTFITTERS'],
     },
@@ -342,7 +336,7 @@ function createSide(side: 'left' | 'right', pavilion: Pavilion): Parts {
     ];
 }
 
-/** Creates the wall at the service yard. */
+/** Creates the wall at the parking and at the place for deliveries. */
 function createBack(): Parts {
     const pierXs: readonly number[] = [-3.1, -1.55, 0, 1.55, 3.1];
 
@@ -364,8 +358,15 @@ function createBack(): Parts {
                 ),
                 ...createRollerGate(-2.2, 0.6),
                 ...createServiceDoor(-2.76),
-                ...[-0.78, 0.52, 2.62].flatMap(createServiceDoor),
-                ...[-0.35, 1.05, 2.05].flatMap((x) =>
+                ...[-0.78, 2.62].flatMap(createServiceDoor),
+                // Customers from the parking enter the lobby here.
+                ...[-1, 1].flatMap((side) => [
+                    ...createGlassDoor(0.62 + side * 0.135, 0.2),
+                    ...createWallLamp(0.62 + side * 0.3),
+                ]),
+                ...createCanopy(0.62, 0.55, 0.7, 0.24),
+                ...createSignBoard(['ENTRANCE'], 0.62, 0.67, 0.5),
+                ...[-0.35, 1.14, 2.05].flatMap((x) =>
                     createOfficeWindow(x, 0.42, [0.24, 0.16]),
                 ),
                 // Rain pipes with a box below the roof.
@@ -414,23 +415,23 @@ function createRoofEquipment(): Parts {
 
     return [
         // One air conditioner for each part of the building.
-        ...createAirConditioner(-2.7, 2.55, top),
-        ...createAirConditioner(-0.3, 2.45, top),
-        ...createAirConditioner(2.2, 2.55, top),
-        block(METAL, [1.5, 0.08, 0.1], [-1.55, top + 0.06, 2.55]),
-        block(METAL, [0.1, 0.08, 0.7], [1.2, top + 0.06, 2.35]),
+        ...createAirConditioner(-2.05, -0.95, top),
+        ...createAirConditioner(0.35, -1.05, top),
+        ...createAirConditioner(2.85, -0.95, top),
+        block(METAL, [1.5, 0.08, 0.1], [-0.9, top + 0.06, -0.95]),
+        block(METAL, [0.1, 0.08, 0.7], [1.85, top + 0.06, -1.15]),
         // Skylights above the corridors of the offices.
-        ...[-1.95, -1.5, 0.95, 1.4].map((x) =>
-            block(TRIM, [0.32, 0.06, 0.24], [x, top + 0.03, 1.65]),
+        ...[-1.3, -0.85, 1.6, 2.05].map((x) =>
+            block(TRIM, [0.32, 0.06, 0.24], [x, top + 0.03, -1.85]),
         ),
         // Hatch at the end of the ladder.
-        block(CONCRETE, [0.24, 0.1, 0.24], [-1.4, top + 0.05, 2.9]),
-        ...[-0.95, 0.5, 0.75].map((x) =>
-            cylinder(METAL, 0.045, 0.15, [x, top + 0.075, 2.85], 8, 'y'),
+        block(CONCRETE, [0.24, 0.1, 0.24], [-0.75, top + 0.05, -0.6]),
+        ...[-0.3, 1.15, 1.4].map((x) =>
+            cylinder(METAL, 0.045, 0.15, [x, top + 0.075, -0.65], 8, 'y'),
         ),
         // Condensers of the shops stand on the middle pavilion.
-        ...[-0.75, -0.45, -0.15].map((x) =>
-            block(METAL, [0.2, 0.18, 0.2], [x, 1.55, 1.55]),
+        ...[-0.1, 0.2, 0.5].map((x) =>
+            block(METAL, [0.2, 0.18, 0.2], [x, 1.55, -1.95]),
         ),
     ];
 }

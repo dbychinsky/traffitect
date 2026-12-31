@@ -292,7 +292,7 @@ export function createShopForecourt(): BufferGeometry {
 export function createStationApron(variant: number): BufferGeometry {
     return flat(
         sceneryLot,
-        [[3.3, 1.5, 1.25][variant], 1.13],
+        [[3.3, 1.5, 1.25][variant], 1.48],
         [0, 0.16],
         'detail',
     );
@@ -732,7 +732,7 @@ export function createBush(x: number, z: number, index: number): Parts {
 }
 
 /** Creates a round flower bed. */
-function createFlowers(x: number, z: number): Parts {
+export function createFlowers(x: number, z: number): Parts {
     const colors: readonly string[] = [
         vehiclePaintColors[1],
         vehiclePaintColors[4],

@@ -7,7 +7,7 @@ import { buildLaneGraph } from '#/traffic/lanes/laneGraph';
 describe('patrol points', () => {
     it.each([
         ['New Town', NEW_TOWN, ['central-1', 'central-2', 'main-3']],
-        ['Pine Creek', PINE_CREEK, ['central-1', 'central-10']],
+        ['Pine Creek', PINE_CREEK, ['central-1', 'central-10', 'store-access']],
     ])(
         'lies near the dead ends of the streets of %s',
         (_, scenario, streets) => {

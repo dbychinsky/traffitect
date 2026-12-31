@@ -26,9 +26,10 @@ The complete map is one [map file](./map-files.md):
   The highway is below its default of 55 mph because Main Street crosses it at
   grade.
 - Dead ends with homes finish in a [turning circle](#turning-circles).
-- Two short access roads connect Main Street with the parking of the city hall
-  and of the shopping center.
-  The parking of the supermarket has its entrance on Central Avenue.
+- Two short access roads leave Main Street. One leads to the parking of the city
+  hall; the other one, beside the shopping center, is not used by visitors.
+  The parkings of the shopping center and of the supermarket have their entrances
+  on Central Avenue.
 - Main Street between the highway and Maple Street, and Central Avenue between
   Park Street and Oak Street, have free land for a later widening to two lanes in
   each direction.

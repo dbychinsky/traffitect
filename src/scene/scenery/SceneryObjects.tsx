@@ -2,6 +2,7 @@ import { useMemo, type ReactElement } from 'react';
 import { Matrix4, Vector3 } from 'three';
 import { LodObjects } from '#/scene/lod/LodObjects';
 import type { LodObject } from '#/scene/lod/lodInstances';
+import { resolveLandscape } from '#/scenery/landscape';
 import type { SceneryObject } from '#/scenery/scenery';
 import {
     getSceneryModel,
@@ -16,7 +17,12 @@ import { useRoadEditorStore } from '#/state/roadEditorStore';
  * the number of draw calls does not grow with the size of a town.
  */
 export function SceneryObjects(): ReactElement {
-    const scenery = useRoadEditorStore((state) => state.scenery);
+    const mapScenery = useRoadEditorStore((state) => state.scenery);
+    const network = useRoadEditorStore((state) => state.network);
+    const scenery = useMemo(
+        () => resolveLandscape(mapScenery, network),
+        [mapScenery, network],
+    );
     const objects: readonly LodObject[] = useMemo(
         () => scenery.map(createSceneryLodObject),
         [scenery],

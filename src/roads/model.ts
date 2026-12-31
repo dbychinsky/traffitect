@@ -346,10 +346,13 @@ export interface RoadPreviewValidation {
  * Identifies the construction rule that rejected a road preview.
  */
 export type RoadPreviewValidationReason =
+    | 'blocked-by-building'
+    | 'blocked-by-site'
     | 'duplicate-segment'
     | 'invalid-node'
     | 'invalid-route'
     | 'junction-too-acute'
+    | 'no-pedestrian-passage'
     | 'same-road-segment'
     | 'unsupported-infrastructure'
     | 'unsupported-profile-geometry'

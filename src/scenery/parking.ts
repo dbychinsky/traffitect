@@ -119,7 +119,8 @@ const EMPTY_LOT: LotLayout = {
 };
 
 const SHOPPING_CENTER_LOT: LotLayout = {
-    entranceKind: 'parking-entrance',
+    // Flat, so a street that becomes wider covers its front.
+    entranceKind: 'driveway',
     spaces: SHOPPING_CENTER_SPACES.map(({ side, x, z }) => ({
         aisle: [x, SHOPPING_CENTER_AISLE_Z],
         center: [x, z],
@@ -157,8 +158,9 @@ const EMERGENCY_LOTS: Partial<Record<SceneryKind, LotLayout>> = {
 /**
  * Returns the objects of a map on which vehicles can park, by their ID.
  *
- * An empty parking lot and a shopping center need a parking entrance that
- * touches them. A medical center and a police station need a station apron.
+ * An empty parking lot needs a parking entrance that touches it, and a shopping
+ * center needs a driveway. A medical center and a police station need a station
+ * apron.
  */
 export function resolveParkingPlaces(
     scenery: readonly SceneryObject[],
@@ -214,7 +216,7 @@ export function resolveEmergencySite(
 /** The apron variant that is wide enough to stop on it. */
 const WIDE_APRON_VARIANT: number = 0;
 /** Stands before the doors with the rear off the sidewalk. */
-const APRON_STOP: LocalPoint = [0, 0.06];
+const APRON_STOP: LocalPoint = [0, -0.115];
 
 /**
  * Returns the place for emergency vehicles at the main entrance of a building:

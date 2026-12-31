@@ -24,6 +24,8 @@ import {
     type Lane,
     type LaneGraph,
 } from '#/traffic/lanes/laneGraph';
+import type { SceneryObject } from '#/scenery/scenery';
+import { findTerritoryConflict } from '#/scenery/territory';
 import { findShortestRoute } from '#/traffic/routing/routeFinder';
 import { findAcuteJunctionNodeIds } from '#/roads/junctionAngle';
 import { calculateRoadPathLength } from '#/roads/roadNetworkPrimitives';
@@ -47,11 +49,13 @@ export interface RoadConstructionCandidate {
 }
 
 /**
- * Validates network insertion and lane-level reachability for a road preview.
+ * Validates network insertion, the land beside the road, and lane-level
+ * reachability for a road preview.
  */
 export function validateRoadConstruction(
     network: RoadNetwork,
     candidate: RoadConstructionCandidate,
+    scenery: readonly SceneryObject[] = [],
 ): RoadPreviewValidation {
     if (
         candidate.controlPoint !== undefined &&
@@ -88,6 +92,16 @@ export function validateRoadConstruction(
         return { isValid: false, reason: 'unsupported-infrastructure' };
     }
 
+    const conflict = findTerritoryConflict(
+        network,
+        insertion.network,
+        insertion.segments,
+        scenery,
+    );
+    if (conflict !== null) {
+        return { isValid: false, reason: conflict.reason };
+    }
+
     const laneGraph: LaneGraph = buildLaneGraph(insertion.network);
 
     return hasReachableInsertedRoute(laneGraph, insertedSegmentIds)
@@ -107,19 +121,26 @@ export function createMemoizedRoadConstructionValidator(
     let lastNetwork: RoadNetwork | null = null;
     let lastCandidate: RoadConstructionCandidate | null = null;
     let lastResult: RoadPreviewValidation | null = null;
+    let lastScenery: readonly SceneryObject[] | undefined;
 
-    return (network, candidate) => {
+    return (network, candidate, scenery) => {
         if (
             lastResult !== null &&
             lastCandidate !== null &&
             network === lastNetwork &&
+            scenery === lastScenery &&
             isSameCandidate(lastCandidate, candidate)
         ) {
             return lastResult;
         }
 
-        const result: RoadPreviewValidation = validate(network, candidate);
+        const result: RoadPreviewValidation = validate(
+            network,
+            candidate,
+            scenery,
+        );
         lastNetwork = network;
+        lastScenery = scenery;
         lastCandidate = candidate;
         lastResult = result;
 

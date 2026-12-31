@@ -4062,20 +4062,30 @@
             "id": "department-store-1",
             "kind": "department-store",
             "position": {
-                "x": -6.2,
-                "z": -12.3
+                "x": -6.4,
+                "z": -12.1
             },
-            "rotationRadians": 3.142,
+            "rotationRadians": 3.141592653589793,
             "variant": 0
         },
         {
-            "id": "footpath-1",
+            "id": "footpath-center-1",
             "kind": "footpath",
             "position": {
-                "x": -6.2,
-                "z": -7.525
+                "x": -5.35,
+                "z": -7.42
             },
-            "rotationRadians": 3.142,
+            "rotationRadians": 3.141592653589793,
+            "variant": 0
+        },
+        {
+            "id": "footpath-center-2",
+            "kind": "footpath",
+            "position": {
+                "x": -8.18,
+                "z": -7.42
+            },
+            "rotationRadians": 3.141592653589793,
             "variant": 0
         },
         {
@@ -4119,13 +4129,13 @@
             "variant": 0
         },
         {
-            "id": "parking-entrance-2",
-            "kind": "parking-entrance",
+            "id": "driveway-center",
+            "kind": "driveway",
             "position": {
-                "x": -11.42,
-                "z": -11.255
+                "x": -1.625,
+                "z": -13.725
             },
-            "rotationRadians": 1.571,
+            "rotationRadians": -1.5707963267948966,
             "variant": 0
         },
         {
@@ -4143,7 +4153,7 @@
             "kind": "station-apron",
             "position": {
                 "x": -4.2,
-                "z": -4.65
+                "z": -4.475
             },
             "rotationRadians": 0,
             "variant": 0
@@ -4163,7 +4173,7 @@
             "kind": "station-apron",
             "position": {
                 "x": -10.85,
-                "z": -4.65
+                "z": -4.475
             },
             "rotationRadians": 0,
             "variant": 1
@@ -4173,7 +4183,7 @@
             "kind": "station-apron",
             "position": {
                 "x": -16.35,
-                "z": -4.65
+                "z": -4.475
             },
             "rotationRadians": 0,
             "variant": 1
@@ -4193,7 +4203,7 @@
             "kind": "station-apron",
             "position": {
                 "x": -29.4,
-                "z": -7.35
+                "z": -7.525
             },
             "rotationRadians": 3.141592653589793,
             "variant": 2

@@ -305,6 +305,13 @@ The last condition below is still open:
   a rectangular building with shops and offices, and a parking that belongs to
   its site.
   Complete.
+- 022.17: [Adaptive landscaping](../features/adaptive-landscaping.md): buildings
+  are fixed, landscaping gives way to roads, and the editor protects buildings,
+  parkings, and sidewalks.
+  The shopping center faces Main Street with its parking behind it, and the sites
+  of New Town leave room for the widest street.
+  Complete for the shopping center. Other buildings and the widening of existing
+  roads need separate requests.
 
 ### Highway stages
 

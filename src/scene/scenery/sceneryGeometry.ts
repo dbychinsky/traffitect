@@ -46,12 +46,18 @@ import {
 } from '#/scene/scenery/groundGeometry';
 import { createMedicalCenter } from '#/scene/scenery/medicalCenterGeometry';
 import { createPoliceStation } from '#/scene/scenery/policeStationGeometry';
+import {
+    createBenchModel,
+    createFlowerBed,
+    createStreetLampModel,
+} from '#/scene/scenery/streetFurniture';
 import { createShoppingCenter } from '#/scene/scenery/shoppingCenterGeometry';
 
 const BUILDERS: Readonly<
     Record<SceneryKind, (variant: number) => BufferGeometry>
 > = {
     'ambulance-station': createAmbulanceStation,
+    bench: createBenchModel,
     'birch-tree': createBirchTree,
     bungalow: createBungalow,
     church: createChurch,
@@ -66,6 +72,7 @@ const BUILDERS: Readonly<
     field: createField,
     'fire-station': createFireStation,
     'fire-station-complex': createFireStationSite,
+    'flower-bed': createFlowerBed,
     footpath: createFootpath,
     'gas-station': createGasStation,
     'home-driveway': createHomeDriveway,
@@ -87,6 +94,7 @@ const BUILDERS: Readonly<
     'station-apron': createStationApron,
     'storage-tanks': createStorageTanks,
     'storage-yard': createStorageYard,
+    'street-lamp': createStreetLampModel,
     supermarket: createSupermarket,
     'town-hall': createTownHall,
     warehouse: createWarehouse,

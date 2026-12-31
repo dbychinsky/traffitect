@@ -856,12 +856,15 @@ vehicle data.
 ### Scenery
 
 - `src/scenery/scenery.ts` owns the catalogue of static buildings, ground areas,
-  and plants with their categories and bounds.
+  plants, and street furniture with their categories and bounds.
   It does not depend on roads, traffic, or Three.js.
 - The road editor store keeps the scenery of the current map beside the depots,
   so Undo, scenarios, and map files treat the map as one unit.
 - `src/scene/scenery/` contains the models and renders them as instanced meshes
   with [levels of detail](./level-of-detail.md).
+- `src/scenery/territory.ts` and `src/scenery/landscape.ts` connect scenery with
+  roads: they protect buildings and calculate the landscaping, which is not
+  stored. See [Adaptive Landscaping](../features/adaptive-landscaping.md).
 - See [Pine Creek](../features/pine-creek.md) and
   [Map Files](../features/map-files.md#scenery).
 

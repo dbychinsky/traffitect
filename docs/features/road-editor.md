@@ -106,6 +106,8 @@ within ten degrees of that direction.
 
 An allowed preview is rendered in green.
 A preview that cannot be inserted or routed is rendered in red.
+The same applies to a road that would hit a building or a parking, or leave no
+room for a sidewalk, see [Adaptive Landscaping](./adaptive-landscaping.md).
 
 The first segment remains freeform so that a road can start at any direction.
 For curved roads that continue from an existing road, the magnet aligns the

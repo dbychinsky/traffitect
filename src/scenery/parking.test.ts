@@ -106,15 +106,15 @@ describe('resolveParkingPlaces', () => {
     it('lets visitors use every space of a shopping center', () => {
         const center = createObject('center', 'department-store', 0, 0);
         const entrance = {
-            ...createObject('entrance', 'parking-entrance', 5.2, 0),
-            position: { x: 5.2, z: SHOPPING_CENTER_AISLE_Z },
-            rotationRadians: -Math.PI / 2,
+            ...createObject('entrance', 'driveway', -4.9, 0),
+            position: { x: -4.9, z: SHOPPING_CENTER_AISLE_Z },
+            rotationRadians: Math.PI / 2,
         };
         const place = resolveParkingPlaces([center, entrance]).get('center');
         const positions = place?.spaces.map(({ pose }) => pose.position) ?? [];
 
-        expect(positions).toHaveLength(22);
-        expect(new Set(positions.map(({ x, z }) => `${x}:${z}`)).size).toBe(22);
+        expect(positions).toHaveLength(19);
+        expect(new Set(positions.map(({ x, z }) => `${x}:${z}`)).size).toBe(19);
         for (const { aisle, pose } of place?.spaces ?? []) {
             // Every car looks away from the aisle.
             expect(

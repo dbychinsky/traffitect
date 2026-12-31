@@ -19,11 +19,15 @@ editor:
   traffic does not use the spaces yet.
   The shopping center is a long two-storey building with four shops, a cafe, and
   offices above them.
-  Its parking with 22 spaces lies between the street and the shops, and a service
-  yard with a delivery gate and containers lies behind the building.
+  It faces Main Street behind lawns, with a walkway along the shops and two paths
+  to the sidewalk.
+  Its parking with 19 spaces and a service yard with a delivery gate lie behind
+  the building. The entrance is on Central Avenue, and a walkway beside the
+  building connects the parking with the shops.
   The yard is scenery: no vehicle delivers goods.
-  The buildings leave room for four-lane streets in every direction; trees
-  along the streets would then stand on the sidewalk.
+  All four sites stand close to the streets and leave room for the widest road,
+  with three lanes on their side.
+  The [landscaping](./adaptive-landscaping.md) gives way to a wider road.
   Visitors from the highway park at the store, at the medical center, and at the
   police station.
   The medical center also has a small paved park with benches and flower beds.

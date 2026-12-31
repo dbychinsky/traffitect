@@ -159,7 +159,7 @@ describe('Pine Creek', () => {
             ({ kind }) => kind === 'parking-lot' || kind === 'department-store',
         );
         const entrances = PINE_CREEK.initialScenery.filter(
-            ({ kind }) => kind === 'parking-entrance',
+            ({ kind }) => kind === 'parking-entrance' || kind === 'driveway',
         );
 
         expect(lots).toHaveLength(3);

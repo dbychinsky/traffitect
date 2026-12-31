@@ -110,8 +110,12 @@
 - New Town has a [fire station site](../features/scenarios.md) with a yard before
   its gates. It has no fire engines yet.
 - The [shopping center](../features/scenarios.md) of New Town and Pine Creek is a
-  detailed two-storey building with its own parking before the shops and a service
-  yard behind them.
+  detailed two-storey building on Main Street with its parking and service yard
+  behind it.
+- [Adaptive landscaping](../features/adaptive-landscaping.md) fills the land
+  around the shopping center and gives way to roads.
+  The editor rejects roads that would hit a building or a parking, or leave no
+  room for a sidewalk. Existing roads cannot be widened in place yet.
 - Cars belong to homes and drive to shops, parking lots, and the highway and back.
   See [Town traffic](../features/scenarios.md#town-traffic).
 - [Highways and speed limits](../features/highways-and-speed-limits.md): the

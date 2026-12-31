@@ -302,8 +302,8 @@
             "id": "medical-center-1",
             "kind": "medical-center",
             "position": {
-                "x": 6.6,
-                "z": 4.9
+                "x": 6.35,
+                "z": 5.3
             },
             "rotationRadians": 0,
             "variant": 0
@@ -312,8 +312,8 @@
             "id": "station-apron-1",
             "kind": "station-apron",
             "position": {
-                "x": 8.95,
-                "z": 1.35
+                "x": 8.7,
+                "z": 1.525
             },
             "rotationRadians": 0,
             "variant": 1
@@ -322,8 +322,8 @@
             "id": "station-apron-2",
             "kind": "station-apron",
             "position": {
-                "x": 3.45,
-                "z": 1.35
+                "x": 3.2,
+                "z": 1.525
             },
             "rotationRadians": 0,
             "variant": 1
@@ -332,8 +332,8 @@
             "id": "fire-station-1",
             "kind": "fire-station-complex",
             "position": {
-                "x": -6.2,
-                "z": 6.45
+                "x": -6.55,
+                "z": 6.85
             },
             "rotationRadians": 0,
             "variant": 0
@@ -342,8 +342,8 @@
             "id": "station-apron-3",
             "kind": "station-apron",
             "position": {
-                "x": -4.61,
-                "z": 1.35
+                "x": -4.96,
+                "z": 1.525
             },
             "rotationRadians": 0,
             "variant": 1
@@ -353,7 +353,7 @@
             "kind": "police-station",
             "position": {
                 "x": 6.0,
-                "z": -5.9
+                "z": -6.3
             },
             "rotationRadians": 3.141592653589793,
             "variant": 0
@@ -363,7 +363,7 @@
             "kind": "station-apron",
             "position": {
                 "x": 4.1,
-                "z": -1.35
+                "z": -1.525
             },
             "rotationRadians": 3.141592653589793,
             "variant": 2
@@ -373,7 +373,7 @@
             "kind": "footpath",
             "position": {
                 "x": 8.0,
-                "z": -1.02
+                "z": -1.4
             },
             "rotationRadians": 3.141592653589793,
             "variant": 0
@@ -382,38 +382,48 @@
             "id": "department-store-1",
             "kind": "department-store",
             "position": {
-                "x": -5.9,
-                "z": -7
-            },
-            "rotationRadians": -1.5707963267948966,
-            "variant": 0
-        },
-        {
-            "id": "footpath-1",
-            "kind": "footpath",
-            "position": {
-                "x": -1.5,
-                "z": -7
-            },
-            "rotationRadians": -1.5707963267948966,
-            "variant": 0
-        },
-        {
-            "id": "parking-entrance-1",
-            "kind": "parking-entrance",
-            "position": {
-                "x": -4.855,
-                "z": -1.8
+                "x": -6.4,
+                "z": -6.1
             },
             "rotationRadians": 3.141592653589793,
+            "variant": 0
+        },
+        {
+            "id": "footpath-center-1",
+            "kind": "footpath",
+            "position": {
+                "x": -5.35,
+                "z": -1.42
+            },
+            "rotationRadians": 3.141592653589793,
+            "variant": 0
+        },
+        {
+            "id": "footpath-center-2",
+            "kind": "footpath",
+            "position": {
+                "x": -8.18,
+                "z": -1.42
+            },
+            "rotationRadians": 3.141592653589793,
+            "variant": 0
+        },
+        {
+            "id": "driveway-center",
+            "kind": "driveway",
+            "position": {
+                "x": -1.625,
+                "z": -7.725
+            },
+            "rotationRadians": -1.5707963267948966,
             "variant": 0
         },
         {
             "id": "footpath-2",
             "kind": "footpath",
             "position": {
-                "x": 5.275,
-                "z": 1.02
+                "x": 5.025,
+                "z": 1.4
             },
             "rotationRadians": 0,
             "variant": 0
@@ -422,8 +432,8 @@
             "id": "medical-shrub-14",
             "kind": "shrub",
             "position": {
-                "x": 10.84,
-                "z": 2.69
+                "x": 10.59,
+                "z": 3.09
             },
             "rotationRadians": 1.571,
             "variant": 1
@@ -432,8 +442,8 @@
             "id": "medical-shrub-15",
             "kind": "shrub",
             "position": {
-                "x": 10.84,
-                "z": 3.18
+                "x": 10.59,
+                "z": 3.58
             },
             "rotationRadians": 1.571,
             "variant": 0
@@ -442,8 +452,8 @@
             "id": "medical-shrub-16",
             "kind": "shrub",
             "position": {
-                "x": 10.84,
-                "z": 3.67
+                "x": 10.59,
+                "z": 4.07
             },
             "rotationRadians": 1.571,
             "variant": 1
@@ -452,8 +462,8 @@
             "id": "medical-shrub-17",
             "kind": "shrub",
             "position": {
-                "x": 10.84,
-                "z": 4.16
+                "x": 10.59,
+                "z": 4.56
             },
             "rotationRadians": 1.571,
             "variant": 0
@@ -462,8 +472,8 @@
             "id": "medical-shrub-18",
             "kind": "shrub",
             "position": {
-                "x": 10.84,
-                "z": 4.65
+                "x": 10.59,
+                "z": 5.05
             },
             "rotationRadians": 1.571,
             "variant": 1
@@ -472,8 +482,8 @@
             "id": "medical-shrub-19",
             "kind": "shrub",
             "position": {
-                "x": 10.84,
-                "z": 5.14
+                "x": 10.59,
+                "z": 5.54
             },
             "rotationRadians": 1.571,
             "variant": 0
@@ -482,8 +492,8 @@
             "id": "medical-shrub-20",
             "kind": "shrub",
             "position": {
-                "x": 10.84,
-                "z": 5.63
+                "x": 10.59,
+                "z": 6.03
             },
             "rotationRadians": 1.571,
             "variant": 1
@@ -492,8 +502,8 @@
             "id": "medical-shrub-21",
             "kind": "shrub",
             "position": {
-                "x": 10.84,
-                "z": 6.12
+                "x": 10.59,
+                "z": 6.52
             },
             "rotationRadians": 1.571,
             "variant": 0
@@ -502,8 +512,8 @@
             "id": "medical-shrub-22",
             "kind": "shrub",
             "position": {
-                "x": 10.84,
-                "z": 6.61
+                "x": 10.59,
+                "z": 7.01
             },
             "rotationRadians": 1.571,
             "variant": 1
@@ -512,8 +522,8 @@
             "id": "medical-shrub-23",
             "kind": "shrub",
             "position": {
-                "x": 10.84,
-                "z": 7.1
+                "x": 10.59,
+                "z": 7.5
             },
             "rotationRadians": 1.571,
             "variant": 0
@@ -522,8 +532,8 @@
             "id": "medical-shrub-24",
             "kind": "shrub",
             "position": {
-                "x": 10.84,
-                "z": 7.59
+                "x": 10.59,
+                "z": 7.99
             },
             "rotationRadians": 1.571,
             "variant": 1
@@ -532,8 +542,8 @@
             "id": "medical-tree-1",
             "kind": "round-tree",
             "position": {
-                "x": 3.15,
-                "z": 8.4
+                "x": 2.9,
+                "z": 8.8
             },
             "rotationRadians": 0,
             "variant": 0
@@ -542,8 +552,8 @@
             "id": "medical-tree-2",
             "kind": "maple-tree",
             "position": {
-                "x": 4.3,
-                "z": 8.4
+                "x": 4.05,
+                "z": 8.8
             },
             "rotationRadians": 1.571,
             "variant": 0
@@ -552,8 +562,8 @@
             "id": "medical-tree-3",
             "kind": "round-tree",
             "position": {
-                "x": 5.45,
-                "z": 8.4
+                "x": 5.2,
+                "z": 8.8
             },
             "rotationRadians": 3.142,
             "variant": 1
@@ -562,8 +572,8 @@
             "id": "medical-tree-4",
             "kind": "birch-tree",
             "position": {
-                "x": 6.6,
-                "z": 8.4
+                "x": 6.35,
+                "z": 8.8
             },
             "rotationRadians": -1.571,
             "variant": 0
@@ -572,8 +582,8 @@
             "id": "medical-tree-5",
             "kind": "round-tree",
             "position": {
-                "x": 7.75,
-                "z": 8.4
+                "x": 7.5,
+                "z": 8.8
             },
             "rotationRadians": 0,
             "variant": 0
@@ -582,8 +592,8 @@
             "id": "medical-tree-6",
             "kind": "maple-tree",
             "position": {
-                "x": 8.9,
-                "z": 8.4
+                "x": 8.65,
+                "z": 8.8
             },
             "rotationRadians": 1.571,
             "variant": 1
@@ -592,8 +602,8 @@
             "id": "medical-tree-7",
             "kind": "round-tree",
             "position": {
-                "x": 10.05,
-                "z": 8.4
+                "x": 9.8,
+                "z": 8.8
             },
             "rotationRadians": 3.142,
             "variant": 0
@@ -602,8 +612,8 @@
             "id": "medical-park-tree-1",
             "kind": "round-tree",
             "position": {
-                "x": 2.13,
-                "z": 3.4
+                "x": 2.05,
+                "z": 3.8
             },
             "rotationRadians": 0,
             "variant": 0
@@ -612,8 +622,8 @@
             "id": "medical-park-tree-2",
             "kind": "maple-tree",
             "position": {
-                "x": 2.13,
-                "z": 4.65
+                "x": 2.05,
+                "z": 5.05
             },
             "rotationRadians": 1.571,
             "variant": 1
@@ -622,8 +632,8 @@
             "id": "medical-park-tree-3",
             "kind": "round-tree",
             "position": {
-                "x": 2.13,
-                "z": 5.95
+                "x": 2.05,
+                "z": 6.35
             },
             "rotationRadians": 3.142,
             "variant": 0
@@ -632,8 +642,8 @@
             "id": "medical-park-tree-4",
             "kind": "birch-tree",
             "position": {
-                "x": 2.13,
-                "z": 7.25
+                "x": 2.05,
+                "z": 7.65
             },
             "rotationRadians": 0,
             "variant": 2
@@ -642,8 +652,8 @@
             "id": "police-shrub-1",
             "kind": "shrub",
             "position": {
-                "x": 2.35,
-                "z": -9.55
+                "x": 2.41,
+                "z": -9.95
             },
             "rotationRadians": -1.571,
             "variant": 0
@@ -652,8 +662,8 @@
             "id": "police-shrub-2",
             "kind": "shrub",
             "position": {
-                "x": 2.35,
-                "z": -9.06
+                "x": 2.41,
+                "z": -9.46
             },
             "rotationRadians": -1.571,
             "variant": 1
@@ -662,8 +672,8 @@
             "id": "police-shrub-3",
             "kind": "shrub",
             "position": {
-                "x": 2.35,
-                "z": -8.57
+                "x": 2.41,
+                "z": -8.97
             },
             "rotationRadians": -1.571,
             "variant": 0
@@ -672,8 +682,8 @@
             "id": "police-shrub-4",
             "kind": "shrub",
             "position": {
-                "x": 2.35,
-                "z": -8.08
+                "x": 2.41,
+                "z": -8.48
             },
             "rotationRadians": -1.571,
             "variant": 1
@@ -682,8 +692,8 @@
             "id": "police-shrub-5",
             "kind": "shrub",
             "position": {
-                "x": 2.35,
-                "z": -7.59
+                "x": 2.41,
+                "z": -7.99
             },
             "rotationRadians": -1.571,
             "variant": 0
@@ -692,8 +702,8 @@
             "id": "police-shrub-6",
             "kind": "shrub",
             "position": {
-                "x": 2.35,
-                "z": -7.1
+                "x": 2.41,
+                "z": -7.5
             },
             "rotationRadians": -1.571,
             "variant": 1
@@ -702,8 +712,8 @@
             "id": "police-shrub-7",
             "kind": "shrub",
             "position": {
-                "x": 2.35,
-                "z": -6.61
+                "x": 2.41,
+                "z": -7.01
             },
             "rotationRadians": -1.571,
             "variant": 0
@@ -712,8 +722,8 @@
             "id": "police-shrub-8",
             "kind": "shrub",
             "position": {
-                "x": 2.35,
-                "z": -6.12
+                "x": 2.41,
+                "z": -6.52
             },
             "rotationRadians": -1.571,
             "variant": 1
@@ -722,8 +732,8 @@
             "id": "police-shrub-9",
             "kind": "shrub",
             "position": {
-                "x": 2.35,
-                "z": -5.63
+                "x": 2.41,
+                "z": -6.03
             },
             "rotationRadians": -1.571,
             "variant": 0
@@ -732,8 +742,8 @@
             "id": "police-shrub-10",
             "kind": "shrub",
             "position": {
-                "x": 2.35,
-                "z": -5.14
+                "x": 2.41,
+                "z": -5.54
             },
             "rotationRadians": -1.571,
             "variant": 1
@@ -742,8 +752,8 @@
             "id": "police-shrub-11",
             "kind": "shrub",
             "position": {
-                "x": 2.35,
-                "z": -4.65
+                "x": 2.41,
+                "z": -5.05
             },
             "rotationRadians": -1.571,
             "variant": 0
@@ -752,8 +762,8 @@
             "id": "police-shrub-12",
             "kind": "shrub",
             "position": {
-                "x": 2.35,
-                "z": -4.16
+                "x": 2.41,
+                "z": -4.56
             },
             "rotationRadians": -1.571,
             "variant": 1
@@ -762,8 +772,8 @@
             "id": "police-shrub-13",
             "kind": "shrub",
             "position": {
-                "x": 2.35,
-                "z": -3.67
+                "x": 2.41,
+                "z": -4.07
             },
             "rotationRadians": -1.571,
             "variant": 0
@@ -772,8 +782,8 @@
             "id": "police-shrub-14",
             "kind": "shrub",
             "position": {
-                "x": 2.35,
-                "z": -3.18
+                "x": 2.41,
+                "z": -3.58
             },
             "rotationRadians": -1.571,
             "variant": 1
@@ -782,8 +792,8 @@
             "id": "police-shrub-15",
             "kind": "shrub",
             "position": {
-                "x": 2.35,
-                "z": -2.69
+                "x": 2.41,
+                "z": -3.09
             },
             "rotationRadians": -1.571,
             "variant": 0
@@ -792,8 +802,8 @@
             "id": "police-shrub-16",
             "kind": "shrub",
             "position": {
-                "x": 2.35,
-                "z": -2.2
+                "x": 2.41,
+                "z": -2.6
             },
             "rotationRadians": -1.571,
             "variant": 1
@@ -803,7 +813,7 @@
             "kind": "round-tree",
             "position": {
                 "x": 1.7,
-                "z": -9.4
+                "z": -9.8
             },
             "rotationRadians": 0,
             "variant": 0
@@ -813,7 +823,7 @@
             "kind": "maple-tree",
             "position": {
                 "x": 1.7,
-                "z": -8.15
+                "z": -8.55
             },
             "rotationRadians": 1.571,
             "variant": 1
@@ -823,7 +833,7 @@
             "kind": "birch-tree",
             "position": {
                 "x": 1.7,
-                "z": -6.9
+                "z": -7.3
             },
             "rotationRadians": 3.142,
             "variant": 0
@@ -833,7 +843,7 @@
             "kind": "round-tree",
             "position": {
                 "x": 1.7,
-                "z": -5.65
+                "z": -6.05
             },
             "rotationRadians": -1.571,
             "variant": 1
@@ -843,7 +853,7 @@
             "kind": "maple-tree",
             "position": {
                 "x": 1.7,
-                "z": -4.4
+                "z": -4.8
             },
             "rotationRadians": 0,
             "variant": 0
@@ -853,7 +863,7 @@
             "kind": "birch-tree",
             "position": {
                 "x": 1.7,
-                "z": -3.15
+                "z": -3.55
             },
             "rotationRadians": 1.571,
             "variant": 1
@@ -863,7 +873,7 @@
             "kind": "round-tree",
             "position": {
                 "x": 1.7,
-                "z": 2.75
+                "z": 3.15
             },
             "rotationRadians": 0,
             "variant": 1
@@ -873,7 +883,7 @@
             "kind": "maple-tree",
             "position": {
                 "x": 1.7,
-                "z": 4.02
+                "z": 4.42
             },
             "rotationRadians": 1.571,
             "variant": 0
@@ -883,7 +893,7 @@
             "kind": "birch-tree",
             "position": {
                 "x": 1.7,
-                "z": 5.32
+                "z": 5.72
             },
             "rotationRadians": 3.142,
             "variant": 1
@@ -893,7 +903,7 @@
             "kind": "round-tree",
             "position": {
                 "x": 1.7,
-                "z": 6.62
+                "z": 7.02
             },
             "rotationRadians": -1.571,
             "variant": 0
@@ -903,7 +913,7 @@
             "kind": "maple-tree",
             "position": {
                 "x": 1.7,
-                "z": 7.9
+                "z": 8.3
             },
             "rotationRadians": 0,
             "variant": 1

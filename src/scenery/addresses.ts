@@ -13,13 +13,14 @@ import {
     type SceneryKind,
     type SceneryObject,
 } from '#/scenery/scenery';
+import { SHOPPING_CENTER_DEPTH } from '#/scenery/shoppingCenterLayout';
 
 /** Describes a building that vehicles can be sent to. */
 export interface Address {
     readonly buildingId: string;
     /** Places near the front at which vehicles turn off the road. */
     readonly entrances: readonly RoadPoint[];
-    /** Middle of the front, which faces the street. */
+    /** Middle of the side at which vehicles stop on the street. */
     readonly front: RoadPoint;
     /** Place at the main entrance, or null when vehicles stop on the street. */
     readonly stop: ParkingPlace | null;
@@ -34,6 +35,16 @@ const KINDS_WITHOUT_ADDRESS: ReadonlySet<SceneryKind> = new Set([
     'storage-tanks',
     'water-tower',
 ]);
+
+/**
+ * Local point at which vehicles stop on the street, for a building at a corner.
+ * A stop before the middle of the shops would block the crossing.
+ */
+const STOP_FRONTS: Partial<
+    Record<SceneryKind, readonly [x: number, z: number]>
+> = {
+    'department-store': [3.6, -SHOPPING_CENTER_DEPTH / 2],
+};
 
 /** Returns the addresses of a map. */
 export function resolveAddresses(
@@ -54,10 +65,10 @@ export function resolveAddresses(
                 isBuilding(object) && !KINDS_WITHOUT_ADDRESS.has(object.kind),
         )
         .map((object) => {
+            const { depth } = SCENERY_KINDS[object.kind].footprint;
             const front: RoadPoint = toMapPoint(
                 object,
-                0,
-                -SCENERY_KINDS[object.kind].footprint.depth / 2,
+                ...(STOP_FRONTS[object.kind] ?? [0, -depth / 2]),
             );
 
             return {

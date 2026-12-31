@@ -21,6 +21,10 @@ export function describeRoadPreviewRejection(
     reason: RoadPreviewValidationReason | undefined,
 ): string {
     switch (reason) {
+        case 'blocked-by-building':
+            return 'A building is in the way. Buildings cannot be moved.';
+        case 'blocked-by-site':
+            return 'The road would cut off the parking or the entrance of a building.';
         case 'duplicate-segment':
             return 'These points are already joined by a road.';
         case 'invalid-node':
@@ -29,6 +33,8 @@ export function describeRoadPreviewRejection(
             return 'Vehicles could not drive along this road.';
         case 'junction-too-acute':
             return 'Roads must meet at an angle of at least 20 degrees.';
+        case 'no-pedestrian-passage':
+            return 'There is no room for a sidewalk between the road and a building.';
         case 'same-road-segment':
             return 'A curve cannot start and end on the same road section.';
         case 'unsupported-infrastructure':

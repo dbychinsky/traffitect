@@ -14,6 +14,7 @@ import {
  */
 export type SceneryKind =
     | 'ambulance-station'
+    | 'bench'
     | 'birch-tree'
     | 'bungalow'
     | 'church'
@@ -28,6 +29,7 @@ export type SceneryKind =
     | 'field'
     | 'fire-station'
     | 'fire-station-complex'
+    | 'flower-bed'
     | 'footpath'
     | 'gas-station'
     | 'home-driveway'
@@ -49,6 +51,7 @@ export type SceneryKind =
     | 'station-apron'
     | 'storage-tanks'
     | 'storage-yard'
+    | 'street-lamp'
     | 'supermarket'
     | 'town-hall'
     | 'warehouse'
@@ -58,9 +61,10 @@ export type SceneryKind =
  * Groups scenery by its role on the map.
  *
  * A building is an obstacle that construction has to respect. Ground is a flat
- * area that other objects can stand on. A plant can be removed freely.
+ * area that other objects can stand on. Plants and the furniture of streets and
+ * gardens give way to roads.
  */
-export type SceneryCategory = 'building' | 'ground' | 'plant';
+export type SceneryCategory = 'building' | 'furniture' | 'ground' | 'plant';
 
 /**
  * Describes the properties that all objects of one kind share.
@@ -90,6 +94,7 @@ export const SCENERY_KINDS: Readonly<
     Record<SceneryKind, SceneryKindDescriptor>
 > = Object.freeze({
     'ambulance-station': describe('building', 3.4, 3.6, 1),
+    bench: describe('furniture', 0.48, 0.36, 1),
     'birch-tree': describe('plant', 0.7, 0.7, 3),
     bungalow: describe('building', 2.3, 1.5, 4),
     church: describe('building', 1.6, 2.9, 1),
@@ -109,6 +114,7 @@ export const SCENERY_KINDS: Readonly<
     field: describe('ground', 7, 6, 2),
     'fire-station': describe('building', 5.6, 3.8, 1),
     'fire-station-complex': describe('building', 8.4, 9.1, 1),
+    'flower-bed': describe('furniture', 0.9, 0.9, 1),
     footpath: describe('ground', 0.6, 1.8, 1),
     'gas-station': describe('building', 3.2, 2.8, 1),
     'home-driveway': describe('ground', 2.3, 1.75, 2),
@@ -127,9 +133,10 @@ export const SCENERY_KINDS: Readonly<
     'shop-row': describe('building', 4.5, 1.9, 2),
     shrub: describe('plant', 0.5, 0.4, 2),
     'sports-field': describe('ground', 5, 8, 1),
-    'station-apron': describe('ground', 3.4, 1.45, 3),
+    'station-apron': describe('ground', 3.4, 1.8, 3),
     'storage-tanks': describe('building', 2.4, 1.4, 1),
     'storage-yard': describe('ground', 4.4, 3.2, 1),
+    'street-lamp': describe('furniture', 0.34, 0.2, 2),
     supermarket: describe('building', 4.8, 2.8, 1),
     'town-hall': describe('building', 3.4, 2, 1),
     warehouse: describe('building', 4.4, 2.8, 2),

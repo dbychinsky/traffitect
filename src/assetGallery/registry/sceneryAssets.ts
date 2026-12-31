@@ -14,6 +14,7 @@ const SCENERY: Readonly<
     Record<SceneryKind, readonly [name: string, AssetSubcategoryId]>
 > = {
     'ambulance-station': ['Ambulance station', 'buildings-services'],
+    bench: ['Bench', 'buildings-grounds'],
     'birch-tree': ['Birch', 'nature-trees'],
     bungalow: ['Bungalow', 'buildings-residential'],
     church: ['Church', 'buildings-services'],
@@ -28,6 +29,7 @@ const SCENERY: Readonly<
     field: ['Field', 'nature-vegetation'],
     'fire-station': ['Small fire station', 'buildings-services'],
     'fire-station-complex': ['Fire station', 'buildings-services'],
+    'flower-bed': ['Flower bed', 'nature-vegetation'],
     footpath: ['Footpath', 'buildings-grounds'],
     'gas-station': ['Gas station', 'buildings-commercial'],
     'home-driveway': ['Home driveway', 'buildings-grounds'],
@@ -49,6 +51,7 @@ const SCENERY: Readonly<
     'station-apron': ['Station apron', 'buildings-grounds'],
     'storage-tanks': ['Storage tanks', 'buildings-industrial'],
     'storage-yard': ['Storage yard', 'buildings-grounds'],
+    'street-lamp': ['Street lamp', 'buildings-grounds'],
     supermarket: ['Supermarket', 'buildings-commercial'],
     'town-hall': ['Town hall', 'buildings-services'],
     warehouse: ['Warehouse', 'buildings-industrial'],

@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { NEW_TOWN } from '#/gameplay/newTown';
-import { getRoadProfileDescriptor } from '#/roads/model';
+import { getRoadMaximumPavementOffset } from '#/roads/model';
 import type { RoadNetwork } from '#/roads/network';
 import {
     doConvexShapesOverlap,
     overlapsRoad,
 } from '#/roadService/roadsidePlacement';
+import { ROAD_SIDEWALK_WIDTH } from '#/scene/roads/roadsideRenderGeometry';
 import { resolveParkingPlaces } from '#/scenery/parking';
 import {
     getSceneryPolygon,
@@ -46,38 +47,57 @@ describe('New Town', () => {
         });
     });
 
-    it('leaves room for four-lane streets in every direction', () => {
+    // Where two five-lane streets have their third lane at the same corner, the
+    // round sidewalk needs a little of the lawn there.
+    it.each([
+        ['four-lane', 'four-lane'],
+        ['asymmetric-2-forward-3-backward', 'four-lane'],
+        ['asymmetric-3-forward-2-backward', 'four-lane'],
+        ['four-lane', 'asymmetric-2-forward-3-backward'],
+        ['four-lane', 'asymmetric-3-forward-2-backward'],
+    ] as const)('leaves room for %s and %s streets', (main, central) => {
         const widened: RoadNetwork = {
             ...NEW_TOWN.initialNetwork,
             segments: NEW_TOWN.initialNetwork.segments.map((segment) =>
                 segment.profile === 'two-lane'
-                    ? { ...segment, profile: 'four-lane' }
+                    ? {
+                          ...segment,
+                          profile: segment.id.startsWith('main')
+                              ? main
+                              : central,
+                      }
                     : segment,
             ),
         };
 
-        const buildings = NEW_TOWN.initialScenery.filter(isBuilding);
         expect(
-            buildings.filter((building) =>
-                overlapsRoad(
-                    widened,
-                    building,
-                    SCENERY_KINDS[building.kind].footprint,
-                ),
-            ),
+            NEW_TOWN.initialScenery
+                .filter(isBuilding)
+                .filter((building) =>
+                    overlapsRoad(
+                        widened,
+                        building,
+                        SCENERY_KINDS[building.kind].footprint,
+                    ),
+                )
+                .map(({ id }) => id),
         ).toEqual([]);
+    });
 
-        // Trees may stand on the future sidewalk, but not on the asphalt.
+    it('has building sites close to the sidewalk of the widest street', () => {
+        const reserve: number =
+            getRoadMaximumPavementOffset('asymmetric-3-forward-2-backward') +
+            ROAD_SIDEWALK_WIDTH;
+
         // The streets run along the axes through the centre.
-        const { pavedWidth } = getRoadProfileDescriptor('four-lane');
-        const onAsphalt = NEW_TOWN.initialScenery.filter(
-            ({ kind, position }) =>
-                SCENERY_KINDS[kind].category === 'plant' &&
-                Math.min(Math.abs(position.x), Math.abs(position.z)) -
-                    SCENERY_KINDS[kind].footprint.width / 2 <
-                    pavedWidth / 2 - 0.001,
-        );
-        expect(onAsphalt.map(({ id }) => id)).toEqual([]);
+        for (const building of NEW_TOWN.initialScenery.filter(isBuilding)) {
+            const nearestZ: number = Math.min(
+                ...getSceneryPolygon(building).map(({ z }) => Math.abs(z)),
+            );
+
+            expect(nearestZ, building.id).toBeGreaterThanOrEqual(reserve);
+            expect(nearestZ, building.id).toBeLessThan(reserve + 0.15);
+        }
     });
 
     it('lets cars from the highway reach every parking place', () => {

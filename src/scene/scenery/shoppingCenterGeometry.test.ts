@@ -1,8 +1,8 @@
 import { Box3, Vector3, type BufferGeometry } from 'three';
 import { describe, expect, it } from 'vitest';
-import { SHOPPING_CENTER_BUILDING } from '#/scene/scenery/shoppingCenterBuilding';
 import { getSceneryModel } from '#/scene/scenery/sceneryGeometry';
 import {
+    SHOPPING_CENTER_BUILDING,
     SHOPPING_CENTER_DEPTH,
     SHOPPING_CENTER_SPACE_DEPTH,
     SHOPPING_CENTER_SPACES,
@@ -29,11 +29,14 @@ describe('shopping center', () => {
         expect(right - left).toBeGreaterThan((back - front) * 2.5);
     });
 
-    it('has the parking before the shops and a yard behind them', () => {
+    it('stands at the street with the parking behind it', () => {
+        const plazaDepth: number = front + SHOPPING_CENTER_DEPTH / 2;
+
         for (const { z } of SHOPPING_CENTER_SPACES) {
-            expect(z + SHOPPING_CENTER_SPACE_DEPTH / 2).toBeLessThan(front);
+            expect(z - SHOPPING_CENTER_SPACE_DEPTH / 2).toBeGreaterThan(back);
         }
-        expect(SHOPPING_CENTER_DEPTH / 2 - back).toBeGreaterThan(0.8);
+        expect(plazaDepth).toBeGreaterThan(1);
+        expect(plazaDepth).toBeLessThan(1.5);
     });
 });
 
