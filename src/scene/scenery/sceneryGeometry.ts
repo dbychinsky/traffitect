@@ -19,7 +19,6 @@ import {
 import {
     createAmbulanceStation,
     createCityHall,
-    createDepartmentStore,
     createSchool,
     createShop,
     createSportsField,
@@ -47,6 +46,7 @@ import {
 } from '#/scene/scenery/groundGeometry';
 import { createMedicalCenter } from '#/scene/scenery/medicalCenterGeometry';
 import { createPoliceStation } from '#/scene/scenery/policeStationGeometry';
+import { createShoppingCenter } from '#/scene/scenery/shoppingCenterGeometry';
 
 const BUILDERS: Readonly<
     Record<SceneryKind, (variant: number) => BufferGeometry>
@@ -58,7 +58,7 @@ const BUILDERS: Readonly<
     'city-hall': createCityHall,
     cottage: createCottage,
     creek: createCreek,
-    'department-store': createDepartmentStore,
+    'department-store': createShoppingCenter,
     diner: createDiner,
     driveway: createDriveway,
     factory: createFactory,

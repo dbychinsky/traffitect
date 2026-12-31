@@ -4,6 +4,10 @@ import {
     type MapFootprint,
     type MapPose,
 } from '#/roadService/mapPose';
+import {
+    SHOPPING_CENTER_DEPTH,
+    SHOPPING_CENTER_WIDTH,
+} from '#/scenery/shoppingCenterLayout';
 
 /**
  * Names the static objects that surround the roads.
@@ -92,7 +96,12 @@ export const SCENERY_KINDS: Readonly<
     'city-hall': describe('building', 8, 6, 1),
     cottage: describe('building', 1.6, 1.6, 4),
     creek: describe('ground', 8.5, 3.4, 3),
-    'department-store': describe('building', 8, 6, 1),
+    'department-store': describe(
+        'building',
+        SHOPPING_CENTER_WIDTH,
+        SHOPPING_CENTER_DEPTH,
+        1,
+    ),
     diner: describe('building', 2.6, 1.6, 1),
     driveway: describe('ground', 1.1, 2, 1),
     factory: describe('building', 5.2, 3.2, 1),

@@ -21,6 +21,7 @@ import {
     type SceneryKind,
     type SceneryObject,
 } from '#/scenery/scenery';
+import { SHOPPING_CENTER_AISLE_Z } from '#/scenery/shoppingCenterLayout';
 
 describe('resolveParkingPlaces', () => {
     it('gives a driveway one or two spaces in front of the house', () => {
@@ -100,6 +101,28 @@ describe('resolveParkingPlaces', () => {
                 Math.max(...outline.map(({ z }) => z)),
             );
         }
+    });
+
+    it('lets visitors use every space of a shopping center', () => {
+        const center = createObject('center', 'department-store', 0, 0);
+        const entrance = {
+            ...createObject('entrance', 'parking-entrance', 5.2, 0),
+            position: { x: 5.2, z: SHOPPING_CENTER_AISLE_Z },
+            rotationRadians: -Math.PI / 2,
+        };
+        const place = resolveParkingPlaces([center, entrance]).get('center');
+        const positions = place?.spaces.map(({ pose }) => pose.position) ?? [];
+
+        expect(positions).toHaveLength(22);
+        expect(new Set(positions.map(({ x, z }) => `${x}:${z}`)).size).toBe(22);
+        for (const { aisle, pose } of place?.spaces ?? []) {
+            // Every car looks away from the aisle.
+            expect(
+                Math.sin(pose.headingRadians) *
+                    (pose.position.z - (aisle?.position.z ?? NaN)),
+            ).toBeCloseTo(1.1);
+        }
+        expect(resolveParkingPlaces([center]).size).toBe(0);
     });
 
     it('separates the users of the parking at a police station', () => {

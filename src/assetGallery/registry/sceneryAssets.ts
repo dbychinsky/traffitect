@@ -20,7 +20,7 @@ const SCENERY: Readonly<
     'city-hall': ['City hall', 'buildings-services'],
     cottage: ['Cottage', 'buildings-residential'],
     creek: ['Creek', 'nature-vegetation'],
-    'department-store': ['Department store', 'buildings-commercial'],
+    'department-store': ['Shopping center', 'buildings-commercial'],
     diner: ['Diner', 'buildings-commercial'],
     driveway: ['Driveway', 'buildings-grounds'],
     factory: ['Factory', 'buildings-industrial'],
@@ -55,6 +55,13 @@ const SCENERY: Readonly<
     'water-tower': ['Water tower', 'buildings-industrial'],
 };
 
+/** First camera directions of buildings whose front would face away. */
+const VIEW_DIRECTIONS: Readonly<
+    Partial<Record<SceneryKind, Asset['viewDirection']>>
+> = {
+    'department-store': [0.6, 0.65, -1],
+};
+
 export const sceneryAssets: readonly Asset[] = [
     ...(Object.keys(SCENERY) as SceneryKind[]).map((kind): Asset => {
         const [name, subcategory] = SCENERY[kind];
@@ -70,6 +77,7 @@ export const sceneryAssets: readonly Asset[] = [
             name,
             subcategory,
             variantCount: SCENERY_KINDS[kind].variantCount,
+            viewDirection: VIEW_DIRECTIONS[kind],
         };
     }),
     {

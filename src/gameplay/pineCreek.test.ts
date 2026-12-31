@@ -155,7 +155,8 @@ describe('Pine Creek', () => {
 
     it('connects every parking lot with a road', () => {
         const lots = PINE_CREEK.initialScenery.filter(
-            ({ kind }) => kind === 'parking-lot',
+            // The shopping center has its own parking.
+            ({ kind }) => kind === 'parking-lot' || kind === 'department-store',
         );
         const entrances = PINE_CREEK.initialScenery.filter(
             ({ kind }) => kind === 'parking-entrance',

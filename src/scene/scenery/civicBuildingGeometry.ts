@@ -31,7 +31,6 @@ interface LShapeOptions {
 const {
     depotDoor: DOOR,
     depotRoof: TEAL,
-    depotRoofLight: TEAL_LIGHT,
     depotWall: CREAM,
     depotWindow: GLASS,
     roadMarking: LINE,
@@ -67,22 +66,6 @@ export function createShop(variant: number): BufferGeometry {
             wall,
         }),
         block(awning, [2.2, 0.08, 0.24], [0, 0.46, -0.96]),
-    ]);
-}
-
-/** Creates a two-storey shop in the shape of an L around its parking. */
-export function createDepartmentStore(): BufferGeometry {
-    return assembleModel([
-        ...createLShape({
-            armSide: -1,
-            armWidth: 2.8,
-            frontDepth: 2.4,
-            size: [8, 6],
-            roof: TEAL_LIGHT,
-            storeys: 2,
-            wall: BRICK_LIGHT,
-        }),
-        block(TEAL, [3.2, 0.3, 0.08], [-0.6, 0.62, -2.95]),
     ]);
 }
 

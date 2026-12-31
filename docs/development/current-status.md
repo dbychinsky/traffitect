@@ -109,6 +109,9 @@
   Vehicles signal when they leave or join the road beside a site.
 - New Town has a [fire station site](../features/scenarios.md) with a yard before
   its gates. It has no fire engines yet.
+- The [shopping center](../features/scenarios.md) of New Town and Pine Creek is a
+  detailed two-storey building with its own parking before the shops and a service
+  yard behind them.
 - Cars belong to homes and drive to shops, parking lots, and the highway and back.
   See [Town traffic](../features/scenarios.md#town-traffic).
 - [Highways and speed limits](../features/highways-and-speed-limits.md): the

@@ -51,7 +51,7 @@
                 "type": "employment",
                 "accessPoints": [],
                 "parkingIds": [
-                    "parking-lot-1",
+                    "department-store-1",
                     "medical-center-1",
                     "police-station-1"
                 ],
@@ -382,7 +382,7 @@
             "id": "department-store-1",
             "kind": "department-store",
             "position": {
-                "x": -4.9,
+                "x": -5.9,
                 "z": -7
             },
             "rotationRadians": -1.5707963267948966,
@@ -399,20 +399,10 @@
             "variant": 0
         },
         {
-            "id": "parking-lot-1",
-            "kind": "parking-lot",
-            "position": {
-                "x": -6.2,
-                "z": -5.5
-            },
-            "rotationRadians": 1.5707963267948966,
-            "variant": 2
-        },
-        {
             "id": "parking-entrance-1",
             "kind": "parking-entrance",
             "position": {
-                "x": -6.2,
+                "x": -4.855,
                 "z": -1.8
             },
             "rotationRadians": 3.141592653589793,

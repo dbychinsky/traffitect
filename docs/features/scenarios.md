@@ -5,7 +5,7 @@ editor:
 
 - [Pine Creek](./pine-creek.md) is a complete town.
 - New Town is the start of a town: a highway, a narrow Main Street, and one crossing
-  in the centre of the map with a department store, a medical center, the police,
+  in the centre of the map with a shopping center, a medical center, the police,
   and the fire station.
   The fire station has brick walls, a red gable roof, two gates, and the name of
   the town; it has no fire engines yet.
@@ -17,6 +17,11 @@ editor:
   spaces, and two more; further spaces lie along the street. A curb and a row of
   bushes surround the yard. Ambulances on a call stop in the red space; visitor
   traffic does not use the spaces yet.
+  The shopping center is a long two-storey building with four shops, a cafe, and
+  offices above them.
+  Its parking with 22 spaces lies between the street and the shops, and a service
+  yard with a delivery gate and containers lies behind the building.
+  The yard is scenery: no vehicle delivers goods.
   The buildings leave room for four-lane streets in every direction; trees
   along the streets would then stand on the sidewalk.
   Visitors from the highway park at the store, at the medical center, and at the

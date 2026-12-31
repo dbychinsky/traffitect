@@ -113,7 +113,7 @@ describe('New Town', () => {
         }
     });
 
-    it.each(['parking-lot-1', 'medical-center-1', 'police-station-1'])(
+    it.each(['department-store-1', 'medical-center-1', 'police-station-1'])(
         'lets visitors park at %s and leave again',
         (parkingId) => {
             const simulation = new VehicleSimulation(graph, null, {

@@ -36,16 +36,17 @@ export function createReflections([width, height]: readonly [
     );
 }
 
-/** Creates a window with a light frame and a bar in its middle. */
+/** Creates a window with a frame, light by default, and a bar in its middle. */
 export function createWindow(
     [x, y, z]: Vector,
     wall: 'side' | 'street',
     [width, height]: readonly [width: number, height: number],
+    frame: string = TRIM,
 ): readonly BufferGeometry[] {
     return [
-        box(TRIM, [width + 0.05, height + 0.05, 0.03], [0, 0, 0]),
+        box(frame, [width + 0.05, height + 0.05, 0.03], [0, 0, 0]),
         box(GLASS, [width, height, 0.045], [0, 0, 0]),
-        box(TRIM, [0.02, height, 0.055], [0, 0, 0]),
+        box(frame, [0.02, height, 0.055], [0, 0, 0]),
         ...createReflections([width, height]),
     ].map((part) =>
         part.rotateY(wall === 'side' ? Math.PI / 2 : 0).translate(x, y, z),

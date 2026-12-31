@@ -301,6 +301,10 @@ The last condition below is still open:
 - 022.15: New Town has a fire station site: a brick station with two gates, a free
   yard before them, marked spaces, and a red space in which ambulances on a call
   stop. Fire engines are planned.
+- 022.16: The simple L-shaped department store is now a detailed shopping center:
+  a rectangular building with shops and offices, and a parking that belongs to
+  its site.
+  Complete.
 
 ### Highway stages
 

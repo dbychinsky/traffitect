@@ -173,7 +173,7 @@ describe('traffic beside the road', () => {
     it.each([
         ['New Town', NEW_TOWN, 1, 4, 100],
         ['New Town', NEW_TOWN, 2, 9, 150],
-        ['Pine Creek', PINE_CREEK, 1, 7, 60],
+        ['Pine Creek', PINE_CREEK, 1, 7, 75],
     ])(
         'never drives through another vehicle in %s (%#)',
         (_name, scenario, interval, seed, seconds) => {

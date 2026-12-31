@@ -27,7 +27,7 @@ The complete map is one [map file](./map-files.md):
   grade.
 - Dead ends with homes finish in a [turning circle](#turning-circles).
 - Two short access roads connect Main Street with the parking of the city hall
-  and of the department store.
+  and of the shopping center.
   The parking of the supermarket has its entrance on Central Avenue.
 - Main Street between the highway and Maple Street, and Central Avenue between
   Park Street and Oak Street, have free land for a later widening to two lanes in
@@ -48,13 +48,13 @@ There is no tool to build a turning circle yet.
 
 ## Buildings
 
-| Place                    | Buildings                                                            |
-| ------------------------ | -------------------------------------------------------------------- |
-| Main crossing            | City hall, two-storey department store, fire station, medical center |
-| Main Street, Park Street | 19 shops, the police station, and the water tower                    |
-| North of the city hall   | Park                                                                 |
-| South of the centre      | School with a sports field, and a supermarket with parking           |
-| All other streets        | 150 homes                                                            |
+| Place                    | Buildings                                                           |
+| ------------------------ | ------------------------------------------------------------------- |
+| Main crossing            | City hall, two-storey shopping center, fire station, medical center |
+| Main Street, Park Street | 19 shops, the police station, and the water tower                   |
+| North of the city hall   | Park                                                                |
+| South of the centre      | School with a sports field, and a supermarket with parking          |
+| All other streets        | 150 homes                                                           |
 
 Every home has a driveway for one or two cars and a garden path.
 Shops have a forecourt with three parking spaces.

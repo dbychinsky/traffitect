@@ -206,7 +206,7 @@
                     "shop-forecourt-17",
                     "shop-forecourt-18",
                     "shop-forecourt-19",
-                    "parking-lot-1",
+                    "department-store-1",
                     "parking-lot-2",
                     "parking-lot-3",
                     "medical-center-1",
@@ -4063,20 +4063,10 @@
             "kind": "department-store",
             "position": {
                 "x": -6.2,
-                "z": -11.3
+                "z": -12.3
             },
             "rotationRadians": 3.142,
             "variant": 0
-        },
-        {
-            "id": "parking-lot-1",
-            "kind": "parking-lot",
-            "position": {
-                "x": -7.7,
-                "z": -12.6
-            },
-            "rotationRadians": 0,
-            "variant": 2
         },
         {
             "id": "footpath-1",
@@ -4133,7 +4123,7 @@
             "kind": "parking-entrance",
             "position": {
                 "x": -11.42,
-                "z": -12.6
+                "z": -11.255
             },
             "rotationRadians": 1.571,
             "variant": 0

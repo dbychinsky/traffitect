@@ -22,6 +22,10 @@ import {
     type SceneryKind,
     type SceneryObject,
 } from '#/scenery/scenery';
+import {
+    SHOPPING_CENTER_AISLE_Z,
+    SHOPPING_CENTER_SPACES,
+} from '#/scenery/shoppingCenterLayout';
 
 /**
  * Places a parked vehicle on the map. The heading is measured as in the traffic
@@ -114,6 +118,15 @@ const EMPTY_LOT: LotLayout = {
     ),
 };
 
+const SHOPPING_CENTER_LOT: LotLayout = {
+    entranceKind: 'parking-entrance',
+    spaces: SHOPPING_CENTER_SPACES.map(({ side, x, z }) => ({
+        aisle: [x, SHOPPING_CENTER_AISLE_Z],
+        center: [x, z],
+        direction: [0, side],
+    })),
+};
+
 /** Visitors use every space that is not reserved for ambulances. */
 const MEDICAL_CENTER_LOT: LotLayout = createMedicalCenterLot(false);
 const AMBULANCE_LOT: LotLayout = createMedicalCenterLot(true);
@@ -144,8 +157,8 @@ const EMERGENCY_LOTS: Partial<Record<SceneryKind, LotLayout>> = {
 /**
  * Returns the objects of a map on which vehicles can park, by their ID.
  *
- * An empty parking lot needs a parking entrance that touches it. A medical
- * center and a police station need a station apron.
+ * An empty parking lot and a shopping center need a parking entrance that
+ * touches them. A medical center and a police station need a station apron.
  */
 export function resolveParkingPlaces(
     scenery: readonly SceneryObject[],
@@ -351,6 +364,7 @@ function createAisleLot(
 }
 
 function getLotLayout({ kind, variant }: SceneryObject): LotLayout | null {
+    if (kind === 'department-store') return SHOPPING_CENTER_LOT;
     if (kind === 'medical-center') return MEDICAL_CENTER_LOT;
     if (kind === 'police-station') return POLICE_VISITOR_LOT;
 
