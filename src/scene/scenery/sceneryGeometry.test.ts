@@ -5,7 +5,11 @@ import {
     ROAD_SIDEWALK_HEIGHT,
     ROAD_SIDEWALK_WIDTH,
 } from '#/scene/roads/roadsideRenderGeometry';
-import { getSceneryFootprint, SCENERY_KINDS, type SceneryKind } from '#/scenery/scenery';
+import {
+    getSceneryFootprint,
+    SCENERY_KINDS,
+    type SceneryKind,
+} from '#/scenery/scenery';
 import type { DetailLevel } from '#/scene/lod/detailLevels';
 import {
     getSceneryModel,

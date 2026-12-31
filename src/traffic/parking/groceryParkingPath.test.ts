@@ -2,12 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { NEW_TOWN } from '#/gameplay/newTown';
 import {
     BUSINESS_SITES,
-    GROCERY_GARDEN,
-    GROCERY_ISLANDS,
-    GROCERY_REAR_PARKING_BACK,
     GROCERY_REAR_WALK,
     GROCERY_WASTE_YARD,
 } from '#/scenery/localBusinessLayout';
+import { getGroceryGround } from '#/scenery/localBusinessGround';
 import { resolveParkingPlaces } from '#/scenery/parking';
 import { buildLaneGraph } from '#/traffic/lanes/laneGraph';
 import { resolveParkingAccess } from '#/traffic/parking/parkingAccess';
@@ -54,10 +52,8 @@ describe('grocery rear parking', () => {
                 z: building.position.z - 0.15,
             },
         };
-        // Lawns and the walk to the rear entrance.
+        const { asphalt } = getGroceryGround(BUSINESS_SITES['grocery-store']);
         const raised: VehicleFootprint[] = [
-            ...GROCERY_ISLANDS,
-            ...GROCERY_GARDEN,
             GROCERY_REAR_WALK,
             GROCERY_WASTE_YARD,
         ].map(({ back, front, left, right }) => ({
@@ -104,22 +100,17 @@ describe('grocery rear parking', () => {
                     for (const point of getCorners(body)) {
                         const x: number = point.x - building.position.x;
                         const z: number = point.z - building.position.z;
-                        if (z < -2.8) continue;
-                        const isAccess: boolean =
-                            x >= 1.7 && x <= 2.95 && z <= 2.65;
-                        const isRear: boolean =
-                            x >= -4.08 &&
-                            x <= 2.95 &&
-                            z >= 2.65 &&
-                            z <= GROCERY_REAR_PARKING_BACK;
-                        const isLoading: boolean =
-                            x >= -4.08 &&
-                            x <= 1.7 &&
-                            z >=
-                                BUSINESS_SITES['grocery-store'].building.back &&
-                            z <= 2.65;
+                        // The driveway of the map begins here.
+                        if (z < asphalt[0].front) continue;
+                        // No corner crosses a curb onto the open ground.
                         expect(
-                            isAccess || isRear || isLoading,
+                            asphalt.some(
+                                ({ back, front, left, right }) =>
+                                    x >= left &&
+                                    x <= right &&
+                                    z >= front &&
+                                    z <= back,
+                            ),
                             `${message}: ${x}, ${z}`,
                         ).toBe(true);
                     }

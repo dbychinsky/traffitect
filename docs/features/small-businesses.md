@@ -21,10 +21,10 @@ The [asset gallery](./asset-gallery.md) shows both stores.
 The Family Diner appearance has shingle courses, gutters, a distinctive sign,
 and a deeper furnished porch with two rows of outdoor tables.
 The clear space behind the last parking row gives vehicles an approach to its
-paved service yard; the parking aisle still ends at a planted curb.
+paved service yard; the parking aisle still ends at a curb.
 Vehicles use the same street entrance to arrive and depart.
-Its exterior planting adapts to road changes.
-The Grill House appearance retains its existing site and sign.
+The Grill House appearance retains its existing sign and a yard along the whole
+back wall.
 
 Grocery Store has a produce sign and a sheltered row of shopping carts.
 At the back, the loading dock with a yellow hatched zone is at one end, and glass
@@ -32,9 +32,8 @@ doors with a paved walk for customers from the parking are at the other.
 The accessible spaces are beside these doors.
 Its 13 parking spaces lie behind the building.
 Vehicles reach them by a side driveway and leave by the same street entrance.
-Lawns close both ends of the row behind the store.
-One lawn runs beside the driveway and around the outer row, with no curbs inside.
-Trees and bushes grow in uneven groups.
+Open ground lies at both ends of the row behind the store, beside the driveway,
+and around the outer row.
 Fenced waste containers stand at the dead end of the rear aisle.
 A crossing, a bench, flower tubs, bollards, and two lamps are on the parking side.
 Roadside planting is adaptive and does not add a decorative street lamp.
@@ -56,12 +55,16 @@ The equipment and yard are static scenery.
 
 Walkways and paths are light concrete slabs with thin joints.
 Muted brick pavers lie only before the doors; the grocery store has none.
+The path to the street is as wide as the footpath that it continues.
 
 ## Site
 
 - One way leads from the street to the back of each site.
   Most sites have parking beside the building.
-  Lawns, a walkway, and a yard for deliveries belong to the site.
+  A walkway and a yard for deliveries belong to the site.
+  The rest is the common ground of the map with the
+  [greenery of the town](./adaptive-landscaping.md), so a site has no visible edge.
+  A curb runs only between asphalt and open ground.
 - A `station-apron` at the aisle connects the site with the street.
   Without it, the parking is not used.
 - The building and the parking are protected, and the land before the site is
@@ -91,6 +94,7 @@ A pharmacy stands behind the water tower, and `store-access` leads to its parkin
 
 - `src/scenery/localBusinessLayout.ts` holds the sites for the models, the
   traffic, and the rules for new roads.
+- `src/scenery/localBusinessGround.ts` derives the asphalt, walks, and yards.
 - `src/scene/scenery/localBusinessGeometry.ts` draws the buildings;
   `localBusinessSite.ts` and `localBusinessParts.ts` beside it draw the ground and
   the shared parts.

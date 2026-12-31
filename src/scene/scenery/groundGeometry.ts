@@ -49,8 +49,6 @@ const {
     sceneryCropGreen,
     sceneryDriveway,
     sceneryFence,
-    sceneryLawn,
-    sceneryLawnLight,
     sceneryLot,
     sceneryPine,
     sceneryPineDark,
@@ -76,7 +74,7 @@ const LAYERS = Object.freeze({
 });
 
 /**
- * Creates a lawn with a driveway and a garden path.
+ * Creates a garden with a driveway and a path; its lawn is the common ground.
  *
  * The first bit of the variant selects the garden, and each variant has another
  * car or none.
@@ -106,7 +104,6 @@ export function createHouseYard(variant: number): BufferGeometry {
           ];
 
     return mergeGeometries([
-        flat(hasShed ? sceneryLawn : sceneryLawnLight, [4.36, 4.76], [0, 0]),
         flat(sceneryDriveway, [0.72, 2.7], [1.05, front + 1.35], 'detail'),
         flat(sceneryDriveway, [0.2, 1.7], [0.32, front + 0.85], 'detail'),
         assembleModel([
@@ -271,7 +268,7 @@ export function createHomeDriveway(variant: number): BufferGeometry {
 
     return mergeGeometries([
         flat(sceneryDriveway, [width, 1.42], [0.62, -0.14], 'detail'),
-        flat(scenerySand, [0.2, 1.45], [-0.04, 0.15], 'detail'),
+        ...createWalk(0.2, 1.45, [-0.04, 0.15], [-0.2, 0.15, 0.5]),
     ]);
 }
 
@@ -282,7 +279,7 @@ export function createShopForecourt(): BufferGeometry {
         ...[-0.35, 0.15, 0.65, 1.15].map((x) =>
             box(roadMarking, [0.03, 0.012, 0.9], [x, 0.036, 0.52]),
         ),
-        flat(scenerySand, [0.6, 1.8], [-0.75, 0.15], 'detail'),
+        ...createWalk(0.6, 1.8, [-0.75, 0.15], [-0.3, 0.15, 0.6]),
     ]);
 }
 
@@ -302,17 +299,27 @@ export function createStationApron(variant: number): BufferGeometry {
 
 /** Creates a path from the sidewalk to the door of a building. */
 export function createFootpath(): BufferGeometry {
-    return mergeGeometries([
-        flat(sceneryWalk, [0.56, 1.5], [0, 0.15], 'detail'),
+    return mergeGeometries([...createWalk(0.56, 1.5, [0, 0.15], [-0.1, 0.4])]);
+}
+
+/** Creates a concrete walk along z, in the material of all paths of a town. */
+function createWalk(
+    width: number,
+    length: number,
+    [x, z]: readonly [x: number, z: number],
+    joints: readonly number[],
+): Parts {
+    return [
+        flat(sceneryWalk, [width, length], [x, z], 'detail'),
         // Expansion joints of the concrete.
-        ...[-0.1, 0.4].map((z) =>
+        ...joints.map((jointZ) =>
             createPanel(
                 sceneryWalkJoint,
-                [0.56, 0.007],
-                [0, LAYERS.detail + 0.001, z],
+                [width, 0.007],
+                [x, LAYERS.detail + 0.001, jointZ],
             ),
         ),
-    ]);
+    ];
 }
 
 /** Creates a concrete yard with containers, pallets, and a fence. */
@@ -379,11 +386,10 @@ export function createStorageYard(): BufferGeometry {
 /** Creates the town park with crossing paths, a fountain, and benches. */
 export function createPark(): BufferGeometry {
     return mergeGeometries([
-        flat(sceneryLawnLight, [5.96, 5.96], [0, 0]),
-        flat(scenerySand, [5.96, 0.42], [0, 0], 'detail'),
-        flat(scenerySand, [0.42, 5.96], [0, 0], 'detail'),
+        flat(sceneryWalk, [5.96, 0.42], [0, 0], 'detail'),
+        flat(sceneryWalk, [0.42, 5.96], [0, 0], 'detail'),
         assembleModel([
-            cylinder(scenerySand, 1.12, 0.04, [0, 0.02, 0], 28, 'y'),
+            cylinder(sceneryWalk, 1.12, 0.04, [0, 0.02, 0], 28, 'y'),
             cylinder(sceneryTrim, 0.62, 0.15, [0, 0.075, 0], 24, 'y'),
             cylinder(sceneryWater, 0.53, 0.02, [0, 0.146, 0], 24, 'y'),
             cylinder(sceneryTrim, 0.09, 0.34, [0, 0.24, 0], 12, 'y'),

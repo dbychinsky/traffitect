@@ -1,5 +1,11 @@
-import type { BufferGeometry } from 'three';
-import { assembleModel, block, cylinder } from '#/scene/models/modelParts';
+import { RingGeometry, type BufferGeometry } from 'three';
+import {
+    assembleModel,
+    block,
+    getModelDetail,
+    paint,
+} from '#/scene/models/modelParts';
+import { createPanel } from '#/scene/scenery/groundGeometry';
 import { houseColors, sceneColors } from '#/shared/theme/colors';
 
 /*
@@ -38,7 +44,6 @@ const {
     sceneryBrick: BRICK,
     sceneryBrickLight: BRICK_LIGHT,
     sceneryCropGold: GOLD,
-    sceneryLawnLight: LAWN,
     sceneryTrim: TRIM,
 } = sceneColors;
 const SLATE: string = houseColors[1].roof;
@@ -118,12 +123,11 @@ export function createAmbulanceStation(): BufferGeometry {
     ]);
 }
 
-/** Creates an oval running track around a lawn. */
+/** Creates an oval running track; the common ground is its playing field. */
 export function createSportsField(): BufferGeometry {
     return assembleModel([
-        ...createOval(BRICK_LIGHT, 2.45, 0.03),
-        ...createOval(LINE, 1.85, 0.04),
-        ...createOval(LAWN, 1.78, 0.05),
+        ...createOvalRing(BRICK_LIGHT, 1.85, 2.45),
+        ...createOvalRing(LINE, 1.78, 1.85),
     ]);
 }
 
@@ -185,21 +189,31 @@ function createGates(positions: readonly number[], z: number): Parts {
     return positions.map((x) => block(DOOR, [1.05, 0.56, 0.08], [x, 0.28, z]));
 }
 
-/** Creates a flat oval along z with rounded ends. */
-function createOval(color: string, radius: number, height: number): Parts {
+/** Creates a flat ring along z with rounded ends. */
+function createOvalRing(color: string, inner: number, outer: number): Parts {
     const straight: number = 3.1;
+    const height: number = 0.03;
 
     return [
-        block(color, [radius * 2, height, straight], [0, height / 2, 0]),
-        ...[-1, 1].map((side) =>
-            cylinder(
+        ...[-1, 1].flatMap((side) => [
+            createPanel(
                 color,
-                radius,
-                height,
-                [0, height / 2, (side * straight) / 2],
-                24,
-                'y',
+                [outer - inner, straight],
+                [(side * (inner + outer)) / 2, height, 0],
             ),
-        ),
+            paint(
+                new RingGeometry(
+                    inner,
+                    outer,
+                    getModelDetail() === 0 ? 24 : 8,
+                    1,
+                    side === 1 ? Math.PI : 0,
+                    Math.PI,
+                )
+                    .rotateX(-Math.PI / 2)
+                    .translate(0, height, (side * straight) / 2),
+                color,
+            ),
+        ]),
     ];
 }

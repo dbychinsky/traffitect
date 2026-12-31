@@ -1,5 +1,5 @@
 import type { BufferGeometry } from 'three';
-import { block, box, getModelDetail, hull } from '#/scene/models/modelParts';
+import { box, getModelDetail, hull } from '#/scene/models/modelParts';
 import {
     getAgriculturalModel,
     type AgriculturalEquipment,
@@ -9,7 +9,6 @@ import {
     FARM_DISPLAY_TURN_RADIANS,
     FARM_DISPLAY_X,
     FARM_DISPLAY_Z,
-    FARM_YARD_BACK,
 } from '#/scenery/farmSupplyLayout';
 import { sceneColors } from '#/shared/theme/colors';
 
@@ -17,7 +16,6 @@ type Parts = readonly BufferGeometry[];
 
 const {
     roadSignRed: RED,
-    sceneryConcrete: CURB,
     sceneryTrim: TRIM,
     sceneryWoodDark: WOOD,
     serviceMetal: METAL,
@@ -31,8 +29,6 @@ const EQUIPMENT: readonly AgriculturalEquipment[] = [
     'cultivator',
 ];
 const GROUND: number = 0.01;
-/** The way from the front parking to the yard stays open left of it. */
-const FRONT_CURB_LEFT: number = 3.3;
 const PENNANT_COLORS: readonly string[] = [RED, TRIM, YELLOW];
 const POLE_HEIGHT: number = 0.72;
 
@@ -41,17 +37,6 @@ export function createFarmExhibition(): Parts {
     const { back, front, left, right } = FARM_DISPLAY_AREA;
 
     return [
-        // A curb along the outer edge of the yard and before the front lawn.
-        block(
-            CURB,
-            [0.05, 0.085, FARM_YARD_BACK - front],
-            [right, 0.043, (FARM_YARD_BACK + front) / 2],
-        ),
-        block(
-            CURB,
-            [right - FRONT_CURB_LEFT, 0.085, 0.05],
-            [(right + FRONT_CURB_LEFT) / 2, 0.043, front],
-        ),
         ...EQUIPMENT.flatMap((kind, index) => [
             getAgriculturalModel(kind)
                 .levels[getModelDetail()].clone()

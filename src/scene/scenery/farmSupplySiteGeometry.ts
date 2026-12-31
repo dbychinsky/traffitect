@@ -2,18 +2,18 @@ import type { BufferGeometry } from 'three';
 import { assembleModel, block } from '#/scene/models/modelParts';
 import { createFarmExhibition } from '#/scene/scenery/farmSupplyExhibition';
 import { createFarmYard } from '#/scene/scenery/farmSupplyYard';
-import { createBush, flat } from '#/scene/scenery/groundGeometry';
+import { flat } from '#/scene/scenery/groundGeometry';
 import {
     createArrow,
     createWheelchairSymbol,
 } from '#/scene/scenery/parkingMarkings';
-import { BUSINESS_SPACE_DEPTH } from '#/scenery/localBusinessLayout';
 import {
-    FARM_SPACE_WIDTH,
-    FARM_SUPPLY_SITE,
-    FARM_YARD_BACK,
-    FARM_YARD_RIGHT,
-} from '#/scenery/farmSupplyLayout';
+    createSiteAsphalt,
+    createSiteCurbs,
+} from '#/scene/scenery/siteGroundGeometry';
+import { BUSINESS_SPACE_DEPTH } from '#/scenery/localBusinessLayout';
+import { FARM_SPACE_WIDTH, FARM_SUPPLY_SITE } from '#/scenery/farmSupplyLayout';
+import { FARM_SUPPLY_GROUND } from '#/scenery/siteGround';
 import { sceneColors } from '#/shared/theme/colors';
 
 type Parts = readonly BufferGeometry[];
@@ -34,19 +34,7 @@ function createFarmGround(): Parts {
     const row = site.spaces;
     const start = row[0].x - FARM_SPACE_WIDTH / 2;
     return [
-        flat(sceneColors.sceneryLot, [6.6, 2.9], [0, -1.35]),
-        flat(sceneColors.sceneryLot, [2.5, 3.21], [-2.05, 1.445]),
-        // One surface behind the store and beside its blank wall.
-        flat(
-            sceneColors.sceneryLot,
-            [FARM_YARD_RIGHT + 3.3, FARM_YARD_BACK - 3.05],
-            [(FARM_YARD_RIGHT - 3.3) / 2, (FARM_YARD_BACK + 3.05) / 2],
-        ),
-        flat(
-            sceneColors.sceneryLot,
-            [FARM_YARD_RIGHT - site.building.right, 2.95],
-            [(FARM_YARD_RIGHT + site.building.right) / 2, 1.575],
-        ),
+        ...createSiteAsphalt(FARM_SUPPLY_GROUND),
         ...Array.from({ length: row.length + 1 }, (_, index) =>
             flat(
                 sceneColors.roadMarking,
@@ -83,16 +71,13 @@ function createFarmSurroundings(): Parts {
             ],
             'water',
         ),
-        block(sceneColors.roadCurbTop, [0.05, 0.07, 2.62], [3.3, 0.035, -1.49]),
+        ...createSiteCurbs(FARM_SUPPLY_GROUND),
         ...site.spaces.map(({ x, z }) =>
             block(
                 sceneColors.sceneryConcrete,
                 [0.32, 0.05, 0.05],
                 [x, 0.045, z + 0.41],
             ),
-        ),
-        ...[-2.9, -1.5, 0, 1.5, 3].flatMap((x, index) =>
-            createBush(x, 6.05, index),
         ),
     ];
 }

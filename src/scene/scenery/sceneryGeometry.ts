@@ -129,7 +129,10 @@ const SAME_SHAPE_KINDS: ReadonlySet<SceneryKind> = new Set([
     'bungalow',
     'cottage',
     'family-house',
-    ...LOCAL_BUSINESS_KINDS.filter((kind) => kind !== 'hardware-store'),
+    // The other two have a different yard or building in each variant.
+    ...LOCAL_BUSINESS_KINDS.filter(
+        (kind) => kind !== 'hardware-store' && kind !== 'family-restaurant',
+    ),
     'maple-tree',
     'pine-tree',
     'round-tree',

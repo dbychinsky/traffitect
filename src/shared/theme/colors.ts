@@ -137,8 +137,6 @@ export const sceneColors = {
     sceneryFence: '#f3eee2',
     sceneryGlass: '#93a8ab',
     sceneryGlassLight: '#c9d6d5',
-    sceneryLawn: '#98ba78',
-    sceneryLawnLight: '#a9c67f',
     sceneryLot: '#7b7f82',
     sceneryPine: '#54826a',
     sceneryPineDark: '#457260',

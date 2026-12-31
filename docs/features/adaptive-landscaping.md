@@ -3,6 +3,8 @@
 Buildings stay where they are, and the land between them and the roads adapts.
 A wider road can take lawns and trees, but not a building, a parking, or the last
 way for pedestrians.
+The greenery belongs to the streets and blocks of a town rather than to single
+buildings, so the edges of sites are not visible.
 
 ## Status
 
@@ -11,14 +13,14 @@ Implemented:
 - A role for every kind of scenery, which says what a road may do with it.
 - Validation of new and [upgraded](./road-editor.md#upgrading) roads against
   buildings, parkings, and road service depots in the editor.
-- Landscaping that is calculated from the map and its current roads.
-  The [shopping center](./scenarios.md) of New Town and Pine Creek and the
-  [small businesses](./small-businesses.md) use it.
+- One ground for the whole map. Sites draw only their asphalt, walks, and curbs.
+- Greenery that is calculated from the map and its current roads for every town
+  with buildings.
 
 Not implemented:
 
 - Purchase of land and demolition of buildings.
-- Generated landscaping around other buildings.
+- A display mode that shows the logical bounds of sites.
 
 ## Roles
 
@@ -47,37 +49,71 @@ Only conflicts that the new road causes count, so a map in which an old road
 already runs too close to a building stays editable.
 Buildings never move, turn, or change their size.
 
-## Generated landscaping
+## Ground of a site
+
+`src/scenery/siteGround.ts` describes the land of every larger site:
+
+- **Asphalt** for vehicles.
+- **Covered** areas: the building, walks, terraces, and composed beds.
+- **Entrances**, where asphalt continues without a curb.
+
+Everything else is open ground, also inside the bounds of the site and on the
+islands of a parking.
+The models draw the same areas and never draw grass.
+`createSiteCurbs` places a curb only where asphalt meets open ground.
+An object without a described site covers its whole footprint.
+
+## Generated greenery
 
 `resolveLandscape` returns the scenery that the scene draws:
 
 1. Plants and furniture of the map that would stand on asphalt or on a sidewalk
    are left out.
-2. The land beside landscaped sites is filled with trees, shrubs, and street
-   lamps. No benches or flower beds are added; both remain available as scenery
-   objects of a map.
-   An item that finds no free place at one distance from the building tries the
-   others; without any free place it is left out.
+2. `plantStreets` follows the roads near buildings with informal trees and
+   shrubs. Distances, setbacks, and gaps vary.
+   Shopping streets also have street lamps; homes and grocery stores do not.
+3. `plantBlocks` fills the open land in cells of 2 by 2 units with single trees,
+   trees with shrubs, shrubs, and copses.
+   Smooth noise decides where groups are frequent and where a lawn stays open.
+   Land between two sites is planted more often.
+   Outside of the blocks only groves continue, and they end 13 units from the last
+   building.
 
-Items keep away from asphalt, sidewalks, driveways, footpaths, and buildings.
-Trees, shrubs, and lamps also keep away from junctions, so they do not hide
-crossings.
-All choices depend only on the ID of the building and the number of the place.
-The same map therefore always looks the same.
+An item needs free land around it.
+It keeps away from asphalt, sidewalks, driveways, walks, buildings, and depots,
+and from junctions, so it does not hide crossings.
+Without room, it tries a few places nearby and is then left out.
+
+The pattern belongs to places on the map, not to buildings: the same place always
+has the same candidate.
+A new junction or a removed building does not rearrange plants farther away.
+Along a street that becomes wider, trees move back with the sidewalk where they
+have room and disappear where they do not.
 
 Generated objects are not part of the map.
 They are not saved, and undo, redo, and import restore them from the roads and
 the buildings.
 The [map file](./map-files.md) format did not change.
+They are ordinary scenery kinds, so they are drawn as instanced meshes with
+[levels of detail](../architecture/level-of-detail.md).
 
-## Add landscaping to another building
+New Town has about 590 generated objects and Pine Creek about 1,760.
+Tests limit these numbers.
+On the development machine, an update takes about 10 ms in New Town and 45 ms in
+Pine Creek. It runs only when roads, depots, or scenery change.
 
-Add its kind to `LANDSCAPED_SITES` in `src/scenery/landscape.ts` with the depth
-and the items of each side.
-The model of the building must not already have plants outside its footprint.
+## Add a site
+
+A building without its own ground needs nothing: greenery grows around it.
+For a building with a parking, add its areas to `siteGround.ts`, and draw them in
+the model with `createSiteAsphalt` and `createSiteCurbs`.
 
 ## Limitations
 
+- Plants know the ground plan of a site, but not small objects such as lamps or a
+  chimney. A crown can touch them.
+- Saved maps keep their own plants, including the former hedges beside the medical
+  center and the police station.
 - The rules check the asphalt that is drawn, including the corners of junctions.
   A sidewalk can overlap a small corner of a lawn when two three-lane sides meet.
 - Plants and street furniture disappear on the lot and the driveways of a road
@@ -86,6 +122,11 @@ The model of the building must not already have plants outside its footprint.
 ## Code
 
 - `src/scenery/territory.ts` owns roles and conflicts.
-- `src/scenery/landscape.ts` calculates the landscaping.
+- `src/scenery/siteGround.ts` and `localBusinessGround.ts` describe the ground of
+  sites; `src/scene/scenery/siteGroundGeometry.ts` draws it.
+- `src/scenery/landscape.ts` checks which places are free.
+  `greenery.ts` proposes the plants, `usedLand.ts` indexes the land in use, and
+  `landNoise.ts` provides the repeatable noise.
+- `src/scene/groundMaterial.ts` shades the common ground.
 - `src/state/roadConstructionValidation.ts` applies the rules to road previews.
 - `src/scene/scenery/streetFurniture.ts` draws benches, lamps, and flower beds.

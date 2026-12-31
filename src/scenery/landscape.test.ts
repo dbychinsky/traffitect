@@ -9,40 +9,52 @@ import {
     getRoadLayout,
 } from '#/roadService/roadsidePlacement';
 import { getDepotLotPolygon } from '#/roadService/depot';
+import { toMapPoint } from '#/roadService/mapPose';
 import { resolveLandscape } from '#/scenery/landscape';
 import {
     getSceneryPolygon,
+    isBuilding,
     SCENERY_KINDS,
     type SceneryObject,
 } from '#/scenery/scenery';
+import { getUsedAreas } from '#/scenery/siteGround';
 import { getSceneryRole, SIDEWALK_WIDTH } from '#/scenery/territory';
 
 const { initialNetwork, initialScenery } = NEW_TOWN;
 
 describe('resolveLandscape', () => {
     it.each([
-        ['New Town', NEW_TOWN],
-        ['Pine Creek', PINE_CREEK],
-    ])('keeps every object of %s and adds greenery', (_, scenario) => {
-        const objects = resolveLandscape(
-            scenario.initialScenery,
-            scenario.initialNetwork,
-        );
-        const added = getAdded(objects, scenario.initialScenery);
+        ['New Town', NEW_TOWN, 700],
+        ['Pine Creek', PINE_CREEK, 2000],
+    ] as const)(
+        'keeps every object of %s and adds greenery',
+        (_, scenario, limit) => {
+            const objects = resolveLandscape(
+                scenario.initialScenery,
+                scenario.initialNetwork,
+            );
+            const added = getAdded(objects, scenario.initialScenery);
 
-        expect(objects.slice(0, scenario.initialScenery.length)).toEqual(
-            scenario.initialScenery,
-        );
-        expect(added.length).toBeGreaterThan(15);
-        for (const kind of ['shrub', 'street-lamp']) {
-            expect(added.some((object) => object.kind === kind)).toBe(true);
-        }
-        // Lone benches and round flower beds on the grass looked out of place.
-        expect(
-            added.some(({ kind }) => kind === 'bench' || kind === 'flower-bed'),
-        ).toBe(false);
-        expect(new Set(objects.map(({ id }) => id)).size).toBe(objects.length);
-    });
+            expect(objects.slice(0, scenario.initialScenery.length)).toEqual(
+                scenario.initialScenery,
+            );
+            expect(added.length).toBeGreaterThan(limit / 2);
+            // More instances would cost too much on a large map.
+            expect(added.length).toBeLessThan(limit);
+            for (const kind of ['shrub', 'street-lamp']) {
+                expect(added.some((object) => object.kind === kind)).toBe(true);
+            }
+            // Lone benches and round flower beds on the grass looked out of place.
+            expect(
+                added.some(
+                    ({ kind }) => kind === 'bench' || kind === 'flower-bed',
+                ),
+            ).toBe(false);
+            expect(new Set(objects.map(({ id }) => id)).size).toBe(
+                objects.length,
+            );
+        },
+    );
 
     it('keeps the lot and the driveways of a depot free', () => {
         const depot = {
@@ -68,9 +80,7 @@ describe('resolveLandscape', () => {
             getAdded(
                 resolveLandscape(initialScenery, initialNetwork, depots),
                 initialScenery,
-            ).filter((object) =>
-                doConvexShapesOverlap(getSceneryPolygon(object), lot),
-            );
+            ).filter((object) => doConvexShapesOverlap(getTrunk(object), lot));
         expect(added([]).length).toBeGreaterThan(0);
         expect(added([nearSite])).toEqual([]);
     });
@@ -84,21 +94,64 @@ describe('resolveLandscape', () => {
         ).toEqual(resolveLandscape(initialScenery, initialNetwork));
     });
 
-    it('plants shrubs around the diner', () => {
-        const objects = resolveLandscape(initialScenery, initialNetwork);
-        const restaurant = objects.filter(({ id }) =>
-            id.startsWith('family-restaurant-2:'),
+    it('grows across the edges of the sites', () => {
+        const added = getAdded(
+            resolveLandscape(initialScenery, initialNetwork),
+            initialScenery,
         );
-        expect(restaurant.some(({ kind }) => kind === 'shrub')).toBe(true);
+        const sites = initialScenery.filter(isBuilding);
+        const inside = added.filter((object) =>
+            sites.some((site) =>
+                doConvexShapesOverlap(
+                    getSceneryPolygon(site),
+                    getTrunk(object),
+                ),
+            ),
+        );
+
+        expect(inside.length).toBeGreaterThan(20);
+        expect(added.length - inside.length).toBeGreaterThan(inside.length);
+    });
+
+    it('keeps the fixed pattern of the land when a building is missing', () => {
+        const isFar = ({ position }: SceneryObject): boolean =>
+            position.x > -20;
+        const complete = getAdded(
+            resolveLandscape(initialScenery, initialNetwork),
+            initialScenery,
+        ).filter(isFar);
+        const reduced = initialScenery.filter(
+            ({ id }) => id !== 'local-shops-2',
+        );
+
+        expect(
+            getAdded(resolveLandscape(reduced, initialNetwork), reduced).filter(
+                isFar,
+            ),
+        ).toEqual(complete);
     });
 
     it('does not add decorative street lamps around grocery stores', () => {
-        const objects = resolveLandscape(initialScenery, initialNetwork);
-        const plants = objects.filter(({ id }) =>
-            id.startsWith('grocery-store-'),
+        const store = initialScenery.find(
+            ({ kind }) => kind === 'grocery-store',
         );
-        expect(plants.some(({ kind }) => kind === 'shrub')).toBe(true);
-        expect(plants.some(({ kind }) => kind === 'street-lamp')).toBe(false);
+        if (store === undefined) throw new Error('Expected a grocery store.');
+        const lamps = resolveLandscape(initialScenery, initialNetwork).filter(
+            ({ kind }) => kind === 'street-lamp',
+        );
+
+        expect(lamps.length).toBeGreaterThan(5);
+        expect(
+            lamps.filter(
+                ({ position }) =>
+                    position.z > 0 &&
+                    Math.abs(position.x - store.position.x) < 3,
+            ),
+        ).toEqual([]);
+    });
+
+    it('has no greenery on a map without buildings', () => {
+        expect(resolveLandscape([], initialNetwork)).toEqual([]);
     });
 
     it.each([
@@ -129,9 +182,16 @@ describe('resolveLandscape', () => {
         for (const object of getAdded(objects, initialScenery)) {
             expect(
                 others.filter((other) =>
-                    doConvexShapesOverlap(
-                        getSceneryPolygon(other),
-                        getTrunk(object),
+                    getUsedAreas(other).some((area) =>
+                        doConvexShapesOverlap(
+                            [
+                                toMapPoint(other, area.left, area.front),
+                                toMapPoint(other, area.right, area.front),
+                                toMapPoint(other, area.right, area.back),
+                                toMapPoint(other, area.left, area.back),
+                            ],
+                            getTrunk(object),
+                        ),
                     ),
                 ),
                 object.id,

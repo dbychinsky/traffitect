@@ -71,6 +71,9 @@ Beside the low wing, patients have a small paved park with benches and flower
 beds.
 Birches, maples in autumn colours, other deciduous trees, and pines grow around
 the two parks.
+[Generated greenery](./adaptive-landscaping.md) fills the blocks and lines the
+streets.
+Garden paths, forecourts, and park paths are the same concrete as the footpaths.
 The buildings are static [scenery](./map-files.md#scenery).
 
 ## Traffic

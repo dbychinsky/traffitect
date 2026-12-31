@@ -8,7 +8,7 @@ import {
     foliage,
     getModelDetail,
 } from '#/scene/models/modelParts';
-import { createBush, createPanel, flat } from '#/scene/scenery/groundGeometry';
+import { createBush, flat } from '#/scene/scenery/groundGeometry';
 import {
     createArrow,
     createNoParkingZone,
@@ -16,6 +16,7 @@ import {
 } from '#/scene/scenery/parkingMarkings';
 import {
     createBrickPaving,
+    createPavingBase,
     createPlazaPaving,
     type Area,
 } from '#/scene/scenery/plazaPaving';
@@ -27,6 +28,12 @@ import {
 } from '#/scene/scenery/shoppingCenterFacade';
 import { createLettering } from '#/scene/scenery/signLettering';
 import { createBench, createStreetLamp } from '#/scene/scenery/streetFurniture';
+import {
+    createPlantingBed,
+    createSiteAsphalt,
+    createSiteCurbs,
+} from '#/scene/scenery/siteGroundGeometry';
+import { SHOPPING_CENTER_GROUND } from '#/scenery/siteGround';
 import {
     SHOPPING_CENTER_AISLE_Z,
     SHOPPING_CENTER_BUILDING,
@@ -61,9 +68,6 @@ const {
     sceneryAccessibleParking: ACCESSIBLE,
     sceneryBrick: BRICK,
     sceneryConcrete: CONCRETE,
-    sceneryLawn: LAWN,
-    sceneryLot: ASPHALT,
-    scenerySand: PATH,
     scenerySoil: PLANTER,
     sceneryTrim: TRIM,
     sceneryWalk: WALK,
@@ -78,10 +82,6 @@ const AISLE_FRONT: number = SHOPPING_CENTER_AISLE_Z - AISLE_HALF_WIDTH;
 const AISLE_BACK: number = SHOPPING_CENTER_AISLE_Z + AISLE_HALF_WIDTH;
 /** The walkway along the back of the building ends at the first row. */
 const PARKING_FRONT: number = AISLE_FRONT - SHOPPING_CENTER_SPACE_DEPTH;
-const PARKING_BACK: number = AISLE_BACK + SHOPPING_CENTER_SPACE_DEPTH;
-/** Outer edge of the spaces in the rows with six of them. */
-const ROW_EDGE_X: number =
-    SHOPPING_CENTER_WALKWAY_HALF_WIDTH + 6 * SHOPPING_CENTER_SPACE_WIDTH;
 /** The place for deliveries begins beside the accessible spaces. */
 const SERVICE_LEFT: number =
     SHOPPING_CENTER_WALKWAY_HALF_WIDTH + 2 * SHOPPING_CENTER_SPACE_WIDTH + 0.06;
@@ -90,7 +90,6 @@ const {
     back: WALL_BACK,
     front: WALL_FRONT,
     left: WALL_LEFT,
-    right: WALL_RIGHT,
 } = SHOPPING_CENTER_BUILDING;
 /** The walkway along the shops begins here, behind the planting. */
 const WALKWAY_FRONT: number = -2.98;
@@ -109,30 +108,6 @@ const BENCH_BAYS: readonly Area[] = [0.75, 3.05].map((x) => ({
     left: x - 0.3,
     right: x + 0.3,
 }));
-const [MIDDLE_BAY, END_BAY] = BENCH_BAYS;
-/** Lawns before the shops; each one with a bay is divided around it. */
-const PLANTING: readonly (readonly Area[])[] = [
-    [createFrontArea(TERRACE_RIGHT, -1.36)],
-    createBayedPlanting(-0.74, 1.47, MIDDLE_BAY),
-    createBayedPlanting(2.09, OUTER_X, END_BAY),
-];
-
-function createFrontArea(left: number, right: number): Area {
-    return { back: WALKWAY_FRONT, front: PLANTING_FRONT, left, right };
-}
-
-function createBayedPlanting(
-    left: number,
-    right: number,
-    bay: Area,
-): readonly Area[] {
-    return [
-        createFrontArea(left, bay.left),
-        { ...createFrontArea(bay.left, bay.right), back: bay.front },
-        createFrontArea(bay.right, right),
-    ];
-}
-
 /** Beds between the promenade and the side street. */
 const PROMENADE_BEDS: readonly (readonly [front: number, back: number])[] = [
     [-2.3, -1.5],
@@ -150,7 +125,6 @@ export function createShoppingCenter(): BufferGeometry {
         assembleModel([
             ...createWalkways(),
             ...createShoppingCenterBuilding(),
-            ...createGardens(),
             ...createParkingDetails(),
             ...createPlazaFurniture(),
             ...createPromenade(),
@@ -164,11 +138,7 @@ function createGround(): Parts {
     const front: number = -EDGE_Z + 0.02;
 
     return [
-        flat(
-            ASPHALT,
-            [OUTER_X * 2, EDGE_Z - 0.02 - PARKING_FRONT],
-            [0, (EDGE_Z - 0.02 + PARKING_FRONT) / 2],
-        ),
+        ...createSiteAsphalt(SHOPPING_CENTER_GROUND),
         ...FRONT_PATHS.flatMap((x) => {
             const path: Area = {
                 back: WALKWAY_FRONT,
@@ -195,7 +165,7 @@ function createGround(): Parts {
         ...createBrickAreas(),
         // The way from the far row, a crossing, and the zone before the ramp.
         flat(
-            PATH,
+            WALK,
             [walkwayWidth - 0.1, SHOPPING_CENTER_SPACE_DEPTH],
             [0, AISLE_BACK + SHOPPING_CENTER_SPACE_DEPTH / 2],
             'detail',
@@ -230,20 +200,24 @@ function createGround(): Parts {
 
 /** Lays brick on the walkway along the shops, the terrace, and the bays. */
 function createBrickAreas(): Parts {
+    const walkway: Area = {
+        back: WALL_FRONT + 0.1,
+        front: WALKWAY_FRONT,
+        left: -OUTER_X,
+        right: OUTER_X,
+    };
+    const terrace: Area = {
+        back: WALKWAY_FRONT,
+        front: PLANTING_FRONT,
+        left: -OUTER_X,
+        right: TERRACE_RIGHT,
+    };
+
     return [
-        ...createBrickPaving({
-            back: WALL_FRONT + 0.1,
-            front: WALKWAY_FRONT,
-            left: -OUTER_X,
-            right: OUTER_X,
-        }),
+        ...[walkway, terrace, ...BENCH_BAYS].map(createPavingBase),
+        ...createBrickPaving(walkway),
         // Terrace of the cafe.
-        ...createBrickPaving({
-            back: WALKWAY_FRONT,
-            front: PLANTING_FRONT,
-            left: -OUTER_X,
-            right: TERRACE_RIGHT,
-        }),
+        ...createBrickPaving(terrace),
         ...BENCH_BAYS.flatMap(createBrickPaving),
         // Beside the beds of the promenade.
         ...createBrickPaving({
@@ -301,8 +275,6 @@ function createWalkways(): Parts {
     const width: number = OUTER_X - left;
     const front: number = WALL_BACK - 0.05;
     const curbHeight: number = 0.07;
-    const rightLength: number = EDGE_Z - 0.01 - front;
-    const leftLength: number = EDGE_Z - 0.01 - AISLE_BACK;
 
     return [
         block(
@@ -342,145 +314,7 @@ function createWalkways(): Parts {
                 AISLE_FRONT - 0.02,
             ],
         ),
-        block(
-            CURB,
-            [0.06, curbHeight, rightLength],
-            [EDGE_X - 0.03, curbHeight / 2, front + rightLength / 2],
-        ),
-        block(
-            CURB,
-            [0.06, curbHeight, leftLength],
-            [-EDGE_X + 0.03, curbHeight / 2, AISLE_BACK + leftLength / 2],
-        ),
-        block(
-            CURB,
-            [SHOPPING_CENTER_WIDTH - 0.02, curbHeight, 0.06],
-            [0, curbHeight / 2, EDGE_Z - 0.03],
-        ),
-    ];
-}
-
-/** Top of the grass, a little above its curb. */
-const GRASS_Y: number = 0.087;
-
-/** Creates a lawn within a curb. */
-export function createLawn({ back, front, left, right }: Area): Parts {
-    const width: number = right - left;
-    const depth: number = back - front;
-    const x: number = (left + right) / 2;
-    const z: number = (front + back) / 2;
-
-    return [
-        block(CURB, [width, 0.075, depth], [x, 0.0375, z]),
-        block(LAWN, [width - 0.07, 0.03, depth - 0.07], [x, 0.072, z]),
-    ];
-}
-
-/**
- * Creates one lawn from areas that touch without overlapping. No curb divides
- * two areas; three areas must not meet at one point. The grass consists of flat
- * sheets, because the sides of solid parts would show as lines between them.
- */
-export function createJoinedLawn(areas: readonly Area[]): Parts {
-    return [
-        ...areas.flatMap(({ back, front, left, right }) => {
-            const width: number = right - left;
-            const depth: number = back - front;
-            const x: number = (left + right) / 2;
-            const z: number = (front + back) / 2;
-
-            return [
-                block(CURB, [width, 0.075, depth], [x, 0.0375, z]),
-                createPanel(
-                    LAWN,
-                    [width - 0.07, depth - 0.07],
-                    [x, GRASS_Y, z],
-                ),
-            ];
-        }),
-        ...areas.flatMap((first) =>
-            areas.flatMap((second) => createLawnJoint(first, second)),
-        ),
-    ];
-}
-
-/** Covers the curbs where the second area continues the first one. */
-function createLawnJoint(first: Area, second: Area): Parts {
-    const border: number = 0.035;
-    const isBeside: boolean = first.right === second.left;
-    if (!isBeside && first.back !== second.front) return [];
-
-    const start: number =
-        (isBeside
-            ? Math.max(first.front, second.front)
-            : Math.max(first.left, second.left)) + border;
-    const end: number =
-        (isBeside
-            ? Math.min(first.back, second.back)
-            : Math.min(first.right, second.right)) - border;
-    if (end <= start) return [];
-
-    const along: number = end - start;
-    const middle: number = (start + end) / 2;
-
-    return [
-        createPanel(
-            LAWN,
-            [isBeside ? 2 * border : along, isBeside ? along : 2 * border],
-            [
-                isBeside ? first.right : middle,
-                GRASS_Y,
-                isBeside ? middle : first.back,
-            ],
-        ),
-    ];
-}
-
-/** Creates the green edges of the parking and of the closed side. */
-function createGardens(): Parts {
-    const back: number = EDGE_Z - 0.02;
-    const islandX: number = (OUTER_X + ROW_EDGE_X + 0.03) / 2;
-    const sideX: number = (WALL_RIGHT + OUTER_X) / 2;
-
-    return [
-        ...createLawn({
-            back,
-            front: PARKING_BACK + 0.02,
-            left: -OUTER_X,
-            right: OUTER_X,
-        }),
-        ...Array.from({ length: 18 }, (_, index) =>
-            createBush(-3.74 + index * 0.44, back - 0.16, index),
-        ).flat(),
-        ...[-2.6, -1.3, 0, 1.3, 2.6].flatMap((x, index) =>
-            createTree(x, back - 0.3, ([0, 1, 2, 0, 1] as const)[index]),
-        ),
-        // Islands at both ends of the far row.
-        ...[-1, 1].flatMap((side) => {
-            const inner: number = side * (ROW_EDGE_X + 0.03);
-            const outer: number = side * OUTER_X;
-
-            return [
-                ...createLawn({
-                    back: PARKING_BACK + 0.02,
-                    front: AISLE_BACK,
-                    left: Math.min(inner, outer),
-                    right: Math.max(inner, outer),
-                }),
-                ...createTree(side * islandX, AISLE_BACK + 0.62, 0),
-                ...createBush(side * islandX, AISLE_BACK + 0.22, 1),
-            ];
-        }),
-        // Bed along the closed side of the building.
-        ...createLawn({
-            back: WALL_BACK - 0.05,
-            front: WALL_FRONT + 0.1,
-            left: WALL_RIGHT + 0.04,
-            right: OUTER_X,
-        }),
-        ...Array.from({ length: 6 }, (_, index) =>
-            createBush(sideX, WALL_FRONT + 0.32 + index * 0.33, index),
-        ).flat(),
+        ...createSiteCurbs(SHOPPING_CENTER_GROUND),
     ];
 }
 
@@ -556,7 +390,6 @@ function createPlazaFurniture(): Parts {
     const lampZ: number = WALKWAY_FRONT - 0.1;
 
     return [
-        ...PLANTING.flatMap(createJoinedLawn),
         // Groups of different sizes rather than one row.
         ...(
             [
@@ -638,7 +471,7 @@ function createPromenade(): Parts {
             const z: number = (front + back) / 2;
 
             return [
-                ...createLawn({
+                ...createPlantingBed({
                     back,
                     front,
                     left: bedX - 0.19,

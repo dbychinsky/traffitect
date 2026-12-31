@@ -26,6 +26,16 @@ import {
     MEDICAL_CENTER_SPACE_WIDTH,
     MEDICAL_CENTER_SPACES,
 } from '#/scenery/medicalCenterLayout';
+import {
+    MEDICAL_CENTER_FORECOURT,
+    MEDICAL_CENTER_GROUND,
+} from '#/scenery/siteGround';
+import { createRaisedPaving } from '#/scene/scenery/plazaPaving';
+import {
+    createPlantingBed,
+    createSiteAsphalt,
+    createSiteCurbs,
+} from '#/scene/scenery/siteGroundGeometry';
 import { sceneColors } from '#/shared/theme/colors';
 
 /*
@@ -57,10 +67,7 @@ const {
     sceneryBrick: BRICK,
     sceneryBrickLight: FLOWER_ROSE,
     sceneryConcrete: CONCRETE,
-    sceneryLawn: LAWN,
-    sceneryLot: ASPHALT,
     sceneryPineDark: CYPRESS,
-    scenerySand: PATH,
     scenerySoil: SOIL,
     sceneryTrim: TRIM,
     serviceMetal: METAL,
@@ -90,8 +97,6 @@ const EXIT_X: number = -3.15;
 const STOP_LINE_Z: number = -2.72;
 /** Height of the paved ground on which vehicles stand. */
 export const MEDICAL_CENTER_GROUND_Y: number = 0.024;
-const SITE_WIDTH: number = 8;
-const SITE_DEPTH: number = 6;
 
 /** Paved strip for patients between the emergency wing and the site edge. */
 const PARK: Block = { back: 2.94, front: -1.34, left: -3.94, right: -2.9 };
@@ -134,11 +139,11 @@ export function createMedicalCenter(): BufferGeometry {
 
 function createGround(): Parts {
     return [
-        flat(ASPHALT, [SITE_WIDTH - 0.04, SITE_DEPTH - 0.04], [0, 0]),
+        ...createSiteAsphalt(MEDICAL_CENTER_GROUND),
+        ...createRaisedPaving(MEDICAL_CENTER_FORECOURT),
         // Closes the gap between the park and the walkway behind the wing.
         flat(CONCRETE, [0.14, 0.42], [-2.83, 2.73], 'detail'),
-        // Path and crossing for pedestrians.
-        flat(PATH, [0.56, 0.45], [PATH_X, -2.755], 'detail'),
+        // Crossing for pedestrians.
         ...[-0.2, 0, 0.2].map((x) =>
             flat(
                 LINE,
@@ -491,34 +496,15 @@ function createRoofEquipment(): Parts {
     ];
 }
 
+/** Creates the bed with cypresses beside the ambulance lane. */
 function createGardens(): Parts {
-    /** The front strip leaves the parking, the path, and the exit open. */
-    const beds: readonly (readonly [left: number, right: number])[] = [
-        [-0.45, 1.55],
-        [3.15, 3.93],
-    ];
-
     return [
-        ...beds.flatMap(([left, right]) => {
-            const width: number = right - left;
-            const x: number = (left + right) / 2;
-            const count: number = Math.round(width / 0.33);
-
-            return [
-                block(CURB, [width, 0.06, 0.34], [x, 0.03, -2.8]),
-                block(LAWN, [width - 0.06, 0.03, 0.28], [x, 0.06, -2.8]),
-                ...Array.from({ length: count }, (_, index) =>
-                    createBush(
-                        left + ((index + 0.5) * width) / count,
-                        -2.8,
-                        index,
-                    ),
-                ).flat(),
-            ];
+        ...createPlantingBed({
+            back: -1.19,
+            front: -1.65,
+            left: EMERGENCY_X - 0.46,
+            right: EMERGENCY_X + 0.46,
         }),
-        // Lawn with cypresses and bushes beside the ambulance lane.
-        block(CURB, [0.92, 0.06, 0.46], [EMERGENCY_X, 0.03, -1.42]),
-        block(LAWN, [0.86, 0.03, 0.4], [EMERGENCY_X, 0.06, -1.42]),
         ...[-0.28, 0.28].map((x) =>
             cylinder(
                 CYPRESS,
@@ -657,18 +643,8 @@ function createBush(x: number, z: number, index: number): Parts {
 
 /** Creates curbs, wheel stops, lamps, and benches. */
 function createParkingDetails(): Parts {
-    const edgeX: number = SITE_WIDTH / 2 - 0.03;
-    const edgeZ: number = SITE_DEPTH / 2 - 0.03;
-
     return [
-        ...[-1, 1].map((side) =>
-            block(
-                CURB,
-                [0.06, 0.07, SITE_DEPTH - 0.02],
-                [side * edgeX, 0.035, 0],
-            ),
-        ),
-        block(CURB, [SITE_WIDTH - 0.02, 0.07, 0.06], [0, 0.035, edgeZ]),
+        ...createSiteCurbs(MEDICAL_CENTER_GROUND),
         ...MEDICAL_CENTER_SPACES.map(({ side, x, z }) =>
             block(
                 CONCRETE,

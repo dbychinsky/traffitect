@@ -311,7 +311,7 @@ The last condition below is still open:
   parkings, and sidewalks.
   The shopping center faces Main Street with its parking behind it, and the sites
   of New Town leave room for the widest street.
-  Complete for the shopping center. Other buildings need separate requests.
+  Complete. Stage 022.21 extends it to whole towns.
 - 022.18: Five kinds of [small businesses](../features/small-businesses.md) with
   parkings stand along Main Street of New Town. Farm Supply has wider front
   parking, a static equipment display, and a service yard.
@@ -323,6 +323,10 @@ The last condition below is still open:
   asymmetric roads, and lanes that merge behind a junction share a green.
   Road edits plan signals again when needed, and every lane that enters a junction
   can leave it. All builds offer asymmetric roads. Complete.
+- 022.21: The surroundings of a town are one
+  [environment](../game-design/visual-style.md#city-environment): one ground
+  without green bases or site borders, curbs only where asphalt meets open ground,
+  and greenery for streets and blocks in New Town and Pine Creek. Complete.
 
 ### Highway stages
 

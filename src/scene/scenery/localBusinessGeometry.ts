@@ -32,8 +32,6 @@ import {
     measure,
 } from '#/scene/scenery/localBusinessParts';
 import {
-    BUSINESS_WALKWAY_DEPTH,
-    DINER_PORCH_DEPTH,
     createBusinessGround,
     createBusinessSurroundings,
     createGroceryGround,
@@ -56,6 +54,11 @@ import {
 } from '#/scene/scenery/shoppingCenterFacade';
 import { createPlanter } from '#/scene/scenery/shoppingCenterGeometry';
 import { createBench } from '#/scene/scenery/streetFurniture';
+import {
+    BUSINESS_WALKWAY_DEPTH,
+    DINER_PORCH_DEPTH,
+    TIMBER_YARD,
+} from '#/scenery/localBusinessGround';
 import {
     BUSINESS_SITES,
     type BusinessArea,
@@ -103,7 +106,6 @@ const RESTAURANT_TABLE_ROW_OFFSET: number = 0.06;
 
 function createBusiness(
     kind: LocalBusinessKind,
-    treeVariant: 0 | 1 | 2,
     building: Parts,
     isDiner: boolean = false,
 ): BufferGeometry {
@@ -118,7 +120,7 @@ function createBusiness(
         assembleModel([
             ...(kind === 'grocery-store'
                 ? createGrocerySurroundings(site)
-                : createBusinessSurroundings(site, treeVariant, kind, isDiner)),
+                : createBusinessSurroundings(site, isDiner)),
             ...building,
         ]),
     ]);
@@ -157,7 +159,6 @@ export function createGroceryStore(variant: number): BufferGeometry {
 
     return createBusiness(
         'grocery-store',
-        0,
         [
             ...createWalls(area, height - 0.1, PLASTER, {
                 color: wall,
@@ -299,7 +300,7 @@ export function createPharmacy(variant: number): BufferGeometry {
         right: -1.2,
     };
 
-    return createBusiness('pharmacy', 1, [
+    return createBusiness('pharmacy', [
         ...createWalls(area, eaves, wall),
         block(TRIM, [width + 0.2, 0.05, depth + 0.2], [x, eaves, z]),
         ...createHipRoof(
@@ -413,7 +414,6 @@ export function createFamilyRestaurant(variant: number): BufferGeometry {
 
     return createBusiness(
         'family-restaurant',
-        2,
         [
             ...createWalls(area, eaves, wall, { color: STONE, height: 0.24 }),
             ...createGable(roof, wall, {
@@ -662,14 +662,7 @@ export function createHardwareStore(variant: number): BufferGeometry {
             [x, area.back],
         ),
         ...[-0.35, 0.65].flatMap((ventZ) => createVent(x, 1.04, ventZ)),
-        ...(isFarm
-            ? []
-            : createTimberYard({
-                  back: area.back,
-                  front: area.front + 0.5,
-                  left: area.right + 0.04,
-                  right: 3.4,
-              })),
+        ...(isFarm ? [] : createTimberYard(TIMBER_YARD)),
         // Goods beside the door.
         ...[-0.36, 2.0].flatMap((goodsX, index) =>
             createDisplay(goodsX, area.front - 0.2, index + 1),
@@ -685,7 +678,7 @@ export function createHardwareStore(variant: number): BufferGeometry {
                   ),
               ),
           )
-        : createBusiness('hardware-store', 0, parts);
+        : createBusiness('hardware-store', parts);
 }
 
 interface ShopUnit {
@@ -724,7 +717,7 @@ export function createLocalShops(variant: number): BufferGeometry {
     const share: number = width / units.length;
     const roofY: number = 0.74;
 
-    return createBusiness('local-shops', 1, [
+    return createBusiness('local-shops', [
         ...createWalls(
             { ...area, front: area.front + 0.08 },
             roofY,

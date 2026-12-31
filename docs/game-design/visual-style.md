@@ -46,10 +46,11 @@ Do not write colours in components.
 
 | Area             | Direction                               | Tokens                                   |
 | ---------------- | --------------------------------------- | ---------------------------------------- |
-| Ground           | Muted sage meadow with broad patches    | `ground`                                 |
+| Ground, lawns    | One muted sage meadow, broad patches    | `ground`                                 |
 | Plants           | Two related greens                      | `foliageDark`, `foliageLight`            |
 | Asphalt          | Neutral mid-grey, slightly cool         | `roadAsphaltTint`                        |
 | Sidewalk, curb   | Warm light concrete                     | `roadSidewalk*`, `roadCurb*`             |
+| Paths, walkways  | Light concrete close to the sidewalk    | `sceneryWalk*`                           |
 | Depot            | Cream walls, teal roofs, orange accents | `depot*`                                 |
 | Road service     | Orange and cream                        | `depotAccent`, `serviceVehicle*`         |
 | Ordinary traffic | Ten friendly paints                     | `vehiclePaintColors`                     |
@@ -81,7 +82,7 @@ Do not write colours in components.
 Models use `miniatureMaterial`: matte, with vertex colours.
 Ordinary vehicles use `vehicleBodyMaterial.ts` instead.
 Asphalt keeps its scanned texture with softened relief.
-The ground has a small generated texture.
+The ground has a small generated texture in two layers of different size.
 Prefer vertex colours to a new texture.
 
 ## Building a Model
@@ -195,10 +196,45 @@ never add a draw call.
   lamps, signs, and decorative objects across different businesses.
   Preserve road clearance and adaptive landscaping when varying a site.
 
+## City Environment
+
+A town is one continuous environment, not a set of dioramas.
+Judge it from the height of a whole block and of the whole map.
+A model that looks complete in the asset gallery can still look wrong in a town.
+
+- **One ground.**
+  `GroundSurface` is the only grass of the scene.
+  A model never draws a lawn, a green base, or a grass colour of its own; it
+  leaves the ground open instead, also on the islands of a parking.
+  Shades of the ground belong to the map and ignore the edges of sites.
+- **No visible site edges.**
+  The bounds of a site exist only as data.
+  Nothing marks them: no curb, hedge, fence line, or change of colour.
+  A fence is right only around goods or machines.
+- **Curbs have a function.**
+  They separate asphalt from open ground, and paving from a bed of soil.
+  `createSiteCurbs` finds these edges, so do not place curbs around a site by hand.
+  A lawn beside a lawn or beside a walk has no curb.
+- **Greenery belongs to streets and blocks.**
+  Models contain only plants in beds, planters, and composed plazas.
+  [Adaptive landscaping](../features/adaptive-landscaping.md) grows everything
+  else across the edges of sites: informal trees along streets, groups between
+  buildings, and groves that become rare in the meadow.
+- **Groups and clearings, not rows.**
+  Mix sizes and kinds, let neighbouring trees share a kind, and leave open lawns.
+  Avoid equal distances and hedges around a building.
+  More trees do not repair a visible site edge.
+- **Continuous walks.**
+  Sidewalks, footpaths, garden paths, and walkways are light concrete and meet
+  without a gap, from the street to the door.
+  Brick is a local accent.
+
 ## Checklist for Visual Changes
 
 1. Compare the scene from the far, default, and closest camera, and on a phone
    viewport.
+   For scenery, also compare a whole block and the whole map, and look for edges
+   of sites that show.
 2. Check markings, signs, and signals in the light and in a shadow.
 3. Check valid and invalid editor previews on the ground.
 4. Compare the frame rate and draw calls with the previous version.
@@ -249,14 +285,17 @@ They added about 90 draw calls and, without a frame limit at 1600 by 900, about 
 ms to a median frame: 5.8 instead of 4.4 ms without traffic.
 With traffic, the frame rate stayed at the limit of 60 FPS.
 
+With the greenery of streets and blocks, measured on 2026-12-31 at 1500 by 950
+without traffic, New Town with about 590 and Pine Creek with about 1,760
+generated objects both ran at 55 FPS on the same graphics card.
+There is no measurement of the previous version under the same conditions.
+
 North Village has few vehicles, so the cost of the shadow map and the lit ground
 dominates there.
 
 ## Limitations
 
 - Physical phones were not tested; the phone view is an emulated viewport.
-- The ground texture repeats every 40 scene units, which can be noticed from the
-  highest camera.
 - The backs of generated signs are plain and dark.
 - Only maps with scenery, such as Pine Creek, have buildings and trees.
   The player cannot place them.

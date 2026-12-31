@@ -138,10 +138,7 @@ export const GROCERY_WASTE_YARD: BusinessArea = {
     right: -3.59,
 };
 
-const GROCERY_EDGE: number = 0.02;
 const GROCERY_SITE = BUSINESS_SITES['grocery-store'];
-const GROCERY_LEFT: number = -GROCERY_SITE.width / 2 + GROCERY_EDGE;
-const GROCERY_RIGHT: number = GROCERY_SITE.width / 2 - GROCERY_EDGE;
 
 /** The paved walk from the parking side to the rear entrance. */
 export const GROCERY_REAR_WALK: BusinessArea = {
@@ -150,63 +147,6 @@ export const GROCERY_REAR_WALK: BusinessArea = {
     left: GROCERY_REAR_DOOR_X - 0.55,
     right: GROCERY_SITE.aisleX - BUSINESS_AISLE_HALF_WIDTH,
 };
-
-/** Bounds of a rear row without the free space beside it. */
-function getGroceryRow(side: -1 | 1): BusinessArea {
-    const row = GROCERY_SITE.spaces.filter((space) => space.side === side);
-
-    return {
-        back: row[0].z + BUSINESS_SPACE_DEPTH / 2,
-        front: row[0].z - BUSINESS_SPACE_DEPTH / 2,
-        left: row[0].x - BUSINESS_SPACE_WIDTH / 2 - 0.05,
-        right: row[row.length - 1].x + BUSINESS_SPACE_WIDTH / 2 + 0.05,
-    };
-}
-
-const STORE_ROW: BusinessArea = getGroceryRow(-1);
-const OUTER_ROW: BusinessArea = getGroceryRow(1);
-
-/** The two lawns at the ends of the row behind the store. */
-export const GROCERY_ISLANDS: readonly BusinessArea[] = [
-    { ...STORE_ROW, left: GROCERY_LEFT, right: STORE_ROW.left },
-    {
-        ...STORE_ROW,
-        left: STORE_ROW.right,
-        // Cars turn in from the side way behind this row.
-        right: GROCERY_SITE.aisleX - BUSINESS_AISLE_HALF_WIDTH - 0.1,
-    },
-];
-
-/**
- * One lawn beside the side way, behind the outer row, and at both of its ends,
- * divided into areas that touch.
- */
-export const GROCERY_GARDEN: readonly BusinessArea[] = [
-    {
-        back: OUTER_ROW.front,
-        front: GROCERY_SITE_CENTER_Z - GROCERY_SITE_DEPTH / 2 + GROCERY_EDGE,
-        left: GROCERY_SITE.aisleX + BUSINESS_AISLE_HALF_WIDTH,
-        right: GROCERY_RIGHT,
-    },
-    {
-        back: GROCERY_REAR_PARKING_BACK,
-        front: OUTER_ROW.front,
-        left: OUTER_ROW.right,
-        right: GROCERY_RIGHT,
-    },
-    {
-        back: GROCERY_SITE_CENTER_Z + GROCERY_SITE_DEPTH / 2 - GROCERY_EDGE,
-        front: GROCERY_REAR_PARKING_BACK,
-        left: GROCERY_LEFT,
-        right: GROCERY_RIGHT,
-    },
-    {
-        back: GROCERY_REAR_PARKING_BACK,
-        front: OUTER_ROW.front,
-        left: GROCERY_LEFT,
-        right: OUTER_ROW.left,
-    },
-];
 
 /** Creates a row from the street to the back; accessible spaces come first. */
 function createRow(

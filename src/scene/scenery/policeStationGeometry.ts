@@ -18,7 +18,7 @@ import { createPoliceEmblem } from '#/scene/scenery/policeSignage';
 import { createFlagpole } from '#/scene/scenery/americanFlag';
 import { POLICE_FLAGPOLE } from '#/scene/scenery/sceneryFlag';
 import { createLettering } from '#/scene/scenery/signLettering';
-import { createBush, flat } from '#/scene/scenery/groundGeometry';
+import { flat } from '#/scene/scenery/groundGeometry';
 import {
     createAmbulanceSymbol,
     createArrow,
@@ -35,6 +35,16 @@ import {
     type PoliceStationSpace,
     type PoliceStationSpaceUse,
 } from '#/scenery/policeStationLayout';
+import {
+    POLICE_STATION_GROUND,
+    POLICE_STATION_PATH,
+} from '#/scenery/siteGround';
+import { shiftArea, type SiteArea, type SiteGround } from '#/scenery/siteArea';
+import { createRaisedPaving } from '#/scene/scenery/plazaPaving';
+import {
+    createSiteAsphalt,
+    createSiteCurbs,
+} from '#/scene/scenery/siteGroundGeometry';
 import { sceneColors } from '#/shared/theme/colors';
 
 /*
@@ -57,9 +67,6 @@ interface Block {
 
 const {
     ambulanceEmblem: BLUE,
-    foliageDark: HEDGE,
-    foliageLight: HEDGE_LIGHT,
-    foliageTrunk: WOOD,
     policeFascia: FASCIA,
     policeLettering: LETTERING,
     policePanelWhite: WHITE,
@@ -70,15 +77,12 @@ const {
     sceneryBrick: BRICK,
     sceneryConcrete: CONCRETE,
     sceneryGlass: GLASS,
-    sceneryLawn: LAWN,
-    sceneryLot: ASPHALT,
     sceneryTrim: TRIM,
     serviceMetal: METAL,
     serviceVehicleDark: ROOF,
     vehicleFront: LIGHT,
 } = sceneColors;
 
-const SITE_WIDTH: number = 7;
 const SITE_DEPTH: number = 8;
 const SITE_Z: number = -POLICE_STATION_PARKING_Z;
 const FRONT_Z: number = SITE_Z - SITE_DEPTH / 2;
@@ -103,15 +107,16 @@ const HALL_X: number = (HALL.left + HALL.right) / 2;
 /** The band and its columns stand in front of the glass. */
 const PORTICO_Z: number = -1.52;
 
-/** Half of the free way between the rows; the lawns continue their edges. */
-const DRIVE_HALF_WIDTH: number =
-    SPACES[SPACES.length - 1].x -
-    POLICE_STATION_SPACE_DEPTH / 2 -
-    POLICE_STATION_AISLE_X;
-const LAWN_RIGHT: number = POLICE_STATION_AISLE_X - DRIVE_HALF_WIDTH;
-const OUTER_LAWN_LEFT: number = POLICE_STATION_AISLE_X + DRIVE_HALF_WIDTH;
-const LAWN_BACK: number = -1.74;
-const PATH_WIDTH: number = 0.56;
+/** The ground in the coordinates of this model, like the spaces. */
+const GROUND: SiteGround = {
+    asphalt: POLICE_STATION_GROUND.asphalt.map(toModelArea),
+    covered: POLICE_STATION_GROUND.covered.map(toModelArea),
+    entrances: POLICE_STATION_GROUND.entrances.map(toModelArea),
+};
+
+function toModelArea(area: SiteArea): SiteArea {
+    return shiftArea(area, -POLICE_STATION_PARKING_Z);
+}
 
 /** Creates a police station with a parking for patrol cars and visitors. */
 export function createPoliceStation(): BufferGeometry {
@@ -121,7 +126,7 @@ export function createPoliceStation(): BufferGeometry {
             ...createBuilding(),
             ...createPortico(),
             ...createRoof(),
-            ...createLawns(),
+            ...createStreetSign(),
             ...createFlagpole(
                 POLICE_FLAGPOLE[0],
                 POLICE_FLAGPOLE[2] - POLICE_STATION_PARKING_Z,
@@ -134,7 +139,8 @@ export function createPoliceStation(): BufferGeometry {
 
 function createGround(): Parts {
     return [
-        flat(ASPHALT, [SITE_WIDTH - 0.04, SITE_DEPTH - 0.04], [0, SITE_Z]),
+        ...createSiteAsphalt(GROUND),
+        ...createRaisedPaving(POLICE_STATION_PATH),
         // One lane leads in on the right, and one leads out.
         flat(
             LINE,
@@ -413,67 +419,13 @@ function createRoof(): Parts {
     ];
 }
 
-/** Creates the lawns on both sides of the path to the doors. */
-function createLawns(): Parts {
-    const pathLeft: number = -2 - PATH_WIDTH / 2;
-    const pathRight: number = -2 + PATH_WIDTH / 2;
-    const edge: number = SITE_WIDTH / 2 - 0.06;
-    const depth: number = LAWN_BACK - FRONT_Z - 0.06;
-    const z: number = (LAWN_BACK + FRONT_Z) / 2 + 0.02;
-
+/** Creates a brick stand with a sign, as beside many public buildings. */
+function createStreetSign(): Parts {
     return [
-        block(
-            CONCRETE,
-            [PATH_WIDTH, 0.06, LAWN_BACK - FRONT_Z],
-            [-2, 0.03, (LAWN_BACK + FRONT_Z) / 2],
-        ),
-        ...(
-            [
-                [-edge, pathLeft],
-                [pathRight, LAWN_RIGHT],
-            ] as const
-        ).flatMap(([left, right]) => [
-            block(
-                CURB,
-                [right - left, 0.06, depth],
-                [(left + right) / 2, 0.03, z],
-            ),
-            block(
-                LAWN,
-                [right - left - 0.06, 0.03, depth - 0.06],
-                [(left + right) / 2, 0.06, z],
-            ),
-        ]),
-        // Green strip along the far side of the building.
-        block(LAWN, [0.24, 0.05, 6.6], [-3.3, 0.03, 1.8]),
-        ...[-0.4, 0.45, 1.3, 2.15, 3, 3.85, 4.7].flatMap((bushZ, index) =>
-            createBush(-3.3, bushZ, index),
-        ),
-        ...[-3.22, -2.9, -2.58].flatMap((x, index) =>
-            createBush(x, -1.92, index),
-        ),
-        ...[-1.4, -1.06, -0.3, 0].flatMap((x, index) =>
-            createBush(x, -1.9, index + 1),
-        ),
-        // Brick stand with a sign, as beside many public buildings.
-        block(BRICK, [0.62, 0.24, 0.12], [-1.28, 0.18, -2.4]),
-        block(CURB, [0.68, 0.04, 0.16], [-1.28, 0.32, -2.4]),
-        box(WHITE, [0.46, 0.13, 0.135], [-1.28, 0.19, -2.4]),
-        box(BLUE, [0.38, 0.05, 0.145], [-1.28, 0.19, -2.4]),
-        ...createBush(-0.08, -2.45, 2),
-        ...[0.36, 0.7, 0.98].flatMap((x, index) =>
-            createBush(x - 0.06, -1.95, index),
-        ),
-        ...createBush(0.82, -2.5, 1),
-        ...createTree(-2.95, -2.35),
-    ];
-}
-
-function createTree(x: number, z: number): Parts {
-    return [
-        cylinder(WOOD, 0.035, 0.6, [x, 0.36, z], 6, 'y', 0.025),
-        blob(HEDGE, [0.6, 0.56, 0.58], [x, 0.85, z]),
-        blob(HEDGE_LIGHT, [0.42, 0.38, 0.42], [x + 0.09, 1.02, z - 0.06]),
+        block(BRICK, [0.62, 0.24, 0.12], [-1.28, 0.12, -2.52]),
+        block(CURB, [0.68, 0.04, 0.16], [-1.28, 0.26, -2.52]),
+        box(WHITE, [0.46, 0.13, 0.135], [-1.28, 0.13, -2.52]),
+        box(BLUE, [0.38, 0.05, 0.145], [-1.28, 0.13, -2.52]),
     ];
 }
 
@@ -523,22 +475,8 @@ function createMast(x: number, z: number): Parts {
 
 /** Creates curbs, wheel stops, lamps, and signs. */
 function createParkingDetails(): Parts {
-    const edgeX: number = SITE_WIDTH / 2 - 0.03;
-    const edgeZ: number = SITE_DEPTH / 2 - 0.03;
-
     return [
-        ...[-1, 1].map((side) =>
-            block(
-                CURB,
-                [0.06, 0.07, SITE_DEPTH - 0.02],
-                [side * edgeX, 0.035, SITE_Z],
-            ),
-        ),
-        block(
-            CURB,
-            [SITE_WIDTH - 0.02, 0.07, 0.06],
-            [0, 0.035, SITE_Z + edgeZ],
-        ),
+        ...createSiteCurbs(GROUND),
         ...SPACES.map(({ side, x, z }) =>
             block(
                 CONCRETE,
@@ -546,18 +484,6 @@ function createParkingDetails(): Parts {
                 [x + side * (POLICE_STATION_SPACE_DEPTH / 2 - 0.05), 0.045, z],
             ),
         ),
-        // Lawn between the outer row and the street.
-        block(
-            CURB,
-            [3.44 - OUTER_LAWN_LEFT, 0.06, 0.98],
-            [(3.44 + OUTER_LAWN_LEFT) / 2, 0.03, -2.23],
-        ),
-        block(
-            LAWN,
-            [3.38 - OUTER_LAWN_LEFT, 0.03, 0.92],
-            [(3.44 + OUTER_LAWN_LEFT) / 2, 0.06, -2.23],
-        ),
-        ...[-2.52, -2.02].flatMap((z, index) => createBush(3.16, z, index)),
         ...[-2.27, 2.4].flatMap((z) => createLamp(3.34, z)),
         ...createLamp(0.12, -1.35),
     ];

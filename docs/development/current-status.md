@@ -116,8 +116,10 @@
 - Eight [small businesses](../features/small-businesses.md) of five kinds line Main
   Street of New Town. Farm Supply has front parking, a static equipment display,
   and a service yard. Visitors park there; emergency vehicles get no calls to them.
-- [Adaptive landscaping](../features/adaptive-landscaping.md) fills the land
-  around the shopping center and the small businesses and gives way to roads.
+- A town is one [environment](../game-design/visual-style.md#city-environment):
+  all sites share the ground of the map, and
+  [adaptive landscaping](../features/adaptive-landscaping.md) plants streets and
+  blocks across the edges of sites and gives way to roads.
   The editor rejects roads that would hit a building or a parking, or leave no
   room for a sidewalk. It protects road service depots as well.
 - The [upgrade mode](../features/road-editor.md#upgrading) of the road tool changes

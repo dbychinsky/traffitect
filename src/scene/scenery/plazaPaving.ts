@@ -1,5 +1,5 @@
 import type { BufferGeometry } from 'three';
-import { getModelDetail } from '#/scene/models/modelParts';
+import { block, getModelDetail } from '#/scene/models/modelParts';
 import { createPanel } from '#/scene/scenery/groundGeometry';
 import { sceneColors } from '#/shared/theme/colors';
 
@@ -27,6 +27,7 @@ const {
 } = sceneColors;
 
 /** The paving is almost as high as the sidewalk of a road. */
+const BASE_HEIGHT: number = 0.054;
 const CONCRETE_Y: number = 0.056;
 const JOINT_Y: number = 0.058;
 /** Brick lies on top of the concrete where both cover a place. */
@@ -86,6 +87,25 @@ export function createPlazaPaving(area: Area): readonly BufferGeometry[] {
             ),
         ),
     ];
+}
+
+/** Creates a slab under paving, whose sides show beside the open ground. */
+export function createPavingBase({
+    back,
+    front,
+    left,
+    right,
+}: Area): BufferGeometry {
+    return block(
+        sceneColors.roadCurbTop,
+        [right - left, BASE_HEIGHT, back - front],
+        [(left + right) / 2, BASE_HEIGHT / 2, (front + back) / 2],
+    );
+}
+
+/** Creates concrete paving on its own slab. */
+export function createRaisedPaving(area: Area): readonly BufferGeometry[] {
+    return [createPavingBase(area), ...createPlazaPaving(area)];
 }
 
 /** Creates muted brick pavers, each course shifted by half a brick. */

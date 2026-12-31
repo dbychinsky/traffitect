@@ -196,11 +196,16 @@ export function getSceneryPolygon(object: SceneryObject): readonly RoadPoint[] {
 }
 
 /** Returns the footprint of an appearance without changing other variants. */
-export function getSceneryFootprint(
-    { kind, variant }: Pick<SceneryObject, 'kind' | 'variant'>,
-): MapFootprint {
+export function getSceneryFootprint({
+    kind,
+    variant,
+}: Pick<SceneryObject, 'kind' | 'variant'>): MapFootprint {
     return kind === 'hardware-store' && variant === 1
-        ? { width: FARM_SUPPLY_SITE.width, depth: FARM_SUPPLY_SITE.depth, centerZ: FARM_SUPPLY_SITE.centerZ }
+        ? {
+              width: FARM_SUPPLY_SITE.width,
+              depth: FARM_SUPPLY_SITE.depth,
+              centerZ: FARM_SUPPLY_SITE.centerZ,
+          }
         : SCENERY_KINDS[kind].footprint;
 }
 

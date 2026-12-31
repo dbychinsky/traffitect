@@ -58,7 +58,7 @@ vehicle data.
   the part renders again when the road network changes, for example after Undo.
 - `useResourceDisposal` releases memoized geometries that are passed to R3F
   through props, because R3F does not dispose them.
-- `GroundSurface` renders the meadow, and `SceneLighting` contains the sky light
+- `GroundSurface` renders the meadow, which is the only grass of the scene, and `SceneLighting` contains the sky light
   and the sun.
   Its shadow area follows the camera; `shadowView.ts` calculates it.
 - `src/scene/models/modelParts.ts` provides the softened parts and the one matte
@@ -864,8 +864,9 @@ vehicle data.
 - `src/scene/scenery/` contains the models and renders them as instanced meshes
   with [levels of detail](./level-of-detail.md).
 - `src/scenery/territory.ts` and `src/scenery/landscape.ts` connect scenery with
-  roads: they protect buildings and calculate the landscaping, which is not
-  stored. See [Adaptive Landscaping](../features/adaptive-landscaping.md).
+  roads: they protect buildings and calculate the greenery, which is not stored.
+  `src/scenery/siteGround.ts` describes the asphalt and the walks of sites for the
+  models and for the greenery. See [Adaptive Landscaping](../features/adaptive-landscaping.md).
 - See [Pine Creek](../features/pine-creek.md) and
   [Map Files](../features/map-files.md#scenery).
 
