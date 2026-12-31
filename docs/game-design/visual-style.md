@@ -189,6 +189,11 @@ never add a draw call.
 - All objects with the same kind and variant are one instanced mesh.
 - Set a house back from the sidewalk, and vary trees by kind, size, and
   distance.
+- Commercial buildings share technical components, materials, and construction
+  rules, but each business needs an identity that fits its purpose.
+  Do not repeat an entire site layout or the same arrangement of parking, trees,
+  lamps, signs, and decorative objects across different businesses.
+  Preserve road clearance and adaptive landscaping when varying a site.
 
 ## Checklist for Visual Changes
 

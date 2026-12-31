@@ -10,6 +10,7 @@ import type { RoadMarkingPath } from '#/roads/markings/roadMarkings';
 import type { RoadMarkingStandard } from '#/roads/markings/roadMarkingStandards';
 import type { JunctionBoundarySegment } from '#/roads/roadGeometryTypes';
 import {
+    calculatePathProgresses,
     offsetPoint,
     isFiniteRoadPoint,
     smoothStep,
@@ -139,6 +140,44 @@ export function createTransitionDividerPath(
     return normalizeRoadPath(dividerPoints);
 }
 
+/**
+ * Returns the line between two lanes of one travel direction, from the place
+ * where the pavement is wide enough for the outer lane.
+ *
+ * `laneBoundary` counts lanes from the centre line. The function returns null
+ * when no road of the join has a lane outside that line.
+ */
+export function createLaneDropDividerPath(
+    points: readonly RoadPoint[],
+    startLaneCount: number,
+    endLaneCount: number,
+    laneBoundary: number,
+    offset: number,
+): RoadMarkingPath | null {
+    const path: readonly RoadPoint[] = offsetRoadPath(points, offset);
+    const length: number = calculateRoadPathLength(path);
+    const hasLaneAtStart: boolean = startLaneCount > laneBoundary;
+    const hasLaneAtEnd: boolean = endLaneCount > laneBoundary;
+
+    if (hasLaneAtStart && hasLaneAtEnd) {
+        return createMarkingPath(path, 0, length);
+    }
+    if (!hasLaneAtStart && !hasLaneAtEnd) {
+        return null;
+    }
+
+    // Half of the outer lane is open at this progress.
+    const openProgress: number = Math.min(
+        1,
+        (laneBoundary + 0.5 - Math.min(startLaneCount, endLaneCount)) /
+            Math.abs(endLaneCount - startLaneCount),
+    );
+
+    return hasLaneAtEnd
+        ? createMarkingPath(path, length * openProgress, length)
+        : createMarkingPath(path, 0, length * (1 - openProgress));
+}
+
 export function createTransitionEdgePath(
     points: readonly RoadPoint[],
     startProfile: RoadProfile,
@@ -149,7 +188,9 @@ export function createTransitionEdgePath(
     const progresses: readonly number[] = calculatePathProgresses(points);
     const [startOffset, endOffset] = [startProfile, endProfile].map((profile) =>
         getEdgeLineOffset(
-            getRoadWidth(profile) / 2,
+            side === -1
+                ? getRoadProfileDescriptor(profile).leftPavementOffset
+                : getRoadProfileDescriptor(profile).rightPavementOffset,
             getRoadProfileDescriptor(profile),
             standard.edgeInset,
         ),
@@ -226,25 +267,6 @@ export function getRoadPathPose(
     );
 
     return direction === null ? null : { direction, point: lastEndPoint };
-}
-
-function calculatePathProgresses(
-    points: readonly RoadPoint[],
-): readonly number[] {
-    const distances: number[] = [0];
-
-    for (let index: number = 1; index < points.length; index += 1) {
-        distances.push(
-            distances[index - 1] +
-                calculateDistance(points[index - 1], points[index]),
-        );
-    }
-
-    const pathLength: number = distances.at(-1) ?? 0;
-
-    return pathLength <= MINIMUM_PATH_LENGTH
-        ? distances.map(() => 0)
-        : distances.map((distance: number) => distance / pathLength);
 }
 
 function calculatePathDirection(

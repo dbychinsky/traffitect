@@ -8,13 +8,17 @@ import {
     foliage,
     getModelDetail,
 } from '#/scene/models/modelParts';
-import { createBush, flat } from '#/scene/scenery/groundGeometry';
+import { createBush, createPanel, flat } from '#/scene/scenery/groundGeometry';
 import {
     createArrow,
     createNoParkingZone,
     createWheelchairSymbol,
 } from '#/scene/scenery/parkingMarkings';
-import { createPlazaPaving, type Area } from '#/scene/scenery/plazaPaving';
+import {
+    createBrickPaving,
+    createPlazaPaving,
+    type Area,
+} from '#/scene/scenery/plazaPaving';
 import { createShoppingCenterBuilding } from '#/scene/scenery/shoppingCenterBuilding';
 import {
     createSignBoard,
@@ -62,6 +66,7 @@ const {
     scenerySand: PATH,
     scenerySoil: PLANTER,
     sceneryTrim: TRIM,
+    sceneryWalk: WALK,
     serviceMetal: METAL,
     serviceVehiclePaint: HATCH,
 } = sceneColors;
@@ -87,19 +92,47 @@ const {
     left: WALL_LEFT,
     right: WALL_RIGHT,
 } = SHOPPING_CENTER_BUILDING;
-/** The walkway along the shops begins here, behind the lawns. */
-const WALKWAY_FRONT: number = -3.16;
-/** Middle of the lawns between the street and the walkway. */
-const LAWN_Z: number = (WALKWAY_FRONT - EDGE_Z) / 2;
+/** The walkway along the shops begins here, behind the planting. */
+const WALKWAY_FRONT: number = -2.98;
+/** The planting and the terrace begin here, beside the sidewalk. */
+const PLANTING_FRONT: number = -EDGE_Z + 0.02;
 /** Paths from the street to the doors between the pavilions. */
 const FRONT_PATHS: readonly number[] = [-1.05, 1.78];
 const FRONT_PATH_WIDTH: number = 0.56;
-/** Left and right edge of each lawn; the terrace of the cafe is beside them. */
-const FRONT_LAWNS: readonly (readonly [left: number, right: number])[] = [
-    [-1.95, -1.36],
-    [-0.74, 1.47],
-    [2.09, OUTER_X],
+/** The terrace of the cafe ends here, beside the first planting. */
+const TERRACE_RIGHT: number = -1.95;
+
+/** Places for benches that are cut into the planting beside the walkway. */
+const BENCH_BAYS: readonly Area[] = [0.75, 3.05].map((x) => ({
+    back: WALKWAY_FRONT,
+    front: WALKWAY_FRONT - 0.3,
+    left: x - 0.3,
+    right: x + 0.3,
+}));
+const [MIDDLE_BAY, END_BAY] = BENCH_BAYS;
+/** Lawns before the shops; each one with a bay is divided around it. */
+const PLANTING: readonly (readonly Area[])[] = [
+    [createFrontArea(TERRACE_RIGHT, -1.36)],
+    createBayedPlanting(-0.74, 1.47, MIDDLE_BAY),
+    createBayedPlanting(2.09, OUTER_X, END_BAY),
 ];
+
+function createFrontArea(left: number, right: number): Area {
+    return { back: WALKWAY_FRONT, front: PLANTING_FRONT, left, right };
+}
+
+function createBayedPlanting(
+    left: number,
+    right: number,
+    bay: Area,
+): readonly Area[] {
+    return [
+        createFrontArea(left, bay.left),
+        { ...createFrontArea(bay.left, bay.right), back: bay.front },
+        createFrontArea(bay.right, right),
+    ];
+}
+
 /** Beds between the promenade and the side street. */
 const PROMENADE_BEDS: readonly (readonly [front: number, back: number])[] = [
     [-2.3, -1.5],
@@ -136,31 +169,30 @@ function createGround(): Parts {
             [OUTER_X * 2, EDGE_Z - 0.02 - PARKING_FRONT],
             [0, (EDGE_Z - 0.02 + PARKING_FRONT) / 2],
         ),
-        ...createPlazaPaving({
-            back: WALL_FRONT + 0.1,
-            front: WALKWAY_FRONT,
-            left: -OUTER_X,
-            right: OUTER_X,
+        ...FRONT_PATHS.flatMap((x) => {
+            const path: Area = {
+                back: WALKWAY_FRONT,
+                front,
+                left: x - FRONT_PATH_WIDTH / 2,
+                right: x + FRONT_PATH_WIDTH / 2,
+            };
+
+            return [
+                box(
+                    WALK,
+                    [FRONT_PATH_WIDTH, 0.05, WALKWAY_FRONT - front],
+                    [x, 0.028, (WALKWAY_FRONT + front) / 2],
+                ),
+                ...createPlazaPaving(path),
+            ];
         }),
-        ...createPlazaPaving({
-            back: WALKWAY_FRONT,
-            front,
-            left: -OUTER_X,
-            right: FRONT_LAWNS[0][0],
-        }),
-        ...FRONT_PATHS.map((x) =>
-            box(
-                PATH,
-                [FRONT_PATH_WIDTH, 0.05, WALKWAY_FRONT - front],
-                [x, 0.031, (WALKWAY_FRONT + front) / 2],
-            ),
-        ),
         ...createPlazaPaving({
             back: AISLE_FRONT - 0.03,
             front: WALL_FRONT + 0.1,
             left: -OUTER_X,
             right: WALL_LEFT + 0.05,
         }),
+        ...createBrickAreas(),
         // The way from the far row, a crossing, and the zone before the ramp.
         flat(
             PATH,
@@ -193,6 +225,33 @@ function createGround(): Parts {
         ),
         // The place before the gate for deliveries stays free.
         ...createNoParkingZone([2.45, 0.52], [0.96, 0.84], 9),
+    ];
+}
+
+/** Lays brick on the walkway along the shops, the terrace, and the bays. */
+function createBrickAreas(): Parts {
+    return [
+        ...createBrickPaving({
+            back: WALL_FRONT + 0.1,
+            front: WALKWAY_FRONT,
+            left: -OUTER_X,
+            right: OUTER_X,
+        }),
+        // Terrace of the cafe.
+        ...createBrickPaving({
+            back: WALKWAY_FRONT,
+            front: PLANTING_FRONT,
+            left: -OUTER_X,
+            right: TERRACE_RIGHT,
+        }),
+        ...BENCH_BAYS.flatMap(createBrickPaving),
+        // Beside the beds of the promenade.
+        ...createBrickPaving({
+            back: AISLE_FRONT - 0.06,
+            front: WALL_FRONT + 0.1,
+            left: -3.58,
+            right: -3.46,
+        }),
     ];
 }
 
@@ -259,8 +318,8 @@ function createWalkways(): Parts {
         // The terrace is a little higher than the lawn along the street.
         box(
             CONCRETE,
-            [OUTER_X + FRONT_LAWNS[0][0], 0.052, 0.02],
-            [(FRONT_LAWNS[0][0] - OUTER_X) / 2, 0.028, -EDGE_Z + 0.03],
+            [OUTER_X + TERRACE_RIGHT, 0.052, 0.02],
+            [(TERRACE_RIGHT - OUTER_X) / 2, 0.028, -EDGE_Z + 0.03],
         ),
         // Warning strip at the ramp.
         box(HATCH, [0.44, 0.012, 0.11], [0, 0.064, PARKING_FRONT - 0.09]),
@@ -301,8 +360,11 @@ function createWalkways(): Parts {
     ];
 }
 
+/** Top of the grass, a little above its curb. */
+const GRASS_Y: number = 0.087;
+
 /** Creates a lawn within a curb. */
-function createLawn({ back, front, left, right }: Area): Parts {
+export function createLawn({ back, front, left, right }: Area): Parts {
     const width: number = right - left;
     const depth: number = back - front;
     const x: number = (left + right) / 2;
@@ -311,6 +373,66 @@ function createLawn({ back, front, left, right }: Area): Parts {
     return [
         block(CURB, [width, 0.075, depth], [x, 0.0375, z]),
         block(LAWN, [width - 0.07, 0.03, depth - 0.07], [x, 0.072, z]),
+    ];
+}
+
+/**
+ * Creates one lawn from areas that touch without overlapping. No curb divides
+ * two areas; three areas must not meet at one point. The grass consists of flat
+ * sheets, because the sides of solid parts would show as lines between them.
+ */
+export function createJoinedLawn(areas: readonly Area[]): Parts {
+    return [
+        ...areas.flatMap(({ back, front, left, right }) => {
+            const width: number = right - left;
+            const depth: number = back - front;
+            const x: number = (left + right) / 2;
+            const z: number = (front + back) / 2;
+
+            return [
+                block(CURB, [width, 0.075, depth], [x, 0.0375, z]),
+                createPanel(
+                    LAWN,
+                    [width - 0.07, depth - 0.07],
+                    [x, GRASS_Y, z],
+                ),
+            ];
+        }),
+        ...areas.flatMap((first) =>
+            areas.flatMap((second) => createLawnJoint(first, second)),
+        ),
+    ];
+}
+
+/** Covers the curbs where the second area continues the first one. */
+function createLawnJoint(first: Area, second: Area): Parts {
+    const border: number = 0.035;
+    const isBeside: boolean = first.right === second.left;
+    if (!isBeside && first.back !== second.front) return [];
+
+    const start: number =
+        (isBeside
+            ? Math.max(first.front, second.front)
+            : Math.max(first.left, second.left)) + border;
+    const end: number =
+        (isBeside
+            ? Math.min(first.back, second.back)
+            : Math.min(first.right, second.right)) - border;
+    if (end <= start) return [];
+
+    const along: number = end - start;
+    const middle: number = (start + end) / 2;
+
+    return [
+        createPanel(
+            LAWN,
+            [isBeside ? 2 * border : along, isBeside ? along : 2 * border],
+            [
+                isBeside ? first.right : middle,
+                GRASS_Y,
+                isBeside ? middle : first.back,
+            ],
+        ),
     ];
 }
 
@@ -363,7 +485,7 @@ function createGardens(): Parts {
 }
 
 /** Creates a small tree that fits on a parking island. */
-function createTree(x: number, z: number, variant: 0 | 1 | 2): Parts {
+export function createTree(x: number, z: number, variant: 0 | 1 | 2): Parts {
     const [lower, upper] = (
         [
             [LEAVES, LEAVES_LIGHT],
@@ -417,7 +539,8 @@ function createParkingSign(x: number, z: number): Parts {
     ];
 }
 
-function createLamp(x: number, z: number, height: number): Parts {
+/** Creates a lamp for a parking. */
+export function createLamp(x: number, z: number, height: number): Parts {
     // A thinner post would disappear before its head does.
     const radius: number = getModelDetail() === 0 ? 0.014 : 0.023;
 
@@ -428,54 +551,65 @@ function createLamp(x: number, z: number, height: number): Parts {
     ];
 }
 
-/** Creates the lawns before the shops and the terrace of the cafe. */
+/** Creates the planting before the shops and the terrace of the cafe. */
 function createPlazaFurniture(): Parts {
     const lampZ: number = WALKWAY_FRONT - 0.1;
 
     return [
-        ...FRONT_LAWNS.flatMap(([left, right]) =>
-            createLawn({
-                back: WALKWAY_FRONT,
-                front: -EDGE_Z + 0.02,
-                left,
-                right,
-            }),
-        ),
+        ...PLANTING.flatMap(createJoinedLawn),
+        // Groups of different sizes rather than one row.
         ...(
             [
-                [-1.66, 2],
-                [-0.36, 0],
-                [1.08, 1],
-                [2.55, 0],
-                [3.62, 2],
+                [-1.66, -3.42, 2],
+                [-0.42, -3.48, 0],
+                [-0.08, -3.22, 1],
+                [2.42, -3.5, 0],
+                [3.6, -3.34, 2],
             ] as const
-        ).flatMap(([x, variant], index) =>
-            createTree(x, LAWN_Z + (index % 2 === 0 ? -0.05 : 0.07), variant),
-        ),
-        ...[-0.02, 0.72, 1.33, 2.24, 2.94, 3.3].flatMap((x, index) =>
-            createBush(x, LAWN_Z + (index % 2 === 0 ? -0.1 : 0.06), index),
-        ),
+        ).flatMap(([x, z, variant]) => createTree(x, z, variant)),
+        ...(
+            [
+                [-1.5, -3.14, 1],
+                [-1.78, -3.64, 0],
+                [-0.56, -3.16, 3],
+                [-0.14, -3.6, 2],
+                [0.2, -3.52, 1],
+                [1.2, -3.34, 0],
+                [1.32, -3.58, 2],
+                [2.26, -3.16, 3],
+                [2.72, -3.6, 1],
+                [3.4, -3.58, 0],
+                [3.82, -3.12, 2],
+            ] as const
+        ).flatMap(([x, z, index]) => createBush(x, z, index)),
         ...[-0.64, 1.38, 2.2].flatMap((x, index) =>
             createStreetLamp(x, lampZ, index),
         ),
-        // The benches stand at the walkway and face the shop windows.
-        ...[0.36, 3.1].flatMap((x) => [
-            ...createBench(x, WALKWAY_FRONT + 0.09),
-            cylinder(
-                DARK,
-                0.04,
-                0.13,
-                [x + 0.26, 0.125, WALKWAY_FRONT + 0.09],
-                8,
-                'y',
-            ),
-        ]),
-        ...createStreetClock(-3.78, -3.6),
+        // The benches stand in their bays and face the shop windows.
+        ...BENCH_BAYS.flatMap(({ left, right }) => {
+            const x: number = (left + right) / 2;
+
+            return [
+                ...createBench(x - 0.04, WALKWAY_FRONT - 0.14),
+                cylinder(
+                    DARK,
+                    0.04,
+                    0.13,
+                    [x + 0.22, 0.125, WALKWAY_FRONT - 0.14],
+                    8,
+                    'y',
+                ),
+            ];
+        }),
+        ...createStreetClock(-3.82, -3.66),
         ...(
             [
-                [-3.38, -3.45, AWNING_RED],
-                [-2.86, -3.38, CONTAINER],
-                [-2.34, -3.46, AWNING_RED],
+                [-3.42, -3.52, AWNING_RED],
+                [-2.87, -3.48, CONTAINER],
+                [-2.3, -3.53, AWNING_RED],
+                [-3.4, -3.02, CONTAINER],
+                [-2.84, -2.98, AWNING_RED],
+                [-2.28, -3.03, CONTAINER],
             ] as const
         ).flatMap(([x, z, color]) => createCafeTable(x, z, color)),
         // Board with the menu of the cafe.
@@ -485,7 +619,7 @@ function createPlazaFurniture(): Parts {
                 .translate(-1.68, 0.14, -2.7 + side * 0.022),
         ),
         ...[-0.46, 1.17].flatMap((x, index) =>
-            createPlanter(x, WALL_FRONT - 0.14, index + 1),
+            createPlanter(x, WALL_FRONT - 0.09, index + 1),
         ),
     ];
 }
@@ -570,7 +704,7 @@ function createCafeTable(x: number, z: number, color: string): Parts {
 }
 
 /** Creates a wooden box with a bush. */
-function createPlanter(x: number, z: number, index: number): Parts {
+export function createPlanter(x: number, z: number, index: number): Parts {
     return [
         block(PLANTER, [0.24, 0.1, 0.15], [x, 0.11, z]),
         ...createBush(x, z, index).map((part) =>

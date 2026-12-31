@@ -15,6 +15,7 @@ import type {
 import { validateProfileRoadStrip } from '#/roads/roadStripValidation';
 import { createRoadEndCapTriangles, getRoadEndCap } from '#/roads/roadEndCaps';
 import {
+    calculatePathProgresses,
     calculateDistance,
     crossProduct,
     subtractPoints,
@@ -599,25 +600,6 @@ function appendRoadStripTriangles(
             [startRight, endRight, endLeft],
         );
     }
-}
-
-function calculatePathProgresses(
-    points: readonly RoadPoint[],
-): readonly number[] {
-    const distances: number[] = [0];
-
-    for (let index: number = 1; index < points.length; index += 1) {
-        distances.push(
-            distances[index - 1] +
-                calculateDistance(points[index - 1], points[index]),
-        );
-    }
-
-    const pathLength: number = distances.at(-1) ?? 0;
-
-    return pathLength <= POINT_EQUALITY_EPSILON
-        ? distances.map(() => 0)
-        : distances.map((distance: number) => distance / pathLength);
 }
 
 function interpolateRoadWidth(

@@ -124,6 +124,23 @@ describe('canStartSiteMotion', () => {
         expect(canCross(-4, 0)).toBe(true);
         expect(canCross(2, 2)).toBe(true);
     });
+
+    it('checks a following road vehicle before a departure joins its lane', () => {
+        const candidate = createBody('a', [0, 1], [0, 0]);
+        const road = createRoad([createRoadVehicle(-1, 1)]);
+        const lanePose = { headingRadians: 0, position: { x: 0, z: 0 } };
+
+        expect(
+            canStartSiteMotion(candidate, { bodies: [], road }, { lanePose }),
+        ).toBe(false);
+        expect(
+            canStartSiteMotion(
+                { ...candidate, isArriving: true },
+                { bodies: [], road },
+                { lanePose },
+            ),
+        ).toBe(true);
+    });
 });
 
 describe('arrivals', () => {

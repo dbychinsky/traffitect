@@ -305,6 +305,8 @@ function mapVehicleTypes<Value>(
 ): Readonly<Record<VehicleTypeId, Value>> {
     const { ambulance, bus, coupe, hatchback, minivan, sedan, truck } =
         VEHICLE_TYPES;
+    const fireEngine = VEHICLE_TYPES['fire-engine'];
+    const ladderTruck = VEHICLE_TYPES['ladder-truck'];
     const policeSedan = VEHICLE_TYPES['police-sedan'];
     const policeSuv = VEHICLE_TYPES['police-suv'];
 
@@ -312,7 +314,9 @@ function mapVehicleTypes<Value>(
         ambulance: create(ambulance),
         bus: create(bus),
         coupe: create(coupe),
+        'fire-engine': create(fireEngine),
         hatchback: create(hatchback),
+        'ladder-truck': create(ladderTruck),
         minivan: create(minivan),
         'police-sedan': create(policeSedan),
         'police-suv': create(policeSuv),

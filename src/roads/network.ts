@@ -125,6 +125,21 @@ export type RemoveRoadSectionResult =
       };
 
 /**
+ * Reports a road section with a new profile or the reason why nothing changed.
+ */
+export type ChangeRoadSectionResult =
+    | {
+          readonly success: true;
+          readonly network: RoadNetwork;
+          /** The road that contains the changed section. */
+          readonly segment: RoadSegment;
+      }
+    | {
+          readonly success: false;
+          readonly error: 'invalid-segment' | 'same-profile';
+      };
+
+/**
  * Names the reasons why a road cannot be added to the network.
  */
 export type RoadNetworkError =
@@ -773,6 +788,150 @@ export function findRoadDirectionAtHit(
     return Math.atan2(direction.z, direction.x);
 }
 
+/** Length of road that one change of the profile covers, in scene metres. */
+export const ROAD_CHANGE_LENGTH: number = 8;
+/** A shorter rest has no room for a smooth change of the width. */
+const MINIMUM_UNCHANGED_LENGTH: number = 5;
+
+/**
+ * Returns the section around a point that a change of the profile covers, as
+ * progress along the road.
+ *
+ * The section reaches to the end of the road when only a short rest would
+ * remain there.
+ */
+export function getRoadChangeRange(
+    segment: RoadSegment,
+    points: readonly [RoadPoint, RoadPoint],
+    progress: number,
+): readonly [start: number, end: number] {
+    const length: number = calculateRoadSegmentPathLength(segment, points);
+    const center: number = calculateRoadDistanceAtProgress(
+        segment,
+        points,
+        progress,
+    );
+    const start: number = Math.max(
+        0,
+        Math.min(center - ROAD_CHANGE_LENGTH / 2, length - ROAD_CHANGE_LENGTH),
+    );
+    const end: number = Math.min(length, start + ROAD_CHANGE_LENGTH);
+
+    return [
+        start < MINIMUM_UNCHANGED_LENGTH
+            ? 0
+            : getRoadProgressAtDistance(segment, points, start),
+        length - end < MINIMUM_UNCHANGED_LENGTH
+            ? 1
+            : getRoadProgressAtDistance(segment, points, end),
+    ];
+}
+
+/**
+ * Returns the centre line of the section that a change of the profile covers.
+ */
+export function createRoadChangePath(
+    network: RoadNetwork,
+    hit: Pick<RoadSegmentHit, 'progress' | 'segmentId'>,
+): readonly RoadPoint[] | null {
+    const segment: RoadSegment | undefined = network.segments.find(
+        ({ id }) => id === hit.segmentId,
+    );
+    const points: readonly [RoadPoint, RoadPoint] | null =
+        segment === undefined
+            ? null
+            : resolveRoadSegmentPoints(network, segment);
+    if (segment === undefined || points === null) return null;
+
+    const [start, end] = getRoadChangeRange(segment, points, hit.progress);
+    const intervals: number = segment.controlPoint === undefined ? 1 : 24;
+
+    return Array.from({ length: intervals + 1 }, (_, index) =>
+        getRoadSegmentPointAtProgress(
+            segment,
+            points,
+            start + ((end - start) * index) / intervals,
+        ),
+    );
+}
+
+/**
+ * Gives a section of a road another profile. The rest of the road keeps its
+ * profile, and a neighbour with the new profile becomes one road with it.
+ */
+export function changeRoadSectionProfile(
+    network: RoadNetwork,
+    segmentId: RoadSegmentId,
+    pointerPoint: RoadPoint,
+    profile: RoadProfile,
+): ChangeRoadSectionResult {
+    const segment: RoadSegment | undefined = network.segments.find(
+        (item) => item.id === segmentId,
+    );
+    const points: readonly [RoadPoint, RoadPoint] | null =
+        segment === undefined
+            ? null
+            : resolveRoadSegmentPoints(network, segment);
+
+    if (segment === undefined || points === null) {
+        return { success: false, error: 'invalid-segment' };
+    }
+    if (segment.profile === profile) {
+        return { success: false, error: 'same-profile' };
+    }
+
+    const range = getRoadChangeRange(
+        segment,
+        points,
+        projectPointOntoRoadSegment(segment, points, pointerPoint).progress,
+    );
+    const insertion: MutableRoadInsertion = createMutableRoadInsertion(network);
+    const [startNodeId, endNodeId] = range.map(
+        (progress, index) =>
+            resolveProgressNode(
+                insertion,
+                index === 0 ? segment.startNodeId : segment.endNodeId,
+                getRoadSegmentPointAtProgress(segment, points, progress),
+                progress,
+            ).id,
+    );
+    const splits = [startNodeId, endNodeId]
+        .map((nodeId, index) => ({
+            nodeId,
+            segmentProgress: range[index],
+        }))
+        .filter(
+            ({ segmentProgress }) => segmentProgress > 0 && segmentProgress < 1,
+        );
+    if (splits.length > 0) {
+        replaceSegmentWithPieces(insertion, segment, splits);
+    }
+
+    const section: RoadSegment = insertion.segments.find(
+        (item) =>
+            item.startNodeId === startNodeId &&
+            item.endNodeId === endNodeId &&
+            item.profile === segment.profile,
+    )!;
+    removeSegmentFromInsertion(insertion, section.id, { ...section, profile });
+    joinSplitSegments(insertion, section);
+    const changedNetwork: RoadNetwork = createNetworkFromInsertion(insertion);
+    const changedId: RoadSegmentId | undefined = findNearestRoadSegment(
+        changedNetwork,
+        getRoadSegmentPointAtProgress(
+            segment,
+            points,
+            (range[0] + range[1]) / 2,
+        ),
+    )?.segmentId;
+
+    return {
+        success: true,
+        network: changedNetwork,
+        segment: changedNetwork.segments.find(({ id }) => id === changedId)!,
+    };
+}
+
 /**
  * Removes a fixed-length section from a segment toward its nearest node.
  */
@@ -1112,7 +1271,7 @@ function splitCrossedSegments(
 function replaceSegmentWithPieces(
     insertion: MutableRoadInsertion,
     segment: RoadSegment,
-    crossings: readonly ResolvedCrossing[],
+    crossings: readonly Pick<ResolvedCrossing, 'nodeId' | 'segmentProgress'>[],
 ): void {
     const points: readonly SegmentPoint[] = deduplicateSegmentPoints([
         { nodeId: segment.startNodeId, progress: 0 },

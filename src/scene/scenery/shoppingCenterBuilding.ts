@@ -148,7 +148,7 @@ function createMainBody(): Parts {
 }
 
 /** Creates a flat roof that lies behind a low wall with a dark cover. */
-function createRoof(bounds: Block, top: number, wall: string): Parts {
+export function createRoof(bounds: Block, top: number, wall: string): Parts {
     const { depth, width, x, z } = getCenter(bounds);
     const base: number = top - PARAPET_HEIGHT;
     const thickness: number = 0.07;
@@ -437,7 +437,7 @@ function createRoofEquipment(): Parts {
 }
 
 /** Creates a unit with two fans on a low frame. */
-function createAirConditioner(x: number, z: number, y: number): Parts {
+export function createAirConditioner(x: number, z: number, y: number): Parts {
     return [
         block(ROOF, [0.62, 0.04, 0.4], [x, y + 0.02, z]),
         block(CONCRETE, [0.58, 0.2, 0.36], [x, y + 0.13, z]),

@@ -407,13 +407,19 @@ describe('directed lane connectivity', () => {
             ]),
         );
 
-        expect(graph.connections).toHaveLength(1);
-        expectConnection(
-            graph,
-            'west-road:forward:0',
+        // Both lanes of the wider road begin here.
+        expect(graph.connections).toHaveLength(2);
+        for (const targetLaneId of [
             'east-road:forward:0',
-            'straight',
-        );
+            'east-road:forward:1',
+        ]) {
+            expectConnection(
+                graph,
+                'west-road:forward:0',
+                targetLaneId,
+                'straight',
+            );
+        }
     });
 
     it('uses deterministic lane-index mapping for mixed-width roads', () => {

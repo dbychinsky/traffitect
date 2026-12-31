@@ -8,7 +8,6 @@ import {
     type AsymmetricRoadProfile,
     type RoadProfile,
 } from '#/roads/model';
-import { isAsymmetricRoadToolsEnabled } from '#/config/asymmetricRoadFeature';
 import type { HudToolCategory, HudToolId } from '#/state/hudStore';
 import type { PavementWordEditorMode } from '#/state/roadEditorStore';
 
@@ -270,20 +269,11 @@ export function isHudAsymmetricRoadTool(
 
 /**
  * Returns tools available in a selected HUD category.
- *
- * Asymmetric road families are hidden when the development acceptance tools
- * are not enabled.
  */
 export function getHudTools(
     category: HudToolCategory,
 ): readonly HudToolDefinition[] {
-    const areAsymmetricRoadsEnabled: boolean = isAsymmetricRoadToolsEnabled();
-
-    return HUD_TOOLS.filter(
-        (tool) =>
-            tool.category === category &&
-            (areAsymmetricRoadsEnabled || !isHudAsymmetricRoadTool(tool.id)),
-    );
+    return HUD_TOOLS.filter((tool) => tool.category === category);
 }
 /**
  * Narrows an editor tool to a STOP or YIELD marking tool.

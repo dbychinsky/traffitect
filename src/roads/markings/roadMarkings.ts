@@ -1,5 +1,6 @@
 import {
     createMarkingPath,
+    createLaneDropDividerPath,
     createTransitionDividerPath,
     createTransitionEdgePath,
     freezePoint,
@@ -19,13 +20,13 @@ import {
 } from '#/roads/roadGeometry';
 import {
     getRoadProfileDescriptor,
+    getRoadProfileLaneCount,
     getRoadWidth,
     isAsymmetricRoadProfile,
     isOneWayRoadProfile,
     isWideRoadProfile,
     type RoadPoint,
     type RoadProfile,
-    type StandardRoadProfile,
 } from '#/roads/model';
 import {
     DEFAULT_ROAD_MARKING_STANDARD,
@@ -803,13 +804,6 @@ function buildJunctionMarkings(
     });
 
     if (startProfile !== endProfile) {
-        if (
-            isAsymmetricRoadProfile(startProfile) ||
-            isAsymmetricRoadProfile(endProfile)
-        ) {
-            return [];
-        }
-
         return buildProfileTransitionMarkings(
             parent,
             junction.nodeId,
@@ -1205,8 +1199,8 @@ function buildProfileTransitionMarkings(
     parent: RoadMarkingParent,
     junctionId: string,
     points: readonly RoadPoint[],
-    startProfile: StandardRoadProfile,
-    endProfile: StandardRoadProfile,
+    startProfile: RoadProfile,
+    endProfile: RoadProfile,
     standard: RoadMarkingStandard,
     additionalBoundarySets: readonly JunctionBoundarySet[] = [],
 ): readonly RoadMarking[] {
@@ -1238,8 +1232,13 @@ function buildProfileTransitionMarkings(
             additionalBoundarySets,
         );
     const transitionPresentation = standard.profileTransition;
+    const hasAsymmetricRoad: boolean =
+        isAsymmetricRoadProfile(startProfile) ||
+        isAsymmetricRoadProfile(endProfile);
     const centrePattern =
-        isWideRoadProfile(startProfile) || isWideRoadProfile(endProfile)
+        hasAsymmetricRoad ||
+        isWideRoadProfile(startProfile) ||
+        isWideRoadProfile(endProfile)
             ? transitionPresentation.wideCentrePattern
             : transitionPresentation.narrowCentrePattern;
     const centreMarking: RoadMarking | null =
@@ -1276,6 +1275,22 @@ function buildProfileTransitionMarkings(
                     [],
                     additionalBoundarySets,
                 );
+
+    if (hasAsymmetricRoad) {
+        return [
+            ...edgeMarkings,
+            ...(centreMarking === null ? [] : [centreMarking]),
+            ...buildLaneDropDividers(
+                parent,
+                junctionId,
+                path,
+                startProfile,
+                endProfile,
+                standard,
+            ),
+        ];
+    }
+
     const isWideAtStart: boolean = isWideRoadProfile(startProfile);
     const dividerMarkings: DashedRoadLineMarking[] = [];
 
@@ -1346,6 +1361,64 @@ function buildProfileTransitionMarkings(
     return centreMarking === null
         ? [...edgeMarkings, ...dividerMarkings]
         : [...edgeMarkings, centreMarking, ...dividerMarkings];
+}
+
+/**
+ * Draws the lane lines of both directions through a join with an asymmetric
+ * road. Lanes are counted from the centre line, which both roads share.
+ *
+ * A one-way road has no such line, so its lanes do not continue here.
+ */
+function buildLaneDropDividers(
+    parent: RoadMarkingParent,
+    junctionId: string,
+    path: readonly RoadPoint[],
+    startProfile: RoadProfile,
+    endProfile: RoadProfile,
+    standard: RoadMarkingStandard,
+): readonly DashedRoadLineMarking[] {
+    if (isOneWayRoadProfile(startProfile) || isOneWayRoadProfile(endProfile)) {
+        return [];
+    }
+    const start = getRoadProfileDescriptor(startProfile);
+    const end = getRoadProfileDescriptor(endProfile);
+
+    return (['backward', 'forward'] as const).flatMap((direction) => {
+        const startCount: number = getRoadProfileLaneCount(
+            startProfile,
+            direction,
+        );
+        const endCount: number = getRoadProfileLaneCount(endProfile, direction);
+        const side: number = direction === 'forward' ? 1 : -1;
+
+        return Array.from(
+            { length: Math.max(startCount, endCount) - 1 },
+            (_, index) => {
+                const boundary: number = index + 1;
+                const divider = createLaneDropDividerPath(
+                    path,
+                    startCount,
+                    endCount,
+                    boundary,
+                    side * boundary * Math.min(start.laneWidth, end.laneWidth),
+                );
+
+                return divider === null
+                    ? null
+                    : createDashedLineMarking(
+                          `junction:${junctionId}:profile-transition:${direction}:${boundary}`,
+                          parent,
+                          divider.points,
+                          divider.startDistance,
+                          divider.endDistance,
+                          'profile-transition',
+                          standard.profileTransition.dividerColor,
+                          standard,
+                          true,
+                      );
+            },
+        ).filter((marking) => marking !== null);
+    });
 }
 
 /** Tests for two one-way roads whose lanes continue each other. */
@@ -1721,8 +1794,8 @@ function buildProfileTransitionEdgeMarkings(
     parent: RoadMarkingParent,
     junctionId: string,
     path: readonly RoadPoint[],
-    startProfile: StandardRoadProfile,
-    endProfile: StandardRoadProfile,
+    startProfile: RoadProfile,
+    endProfile: RoadProfile,
     endDistance: number,
     standard: RoadMarkingStandard,
     additionalBoundarySets: readonly JunctionBoundarySet[] = [],
@@ -1758,8 +1831,8 @@ function createTransitionRoadEdgeMarkings(
     parent: RoadMarkingParent,
     junctionId: string,
     edgePath: readonly RoadPoint[],
-    startProfile: StandardRoadProfile,
-    endProfile: StandardRoadProfile,
+    startProfile: RoadProfile,
+    endProfile: RoadProfile,
     side: -1 | 1,
     index: number,
     endDistance: number,

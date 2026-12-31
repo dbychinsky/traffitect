@@ -4,6 +4,7 @@ The two ambulances of a medical center and the four patrol cars of a police
 station drive to calls and return to their spaces.
 Each service gets its own calls from the same rules.
 Two patrol cars also drive around the town all the time.
+The three trucks of the fire station have beacons, but they stay parked.
 
 ## Status
 
@@ -29,7 +30,8 @@ Implemented:
 Not implemented:
 
 - Siren sound.
-- Fire engines, speed checks, and pursuits.
+- Calls and routes for the [fire trucks](#fire-station).
+- Speed checks and pursuits.
 - Accidents, visible patients, and trips to a filling station.
   The vehicle only stands at the address for 7 seconds.
 
@@ -47,7 +49,27 @@ Not implemented:
   other visitors, and one red space where an ambulance stops.
 - Patrol cars leave by the same entrance as visitors.
 
+## Fire station
+
+- The station of New Town has three trucks of two types.
+  Two fire engines stand in the bays, and a ladder truck stands in the marked
+  space on the yard, beside the way to the gates.
+  All of them look to the street.
+- The fire engine has a pump panel, roller shutters, a hose bed, and a water
+  cannon.
+  The ladder truck has a ladder in two sections with a platform at its tip.
+- Both have red beacons on the cab and at the rear corners, and white lights.
+  The [asset gallery](./asset-gallery.md) shows them flashing.
+  In the game they are off, because beacons flash only on a call.
+- The trucks get no calls, have no routes, and never leave their spaces.
+  The small fire station of Pine Creek has no trucks.
+
 The rules below are the same for ambulances and patrol cars.
+At the fire station, both services can use the red emergency space.
+It is the second space from the station, and a vehicle backs out of it on a
+shorter way than in other lots, so it stays clear of the porch.
+Their approach and departure use waypoints beyond the entrance islands.
+These waypoints are specific to the station layout, not general obstacle avoidance.
 
 ## A call
 
@@ -168,6 +190,9 @@ and residents.
 - `src/scenery/fireStationLayout.ts` holds the layout of the fire station
   site.
 - `src/scene/vehicles/models/policeCarModel.ts` draws the patrol cars.
+- `src/scene/vehicles/models/fireTruckModel.ts` draws the fire trucks.
+  `firePumperEquipment.ts` and `fireLadderEquipment.ts` beside it add the parts
+  that differ.
 
 ## Limitations
 

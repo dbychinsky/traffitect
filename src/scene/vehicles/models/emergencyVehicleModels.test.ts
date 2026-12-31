@@ -6,7 +6,14 @@ import {
     type EmergencyVehicleModel,
 } from '#/scene/vehicles/models/emergencyVehicleModels';
 import { VEHICLE_GROUND_Y } from '#/scene/vehicles/models/vehicleBodyGeometry';
-import type { VehicleBodyStyleId } from '#/scene/vehicles/models/vehicleBodyStyles';
+import {
+    FIRE_TRUCK_BODY_STYLES,
+    type VehicleBodyStyleId,
+} from '#/scene/vehicles/models/vehicleBodyStyles';
+import {
+    FIRE_STATION_GATE_WIDTH,
+    LADDER_TRUCK_SPACE,
+} from '#/scenery/fireStationLayout';
 import {
     MEDICAL_CENTER_SPACE_DEPTH,
     MEDICAL_CENTER_SPACE_WIDTH,
@@ -19,7 +26,12 @@ import { VEHICLE_TYPES } from '#/traffic/vehicles/vehicleTypes';
 
 const LEVELS: readonly DetailLevel[] = [0, 1, 2];
 
+/** A fire engine stands in a bay, which is longer than any truck. */
+const BAY_DEPTH: number = 3;
+
 describe.each([
+    ['fire-engine', BAY_DEPTH, FIRE_STATION_GATE_WIDTH],
+    ['ladder-truck', LADDER_TRUCK_SPACE.depth, LADDER_TRUCK_SPACE.width],
     ['ambulance', MEDICAL_CENTER_SPACE_DEPTH, MEDICAL_CENTER_SPACE_WIDTH],
     ['police-sedan', POLICE_STATION_SPACE_DEPTH, POLICE_STATION_SPACE_WIDTH],
     ['police-suv', POLICE_STATION_SPACE_DEPTH, POLICE_STATION_SPACE_WIDTH],
@@ -52,10 +64,37 @@ describe.each([
 
     it('has beacons above the roof on both sides', () => {
         const { left, right } = getModel(id).createBeacons();
-        const roof: number = getBounds(getModel(id).createBody(2)).max.y;
+        // The ladder lies between the beacons and above them.
+        const roof: number =
+            id === 'ladder-truck'
+                ? VEHICLE_GROUND_Y +
+                  Math.max(
+                      ...FIRE_TRUCK_BODY_STYLES[id].sections.map(
+                          ({ top }) => top,
+                      ),
+                  )
+                : getBounds(getModel(id).createBody(2)).max.y;
 
         expect(getBounds(left).max.y).toBeGreaterThan(roof);
         expect(getBounds(left).min.z).toBeCloseTo(-getBounds(right).max.z);
+    });
+});
+
+describe('ladder truck', () => {
+    it('is taller than the fire engine and passes under a gate', () => {
+        const [engine, ladder] = (['fire-engine', 'ladder-truck'] as const).map(
+            (id) => {
+                const height: number =
+                    getBounds(getModel(id).createBody(0)).max.y -
+                    VEHICLE_GROUND_Y;
+                expect(height).toBeCloseTo(VEHICLE_TYPES[id].height, 1);
+
+                return height;
+            },
+        );
+
+        expect(ladder).toBeGreaterThan(engine + 0.08);
+        expect(ladder).toBeLessThan(0.76);
     });
 });
 

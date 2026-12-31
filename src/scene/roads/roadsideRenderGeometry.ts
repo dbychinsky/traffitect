@@ -6,6 +6,7 @@ import {
 } from 'three';
 import {
     difference,
+    intersection,
     type MultiPolygon,
     type Pair,
     type Polygon,
@@ -30,6 +31,8 @@ import {
     type RoadPoint,
 } from '#/roads/model';
 import type { RoadsideTreatment } from '#/roads/roadsideTreatment';
+import type { DrivewayAccess } from '#/scene/roads/drivewayAccess';
+import { SCENERY_KINDS } from '#/scenery/scenery';
 import { ROAD_ELEVATION } from '#/scene/roads/roadRenderGeometry';
 import {
     ROAD_CURB_TEXTURE_TILE_SIZE,
@@ -201,6 +204,7 @@ interface RoadsideGeometryBuilder {
 export function createRoadsideGeometry(
     layout: RoadPavementLayout,
     treatment: RoadsideTreatment,
+    accesses: readonly DrivewayAccess[] = [],
 ): BufferGeometry {
     const geometry: BufferGeometry = new BufferGeometry();
 
@@ -218,22 +222,40 @@ export function createRoadsideGeometry(
     const edgeFrames: PavementEdges = createPavementEdges(pavementUnion);
 
     if (treatment === 'sidewalk') {
+        const band = removeHighwaySides(
+            createSmoothedSidewalkPolygons(pavementUnion),
+            layout,
+            ROAD_SIDEWALK_WIDTH,
+        );
         appendSidewalkPolygons(
             builder,
-            removeHighwaySides(
-                createSmoothedSidewalkPolygons(pavementUnion),
-                layout,
+            lowerDrivewayCrossings(
+                builder,
+                band,
+                accesses,
+                edgeFrames,
                 ROAD_SIDEWALK_WIDTH,
+                ROAD_SIDEWALK_HEIGHT,
+                SIDEWALK_TOP_TEXTURE_TILE,
             ),
             edgeFrames,
         );
     } else {
+        const band = removeHighwaySides(
+            createPavementBandPolygons(pavementUnion, ROAD_CURB_WIDTH),
+            layout,
+            ROAD_CURB_WIDTH,
+        );
         appendCurbPolygons(
             builder,
-            removeHighwaySides(
-                createPavementBandPolygons(pavementUnion, ROAD_CURB_WIDTH),
-                layout,
+            lowerDrivewayCrossings(
+                builder,
+                band,
+                accesses,
+                edgeFrames,
                 ROAD_CURB_WIDTH,
+                ROAD_CURB_HEIGHT,
+                CURB_TOP_TEXTURE_TILE,
             ),
             edgeFrames,
         );
@@ -242,6 +264,73 @@ export function createRoadsideGeometry(
     setRoadsideGeometryAttributes(geometry, builder);
 
     return geometry;
+}
+
+function lowerDrivewayCrossings(
+    builder: RoadsideGeometryBuilder,
+    band: MultiPolygon,
+    accesses: readonly DrivewayAccess[],
+    edges: PavementEdges,
+    bandWidth: number,
+    height: number,
+    texture: TopTextureTile,
+): MultiPolygon {
+    if (band.length === 0 || edges.frames.length === 0) return band;
+    const cuts: Polygon[] = [];
+    for (const access of accesses) {
+        const projection = projectOntoPavementEdges(
+            edges,
+            access.object.position.x,
+            access.object.position.z,
+        );
+        const depth = SCENERY_KINDS[access.object.kind].footprint.depth;
+        if (
+            projection === null ||
+            projection.distance >
+                Math.hypot(access.width, depth) / 2 + bandWidth
+        )
+            continue;
+        const ring: Ring = access.corners.map(({ x, z }) => [x, z]);
+        ring.push(ring[0]);
+        cuts.push([ring]);
+    }
+    if (cuts.length === 0) return band;
+    const mask: MultiPolygon = runPolygonOperation(union, cuts);
+    const crossing: MultiPolygon = runPolygonOperation(intersection, [
+        band,
+        mask,
+    ]);
+    if (crossing.length === 0) return band;
+    const elevation = (point: RoadPoint): number =>
+        ROAD_ELEVATION +
+        height *
+            Math.min(
+                1,
+                (projectOntoPavementEdges(edges, point.x, point.z)?.distance ??
+                    bandWidth) / bandWidth,
+            );
+    for (const polygon of crossing) {
+        const contours = polygon
+            .map(createOpenContour)
+            .filter((contour) => contour.length >= 3);
+        if (contours.length === 0) continue;
+        appendPolygonTop(
+            builder,
+            contours,
+            ROAD_ELEVATION + height,
+            texture,
+            edges,
+            elevation,
+        );
+        appendPolygonFaces(
+            builder,
+            contours,
+            ROAD_ELEVATION + height,
+            ROAD_ELEVATION,
+            elevation,
+        );
+    }
+    return runPolygonOperation(difference, [band, mask]);
 }
 
 /** Cuts the band along highways out of the band of the complete network. */
@@ -1401,6 +1490,7 @@ function appendPolygonTop(
     elevation: number,
     textureTile: TopTextureTile,
     edgeFrames: PavementEdges,
+    heightAt?: (point: RoadPoint) => number,
 ): void {
     const outerContour: readonly RoadPoint[] = contours[0];
     const holeContours: readonly (readonly RoadPoint[])[] = contours.slice(1);
@@ -1450,7 +1540,13 @@ function appendPolygonTop(
         corners.forEach((corner: RoadPoint, index: number) => {
             const [u, v] = uvs[index];
 
-            appendRoadsideVertex(builder, corner, elevation, u, v);
+            appendRoadsideVertex(
+                builder,
+                corner,
+                heightAt?.(corner) ?? elevation,
+                u,
+                v,
+            );
         });
 
         appendNondegenerateTriangle(
@@ -1509,9 +1605,16 @@ function appendPolygonFaces(
     contours: readonly (readonly RoadPoint[])[],
     topElevation: number,
     baseElevation: number,
+    heightAt?: (point: RoadPoint) => number,
 ): void {
     for (const contour of contours) {
-        appendContourFaces(builder, contour, topElevation, baseElevation);
+        appendContourFaces(
+            builder,
+            contour,
+            topElevation,
+            baseElevation,
+            heightAt,
+        );
     }
 }
 
@@ -1520,6 +1623,7 @@ function appendContourFaces(
     contour: readonly RoadPoint[],
     topElevation: number,
     baseElevation: number,
+    heightAt?: (point: RoadPoint) => number,
 ): void {
     const topV: number =
         (topElevation - baseElevation) / ROAD_CURB_TEXTURE_TILE_SIZE;
@@ -1536,8 +1640,20 @@ function appendContourFaces(
 
         const endU: number = distanceAlongContour / ROAD_CURB_TEXTURE_TILE_SIZE;
 
-        appendRoadsideVertex(builder, start, topElevation, startU, topV);
-        appendRoadsideVertex(builder, end, topElevation, endU, topV);
+        appendRoadsideVertex(
+            builder,
+            start,
+            heightAt?.(start) ?? topElevation,
+            startU,
+            topV,
+        );
+        appendRoadsideVertex(
+            builder,
+            end,
+            heightAt?.(end) ?? topElevation,
+            endU,
+            topV,
+        );
         appendRoadsideVertex(builder, start, baseElevation, startU, 0);
         appendRoadsideVertex(builder, end, baseElevation, endU, 0);
         appendNondegenerateTriangle(

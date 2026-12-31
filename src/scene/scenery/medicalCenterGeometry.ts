@@ -11,6 +11,7 @@ import {
     type Vector,
 } from '#/scene/models/modelParts';
 import { createWindow } from '#/scene/scenery/buildingWindows';
+import { createLettering } from '#/scene/scenery/signLettering';
 import { createPanel, flat } from '#/scene/scenery/groundGeometry';
 import {
     createAmbulanceSymbol,
@@ -279,10 +280,22 @@ function createBuilding(): Parts {
         box(TRIM, [0.03, 0.42, 0.26], [EMERGENCY.left, 0.25, 0.1]),
         box(GLASS, [0.045, 0.36, 0.2], [EMERGENCY.left, 0.25, 0.1]),
         box(METAL, [0.06, 0.09, 0.015], [EMERGENCY.left, 0.25, 0.17]),
-        ...createSign([EMERGENCY_X, 0.66, EMERGENCY.front], 'front', 0.13),
         ...createSign([CLINIC_X, 0.605, CLINIC.front], 'front', 0.11),
         ...createSign([CLINIC.right, 0.89, 0.7], 'parking', 0.17),
+        ...createHangingFlag(),
         ...createRoofEquipment(),
+    ];
+}
+
+/** Hangs the flag from a short bracket beside the parking-side emblem. */
+function createHangingFlag(): Parts {
+    const z: number = 1.12;
+    const bracketY: number = 1.05;
+    const centerX: number = CLINIC.right + 0.125;
+
+    return [
+        box(METAL, [0.04, 0.1, 0.08], [CLINIC.right + 0.02, bracketY, z]),
+        box(METAL, [0.25, 0.018, 0.018], [centerX, bracketY, z]),
     ];
 }
 
@@ -420,6 +433,13 @@ function createCanopy(): Parts {
             ROOF,
             [CANOPY_WIDTH - 0.08, 0.02, depth - 0.08],
             [LOBBY_X, 0.805, z],
+        ),
+        box(ROOF, [1.34, 0.16, 0.05], [LOBBY_X, 0.895, CANOPY_FRONT + 0.105]),
+        ...createLettering(
+            'MEDICAL CENTER',
+            [LOBBY_X, 0.895, CANOPY_FRONT + 0.07],
+            1.25,
+            TRIM,
         ),
         ...[-1, 1].flatMap((side) => {
             const x: number = LOBBY_X + side * (CANOPY_WIDTH / 2 - 0.16);

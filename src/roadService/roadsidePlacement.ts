@@ -97,7 +97,8 @@ export function alignWithRoad(
     const halfExtent: number =
         (footprint.depth * Math.abs(Math.cos(offset)) +
             footprint.width * Math.abs(Math.sin(offset))) /
-        2;
+            2 -
+        (footprint.centerZ ?? 0) * Math.cos(offset);
     const minimumDistance: number =
         getRoadMaximumPavementOffset(profile) + ROAD_CLEARANCE + halfExtent;
 
@@ -138,7 +139,7 @@ export function alignWithRoad(
 export function overlapsRoad(
     network: RoadNetwork,
     pose: MapPose,
-    { depth, width }: MapFootprint,
+    { depth, width, centerZ = 0 }: MapFootprint,
 ): boolean {
     const layout: RoadRenderLayout = getRoadLayout(network);
     const columns: number = Math.ceil(width / CLEARANCE_SAMPLE_STEP);
@@ -149,7 +150,7 @@ export function overlapsRoad(
             const point: RoadPoint = toMapPoint(
                 pose,
                 (column / columns - 0.5) * width,
-                (row / rows - 0.5) * depth,
+                centerZ + (row / rows - 0.5) * depth,
             );
             if (
                 doesCircleIntersectRenderedPavement(

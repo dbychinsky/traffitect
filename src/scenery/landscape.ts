@@ -3,6 +3,8 @@ import type { RoadNetwork } from '#/roads/network';
 import type { RoadRenderLayout } from '#/roads/roadGeometryTypes';
 import { calculateDistance } from '#/roads/roadNetworkPrimitives';
 import { doesCircleIntersectRenderedPavement } from '#/roads/roadPavement';
+import { getDepotLotPolygon, type RoadServiceDepot } from '#/roadService/depot';
+import { resolveDepotDriveways } from '#/roadService/depotPlacement';
 import { getFootprintPolygon, toMapPoint } from '#/roadService/mapPose';
 import {
     doConvexShapesOverlap,
@@ -10,6 +12,7 @@ import {
 } from '#/roadService/roadsidePlacement';
 import {
     SCENERY_KINDS,
+    getSceneryFootprint,
     type SceneryKind,
     type SceneryObject,
 } from '#/scenery/scenery';
@@ -31,14 +34,12 @@ interface LandscapeStrip {
     readonly side: SiteSide;
 }
 
-type LandscapeItem = 'bench' | 'flower-bed' | 'shrub' | 'street-lamp' | 'tree';
+type LandscapeItem = 'shrub' | 'street-lamp' | 'tree';
 
-/** A place for rest with a bench and a lamp lies between groups of plants. */
+/** A lamp lights the street between groups of plants. */
 const STREET_ITEMS: readonly LandscapeItem[] = [
     'tree',
     'shrub',
-    'flower-bed',
-    'bench',
     'street-lamp',
     'tree',
     'shrub',
@@ -49,8 +50,32 @@ const GARDEN_ITEMS: readonly LandscapeItem[] = [
     'shrub',
     'shrub',
     'tree',
-    'flower-bed',
     'shrub',
+];
+
+/** Lawns and hedges are part of these sites, so the strips are narrow. */
+const BUSINESS_STRIPS: readonly LandscapeStrip[] = [
+    { depth: 1.35, items: STREET_ITEMS, side: 'front' },
+    { depth: 0.8, items: GARDEN_ITEMS, side: 'left' },
+    { depth: 0.8, items: GARDEN_ITEMS, side: 'right' },
+];
+const RESTAURANT_STRIPS: readonly LandscapeStrip[] = [
+    {
+        depth: 1.35,
+        items: ['tree', 'shrub', 'shrub', 'street-lamp', 'tree'],
+        side: 'front',
+    },
+    { depth: 0.8, items: ['tree', 'shrub', 'shrub'], side: 'left' },
+    { depth: 0.8, items: ['tree', 'shrub', 'shrub'], side: 'right' },
+];
+const GROCERY_STRIPS: readonly LandscapeStrip[] = [
+    {
+        depth: 1.35,
+        items: ['shrub', 'shrub', 'tree', 'shrub', 'tree', 'shrub'],
+        side: 'front',
+    },
+    { depth: 0.8, items: ['shrub', 'tree', 'shrub', 'shrub'], side: 'left' },
+    { depth: 0.8, items: ['tree', 'shrub', 'shrub'], side: 'right' },
 ];
 
 /** Sites with landscaping. Add a kind here to give it the same treatment. */
@@ -62,6 +87,11 @@ const LANDSCAPED_SITES: Partial<
         { depth: 1.45, items: GARDEN_ITEMS, side: 'left' },
         { depth: 1.2, items: GARDEN_ITEMS, side: 'right' },
     ],
+    'family-restaurant': BUSINESS_STRIPS,
+    'grocery-store': GROCERY_STRIPS,
+    'hardware-store': BUSINESS_STRIPS,
+    'local-shops': BUSINESS_STRIPS,
+    pharmacy: BUSINESS_STRIPS,
 };
 
 const TREE_KINDS: readonly SceneryKind[] = [
@@ -71,8 +101,6 @@ const TREE_KINDS: readonly SceneryKind[] = [
 ];
 /** Free radius around an item. The crown of a tree can hang over a path. */
 const ITEM_RADII: Readonly<Record<LandscapeItem, number>> = {
-    bench: 0.27,
-    'flower-bed': 0.46,
     shrub: 0.24,
     'street-lamp': 0.12,
     tree: 0.3,
@@ -83,9 +111,8 @@ const POSITION_JITTER: number = 0.14;
 const OFFSET_STEP: number = 0.12;
 const PATH_CLEARANCE: number = 0.08;
 const ITEM_GAP: number = 0.06;
-/** Tall items do not hide a crossing from drivers. */
+/** Plants and lamps do not hide a crossing from drivers. */
 const SIGHT_DISTANCE: number = 2;
-const LOW_ITEMS: ReadonlySet<LandscapeItem> = new Set(['bench', 'flower-bed']);
 
 /** Rotation of each side relative to the front. */
 const SIDE_ROTATIONS: Readonly<Record<SiteSide, number>> = {
@@ -103,27 +130,59 @@ interface PlacedItem {
  * Returns the objects of a map as they stand beside its current roads.
  *
  * Plants and street furniture on asphalt or on a sidewalk are left out, and the
- * free land around landscaped sites is filled. All other objects are unchanged.
+ * free land around landscaped sites is filled. The same applies to the lot and
+ * the driveways of a road service depot. All other objects are unchanged.
  */
 export function resolveLandscape(
     scenery: readonly SceneryObject[],
     network: RoadNetwork,
+    depots: readonly RoadServiceDepot[] = [],
 ): readonly SceneryObject[] {
     const layout: RoadRenderLayout = getRoadLayout(network);
-    const kept: readonly SceneryObject[] = scenery.filter(
-        ({ kind, position }) =>
-            !isRemovable(kind) ||
-            !doesCircleIntersectRenderedPavement(
-                layout,
-                position,
-                SIDEWALK_WIDTH,
+    const depotAreas: readonly (readonly RoadPoint[])[] = depots.flatMap(
+        (depot) => [
+            getDepotLotPolygon(depot),
+            ...resolveDepotDriveways(network, depot).map(
+                ({ gate, roadLeft, roadRight }) => [
+                    gate.left,
+                    gate.right,
+                    roadRight,
+                    roadLeft,
+                ],
             ),
+        ],
+    );
+    const kept: readonly SceneryObject[] = scenery.filter(
+        (object) =>
+            !isRemovable(object.kind) ||
+            (!doesCircleIntersectRenderedPavement(
+                layout,
+                object.position,
+                SIDEWALK_WIDTH,
+            ) &&
+                !overlapsArea(
+                    depotAreas,
+                    getFootprintPolygon(
+                        object,
+                        SCENERY_KINDS[object.kind].footprint,
+                    ),
+                )),
     );
     const placed: PlacedItem[] = [];
 
     for (const site of kept) {
-        for (const strip of LANDSCAPED_SITES[site.kind] ?? []) {
-            placeStrip(site, strip, { kept, layout, network, placed });
+        const strips =
+            site.kind === 'family-restaurant' && site.variant === 0
+                ? RESTAURANT_STRIPS
+                : (LANDSCAPED_SITES[site.kind] ?? []);
+        for (const strip of strips) {
+            placeStrip(site, strip, {
+                depotAreas,
+                kept,
+                layout,
+                network,
+                placed,
+            });
         }
     }
 
@@ -140,7 +199,15 @@ function isRemovable(kind: SceneryKind): boolean {
     );
 }
 
+function overlapsArea(
+    areas: readonly (readonly RoadPoint[])[],
+    polygon: readonly RoadPoint[],
+): boolean {
+    return areas.some((area) => doConvexShapesOverlap(area, polygon));
+}
+
 interface Surroundings {
+    readonly depotAreas: readonly (readonly RoadPoint[])[];
     readonly kept: readonly SceneryObject[];
     readonly layout: RoadRenderLayout;
     readonly network: RoadNetwork;
@@ -157,7 +224,8 @@ function placeStrip(
     { depth, items, side }: LandscapeStrip,
     surroundings: Surroundings,
 ): void {
-    const { footprint } = SCENERY_KINDS[site.kind];
+    const footprint = getSceneryFootprint(site);
+    const centerZ: number = footprint.centerZ ?? 0;
     const isFront: boolean = side === 'front';
     const length: number = isFront ? footprint.width : footprint.depth;
     const edge: number = (isFront ? footprint.depth : footprint.width) / 2;
@@ -187,12 +255,15 @@ function placeStrip(
                 position: toMapPoint(
                     site,
                     ...(isFront
-                        ? ([along, -away] as const)
-                        : ([side === 'left' ? -away : away, along] as const)),
+                        ? ([along, centerZ - away] as const)
+                        : ([
+                              side === 'left' ? -away : away,
+                              centerZ + along,
+                          ] as const)),
                 ),
-                // Furniture looks at the building; plants can have any angle.
+                // A lamp looks at the building; plants can have any angle.
                 rotationRadians:
-                    item === 'bench' || item === 'street-lamp'
+                    item === 'street-lamp'
                         ? site.rotationRadians + SIDE_ROTATIONS[side]
                         : getNoise(`${id}:angle`) * 2 * Math.PI,
                 variant: Math.floor(
@@ -219,7 +290,7 @@ function getItemKind(item: LandscapeItem, id: string): SceneryKind {
 function isFree(
     { position }: SceneryObject,
     item: LandscapeItem,
-    { kept, layout, network, placed }: Surroundings,
+    { depotAreas, kept, layout, network, placed }: Surroundings,
 ): boolean {
     const radius: number = ITEM_RADII[item];
     const area = getFootprintPolygon(
@@ -236,16 +307,20 @@ function isFree(
             position,
             radius + SIDEWALK_WIDTH,
         ) &&
-        (LOW_ITEMS.has(item) || !isNearJunction(network, position)) &&
+        !overlapsArea(depotAreas, area) &&
+        !isNearJunction(network, position) &&
         placed.every(
             (other) =>
                 calculateDistance(other.object.position, position) >
                 other.radius + radius + ITEM_GAP,
         ) &&
         kept.every((object) => {
-            const { category, footprint } = SCENERY_KINDS[object.kind];
+            const { category } = SCENERY_KINDS[object.kind];
+            const footprint = getSceneryFootprint(object);
             const reach: number =
-                Math.hypot(footprint.width, footprint.depth) + 2 * radius;
+                Math.hypot(footprint.width, footprint.depth) +
+                Math.abs(footprint.centerZ ?? 0) +
+                2 * radius;
 
             return (
                 calculateDistance(object.position, position) > reach ||

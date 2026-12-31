@@ -595,6 +595,12 @@ function RoadSettings({
     const selectRoadShape: (shape: RoadShape) => void = useRoadEditorStore(
         (state) => state.selectRoadShape,
     );
+    const isRoadUpgradeMode: boolean = useRoadEditorStore(
+        (state) => state.isRoadUpgradeMode,
+    );
+    const selectRoadUpgradeMode: () => void = useRoadEditorStore(
+        (state) => state.selectRoadUpgradeMode,
+    );
     const toggleOneWayRoad: () => void = useRoadEditorStore(
         (state) => state.toggleOneWayRoad,
     );
@@ -619,14 +625,26 @@ function RoadSettings({
                         <HudIconButton
                             ariaLabel="Straight construction"
                             icon="straight"
-                            isActive={selectedRoadShape === 'straight'}
+                            isActive={
+                                !isRoadUpgradeMode &&
+                                selectedRoadShape === 'straight'
+                            }
                             onClick={() => selectRoadShape('straight')}
                         />
                         <HudIconButton
                             ariaLabel="Curved construction"
                             icon="curved"
-                            isActive={selectedRoadShape === 'curved'}
+                            isActive={
+                                !isRoadUpgradeMode &&
+                                selectedRoadShape === 'curved'
+                            }
                             onClick={() => selectRoadShape('curved')}
+                        />
+                        <HudIconButton
+                            ariaLabel="Upgrade existing road"
+                            icon="road-type"
+                            isActive={isRoadUpgradeMode}
+                            onClick={selectRoadUpgradeMode}
                         />
                     </div>
                 </div>

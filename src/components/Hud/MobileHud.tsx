@@ -62,6 +62,9 @@ export function MobileHud(): ReactElement {
     const isRoadToolActive = useRoadEditorStore(
         (state) => state.isRoadToolActive,
     );
+    const isRoadConstructionActive: boolean = useRoadEditorStore(
+        (state) => state.isRoadToolActive && !state.isRoadUpgradeMode,
+    );
     const isRouteSelectionActive: boolean = useVehicleRoutingStore(
         (state) => state.selectionMode !== 'none',
     );
@@ -237,13 +240,15 @@ export function MobileHud(): ReactElement {
                 {isToolSelected && !isCatalogueVisible ? (
                     <RoadEditNotice layout="mobile" />
                 ) : null}
-                {isRoadToolActive &&
+                {isRoadConstructionActive &&
                 !isRouteSelectionActive &&
                 !isCatalogueVisible ? (
                     <MobileConstructionActions />
                 ) : null}
                 {isRouteSelectionActive ||
-                (!isRoadToolActive && isToolSelected && !isCatalogueVisible) ? (
+                (!isRoadConstructionActive &&
+                    isToolSelected &&
+                    !isCatalogueVisible) ? (
                     <MobileToolActions />
                 ) : null}
                 {(areSettingsVisible && isToolSelected) ||

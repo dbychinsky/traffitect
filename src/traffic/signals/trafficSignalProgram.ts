@@ -133,6 +133,18 @@ export function generateAutomaticSignalProgram(
         )
             ? approachGroups
             : null;
+    const mergingIds: ReadonlySet<LaneConnectionId> = new Set(
+        movements
+            .filter((movement) =>
+                movements.some(
+                    (other) =>
+                        isLaneMerge(movement, other, lanesById) &&
+                        getLaneIndex(movement, lanesById) >
+                            getLaneIndex(other, lanesById),
+                ),
+            )
+            .map(({ id }) => id),
+    );
     const groups: LaneConnectionId[][] = conventionalGroups
         ? conventionalGroups.map((group) =>
               group.map((movement) => movement.id),
@@ -151,7 +163,8 @@ export function generateAutomaticSignalProgram(
                         connectionId: movement.id,
                         kind:
                             conventionalGroups !== null &&
-                            movement.movement === 'left'
+                            (movement.movement === 'left' ||
+                                mergingIds.has(movement.id))
                                 ? ('permissive' as const)
                                 : ('protected' as const),
                     }),
@@ -277,7 +290,10 @@ function hasCompatibleApproachMovements(
 ): boolean {
     return movements.every((movement) =>
         movements.every((other) => {
-            if (!conflicts.get(movement.id)?.has(other.id)) {
+            if (
+                !conflicts.get(movement.id)?.has(other.id) ||
+                isLaneMerge(movement, other, lanesById)
+            ) {
                 return true;
             }
             if (movement.movement !== 'left' && other.movement !== 'left') {
@@ -295,6 +311,32 @@ function hasCompatibleApproachMovements(
             );
         }),
     );
+}
+
+/**
+ * Reports whether two lanes of one road lead into the same lane.
+ *
+ * They share a green, and the lane nearer to the centre gives way. Otherwise a
+ * road that is narrower behind the junction would need a phase for every lane.
+ */
+function isLaneMerge(
+    first: LaneConnection,
+    second: LaneConnection,
+    lanesById: ReadonlyMap<string, Lane>,
+): boolean {
+    return (
+        first.sourceLaneId !== second.sourceLaneId &&
+        first.targetLaneId === second.targetLaneId &&
+        lanesById.get(first.sourceLaneId)?.segmentId ===
+            lanesById.get(second.sourceLaneId)?.segmentId
+    );
+}
+
+function getLaneIndex(
+    movement: LaneConnection,
+    lanesById: ReadonlyMap<string, Lane>,
+): number {
+    return lanesById.get(movement.sourceLaneId)?.index ?? 0;
 }
 
 function createConflictFreeGroups(

@@ -5,9 +5,7 @@
 The 020.8.1a profile model is implemented.
 The wider 020.8.1 feature remains incomplete.
 Road networks accept asymmetric profiles.
-The road editor offers them in development builds only, for manual acceptance.
-Public production builds hide the construction tools and keep rejecting the
-profiles on import.
+The road editor and the map import offer them in all builds since 022.20.
 The 020.8.1b.4 road-section sidewalk and curb geometry checkpoint is complete.
 The 020.8.1b.5 asymmetric multi-road junction geometry checkpoint is complete.
 The 020.8.1b.6 development-only visual fixture checkpoint is complete.
@@ -16,7 +14,7 @@ The 020.8.1c.2 asymmetric junction lane connectivity checkpoint is complete.
 The 020.8.1c.2.1 asymmetric junction trajectory corrections are complete.
 The 020.8.1c.3 asymmetric road routing and vehicle simulation checkpoint is complete for the development fixtures only.
 The 020.8.1d.1 asymmetric road network and persistence integration checkpoint is complete at the model level.
-The 020.8.1d.2 asymmetric road construction tools checkpoint is complete for development builds.
+The 020.8.1d.2 asymmetric road construction tools checkpoint is complete.
 The 020.8.1d.7 mobile portrait and landscape browser acceptance checkpoint is
 complete for Chromium device emulation.
 The 020.8.1e.1 asymmetric longitudinal road-marking checkpoint is complete.
@@ -24,7 +22,6 @@ The 020.8.1e.2 asymmetric non-signalized traffic infrastructure checkpoint is
 complete.
 The development geometry page also displays signal placement on its asymmetric
 T-junction for support inspection.
-This fixture does not enable asymmetric signal installation in the editor.
 
 ## Profile model
 
@@ -394,8 +391,8 @@ remain unavailable for construction and import.
   the fixtures share it.
   No symmetric profile identifier replaces an asymmetric one.
 - `createAsymmetricFixtureLaneGraph` in `asymmetricFixtureLanes.ts` combines
-  all fixtures into one `LaneGraph` with 65 lanes, 34 effective connections and
-  34 validated trajectories.
+  all fixtures into one `LaneGraph` with 65 lanes, 35 effective connections and
+  35 validated trajectories.
   Fixture section IDs are unique, so lane and node IDs do not collide.
 - Junction right of way reads the road priority weight.
   `ROAD_PRIORITY_WEIGHTS` now covers asymmetric profiles and weighs every
@@ -407,7 +404,7 @@ remain unavailable for construction and import.
   Each effective connection that has a validated trajectory gets one route from
   the start of its source lane to the end of its target lane.
   Lanes that no such route covers get a whole-lane route.
-  The fixtures produce 60 routes: 34 connection routes and 26 lane routes.
+  The fixtures produce 60 routes: 35 connection routes and 25 lane routes.
   The order is deterministic (connection ID, then lane ID).
 - `AutomaticTrafficGenerator` has an optional `routePlan`.
   It spawns the plan in order and wraps around.
@@ -452,7 +449,7 @@ A 200 simulated second run with the default seed and the default fixed step
 | Vehicles spawned                                  | 133         |
 | Vehicles that reached their destination           | 127         |
 | Vehicles still driving                            | 6           |
-| Effective connections driven                      | 34 of 34    |
+| Effective connections driven                      | 35 of 35    |
 | Lanes driven                                      | 65 of 65    |
 | Physical vehicle overlaps                         | 0           |
 | Largest distance between two consecutive steps    | 0.0333      |
@@ -489,7 +486,7 @@ The lane and connection diagnostic overlays stay available.
 
 ### Supported movements
 
-All 34 automatic connections: straight, left and right movements between
+All 35 automatic connections: straight, left and right movements between
 lanes of the four asymmetric profiles, the one-way profile and the balanced
 two-lane and four-lane profiles, on straight, rotated and curved approaches.
 Vehicles also drive both directions of every standalone straight and curved
@@ -530,7 +527,7 @@ Asymmetric profiles are supported internal road network profiles.
 The checkpoint changes no player-facing behavior: the road catalogue offers no
 asymmetric entry, the toolbar has no orientation control, and the public JSON
 import rejects the profiles.
-The 020.8.1d.2 checkpoint exposes them in development builds.
+The 020.8.1d.2 checkpoint exposes them in the editor.
 
 ### Profile handling
 
@@ -593,9 +590,6 @@ Crosswalk stripes span the signed pavement boundaries.
 issue for a network without asymmetric profiles.
 Otherwise it reports:
 
-- `unsupported-profile-transition`: two roads of different profiles meet at a
-  node where only two roads meet, and one of the profiles is asymmetric.
-  Smooth transitions between unequal profiles are not implemented.
 - `invalid-road-strip`: the strip of an asymmetric road or of a road join is
   degenerate, inverted or self-intersecting, for example in a hairpin curve.
 - `invalid-junction`: a junction of three or more roads that touches an
@@ -610,15 +604,12 @@ The issues are used at three places and each rejects the whole change:
   `unsupported-profile-geometry` and the road editor does not commit the road.
 - A road removal that would leave an issue does not change the network or the
   Undo history.
-- The development JSON import throws the message of the first issue.
+- The JSON import throws the message of the first issue.
 
 ### Persistence
 
-`parseRoadNetworkJson(json, options)` accepts the asymmetric identifiers only
-with `allowAsymmetricProfiles: true`.
-The public import buttons do not pass the option, so they reject the
-identifiers with an explicit message until the editor supports the profiles.
-An unknown identifier is rejected in both modes.
+`parseRoadNetworkJson` accepts the asymmetric identifiers and rejects unknown
+ones.
 The exported JSON stores the profile identifier as before, so the orientation
 survives a round trip.
 Imported networks with asymmetric profiles must pass
@@ -641,8 +632,7 @@ Curved paths use the shared offset and clipping pipeline, including junction,
 crosswalk, STOP, and YIELD termination.
 The existing longitudinal marking editor, persisted overrides, splitting, Undo,
 Redo, export, and import support asymmetric road lines.
-Unequal profile transitions are still unsupported, and the construction
-development gate remains enabled.
+Since 022.19, unequal profiles join with a smooth transition.
 
 ### Tests
 
@@ -658,21 +648,15 @@ development gate remains enabled.
   route completion for every connection.
 - `src/state/asymmetricNetworkEditing.test.ts`: construction, Undo and Redo,
   splitting, deletion and atomic rejection in the editor store.
-- `src/state/asymmetricNetworkPersistence.test.ts`: import gate, round trips,
+- `src/state/asymmetricNetworkPersistence.test.ts`: round trips,
   orientation, stable identifiers and rejected input.
 - `src/roads/asymmetricNetwork.fixture.ts` builds the test networks through the
   production network operations.
 
 ### Limitations
 
-- Asymmetric roads cannot be constructed or imported by players in a public
-  build; development builds expose them (020.8.1d.2).
-- Transitions between unequal profiles and joins of two roads with different
-  profiles are reported as unsupported.
 - Compact multi-road junctions with an asymmetric profile are reported as
   unsupported.
-- Pedestrian crossing signs, traffic signal heads, and signal admission are
-  still not adapted to asymmetric roads.
 - Mixed-profile junction interiors do not generate profile-transition
   markings when either side is asymmetric; each road approach clips its own
   longitudinal lines at the junction boundary.
@@ -683,24 +667,14 @@ development gate remains enabled.
 
 ## Asymmetric road construction tools (020.8.1d.2)
 
-The existing road editor exposes the four asymmetric profiles in development
-builds so that they can be accepted manually.
+The existing road editor exposes the four asymmetric profiles.
 Construction, preview, snapping, splitting, removal, Undo and Redo, export and
 import use the production road network, geometry, routing and simulation.
 No separate construction path exists.
 
 ### Availability
 
-`isAsymmetricRoadToolsEnabled` in `src/config/asymmetricRoadFeature.ts` returns
-`import.meta.env.DEV`.
-It gates two things:
-
-- the two catalogue entries (`getHudTools` omits them otherwise), and
-- the `allowAsymmetricProfiles` option of the map file import.
-
-A production build shows neither the tools nor accepts asymmetric JSON.
-The gate stays until the infrastructure compatibility checkpoint (020.8.1e) is
-complete.
+All builds offer the tools and import asymmetric roads since 022.20.
 The export (`Export roads` in the import and export tools, or
 `traffitect.exportNetwork()` in the console) writes asymmetric profile
 identifiers unchanged.
@@ -769,30 +743,23 @@ and above the construction actions on mobile.
 `describeRoadPreviewRejection` and `describeRoadRemovalRejection` in
 `src/state/roadEditMessages.ts` hold the wording.
 
-| Reason                         | Message                                                                                       |
-| ------------------------------ | --------------------------------------------------------------------------------------------- |
-| `duplicate-segment`            | These points are already joined by a road.                                                    |
-| `invalid-node`                 | The road cannot start or end at this point.                                                   |
-| `invalid-route`                | Vehicles could not drive along this road.                                                     |
-| `same-road-segment`            | A curve cannot start and end on the same road section.                                        |
-| `unsupported-profile-geometry` | Unsupported geometry: unequal road profiles cannot be joined here, or the curve is too tight. |
-| `unsupported-infrastructure`   | Traffic signals are not supported at junctions with asymmetric roads yet.                     |
-| `zero-length-segment`          | The road is too short.                                                                        |
+| Reason                         | Message                                                     |
+| ------------------------------ | ----------------------------------------------------------- |
+| `duplicate-segment`            | These points are already joined by a road.                  |
+| `invalid-node`                 | The road cannot start or end at this point.                 |
+| `invalid-route`                | Vehicles could not drive along this road.                   |
+| `same-road-segment`            | A curve cannot start and end on the same road section.      |
+| `unsupported-profile-geometry` | Unsupported geometry: the curve is too tight for this road. |
+| `zero-length-segment`          | The road is too short.                                      |
 
 A preview that is rejected uses the existing invalid preview color.
-A removal that would leave an unsupported join (`unsupported-profile-transition`,
-`invalid-road-strip` or `invalid-junction`) leaves the network and the Undo
+A removal that would leave an unsupported join (`invalid-road-strip` or `invalid-junction`) leaves the network and the Undo
 history unchanged and shows the matching message for six seconds
 (`roadEditNotice` in `roadEditorStore.ts`).
 
-`invalid-route` is an existing rule: every lane of a new road must be able to
-reach or be reached from the connected network.
-Some junction combinations leave one lane without a connection, for example a
-five-lane branch that meets a three-lane road.
-They are rejected for both orientations of the branch; try the other family or
-the other orientation of the through road.
-Roads of different profiles that meet in a two-road join are rejected on
-purpose: there are no automatic profile transitions.
+`invalid-route` is an existing rule: each direction of a new road needs a lane
+that can reach or be reached from the connected network.
+Drivers reach the other lanes of that direction by changing lanes.
 Build the through road first and add the branches afterwards; a branch splits
 the through road and the junction accepts mixed profiles.
 
@@ -804,13 +771,8 @@ For asymmetric roads the editor refuses or hides what would be misplaced:
 
 - The lane lines tool supports asymmetric longitudinal line selection and
   overrides through the existing profile-aware line identities.
-- Traffic signals cannot be created or enabled at a junction with an asymmetric
-  road (`generateAndEnableTrafficSignals` and `saveController` return an error).
-  `validateRoadConstruction` rejects an asymmetric road that would join a
-  signalized junction (`unsupported-infrastructure`), and the development import
-  rejects an enabled controller at such a junction.
-- Pedestrian crossing signs are not built for a crosswalk on an asymmetric
-  segment, because their position uses the balanced pavement edge.
+- Traffic signals and pedestrian crossing signs work on asymmetric roads since
+  022.20, see [Traffic Lights](../features/traffic-lights.md).
 - Crosswalk stripes, STOP and YIELD signs, stop lines, pavement words and
   lane-use control signs derive their positions from the physical lanes or the
   signed boundaries and are not guarded.
@@ -836,11 +798,9 @@ Run `npm run dev` and open the printed URL.
    clicks (start, curve direction, end).
    The orientation stays the same.
 5. Select "Two-lane" and start a road at the end of an asymmetric road.
-   The preview turns red and the message "Unsupported geometry…" appears.
-   Press `Escape`.
+   The width changes smoothly between the two roads.
 6. Cross an asymmetric road with a two-lane road to create a T- or X-junction.
-   Select "Remove road section" and remove a section next to a junction that
-   joins unequal profiles to see the removal message.
+   Select "Remove road section" and remove a section next to the junction.
    Use Undo and Redo in the History panel.
 7. Open the Traffic window, switch to automatic traffic and check that vehicles
    drive on the asymmetric roads and through the junction.
@@ -855,7 +815,7 @@ Run `npm run dev` and open the printed URL.
 ### Tests
 
 - `src/components/Hud/asymmetricRoadTools.test.tsx`: catalogue entries,
-  orientation resolution, icons, the production gate, desktop and mobile
+  orientation resolution, icons, desktop and mobile
   controls, rejection notice and the development import.
 - `src/state/asymmetricRoadTools.test.ts`: reversal, one-way restriction,
   straight and curved switching, preview and committed profile consistency,
@@ -867,15 +827,10 @@ Run `npm run dev` and open the printed URL.
 
 ### Limitations
 
-- The tools are available in development builds only.
 - Asymmetric roads show US longitudinal lane, opposing-direction, and edge
   markings. Other infrastructure restrictions remain as listed above.
-- Pedestrian crossing signs and signal heads are not supported on asymmetric
-  roads (see the guards above).
-- Roads of different profiles cannot be joined in a two-road join and no
-  automatic transition exists.
-- Lane connectivity can leave a lane without a connection in some mixed
-  junctions; the editor rejects those roads as `invalid-route`.
+- A lane that leaves a junction can have no connection of its own, for example the
+  middle one of three lanes on a side road. Drivers use it after a lane change.
 - The preview does not draw a strip for an asymmetric hairpin.
 - The visual check of the preview was done in a desktop browser window of about
   1264 by 543 pixels.
@@ -1002,9 +957,8 @@ marking geometry before and after commit.
 
 ![Committed asymmetric longitudinal markings](./images/asymmetric-markings-A18-committed.png)
 
-The development construction gate remains enabled.
-Signal heads, signal admission, and asymmetric profile transitions remain
-unsupported.
+Signal heads, signal admission, and asymmetric profile transitions followed in
+022.19 and 022.20.
 
 ## Non-signalized infrastructure (020.8.1e.2)
 
@@ -1041,11 +995,9 @@ The checked-in screenshots were visually inspected:
 
 ![Lane-use arrow editing on an asymmetric approach](./images/asymmetric-signs-A21-lane-use.png)
 
-The development construction gate remains enabled.
 Signal heads, signal poles, and signal admission are not part of this
 checkpoint.
-Unequal profile transitions and transition markings inside mixed-profile
-junctions remain unsupported.
+Transition markings inside mixed-profile junctions remain unsupported.
 Physical Android and iOS devices were not tested.
 
 ## Remaining work

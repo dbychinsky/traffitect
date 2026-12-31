@@ -320,9 +320,6 @@ vehicle data.
   lane graphs and the JSON persistence handle them.
   `src/roads/roadProfileSupport.ts` reports geometry that asymmetric profiles
   cannot represent.
-  Development builds offer the asymmetric profiles in the road catalogue and the
-  import (`src/config/asymmetricRoadFeature.ts`); public builds offer the
-  standard profiles only.
   See `docs/development/asymmetric-road-profiles-020-8-1.md`.
 - `src/traffic/lanes/laneTrajectories.ts` creates immutable physical connection
   paths with cubic Bezier curves that match lane endpoint tangents.
@@ -350,6 +347,10 @@ vehicle data.
   A node of exactly two roads is a bend or joint, not a junction: every lane
   continues into the next road with the same right-relative index, whatever the
   angle, so no lane of a bent four-lane road ends at the node.
+  At a junction, a lane that would get no movement turns beside its neighbour, for
+  example the middle one of three lanes at the end of a T-junction.
+  Where the road becomes wider, the lane next to the centre line also leads into
+  the lanes that begin there.
 - U-turns and lanes that enter a road against its travel direction are excluded.
 - The graph contains logical node transitions only.
   It also includes local physical paths for each constructible connection.

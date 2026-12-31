@@ -17,8 +17,41 @@ import {
 import { DEFAULT_ROAD_MARKING_STANDARD } from '#/roads/markings/roadMarkingStandards';
 import { createRoadRenderLayout } from '#/roads/roadGeometry';
 import { parseRoadNetworkJson } from '#/persistence/roadNetworkFile';
+import { sceneryAssets } from '#/assetGallery/registry/sceneryAssets';
+import { SCENERY_KINDS, type SceneryKind } from '#/scenery/scenery';
+import {
+    getSceneryModel,
+    getSceneryAsphaltModel,
+    getSceneryScale,
+} from '#/scene/scenery/sceneryGeometry';
+import { SCENARIOS } from '#/gameplay/scenarios';
+import {
+    getSceneryFlagMount,
+    getSceneryFlagpole,
+} from '#/scene/scenery/sceneryFlag';
+import { getAgriculturalModel } from '#/scene/scenery/agriculturalEquipment';
 
 describe('asset registry', () => {
+    it('offers the four reusable agricultural models and Farm Supply', () => {
+        expect(findAssets('agriculture').map(({ name }) => name)).toEqual([
+            'Compact tractor',
+            'Seeder',
+            'Agricultural trailer',
+            'Cultivator',
+        ]);
+        const tractor = findAssets('agriculture', 'tractor')[0];
+        expect(tractor.model.kind).toBe('lod');
+        if (tractor.model.kind !== 'lod')
+            throw new Error('Expected LOD model.');
+        expect(tractor.model.getModel(0)).toBe(getAgriculturalModel('tractor'));
+        const farm = findAssets('buildings-commercial', 'farm supply')[0];
+        expect(farm.model.kind).toBe('lod');
+        if (farm.model.kind !== 'lod')
+            throw new Error('Expected Farm Supply model.');
+        expect(farm.model.getModel(0)).toBe(
+            getSceneryModel('hardware-store', 1),
+        );
+    });
     it('gives every asset a unique id and a name', () => {
         expect(new Set(ASSETS.map(({ id }) => id)).size).toBe(ASSETS.length);
         expect(new Set(ASSETS.map(({ name }) => name)).size).toBe(
@@ -40,7 +73,7 @@ describe('asset registry', () => {
         expect(
             findAssets('all', ' STATION fire').map(({ name }) => name),
         ).toEqual(['Small fire station', 'Fire station']);
-        expect(findAssets('vehicles', 'fire')).toEqual([]);
+        expect(findAssets('vehicles', 'station')).toEqual([]);
         expect(findAssets('all', '')).toHaveLength(ASSETS.length);
     });
 
@@ -57,6 +90,59 @@ describe('asset registry', () => {
                 }
             }
         }
+    }, 10_000);
+
+    it('uses the map model and scale for every scenery kind and variant', () => {
+        for (const kind of Object.keys(SCENERY_KINDS) as SceneryKind[]) {
+            const asset = sceneryAssets.find(
+                ({ id }) => id === `scenery-${kind}`,
+            );
+            expect(asset).toBeDefined();
+            if (asset === undefined || asset.model.kind !== 'lod') {
+                throw new Error(`Missing scenery model for ${kind}`);
+            }
+            expect(asset.model.flagpole ?? null).toEqual(
+                getSceneryFlagpole(kind),
+            );
+            if (asset.model.flagpole) {
+                expect(asset.model.flagMount).toBe(getSceneryFlagMount(kind));
+            }
+            expect(asset.variantCount).toBe(
+                kind === 'hardware-store'
+                    ? 1
+                    : SCENERY_KINDS[kind].variantCount,
+            );
+            for (
+                let variant = 0;
+                variant <
+                (kind === 'hardware-store'
+                    ? 1
+                    : SCENERY_KINDS[kind].variantCount);
+                variant += 1
+            ) {
+                expect(asset.model.getModel(variant)).toBe(
+                    getSceneryModel(kind, variant),
+                );
+                expect(asset.model.getScale?.(variant)).toBe(
+                    getSceneryScale(kind, variant),
+                );
+                expect(asset.model.getAsphaltModel?.(variant)).toBe(
+                    getSceneryAsphaltModel(kind, variant),
+                );
+            }
+        }
+    });
+
+    it('identifies every bundled scenery instance and its gallery asset', () => {
+        for (const scenario of SCENARIOS) {
+            const ids = scenario.initialScenery.map(({ id }) => id);
+            expect(new Set(ids).size).toBe(ids.length);
+            for (const { kind } of scenario.initialScenery) {
+                expect(
+                    sceneryAssets.filter(({ id }) => id === `scenery-${kind}`),
+                ).toHaveLength(1);
+            }
+        }
     });
 
     it('creates a valid network for every road sample', () => {
@@ -66,9 +152,7 @@ describe('asset registry', () => {
 
             expect(network.segments).not.toHaveLength(0);
             // The parser rejects an invalid network.
-            const parsed = parseRoadNetworkJson(JSON.stringify(network), {
-                allowAsymmetricProfiles: true,
-            });
+            const parsed = parseRoadNetworkJson(JSON.stringify(network));
             expect(parsed).toMatchObject(network);
         }
     });

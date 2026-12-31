@@ -1,4 +1,8 @@
 import {
+    FIRE_ENGINE_SPACES,
+    LADDER_TRUCK_SPACE,
+} from '#/scenery/fireStationLayout';
+import {
     AMBULANCE_LANE_WAYPOINTS,
     AMBULANCE_UNLOADING_POINT,
     MEDICAL_CENTER_SPACES,
@@ -13,8 +17,8 @@ import { POLICE_STATION_SPACES } from '#/scenery/policeStationLayout';
 import type { SceneryObject } from '#/scenery/scenery';
 import type { VehicleTypeId } from '#/traffic/vehicles/vehicleTypes';
 
-/** Names the services that receive their own calls. */
-export type EmergencyServiceId = 'medical' | 'police';
+/** Names the services with vehicles of their own. */
+export type EmergencyServiceId = 'fire' | 'medical' | 'police';
 
 /**
  * Describes an emergency vehicle and the reserved space that it belongs to.
@@ -50,6 +54,8 @@ export function resolveEmergencyVehicles(
 ): readonly EmergencyVehicle[] {
     return scenery.flatMap((base) => {
         switch (base.kind) {
+            case 'fire-station-complex':
+                return createFireTrucks(base);
             case 'medical-center':
                 return createAmbulances(base, scenery);
             case 'police-station':
@@ -58,6 +64,33 @@ export function resolveEmergencyVehicles(
                 return [];
         }
     });
+}
+
+/**
+ * Returns two fire engines in the bays and a ladder truck on the yard.
+ *
+ * They look to the street. Without a way to it, they never leave their spaces.
+ */
+function createFireTrucks(base: SceneryObject): readonly EmergencyVehicle[] {
+    const trucks: readonly (readonly [
+        VehicleTypeId,
+        readonly [x: number, z: number],
+    ])[] = [
+        ...FIRE_ENGINE_SPACES.map((space) => ['fire-engine', space] as const),
+        ['ladder-truck', [LADDER_TRUCK_SPACE.x, LADDER_TRUCK_SPACE.z]],
+    ];
+
+    return trucks.map(([vehicleTypeId, space], index) => ({
+        baseId: base.id,
+        id: `${base.id}-fire-truck-${index + 1}`,
+        laneWaypoints: [],
+        parkingPose: createParkingPose(base, space, [0, -1]),
+        service: 'fire',
+        site: null,
+        spaceIndex: index,
+        unloadingPose: null,
+        vehicleTypeId,
+    }));
 }
 
 function createAmbulances(

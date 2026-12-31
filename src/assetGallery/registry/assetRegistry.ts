@@ -9,6 +9,7 @@ import { roadAssets } from '#/assetGallery/registry/roadAssets';
 import { sceneryAssets } from '#/assetGallery/registry/sceneryAssets';
 import { trafficControlAssets } from '#/assetGallery/registry/trafficControlAssets';
 import { vehicleAssets } from '#/assetGallery/registry/vehicleAssets';
+import { agriculturalAssets } from '#/assetGallery/registry/agriculturalAssets';
 
 /** Selects everything, one category, or one of its parts. */
 export type AssetFilter = 'all' | AssetCategoryId | AssetSubcategoryId;
@@ -20,6 +21,7 @@ const SUBCATEGORY_ORDER: readonly AssetSubcategoryId[] =
 
 /** Contains every model of the gallery in the order of the navigation. */
 export const ASSETS: readonly Asset[] = [
+    ...agriculturalAssets,
     ...vehicleAssets,
     ...sceneryAssets,
     ...roadAssets,

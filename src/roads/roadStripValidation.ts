@@ -4,7 +4,13 @@ import {
     type RoadProfileDefinition,
 } from '#/roads/model';
 import { calculatePathOffsetPoint } from '#/roads/roadGeometryPrimitives';
-import { crossProduct, subtractPoints } from '#/roads/roadNetworkPrimitives';
+import {
+    calculatePathProgresses,
+    crossProduct,
+    interpolateNumber,
+    smoothStep,
+    subtractPoints,
+} from '#/roads/roadNetworkPrimitives';
 
 /**
  * Identifies why a sampled profile strip cannot form a safe paved surface.
@@ -36,10 +42,13 @@ const EPSILON: number = 0.00000001;
 
 /**
  * Validates the exact sampled strip vertices and triangles used for rendering.
+ *
+ * With an end profile, the strip changes its width along the path.
  */
 export function validateProfileRoadStrip(
     points: readonly RoadPoint[],
     profile: RoadProfileDefinition,
+    endProfile: RoadProfileDefinition = profile,
 ): RoadStripValidation {
     if (
         points.some(
@@ -59,12 +68,17 @@ export function validateProfileRoadStrip(
         return { valid: false, reason: 'degenerate-path' };
     }
 
-    const descriptor = getRoadProfileDescriptor(profile);
-    const left = points.map((_, index) =>
-        calculatePathOffsetPoint(points, index, descriptor.leftBoundaryOffset),
+    const start = getRoadProfileDescriptor(profile);
+    const end = getRoadProfileDescriptor(endProfile);
+    const left = createStripBoundary(
+        points,
+        start.leftBoundaryOffset,
+        end.leftBoundaryOffset,
     );
-    const right = points.map((_, index) =>
-        calculatePathOffsetPoint(points, index, descriptor.rightBoundaryOffset),
+    const right = createStripBoundary(
+        points,
+        start.rightBoundaryOffset,
+        end.rightBoundaryOffset,
     );
     if (
         [...left, ...right].some(
@@ -91,6 +105,26 @@ export function validateProfileRoadStrip(
         }
     }
     return { valid: true };
+}
+
+function createStripBoundary(
+    points: readonly RoadPoint[],
+    startOffset: number,
+    endOffset: number,
+): readonly RoadPoint[] {
+    const progresses: readonly number[] = calculatePathProgresses(points);
+
+    return points.map((_, index) =>
+        calculatePathOffsetPoint(
+            points,
+            index,
+            interpolateNumber(
+                startOffset,
+                endOffset,
+                smoothStep(progresses[index]),
+            ),
+        ),
+    );
 }
 
 function distanceSquared(first: RoadPoint, second: RoadPoint): number {

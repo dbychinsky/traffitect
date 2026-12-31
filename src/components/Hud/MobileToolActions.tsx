@@ -117,6 +117,12 @@ function useMobileToolAction(): MobileToolAction | null {
     const isRoadRemovalToolActive: boolean = useRoadEditorStore(
         (state) => state.isRoadRemovalToolActive,
     );
+    const isRoadUpgradeActive: boolean = useRoadEditorStore(
+        (state) => state.isRoadToolActive && state.isRoadUpgradeMode,
+    );
+    const upgradeRoadAtPoint = useRoadEditorStore(
+        (state) => state.upgradeRoadAtPoint,
+    );
     const isLaneMovementToolActive: boolean = useRoadEditorStore(
         (state) => state.isLaneMovementToolActive,
     );
@@ -374,6 +380,22 @@ function useMobileToolAction(): MobileToolAction | null {
                 longitudinalMarkingAnchor === null
                     ? undefined
                     : cancelLongitudinalMarkingAnchor,
+        };
+    }
+
+    if (isRoadUpgradeActive) {
+        return {
+            canApply: hoveredRoadSegment !== null,
+            instruction:
+                hoveredRoadSegment === null
+                    ? 'Position a road section target'
+                    : 'Review the highlighted road section',
+            label: 'Upgrade road',
+            onApply: () => {
+                if (targetPoint !== null) {
+                    upgradeRoadAtPoint(targetPoint);
+                }
+            },
         };
     }
 

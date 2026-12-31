@@ -5,6 +5,7 @@ import type { SpeedLimitSignSize } from '#/roads/speedLimitSigns';
 import type { TrafficSignType } from '#/roads/trafficSigns';
 import type { DetailLevel } from '#/scene/lod/detailLevels';
 import type { LodModel } from '#/scene/lod/lodModel';
+import type { FlagMount } from '#/scene/scenery/sceneryFlag';
 import type { WorkZoneObjectKind } from '#/scene/roadService/workZone/workZoneObjectGeometry';
 import type { LaneMovementType } from '#/traffic/lanes/laneGraph';
 import type { TrafficSignalHeadIndication } from '#/traffic/signals/trafficSignalPlacement';
@@ -37,7 +38,10 @@ export type AssetModel =
     | {
           readonly kind: 'lod';
           readonly getModel: (variant: number) => LodModel;
+          readonly getAsphaltModel?: (variant: number) => LodModel | null;
           readonly getScale?: (variant: number) => number;
+          readonly flagpole?: readonly [x: number, y: number, z: number];
+          readonly flagMount?: FlagMount;
       }
     | { readonly kind: 'road'; readonly createNetwork: () => RoadNetwork }
     | {
@@ -91,6 +95,13 @@ export interface Asset {
 
 /** Lists the categories in the order of the navigation. */
 export const ASSET_CATEGORIES = [
+    {
+        id: 'agriculture',
+        label: 'Agricultural Equipment',
+        subcategories: [
+            { id: 'agriculture-equipment', label: 'Equipment' },
+        ],
+    },
     {
         id: 'vehicles',
         label: 'Vehicles',

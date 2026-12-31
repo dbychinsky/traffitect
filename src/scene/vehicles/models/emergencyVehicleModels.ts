@@ -4,6 +4,10 @@ import {
     createAmbulanceBeaconGeometries,
     createAmbulanceBodyGeometry,
 } from '#/scene/vehicles/models/ambulanceModel';
+import {
+    createFireTruckBeaconGeometries,
+    createFireTruckBodyGeometry,
+} from '#/scene/vehicles/models/fireTruckModel';
 import type { BeaconGeometries } from '#/scene/vehicles/models/emergencyLivery';
 import {
     createPoliceBeaconGeometries,
@@ -24,6 +28,16 @@ export const EMERGENCY_VEHICLE_MODELS: Readonly<
     ambulance: {
         createBeacons: createAmbulanceBeaconGeometries,
         createBody: createAmbulanceBodyGeometry,
+    },
+    'fire-engine': {
+        createBeacons: () => createFireTruckBeaconGeometries('fire-engine'),
+        createBody: (level) =>
+            createFireTruckBodyGeometry('fire-engine', level),
+    },
+    'ladder-truck': {
+        createBeacons: () => createFireTruckBeaconGeometries('ladder-truck'),
+        createBody: (level) =>
+            createFireTruckBodyGeometry('ladder-truck', level),
     },
     'police-sedan': {
         createBeacons: () => createPoliceBeaconGeometries('police-sedan'),

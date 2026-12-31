@@ -499,7 +499,7 @@ interface GableOptions {
 }
 
 /** Creates a pitched roof with wall-coloured triangles at both ends. */
-function createGable(
+export function createGable(
     roof: string,
     wall: string,
     { axis, center, eaves, height, length, span }: GableOptions,
@@ -538,7 +538,7 @@ function createGable(
 }
 
 /** Creates a roof that rises from all four sides. */
-function createHipRoof(
+export function createHipRoof(
     color: string,
     [x, z]: readonly [x: number, z: number],
     [width, depth]: readonly [width: number, depth: number],
@@ -659,7 +659,7 @@ function createGarageDoor(
 }
 
 /** Creates a sloped awning that hangs on a facade. */
-function createAwning(
+export function createAwning(
     color: string,
     [x, y, z]: readonly [x: number, y: number, z: number],
     width: number,

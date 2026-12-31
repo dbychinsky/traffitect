@@ -5,7 +5,7 @@ import {
     ROAD_SIDEWALK_HEIGHT,
     ROAD_SIDEWALK_WIDTH,
 } from '#/scene/roads/roadsideRenderGeometry';
-import { SCENERY_KINDS, type SceneryKind } from '#/scenery/scenery';
+import { getSceneryFootprint, SCENERY_KINDS, type SceneryKind } from '#/scenery/scenery';
 import type { DetailLevel } from '#/scene/lod/detailLevels';
 import {
     getSceneryModel,
@@ -24,9 +24,10 @@ describe('scenery models', () => {
     it.each(KINDS)(
         'keeps every %s inside its stored footprint and above the ground',
         (kind) => {
-            const { footprint, variantCount } = SCENERY_KINDS[kind];
+            const { variantCount } = SCENERY_KINDS[kind];
 
             for (let variant: number = 0; variant < variantCount; variant++) {
+                const footprint = getSceneryFootprint({ kind, variant });
                 const model = getSceneryModel(kind, variant);
                 const scale: number = getSceneryScale(kind, variant);
                 expect(getSceneryModel(kind, variant)).toBe(model);
@@ -43,7 +44,10 @@ describe('scenery models', () => {
                         Math.max(-min.x, max.x) * 2 * scale,
                     ).toBeLessThanOrEqual(footprint.width + tolerance);
                     expect(
-                        Math.max(-min.z, max.z) * 2 * scale,
+                        Math.max(
+                            -(min.z * scale - (footprint.centerZ ?? 0)),
+                            max.z * scale - (footprint.centerZ ?? 0),
+                        ) * 2,
                     ).toBeLessThanOrEqual(footprint.depth + tolerance);
                     expect(max.y).toBeGreaterThan(0);
                 }

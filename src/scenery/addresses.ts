@@ -9,10 +9,11 @@ import {
 } from '#/scenery/parking';
 import {
     isBuilding,
-    SCENERY_KINDS,
+    getSceneryFootprint,
     type SceneryKind,
     type SceneryObject,
 } from '#/scenery/scenery';
+import { LOCAL_BUSINESS_KINDS } from '#/scenery/localBusinessLayout';
 import { SHOPPING_CENTER_DEPTH } from '#/scenery/shoppingCenterLayout';
 
 /** Describes a building that vehicles can be sent to. */
@@ -34,6 +35,9 @@ const KINDS_WITHOUT_ADDRESS: ReadonlySet<SceneryKind> = new Set([
     'medical-center',
     'storage-tanks',
     'water-tower',
+    // Emergency vehicles that turn around before a row of shops would block
+    // their street, so these sites get no calls yet.
+    ...LOCAL_BUSINESS_KINDS,
 ]);
 
 /**
@@ -65,10 +69,10 @@ export function resolveAddresses(
                 isBuilding(object) && !KINDS_WITHOUT_ADDRESS.has(object.kind),
         )
         .map((object) => {
-            const { depth } = SCENERY_KINDS[object.kind].footprint;
+            const { centerZ = 0, depth } = getSceneryFootprint(object);
             const front: RoadPoint = toMapPoint(
                 object,
-                ...(STOP_FRONTS[object.kind] ?? [0, -depth / 2]),
+                ...(STOP_FRONTS[object.kind] ?? [0, centerZ - depth / 2]),
             );
 
             return {

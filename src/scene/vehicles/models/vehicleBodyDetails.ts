@@ -26,6 +26,7 @@ const TRIM: number = 0.0013;
 const INLAY: number = 0.0019;
 const TOP_LAYER: number = 0.0026;
 const SEAM_WIDTH: number = 0.0026;
+const LARGEST_CAR_WHEEL_RADIUS: number = 0.07;
 
 /** Lengthwise range of a window, the front first. */
 interface WindowRange {
@@ -62,6 +63,8 @@ export function addBodyDetails(
     switch (shell.style.id) {
         case 'ambulance':
         case 'bus':
+        case 'fire-engine':
+        case 'ladder-truck':
         case 'truck':
             break;
         case 'coupe':
@@ -226,7 +229,8 @@ function addDoors({ shell, surface }: DetailContext): void {
     const last: number = edges.length - 1;
     /** The doors end before the rear wheel arch. */
     const hasStraightDoors: boolean =
-        style.id === 'ambulance' || style.id === 'van';
+        style.id === 'van' ||
+        (style.cargoBox !== undefined && style.id !== 'truck');
 
     edges.forEach((edge, index) => {
         const x: number = edge * length;
@@ -294,7 +298,8 @@ function addDoors({ shell, surface }: DetailContext): void {
         });
     }
 
-    if (style.id === 'bus' || style.id === 'truck') return;
+    // A large vehicle has no flap in its body.
+    if (style.wheelRadius > LARGEST_CAR_WHEEL_RADIUS) return;
 
     // The fuel flap is only on the right side.
     const flapX: number = (style.axles[1] - 0.06) * length;

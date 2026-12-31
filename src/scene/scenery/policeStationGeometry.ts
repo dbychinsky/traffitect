@@ -15,12 +15,15 @@ import {
     createWindow,
 } from '#/scene/scenery/buildingWindows';
 import { createPoliceEmblem } from '#/scene/scenery/policeSignage';
+import { createFlagpole } from '#/scene/scenery/americanFlag';
+import { POLICE_FLAGPOLE } from '#/scene/scenery/sceneryFlag';
 import { createLettering } from '#/scene/scenery/signLettering';
 import { createBush, flat } from '#/scene/scenery/groundGeometry';
 import {
     createAmbulanceSymbol,
     createArrow,
     createGroundText,
+    createNoParkingZone,
     createWheelchairSymbol,
 } from '#/scene/scenery/parkingMarkings';
 import {
@@ -119,7 +122,10 @@ export function createPoliceStation(): BufferGeometry {
             ...createPortico(),
             ...createRoof(),
             ...createLawns(),
-            ...createFlag(0.55, -2.3),
+            ...createFlagpole(
+                POLICE_FLAGPOLE[0],
+                POLICE_FLAGPOLE[2] - POLICE_STATION_PARKING_Z,
+            ),
             ...createMast(-2.75, 4.6),
             ...createParkingDetails(),
         ]),
@@ -142,6 +148,7 @@ function createGround(): Parts {
             [0, -1],
         ),
         ...SPACES.flatMap(createSpaceMarking),
+        ...createNoParkingZone([1.8, 2.57], [3, 0.34], 15),
         ...([-1, 1] as const).flatMap((side) => {
             const row = SPACES.filter((space) => space.side === side);
             const back: number = row[0].z + POLICE_STATION_SPACE_WIDTH / 2;
@@ -467,29 +474,6 @@ function createTree(x: number, z: number): Parts {
         cylinder(WOOD, 0.035, 0.6, [x, 0.36, z], 6, 'y', 0.025),
         blob(HEDGE, [0.6, 0.56, 0.58], [x, 0.85, z]),
         blob(HEDGE_LIGHT, [0.42, 0.38, 0.42], [x + 0.09, 1.02, z - 0.06]),
-    ];
-}
-
-/** Creates a flagpole; the flag flies along the street. */
-function createFlag(x: number, z: number): Parts {
-    const height: number = 1.75;
-    const width: number = 0.46;
-    const stripe: number = 0.036;
-    const top: number = height - 0.05;
-    const middle: number = x - width / 2 - 0.015;
-
-    return [
-        block(CONCRETE, [0.2, 0.08, 0.2], [x, 0.08, z]),
-        cylinder(METAL, 0.017, height, [x, height / 2, z], 6, 'y', 0.012),
-        blob(METAL, [0.05, 0.05, 0.05], [x, height + 0.01, z]),
-        ...Array.from({ length: 7 }, (_, index) =>
-            box(
-                index % 2 === 0 ? RED : WHITE,
-                [width, stripe, 0.014],
-                [middle, top - (index + 0.5) * stripe, z],
-            ),
-        ),
-        box(BLUE, [0.19, stripe * 4, 0.02], [x - 0.11, top - stripe * 2, z]),
     ];
 }
 

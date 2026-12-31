@@ -44,6 +44,7 @@ beforeEach(() => {
             }
         },
     );
+    window.localStorage.clear();
     useThumbnailStore.setState({
         live: null,
         looks: new Map(),
@@ -54,6 +55,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
 });
 
@@ -141,6 +143,44 @@ describe('AssetGalleryPage', () => {
 
         showCards(false);
         expect(useThumbnailStore.getState().queue).toEqual([]);
+    });
+
+    describe('cards per row', () => {
+        const getButton = (name: string): HTMLElement =>
+            within(
+                screen.getByRole('group', { name: 'Cards per row' }),
+            ).getByRole('button', { name });
+        const getGrid = (): HTMLElement | null => getCards()[0].parentElement;
+
+        it('shows five cards until the user chooses three', () => {
+            const { unmount } = render(<AssetGalleryPage />);
+            expect(getGrid()).toHaveAttribute('data-columns', '5');
+            expect(getButton('5')).toHaveAttribute('aria-pressed', 'true');
+
+            fireEvent.click(getButton('3'));
+
+            expect(getGrid()).toHaveAttribute('data-columns', '3');
+            expect(getButton('3')).toHaveAttribute('aria-pressed', 'true');
+            expect(getButton('5')).toHaveAttribute('aria-pressed', 'false');
+
+            // The choice stays after a reload.
+            unmount();
+            render(<AssetGalleryPage />);
+            expect(getGrid()).toHaveAttribute('data-columns', '3');
+        });
+
+        it('still changes the grid without browser storage', () => {
+            const fail = (): never => {
+                throw new Error('Storage is unavailable.');
+            };
+            vi.spyOn(Storage.prototype, 'getItem').mockImplementation(fail);
+            vi.spyOn(Storage.prototype, 'setItem').mockImplementation(fail);
+            render(<AssetGalleryPage />);
+
+            fireEvent.click(getButton('3'));
+
+            expect(getGrid()).toHaveAttribute('data-columns', '3');
+        });
     });
 
     describe('drag on a picture', () => {

@@ -36,11 +36,18 @@ export function createArrivalPath(
 
     const entrance: ParkingPose = moveRight(place.entrance, place.laneOffset);
     const turn: ParkingPose = getSpaceTurn(place, aisle);
+    const stops: readonly ParkingPose[] = [
+        entrance,
+        ...(place.arrivalWaypoints ?? []),
+        turn,
+        pose,
+    ];
 
     return createPath([
-        ...createLeg(lanePose, entrance),
-        ...createLeg(entrance, turn),
-        ...createLeg(turn, pose),
+        ...createLeg(lanePose, stops[0]),
+        ...stops
+            .slice(1)
+            .flatMap((stop, index) => createLeg(stops[index], stop)),
     ]);
 }
 
@@ -113,11 +120,18 @@ export function createLotExitPath(
     if (aisle === null) return null;
 
     const outward: ParkingPose = moveRight(
-        movePose(turnAround(aisle), -AISLE_TURN_DISTANCE),
+        movePose(
+            turnAround(aisle),
+            -(place.reverseDistance ?? AISLE_TURN_DISTANCE),
+        ),
         place.laneOffset,
     );
 
-    const stops: readonly ParkingPose[] = [...waypoints, getExitPose(place)];
+    const stops: readonly ParkingPose[] = [
+        ...waypoints,
+        ...(place.departureWaypoints ?? []),
+        getExitPose(place),
+    ];
 
     return createPath([
         ...createLeg(outward, pose).reverse(),

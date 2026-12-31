@@ -6,10 +6,7 @@ import {
 } from '#/roads/model';
 import type { RoadNetwork, RoadNode, RoadSegment } from '#/roads/network';
 import { isSpeedLimit, SPEED_LIMITS } from '#/roads/speedLimits';
-import {
-    findRoadProfileSupportIssues,
-    findSignalizedAsymmetricNodeIds,
-} from '#/roads/roadProfileSupport';
+import { findRoadProfileSupportIssues } from '#/roads/roadProfileSupport';
 import type { TrafficSign } from '#/roads/trafficSigns';
 import type {
     ApproachControl,
@@ -62,27 +59,10 @@ export function createExportableRoadNetwork(network: RoadNetwork): RoadNetwork {
 }
 
 /**
- * Controls which optional road profiles a parsed network may contain.
- */
-export interface ParseRoadNetworkOptions {
-    /**
-     * Accepts asymmetric road profiles. The player-facing import leaves this
-     * off until the road editor supports asymmetric construction.
-     */
-    readonly allowAsymmetricProfiles?: boolean;
-}
-
-/**
  * Parses and validates road network JSON.
- *
- * Asymmetric road profiles are rejected unless
- * `options.allowAsymmetricProfiles` is set.
  */
-export function parseRoadNetworkJson(
-    json: string,
-    options: ParseRoadNetworkOptions = {},
-): RoadNetwork {
-    return parseRoadNetwork(parseJsonObject(json), options);
+export function parseRoadNetworkJson(json: string): RoadNetwork {
+    return parseRoadNetwork(parseJsonObject(json));
 }
 
 /**
@@ -107,16 +87,12 @@ export function parseJsonObject(json: string): Record<string, unknown> {
 /**
  * Validates an already parsed road network value.
  */
-export function parseRoadNetwork(
-    value: Record<string, unknown>,
-    options: ParseRoadNetworkOptions = {},
-): RoadNetwork {
+export function parseRoadNetwork(value: Record<string, unknown>): RoadNetwork {
     const nodes: readonly RoadNode[] = parseNodes(value.nodes);
     const nodeIds: ReadonlySet<string> = new Set(nodes.map((node) => node.id));
     const segments: readonly RoadSegment[] = parseSegments(
         value.segments,
         nodeIds,
-        options.allowAsymmetricProfiles === true,
     );
     const segmentIds: ReadonlySet<string> = new Set(
         segments.map((segment) => segment.id),
@@ -175,11 +151,6 @@ export function parseRoadNetwork(
     const profileIssues = findRoadProfileSupportIssues(network);
     if (profileIssues.length > 0) {
         throw new Error(profileIssues[0].message);
-    }
-    if (findSignalizedAsymmetricNodeIds(network).length > 0) {
-        throw new Error(
-            'Traffic signals are not supported at junctions with asymmetric roads yet.',
-        );
     }
     const laneGraph = buildLaneGraph(network);
     for (const controller of trafficSignalControllers) {
@@ -1105,7 +1076,6 @@ function parseNodes(value: unknown): readonly RoadNode[] {
 function parseSegments(
     value: unknown,
     nodeIds: ReadonlySet<string>,
-    allowAsymmetricProfiles: boolean,
 ): readonly RoadSegment[] {
     if (!Array.isArray(value)) {
         throw new Error('The network must contain a segments array.');
@@ -1127,7 +1097,6 @@ function parseSegments(
         const profile = parseRoadProfile(
             segment.profile,
             `segments[${index}].profile`,
-            allowAsymmetricProfiles,
         );
 
         if (ids.has(id)) {
@@ -1235,34 +1204,19 @@ function parsePoint(value: unknown, fieldName: string): RoadPoint {
     };
 }
 
-function parseRoadProfile(
-    value: unknown,
-    fieldName: string,
-    allowAsymmetricProfiles: boolean,
-): RoadProfile {
+function parseRoadProfile(value: unknown, fieldName: string): RoadProfile {
     if (
         value === 'two-lane' ||
         value === 'four-lane' ||
         value === 'highway' ||
         value === 'one-way-one-lane' ||
         value === 'one-way-two-lane' ||
-        value === 'one-way-four-lane'
-    ) {
-        return value;
-    }
-
-    if (
+        value === 'one-way-four-lane' ||
         value === 'asymmetric-1-forward-2-backward' ||
         value === 'asymmetric-2-forward-1-backward' ||
         value === 'asymmetric-2-forward-3-backward' ||
         value === 'asymmetric-3-forward-2-backward'
     ) {
-        if (!allowAsymmetricProfiles) {
-            throw new Error(
-                `${fieldName} uses an asymmetric road profile that cannot be imported yet.`,
-            );
-        }
-
         return value;
     }
 

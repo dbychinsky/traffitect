@@ -148,8 +148,8 @@ describe('resolveParkingPlaces', () => {
 
     it('marks a red and two accessible spaces at a fire station', () => {
         expect(FIRE_YARD_SIDE_SPACES.map(({ use }) => use)).toEqual([
-            'emergency',
             'accessible',
+            'emergency',
             'accessible',
             'visitor',
             'visitor',
@@ -171,7 +171,7 @@ describe('resolveParkingPlaces', () => {
         expect(stop?.spaces).toHaveLength(1);
         expect(stop?.spaces[0].pose.position).toEqual({
             x: FIRE_YARD_SIDE_ROW_X,
-            z: FIRE_YARD_SIDE_SPACES[0].z,
+            z: FIRE_YARD_SIDE_SPACES[1].z,
         });
         // The way in faces the gates; the turn into the space starts beside it.
         expect(stop?.entrance.position.x).toBeCloseTo(FIRE_YARD_DRIVEWAY_X);

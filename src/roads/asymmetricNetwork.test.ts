@@ -487,53 +487,61 @@ describe('asymmetric profile joins at nodes of two roads', () => {
         expect(findRoadProfileSupportIssues(network)).toEqual([]);
     });
 
-    it('reports a join of one profile in opposite orientations as unsupported', () => {
-        const network: RoadNetwork = connectRoad(
-            createStraightAsymmetricNetwork(profile),
+    it.each([
+        'two-lane',
+        'four-lane',
+        'one-way-two-lane',
+        'asymmetric-2-forward-1-backward',
+        'asymmetric-3-forward-2-backward',
+    ] as const)('joins a road of the %s profile', (other) => {
+        for (const end of [
             { x: 20, z: 0 },
-            { x: 10, z: 0 },
-            profile,
-        );
-        const issues = findRoadProfileSupportIssues(network);
-
-        expect(issues).toHaveLength(1);
-        expect(issues[0]).toMatchObject({
-            reason: 'unsupported-profile-transition',
-            nodeId: 'node-2',
-        });
-        expect(issues[0].message).toContain('not supported');
-    });
-
-    it('reports a join of two different asymmetric profiles as unsupported', () => {
-        const network: RoadNetwork = connectRoad(
-            createStraightAsymmetricNetwork(profile),
-            { x: 10, z: 0 },
-            { x: 20, z: 0 },
-            'asymmetric-2-forward-1-backward',
-        );
-
-        expect(
-            findRoadProfileSupportIssues(network).map((issue) => issue.reason),
-        ).toEqual(['unsupported-profile-transition']);
-    });
-
-    it.each(['two-lane', 'four-lane', 'one-way-two-lane'] as const)(
-        'reports a join with the %s profile as unsupported',
-        (other) => {
+            { x: 18, z: 8 },
+        ]) {
             const network: RoadNetwork = connectRoad(
                 createStraightAsymmetricNetwork(profile),
                 { x: 10, z: 0 },
-                { x: 20, z: 0 },
+                end,
                 other,
             );
+            const [junction] = createRoadRenderLayout(network).junctions;
 
+            expect(junction.pathProfiles).toEqual([profile, other]);
             expect(
-                findRoadProfileSupportIssues(network).map(
-                    (issue) => issue.reason,
-                ),
-            ).toEqual(['unsupported-profile-transition']);
-        },
-    );
+                validateProfileRoadStrip(
+                    junction.pathPoints ?? [],
+                    profile,
+                    other,
+                ).valid,
+            ).toBe(true);
+            expect(findRoadProfileSupportIssues(network)).toEqual([]);
+        }
+    });
+
+    it('opens and closes the outer lanes of each direction in a join', () => {
+        const network: RoadNetwork = connectRoad(
+            createStraightAsymmetricNetwork('asymmetric-2-forward-3-backward'),
+            { x: 10, z: 0 },
+            { x: 20, z: 0 },
+            'two-lane',
+        );
+        const markings = buildRoadMarkings(
+            createRoadRenderLayout(network),
+        ).markings.filter((marking) => marking.parent.type === 'junction');
+        const dividers = markings.filter((marking) =>
+            /:(forward|backward):\d$/.test(marking.id),
+        );
+
+        // One lane ends in the forward direction, and two in the other one.
+        expect(dividers.map(({ id }) => id.split(':').slice(-2))).toEqual([
+            ['backward', '1'],
+            ['backward', '2'],
+            ['forward', '1'],
+        ]);
+        expect(
+            markings.filter((marking) => marking.role === 'road-edge'),
+        ).toHaveLength(2);
+    });
 
     it('builds a valid connector for a bend of equal asymmetric profiles', () => {
         const network: RoadNetwork = connectRoad(

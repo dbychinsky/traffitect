@@ -111,37 +111,23 @@ describe('asymmetric roads in the road editor state', () => {
         expect(getNetwork()).toEqual(before);
     });
 
-    it('rejects a road that would continue an asymmetric road with a different profile', () => {
+    it('continues an asymmetric road with a different profile', () => {
         setNetwork(
             createStraightAsymmetricNetwork('asymmetric-2-forward-3-backward'),
         );
-        const before: RoadNetwork = getNetwork();
-        const endNodeId: string = before.segments[0].endNodeId;
-        const validation = validateRoadConstruction(before, {
-            endNodeId: null,
-            endPoint: { x: 20, z: 0 },
-            profile: 'two-lane',
-            startNodeId: endNodeId,
-            startPoint: { x: 10, z: 0 },
-        });
-
-        expect(validation).toEqual({
-            isValid: false,
-            reason: 'unsupported-profile-geometry',
-        });
 
         getEditor().selectRoadTool('two-lane', 'straight');
         getEditor().updateRoadPreview({ x: 10, z: 0 });
         getEditor().placeRoadPoint({ x: 10, z: 0 });
         getEditor().updateRoadPreview({ x: 20, z: 0 });
+        expect(getEditor().draft?.previewValidation).toEqual({ isValid: true });
         getEditor().placeRoadPoint({ x: 20, z: 0 });
 
-        expect(getNetwork()).toEqual(before);
-        expect(getEditor().undoStack).toEqual([]);
-        expect(getEditor().draft?.previewValidation).toEqual({
-            isValid: false,
-            reason: 'unsupported-profile-geometry',
-        });
+        expect(getNetwork().segments.map(({ profile }) => profile)).toEqual([
+            'asymmetric-2-forward-3-backward',
+            'two-lane',
+        ]);
+        expect(findRoadProfileSupportIssues(getNetwork())).toEqual([]);
     });
 
     it('accepts a road that continues an asymmetric road with the same profile', () => {
@@ -204,7 +190,7 @@ describe('asymmetric roads in the road editor state', () => {
         expect(getNetwork()).toEqual(after);
     });
 
-    it('keeps the network unchanged when a removal would leave an unsupported profile join', () => {
+    it('removes a side road between roads of different profiles', () => {
         let network: RoadNetwork = connectRoad(
             createRoadNetwork(),
             { x: -10, z: 0 },
@@ -231,7 +217,10 @@ describe('asymmetric roads in the road editor state', () => {
         getEditor().selectRoadRemovalTool();
         getEditor().removeRoadAtPoint({ x: 0, z: 2 });
 
-        expect(getNetwork()).toEqual(network);
-        expect(getEditor().undoStack).toEqual([]);
+        expect(getNetwork().segments.map(({ profile }) => profile)).toEqual([
+            'asymmetric-2-forward-3-backward',
+            'asymmetric-3-forward-2-backward',
+        ]);
+        expect(findRoadProfileSupportIssues(getNetwork())).toEqual([]);
     });
 });

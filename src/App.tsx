@@ -14,6 +14,8 @@ import {
 import { useInterfaceLayout } from '#/components/Hud/useInterfaceLayout';
 import { useGameModeStore } from '#/gameplay/gameModeStore';
 import { watchScenarioGoals } from '#/gameplay/scenarioGoalStore';
+import { useLoadingStore } from '#/state/loadingStore';
+import { useViewStore } from '#/state/viewStore';
 import styles from './App.module.css';
 
 const CityScene = lazy(() =>
@@ -38,6 +40,8 @@ export default function App(): ReactElement {
         (state) => state.isTrafficLocationsVisible,
     );
     const interfaceLayout = useInterfaceLayout();
+    const loadingMessage = useLoadingStore((state) => state.message);
+    const sceneStatus = useViewStore((state) => state.sceneStatus);
     useEffect(() => watchScenarioGoals(), []);
 
     if (
@@ -49,6 +53,7 @@ export default function App(): ReactElement {
             <Suspense
                 fallback={
                     <div className={styles.sceneLoading} role="status">
+                        <span className={styles.spinner} aria-hidden="true" />
                         Loading lane change fixture…
                     </div>
                 }
@@ -67,6 +72,7 @@ export default function App(): ReactElement {
             <Suspense
                 fallback={
                     <div className={styles.sceneLoading} role="status">
+                        <span className={styles.spinner} aria-hidden="true" />
                         Loading geometry fixtures…
                     </div>
                 }
@@ -82,6 +88,10 @@ export default function App(): ReactElement {
                 <Suspense
                     fallback={
                         <div className={styles.sceneLoading} role="status">
+                            <span
+                                className={styles.spinner}
+                                aria-hidden="true"
+                            />
                             Loading scene…
                         </div>
                     }
@@ -117,6 +127,16 @@ export default function App(): ReactElement {
                     </>
                 )}
             </div>
+            {loadingMessage !== null || sceneStatus === 'loading' ? (
+                <div
+                    className={styles.loadingOverlay}
+                    role="status"
+                    aria-live="polite"
+                >
+                    <span className={styles.spinner} aria-hidden="true" />
+                    {loadingMessage ?? 'Loading scene…'}
+                </div>
+            ) : null}
         </div>
     );
 }

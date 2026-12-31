@@ -5,7 +5,7 @@
     "scenario": {
         "id": "new-town",
         "name": "New Town",
-        "description": "The start of a town. A narrow main street leads from the highway to a crossing with a department store, a medical center, the police, and the fire station.",
+        "description": "The start of a town. A narrow main street with small shops leads from the highway to a crossing with a department store, a medical center, the police, and the fire station.",
         "trafficLocations": [
             {
                 "id": "highway-north",
@@ -53,7 +53,15 @@
                 "parkingIds": [
                     "department-store-1",
                     "medical-center-1",
-                    "police-station-1"
+                    "police-station-1",
+                    "pharmacy-1",
+                    "hardware-store-1",
+                    "local-shops-1",
+                    "family-restaurant-1",
+                    "family-restaurant-2",
+                    "grocery-store-1",
+                    "hardware-store-2",
+                    "local-shops-2"
                 ],
                 "capabilities": {
                     "canArrive": true,
@@ -917,6 +925,246 @@
             },
             "rotationRadians": 0,
             "variant": 1
+        },
+        {
+            "id": "pharmacy-1",
+            "kind": "pharmacy",
+            "position": {
+                "x": -14.8,
+                "z": -4.7
+            },
+            "rotationRadians": 3.141592653589793,
+            "variant": 0
+        },
+        {
+            "id": "apron-pharmacy-1",
+            "kind": "station-apron",
+            "position": {
+                "x": -16.325,
+                "z": -1.525
+            },
+            "rotationRadians": 3.141592653589793,
+            "variant": 2
+        },
+        {
+            "id": "path-pharmacy-1",
+            "kind": "footpath",
+            "position": {
+                "x": -13.85,
+                "z": -1.4
+            },
+            "rotationRadians": 3.141592653589793,
+            "variant": 0
+        },
+        {
+            "id": "hardware-store-1",
+            "kind": "hardware-store",
+            "position": {
+                "x": -23.6,
+                "z": -5.1
+            },
+            "rotationRadians": 3.141592653589793,
+            "variant": 0
+        },
+        {
+            "id": "apron-hardware-store-1",
+            "kind": "station-apron",
+            "position": {
+                "x": -20.925,
+                "z": -1.525
+            },
+            "rotationRadians": 3.141592653589793,
+            "variant": 2
+        },
+        {
+            "id": "path-hardware-store-1",
+            "kind": "footpath",
+            "position": {
+                "x": -24.425,
+                "z": -1.4
+            },
+            "rotationRadians": 3.141592653589793,
+            "variant": 0
+        },
+        {
+            "id": "local-shops-1",
+            "kind": "local-shops",
+            "position": {
+                "x": -33,
+                "z": -4.7
+            },
+            "rotationRadians": 3.141592653589793,
+            "variant": 0
+        },
+        {
+            "id": "apron-local-shops-1",
+            "kind": "station-apron",
+            "position": {
+                "x": -35.975,
+                "z": -1.525
+            },
+            "rotationRadians": 3.141592653589793,
+            "variant": 2
+        },
+        {
+            "id": "path-local-shops-1",
+            "kind": "footpath",
+            "position": {
+                "x": -31.6,
+                "z": -1.4
+            },
+            "rotationRadians": 3.141592653589793,
+            "variant": 0
+        },
+        {
+            "id": "family-restaurant-1",
+            "kind": "family-restaurant",
+            "position": {
+                "x": -42.3,
+                "z": -4.9
+            },
+            "rotationRadians": 3.141592653589793,
+            "variant": 1
+        },
+        {
+            "id": "apron-family-restaurant-1",
+            "kind": "station-apron",
+            "position": {
+                "x": -40.625,
+                "z": -1.525
+            },
+            "rotationRadians": 3.141592653589793,
+            "variant": 2
+        },
+        {
+            "id": "path-family-restaurant-1",
+            "kind": "footpath",
+            "position": {
+                "x": -43.35,
+                "z": -1.4
+            },
+            "rotationRadians": 3.141592653589793,
+            "variant": 0
+        },
+        {
+            "id": "family-restaurant-2",
+            "kind": "family-restaurant",
+            "position": {
+                "x": -15.8,
+                "z": 4.9
+            },
+            "rotationRadians": 0,
+            "variant": 0
+        },
+        {
+            "id": "apron-family-restaurant-2",
+            "kind": "station-apron",
+            "position": {
+                "x": -17.475,
+                "z": 1.525
+            },
+            "rotationRadians": 0,
+            "variant": 2
+        },
+        {
+            "id": "path-family-restaurant-2",
+            "kind": "footpath",
+            "position": {
+                "x": -14.75,
+                "z": 1.4
+            },
+            "rotationRadians": 0,
+            "variant": 0
+        },
+        {
+            "id": "grocery-store-1",
+            "kind": "grocery-store",
+            "position": {
+                "x": -25,
+                "z": 5.1
+            },
+            "rotationRadians": 0,
+            "variant": 0
+        },
+        {
+            "id": "apron-grocery-store-1",
+            "kind": "station-apron",
+            "position": {
+                "x": -22.675,
+                "z": 1.525
+            },
+            "rotationRadians": 0,
+            "variant": 2
+        },
+        {
+            "id": "path-grocery-store-1",
+            "kind": "footpath",
+            "position": {
+                "x": -25.75,
+                "z": 1.4
+            },
+            "rotationRadians": 0,
+            "variant": 0
+        },
+        {
+            "id": "hardware-store-2",
+            "kind": "hardware-store",
+            "position": {
+                "x": -34.6,
+                "z": 5.1
+            },
+            "rotationRadians": 0,
+            "variant": 1
+        },
+        {
+            "id": "apron-hardware-store-2",
+            "kind": "station-apron",
+            "position": {
+                "x": -37.275,
+                "z": 1.525
+            },
+            "rotationRadians": 0,
+            "variant": 2
+        },
+        {
+            "id": "path-hardware-store-2",
+            "kind": "footpath",
+            "position": {
+                "x": -34.625,
+                "z": 1.4
+            },
+            "rotationRadians": 0,
+            "variant": 0
+        },
+        {
+            "id": "local-shops-2",
+            "kind": "local-shops",
+            "position": {
+                "x": -44,
+                "z": 4.7
+            },
+            "rotationRadians": 0,
+            "variant": 1
+        },
+        {
+            "id": "apron-local-shops-2",
+            "kind": "station-apron",
+            "position": {
+                "x": -41.025,
+                "z": 1.525
+            },
+            "rotationRadians": 0,
+            "variant": 2
+        },
+        {
+            "id": "path-local-shops-2",
+            "kind": "footpath",
+            "position": {
+                "x": -45.4,
+                "z": 1.4
+            },
+            "rotationRadians": 0,
+            "variant": 0
         }
     ]
 }

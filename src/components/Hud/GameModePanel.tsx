@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react';
 import { useGameModeStore } from '#/gameplay/gameModeStore';
-import { SCENARIOS } from '#/gameplay/scenarios';
 import { HudPanel } from '#/components/Hud/HudPanel';
+import { runWithLoading } from '#/state/loadingStore';
 import styles from './GameModePanel.module.css';
 
 interface GameModePanelProps {
@@ -30,7 +30,6 @@ export function GameModePanel({
     const toggleTrafficLocations = useGameModeStore(
         (state) => state.toggleTrafficLocations,
     );
-    const loadScenario = useGameModeStore((state) => state.loadScenario);
     const restartScenario = useGameModeStore((state) => state.restartScenario);
     const returnToSandbox = useGameModeStore((state) => state.returnToSandbox);
 
@@ -55,26 +54,7 @@ export function GameModePanel({
                 />
                 Autonomous lane changes (experimental)
             </label>
-            {mode === 'sandbox' ? (
-                SCENARIOS.map((scenario) => (
-                    <button
-                        key={scenario.id}
-                        type="button"
-                        onClick={() => {
-                            if (
-                                window.confirm(
-                                    `Load ${scenario.name}? Current traffic will be reset. Your Sandbox roads will be preserved.`,
-                                )
-                            ) {
-                                loadScenario(scenario);
-                                onModeChange?.();
-                            }
-                        }}
-                    >
-                        Load {scenario.name}
-                    </button>
-                ))
-            ) : (
+            {mode === 'scenario' ? (
                 <>
                     <label className={styles.visibilityToggle}>
                         <input
@@ -92,7 +72,10 @@ export function GameModePanel({
                                     `Restart ${scenarioName}? Scenario edits and traffic will be lost.`,
                                 )
                             ) {
-                                restartScenario();
+                                void runWithLoading(
+                                    'Restarting scenario…',
+                                    restartScenario,
+                                );
                                 onModeChange?.();
                             }
                         }}
@@ -107,7 +90,10 @@ export function GameModePanel({
                                     'Return to Sandbox? Scenario edits and traffic will be lost.',
                                 )
                             ) {
-                                returnToSandbox();
+                                void runWithLoading(
+                                    'Loading Sandbox…',
+                                    returnToSandbox,
+                                );
                                 onModeChange?.();
                             }
                         }}
@@ -115,7 +101,7 @@ export function GameModePanel({
                         Return to Sandbox
                     </button>
                 </>
-            )}
+            ) : null}
         </HudPanel>
     );
 }

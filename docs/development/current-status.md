@@ -108,14 +108,22 @@
   Two patrol cars drive around the town all the time.
   Vehicles signal when they leave or join the road beside a site.
 - New Town has a [fire station site](../features/scenarios.md) with a yard before
-  its gates. It has no fire engines yet.
+  its gates. Two fire engines and a ladder truck with beacons are parked there;
+  they have no calls or routes yet.
 - The [shopping center](../features/scenarios.md) of New Town and Pine Creek is a
   detailed two-storey building on Main Street with its parking and service yard
   behind it.
+- Eight [small businesses](../features/small-businesses.md) of five kinds line Main
+  Street of New Town. Farm Supply has front parking, a static equipment display,
+  and a service yard. Visitors park there; emergency vehicles get no calls to them.
 - [Adaptive landscaping](../features/adaptive-landscaping.md) fills the land
-  around the shopping center and gives way to roads.
+  around the shopping center and the small businesses and gives way to roads.
   The editor rejects roads that would hit a building or a parking, or leave no
-  room for a sidewalk. Existing roads cannot be widened in place yet.
+  room for a sidewalk. It protects road service depots as well.
+- The [upgrade mode](../features/road-editor.md#upgrading) of the road tool changes
+  the type of one road section, with smooth joins between all road widths.
+- Asymmetric roads (1+2 and 2+3) are available in all builds, also at junctions with
+  traffic lights.
 - Cars belong to homes and drive to shops, parking lots, and the highway and back.
   See [Town traffic](../features/scenarios.md#town-traffic).
 - [Highways and speed limits](../features/highways-and-speed-limits.md): the

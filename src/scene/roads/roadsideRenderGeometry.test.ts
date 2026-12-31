@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { PINE_CREEK } from '#/gameplay/pineCreek';
+import { NEW_TOWN } from '#/gameplay/newTown';
+import { getDrivewayAccesses } from '#/scene/roads/drivewayAccess';
+import { ROAD_ELEVATION } from '#/scene/roads/roadRenderGeometry';
 import { ACUTE_EDITOR_JUNCTION_NETWORK } from '#/roads/acuteJunction.fixture';
 import {
     ACUTE_T_JUNCTION_NETWORK,
@@ -70,6 +73,93 @@ describe('createRoadsideGeometry with many curved roads', () => {
             );
         },
     );
+});
+
+describe('driveway crossings', () => {
+    it.each(['sidewalk', 'curb'] as const)(
+        'slopes %s to road level without changing a distant road',
+        (treatment) => {
+            const layout = createRoadRenderLayout(
+                createStraightNetwork('two-lane'),
+            );
+            const scenery = [
+                {
+                    id: 'entrance',
+                    kind: 'station-apron' as const,
+                    position: { x: 0, z: getRoadWidth('two-lane') / 2 + 0.5 },
+                    rotationRadians: 0,
+                    variant: 1,
+                },
+            ];
+            const geometry = createRoadsideGeometry(
+                layout,
+                treatment,
+                getDrivewayAccesses(scenery),
+            );
+            const positions = geometry.getAttribute('position');
+            const indices = geometry.getIndex();
+            expect(indices).not.toBeNull();
+            if (indices === null)
+                throw new Error('Expected roadside triangles.');
+            const topGroup = geometry.groups.find(
+                ({ materialIndex }) =>
+                    materialIndex === ROADSIDE_TOP_MATERIAL_INDEX,
+            );
+            expect(topGroup).toBeDefined();
+            if (topGroup === undefined)
+                throw new Error('Expected roadside top.');
+            const lowNearEntrance = Array.from(
+                { length: topGroup.count },
+                (_, index) => indices.getX(topGroup.start + index),
+            ).some(
+                (index) =>
+                    Math.abs(positions.getX(index)) < 0.8 &&
+                    Math.abs(
+                        positions.getZ(index) - getRoadWidth('two-lane') / 2,
+                    ) < 0.01 &&
+                    Math.abs(positions.getY(index) - ROAD_ELEVATION) < 0.001,
+            );
+            expect(lowNearEntrance).toBe(true);
+            const distant = getDrivewayAccesses([
+                { ...scenery[0], position: { x: 0, z: 50 } },
+            ]);
+            expect(
+                createRoadsideGeometry(layout, treatment, distant).getAttribute(
+                    'position',
+                ).count,
+            ).toBe(
+                createRoadsideGeometry(layout, treatment).getAttribute(
+                    'position',
+                ).count,
+            );
+        },
+    );
+
+    it('builds the bundled town with all of its driveway crossings', () => {
+        const geometry = createRoadsideGeometry(
+            createRoadRenderLayout(NEW_TOWN.initialNetwork),
+            'sidewalk',
+            getDrivewayAccesses(NEW_TOWN.initialScenery),
+        );
+        expect(
+            Array.from(geometry.getAttribute('position').array).every(
+                Number.isFinite,
+            ),
+        ).toBe(true);
+    });
+
+    it('builds the larger town with its driveway crossings', () => {
+        const geometry = createRoadsideGeometry(
+            createRoadRenderLayout(PINE_CREEK.initialNetwork),
+            'sidewalk',
+            getDrivewayAccesses(PINE_CREEK.initialScenery),
+        );
+        expect(
+            Array.from(geometry.getAttribute('position').array).every(
+                Number.isFinite,
+            ),
+        ).toBe(true);
+    }, 30_000);
 });
 
 describe('createRoadsideGeometry texture mapping', () => {

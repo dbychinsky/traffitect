@@ -56,6 +56,8 @@ const {
     sceneryPineDark,
     sceneryPineLight,
     scenerySand,
+    sceneryWalk,
+    sceneryWalkJoint,
     scenerySoil,
     sceneryTrim,
     sceneryWater,
@@ -300,7 +302,17 @@ export function createStationApron(variant: number): BufferGeometry {
 
 /** Creates a path from the sidewalk to the door of a building. */
 export function createFootpath(): BufferGeometry {
-    return flat(scenerySand, [0.56, 1.5], [0, 0.15], 'detail');
+    return mergeGeometries([
+        flat(sceneryWalk, [0.56, 1.5], [0, 0.15], 'detail'),
+        // Expansion joints of the concrete.
+        ...[-0.1, 0.4].map((z) =>
+            createPanel(
+                sceneryWalkJoint,
+                [0.56, 0.007],
+                [0, LAYERS.detail + 0.001, z],
+            ),
+        ),
+    ]);
 }
 
 /** Creates a concrete yard with containers, pallets, and a fence. */
@@ -714,15 +726,16 @@ function createFence(
 }
 
 /** Creates a round bush of two shades; the size changes along a row. */
-export function createBush(x: number, z: number, index: number): Parts {
+export function createBush(
+    x: number,
+    z: number,
+    index: number,
+    color: string = sceneColors.foliageDark,
+): Parts {
     const size: number = [1, 0.84, 1.1, 0.92][index % 4];
 
     return [
-        blob(
-            sceneColors.foliageDark,
-            [0.3 * size, 0.26 * size, 0.24 * size],
-            [x, 0.15, z],
-        ),
+        blob(color, [0.3 * size, 0.26 * size, 0.24 * size], [x, 0.15, z]),
         blob(
             sceneColors.foliageLight,
             [0.19 * size, 0.15 * size, 0.16 * size],

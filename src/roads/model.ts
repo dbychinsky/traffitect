@@ -354,7 +354,6 @@ export type RoadPreviewValidationReason =
     | 'junction-too-acute'
     | 'no-pedestrian-passage'
     | 'same-road-segment'
-    | 'unsupported-infrastructure'
     | 'unsupported-profile-geometry'
     | 'zero-length-segment';
 

@@ -530,7 +530,7 @@ test('A12 exports and imports a road network through the UI', async ({
     expect(importedNetwork).toEqual(exportedNetwork);
 });
 
-test('A13 rejects an unsupported asymmetric profile transition', async ({
+test('A13 joins an asymmetric road to a road of another width', async ({
     page,
 }, testInfo) => {
     await selectRoadTool(page, 'Three-lane road 1+2');
@@ -543,34 +543,93 @@ test('A13 rejects an unsupported asymmetric profile transition', async ({
         1,
     );
     await selectRoadTool(page, 'Two-lane road');
-
-    const transitionStart = await worldToCanvasPoint(page, { x: 0, z: 0 });
-    const transitionEnd = await worldToCanvasPoint(page, { x: 6, z: 0 });
-
-    await page.mouse.click(transitionStart.x, transitionStart.y);
-    await page.mouse.move(transitionEnd.x, transitionEnd.y);
-    await expect
-        .poll(async () => {
-            const snapshot = await inspectRoadEditor(page);
-
-            return {
-                segmentCount: snapshot.segments.length,
-                isPreviewValid: snapshot.draft?.isPreviewValid ?? null,
-            };
-        })
-        .toEqual({ segmentCount: 1, isPreviewValid: false });
-    await expect(
-        page.getByText(
-            'Unsupported geometry: unequal road profiles cannot be joined here, or the curve is too tight.',
-        ),
-    ).toBeVisible();
-    await page.mouse.click(transitionEnd.x, transitionEnd.y);
+    await constructRoad(
+        page,
+        testInfo,
+        { x: 0, z: 0 },
+        { x: 6, z: 0 },
+        'two-lane',
+        2,
+    );
 
     const network = await readExportedNetwork(page);
-    expect(network.segments).toHaveLength(1);
-    expect(network.segments[0]?.profile).toBe(
+    expect(network.segments.map(({ profile }) => profile)).toEqual([
         'asymmetric-1-forward-2-backward',
+        'two-lane',
+    ]);
+});
+
+test('A32 installs traffic signals at a junction with a five-lane road', async ({
+    page,
+}, testInfo) => {
+    test.setTimeout(120_000);
+    await selectRoadTool(page, 'Five-lane road 2+3');
+    await constructRoad(
+        page,
+        testInfo,
+        { x: -8, z: 0 },
+        { x: 8, z: 0 },
+        'asymmetric-2-forward-3-backward',
+        1,
     );
+    await selectRoadTool(page, 'Two-lane road');
+    await constructRoad(
+        page,
+        testInfo,
+        { x: 0, z: -8 },
+        { x: 0, z: 8 },
+        'two-lane',
+        4,
+    );
+    await page.getByRole('button', { name: 'Junctions', exact: true }).click();
+    const center = await worldToCanvasPoint(page, { x: 0, z: 0 });
+    await page.mouse.click(center.x, center.y);
+    await page
+        .getByRole('button', { name: 'Traffic Lights', exact: true })
+        .click();
+    await page.getByRole('button', { name: 'Install traffic lights' }).click();
+
+    const network = await readExportedNetwork(page);
+    expect(network.trafficSignalControllers).toMatchObject([{ enabled: true }]);
+    await startAndObserveAutomaticTraffic(page, testInfo);
+    await testInfo.attach('signals', {
+        body: await page.screenshot(),
+        contentType: 'image/png',
+    });
+});
+
+test('A31 upgrades one section of a road with Undo and Redo', async ({
+    page,
+}, testInfo) => {
+    await selectRoadTool(page, 'Two-lane road');
+    await constructRoad(
+        page,
+        testInfo,
+        { x: -10, z: 0 },
+        { x: 10, z: 0 },
+        'two-lane',
+        1,
+    );
+    await selectRoadTool(page, 'Five-lane road 2+3');
+    await page.getByRole('button', { name: 'Upgrade existing road' }).click();
+    const point = await worldToCanvasPoint(page, { x: 0, z: 0 });
+    await page.mouse.move(point.x, point.y);
+    await page.mouse.click(point.x, point.y);
+
+    const readProfiles = async () =>
+        (await inspectRoadNetwork(page)).segments
+            .map(({ profile }) => profile)
+            .sort();
+    const upgraded = [
+        'asymmetric-2-forward-3-backward',
+        'two-lane',
+        'two-lane',
+    ];
+    await expect.poll(readProfiles).toEqual(upgraded);
+    await page.getByRole('button', { name: 'Undo last road action' }).click();
+    await expect.poll(readProfiles).toEqual(['two-lane']);
+    await page.getByRole('button', { name: 'Redo last road action' }).click();
+    await expect.poll(readProfiles).toEqual(upgraded);
 });
 
 test('A05 constructs curved three-lane and five-lane asymmetric roads', async ({
@@ -858,7 +917,7 @@ test('A09 builds a mixed-profile four-way intersection without rejected routes',
     expect(network.unavailableExplicitConnectionKeys).toEqual([]);
 });
 
-test('A14 removes an asymmetric section with Undo and Redo and rejects an unsupported transition atomically', async ({
+test('A14 removes an asymmetric section with Undo and Redo and joins the remaining roads', async ({
     page,
 }, testInfo) => {
     await selectRoadTool(page, 'Five-lane road 2+3');
@@ -923,16 +982,18 @@ test('A14 removes an asymmetric section with Undo and Redo and rejects an unsupp
         .poll(async () => (await inspectRoadNetwork(page)).segments.length)
         .toBe(3);
 
-    const beforeRejectedRemoval = await readExportedNetwork(page);
-    const rejectedRemovalPoint = await worldToCanvasPoint(page, {
-        x: 0,
-        z: -5,
-    });
-    await page.mouse.click(rejectedRemovalPoint.x, rejectedRemovalPoint.y);
-    await expect(page.getByTestId('road-edit-notice')).toContainText(
-        'This section cannot be removed: the remaining roads would join with unequal profiles.',
-    );
-    expect(await readExportedNetwork(page)).toEqual(beforeRejectedRemoval);
+    const branchPoint = await worldToCanvasPoint(page, { x: 0, z: -5 });
+    await page.mouse.click(branchPoint.x, branchPoint.y);
+    await expect
+        .poll(async () =>
+            (await inspectRoadNetwork(page)).segments
+                .map(({ profile }) => profile)
+                .sort(),
+        )
+        .toEqual([
+            'asymmetric-2-forward-3-backward',
+            'asymmetric-3-forward-2-backward',
+        ]);
 });
 
 test('A17 constructs standard two-lane, four-lane and one-way roads', async ({

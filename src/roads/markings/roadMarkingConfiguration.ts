@@ -991,8 +991,15 @@ export function pruneRoadMarkingConfiguration(
                 (marking, index, candidates) =>
                     Number.isFinite(marking.distanceAlongSegment) &&
                     marking.distanceAlongSegment >= 0 &&
+                    // A narrower road can lose the lane of a word.
                     network.segments.some(
-                        (segment) => segment.id === marking.segmentId,
+                        (segment) =>
+                            segment.id === marking.segmentId &&
+                            marking.laneIndex <
+                                getLaneCount(
+                                    segment.profile,
+                                    marking.direction,
+                                ),
                     ) &&
                     marking.id.length > 0 &&
                     candidates.findIndex(

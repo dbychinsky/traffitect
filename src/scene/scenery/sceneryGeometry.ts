@@ -44,6 +44,14 @@ import {
     createStationApron,
     createStorageYard,
 } from '#/scene/scenery/groundGeometry';
+import {
+    createFamilyRestaurant,
+    createGroceryStore,
+    createHardwareStore,
+    createLocalShops,
+    createPharmacy,
+} from '#/scene/scenery/localBusinessGeometry';
+import { LOCAL_BUSINESS_KINDS } from '#/scenery/localBusinessLayout';
 import { createMedicalCenter } from '#/scene/scenery/medicalCenterGeometry';
 import { createPoliceStation } from '#/scene/scenery/policeStationGeometry';
 import {
@@ -52,6 +60,7 @@ import {
     createStreetLampModel,
 } from '#/scene/scenery/streetFurniture';
 import { createShoppingCenter } from '#/scene/scenery/shoppingCenterGeometry';
+import { createParkingAsphaltModel } from '#/scene/scenery/parkingAsphaltGeometry';
 
 const BUILDERS: Readonly<
     Record<SceneryKind, (variant: number) => BufferGeometry>
@@ -69,19 +78,24 @@ const BUILDERS: Readonly<
     driveway: createDriveway,
     factory: createFactory,
     'family-house': createFamilyHouse,
+    'family-restaurant': createFamilyRestaurant,
     field: createField,
     'fire-station': createFireStation,
     'fire-station-complex': createFireStationSite,
     'flower-bed': createFlowerBed,
     footpath: createFootpath,
     'gas-station': createGasStation,
+    'grocery-store': createGroceryStore,
+    'hardware-store': createHardwareStore,
     'home-driveway': createHomeDriveway,
     'house-yard': createHouseYard,
+    'local-shops': createLocalShops,
     'maple-tree': createMapleTree,
     'medical-center': createMedicalCenter,
     park: createPark,
     'parking-entrance': createParkingEntrance,
     'parking-lot': createParkingLot,
+    pharmacy: createPharmacy,
     'pine-tree': createPineTree,
     'police-station': createPoliceStation,
     'round-tree': createRoundTree,
@@ -115,6 +129,7 @@ const SAME_SHAPE_KINDS: ReadonlySet<SceneryKind> = new Set([
     'bungalow',
     'cottage',
     'family-house',
+    ...LOCAL_BUSINESS_KINDS.filter((kind) => kind !== 'hardware-store'),
     'maple-tree',
     'pine-tree',
     'round-tree',
@@ -135,6 +150,19 @@ const FLAT_KINDS: ReadonlySet<SceneryKind> = new Set([
 ]);
 
 const models: Map<string, LodModel> = new Map();
+const asphaltModels: Map<string, LodModel | null> = new Map();
+const ASPHALT_KINDS: ReadonlySet<SceneryKind> = new Set([
+    'department-store',
+    'fire-station-complex',
+    ...LOCAL_BUSINESS_KINDS,
+    'medical-center',
+    'parking-lot',
+    'parking-entrance',
+    'police-station',
+    'shop-forecourt',
+    'station-apron',
+    'driveway',
+]);
 
 /**
  * Returns the shared model of a scenery kind in one of its appearances.
@@ -159,4 +187,20 @@ export function getSceneryModel(kind: SceneryKind, variant: number): LodModel {
 /** Returns the size of a variant relative to its model. */
 export function getSceneryScale(kind: SceneryKind, variant: number): number {
     return VARIANT_SCALES[kind]?.[variant] ?? 1;
+}
+
+/** Returns the textured parking surface for an appearance, if it has one. */
+export function getSceneryAsphaltModel(
+    kind: SceneryKind,
+    variant: number,
+): LodModel | null {
+    if (!ASPHALT_KINDS.has(kind)) return null;
+    const key: string = `${kind}:${variant}`;
+    if (!asphaltModels.has(key)) {
+        asphaltModels.set(
+            key,
+            createParkingAsphaltModel(getSceneryModel(kind, variant)),
+        );
+    }
+    return asphaltModels.get(key) ?? null;
 }

@@ -8,8 +8,6 @@ import {
     type JunctionTrafficSignalController,
     type TrafficSignalPhase,
 } from '#/traffic/signals/trafficSignalProgram';
-import { nodeTouchesAsymmetricRoad } from '#/roads/roadProfileSupport';
-import { ASYMMETRIC_SIGNAL_UNSUPPORTED_MESSAGE } from '#/state/roadEditMessages';
 import { pushHistoryEntry, useRoadEditorStore } from '#/state/roadEditorStore';
 
 export type TrafficSignalEditResult =
@@ -20,9 +18,6 @@ export function generateAndEnableTrafficSignals(
     nodeId: RoadNodeId,
 ): TrafficSignalEditResult {
     const network = useRoadEditorStore.getState().network;
-    if (nodeTouchesAsymmetricRoad(network, nodeId)) {
-        return { success: false, error: ASYMMETRIC_SIGNAL_UNSUPPORTED_MESSAGE };
-    }
     const graph = buildLaneGraph(network);
     const result = generateAutomaticSignalProgram(graph, nodeId);
     if (!result.success) {
@@ -219,13 +214,6 @@ function saveController(
     network: RoadNetwork,
     controller: JunctionTrafficSignalController,
 ): TrafficSignalEditResult {
-    if (
-        controller.enabled &&
-        nodeTouchesAsymmetricRoad(network, controller.nodeId)
-    ) {
-        return { success: false, error: ASYMMETRIC_SIGNAL_UNSUPPORTED_MESSAGE };
-    }
-
     const graph = buildLaneGraph(network);
     if (controller.enabled) {
         const error = validateTrafficSignalController(graph, controller);

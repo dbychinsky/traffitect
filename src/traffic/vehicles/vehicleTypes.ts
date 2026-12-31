@@ -7,7 +7,9 @@ export type VehicleTypeId =
     | 'ambulance'
     | 'bus'
     | 'coupe'
+    | 'fire-engine'
     | 'hatchback'
+    | 'ladder-truck'
     | 'minivan'
     | 'police-sedan'
     | 'police-suv'
@@ -86,6 +88,18 @@ export const VEHICLE_TYPES: Readonly<
         share: 8,
         width: 0.33,
     }),
+    'fire-engine': Object.freeze({
+        aggression: 2,
+        category: 'emergency-vehicle',
+        desiredSpeed: fromMilesPerHour(31),
+        displayName: 'Fire engine',
+        height: 0.49,
+        id: 'fire-engine',
+        length: 1.3,
+        maximumAcceleration: 1.1,
+        share: 1,
+        width: 0.42,
+    }),
     hatchback: Object.freeze({
         aggression: 2,
         category: 'passenger-car',
@@ -97,6 +111,18 @@ export const VEHICLE_TYPES: Readonly<
         maximumAcceleration: 1.2,
         share: 25,
         width: 0.31,
+    }),
+    'ladder-truck': Object.freeze({
+        aggression: 2,
+        category: 'emergency-vehicle',
+        desiredSpeed: fromMilesPerHour(29),
+        displayName: 'Ladder truck',
+        height: 0.62,
+        id: 'ladder-truck',
+        length: 1.55,
+        maximumAcceleration: 0.9,
+        share: 1,
+        width: 0.42,
     }),
     minivan: Object.freeze({
         aggression: 2,

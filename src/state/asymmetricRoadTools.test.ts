@@ -16,12 +16,9 @@ import {
     auditVehicleCollisionStep,
     createVehicleCollisionAudit,
 } from '#/traffic/vehicles/vehicleCollisionAudit';
+import { validateTrafficSignalController } from '#/traffic/signals/trafficSignalProgram';
 import { buildLaneGraph, type LaneGraph } from '#/traffic/lanes/laneGraph';
-import {
-    ASYMMETRIC_SIGNAL_UNSUPPORTED_MESSAGE,
-    describeRoadPreviewRejection,
-    describeRoadRemovalRejection,
-} from '#/state/roadEditMessages';
+import { describeRoadPreviewRejection } from '#/state/roadEditMessages';
 import {
     applyLongitudinalMarkingEdit,
     getLongitudinalMarkingOverrides,
@@ -183,7 +180,7 @@ describe('reversing the selected asymmetric profile', () => {
         });
     });
 
-    it('revalidates a draft that would join unequal profiles after the reversal', () => {
+    it('keeps a draft that joins unequal profiles valid after the reversal', () => {
         const base = createStraightAsymmetricNetwork(
             'asymmetric-2-forward-3-backward',
         );
@@ -201,10 +198,7 @@ describe('reversing the selected asymmetric profile', () => {
 
         getEditor().reverseSelectedRoadAsymmetry();
 
-        expect(getEditor().draft?.previewValidation).toEqual({
-            isValid: false,
-            reason: 'unsupported-profile-geometry',
-        });
+        expect(getEditor().draft?.previewValidation).toEqual({ isValid: true });
         expect(getEditor().network).toBe(base);
     });
 });
@@ -260,12 +254,11 @@ describe('constructing asymmetric roads through the editor', () => {
         expect(findRoadProfileSupportIssues(getEditor().network)).toEqual([]);
     });
 
-    it('rejects a continuation with the reversed orientation of the same family', () => {
+    it('continues a road with the reversed orientation of the same family', () => {
         build('asymmetric-2-forward-3-backward', 'straight', [
             { x: 0, z: 0 },
             { x: 10, z: 0 },
         ]);
-        const before = getEditor().network;
 
         getEditor().selectRoadTool(
             'asymmetric-3-forward-2-backward',
@@ -276,9 +269,14 @@ describe('constructing asymmetric roads through the editor', () => {
         getEditor().updateRoadPreview({ x: 20, z: 0 });
         getEditor().placeRoadPoint({ x: 20, z: 0 });
 
-        expect(getEditor().network).toBe(before);
-        expect(getEditor().draft?.previewValidation?.reason).toBe(
-            'unsupported-profile-geometry',
+        expect(
+            getEditor().network.segments.map(({ profile }) => profile),
+        ).toEqual([
+            'asymmetric-2-forward-3-backward',
+            'asymmetric-3-forward-2-backward',
+        ]);
+        expect(buildLaneGraph(getEditor().network).trajectoryIssues).toEqual(
+            [],
         );
     });
 
@@ -425,28 +423,69 @@ describe('mixed-profile junctions built through the editor', () => {
         LONG_TEST_TIMEOUT_MILLISECONDS,
     );
 
-    it('rejects a branch whose lane would have no connection and explains it', () => {
-        build('asymmetric-1-forward-2-backward', 'straight', [
-            { x: -20, z: 0 },
-            { x: 20, z: 0 },
-        ]);
-        const before = getEditor().network;
+    it.each([
+        [
+            { x: 0, z: 20 },
+            { x: 0, z: 0 },
+        ],
+        [
+            { x: 0, z: 0 },
+            { x: 0, z: 20 },
+        ],
+    ])(
+        'builds a five-lane branch of a three-lane road from %o to %o',
+        (start, end) => {
+            build('asymmetric-1-forward-2-backward', 'straight', [
+                { x: -20, z: 0 },
+                { x: 20, z: 0 },
+            ]);
+            build('asymmetric-2-forward-3-backward', 'straight', [start, end]);
 
-        getEditor().selectRoadTool(
-            'asymmetric-2-forward-3-backward',
-            'straight',
-        );
-        getEditor().updateRoadPreview({ x: 0, z: 20 });
-        getEditor().placeRoadPoint({ x: 0, z: 20 });
-        getEditor().updateRoadPreview({ x: 0, z: 0 });
-        getEditor().placeRoadPoint({ x: 0, z: 0 });
+            const { network } = getEditor();
+            const result = runCoverageTraffic(network, 60);
+            const junctionId = network.nodes.find(
+                ({ point }) => point.x === 0 && point.z === 0,
+            )!.id;
 
-        expect(getEditor().network).toBe(before);
-        expect(getEditor().draft?.previewValidation).toEqual({
-            isValid: false,
-            reason: 'invalid-route',
-        });
-    });
+            expect(network.segments).toHaveLength(3);
+            // Every lane that enters the junction can leave it.
+            expect(
+                result.graph.lanes.filter(
+                    ({ connectivity, endNodeId }) =>
+                        endNodeId === junctionId &&
+                        connectivity.outgoingLaneIds.length === 0,
+                ),
+            ).toEqual([]);
+            expect(result.completed).toBeGreaterThan(0);
+            expect(result.collisions).toBe(0);
+            expect(result.deadlocked).toBe(0);
+        },
+        LONG_TEST_TIMEOUT_MILLISECONDS,
+    );
+
+    it.each([
+        ['asymmetric-3-forward-2-backward', 'two-lane'],
+        ['asymmetric-1-forward-2-backward', 'four-lane'],
+        ['asymmetric-2-forward-3-backward', 'asymmetric-3-forward-2-backward'],
+    ] as const)(
+        'lets traffic pass from %s to %s and back',
+        (first, second) => {
+            build(first, 'straight', [
+                { x: -20, z: 0 },
+                { x: 0, z: 0 },
+            ]);
+            build(second, 'straight', [
+                { x: 0, z: 0 },
+                { x: 20, z: 0 },
+            ]);
+
+            const result = runCoverageTraffic(getEditor().network, 40);
+
+            expect(result.completed).toBeGreaterThan(0);
+            expect(result.collisions).toBe(0);
+        },
+        LONG_TEST_TIMEOUT_MILLISECONDS,
+    );
 
     it(
         'joins balanced roads to an asymmetric road at a T-junction',
@@ -475,38 +514,6 @@ describe('mixed-profile junctions built through the editor', () => {
 
 describe('removing sections of asymmetric roads through the editor', () => {
     beforeEach(() => resetEditor());
-
-    it('reports why a removal that would leave unequal profiles is rejected', () => {
-        let network = connectRoad(
-            createRoadNetwork(),
-            { x: -10, z: 0 },
-            { x: 0, z: 0 },
-            'asymmetric-2-forward-3-backward',
-        );
-
-        network = connectRoad(
-            network,
-            { x: 0, z: 0 },
-            { x: 10, z: 0 },
-            'asymmetric-3-forward-2-backward',
-        );
-        network = connectRoad(
-            network,
-            { x: 0, z: 0 },
-            { x: 0, z: 4 },
-            'two-lane',
-        );
-        resetEditor(network);
-
-        getEditor().selectRoadRemovalTool();
-        getEditor().removeRoadAtPoint({ x: 0, z: 2 });
-
-        expect(getEditor().network).toBe(network);
-        expect(getEditor().roadEditNotice).toBe(
-            describeRoadRemovalRejection('unsupported-profile-transition'),
-        );
-        expect(getEditor().undoStack).toEqual([]);
-    });
 
     it('clears the notice when another tool is selected', () => {
         useRoadEditorStore.setState({ roadEditNotice: 'Cannot remove.' });
@@ -577,7 +584,7 @@ describe('unsupported infrastructure on asymmetric roads', () => {
         expect(getEditor().undoStack).toHaveLength(1);
     });
 
-    it('does not create traffic signals at a junction with an asymmetric road', () => {
+    it('creates traffic signals at a junction with an asymmetric road and exports them', () => {
         let network = connectRoad(
             createRoadNetwork(),
             { x: -20, z: 0 },
@@ -603,14 +610,17 @@ describe('unsupported infrastructure on asymmetric roads', () => {
         )!.id;
 
         expect(generateAndEnableTrafficSignals(junctionId)).toEqual({
-            error: ASYMMETRIC_SIGNAL_UNSUPPORTED_MESSAGE,
-            success: false,
+            success: true,
+        });
+        expect(setTrafficSignalControllerEnabled(junctionId, false)).toEqual({
+            success: true,
         });
         expect(setTrafficSignalControllerEnabled(junctionId, true)).toEqual({
-            error: ASYMMETRIC_SIGNAL_UNSUPPORTED_MESSAGE,
-            success: false,
+            success: true,
         });
-        expect(getEditor().network).toBe(network);
+        expect(parseRoadNetworkJson(exportRoadNetworkJson())).toEqual(
+            getEditor().network,
+        );
     });
 
     it('keeps traffic signals working at junctions of balanced roads', () => {
@@ -643,7 +653,7 @@ describe('unsupported infrastructure on asymmetric roads', () => {
         });
     });
 
-    it('rejects an asymmetric road that would join a signalized junction', () => {
+    it('plans the signals again when a road joins or leaves their junction', () => {
         let network = connectRoad(
             createRoadNetwork(),
             { x: -20, z: 0 },
@@ -668,8 +678,20 @@ describe('unsupported infrastructure on asymmetric roads', () => {
             (node) => node.point.x === 0 && node.point.z === 0,
         )!.id;
 
+        const expectWorkingSignals = (): void => {
+            const { network: edited } = getEditor();
+            const [controller] = edited.trafficSignalControllers ?? [];
+
+            expect(controller.enabled).toBe(true);
+            expect(
+                validateTrafficSignalController(
+                    buildLaneGraph(edited),
+                    controller,
+                ),
+            ).toBeNull();
+        };
+
         generateAndEnableTrafficSignals(junctionId);
-        const signalized = getEditor().network;
 
         getEditor().selectRoadTool(
             'asymmetric-2-forward-3-backward',
@@ -680,11 +702,21 @@ describe('unsupported infrastructure on asymmetric roads', () => {
         getEditor().updateRoadPreview({ x: 0, z: -20 });
 
         expect(getEditor().draft?.previewValidation).toEqual({
-            isValid: false,
-            reason: 'unsupported-infrastructure',
+            isValid: true,
         });
         getEditor().placeRoadPoint({ x: 0, z: -20 });
-        expect(getEditor().network).toBe(signalized);
+        expect(getEditor().network.segments).toHaveLength(4);
+        expectWorkingSignals();
+
+        // Removes the six metres next to the junction.
+        getEditor().removeRoadAtPoint({ x: 0, z: -2 });
+        expect(
+            getEditor().network.segments.filter(
+                ({ endNodeId, startNodeId }) =>
+                    endNodeId === junctionId || startNodeId === junctionId,
+            ),
+        ).toHaveLength(3);
+        expectWorkingSignals();
     });
 
     it('places pedestrian crossing signs from the signed pavement edges of an asymmetric road', () => {
@@ -738,9 +770,7 @@ describe('exporting and importing asymmetric networks built in the editor', () =
         ]);
 
         const network = getEditor().network;
-        const restored = parseRoadNetworkJson(exportRoadNetworkJson(), {
-            allowAsymmetricProfiles: true,
-        });
+        const restored = parseRoadNetworkJson(exportRoadNetworkJson());
         const before = buildLaneGraph(network);
         const after = buildLaneGraph(restored);
 
@@ -772,9 +802,7 @@ describe('exporting and importing asymmetric networks built in the editor', () =
         }
 
         resetEditor(configured);
-        const restored = parseRoadNetworkJson(exportRoadNetworkJson(), {
-            allowAsymmetricProfiles: true,
-        });
+        const restored = parseRoadNetworkJson(exportRoadNetworkJson());
 
         expect(restored.markingConfiguration).toEqual(
             configured.markingConfiguration,
@@ -788,7 +816,6 @@ describe('rejection messages', () => {
         'invalid-node',
         'invalid-route',
         'same-road-segment',
-        'unsupported-infrastructure',
         'unsupported-profile-geometry',
         'zero-length-segment',
         undefined,

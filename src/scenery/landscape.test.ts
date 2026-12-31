@@ -8,6 +8,7 @@ import {
     doConvexShapesOverlap,
     getRoadLayout,
 } from '#/roadService/roadsidePlacement';
+import { getDepotLotPolygon } from '#/roadService/depot';
 import { resolveLandscape } from '#/scenery/landscape';
 import {
     getSceneryPolygon,
@@ -33,10 +34,45 @@ describe('resolveLandscape', () => {
             scenario.initialScenery,
         );
         expect(added.length).toBeGreaterThan(15);
-        for (const kind of ['bench', 'flower-bed', 'shrub', 'street-lamp']) {
+        for (const kind of ['shrub', 'street-lamp']) {
             expect(added.some((object) => object.kind === kind)).toBe(true);
         }
+        // Lone benches and round flower beds on the grass looked out of place.
+        expect(
+            added.some(({ kind }) => kind === 'bench' || kind === 'flower-bed'),
+        ).toBe(false);
         expect(new Set(objects.map(({ id }) => id)).size).toBe(objects.length);
+    });
+
+    it('keeps the lot and the driveways of a depot free', () => {
+        const depot = {
+            id: 'depot-1',
+            position: { x: -56, z: -4 },
+            rotationRadians: Math.PI,
+            vehicles: [],
+        };
+        const tree: SceneryObject = {
+            id: 'tree-1',
+            kind: 'round-tree',
+            position: { x: -56, z: -4 },
+            rotationRadians: 0,
+            variant: 0,
+        };
+
+        expect(resolveLandscape([tree], initialNetwork)).toEqual([tree]);
+        expect(resolveLandscape([tree], initialNetwork, [depot])).toEqual([]);
+        // The depot takes the greenery beside the restaurant.
+        const nearSite = { ...depot, position: { x: -48.6, z: -4.6 } };
+        const lot = getDepotLotPolygon(nearSite);
+        const added = (depots: readonly (typeof depot)[]) =>
+            getAdded(
+                resolveLandscape(initialScenery, initialNetwork, depots),
+                initialScenery,
+            ).filter((object) =>
+                doConvexShapesOverlap(getSceneryPolygon(object), lot),
+            );
+        expect(added([]).length).toBeGreaterThan(0);
+        expect(added([nearSite])).toEqual([]);
     });
 
     it('gives the same result for equal maps', () => {
@@ -46,6 +82,23 @@ describe('resolveLandscape', () => {
                 structuredClone(initialNetwork),
             ),
         ).toEqual(resolveLandscape(initialScenery, initialNetwork));
+    });
+
+    it('plants shrubs around the diner', () => {
+        const objects = resolveLandscape(initialScenery, initialNetwork);
+        const restaurant = objects.filter(({ id }) =>
+            id.startsWith('family-restaurant-2:'),
+        );
+        expect(restaurant.some(({ kind }) => kind === 'shrub')).toBe(true);
+    });
+
+    it('does not add decorative street lamps around grocery stores', () => {
+        const objects = resolveLandscape(initialScenery, initialNetwork);
+        const plants = objects.filter(({ id }) =>
+            id.startsWith('grocery-store-'),
+        );
+        expect(plants.some(({ kind }) => kind === 'shrub')).toBe(true);
+        expect(plants.some(({ kind }) => kind === 'street-lamp')).toBe(false);
     });
 
     it.each([

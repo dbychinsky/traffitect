@@ -187,6 +187,11 @@ export function RoadEditorInput(): ReactElement {
     const mapSettings: MapSettings = useRoadEditorStore(
         (state) => state.mapSettings,
     );
+    const isRoadUpgradeActive: boolean = useRoadEditorStore(
+        (state) => state.isRoadToolActive && state.isRoadUpgradeMode,
+    );
+    const upgradeRoadAtPoint: (pointerPoint: RoadPoint) => void =
+        useRoadEditorStore((state) => state.upgradeRoadAtPoint);
     const removeRoadAtPoint: (pointerPoint: RoadPoint) => void =
         useRoadEditorStore((state) => state.removeRoadAtPoint);
     const setHoveredRoadConnection: (
@@ -435,7 +440,11 @@ export function RoadEditorInput(): ReactElement {
                 return;
             }
 
-            if (isRoadRemovalToolActive || isSpeedLimitToolActive) {
+            if (
+                isRoadRemovalToolActive ||
+                isRoadUpgradeActive ||
+                isSpeedLimitToolActive
+            ) {
                 setHoveredRoadSegment(
                     findNearestRoadSegment(network, pointerPoint),
                 );
@@ -473,6 +482,7 @@ export function RoadEditorInput(): ReactElement {
             isLongitudinalMarkingToolActive,
             isRoadRemovalToolActive,
             isRoadToolActive,
+            isRoadUpgradeActive,
             isSpeedLimitToolActive,
             laneGraph,
             layout,
@@ -510,7 +520,7 @@ export function RoadEditorInput(): ReactElement {
             return;
         }
 
-        if (isRoadToolActive) {
+        if (isRoadToolActive && !isRoadUpgradeActive) {
             const targetKey: string = getRoadPreviewTargetKey(
                 mobileTargetPoint,
                 draft?.points.length ?? 0,
@@ -534,6 +544,7 @@ export function RoadEditorInput(): ReactElement {
         isLongitudinalMarkingToolActive,
         isRoadRemovalToolActive,
         isRoadToolActive,
+        isRoadUpgradeActive,
         isSpeedLimitToolActive,
         mobileTargetPoint,
         network,
@@ -798,6 +809,11 @@ export function RoadEditorInput(): ReactElement {
             selectHudObject(
                 findTrafficObjectAtPoint(network, layout, pointerPoint),
             );
+            return;
+        }
+
+        if (isRoadUpgradeActive) {
+            upgradeRoadAtPoint(pointerPoint);
             return;
         }
 

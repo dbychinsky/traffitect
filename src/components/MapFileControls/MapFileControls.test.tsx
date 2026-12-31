@@ -11,6 +11,7 @@ import {
 } from '#/persistence/mapFile';
 import { createRoadNetwork } from '#/roads/network';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
+import { useLoadingStore } from '#/state/loadingStore';
 
 const CUSTOM_SCENARIO: ScenarioDefinition = {
     ...NORTH_VILLAGE,
@@ -32,7 +33,10 @@ describe('MapFileControls', () => {
         });
     });
 
-    afterEach(() => {
+    afterEach(async () => {
+        await waitFor(() =>
+            expect(useLoadingStore.getState().message).toBeNull(),
+        );
         vi.restoreAllMocks();
         vi.unstubAllGlobals();
     });

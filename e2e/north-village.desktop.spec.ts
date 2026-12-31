@@ -7,7 +7,7 @@ import {
     selectRoadTool,
     startAndObserveAutomaticTraffic,
     loadNorthVillage,
-    openGameModeMenu,
+    loadPineCreek,
     restartScenario,
     returnToSandbox,
 } from './support/editor';
@@ -28,11 +28,10 @@ test('loads, edits and restarts North Village without losing Sandbox roads', asy
     );
     const sandbox = await readExportedNetwork(page);
 
-    page.once('dialog', (dialog) => void dialog.dismiss());
-    await openGameModeMenu(page);
-    await page.getByRole('button', { name: 'Load Pine Creek' }).click();
-    expect(await readExportedNetwork(page)).toEqual(sandbox);
     page.on('dialog', (dialog) => void dialog.accept());
+    await loadPineCreek(page);
+    await returnToSandbox(page);
+    expect(await readExportedNetwork(page)).toEqual(sandbox);
     await loadNorthVillage(page);
     await expect
         .poll(async () => (await readExportedNetwork(page)).segments.length)

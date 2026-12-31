@@ -222,6 +222,92 @@ function appendNodeConnections(
                 isBend,
             );
         }
+        if (!isBend) {
+            appendUnusedLaneTurns(
+                connections,
+                connectionKeys,
+                nodeId,
+                incomingGroup,
+                outgoingGroups,
+            );
+        }
+    }
+}
+
+/**
+ * Gives a turn to every lane that would otherwise end at the junction, such as
+ * the middle lane of a three-lane approach without a road straight ahead.
+ *
+ * The lane turns beside its neighbour, into the next lane of the other road.
+ * When that road has no lane left, both lanes merge.
+ */
+function appendUnusedLaneTurns(
+    connections: LaneConnection[],
+    connectionKeys: Set<string>,
+    nodeId: string,
+    incomingGroup: LaneGroup,
+    outgoingGroups: readonly LaneGroup[],
+): void {
+    const usedLaneIds: ReadonlySet<LaneId> = new Set(
+        connections
+            .filter((connection) => connection.nodeId === nodeId)
+            .map((connection) => connection.sourceLaneId),
+    );
+
+    for (const sourceLane of incomingGroup.lanes) {
+        if (usedLaneIds.has(sourceLane.id)) continue;
+
+        const turns = outgoingGroups
+            .filter(({ segmentId }) => segmentId !== incomingGroup.segmentId)
+            .flatMap(({ lanes }) => {
+                const movement: LaneMovementType | null = classifyLaneMovement(
+                    sourceLane,
+                    lanes[0],
+                );
+                if (movement === null || movement === 'straight') return [];
+
+                // The number of lanes that turn on the inner side of this one.
+                const offset: number =
+                    movement === 'right'
+                        ? sourceLane.index
+                        : incomingGroup.lanes.length - 1 - sourceLane.index;
+                const missingLaneCount: number = Math.max(
+                    offset - (lanes.length - 1),
+                    0,
+                );
+                const targetOffset: number = offset - missingLaneCount;
+
+                return [
+                    {
+                        missingLaneCount,
+                        movement,
+                        offset,
+                        targetLane:
+                            lanes[
+                                movement === 'right'
+                                    ? targetOffset
+                                    : lanes.length - 1 - targetOffset
+                            ],
+                    },
+                ];
+            })
+            .sort(
+                (first, second) =>
+                    first.missingLaneCount - second.missingLaneCount ||
+                    first.offset - second.offset ||
+                    first.movement.localeCompare(second.movement),
+            );
+        const turn = turns.at(0);
+        if (turn !== undefined) {
+            appendConnection(
+                connections,
+                connectionKeys,
+                nodeId,
+                sourceLane,
+                turn.targetLane,
+                turn.movement,
+            );
+        }
     }
 }
 
@@ -235,6 +321,16 @@ function appendGroupConnections(
 ): void {
     if (incomingGroup.segmentId === outgoingGroup.segmentId) {
         return;
+    }
+
+    if (isBend) {
+        appendOpeningLaneConnections(
+            connections,
+            connectionKeys,
+            nodeId,
+            incomingGroup,
+            outgoingGroup,
+        );
     }
 
     for (const sourceLane of incomingGroup.lanes) {
@@ -259,6 +355,40 @@ function appendGroupConnections(
             (isBend ||
                 isCompatibleSourceLane(sourceLane, incomingGroup, movement))
         ) {
+            appendConnection(
+                connections,
+                connectionKeys,
+                nodeId,
+                sourceLane,
+                targetLane,
+                movement,
+            );
+        }
+    }
+}
+
+/**
+ * Leads traffic into the lanes that begin where a road becomes wider. The lane
+ * next to the centre line feeds them, because no other lane ends beside them.
+ */
+function appendOpeningLaneConnections(
+    connections: LaneConnection[],
+    connectionKeys: Set<string>,
+    nodeId: string,
+    incomingGroup: LaneGroup,
+    outgoingGroup: LaneGroup,
+): void {
+    const sourceLane: PhysicalLane | undefined = incomingGroup.lanes.at(-1);
+    if (sourceLane === undefined) return;
+
+    for (const targetLane of outgoingGroup.lanes.slice(
+        incomingGroup.lanes.length,
+    )) {
+        const movement: LaneMovementType | null = classifyLaneMovement(
+            sourceLane,
+            targetLane,
+        );
+        if (movement !== null) {
             appendConnection(
                 connections,
                 connectionKeys,

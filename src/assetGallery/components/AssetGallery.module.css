@@ -40,6 +40,26 @@
     white-space: nowrap;
 }
 
+.columnSwitch {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    color: var(--color-text-muted);
+    font-size: 0.8rem;
+    white-space: nowrap;
+}
+
+.columnSwitch button {
+    min-width: 2.5rem;
+    height: 2.5rem;
+}
+
+.columnSwitch button[aria-pressed='true'] {
+    border-color: var(--color-text-primary);
+    background: var(--color-hud-control-active);
+    font-weight: 700;
+}
+
 .body {
     display: grid;
     min-height: 0;
@@ -118,10 +138,32 @@
     font-size: 0.8rem;
 }
 
+/*
+ * Shows the chosen number of cards in a row. A narrower window shows fewer, so
+ * that a card never gets too small for its controls.
+ */
 .grid {
+    --grid-columns: 5;
+    --grid-gap: var(--space-4);
+    --card-min-width: 11rem;
+
     display: grid;
-    gap: var(--space-4);
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: var(--grid-gap);
+    grid-template-columns: repeat(
+        auto-fill,
+        minmax(
+            max(
+                var(--card-min-width),
+                (100% - (var(--grid-columns) - 1) * var(--grid-gap)) /
+                    var(--grid-columns)
+            ),
+            1fr
+        )
+    );
+}
+
+.grid[data-columns='3'] {
+    --grid-columns: 3;
 }
 
 .card {
@@ -314,13 +356,6 @@
     outline-offset: -2px;
 }
 
-/* Six cards would be too narrow for their controls. */
-@media (max-width: 80rem) {
-    .grid {
-        grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
-    }
-}
-
 @media (max-width: 48rem) {
     .header {
         flex-wrap: wrap;
@@ -364,7 +399,7 @@
     }
 
     .grid {
-        gap: var(--space-2);
-        grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+        --grid-gap: var(--space-2);
+        --card-min-width: 10rem;
     }
 }

@@ -1,11 +1,12 @@
-import type { BufferGeometry, Vector3Tuple } from 'three';
-import { Color } from 'three';
+import type { BufferGeometry } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { DetailLevel } from '#/scene/lod/detailLevels';
 import {
+    BODY_LEVELS,
     addText,
     createGlow,
     createLens,
+    paintBody,
     placeOnGround,
     type BeaconGeometries,
     type Panel,
@@ -20,10 +21,7 @@ import {
     createVehicleBodyShell,
     type VehicleBodySize,
 } from '#/scene/vehicles/models/vehicleBodyGeometry';
-import type {
-    VehicleBodyShell,
-    VehicleDetailLevel,
-} from '#/scene/vehicles/models/vehicleBodyShell';
+import type { VehicleBodyShell } from '#/scene/vehicles/models/vehicleBodyShell';
 import {
     POLICE_BODY_STYLES,
     type PoliceStyleId,
@@ -38,6 +36,7 @@ import {
     type SurfaceBuilder,
     type SurfacePoint,
 } from '#/scene/vehicles/models/vehicleBodySurface';
+import { addBox } from '#/scene/vehicles/models/vehicleSolids';
 import { sceneColors } from '#/shared/theme/colors';
 import { VEHICLE_TYPES } from '#/traffic/vehicles/vehicleTypes';
 
@@ -97,11 +96,6 @@ const LIVERIES: Readonly<Record<PoliceStyleId, PoliceLivery>> = {
     },
 };
 
-const BODY_LEVELS: Readonly<Record<DetailLevel, VehicleDetailLevel>> = {
-    0: 'near',
-    1: 'far',
-    2: 'minimal',
-};
 /** The livery covers the seams of the ordinary body, and draws its own. */
 const PANEL_LAYER: number = 0.003;
 const DETAIL_LAYER: number = 0.0036;
@@ -128,12 +122,13 @@ export function createPoliceBodyGeometry(
     if (level < 2) addPushBumper(livery, shell);
 
     return mergeGeometries([
-        paintBlack(
+        paintBody(
             createVehicleBodyGeometry(
                 POLICE_BODY_STYLES[id],
                 size,
                 BODY_LEVELS[level],
             ),
+            () => sceneColors.policeBodyBlack,
         ),
         livery.build().translate(0, VEHICLE_GROUND_Y, 0),
     ]);
@@ -174,24 +169,6 @@ export function createPoliceBeaconGeometries(
 
 function createPoliceShell(id: PoliceStyleId): VehicleBodyShell {
     return createVehicleBodyShell(POLICE_BODY_STYLES[id], VEHICLE_TYPES[id]);
-}
-
-/** Gives the painted surfaces their fixed colour. */
-function paintBlack(geometry: BufferGeometry): BufferGeometry {
-    const paint: Color = new Color(sceneColors.policeBodyBlack);
-    const colors = geometry.getAttribute('color');
-    const finishes = geometry.getAttribute('finish');
-    for (let index: number = 0; index < colors.count; index += 1) {
-        if (finishes.getX(index) === 0) continue;
-        colors.setXYZ(
-            index,
-            colors.getX(index) * paint.r,
-            colors.getY(index) * paint.g,
-            colors.getZ(index) * paint.b,
-        );
-    }
-
-    return geometry;
 }
 
 /** Adds the white doors of the sedan with their seams and handles. */
@@ -352,38 +329,5 @@ function addPushBumper(
             [back + 0.002, y - 0.007, -0.058],
             [front - 0.002, y + 0.007, 0.058],
         ]);
-    }
-}
-
-/** Adds a box between its lowest and its highest corner. */
-function addBox(
-    surface: SurfaceBuilder,
-    finish: VehicleFinish,
-    [low, high]: readonly [low: Vector3Tuple, high: Vector3Tuple],
-): void {
-    for (const axis of [0, 1, 2]) {
-        const first: number = (axis + 1) % 3;
-        const second: number = (axis + 2) % 3;
-        for (const [value, isHigh] of [
-            [high[axis], true],
-            [low[axis], false],
-        ] as const) {
-            const corners = (
-                [
-                    [low, low],
-                    [high, low],
-                    [high, high],
-                    [low, high],
-                ] as const
-            ).map(([a, b]): Vector3Tuple => {
-                const corner: Vector3Tuple = [0, 0, 0];
-                corner[axis] = value;
-                corner[first] = a[first];
-                corner[second] = b[second];
-
-                return corner;
-            });
-            surface.addQuad(finish, isHigh ? corners : corners.reverse());
-        }
     }
 }

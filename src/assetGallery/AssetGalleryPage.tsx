@@ -1,6 +1,8 @@
 import { useEffect, useState, type ReactElement } from 'react';
 import { AssetCard } from '#/assetGallery/components/AssetCard';
+import { CardsPerRowSwitch } from '#/assetGallery/components/CardsPerRowSwitch';
 import { CategoryNavigation } from '#/assetGallery/components/CategoryNavigation';
+import { useCardsPerRow } from '#/assetGallery/components/useCardsPerRow';
 import {
     findAssets,
     type AssetFilter,
@@ -13,6 +15,7 @@ import styles from '#/assetGallery/components/AssetGallery.module.css';
 export default function AssetGalleryPage(): ReactElement {
     const [filter, setFilter] = useState<AssetFilter>('all');
     const [search, setSearch] = useState<string>('');
+    const [cardsPerRow, chooseCardsPerRow] = useCardsPerRow();
     const assets: readonly Asset[] = findAssets(filter, search);
 
     useEffect(() => {
@@ -36,6 +39,10 @@ export default function AssetGalleryPage(): ReactElement {
                         ? '1 asset'
                         : `${assets.length} assets`}
                 </p>
+                <CardsPerRowSwitch
+                    cardsPerRow={cardsPerRow}
+                    onChoose={chooseCardsPerRow}
+                />
             </header>
             <div className={styles.body}>
                 <CategoryNavigation filter={filter} onSelect={setFilter} />
@@ -59,7 +66,10 @@ export default function AssetGalleryPage(): ReactElement {
                             <p className={styles.hint}>
                                 Drag a picture to rotate the model.
                             </p>
-                            <div className={styles.grid}>
+                            <div
+                                className={styles.grid}
+                                data-columns={cardsPerRow}
+                            >
                                 {assets.map((asset) => (
                                     <AssetCard key={asset.id} asset={asset} />
                                 ))}

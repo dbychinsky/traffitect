@@ -3,10 +3,19 @@ import { calculateDistance } from '#/roads/roadNetworkPrimitives';
 import { toMapPoint, type MapPose } from '#/roadService/mapPose';
 import { doConvexShapesOverlap } from '#/roadService/roadsidePlacement';
 import {
+    FIRE_YARD_BOUNDS,
+    FIRE_YARD_DRIVEWAY_X,
+    FIRE_YARD_SPACE_DEPTH,
     FIRE_YARD_SIDE_AISLE_X,
     FIRE_YARD_SIDE_ROW_X,
     FIRE_YARD_SIDE_SPACES,
 } from '#/scenery/fireStationLayout';
+import {
+    BUSINESS_SITES,
+    GROCERY_AISLE_Z,
+    LOCAL_BUSINESS_KINDS,
+} from '#/scenery/localBusinessLayout';
+import { FARM_AISLE_Z, FARM_SUPPLY_SITE } from '#/scenery/farmSupplyLayout';
 import {
     MEDICAL_CENTER_AISLE_X,
     MEDICAL_CENTER_SPACES,
@@ -18,7 +27,7 @@ import {
 } from '#/scenery/policeStationLayout';
 import {
     getSceneryPolygon,
-    SCENERY_KINDS,
+    getSceneryFootprint,
     type SceneryKind,
     type SceneryObject,
 } from '#/scenery/scenery';
@@ -57,6 +66,15 @@ export interface ParkingPlace {
      * means that all vehicles drive in the middle.
      */
     readonly laneOffset: number;
+    /** Optional points that keep arrivals on the paved approach. */
+    readonly arrivalWaypoints?: readonly ParkingPose[];
+    /** Optional points that keep departures on the paved approach. */
+    readonly departureWaypoints?: readonly ParkingPose[];
+    /**
+     * Way along the aisle past a space that a vehicle takes to back out of it,
+     * where a building leaves less room than usual.
+     */
+    readonly reverseDistance?: number;
     readonly spaces: readonly ParkingSpace[];
 }
 
@@ -96,6 +114,7 @@ interface LotLayout {
     readonly entranceKind: SceneryKind;
     readonly spaces: readonly {
         readonly aisle: LocalPoint;
+        readonly aisleDirection?: LocalPoint;
         readonly center: LocalPoint;
         /** Direction in which a parked vehicle looks. */
         readonly direction: LocalPoint;
@@ -144,6 +163,36 @@ const FIRE_STATION_EMERGENCY_LOT: LotLayout = createAisleLot(
     ),
 );
 
+const BUSINESS_LOTS: ReadonlyMap<SceneryKind, LotLayout> = new Map(
+    LOCAL_BUSINESS_KINDS.map((kind) => {
+        const { aisleX, spaces } = BUSINESS_SITES[kind];
+
+        return [
+            kind,
+            kind === 'grocery-store'
+                ? {
+                      entranceKind: 'station-apron',
+                      spaces: spaces.map(({ x, z, side }) => ({
+                          aisle: [x, GROCERY_AISLE_Z] as const,
+                          aisleDirection: [-1, 0] as const,
+                          center: [x, z] as const,
+                          direction: [0, side] as const,
+                      })),
+                  }
+                : createAisleLot(aisleX, spaces),
+        ];
+    }),
+);
+const FARM_SUPPLY_LOT: LotLayout = {
+    entranceKind: 'station-apron',
+    spaces: FARM_SUPPLY_SITE.spaces.map(({ x, z }) => ({
+        aisle: [x, FARM_AISLE_Z],
+        aisleDirection: [1, 0],
+        center: [x, z],
+        direction: [0, 1],
+    })),
+};
+
 /** Marked spaces at the main entrance for vehicles on a call. */
 const STOP_LOTS: Partial<Record<SceneryKind, LotLayout>> = {
     'fire-station-complex': FIRE_STATION_EMERGENCY_LOT,
@@ -159,8 +208,8 @@ const EMERGENCY_LOTS: Partial<Record<SceneryKind, LotLayout>> = {
  * Returns the objects of a map on which vehicles can park, by their ID.
  *
  * An empty parking lot needs a parking entrance that touches it, and a shopping
- * center needs a driveway. A medical center and a police station need a station
- * apron.
+ * center needs a driveway. A medical center, a police station, and a small
+ * business need a station apron.
  */
 export function resolveParkingPlaces(
     scenery: readonly SceneryObject[],
@@ -215,6 +264,8 @@ export function resolveEmergencySite(
 
 /** The apron variant that is wide enough to stop on it. */
 const WIDE_APRON_VARIANT: number = 0;
+/** The porch of a fire station is close behind its red space. */
+const FIRE_STOP_REVERSE_DISTANCE: number = 0.3;
 /** Stands before the doors with the rear off the sidewalk. */
 const APRON_STOP: LocalPoint = [0, -0.115];
 
@@ -230,7 +281,15 @@ export function resolveEmergencyStop(
     if (layout !== undefined) {
         const lot: ParkingPlace | null = resolveLot(building, layout, scenery);
 
-        return lot && { ...lot, id: `${building.id}-stop` };
+        if (lot === null) return null;
+        const maneuvers =
+            building.kind === 'fire-station-complex'
+                ? {
+                      ...createFireStationWaypoints(building),
+                      reverseDistance: FIRE_STOP_REVERSE_DISTANCE,
+                  }
+                : {};
+        return { ...lot, ...maneuvers, id: `${building.id}-stop` };
     }
 
     const apron: SceneryObject | undefined = scenery.find(
@@ -256,6 +315,28 @@ export function resolveEmergencyStop(
                   },
               ],
           };
+}
+
+function createFireStationWaypoints(
+    building: SceneryObject,
+): Pick<ParkingPlace, 'arrivalWaypoints' | 'departureWaypoints'> {
+    const z: number = FIRE_YARD_BOUNDS.front + FIRE_YARD_SPACE_DEPTH + 1;
+    return {
+        arrivalWaypoints: [
+            createParkingPose(
+                building,
+                [FIRE_YARD_DRIVEWAY_X - LOT_LANE_OFFSET, z],
+                [0, 1],
+            ),
+        ],
+        departureWaypoints: [
+            createParkingPose(
+                building,
+                [FIRE_YARD_DRIVEWAY_X + LOT_LANE_OFFSET, z],
+                [0, -1],
+            ),
+        ],
+    };
 }
 
 function resolveRoadsidePlace(object: SceneryObject): ParkingPlace | null {
@@ -291,13 +372,86 @@ function resolveLot(
         entrance: entrancePose,
         id: lot.id,
         laneOffset: LOT_LANE_OFFSET,
-        spaces: spaces.map(({ aisle, center, direction }) => ({
+        ...(lot.kind === 'grocery-store'
+            ? createGroceryWaypoints(lot)
+            : lot.kind === 'hardware-store' && lot.variant === 1
+              ? createFarmWaypoints(lot)
+              : {}),
+        spaces: spaces.map(({ aisle, aisleDirection, center, direction }) => ({
             aisle: {
-                headingRadians: entrancePose.headingRadians,
+                headingRadians:
+                    aisleDirection === undefined
+                        ? entrancePose.headingRadians
+                        : createParkingPose(lot, aisle, aisleDirection)
+                              .headingRadians,
                 position: toMapPoint(lot, ...aisle),
             },
             pose: createParkingPose(lot, center, direction),
         })),
+    };
+}
+
+function createGroceryWaypoints(
+    building: SceneryObject,
+): Pick<ParkingPlace, 'arrivalWaypoints' | 'departureWaypoints'> {
+    const { aisleX } = BUSINESS_SITES['grocery-store'];
+    return {
+        arrivalWaypoints: [
+            createParkingPose(
+                building,
+                [aisleX - LOT_LANE_OFFSET, 3.3],
+                [0, 1],
+            ),
+            createParkingPose(
+                building,
+                [1.25, GROCERY_AISLE_Z - LOT_LANE_OFFSET],
+                [-1, 0],
+            ),
+        ],
+        departureWaypoints: [
+            createParkingPose(
+                building,
+                [1.15, GROCERY_AISLE_Z + LOT_LANE_OFFSET],
+                [1, 0],
+            ),
+            createParkingPose(
+                building,
+                [aisleX + LOT_LANE_OFFSET, 3.7],
+                [0, -1],
+            ),
+        ],
+    };
+}
+
+function createFarmWaypoints(
+    building: SceneryObject,
+): Pick<ParkingPlace, 'arrivalWaypoints' | 'departureWaypoints'> {
+    const { aisleX } = FARM_SUPPLY_SITE;
+    return {
+        arrivalWaypoints: [
+            createParkingPose(
+                building,
+                [aisleX - LOT_LANE_OFFSET, -2.25],
+                [0, 1],
+            ),
+            createParkingPose(
+                building,
+                [-2.4, FARM_AISLE_Z + LOT_LANE_OFFSET],
+                [1, 0],
+            ),
+        ],
+        departureWaypoints: [
+            createParkingPose(
+                building,
+                [-2.2, FARM_AISLE_Z - LOT_LANE_OFFSET],
+                [-1, 0],
+            ),
+            createParkingPose(
+                building,
+                [aisleX + LOT_LANE_OFFSET, -2.3],
+                [0, -1],
+            ),
+        ],
     };
 }
 
@@ -366,21 +520,19 @@ function createAisleLot(
 }
 
 function getLotLayout({ kind, variant }: SceneryObject): LotLayout | null {
+    if (kind === 'hardware-store' && variant === 1) return FARM_SUPPLY_LOT;
     if (kind === 'department-store') return SHOPPING_CENTER_LOT;
     if (kind === 'medical-center') return MEDICAL_CENTER_LOT;
     if (kind === 'police-station') return POLICE_VISITOR_LOT;
 
     return kind === 'parking-lot' && variant === EMPTY_LOT_VARIANT
         ? EMPTY_LOT
-        : null;
+        : (BUSINESS_LOTS.get(kind) ?? null);
 }
 
 function createEntrance(object: SceneryObject, x: number): ParkingPose {
-    return createParkingPose(
-        object,
-        [x, -SCENERY_KINDS[object.kind].footprint.depth / 2],
-        TO_BACK,
-    );
+    const { centerZ = 0, depth } = getSceneryFootprint(object);
+    return createParkingPose(object, [x, centerZ - depth / 2], TO_BACK);
 }
 
 /** Creates a pose that looks in a local direction of its object. */

@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react';
 import { GameModeMenu } from '#/components/Hud/GameModeMenu';
+import { ScenarioButtons } from '#/components/Hud/ScenarioButtons';
 import { formatEfficiency } from '#/components/Hud/trafficStatisticsFormat';
 import { useFrameRate } from '#/components/Hud/useFrameRate';
 import { TrafficFlowToggle } from '#/components/Hud/TrafficFlowToggle';
@@ -54,6 +55,9 @@ export function MobileStatusBar({
                 isOpen={overlay === 'game-mode'}
                 onOpenChange={() => onToggleOverlay('game-mode')}
             />
+            <div className={styles.scenarios}>
+                <ScenarioButtons />
+            </div>
             <span className={styles.frameRate} role="status">
                 {frameRate === null ? '-- FPS' : `${frameRate} FPS`}
             </span>

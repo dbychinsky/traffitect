@@ -43,6 +43,8 @@ import {
     type RoadProfileSupportIssue,
 } from '#/roads/roadProfileSupport';
 import { describeRoadRemovalRejection } from '#/state/roadEditMessages';
+import { upgradeRoadSection } from '#/state/roadUpgrade';
+import { refreshTrafficSignals } from '#/state/trafficSignalRefresh';
 import {
     createTrafficSignId,
     removeTrafficSign,
@@ -148,6 +150,8 @@ export interface RoadEditorState extends MapSnapshot {
     readonly redoStack: readonly MapSnapshot[];
     readonly draft: RoadDraft | null;
     readonly isRoadToolActive: boolean;
+    /** The road tool changes existing roads instead of building new ones. */
+    readonly isRoadUpgradeMode: boolean;
     readonly isRoadRemovalToolActive: boolean;
     readonly trafficSignEditMode: TrafficSignEditMode | null;
     readonly hoveredTrafficSignApproach: TrafficSignApproachSelection | null;
@@ -199,6 +203,9 @@ export interface RoadEditorState extends MapSnapshot {
     setAngleSnapEnabled: (isEnabled: boolean) => void;
     selectRoadShape: (shape: RoadShape) => void;
     selectRoadTool: (profile: RoadProfile, shape: RoadShape) => void;
+    selectRoadUpgradeMode: () => void;
+    /** Gives the road section at a point the selected profile. */
+    upgradeRoadAtPoint: (pointerPoint: RoadPoint) => void;
     toggleOneWayRoad: () => void;
     /**
      * Switches the selected asymmetric profile between its two orientations.
@@ -374,6 +381,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
         redoStack: [],
         draft: null,
         isRoadToolActive: false,
+        isRoadUpgradeMode: false,
         isRoadRemovalToolActive: false,
         trafficSignEditMode: null,
         hoveredTrafficSignApproach: null,
@@ -509,6 +517,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                 state.selectedRoadShape === shape
                     ? {
                           isRoadToolActive: true,
+                          isRoadUpgradeMode: false,
                           isRoadRemovalToolActive: false,
                           hoveredRoadSegment: null,
                           crosswalkEditMode: null,
@@ -522,6 +531,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                           selectedRoadShape: shape,
                           draft: null,
                           isRoadToolActive: true,
+                          isRoadUpgradeMode: false,
                           isRoadRemovalToolActive: false,
                           hoveredRoadConnection: null,
                           hoveredRoadSegment: null,
@@ -534,6 +544,36 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                           selectedSegmentCrosswalkId: null,
                       },
             ),
+        selectRoadUpgradeMode: () =>
+            set({
+                isRoadUpgradeMode: true,
+                isRoadToolActive: true,
+                isRoadRemovalToolActive: false,
+                draft: null,
+                hoveredRoadConnection: null,
+                hoveredRoadSegment: null,
+                roadEditNotice: null,
+            }),
+        upgradeRoadAtPoint: (pointerPoint: RoadPoint) =>
+            set((state) => {
+                const { network, rejection } = upgradeRoadSection(
+                    state.network,
+                    pointerPoint,
+                    state.selectedRoadProfile,
+                    state.scenery,
+                    state.depots,
+                );
+
+                return network === null
+                    ? { roadEditNotice: rejection }
+                    : {
+                          network,
+                          undoStack: pushHistoryEntry(state.undoStack, state),
+                          redoStack: [],
+                          hoveredRoadSegment: null,
+                          roadEditNotice: null,
+                      };
+            }),
         selectRoadTool: (profile: RoadProfile, shape: RoadShape) =>
             set((state) => {
                 const selectedProfile: RoadProfile = profile;
@@ -913,7 +953,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
 
                 return issues.length === 0
                     ? {
-                          network: result.network,
+                          network: refreshTrafficSignals(result.network),
                           undoStack: pushHistoryEntry(state.undoStack, state),
                           redoStack: [],
                           hoveredRoadSegment: null,
@@ -1078,7 +1118,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                     }
 
                     return {
-                        network: result.network,
+                        network: refreshTrafficSignals(result.network),
                         undoStack: pushHistoryEntry(state.undoStack, state),
                         redoStack: [],
                         draft: null,
@@ -1120,7 +1160,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                 }
 
                 return {
-                    network: result.network,
+                    network: refreshTrafficSignals(result.network),
                     undoStack: pushHistoryEntry(state.undoStack, state),
                     redoStack: [],
                     draft: null,
@@ -1264,7 +1304,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                 }
 
                 return {
-                    network: result.network,
+                    network: refreshTrafficSignals(result.network),
                     undoStack: pushHistoryEntry(state.undoStack, state),
                     redoStack: [],
                     hoveredTrafficControlMarking: null,
@@ -1341,7 +1381,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                 }
 
                 return {
-                    network: result.network,
+                    network: refreshTrafficSignals(result.network),
                     undoStack: pushHistoryEntry(state.undoStack, state),
                     redoStack: [],
                     longitudinalMarkingAnchor: result.anchor,

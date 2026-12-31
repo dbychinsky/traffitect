@@ -13,7 +13,6 @@ import {
     requireFiniteNumber,
     requireRecord,
     requireString,
-    type ParseRoadNetworkOptions,
 } from '#/persistence/roadNetworkFile';
 import { parseDepots } from '#/persistence/depotFile';
 import { parseScenery } from '#/persistence/sceneryFile';
@@ -94,17 +93,14 @@ export function serializeScenarioFile(scenario: ScenarioDefinition): string {
  * A road network without the map file header is accepted, because earlier
  * versions copied networks in that form.
  */
-export function parseMapFile(
-    json: string,
-    options: ParseRoadNetworkOptions = {},
-): MapFile {
+export function parseMapFile(json: string): MapFile {
     const value: Record<string, unknown> = parseJsonObject(json);
 
     if (value.format === undefined) {
         return {
             depots: [],
             kind: 'road-network',
-            network: connectDetachedRoadEnds(parseRoadNetwork(value, options)),
+            network: connectDetachedRoadEnds(parseRoadNetwork(value)),
             scenery: [],
         };
     }
@@ -116,17 +112,14 @@ export function parseMapFile(
                 depots: parseDepots(value.depots),
                 kind: 'road-network',
                 network: connectDetachedRoadEnds(
-                    parseRoadNetwork(
-                        requireRecord(value.network, 'network'),
-                        options,
-                    ),
+                    parseRoadNetwork(requireRecord(value.network, 'network')),
                 ),
                 scenery: parseScenery(value.scenery),
             };
         case 'scenario':
             return {
                 kind: 'scenario',
-                scenario: parseScenarioValue(value, options),
+                scenario: parseScenarioValue(value),
             };
         default:
             throw new Error('The map file kind is not supported.');
@@ -141,7 +134,6 @@ export function parseMapFile(
  */
 export function parseScenarioValue(
     value: Record<string, unknown>,
-    options: ParseRoadNetworkOptions = {},
 ): ScenarioDefinition {
     requireSupportedHeader(value);
     const scenario = requireRecord(value.scenario, 'scenario');
@@ -183,7 +175,6 @@ export function parseScenarioValue(
         initialDepots: parseDepots(value.depots),
         initialNetwork: parseRoadNetwork(
             requireRecord(value.network, 'network'),
-            options,
         ),
         initialScenery: parseScenery(value.scenery),
         initialCamera: {

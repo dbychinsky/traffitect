@@ -8,13 +8,18 @@ On a touch layout, the link is in the **Options** window.
 ## Page
 
 - The navigation lists categories and subcategories with the number of assets.
+  Agricultural Equipment has its own category for reusable farm machinery.
 - The search finds assets whose name contains every typed word, inside the
   selected category.
   If it finds nothing, one button shows all assets again.
 - Each card shows a model with its name, category, and number of triangles, and
   contains all its controls.
   There is no separate view of a model.
-- A desktop window wider than 80rem shows six cards in a row.
+- The **Per row** switch in the top right corner shows three or five cards in a
+  row.
+  Five is the first choice, and the browser keeps the choice.
+  A narrower window shows fewer cards, so that no card gets too small for its
+  controls.
 
 ## Cards
 
@@ -48,6 +53,10 @@ A card keeps its choices until the page is closed.
 - `AssetPreview` renders an entry with the geometry, materials, and components of
   the game.
   Roads are small sample networks that the road renderer of the game draws.
+- Parking and paved station entrances use the road asphalt textures in both the
+  gallery and the map.
+  Their markings and other scenery remain separate from the textured layer.
+- Station flags hang and ripple on the map and are still in gallery pictures.
 - `AssetStage` owns the only scene canvas, which is outside the visible page.
   It draws the pictures of visible cards one after another and then stops
   rendering.
@@ -68,7 +77,11 @@ A card keeps its choices until the page is closed.
 
 ## Add a model
 
-- **A new scenery kind, vehicle body style, service vehicle, road profile, work
+- **A new scenery kind:** add it to `SCENERY_KINDS` and its model builder.
+  The gallery automatically lists it as `scenery-<kind>`, using a name derived
+  from the kind and a default category.
+  An optional entry in `sceneryAssets.ts` can change its name and category.
+- **A new vehicle body style, service vehicle, road profile, work
   zone object, or pavement word:** the project does not compile until the kind has
   a name (and, where needed, a subcategory) in the matching file of
   `src/assetGallery/registry/`.

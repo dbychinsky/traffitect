@@ -78,17 +78,6 @@ describe('asymmetric road catalogue entries', () => {
         );
     });
 
-    it('hides the asymmetric families outside development builds', () => {
-        vi.stubEnv('DEV', false);
-
-        expect(getHudTools('roads').map((tool) => tool.id)).toEqual([
-            'road-one-lane',
-            'road-two-lane',
-            'road-four-lane',
-            'road-highway',
-        ]);
-    });
-
     it.each([
         ['road-asymmetric-three-lane', 'asymmetric-1-forward-2-backward'],
         ['road-asymmetric-five-lane', 'asymmetric-2-forward-3-backward'],
@@ -359,7 +348,7 @@ describe('road edit notice', () => {
     });
 });
 
-describe('asymmetric network import in the development workflow', () => {
+describe('asymmetric network import', () => {
     afterEach(() => {
         vi.unstubAllEnvs();
     });
@@ -379,7 +368,7 @@ describe('asymmetric network import in the development workflow', () => {
         });
     }
 
-    it('loads an asymmetric network when the development tools are enabled', async () => {
+    it('loads an asymmetric network', async () => {
         const network = createAsymmetricTJunctionNetwork();
 
         importJson(JSON.stringify(network));
@@ -387,21 +376,5 @@ describe('asymmetric network import in the development workflow', () => {
         await waitFor(() =>
             expect(useRoadEditorStore.getState().network).toEqual(network),
         );
-    });
-
-    it('keeps rejecting asymmetric profiles in a production build', async () => {
-        vi.stubEnv('DEV', false);
-        importJson(
-            JSON.stringify(
-                createStraightAsymmetricNetwork(
-                    'asymmetric-2-forward-3-backward',
-                ),
-            ),
-        );
-
-        expect(await screen.findByRole('alert')).toHaveTextContent(
-            'cannot be imported yet',
-        );
-        expect(useRoadEditorStore.getState().network.segments).toEqual([]);
     });
 });

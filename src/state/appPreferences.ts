@@ -2,6 +2,7 @@
  * Names only the persistent settings owned by Traffitect.
  */
 export const APP_PREFERENCE_STORAGE_KEYS = {
+    assetGalleryCardsPerRow: 'traffitect.asset-gallery-cards-per-row.v1',
     constructionInput: 'traffitect.construction-input.v1',
     hudWindows: 'traffitect.hud-windows.v2',
     interfaceLayout: 'traffitect.interface-layout.v1',

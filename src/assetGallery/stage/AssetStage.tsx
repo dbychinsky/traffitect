@@ -73,7 +73,8 @@ const FIRST_CAMERA_POSITION: readonly [number, number, number] = [2, 2, 5];
 const PICTURE_FRAMES = { fixed: 2, instanced: 6 } as const;
 /** Longest time that a card waits for a font or a texture. */
 const PICTURE_TIMEOUT_SECONDS: number = 4;
-const PICTURE_PIXEL_RATIO: number = 1.5;
+/** Keeps the pictures sharp on the wide cards of three in a row. */
+const PICTURE_PIXEL_RATIO: number = 2;
 const PICTURE_QUALITY: number = 0.85;
 
 /**

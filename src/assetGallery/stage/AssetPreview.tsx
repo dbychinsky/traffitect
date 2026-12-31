@@ -6,6 +6,8 @@ import { SignPreview } from '#/assetGallery/stage/SignPreview';
 import { VehiclePreview } from '#/assetGallery/stage/VehiclePreview';
 import type { LodModel } from '#/scene/lod/lodModel';
 import { miniatureMaterial } from '#/scene/models/modelParts';
+import { parkingAsphaltMaterial } from '#/scene/scenery/parkingAsphaltMaterial';
+import { WindFlag } from '#/scene/scenery/WindFlag';
 import { WorkZoneObjectModel } from '#/scene/roadService/workZone/WorkZoneObjectModel';
 import { TrafficSignalHead } from '#/scene/roads/TrafficSignalMeshes';
 import {
@@ -47,23 +49,41 @@ export function AssetPreview({
 }
 
 function LodModelPreview({
-    model: { getModel, getScale },
+    model: { getModel, getScale, getAsphaltModel, flagpole, flagMount },
     options: { level, variant },
 }: {
     readonly model: Extract<AssetModel, { kind: 'lod' }>;
     readonly options: AssetPreviewOptions;
 }): ReactElement {
     const { levels }: LodModel = getModel(variant);
+    const asphalt = getAsphaltModel?.(variant);
 
     return (
-        <mesh
-            castShadow
-            dispose={null}
-            geometry={levels[level]}
-            material={miniatureMaterial}
-            receiveShadow
-            scale={getScale?.(variant) ?? 1}
-        />
+        <group scale={getScale?.(variant) ?? 1}>
+            <mesh
+                castShadow
+                dispose={null}
+                geometry={levels[level]}
+                material={miniatureMaterial}
+                receiveShadow
+            />
+            {asphalt ? (
+                <mesh
+                    geometry={asphalt.levels[level]}
+                    material={parkingAsphaltMaterial}
+                    receiveShadow
+                    dispose={null}
+                />
+            ) : null}
+            {flagpole ? (
+                <WindFlag
+                    position={flagpole}
+                    mount={flagMount}
+                    level={level}
+                    isAnimated={false}
+                />
+            ) : null}
+        </group>
     );
 }
 

@@ -61,6 +61,12 @@ that any shared-phase turn conflict is between opposing approaches.
 An ordinary four-way intersection has two phases with an illustrative 44-second
 cycle: each phase has 18 seconds green, 3 seconds yellow, and 1 second all-red.
 T-junctions and one-way approaches use the same grouping when compatible.
+Roads of every width can meet at a signalized junction, including asymmetric
+roads.
+When two lanes of one road lead into the same lane, because the road is narrower
+behind the junction, both get green together.
+The lane nearer to the centre is permissive there and gives way to the outer
+lane.
 
 The generator falls back to protected conflict-free movement groups when local
 lane tangents are invalid or inconsistent, there are more than four incoming
@@ -72,6 +78,8 @@ safe.
 Only effective lane connections are included, including Lane Connector
 restrictions.
 Existing programs remain unchanged on import and startup.
+When a road is built, removed, or upgraded, a program that no longer fits the
+lanes of its junction is generated again. Programs that still fit stay unchanged.
 Restore automatic explicitly replaces the phases while retaining applicable
 right-on-red policy overrides.
 Imported and edited enabled programs remain subject to validation.
@@ -224,5 +232,4 @@ The images do not validate support clearance or asymmetric road placement.
 The revised support placement was visually reviewed on a
 [standard four-way intersection](../development/images/signal-poles-standard-020-8-1e-3e-2.png)
 and on the
-[development-only asymmetric T-junction](../development/images/signal-poles-asymmetric-020-8-1e-3e-2.png).
-The fixture does not enable asymmetric signal installation in the editor.
+[asymmetric T-junction of the development fixture](../development/images/signal-poles-asymmetric-020-8-1e-3e-2.png).

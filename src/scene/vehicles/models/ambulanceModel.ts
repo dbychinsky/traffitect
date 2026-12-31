@@ -2,6 +2,7 @@ import type { BufferGeometry } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { DetailLevel } from '#/scene/lod/detailLevels';
 import {
+    BODY_LEVELS,
     LAYER,
     TOP_LAYER,
     addFrame,
@@ -25,10 +26,7 @@ import {
     createVehicleBodyShell,
     type VehicleBodySize,
 } from '#/scene/vehicles/models/vehicleBodyGeometry';
-import type {
-    VehicleBodyShell,
-    VehicleDetailLevel,
-} from '#/scene/vehicles/models/vehicleBodyShell';
+import type { VehicleBodyShell } from '#/scene/vehicles/models/vehicleBodyShell';
 import { AMBULANCE_BODY_STYLE } from '#/scene/vehicles/models/vehicleBodyStyles';
 import {
     addPatch,
@@ -40,11 +38,6 @@ import {
 import { sceneColors } from '#/shared/theme/colors';
 
 const SIZE: VehicleBodySize = { length: 0.92, width: 0.37 };
-const BODY_LEVELS: Readonly<Record<DetailLevel, VehicleDetailLevel>> = {
-    0: 'near',
-    1: 'far',
-    2: 'minimal',
-};
 
 const STRIPE: VehicleFinish = {
     color: sceneColors.ambulanceStripe,

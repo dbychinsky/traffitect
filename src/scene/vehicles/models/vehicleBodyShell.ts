@@ -93,6 +93,8 @@ const COLUMN_STEP: number = 0.028;
 /** Distance of the columns in the rounded nose and tail. */
 const END_COLUMN_STEP: number = 0.009;
 const OUTLINE_SEARCH_STEPS: number = 14;
+/** Smallest step in the outline that a distant view keeps. */
+const MINIMAL_STEP_HEIGHT: number = 0.15;
 /** Distance of the details of a cargo box from its sides. */
 const CARGO_DETAIL_OFFSET: number = 0.0015;
 
@@ -430,8 +432,9 @@ export function addCargoBox(
     if (cargoBox === undefined) return;
 
     const { glossBlack, paint, plate, seam } = VEHICLE_FINISHES;
-    // The box and the cab of an ambulance are one white body.
-    const panel: VehicleFinish = style.id === 'ambulance' ? paint : plate;
+    // An emergency vehicle has a painted body and doors of its own model.
+    const hasOwnDoors: boolean = style.id !== 'truck';
+    const panel: VehicleFinish = hasOwnDoors ? paint : plate;
     const { bottom, top } = cargoBox;
     const front: number = cargoBox.front * length;
     const rear: number = cargoBox.rear * length;
@@ -466,8 +469,7 @@ export function addCargoBox(
         [rear, bottom + 0.075, stripe],
         [rear, bottom + 0.03, stripe],
     ]);
-    // An ambulance has other doors, which belong to its own model.
-    if (level === 'far' || style.id === 'ambulance') return;
+    if (level === 'far' || hasOwnDoors) return;
 
     const back: number = rear - CARGO_DETAIL_OFFSET;
     // The gap between the rear doors and their lower edge.
@@ -503,7 +505,13 @@ function getMinimalSections({
 
         const previous: BodySection = sections[index - 1];
 
+        // A cab ends with a step, which a longer face would turn into a slope.
+        const isStep: boolean = [previous, sections[index + 1]].some(
+            ({ top }) => Math.abs(top - section.top) > MINIMAL_STEP_HEIGHT,
+        );
+
         return (
+            isStep ||
             section.upper !== previous.upper ||
             ((section.side ?? 'paint') === 'paint') !==
                 ((previous.side ?? 'paint') === 'paint')

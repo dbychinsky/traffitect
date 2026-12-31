@@ -110,9 +110,8 @@ export type RoadTraffic = Pick<
  * Returns whether a path crosses the road without meeting the traffic there.
  *
  * A driver on the road may drive on or brake, so every position stays occupied
- * from the first moment at which the vehicle can be there. Vehicles that follow
- * on the lane at which the path starts or ends are not included; they brake for
- * their leader.
+ * from the first moment at which the vehicle can be there. Followers are ignored
+ * only for arrivals, where they brake for the vehicle leaving the lane.
  */
 function isRoadCrossingClear(
     candidate: SiteBody,
@@ -143,7 +142,7 @@ function isRoadCrossingClear(
                 !ignoredIds.has(vehicle.id) &&
                 getDistance(vehicle.position, lanePose.position) <
                     RELEVANT_DISTANCE &&
-                !isBehindOnLane(vehicle, lanePose),
+                !(candidate.isArriving && isBehindOnLane(vehicle, lanePose)),
         )
         .every((vehicle) =>
             getReachableFootprints(vehicle, road, end, hasPriority)

@@ -13,6 +13,7 @@ export function AppRouter(): ReactElement {
         <Suspense
             fallback={
                 <div className={styles.sceneLoading} role="status">
+                    <span className={styles.spinner} aria-hidden="true" />
                     Loading assets…
                 </div>
             }

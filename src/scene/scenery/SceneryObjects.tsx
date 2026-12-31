@@ -6,9 +6,16 @@ import { resolveLandscape } from '#/scenery/landscape';
 import type { SceneryObject } from '#/scenery/scenery';
 import {
     getSceneryModel,
+    getSceneryAsphaltModel,
     getSceneryScale,
 } from '#/scene/scenery/sceneryGeometry';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
+import { parkingAsphaltMaterial } from '#/scene/scenery/parkingAsphaltMaterial';
+import {
+    getSceneryFlagMount,
+    getSceneryFlagpole,
+} from '#/scene/scenery/sceneryFlag';
+import { WindFlag } from '#/scene/scenery/WindFlag';
 
 /**
  * Renders the buildings and surroundings of the map.
@@ -19,16 +26,56 @@ import { useRoadEditorStore } from '#/state/roadEditorStore';
 export function SceneryObjects(): ReactElement {
     const mapScenery = useRoadEditorStore((state) => state.scenery);
     const network = useRoadEditorStore((state) => state.network);
+    const depots = useRoadEditorStore((state) => state.depots);
     const scenery = useMemo(
-        () => resolveLandscape(mapScenery, network),
-        [mapScenery, network],
+        () => resolveLandscape(mapScenery, network, depots),
+        [depots, mapScenery, network],
     );
     const objects: readonly LodObject[] = useMemo(
         () => scenery.map(createSceneryLodObject),
         [scenery],
     );
+    const asphaltObjects: readonly LodObject[] = useMemo(
+        () =>
+            scenery.flatMap((object) => {
+                const model = getSceneryAsphaltModel(
+                    object.kind,
+                    object.variant,
+                );
+                return model === null
+                    ? []
+                    : [{ ...createSceneryLodObject(object), model }];
+            }),
+        [scenery],
+    );
 
-    return <LodObjects name="scenery" objects={objects} />;
+    return (
+        <>
+            <LodObjects name="scenery" objects={objects} />
+            <LodObjects
+                name="scenery-asphalt"
+                objects={asphaltObjects}
+                material={parkingAsphaltMaterial}
+            />
+            {scenery.map((object) => {
+                const pole = getSceneryFlagpole(object.kind);
+                if (pole === null) return null;
+                return (
+                    <group
+                        key={object.id}
+                        position={[object.position.x, 0, object.position.z]}
+                        rotation={[0, object.rotationRadians, 0]}
+                        scale={getSceneryScale(object.kind, object.variant)}
+                    >
+                        <WindFlag
+                            position={pole}
+                            mount={getSceneryFlagMount(object.kind)}
+                        />
+                    </group>
+                );
+            })}
+        </>
+    );
 }
 
 function createSceneryLodObject({

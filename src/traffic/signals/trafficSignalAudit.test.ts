@@ -2,6 +2,12 @@ import { describe, expect, it } from 'vitest';
 import type { RoadProfile } from '#/roads/model';
 import type { RoadNetwork } from '#/roads/network';
 import { buildIntersectionConflicts } from '#/traffic/intersections/intersectionConflicts';
+import { AutomaticTrafficGenerator } from '#/traffic/vehicles/automaticTrafficGenerator';
+import { DEFAULT_FIXED_STEP_SECONDS } from '#/traffic/vehicles/fixedStep';
+import {
+    auditVehicleCollisionStep,
+    createVehicleCollisionAudit,
+} from '#/traffic/vehicles/vehicleCollisionAudit';
 import { VehicleSimulation } from '#/traffic/vehicles/vehicleSimulation';
 import { buildLaneGraph } from '#/traffic/lanes/laneGraph';
 import { createTrafficSignalPlacements } from '#/traffic/signals/trafficSignalPlacement';
@@ -166,7 +172,7 @@ const FIXTURES: readonly [string, RoadNetwork][] = [
 ];
 
 describe('automatic traffic signal audit fixtures', () => {
-    it('falls back to protected conflict-free phases for incompatible mixed-width approaches', () => {
+    it('shares a green between lanes that merge, and the lane nearer to the centre gives way', () => {
         const fixture = FIXTURES.find(
             ([name]) => name === 'mixed profile crossing',
         );
@@ -174,16 +180,99 @@ describe('automatic traffic signal audit fixtures', () => {
         const graph = buildLaneGraph(fixture[1]);
         const result = generateAutomaticSignalProgram(graph, 'center');
         if (!result.success) throw new Error('Expected signal program.');
-        expect(result.controller.phases).toHaveLength(6);
-        expect(
-            result.controller.movementPermissions?.every(
-                (permission) => permission.kind === 'protected',
-            ),
-        ).toBe(true);
+        const lanesById = new Map(graph.lanes.map((lane) => [lane.id, lane]));
+        const kindByLaneIndex = graph.connections
+            .filter(({ id, movement, sourceLaneId }) => {
+                const lane = lanesById.get(sourceLaneId);
+                return (
+                    movement === 'straight' &&
+                    lane?.segmentId === 'west-road' &&
+                    result.controller.phases.some((phase) =>
+                        phase.movementConnectionIds.includes(id),
+                    )
+                );
+            })
+            .map(({ id, sourceLaneId }) => [
+                lanesById.get(sourceLaneId)?.index,
+                result.controller.movementPermissions?.find(
+                    ({ connectionId }) => connectionId === id,
+                )?.kind,
+            ]);
+
+        expect(result.controller.phases).toHaveLength(2);
+        expect(kindByLaneIndex.sort()).toEqual([
+            [0, 'protected'],
+            [1, 'permissive'],
+        ]);
         expect(
             validateTrafficSignalController(graph, result.controller),
         ).toBeNull();
     });
+
+    it.each([
+        [
+            'wide sides that face each other',
+            'asymmetric-3-forward-2-backward',
+            'asymmetric-2-forward-3-backward',
+        ],
+        [
+            'a road that narrows behind the junction',
+            'asymmetric-3-forward-2-backward',
+            'two-lane',
+        ],
+    ] as const)(
+        'moves traffic without a collision through signals with %s',
+        (_name, west, east) => {
+            const crossing = makeNetwork('two-lane');
+            const network: RoadNetwork = {
+                ...crossing,
+                segments: crossing.segments.map((segment) => ({
+                    ...segment,
+                    profile:
+                        segment.id === 'west-road'
+                            ? west
+                            : segment.id === 'east-road'
+                              ? east
+                              : segment.profile,
+                })),
+            };
+            const graph = buildLaneGraph(network);
+            const result = generateAutomaticSignalProgram(graph, 'center');
+            if (!result.success) throw new Error('Expected signal program.');
+            const simulation = new VehicleSimulation(graph, null, {
+                trafficSignalControllers: [result.controller],
+            });
+            const generator = new AutomaticTrafficGenerator(graph, {
+                maximumActiveVehicleCount: 20,
+                seed: 7,
+                spawnIntervalSeconds: 1.2,
+            });
+            const seenIds = new Set<string>();
+            let audit = createVehicleCollisionAudit();
+
+            for (
+                let step: number = 0;
+                step < 90 / DEFAULT_FIXED_STEP_SECONDS;
+                step += 1
+            ) {
+                generator.advance(DEFAULT_FIXED_STEP_SECONDS, simulation);
+                simulation.advance(DEFAULT_FIXED_STEP_SECONDS);
+                const vehicles = simulation.getVehicles();
+                audit = auditVehicleCollisionStep(audit, vehicles, step);
+                for (const { id } of vehicles) seenIds.add(id);
+            }
+
+            expect(result.controller.phases).toHaveLength(2);
+            expect(audit.physicalOverlapCount).toBe(0);
+            expect(
+                simulation.getTrafficDiagnostics().deadlockedVehicleIds,
+            ).toEqual([]);
+            expect(
+                seenIds.size - simulation.getVehicles().length,
+            ).toBeGreaterThan(20);
+        },
+        60_000,
+    );
 
     it('honors explicit lane connector destinations without restoring excluded movements', () => {
         const fixture = FIXTURES.find(

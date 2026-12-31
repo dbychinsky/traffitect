@@ -148,12 +148,24 @@ function expectAutomaticPolicy(
         expect(source.segmentId).not.toBe(target.segmentId);
         expect(connection.movement).toBe(classifyMovement(source, target));
 
-        if (connection.movement === 'right') {
-            expect(source.index).toBe(0);
-            expect(target.index).toBe(0);
-        } else if (connection.movement === 'left') {
-            expect(source.index).toBe(sourceCount - 1);
-            expect(target.index).toBe(targetCount - 1);
+        if (connection.movement !== 'straight') {
+            const isRight: boolean = connection.movement === 'right';
+            const sourceOffset: number = isRight
+                ? source.index
+                : sourceCount - 1 - source.index;
+            const targetOffset: number = isRight
+                ? target.index
+                : targetCount - 1 - target.index;
+
+            expect(targetOffset).toBe(Math.min(sourceOffset, targetCount - 1));
+            // Only a lane without another movement turns beside its neighbour.
+            if (sourceOffset > 0) {
+                expect(
+                    connections.filter(
+                        ({ sourceLaneId }) => sourceLaneId === source.id,
+                    ),
+                ).toHaveLength(1);
+            }
         } else {
             expect(target.index).toBe(Math.min(source.index, targetCount - 1));
         }
@@ -586,7 +598,7 @@ describe('asymmetric junction lane connectivity', () => {
     });
 
     it.each([
-        ['asymmetric-t-junction', 6],
+        ['asymmetric-t-junction', 7],
         ['mixed-four-way', 12],
         ['angled-four-way', 16],
     ])(

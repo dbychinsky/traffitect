@@ -7,11 +7,12 @@ import {
     overlapsRoad,
 } from '#/roadService/roadsidePlacement';
 import { ROAD_SIDEWALK_WIDTH } from '#/scene/roads/roadsideRenderGeometry';
+import { LOCAL_BUSINESS_KINDS } from '#/scenery/localBusinessLayout';
 import { resolveParkingPlaces } from '#/scenery/parking';
 import {
     getSceneryPolygon,
+    getSceneryFootprint,
     isBuilding,
-    SCENERY_KINDS,
 } from '#/scenery/scenery';
 import { buildLaneGraph } from '#/traffic/lanes/laneGraph';
 import { resolveParkingAccess } from '#/traffic/parking/parkingAccess';
@@ -32,7 +33,7 @@ describe('New Town', () => {
                 overlapsRoad(
                     NEW_TOWN.initialNetwork,
                     building,
-                    SCENERY_KINDS[building.kind].footprint,
+                    getSceneryFootprint(building),
                 ),
                 building.id,
             ).toBe(false);
@@ -77,7 +78,7 @@ describe('New Town', () => {
                     overlapsRoad(
                         widened,
                         building,
-                        SCENERY_KINDS[building.kind].footprint,
+                        getSceneryFootprint(building),
                     ),
                 )
                 .map(({ id }) => id),
@@ -100,6 +101,30 @@ describe('New Town', () => {
         }
     });
 
+    it('mixes the small businesses along both sides of Main Street', () => {
+        const kinds: ReadonlySet<string> = new Set(LOCAL_BUSINESS_KINDS);
+        const businesses = NEW_TOWN.initialScenery.filter(({ kind }) =>
+            kinds.has(kind),
+        );
+        const twins = businesses.flatMap((first, index) =>
+            businesses
+                .slice(index + 1)
+                .filter(({ kind }) => kind === first.kind)
+                .map((second) => [first, second] as const),
+        );
+
+        expect(new Set(businesses.map(({ kind }) => kind))).toEqual(kinds);
+        expect(
+            businesses.filter(({ position }) => position.z < 0),
+        ).toHaveLength(businesses.length / 2);
+        for (const [first, second] of twins) {
+            expect(first.variant).not.toBe(second.variant);
+            expect(
+                Math.abs(first.position.x - second.position.x),
+            ).toBeGreaterThan(8);
+        }
+    });
+
     it('lets cars from the highway reach every parking place', () => {
         const places = resolveParkingPlaces(NEW_TOWN.initialScenery);
 
@@ -108,7 +133,7 @@ describe('New Town', () => {
                 .flatMap(({ parkingIds = [] }) => parkingIds)
                 .sort(),
         );
-        expect(places.size).toBe(3);
+        expect(places.size).toBe(11);
         for (const place of places.values()) {
             const { arrivals } = resolveParkingAccess(
                 NEW_TOWN.initialNetwork,
@@ -133,7 +158,13 @@ describe('New Town', () => {
         }
     });
 
-    it.each(['department-store-1', 'medical-center-1', 'police-station-1'])(
+    it.each([
+        'department-store-1',
+        'medical-center-1',
+        'police-station-1',
+        'grocery-store-1',
+        'hardware-store-1',
+    ])(
         'lets visitors park at %s and leave again',
         (parkingId) => {
             const simulation = new VehicleSimulation(graph, null, {

@@ -6,10 +6,15 @@ import {
     type BufferGeometry,
     type Vector3Tuple,
 } from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import {
+    mergeGeometries,
+    mergeVertices,
+} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { DetailLevel } from '#/scene/lod/detailLevels';
 import { LETTER_STROKES } from '#/scene/models/letterStrokes';
 import type { VehicleFinish } from '#/scene/vehicles/models/vehicleBodyFinishes';
 import { VEHICLE_GROUND_Y } from '#/scene/vehicles/models/vehicleBodyGeometry';
+import type { VehicleDetailLevel } from '#/scene/vehicles/models/vehicleBodyShell';
 import type {
     SurfaceBuilder,
     SurfacePoint,
@@ -19,6 +24,13 @@ import type {
  * Flat signs, words, and beacons that turn an ordinary body into an emergency
  * vehicle.
  */
+
+/** Names the level of the ordinary body below a livery. */
+export const BODY_LEVELS: Readonly<Record<DetailLevel, VehicleDetailLevel>> = {
+    0: 'near',
+    1: 'far',
+    2: 'minimal',
+};
 
 /** Range of a rectangle along one axis. */
 export type Range = readonly [from: number, to: number];
@@ -47,6 +59,52 @@ export interface BeaconGeometries {
 /** Lowers parts to the ground of the pooled vehicles. */
 export function placeOnGround(parts: BufferGeometry[]): BufferGeometry {
     return mergeGeometries(parts).translate(0, VEHICLE_GROUND_Y, 0);
+}
+
+/**
+ * Gives the painted surfaces their fixed colours.
+ *
+ * Each face has one colour, so the border between two colours stays sharp.
+ */
+export function paintBody(
+    geometry: BufferGeometry,
+    getColor: (face: {
+        /** Lengthwise position of the middle. */
+        readonly x: number;
+        /** Height of the highest corner above the road. */
+        readonly top: number;
+    }) => string,
+): BufferGeometry {
+    const faces: BufferGeometry = geometry.toNonIndexed();
+    geometry.dispose();
+    const positions = faces.getAttribute('position');
+    const colors = faces.getAttribute('color');
+    const finishes = faces.getAttribute('finish');
+    const paint: Color = new Color();
+    for (let first: number = 0; first < colors.count; first += 3) {
+        if (finishes.getX(first) === 0) continue;
+
+        const corners: readonly number[] = [first, first + 1, first + 2];
+        const top: number =
+            Math.max(...corners.map((corner) => positions.getY(corner))) -
+            VEHICLE_GROUND_Y;
+        const x: number =
+            corners.reduce((sum, corner) => sum + positions.getX(corner), 0) /
+            3;
+        paint.set(getColor({ top, x }));
+        for (const corner of corners) {
+            colors.setXYZ(
+                corner,
+                colors.getX(corner) * paint.r,
+                colors.getY(corner) * paint.g,
+                colors.getZ(corner) * paint.b,
+            );
+        }
+    }
+    const painted: BufferGeometry = mergeVertices(faces);
+    faces.dispose();
+
+    return painted;
 }
 
 /** Creates a lit lens. */

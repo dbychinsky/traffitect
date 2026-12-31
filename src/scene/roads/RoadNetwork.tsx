@@ -54,6 +54,7 @@ import {
     type RoadMarkingStandardId,
 } from '#/roads/markings/roadMarkingStandards';
 import {
+    createRoadChangePath,
     resolveRoadSegmentPoints,
     type RoadConnection,
     type RoadNetwork as RoadNetworkData,
@@ -92,7 +93,6 @@ import { ScenarioTrafficLocations } from '#/scene/ScenarioTrafficLocations';
 import { useGameModeStore } from '#/gameplay/gameModeStore';
 import {
     getRoadMaximumPavementOffset,
-    isAsymmetricRoadProfile,
     type Road,
     type RoadDraft,
     type RoadMagnetSide,
@@ -116,8 +116,8 @@ import {
     createPolygonGeometry,
     createRoadMarkingGeometries,
     createPreviewRoadStripGeometry,
-    createRoadStripGeometry,
     createProfileRoadStripGeometry,
+    createProfileTransitionGeometry,
     disposeRoadMarkingGeometries,
     getPreviewRoadMarkingLayout,
     ROAD_ELEVATION,
@@ -168,6 +168,9 @@ export function RoadNetwork({
     const draft: RoadDraft | null = useRoadEditorStore((state) => state.draft);
     const isRoadToolActive: boolean = useRoadEditorStore(
         (state) => state.isRoadToolActive,
+    );
+    const isRoadUpgradeActive: boolean = useRoadEditorStore(
+        (state) => state.isRoadToolActive && state.isRoadUpgradeMode,
     );
     const isRoadRemovalToolActive: boolean = useRoadEditorStore(
         (state) => state.isRoadRemovalToolActive,
@@ -475,6 +478,7 @@ export function RoadNetwork({
             />
             <RoadsideSurfaceMesh
                 layout={layout}
+                scenery={scenery}
                 treatment={CURRENT_MAP_ROADSIDE_TREATMENT}
             />
             <TrafficSignalMeshes
@@ -541,6 +545,13 @@ export function RoadNetwork({
             ) : null}
             {isRoadRemovalToolActive && hoveredRoadSegment !== null ? (
                 <RoadRemovalMarker hit={hoveredRoadSegment} />
+            ) : null}
+            {isRoadUpgradeActive && hoveredRoadSegment !== null ? (
+                <RoadUpgradeHighlight
+                    hit={hoveredRoadSegment}
+                    network={network}
+                    profile={selectedRoadProfile}
+                />
             ) : null}
             {speedLimitSection === undefined ? null : (
                 <SpeedLimitRoadHighlight section={speedLimitSection} />
@@ -651,19 +662,11 @@ function RoadJunction({
         () =>
             junction.pathPoints === null
                 ? createPolygonGeometry(junction.points, ROAD_ELEVATION)
-                : isAsymmetricRoadProfile(pathStartProfile) &&
-                    pathStartProfile === pathEndProfile
-                  ? createProfileRoadStripGeometry(
-                        junction.pathPoints,
-                        pathStartProfile,
-                        ROAD_ELEVATION,
-                    )
-                  : createRoadStripGeometry(
-                        junction.pathPoints,
-                        getRoadWidth(pathStartProfile),
-                        ROAD_ELEVATION,
-                        getRoadWidth(pathEndProfile),
-                    ),
+                : createProfileTransitionGeometry(
+                      junction.pathPoints,
+                      [pathStartProfile, pathEndProfile],
+                      ROAD_ELEVATION,
+                  ),
         [junction, pathEndProfile, pathStartProfile],
     );
     useResourceDisposal(geometry, disposeResource);
@@ -1496,6 +1499,42 @@ function RoadRemovalMarker({ hit }: RoadRemovalMarkerProps): ReactElement {
         >
             <ringGeometry args={[0.16, 0.28, END_CAP_SEGMENTS]} />
             <meshBasicMaterial color={sceneColors.roadRemoval} />
+        </mesh>
+    );
+}
+
+/** Shows the section that an upgrade would change, with its new width. */
+function RoadUpgradeHighlight({
+    hit,
+    network,
+    profile,
+}: {
+    readonly hit: RoadSegmentHit;
+    readonly network: RoadNetworkData;
+    readonly profile: RoadProfile;
+}): ReactElement | null {
+    const geometry: BufferGeometry | null = useMemo(() => {
+        const path = createRoadChangePath(network, hit);
+
+        return path === null
+            ? null
+            : createPreviewRoadStripGeometry(
+                  path,
+                  profile,
+                  ROAD_ELEVATION + ROAD_MARKING_ELEVATION,
+              );
+    }, [hit, network, profile]);
+    useResourceDisposal(geometry, disposeResource);
+
+    return geometry === null ? null : (
+        <mesh geometry={geometry} renderOrder={3}>
+            <meshBasicMaterial
+                color={sceneColors.roadPreviewValid}
+                depthWrite={false}
+                opacity={0.5}
+                side={DoubleSide}
+                transparent
+            />
         </mesh>
     );
 }

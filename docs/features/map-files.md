@@ -16,7 +16,8 @@ them yet.
 
 Importing a road network replaces the current map and can be undone.
 Importing a scenario asks for confirmation, resets traffic, and preserves the
-Sandbox map, exactly like loading a bundled scenario.
+Sandbox map.
+The bundled scenario buttons reset traffic without confirmation.
 An invalid file changes nothing and reports the first problem.
 
 ## Format
@@ -87,3 +88,14 @@ and the number of variants of each kind.
 The bounds are not saved, so an object always has the size of its model.
 Objects may overlap roads and each other.
 Files without `scenery` were saved by earlier versions and contain none.
+
+The object `id` identifies one instance in the map.
+Its `kind` identifies a model in the asset gallery with the ID `scenery-<kind>`.
+Several instances can use the same kind.
+To remove an object, remove its entry from `scenery`.
+To replace it, change `kind` and select a valid `variant`, retaining the instance
+ID if other scenario data should keep referring to it.
+Review its footprint, parking and emergency access, and any scenario references:
+changing the model does not automatically repair those relationships.
+Buildings and their built-in yards, markings, and plants are single objects.
+Roads, depots, and traffic have separate map and simulation representations.

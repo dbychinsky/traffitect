@@ -128,6 +128,25 @@ describe('EditorHud', () => {
         expect(useRoadEditorStore.getState().isRoadToolActive).toBe(true);
     });
 
+    it('upgrades existing roads until a road shape is selected', () => {
+        render(<EditorHud />);
+        fireEvent.click(screen.getByRole('button', { name: 'Roads' }));
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Upgrade existing road' }),
+        );
+        fireEvent.click(screen.getByRole('button', { name: /^Four-lane/ }));
+
+        expect(useRoadEditorStore.getState()).toMatchObject({
+            isRoadToolActive: true,
+            isRoadUpgradeMode: true,
+            selectedRoadProfile: 'four-lane',
+        });
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Straight construction' }),
+        );
+        expect(useRoadEditorStore.getState().isRoadUpgradeMode).toBe(false);
+    });
+
     it('shows no selected road after Escape stops the road tool', () => {
         render(<EditorHud />);
 

@@ -300,7 +300,8 @@ The last condition below is still open:
   or join the road beside a site.
 - 022.15: New Town has a fire station site: a brick station with two gates, a free
   yard before them, marked spaces, and a red space in which ambulances on a call
-  stop. Fire engines are planned.
+  stop. Two fire engines and a ladder truck with beacons are parked there.
+  Their calls and routes are planned.
 - 022.16: The simple L-shaped department store is now a detailed shopping center:
   a rectangular building with shops and offices, and a parking that belongs to
   its site.
@@ -310,8 +311,18 @@ The last condition below is still open:
   parkings, and sidewalks.
   The shopping center faces Main Street with its parking behind it, and the sites
   of New Town leave room for the widest street.
-  Complete for the shopping center. Other buildings and the widening of existing
-  roads need separate requests.
+  Complete for the shopping center. Other buildings need separate requests.
+- 022.18: Five kinds of [small businesses](../features/small-businesses.md) with
+  parkings stand along Main Street of New Town. Farm Supply has wider front
+  parking, a static equipment display, and a service yard.
+  Complete. Emergency calls to them need turns that do not block the street.
+- 022.19: The road tool [upgrades](../features/road-editor.md#upgrading) sections of
+  existing roads, and asymmetric roads join roads of every other width.
+  Complete.
+- 022.20: [Traffic lights](../features/traffic-lights.md) work at junctions with
+  asymmetric roads, and lanes that merge behind a junction share a green.
+  Road edits plan signals again when needed, and every lane that enters a junction
+  can leave it. All builds offer asymmetric roads. Complete.
 
 ### Highway stages
 

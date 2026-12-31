@@ -28,6 +28,7 @@ import {
     validateProfileRoadStrip,
 } from '#/roads/roadStripValidation';
 import {
+    calculatePathProgresses,
     offsetPoint,
     calculateDistance,
     smoothStep,
@@ -122,6 +123,30 @@ export function createProfileRoadStripGeometry(
         elevation,
         descriptor.rightBoundaryOffset,
         descriptor.leftBoundaryOffset,
+    );
+}
+
+/**
+ * Creates the surface between two roads whose pavement has different edges.
+ */
+export function createProfileTransitionGeometry(
+    points: readonly RoadPoint[],
+    [startProfile, endProfile]: readonly [
+        RoadProfileDefinition,
+        RoadProfileDefinition,
+    ],
+    elevation: number,
+): BufferGeometry {
+    const start = getRoadProfileDescriptor(startProfile);
+    const end = getRoadProfileDescriptor(endProfile);
+
+    return createRoadStripBetweenOffsets(
+        points,
+        start.rightBoundaryOffset,
+        start.leftBoundaryOffset,
+        elevation,
+        end.rightBoundaryOffset,
+        end.leftBoundaryOffset,
     );
 }
 
@@ -372,25 +397,6 @@ function appendRoadStripVertices(
         appendVertex(positions, textureCoordinates, leftPoint, elevation);
         appendVertex(positions, textureCoordinates, rightPoint, elevation);
     });
-}
-
-function calculatePathProgresses(
-    points: readonly RoadPoint[],
-): readonly number[] {
-    const distances: number[] = [0];
-
-    for (let index: number = 1; index < points.length; index += 1) {
-        distances.push(
-            distances[index - 1] +
-                calculateDistance(points[index - 1], points[index]),
-        );
-    }
-
-    const pathLength: number = distances.at(-1) ?? 0;
-
-    return pathLength === 0
-        ? distances.map(() => 0)
-        : distances.map((distance) => distance / pathLength);
 }
 
 function appendRoadStripIndices(indices: number[], pointCount: number): void {

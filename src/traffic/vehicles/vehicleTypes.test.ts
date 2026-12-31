@@ -41,6 +41,8 @@ describe('vehicle type registry', () => {
             ['hatchback', 2],
             ['minivan', 2],
             ['sedan', 2],
+            ['ladder-truck', 2],
+            ['fire-engine', 2],
             ['ambulance', 2],
             ['police-suv', 2],
             ['police-sedan', 2],

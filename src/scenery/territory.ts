@@ -8,13 +8,22 @@ import type { RoadRenderLayout } from '#/roads/roadGeometryTypes';
 import { projectPointOntoRoadSegment } from '#/roads/roadNetworkPathGeometry';
 import { calculateDistance } from '#/roads/roadNetworkPrimitives';
 import { doesCircleIntersectRenderedPavement } from '#/roads/roadPavement';
-import { toMapPoint } from '#/roadService/mapPose';
+import {
+    DEPOT_BUILDING,
+    DEPOT_LOT,
+    type DepotRectangle,
+    type RoadServiceDepot,
+} from '#/roadService/depot';
+import { toMapPoint, type MapPose } from '#/roadService/mapPose';
 import { getRoadLayout } from '#/roadService/roadsidePlacement';
 import {
     SCENERY_KINDS,
+    getSceneryFootprint,
     type SceneryKind,
     type SceneryObject,
 } from '#/scenery/scenery';
+import { BUSINESS_SITES } from '#/scenery/localBusinessLayout';
+import { FARM_SUPPLY_SITE } from '#/scenery/farmSupplyLayout';
 import { SHOPPING_CENTER_BUILDING } from '#/scenery/shoppingCenterLayout';
 
 /*
@@ -51,6 +60,15 @@ interface LocalBounds {
     readonly right: number;
 }
 
+/** Describes land that a road must not take. */
+interface ProtectedLand {
+    readonly id: string;
+    readonly pose: MapPose;
+    readonly site: LocalBounds;
+    /** The building on the site, or null when only an area is protected. */
+    readonly structure: LocalBounds | null;
+}
+
 /** Width of the sidewalk that every street needs beside its asphalt. */
 export const SIDEWALK_WIDTH: number = 0.325;
 
@@ -67,6 +85,11 @@ const ADAPTABLE_GROUND: ReadonlySet<SceneryKind> = new Set([
  */
 const STRUCTURES: Partial<Record<SceneryKind, LocalBounds>> = {
     'department-store': SHOPPING_CENTER_BUILDING,
+    'family-restaurant': BUSINESS_SITES['family-restaurant'].building,
+    'grocery-store': BUSINESS_SITES['grocery-store'].building,
+    'hardware-store': BUSINESS_SITES['hardware-store'].building,
+    'local-shops': BUSINESS_SITES['local-shops'].building,
+    pharmacy: BUSINESS_SITES.pharmacy.building,
 };
 
 /** Areas in use that a road must not enter. A path can lose its end. */
@@ -106,60 +129,96 @@ export function findTerritoryConflict(
     changedNetwork: RoadNetwork,
     changedSegments: readonly RoadSegment[],
     scenery: readonly SceneryObject[],
+    depots: readonly RoadServiceDepot[] = [],
 ): TerritoryConflict | null {
-    const candidates = scenery.filter(
-        (object) =>
-            (getSceneryRole(object.kind) === 'permanent' ||
-                PROTECTED_AREAS.has(object.kind)) &&
-            isNearRoad(changedNetwork, changedSegments, object),
-    );
+    const candidates = [
+        ...scenery.flatMap(createSceneryLand),
+        ...depots.map(createDepotLand),
+    ].filter((land) => isNearRoad(changedNetwork, changedSegments, land));
     if (candidates.length === 0) return null;
 
     const layout: RoadRenderLayout = getRoadLayout(changedNetwork);
-    for (const object of candidates) {
-        const reason = findConflictReason(layout, object);
+    for (const land of candidates) {
+        const reason = findConflictReason(layout, land);
 
         if (
             reason !== null &&
-            findConflictReason(getRoadLayout(network), object) === null
+            findConflictReason(getRoadLayout(network), land) === null
         ) {
-            return { objectId: object.id, reason };
+            return { objectId: land.id, reason };
         }
     }
 
     return null;
 }
 
+function createSceneryLand(object: SceneryObject): readonly ProtectedLand[] {
+    const isArea: boolean = PROTECTED_AREAS.has(object.kind);
+    if (!isArea && getSceneryRole(object.kind) !== 'permanent') return [];
+    const site: LocalBounds = getFootprintBounds(object);
+
+    return [
+        {
+            id: object.id,
+            pose: object,
+            site,
+            structure: isArea
+                ? null
+                : object.kind === 'hardware-store' && object.variant === 1
+                  ? FARM_SUPPLY_SITE.building
+                  : (STRUCTURES[object.kind] ?? site),
+        },
+    ];
+}
+
+function createDepotLand(depot: RoadServiceDepot): ProtectedLand {
+    return {
+        id: depot.id,
+        pose: depot,
+        site: getRectangleBounds(DEPOT_LOT),
+        structure: getRectangleBounds(DEPOT_BUILDING),
+    };
+}
+
+function getRectangleBounds({
+    centerX,
+    centerZ,
+    depth,
+    width,
+}: DepotRectangle): LocalBounds {
+    return {
+        back: centerZ + depth / 2,
+        front: centerZ - depth / 2,
+        left: centerX - width / 2,
+        right: centerX + width / 2,
+    };
+}
+
 function findConflictReason(
     layout: RoadRenderLayout,
-    object: SceneryObject,
+    { pose, site, structure }: ProtectedLand,
 ): TerritoryConflictReason | null {
-    const site: LocalBounds = getFootprintBounds(object.kind);
-    if (PROTECTED_AREAS.has(object.kind)) {
-        return isPavementNear(layout, object, site, 0)
-            ? 'blocked-by-site'
-            : null;
-    }
-    const structure: LocalBounds = STRUCTURES[object.kind] ?? site;
-
-    if (isPavementNear(layout, object, structure, 0)) {
+    if (structure !== null && isPavementNear(layout, pose, structure, 0)) {
         return 'blocked-by-building';
     }
-    if (isPavementNear(layout, object, structure, SIDEWALK_WIDTH)) {
+    if (
+        structure !== null &&
+        isPavementNear(layout, pose, structure, SIDEWALK_WIDTH)
+    ) {
         return 'no-pedestrian-passage';
     }
 
-    return structure !== site && isPavementNear(layout, object, site, 0)
+    return structure !== site && isPavementNear(layout, pose, site, 0)
         ? 'blocked-by-site'
         : null;
 }
 
-function getFootprintBounds(kind: SceneryKind): LocalBounds {
-    const { depth, width } = SCENERY_KINDS[kind].footprint;
+function getFootprintBounds(object: SceneryObject): LocalBounds {
+    const { centerZ = 0, depth, width } = getSceneryFootprint(object);
 
     return {
-        back: depth / 2,
-        front: -depth / 2,
+        back: centerZ + depth / 2,
+        front: centerZ - depth / 2,
         left: -width / 2,
         right: width / 2,
     };
@@ -168,7 +227,7 @@ function getFootprintBounds(kind: SceneryKind): LocalBounds {
 /** Returns whether asphalt lies in a rectangle or closer to it than a distance. */
 function isPavementNear(
     layout: RoadRenderLayout,
-    object: SceneryObject,
+    pose: MapPose,
     { back, front, left, right }: LocalBounds,
     distance: number,
 ): boolean {
@@ -186,7 +245,7 @@ function isPavementNear(
                 doesCircleIntersectRenderedPavement(
                     layout,
                     toMapPoint(
-                        object,
+                        pose,
                         left +
                             inset +
                             (column / columns) * (right - left - 2 * inset),
@@ -208,11 +267,10 @@ function isPavementNear(
 function isNearRoad(
     network: RoadNetwork,
     segments: readonly RoadSegment[],
-    { kind, position, rotationRadians }: SceneryObject,
+    { pose, site: { back, front, left, right } }: ProtectedLand,
 ): boolean {
-    const { back, front, left, right } = getFootprintBounds(kind);
     const center: RoadPoint = toMapPoint(
-        { position, rotationRadians },
+        pose,
         (left + right) / 2,
         (front + back) / 2,
     );

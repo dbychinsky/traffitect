@@ -22,7 +22,7 @@ The network operation has a hard six-metre safety limit.
 It also creates [highways](./highways-and-speed-limits.md), which are always
 one-way, and sets the speed limit of a road.
 
-In development builds only, it also creates the asymmetric three-lane (1+2) and
+It also creates the asymmetric three-lane (1+2) and
 five-lane (2+3) roads, straight and curved, with an orientation control.
 See `docs/development/asymmetric-road-profiles-020-8-1.md`.
 
@@ -39,7 +39,7 @@ separately and do not mutate the road network.
 3. Use the "Two-way road" and "One-way road" buttons in Settings to switch
    two-lane and four-lane roads between directions.
    This does not change their lane count.
-   In development builds, the "Three-lane 1+2" and "Five-lane 2+3" roads have
+   The "Three-lane 1+2" and "Five-lane 2+3" roads have
    no one-way variant; "Reverse asymmetry" switches 1+2 with 2+1 and 2+3 with
    3+2 along the construction direction.
 4. Click the terrain with the left mouse button to set the start point.
@@ -56,9 +56,11 @@ separately and do not mutate the road network.
    A short right click while idle exits the active tool.
    A right-button drag pans the camera.
 9. Press `Escape` to cancel a draft, or deactivate the tool while idle.
-10. Select "Remove road section", move over a road, and click to remove six
+10. Select "Upgrade existing road" beside the road shapes, choose a road type, and
+    click a road to change one section of it, see [Upgrading](#upgrading).
+11. Select "Remove road section", move over a road, and click to remove six
     metres toward the nearest node.
-11. Use the left and right buttons in the History section, or press `Ctrl+Z` to
+12. Use the left and right buttons in the History section, or press `Ctrl+Z` to
     undo the latest committed road construction or removal and `Ctrl+Y` or
     `Ctrl+Shift+Z` to redo an undone action.
 
@@ -69,6 +71,30 @@ The removal tool remains active after each removal.
 If the nearest node is less than six metres away, only the available section is
 removed.
 If the selected segment is six metres or shorter, the whole segment is removed.
+
+## Upgrading
+
+The upgrade mode gives a part of an existing road another type.
+
+- A click changes eight units (about 47 m) around the pointer, and the highlight
+  shows this section with its new width.
+  When less than five units would remain at an end of the road, the section
+  reaches to that end.
+- The rest of the road keeps its type, and the width changes smoothly between
+  them.
+  A neighbouring section of the same type becomes one road with the new one.
+- Signs, crosswalks, line changes, and the speed limit stay.
+  Settings for a lane that no longer exists are removed.
+- Traffic signals whose phases do not fit the new lanes get a new automatic
+  program. Manual phases of such a junction are lost.
+- The [rules for buildings](./adaptive-landscaping.md) apply as for a new road.
+- A road keeps its directions: one-way roads, two-way roads, and highways do not
+  become each other.
+- An asymmetric type follows the direction in which the road was built. Use
+  "Reverse asymmetry" when the highlight shows the wide side on the wrong side.
+
+`changeRoadSectionProfile` in `src/roads/network.ts` changes the network, and
+`src/state/roadUpgrade.ts` checks the result and updates the signals.
 
 ## Undo and Redo
 
@@ -282,6 +308,9 @@ centred variable-width transition.
 Collinear connections taper along the common centre line.
 Angled connections combine the width transition with the rounded centre path, so
 both road edges meet their segment widths without overlapping.
+Joins with an asymmetric road keep the centre line in place, and each side
+changes its own width; lane lines begin or end where the outer lane is half
+open.
 The four-lane dividers merge into the centre marking inside the transition.
 Transitions between two one-way profiles do not add an opposing-direction centre
 marking.

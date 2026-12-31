@@ -158,6 +158,31 @@ describe('map files', () => {
         });
     });
 
+    it('loads a file with a replaced and a removed scenery instance', () => {
+        const scenery = [
+            {
+                id: 'building-1',
+                kind: 'cottage',
+                position: { x: 4, z: 2 },
+                rotationRadians: 0,
+                variant: 0,
+            },
+            {
+                id: 'tree-1',
+                kind: 'round-tree',
+                position: { x: 1, z: 2 },
+                rotationRadians: 0,
+                variant: 0,
+            },
+        ];
+        const modified = [{ ...scenery[0], kind: 'bungalow' }];
+        const file = parseMapFile(editFile({ scenery: modified }));
+
+        expect(file.kind).toBe('scenario');
+        if (file.kind !== 'scenario') throw new Error('Expected a scenario.');
+        expect(file.scenario.initialScenery).toEqual(modified);
+    });
+
     it('opens earlier files without scenery', () => {
         expect(NORTH_VILLAGE.initialScenery).toEqual([]);
         expect(parseMapFile(editFile({ scenery: undefined }))).toEqual({

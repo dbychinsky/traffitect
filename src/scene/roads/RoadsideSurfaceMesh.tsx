@@ -8,6 +8,8 @@ import {
 } from '#/scene/roads/roadsideRenderGeometry';
 import { getRoadsideTextures } from '#/scene/roads/roadsideTexture';
 import type { RoadPavementLayout } from '#/roads/roadGeometry';
+import type { SceneryObject } from '#/scenery/scenery';
+import { getDrivewayAccesses } from '#/scene/roads/drivewayAccess';
 import { sceneColors } from '#/shared/theme/colors';
 import {
     disposeResource,
@@ -19,6 +21,7 @@ const ROADSIDE_ROUGHNESS: number = 0.88;
 interface RoadsideSurfaceMeshProps {
     readonly layout: RoadPavementLayout;
     readonly treatment: RoadsideTreatment;
+    readonly scenery?: readonly SceneryObject[];
 }
 
 /**
@@ -30,10 +33,16 @@ interface RoadsideSurfaceMeshProps {
 export function RoadsideSurfaceMesh({
     layout,
     treatment,
+    scenery,
 }: RoadsideSurfaceMeshProps): ReactElement | null {
     const geometry: BufferGeometry = useMemo(
-        () => createRoadsideGeometry(layout, treatment),
-        [layout, treatment],
+        () =>
+            createRoadsideGeometry(
+                layout,
+                treatment,
+                getDrivewayAccesses(scenery ?? []),
+            ),
+        [layout, treatment, scenery],
     );
     useResourceDisposal(geometry, disposeResource);
 

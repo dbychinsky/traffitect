@@ -162,8 +162,13 @@ const SITE_CALL: EmergencyCall = {
     sceneSeconds: 0,
 };
 
-/** The services start at different times. */
-const FIRST_CALL_SECONDS: Readonly<Record<EmergencyServiceId, number>> = {
+/**
+ * The services start at different times. A service without a time gets no calls,
+ * and its vehicles stay in their spaces.
+ */
+const FIRST_CALL_SECONDS: Readonly<
+    Partial<Record<EmergencyServiceId, number>>
+> = {
     medical: 6,
     police: 14,
 };
@@ -257,13 +262,15 @@ export class EmergencyDispatch {
     reset(): void {
         this.simulationSeconds = 0;
         this.patrol = { nextAt: FIRST_PATROL_SECONDS, startCount: 0 };
-        this.calls = [...new Set(this.units.map(({ service }) => service))].map(
-            (id) => ({
-                id,
-                nextCallAt: FIRST_CALL_SECONDS[id],
-                randomState: this.seed,
-            }),
-        );
+        this.calls = [
+            ...new Set(this.units.map(({ service }) => service)),
+        ].flatMap((id) => {
+            const nextCallAt: number | undefined = FIRST_CALL_SECONDS[id];
+
+            return nextCallAt === undefined
+                ? []
+                : [{ id, nextCallAt, randomState: this.seed }];
+        });
         this.states = this.units.map((unit) => ({
             address: null,
             approachSignal: null,

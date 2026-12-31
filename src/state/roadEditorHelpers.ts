@@ -243,7 +243,12 @@ export function getPreviewValidation(
         ...(isCurvedFinalPoint ? { controlPoint: state.draft.points[1] } : {}),
     };
 
-    return validatePreviewConstruction(state.network, candidate, state.scenery);
+    return validatePreviewConstruction(
+        state.network,
+        candidate,
+        state.scenery,
+        state.depots,
+    );
 }
 
 export function createPreviewDraft(

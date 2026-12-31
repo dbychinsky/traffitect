@@ -6,7 +6,9 @@ export type VehicleBodyStyleId =
     | 'bus'
     | 'coupe'
     | 'crossover'
+    | 'fire-engine'
     | 'hatchback'
+    | 'ladder-truck'
     | 'police-sedan'
     | 'police-suv'
     | 'sedan'
@@ -275,6 +277,63 @@ export const AMBULANCE_BODY_STYLE: VehicleBodyStyle & {
     wheelRadius: 0.064,
 };
 
+/** Names the body styles of the fire department. */
+export type FireTruckStyleId = 'fire-engine' | 'ladder-truck';
+
+/** Describes a truck with a crew cab and a separate body behind it. */
+export type FireTruckBodyStyle = VehicleBodyStyle & {
+    readonly cargoBox: CargoBox;
+};
+
+/** Describes the fire trucks. The cab has the same size on both. */
+export const FIRE_TRUCK_BODY_STYLES: Readonly<
+    Record<FireTruckStyleId, FireTruckBodyStyle>
+> = {
+    'fire-engine': createFireTruckStyle('fire-engine', 1, 0.4),
+    'ladder-truck': createFireTruckStyle('ladder-truck', 1.3 / 1.55, 0.34),
+};
+
+/** The cab positions belong to the shorter truck; `scale` keeps them longer. */
+function createFireTruckStyle(
+    id: FireTruckStyleId,
+    scale: number,
+    bodyTop: number,
+): FireTruckBodyStyle {
+    const place = (x: number): number => 0.475 - (0.475 - x) * scale;
+
+    return {
+        axles: [place(0.29), -0.285],
+        cargoBox: {
+            bottom: 0.168,
+            front: place(0.095),
+            rear: -0.474,
+            top: bodyTop,
+        },
+        doors: { edges: [place(0.215), place(0.12)], handles: [place(0.135)] },
+        hasCladding: true,
+        id,
+        mirror: { x: place(0.435), y: 0.33 },
+        sections: [
+            ...createNose(0.24, 0.26, place(0.455)),
+            ...createCabin([
+                [place(0.452), 0.26, 0.273, 0.94, 'paint', 'glass'],
+                [place(0.448), 0.26, 0.3, 0.93, 'glass', 'glass'],
+                [place(0.425), 0.26, 0.425, 0.91, 'glass'],
+                [place(0.41), 0.26, 0.44, 0.91, 'glass'],
+                [place(0.23), 0.26, 0.445, 0.91, 'pillar'],
+                [place(0.215), 0.26, 0.445, 0.91, 'glass'],
+                [place(0.135), 0.26, 0.445, 0.91],
+                [place(0.105), 0.26, 0.44, 0.91],
+                [place(0.1), 0.172, 0.178, 0.9],
+                [-0.41, 0.172, 0.178, 0.9],
+            ]),
+            ...createTail(0.165, 0.172, -0.455),
+        ],
+        sill: 0.05,
+        wheelRadius: 0.078,
+    };
+}
+
 /** Names the body styles of the police. */
 export type PoliceStyleId = 'police-sedan' | 'police-suv';
 
@@ -297,7 +356,9 @@ export const VEHICLE_BODY_STYLES: Readonly<
     ambulance: [AMBULANCE_BODY_STYLE],
     bus: [BUS],
     coupe: [COUPE],
+    'fire-engine': [FIRE_TRUCK_BODY_STYLES['fire-engine']],
     hatchback: [HATCHBACK, CROSSOVER],
+    'ladder-truck': [FIRE_TRUCK_BODY_STYLES['ladder-truck']],
     minivan: [VAN],
     'police-sedan': [POLICE_BODY_STYLES['police-sedan']],
     'police-suv': [POLICE_BODY_STYLES['police-suv']],

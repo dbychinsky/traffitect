@@ -1,42 +1,64 @@
 # Scenarios
 
-The game mode menu beside the game title loads a scenario into the existing road
-editor:
+The scenario buttons in the top bar load a scenario into the existing road editor:
 
 - [Pine Creek](./pine-creek.md) is a complete town.
 - New Town is the start of a town: a highway, a narrow Main Street, and one crossing
   in the centre of the map with a shopping center, a medical center, the police,
   and the fire station.
-  The fire station has brick walls, a red gable roof, two gates, and the name of
-  the town; it has no fire engines yet.
+  The fire station has brick walls, a red gable roof, two drive-through bays,
+  and the name of the town in a framed board beside a fire helmet with crossed
+  axes. The canopies over the gates and the porch have metal seams and gutters.
+  Two [fire engines](./emergency-vehicles.md#fire-station) stand in the bays, and a
+  ladder truck stands in a red frame on the yard.
+  An asphalt yard with a marked helipad, a decorative water tank and pump, and
+  perimeter planting lies behind the station.
+  The helipad is scenery and does not support aircraft.
+  The fire and police stations have flagpoles.
+  Their flags and the medical center flag hang with a slight droop and ripple,
+  including when the system requests reduced motion.
+  The medical center has its name on the entrance canopy and a smaller hanging
+  flag on a wall bracket.
   The station, its yard, and trees form one site, which begins at the same
   distance from Main Street as the medical center.
   The yard has one driveway to Main Street, straight to the gates. The ground
-  before the gates is free, and a yellow no-parking zone lies before the door of
-  the offices. The other side has a red space for ambulances, two accessible
-  spaces, and two more; further spaces lie along the street. A curb and a row of
-  bushes surround the yard. Ambulances on a call stop in the red space; visitor
+  before the gates and the office door has yellow no-parking markings.
+  The police station also has a marked no-parking zone before its rear wing.
+  These markings are visual and do not add parking restrictions to traffic.
+  The other side of the fire station yard has a red space for ambulances, two accessible
+  spaces, and two more; further spaces lie along the street, beside a corner
+  planting island. A curb and a row of bushes surround the yard.
+  Ambulances on a call stop in the red space; visitor
   traffic does not use the spaces yet.
+  At vehicle approaches, the road's sidewalk slopes down to the road edge.
+  This is visual geometry and does not change traffic routing.
+  Parking and station entrance asphalt uses the road's surface textures.
   The shopping center is a long two-storey building with four shops, a cafe, and
   offices above them.
-  It faces Main Street behind lawns, with a walkway along the shops and two paths
-  to the sidewalk.
+  It faces Main Street behind planted areas, with a concrete walkway along the
+  shops, two paths to the sidewalk, and benches set into the planting.
+  The walkway and the cafe terrace with six tables are laid with muted brick
+  pavers.
   Its parking with 19 spaces and a service yard with a delivery gate lie behind
   the building. The entrance is on Central Avenue, and a walkway beside the
   building connects the parking with the shops.
   The yard is scenery: no vehicle delivers goods.
-  All four sites stand close to the streets and leave room for the widest road,
+  Eight [small businesses](./small-businesses.md) with parkings line both sides of
+  Main Street on the way to the highway.
+  All sites stand close to the streets and leave room for the widest road,
   with three lanes on their side.
   The [landscaping](./adaptive-landscaping.md) gives way to a wider road.
-  Visitors from the highway park at the store, at the medical center, and at the
-  police station.
+  Visitors from the highway park at the store, at the small businesses, at the
+  medical center, and at the police station.
   The medical center also has a small paved park with benches and flower beds.
   Nobody lives there yet.
 
 Other scenarios can be imported as [map files](./map-files.md).
 A scenario uses the same road construction, intersection editing, and traffic
 controls as Sandbox.
-Loading it requires a confirmation, because traffic is reset.
+The bundled scenario buttons load without confirmation and reset traffic.
+Switching scenarios also discards edits to the current scenario.
+Map loading shows an indicator while the operation is in progress.
 
 The game preserves the Sandbox road network and undo and redo history in memory.
 Returning to Sandbox restores that state.

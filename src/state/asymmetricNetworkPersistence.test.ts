@@ -14,12 +14,10 @@ import { exportRoadNetworkJson } from '#/state/devNetworkExport';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 import { buildLaneGraph, type LaneGraph } from '#/traffic/lanes/laneGraph';
 
-const ALLOW_ASYMMETRIC = { allowAsymmetricProfiles: true } as const;
-
 function roundTrip(network: RoadNetwork): RoadNetwork {
     useRoadEditorStore.setState({ network });
 
-    return parseRoadNetworkJson(exportRoadNetworkJson(), ALLOW_ASYMMETRIC);
+    return parseRoadNetworkJson(exportRoadNetworkJson());
 }
 
 function createTJunctionWithLaneMovements(
@@ -56,22 +54,6 @@ describe('asymmetric road network persistence', () => {
     afterEach(() => {
         useRoadEditorStore.setState({ network: createRoadNetwork() });
     });
-
-    it.each(ASYMMETRIC_ROAD_PROFILES)(
-        'rejects %s on the public import until the editor supports it',
-        (profile) => {
-            const json: string = JSON.stringify(
-                createStraightAsymmetricNetwork(profile),
-            );
-
-            expect(() => parseRoadNetworkJson(json)).toThrow(
-                'asymmetric road profile that cannot be imported yet',
-            );
-            expect(() =>
-                parseRoadNetworkJson(json, { allowAsymmetricProfiles: false }),
-            ).toThrow('cannot be imported yet');
-        },
-    );
 
     it.each([
         [
@@ -164,9 +146,9 @@ describe('asymmetric road network persistence', () => {
             ],
         };
 
-        expect(() =>
-            parseRoadNetworkJson(JSON.stringify(network), ALLOW_ASYMMETRIC),
-        ).toThrow('unknown road profile');
+        expect(() => parseRoadNetworkJson(JSON.stringify(network))).toThrow(
+            'unknown road profile',
+        );
     });
 
     it('does not convert an asymmetric profile to a balanced profile', () => {
@@ -179,7 +161,7 @@ describe('asymmetric road network persistence', () => {
         );
     });
 
-    it('rejects an imported network that joins unequal profiles', () => {
+    it('imports a network that joins unequal profiles', () => {
         const network: RoadNetwork = connectRoad(
             createStraightAsymmetricNetwork('asymmetric-2-forward-3-backward'),
             { x: 10, z: 0 },
@@ -187,9 +169,7 @@ describe('asymmetric road network persistence', () => {
             'two-lane',
         );
 
-        expect(() =>
-            parseRoadNetworkJson(JSON.stringify(network), ALLOW_ASYMMETRIC),
-        ).toThrow('not supported');
+        expect(parseRoadNetworkJson(JSON.stringify(network))).toEqual(network);
     });
 
     it('imports an existing saved network without asymmetric profiles unchanged', () => {
@@ -207,7 +187,6 @@ describe('asymmetric road network persistence', () => {
         const json: string = JSON.stringify(network);
 
         expect(parseRoadNetworkJson(json)).toEqual(network);
-        expect(parseRoadNetworkJson(json, ALLOW_ASYMMETRIC)).toEqual(network);
     });
 
     it('accepts lane movement configurations for the lanes of an asymmetric road', () => {
@@ -215,13 +194,11 @@ describe('asymmetric road network persistence', () => {
         expect(
             parseRoadNetworkJson(
                 createTJunctionWithLaneMovements(2, 'segment-3', 'backward'),
-                ALLOW_ASYMMETRIC,
             ).markingConfiguration?.laneMovements,
         ).toHaveLength(1);
         expect(
             parseRoadNetworkJson(
                 createTJunctionWithLaneMovements(0, 'segment-1', 'forward'),
-                ALLOW_ASYMMETRIC,
             ).markingConfiguration?.laneMovements,
         ).toHaveLength(1);
     });
@@ -230,13 +207,11 @@ describe('asymmetric road network persistence', () => {
         expect(() =>
             parseRoadNetworkJson(
                 createTJunctionWithLaneMovements(3, 'segment-3', 'backward'),
-                ALLOW_ASYMMETRIC,
             ),
         ).toThrow('does not own an incoming lane');
         expect(() =>
             parseRoadNetworkJson(
                 createTJunctionWithLaneMovements(1, 'segment-1', 'forward'),
-                ALLOW_ASYMMETRIC,
             ),
         ).toThrow('does not own an incoming lane');
     });

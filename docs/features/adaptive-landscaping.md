@@ -9,15 +9,14 @@ way for pedestrians.
 Implemented:
 
 - A role for every kind of scenery, which says what a road may do with it.
-- Validation of new roads against buildings and parkings in the editor.
+- Validation of new and [upgraded](./road-editor.md#upgrading) roads against
+  buildings, parkings, and road service depots in the editor.
 - Landscaping that is calculated from the map and its current roads.
-  The [shopping center](./scenarios.md) of New Town and Pine Creek uses it.
+  The [shopping center](./scenarios.md) of New Town and Pine Creek and the
+  [small businesses](./small-businesses.md) use it.
 
 Not implemented:
 
-- Widening of an existing road in the editor.
-  The rules are ready for it: a reconstruction can call `findTerritoryConflict`
-  with the changed network and the changed segments.
 - Purchase of land and demolition of buildings.
 - Generated landscaping around other buildings.
 
@@ -33,7 +32,7 @@ Not implemented:
 
 `getSceneryRole` derives the role from the category of the kind.
 A building on a larger site can have separate bounds for the structure, so the
-parking of the shopping center is protected but is not treated as a wall.
+parking of a shop is protected but is not treated as a wall.
 
 ## Road validation
 
@@ -54,8 +53,9 @@ Buildings never move, turn, or change their size.
 
 1. Plants and furniture of the map that would stand on asphalt or on a sidewalk
    are left out.
-2. The land beside landscaped sites is filled with trees, shrubs, flower beds,
-   and places with a bench and a lamp.
+2. The land beside landscaped sites is filled with trees, shrubs, and street
+   lamps. No benches or flower beds are added; both remain available as scenery
+   objects of a map.
    An item that finds no free place at one distance from the building tries the
    others; without any free place it is left out.
 
@@ -80,12 +80,8 @@ The model of the building must not already have plants outside its footprint.
 
 - The rules check the asphalt that is drawn, including the corners of junctions.
   A sidewalk can overlap a small corner of a lawn when two three-lane sides meet.
-- Road service depots are not scenery, so they are not protected, and generated
-  items do not avoid them.
-- The editor cannot join a road with three lanes on one side to a road of another
-  width at a node of two roads.
-  Such a road stays unconnected and gets no crosswalk or signs there, see
-  [Road Editor](./road-editor.md).
+- Plants and street furniture disappear on the lot and the driveways of a road
+  service depot, but the editor does not prevent a depot on a building.
 
 ## Code
 

@@ -5,11 +5,11 @@ import {
     type ReactElement,
     type RefObject,
 } from 'react';
-import { isAsymmetricRoadToolsEnabled } from '#/config/asymmetricRoadFeature';
 import { useGameModeStore } from '#/gameplay/gameModeStore';
 import { exportCurrentMap } from '#/components/MapFileControls/exportCurrentMap';
 import { parseMapFile, type MapFile } from '#/persistence/mapFile';
 import { replaceEditorMap } from '#/state/editorSession';
+import { runWithLoading } from '#/state/loadingStore';
 import styles from './MapFileControls.module.css';
 
 /**
@@ -32,12 +32,10 @@ export function MapFileControls(): ReactElement {
         if (file === undefined) return;
 
         try {
-            const json: string = await file.text();
-            applyMapFile(
-                parseMapFile(json, {
-                    allowAsymmetricProfiles: isAsymmetricRoadToolsEnabled(),
-                }),
-            );
+            await runWithLoading('Loading map…', async () => {
+                const json: string = await file.text();
+                applyMapFile(parseMapFile(json));
+            });
             setError(null);
         } catch (reason) {
             setError(

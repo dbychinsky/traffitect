@@ -140,8 +140,8 @@ describe('autonomous lane-change setting', () => {
         advance(simulation, 100);
 
         const { records } = simulation.getLaneChangeStatistics();
+        // The car enters the second of four lanes, where the road widens.
         expect(records.map((record) => record.cause)).toEqual([
-            'mandatory-turn',
             'mandatory-turn',
             'mandatory-turn',
         ]);

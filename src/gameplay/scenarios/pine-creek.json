@@ -210,7 +210,8 @@
                     "parking-lot-2",
                     "parking-lot-3",
                     "medical-center-1",
-                    "police-station-1"
+                    "police-station-1",
+                    "pharmacy-1"
                 ],
                 "capabilities": {
                     "canArrive": true,
@@ -8476,6 +8477,26 @@
                 "z": 1.25
             },
             "rotationRadians": 0,
+            "variant": 2
+        },
+        {
+            "id": "pharmacy-1",
+            "kind": "pharmacy",
+            "position": {
+                "x": -17.9,
+                "z": -14
+            },
+            "rotationRadians": -1.5707963267948966,
+            "variant": 1
+        },
+        {
+            "id": "apron-pharmacy-1",
+            "kind": "station-apron",
+            "position": {
+                "x": -14.725,
+                "z": -12.475
+            },
+            "rotationRadians": -1.5707963267948966,
             "variant": 2
         }
     ]

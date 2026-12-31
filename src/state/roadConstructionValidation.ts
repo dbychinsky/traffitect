@@ -15,15 +15,13 @@ import type {
     RoadSegmentId,
     RoadNodeId,
 } from '#/roads/model';
-import {
-    findRoadProfileSupportIssues,
-    findSignalizedAsymmetricNodeIds,
-} from '#/roads/roadProfileSupport';
+import { findRoadProfileSupportIssues } from '#/roads/roadProfileSupport';
 import {
     buildLaneGraph,
     type Lane,
     type LaneGraph,
 } from '#/traffic/lanes/laneGraph';
+import type { RoadServiceDepot } from '#/roadService/depot';
 import type { SceneryObject } from '#/scenery/scenery';
 import { findTerritoryConflict } from '#/scenery/territory';
 import { findShortestRoute } from '#/traffic/routing/routeFinder';
@@ -56,6 +54,7 @@ export function validateRoadConstruction(
     network: RoadNetwork,
     candidate: RoadConstructionCandidate,
     scenery: readonly SceneryObject[] = [],
+    depots: readonly RoadServiceDepot[] = [],
 ): RoadPreviewValidation {
     if (
         candidate.controlPoint !== undefined &&
@@ -73,38 +72,54 @@ export function validateRoadConstruction(
         return { isValid: false, reason: insertion.error };
     }
 
-    const insertedSegmentIds: ReadonlySet<RoadSegmentId> = new Set(
-        insertion.segments.map((segment) => segment.id),
-    );
-
-    if (
-        findAcuteJunctionNodeIds(insertion.network, insertedSegmentIds).length >
-        0
-    ) {
-        return { isValid: false, reason: 'junction-too-acute' };
-    }
-
-    if (findRoadProfileSupportIssues(insertion.network).length > 0) {
-        return { isValid: false, reason: 'unsupported-profile-geometry' };
-    }
-
-    if (findSignalizedAsymmetricNodeIds(insertion.network).length > 0) {
-        return { isValid: false, reason: 'unsupported-infrastructure' };
-    }
-
-    const conflict = findTerritoryConflict(
+    return validateChangedRoads(
         network,
         insertion.network,
         insertion.segments,
         scenery,
+        depots,
+    );
+}
+
+/**
+ * Checks the roads that an edit has added or changed: their geometry, the land
+ * beside them, and the routes over their lanes.
+ */
+export function validateChangedRoads(
+    network: RoadNetwork,
+    changedNetwork: RoadNetwork,
+    changedSegments: readonly RoadSegment[],
+    scenery: readonly SceneryObject[] = [],
+    depots: readonly RoadServiceDepot[] = [],
+): RoadPreviewValidation {
+    const changedSegmentIds: ReadonlySet<RoadSegmentId> = new Set(
+        changedSegments.map((segment) => segment.id),
+    );
+
+    if (
+        findAcuteJunctionNodeIds(changedNetwork, changedSegmentIds).length > 0
+    ) {
+        return { isValid: false, reason: 'junction-too-acute' };
+    }
+
+    if (findRoadProfileSupportIssues(changedNetwork).length > 0) {
+        return { isValid: false, reason: 'unsupported-profile-geometry' };
+    }
+
+    const conflict = findTerritoryConflict(
+        network,
+        changedNetwork,
+        changedSegments,
+        scenery,
+        depots,
     );
     if (conflict !== null) {
         return { isValid: false, reason: conflict.reason };
     }
 
-    const laneGraph: LaneGraph = buildLaneGraph(insertion.network);
+    const laneGraph: LaneGraph = buildLaneGraph(changedNetwork);
 
-    return hasReachableInsertedRoute(laneGraph, insertedSegmentIds)
+    return hasReachableInsertedRoute(laneGraph, changedSegmentIds)
         ? { isValid: true }
         : { isValid: false, reason: 'invalid-route' };
 }
@@ -122,13 +137,15 @@ export function createMemoizedRoadConstructionValidator(
     let lastCandidate: RoadConstructionCandidate | null = null;
     let lastResult: RoadPreviewValidation | null = null;
     let lastScenery: readonly SceneryObject[] | undefined;
+    let lastDepots: readonly RoadServiceDepot[] | undefined;
 
-    return (network, candidate, scenery) => {
+    return (network, candidate, scenery, depots) => {
         if (
             lastResult !== null &&
             lastCandidate !== null &&
             network === lastNetwork &&
             scenery === lastScenery &&
+            depots === lastDepots &&
             isSameCandidate(lastCandidate, candidate)
         ) {
             return lastResult;
@@ -138,9 +155,11 @@ export function createMemoizedRoadConstructionValidator(
             network,
             candidate,
             scenery,
+            depots,
         );
         lastNetwork = network;
         lastScenery = scenery;
+        lastDepots = depots;
         lastCandidate = candidate;
         lastResult = result;
 
@@ -261,6 +280,12 @@ function getTouchedSegmentIds(
     return segmentIds;
 }
 
+/**
+ * Returns whether vehicles can use every direction of the inserted roads.
+ *
+ * One reachable lane is enough for a direction. Where a road is wider than the
+ * roads that lead into it, drivers reach the other lanes by changing lanes.
+ */
 function hasReachableInsertedRoute(
     laneGraph: LaneGraph,
     insertedSegmentIds: ReadonlySet<RoadSegmentId>,
@@ -277,7 +302,12 @@ function hasReachableInsertedRoute(
     }
 
     return insertedLanes.every((insertedLane) =>
-        hasReachableEntryOrExit(laneGraph, insertedLane, externalLanes),
+        insertedLanes.some(
+            (lane) =>
+                lane.segmentId === insertedLane.segmentId &&
+                lane.direction === insertedLane.direction &&
+                hasReachableEntryOrExit(laneGraph, lane, externalLanes),
+        ),
     );
 }
 

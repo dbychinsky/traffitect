@@ -412,6 +412,22 @@ describe('emergency dispatch', () => {
         });
     });
 
+    it('keeps the fire trucks in their spaces without calls', () => {
+        const { dispatch, run, units } = createDispatch(NEW_TOWN, [], 'fire');
+
+        expect(units).toHaveLength(3);
+        run(40, true, (vehicles, simulation) => {
+            expect(vehicles.map(({ position }) => position)).toEqual(
+                units.map(({ parkingPose }) => parkingPose.position),
+            );
+            expect(vehicles.some(({ signals }) => signals?.beacons)).toBe(
+                false,
+            );
+            expect(simulation.getVehicles()).toHaveLength(0);
+        });
+        expect(dispatch.getSiteBodies()).toEqual([]);
+    });
+
     it('waits in its space while a car of a visitor is in the way', () => {
         const { dispatch, run, units } = createDispatch(NEW_TOWN, [
             createAisleBody(),

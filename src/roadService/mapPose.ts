@@ -19,6 +19,8 @@ export interface MapPose {
 export interface MapFootprint {
     readonly depth: number;
     readonly width: number;
+    /** Offset of the footprint centre along the object's local z axis. */
+    readonly centerZ?: number;
 }
 
 /**
@@ -50,16 +52,16 @@ export function getFrontDirection({ rotationRadians }: MapPose): RoadPoint {
  */
 export function getFootprintPolygon(
     pose: MapPose,
-    { depth, width }: MapFootprint,
+    { depth, width, centerZ = 0 }: MapFootprint,
 ): readonly RoadPoint[] {
     const x: number = width / 2;
     const z: number = depth / 2;
 
     return [
-        toMapPoint(pose, -x, -z),
-        toMapPoint(pose, x, -z),
-        toMapPoint(pose, x, z),
-        toMapPoint(pose, -x, z),
+        toMapPoint(pose, -x, centerZ - z),
+        toMapPoint(pose, x, centerZ - z),
+        toMapPoint(pose, x, centerZ + z),
+        toMapPoint(pose, -x, centerZ + z),
     ];
 }
 
@@ -68,7 +70,7 @@ export function getFootprintPolygon(
  */
 export function isPointInFootprint(
     pose: MapPose,
-    { depth, width }: MapFootprint,
+    { depth, width, centerZ = 0 }: MapFootprint,
     point: RoadPoint,
 ): boolean {
     const { x: frontX, z: frontZ } = getFrontDirection(pose);
@@ -76,7 +78,7 @@ export function isPointInFootprint(
     const dz: number = point.z - pose.position.z;
 
     return (
-        Math.abs(dx * frontX + dz * frontZ) <= depth / 2 &&
+        Math.abs(dx * frontX + dz * frontZ + centerZ) <= depth / 2 &&
         Math.abs(dx * frontZ - dz * frontX) <= width / 2
     );
 }

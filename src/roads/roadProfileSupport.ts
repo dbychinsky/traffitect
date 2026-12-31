@@ -12,18 +12,13 @@ import { validateProfileRoadStrip } from '#/roads/roadStripValidation';
 /**
  * Names the reasons why a road network cannot represent an asymmetric profile.
  *
- * - `unsupported-profile-transition`: two roads of different profiles meet at
- *   a node where only two roads meet. Smooth transitions between unequal
- *   profiles are not implemented for asymmetric profiles.
  * - `invalid-road-strip`: the pavement strip of a road or road join is
  *   degenerate, inverted or self-intersecting.
  * - `invalid-junction`: a junction of several roads has no pavement contour or
  *   no opening for one of its roads.
  */
 export type RoadProfileSupportIssueReason =
-    | 'invalid-junction'
-    | 'invalid-road-strip'
-    | 'unsupported-profile-transition';
+    'invalid-junction' | 'invalid-road-strip';
 
 /**
  * Describes one place where a network cannot represent its asymmetric
@@ -139,20 +134,9 @@ function findRoadJoinIssues(
         return [];
     }
 
-    if (pathProfiles[0] !== pathProfiles[1]) {
-        return [
-            {
-                reason: 'unsupported-profile-transition',
-                message: `Node '${junction.nodeId}' joins '${pathProfiles[0]}' to '${pathProfiles[1]}'. Transitions between unequal profiles are not supported for asymmetric profiles.`,
-                nodeId: junction.nodeId,
-                segmentId: null,
-            },
-        ];
-    }
-
     const validation = validateProfileRoadStrip(
         junction.pathPoints ?? [],
-        pathProfiles[0],
+        ...pathProfiles,
     );
 
     return validation.valid
@@ -193,50 +177,6 @@ function findMissingJunctionIssues(
               ]
             : [],
     );
-}
-
-/**
- * Returns whether the segment has an asymmetric profile.
- */
-export function isAsymmetricSegment(
-    network: RoadNetwork,
-    segmentId: string,
-): boolean {
-    return network.segments.some(
-        (segment) =>
-            segment.id === segmentId &&
-            isAsymmetricRoadProfile(segment.profile),
-    );
-}
-
-/**
- * Returns whether at least one road that meets at the node has an asymmetric
- * profile.
- */
-export function nodeTouchesAsymmetricRoad(
-    network: RoadNetwork,
-    nodeId: string,
-): boolean {
-    return touchesAsymmetricProfile(network, nodeId);
-}
-
-/**
- * Returns the nodes that have an enabled traffic signal controller and an
- * asymmetric road.
- *
- * Signal heads and poles are placed from the balanced pavement edge, so the
- * combination is rejected until the signal integration checkpoint.
- */
-export function findSignalizedAsymmetricNodeIds(
-    network: RoadNetwork,
-): readonly string[] {
-    return (network.trafficSignalControllers ?? [])
-        .filter(
-            (controller) =>
-                controller.enabled &&
-                touchesAsymmetricProfile(network, controller.nodeId),
-        )
-        .map((controller) => controller.nodeId);
 }
 
 function touchesAsymmetricProfile(

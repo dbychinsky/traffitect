@@ -277,7 +277,7 @@ describe('physical lanes of asymmetric road networks', () => {
 
 describe('lane connections of asymmetric road networks', () => {
     it.each([
-        ['T-junction', createAsymmetricTJunctionNetwork(), 11, 6],
+        ['T-junction', createAsymmetricTJunctionNetwork(), 11, 7],
         ['mixed four-way intersection', createMixedFourWayNetwork(), 14, 12],
         ['angled four-way intersection', createAngledFourWayNetwork(), 16, 16],
     ] as const)(

@@ -126,7 +126,7 @@ describe('lane connection trajectories', () => {
             ]),
         );
 
-        expect(graph.trajectories).toHaveLength(1);
+        expect(graph.trajectories).toHaveLength(2);
         expectAllTrajectoriesEnterOutgoingLanes(graph);
     });
 

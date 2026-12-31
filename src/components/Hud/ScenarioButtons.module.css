@@ -1,0 +1,28 @@
+.root {
+    display: flex;
+    flex: 0 0 auto;
+    pointer-events: auto;
+}
+
+.root button {
+    min-height: 2.75rem;
+    padding: 0 var(--space-2);
+    border: 0;
+    border-radius: var(--radius-hud-control);
+    background: transparent;
+    color: var(--color-text-primary);
+    cursor: pointer;
+    font: inherit;
+    font-size: 0.8rem;
+    font-weight: 650;
+    white-space: nowrap;
+}
+
+.root button:hover {
+    background: var(--color-hud-control);
+}
+
+.root button:focus-visible {
+    outline: 2px solid var(--color-text-primary);
+    outline-offset: -2px;
+}
