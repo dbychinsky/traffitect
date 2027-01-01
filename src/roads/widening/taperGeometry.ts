@@ -1,4 +1,5 @@
 import type { RoadPoint } from '#/roads/model';
+import type { PathRange } from '#/roads/roadGeometryTypes';
 
 /**
  * Names how a line moves sideways in a taper.
@@ -31,6 +32,22 @@ export interface OffsetLine {
 const ROUNDED_END_SHARE: number = 0.15;
 /** Distance between two points of a taper. */
 const TAPER_STEP: number = 0.2;
+
+/** A shorter taper is a step. */
+const MINIMUM_TAPER_LENGTH: number = 0.000001;
+
+/** Returns the finished part of a taper at a distance along its path. */
+export function getTaperProgressAt(
+    { endDistance, startDistance }: PathRange,
+    distance: number,
+): number {
+    return endDistance - startDistance <= MINIMUM_TAPER_LENGTH
+        ? Number(distance >= startDistance)
+        : getTaperProgress(
+              'reverse-curve',
+              (distance - startDistance) / (endDistance - startDistance),
+          );
+}
 
 /** Returns the finished part of the shift after a part of the length. */
 export function getTaperProgress(shape: TaperShape, progress: number): number {

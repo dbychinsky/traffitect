@@ -1,3 +1,5 @@
+import { planTurnLaneEdit, type TurnLaneEdit } from '#/roads/turnLanes';
+import { createPavementWordMarking } from '#/roads/markings/pavementWordMarking';
 import { Suspense, useMemo, type ReactElement } from 'react';
 import { Html } from '@react-three/drei';
 import { BufferGeometry, DoubleSide } from 'three';
@@ -20,7 +22,6 @@ import {
 } from '#/roads/roadGeometry';
 import {
     buildRoadMarkings,
-    createPavementWordMarking,
     type RoadMarking,
     type RoadMarkingLayout,
 } from '#/roads/markings/roadMarkings';
@@ -55,6 +56,7 @@ import {
 } from '#/roads/markings/roadMarkingStandards';
 import {
     createRoadChangePath,
+    createRoadRangePath,
     resolveRoadSegmentPoints,
     type RoadConnection,
     type RoadNetwork as RoadNetworkData,
@@ -168,6 +170,9 @@ export function RoadNetwork({
     const draft: RoadDraft | null = useRoadEditorStore((state) => state.draft);
     const isRoadToolActive: boolean = useRoadEditorStore(
         (state) => state.isRoadToolActive,
+    );
+    const turnLaneEdit: TurnLaneEdit | null = useRoadEditorStore(
+        (state) => state.turnLaneEdit,
     );
     const isRoadUpgradeActive: boolean = useRoadEditorStore(
         (state) => state.isRoadToolActive && state.isRoadUpgradeMode,
@@ -546,11 +551,23 @@ export function RoadNetwork({
             {isRoadRemovalToolActive && hoveredRoadSegment !== null ? (
                 <RoadRemovalMarker hit={hoveredRoadSegment} />
             ) : null}
-            {isRoadUpgradeActive && hoveredRoadSegment !== null ? (
+            {isRoadUpgradeActive &&
+            turnLaneEdit === null &&
+            hoveredRoadSegment !== null ? (
                 <RoadUpgradeHighlight
-                    hit={hoveredRoadSegment}
-                    network={network}
+                    path={createRoadChangePath(network, hoveredRoadSegment)}
                     profile={selectedRoadProfile}
+                />
+            ) : null}
+            {isRoadUpgradeActive &&
+            turnLaneEdit !== null &&
+            hoveredRoadSegment !== null ? (
+                <TurnLaneHighlight
+                    edit={turnLaneEdit}
+                    graph={laneGraph}
+                    hit={hoveredRoadSegment}
+                    layout={layout}
+                    network={network}
                 />
             ) : null}
             {speedLimitSection === undefined ? null : (
@@ -1505,27 +1522,65 @@ function RoadRemovalMarker({ hit }: RoadRemovalMarkerProps): ReactElement {
     );
 }
 
+/** Shows the turn lanes that a click would add or remove. */
+function TurnLaneHighlight({
+    edit,
+    graph,
+    hit,
+    layout,
+    network,
+}: {
+    readonly edit: TurnLaneEdit;
+    readonly graph: LaneGraph;
+    readonly hit: RoadSegmentHit;
+    readonly layout: RoadRenderLayout;
+    readonly network: RoadNetworkData;
+}): ReactElement | null {
+    const target = useMemo(() => {
+        const { plan } = planTurnLaneEdit(
+            network,
+            layout,
+            graph,
+            hit.point,
+            edit,
+        );
+        const points =
+            plan === null
+                ? null
+                : resolveRoadSegmentPoints(network, plan.segment);
+
+        return plan === null || points === null
+            ? null
+            : {
+                  path: createRoadRangePath(plan.segment, points, plan.range),
+                  // A removal shows the lanes that are still there.
+                  profile:
+                      edit === 'remove' ? plan.segment.profile : plan.profile,
+              };
+    }, [edit, graph, hit, layout, network]);
+
+    return target === null ? null : <RoadUpgradeHighlight {...target} />;
+}
+
 /** Shows the section that an upgrade would change, with its new width. */
 function RoadUpgradeHighlight({
-    hit,
-    network,
+    path,
     profile,
 }: {
-    readonly hit: RoadSegmentHit;
-    readonly network: RoadNetworkData;
+    readonly path: readonly RoadPoint[] | null;
     readonly profile: RoadProfile;
 }): ReactElement | null {
-    const geometry: BufferGeometry | null = useMemo(() => {
-        const path = createRoadChangePath(network, hit);
-
-        return path === null
-            ? null
-            : createPreviewRoadStripGeometry(
-                  path,
-                  profile,
-                  ROAD_ELEVATION + ROAD_MARKING_ELEVATION,
-              );
-    }, [hit, network, profile]);
+    const geometry: BufferGeometry | null = useMemo(
+        () =>
+            path === null
+                ? null
+                : createPreviewRoadStripGeometry(
+                      path,
+                      profile,
+                      ROAD_ELEVATION + ROAD_MARKING_ELEVATION,
+                  ),
+        [path, profile],
+    );
     useResourceDisposal(geometry, disposeResource);
 
     return geometry === null ? null : (

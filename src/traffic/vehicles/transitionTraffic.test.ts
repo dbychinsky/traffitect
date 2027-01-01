@@ -5,6 +5,7 @@ import {
     createRoadRenderLayout,
     isVehiclePathWithinPavement,
 } from '#/roads/roadGeometry';
+import { editTurnLanes } from '#/state/turnLaneEditing';
 import { buildLaneGraph } from '#/traffic/lanes/laneGraph';
 import { createConnectionCoverageRoutes } from '#/traffic/routing/coverageRoutes';
 import { DEFAULT_FIXED_STEP_SECONDS } from '#/traffic/vehicles/fixedStep';
@@ -48,6 +49,102 @@ function createWidenedRoad(
     };
 }
 
+/** Sends traffic over every connection of a road network. */
+function driveThrough(network: RoadNetwork, seconds: number) {
+    const layout = createRoadRenderLayout(network);
+    const graph = buildLaneGraph(network);
+    const session = new RoutePlanTrafficSession(
+        graph,
+        createConnectionCoverageRoutes(graph),
+        { fixedStepSeconds: DEFAULT_FIXED_STEP_SECONDS },
+    );
+    const used: Set<string> = new Set();
+    const last: Map<string, RoadPoint> = new Map();
+    let audit = createVehicleCollisionAudit();
+    let outside: number = 0;
+
+    session.start();
+    for (
+        let step: number = 0;
+        step < seconds / DEFAULT_FIXED_STEP_SECONDS;
+        step += 1
+    ) {
+        session.advance(DEFAULT_FIXED_STEP_SECONDS);
+        const vehicles = session.getVehicles();
+        audit = auditVehicleCollisionStep(audit, vehicles, step);
+        for (const { id, path, position, ...vehicle } of vehicles) {
+            if (position === null || path?.kind !== 'connection') {
+                continue;
+            }
+            used.add(path.id);
+            const previous = last.get(id);
+            if (
+                previous !== undefined &&
+                Math.hypot(position.x - previous.x, position.z - previous.z) <
+                    0.15
+            ) {
+                continue;
+            }
+            if (
+                previous !== undefined &&
+                !isVehiclePathWithinPavement(
+                    layout,
+                    [previous, position],
+                    vehicle.length,
+                    vehicle.width,
+                )
+            ) {
+                outside += 1;
+            }
+            last.set(id, position);
+        }
+    }
+
+    return {
+        completedCount: session.getCompletedVehicleCount(),
+        connectionCount: graph.connections.length,
+        firstOverlap: audit.firstOverlap,
+        outside,
+        usedCount: used.size,
+    };
+}
+
+/** A junction whose western and northern approach have both turn lanes. */
+function createJunctionWithTurnLanes(): RoadNetwork {
+    const arms = {
+        east: { x: 30, z: 0 },
+        north: { x: 0, z: -30 },
+        south: { x: 0, z: 30 },
+        west: { x: -30, z: 0 },
+    };
+    const network: RoadNetwork = {
+        nodes: [
+            { id: 'center', point: { x: 0, z: 0 } },
+            ...Object.entries(arms).map(([id, point]) => ({ id, point })),
+        ],
+        segments: Object.keys(arms).map((id) => ({
+            endNodeId: 'center',
+            id,
+            profile: 'two-lane',
+            startNodeId: id,
+        })),
+    };
+
+    return (
+        [
+            [{ x: -4, z: 0 }, 'left'],
+            [{ x: -4, z: 0 }, 'right'],
+            [{ x: 0, z: -4 }, 'left'],
+            [{ x: 0, z: -4 }, 'right'],
+        ] as const
+    ).reduce((current, [point, side]) => {
+        const result = editTurnLanes(current, point, side);
+        if (result.network === null) throw new Error(String(result.rejection));
+
+        return result.network;
+    }, network);
+}
+
 describe('traffic through road transitions', () => {
     it.each<[RoadProfile, boolean]>([
         ['four-lane', false],
@@ -56,63 +153,25 @@ describe('traffic through road transitions', () => {
     ])(
         'drives through a widened %s road and back (curved: %s)',
         (profile, isCurved) => {
-            const network = createWidenedRoad(profile, isCurved);
-            const layout = createRoadRenderLayout(network);
-            const graph = buildLaneGraph(network);
-            const session = new RoutePlanTrafficSession(
-                graph,
-                createConnectionCoverageRoutes(graph),
-                { fixedStepSeconds: DEFAULT_FIXED_STEP_SECONDS },
+            const result = driveThrough(
+                createWidenedRoad(profile, isCurved),
+                60,
             );
-            const used: Set<string> = new Set();
-            const last: Map<string, RoadPoint> = new Map();
-            let audit = createVehicleCollisionAudit();
-            let outside: number = 0;
 
-            session.start();
-            for (
-                let step: number = 0;
-                step < 60 / DEFAULT_FIXED_STEP_SECONDS;
-                step += 1
-            ) {
-                session.advance(DEFAULT_FIXED_STEP_SECONDS);
-                const vehicles = session.getVehicles();
-                audit = auditVehicleCollisionStep(audit, vehicles, step);
-                for (const { id, path, position, ...vehicle } of vehicles) {
-                    if (position === null || path?.kind !== 'connection') {
-                        continue;
-                    }
-                    used.add(path.id);
-                    const previous = last.get(id);
-                    if (
-                        previous !== undefined &&
-                        Math.hypot(
-                            position.x - previous.x,
-                            position.z - previous.z,
-                        ) < 0.15
-                    ) {
-                        continue;
-                    }
-                    if (
-                        previous !== undefined &&
-                        !isVehiclePathWithinPavement(
-                            layout,
-                            [previous, position],
-                            vehicle.length,
-                            vehicle.width,
-                        )
-                    ) {
-                        outside += 1;
-                    }
-                    last.set(id, position);
-                }
-            }
-
-            expect(audit.firstOverlap).toBeNull();
-            expect(outside).toBe(0);
-            expect(used.size).toBe(graph.connections.length);
-            expect(session.getCompletedVehicleCount()).toBeGreaterThan(4);
+            expect(result.firstOverlap).toBeNull();
+            expect(result.outside).toBe(0);
+            expect(result.usedCount).toBe(result.connectionCount);
+            expect(result.completedCount).toBeGreaterThan(4);
         },
         60_000,
     );
+
+    it('drives past and into the turn lanes of a junction', () => {
+        const result = driveThrough(createJunctionWithTurnLanes(), 150);
+
+        expect(result.firstOverlap).toBeNull();
+        expect(result.outside).toBe(0);
+        expect(result.usedCount).toBe(result.connectionCount);
+        expect(result.completedCount).toBeGreaterThan(10);
+    }, 60_000);
 });

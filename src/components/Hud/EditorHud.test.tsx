@@ -147,6 +147,31 @@ describe('EditorHud', () => {
         expect(useRoadEditorStore.getState().isRoadUpgradeMode).toBe(false);
     });
 
+    it('selects a turn lane tool in the upgrade mode only', () => {
+        render(<EditorHud />);
+        fireEvent.click(screen.getByRole('button', { name: 'Roads' }));
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Straight construction' }),
+        );
+        expect(
+            screen.queryByRole('button', { name: 'Add left-turn lane' }),
+        ).toBeNull();
+
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Upgrade existing road' }),
+        );
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Add left-turn lane' }),
+        );
+        expect(useRoadEditorStore.getState().turnLaneEdit).toBe('left');
+
+        fireEvent.click(screen.getByRole('button', { name: /^Four-lane/ }));
+        expect(useRoadEditorStore.getState()).toMatchObject({
+            isRoadUpgradeMode: true,
+            turnLaneEdit: null,
+        });
+    });
+
     it('shows no selected road after Escape stops the road tool', () => {
         render(<EditorHud />);
 

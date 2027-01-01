@@ -15,7 +15,12 @@ import {
     interpolateNumber,
     interpolatePoint,
 } from '#/roads/roadNetworkPrimitives';
-import { getTaperProgress } from '#/roads/widening/taperGeometry';
+import { getTaperProgressAt } from '#/roads/widening/taperGeometry';
+import {
+    createTurnLaneTransition,
+    findOpeningTurnLanes,
+    getTurnLaneEdgeOffsets,
+} from '#/roads/widening/turnLaneTransition';
 
 /*
  * A road changes its width in a taper. Each edge of the pavement has its own
@@ -100,6 +105,8 @@ export function planRoadTransition(
     profiles: readonly [RoadProfileDefinition, RoadProfileDefinition],
     space: TransitionSpace,
 ): PlannedTransition {
+    const turnLanes = planTurnLanes(profiles, space);
+    if (turnLanes !== null) return turnLanes;
     const [first, second] = profiles.map(getRoadProfileDescriptor);
     const isOneWay: boolean =
         first.directionMode === 'one-way' && second.directionMode === 'one-way';
@@ -143,7 +150,57 @@ export function planRoadTransition(
     return {
         extents: reach(getExtents([left, right])),
         laneExtents: reach(getExtents([left.movement, right.movement])),
-        transition: { left, right },
+        transition: { left, right, turnLanes: null },
+    };
+}
+
+/**
+ * Plans the way from a narrow road to its turn lanes. It lies completely in the
+ * narrow road, so every turn lane keeps its length.
+ */
+function planTurnLanes(
+    profiles: readonly [RoadProfileDefinition, RoadProfileDefinition],
+    { cornerLength, rooms, speedLimit }: TransitionSpace,
+): PlannedTransition | null {
+    const turnLanes = findOpeningTurnLanes(profiles);
+    if (turnLanes === null) return null;
+
+    const { isApproachForward } = turnLanes;
+    const { laneWidth } = getRoadProfileDescriptor(turnLanes.base);
+    const shiftWidth: number = turnLanes.hasLeft ? laneWidth / 2 : 0;
+    const lengths: readonly [opening: number, shift: number] = [
+        laneWidth * getOpeningTaperRate(speedLimit),
+        shiftWidth * getMergeTaperRate(speedLimit),
+    ];
+    const room: number = Math.max(0, rooms[isApproachForward ? 0 : 1]);
+    const scale: number = Math.min(1, room / (lengths[0] + lengths[1]));
+    const [openingLength, shiftLength] = lengths.map(
+        (length) => length * scale,
+    );
+    const total: number = openingLength + shiftLength;
+    const full: number = isApproachForward ? 0 : cornerLength;
+    const range: PathRange = isApproachForward
+        ? { endDistance: full, startDistance: full - total }
+        : { endDistance: full + total, startDistance: full };
+    const edge: EdgeTaper = { ...range, movement: range };
+    const extents: readonly [number, number] = isApproachForward
+        ? [total, 0]
+        : [0, total];
+
+    return {
+        extents,
+        laneExtents: extents,
+        transition: {
+            left: edge,
+            right: edge,
+            turnLanes: createTurnLaneTransition({
+                full,
+                isApproachForward,
+                openingLength,
+                shiftLength,
+                shiftWidth,
+            }),
+        },
     };
 }
 
@@ -191,7 +248,7 @@ function planTaper(
 
 /** Moves both tapers along their path. */
 export function moveRoadTransition(
-    { left, right }: RoadTransition,
+    { left, right, turnLanes }: RoadTransition,
     distance: number,
 ): RoadTransition {
     const moveRange = ({
@@ -206,7 +263,18 @@ export function moveRoadTransition(
         movement: moveRange(taper.movement),
     });
 
-    return { left: moveTaper(left), right: moveTaper(right) };
+    return {
+        left: moveTaper(left),
+        right: moveTaper(right),
+        turnLanes:
+            turnLanes === null
+                ? null
+                : {
+                      ...turnLanes,
+                      opening: moveRange(turnLanes.opening),
+                      shift: moveRange(turnLanes.shift),
+                  },
+    };
 }
 
 /** Returns the edges of a road that keeps its width. */
@@ -232,6 +300,13 @@ export function getJoinEdgeOffsets(
     ],
     transition: RoadPavementJunction['transition'],
 ): RoadEdgeOffsets {
+    if (transition?.turnLanes != null) {
+        return getTurnLaneEdgeOffsets(
+            points,
+            [startProfile, endProfile],
+            transition.turnLanes,
+        );
+    }
     const start = getRoadProfileDescriptor(startProfile);
     const end = getRoadProfileDescriptor(endProfile);
 
@@ -271,19 +346,6 @@ export function getTaperedOffsets(
     });
 }
 
-/** Returns the finished part of a taper at a distance along its path. */
-export function getTaperProgressAt(
-    { endDistance, startDistance }: PathRange,
-    distance: number,
-): number {
-    return endDistance - startDistance <= EPSILON
-        ? Number(distance >= startDistance)
-        : getTaperProgress(
-              'reverse-curve',
-              (distance - startDistance) / (endDistance - startDistance),
-          );
-}
-
 /** Tests whether a join has too little space for a smooth change of its width. */
 export function isTransitionTooShort({
     pathProfiles,
@@ -297,6 +359,12 @@ export function isTransitionTooShort({
     ): boolean =>
         endDistance - startDistance <
         Math.abs(shift) * MINIMUM_TAPER_RATE - EPSILON;
+
+    if (transition.turnLanes !== null) {
+        const { opening, shift, shiftWidth } = transition.turnLanes;
+
+        return isShort(opening, start.laneWidth) || isShort(shift, shiftWidth);
+    }
 
     return (
         isShort(

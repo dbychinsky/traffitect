@@ -44,10 +44,25 @@ export interface EdgeTaper extends PathRange {
     readonly movement: PathRange;
 }
 
+/**
+ * Describes how a road becomes wider in front of its turn lanes. Both
+ * directions move apart first, and then the turn lanes open.
+ */
+export interface TurnLaneTransition {
+    /** Whether the approaching traffic follows the path of the join. */
+    readonly isApproachForward: boolean;
+    readonly opening: PathRange;
+    readonly shift: PathRange;
+    /** Movement of each direction. It is zero without a left-turn lane. */
+    readonly shiftWidth: number;
+}
+
 /** Describes how a road changes its width along the path of a join. */
 export interface RoadTransition {
     readonly left: EdgeTaper;
     readonly right: EdgeTaper;
+    /** Replaces both tapers where turn lanes open. */
+    readonly turnLanes: TurnLaneTransition | null;
 }
 
 /**

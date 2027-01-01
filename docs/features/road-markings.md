@@ -165,6 +165,18 @@ profile-aware line identities.
 
 See [Width transitions](./road-editor.md#width-transitions) for the geometry.
 
+### Turn lanes
+
+- A solid line separates a [turn lane](./road-editor.md#turn-lanes) from the next
+  lane along its whole queue, and a dotted line crosses its opening.
+- A turn lane has its arrow at both ends and the word ONLY between them.
+  Without room for the word, one arrow remains.
+  The word and the second arrow disappear when the lane gets another movement.
+- Double yellow lines enclose the island in front of a left-turn lane, and yellow
+  diagonal lines fill it.
+
+`src/roads/markings/turnLaneMarkings.ts` creates the lines of the transition.
+
 ### Crosswalks
 
 A crosswalk has at least three full bars of the selected width.

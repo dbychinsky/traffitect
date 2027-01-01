@@ -101,8 +101,8 @@ of a road sample.
 **Roads > Widening prototypes** compares ways to widen a road.
 The reverse curve is the approved shape, and the road network builds it for
 [width transitions](./road-editor.md#width-transitions).
-The turn lanes and the widening with two lanes on one side are prototypes only:
-the road editor, the lane graph, and the simulation do not use them.
+The road editor also builds the [turn lanes](./road-editor.md#turn-lanes).
+The widening with two lanes on one side is a prototype only.
 
 | Prototype                      | Left curb            | Right curb           |
 | ------------------------------ | -------------------- | -------------------- |

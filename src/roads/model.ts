@@ -45,9 +45,24 @@ export type AsymmetricRoadProfile =
     | 'asymmetric-3-forward-2-backward';
 
 /**
+ * Names the road cross sections without turn lanes.
+ */
+export type BaseRoadProfile = StandardRoadProfile | AsymmetricRoadProfile;
+
+/** Names the two-way roads that can have turn lanes. */
+export type TurnLaneBaseProfile = 'four-lane' | 'two-lane';
+
+/**
+ * Identifies the part of a two-way road in front of a junction that has
+ * additional turn lanes. The traffic in the named direction uses them.
+ */
+export type TurnLaneRoadProfile =
+    `${TurnLaneBaseProfile}-${'both' | 'left' | 'right'}-turn-${'backward' | 'forward'}`;
+
+/**
  * Names every road cross section that a road network segment can use.
  */
-export type RoadProfile = StandardRoadProfile | AsymmetricRoadProfile;
+export type RoadProfile = BaseRoadProfile | TurnLaneRoadProfile;
 
 /**
  * Identifies a road profile whose lane counts and pavement are described by
@@ -91,6 +106,11 @@ export interface RoadProfileDescriptor {
     readonly forwardLaneCount: number;
     readonly backwardLaneCount: number;
     readonly totalLaneCount: number;
+    /**
+     * Signed offset of the line between both directions. It only differs from
+     * zero beside a left-turn lane.
+     */
+    readonly centerOffset: number;
     readonly laneWidth: number;
     /** Paved width between the outermost lanes and each pavement edge. */
     readonly shoulderWidth: number;
@@ -110,7 +130,7 @@ export interface RoadProfileDescriptor {
 }
 
 const ROAD_PROFILE_LANE_COUNTS: Readonly<
-    Record<RoadProfileDefinition, readonly [number, number]>
+    Record<BaseRoadProfile, readonly [number, number]>
 > = {
     'two-lane': [1, 1],
     'four-lane': [2, 2],
@@ -123,6 +143,165 @@ const ROAD_PROFILE_LANE_COUNTS: Readonly<
     'asymmetric-2-forward-3-backward': [2, 3],
     'asymmetric-3-forward-2-backward': [3, 2],
 };
+
+/** Names the side of the through lanes on which a turn lane lies. */
+export type TurnLaneSide = 'left' | 'right';
+
+/** Describes a road with turn lanes by the road that it widens. */
+export interface TurnLaneProfileParts {
+    readonly base: TurnLaneBaseProfile;
+    /** Travel direction that has the turn lanes. */
+    readonly direction: 'backward' | 'forward';
+    readonly hasLeft: boolean;
+    readonly hasRight: boolean;
+}
+
+const describeTurnLanes = (
+    base: TurnLaneBaseProfile,
+    sides: 'both' | TurnLaneSide,
+    direction: TurnLaneProfileParts['direction'],
+): TurnLaneProfileParts =>
+    Object.freeze({
+        base,
+        direction,
+        hasLeft: sides !== 'right',
+        hasRight: sides !== 'left',
+    });
+
+const TURN_LANE_PROFILES: Readonly<
+    Record<TurnLaneRoadProfile, TurnLaneProfileParts>
+> = Object.freeze({
+    'two-lane-left-turn-forward': describeTurnLanes(
+        'two-lane',
+        'left',
+        'forward',
+    ),
+    'two-lane-left-turn-backward': describeTurnLanes(
+        'two-lane',
+        'left',
+        'backward',
+    ),
+    'two-lane-right-turn-forward': describeTurnLanes(
+        'two-lane',
+        'right',
+        'forward',
+    ),
+    'two-lane-right-turn-backward': describeTurnLanes(
+        'two-lane',
+        'right',
+        'backward',
+    ),
+    'two-lane-both-turn-forward': describeTurnLanes(
+        'two-lane',
+        'both',
+        'forward',
+    ),
+    'two-lane-both-turn-backward': describeTurnLanes(
+        'two-lane',
+        'both',
+        'backward',
+    ),
+    'four-lane-left-turn-forward': describeTurnLanes(
+        'four-lane',
+        'left',
+        'forward',
+    ),
+    'four-lane-left-turn-backward': describeTurnLanes(
+        'four-lane',
+        'left',
+        'backward',
+    ),
+    'four-lane-right-turn-forward': describeTurnLanes(
+        'four-lane',
+        'right',
+        'forward',
+    ),
+    'four-lane-right-turn-backward': describeTurnLanes(
+        'four-lane',
+        'right',
+        'backward',
+    ),
+    'four-lane-both-turn-forward': describeTurnLanes(
+        'four-lane',
+        'both',
+        'forward',
+    ),
+    'four-lane-both-turn-backward': describeTurnLanes(
+        'four-lane',
+        'both',
+        'backward',
+    ),
+});
+
+/** Returns whether a value names a road with turn lanes. */
+export function isTurnLaneRoadProfile(
+    value: unknown,
+): value is TurnLaneRoadProfile {
+    return (
+        typeof value === 'string' && Object.hasOwn(TURN_LANE_PROFILES, value)
+    );
+}
+
+/** Describes the turn lanes of a road, or returns null when it has none. */
+export function getTurnLaneProfileParts(
+    profile: RoadProfileDefinition,
+): TurnLaneProfileParts | null {
+    return isTurnLaneRoadProfile(profile) ? TURN_LANE_PROFILES[profile] : null;
+}
+
+/** Returns the profile of a road with the given turn lanes. */
+export function createTurnLaneProfile({
+    base,
+    direction,
+    hasLeft,
+    hasRight,
+}: TurnLaneProfileParts): RoadProfile {
+    if (!hasLeft && !hasRight) return base;
+    const sides = hasLeft ? (hasRight ? 'both' : 'left') : 'right';
+
+    return `${base}-${sides}-turn-${direction}`;
+}
+
+/** Returns the road that turn lanes were added to. */
+export function getBaseRoadProfile(
+    profile: RoadProfileDefinition,
+): BaseRoadProfile {
+    return isTurnLaneRoadProfile(profile)
+        ? TURN_LANE_PROFILES[profile].base
+        : profile;
+}
+
+/**
+ * Returns the side of a turn lane, or null for an ordinary lane. Lanes count
+ * from the outermost one of their direction.
+ */
+export function getTurnLaneSide(
+    profile: RoadProfileDefinition,
+    direction: 'backward' | 'forward',
+    laneIndex: number,
+): TurnLaneSide | null {
+    const parts: TurnLaneProfileParts | null = getTurnLaneProfileParts(profile);
+    if (parts === null || parts.direction !== direction) return null;
+    if (parts.hasRight && laneIndex === 0) return 'right';
+
+    return parts.hasLeft &&
+        laneIndex === getRoadProfileLaneCount(profile, direction) - 1
+        ? 'left'
+        : null;
+}
+
+function getLaneCounts(
+    profile: RoadProfileDefinition,
+): readonly [forward: number, backward: number] {
+    if (!isTurnLaneRoadProfile(profile)) {
+        return ROAD_PROFILE_LANE_COUNTS[profile];
+    }
+    const { base, direction, hasLeft, hasRight } = TURN_LANE_PROFILES[profile];
+    const [count] = ROAD_PROFILE_LANE_COUNTS[base];
+    const turnCount: number = count + Number(hasLeft) + Number(hasRight);
+
+    return direction === 'forward' ? [turnCount, count] : [count, turnCount];
+}
 
 const REVERSED_ASYMMETRIC_PROFILES: Readonly<
     Record<AsymmetricRoadProfile, AsymmetricRoadProfile>
@@ -143,17 +322,36 @@ export function isAsymmetricRoadProfile(
 }
 
 /**
+ * Returns whether the two directions of a two-way road have different numbers
+ * of lanes. This is true for asymmetric roads and for roads with turn lanes.
+ */
+export function hasUnequalDirections(profile: RoadProfileDefinition): boolean {
+    return getRoadProfileDescriptor(profile).asymmetricOrientation !== null;
+}
+
+/**
  * Returns a profile as seen by a traveller who follows a segment against its
  * start-to-end direction.
  *
- * Only an asymmetric profile changes: its forward and backward lane counts
- * are exchanged. Balanced and one-way profiles are returned unchanged.
+ * An asymmetric profile exchanges its lane counts, and turn lanes change their
+ * direction. Balanced and one-way profiles are returned unchanged.
  */
 export function orientRoadProfile(
     profile: RoadProfile,
     isTravelledAgainstSegment: boolean,
 ): RoadProfile {
-    return isTravelledAgainstSegment && isAsymmetricRoadProfile(profile)
+    if (!isTravelledAgainstSegment) return profile;
+    const turnLanes: TurnLaneProfileParts | null =
+        getTurnLaneProfileParts(profile);
+    if (turnLanes !== null) {
+        return createTurnLaneProfile({
+            ...turnLanes,
+            direction:
+                turnLanes.direction === 'forward' ? 'backward' : 'forward',
+        });
+    }
+
+    return isAsymmetricRoadProfile(profile)
         ? reverseAsymmetricRoadProfile(profile)
         : profile;
 }
@@ -173,8 +371,9 @@ export function reverseAsymmetricRoadProfile(
 export function getRoadProfileDescriptor(
     profile: RoadProfileDefinition,
 ): RoadProfileDescriptor {
-    const [forwardLaneCount, backwardLaneCount] =
-        ROAD_PROFILE_LANE_COUNTS[profile];
+    const [forwardLaneCount, backwardLaneCount] = getLaneCounts(profile);
+    const turnLanes: TurnLaneProfileParts | null =
+        getTurnLaneProfileParts(profile);
     const laneWidth: number = TWO_LANE_ROAD_WIDTH / 2;
     const totalLaneCount: number = forwardLaneCount + backwardLaneCount;
     const shoulderWidth: number = isHighwayProfile(profile)
@@ -182,17 +381,23 @@ export function getRoadProfileDescriptor(
         : 0;
     const pavedWidth: number = totalLaneCount * laneWidth + 2 * shoulderWidth;
     const isOneWay: boolean = backwardLaneCount === 0;
+    // A left-turn lane takes half of its width from each side of the road.
+    const centerOffset: number =
+        turnLanes?.hasLeft === true
+            ? (turnLanes.direction === 'forward' ? -laneWidth : laneWidth) / 2
+            : 0;
     const leftPavementOffset: number = isOneWay
         ? pavedWidth / 2
-        : backwardLaneCount * laneWidth;
+        : backwardLaneCount * laneWidth - centerOffset;
     const rightPavementOffset: number = isOneWay
         ? pavedWidth / 2
-        : forwardLaneCount * laneWidth;
+        : forwardLaneCount * laneWidth + centerOffset;
 
     return {
         forwardLaneCount,
         backwardLaneCount,
         totalLaneCount,
+        centerOffset,
         laneWidth,
         shoulderWidth,
         pavedWidth,
@@ -231,8 +436,7 @@ export function getRoadProfileLaneCount(
     profile: RoadProfile,
     direction: 'forward' | 'backward',
 ): number {
-    const [forwardLaneCount, backwardLaneCount] =
-        ROAD_PROFILE_LANE_COUNTS[profile];
+    const [forwardLaneCount, backwardLaneCount] = getLaneCounts(profile);
 
     return direction === 'forward' ? forwardLaneCount : backwardLaneCount;
 }
@@ -280,7 +484,10 @@ export function isHighwayProfile(profile: RoadProfileDefinition): boolean {
  * Asymmetric profiles are never wide, even when they have five lanes.
  */
 export function isWideRoadProfile(profile: RoadProfile): boolean {
-    return profile === 'four-lane' || profile === 'one-way-four-lane';
+    return (
+        getBaseRoadProfile(profile) === 'four-lane' ||
+        profile === 'one-way-four-lane'
+    );
 }
 
 /**

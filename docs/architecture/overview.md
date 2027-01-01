@@ -152,6 +152,11 @@ vehicle data.
   `src/traffic/lanes/transitionTrajectory.ts` read it instead of deriving their own
   shapes.
   See [Width transitions](../features/road-editor.md#width-transitions).
+- `src/roads/widening/turnLaneTransition.ts` describes the two steps in front of
+  [turn lanes](../features/road-editor.md#turn-lanes).
+  A road with turn lanes is an ordinary segment with a `TurnLaneRoadProfile`.
+  Its speed limit and priority come from the base profile, and its `centerOffset`
+  tells all readers where the line between both directions lies.
 - `src/config/regions/regionConfig.ts` owns immutable map-level regional
   settings and runtime presets.
   New maps use right-hand driving and the implemented US region by default.

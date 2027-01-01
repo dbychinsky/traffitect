@@ -843,7 +843,19 @@ export function createRoadChangePath(
             : resolveRoadSegmentPoints(network, segment);
     if (segment === undefined || points === null) return null;
 
-    const [start, end] = getRoadChangeRange(segment, points, hit.progress);
+    return createRoadRangePath(
+        segment,
+        points,
+        getRoadChangeRange(segment, points, hit.progress),
+    );
+}
+
+/** Returns the centre line of a part of a road. */
+export function createRoadRangePath(
+    segment: RoadSegment,
+    points: readonly [RoadPoint, RoadPoint],
+    [start, end]: readonly [start: number, end: number],
+): readonly RoadPoint[] {
     const intervals: number = segment.controlPoint === undefined ? 1 : 24;
 
     return Array.from({ length: intervals + 1 }, (_, index) =>
@@ -876,15 +888,41 @@ export function changeRoadSectionProfile(
     if (segment === undefined || points === null) {
         return { success: false, error: 'invalid-segment' };
     }
+
+    return changeRoadRangeProfile(
+        network,
+        segmentId,
+        getRoadChangeRange(
+            segment,
+            points,
+            projectPointOntoRoadSegment(segment, points, pointerPoint).progress,
+        ),
+        profile,
+    );
+}
+
+/** Gives the part of a road between two progress values another profile. */
+export function changeRoadRangeProfile(
+    network: RoadNetwork,
+    segmentId: RoadSegmentId,
+    range: readonly [start: number, end: number],
+    profile: RoadProfile,
+): ChangeRoadSectionResult {
+    const segment: RoadSegment | undefined = network.segments.find(
+        (item) => item.id === segmentId,
+    );
+    const points: readonly [RoadPoint, RoadPoint] | null =
+        segment === undefined
+            ? null
+            : resolveRoadSegmentPoints(network, segment);
+
+    if (segment === undefined || points === null) {
+        return { success: false, error: 'invalid-segment' };
+    }
     if (segment.profile === profile) {
         return { success: false, error: 'same-profile' };
     }
 
-    const range = getRoadChangeRange(
-        segment,
-        points,
-        projectPointOntoRoadSegment(segment, points, pointerPoint).progress,
-    );
     const insertion: MutableRoadInsertion = createMutableRoadInsertion(network);
     const [startNodeId, endNodeId] = range.map(
         (progress, index) =>

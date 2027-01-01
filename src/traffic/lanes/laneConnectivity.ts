@@ -11,6 +11,7 @@ import {
     getLaneStartTangent,
     type LaneTangent,
 } from '#/traffic/lanes/laneTangents';
+import { getTurnLaneSide, type TurnLaneSide } from '#/roads/model';
 import { compareById } from '#/shared/compareById';
 
 /**
@@ -323,6 +324,20 @@ function appendGroupConnections(
         return;
     }
 
+    const incomingTurnLanes: TurnLaneCounts = countTurnLanes(incomingGroup);
+    const outgoingTurnLanes: TurnLaneCounts = countTurnLanes(outgoingGroup);
+    if (isBend && outgoingTurnLanes.left + outgoingTurnLanes.right > 0) {
+        appendTurnLaneConnections(
+            connections,
+            connectionKeys,
+            nodeId,
+            incomingGroup,
+            outgoingGroup,
+            outgoingTurnLanes,
+        );
+        return;
+    }
+
     if (isBend) {
         appendOpeningLaneConnections(
             connections,
@@ -334,8 +349,9 @@ function appendGroupConnections(
     }
 
     for (const sourceLane of incomingGroup.lanes) {
+        // A lane beside a right-turn lane continues as the outermost one.
         const mappedLane: PhysicalLane = getMappedTargetLane(
-            sourceLane,
+            sourceLane.index - incomingTurnLanes.right,
             outgoingGroup,
         );
         const movement: LaneMovementType | null = classifyLaneMovement(
@@ -433,12 +449,82 @@ function appendCandidateGroupConnections(
     }
 }
 
+interface TurnLaneCounts {
+    readonly left: number;
+    readonly right: number;
+}
+
+/** Counts the turn lanes of one direction of a road. */
+function countTurnLanes({ lanes }: LaneGroup): TurnLaneCounts {
+    const sides = lanes.map(getLaneTurnSide);
+
+    return {
+        left: Number(sides.includes('left')),
+        right: Number(sides.includes('right')),
+    };
+}
+
+/** Returns the side of a turn lane, or null for an ordinary lane. */
+export function getLaneTurnSide({
+    direction,
+    index,
+    roadProfile,
+}: PhysicalLane): TurnLaneSide | null {
+    return getTurnLaneSide(roadProfile, direction, index);
+}
+
+/**
+ * Leads every lane past the turn lanes that open beside it, and the outer and
+ * the inner lane also into them.
+ */
+function appendTurnLaneConnections(
+    connections: LaneConnection[],
+    connectionKeys: Set<string>,
+    nodeId: string,
+    incomingGroup: LaneGroup,
+    outgoingGroup: LaneGroup,
+    { left, right }: TurnLaneCounts,
+): void {
+    const lastSource: number = incomingGroup.lanes.length - 1;
+    const lastThrough: number = outgoingGroup.lanes.length - 1 - left;
+
+    for (const sourceLane of incomingGroup.lanes) {
+        const targetIndices: readonly number[] = [
+            Math.min(sourceLane.index + right, lastThrough),
+            ...(right > 0 && sourceLane.index === 0 ? [0] : []),
+            ...(left > 0 && sourceLane.index === lastSource
+                ? [lastThrough + 1]
+                : []),
+        ];
+        for (const index of targetIndices) {
+            const targetLane: PhysicalLane = outgoingGroup.lanes[index];
+            const movement: LaneMovementType | null = classifyLaneMovement(
+                sourceLane,
+                targetLane,
+            );
+            if (movement !== null) {
+                appendConnection(
+                    connections,
+                    connectionKeys,
+                    nodeId,
+                    sourceLane,
+                    targetLane,
+                    movement,
+                );
+            }
+        }
+    }
+}
+
 function getMappedTargetLane(
-    sourceLane: PhysicalLane,
+    sourceIndex: number,
     targetGroup: LaneGroup,
 ): PhysicalLane {
     const lastTargetIndex: number = targetGroup.lanes.length - 1;
-    const targetIndex: number = Math.min(sourceLane.index, lastTargetIndex);
+    const targetIndex: number = Math.max(
+        0,
+        Math.min(sourceIndex, lastTargetIndex),
+    );
 
     return targetGroup.lanes[targetIndex];
 }
@@ -481,7 +567,7 @@ function isCompatibleSourceLane(
     movement: LaneMovementType,
 ): boolean {
     if (movement === 'straight') {
-        return true;
+        return getLaneTurnSide(sourceLane) === null;
     }
 
     return movement === 'right'

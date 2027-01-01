@@ -23,7 +23,8 @@ import {
     getRoadProfileDescriptor,
     getRoadProfileLaneCount,
     getRoadWidth,
-    isAsymmetricRoadProfile,
+    getTurnLaneSide,
+    hasUnequalDirections,
     isOneWayRoadProfile,
     isWideRoadProfile,
     type RoadPoint,
@@ -31,6 +32,7 @@ import {
 } from '#/roads/model';
 import {
     DEFAULT_ROAD_MARKING_STANDARD,
+    getProfileMarkingPresentation,
     getRoadMarkingStandard,
     type RoadDividerPresentation,
     type RoadMarkingColor as RoadMarkingPaintColor,
@@ -59,13 +61,20 @@ import {
     THROUGH_ARROW_SCENE_LENGTH,
     type LaneUseArrowId,
 } from '#/roads/markings/pavementSymbolGeometry';
-import type { IslandCrosshatchPattern } from '#/roads/markings/islandMarkingGeometry';
-import { placePavementWords } from '#/roads/markings/pavementWordGeometry';
+import {
+    createIslandCrosshatchPolygons,
+    type IslandCrosshatchPattern,
+} from '#/roads/markings/islandMarkingGeometry';
+import {
+    createTurnLaneMarkings,
+    type TurnLaneMarkings,
+} from '#/roads/markings/turnLaneMarkings';
 import type { PavementWordRenderPlacement } from '#/roads/markings/pavementWordPlacement';
-import { PAVEMENT_WORD_TEMPLATES } from '#/roads/markings/pavementMarkingCatalog';
+import { createPavementWordMarking } from '#/roads/markings/pavementWordMarking';
 import { compareById } from '#/shared/compareById';
 import {
     offsetPoint,
+    calculateUnitDirection,
     calculateRoadPathLength,
 } from '#/roads/roadNetworkPrimitives';
 
@@ -448,27 +457,6 @@ function buildRoadMarkingsInternal(
     );
 
     return Object.freeze({ markings: Object.freeze(markings), standard });
-}
-
-/** Describes one painted word message. */
-export function createPavementWordMarking({
-    id,
-    layout,
-    pose,
-    templateId,
-}: PavementWordRenderPlacement): PavementSymbolRoadMarking {
-    return {
-        color: 'white',
-        id,
-        kind: 'pavement-symbol',
-        parent: { id, type: 'section' },
-        polygons: placePavementWords(layout, pose),
-        role: 'pavement-message',
-        symbol: {
-            type: 'word-message',
-            words: PAVEMENT_WORD_TEMPLATES[templateId].wordsInTravelOrder,
-        },
-    };
 }
 
 /**
@@ -860,7 +848,7 @@ function buildProfileLineMarkings(
     }
 
     const dividerPresentations: readonly RoadDividerPresentation[] =
-        standard.profileMarkings[profile].dividerPresentations;
+        getProfileMarkingPresentation(standard, profile).dividerPresentations;
     const shouldSuppressShortDash: boolean =
         standard.shouldSuppressShortJunctionDash &&
         (startInset > 0 ||
@@ -945,8 +933,20 @@ function buildProfileLineMarkings(
 
         // Lane lines turn solid on the approach to a junction and stop at the
         // stop line, so vehicles do not change lanes in front of it.
+        // A turn lane has a solid line along its whole queue.
         const solidLength: number =
-            idPrefix === 'section' ? standard.approachSolidLength : 0;
+            idPrefix !== 'section'
+                ? 0
+                : isTurnLaneDivider(
+                        profile,
+                        getDividerOffset(
+                            profile,
+                            divider,
+                            dividerPresentations,
+                        ),
+                    )
+                  ? Infinity
+                  : standard.approachSolidLength;
         const hasStartApproach: boolean =
             solidLength > 0 &&
             (startInset > 0 || startBoundarySegments.length > 0);
@@ -1081,6 +1081,10 @@ function buildProfileLineMarkings(
             (divider: RoadDividerPresentation) =>
                 divider.pattern === 'double-solid',
         );
+    const centerPath: readonly RoadPoint[] = offsetRoadPath(
+        path,
+        getRoadProfileDescriptor(profile).centerOffset,
+    );
     const centerOverrides: readonly PatternInterval[] =
         doubleSolidDivider === undefined
             ? []
@@ -1090,15 +1094,15 @@ function buildProfileLineMarkings(
                       doubleSolidDivider,
                       dividerPresentations,
                   ),
-                  path,
+                  centerPath,
               );
 
     if (doubleSolidDivider !== undefined && centerOverrides.length > 0) {
         const limits: RoadMarkingPathLimits = getSharedDoubleSolidPathLimits(
-            offsetRoadPath(path, -standard.doubleSolidLineGap / 2),
-            offsetRoadPath(path, standard.doubleSolidLineGap / 2),
+            offsetRoadPath(centerPath, -standard.doubleSolidLineGap / 2),
+            offsetRoadPath(centerPath, standard.doubleSolidLineGap / 2),
             startInset,
-            centerPathLength - endInset,
+            calculateRoadPathLength(centerPath) - endInset,
             startBoundarySegments,
             endBoundarySegments,
             additionalBoundarySets,
@@ -1109,7 +1113,7 @@ function buildProfileLineMarkings(
             ...buildPatternIntervalMarkings(
                 `${idPrefix}:${parentId}:opposing-divider`,
                 parent,
-                path,
+                centerPath,
                 applyPatternOverrides(
                     [
                         {
@@ -1136,13 +1140,13 @@ function buildProfileLineMarkings(
             : createDoubleSolidLineMarking(
                   `${idPrefix}:${parentId}:opposing-divider`,
                   parent,
-                  path,
+                  centerPath,
                   [
                       -standard.doubleSolidLineGap / 2,
                       standard.doubleSolidLineGap / 2,
                   ],
                   startInset,
-                  calculateRoadPathLength(path) - endInset,
+                  calculateRoadPathLength(centerPath) - endInset,
                   doubleSolidDivider.role,
                   doubleSolidDivider.color,
                   standard,
@@ -1232,10 +1236,24 @@ function buildProfileTransitionMarkings(
             standard,
             additionalBoundarySets,
         );
+    if (transition !== null && transition.turnLanes !== null) {
+        return [
+            ...edgeMarkings,
+            ...buildTurnLaneMarkings(
+                parent,
+                `junction:${junctionId}:profile-transition`,
+                createTurnLaneMarkings(
+                    path,
+                    [startProfile, endProfile],
+                    transition.turnLanes,
+                ),
+                standard,
+            ),
+        ];
+    }
     const transitionPresentation = standard.profileTransition;
     const hasAsymmetricRoad: boolean =
-        isAsymmetricRoadProfile(startProfile) ||
-        isAsymmetricRoadProfile(endProfile);
+        hasUnequalDirections(startProfile) || hasUnequalDirections(endProfile);
     const centrePattern =
         hasAsymmetricRoad ||
         isWideRoadProfile(startProfile) ||
@@ -1296,6 +1314,112 @@ function buildProfileTransitionMarkings(
     ];
 }
 
+/** Paints the lines and the island in front of turn lanes. */
+function buildTurnLaneMarkings(
+    parent: RoadMarkingParent,
+    idBase: string,
+    { island, lines }: TurnLaneMarkings,
+    standard: RoadMarkingStandard,
+): readonly RoadMarking[] {
+    const { dividerColor, transitionCentreColor } = standard.profileTransition;
+    const halfGap: number = standard.doubleSolidLineGap / 2;
+    const painted: readonly (RoadMarking | null)[] = lines.map(
+        ({ id, pattern, points }) => {
+            const length: number = calculateRoadPathLength(points);
+            if (pattern === 'double-solid') {
+                return createDoubleSolidLineMarking(
+                    `${idBase}:${id}`,
+                    parent,
+                    points,
+                    [-halfGap, halfGap],
+                    0,
+                    length,
+                    'profile-transition',
+                    transitionCentreColor,
+                    standard,
+                );
+            }
+            const line: DashedRoadLineMarking | null = createDashedLineMarking(
+                `${idBase}:${id}`,
+                parent,
+                points,
+                0,
+                length,
+                'profile-transition',
+                dividerColor,
+                standard,
+                true,
+            );
+
+            return line === null || pattern === 'dashed'
+                ? line
+                : createDottedLine(line, standard);
+        },
+    );
+
+    return [
+        ...painted.filter((marking) => marking !== null),
+        ...(island === null
+            ? []
+            : [
+                  {
+                      color: transitionCentreColor,
+                      id: `${idBase}:island-hatching`,
+                      kind: 'pavement-symbol' as const,
+                      parent,
+                      polygons: createIslandCrosshatchPolygons(island, {
+                          pattern: 'diagonal',
+                          trafficDirection: getRoadDirection(island),
+                      }),
+                      role: 'channelizing' as const,
+                      symbol: {
+                          pattern: 'diagonal' as const,
+                          type: 'island-crosshatch' as const,
+                      },
+                  },
+              ]),
+    ];
+}
+
+/** Returns the direction of the first side of an island outline. */
+function getRoadDirection(island: readonly RoadPoint[]): RoadPoint {
+    return calculateUnitDirection(
+        island[0],
+        island[Math.floor(island.length / 2) - 1],
+    );
+}
+
+function createDottedLine(
+    line: DashedRoadLineMarking,
+    { dotGap, dotLength }: RoadMarkingStandard,
+): DashedRoadLineMarking {
+    return Object.freeze({
+        ...line,
+        dashLength: dotLength,
+        gapLength: dotGap,
+    });
+}
+
+/** Tests whether a line separates a turn lane from the lane beside it. */
+function isTurnLaneDivider(profile: RoadProfile, offset: number): boolean {
+    const { backwardLaneCenterOffsets, forwardLaneCenterOffsets, laneWidth } =
+        getRoadProfileDescriptor(profile);
+
+    return (
+        [
+            ['forward', forwardLaneCenterOffsets],
+            ['backward', backwardLaneCenterOffsets],
+        ] as const
+    ).some(([direction, centers]) =>
+        centers.some(
+            (center, index) =>
+                getTurnLaneSide(profile, direction, index) !== null &&
+                Math.abs(Math.abs(center - offset) - laneWidth / 2) <=
+                    MINIMUM_PATH_LENGTH,
+        ),
+    );
+}
+
 function buildTransitionLaneLine(
     parent: RoadMarkingParent,
     id: string,
@@ -1328,13 +1452,7 @@ function buildTransitionLaneLine(
 
     return [
         createLine(dashed, id),
-        dottedLine === null
-            ? null
-            : Object.freeze({
-                  ...dottedLine,
-                  dashLength: standard.dotLength,
-                  gapLength: standard.dotGap,
-              }),
+        dottedLine === null ? null : createDottedLine(dottedLine, standard),
     ].filter((marking) => marking !== null);
 }
 
@@ -1871,7 +1989,9 @@ function getRoadEdgeColor(
     side: -1 | 1,
     standard: RoadMarkingStandard,
 ): RoadMarkingColor {
-    return standard.profileMarkings[profile].edgeColors[side === -1 ? 0 : 1];
+    return getProfileMarkingPresentation(standard, profile).edgeColors[
+        side === -1 ? 0 : 1
+    ];
 }
 
 function buildDirectionalArrowMarkings(
@@ -2147,7 +2267,7 @@ function getDividerOffset(
     divider: RoadDividerPresentation,
     presentations: readonly RoadDividerPresentation[],
 ): number {
-    if (!isAsymmetricRoadProfile(profile)) {
+    if (!hasUnequalDirections(profile)) {
         return getRoadWidth(profile) * divider.offsetFactor;
     }
 

@@ -11,7 +11,8 @@ import {
     projectPointOntoSegment,
     subtractPoints,
 } from '#/roads/roadNetworkPrimitives';
-import { getTaperProgressAt } from '#/roads/widening/roadTransition';
+import { getTaperProgressAt } from '#/roads/widening/taperGeometry';
+import { getTurnLaneLineOffset } from '#/roads/widening/turnLaneTransition';
 
 /** Describes the pavement on which a road changes its width. */
 export interface LaneTransition {
@@ -55,12 +56,11 @@ export function createTransitionTrajectory(
 ): readonly RoadPoint[] | null {
     const source: PathPosition = findPathPosition(pathPoints, startPoint);
     const target: PathPosition = findPathPosition(pathPoints, endPoint);
-    if (source.offset * target.offset < 0) return null;
-
     const isForward: boolean = target.distance > source.distance;
     const [first, last] = isForward ? [source, target] : [target, source];
-    const { movement } =
-        source.offset + target.offset < 0 ? transition.left : transition.right;
+    const getOffset = createLateralMovement(transition, first, last);
+    if (getOffset === null) return null;
+
     const points: RoadPoint[] = [];
     let distance: number = 0;
 
@@ -79,17 +79,44 @@ export function createTransitionTrajectory(
                 calculatePathOffsetPoint(
                     pathPoints,
                     index,
-                    interpolateNumber(
-                        first.offset,
-                        last.offset,
-                        getTaperProgressAt(movement, distance),
-                    ),
+                    getOffset(distance),
                 ),
             );
         }
     }
 
     return [startPoint, ...(isForward ? points : points.reverse()), endPoint];
+}
+
+/** Returns how a lane moves sideways between two positions of a path. */
+function createLateralMovement(
+    { left, right, turnLanes }: RoadTransition,
+    first: PathPosition,
+    last: PathPosition,
+): ((distance: number) => number) | null {
+    if (turnLanes !== null) {
+        const sign: 1 | -1 = turnLanes.isApproachForward ? 1 : -1;
+        const [narrow, wide] = (
+            turnLanes.isApproachForward ? [first, last] : [last, first]
+        ).map(({ offset }) => sign * offset);
+        const side: 1 | -1 = narrow > 0 ? 1 : -1;
+        const line = {
+            opening: wide - narrow - side * turnLanes.shiftWidth,
+            start: narrow,
+        };
+
+        return (distance) =>
+            getTurnLaneLineOffset(turnLanes, line, side, distance);
+    }
+    if (first.offset * last.offset < 0) return null;
+    const { movement } = first.offset + last.offset < 0 ? left : right;
+
+    return (distance) =>
+        interpolateNumber(
+            first.offset,
+            last.offset,
+            getTaperProgressAt(movement, distance),
+        );
 }
 
 function findPathPosition(

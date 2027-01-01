@@ -521,6 +521,33 @@ export function restoreAutomaticLaneMovementConfiguration(
 }
 
 /**
+ * Removes the settings that count the lanes of one approach. They would belong
+ * to other lanes after a change of the turn lanes.
+ */
+export function clearApproachLaneSettings(
+    network: RoadNetwork,
+    segmentId: string,
+    nodeId: string,
+): RoadNetwork {
+    const parts: MarkingConfigurationParts =
+        getMarkingConfigurationParts(network);
+
+    return createNetworkWithMarkingConfiguration(network, {
+        ...parts,
+        laneMovements: parts.laneMovements.filter(
+            (configuration) =>
+                configuration.segmentId !== segmentId ||
+                configuration.nodeId !== nodeId,
+        ),
+        longitudinalMarkings: parts.longitudinalMarkings.filter(
+            (override) =>
+                override.segmentId !== segmentId ||
+                !override.boundary.startsWith('divider:'),
+        ),
+    });
+}
+
+/**
  * Applies one longitudinal marking edit to an interval of one line.
  *
  * The new configuration replaces only the affected parts of earlier

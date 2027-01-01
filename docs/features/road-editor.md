@@ -97,6 +97,36 @@ The upgrade mode gives a part of an existing road another type.
 `changeRoadSectionProfile` in `src/roads/network.ts` changes the network, and
 `src/state/roadUpgrade.ts` checks the result and updates the signals.
 
+The signs at both ends of the section move to the new edge of the pavement.
+
+### Turn lanes
+
+The upgrade mode also adds turn lanes in front of an intersection.
+Select "Add left-turn lane" or "Add right-turn lane" and click the road near the
+intersection. "Remove turn lanes" gives a road its old width again.
+
+- Only two-way roads with two or four lanes can have turn lanes.
+  The intersection needs a road on the side of the turn.
+- A turn lane is a part of the road with its own
+  [profile](#width-transitions), such as `two-lane-left-turn-forward`.
+  The last word names the travel direction that uses the lane.
+  The queue is 4.7 units (about 27 m) long, which is room for about five cars.
+- A right-turn lane widens the right side by one lane.
+- A left-turn lane lies in the middle. Both sides move outwards by half a lane,
+  and a painted island leads the traffic around the new lane.
+- Both turn lanes can be combined. Each approach has its own turn lanes.
+- Each turn has its own lane then, and the other lanes lose this turn.
+  Settings of the lane tools for this approach return to automatic, and the player
+  can change them again.
+- An edit is rejected when the road is too short for the queue and its
+  transition, or when the wider road would take the land of a building.
+- The narrow road beside a turn lane cannot get another type before the turn lanes
+  are removed.
+- Turn lanes disappear when the road that they lead to is removed.
+
+`src/roads/turnLanes.ts` plans the change, and `src/state/turnLaneEditing.ts`
+checks and applies it.
+
 ## Undo and Redo
 
 Undo and redo operate on committed road actions and on
@@ -328,6 +358,10 @@ narrower, and for straight, curved, and angled connections.
   rejected. Older maps with such a place still open.
 - A point every 0.2 units describes the curve, however few points the road has.
 - At an angled connection the roads first turn and then change their width.
+- In front of [turn lanes](#turn-lanes) the width changes in two steps.
+  Both directions first move apart over the length of a merging taper, which only a
+  left-turn lane needs. The turn lanes then open.
+  Both steps lie in the narrow road, so the queue keeps its length.
 - A change of the width that would take the land of a building is rejected, see
   [Adaptive landscaping](./adaptive-landscaping.md#road-validation).
 
@@ -337,8 +371,9 @@ traffic overlay, and [vehicle paths](./vehicle-routing.md#width-transitions) all
 read this one description.
 
 The profiles keep their centre line, so two lanes cannot be added on one side only.
-The road network has no turn lanes yet; their
-[prototypes](./asset-gallery.md#widening-prototypes) are in the asset gallery.
+Only a left-turn lane moves this line, by half a lane.
+When the opposite approach has no left-turn lane, through traffic moves sideways by
+half a lane inside the intersection.
 
 Committed road surfaces use the scanned `Clean Asphalt` material from Poly Haven
 (CC0), stored as 2K JPG colour, OpenGL normal, and roughness maps in
@@ -401,6 +436,4 @@ without selecting a junction.
 Interior curve-to-curve crossings are not supported.
 Endpoint connections are supported.
 A curved road chord is never treated as a road crossing.
-Intersections do not include turn lanes, crosswalks, stop lines, or traffic
-light geometry.
 Road crossings at different elevations are not supported.

@@ -52,6 +52,8 @@ export type RoadIconKind =
     | 'traffic-light'
     | 'yield-line'
     | 'yield-sign'
+    | 'turn-lane-left'
+    | 'turn-lane-right'
     | 'two-way'
     | 'vehicle';
 
@@ -69,6 +71,23 @@ export function RoadIcon({
         kind === 'history'
     ) {
         return <SectionIcon kind={kind} />;
+    }
+
+    if (kind === 'turn-lane-left' || kind === 'turn-lane-right') {
+        return (
+            <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
+                <g
+                    transform={
+                        kind === 'turn-lane-left'
+                            ? 'translate(48 0) scale(-1 1)'
+                            : undefined
+                    }
+                >
+                    <path d="M14 42V8M8 14l6-6 6 6" />
+                    <path d="M26 42V22q0-4 4-4h10M34 12l6 6-6 6" />
+                </g>
+            </svg>
+        );
     }
 
     if (kind === 'arrow-left' || kind === 'arrow-right') {

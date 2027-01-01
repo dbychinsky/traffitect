@@ -1,4 +1,10 @@
-import type { RoadProfile } from '#/roads/model';
+import {
+    getBaseRoadProfile,
+    getRoadProfileDescriptor,
+    isTurnLaneRoadProfile,
+    type BaseRoadProfile,
+    type RoadProfile,
+} from '#/roads/model';
 import { VEHICLE_TYPES } from '#/traffic/vehicles/vehicleTypes';
 import {
     markingFeetToScene,
@@ -146,7 +152,7 @@ export interface RoadMarkingStandard {
         Record<LongitudinalMarkingRole, readonly LongitudinalMarkingPattern[]>
     >;
     readonly profileMarkings: Readonly<
-        Record<RoadProfile, RoadProfileMarkingPresentation>
+        Record<BaseRoadProfile, RoadProfileMarkingPresentation>
     >;
     readonly profileTransition: RoadProfileTransitionPresentation;
     readonly shouldSuppressShortJunctionDash: boolean;
@@ -154,6 +160,40 @@ export interface RoadMarkingStandard {
     readonly crosswalk: CrosswalkMarkingPresentation;
     readonly white: string;
     readonly yellow: string;
+}
+
+/** Returns the lines of a road, with those beside its turn lanes. */
+export function getProfileMarkingPresentation(
+    standard: RoadMarkingStandard,
+    profile: RoadProfile,
+): RoadProfileMarkingPresentation {
+    if (!isTurnLaneRoadProfile(profile)) {
+        return standard.profileMarkings[profile];
+    }
+    const { backwardLaneCount, totalLaneCount } =
+        getRoadProfileDescriptor(profile);
+
+    return {
+        dividerPresentations: Array.from(
+            { length: totalLaneCount - 1 },
+            (_, index): RoadDividerPresentation =>
+                index === backwardLaneCount - 1
+                    ? {
+                          color: 'yellow',
+                          offsetFactor: 0,
+                          pattern: 'double-solid',
+                          role: 'opposing-direction-divider',
+                      }
+                    : {
+                          color: 'white',
+                          offsetFactor: 0,
+                          pattern: 'dashed',
+                          role: 'lane-divider',
+                      },
+        ),
+        edgeColors:
+            standard.profileMarkings[getBaseRoadProfile(profile)].edgeColors,
+    };
 }
 
 /**

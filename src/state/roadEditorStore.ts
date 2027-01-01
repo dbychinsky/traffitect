@@ -44,6 +44,8 @@ import {
 } from '#/roads/roadProfileSupport';
 import { describeRoadRemovalRejection } from '#/state/roadEditMessages';
 import { upgradeRoadSection } from '#/state/roadUpgrade';
+import { editTurnLanes, removeUnusedTurnLanes } from '#/state/turnLaneEditing';
+import type { TurnLaneEdit } from '#/roads/turnLanes';
 import { refreshTrafficSignals } from '#/state/trafficSignalRefresh';
 import {
     createTrafficSignId,
@@ -152,6 +154,8 @@ export interface RoadEditorState extends MapSnapshot {
     readonly isRoadToolActive: boolean;
     /** The road tool changes existing roads instead of building new ones. */
     readonly isRoadUpgradeMode: boolean;
+    /** Turn lane tool of the upgrade mode; null changes the road type. */
+    readonly turnLaneEdit: TurnLaneEdit | null;
     readonly isRoadRemovalToolActive: boolean;
     readonly trafficSignEditMode: TrafficSignEditMode | null;
     readonly hoveredTrafficSignApproach: TrafficSignApproachSelection | null;
@@ -203,7 +207,7 @@ export interface RoadEditorState extends MapSnapshot {
     setAngleSnapEnabled: (isEnabled: boolean) => void;
     selectRoadShape: (shape: RoadShape) => void;
     selectRoadTool: (profile: RoadProfile, shape: RoadShape) => void;
-    selectRoadUpgradeMode: () => void;
+    selectRoadUpgradeMode: (turnLaneEdit?: TurnLaneEdit | null) => void;
     /** Gives the road section at a point the selected profile. */
     upgradeRoadAtPoint: (pointerPoint: RoadPoint) => void;
     toggleOneWayRoad: () => void;
@@ -382,6 +386,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
         draft: null,
         isRoadToolActive: false,
         isRoadUpgradeMode: false,
+        turnLaneEdit: null,
         isRoadRemovalToolActive: false,
         trafficSignEditMode: null,
         hoveredTrafficSignApproach: null,
@@ -544,8 +549,9 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                           selectedSegmentCrosswalkId: null,
                       },
             ),
-        selectRoadUpgradeMode: () =>
+        selectRoadUpgradeMode: (turnLaneEdit: TurnLaneEdit | null = null) =>
             set({
+                turnLaneEdit,
                 isRoadUpgradeMode: true,
                 isRoadToolActive: true,
                 isRoadRemovalToolActive: false,
@@ -556,13 +562,22 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
             }),
         upgradeRoadAtPoint: (pointerPoint: RoadPoint) =>
             set((state) => {
-                const { network, rejection } = upgradeRoadSection(
-                    state.network,
-                    pointerPoint,
-                    state.selectedRoadProfile,
-                    state.scenery,
-                    state.depots,
-                );
+                const { network, rejection } =
+                    state.turnLaneEdit === null
+                        ? upgradeRoadSection(
+                              state.network,
+                              pointerPoint,
+                              state.selectedRoadProfile,
+                              state.scenery,
+                              state.depots,
+                          )
+                        : editTurnLanes(
+                              state.network,
+                              pointerPoint,
+                              state.turnLaneEdit,
+                              state.scenery,
+                              state.depots,
+                          );
 
                 return network === null
                     ? { roadEditNotice: rejection }
@@ -582,6 +597,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                     state.selectedRoadShape === shape
                     ? {
                           isRoadToolActive: true,
+                          turnLaneEdit: null,
                           isRoadRemovalToolActive: false,
                           hoveredRoadSegment: null,
                           crosswalkEditMode: null,
@@ -594,6 +610,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                     : {
                           selectedRoadProfile: selectedProfile,
                           selectedRoadShape: shape,
+                          turnLaneEdit: null,
                           draft: null,
                           isRoadToolActive: true,
                           isRoadRemovalToolActive: false,
@@ -945,15 +962,18 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                 if (!result.success) {
                     return state;
                 }
+                const network: RoadNetwork = removeUnusedTurnLanes(
+                    result.network,
+                );
 
                 // A deletion must not leave asymmetric roads that the network
                 // cannot represent, for example an unequal profile join.
                 const issues: readonly RoadProfileSupportIssue[] =
-                    findRoadProfileSupportIssues(result.network);
+                    findRoadProfileSupportIssues(network);
 
                 return issues.length === 0
                     ? {
-                          network: refreshTrafficSignals(result.network),
+                          network: refreshTrafficSignals(network),
                           undoStack: pushHistoryEntry(state.undoStack, state),
                           redoStack: [],
                           hoveredRoadSegment: null,

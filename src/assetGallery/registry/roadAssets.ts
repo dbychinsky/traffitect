@@ -18,7 +18,7 @@ import {
     SUPPORTED_PAVEMENT_WORD_TEMPLATE_IDS,
     type SupportedPavementWordTemplateId,
 } from '#/roads/markings/pavementMarkingCatalog';
-import type { RoadProfile } from '#/roads/model';
+import type { BaseRoadProfile } from '#/roads/model';
 import type { RoadNetwork } from '#/roads/network';
 
 type RoadSample = readonly [
@@ -34,7 +34,7 @@ type RoadSample = readonly [
  * Names every road profile. The mirrored profiles of asymmetric roads have the
  * same model, so they have no name.
  */
-const PROFILES: Readonly<Record<RoadProfile, string | null>> = {
+const PROFILES: Readonly<Record<BaseRoadProfile, string | null>> = {
     'asymmetric-1-forward-2-backward': 'Three-lane road 1+2',
     'asymmetric-2-forward-1-backward': null,
     'asymmetric-2-forward-3-backward': 'Five-lane road 2+3',
@@ -48,7 +48,7 @@ const PROFILES: Readonly<Record<RoadProfile, string | null>> = {
 };
 
 const roads: readonly RoadSample[] = (
-    Object.keys(PROFILES) as RoadProfile[]
+    Object.keys(PROFILES) as BaseRoadProfile[]
 ).flatMap((profile): readonly RoadSample[] => {
     const name: string | null = PROFILES[profile];
 

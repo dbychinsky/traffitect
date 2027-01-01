@@ -5,7 +5,7 @@ import {
 } from '#/roads/roadGeometry';
 import {
     getRoadProfileDescriptor,
-    isAsymmetricRoadProfile,
+    hasUnequalDirections,
     type RoadPoint,
     type RoadProfile,
     type RoadProfileDefinition,
@@ -27,6 +27,7 @@ import {
     getProfileEdgeOffsets,
     type RoadEdgeOffsets,
 } from '#/roads/widening/roadTransition';
+import { getTurnLaneCenterOffsets } from '#/roads/widening/turnLaneTransition';
 import type { CrosswalkStripeMarking } from '#/roads/markings/crosswalkMarkings';
 import { ASPHALT_TEXTURE_TILE_SIZE } from '#/scene/roads/asphaltTexture';
 import {
@@ -162,6 +163,7 @@ export function createDirectionStripGeometry(
         points,
         selectDirectionEdges(
             getProfileEdgeOffsets(points, profile),
+            points.map(() => getRoadProfileDescriptor(profile).centerOffset),
             direction,
             isOneWayProfile(profile),
         ),
@@ -249,6 +251,9 @@ export function createJoinDirectionStripGeometry(
         points,
         selectDirectionEdges(
             getJoinEdgeOffsets(points, profiles, transition),
+            transition?.turnLanes == null
+                ? points.map(() => 0)
+                : getTurnLaneCenterOffsets(points, transition.turnLanes),
             direction,
             isOneWayProfile(profiles[half === 'start' ? 0 : 1]),
         ),
@@ -269,14 +274,13 @@ function isOneWayProfile(profile: RoadProfileDefinition): boolean {
 /** Returns the edges of the pavement of one travel direction. */
 function selectDirectionEdges(
     { left, right }: RoadEdgeOffsets,
+    center: readonly number[],
     direction: 'forward' | 'backward',
     isFullWidth: boolean,
 ): RoadEdgeOffsets {
     return {
-        left:
-            isFullWidth || direction === 'backward' ? left : left.map(() => 0),
-        right:
-            isFullWidth || direction === 'forward' ? right : right.map(() => 0),
+        left: isFullWidth || direction === 'backward' ? left : center,
+        right: isFullWidth || direction === 'forward' ? right : center,
     };
 }
 
@@ -286,12 +290,16 @@ function getDirectionOffsets(
     direction: 'forward' | 'backward',
     isFullWidth: boolean,
 ): readonly [number, number] {
-    const { leftBoundaryOffset, rightBoundaryOffset } =
+    const { centerOffset, leftBoundaryOffset, rightBoundaryOffset } =
         getRoadProfileDescriptor(profile);
 
     return [
-        isFullWidth || direction === 'forward' ? rightBoundaryOffset : 0,
-        isFullWidth || direction === 'backward' ? leftBoundaryOffset : 0,
+        isFullWidth || direction === 'forward'
+            ? rightBoundaryOffset
+            : centerOffset,
+        isFullWidth || direction === 'backward'
+            ? leftBoundaryOffset
+            : centerOffset,
     ];
 }
 
@@ -307,7 +315,7 @@ export function createPreviewRoadStripGeometry(
     profile: RoadProfileDefinition,
     elevation: number,
 ): BufferGeometry | null {
-    if (!isAsymmetricRoadProfile(profile)) {
+    if (!hasUnequalDirections(profile)) {
         return createRoadStripGeometry(
             points,
             getRoadProfileDescriptor(profile).pavedWidth,

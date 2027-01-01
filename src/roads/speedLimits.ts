@@ -1,4 +1,8 @@
-import type { RoadProfile, RoadSegmentId } from '#/roads/model';
+import {
+    getBaseRoadProfile,
+    type BaseRoadProfile,
+    type RoadSegmentId,
+} from '#/roads/model';
 import type { RoadNetwork, RoadSegment } from '#/roads/network';
 
 const MINIMUM_SPEED_LIMIT: number = 15;
@@ -24,7 +28,7 @@ export const SPEED_LIMITS: readonly number[] = Object.freeze(
  * 25 mph for local streets and 55 mph for highways are common US statutory
  * limits. 35 mph for main streets is a value of this game between them.
  */
-export const DEFAULT_SPEED_LIMITS: Readonly<Record<RoadProfile, number>> =
+export const DEFAULT_SPEED_LIMITS: Readonly<Record<BaseRoadProfile, number>> =
     Object.freeze({
         'asymmetric-1-forward-2-backward': 35,
         'asymmetric-2-forward-1-backward': 35,
@@ -48,7 +52,7 @@ export function getRoadSpeedLimit({
     profile,
     speedLimit,
 }: Pick<RoadSegment, 'profile' | 'speedLimit'>): number {
-    return speedLimit ?? DEFAULT_SPEED_LIMITS[profile];
+    return speedLimit ?? DEFAULT_SPEED_LIMITS[getBaseRoadProfile(profile)];
 }
 
 /**
@@ -71,7 +75,8 @@ export function setRoadSpeedLimit(
         return network;
     }
 
-    const defaultLimit: number = DEFAULT_SPEED_LIMITS[segment.profile];
+    const defaultLimit: number =
+        DEFAULT_SPEED_LIMITS[getBaseRoadProfile(segment.profile)];
     const nextLimit: number = speedLimit ?? defaultLimit;
     if (nextLimit === getRoadSpeedLimit(segment)) return network;
 

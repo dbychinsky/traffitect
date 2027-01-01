@@ -1,4 +1,5 @@
 import { calculatePathOffsetPoint, trimRoadPath } from '#/roads/roadGeometry';
+import { getTurnLaneEdgeOffsets } from '#/roads/widening/turnLaneTransition';
 import {
     getRoadProfileDescriptor,
     type RoadPoint,
@@ -210,12 +211,20 @@ export function createTransitionEdgePath(
             standard.edgeInset,
         ),
     );
-    const offsets: readonly number[] = getTaperedOffsets(
-        points,
-        startOffset * side,
-        endOffset * side,
-        side === -1 ? transition?.left : transition?.right,
-    );
+    const offsets: readonly number[] =
+        transition?.turnLanes != null
+            ? getTurnLaneEdgeOffsets(
+                  points,
+                  [startProfile, endProfile],
+                  transition.turnLanes,
+                  standard.edgeInset,
+              )[side === -1 ? 'left' : 'right']
+            : getTaperedOffsets(
+                  points,
+                  startOffset * side,
+                  endOffset * side,
+                  side === -1 ? transition?.left : transition?.right,
+              );
 
     return normalizeRoadPath(
         points.map((_, index) =>

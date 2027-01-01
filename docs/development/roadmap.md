@@ -331,6 +331,10 @@ The last condition below is still open:
   closer together, keep their own planting, share hedges with neighbours, and
   have belts of trees behind them.
   Complete for Main Street. Other blocks need a separate request.
+- 022.23: Roads change their width along
+  [reverse curves](../features/road-editor.md#width-transitions), and the upgrade
+  mode adds [turn lanes](../features/road-editor.md#turn-lanes) to two-lane and
+  four-lane roads. Complete.
 
 ### Highway stages
 
@@ -373,10 +377,6 @@ Until then, road edits apply immediately.
   claims.
 - SCHOOL, BUMP and HUMP pavement word templates and overhead lane-use signs are
   deferred.
-- Add right-turn and left-turn lanes from the
-  [widening prototypes](../features/asset-gallery.md#widening-prototypes) to the
-  road network. The reverse curve of ordinary
-  [width transitions](../features/road-editor.md#width-transitions) is done.
 - Other regional standards, larger traffic management systems,
   pedestrian simulation, full city development, zoning, broader construction
   gameplay, accounts, backend services and cloud saves require separate

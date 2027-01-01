@@ -3,7 +3,16 @@ import {
     getLaneUseArrowDesign,
     createLaneUseArrowPolygons,
 } from '#/roads/markings/pavementSymbolGeometry';
-import { getRoadPathPose } from '#/roads/markings/roadMarkingPathGeometry';
+import {
+    getRoadPathPose,
+    type RoadPathPose,
+} from '#/roads/markings/roadMarkingPathGeometry';
+import {
+    layoutPavementWords,
+    type PavementWordLayout,
+} from '#/roads/markings/pavementWordGeometry';
+import { createPavementWordMarking } from '#/roads/markings/pavementWordMarking';
+import { getLaneTurnSide } from '#/traffic/lanes/laneConnectivity';
 import type {
     PavementSymbolRoadMarking,
     RoadMarkingParent,
@@ -13,7 +22,10 @@ import type {
     RoadMarkingStandard,
 } from '#/roads/markings/roadMarkingStandards';
 import { measureMarkingDesign } from '#/roads/markings/markingShapeGeometry';
-import { MARKING_SCENE_UNITS_PER_METRE } from '#/roads/markings/usMarkingReference';
+import {
+    MARKING_SCENE_UNITS_PER_METRE,
+    METRES_PER_FOOT,
+} from '#/roads/markings/usMarkingReference';
 import {
     createLaneMovementOwnerKey,
     createLaneMovementOwnerLaneId,
@@ -27,6 +39,9 @@ import { calculateRoadPathLength } from '#/roads/roadNetworkPrimitives';
 
 const MAX_ARROW_LANE_WIDTH_RATIO: number = 0.5;
 const MAX_ARROW_LANE_LENGTH_RATIO: number = 1.1;
+/** Distance between the start of a turn lane and its first arrow. */
+const TURN_LANE_ARROW_INSET: number = 0.35;
+const TURN_LANE_WORD_WIDTH: number = 8 * METRES_PER_FOOT;
 
 /**
  * Resolves visible lane-use arrows from current effective lane permissions.
@@ -78,6 +93,10 @@ export function resolveLaneUseArrowMarkings(
                 return [];
             }
 
+            const parent: RoadMarkingParent = Object.freeze({
+                id: `lane-use:${createLaneMovementOwnerKey(configuration)}`,
+                type: 'approach',
+            });
             const arrowDesign = getLaneUseArrowDesign(presentation.arrow);
             const designSize = measureMarkingDesign(arrowDesign.polygons);
             const laneFitScale: number = Math.min(
@@ -106,23 +125,14 @@ export function resolveLaneUseArrowMarkings(
                 return [];
             }
 
-            const pose = getRoadPathPose(
-                lane.centerline,
-                1 - arrowCenterDistance / laneLength,
-            );
-            if (pose === null) {
-                return [];
-            }
-
-            const parent: RoadMarkingParent = Object.freeze({
-                id: `lane-use:${createLaneMovementOwnerKey(configuration)}`,
-                type: 'approach',
-            });
-
-            return [
+            const ownerKey: string = createLaneMovementOwnerKey(configuration);
+            const createArrow = (
+                id: string,
+                pose: RoadPathPose,
+            ): PavementSymbolRoadMarking =>
                 Object.freeze({
                     color: standard.directionalArrowColor,
-                    id: `lane-use-arrow:${createLaneMovementOwnerKey(configuration)}`,
+                    id,
                     kind: 'pavement-symbol' as const,
                     parent,
                     polygons: scalePolygonsAround(
@@ -138,7 +148,54 @@ export function resolveLaneUseArrowMarkings(
                         arrow: presentation.arrow,
                         type: 'lane-use-arrow' as const,
                     },
+                });
+            const getPose = (distance: number): RoadPathPose | null =>
+                getRoadPathPose(lane.centerline, 1 - distance / laneLength);
+            const pose: RoadPathPose | null = getPose(arrowCenterDistance);
+            if (pose === null) return [];
+            const arrow: PavementSymbolRoadMarking = createArrow(
+                `lane-use-arrow:${ownerKey}`,
+                pose,
+            );
+            if (movements.length > 1 || getLaneTurnSide(lane) === null) {
+                return [arrow];
+            }
+
+            // A turn lane repeats its arrow where it begins and says ONLY
+            // between both arrows.
+            const firstDistance: number =
+                laneLength - arrowLength / 2 - TURN_LANE_ARROW_INSET;
+            const word: PavementWordLayout | null = layoutPavementWords(
+                ['ONLY'],
+                { maximumWidth: TURN_LANE_WORD_WIDTH },
+            );
+            const firstPose: RoadPathPose | null = getPose(firstDistance);
+            const wordPose: RoadPathPose | null = getPose(
+                (firstDistance + arrowCenterDistance) / 2,
+            );
+            const gap: number =
+                firstDistance - arrowCenterDistance - arrowLength;
+            if (
+                word === null ||
+                firstPose === null ||
+                wordPose === null ||
+                gap < 2 * word.length * MARKING_SCENE_UNITS_PER_METRE
+            ) {
+                return [arrow];
+            }
+
+            return [
+                arrow,
+                createPavementWordMarking({
+                    id: `lane-use-word:${ownerKey}`,
+                    layout: word,
+                    pose: {
+                        center: wordPose.point,
+                        direction: wordPose.direction,
+                    },
+                    templateId: 'ONLY',
                 }),
+                createArrow(`lane-use-arrow:${ownerKey}:start`, firstPose),
             ];
         },
     );

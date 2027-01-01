@@ -1,6 +1,7 @@
 import {
     getRoadProfileLaneCount,
     isOneWayRoadProfile,
+    isTurnLaneRoadProfile,
     type RoadPoint,
     type RoadProfile,
 } from '#/roads/model';
@@ -1215,7 +1216,8 @@ function parseRoadProfile(value: unknown, fieldName: string): RoadProfile {
         value === 'asymmetric-1-forward-2-backward' ||
         value === 'asymmetric-2-forward-1-backward' ||
         value === 'asymmetric-2-forward-3-backward' ||
-        value === 'asymmetric-3-forward-2-backward'
+        value === 'asymmetric-3-forward-2-backward' ||
+        isTurnLaneRoadProfile(value)
     ) {
         return value;
     }

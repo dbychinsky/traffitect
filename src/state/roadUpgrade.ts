@@ -9,10 +9,12 @@ import {
     findNearestRoadSegment,
     type RoadNetwork,
 } from '#/roads/network';
+import { areTurnLanesComplete } from '#/roads/turnLanes';
 import type { RoadServiceDepot } from '#/roadService/depot';
 import type { SceneryObject } from '#/scenery/scenery';
 import { validateChangedRoads } from '#/state/roadConstructionValidation';
 import { describeRoadPreviewRejection } from '#/state/roadEditMessages';
+import { refreshTrafficSigns } from '#/state/trafficSignRefresh';
 import { refreshTrafficSignals } from '#/state/trafficSignalRefresh';
 
 /**
@@ -58,6 +60,13 @@ export function upgradeRoadSection(
         return { network: null, rejection: null };
     }
 
+    if (!areTurnLanesComplete(change.network)) {
+        return {
+            network: null,
+            rejection: 'Remove the turn lanes before you change this road.',
+        };
+    }
+
     const validation = validateChangedRoads(
         network,
         change.network,
@@ -72,7 +81,12 @@ export function upgradeRoadSection(
         };
     }
 
-    return { network: refreshTrafficSignals(change.network), rejection: null };
+    return {
+        network: refreshTrafficSignals(
+            refreshTrafficSigns(change.network, change.segment),
+        ),
+        rejection: null,
+    };
 }
 
 /** One-way roads, two-way roads, and highways do not become each other. */

@@ -424,6 +424,11 @@ wide road and is as long as an opening taper.
 The lanes of the narrow road therefore reach into a long merging taper.
 `src/traffic/lanes/transitionTrajectory.ts` creates these paths.
 
+In front of [turn lanes](./road-editor.md#turn-lanes), the outer lane leads into the
+right-turn lane and the inner lane into the left-turn lane.
+Every lane also leads past them. A vehicle that turns takes its turn lane here,
+because the lane line beside the queue is solid.
+
 A driveway beside a transition has no lane in front of it.
 A car then follows the lane connection to the driveway and turns there.
 

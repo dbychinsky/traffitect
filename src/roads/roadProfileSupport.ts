@@ -1,4 +1,4 @@
-import { isAsymmetricRoadProfile, type RoadProfile } from '#/roads/model';
+import { hasUnequalDirections, type RoadProfile } from '#/roads/model';
 import type { RoadNetwork } from '#/roads/network';
 import { createRoadRenderLayout } from '#/roads/roadGeometry';
 import type {
@@ -40,7 +40,7 @@ export interface RoadProfileSupportIssue {
  */
 export function hasAsymmetricRoadProfile(network: RoadNetwork): boolean {
     return network.segments.some((segment) =>
-        isAsymmetricRoadProfile(segment.profile),
+        hasUnequalDirections(segment.profile),
     );
 }
 
@@ -78,7 +78,7 @@ export function findRoadProfileSupportIssues(
 function findSectionIssues(
     section: RoadRenderSection,
 ): readonly RoadProfileSupportIssue[] {
-    if (!isAsymmetricRoadProfile(section.profile)) {
+    if (!hasUnequalDirections(section.profile)) {
         return [];
     }
 
@@ -134,7 +134,7 @@ function findRoadJoinIssues(
     junction: RoadJunctionPolygon,
     pathProfiles: readonly [RoadProfile, RoadProfile],
 ): readonly RoadProfileSupportIssue[] {
-    if (!pathProfiles.some(isAsymmetricRoadProfile)) {
+    if (!pathProfiles.some(hasUnequalDirections)) {
         return [];
     }
 
@@ -191,6 +191,6 @@ function touchesAsymmetricProfile(
     return network.segments.some(
         (segment) =>
             (segment.startNodeId === nodeId || segment.endNodeId === nodeId) &&
-            isAsymmetricRoadProfile(segment.profile),
+            hasUnequalDirections(segment.profile),
     );
 }

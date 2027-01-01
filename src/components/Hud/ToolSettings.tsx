@@ -1,3 +1,4 @@
+import type { TurnLaneEdit } from '#/roads/turnLanes';
 import { useMemo, type ReactElement, type ReactNode } from 'react';
 import { HudIconButton } from '#/components/Hud/HudIconButton';
 import { HudPanel } from '#/components/Hud/HudPanel';
@@ -581,6 +582,17 @@ function LaneUseArrowSettings({
     );
 }
 
+/** Tools of the upgrade mode that change the turn lanes of an approach. */
+const TURN_LANE_TOOLS: readonly {
+    readonly edit: TurnLaneEdit;
+    readonly icon: RoadIconKind;
+    readonly label: string;
+}[] = [
+    { edit: 'left', icon: 'turn-lane-left', label: 'Add left-turn lane' },
+    { edit: 'right', icon: 'turn-lane-right', label: 'Add right-turn lane' },
+    { edit: 'remove', icon: 'restore', label: 'Remove turn lanes' },
+];
+
 function RoadSettings({
     layout,
 }: {
@@ -598,7 +610,8 @@ function RoadSettings({
     const isRoadUpgradeMode: boolean = useRoadEditorStore(
         (state) => state.isRoadUpgradeMode,
     );
-    const selectRoadUpgradeMode: () => void = useRoadEditorStore(
+    const turnLaneEdit = useRoadEditorStore((state) => state.turnLaneEdit);
+    const selectRoadUpgradeMode = useRoadEditorStore(
         (state) => state.selectRoadUpgradeMode,
     );
     const toggleOneWayRoad: () => void = useRoadEditorStore(
@@ -643,8 +656,10 @@ function RoadSettings({
                         <HudIconButton
                             ariaLabel="Upgrade existing road"
                             icon="road-type"
-                            isActive={isRoadUpgradeMode}
-                            onClick={selectRoadUpgradeMode}
+                            isActive={
+                                isRoadUpgradeMode && turnLaneEdit === null
+                            }
+                            onClick={() => selectRoadUpgradeMode()}
                         />
                     </div>
                 </div>
@@ -683,6 +698,25 @@ function RoadSettings({
                     onToggle={() => setRoadMagnetEnabled(!isRoadMagnetEnabled)}
                 />
             </div>
+            {isRoadUpgradeMode ? (
+                <div
+                    aria-label="Turn lanes"
+                    className={styles.settingGroup}
+                    role="group"
+                >
+                    <div className={styles.iconRow}>
+                        {TURN_LANE_TOOLS.map(({ edit, icon, label }) => (
+                            <HudIconButton
+                                key={edit}
+                                ariaLabel={label}
+                                icon={icon}
+                                isActive={turnLaneEdit === edit}
+                                onClick={() => selectRoadUpgradeMode(edit)}
+                            />
+                        ))}
+                    </div>
+                </div>
+            ) : null}
             {isAsymmetricRoadProfile(selectedRoadProfile) ? (
                 <div
                     aria-label="Road asymmetry"

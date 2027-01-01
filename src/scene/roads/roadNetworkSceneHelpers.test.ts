@@ -1,8 +1,6 @@
+import { createPavementWordMarking } from '#/roads/markings/pavementWordMarking';
 import { describe, expect, it } from 'vitest';
-import {
-    createPavementWordMarking,
-    type RoadMarking,
-} from '#/roads/markings/roadMarkings';
+import { type RoadMarking } from '#/roads/markings/roadMarkings';
 import { getRoadMarkingStandard } from '#/roads/markings/roadMarkingStandards';
 import { getStandaloneRoadMarkings } from '#/scene/roads/roadNetworkSceneHelpers';
 

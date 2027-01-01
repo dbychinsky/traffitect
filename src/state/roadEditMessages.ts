@@ -1,5 +1,6 @@
 import type { RoadPreviewValidationReason } from '#/roads/model';
 import type { RoadProfileSupportIssueReason } from '#/roads/roadProfileSupport';
+import type { TurnLaneRejection } from '#/roads/turnLanes';
 
 /**
  * Returns a concise player-facing reason why a road preview is rejected.
@@ -32,6 +33,20 @@ export function describeRoadPreviewRejection(
             return 'The road is too short.';
         case undefined:
             return 'Invalid placement';
+    }
+}
+
+/** Returns a player-facing reason why a road cannot have a turn lane. */
+export function describeTurnLaneRejection(reason: TurnLaneRejection): string {
+    switch (reason) {
+        case 'no-junction':
+            return 'Turn lanes need an intersection. Point at the road in front of one.';
+        case 'no-room':
+            return 'The road is too short for a turn lane.';
+        case 'no-turn':
+            return 'No road leads to this side of the intersection.';
+        case 'unsupported-road':
+            return 'Only two-lane and four-lane two-way roads can have turn lanes.';
     }
 }
 
