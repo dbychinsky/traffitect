@@ -1535,31 +1535,49 @@ function TurnLaneHighlight({
     readonly hit: RoadSegmentHit;
     readonly layout: RoadRenderLayout;
     readonly network: RoadNetworkData;
-}): ReactElement | null {
-    const target = useMemo(() => {
-        const { plan } = planTurnLaneEdit(
+}): ReactElement {
+    const targets = useMemo(() => {
+        const { opposite, plan } = planTurnLaneEdit(
             network,
             layout,
             graph,
             hit.point,
             edit,
         );
-        const points =
-            plan === null
-                ? null
-                : resolveRoadSegmentPoints(network, plan.segment);
 
-        return plan === null || points === null
-            ? null
-            : {
-                  path: createRoadRangePath(plan.segment, points, plan.range),
-                  // A removal shows the lanes that are still there.
-                  profile:
-                      edit === 'remove' ? plan.segment.profile : plan.profile,
-              };
+        return [plan, opposite].flatMap((target) => {
+            const points =
+                target === null
+                    ? null
+                    : resolveRoadSegmentPoints(network, target.segment);
+
+            return target === null || points === null
+                ? []
+                : [
+                      {
+                          id: target.segment.id,
+                          path: createRoadRangePath(
+                              target.segment,
+                              points,
+                              target.range,
+                          ),
+                          // A removal shows the lanes that are still there.
+                          profile:
+                              edit === 'remove'
+                                  ? target.segment.profile
+                                  : target.profile,
+                      },
+                  ];
+        });
     }, [edit, graph, hit, layout, network]);
 
-    return target === null ? null : <RoadUpgradeHighlight {...target} />;
+    return (
+        <>
+            {targets.map(({ id, path, profile }) => (
+                <RoadUpgradeHighlight key={id} path={path} profile={profile} />
+            ))}
+        </>
+    );
 }
 
 /** Shows the section that an upgrade would change, with its new width. */

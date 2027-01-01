@@ -114,10 +114,17 @@ intersection. "Remove turn lanes" gives a road its old width again.
 - A right-turn lane widens the right side by one lane.
 - A left-turn lane lies in the middle. Both sides move outwards by half a lane,
   and a painted island leads the traffic around the new lane.
+- The approach straight across the intersection gets a left-turn lane as well, so
+  that the through lanes of both roads face each other. "Remove turn lanes" removes
+  this pair again.
+  Only the clicked approach changes when the other one has no left turn or no room.
 - Both turn lanes can be combined. Each approach has its own turn lanes.
 - Each turn has its own lane then, and the other lanes lose this turn.
   Settings of the lane tools for this approach return to automatic, and the player
   can change them again.
+- A four-lane section that is too short becomes up to 24 units longer when a
+  two-lane road continues it.
+- The click must be within 16 units of the intersection.
 - An edit is rejected when the road is too short for the queue and its
   transition, or when the wider road would take the land of a building.
 - The narrow road beside a turn lane cannot get another type before the turn lanes
@@ -372,7 +379,8 @@ read this one description.
 
 The profiles keep their centre line, so two lanes cannot be added on one side only.
 Only a left-turn lane moves this line, by half a lane.
-When the opposite approach has no left-turn lane, through traffic moves sideways by
+When the opposite approach cannot have a left-turn lane, for example at a
+T-intersection, through traffic moves sideways by
 half a lane inside the intersection.
 
 Committed road surfaces use the scanned `Clean Asphalt` material from Poly Haven

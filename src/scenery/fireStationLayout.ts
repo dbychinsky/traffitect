@@ -13,6 +13,13 @@ export const FIRE_REAR_DEPTH: number = 4.2;
 /** Middle of the station building on the site. */
 export const FIRE_STATION_BUILDING_X: number = 0.2;
 export const FIRE_STATION_BUILDING_Z: number = 1.86;
+/** Walls of the station. The yard around it belongs to the site only. */
+export const FIRE_STATION_BUILDING = {
+    back: FIRE_STATION_BUILDING_Z + 1.9,
+    front: FIRE_STATION_BUILDING_Z - 1.9,
+    left: FIRE_STATION_BUILDING_X - 2.8,
+    right: FIRE_STATION_BUILDING_X + 2.8,
+} as const;
 /** Middles of the two gates, measured from the middle of the building. */
 export const FIRE_STATION_GATES_X: readonly [first: number, second: number] = [
     0.82, 1.96,

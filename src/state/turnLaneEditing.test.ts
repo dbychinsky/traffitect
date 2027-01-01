@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { NEW_TOWN } from '#/gameplay/newTown';
 import type { RoadNetwork } from '#/roads/network';
 import { createRoadRenderLayout } from '#/roads/roadGeometry';
 import { buildRoadMarkings } from '#/roads/markings/roadMarkings';
@@ -69,7 +70,7 @@ function getMovements(graph: LaneGraph, segmentId: string): string[] {
 
 function findTurnSegment(network: RoadNetwork) {
     const segment = network.segments.find(({ profile }) =>
-        profile.includes('-turn-'),
+        profile.endsWith('-turn-forward'),
     );
     if (segment === undefined) throw new Error('There is no turn lane.');
 
@@ -183,17 +184,21 @@ describe('turn lanes', () => {
                     color === 'yellow' && symbol.type === 'island-crosshatch',
             ),
         ).toBe(true);
+        // The opposite approach has a left-turn lane as well.
         expect(
             symbols.filter(
-                ({ symbol }) =>
+                ({ id, symbol }) =>
+                    id.includes(segment.id) &&
                     symbol.type === 'word-message' &&
                     symbol.words[0] === 'ONLY',
             ),
         ).toHaveLength(1);
         expect(
             symbols.filter(
-                ({ symbol }) =>
-                    symbol.type === 'lane-use-arrow' && symbol.arrow === 'left',
+                ({ id, symbol }) =>
+                    id.includes(segment.id) &&
+                    symbol.type === 'lane-use-arrow' &&
+                    symbol.arrow === 'left',
             ),
         ).toHaveLength(2);
         expect(
@@ -226,6 +231,81 @@ describe('turn lanes', () => {
 
         expect(network.trafficSigns).toHaveLength(1);
         expect(network.trafficSigns![0].position.z).toBeGreaterThan(1.25);
+    });
+
+    it('opens left-turn lanes on both sides of a junction', () => {
+        const network = edit(createJunction(), 'left');
+        const graph = buildLaneGraph(network);
+        const lanes = new Map(graph.lanes.map((lane) => [lane.id, lane]));
+        const shifts = graph.connections
+            .filter(
+                ({ movement, nodeId, sourceLaneId }) =>
+                    nodeId === 'center' &&
+                    movement === 'straight' &&
+                    lanes.get(sourceLaneId)?.centerline[0].z ===
+                        lanes.get(sourceLaneId)?.centerline.at(-1)?.z,
+            )
+            .map(({ sourceLaneId, targetLaneId }) =>
+                Math.abs(
+                    lanes.get(sourceLaneId)!.centerline.at(-1)!.z -
+                        lanes.get(targetLaneId)!.centerline[0].z,
+                ),
+            );
+
+        expect(
+            network.segments
+                .map(({ profile }) => profile)
+                .filter((profile) => profile !== 'two-lane')
+                .sort(),
+        ).toEqual([
+            'two-lane-left-turn-backward',
+            'two-lane-left-turn-forward',
+        ]);
+        expect(shifts).toHaveLength(2);
+        for (const shift of shifts) expect(shift).toBeCloseTo(0);
+    });
+
+    it('makes a short wide road longer for a turn lane', () => {
+        const network = edit(
+            upgradeRoadSection(createJunction(), { x: -4, z: 0 }, 'four-lane')
+                .network!,
+            'right',
+        );
+
+        expect(findTurnSegment(network).profile).toBe(
+            'four-lane-right-turn-forward',
+        );
+        expect(
+            network.segments.filter(({ profile }) => profile === 'four-lane'),
+        ).toHaveLength(1);
+    });
+
+    it('fits both turn lanes on the wide main street of New Town', () => {
+        const wide = [-4, -12, -20].reduce(
+            (network, x) =>
+                upgradeRoadSection(
+                    network,
+                    { x, z: 0 },
+                    'four-lane',
+                    NEW_TOWN.initialScenery,
+                ).network!,
+            NEW_TOWN.initialNetwork,
+        );
+        const withLeft = editTurnLanes(
+            wide,
+            NEAR_JUNCTION,
+            'left',
+            NEW_TOWN.initialScenery,
+        ).network!;
+
+        expect(
+            editTurnLanes(
+                withLeft,
+                NEAR_JUNCTION,
+                'right',
+                NEW_TOWN.initialScenery,
+            ).rejection,
+        ).toBeNull();
     });
 
     it('explains why a road cannot have a turn lane', () => {
@@ -270,11 +350,13 @@ describe('turn lanes', () => {
             segments: network.segments.filter(({ id }) => id !== 'north'),
         };
 
-        expect(
-            removeUnusedTurnLanes(withoutNorth).segments.map(
-                ({ profile }) => profile,
-            ),
-        ).toEqual(['two-lane', 'two-lane', 'two-lane']);
+        const profiles = removeUnusedTurnLanes(withoutNorth).segments.map(
+            ({ profile }) => profile,
+        );
+
+        // The southern road still gives the opposite approach a left turn.
+        expect(profiles).not.toContain('two-lane-left-turn-forward');
+        expect(profiles).toContain('two-lane-left-turn-backward');
     });
 
     it('keeps turn lanes in a saved map', () => {

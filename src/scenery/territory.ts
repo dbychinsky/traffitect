@@ -24,6 +24,8 @@ import {
 } from '#/scenery/scenery';
 import { BUSINESS_SITES } from '#/scenery/localBusinessLayout';
 import { FARM_SUPPLY_SITE } from '#/scenery/farmSupplyLayout';
+import { FIRE_STATION_BUILDING } from '#/scenery/fireStationLayout';
+import { POLICE_STATION_BUILDING } from '#/scenery/policeStationLayout';
 import { SHOPPING_CENTER_BUILDING } from '#/scenery/shoppingCenterLayout';
 
 /*
@@ -86,10 +88,12 @@ const ADAPTABLE_GROUND: ReadonlySet<SceneryKind> = new Set([
 const STRUCTURES: Partial<Record<SceneryKind, LocalBounds>> = {
     'department-store': SHOPPING_CENTER_BUILDING,
     'family-restaurant': BUSINESS_SITES['family-restaurant'].building,
+    'fire-station-complex': FIRE_STATION_BUILDING,
     'grocery-store': BUSINESS_SITES['grocery-store'].building,
     'hardware-store': BUSINESS_SITES['hardware-store'].building,
     'local-shops': BUSINESS_SITES['local-shops'].building,
     pharmacy: BUSINESS_SITES.pharmacy.building,
+    'police-station': POLICE_STATION_BUILDING,
 };
 
 /** Areas in use that a road must not enter. A path can lose its end. */

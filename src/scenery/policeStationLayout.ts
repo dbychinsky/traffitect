@@ -27,6 +27,13 @@ export interface PoliceStationSpace {
 const ROW_OFFSET: number = 1.1;
 /** Middle of the parking. The wing behind it ends the site. */
 export const POLICE_STATION_PARKING_Z: number = -1.2;
+/** Bounds of the station with its wing behind the parking. */
+export const POLICE_STATION_BUILDING = {
+    back: POLICE_STATION_PARKING_Z + 5.12,
+    front: POLICE_STATION_PARKING_Z - 1.65,
+    left: -3.16,
+    right: 3.4,
+} as const;
 const LAST_SPACE_Z: number = POLICE_STATION_PARKING_Z + 1.7;
 /** From the back to the street. */
 const BUILDING_ROW: readonly PoliceStationSpaceUse[] = [

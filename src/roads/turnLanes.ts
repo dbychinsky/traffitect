@@ -9,6 +9,7 @@ import {
     type TurnLaneSide,
 } from '#/roads/model';
 import {
+    changeRoadRangeProfile,
     findNearestRoadSegment,
     resolveRoadSegmentPoints,
     type RoadNetwork,
@@ -17,6 +18,7 @@ import {
 import type { RoadRenderLayout } from '#/roads/roadGeometry';
 import { calculateNodeDegrees } from '#/roads/roadJunctionGeometry';
 import {
+    calculateRoadDistanceAtProgress,
     calculateRoadSegmentPathLength,
     getRoadProgressAtDistance,
 } from '#/roads/roadNetworkPathGeometry';
@@ -40,13 +42,27 @@ export interface TurnLanePlan {
 }
 
 export type TurnLanePlanResult =
-    | { readonly plan: TurnLanePlan; readonly rejection: null }
-    | { readonly plan: null; readonly rejection: TurnLaneRejection | null };
+    | {
+          /**
+           * The same change of the left-turn lane on the opposite approach.
+           * With both lanes, the through lanes face each other.
+           */
+          readonly opposite: TurnLanePlan | null;
+          readonly plan: TurnLanePlan;
+          readonly rejection: null;
+      }
+    | {
+          readonly opposite: null;
+          readonly plan: null;
+          readonly rejection: TurnLaneRejection | null;
+      };
 
 /** Length of a queue in a turn lane, which holds about five cars. */
 const TURN_LANE_STORAGE_LENGTH: number = 4.7;
 /** Distance between the end of a road and its stop line. */
 const STOP_LINE_SETBACK: number = 0.62;
+/** A click farther from a junction does not mean its approach. */
+const MAXIMUM_JUNCTION_DISTANCE: number = 16;
 const MINIMUM_JUNCTION_ROADS: number = 3;
 
 /**
@@ -70,21 +86,29 @@ export function planTurnLaneEdit(
         segment.profile,
     );
     if (edit === 'remove') {
-        return current === null
-            ? reject(null)
-            : accept(
-                  segment,
-                  { ...current, hasLeft: false, hasRight: false },
-                  [0, 1],
-              );
+        if (current === null) return reject(null);
+        const plan: TurnLanePlan = createPlan(
+            segment,
+            { ...current, hasLeft: false, hasRight: false },
+            [0, 1],
+        );
+
+        return {
+            opposite: current.hasLeft
+                ? planOppositeLeftTurn(network, layout, graph, plan, false)
+                : null,
+            plan,
+            rejection: null,
+        };
     }
     const base = getBaseRoadProfile(segment.profile);
     if (!isTurnLaneBase(base)) return reject('unsupported-road');
 
-    const isForward: boolean =
+    const isForward: boolean | null =
         current === null
-            ? hit.progress >= 0.5
+            ? findApproachDirection(network, segment, hit.progress)
             : current.direction === 'forward';
+    if (isForward === null) return reject('no-junction');
     const parts: TurnLaneProfileParts = {
         base,
         direction: isForward ? 'forward' : 'backward',
@@ -94,20 +118,178 @@ export function planTurnLaneEdit(
     if (createTurnLaneProfile(parts) === segment.profile) return reject(null);
 
     const nodeId: string = getApproachNodeId(segment, parts);
-    if (
-        (calculateNodeDegrees(network).get(nodeId) ?? 0) <
-        MINIMUM_JUNCTION_ROADS
-    ) {
-        return reject('no-junction');
-    }
     if (!findTurns(graph, segment.id, nodeId).has(edit)) {
         return reject('no-turn');
     }
-    if (current !== null) return accept(segment, parts, [0, 1]);
+    const range =
+        current === null
+            ? getTurnLaneRange(network, layout, segment, isForward)
+            : ([0, 1] as const);
+    if (range === null) return reject('no-room');
+    const plan: TurnLanePlan = createPlan(segment, parts, range);
 
-    const range = getTurnLaneRange(network, layout, segment, isForward);
+    return {
+        opposite:
+            edit === 'left'
+                ? planOppositeLeftTurn(network, layout, graph, plan, true)
+                : null,
+        plan,
+        rejection: null,
+    };
+}
 
-    return range === null ? reject('no-room') : accept(segment, parts, range);
+/**
+ * Returns the direction towards the nearest junction of a road, or null when
+ * none is near.
+ */
+function findApproachDirection(
+    network: RoadNetwork,
+    segment: RoadSegment,
+    progress: number,
+): boolean | null {
+    const points = resolveRoadSegmentPoints(network, segment);
+    if (points === null) return null;
+    const degrees = calculateNodeDegrees(network);
+    const length: number = calculateRoadSegmentPathLength(segment, points);
+    const position: number = calculateRoadDistanceAtProgress(
+        segment,
+        points,
+        progress,
+    );
+    const ends = [
+        {
+            distance: position,
+            isForward: false,
+            nodeId: segment.startNodeId,
+        },
+        {
+            distance: length - position,
+            isForward: true,
+            nodeId: segment.endNodeId,
+        },
+    ]
+        .filter(
+            ({ distance, nodeId }) =>
+                distance <= MAXIMUM_JUNCTION_DISTANCE &&
+                (degrees.get(nodeId) ?? 0) >= MINIMUM_JUNCTION_ROADS,
+        )
+        .sort((first, second) => first.distance - second.distance);
+
+    return ends.at(0)?.isForward ?? null;
+}
+
+/**
+ * Plans a left-turn lane for the traffic that comes from the road straight
+ * ahead, or its removal. Returns null when that road needs no change.
+ */
+function planOppositeLeftTurn(
+    network: RoadNetwork,
+    layout: RoadRenderLayout,
+    graph: LaneGraph,
+    { nodeId, segment }: TurnLanePlan,
+    hasLeft: boolean,
+): TurnLanePlan | null {
+    const connections = graph.candidateConnections ?? graph.connections;
+    const segmentIds: ReadonlyMap<string, string> = new Map(
+        graph.lanes.map(({ id, segmentId }) => [id, segmentId]),
+    );
+    const connection: LaneConnection | undefined = connections.find(
+        (candidate) =>
+            candidate.nodeId === nodeId &&
+            candidate.movement === 'straight' &&
+            segmentIds.get(candidate.sourceLaneId) === segment.id,
+    );
+    const opposite: RoadSegment | undefined = network.segments.find(
+        ({ id }) =>
+            connection !== undefined &&
+            id === segmentIds.get(connection.targetLaneId),
+    );
+    if (opposite === undefined) return null;
+    const base = getBaseRoadProfile(opposite.profile);
+    const isForward: boolean = opposite.endNodeId === nodeId;
+    const direction = isForward ? 'forward' : 'backward';
+    const current: TurnLaneProfileParts | null = getTurnLaneProfileParts(
+        opposite.profile,
+    );
+    if (
+        !isTurnLaneBase(base) ||
+        (current !== null && current.direction !== direction) ||
+        (current?.hasLeft ?? false) === hasLeft ||
+        (hasLeft && !findTurns(graph, opposite.id, nodeId).has('left'))
+    ) {
+        return null;
+    }
+    const range =
+        current === null
+            ? getTurnLaneRange(network, layout, opposite, isForward)
+            : ([0, 1] as const);
+
+    return range === null
+        ? null
+        : createPlan(
+              opposite,
+              {
+                  base,
+                  direction,
+                  hasLeft,
+                  hasRight: current?.hasRight === true,
+              },
+              range,
+          );
+}
+
+/**
+ * Makes a short wide road longer, so that a turn lane fits. The road that
+ * continues it away from the junction becomes as wide for a distance. Returns
+ * null when no narrower road continues it.
+ */
+export function extendTurnLaneRoad(
+    network: RoadNetwork,
+    point: RoadPoint,
+    distance: number,
+): RoadNetwork | null {
+    const hit = findNearestRoadSegment(network, point);
+    const segment: RoadSegment | undefined = network.segments.find(
+        ({ id }) => id === hit?.segmentId,
+    );
+    if (hit === null || segment?.profile !== 'four-lane') return null;
+    const isForward: boolean | null = findApproachDirection(
+        network,
+        segment,
+        hit.progress,
+    );
+    if (isForward === null) return null;
+    const nodeId: string = isForward ? segment.startNodeId : segment.endNodeId;
+    const neighbours: readonly RoadSegment[] = network.segments.filter(
+        ({ endNodeId, id, startNodeId }) =>
+            id !== segment.id &&
+            (startNodeId === nodeId || endNodeId === nodeId),
+    );
+    const neighbour: RoadSegment | undefined = neighbours.at(0);
+    if (neighbours.length !== 1 || neighbour?.profile !== 'two-lane') {
+        return null;
+    }
+    const points = resolveRoadSegmentPoints(network, neighbour);
+    if (points === null) return null;
+    const length: number = calculateRoadSegmentPathLength(neighbour, points);
+    if (length <= distance) return null;
+    const change = changeRoadRangeProfile(
+        network,
+        neighbour.id,
+        neighbour.startNodeId === nodeId
+            ? [0, getRoadProgressAtDistance(neighbour, points, distance)]
+            : [
+                  getRoadProgressAtDistance(
+                      neighbour,
+                      points,
+                      length - distance,
+                  ),
+                  1,
+              ],
+        segment.profile,
+    );
+
+    return change.success ? change.network : null;
 }
 
 /**
@@ -128,7 +310,7 @@ export function findUnusedTurnLanes(
             (degrees.get(nodeId) ?? 0) < MINIMUM_JUNCTION_ROADS
                 ? new Set()
                 : findTurns(graph, segment.id, nodeId);
-        const { plan } = accept(
+        const plan: TurnLanePlan = createPlan(
             segment,
             {
                 ...parts,
@@ -138,7 +320,7 @@ export function findUnusedTurnLanes(
             [0, 1],
         );
 
-        return plan === null || plan.profile === segment.profile ? [] : [plan];
+        return plan.profile === segment.profile ? [] : [plan];
     });
 }
 
@@ -173,24 +355,21 @@ function isTurnLaneBase(profile: RoadProfile): profile is TurnLaneBaseProfile {
     return profile === 'two-lane' || profile === 'four-lane';
 }
 
-function accept(
+function createPlan(
     segment: RoadSegment,
     parts: TurnLaneProfileParts,
     range: TurnLanePlan['range'],
-): TurnLanePlanResult {
+): TurnLanePlan {
     return {
-        plan: {
-            nodeId: getApproachNodeId(segment, parts),
-            profile: createTurnLaneProfile(parts),
-            range,
-            segment,
-        },
-        rejection: null,
+        nodeId: getApproachNodeId(segment, parts),
+        profile: createTurnLaneProfile(parts),
+        range,
+        segment,
     };
 }
 
 function reject(rejection: TurnLaneRejection | null): TurnLanePlanResult {
-    return { plan: null, rejection };
+    return { opposite: null, plan: null, rejection };
 }
 
 function getApproachNodeId(

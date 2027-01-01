@@ -34,7 +34,8 @@ Not implemented:
 
 `getSceneryRole` derives the role from the category of the kind.
 A building on a larger site can have separate bounds for the structure, so the
-parking of a shop is protected but is not treated as a wall.
+parking of a shop or the yard of the fire station is protected but is not treated
+as a wall.
 
 ## Road validation
 

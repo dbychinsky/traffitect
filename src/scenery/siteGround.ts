@@ -6,8 +6,7 @@ import {
 import {
     FIRE_REAR_DEPTH,
     FIRE_SITE_DEPTH,
-    FIRE_STATION_BUILDING_X,
-    FIRE_STATION_BUILDING_Z,
+    FIRE_STATION_BUILDING,
     FIRE_YARD_BOUNDS,
     FIRE_YARD_DRIVEWAY_WIDTH,
     FIRE_YARD_DRIVEWAY_X,
@@ -291,14 +290,7 @@ function createFireStationGround(): SiteGround {
                 right,
             },
         ],
-        covered: [
-            {
-                back: FIRE_STATION_BUILDING_Z + 1.9,
-                front: FIRE_STATION_BUILDING_Z - 1.9,
-                left: FIRE_STATION_BUILDING_X - 2.8,
-                right: FIRE_STATION_BUILDING_X + 2.8,
-            },
-        ],
+        covered: [FIRE_STATION_BUILDING],
         entrances: [createThroat(driveway, front)],
     };
 }
