@@ -47,6 +47,13 @@ A crossing, a bench, flower tubs, bollards, and two lamps are on the parking sid
 Roadside planting is adaptive and does not add a decorative street lamp.
 The loading area and carts are visual scenery, not delivery or shopping systems.
 
+Local shops have awnings of painted metal with standing seams, and each window
+shows the goods of its shop: washing machines, flowers, chairs, or bread.
+Light boards, a barber pole, tall planters, and a flower box tell the fronts apart.
+`localShopDetails.ts` contains these parts; the small ones appear only near the
+camera.
+The hardware store and the pharmacy use the same awnings and planters.
+
 Farm Supply retains the metal-panel store architecture with a detailed roof,
 gutters, and a wheat sign.
 Its seven front spaces include a wider manoeuvring aisle for pickups.

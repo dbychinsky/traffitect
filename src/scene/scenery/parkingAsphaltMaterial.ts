@@ -1,13 +1,9 @@
-import { MeshStandardMaterial } from 'three';
-import { asphaltNormalScale, asphaltTint } from '#/scene/roads/asphaltTexture';
+import { MeshLambertMaterial } from 'three';
+import { asphaltTint } from '#/scene/roads/asphaltTexture';
 import { asphaltTextures } from '#/scene/roads/sharedAsphaltTextures';
 
-/** Shares the road's asphalt maps with parking surfaces. */
-export const parkingAsphaltMaterial = new MeshStandardMaterial({
+/** Shares the road's asphalt with parking surfaces. */
+export const parkingAsphaltMaterial = new MeshLambertMaterial({
     color: asphaltTint,
     map: asphaltTextures.map,
-    normalMap: asphaltTextures.normalMap,
-    normalScale: asphaltNormalScale,
-    roughnessMap: asphaltTextures.roughnessMap,
-    roughness: 1,
 });

@@ -173,7 +173,7 @@ export function createGroceryWasteYard({
         ].flatMap(({ color, offset }) => [
             block(color, [0.28, 0.2, 0.38], [x, 0.16, z + offset]),
             block(
-                sceneColors.policeFascia,
+                sceneColors.sceneryFrame,
                 [0.3, 0.03, 0.4],
                 [x, 0.275, z + offset],
             ),

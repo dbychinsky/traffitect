@@ -21,7 +21,7 @@ const GROUND_TEXTURE_SEED: number = 0x7a11_0c3d;
 const MINIMUM_TONE: number = 0.87;
 const MAXIMUM_TONE: number = 1;
 /** Share of blue that dry patches lose, which makes them warmer. */
-const DRY_PATCH_WARMTH: number = 0.1;
+const DRY_PATCH_WARMTH: number = 0.05;
 
 /**
  * Generates seamless RGBA pixels with soft light and dry meadow patches.

@@ -228,8 +228,6 @@ function FixturePavement({
             <meshStandardMaterial
                 color={asphaltTint}
                 map={asphaltTextures.map}
-                normalMap={asphaltTextures.normalMap}
-                roughnessMap={asphaltTextures.roughnessMap}
                 side={DoubleSide}
             />
         </mesh>

@@ -8,6 +8,15 @@ import { createPlantingBed } from '#/scene/scenery/siteGroundGeometry';
 import type { SitePlanting } from '#/scenery/siteArea';
 import { sceneColors } from '#/shared/theme/colors';
 
+/** Few shrubs of a bed bloom, so the flowers stay an accent. */
+const BLOSSOM_TONES: readonly (string | undefined)[] = [
+    undefined,
+    sceneColors.blossomPink,
+    undefined,
+    undefined,
+    sceneColors.blossomCream,
+];
+
 /** Creates the beds, hedges, shrubs, and young trees of a site. */
 export function createSitePlanting({
     beds,
@@ -26,6 +35,7 @@ export function createSitePlanting({
                 look % 3 === 2
                     ? sceneColors.leafShrubLight
                     : sceneColors.leafShrub,
+                BLOSSOM_TONES[look % BLOSSOM_TONES.length],
             ),
         ),
         ...trees.flatMap(({ look, x, z }) =>

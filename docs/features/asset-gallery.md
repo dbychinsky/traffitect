@@ -57,7 +57,7 @@ A card keeps its choices until the page is closed.
 - `AssetPreview` renders an entry with the geometry, materials, and components of
   the game.
   Roads are small sample networks that the road renderer of the game draws.
-- Parking and paved station entrances use the road asphalt textures in both the
+- Parking and paved station entrances use the road asphalt texture in both the
   gallery and the map.
   Their markings and other scenery remain separate from the textured layer.
 - Station flags hang and ripple on the map and are still in gallery pictures.

@@ -16,8 +16,6 @@ import {
     useResourceDisposal,
 } from '#/scene/useResourceDisposal';
 
-const ROADSIDE_ROUGHNESS: number = 0.88;
-
 interface RoadsideSurfaceMeshProps {
     readonly layout: RoadPavementLayout;
     readonly treatment: RoadsideTreatment;
@@ -55,7 +53,7 @@ export function RoadsideSurfaceMesh({
 
     return (
         <mesh geometry={geometry} receiveShadow>
-            <meshStandardMaterial
+            <meshLambertMaterial
                 attach={`material-${ROADSIDE_TOP_MATERIAL_INDEX}`}
                 color={
                     isSidewalk
@@ -63,10 +61,9 @@ export function RoadsideSurfaceMesh({
                         : sceneColors.roadCurbTop
                 }
                 map={isSidewalk ? textures.sidewalk : textures.curb}
-                roughness={ROADSIDE_ROUGHNESS}
                 side={DoubleSide}
             />
-            <meshStandardMaterial
+            <meshLambertMaterial
                 attach={`material-${ROADSIDE_FACE_MATERIAL_INDEX}`}
                 color={
                     isSidewalk
@@ -74,7 +71,6 @@ export function RoadsideSurfaceMesh({
                         : sceneColors.roadCurbFace
                 }
                 map={textures.curb}
-                roughness={ROADSIDE_ROUGHNESS}
                 side={DoubleSide}
             />
         </mesh>

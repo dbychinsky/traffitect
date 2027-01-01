@@ -34,6 +34,15 @@ import {
     createWalls,
     measure,
 } from '#/scene/scenery/localBusinessParts';
+import {
+    createBarberPole,
+    createEntrancePlanter,
+    createFlowerBox,
+    createMetalAwning,
+    createSiding,
+    createWindowGoods,
+    type ShopWindowGoods,
+} from '#/scene/scenery/localShopDetails';
 import { createLettering } from '#/scene/scenery/signLettering';
 import {
     createBusinessGround,
@@ -58,7 +67,6 @@ import {
     createWallLamp,
     placeOnWall,
 } from '#/scene/scenery/shoppingCenterFacade';
-import { createPlanter } from '#/scene/scenery/shoppingCenterGeometry';
 import { createBench } from '#/scene/scenery/streetFurniture';
 import {
     BUSINESS_WALKWAY_DEPTH,
@@ -83,17 +91,19 @@ import { sceneColors } from '#/shared/theme/colors';
 type Parts = readonly BufferGeometry[];
 
 const {
-    policeFascia: DARK,
+    sceneryFrame: DARK,
     sceneryBrick: BRICK,
     sceneryBrickBrown: BRICK_BROWN,
     sceneryBrickPale: BRICK_PALE,
     sceneryCanvasGreen: CANVAS_GREEN,
     sceneryCanvasRed: CANVAS_RED,
+    sceneryCanvasTan: CANVAS_TAN,
     sceneryConcrete: CONCRETE,
     sceneryPanelGreen: PANEL_GREEN,
     sceneryPanelSlate: PANEL_SLATE,
     sceneryPlaster: PLASTER,
     sceneryRoofBrown: ROOF_BROWN,
+    sceneryRoofSeam: ROOF_SEAM,
     sceneryRoofSlate: ROOF_SLATE,
     scenerySoil: GOODS,
     sceneryStone: STONE,
@@ -105,6 +115,11 @@ const {
 
 /** Height of the flat roof surface below the top of its low wall. */
 const ROOF_DROP: number = 0.085;
+/** Places of the seams along a metal roof. */
+const FARM_SEAMS: readonly number[] = [-0.9, -0.3, 0.3, 0.9];
+const METAL_ROOF_SEAMS: readonly number[] = [
+    -1.05, -0.75, -0.45, -0.15, 0.15, 0.45, 0.75, 1.05,
+];
 const DINER_TABLE_ROW_OFFSET: number = 0.22;
 const DINER_TABLE_COLUMNS: readonly number[] = [1.55, 2.18];
 const RESTAURANT_TABLE_COLUMNS: readonly number[] = [1.7, 2.42];
@@ -406,7 +421,8 @@ export function createPharmacy(variant: number): BufferGeometry {
         ...createVent(-2.1, 0.9, 0.2),
         ...createBench(-2.2, area.front - 0.26),
         createLitterBin(-1.85, area.front - 0.24),
-        ...createPlanter(tower.left - 0.16, area.front - 0.12, 1),
+        ...createEntrancePlanter(tower.left - 0.14, area.front - 0.12),
+        ...createFlowerBox(-0.95, area.front - 0.14),
     ]);
 }
 
@@ -623,9 +639,13 @@ export function createHardwareStore(variant: number): BufferGeometry {
             span: width + 0.14,
         }),
         // Seams of the metal roof.
-        ...[-0.9, -0.3, 0.3, 0.9].flatMap((offset) =>
+        ...(isFarm ? FARM_SEAMS : METAL_ROOF_SEAMS).flatMap((offset) =>
             [-1, 1].map((side) =>
-                box(CONCRETE, [1.6, 0.016, 0.016], [0, 0, 0])
+                box(
+                    isFarm ? CONCRETE : ROOF_SEAM,
+                    [1.6, 0.016, 0.016],
+                    [0, 0, 0],
+                )
                     .rotateZ(-side * Math.atan2(0.36, (width + 0.14) / 2))
                     .translate(
                         x + (side * (width + 0.14)) / 4,
@@ -659,7 +679,7 @@ export function createHardwareStore(variant: number): BufferGeometry {
                     createGlassDoor(doorX, 0.24),
                 ),
                 // Sloped roof of metal along the front.
-                ...createClothAwning(roof, [0, 0.62], 1.9, 0.36),
+                ...createMetalAwning(roof, [0, 0.62], 1.9, 0.36),
                 ...[-0.9, 0.9].map((postX) =>
                     block(WOOD_DARK, [0.05, 0.54, 0.05], [postX, 0.31, -0.32]),
                 ),
@@ -697,7 +717,17 @@ export function createHardwareStore(variant: number): BufferGeometry {
             [x, area.back],
         ),
         ...[-0.35, 0.65].flatMap((ventZ) => createVent(x, 1.04, ventZ)),
-        ...(isFarm ? [] : createTimberYard(TIMBER_YARD)),
+        ...(isFarm
+            ? []
+            : [
+                  ...createTimberYard(TIMBER_YARD),
+                  ...[-0.3, 0.3].flatMap((planterX) =>
+                      createEntrancePlanter(
+                          pathX + planterX,
+                          area.front - 0.16,
+                      ),
+                  ),
+              ]),
         // Goods beside the door.
         ...[-0.36, 2.0].flatMap((goodsX, index) =>
             createDisplay(goodsX, area.front - 0.2, index + 1),
@@ -718,6 +748,7 @@ export function createHardwareStore(variant: number): BufferGeometry {
 
 interface ShopUnit {
     readonly awning: string;
+    readonly goods: ShopWindowGoods;
     /** Height of the front; neighbours differ. */
     readonly height: number;
     readonly name: string;
@@ -729,20 +760,21 @@ export function createLocalShops(variant: number): BufferGeometry {
     const units: readonly ShopUnit[] = (
         [
             [
-                [BRICK, 0.94, 'BAKERY', CANVAS_RED],
-                [PLASTER, 0.82, 'BARBER', ROOF_SLATE],
-                [BRICK_BROWN, 1.0, 'FLORIST', CANVAS_GREEN],
-                [PANEL_GREEN, 0.86, 'LAUNDRY', ROOF_BROWN],
+                [BRICK, 0.94, 'BAKERY', CANVAS_TAN, 'bread'],
+                [PLASTER, 0.82, 'BARBER', DARK, 'chairs'],
+                [BRICK, 1.0, 'FLORIST', CANVAS_GREEN, 'flowers'],
+                [PANEL_GREEN, 0.86, 'LAUNDRY', ROOF_SLATE, 'laundry'],
             ],
             [
-                [PANEL_SLATE, 0.94, 'BOOKS', CANVAS_GREEN],
-                [BRICK_PALE, 0.82, 'DELI', CANVAS_RED],
-                [WOOD, 1.0, 'GIFTS', ROOF_SLATE],
-                [BRICK, 0.86, 'SALON', ROOF_BROWN],
+                [PANEL_SLATE, 0.94, 'BOOKS', CANVAS_GREEN, 'books'],
+                [BRICK_PALE, 0.82, 'DELI', CANVAS_RED, 'bread'],
+                [WOOD, 1.0, 'GIFTS', ROOF_SLATE, 'flowers'],
+                [BRICK, 0.86, 'SALON', ROOF_BROWN, 'chairs'],
             ],
         ] as const
-    )[variant].map(([wall, height, name, awning]) => ({
+    )[variant].map(([wall, height, name, awning, goods]) => ({
         awning,
+        goods,
         height,
         name,
         wall,
@@ -787,7 +819,7 @@ export function createLocalShops(variant: number): BufferGeometry {
         ...placeOnWall(
             [
                 ...createStorefront(-0.42, 0.5, 0.4),
-                ...createClothAwning(units[3].awning, [-0.42, 0.6], 0.6, 0.2),
+                ...createMetalAwning(units[3].awning, [-0.42, 0.6], 0.6, 0.2),
                 ...createWallLamp(0),
                 ...createOfficeWindow(0.4, 0.42, [0.32, 0.22]),
             ],
@@ -796,17 +828,17 @@ export function createLocalShops(variant: number): BufferGeometry {
         ),
         ...createBench(x - share / 2 - 0.62, area.front - 0.3),
         ...createBench(x + share - 0.1, area.front - 0.3),
-        ...[area.left + 0.16, x + 0.02, area.right - 0.16].flatMap(
-            (planterX, index) =>
-                createPlanter(planterX, area.front - 0.16, index),
+        ...[x - share - 0.1, x + 0.02, x + share + 0.12].flatMap((planterX) =>
+            createEntrancePlanter(planterX, area.front - 0.14),
         ),
+        ...createFlowerBox(area.right - 0.2, area.front - 0.15),
         createLitterBin(x + share * 0.5, area.front - 0.32),
     ]);
 }
 
 /** Creates the front of one shop with its middle at zero. */
 function createShopUnit(
-    { awning, height, name, wall }: ShopUnit,
+    { awning, goods, height, name, wall }: ShopUnit,
     index: number,
     width: number,
 ): Parts {
@@ -840,11 +872,23 @@ function createShopUnit(
                   ),
               ]
             : []),
-        ...createStorefront(-doorSide * 0.17, 0.64, 0.4),
-        ...createGlassDoor(doorSide * 0.4, 0.22),
+        // A narrow band of stone below the top, or boards on a light front.
         ...(index % 2 === 0
-            ? createClothAwning(awning, [0, 0.58], width - 0.2, 0.26)
-            : createCanopy(0, 0.58, width - 0.2, 0.22)),
+            ? [
+                  box(
+                      CONCRETE,
+                      [width - 0.01, 0.022, 0.03],
+                      [0, height - 0.075, 0],
+                  ),
+              ]
+            : createSiding(wall, width - 0.012, [0.14, height - 0.03])),
+        ...createStorefront(-doorSide * 0.17, 0.64, 0.4),
+        ...createWindowGoods(goods, -doorSide * 0.17, 0.64),
+        ...createGlassDoor(doorSide * 0.4, 0.22),
+        ...createMetalAwning(awning, [0, 0.58], width - 0.16),
+        ...(name === 'BARBER'
+            ? createBarberPole((doorSide * width) / 2 - doorSide * 0.05, 0.36)
+            : []),
         ...createShopSign(name, [0, 0.7], 0.72, 1.1),
         ...createWallLamp((-doorSide * width) / 2 + doorSide * 0.09, 0.48),
     ];

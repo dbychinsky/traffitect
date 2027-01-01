@@ -10,8 +10,8 @@ import {
 } from '#/scene/shadowView';
 import { sceneColors } from '#/shared/theme/colors';
 
-const SKY_INTENSITY: number = 1.5;
-const SUN_INTENSITY: number = 2;
+const SKY_INTENSITY: number = 1.7;
+const SUN_INTENSITY: number = 1.85;
 const DESKTOP_SHADOW_MAP_SIZE: number = 2048;
 const MOBILE_SHADOW_MAP_SIZE: number = 1024;
 
@@ -92,7 +92,7 @@ export function SceneLighting(): ReactElement {
                 shadow-camera-far={SHADOW_CAMERA_DEPTH}
                 shadow-camera-near={0.1}
                 shadow-mapSize={[maximumMapSize, maximumMapSize]}
-                shadow-radius={2.5}
+                shadow-radius={3.5}
                 target={target}
             />
             <primitive object={target} />

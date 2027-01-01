@@ -43,29 +43,26 @@ const { barkBirch, barkBrown, barkGray } = sceneColors;
 /** Number of branches that reach from the trunk into the crown. */
 const BRANCH_COUNT: number = 8;
 
-/** Many small leaves on one closed crown. */
+/** Rounded masses of leaves on one closed crown. */
 const DENSE: Omit<CrownOptions, 'maximumRadius' | 'name' | 'tone'> = {
-    cardCounts: { 0: 230, 1: 72, 2: 12 },
-    cardSizes: { 0: 0.17, 1: 0.27, 2: 0.5 },
-    coreScale: 0.76,
-    picture: 'spray',
+    coreScale: 1.04,
+    tuftCounts: { 0: 42, 1: 24, 2: 7 },
+    tuftSizes: { 0: 0.33, 1: 0.4, 2: 0.6 },
 };
-/** Separate layers of leaves with branches between them. */
+/** Separate masses of leaves with branches between them. */
 const AIRY: typeof DENSE = {
-    cardCounts: { 0: 230, 1: 64, 2: 12 },
-    cardSizes: { 0: 0.17, 1: 0.27, 2: 0.5 },
-    coreScale: 0.62,
+    coreScale: 1.04,
     isAiry: true,
-    picture: 'spray',
+    tuftCounts: { 0: 42, 1: 30, 2: 7 },
+    tuftSizes: { 0: 0.27, 1: 0.34, 2: 0.58 },
 };
-/** Small leaves that hang from thin twigs. */
+/** Small tufts that hang from thin twigs. */
 const HANGING: typeof DENSE = {
     ...AIRY,
-    cardCounts: { 0: 230, 1: 66, 2: 12 },
-    cardSizes: { 0: 0.165, 1: 0.25, 2: 0.42 },
-    coreScale: 0.5,
+    coreScale: 1.02,
     droop: 0.75,
-    picture: 'fine',
+    tuftCounts: { 0: 21, 1: 24, 2: 7 },
+    tuftSizes: { 0: 0.25, 1: 0.27, 2: 0.44 },
 };
 
 /**
@@ -297,9 +294,9 @@ export const YOUNG_TREE_SHAPE: TreeShape = createTree(
     },
     {
         ...DENSE,
-        cardCounts: { 0: 110, 1: 34, 2: 8 },
-        cardSizes: { 0: 0.14, 1: 0.21, 2: 0.32 },
         maximumRadius: 0.205,
+        tuftCounts: { 0: 26, 1: 16, 2: 5 },
+        tuftSizes: { 0: 0.21, 1: 0.26, 2: 0.38 },
     },
     { lean: 0.008, trunkHeight: 0.6, trunkRadius: 0.026 },
 );

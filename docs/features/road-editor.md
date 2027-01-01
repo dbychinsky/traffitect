@@ -410,19 +410,18 @@ through traffic moves sideways by half a lane inside the intersection, and dotte
 lines lead it.
 
 Committed road surfaces use the scanned `Clean Asphalt` material from Poly Haven
-(CC0), stored as 2K JPG colour, OpenGL normal, and roughness maps in
-`public/textures/asphalt/`.
-The maps tile every 2.1 scene units (about 12 m, since one unit is about
+(CC0), stored as a 2K JPG colour map in `public/textures/asphalt/`.
+The map tiles every 2.1 scene units (about 12 m, since one unit is about
 5.85 m), so the scanned grain is magnified compared with real asphalt.
-They use mipmaps with anisotropic filtering.
+It uses mipmaps with anisotropic filtering.
 The `roadAsphaltTint` scene colour token tints the colour map.
 The scan is very dark, so `ASPHALT_BRIGHTNESS` in
 `src/scene/roads/asphaltTexture.ts` multiplies the tint above white to reach a
 mid-grey road; raise or lower it to adjust the road brightness.
-`asphaltNormalScale` softens the scanned relief.
+The surface is matte and has no relief or gloss.
 Blueprint previews remain untextured and use the `road` colour token.
-Limitations: the textures load asynchronously, so road surfaces render without
-detail for a moment after start-up; the maps add about 10 MB to the repository;
+Limitations: the texture loads asynchronously, so road surfaces render without
+detail for a moment after start-up; the map is about 3.3 MB;
 the short tile can repeat visibly on very large paved areas.
 Sidewalks and curbs use procedural textures generated in code.
 Sidewalk tops show long paving slabs.

@@ -15,7 +15,7 @@ import { sceneColors } from '#/shared/theme/colors';
 type Parts = readonly BufferGeometry[];
 
 const {
-    policeFascia: DARK,
+    sceneryFrame: DARK,
     sceneryConcrete: CONCRETE,
     serviceMetal: METAL,
 } = sceneColors;

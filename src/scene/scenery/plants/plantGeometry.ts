@@ -4,6 +4,7 @@ import {
     createConifer,
     createCrown,
     createHedgeFoliage,
+    type CrownOptions,
 } from '#/scene/scenery/plants/plantFoliage';
 import { createTreeWood } from '#/scene/scenery/plants/plantWood';
 import {
@@ -22,14 +23,8 @@ type Parts = readonly BufferGeometry[];
 /** Leaves of a single plant get their tone from its instance. */
 const NEUTRAL: string = '#ffffff';
 const HEDGE_HEIGHT: number = 0.2;
-const {
-    barkBrown,
-    leafAutumnGold,
-    leafAutumnRust,
-    leafHedge,
-    leafLinden,
-    leafShrub,
-} = sceneColors;
+const { barkBrown, leafFresh, leafHedge, leafLinden, leafOak, leafShrub } =
+    sceneColors;
 
 /** Creates the parts of a plant that stands on the map as one object. */
 export const PLANT_BUILDERS: Readonly<
@@ -93,23 +88,26 @@ function createShrub(variant: number): Parts {
                   { center: [0.08, 0.08, 0.05], radii: [0.08, 0.08, 0.08] },
               ],
         {
-            cardCounts: { 0: 90, 1: 28, 2: 5 },
-            cardSizes: { 0: 0.115, 1: 0.17, 2: 0.22 },
-            coreScale: 0.84,
+            coreScale: 1.04,
             maximumRadius: 0.2,
             name: `shrub:${variant}`,
-            picture: 'fine',
             tone: NEUTRAL,
+            tuftCounts: { 0: 18, 1: 12, 2: 4 },
+            tuftSizes: { 0: 0.17, 1: 0.2, 2: 0.27 },
         },
     );
 }
 
-/** Creates a round clipped bush; the size changes along a row. */
+/**
+ * Creates a round clipped bush; the size changes along a row. It blooms in a
+ * given colour.
+ */
 export function createBush(
     x: number,
     z: number,
     index: number,
     tone: string = leafShrub,
+    blossomTone?: string,
 ): Parts {
     const size: number = [1, 0.84, 1.1, 0.92][index % 4];
 
@@ -125,15 +123,20 @@ export function createBush(
             },
         ],
         {
-            cardCounts: { 0: 48, 1: 14, 2: 3 },
-            cardSizes: { 0: 0.1, 1: 0.15, 2: 0.2 },
-            coreScale: 0.86,
+            blossom: describeBlossom(blossomTone),
+            coreScale: 1.04,
             maximumRadius: 0.17,
             name: `bush:${index}`,
-            picture: 'fine',
             tone,
+            tuftCounts: { 0: 12, 1: 8, 2: 3 },
+            tuftSizes: { 0: 0.16, 1: 0.19, 2: 0.24 },
         },
     ).map((part) => part.translate(x, 0, z));
+}
+
+/** Describes a plant that blooms in a colour, or not at all. */
+function describeBlossom(tone: string | undefined): CrownOptions['blossom'] {
+    return tone === undefined ? undefined : { share: 0.9, tone };
 }
 
 /** Creates the leaves of a small plant in a pot or a narrow bed. */
@@ -141,10 +144,11 @@ export function createPottedPlant(
     center: Vector,
     size: Vector,
     tone: string = leafShrub,
+    blossomTone?: string,
 ): Parts {
     const [width, height, depth] = size;
     // A tall plant needs more leaves.
-    const count: number = Math.round(20 * Math.max(height / width, 1));
+    const count: number = Math.round(8 * Math.max(height / width, 1));
 
     return createCrown(
         [
@@ -154,17 +158,17 @@ export function createPottedPlant(
             },
         ],
         {
-            cardCounts: { 0: count, 1: Math.ceil(count / 3), 2: 4 },
-            cardSizes: {
-                0: width * 0.5,
-                1: width * 0.8,
-                2: width,
-            },
-            coreScale: 0.84,
+            blossom: describeBlossom(blossomTone),
+            coreScale: 1.04,
             maximumRadius: Math.max(width, depth) * 0.56,
             name: 'potted-plant',
-            picture: 'fine',
             tone,
+            tuftCounts: { 0: count, 1: Math.ceil(count / 2), 2: 4 },
+            tuftSizes: {
+                0: width * 0.78,
+                1: width * 0.95,
+                2: width,
+            },
         },
     ).map((part) => part.translate(center[0], 0, center[2]));
 }
@@ -179,7 +183,7 @@ export function createTree(
     return createTreeParts(
         YOUNG_TREE_SHAPE,
         `young-tree:${variant}`,
-        [leafLinden, leafAutumnRust, leafAutumnGold][variant],
+        [leafLinden, leafOak, leafFresh][variant],
     ).map((part) => part.scale(scale, scale, scale).translate(x, 0, z));
 }
 

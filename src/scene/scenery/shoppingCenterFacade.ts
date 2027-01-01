@@ -18,7 +18,7 @@ type Parts = readonly BufferGeometry[];
 export type Facing = 'back' | 'front' | 'left' | 'right';
 
 const {
-    policeFascia: FRAME,
+    sceneryFrame: FRAME,
     sceneryConcrete: CONCRETE,
     sceneryGlass: GLASS,
     sceneryTrim: TRIM,

@@ -55,7 +55,7 @@ type Parts = readonly BufferGeometry[];
 const {
     depotRoof: CONTAINER,
     foliageTrunk: WOOD,
-    policeFascia: DARK,
+    sceneryFrame: DARK,
     roadMarking: LINE,
     sceneryAccessibleParking: ACCESSIBLE,
     sceneryConcrete: CONCRETE,

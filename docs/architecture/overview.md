@@ -74,7 +74,7 @@ vehicle data.
 - `src/scene/roads/RoadNetwork.tsx` renders committed and preview road surfaces.
   `src/scene/roads/roadRenderGeometry.ts` owns Three.js mesh builders,
   keeping rendering geometry separate from React composition.
-  `src/scene/roads/asphaltTexture.ts` loads the asphalt texture maps from
+  `src/scene/roads/asphaltTexture.ts` loads the asphalt colour map from
   `public/textures/asphalt/` and defines their world-space tile size.
   `src/scene/roads/roadNetworkSceneHelpers.ts` owns pure preview, marking-group,
   and label-position helpers used by the R3F composition.

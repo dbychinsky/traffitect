@@ -49,15 +49,6 @@ const TONES: Readonly<
     },
 };
 
-/**
- * Share of the plants on a map that have already turned. Maps show the end of
- * summer, when maples are the first.
- */
-const TURNED_SHARES: Partial<Record<PlantKind, number>> = {
-    'birch-tree': 0.12,
-    'maple-tree': 0.6,
-    'round-tree': 0.05,
-};
 /** No plant is wider than its model, which fits into its footprint. */
 const MINIMUM_WIDTH: number = 0.85;
 const HEIGHT_RANGE: readonly [minimum: number, maximum: number] = [0.88, 1.14];
@@ -85,7 +76,7 @@ export function getPlantTone(
 }
 
 /**
- * Returns the proportions and the tone of a plant on a map.
+ * Returns the proportions and the tone of a plant on a map, which shows summer.
  *
  * They depend only on the id, so a plant looks the same every time. The pieces
  * of a hedge stay equal, because they form one object for the player.
@@ -100,8 +91,6 @@ export function getPlantLook(id: string, kind: PlantKind): PlantLook {
     const pick = (name: string): number => getNoise(`${id}:${name}`);
     const width: number = MINIMUM_WIDTH + (1 - MINIMUM_WIDTH) * pick('width');
     const [minimum, maximum] = HEIGHT_RANGE;
-    const season: PlantSeason =
-        pick('season') < (TURNED_SHARES[kind] ?? 0) ? 'autumn' : 'summer';
 
     return {
         scale: new Vector3(
@@ -111,7 +100,7 @@ export function getPlantLook(id: string, kind: PlantKind): PlantLook {
         ),
         tone: getPlantTone(
             kind,
-            season,
+            'summer',
             Math.floor(pick('tone') * 6),
         ).multiplyScalar(1 + (pick('brightness') - 0.5) * BRIGHTNESS_RANGE),
     };

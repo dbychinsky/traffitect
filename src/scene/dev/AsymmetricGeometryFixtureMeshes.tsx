@@ -132,11 +132,9 @@ function RoadSectionMeshes({ section }: RoadSectionMeshesProps): ReactElement {
                 <meshStandardMaterial
                     color={asphaltTint}
                     map={asphaltTextures.map}
-                    normalMap={asphaltTextures.normalMap}
                     polygonOffset
                     polygonOffsetFactor={-1}
                     polygonOffsetUnits={-1}
-                    roughnessMap={asphaltTextures.roughnessMap}
                     side={DoubleSide}
                 />
             </mesh>
@@ -268,11 +266,9 @@ function RoadEndCapMesh({
             <meshStandardMaterial
                 color={asphaltTint}
                 map={asphaltTextures.map}
-                normalMap={asphaltTextures.normalMap}
                 polygonOffset
                 polygonOffsetFactor={-1}
                 polygonOffsetUnits={-1}
-                roughnessMap={asphaltTextures.roughnessMap}
                 side={DoubleSide}
             />
         </mesh>
@@ -345,11 +341,9 @@ function JunctionMesh({ junction }: JunctionMeshProps): ReactElement {
             <meshStandardMaterial
                 color={asphaltTint}
                 map={asphaltTextures.map}
-                normalMap={asphaltTextures.normalMap}
                 polygonOffset={surfaceRendering.shouldUsePolygonOffset}
                 polygonOffsetFactor={-1}
                 polygonOffsetUnits={-1}
-                roughnessMap={asphaltTextures.roughnessMap}
                 side={DoubleSide}
             />
         </mesh>

@@ -1,8 +1,9 @@
 # Plants
 
-Trees, shrubs, and hedges follow one direction, Stylized Naturalism: natural
-shapes with small leaves, soft shade inside the crown, and as much detail as the
-buildings beside them.
+Trees, shrubs, and hedges belong to a stylized architectural miniature: natural
+shapes, crowns from rounded masses of leaves, soft shade between them, and as much
+detail as the buildings beside them.
+Single leaves are painted and never stand out as noise.
 
 ## Species
 
@@ -12,7 +13,7 @@ buildings beside them.
 | Maple          | Broad and low, airy for the second shape  | Dome, flat layers on long branches, uneven dome       |
 | Birch          | Airy, with hanging twigs on a white trunk | Slender, two trunks, leaning                          |
 | Conifer        | Tiers of boughs around a dark cone        | Spruce, slender fir, open pine with a visible trunk   |
-| Shrub          | Dense and low                             | Spreading, upright                                    |
+| Shrub          | Dense and low; a few bloom                | Spreading, upright                                    |
 | Hedge          | Clipped sides with a soft upper edge      | Two widths; the sites of buildings use the same hedge |
 
 - A dense crown is one soft volume.
@@ -30,61 +31,55 @@ buildings beside them.
 Every deciduous plant has green summer tones and muted autumn tones.
 Conifers and hedges stay green.
 
-Maps show the end of summer: most maples, some birches, and a few other trees have
-already turned.
-`TURNED_SHARES` in `plantLook.ts` contains the shares.
+Maps show summer.
+The autumn tones appear only as variants in the
+[asset gallery](./asset-gallery.md).
 There is no control that changes the season of a whole map.
 
 ## Rendering
 
 One plant is one instanced draw call with `plantMaterial`.
 
-- **Texture.** `plantTexture.ts` paints leaves, needles, and bark into one gray
-  texture of 1024 by 512 pixels.
-  The small leaves therefore cost no triangles.
+- **Crowns.** A closed core carries low domes, the tufts.
+  Each tuft shows a painted mass of leaves, and its edge stays close to the core, so
+  no loose strip appears beside the crown.
+  Tufts that look steeply down are left out, because the camera looks from above.
+- **Texture.** `plantTexture.ts` paints tufts, blossoms, boughs, leaves, and bark
+  into one gray texture of 1024 by 512 pixels.
   The smaller versions of the texture keep the density of the leaves, so a distant
   crown does not get thin.
 - **Colour.** The model contains the light and the shade, and the instance
   contains the tone.
   The bark ignores the tone.
   Another season needs no other model.
-- **Transparency.** Leaves are cut out of their cards. They are never blended or
-  sorted.
-  Cards that look away from the camera are not drawn, because their crown hides
-  them.
+- **Transparency.** The edges of tufts are cut out. They are never blended or
+  sorted, and only their outer side is drawn.
 - **Shadows.** A simple closed shape casts the shadow.
-  The cards do not take part, because a shadow map would need the texture for
+  The tufts do not take part, because a shadow map would need the texture for
   them.
 - **Levels.** Plants change to a simpler level earlier than other models
-  (`PLANT_DETAIL_LIMITS`), because overlapping cards cost more than their
+  (`PLANT_DETAIL_LIMITS`), because overlapping tufts cost more than their
   triangles.
 
 | Plant          | Triangles at levels 0, 1, 2 |
 | -------------- | --------------------------- |
-| Broadleaf tree | 976, 292, 52                |
-| Birch          | 1,080, 452, 52              |
+| Broadleaf tree | 1,010, 228, 48              |
+| Maple          | 902, 228, 48                |
+| Birch          | 1,008, 428, 56              |
 | Conifer        | 367, 98, 50                 |
-| Shrub          | 360, 136, 30                |
-| Hedge          | 162, 34, 22                 |
+| Shrub          | 296, 125, 32                |
+| Hedge          | 146, 34, 22                 |
+
+The table shows the first shape of each plant.
+A test limits every shape to 1,150 triangles at level 0.
 
 The plants on the site of a building are a part of its model.
 `createLodModel` separates them as `plants`, because they need `plantMaterial`.
 
 ### Measurement
 
-Frame times of New Town without traffic on 2027-01-01, compared with the former
-leaves from folded triangles (commit `9d22faf`).
-Both versions ran in turns in one browser, 1500 by 950 pixels, without a frame rate
-limit, in the development build.
-Values are medians of five runs.
-
-| Camera     | Before, ms | After, ms |
-| ---------- | ---------- | --------- |
-| Whole town | 6.5        | 7.0       |
-| Street     | 8.7        | 9.9       |
-| Close      | 6.6        | 7.4       |
-
-The map needs about 0.3 s more to open in the development build.
+[Visual style](../game-design/visual-style.md#art-direction-slice) contains the
+frame times of the current plants together with the other changes of that stage.
 
 ## Limitations
 

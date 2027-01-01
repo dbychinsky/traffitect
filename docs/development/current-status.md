@@ -2,12 +2,15 @@
 
 ## Checkpoint
 
-- Branch: `develop/022-road-service`.
-- Milestone: 022 Road Service, based on 021 Gameplay Scenario with experimental 021.4a Lane Change
+- Branch: `develop/023-art-direction`, based on `develop/022-road-service`.
+- Milestone: 023 Art Direction on top of 022 Road Service, based on 021 Gameplay Scenario with experimental 021.4a Lane Change
   Foundation, 021.4b marking eligibility, 021.4c turn planning, 021.4d
   discretionary passing, and 021.4e gameplay integration.
 - Handoff baseline: `a304b14` - Fix lane change trajectory visualization.
-- Current checkpoint: 022.14 police station and patrol cars complete.
+- Current checkpoint: 023.1, the first slice of the
+  [art direction](../game-design/visual-style.md#art-direction-slice), is
+  implemented and awaits approval.
+  No other building, vehicle, depot, or interface was redesigned.
 - Road [width transitions](../features/road-editor.md#width-transitions) use the
   approved reverse curve in the editor, the renderer, and the simulation.
   Roads of the same width keep their edges when the lanes of both directions
@@ -143,7 +146,8 @@
   Each depot has a saved [fleet](../features/road-service-depot.md#fleet) of five
   parked service vehicles.
   They do not move, have no tasks, and do not affect traffic.
-- The scene follows the [Stylized Miniature 3D](../game-design/visual-style.md)
+- The scene follows the
+  [Stylized Architectural Miniature](../game-design/visual-style.md)
   direction: matte models with soft edges, one sun with shadows, and a shared
   palette.
   Ordinary traffic has seven Stylized Mid Poly body styles: hatchback, crossover,
@@ -152,8 +156,9 @@
   [levels of detail](../architecture/level-of-detail.md) that follow their size on
   the screen.
   Game logic, road geometry, and vehicle footprints are unchanged.
-- [Plants](../features/plants.md) have small leaves, textured bark, three shapes
-  for each tree, and muted autumn tones. A season control does not exist.
+- [Plants](../features/plants.md) have crowns from rounded masses of leaves, textured bark,
+  and three shapes for each tree. Maps show summer, and the asset gallery also has
+  autumn variants. A season control does not exist.
 - The [asset gallery](../features/asset-gallery.md) at `/assets` shows the existing
   models with their detail levels, paint, and lamps, without a simulation.
 - The [HUD](./ui-redesign.md) has a simulation bar, a tool dock at the bottom

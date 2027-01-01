@@ -27,10 +27,9 @@ type ByDetail<Value> = Readonly<Record<DetailLevel, Value>>;
 
 /** Describes the leaves of a tree or a shrub. */
 export interface CrownOptions {
-    /** Number of cards on the whole crown at each level. */
-    readonly cardCounts: ByDetail<number>;
-    readonly cardSizes: ByDetail<number>;
-    /** Size of the closed core below the cards, relative to the crown. */
+    /** Share of the tufts that bloom, and the colour of the blossoms. */
+    readonly blossom?: { readonly share: number; readonly tone: string };
+    /** Size of the closed core below the tufts, relative to the crown. */
     readonly coreScale: number;
     /** How much the leaves hang down, from zero to one. */
     readonly droop?: number;
@@ -40,8 +39,10 @@ export interface CrownOptions {
     readonly maximumRadius: number;
     /** Separates the random shapes of different plants. */
     readonly name: string;
-    readonly picture: Extract<PlantPicture, 'fine' | 'spray'>;
     readonly tone: string;
+    /** Number of tufts on the whole crown at each level. */
+    readonly tuftCounts: ByDetail<number>;
+    readonly tuftSizes: ByDetail<number>;
 }
 
 /** Describes a conifer with boughs in tiers. */
@@ -74,6 +75,21 @@ interface LeafLight {
     readonly share: number;
 }
 
+/** Describes a domed mass of leaves that lies on the crown. */
+interface Tuft {
+    readonly center: Vector3;
+    readonly facing: Vector3;
+    readonly hue: number;
+    readonly isBlossom: boolean;
+    readonly openness: number;
+    readonly pictureChoice: number;
+    readonly radius: number;
+    readonly right: Vector3;
+    /** Height relative to the width. */
+    readonly stretch: number;
+    readonly top: Vector3;
+}
+
 interface Card {
     readonly center: Vector3;
     readonly getLight: (point: Vector3) => LeafLight;
@@ -90,11 +106,37 @@ const UP: Vector3 = new Vector3(0, 1, 0);
 /** Lowest point of a leaf, which keeps it above lawns and beds. */
 const MINIMUM_LEAF_Y: number = 0.015;
 
-/** The core grows a little on a level with fewer cards. */
-const CORE_GROWTH: ByDetail<number> = { 0: 1, 1: 1.05, 2: 1.25 };
-const CORE_SUBDIVISIONS: ByDetail<number> = { 0: 2, 1: 1, 2: 0 };
+/** The core grows a little on a level with fewer tufts. */
+const CORE_GROWTH: ByDetail<number> = { 0: 1, 1: 1.02, 2: 1.06 };
+/**
+ * The camera always looks from above, so nobody sees a tuft that looks more
+ * steeply down than this.
+ */
+const LOWEST_TUFT_FACING: number = -0.5;
+/** Number of corners of a tuft. */
+const TUFT_SIDES: ByDetail<number> = { 0: 6, 1: 5, 2: 4 };
+/** Height of the middle of a tuft relative to its radius. */
+const TUFT_MIDDLE: number = 0.16;
+/** Largest distance of the edge from the crown, relative to the radius. */
+const TUFT_LOOSENESS: number = 0.06;
+/**
+ * Rings of a tuft: the distance from its middle and the height, relative to its
+ * radius, and the distance in the picture, which follows the curve of the dome.
+ * The edge bends down to the crown.
+ */
+const TUFT_RINGS: ByDetail<
+    readonly (readonly [distance: number, height: number, picture: number])[]
+> = {
+    0: [
+        [0.62, 0.02, 0.52],
+        [1, -0.62, 1],
+    ],
+    1: [[1, -0.45, 1]],
+    2: [[1, -0.4, 1]],
+};
+const CORE_SUBDIVISIONS: ByDetail<number> = { 0: 1, 1: 1, 2: 0 };
 /** The core looks like the shade between the leaves. */
-const CORE_BRIGHTNESS: number = 0.58;
+const CORE_BRIGHTNESS: ByDetail<number> = { 0: 0.78, 1: 0.8, 2: 0.9 };
 /** Size of the picture of leaves on a core. */
 const CORE_PICTURE_SIZE: number = 0.34;
 /** The leaves around it let some light through to the crown. */
@@ -104,13 +146,13 @@ const SHADOW_SCALE: number = 0.88;
  * Colours relative to the tone of a plant. The sun makes every tone warmer and
  * the shade makes it cooler, so they fit green and autumn leaves.
  */
-const SHADE: Color = new Color(0.25, 0.34, 0.42);
-const SUN: Color = new Color(1.75, 1.55, 1.2);
-const COOL: Color = new Color(0.82, 0.98, 1.12);
-const WARM: Color = new Color(1.22, 1.04, 0.86);
+const SHADE: Color = new Color(0.4, 0.47, 0.5);
+const SUN: Color = new Color(2, 1.8, 1.3);
+const COOL: Color = new Color(0.94, 1, 1.04);
+const WARM: Color = new Color(1.08, 1.02, 0.94);
 
 /**
- * Creates small leaves on cards around a dark core, and a closed shape for the
+ * Creates soft tufts of leaves around a dark core, and a closed shape for the
  * shadow.
  *
  * A dense crown is one soft volume. An airy crown has a volume for each group of
@@ -145,16 +187,18 @@ export function createCrown(
             );
             return [
                 paintCore(core, shape, getShare, tone),
-                createCards(
-                    createSprays(shape, getShare, {
+                createTuftSurface(
+                    scatterTufts(shape, {
                         ...options,
                         count: Math.ceil(
-                            options.cardCounts[detail] / groups.length,
+                            options.tuftCounts[detail] / groups.length,
                         ),
                         name: `${name}:${index}`,
-                        size: options.cardSizes[detail],
+                        size: options.tuftSizes[detail],
                     }),
-                    tone,
+                    shape,
+                    getShare,
+                    options,
                 ),
                 ...(detail === 0
                     ? []
@@ -214,7 +258,7 @@ export function createConifer({
             openness: 0.5,
             share: getShare(point.y),
         }),
-        CORE_BRIGHTNESS,
+        CORE_BRIGHTNESS[getModelDetail()],
     );
     setPicture(core, 'needles');
 
@@ -280,8 +324,8 @@ export function createConifer({
 
 /** Length of one piece of the closed core of a hedge. */
 const HEDGE_PIECE: number = 0.3;
-const HEDGE_CARD_STEP: number = 0.075;
-const HEDGE_CARD_SIZE: number = 0.12;
+const HEDGE_CARD_STEP: number = 0.085;
+const HEDGE_CARD_SIZE: number = 0.13;
 /**
  * Half of the outline of a hedge, from the ground to the middle of its top, as
  * shares of half the thickness and of the height. Shears leave a soft edge.
@@ -435,7 +479,7 @@ function createHedgeCards(
     const columns: number = Math.max(Math.round(length / HEDGE_CARD_STEP), 1);
     const create = (center: Vector3, normal: Vector3): Card => {
         // Cut leaves lie close to the surface.
-        const facing = lean(normal, 0.3, random);
+        const facing = lean(normal, 0.12, random);
 
         return {
             ...getCardAxes(facing, random() * 2 * Math.PI),
@@ -443,8 +487,8 @@ function createHedgeCards(
             getLight: (point) => getLight(point, normal),
             halfHeight: HEDGE_CARD_SIZE / 2,
             halfWidth: HEDGE_CARD_SIZE / 2,
-            picture: 'fine',
-            pictureChoice: 0,
+            picture: 'tuft',
+            pictureChoice: random(),
         };
     };
 
@@ -476,24 +520,23 @@ function createHedgeCards(
     ]);
 }
 
-/** Scatters cards over a crown. */
-function createSprays(
+/** Scatters tufts over a crown. */
+function scatterTufts(
     shape: CrownShape,
-    getShare: (y: number) => number,
     {
+        blossom,
         count,
         droop = 0,
         name,
-        picture,
         size,
-    }: Pick<CrownOptions, 'droop' | 'name' | 'picture'> & {
+    }: Pick<CrownOptions, 'blossom' | 'droop' | 'name'> & {
         readonly count: number;
         readonly size: number;
     },
-): readonly Card[] {
+): readonly Tuft[] {
     const random = createPlantRandom(name);
 
-    return Array.from({ length: count }, (_, index): Card => {
+    return Array.from({ length: count }, (_, index): Tuft => {
         const y: number = 1 - (2 * (index + 0.5)) / count;
         const ring: number = Math.sqrt(1 - y * y);
         const angle: number = index * GOLDEN_ANGLE + random() * 0.6;
@@ -503,48 +546,130 @@ function createSprays(
         );
         const normal = shape.getNormal(surface);
         const openness: number = shape.getOpenness(surface, normal);
-        // Cards lean in all directions, so no edge shows a flat layer.
         const facing = lean(
-            droop > 0
-                ? normal
-                      .clone()
-                      .setY(normal.y * (1 - droop))
-                      .normalize()
-                : normal,
-            0.75,
+            normal
+                .clone()
+                .setY(normal.y * (1 - droop))
+                .normalize(),
+            0.2,
             random,
         );
-        const { right, top } = getCardAxes(
-            facing,
-            // Hanging leaves keep their upper side above.
-            (random() - 0.5) * 2 * Math.PI * (1 - droop),
-        );
-        const half: number = (size * (0.8 + random() * 0.4)) / 2;
-        const hue: number = random();
+        const radius: number = (size * (0.8 + random() * 0.45)) / 2;
 
         return {
-            center: surface
-                .addScaledVector(normal, -0.008)
-                .addScaledVector(UP, -droop * half * 0.5),
-            getLight: (point) => ({
+            center: surface.addScaledVector(UP, -droop * radius * 0.5),
+            facing,
+            hue: random(),
+            // Flowers open in the light.
+            isBlossom:
+                blossom !== undefined &&
+                normal.y > -0.2 &&
+                random() < blossom.share,
+            openness,
+            pictureChoice: random(),
+            radius,
+            // The lit side of the picture stays above.
+            ...getCardAxes(facing, (random() - 0.5) * 0.7),
+            stretch: 1 + 0.45 * droop,
+        };
+    }).filter(({ facing }) => facing.y > LOWEST_TUFT_FACING);
+}
+
+/**
+ * Creates a low dome for each tuft. The picture cuts its edge out, and the
+ * normals spread to all sides, so the light shows a rounded mass.
+ */
+function createTuftSurface(
+    tufts: readonly Tuft[],
+    shape: CrownShape,
+    getShare: (y: number) => number,
+    { blossom, tone }: Pick<CrownOptions, 'blossom' | 'tone'>,
+): BufferGeometry {
+    const detail: DetailLevel = getModelDetail();
+    const sides: number = TUFT_SIDES[detail];
+    const positions: number[] = [];
+    const normals: number[] = [];
+    const colors: number[] = [];
+    const uvs: number[] = [];
+    const indices: number[] = [];
+    const leafTone = new Color(tone);
+    const blossomTone = new Color(blossom?.tone ?? tone);
+    for (const tuft of tufts) {
+        const { facing, hue, isBlossom, openness, radius } = tuft;
+        const first: number = positions.length / 3;
+        const addPoint = (
+            x: number,
+            y: number,
+            distance: number,
+            height: number,
+            picture: number,
+        ): void => {
+            const outward = new Vector3()
+                .addScaledVector(tuft.right, x)
+                .addScaledVector(tuft.top, y * tuft.stretch);
+            const point = tuft.center
+                .clone()
+                .addScaledVector(outward, radius)
+                .addScaledVector(facing, height * radius);
+            if (height < 0) {
+                // A loose edge would show as a thin strip beside the crown.
+                const excess: number =
+                    shape.getDistance(point) - TUFT_LOOSENESS * radius;
+                if (excess > 0) {
+                    point.addScaledVector(shape.getNormal(point), -excess);
+                }
+            }
+            const normal = facing.clone().addScaledVector(outward, 0.9);
+            normal.normalize();
+            const color = getLeafColor({
                 hue,
-                normal: point
-                    .clone()
-                    .sub(shape.center)
-                    .normalize()
-                    .lerp(normal, 0.6)
-                    .normalize(),
+                normal,
                 openness,
                 share: getShare(point.y),
-            }),
-            halfHeight: half * (1 + 0.45 * droop),
-            halfWidth: half * (1 - 0.2 * droop),
-            picture,
-            pictureChoice: random(),
-            right,
-            top,
+            }).multiply(isBlossom ? blossomTone : leafTone);
+            positions.push(point.x, point.y, point.z);
+            normals.push(normal.x, normal.y, normal.z);
+            colors.push(color.r, color.g, color.b);
+            uvs.push(
+                ...getPlantUv(
+                    isBlossom ? 'blossom' : 'tuft',
+                    (x * picture + 1) / 2,
+                    (y * picture + 1) / 2,
+                    tuft.pictureChoice,
+                ),
+            );
         };
-    });
+        addPoint(0, 0, 0, TUFT_MIDDLE, 1);
+        TUFT_RINGS[detail].forEach(([distance, height, picture], ring) => {
+            for (let side: number = 0; side < sides; side += 1) {
+                const angle: number = ((side + 0.5) / sides) * 2 * Math.PI;
+                addPoint(
+                    Math.cos(angle) * distance,
+                    Math.sin(angle) * distance,
+                    distance,
+                    height,
+                    picture / distance,
+                );
+                const start: number = first + 1 + ring * sides;
+                const next: number = (side + 1) % sides;
+                if (ring === 0) {
+                    indices.push(first, start + side, start + next);
+                } else {
+                    const inner: number = start - sides;
+                    indices.push(
+                        inner + side,
+                        start + side,
+                        start + next,
+                        inner + side,
+                        start + next,
+                        inner + next,
+                    );
+                }
+            }
+        });
+    }
+
+    return createLeafGeometry({ colors, indices, normals, positions, uvs });
 }
 
 /** Returns a direction near another one. */
@@ -585,8 +710,6 @@ function createCards(cards: readonly Card[], tone: string): BufferGeometry {
     const indices: number[] = [];
     const base = new Color(tone);
     cards.forEach((card, index) => {
-        // `plantMaterial` relies on one normal for the whole card.
-        const { normal } = card.getLight(card.center);
         for (const [x, y] of [
             [-1, -1],
             [1, -1],
@@ -598,6 +721,7 @@ function createCards(cards: readonly Card[], tone: string): BufferGeometry {
                 .addScaledVector(card.right, x * card.halfWidth)
                 .addScaledVector(card.top, y * card.halfHeight);
             const light = card.getLight(point);
+            const { normal } = light;
             const color = getLeafColor(light).multiply(base);
             positions.push(point.x, point.y, point.z);
             normals.push(normal.x, normal.y, normal.z);
@@ -615,12 +739,33 @@ function createCards(cards: readonly Card[], tone: string): BufferGeometry {
         indices.push(first, first + 1, first + 2, first, first + 2, first + 3);
     });
 
+    return createLeafGeometry({ colors, indices, normals, positions, uvs });
+}
+
+function createLeafGeometry({
+    colors,
+    indices,
+    normals,
+    positions,
+    uvs,
+}: Readonly<
+    Record<
+        'colors' | 'indices' | 'normals' | 'positions' | 'uvs',
+        readonly number[]
+    >
+>): BufferGeometry {
     const geometry = new BufferGeometry();
-    geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
-    geometry.setAttribute('normal', new Float32BufferAttribute(normals, 3));
-    geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
-    geometry.setAttribute('uv', new Float32BufferAttribute(uvs, 2));
-    geometry.setIndex(indices);
+    geometry.setAttribute(
+        'position',
+        new Float32BufferAttribute([...positions], 3),
+    );
+    geometry.setAttribute(
+        'normal',
+        new Float32BufferAttribute([...normals], 3),
+    );
+    geometry.setAttribute('color', new Float32BufferAttribute([...colors], 3));
+    geometry.setAttribute('uv', new Float32BufferAttribute([...uvs], 2));
+    geometry.setIndex([...indices]);
     geometry.name = LEAF_PART;
 
     return geometry;
@@ -648,7 +793,7 @@ function paintCore(
             ),
             share: getShare(point.y),
         }),
-        CORE_BRIGHTNESS,
+        CORE_BRIGHTNESS[getModelDetail()],
     );
     const surface: BufferGeometry = core.toNonIndexed();
     core.dispose();

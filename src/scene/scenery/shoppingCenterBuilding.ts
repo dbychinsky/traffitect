@@ -45,13 +45,13 @@ interface Pavilion extends Block {
 
 const {
     depotWall: PANEL,
-    policeFascia: FASCIA,
+    sceneryFrame: FASCIA,
     sceneryBrick: BRICK,
     sceneryConcrete: CONCRETE,
     sceneryDoor: BRICK_DARK,
     sceneryTrim: TRIM,
     serviceMetal: METAL,
-    serviceVehicleDark: ROOF,
+    sceneryRoof: ROOF,
 } = sceneColors;
 
 const MAIN: Block = { back: -0.35, front: -2.45, left: -2.89, right: 3.59 };

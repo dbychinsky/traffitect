@@ -1,4 +1,4 @@
-# Visual Style — Stylized Miniature 3D
+# Visual Style — Stylized Architectural Miniature
 
 This document defines the look of the 3D scene.
 Follow it for every new model, material, and light.
@@ -10,8 +10,8 @@ Everything around them looks like a carefully made scale model that is pleasant
 to watch.
 
 Voxel Tycoon and Tiny Glade are references for the mood, not sources to copy.
-The identity of Traffitect is a sage meadow, warm concrete, teal roofs, and an
-orange road service.
+The identity of Traffitect is a sage meadow, warm concrete, brick and plaster
+shops with calm graphite roofs, and an orange road service.
 
 ![Before and after: district](./images/visual-style-district.jpg)
 
@@ -47,10 +47,14 @@ Do not write colours in components.
 | Area             | Direction                               | Tokens                                   |
 | ---------------- | --------------------------------------- | ---------------------------------------- |
 | Ground, lawns    | One muted sage meadow, broad patches    | `ground`                                 |
-| Plants           | Two related greens                      | `foliageDark`, `foliageLight`            |
+| Plants           | Related olive greens, darker conifers   | `leaf*`, `bark*`                         |
+| Blossoms         | Cream and dusty pink on a few shrubs    | `blossom*`                               |
 | Asphalt          | Neutral mid-grey, slightly cool         | `roadAsphaltTint`                        |
 | Sidewalk, curb   | Warm light concrete                     | `roadSidewalk*`, `roadCurb*`             |
 | Paths, walkways  | Light concrete close to the sidewalk    | `sceneryWalk*`                           |
+| Shop walls       | Brick, warm plaster, muted panels       | `sceneryBrick`, `sceneryPlaster`         |
+| Roofs, frames    | Graphite, never black                   | `sceneryRoof*`, `sceneryFrame`           |
+| Shop windows     | Muted blue-green with visible goods     | `sceneryGlass*`                          |
 | Depot            | Cream walls, teal roofs, orange accents | `depot*`                                 |
 | Road service     | Orange and cream                        | `depotAccent`, `serviceVehicle*`         |
 | Ordinary traffic | Ten friendly paints                     | `vehiclePaintColors`                     |
@@ -81,7 +85,7 @@ Do not write colours in components.
 
 Models use `miniatureMaterial`: matte, with vertex colours.
 Ordinary vehicles use `vehicleBodyMaterial.ts` instead.
-Asphalt keeps its scanned texture with softened relief.
+Asphalt uses only the colour of its scanned texture, without relief or gloss.
 The ground has a small generated texture in two layers of different size.
 Prefer vertex colours to a new texture.
 
@@ -99,7 +103,7 @@ Use `src/scene/models/modelParts.ts`:
 | `assembleModel`      | Merges the parts and darkens the base of the model |
 
 - Build plants with `plantGeometry.ts` and `plantMaterial`.
-  [Plants](../features/plants.md) describes their style, Stylized Naturalism.
+  [Plants](../features/plants.md) describes their style.
 - The front faces positive x, and the origin is on the ground.
 - Build a model with `createLodModel`, which creates its three
   [levels of detail](../architecture/level-of-detail.md) from the same parts.
@@ -262,6 +266,42 @@ A model that looks complete in the asset gallery can still look wrong in a town.
 | Traffic          | ![Traffic](./images/visual-style-traffic.jpg)                   |
 | Traffic lights   | ![Traffic lights](./images/visual-style-traffic-lights.jpg)     |
 | Phone viewport   | ![Phone viewport](./images/visual-style-mobile.jpg)             |
+
+## Art Direction Slice
+
+The first slice of this direction covers the commercial block with Local shops, the
+hardware store, and the pharmacy.
+Only these buildings got new geometry.
+The light, the ground, the asphalt, the plants, and shared colours changed for the
+whole game, because all models use them.
+
+Decisions:
+
+- Daylight is soft and only slightly warm. There is no colour filter.
+- Crowns are rounded masses of painted leaves, not single leaves and not plain balls.
+- Maps show summer, so no tree competes with a shop front.
+- Roofs and window frames are graphite, so their edges stay readable.
+- Surfaces differ by colour and shape, never by gloss.
+
+| View   | Before and after                                  |
+| ------ | ------------------------------------------------- |
+| Shops  | ![Shops](./images/art-direction-shops.jpg)        |
+| Close  | ![Close view](./images/art-direction-close.jpg)   |
+| Normal | ![Normal view](./images/art-direction-normal.jpg) |
+| Far    | ![Far view](./images/art-direction-far.jpg)       |
+
+Median frame times without traffic and without a frame rate limit, compared with
+commit `c35fc37` on 2027-01-01.
+Development build, GeForce GT 730, 1850 by 900 pixels, one run per value directly
+after the other version:
+
+| View   | Pixel ratio 1, ms | Pixel ratio 1.5, ms | Draw calls | Triangles, thousands |
+| ------ | ----------------- | ------------------- | ---------- | -------------------- |
+| Close  | 12.1 → 10.1       | 19.8 → 16.7         | 104 → 104  | 269 → 270            |
+| Normal | 12.4 → 11.1       | 20.0 → 17.5         | 168 → 168  | 358 → 359            |
+| Far    | 8.9 → 8.6         | 13.4 → 12.9         | 187 → 188  | 188 → 189            |
+
+The number of pixels limits the frame rate on this graphics card.
 
 ## Measurements
 

@@ -370,6 +370,23 @@ They must follow the
 [calm play principle](../game-design/concept.md#5-calm-play-without-pressure).
 Until then, road edits apply immediately.
 
+## 023 - Art direction
+
+The game gets the look of a
+[stylized architectural miniature](../game-design/visual-style.md#art-direction-slice).
+
+- 023.1: The commercial block of New Town, with new light, palette, asphalt, ground,
+  and [plants](../features/plants.md). Implemented; the result awaits approval.
+
+Further stages are planned only.
+Each one requires approval of 023.1 and a separate request:
+
+- 023.2: Environment and urban assets: the other buildings, street furniture, and
+  depots.
+- 023.3: Vehicles and service equipment.
+- 023.4: Levels of detail and performance.
+- 023.5: User interface, separately from the scene.
+
 ## Deferred and unresolved
 
 - Complete physical mobile acceptance, including native touch, safe areas,

@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 import { DoubleSide } from 'three';
-import { asphaltNormalScale, asphaltTint } from '#/scene/roads/asphaltTexture';
+import { asphaltTint } from '#/scene/roads/asphaltTexture';
 import { asphaltTextures } from '#/scene/roads/sharedAsphaltTextures';
 
 interface AsphaltMaterialProps {
@@ -16,12 +16,9 @@ export function AsphaltMaterial({
     shouldUsePolygonOffset: usePolygonOffset = false,
 }: AsphaltMaterialProps): ReactElement {
     return (
-        <meshStandardMaterial
+        <meshLambertMaterial
             color={asphaltTint}
             map={asphaltTextures.map}
-            normalMap={asphaltTextures.normalMap}
-            normalScale={asphaltNormalScale}
-            roughnessMap={asphaltTextures.roughnessMap}
             side={DoubleSide}
             polygonOffset={usePolygonOffset}
             polygonOffsetFactor={usePolygonOffset ? -1 : 0}

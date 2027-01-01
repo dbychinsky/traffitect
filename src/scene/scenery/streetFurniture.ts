@@ -15,7 +15,7 @@ type Parts = readonly BufferGeometry[];
 const {
     depotRoof: BANNER,
     foliageTrunk: WOOD,
-    policeFascia: DARK,
+    sceneryFrame: DARK,
     roadSignRed: BANNER_RED,
     sceneryTrim: LIGHT,
 } = sceneColors;

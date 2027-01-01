@@ -13,7 +13,7 @@ import { createPlantRandom } from '#/scene/scenery/plants/plantRandom';
  * leaves, and the second row covers closed surfaces.
  */
 export type PlantPicture =
-    'bark' | 'birch-bark' | 'bough' | 'fine' | 'leaves' | 'needles' | 'spray';
+    'bark' | 'birch-bark' | 'blossom' | 'bough' | 'leaves' | 'needles' | 'tuft';
 
 interface Cell {
     readonly column: number;
@@ -27,15 +27,15 @@ export const PLANT_TEXTURE_ROWS: number = 2;
 /** The bark pictures, whose colour does not follow the leaves, lie here. */
 export const BARK_COLUMNS: readonly [first: number, end: number] = [1, 3];
 
-/** A spray of wide leaves has two pictures. */
+/** A tuft of leaves has two pictures. */
 const CELLS: Readonly<Record<PlantPicture, readonly Cell[]>> = {
     bark: [{ column: 1, row: 1 }],
     'birch-bark': [{ column: 2, row: 1 }],
+    blossom: [{ column: 2, row: 0 }],
     bough: [{ column: 3, row: 0 }],
-    fine: [{ column: 2, row: 0 }],
     leaves: [{ column: 0, row: 1 }],
     needles: [{ column: 3, row: 1 }],
-    spray: [
+    tuft: [
         { column: 0, row: 0 },
         { column: 1, row: 0 },
     ],
@@ -90,16 +90,16 @@ export function createPlantTexture(): DataTexture {
         height: HEIGHT,
         width: WIDTH,
     };
-    CELLS.spray.forEach((cell, index) => {
-        fillCell(image, cell, 165, 0);
-        paintSpray(image, cell, `spray:${index}`, 62, 0.125);
+    CELLS.tuft.forEach((cell, index) => {
+        fillCell(image, cell, 150, 0);
+        paintTuft(image, cell, `tuft:${index}`);
     });
-    fillCell(image, CELLS.fine[0], 165, 0);
-    paintSpray(image, CELLS.fine[0], 'fine', 96, 0.088);
+    fillCell(image, CELLS.blossom[0], 190, 0);
+    paintBlossom(image, CELLS.blossom[0]);
     fillCell(image, CELLS.bough[0], 150, 0);
     paintBough(image, CELLS.bough[0]);
     fillCell(image, CELLS.leaves[0], 118, 255);
-    paintClosedLayer(image, CELLS.leaves[0], 'leaves', 620, 0.1, 0.5);
+    paintClosedLayer(image, CELLS.leaves[0], 'leaves', 900, 0.085, 0.6);
     fillCell(image, CELLS.needles[0], 110, 255);
     paintClosedLayer(image, CELLS.needles[0], 'needles', 1400, 0.13, 0.12);
     paintBark(image, CELLS.bark[0]);
@@ -117,28 +117,85 @@ export function createPlantTexture(): DataTexture {
     return texture;
 }
 
-/** Paints a loose round group of leaves that point outward. */
-function paintSpray(
-    image: Image,
-    cell: Cell,
-    name: string,
+/** Describes a rounded group of leaves within a tuft. */
+interface Lobe {
+    readonly radius: number;
+    readonly x: number;
+    readonly y: number;
+}
+
+/** Number of lobes on the edge of a tuft and around its middle. */
+const LOBE_RINGS: readonly (readonly [
     count: number,
-    leafLength: number,
-): void {
+    distance: number,
+    radius: number,
+])[] = [
+    [9, 0.3, 0.15],
+    [5, 0.15, 0.17],
+    [1, 0, 0.17],
+];
+const LEAVES_PER_LOBE: number = 90;
+
+/**
+ * Paints a tuft: a mass of leaves with a soft uneven outline. Each of its lobes
+ * is light above and dark below, so it reads as a volume from far away.
+ */
+function paintTuft(image: Image, cell: Cell, name: string): void {
     const random = createPlantRandom(name);
-    for (let index: number = 0; index < count; index += 1) {
-        // The outer leaves come first, so the inner ones cover their stems.
-        const share: number = 1 - index / count;
-        const direction: number = random() * 2 * Math.PI;
-        const distance: number = Math.sqrt(share) * (0.34 + random() * 0.07);
-        paintLeaf(image, cell, {
-            angle: direction + (random() - 0.5) * 1.5,
-            brightness: 0.68 + 0.32 * random() - share * 0.06,
-            length: leafLength * (0.8 + random() * 0.4),
-            x: 0.5 + Math.cos(direction) * distance,
-            y: 0.5 + Math.sin(direction) * distance,
-        });
+    for (const { radius, x, y } of createLobes(random)) {
+        for (let index: number = 0; index < LEAVES_PER_LOBE; index += 1) {
+            const share: number = 1 - index / LEAVES_PER_LOBE;
+            const direction: number = random() * 2 * Math.PI;
+            const distance: number = Math.sqrt(share) * radius * 0.8;
+            const up: number = (Math.sin(direction) * distance) / radius;
+            paintLeaf(image, cell, {
+                angle: direction + (random() - 0.5) * 1.6,
+                brightness: 0.69 + 0.2 * up + 0.13 * random(),
+                length: 0.072 * (0.85 + random() * 0.3),
+                width: 0.66,
+                x: x + Math.cos(direction) * distance,
+                y: y + Math.sin(direction) * distance,
+            });
+        }
     }
+}
+
+/** Paints separate round heads of small petals. */
+function paintBlossom(image: Image, cell: Cell): void {
+    const random = createPlantRandom('blossom');
+    for (const { x, y } of createLobes(random)) {
+        for (let index: number = 0; index < 40; index += 1) {
+            const direction: number = random() * 2 * Math.PI;
+            const distance: number = Math.sqrt(1 - index / 40) * 0.075;
+            paintLeaf(image, cell, {
+                angle: random() * 2 * Math.PI,
+                brightness: 0.8 + 0.1 * Math.sin(direction) + 0.1 * random(),
+                length: 0.045,
+                width: 0.8,
+                x: x + Math.cos(direction) * distance,
+                y: y + Math.sin(direction) * distance,
+            });
+        }
+    }
+}
+
+/** Places lobes from the edge to the middle, which covers the others. */
+function createLobes(random: () => number): readonly Lobe[] {
+    return LOBE_RINGS.flatMap(([count, distance, radius]) => {
+        const turn: number = random();
+
+        return Array.from({ length: count }, (_, index): Lobe => {
+            const angle: number =
+                ((index + turn + (random() - 0.5) * 0.4) / count) * 2 * Math.PI;
+            const reach: number = distance * (0.88 + random() * 0.16);
+
+            return {
+                radius: radius * (0.85 + random() * 0.25),
+                x: 0.5 + Math.cos(angle) * reach,
+                y: 0.5 + Math.sin(angle) * reach,
+            };
+        });
+    });
 }
 
 /** Paints a twig from the bottom to the top with side twigs of needles. */

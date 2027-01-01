@@ -859,20 +859,11 @@ function RoadPathSurface({
                     receiveShadow
                     renderOrder={ROAD_SECTION_RENDER_ORDER}
                 >
-                    <meshStandardMaterial
+                    <meshLambertMaterial
                         color={mode === 'built' ? asphaltTint : color}
                         map={mode === 'built' ? asphaltTextures.map : null}
-                        normalMap={
-                            mode === 'built' ? asphaltTextures.normalMap : null
-                        }
                         opacity={
                             mode === 'blueprint' ? ROAD_BLUEPRINT_OPACITY : 1
-                        }
-                        roughness={mode === 'built' ? 1 : 0.94}
-                        roughnessMap={
-                            mode === 'built'
-                                ? asphaltTextures.roughnessMap
-                                : null
                         }
                         side={DoubleSide}
                         transparent={mode === 'blueprint'}
@@ -1023,15 +1014,10 @@ function LegacyRoadEndCap({
                     END_CAP_SEGMENTS,
                 ]}
             />
-            <meshStandardMaterial
+            <meshLambertMaterial
                 color={mode === 'built' ? asphaltTint : color}
                 map={mode === 'built' ? asphaltTextures.map : null}
-                normalMap={mode === 'built' ? asphaltTextures.normalMap : null}
                 opacity={mode === 'blueprint' ? ROAD_BLUEPRINT_OPACITY : 1}
-                roughness={mode === 'built' ? 1 : 0.94}
-                roughnessMap={
-                    mode === 'built' ? asphaltTextures.roughnessMap : null
-                }
                 side={DoubleSide}
                 transparent={mode === 'blueprint'}
             />
