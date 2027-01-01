@@ -21,6 +21,8 @@ import {
     type Lane,
     type LaneGraph,
 } from '#/traffic/lanes/laneGraph';
+import { getRoadLayout } from '#/roadService/roadsidePlacement';
+import { isTransitionTooShort } from '#/roads/widening/roadTransition';
 import type { RoadServiceDepot } from '#/roadService/depot';
 import type { SceneryObject } from '#/scenery/scenery';
 import { findTerritoryConflict } from '#/scenery/territory';
@@ -106,6 +108,10 @@ export function validateChangedRoads(
         return { isValid: false, reason: 'unsupported-profile-geometry' };
     }
 
+    if (addsShortTransition(network, changedNetwork)) {
+        return { isValid: false, reason: 'transition-too-short' };
+    }
+
     const conflict = findTerritoryConflict(
         network,
         changedNetwork,
@@ -122,6 +128,28 @@ export function validateChangedRoads(
     return hasReachableInsertedRoute(laneGraph, changedSegmentIds)
         ? { isValid: true }
         : { isValid: false, reason: 'invalid-route' };
+}
+
+/**
+ * Returns whether an edit leaves a road too little space to change its width.
+ *
+ * A short transition of an older map does not block other edits.
+ */
+function addsShortTransition(
+    network: RoadNetwork,
+    changedNetwork: RoadNetwork,
+): boolean {
+    const findShortJoins = (candidate: RoadNetwork): readonly string[] =>
+        getRoadLayout(candidate)
+            .junctions.filter(isTransitionTooShort)
+            .map(({ nodeId, pathProfiles }) =>
+                [nodeId, ...(pathProfiles ?? [])].join(),
+            );
+    const shortJoins: readonly string[] = findShortJoins(changedNetwork);
+    if (shortJoins.length === 0) return false;
+    const previousJoins: readonly string[] = findShortJoins(network);
+
+    return shortJoins.some((join) => !previousJoins.includes(join));
 }
 
 /**

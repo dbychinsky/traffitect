@@ -54,9 +54,6 @@ type LineStyle = Omit<ConceptLine, 'end' | 'line' | 'secondLine' | 'start'>;
 
 const STANDARD = DEFAULT_ROAD_MARKING_STANDARD;
 const PARENT: RoadMarkingParent = { id: 'widening', type: 'section' };
-/** A dotted line has 3 ft of paint and gaps of 9 ft (MUTCD 3A.04). */
-const DOT_LENGTH: number = markingFeetToScene(3);
-const DOT_GAP: number = markingFeetToScene(9);
 const HATCH_WIDTH: number = markingFeetToScene(
     US_MARKING_DIMENSIONS.crosshatchLineWidth,
 );
@@ -367,8 +364,11 @@ function createPaint(
             return {
                 ...base,
                 dashLength:
-                    pattern === 'dotted' ? DOT_LENGTH : STANDARD.dashLength,
-                gapLength: pattern === 'dotted' ? DOT_GAP : STANDARD.dashGap,
+                    pattern === 'dotted'
+                        ? STANDARD.dotLength
+                        : STANDARD.dashLength,
+                gapLength:
+                    pattern === 'dotted' ? STANDARD.dotGap : STANDARD.dashGap,
                 kind: 'dashed-line',
                 path: createPath(points),
                 shouldSuppressShortDash: false,

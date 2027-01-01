@@ -21,6 +21,12 @@ import {
     type YieldLineRoadMarking,
 } from '#/roads/markings/roadMarkings';
 import { getRoadEndCap, ROAD_END_CAP_SEGMENTS } from '#/roads/roadEndCaps';
+import type { RoadTransition } from '#/roads/roadGeometryTypes';
+import {
+    getJoinEdgeOffsets,
+    getProfileEdgeOffsets,
+    type RoadEdgeOffsets,
+} from '#/roads/widening/roadTransition';
 import type { CrosswalkStripeMarking } from '#/roads/markings/crosswalkMarkings';
 import { ASPHALT_TEXTURE_TILE_SIZE } from '#/scene/roads/asphaltTexture';
 import {
@@ -28,10 +34,8 @@ import {
     validateProfileRoadStrip,
 } from '#/roads/roadStripValidation';
 import {
-    calculatePathProgresses,
     offsetPoint,
     calculateDistance,
-    smoothStep,
     interpolateNumber,
     calculateUnitDirection,
 } from '#/roads/roadNetworkPrimitives';
@@ -47,6 +51,8 @@ export const TRAJECTORY_DASH_PERIOD: number =
 const TRAJECTORY_WIDTH: number = 0.06;
 const TRAJECTORY_ELEVATION: number = ROAD_ELEVATION + 0.08;
 const ROAD_MARKING_COLORS: readonly RoadMarkingColor[] = ['white', 'yellow'];
+
+type RoadJoinProfiles = readonly [RoadProfileDefinition, RoadProfileDefinition];
 
 /** Contains one generated mesh for all markings of one paint color. */
 export interface RoadMarkingGeometry {
@@ -90,17 +96,16 @@ export function getRoadJunctionSurfaceRendering(
 /** Creates a textured strip mesh for a road or trajectory path. */
 export function createRoadStripGeometry(
     points: readonly RoadPoint[],
-    startWidth: number,
+    width: number,
     elevation: number,
-    endWidth: number = startWidth,
 ): BufferGeometry {
     return createRoadStripBetweenOffsets(
         points,
-        startWidth / 2,
-        -startWidth / 2,
+        {
+            left: points.map(() => -width / 2),
+            right: points.map(() => width / 2),
+        },
         elevation,
-        endWidth / 2,
-        -endWidth / 2,
     );
 }
 
@@ -121,35 +126,24 @@ export function createProfileRoadStripGeometry(
     }
     return createRoadStripBetweenOffsets(
         points,
-        descriptor.rightBoundaryOffset,
-        descriptor.leftBoundaryOffset,
+        getProfileEdgeOffsets(points, profile),
         elevation,
-        descriptor.rightBoundaryOffset,
-        descriptor.leftBoundaryOffset,
     );
 }
 
 /**
  * Creates the surface between two roads whose pavement has different edges.
  */
-export function createProfileTransitionGeometry(
+export function createRoadJoinGeometry(
     points: readonly RoadPoint[],
-    [startProfile, endProfile]: readonly [
-        RoadProfileDefinition,
-        RoadProfileDefinition,
-    ],
+    profiles: RoadJoinProfiles,
+    transition: RoadTransition | null,
     elevation: number,
 ): BufferGeometry {
-    const start = getRoadProfileDescriptor(startProfile);
-    const end = getRoadProfileDescriptor(endProfile);
-
     return createRoadStripBetweenOffsets(
         points,
-        start.rightBoundaryOffset,
-        start.leftBoundaryOffset,
+        getJoinEdgeOffsets(points, profiles, transition),
         elevation,
-        end.rightBoundaryOffset,
-        end.leftBoundaryOffset,
     );
 }
 
@@ -164,19 +158,14 @@ export function createDirectionStripGeometry(
     direction: 'forward' | 'backward',
     elevation: number,
 ): BufferGeometry {
-    const [right, left] = getDirectionOffsets(
-        profile,
-        direction,
-        isOneWayProfile(profile),
-    );
-
     return createRoadStripBetweenOffsets(
         points,
-        right,
-        left,
+        selectDirectionEdges(
+            getProfileEdgeOffsets(points, profile),
+            direction,
+            isOneWayProfile(profile),
+        ),
         elevation,
-        right,
-        left,
     );
 }
 
@@ -250,31 +239,20 @@ export function createDirectionCapGeometry(
  */
 export function createJoinDirectionStripGeometry(
     points: readonly RoadPoint[],
-    profiles: readonly [RoadProfileDefinition, RoadProfileDefinition],
+    profiles: RoadJoinProfiles,
+    transition: RoadTransition | null,
     direction: 'forward' | 'backward',
     half: 'end' | 'start',
     elevation: number,
 ): BufferGeometry {
-    const isFullWidth: boolean = isOneWayProfile(
-        profiles[half === 'start' ? 0 : 1],
-    );
-    const [startRight, startLeft] = getDirectionOffsets(
-        profiles[0],
-        direction,
-        isFullWidth,
-    );
-    const [endRight, endLeft] = getDirectionOffsets(
-        profiles[1],
-        direction,
-        isFullWidth,
-    );
     const geometry: BufferGeometry = createRoadStripBetweenOffsets(
         points,
-        startRight,
-        startLeft,
+        selectDirectionEdges(
+            getJoinEdgeOffsets(points, profiles, transition),
+            direction,
+            isOneWayProfile(profiles[half === 'start' ? 0 : 1]),
+        ),
         elevation,
-        endRight,
-        endLeft,
     );
     const middle: number =
         Math.floor(points.length / 2) * STRIP_INDICES_PER_INTERVAL;
@@ -286,6 +264,20 @@ export function createJoinDirectionStripGeometry(
 
 function isOneWayProfile(profile: RoadProfileDefinition): boolean {
     return getRoadProfileDescriptor(profile).directionMode === 'one-way';
+}
+
+/** Returns the edges of the pavement of one travel direction. */
+function selectDirectionEdges(
+    { left, right }: RoadEdgeOffsets,
+    direction: 'forward' | 'backward',
+    isFullWidth: boolean,
+): RoadEdgeOffsets {
+    return {
+        left:
+            isFullWidth || direction === 'backward' ? left : left.map(() => 0),
+        right:
+            isFullWidth || direction === 'forward' ? right : right.map(() => 0),
+    };
 }
 
 /** Returns the right and left offsets of one travel direction. */
@@ -330,11 +322,8 @@ export function createPreviewRoadStripGeometry(
 
 function createRoadStripBetweenOffsets(
     points: readonly RoadPoint[],
-    startRight: number,
-    startLeft: number,
+    edges: RoadEdgeOffsets,
     elevation: number,
-    endRight: number,
-    endLeft: number,
 ): BufferGeometry {
     const geometry = new BufferGeometry();
 
@@ -346,60 +335,20 @@ function createRoadStripBetweenOffsets(
     const textureCoordinates: number[] = [];
     const indices: number[] = [];
 
-    appendRoadStripVertices(
-        positions,
-        textureCoordinates,
-        points,
-        startRight,
-        startLeft,
-        endRight,
-        endLeft,
-        elevation,
-    );
+    for (let index: number = 0; index < points.length; index += 1) {
+        for (const offsets of [edges.right, edges.left]) {
+            appendVertex(
+                positions,
+                textureCoordinates,
+                calculatePathOffsetPoint(points, index, offsets[index]),
+                elevation,
+            );
+        }
+    }
     appendRoadStripIndices(indices, points.length);
     setGeometryAttributes(geometry, positions, textureCoordinates, indices);
 
     return geometry;
-}
-
-function appendRoadStripVertices(
-    positions: number[],
-    textureCoordinates: number[],
-    points: readonly RoadPoint[],
-    startRight: number,
-    startLeft: number,
-    endRight: number,
-    endLeft: number,
-    elevation: number,
-): void {
-    const pathProgresses: readonly number[] = calculatePathProgresses(points);
-
-    points.forEach((point, pointIndex) => {
-        const progress: number = smoothStep(pathProgresses[pointIndex]);
-        const rightOffset: number = interpolateNumber(
-            startRight,
-            endRight,
-            progress,
-        );
-        const leftOffset: number = interpolateNumber(
-            startLeft,
-            endLeft,
-            progress,
-        );
-        const leftPoint: RoadPoint = calculatePathOffsetPoint(
-            points,
-            pointIndex,
-            rightOffset,
-        );
-        const rightPoint: RoadPoint = calculatePathOffsetPoint(
-            points,
-            pointIndex,
-            leftOffset,
-        );
-
-        appendVertex(positions, textureCoordinates, leftPoint, elevation);
-        appendVertex(positions, textureCoordinates, rightPoint, elevation);
-    });
 }
 
 function appendRoadStripIndices(indices: number[], pointCount: number): void {
@@ -470,6 +419,7 @@ export function getPreviewRoadMarkingLayout(
                     hasStartCurvedJunction: false,
                     hasStartJunction: false,
                     id: 'preview',
+                    lanePathPoints: points,
                     pathPoints: points,
                     profile,
                     startJunctionId: null,

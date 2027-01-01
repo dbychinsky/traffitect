@@ -1241,6 +1241,7 @@ function createRoadsideLayout(
                 hasStartCurvedJunction: false,
                 hasStartJunction: false,
                 id: 'asymmetric-test-section',
+                lanePathPoints: pathPoints,
                 pathPoints,
                 profile,
                 startJunctionId: null,

@@ -142,6 +142,7 @@ describe('getPreviewRoadMarkingLayout', () => {
                         hasStartCurvedJunction: false,
                         hasStartJunction: false,
                         id: 'preview',
+                        lanePathPoints: points,
                         pathPoints: points,
                         profile: 'four-lane',
                         startJunctionId: null,

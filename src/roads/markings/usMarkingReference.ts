@@ -31,6 +31,8 @@ export const US_MARKING_DIMENSIONS = Object.freeze({
     normalLineWidth: 4 / 12,
     brokenLineLength: 10,
     brokenLineGap: 30,
+    dottedLineLength: 3,
+    dottedLineGap: 9,
     stopLineWidth: 12 / 12,
     yieldTriangleBase: 18 / 12,
     yieldTriangleHeight: 27 / 12,

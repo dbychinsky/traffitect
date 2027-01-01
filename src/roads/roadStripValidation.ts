@@ -1,16 +1,10 @@
-import {
-    getRoadProfileDescriptor,
-    type RoadPoint,
-    type RoadProfileDefinition,
-} from '#/roads/model';
+import type { RoadPoint, RoadProfileDefinition } from '#/roads/model';
 import { calculatePathOffsetPoint } from '#/roads/roadGeometryPrimitives';
+import { crossProduct, subtractPoints } from '#/roads/roadNetworkPrimitives';
 import {
-    calculatePathProgresses,
-    crossProduct,
-    interpolateNumber,
-    smoothStep,
-    subtractPoints,
-} from '#/roads/roadNetworkPrimitives';
+    getProfileEdgeOffsets,
+    type RoadEdgeOffsets,
+} from '#/roads/widening/roadTransition';
 
 /**
  * Identifies why a sampled profile strip cannot form a safe paved surface.
@@ -40,15 +34,20 @@ export class InvalidRoadStripError extends Error {
 
 const EPSILON: number = 0.00000001;
 
-/**
- * Validates the exact sampled strip vertices and triangles used for rendering.
- *
- * With an end profile, the strip changes its width along the path.
- */
+/** Validates the pavement strip of a road that keeps its width. */
 export function validateProfileRoadStrip(
     points: readonly RoadPoint[],
     profile: RoadProfileDefinition,
-    endProfile: RoadProfileDefinition = profile,
+): RoadStripValidation {
+    return validateRoadStrip(points, getProfileEdgeOffsets(points, profile));
+}
+
+/**
+ * Validates the exact sampled strip vertices and triangles used for rendering.
+ */
+export function validateRoadStrip(
+    points: readonly RoadPoint[],
+    edges: RoadEdgeOffsets,
 ): RoadStripValidation {
     if (
         points.some(
@@ -68,18 +67,8 @@ export function validateProfileRoadStrip(
         return { valid: false, reason: 'degenerate-path' };
     }
 
-    const start = getRoadProfileDescriptor(profile);
-    const end = getRoadProfileDescriptor(endProfile);
-    const left = createStripBoundary(
-        points,
-        start.leftBoundaryOffset,
-        end.leftBoundaryOffset,
-    );
-    const right = createStripBoundary(
-        points,
-        start.rightBoundaryOffset,
-        end.rightBoundaryOffset,
-    );
+    const left = createStripBoundary(points, edges.left);
+    const right = createStripBoundary(points, edges.right);
     if (
         [...left, ...right].some(
             (point) => !Number.isFinite(point.x) || !Number.isFinite(point.z),
@@ -109,21 +98,10 @@ export function validateProfileRoadStrip(
 
 function createStripBoundary(
     points: readonly RoadPoint[],
-    startOffset: number,
-    endOffset: number,
+    offsets: readonly number[],
 ): readonly RoadPoint[] {
-    const progresses: readonly number[] = calculatePathProgresses(points);
-
     return points.map((_, index) =>
-        calculatePathOffsetPoint(
-            points,
-            index,
-            interpolateNumber(
-                startOffset,
-                endOffset,
-                smoothStep(progresses[index]),
-            ),
-        ),
+        calculatePathOffsetPoint(points, index, offsets[index]),
     );
 }
 

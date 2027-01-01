@@ -14,6 +14,10 @@ import {
     getLaneStartTangent,
     type LaneTangent,
 } from '#/traffic/lanes/laneTangents';
+import {
+    createTransitionTrajectory,
+    type LaneTransition,
+} from '#/traffic/lanes/transitionTrajectory';
 import { compareById } from '#/shared/compareById';
 import {
     offsetPoint,
@@ -37,6 +41,8 @@ export interface ResolvedLaneConnectionTrajectories {
 export interface LaneTrajectoryResolutionOptions {
     readonly connectionIdsToOptimize?: ReadonlySet<LaneConnectionId>;
     readonly pavement?: RoadPavementLayout;
+    /** Places where the road changes its width, by node. */
+    readonly transitions?: ReadonlyMap<string, LaneTransition>;
     readonly vehicleLength?: number;
     readonly vehicleWidth?: number;
 }
@@ -167,6 +173,17 @@ function createTrajectoryFromEndpoints(
             sourceTangent,
             targetTangent,
         );
+    }
+
+    const transition: LaneTransition | undefined = options.transitions?.get(
+        connection.nodeId,
+    );
+    const transitionPoints: readonly RoadPoint[] | null =
+        transition === undefined
+            ? null
+            : createTransitionTrajectory(transition, startPoint, endPoint);
+    if (transitionPoints !== null) {
+        return createTrajectory(connection, transitionPoints);
     }
 
     const baseHandleLength: number = Math.min(

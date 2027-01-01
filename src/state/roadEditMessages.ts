@@ -24,6 +24,8 @@ export function describeRoadPreviewRejection(
             return 'There is no room for a sidewalk between the road and a building.';
         case 'same-road-segment':
             return 'A curve cannot start and end on the same road section.';
+        case 'transition-too-short':
+            return 'There is not enough room here for a smooth change of the road width.';
         case 'unsupported-profile-geometry':
             return 'Unsupported geometry: the curve is too tight for this road.';
         case 'zero-length-segment':

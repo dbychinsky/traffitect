@@ -80,8 +80,9 @@ The upgrade mode gives a part of an existing road another type.
   shows this section with its new width.
   When less than five units would remain at an end of the road, the section
   reaches to that end.
-- The rest of the road keeps its type, and the width changes smoothly between
-  them.
+- The rest of the road keeps its type, and the width changes along an S-shaped
+  curve between them, see [Width transitions](#width-transitions).
+  The upgrade is rejected when there is not enough room for that curve.
   A neighbouring section of the same type becomes one road with the new one.
 - Signs, crosswalks, line changes, and the speed limit stay.
   Settings for a lane that no longer exists are removed.
@@ -303,20 +304,41 @@ yellow centre strokes share one conservative termination interval.
 Very short dashed fragments are omitted only on junction-facing intervals;
 ordinary short roads keep the standard short-road behavior.
 
-A degree-two connection between a two-lane and four-lane straight road uses a
-centred variable-width transition.
-Collinear connections taper along the common centre line.
-Angled connections combine the width transition with the rounded centre path, so
-both road edges meet their segment widths without overlapping.
-Joins with an asymmetric road keep the centre line in place, and each side
-changes its own width; lane lines begin or end where the outer lane is half
-open.
-The four-lane dividers merge into the centre marking inside the transition.
-Transitions between two one-way profiles do not add an opposing-direction centre
-marking.
-A collinear transition has straight edges with a corner at each end.
-The [widening prototypes](./asset-gallery.md#widening-prototypes) show possible
-replacements, which the road network does not use yet.
+### Width transitions
+
+Two roads of different widths meet in a transition, in which every edge follows a
+reverse curve: two equal curves that meet in the middle.
+The rules are the same for a road that becomes wider and for one that becomes
+narrower, and for straight, curved, and angled connections.
+
+- The centre line keeps its place, and each side changes its own width.
+  A change from two to four lanes is therefore symmetric.
+  The asymmetric road types widen one side, or both sides by different widths.
+- The curve lies beside the narrower road, so a wide section has its full width
+  from end to end.
+  It uses a part of the wide road only when the narrow one is too short.
+- A lane opens over 8 units of length for each unit of width up to 30 mph, and
+  over 15 units from 50 mph.
+  A lane that ends uses the US merging taper: `L = W * S^2 / 60` below 45 mph and
+  `L = W * S` from 45 mph.
+  The higher speed limit of the two roads counts.
+- A transition becomes shorter when a junction, a road end, or another
+  transition is near.
+  An edit that leaves less than 5 units of length for each unit of width is
+  rejected. Older maps with such a place still open.
+- A point every 0.2 units describes the curve, however few points the road has.
+- At an angled connection the roads first turn and then change their width.
+- A change of the width that would take the land of a building is rejected, see
+  [Adaptive landscaping](./adaptive-landscaping.md#road-validation).
+
+`src/roads/widening/roadTransition.ts` plans the two edges of a transition.
+The asphalt, curbs, sidewalks, [markings](./road-markings.md#width-transitions),
+traffic overlay, and [vehicle paths](./vehicle-routing.md#width-transitions) all
+read this one description.
+
+The profiles keep their centre line, so two lanes cannot be added on one side only.
+The road network has no turn lanes yet; their
+[prototypes](./asset-gallery.md#widening-prototypes) are in the asset gallery.
 
 Committed road surfaces use the scanned `Clean Asphalt` material from Poly Haven
 (CC0), stored as 2K JPG colour, OpenGL normal, and roughness maps in

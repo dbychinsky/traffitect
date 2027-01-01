@@ -21,11 +21,13 @@ import { resolvePatrolPoints } from '#/traffic/emergency/patrolPoints';
 import type { Lane, LaneGraph } from '#/traffic/lanes/laneGraph';
 import {
     projectOntoLane,
+    findArrival,
     resolveParkingAccess,
     type ParkingLanePosition,
 } from '#/traffic/parking/parkingAccess';
 import {
     createFlowingMotion,
+    createArrivalMotion,
     createParkingMotion,
     getParkingMotionPose,
     getParkingMotionProgress,
@@ -34,6 +36,7 @@ import {
     type ParkingMotion,
 } from '#/traffic/parking/parkingMotion';
 import {
+    addApproach,
     createArrivalPath,
     createDeparturePath,
     createStopExitPath,
@@ -558,16 +561,21 @@ export class EmergencyDispatch {
             held === null ? null : getArrivalDelay(held);
         if (place === null || held === null || delay === null) return;
 
-        const motion: ParkingMotion = createParkingMotion(
-            createSiteArrivalPath(state, place, held.pose),
+        const { approach, pose } = findArrival(
+            resolveParkingAccess(this.network, this.graph, place),
+            held.pose,
+        );
+        const { approachSeconds, motion } = createArrivalMotion(
+            createSiteArrivalPath(state, place, pose),
+            approach,
             this.simulationSeconds + delay,
         );
-        if (!this.canStart(state, motion, simulation, held.pose, true)) return;
+        if (!this.canStart(state, motion, simulation, pose, true)) return;
 
         state.arrival = motion;
         simulation.releaseArrival(
             state.vehicleId,
-            getTurnOffSeconds(state.unit.vehicleTypeId),
+            approachSeconds + getTurnOffSeconds(state.unit.vehicleTypeId),
         );
     }
 
@@ -716,10 +724,14 @@ export class EmergencyDispatch {
             joinPaths(
                 current.path,
                 share,
-                createDeparturePath(
-                    departure.pose,
-                    site.exit ?? site.place,
-                    site.place.spaces[spaceIndex],
+                addApproach(
+                    createDeparturePath(
+                        departure.pose,
+                        site.exit ?? site.place,
+                        site.place.spaces[spaceIndex],
+                    ),
+                    departure.approach,
+                    'end',
                 ),
             ),
             this.simulationSeconds,
@@ -763,7 +775,11 @@ export class EmergencyDispatch {
         // Without a patient, the vehicle waits for a gap like every driver.
         state.exit = bringsPatient ? this.createExit(stop, departure) : null;
         const motion: ParkingMotion = createParkingMotion(
-            createStopExitPath(departure.pose, stop),
+            addApproach(
+                createStopExitPath(departure.pose, stop),
+                departure.approach,
+                'end',
+            ),
             this.simulationSeconds,
         );
         if (

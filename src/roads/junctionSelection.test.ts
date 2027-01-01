@@ -52,6 +52,7 @@ function createJunction(
         nodeId,
         pathPoints: null,
         pathProfiles: null,
+        transition: null,
         points,
         profile: 'two-lane',
     };

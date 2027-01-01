@@ -154,6 +154,17 @@ clipping pipeline is used as for balanced profiles.
 The longitudinal marking editor stores overrides against the existing
 profile-aware line identities.
 
+### Width transitions
+
+- Where a lane opens, a dotted line (3 ft long, 9 ft apart) crosses its opening.
+  It starts after a third of the taper, because the curb is too close before.
+  The dashed line starts where the lane has its full width.
+- Where a lane ends, its lane line stops before the taper.
+- The edge lines follow the curbs, and the double centre line continues through
+  the transition.
+
+See [Width transitions](./road-editor.md#width-transitions) for the geometry.
+
 ### Crosswalks
 
 A crosswalk has at least three full bars of the selected width.
@@ -256,8 +267,9 @@ Overlapping polygons of one symbol are allowed.
 - The crosshatch section number of the 11th edition was not verified; the
   catalog names the section by its title.
 - No rule places turn arrows or islands yet.
-- Asymmetric profile transitions and profile-transition markings through
-  mixed-profile junction interiors are not implemented.
+- Transition markings through the interior of a junction of three or more roads
+  are not implemented.
+- A lane that ends has no lane-reduction arrows and no sign.
 - SCHOOL, BUMP, and HUMP remain catalog templates without editor or gameplay
   semantics.
 - The 12 ft reference lane fixes the scale.

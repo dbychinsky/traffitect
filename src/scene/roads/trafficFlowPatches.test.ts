@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { getRoadProfileDescriptor, type RoadProfile } from '#/roads/model';
 import type { RoadNetwork, RoadSegment } from '#/roads/network';
-import { createRoadRenderLayout, getRoadWidth } from '#/roads/roadGeometry';
-import { createRoadStripGeometry } from '#/scene/roads/roadRenderGeometry';
+import { createRoadRenderLayout } from '#/roads/roadGeometry';
+import { createRoadJoinGeometry } from '#/scene/roads/roadRenderGeometry';
 import {
     createTrafficFlowPatches,
     type TrafficFlowPatch,
@@ -77,11 +77,11 @@ describe('createTrafficFlowPatches', () => {
             createNetwork(segments),
         ).junctions;
         if (junction.pathPoints === null) throw new Error('Expected a join.');
-        const surface = createRoadStripGeometry(
+        const surface = createRoadJoinGeometry(
             junction.pathPoints,
-            getRoadWidth(first),
+            [first, second],
+            junction.transition,
             0,
-            getRoadWidth(second),
         );
         const joinArea: number = createPatches(segments)
             .filter(({ key }) => key.startsWith('join:'))

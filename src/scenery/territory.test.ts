@@ -61,6 +61,40 @@ describe('territory rules', () => {
         }
     });
 
+    it('protects a building beside the transition to a wider road', () => {
+        // The wide road ends before the shop, and its taper passes the shop.
+        const shop = createObject('shop');
+        const roads = (profile: RoadProfile): RoadNetwork =>
+            (
+                [
+                    [-30, 3, 'two-lane'],
+                    [3, 20, profile],
+                ] as const
+            ).reduce<RoadNetwork>((network, [start, end, roadProfile]) => {
+                const result = insertRoadSegment(
+                    network,
+                    network.nodes.find(({ point }) => point.x === start)?.id ??
+                        null,
+                    { x: start, z: -2.1 },
+                    null,
+                    { x: end, z: -2.1 },
+                    roadProfile,
+                );
+                if (!result.success) throw new Error(result.error);
+
+                return result.network;
+            }, createRoadNetwork());
+        const before = roads('two-lane');
+        const after = roads('four-lane');
+        const changed = after.segments.filter(
+            ({ profile }) => profile === 'four-lane',
+        );
+
+        expect(
+            findTerritoryConflict(before, after, changed, [shop])?.reason,
+        ).toBe('blocked-by-building');
+    });
+
     it('ignores a conflict that existed before', () => {
         const shop = createObject('shop');
         const network = build(createRoadNetwork(), -1.5).network;

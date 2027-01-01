@@ -178,6 +178,9 @@ A location with `parkingIds` consists of buildings.
 `VehicleSimulation` moves the cars on the road.
 Between a lane and a parking space, a car follows a fixed curve and does not
 react to other vehicles.
+A driveway beside a
+[width transition](./vehicle-routing.md#width-transitions) is reached along the
+lane connection.
 Parked cars are drawn but are not part of the simulation.
 
 The origin of trips with parking spaces must be a residential location.

@@ -201,7 +201,8 @@ describe('findShortestRoute', () => {
             graph,
             // The north turn is a left turn, which uses the leftmost lane.
             { distance: 0, laneId: 'wide:forward:3' },
-            { distance: 5, laneId: 'narrow:forward:0' },
+            // The road becomes narrower on most of its short length.
+            { distance: 1, laneId: 'narrow:forward:0' },
         );
 
         expect(result.success).toBe(true);

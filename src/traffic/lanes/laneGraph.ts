@@ -28,6 +28,10 @@ import {
     type PhysicalLaneConnections,
 } from '#/traffic/lanes/laneConnectivity';
 import {
+    findLaneTransitions,
+    type LaneTransition,
+} from '#/traffic/lanes/transitionTrajectory';
+import {
     resolveLaneConnectionTrajectories,
     type ResolvedLaneConnectionTrajectories,
 } from '#/traffic/lanes/laneTrajectories';
@@ -152,7 +156,10 @@ export interface PhysicalLaneSegment {
     readonly profile: RoadProfileDefinition;
     /** Limit in miles per hour. Without it, the profile sets one. */
     readonly speedLimit?: number;
-    /** Untrimmed reference path from the start node to the end node. */
+    /**
+     * Path from the start node to the end node. Its first and last two points
+     * set the directions in which the lanes start and end.
+     */
     readonly referencePath: readonly RoadPoint[];
     /**
      * Reference path trimmed at junction approaches. It equals
@@ -204,6 +211,8 @@ export interface PhysicalLaneNetwork {
     /** Segments whose reference path is curved. */
     readonly curvedSegmentIds: ReadonlySet<RoadSegmentId>;
     readonly movementConfigurations: readonly LaneMovementConfiguration[];
+    /** Places where the road changes its width, by node. */
+    readonly transitions?: ReadonlyMap<RoadNodeId, LaneTransition>;
 }
 
 /**
@@ -255,12 +264,15 @@ function createLaneGraph(network: RoadNetwork): LaneGraph {
     const renderSectionsById: ReadonlyMap<string, RoadRenderSection> = new Map(
         renderLayout.sections.map((section) => [section.id, section]),
     );
+    const transitions: ReadonlyMap<RoadNodeId, LaneTransition> =
+        findLaneTransitions(renderLayout.junctions);
     for (const segment of segments) {
         appendSegmentLanes(
             lanes,
             network,
             segment,
             renderSectionsById.get(segment.id),
+            transitions,
         );
     }
 
@@ -279,6 +291,7 @@ function createLaneGraph(network: RoadNetwork): LaneGraph {
                     .map((segment) => segment.id),
             ),
             movementConfigurations: getLaneMovementConfigurations(network),
+            transitions,
         });
 
     return createLaneGraphFromConnectivity(lanes, connectivity);
@@ -343,6 +356,7 @@ export function resolvePhysicalLaneConnectivity(
             {
                 connectionIdsToOptimize,
                 pavement,
+                transitions: network.transitions,
                 vehicleLength: MAXIMUM_VEHICLE_LENGTH,
                 vehicleWidth: MAXIMUM_VEHICLE_WIDTH,
             },
@@ -359,6 +373,7 @@ export function resolvePhysicalLaneConnectivity(
         resolveLaneConnectionTrajectories(lanes, connectivity.connections, {
             connectionIdsToOptimize,
             pavement,
+            transitions: network.transitions,
             vehicleLength: MAXIMUM_VEHICLE_LENGTH,
             vehicleWidth: MAXIMUM_VEHICLE_WIDTH,
         });
@@ -708,6 +723,7 @@ function appendSegmentLanes(
     network: RoadNetwork,
     segment: RoadSegment,
     renderSection: RoadRenderSection | undefined,
+    transitions: ReadonlyMap<RoadNodeId, LaneTransition>,
 ): void {
     const fullCenterPath: readonly RoadPoint[] | null = createSegmentCenterPath(
         network,
@@ -721,8 +737,20 @@ function appendSegmentLanes(
     const centerPath: readonly RoadPoint[] =
         renderSection !== undefined &&
         (renderSection.hasStartJunction || renderSection.hasEndJunction)
-            ? renderSection.pathPoints
+            ? renderSection.lanePathPoints
             : fullCenterPath;
+    // A lane that continues through a transition keeps the direction that the
+    // road has there, and not the direction at the node behind it.
+    const referencePath: readonly RoadPoint[] = [
+        ...(transitions.has(segment.startNodeId)
+            ? centerPath
+            : fullCenterPath
+        ).slice(0, 2),
+        ...(transitions.has(segment.endNodeId)
+            ? centerPath
+            : fullCenterPath
+        ).slice(-2),
+    ];
 
     for (const physicalLane of createPhysicalSegmentLanes({
         id: segment.id,
@@ -730,7 +758,7 @@ function appendSegmentLanes(
         endNodeId: segment.endNodeId,
         profile: segment.profile,
         speedLimit: segment.speedLimit,
-        referencePath: fullCenterPath,
+        referencePath,
         trimmedReferencePath: centerPath,
     })) {
         lanes.push(physicalLane);

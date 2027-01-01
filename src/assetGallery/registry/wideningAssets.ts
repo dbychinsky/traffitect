@@ -10,11 +10,10 @@ import {
 type WideningSample = readonly [
     id: string,
     name: string,
-    createConcept: (() => WideningConcept) | null,
+    createConcept: () => WideningConcept,
 ];
 
 const samples: readonly WideningSample[] = [
-    ['current', 'Current transition, 2 to 4 lanes', null],
     [
         'both-sides-straight',
         'Both sides, straight taper',
@@ -58,7 +57,7 @@ const samples: readonly WideningSample[] = [
 ];
 
 /**
- * Lists prototypes of road widening. The game does not build them yet.
+ * Lists prototypes of road widening. The game builds the reverse curve only.
  * The second variant of a prototype shows the paths of the drivers.
  */
 export const wideningAssets: readonly Asset[] = samples.map(
@@ -69,9 +68,8 @@ export const wideningAssets: readonly Asset[] = samples.map(
         model: { createConcept, kind: 'widening' },
         name,
         subcategory: 'roads-widening',
-        ...(createConcept === null
-            ? {}
-            : { variantCount: 2, variantNames: ['Road', 'Driver paths'] }),
+        variantCount: 2,
+        variantNames: ['Road', 'Driver paths'],
         viewDirection: [0, 1, 0.55],
     }),
 );

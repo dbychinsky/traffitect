@@ -122,7 +122,7 @@ function createJoinPatches(
     junction: RoadJunctionPolygon,
     sections: readonly RoadRenderSection[],
 ): readonly TrafficFlowPatch[] {
-    const { nodeId, pathPoints, pathProfiles } = junction;
+    const { nodeId, pathPoints, pathProfiles, transition } = junction;
     if (pathPoints === null || pathProfiles === null) return [];
 
     return (['start', 'end'] as const).flatMap((half) => {
@@ -142,6 +142,7 @@ function createJoinPatches(
             geometry: createJoinDirectionStripGeometry(
                 pathPoints,
                 pathProfiles,
+                transition,
                 isAlongPath === (direction === 'forward')
                     ? 'forward'
                     : 'backward',

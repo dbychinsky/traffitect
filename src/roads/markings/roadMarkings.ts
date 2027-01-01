@@ -1,8 +1,8 @@
 import {
     createMarkingPath,
-    createLaneDropDividerPath,
-    createTransitionDividerPath,
     createTransitionEdgePath,
+    createTransitionLaneLinePaths,
+    type TransitionLaneLine,
     freezePoint,
     getJunctionClippedPathLimits,
     getRoadPathPose,
@@ -12,6 +12,7 @@ import {
     type RoadPathPose,
     type RoadMarkingPathLimits,
 } from '#/roads/markings/roadMarkingPathGeometry';
+import type { RoadTransition } from '#/roads/roadGeometryTypes';
 import {
     type JunctionBoundarySegment,
     type RoadJunctionPolygon,
@@ -808,8 +809,8 @@ function buildJunctionMarkings(
             parent,
             junction.nodeId,
             junction.pathPoints,
-            startProfile,
-            endProfile,
+            [startProfile, endProfile],
+            junction.transition,
             standard,
             additionalBoundarySets,
         );
@@ -1199,8 +1200,8 @@ function buildProfileTransitionMarkings(
     parent: RoadMarkingParent,
     junctionId: string,
     points: readonly RoadPoint[],
-    startProfile: RoadProfile,
-    endProfile: RoadProfile,
+    [startProfile, endProfile]: readonly [RoadProfile, RoadProfile],
+    transition: RoadTransition | null,
     standard: RoadMarkingStandard,
     additionalBoundarySets: readonly JunctionBoundarySet[] = [],
 ): readonly RoadMarking[] {
@@ -1227,7 +1228,7 @@ function buildProfileTransitionMarkings(
             path,
             startProfile,
             endProfile,
-            fullPath.endDistance,
+            transition,
             standard,
             additionalBoundarySets,
         );
@@ -1276,165 +1277,126 @@ function buildProfileTransitionMarkings(
                     additionalBoundarySets,
                 );
 
-    if (hasAsymmetricRoad) {
-        return [
-            ...edgeMarkings,
-            ...(centreMarking === null ? [] : [centreMarking]),
-            ...buildLaneDropDividers(
-                parent,
-                junctionId,
-                path,
-                startProfile,
-                endProfile,
-                standard,
-            ),
-        ];
-    }
-
-    const isWideAtStart: boolean = isWideRoadProfile(startProfile);
-    const dividerMarkings: DashedRoadLineMarking[] = [];
-
-    if (!isWideAtStart && !isWideRoadProfile(endProfile)) {
-        const divider: DashedRoadLineMarking | null = hasMatchingLanes(
+    return [
+        ...edgeMarkings,
+        ...(centreMarking === null ? [] : [centreMarking]),
+        ...createTransitionLaneLines(
             startProfile,
             endProfile,
-        )
-            ? createDashedLineMarking(
-                  `junction:${junctionId}:profile-transition:lane`,
+            transition,
+        ).flatMap(({ id, line }) =>
+            buildTransitionLaneLine(
+                parent,
+                `junction:${junctionId}:profile-transition:${id}`,
+                path,
+                line,
+                standard,
+            ),
+        ),
+    ];
+}
+
+function buildTransitionLaneLine(
+    parent: RoadMarkingParent,
+    id: string,
+    path: readonly RoadPoint[],
+    line: TransitionLaneLine,
+    standard: RoadMarkingStandard,
+): readonly DashedRoadLineMarking[] {
+    const { dashed, dotted } = createTransitionLaneLinePaths(path, line);
+    const createLine = (
+        points: readonly RoadPoint[] | null,
+        lineId: string,
+    ): DashedRoadLineMarking | null =>
+        points === null
+            ? null
+            : createDashedLineMarking(
+                  lineId,
                   parent,
-                  path,
+                  points,
                   0,
-                  fullPath.endDistance,
-                  'lane-divider',
-                  transitionPresentation.dividerColor,
+                  calculateRoadPathLength(points),
+                  'profile-transition',
+                  standard.profileTransition.dividerColor,
                   standard,
                   true,
-              )
-            : null;
+              );
+    const dottedLine: DashedRoadLineMarking | null = createLine(
+        dotted,
+        `${id}:dotted`,
+    );
 
-        return [...edgeMarkings, centreMarking, divider].filter(
-            (marking) => marking !== null,
-        );
-    }
-
-    for (const side of [-1, 1] as const) {
-        const dividerPath: readonly RoadPoint[] | null =
-            createTransitionDividerPath(path, isWideAtStart, side);
-
-        if (dividerPath === null) {
-            continue;
-        }
-
-        const dividerLength: number = calculateRoadPathLength(dividerPath);
-        const startDistance: number = isWideAtStart ? 0 : dividerLength * 0.42;
-        const endDistance: number = isWideAtStart
-            ? dividerLength * 0.58
-            : dividerLength;
-        const markingPath: RoadMarkingPath | null = getClippedMarkingPath(
-            dividerPath,
-            startDistance,
-            endDistance,
-            [],
-            [],
-            additionalBoundarySets,
-        );
-        const marking: DashedRoadLineMarking | null =
-            markingPath === null
-                ? null
-                : createDashedLineMarking(
-                      `junction:${junctionId}:profile-transition:lane:${side}`,
-                      parent,
-                      dividerPath,
-                      markingPath.startDistance,
-                      markingPath.endDistance,
-                      'profile-transition',
-                      transitionPresentation.dividerColor,
-                      standard,
-                      true,
-                  );
-
-        if (marking !== null && markingPath !== null) {
-            dividerMarkings.push(marking);
-        }
-    }
-
-    return centreMarking === null
-        ? [...edgeMarkings, ...dividerMarkings]
-        : [...edgeMarkings, centreMarking, ...dividerMarkings];
+    return [
+        createLine(dashed, id),
+        dottedLine === null
+            ? null
+            : Object.freeze({
+                  ...dottedLine,
+                  dashLength: standard.dotLength,
+                  gapLength: standard.dotGap,
+              }),
+    ].filter((marking) => marking !== null);
 }
 
 /**
- * Draws the lane lines of both directions through a join with an asymmetric
- * road. Lanes are counted from the centre line, which both roads share.
+ * Lists the lines between the lanes of each direction of two joined roads.
  *
- * A one-way road has no such line, so its lanes do not continue here.
+ * Both roads share the centre line of a two-way road, or the middle of a
+ * one-way road. A one-way road and a two-way road share no lane line.
  */
-function buildLaneDropDividers(
-    parent: RoadMarkingParent,
-    junctionId: string,
-    path: readonly RoadPoint[],
+function createTransitionLaneLines(
     startProfile: RoadProfile,
     endProfile: RoadProfile,
-    standard: RoadMarkingStandard,
-): readonly DashedRoadLineMarking[] {
-    if (isOneWayRoadProfile(startProfile) || isOneWayRoadProfile(endProfile)) {
+    transition: RoadTransition | null,
+): readonly { readonly id: string; readonly line: TransitionLaneLine }[] {
+    const isOneWay: boolean = isOneWayRoadProfile(startProfile);
+    if (isOneWay !== isOneWayRoadProfile(endProfile) || transition === null) {
         return [];
     }
-    const start = getRoadProfileDescriptor(startProfile);
-    const end = getRoadProfileDescriptor(endProfile);
+    const { laneWidth } = getRoadProfileDescriptor(startProfile);
 
     return (['backward', 'forward'] as const).flatMap((direction) => {
-        const startCount: number = getRoadProfileLaneCount(
-            startProfile,
-            direction,
+        const isForward: boolean = direction === 'forward';
+        const [start, end] = [startProfile, endProfile].map((profile) =>
+            getRoadProfileLaneCount(profile, isOneWay ? 'forward' : direction),
         );
-        const endCount: number = getRoadProfileLaneCount(endProfile, direction);
-        const side: number = direction === 'forward' ? 1 : -1;
+        // Each half of a one-way road holds half of its lanes.
+        const [startEdge, endEdge] = [start, end].map((count) =>
+            isOneWay ? count / 2 : count,
+        );
+        const widest: number = Math.max(startEdge, endEdge);
+        const isLine = (edge: number, offset: number): boolean =>
+            offset < edge && Number.isInteger(edge - offset);
+        // The middle line of a one-way road belongs to its right half.
+        const first: number = !isOneWay
+            ? 1
+            : isForward
+              ? widest % 1
+              : 1 - (widest % 1);
 
         return Array.from(
-            { length: Math.max(startCount, endCount) - 1 },
+            { length: Math.max(0, Math.ceil(widest - first)) },
             (_, index) => {
-                const boundary: number = index + 1;
-                const divider = createLaneDropDividerPath(
-                    path,
-                    startCount,
-                    endCount,
-                    boundary,
-                    side * boundary * Math.min(start.laneWidth, end.laneWidth),
-                );
+                const offset: number = first + index;
 
-                return divider === null
-                    ? null
-                    : createDashedLineMarking(
-                          `junction:${junctionId}:profile-transition:${direction}:${boundary}`,
-                          parent,
-                          divider.points,
-                          divider.startDistance,
-                          divider.endDistance,
-                          'profile-transition',
-                          standard.profileTransition.dividerColor,
-                          standard,
-                          true,
-                      );
+                return {
+                    id: `${direction}:${offset}`,
+                    line: {
+                        endLaneEdge: endEdge * laneWidth,
+                        hasLineAtEnd: isLine(endEdge, offset),
+                        hasLineAtStart: isLine(startEdge, offset),
+                        isOpening:
+                            isOneWay || isForward ? end > start : start > end,
+                        laneWidth,
+                        offset: offset * laneWidth,
+                        side: isForward ? (1 as const) : (-1 as const),
+                        startLaneEdge: startEdge * laneWidth,
+                        taper: isForward ? transition.right : transition.left,
+                    },
+                };
             },
-        ).filter((marking) => marking !== null);
+        );
     });
-}
-
-/** Tests for two one-way roads whose lanes continue each other. */
-function hasMatchingLanes(
-    startProfile: RoadProfile,
-    endProfile: RoadProfile,
-): boolean {
-    const [start, end] = [startProfile, endProfile].map(
-        getRoadProfileDescriptor,
-    );
-
-    return (
-        start.directionMode === 'one-way' &&
-        end.directionMode === 'one-way' &&
-        start.totalLaneCount === end.totalLaneCount
-    );
 }
 
 function buildRoadEdgeMarkings(
@@ -1796,7 +1758,7 @@ function buildProfileTransitionEdgeMarkings(
     path: readonly RoadPoint[],
     startProfile: RoadProfile,
     endProfile: RoadProfile,
-    endDistance: number,
+    transition: RoadTransition | null,
     standard: RoadMarkingStandard,
     additionalBoundarySets: readonly JunctionBoundarySet[] = [],
 ): readonly SolidRoadLineMarking[] {
@@ -1807,6 +1769,7 @@ function buildProfileTransitionEdgeMarkings(
             endProfile,
             side,
             standard,
+            transition,
         );
         if (edgePath === null) {
             return [];
@@ -1820,7 +1783,7 @@ function buildProfileTransitionEdgeMarkings(
             endProfile,
             side,
             index,
-            endDistance,
+            calculateRoadPathLength(edgePath),
             standard,
             additionalBoundarySets,
         );

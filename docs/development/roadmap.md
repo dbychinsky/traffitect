@@ -373,10 +373,11 @@ Until then, road edits apply immediately.
   claims.
 - SCHOOL, BUMP and HUMP pavement word templates and overhead lane-use signs are
   deferred.
-- Apply the chosen
-  [widening prototype](../features/asset-gallery.md#widening-prototypes) to the
-  road network after the visual decision.
-- Dedicated short right-turn lanes, local widening, other regional standards, larger traffic management systems,
+- Add right-turn and left-turn lanes from the
+  [widening prototypes](../features/asset-gallery.md#widening-prototypes) to the
+  road network. The reverse curve of ordinary
+  [width transitions](../features/road-editor.md#width-transitions) is done.
+- Other regional standards, larger traffic management systems,
   pedestrian simulation, full city development, zoning, broader construction
   gameplay, accounts, backend services and cloud saves require separate
   approval.

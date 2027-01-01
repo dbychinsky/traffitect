@@ -414,6 +414,21 @@ Manual Lane Connector candidates remain available independently of narrowing.
 A vehicle that starts in a lane that only turns cannot drive straight on unless
 it [changes lanes](#lane-changes-in-a-route) before the junction.
 
+### Width transitions
+
+Where a road changes its width, a lane connection follows the taper of the road
+edge, so a vehicle moves sideways along the same S-shaped curve as the curb.
+A lane that continues at the same distance from the centre line stays straight.
+A vehicle moves sideways only in the part of the taper that lies next to the
+wide road and is as long as an opening taper.
+The lanes of the narrow road therefore reach into a long merging taper.
+`src/traffic/lanes/transitionTrajectory.ts` creates these paths.
+
+A driveway beside a transition has no lane in front of it.
+A car then follows the lane connection to the driveway and turns there.
+
+### Pavement checks
+
 Curved lane connections are checked against the rendered pavement before they
 become routable.
 The check samples the connector and tests the four corners of the largest

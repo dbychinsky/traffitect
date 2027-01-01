@@ -12,6 +12,11 @@ export interface RoadRenderSection {
     readonly id: string;
     readonly profile: RoadProfile;
     readonly pathPoints: readonly RoadPoint[];
+    /**
+     * Part of the road where vehicles stay in their lanes. It can be longer
+     * than `pathPoints`, because a lane continues beside a taper.
+     */
+    readonly lanePathPoints: readonly RoadPoint[];
     readonly startPoint: RoadPoint;
     readonly endPoint: RoadPoint;
     readonly startJunctionId: string | null;
@@ -22,6 +27,27 @@ export interface RoadRenderSection {
     readonly hasEndJunction: boolean;
     readonly hasStartCurvedJunction: boolean;
     readonly hasEndCurvedJunction: boolean;
+}
+
+/** Part of a path between two distances from its start. */
+export interface PathRange {
+    readonly endDistance: number;
+    readonly startDistance: number;
+}
+
+/** Part of a path where one edge of the pavement moves sideways. */
+export interface EdgeTaper extends PathRange {
+    /**
+     * Part of the taper beside the wide road where vehicles move sideways. It
+     * is shorter than a long taper, because drivers leave an ending lane early.
+     */
+    readonly movement: PathRange;
+}
+
+/** Describes how a road changes its width along the path of a join. */
+export interface RoadTransition {
+    readonly left: EdgeTaper;
+    readonly right: EdgeTaper;
 }
 
 /**
@@ -39,6 +65,8 @@ export interface RoadJunctionPolygon {
     readonly isCompact: boolean;
     readonly pathPoints: readonly RoadPoint[] | null;
     readonly pathProfiles: readonly [RoadProfile, RoadProfile] | null;
+    /** Null when both roads of a join have the same width. */
+    readonly transition: RoadTransition | null;
 }
 
 /**
@@ -122,6 +150,7 @@ export interface RoadPavementJunction {
     readonly pathPoints: readonly RoadPoint[] | null;
     readonly pathProfiles:
         readonly [RoadProfileDefinition, RoadProfileDefinition] | null;
+    readonly transition?: RoadTransition | null;
 }
 
 /**

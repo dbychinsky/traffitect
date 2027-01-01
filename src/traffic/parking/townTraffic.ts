@@ -14,11 +14,13 @@ import type {
 } from '#/scenery/parking';
 import type { LaneGraph } from '#/traffic/lanes/laneGraph';
 import {
+    findArrival,
     resolveParkingAccess,
     type ParkingAccess,
     type ParkingLanePosition,
 } from '#/traffic/parking/parkingAccess';
 import {
+    addApproach,
     createArrivalPath,
     createDeparturePath,
     createLotExitPath,
@@ -32,6 +34,7 @@ import {
     getSideOfLane,
 } from '#/traffic/parking/siteSignals';
 import {
+    createArrivalMotion,
     createParkingMotion,
     getParkingMotionPose,
     isParkingMotionFinished,
@@ -644,13 +647,18 @@ export class TownTraffic {
             }
 
             const { index, place } = destination;
-            const motion: ParkingMotion = createParkingMotion(
-                createArrivalPath(held.pose, place, place.spaces[index]),
+            const { approach, pose } = findArrival(
+                this.getAccess(place),
+                held.pose,
+            );
+            const { approachSeconds, motion } = createArrivalMotion(
+                createArrivalPath(pose, place, place.spaces[index]),
+                approach,
                 this.simulationSeconds + delay,
             );
             const isGranted: boolean = this.canStart(car, motion, simulation, {
                 isArriving: true,
-                lanePose: held.pose,
+                lanePose: pose,
             });
             car.arrival = {
                 isGranted,
@@ -660,7 +668,7 @@ export class TownTraffic {
             if (isGranted) {
                 simulation.releaseArrival(
                     vehicleId,
-                    getTurnOffSeconds(car.typeId),
+                    approachSeconds + getTurnOffSeconds(car.typeId),
                 );
             }
         }
@@ -705,10 +713,14 @@ export class TownTraffic {
             if (!isRoadClear(simulation.getVehicles(), departure.pose)) {
                 return null;
             }
-            path = createDeparturePath(
-                departure.pose,
-                space.place,
-                space.place.spaces[space.index],
+            path = addApproach(
+                createDeparturePath(
+                    departure.pose,
+                    space.place,
+                    space.place.spaces[space.index],
+                ),
+                departure.approach,
+                'end',
             );
         }
 

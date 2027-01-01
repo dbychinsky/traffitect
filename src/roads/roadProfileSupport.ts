@@ -7,7 +7,11 @@ import type {
     RoadRenderSection,
 } from '#/roads/roadGeometryTypes';
 import { calculateNodeDegrees } from '#/roads/roadJunctionGeometry';
-import { validateProfileRoadStrip } from '#/roads/roadStripValidation';
+import {
+    validateProfileRoadStrip,
+    validateRoadStrip,
+} from '#/roads/roadStripValidation';
+import { getJoinEdgeOffsets } from '#/roads/widening/roadTransition';
 
 /**
  * Names the reasons why a road network cannot represent an asymmetric profile.
@@ -134,9 +138,10 @@ function findRoadJoinIssues(
         return [];
     }
 
-    const validation = validateProfileRoadStrip(
-        junction.pathPoints ?? [],
-        ...pathProfiles,
+    const points = junction.pathPoints ?? [];
+    const validation = validateRoadStrip(
+        points,
+        getJoinEdgeOffsets(points, pathProfiles, junction.transition),
     );
 
     return validation.valid

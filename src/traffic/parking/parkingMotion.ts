@@ -1,5 +1,6 @@
 import type { ParkingPose } from '#/scenery/parking';
 import {
+    addApproach,
     sampleParkingPath,
     type ParkingPath,
 } from '#/traffic/parking/parkingPath';
@@ -29,6 +30,36 @@ export function createParkingMotion(
         path,
         seconds: (path.length * EASING_SHARE) / speed,
         startedAt,
+    };
+}
+
+/** A vehicle drives faster where it still follows the road. */
+const APPROACH_SPEED: number = 2 * YARD_SPEED;
+
+/**
+ * Creates the motion of a vehicle that leaves the road, and returns how long it
+ * follows the road before its turn.
+ */
+export function createArrivalMotion(
+    path: ParkingPath,
+    approach: readonly ParkingPose[],
+    startedAt: number,
+): { readonly approachSeconds: number; readonly motion: ParkingMotion } {
+    if (approach.length === 0) {
+        return {
+            approachSeconds: 0,
+            motion: createParkingMotion(path, startedAt),
+        };
+    }
+    const complete: ParkingPath = addApproach(path, approach, 'start');
+    const speed: number = Math.min(
+        APPROACH_SPEED,
+        (YARD_SPEED * complete.length) / path.length,
+    );
+
+    return {
+        approachSeconds: (complete.length - path.length) / speed,
+        motion: createParkingMotion(complete, startedAt, speed),
     };
 }
 

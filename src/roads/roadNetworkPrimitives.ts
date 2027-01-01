@@ -236,13 +236,6 @@ export function interpolateNumber(
 }
 
 /**
- * Eases a progress value with zero slope at both ends.
- */
-export function smoothStep(progress: number): number {
-    return progress * progress * (3 - 2 * progress);
-}
-
-/**
  * Samples a cubic Bezier curve.
  */
 export function calculateCubicBezierPoint(
@@ -266,28 +259,6 @@ export function calculateCubicBezierPoint(
             3 * inverseProgress * progress ** 2 * secondControlPoint.z +
             progress ** 3 * endPoint.z,
     };
-}
-
-/**
- * Returns the position of every path point as a share of the path length.
- */
-export function calculatePathProgresses(
-    points: readonly RoadPoint[],
-): readonly number[] {
-    const distances: number[] = [0];
-
-    for (let index: number = 1; index < points.length; index += 1) {
-        distances.push(
-            distances[index - 1] +
-                calculateDistance(points[index - 1], points[index]),
-        );
-    }
-
-    const pathLength: number = distances.at(-1) ?? 0;
-
-    return pathLength <= 0.000001
-        ? distances.map(() => 0)
-        : distances.map((distance: number) => distance / pathLength);
 }
 
 /**

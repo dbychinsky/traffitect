@@ -13,9 +13,13 @@ import type {
     VehiclePavementViolation,
 } from '#/roads/roadGeometryTypes';
 import { validateProfileRoadStrip } from '#/roads/roadStripValidation';
+import {
+    getJoinEdgeOffsets,
+    getProfileEdgeOffsets,
+    type RoadEdgeOffsets,
+} from '#/roads/widening/roadTransition';
 import { createRoadEndCapTriangles, getRoadEndCap } from '#/roads/roadEndCaps';
 import {
-    calculatePathProgresses,
     calculateDistance,
     crossProduct,
     subtractPoints,
@@ -42,10 +46,7 @@ export function isPointWithinProfilePavement(
     appendRoadStripTriangles(
         triangles,
         path,
-        descriptor.rightBoundaryOffset,
-        descriptor.leftBoundaryOffset,
-        descriptor.rightBoundaryOffset,
-        descriptor.leftBoundaryOffset,
+        getProfileEdgeOffsets(path, profile),
     );
     appendEndCapTriangles(triangles, path, profile, 'start');
     appendEndCapTriangles(triangles, path, profile, 'end');
@@ -369,14 +370,10 @@ function getPavementIndex(layout: RoadPavementLayout): PavementIndex {
     const triangles: PavementTriangle[] = [];
 
     for (const section of layout.sections) {
-        const descriptor = getRoadProfileDescriptor(section.profile);
         appendRoadStripTriangles(
             triangles,
             section.pathPoints,
-            descriptor.rightBoundaryOffset,
-            descriptor.leftBoundaryOffset,
-            descriptor.rightBoundaryOffset,
-            descriptor.leftBoundaryOffset,
+            getProfileEdgeOffsets(section.pathPoints, section.profile),
         );
         if (section.hasStartCap) {
             appendLayoutEndCapTriangles(
@@ -400,19 +397,14 @@ function getPavementIndex(layout: RoadPavementLayout): PavementIndex {
         if (junction.pathPoints === null) {
             appendPolygonTriangles(triangles, junction.points);
         } else if (junction.pathProfiles !== null) {
-            const startDescriptor = getRoadProfileDescriptor(
-                junction.pathProfiles[0],
-            );
-            const endDescriptor = getRoadProfileDescriptor(
-                junction.pathProfiles[1],
-            );
             appendRoadStripTriangles(
                 triangles,
                 junction.pathPoints,
-                startDescriptor.rightBoundaryOffset,
-                startDescriptor.leftBoundaryOffset,
-                endDescriptor.rightBoundaryOffset,
-                endDescriptor.leftBoundaryOffset,
+                getJoinEdgeOffsets(
+                    junction.pathPoints,
+                    junction.pathProfiles,
+                    junction.transition,
+                ),
             );
         }
     }
@@ -546,70 +538,29 @@ function getPavementCellKey(cellX: number, cellZ: number): number {
 function appendRoadStripTriangles(
     triangles: PavementTriangle[],
     pathPoints: readonly RoadPoint[],
-    initialRightOffset: number,
-    initialLeftOffset: number,
-    finalRightOffset: number,
-    finalLeftOffset: number,
+    edges: RoadEdgeOffsets,
 ): void {
-    const progresses: readonly number[] = calculatePathProgresses(pathPoints);
-
     for (let index: number = 1; index < pathPoints.length; index += 1) {
-        const startRightOffset: number = interpolateRoadWidth(
-            initialRightOffset,
-            finalRightOffset,
-            progresses[index - 1],
-        );
-        const startLeftOffset: number = interpolateRoadWidth(
-            initialLeftOffset,
-            finalLeftOffset,
-            progresses[index - 1],
-        );
-        const endRightOffset: number = interpolateRoadWidth(
-            initialRightOffset,
-            finalRightOffset,
-            progresses[index],
-        );
-        const endLeftOffset: number = interpolateRoadWidth(
-            initialLeftOffset,
-            finalLeftOffset,
-            progresses[index],
-        );
-        const startLeft: RoadPoint = calculatePathOffsetPoint(
-            pathPoints,
-            index - 1,
-            startRightOffset,
-        );
-        const startRight: RoadPoint = calculatePathOffsetPoint(
-            pathPoints,
-            index - 1,
-            startLeftOffset,
-        );
-        const endLeft: RoadPoint = calculatePathOffsetPoint(
-            pathPoints,
-            index,
-            endRightOffset,
-        );
-        const endRight: RoadPoint = calculatePathOffsetPoint(
-            pathPoints,
-            index,
-            endLeftOffset,
+        const [startRight, startLeft, endRight, endLeft] = (
+            [
+                [index - 1, edges.right],
+                [index - 1, edges.left],
+                [index, edges.right],
+                [index, edges.left],
+            ] as const
+        ).map(([pointIndex, offsets]) =>
+            calculatePathOffsetPoint(
+                pathPoints,
+                pointIndex,
+                offsets[pointIndex],
+            ),
         );
 
         triangles.push(
-            [startLeft, startRight, endLeft],
-            [startRight, endRight, endLeft],
+            [startRight, startLeft, endRight],
+            [startLeft, endLeft, endRight],
         );
     }
-}
-
-function interpolateRoadWidth(
-    startWidth: number,
-    endWidth: number,
-    progress: number,
-): number {
-    const smoothedProgress: number = progress * progress * (3 - 2 * progress);
-
-    return startWidth + (endWidth - startWidth) * smoothedProgress;
 }
 
 function appendPolygonTriangles(

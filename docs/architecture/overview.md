@@ -144,6 +144,14 @@ vehicle data.
   rendering, pavement containment, lane trajectory validation, and markings.
   A convex hull is now the last-resort fallback for malformed contours rather
   than the preferred junction shape.
+- `src/roads/widening/roadTransition.ts` plans how two joined roads change their
+  width.
+  The `RoadTransition` of a junction polygon stores one taper for each pavement
+  edge.
+  Rendering, pavement containment, markings, and
+  `src/traffic/lanes/transitionTrajectory.ts` read it instead of deriving their own
+  shapes.
+  See [Width transitions](../features/road-editor.md#width-transitions).
 - `src/config/regions/regionConfig.ts` owns immutable map-level regional
   settings and runtime presets.
   New maps use right-hand driving and the implemented US region by default.

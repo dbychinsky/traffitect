@@ -39,11 +39,12 @@ import {
     ROAD_SIDEWALK_TEXTURE_TILE_LENGTH,
     ROAD_SIDEWALK_TEXTURE_TILE_WIDTH,
 } from '#/scene/roads/roadsideTexture';
+import { calculateDistance } from '#/roads/roadNetworkPrimitives';
 import {
-    calculateDistance,
-    smoothStep,
-    interpolateNumber,
-} from '#/roads/roadNetworkPrimitives';
+    getJoinEdgeOffsets,
+    getProfileEdgeOffsets,
+    type RoadEdgeOffsets,
+} from '#/roads/widening/roadTransition';
 
 /**
  * Width of the raised curb at the pavement edge.
@@ -343,13 +344,10 @@ function removeHighwaySides(
     const { leftBoundaryOffset, rightBoundaryOffset } =
         getRoadProfileDescriptor('highway');
     const createStrip = (path: readonly RoadPoint[]): Polygon => [
-        createRoadPavementRing(
-            path,
-            rightBoundaryOffset + width,
-            rightBoundaryOffset + width,
-            leftBoundaryOffset - width,
-            leftBoundaryOffset - width,
-        ),
+        createRoadPavementRing(path, {
+            left: path.map(() => leftBoundaryOffset - width),
+            right: path.map(() => rightBoundaryOffset + width),
+        }),
     ];
     const strips: readonly Polygon[] = [
         ...layout.sections.flatMap((section) =>
@@ -596,15 +594,10 @@ function removeShortContourEdges(
 }
 
 function createSectionPavementPolygon(section: RoadPavementSection): Polygon {
-    const descriptor = getRoadProfileDescriptor(section.profile);
-
     return [
         createRoadPavementRing(
             section.pathPoints,
-            descriptor.rightBoundaryOffset,
-            descriptor.rightBoundaryOffset,
-            descriptor.leftBoundaryOffset,
-            descriptor.leftBoundaryOffset,
+            getProfileEdgeOffsets(section.pathPoints, section.profile),
         ),
     ];
 }
@@ -649,17 +642,15 @@ function createJunctionPavementPolygons(
         return createJunctionTrianglePolygons(junction.points);
     }
 
-    const startDescriptor = getRoadProfileDescriptor(junction.pathProfiles[0]);
-    const endDescriptor = getRoadProfileDescriptor(junction.pathProfiles[1]);
-
     return [
         [
             createRoadPavementRing(
                 junction.pathPoints,
-                startDescriptor.rightBoundaryOffset,
-                endDescriptor.rightBoundaryOffset,
-                startDescriptor.leftBoundaryOffset,
-                endDescriptor.leftBoundaryOffset,
+                getJoinEdgeOffsets(
+                    junction.pathPoints,
+                    junction.pathProfiles,
+                    junction.transition,
+                ),
             ),
         ],
     ];
@@ -686,45 +677,21 @@ function createJunctionTrianglePolygons(
 
 function createRoadPavementRing(
     pathPoints: readonly RoadPoint[],
-    startRightOffset: number,
-    endRightOffset: number,
-    startLeftOffset: number,
-    endLeftOffset: number,
+    { left, right }: RoadEdgeOffsets,
 ): Ring {
     if (pathPoints.length < 2) {
         return [];
     }
 
-    const rightEdge: readonly RoadPoint[] = createRoadEdgePath(
-        pathPoints,
-        startRightOffset,
-        endRightOffset,
-    );
-    const leftEdge: readonly RoadPoint[] = createRoadEdgePath(
-        pathPoints,
-        startLeftOffset,
-        endLeftOffset,
-    );
-
-    return createClosedRing([...rightEdge, ...[...leftEdge].reverse()]);
-}
-
-function createRoadEdgePath(
-    pathPoints: readonly RoadPoint[],
-    startOffset: number,
-    endOffset: number,
-): readonly RoadPoint[] {
-    const progresses: readonly number[] = calculateProgresses(pathPoints);
-
-    return pathPoints.map((_point: RoadPoint, pointIndex: number) => {
-        const width: number = interpolateNumber(
-            startOffset,
-            endOffset,
-            smoothStep(progresses[pointIndex]),
+    const createEdge = (offsets: readonly number[]): readonly RoadPoint[] =>
+        pathPoints.map((_, index) =>
+            calculatePathOffsetPoint(pathPoints, index, offsets[index]),
         );
 
-        return calculatePathOffsetPoint(pathPoints, pointIndex, width);
-    });
+    return createClosedRing([
+        ...createEdge(right),
+        ...[...createEdge(left)].reverse(),
+    ]);
 }
 
 function createPavementBandPolygons(
@@ -1778,23 +1745,6 @@ function setRoadsideGeometryAttributes(
         ROADSIDE_FACE_MATERIAL_INDEX,
     );
     geometry.computeVertexNormals();
-}
-
-function calculateProgresses(points: readonly RoadPoint[]): readonly number[] {
-    const distances: number[] = [0];
-
-    for (let index: number = 1; index < points.length; index += 1) {
-        distances.push(
-            distances[index - 1] +
-                calculateDistance(points[index - 1], points[index]),
-        );
-    }
-
-    const totalDistance: number = distances.at(-1) ?? 0;
-
-    return totalDistance <= ROAD_GEOMETRY_EPSILON
-        ? distances.map(() => 0)
-        : distances.map((distance: number) => distance / totalDistance);
 }
 
 function deduplicateContour(

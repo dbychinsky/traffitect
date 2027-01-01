@@ -131,10 +131,21 @@ export function findTerritoryConflict(
     scenery: readonly SceneryObject[],
     depots: readonly RoadServiceDepot[] = [],
 ): TerritoryConflict | null {
+    // A road that meets a changed road can become wider in front of it.
+    const nodeIds: ReadonlySet<string> = new Set(
+        changedSegments.flatMap(({ endNodeId, startNodeId }) => [
+            startNodeId,
+            endNodeId,
+        ]),
+    );
+    const roads: readonly RoadSegment[] = changedNetwork.segments.filter(
+        ({ endNodeId, startNodeId }) =>
+            nodeIds.has(startNodeId) || nodeIds.has(endNodeId),
+    );
     const candidates = [
         ...scenery.flatMap(createSceneryLand),
         ...depots.map(createDepotLand),
-    ].filter((land) => isNearRoad(changedNetwork, changedSegments, land));
+    ].filter((land) => isNearRoad(changedNetwork, roads, land));
     if (candidates.length === 0) return null;
 
     const layout: RoadRenderLayout = getRoadLayout(changedNetwork);

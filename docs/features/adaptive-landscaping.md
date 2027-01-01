@@ -44,6 +44,8 @@ The preview of a road is red, and the road cannot be placed, when its asphalt:
 - would leave less than one sidewalk width (0.325 units) before a building, or
 - would enter a parking or the site of a building.
 
+The rules include the [transitions](./road-editor.md#width-transitions) that reach
+into the neighbouring roads.
 The editor shows the reason.
 Only conflicts that the new road causes count, so a map in which an old road
 already runs too close to a building stays editable.

@@ -9,7 +9,6 @@ import {
     type RoadProfile,
 } from '#/roads/model';
 import {
-    getRoadNode,
     resolveRoadSegmentPoints,
     type RoadNetwork,
     type RoadNode,
@@ -45,7 +44,15 @@ import type {
     RoadJunctionPolygon,
     RoadRenderLayout,
     RoadRenderSection,
+    RoadTransition,
 } from '#/roads/roadGeometryTypes';
+import { getRoadSpeedLimit } from '#/roads/speedLimits';
+import {
+    moveRoadTransition,
+    planRoadTransition,
+    type PlannedTransition,
+    refineTransitionPath,
+} from '#/roads/widening/roadTransition';
 import {
     offsetPoint,
     calculateDistance,
@@ -76,11 +83,36 @@ const MAXIMUM_CORNER_RADIUS: number = 2;
 const CURVE_SUBDIVISIONS: number = 8;
 const POINT_EQUALITY_EPSILON: number = 0.000001;
 const CURVE_JOIN_OVERLAP: number = 0.12;
-const ROAD_PROFILE_TRANSITION_DISTANCE: number = 3;
+/** Length of a curved road that a transition covers at its node. */
+const CURVE_NODE_COVER: number = 0.25;
+/** Roads that turn less than this angle continue each other. */
+const STRAIGHT_ANGLE_TOLERANCE: number = 0.01;
+/** Length beside a junction for its crosswalk and its stop line. */
+const JUNCTION_APPROACH_LENGTH: number = 1.2;
+/** Length that a transition leaves at the free end of a road. */
+const ROAD_END_LENGTH: number = 1;
+/** Shortest part of a road between two joins. */
+const ROAD_MIDDLE_LENGTH: number = 0.5;
+/** Length with the full width that a transition leaves in a wide road. */
+const FULL_WIDTH_LENGTH: number = 1;
 
 interface RoadJoin {
     readonly pathPoints: readonly RoadPoint[];
     readonly pathProfiles: readonly [RoadProfile, RoadProfile];
+    readonly transition: RoadTransition | null;
+    readonly trimsBySegmentId: ReadonlyMap<string, RoadJoinTrim>;
+}
+
+/** Distances from a node to the parts of a road outside its join. */
+interface RoadJoinTrim {
+    readonly lanes: number;
+    readonly pavement: number;
+}
+
+/** Describes a corner between two roads before their width changes. */
+interface RoadCorner {
+    /** Points between the two roads, without their ends. */
+    readonly pathPoints: readonly RoadPoint[];
     readonly tangentDistance: number;
 }
 
@@ -92,6 +124,11 @@ export function createRoadRenderLayout(network: RoadNetwork): RoadRenderLayout {
         calculateNodeDegrees(network);
     const multiRoadJunctions: ReadonlyMap<string, MultiRoadJunction> =
         createMultiRoadJunctions(network, nodeDegrees);
+    const joins: ReadonlyMap<string, RoadJoin> = createRoadJoins(
+        network,
+        nodeDegrees,
+        multiRoadJunctions,
+    );
     const sections: readonly RoadRenderSection[] = network.segments.flatMap(
         (segment) =>
             createRenderSection(
@@ -99,6 +136,7 @@ export function createRoadRenderLayout(network: RoadNetwork): RoadRenderLayout {
                 segment,
                 nodeDegrees,
                 multiRoadJunctions,
+                joins,
             ),
     );
     const junctions: readonly RoadJunctionPolygon[] = network.nodes.flatMap(
@@ -108,6 +146,7 @@ export function createRoadRenderLayout(network: RoadNetwork): RoadRenderLayout {
                 node,
                 nodeDegrees,
                 multiRoadJunctions,
+                joins,
             ),
     );
 
@@ -119,6 +158,7 @@ function createRenderSection(
     segment: RoadSegment,
     nodeDegrees: ReadonlyMap<string, number>,
     multiRoadJunctions: ReadonlyMap<string, MultiRoadJunction>,
+    joins: ReadonlyMap<string, RoadJoin>,
 ): readonly RoadRenderSection[] {
     const points: readonly [RoadPoint, RoadPoint] | null =
         resolveRoadSegmentPoints(network, segment);
@@ -129,43 +169,40 @@ function createRenderSection(
 
     const pathPoints: readonly RoadPoint[] = createSegmentPath(points, segment);
     const segmentLength: number = calculateRoadPathLength(pathPoints);
-    const width: number = getRoadWidth(segment.profile);
     const startDegree: number = nodeDegrees.get(segment.startNodeId) ?? 0;
     const endDegree: number = nodeDegrees.get(segment.endNodeId) ?? 0;
-    const hasStartCurvedJunction: boolean = isCurvedJunction(
-        network,
-        segment.startNodeId,
-        startDegree,
+    const [startJoin, endJoin] = [segment.startNodeId, segment.endNodeId].map(
+        (nodeId) => joins.get(nodeId)?.trimsBySegmentId.get(segment.id),
     );
-    const hasEndCurvedJunction: boolean = isCurvedJunction(
-        network,
-        segment.endNodeId,
-        endDegree,
-    );
-    const startTrim: number = calculateJunctionTrim(
-        network,
-        segment.startNodeId,
-        startDegree,
-        segment.id,
-        width,
-        segmentLength,
-        multiRoadJunctions,
-    );
-    const endTrim: number = calculateJunctionTrim(
-        network,
-        segment.endNodeId,
-        endDegree,
-        segment.id,
-        width,
-        segmentLength,
-        multiRoadJunctions,
-    );
+    const startTrim: number =
+        startJoin?.pavement ??
+        calculateJunctionTrim(
+            segment,
+            segment.startNodeId,
+            startDegree,
+            segmentLength,
+            multiRoadJunctions,
+        );
+    const endTrim: number =
+        endJoin?.pavement ??
+        calculateJunctionTrim(
+            segment,
+            segment.endNodeId,
+            endDegree,
+            segmentLength,
+            multiRoadJunctions,
+        );
 
     return [
         {
             id: segment.id,
             profile: segment.profile,
             pathPoints: trimRoadPath(pathPoints, startTrim, endTrim),
+            lanePathPoints: trimRoadPath(
+                pathPoints,
+                startJoin?.lanes ?? startTrim,
+                endJoin?.lanes ?? endTrim,
+            ),
             startPoint: getPointAtPathDistance(pathPoints, startTrim),
             endPoint: getPointAtPathDistance(
                 pathPoints,
@@ -181,8 +218,8 @@ function createRenderSection(
             hasEndCap: endDegree <= 1,
             hasStartJunction: startDegree > 1,
             hasEndJunction: endDegree > 1,
-            hasStartCurvedJunction,
-            hasEndCurvedJunction,
+            hasStartCurvedJunction: startJoin !== undefined,
+            hasEndCurvedJunction: endJoin !== undefined,
         },
     ];
 }
@@ -221,48 +258,20 @@ export function trimRoadPath(
     return trimmedPoints;
 }
 
-function isCurvedJunction(
-    network: RoadNetwork,
-    nodeId: string,
-    nodeDegree: number,
-): boolean {
-    if (nodeDegree !== 2) {
-        return false;
-    }
-
-    const node: RoadNode | null = getRoadNode(network, nodeId);
-
-    return node !== null && createRoadJoin(network, node) !== null;
-}
-
 function calculateJunctionTrim(
-    network: RoadNetwork,
+    segment: Pick<RoadSegment, 'id' | 'profile'>,
     nodeId: string,
     nodeDegree: number,
-    segmentId: string,
-    width: number,
     availableLength: number,
     multiRoadJunctions: ReadonlyMap<string, MultiRoadJunction>,
 ): number {
-    if (nodeDegree <= 1) {
-        return 0;
-    }
-
-    if (nodeDegree > 2) {
-        const junction: MultiRoadJunction | undefined =
-            multiRoadJunctions.get(nodeId);
-
-        return (
-            junction?.trimsBySegmentId.get(segmentId) ??
-            calculateMinimumJunctionTrim(width, availableLength)
-        );
-    }
-
-    const node: RoadNode | null = getRoadNode(network, nodeId);
-    const join: RoadJoin | null =
-        node === null ? null : createRoadJoin(network, node);
-
-    return join?.tangentDistance ?? 0;
+    return nodeDegree <= 2
+        ? 0
+        : (multiRoadJunctions.get(nodeId)?.trimsBySegmentId.get(segment.id) ??
+              calculateMinimumJunctionTrim(
+                  getRoadWidth(segment.profile),
+                  availableLength,
+              ));
 }
 
 function createJunctionPolygon(
@@ -270,6 +279,7 @@ function createJunctionPolygon(
     node: RoadNode,
     nodeDegrees: ReadonlyMap<string, number>,
     multiRoadJunctions: ReadonlyMap<string, MultiRoadJunction>,
+    joins: ReadonlyMap<string, RoadJoin>,
 ): readonly RoadJunctionPolygon[] {
     const nodeDegree: number = nodeDegrees.get(node.id) ?? 0;
 
@@ -278,9 +288,9 @@ function createJunctionPolygon(
     }
 
     if (nodeDegree === 2) {
-        const join: RoadJoin | null = createRoadJoin(network, node);
+        const join: RoadJoin | undefined = joins.get(node.id);
 
-        return join === null
+        return join === undefined
             ? []
             : [
                   {
@@ -291,6 +301,7 @@ function createJunctionPolygon(
                       isCompact: false,
                       pathPoints: join.pathPoints,
                       pathProfiles: join.pathProfiles,
+                      transition: join.transition,
                   },
               ];
     }
@@ -310,6 +321,7 @@ function createJunctionPolygon(
                       multiRoadJunctions.get(node.id)?.isCompact ?? false,
                   pathPoints: null,
                   pathProfiles: null,
+                  transition: null,
               },
           ]
         : [];
@@ -328,102 +340,257 @@ function resolveJunctionProfile(
         : 'two-lane';
 }
 
-function createRoadJoin(network: RoadNetwork, node: RoadNode): RoadJoin | null {
-    const incidentRoads: ReturnType<typeof getIncidentRoads> =
-        orderInTravelDirection(getIncidentRoads(network, node));
+/** Joins the two roads of every node that is not a junction. */
+function createRoadJoins(
+    network: RoadNetwork,
+    nodeDegrees: ReadonlyMap<string, number>,
+    multiRoadJunctions: ReadonlyMap<string, MultiRoadJunction>,
+): ReadonlyMap<string, RoadJoin> {
+    const segmentsById: ReadonlyMap<string, RoadSegment> = new Map(
+        network.segments.map((segment) => [segment.id, segment]),
+    );
+    /** Returns how far a transition can reach from one end of a road. */
+    const getFreeLength = (
+        { length, segmentId }: IncidentRoad,
+        nodeId: string,
+    ): number => {
+        const segment: RoadSegment = segmentsById.get(segmentId)!;
+        const otherNodeId: string =
+            segment.startNodeId === nodeId
+                ? segment.endNodeId
+                : segment.startNodeId;
+        const degree: number = nodeDegrees.get(otherNodeId) ?? 0;
+        if (degree === 2) return (length - ROAD_MIDDLE_LENGTH) / 2;
 
+        return (
+            length -
+            (degree < 2
+                ? ROAD_END_LENGTH
+                : JUNCTION_APPROACH_LENGTH +
+                  calculateJunctionTrim(
+                      segment,
+                      otherNodeId,
+                      degree,
+                      length,
+                      multiRoadJunctions,
+                  ))
+        );
+    };
+
+    return new Map(
+        network.nodes.flatMap((node) => {
+            if (nodeDegrees.get(node.id) !== 2) return [];
+            const join: RoadJoin | null = createRoadJoin(
+                orderInTravelDirection(getIncidentRoads(network, node)),
+                node,
+                (road) => ({
+                    freeLength: getFreeLength(road, node.id),
+                    speedLimit: getRoadSpeedLimit(
+                        segmentsById.get(road.segmentId)!,
+                    ),
+                }),
+            );
+
+            return join === null ? [] : [[node.id, join] as const];
+        }),
+    );
+}
+
+interface JoinedRoadLimits {
+    readonly freeLength: number;
+    readonly speedLimit: number;
+}
+
+function createRoadJoin(
+    incidentRoads: ReturnType<typeof getIncidentRoads>,
+    node: RoadNode,
+    getLimits: (road: IncidentRoad) => JoinedRoadLimits,
+): RoadJoin | null {
     if (incidentRoads.length !== 2) {
         return null;
     }
 
+    const [first, second] = incidentRoads;
     const angle: number = calculateDirectionAngle(
-        incidentRoads[0].direction,
-        incidentRoads[1].direction,
+        first.direction,
+        second.direction,
     );
 
     if (angle <= POINT_EQUALITY_EPSILON) {
         return null;
     }
 
-    const maximumTangentDistance: number =
-        Math.min(incidentRoads[0].length, incidentRoads[1].length) * 0.4;
     // The connector runs from the first road through the node to the second
     // road, so an asymmetric profile is read in that travel direction.
     const pathProfiles: readonly [RoadProfile, RoadProfile] = [
-        orientRoadProfile(
-            incidentRoads[0].profile,
-            incidentRoads[0].isStartingAtNode,
-        ),
-        orientRoadProfile(
-            incidentRoads[1].profile,
-            !incidentRoads[1].isStartingAtNode,
-        ),
+        orientRoadProfile(first.profile, first.isStartingAtNode),
+        orientRoadProfile(second.profile, !second.isStartingAtNode),
     ];
-    const hasProfileTransition: boolean = pathProfiles[0] !== pathProfiles[1];
 
-    if (incidentRoads.some((road) => road.isCurve)) {
+    if (pathProfiles[0] !== pathProfiles[1]) {
+        return createTransitionJoin(
+            [first, second],
+            pathProfiles,
+            Math.PI - angle <= STRAIGHT_ANGLE_TOLERANCE
+                ? { pathPoints: [node.point], tangentDistance: 0 }
+                : createRoadCorner(
+                      [first, second],
+                      pathProfiles,
+                      node.point,
+                      angle,
+                      0,
+                  ),
+            [getLimits(first), getLimits(second)],
+        );
+    }
+
+    if (
+        Math.PI - angle <= POINT_EQUALITY_EPSILON &&
+        !first.isCurve &&
+        !second.isCurve
+    ) {
+        return null;
+    }
+
+    const { pathPoints, tangentDistance } = createRoadCorner(
+        [first, second],
+        pathProfiles,
+        node.point,
+        angle,
+        CURVE_JOIN_OVERLAP,
+    );
+    const trim: RoadJoinTrim = {
+        lanes: tangentDistance,
+        pavement: tangentDistance,
+    };
+
+    return {
+        pathPoints,
+        pathProfiles,
+        transition: null,
+        trimsBySegmentId: new Map([
+            [first.segmentId, trim],
+            [second.segmentId, trim],
+        ]),
+    };
+}
+
+/** Rounds the corner between two roads, which overlaps them by a distance. */
+function createRoadCorner(
+    [first, second]: readonly [IncidentRoad, IncidentRoad],
+    pathProfiles: readonly [RoadProfile, RoadProfile],
+    nodePoint: RoadPoint,
+    angle: number,
+    overlap: number,
+): RoadCorner {
+    const maximumTangentDistance: number =
+        Math.min(first.length, second.length) * 0.4;
+    const desiredTangentDistance: number =
+        MAXIMUM_CORNER_RADIUS / Math.tan(angle / 2);
+
+    if (first.isCurve || second.isCurve) {
         const tangentDistance: number = Math.min(
             maximumTangentDistance,
             Math.max(
                 getRoadWidth(pathProfiles[0]),
                 getRoadWidth(pathProfiles[1]),
-                MAXIMUM_CORNER_RADIUS / Math.tan(angle / 2),
+                desiredTangentDistance,
             ),
-        );
-        return {
-            tangentDistance,
-            pathProfiles,
-            pathPoints: createCurveConnector(
-                incidentRoads[0],
-                incidentRoads[1],
-                tangentDistance,
-            ),
-        };
-    }
-
-    if (Math.abs(Math.PI - angle) <= POINT_EQUALITY_EPSILON) {
-        if (!hasProfileTransition) {
-            return null;
-        }
-
-        const tangentDistance: number = Math.min(
-            ROAD_PROFILE_TRANSITION_DISTANCE,
-            maximumTangentDistance,
         );
 
         return {
             tangentDistance,
-            pathProfiles,
-            pathPoints: createStraightTransitionPath(
-                node.point,
-                getIncidentRoadJoinPoint(incidentRoads[0], tangentDistance),
-                getIncidentRoadJoinPoint(incidentRoads[1], tangentDistance),
-            ),
+            pathPoints: createCurveConnector(first, second, tangentDistance),
         };
     }
 
-    const desiredTangentDistance: number =
-        MAXIMUM_CORNER_RADIUS / Math.tan(angle / 2);
     const tangentDistance: number = Math.min(
-        Math.max(
-            desiredTangentDistance,
-            hasProfileTransition ? ROAD_PROFILE_TRANSITION_DISTANCE : 0,
-        ),
+        desiredTangentDistance,
         maximumTangentDistance,
     );
-    const radius: number = tangentDistance * Math.tan(angle / 2);
 
     return {
         tangentDistance,
-        pathProfiles,
         pathPoints: createArcPath(
-            node.point,
-            incidentRoads[0].direction,
-            incidentRoads[1].direction,
+            nodePoint,
+            first.direction,
+            second.direction,
             tangentDistance,
-            radius,
-            getIncidentRoadJoinPoint(incidentRoads[0], tangentDistance),
-            getIncidentRoadJoinPoint(incidentRoads[1], tangentDistance),
+            tangentDistance * Math.tan(angle / 2),
+            getPointAtPathDistance(first.pathPoints, tangentDistance + overlap),
+            getPointAtPathDistance(
+                second.pathPoints,
+                tangentDistance + overlap,
+            ),
+        ),
+    };
+}
+
+/**
+ * Joins two roads of different widths. The path follows both roads as far as
+ * the tapers reach, so a curved road stays a curve.
+ */
+function createTransitionJoin(
+    [first, second]: readonly [IncidentRoad, IncidentRoad],
+    pathProfiles: readonly [RoadProfile, RoadProfile],
+    { pathPoints: cornerPoints, tangentDistance }: RoadCorner,
+    limits: readonly [JoinedRoadLimits, JoinedRoadLimits],
+): RoadJoin {
+    const rooms: readonly [number, number] = [
+        limits[0].freeLength - tangentDistance,
+        limits[1].freeLength - tangentDistance,
+    ];
+    const isCurve: boolean = first.isCurve || second.isCurve;
+    const plan: PlannedTransition = planRoadTransition(pathProfiles, {
+        cornerLength: calculateRoadPathLength(cornerPoints),
+        rooms,
+        speedLimit: Math.max(limits[0].speedLimit, limits[1].speedLimit),
+        wideRooms: [rooms[0] - FULL_WIDTH_LENGTH, rooms[1] - FULL_WIDTH_LENGTH],
+    });
+    // The ends of a curve only match its edges without an overlap. The join
+    // covers the node instead, because a curve changes its direction there.
+    const overlap: number = isCurve ? 0 : CURVE_JOIN_OVERLAP;
+    const [extents, laneExtents] = [plan.extents, plan.laneExtents].map(
+        (pair) =>
+            pair.map((extent, index) =>
+                isCurve
+                    ? Math.max(
+                          extent,
+                          Math.min(
+                              CURVE_NODE_COVER,
+                              [first, second][index].length * 0.1,
+                          ),
+                      )
+                    : extent,
+            ),
+    );
+    /** Lists the points of a road from the corner to the end of the join. */
+    const getRoadPart = (
+        { length, pathPoints }: IncidentRoad,
+        extent: number,
+    ): readonly RoadPoint[] =>
+        trimRoadPath(
+            pathPoints,
+            tangentDistance,
+            length - tangentDistance - extent - overlap,
+        ).slice(1);
+
+    return {
+        pathPoints: refineTransitionPath([
+            ...[...getRoadPart(first, extents[0])].reverse(),
+            ...cornerPoints,
+            ...getRoadPart(second, extents[1]),
+        ]),
+        pathProfiles,
+        transition: moveRoadTransition(plan.transition, extents[0] + overlap),
+        trimsBySegmentId: new Map(
+            [first, second].map(({ segmentId }, index) => [
+                segmentId,
+                {
+                    lanes: tangentDistance + laneExtents[index],
+                    pavement: tangentDistance + extents[index],
+                },
+            ]),
         ),
     };
 }
@@ -502,24 +669,6 @@ function createCurveConnector(
         };
     });
     return [start, ...bridge, end];
-}
-
-function getIncidentRoadJoinPoint(
-    incidentRoad: IncidentRoad,
-    tangentDistance: number,
-): RoadPoint {
-    return getPointAtPathDistance(
-        incidentRoad.pathPoints,
-        tangentDistance + CURVE_JOIN_OVERLAP,
-    );
-}
-
-function createStraightTransitionPath(
-    nodePoint: RoadPoint,
-    firstJoinPoint: RoadPoint,
-    secondJoinPoint: RoadPoint,
-): readonly RoadPoint[] {
-    return [firstJoinPoint, nodePoint, secondJoinPoint];
 }
 
 function calculateDirectionAngle(

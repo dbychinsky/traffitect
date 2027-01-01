@@ -128,6 +128,9 @@ export interface LaneUseArrowMarkingPresentation {
 export interface RoadMarkingStandard {
     readonly dashGap: number;
     readonly dashLength: number;
+    /** Dotted lines lead traffic along a lane where another lane opens. */
+    readonly dotGap: number;
+    readonly dotLength: number;
     readonly doubleSolidLineGap: number;
     readonly edgeInset: number;
     readonly id: RoadMarkingStandardId;
@@ -162,6 +165,8 @@ export const ROAD_MARKING_STANDARDS: Readonly<
     US: Object.freeze({
         dashGap: markingFeetToScene(US_MARKING_DIMENSIONS.brokenLineGap),
         dashLength: markingFeetToScene(US_MARKING_DIMENSIONS.brokenLineLength),
+        dotGap: markingFeetToScene(US_MARKING_DIMENSIONS.dottedLineGap),
+        dotLength: markingFeetToScene(US_MARKING_DIMENSIONS.dottedLineLength),
         // Centre-to-centre spacing; the clear gap is one normal line width.
         doubleSolidLineGap: markingFeetToScene(
             US_MARKING_DIMENSIONS.normalLineWidth * 2,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ScenarioTrafficRelationship } from '#/gameplay/scenarioTraffic';
-import type { RoadNetwork } from '#/roads/network';
+import { changeRoadSectionProfile, type RoadNetwork } from '#/roads/network';
 import { buildLaneGraph } from '#/traffic/lanes/laneGraph';
 import {
     HIGHWAY_TO_SHOP,
@@ -10,6 +10,7 @@ import {
     SMALL_TOWN_NETWORK,
     SMALL_TOWN_PLACES,
 } from '#/traffic/parking/smallTown.fixture';
+import { resolveParkingAccess } from '#/traffic/parking/parkingAccess';
 import {
     getCarId,
     TownTraffic,
@@ -81,6 +82,57 @@ describe('TownTraffic', () => {
             }
             return false;
         }, 60);
+    });
+
+    it('reaches a driveway beside a transition of the road width', () => {
+        const town = createTown();
+        // The home lies in front of the wide road, where lanes open and end.
+        const wide = changeRoadSectionProfile(
+            SMALL_TOWN_NETWORK,
+            'street',
+            { x: -14, z: 0 },
+            'four-lane',
+        );
+        if (!wide.success) throw new Error(wide.error);
+        town.replaceNetwork(wide.network);
+        const access = resolveParkingAccess(
+            wide.network,
+            buildLaneGraph(wide.network),
+            SMALL_TOWN_PLACES.get('home')!,
+        );
+        expect(
+            [...access.arrivals, ...access.departures].some(
+                ({ approach }) => approach.length > 0,
+            ),
+        ).toBe(true);
+        for (const { pose } of [...access.arrivals, ...access.departures]) {
+            expect(Math.abs(pose.position.x + 20)).toBeLessThan(1.5);
+        }
+
+        expect(town.startTrip(HOME_TO_SHOP).status).toBe('started');
+        const previous = new Map(
+            town.getCars().map(({ id, position }) => [getCarId(id), position]),
+        );
+        let longestStep: number = 0;
+        const isBack: boolean = town.runUntil(() => {
+            for (const { id, position } of town.getCars()) {
+                const last = previous.get(getCarId(id));
+                if (last && position) {
+                    longestStep = Math.max(
+                        longestStep,
+                        Math.hypot(position.x - last.x, position.z - last.z),
+                    );
+                }
+                previous.set(getCarId(id), position);
+            }
+            return (
+                town.completed.length === 2 &&
+                town.getCars().every(({ id }) => HOME_CAR_IDS.includes(id))
+            );
+        }, 250);
+
+        expect(isBack).toBe(true);
+        expect(longestStep).toBeLessThan(0.15);
     });
 
     it('has no more trips than cars', () => {

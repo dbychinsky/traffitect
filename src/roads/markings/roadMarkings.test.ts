@@ -1066,6 +1066,44 @@ describe('buildRoadMarkings', () => {
         ).toBe(true);
     });
 
+    it('dots the line of an opening lane and stops the line of an ending lane', () => {
+        const layout = createRoadRenderLayout(createProfileTransitionNetwork());
+        const { nodeId, pathPoints, transition } = layout.junctions.find(
+            (junction) => junction.transition !== null,
+        )!;
+        const laneLines = findMarkings(
+            buildRoadMarkings(layout),
+            'dashed-line',
+        ).filter(
+            ({ parent, role }) =>
+                parent.type === 'junction' &&
+                parent.id === nodeId &&
+                role === 'profile-transition',
+        );
+        const dotted = laneLines.filter(({ id }) => id.endsWith(':dotted'));
+
+        // Only the lanes in the direction of the wide road open here.
+        expect(dotted).toHaveLength(1);
+        expect(dotted[0].dashLength).toBe(
+            DEFAULT_ROAD_MARKING_STANDARD.dotLength,
+        );
+        const start: number = pathPoints![0].x;
+        const { left, right } = transition!;
+        expect(dotted[0].path.points.every(({ z }) => z > 0)).toBe(true);
+        expect(dotted[0].path.points[0].x - start).toBeCloseTo(
+            right.startDistance + (right.endDistance - right.startDistance) / 3,
+            0,
+        );
+        // No line leads into the lane that ends on the other side.
+        for (const { path } of laneLines) {
+            for (const { x, z } of path.points) {
+                if (z < 0) {
+                    expect(x - start).toBeGreaterThan(left.endDistance - 0.01);
+                }
+            }
+        }
+    });
+
     it('rebuilds markings after road splitting, removal, and snapshot reconstruction', () => {
         const initialNetwork: RoadNetwork = createLinearRoadNetwork();
         const initialLayout: RoadMarkingLayout = buildRoadMarkings(
@@ -1164,6 +1202,7 @@ function createSection(
         hasStartCurvedJunction: false,
         hasStartJunction: false,
         id,
+        lanePathPoints: pathPoints,
         pathPoints,
         profile,
         startJunctionId: null,

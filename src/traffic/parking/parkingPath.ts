@@ -171,6 +171,21 @@ export function createStopExitPath(
     return toExit === null ? toLane : joinPaths(toExit, 0, toLane);
 }
 
+/** Adds the way between a lane and the turn at an entrance to a path. */
+export function addApproach(
+    path: ParkingPath,
+    approach: readonly ParkingPose[],
+    endpoint: 'end' | 'start',
+): ParkingPath {
+    if (approach.length === 0) return path;
+
+    return createPath(
+        endpoint === 'start'
+            ? [...approach, ...path.poses]
+            : [...path.poses, ...approach],
+    );
+}
+
 /** Continues one path with another one, from a share of the first path. */
 export function joinPaths(
     first: ParkingPath,

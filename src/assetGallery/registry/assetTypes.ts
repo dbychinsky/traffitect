@@ -62,8 +62,7 @@ export type AssetModel =
       }
     | {
           readonly kind: 'widening';
-          /** Null shows the transition of the current road network. */
-          readonly createConcept: (() => WideningConcept) | null;
+          readonly createConcept: () => WideningConcept;
       }
     | { readonly kind: 'work-zone'; readonly object: WorkZoneObjectKind };
 

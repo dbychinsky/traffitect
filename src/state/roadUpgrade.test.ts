@@ -10,8 +10,11 @@ import {
     resolveRoadSegmentPoints,
     type RoadNetwork,
 } from '#/roads/network';
+import { createRoadRenderLayout } from '#/roads/roadGeometry';
+import { isTransitionTooShort } from '#/roads/widening/roadTransition';
 import { findRoadProfileSupportIssues } from '#/roads/roadProfileSupport';
 import { createStartingFleet } from '#/roadService/serviceVehicles';
+import { upgradeRoadSection } from '#/state/roadUpgrade';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 import { generateAndEnableTrafficSignals } from '#/state/trafficSignalEditing';
 import { connectRoad } from '#/roads/asymmetricNetwork.fixture';
@@ -130,6 +133,29 @@ describe('upgrading a road section', () => {
         ).toBeLessThan(0.01);
     });
 
+    it('rejects a section without room for a smooth change of its width', () => {
+        // Two more lanes need a longer way than the short road has.
+        const network: RoadNetwork = connectRoad(
+            connectRoad(
+                createRoadNetwork(),
+                { x: 0, z: 0 },
+                { x: 4, z: 0 },
+                'two-lane',
+            ),
+            { x: 4, z: 0 },
+            { x: 8, z: 0 },
+            'asymmetric-2-forward-1-backward',
+        );
+        const result = upgradeRoadSection(
+            network,
+            { x: 6, z: 0 },
+            'asymmetric-2-forward-3-backward',
+        );
+
+        expect(result.network).toBeNull();
+        expect(result.rejection).toMatch(/smooth change of the road width/);
+    });
+
     it('keeps the traffic directions of a road', () => {
         const { network } = getEditor();
         upgrade('one-way-two-lane', { x: 20, z: 0 });
@@ -186,6 +212,43 @@ describe('upgrading a street beside buildings', () => {
         );
         if (map.kind !== 'road-network') throw new Error('Expected roads.');
         expect(map.network.segments).toEqual(network.segments);
+    });
+
+    it('widens and narrows a street smoothly without moving a building', () => {
+        const original = getEditor().network;
+        upgrade('four-lane', { x: -25, z: 0 });
+        const { network, roadEditNotice, scenery } = getEditor();
+        expect(roadEditNotice).toBeNull();
+        const joins = createRoadRenderLayout(network).junctions.filter(
+            ({ transition }) => transition !== null,
+        );
+
+        expect(joins).toHaveLength(2);
+        expect(joins.some(isTransitionTooShort)).toBe(false);
+        expect(scenery).toBe(NEW_TOWN.initialScenery);
+        // A saved map has the same transitions.
+        const map = parseMapFile(
+            serializeRoadNetworkFile(network, [], scenery),
+        );
+        if (map.kind !== 'road-network') throw new Error('Expected roads.');
+        expect(createRoadRenderLayout(map.network)).toEqual(
+            createRoadRenderLayout(network),
+        );
+
+        getEditor().undo();
+        expect(getEditor().network).toBe(original);
+        getEditor().redo();
+        expect(getEditor().network).toEqual(network);
+
+        upgrade('two-lane', { x: -25, z: 0 });
+        expect(describeRoads(getEditor().network)).toEqual(
+            describeRoads(original),
+        );
+        expect(
+            createRoadRenderLayout(getEditor().network).junctions.filter(
+                ({ transition }) => transition !== null,
+            ),
+        ).toEqual([]);
     });
 
     it('protects a depot beside the road', () => {

@@ -117,7 +117,7 @@ import {
     createRoadMarkingGeometries,
     createPreviewRoadStripGeometry,
     createProfileRoadStripGeometry,
-    createProfileTransitionGeometry,
+    createRoadJoinGeometry,
     disposeRoadMarkingGeometries,
     getPreviewRoadMarkingLayout,
     ROAD_ELEVATION,
@@ -662,9 +662,10 @@ function RoadJunction({
         () =>
             junction.pathPoints === null
                 ? createPolygonGeometry(junction.points, ROAD_ELEVATION)
-                : createProfileTransitionGeometry(
+                : createRoadJoinGeometry(
                       junction.pathPoints,
                       [pathStartProfile, pathEndProfile],
+                      junction.transition,
                       ROAD_ELEVATION,
                   ),
         [junction, pathEndProfile, pathStartProfile],

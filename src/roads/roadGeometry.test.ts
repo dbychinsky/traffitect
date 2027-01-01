@@ -344,13 +344,13 @@ describe('createRoadRenderLayout', () => {
             'two-lane',
             'four-lane',
         ]);
-        expect(layout.junctions[0].pathPoints).toEqual([
-            { x: -3.12, z: 0 },
-            { x: 0, z: 0 },
-            { x: 3.12, z: 0 },
-        ]);
-        expect(layout.sections[0].endPoint).toEqual({ x: -3, z: 0 });
-        expect(layout.sections[1].startPoint).toEqual({ x: 3, z: 0 });
+        // The narrow road holds the transition, and the wide road keeps its width.
+        const pathPoints = layout.junctions[0].pathPoints!;
+        expect(pathPoints.every(({ z }) => z === 0)).toBe(true);
+        expect(pathPoints[0].x).toBeCloseTo(-7.12);
+        expect(pathPoints.at(-1)!.x).toBeCloseTo(0.12);
+        expect(layout.sections[0].endPoint.x).toBeCloseTo(-7);
+        expect(layout.sections[1].startPoint).toEqual({ x: 0, z: 0 });
     });
 
     it('joins a curved road to a straight road through a shared endpoint node', () => {
@@ -421,11 +421,13 @@ describe('createRoadRenderLayout', () => {
             'two-lane',
             'four-lane',
         ]);
-        expect(layout.junctions[0].pathPoints).toHaveLength(11);
-        expect(layout.junctions[0].pathPoints?.[0].x).toBeCloseTo(-3.004);
-        expect(layout.junctions[0].pathPoints?.[0].z).toBeCloseTo(0);
-        expect(layout.junctions[0].pathPoints?.at(-1)?.x).toBeCloseTo(2.5);
-        expect(layout.junctions[0].pathPoints?.at(-1)?.z).toBeCloseTo(1.667);
+        const pathPoints = layout.junctions[0].pathPoints!;
+        expect(pathPoints[0].x).toBeCloseTo(-7.12);
+        expect(pathPoints[0].z).toBeCloseTo(0);
+        // Behind the round corner, the join follows the second road.
+        const end: RoadPoint = pathPoints.at(-1)!;
+        expect(end.x).toBeGreaterThan(0);
+        expect(end.z / end.x).toBeCloseTo(4 / 6);
     });
 
     it('creates one shared polygon and trimmed sections for an X intersection', () => {

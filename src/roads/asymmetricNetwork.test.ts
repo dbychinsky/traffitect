@@ -44,7 +44,11 @@ import {
     type RoadRenderSection,
 } from '#/roads/roadGeometry';
 import { findRoadProfileSupportIssues } from '#/roads/roadProfileSupport';
-import { validateProfileRoadStrip } from '#/roads/roadStripValidation';
+import {
+    validateProfileRoadStrip,
+    validateRoadStrip,
+} from '#/roads/roadStripValidation';
+import { getJoinEdgeOffsets } from '#/roads/widening/roadTransition';
 import {
     createExteriorPavementContours,
     createRoadsideGeometry,
@@ -508,10 +512,13 @@ describe('asymmetric profile joins at nodes of two roads', () => {
 
             expect(junction.pathProfiles).toEqual([profile, other]);
             expect(
-                validateProfileRoadStrip(
+                validateRoadStrip(
                     junction.pathPoints ?? [],
-                    profile,
-                    other,
+                    getJoinEdgeOffsets(
+                        junction.pathPoints ?? [],
+                        [profile, other],
+                        junction.transition,
+                    ),
                 ).valid,
             ).toBe(true);
             expect(findRoadProfileSupportIssues(network)).toEqual([]);

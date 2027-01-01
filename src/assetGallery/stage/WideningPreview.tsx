@@ -1,12 +1,9 @@
 import { useMemo, type ReactElement } from 'react';
 import { DoubleSide, type BufferGeometry } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { RoadPreview } from '#/assetGallery/stage/RoadPreview';
 import { DEFAULT_ROAD_MARKING_STANDARD } from '#/roads/markings/roadMarkingStandards';
 import {
-    createCurrentTransition,
     getConceptEdge,
-    getCurrentEdgeOffset,
     type WideningConcept,
 } from '#/roads/widening/wideningConcepts';
 import { sampleLineEvenly } from '#/roads/widening/taperGeometry';
@@ -34,13 +31,9 @@ import {
 } from '#/scene/useResourceDisposal';
 
 interface WideningPreviewProps {
-    /** The transition of the current road network when it is null. */
-    readonly createConcept: (() => WideningConcept) | null;
+    readonly createConcept: () => WideningConcept;
     readonly isPathVisible: boolean;
 }
-
-/** Returns the distance of a curb from the reference path. */
-type GetEdge = (side: -1 | 1, station: number) => number;
 
 /**
  * Distance between two points of a driver path along the road. A slanted part
@@ -62,18 +55,14 @@ export function WideningPreview({
     createConcept,
     isPathVisible,
 }: WideningPreviewProps): ReactElement {
-    const concept: WideningConcept | null = useMemo(
-        () => createConcept?.() ?? null,
+    const concept: WideningConcept = useMemo(
+        () => createConcept(),
         [createConcept],
     );
 
     return (
         <>
-            {concept === null ? (
-                <RoadPreview createNetwork={createCurrentTransition} />
-            ) : (
-                <ConceptRoad concept={concept} isPathVisible={isPathVisible} />
-            )}
+            <ConceptRoad concept={concept} isPathVisible={isPathVisible} />
             <Surroundings concept={concept} />
         </>
     );
@@ -148,18 +137,11 @@ function ConceptRoad({
 function Surroundings({
     concept,
 }: {
-    readonly concept: WideningConcept | null;
+    readonly concept: WideningConcept;
 }): ReactElement {
-    const junctionStation: number | null = concept?.junction?.station ?? null;
     const plants: BufferGeometry = useMemo(
-        () =>
-            createPlants(
-                concept === null
-                    ? (_, station) => getCurrentEdgeOffset(station)
-                    : (side, station) => getConceptEdge(concept, side, station),
-                junctionStation,
-            ),
-        [concept, junctionStation],
+        () => createPlants(concept),
+        [concept],
     );
     useResourceDisposal(plants, disposeResource);
 
@@ -195,10 +177,8 @@ function Surroundings({
     );
 }
 
-function createPlants(
-    getEdge: GetEdge,
-    junctionStation: number | null,
-): BufferGeometry {
+function createPlants(concept: WideningConcept): BufferGeometry {
+    const junctionStation: number | null = concept.junction?.station ?? null;
     const isFree = (station: number): boolean =>
         junctionStation === null ||
         Math.abs(station - junctionStation) > JUNCTION_CLEARANCE;
@@ -211,7 +191,10 @@ function createPlants(
     return assembleModel(
         ([-1, 1] as const).flatMap((side) => {
             const getPlace = (station: number, setback: number): number =>
-                side * (getEdge(side, station) + ROAD_SIDEWALK_WIDTH + setback);
+                side *
+                (getConceptEdge(concept, side, station) +
+                    ROAD_SIDEWALK_WIDTH +
+                    setback);
             const trees = getStations(TREE_SPACING).flatMap((station, index) =>
                 createTree(
                     station,

@@ -1,19 +1,22 @@
-import { calculatePathOffsetPoint } from '#/roads/roadGeometry';
+import { calculatePathOffsetPoint, trimRoadPath } from '#/roads/roadGeometry';
 import {
     getRoadProfileDescriptor,
-    getRoadWidth,
     type RoadPoint,
     type RoadProfile,
 } from '#/roads/model';
 import { getEdgeLineOffset } from '#/roads/markings/longitudinalMarkingBoundaries';
 import type { RoadMarkingPath } from '#/roads/markings/roadMarkings';
 import type { RoadMarkingStandard } from '#/roads/markings/roadMarkingStandards';
-import type { JunctionBoundarySegment } from '#/roads/roadGeometryTypes';
+import type {
+    JunctionBoundarySegment,
+    PathRange,
+    RoadTransition,
+} from '#/roads/roadGeometryTypes';
+import { getReverseCurvePosition } from '#/roads/widening/taperGeometry';
+import { getTaperedOffsets } from '#/roads/widening/roadTransition';
 import {
-    calculatePathProgresses,
-    offsetPoint,
     isFiniteRoadPoint,
-    smoothStep,
+    clampProgress,
     interpolateNumber,
     normalizeArcAngle,
     calculateRoadPathLength,
@@ -105,78 +108,90 @@ export function getJunctionClippedPathLimits(
     return clippedLimits;
 }
 
-export function createTransitionDividerPath(
-    points: readonly RoadPoint[],
-    isWideAtStart: boolean,
-    side: -1 | 1,
-): readonly RoadPoint[] | null {
-    const progresses: readonly number[] = calculatePathProgresses(points);
-    const dividerOffset: number = getRoadWidth('four-lane') / 4;
-    const dividerPoints: readonly RoadPoint[] = points.map(
-        (point: RoadPoint, index: number) => {
-            const direction: RoadPoint | null = calculatePathDirection(
-                points,
-                index,
-            );
+/** Describes the line between two lanes where one road becomes wider. */
+export interface TransitionLaneLine {
+    readonly endLaneEdge: number;
+    readonly hasLineAtEnd: boolean;
+    readonly hasLineAtStart: boolean;
+    /** True when the lane beside the line opens in the direction of travel. */
+    readonly isOpening: boolean;
+    readonly laneWidth: number;
+    /** Distance from the path; the edges of the lanes are on the same side. */
+    readonly offset: number;
+    readonly side: -1 | 1;
+    readonly startLaneEdge: number;
+    readonly taper: PathRange;
+}
 
-            if (direction === null) {
-                return point;
-            }
-
-            const wideProgress: number = isWideAtStart
-                ? 1 - progresses[index]
-                : progresses[index];
-            const offset: number =
-                dividerOffset * smoothStep(wideProgress) * side;
-
-            return offsetPoint(
-                point,
-                { x: -direction.z, z: direction.x },
-                offset,
-            );
-        },
-    );
-
-    return normalizeRoadPath(dividerPoints);
+/** Contains the parts of a lane line in a transition. */
+export interface TransitionLaneLinePaths {
+    readonly dashed: readonly RoadPoint[] | null;
+    readonly dotted: readonly RoadPoint[] | null;
 }
 
 /**
- * Returns the line between two lanes of one travel direction, from the place
- * where the pavement is wide enough for the outer lane.
- *
- * `laneBoundary` counts lanes from the centre line. The function returns null
- * when no road of the join has a lane outside that line.
+ * Free width beside a lane, as a share of a lane, from which a dotted line
+ * leads the traffic past an opening lane. It is reached after a third of the
+ * taper.
  */
-export function createLaneDropDividerPath(
+const DOTTED_LINE_LANE_SHARE: number = 2 / 9;
+
+/**
+ * Returns the line between two lanes through a transition.
+ *
+ * A lane line needs a complete lane on both sides. In a taper, only a lane that
+ * opens has a dotted line.
+ */
+export function createTransitionLaneLinePaths(
     points: readonly RoadPoint[],
-    startLaneCount: number,
-    endLaneCount: number,
-    laneBoundary: number,
-    offset: number,
-): RoadMarkingPath | null {
-    const path: readonly RoadPoint[] = offsetRoadPath(points, offset);
-    const length: number = calculateRoadPathLength(path);
-    const hasLaneAtStart: boolean = startLaneCount > laneBoundary;
-    const hasLaneAtEnd: boolean = endLaneCount > laneBoundary;
+    line: TransitionLaneLine,
+): TransitionLaneLinePaths {
+    const pathLength: number = calculateRoadPathLength(points);
+    const createPart = (from: number, to: number): TransitionPart =>
+        to - from <= MINIMUM_PATH_LENGTH
+            ? null
+            : offsetRoadPath(
+                  trimRoadPath(points, from, pathLength - to),
+                  line.offset * line.side,
+              );
 
-    if (hasLaneAtStart && hasLaneAtEnd) {
-        return createMarkingPath(path, 0, length);
-    }
-    if (!hasLaneAtStart && !hasLaneAtEnd) {
-        return null;
+    if (line.hasLineAtStart && line.hasLineAtEnd) {
+        return { dashed: createPart(0, pathLength), dotted: null };
     }
 
-    // Half of the outer lane is open at this progress.
-    const openProgress: number = Math.min(
-        1,
-        (laneBoundary + 0.5 - Math.min(startLaneCount, endLaneCount)) /
-            Math.abs(endLaneCount - startLaneCount),
-    );
+    const isWideAtEnd: boolean = line.endLaneEdge > line.startLaneEdge;
+    const narrowEdge: number = Math.min(line.startLaneEdge, line.endLaneEdge);
+    const growth: number = Math.abs(line.endLaneEdge - line.startLaneEdge);
+    /** Returns where the lanes beside the line have a width. */
+    const getDistance = (laneShare: number): number => {
+        const position: number = getReverseCurvePosition(
+            clampProgress(
+                (line.offset + laneShare * line.laneWidth - narrowEdge) /
+                    growth,
+            ),
+        );
+        const { endDistance, startDistance } = line.taper;
 
-    return hasLaneAtEnd
-        ? createMarkingPath(path, length * openProgress, length)
-        : createMarkingPath(path, 0, length * (1 - openProgress));
+        return isWideAtEnd
+            ? interpolateNumber(startDistance, endDistance, position)
+            : interpolateNumber(endDistance, startDistance, position);
+    };
+    const full: number = getDistance(1);
+    const open: number = getDistance(DOTTED_LINE_LANE_SHARE);
+
+    return {
+        dashed: isWideAtEnd
+            ? createPart(full, pathLength)
+            : createPart(0, full),
+        dotted: !line.isOpening
+            ? null
+            : isWideAtEnd
+              ? createPart(open, full)
+              : createPart(full, open),
+    };
 }
+
+type TransitionPart = readonly RoadPoint[] | null;
 
 export function createTransitionEdgePath(
     points: readonly RoadPoint[],
@@ -184,8 +199,8 @@ export function createTransitionEdgePath(
     endProfile: RoadProfile,
     side: -1 | 1,
     standard: RoadMarkingStandard,
+    transition: RoadTransition | null,
 ): readonly RoadPoint[] | null {
-    const progresses: readonly number[] = calculatePathProgresses(points);
     const [startOffset, endOffset] = [startProfile, endProfile].map((profile) =>
         getEdgeLineOffset(
             side === -1
@@ -195,20 +210,18 @@ export function createTransitionEdgePath(
             standard.edgeInset,
         ),
     );
-    const edgePoints: readonly RoadPoint[] = points.map(
-        (_: RoadPoint, index: number) =>
-            calculatePathOffsetPoint(
-                points,
-                index,
-                interpolateNumber(
-                    startOffset,
-                    endOffset,
-                    smoothStep(progresses[index]),
-                ) * side,
-            ),
+    const offsets: readonly number[] = getTaperedOffsets(
+        points,
+        startOffset * side,
+        endOffset * side,
+        side === -1 ? transition?.left : transition?.right,
     );
 
-    return normalizeRoadPath(edgePoints);
+    return normalizeRoadPath(
+        points.map((_, index) =>
+            calculatePathOffsetPoint(points, index, offsets[index]),
+        ),
+    );
 }
 
 export function offsetRoadPath(
@@ -267,29 +280,6 @@ export function getRoadPathPose(
     );
 
     return direction === null ? null : { direction, point: lastEndPoint };
-}
-
-function calculatePathDirection(
-    points: readonly RoadPoint[],
-    pointIndex: number,
-): RoadPoint | null {
-    for (let distance: number = 1; distance < points.length; distance += 1) {
-        const previousIndex: number = Math.max(0, pointIndex - distance);
-        const nextIndex: number = Math.min(
-            points.length - 1,
-            pointIndex + distance,
-        );
-        const direction: RoadPoint | null = normalizeDirection(
-            points[previousIndex],
-            points[nextIndex],
-        );
-
-        if (direction !== null) {
-            return direction;
-        }
-    }
-
-    return null;
 }
 
 export function normalizeRoadPath(

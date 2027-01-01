@@ -47,6 +47,13 @@ export function getTaperProgress(shape: TaperShape, progress: number): number {
         : slope * (progress - ROUNDED_END_SHARE / 2);
 }
 
+/** Returns the part of a reverse curve after which a part of its shift is done. */
+export function getReverseCurvePosition(shift: number): number {
+    return shift <= 0.5
+        ? Math.sqrt(Math.max(0, shift) / 2)
+        : 1 - Math.sqrt(Math.max(0, 1 - shift) / 2);
+}
+
 /** Returns the offset of a line at a station along the road. */
 export function getLineOffset(
     { offset, tapers }: OffsetLine,

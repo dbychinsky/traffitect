@@ -119,7 +119,8 @@ describe('autonomous lane-change setting', () => {
                 connection.sourceLaneId.endsWith(':forward:3'),
         );
         const start: Lane | undefined = graph.lanes.find(
-            (lane) => lane.centerline[0].x < -69,
+            ({ centerline, id }) =>
+                centerline[0].x < -69 && id.endsWith(':forward:1'),
         );
         if (leftTurn === undefined || start === undefined) {
             throw new Error('Expected a left turn.');
@@ -140,7 +141,7 @@ describe('autonomous lane-change setting', () => {
         advance(simulation, 100);
 
         const { records } = simulation.getLaneChangeStatistics();
-        // The car enters the second of four lanes, where the road widens.
+        // The car starts in the second of four lanes and turns from the last one.
         expect(records.map((record) => record.cause)).toEqual([
             'mandatory-turn',
             'mandatory-turn',
@@ -267,9 +268,9 @@ function createLateTurnNetwork(): RoadNetwork {
         number,
         RoadProfile?,
     ])[] = [
-        [-70, 0, -50, 0],
-        [-50, 0, -30, 0],
-        [-30, 0, -10, 0],
+        [-70, 0, -50, 0, 'one-way-four-lane'],
+        [-50, 0, -30, 0, 'one-way-four-lane'],
+        [-30, 0, -10, 0, 'one-way-four-lane'],
         [-10, 0, 70, 0, 'one-way-four-lane'],
         [70, 0, 110, 0],
         [70, 0, 70, 40],

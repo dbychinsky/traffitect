@@ -1,9 +1,8 @@
-import { TWO_LANE_ROAD_WIDTH, type RoadProfile } from '#/roads/model';
+import { TWO_LANE_ROAD_WIDTH } from '#/roads/model';
 import {
-    createRoadNetwork,
-    insertRoadSegment,
-    type RoadNetwork,
-} from '#/roads/network';
+    getMergeTaperRate,
+    getOpeningTaperRate,
+} from '#/roads/widening/roadTransition';
 import {
     getLineOffset,
     moveLine,
@@ -13,8 +12,9 @@ import {
 } from '#/roads/widening/taperGeometry';
 
 /**
- * Prototypes of road widening for a visual decision. The road network does not
- * use them. Every road follows the x axis, and its first direction drives
+ * Prototypes of road widening. The road network builds the reverse curve on both
+ * sides of a road, but no turn lanes and no widening with a moved centre line.
+ * Every road follows the x axis, and its first direction drives
  * towards positive x, so its right side has positive offsets.
  */
 
@@ -26,13 +26,10 @@ export const CORNER_RADIUS: number = 1.2;
 export const ROAD_END: number = 40;
 
 const SPEED_LIMIT: number = 30;
-/**
- * Length of a taper that moves or ends a lane, for each unit of its shift.
- * MUTCD uses L = W * S^2 / 60 below 45 mph.
- */
-export const MERGE_TAPER_RATE: number = SPEED_LIMIT ** 2 / 60;
-/** Length of a taper that opens a lane. AASHTO uses 8:1 up to 30 mph. */
-export const OPENING_TAPER_RATE: number = 8;
+/** Length of a taper that moves or ends a lane, for each unit of its shift. */
+export const MERGE_TAPER_RATE: number = getMergeTaperRate(SPEED_LIMIT);
+/** Length of a taper that opens a lane, for each unit of its shift. */
+export const OPENING_TAPER_RATE: number = getOpeningTaperRate(SPEED_LIMIT);
 /** Length of a turn lane behind its taper, about 90 ft. */
 const STORAGE_LENGTH: number = 4.7;
 /**
@@ -458,44 +455,6 @@ function createTurnLaneSymbols(
         { offset, station: (full + STOP_STATION) / 2, symbol: 'ONLY' },
         { offset, station: STOP_STATION - 0.5, symbol },
     ];
-}
-
-/** Half of the length of the transition that the road network has now. */
-const CURRENT_TRANSITION_HALF_LENGTH: number = 3;
-
-/** Creates the transition of the current road network for comparison. */
-export function createCurrentTransition(): RoadNetwork {
-    const node: number = FULL_WIDTH_STATION - CURRENT_TRANSITION_HALF_LENGTH;
-    const roads: readonly (readonly [number, number, RoadProfile])[] = [
-        [-ROAD_END, node, 'two-lane'],
-        [node, ROAD_END, 'four-lane'],
-    ];
-
-    return roads.reduce<RoadNetwork>((network, [start, end, profile]) => {
-        const findNode = (x: number): string | null =>
-            network.nodes.find(({ point }) => point.x === x)?.id ?? null;
-        const result = insertRoadSegment(
-            network,
-            findNode(start),
-            { x: start, z: 0 },
-            findNode(end),
-            { x: end, z: 0 },
-            profile,
-        );
-        if (!result.success) throw new Error(result.error);
-
-        return result.network;
-    }, createRoadNetwork());
-}
-
-/** Returns the edge of the current transition at a station. */
-export function getCurrentEdgeOffset(station: number): number {
-    const start: number =
-        FULL_WIDTH_STATION - 2 * CURRENT_TRANSITION_HALF_LENGTH;
-    const progress: number =
-        (station - start) / (2 * CURRENT_TRANSITION_HALF_LENGTH);
-
-    return LANE * (1 + Math.min(1, Math.max(0, progress)));
 }
 
 /** Returns the distance between the reference path and a curb of a concept. */
