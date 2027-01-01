@@ -101,6 +101,8 @@ Use `src/scene/models/modelParts.ts`:
 - `plantGeometry.ts` builds all plants of the map from folded leaves over a dark
   core (`leafGeometry.ts`).
   This is an interim style: its leaves are too coarse.
+  The [tree studies](../features/asset-gallery.md#tree-studies) prepare its
+  replacement.
 - The front faces positive x, and the origin is on the ground.
 - Build a model with `createLodModel`, which creates its three
   [levels of detail](../architecture/level-of-detail.md) from the same parts.

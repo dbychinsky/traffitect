@@ -3,6 +3,7 @@
 The asset gallery is a visual catalogue of the 3D models that exist in the game.
 It shows the scenery that stands on a bundled map, and the vehicles, roads, signs,
 and equipment that traffic or the player can add to it.
+The only exceptions are the [tree studies](#tree-studies), which no map uses yet.
 It is a page of its own at `/assets`.
 The **Asset Gallery** link beside the map menu opens it in a new tab.
 On a touch layout, the link is in the **Options** window.
@@ -103,6 +104,29 @@ of the game.
 Four samples have the same width on both sides, one of them on a curve, so only the
 line between both directions moves.
 One sample becomes wider by one lane.
+
+## Tree studies
+
+**Nature > Tree studies** compares three drafts of one broad deciduous tree.
+They prepare a new style for all plants, Stylized Naturalism, and no map uses them
+until one direction is chosen.
+**Variant** shows each draft in a fresh, a deep, and a warm green.
+
+| Draft           | Crown                                                       | Triangles at levels 0, 1, 2 |
+| --------------- | ----------------------------------------------------------- | --------------------------- |
+| A: soft volumes | One closed volume with painted leaves                       | 1,720, 420, 100             |
+| B: fine leaves  | Cards with small leaves over a dark core of the same volume | 1,080, 320, 144             |
+| C: airy layers  | Flat groups of leaves at the ends of visible branches       | 1,460, 540, 280             |
+
+- `src/scene/scenery/trees/crownShape.ts` joins groups of leaves into one soft
+  volume.
+  It also gives the normals and the shade between the groups.
+- `leafTexture.ts` paints the small leaves, so they cost no triangles.
+  Its smaller versions keep their density, so a distant crown does not get thin.
+- `leafMaterial.ts` cuts the leaves out without transparency or sorting, so the
+  material can be used for instanced meshes.
+- Each draft has a second mesh with this material for its leaves.
+- The crown of draft A is closed, so its outline stays plain.
 
 ## Limitations
 

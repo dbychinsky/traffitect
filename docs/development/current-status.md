@@ -152,6 +152,8 @@
   [levels of detail](../architecture/level-of-detail.md) that follow their size on
   the screen.
   Game logic, road geometry, and vehicle footprints are unchanged.
+- Three [tree studies](../features/asset-gallery.md#tree-studies) in the asset
+  gallery prepare a natural style for plants. The next step is to choose one.
 - The [asset gallery](../features/asset-gallery.md) at `/assets` shows the existing
   models with their detail levels, paint, and lamps, without a simulation.
 - The [HUD](./ui-redesign.md) has a simulation bar, a tool dock at the bottom

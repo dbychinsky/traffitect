@@ -49,7 +49,14 @@ export function AssetPreview({
 }
 
 function LodModelPreview({
-    model: { getModel, getScale, getAsphaltModel, flagpole, flagMount },
+    model: {
+        getModel,
+        getFoliage,
+        getScale,
+        getAsphaltModel,
+        flagpole,
+        flagMount,
+    },
     options: { level, variant },
 }: {
     readonly model: Extract<AssetModel, { kind: 'lod' }>;
@@ -57,6 +64,7 @@ function LodModelPreview({
 }): ReactElement {
     const { levels }: LodModel = getModel(variant);
     const asphalt = getAsphaltModel?.(variant);
+    const foliage = getFoliage?.(variant);
 
     return (
         <group scale={getScale?.(variant) ?? 1}>
@@ -73,6 +81,15 @@ function LodModelPreview({
                     material={parkingAsphaltMaterial}
                     receiveShadow
                     dispose={null}
+                />
+            ) : null}
+            {foliage ? (
+                <mesh
+                    castShadow
+                    dispose={null}
+                    geometry={foliage.model.levels[level]}
+                    material={foliage.material}
+                    receiveShadow
                 />
             ) : null}
             {flagpole ? (
