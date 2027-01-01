@@ -6,7 +6,10 @@ import {
     useWorkZonePreview,
 } from '#/state/depotActions';
 import { describeRoadPreviewRejection } from '#/state/roadEditMessages';
-import { useRoadEditorStore } from '#/state/roadEditorStore';
+import {
+    selectTurnLanePreview,
+    useRoadEditorStore,
+} from '#/state/roadEditorStore';
 import styles from './RoadEditNotice.module.css';
 
 /**
@@ -20,7 +23,8 @@ interface RoadEditNoticeProps {
 }
 
 /**
- * Explains why a road, depot, or work zone preview or a road removal is rejected.
+ * Explains why a road, turn lane, depot, or work zone preview or a road
+ * removal is rejected.
  *
  * The same component serves the desktop and mobile HUDs, so both layouts show
  * the same wording.
@@ -39,6 +43,9 @@ export function RoadEditNotice({
             ? describeRoadPreviewRejection(state.draft.previewValidation.reason)
             : null,
     );
+    const turnLaneRejection: string | null = useRoadEditorStore(
+        (state) => selectTurnLanePreview(state)?.result.rejection ?? null,
+    );
     const depotError = useDepotPlacementPreview()?.error ?? null;
     const workZoneError = useWorkZonePreview()?.error ?? null;
     const objectRejection: string | null =
@@ -48,7 +55,7 @@ export function RoadEditNotice({
               ? describeWorkZonePlacementError(workZoneError)
               : null;
     const message: string | null =
-        objectRejection ?? previewRejection ?? editNotice;
+        objectRejection ?? previewRejection ?? turnLaneRejection ?? editNotice;
 
     useEffect(() => {
         if (editNotice === null) {

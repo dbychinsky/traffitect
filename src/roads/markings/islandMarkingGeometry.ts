@@ -36,7 +36,8 @@ export interface IslandCrosshatchOptions {
     /** Longitudinal distance between two chevrons or diagonal lines. */
     readonly spacing?: number;
     /**
-     * Point on the chevron axis. Defaults to the centroid of the boundary.
+     * Point on the chevron axis that one line crosses. Defaults to the centroid
+     * of the boundary with lines from its upstream end.
      */
     readonly axisOrigin?: RoadPoint;
     /**
@@ -113,7 +114,12 @@ export function createIslandCrosshatchPolygons(
             Math.max(...across) - Math.min(...across),
         ) +
         2 * lateralReach;
-    const firstStation: number = Math.min(...along) - longitudinalReach;
+    const reach: number = Math.min(...along) - longitudinalReach;
+    // One line crosses a given origin, so adjoining islands share their lines.
+    const firstStation: number =
+        options.axisOrigin === undefined
+            ? reach
+            : Math.floor(reach / spacing) * spacing;
     const lastStation: number = Math.max(...along) + longitudinalReach;
     const segments: (readonly [RoadPoint, RoadPoint])[] = [];
     const armDirection = (side: 1 | -1): RoadPoint => ({

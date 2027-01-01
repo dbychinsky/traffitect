@@ -117,7 +117,10 @@ intersection. "Remove turn lanes" gives a road its old width again.
 - The approach straight across the intersection gets a left-turn lane as well, so
   that the through lanes of both roads face each other. "Remove turn lanes" removes
   this pair again.
-  Only the clicked approach changes when the other one has no left turn or no room.
+- Where the other approach has no left turn, such as at a T-intersection, or no
+  room for the queue, it gets a painted island in place of the turn lane
+  (`two-lane-median-turn-forward`).
+  Without room for the island, only the clicked approach changes.
 - Both turn lanes can be combined. Each approach has its own turn lanes.
 - Each turn has its own lane then, and the other lanes lose this turn.
   Settings of the lane tools for this approach return to automatic, and the player
@@ -125,6 +128,8 @@ intersection. "Remove turn lanes" gives a road its old width again.
 - A four-lane section that is too short becomes up to 24 units longer when a
   two-lane road continues it.
 - The click must be within 16 units of the intersection.
+- The pointer shows in green every part of the roads that a click would change.
+  A road that cannot change is red, and a notice gives the reason.
 - An edit is rejected when the road is too short for the queue and its
   transition, or when the wider road would take the land of a building.
 - The narrow road beside a turn lane cannot get another type before the turn lanes
@@ -379,9 +384,9 @@ read this one description.
 
 The profiles keep their centre line, so two lanes cannot be added on one side only.
 Only a left-turn lane moves this line, by half a lane.
-When the opposite approach cannot have a left-turn lane, for example at a
-T-intersection, through traffic moves sideways by
-half a lane inside the intersection.
+When the opposite approach has room for neither a left-turn lane nor an island,
+through traffic moves sideways by half a lane inside the intersection, and dotted
+lines lead it.
 
 Committed road surfaces use the scanned `Clean Asphalt` material from Poly Haven
 (CC0), stored as 2K JPG colour, OpenGL normal, and roughness maps in

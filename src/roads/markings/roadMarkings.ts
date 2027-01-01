@@ -14,6 +14,7 @@ import {
 } from '#/roads/markings/roadMarkingPathGeometry';
 import type { RoadTransition } from '#/roads/roadGeometryTypes';
 import {
+    trimRoadPath,
     type JunctionBoundarySegment,
     type RoadJunctionPolygon,
     type RoadRenderLayout,
@@ -23,7 +24,9 @@ import {
     getRoadProfileDescriptor,
     getRoadProfileLaneCount,
     getRoadWidth,
+    getTurnLaneProfileParts,
     getTurnLaneSide,
+    isTurnLaneRoadProfile,
     hasUnequalDirections,
     isOneWayRoadProfile,
     isWideRoadProfile,
@@ -65,8 +68,10 @@ import {
     createIslandCrosshatchPolygons,
     type IslandCrosshatchPattern,
 } from '#/roads/markings/islandMarkingGeometry';
+import { findThroughLaneGuides } from '#/roads/markings/throughLaneGuides';
 import {
     createTurnLaneMarkings,
+    getIslandAxis,
     type TurnLaneMarkings,
 } from '#/roads/markings/turnLaneMarkings';
 import type { PavementWordRenderPlacement } from '#/roads/markings/pavementWordPlacement';
@@ -436,6 +441,11 @@ function buildRoadMarkingsInternal(
     markings.push(...trafficControlMarkings.map(({ marking }) => marking));
     if (options.laneGraph !== undefined) {
         markings.push(
+            ...buildThroughLaneGuides(
+                options.laneGraph,
+                junctionsById,
+                standard,
+            ),
             ...resolveLaneUseArrowMarkings(
                 {
                     ...options.laneGraph,
@@ -626,7 +636,17 @@ function buildSectionMarkings(
     );
 
     return splitMarkingsAroundSegmentCrosswalks(
-        [...lines, ...arrows],
+        [
+            ...lines,
+            ...buildMedianMarkings(
+                parent,
+                section,
+                startInset,
+                endInset,
+                standard,
+            ),
+            ...arrows,
+        ],
         section.pathPoints,
         crosswalks.filter(
             (crosswalk) =>
@@ -1081,9 +1101,10 @@ function buildProfileLineMarkings(
             (divider: RoadDividerPresentation) =>
                 divider.pattern === 'double-solid',
         );
+    const { centerOffset, medianWidth } = getRoadProfileDescriptor(profile);
     const centerPath: readonly RoadPoint[] = offsetRoadPath(
         path,
-        getRoadProfileDescriptor(profile).centerOffset,
+        centerOffset - medianWidth / 2,
     );
     const centerOverrides: readonly PatternInterval[] =
         doubleSolidDivider === undefined
@@ -1318,7 +1339,7 @@ function buildProfileTransitionMarkings(
 function buildTurnLaneMarkings(
     parent: RoadMarkingParent,
     idBase: string,
-    { island, lines }: TurnLaneMarkings,
+    { island, islandAxis, lines }: TurnLaneMarkings,
     standard: RoadMarkingStandard,
 ): readonly RoadMarking[] {
     const { dividerColor, transitionCentreColor } = standard.profileTransition;
@@ -1362,23 +1383,125 @@ function buildTurnLaneMarkings(
         ...(island === null
             ? []
             : [
-                  {
-                      color: transitionCentreColor,
-                      id: `${idBase}:island-hatching`,
-                      kind: 'pavement-symbol' as const,
+                  buildIslandHatching(
                       parent,
-                      polygons: createIslandCrosshatchPolygons(island, {
-                          pattern: 'diagonal',
-                          trafficDirection: getRoadDirection(island),
-                      }),
-                      role: 'channelizing' as const,
-                      symbol: {
-                          pattern: 'diagonal' as const,
-                          type: 'island-crosshatch' as const,
+                      idBase,
+                      island,
+                      islandAxis ?? {
+                          direction: getRoadDirection(island),
+                          origin: null,
                       },
-                  },
+                      standard,
+                  ),
               ]),
     ];
+}
+
+function buildIslandHatching(
+    parent: RoadMarkingParent,
+    idBase: string,
+    island: readonly RoadPoint[],
+    /** A shared origin continues the lines of an adjoining island. */
+    {
+        direction,
+        origin,
+    }: {
+        readonly direction: RoadPoint;
+        readonly origin: RoadPoint | null;
+    },
+    { profileTransition }: RoadMarkingStandard,
+): RoadMarking {
+    return {
+        color: profileTransition.transitionCentreColor,
+        id: `${idBase}:island-hatching`,
+        kind: 'pavement-symbol',
+        parent,
+        polygons: createIslandCrosshatchPolygons(island, {
+            ...(origin === null ? {} : { axisOrigin: origin }),
+            pattern: 'diagonal',
+            trafficDirection: direction,
+        }),
+        role: 'channelizing',
+        symbol: { pattern: 'diagonal', type: 'island-crosshatch' },
+    };
+}
+
+/**
+ * Paints the island of a section and its second side. The first side is the
+ * ordinary line between both directions.
+ */
+function buildMedianMarkings(
+    parent: RoadMarkingParent,
+    section: RoadRenderSection,
+    startInset: number,
+    endInset: number,
+    standard: RoadMarkingStandard,
+): readonly RoadMarking[] {
+    const { medianWidth } = getRoadProfileDescriptor(section.profile);
+    if (medianWidth === 0) return [];
+    const path: readonly RoadPoint[] = trimRoadPath(
+        section.pathPoints,
+        startInset,
+        endInset,
+    );
+    const [left, right] = [-medianWidth / 2, medianWidth / 2].map((offset) =>
+        offsetRoadPath(path, offset),
+    );
+    const idBase: string = `section:${section.id}:median`;
+    const line = createDoubleSolidLineMarking(
+        `${idBase}:line`,
+        parent,
+        right,
+        [-standard.doubleSolidLineGap / 2, standard.doubleSolidLineGap / 2],
+        0,
+        calculateRoadPathLength(right),
+        'opposing-direction-divider',
+        standard.profileTransition.transitionCentreColor,
+        standard,
+    );
+
+    return [
+        ...(line === null ? [] : [line]),
+        buildIslandHatching(
+            parent,
+            idBase,
+            [...left, ...[...right].reverse()],
+            getIslandAxis(
+                section.pathPoints,
+                getTurnLaneProfileParts(section.profile)?.direction ===
+                    'forward'
+                    ? 'start'
+                    : 'end',
+            ),
+            standard,
+        ),
+    ];
+}
+
+/** Paints the lines that lead through lanes sideways across junctions. */
+function buildThroughLaneGuides(
+    graph: LaneGraph,
+    junctionsById: ReadonlyMap<string, RoadJunctionPolygon>,
+    standard: RoadMarkingStandard,
+): readonly RoadMarking[] {
+    return findThroughLaneGuides(
+        graph,
+        (nodeId) => junctionsById.get(nodeId)?.pathPoints === null,
+    ).flatMap(({ id, nodeId, points }) => {
+        const line = createDashedLineMarking(
+            `junction:${nodeId}:through-lane:${id}`,
+            { id: nodeId, type: 'junction' },
+            points,
+            0,
+            calculateRoadPathLength(points),
+            'profile-transition',
+            standard.profileTransition.dividerColor,
+            standard,
+            true,
+        );
+
+        return line === null ? [] : [createDottedLine(line, standard)];
+    });
 }
 
 /** Returns the direction of the first side of an island outline. */
@@ -2267,7 +2390,7 @@ function getDividerOffset(
     divider: RoadDividerPresentation,
     presentations: readonly RoadDividerPresentation[],
 ): number {
-    if (!hasUnequalDirections(profile)) {
+    if (!hasUnequalDirections(profile) && !isTurnLaneRoadProfile(profile)) {
         return getRoadWidth(profile) * divider.offsetFactor;
     }
 

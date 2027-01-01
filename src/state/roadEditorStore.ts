@@ -44,8 +44,12 @@ import {
 } from '#/roads/roadProfileSupport';
 import { describeRoadRemovalRejection } from '#/state/roadEditMessages';
 import { upgradeRoadSection } from '#/state/roadUpgrade';
-import { editTurnLanes, removeUnusedTurnLanes } from '#/state/turnLaneEditing';
-import type { TurnLaneEdit } from '#/roads/turnLanes';
+import {
+    editTurnLanes,
+    removeUnusedTurnLanes,
+    type TurnLaneEditResult,
+} from '#/state/turnLaneEditing';
+import { getTurnLaneApproach, type TurnLaneEdit } from '#/roads/turnLanes';
 import { refreshTrafficSignals } from '#/state/trafficSignalRefresh';
 import {
     createTrafficSignId,
@@ -142,6 +146,16 @@ export interface MapSnapshot {
     readonly scenery: readonly SceneryObject[];
 }
 
+/** Describes the result of a turn-lane edit before the click. */
+export interface TurnLanePreview {
+    /** Every point of one approach has the same result. */
+    readonly approach: string;
+    readonly edit: TurnLaneEdit;
+    readonly network: RoadNetwork;
+    readonly result: TurnLaneEditResult;
+    readonly segmentId: string;
+}
+
 /**
  * Holds the road network, the road being drawn, and the tool settings of the
  * road editor.
@@ -156,6 +170,8 @@ export interface RoadEditorState extends MapSnapshot {
     readonly isRoadUpgradeMode: boolean;
     /** Turn lane tool of the upgrade mode; null changes the road type. */
     readonly turnLaneEdit: TurnLaneEdit | null;
+    /** Result of a click at the pointer with a turn-lane tool. */
+    readonly turnLanePreview: TurnLanePreview | null;
     readonly isRoadRemovalToolActive: boolean;
     readonly trafficSignEditMode: TrafficSignEditMode | null;
     readonly hoveredTrafficSignApproach: TrafficSignApproachSelection | null;
@@ -220,6 +236,8 @@ export interface RoadEditorState extends MapSnapshot {
     clearRoadEditNotice: () => void;
     setHoveredRoadConnection: (connection: RoadConnection | null) => void;
     setHoveredRoadSegment: (segment: RoadSegmentHit | null) => void;
+    /** Works out what a click at the hovered road would change. */
+    updateTurnLanePreview: () => void;
     removeRoadAtPoint: (pointerPoint: RoadPoint) => void;
     /**
      * Moves the road preview.
@@ -387,6 +405,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
         isRoadToolActive: false,
         isRoadUpgradeMode: false,
         turnLaneEdit: null,
+        turnLanePreview: null,
         isRoadRemovalToolActive: false,
         trafficSignEditMode: null,
         hoveredTrafficSignApproach: null,
@@ -643,6 +662,43 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                           hoveredRoadConnection: null,
                       },
             ),
+        updateTurnLanePreview: () =>
+            set((state) => {
+                const { hoveredRoadSegment, network, turnLaneEdit } = state;
+                const approach: string | null =
+                    hoveredRoadSegment === null
+                        ? null
+                        : getTurnLaneApproach(
+                              network,
+                              hoveredRoadSegment.point,
+                          );
+                if (
+                    turnLaneEdit === null ||
+                    hoveredRoadSegment === null ||
+                    approach === null
+                ) {
+                    return { turnLanePreview: null };
+                }
+
+                return state.turnLanePreview?.approach === approach &&
+                    selectTurnLanePreview(state) !== null
+                    ? state
+                    : {
+                          turnLanePreview: {
+                              approach,
+                              edit: turnLaneEdit,
+                              network,
+                              result: editTurnLanes(
+                                  network,
+                                  hoveredRoadSegment.point,
+                                  turnLaneEdit,
+                                  state.scenery,
+                                  state.depots,
+                              ),
+                              segmentId: hoveredRoadSegment.segmentId,
+                          },
+                      };
+            }),
         selectTrafficSignMode: (mode: TrafficSignEditMode | null) =>
             set({
                 trafficSignEditMode: mode,
@@ -1833,4 +1889,22 @@ function findEligibleCrosswalk(
         { roadsideTreatment: CURRENT_MAP_ROADSIDE_TREATMENT, standard },
         approach,
     );
+}
+
+/** Returns the turn-lane preview, unless the tool or the roads have changed. */
+export function selectTurnLanePreview({
+    hoveredRoadSegment,
+    network,
+    turnLaneEdit,
+    turnLanePreview,
+}: Pick<
+    RoadEditorState,
+    'hoveredRoadSegment' | 'network' | 'turnLaneEdit' | 'turnLanePreview'
+>): TurnLanePreview | null {
+    return turnLanePreview !== null &&
+        turnLanePreview.network === network &&
+        turnLanePreview.edit === turnLaneEdit &&
+        turnLanePreview.segmentId === hoveredRoadSegment?.segmentId
+        ? turnLanePreview
+        : null;
 }

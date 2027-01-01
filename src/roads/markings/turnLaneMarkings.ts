@@ -9,6 +9,7 @@ import { offsetRoadPath } from '#/roads/markings/roadMarkingPathGeometry';
 import { calculatePathOffsetPoint, trimRoadPath } from '#/roads/roadGeometry';
 import {
     calculateRoadPathLength,
+    calculateUnitDirection,
     interpolateNumber,
 } from '#/roads/roadNetworkPrimitives';
 import {
@@ -27,10 +28,32 @@ export interface TurnLaneMarkingLine {
     readonly points: readonly RoadPoint[];
 }
 
+/** Describes the lines across an island, which adjoining islands share. */
+export interface IslandAxis {
+    readonly direction: RoadPoint;
+    readonly origin: RoadPoint;
+}
+
+/** Returns the axis of an island at one end of a path. */
+export function getIslandAxis(
+    path: readonly RoadPoint[],
+    end: 'end' | 'start',
+): IslandAxis {
+    const last: number = path.length - 1;
+    const [from, to] = end === 'start' ? [0, 1] : [last - 1, last];
+
+    return {
+        direction: calculateUnitDirection(path[from], path[to]),
+        origin: path[end === 'start' ? from : to],
+    };
+}
+
 /** Contains the lines and the painted island in front of the turn lanes. */
 export interface TurnLaneMarkings {
     /** Outline of the island that leads traffic around a left-turn lane. */
     readonly island: readonly RoadPoint[] | null;
+    /** Place where the island continues on the next road, if it does. */
+    readonly islandAxis: IslandAxis | null;
     readonly lines: readonly TurnLaneMarkingLine[];
 }
 
@@ -44,7 +67,8 @@ export function createTurnLaneMarkings(
     transition: TurnLaneTransition,
 ): TurnLaneMarkings {
     const turnLanes = findOpeningTurnLanes(profiles);
-    if (turnLanes === null) return { island: null, lines: [] };
+    if (turnLanes === null)
+        return { island: null, islandAxis: null, lines: [] };
 
     const { isApproachForward, opening, shiftWidth } = transition;
     const { laneWidth } = getRoadProfileDescriptor(turnLanes.base);
@@ -91,15 +115,32 @@ export function createTurnLaneMarkings(
         { opening: 0, start: 0 },
         -1,
     );
-    const islandEdge: readonly RoadPoint[] | null = turnLanes.hasLeft
-        ? createPath({ opening: -laneWidth, start: 0 }, 1)
-        : null;
+    const islandEdge: readonly RoadPoint[] | null =
+        turnLanes.hasLeft || turnLanes.hasMedian
+            ? createPath(
+                  { opening: turnLanes.hasLeft ? -laneWidth : 0, start: 0 },
+                  1,
+              )
+            : null;
 
     return {
         island:
             islandEdge === null
                 ? null
                 : [...center, ...[...islandEdge].reverse()],
+        islandAxis: turnLanes.hasMedian
+            ? // The join overlaps the road, so the trimmed path ends where it does.
+              getIslandAxis(
+                  trimRoadPath(
+                      path,
+                      isApproachForward ? 0 : opening.startDistance,
+                      isApproachForward
+                          ? calculateRoadPathLength(path) - opening.endDistance
+                          : 0,
+                  ),
+                  isApproachForward ? 'end' : 'start',
+              )
+            : null,
         lines: [
             { id: 'centre', pattern: 'double-solid', points: center },
             ...(islandEdge === null
@@ -110,8 +151,8 @@ export function createTurnLaneMarkings(
                           pattern: 'double-solid' as const,
                           points: islandEdge,
                       },
-                      createDottedLine('left-turn', 0),
                   ]),
+            ...(turnLanes.hasLeft ? [createDottedLine('left-turn', 0)] : []),
             ...(turnLanes.hasRight
                 ? [createDottedLine('right-turn', laneCount * laneWidth)]
                 : []),

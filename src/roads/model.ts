@@ -53,11 +53,18 @@ export type BaseRoadProfile = StandardRoadProfile | AsymmetricRoadProfile;
 export type TurnLaneBaseProfile = 'four-lane' | 'two-lane';
 
 /**
+ * Names the turn lanes of a road. A `median` is a painted island in place of a
+ * left-turn lane. It keeps the through lanes in line with a road that has one.
+ */
+export type TurnLaneSides =
+    'both' | 'left' | 'median' | 'median-right' | 'right';
+
+/**
  * Identifies the part of a two-way road in front of a junction that has
  * additional turn lanes. The traffic in the named direction uses them.
  */
 export type TurnLaneRoadProfile =
-    `${TurnLaneBaseProfile}-${'both' | 'left' | 'right'}-turn-${'backward' | 'forward'}`;
+    `${TurnLaneBaseProfile}-${TurnLaneSides}-turn-${'backward' | 'forward'}`;
 
 /**
  * Names every road cross section that a road network segment can use.
@@ -112,6 +119,8 @@ export interface RoadProfileDescriptor {
      */
     readonly centerOffset: number;
     readonly laneWidth: number;
+    /** Width of the painted island between both directions. */
+    readonly medianWidth: number;
     /** Paved width between the outermost lanes and each pavement edge. */
     readonly shoulderWidth: number;
     readonly pavedWidth: number;
@@ -153,19 +162,22 @@ export interface TurnLaneProfileParts {
     /** Travel direction that has the turn lanes. */
     readonly direction: 'backward' | 'forward';
     readonly hasLeft: boolean;
+    /** Whether an island takes the place of the left-turn lane. */
+    readonly hasMedian: boolean;
     readonly hasRight: boolean;
 }
 
 const describeTurnLanes = (
     base: TurnLaneBaseProfile,
-    sides: 'both' | TurnLaneSide,
+    sides: TurnLaneSides,
     direction: TurnLaneProfileParts['direction'],
 ): TurnLaneProfileParts =>
     Object.freeze({
         base,
         direction,
-        hasLeft: sides !== 'right',
-        hasRight: sides !== 'left',
+        hasLeft: sides === 'left' || sides === 'both',
+        hasMedian: sides === 'median' || sides === 'median-right',
+        hasRight: sides !== 'left' && sides !== 'median',
     });
 
 const TURN_LANE_PROFILES: Readonly<
@@ -231,6 +243,46 @@ const TURN_LANE_PROFILES: Readonly<
         'both',
         'backward',
     ),
+    'two-lane-median-turn-forward': describeTurnLanes(
+        'two-lane',
+        'median',
+        'forward',
+    ),
+    'two-lane-median-turn-backward': describeTurnLanes(
+        'two-lane',
+        'median',
+        'backward',
+    ),
+    'two-lane-median-right-turn-forward': describeTurnLanes(
+        'two-lane',
+        'median-right',
+        'forward',
+    ),
+    'two-lane-median-right-turn-backward': describeTurnLanes(
+        'two-lane',
+        'median-right',
+        'backward',
+    ),
+    'four-lane-median-turn-forward': describeTurnLanes(
+        'four-lane',
+        'median',
+        'forward',
+    ),
+    'four-lane-median-turn-backward': describeTurnLanes(
+        'four-lane',
+        'median',
+        'backward',
+    ),
+    'four-lane-median-right-turn-forward': describeTurnLanes(
+        'four-lane',
+        'median-right',
+        'forward',
+    ),
+    'four-lane-median-right-turn-backward': describeTurnLanes(
+        'four-lane',
+        'median-right',
+        'backward',
+    ),
 });
 
 /** Returns whether a value names a road with turn lanes. */
@@ -254,10 +306,19 @@ export function createTurnLaneProfile({
     base,
     direction,
     hasLeft,
+    hasMedian,
     hasRight,
 }: TurnLaneProfileParts): RoadProfile {
-    if (!hasLeft && !hasRight) return base;
-    const sides = hasLeft ? (hasRight ? 'both' : 'left') : 'right';
+    if (!hasLeft && !hasMedian && !hasRight) return base;
+    const sides: TurnLaneSides = hasLeft
+        ? hasRight
+            ? 'both'
+            : 'left'
+        : hasMedian
+          ? hasRight
+              ? 'median-right'
+              : 'median'
+          : 'right';
 
     return `${base}-${sides}-turn-${direction}`;
 }
@@ -379,7 +440,9 @@ export function getRoadProfileDescriptor(
     const shoulderWidth: number = isHighwayProfile(profile)
         ? HIGHWAY_SHOULDER_WIDTH
         : 0;
-    const pavedWidth: number = totalLaneCount * laneWidth + 2 * shoulderWidth;
+    const medianWidth: number = turnLanes?.hasMedian === true ? laneWidth : 0;
+    const pavedWidth: number =
+        totalLaneCount * laneWidth + medianWidth + 2 * shoulderWidth;
     const isOneWay: boolean = backwardLaneCount === 0;
     // A left-turn lane takes half of its width from each side of the road.
     const centerOffset: number =
@@ -388,10 +451,10 @@ export function getRoadProfileDescriptor(
             : 0;
     const leftPavementOffset: number = isOneWay
         ? pavedWidth / 2
-        : backwardLaneCount * laneWidth - centerOffset;
+        : backwardLaneCount * laneWidth + medianWidth / 2 - centerOffset;
     const rightPavementOffset: number = isOneWay
         ? pavedWidth / 2
-        : forwardLaneCount * laneWidth + centerOffset;
+        : forwardLaneCount * laneWidth + medianWidth / 2 + centerOffset;
 
     return {
         forwardLaneCount,
@@ -399,10 +462,13 @@ export function getRoadProfileDescriptor(
         totalLaneCount,
         centerOffset,
         laneWidth,
+        medianWidth,
         shoulderWidth,
         pavedWidth,
-        forwardPavedWidth: isOneWay ? pavedWidth : forwardLaneCount * laneWidth,
-        backwardPavedWidth: backwardLaneCount * laneWidth,
+        forwardPavedWidth: isOneWay
+            ? pavedWidth
+            : forwardLaneCount * laneWidth + medianWidth / 2,
+        backwardPavedWidth: backwardLaneCount * laneWidth + medianWidth / 2,
         leftPavementOffset,
         rightPavementOffset,
         leftBoundaryOffset: -leftPavementOffset,

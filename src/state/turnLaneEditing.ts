@@ -1,7 +1,9 @@
 import { clearApproachLaneSettings } from '#/roads/markings/roadMarkingConfiguration';
-import type { RoadPoint, RoadPreviewValidationReason } from '#/roads/model';
+import type { RoadPoint } from '#/roads/model';
 import {
     changeRoadRangeProfile,
+    createRoadRangePath,
+    resolveRoadSegmentPoints,
     type RoadNetwork,
     type RoadSegment,
 } from '#/roads/network';
@@ -12,6 +14,7 @@ import {
     planTurnLaneEdit,
     type TurnLaneEdit,
     type TurnLanePlan,
+    type TurnLaneSection,
 } from '#/roads/turnLanes';
 import type { RoadServiceDepot } from '#/roadService/depot';
 import type { SceneryObject } from '#/scenery/scenery';
@@ -38,7 +41,7 @@ export function editTurnLanes(
     edit: TurnLaneEdit,
     scenery: readonly SceneryObject[] = [],
     depots: readonly RoadServiceDepot[] = [],
-): RoadUpgradeResult {
+): TurnLaneEditResult {
     const context: EditContext = { depots, edit, network, point, scenery };
     const first: TurnLaneAttempt = tryTurnLaneEdit(context, network);
     if (!first.isTooShort) return first.result;
@@ -46,13 +49,26 @@ export function editTurnLanes(
     for (const distance of ROAD_EXTENSIONS) {
         const extended = extendTurnLaneRoad(network, point, distance);
         if (extended === null) break;
-        const { isTooShort, result } = tryTurnLaneEdit(context, extended);
-        if (result.network !== null) return result;
+        const { isTooShort, result } = tryTurnLaneEdit(
+            context,
+            extended.network,
+        );
+        if (result.network !== null) {
+            return {
+                ...result,
+                sections: [extended.section, ...result.sections],
+            };
+        }
         if (!isTooShort) break;
     }
 
     return first.result;
 }
+
+/** Describes an edit with the parts of the roads that it changes. */
+export type TurnLaneEditResult = RoadUpgradeResult & {
+    readonly sections: readonly TurnLaneSection[];
+};
 
 interface EditContext {
     readonly depots: readonly RoadServiceDepot[];
@@ -65,18 +81,18 @@ interface EditContext {
 
 interface TurnLaneAttempt {
     readonly isTooShort: boolean;
-    readonly result: RoadUpgradeResult;
+    readonly result: TurnLaneEditResult;
 }
 
 /**
- * Applies an edit to a road network. Without room for the left-turn lane on the
- * opposite approach, only the clicked approach changes.
+ * Applies an edit to a road network. Without room on the opposite approach, only
+ * the clicked approach changes.
  */
 function tryTurnLaneEdit(
     { depots, edit, network, point, scenery }: EditContext,
     road: RoadNetwork,
 ): TurnLaneAttempt {
-    const { opposite, plan, rejection } = planTurnLaneEdit(
+    const { opposites, plan, rejection } = planTurnLaneEdit(
         road,
         createRoadRenderLayout(road),
         buildLaneGraph(road),
@@ -92,41 +108,82 @@ function tryTurnLaneEdit(
                     rejection === null
                         ? null
                         : describeTurnLaneRejection(rejection),
+                sections: [],
             },
         };
     }
 
-    let reason: RoadPreviewValidationReason | undefined;
-    for (const plans of opposite === null
-        ? [[plan]]
-        : [[plan, opposite], [plan]]) {
+    const applyPlans = (
+        plans: readonly TurnLanePlan[],
+    ): {
+        readonly attempt: TurnLaneAttempt;
+        readonly isValid: boolean;
+    } => {
         const changed: RoadNetwork = plans.reduce(applyPlan, road);
-        const validation = validateChangedRoads(
+        const { isValid, reason } = validateChangedRoads(
             network,
             changed,
             findChangedSegments(network, changed),
             scenery,
             depots,
         );
-        if (validation.isValid) {
-            return {
-                isTooShort: false,
-                result: {
-                    network: refreshTrafficSignals(changed),
-                    rejection: null,
-                },
-            };
-        }
-        reason = validation.reason;
+
+        return {
+            attempt: isValid
+                ? {
+                      isTooShort: false,
+                      result: {
+                          network: refreshTrafficSignals(changed),
+                          rejection: null,
+                          sections: plans.flatMap((changedPlan) =>
+                              createSection(road, changedPlan, edit),
+                          ),
+                      },
+                  }
+                : {
+                      isTooShort: reason === 'transition-too-short',
+                      result: {
+                          network: null,
+                          rejection: describeRoadPreviewRejection(reason),
+                          sections: [],
+                      },
+                  },
+            isValid,
+        };
+    };
+
+    const [best, ...others] = opposites;
+    if (best !== undefined) {
+        const pair = applyPlans([plan, best]);
+        if (pair.isValid) return pair.attempt;
+    }
+    // No change of the opposite approach helps a clicked one without room.
+    const single = applyPlans([plan]);
+    if (!single.isValid) return single.attempt;
+    for (const opposite of others) {
+        const pair = applyPlans([plan, opposite]);
+        if (pair.isValid) return pair.attempt;
     }
 
-    return {
-        isTooShort: reason === 'transition-too-short',
-        result: {
-            network: null,
-            rejection: describeRoadPreviewRejection(reason),
-        },
-    };
+    return single.attempt;
+}
+
+/** Describes the changed part. A removal shows the lanes that are there. */
+function createSection(
+    network: RoadNetwork,
+    { profile, range, segment }: TurnLanePlan,
+    edit: TurnLaneEdit,
+): readonly TurnLaneSection[] {
+    const points = resolveRoadSegmentPoints(network, segment);
+
+    return points === null
+        ? []
+        : [
+              {
+                  path: createRoadRangePath(segment, points, range),
+                  profile: edit === 'remove' ? segment.profile : profile,
+              },
+          ];
 }
 
 /** Lists the roads whose place or profile differs from an older network. */

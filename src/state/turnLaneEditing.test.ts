@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { NEW_TOWN } from '#/gameplay/newTown';
-import type { RoadNetwork } from '#/roads/network';
+import { findNearestRoadSegment, type RoadNetwork } from '#/roads/network';
 import { createRoadRenderLayout } from '#/roads/roadGeometry';
+import { ISLAND_CROSSHATCH_SPACING } from '#/roads/markings/islandMarkingGeometry';
 import { buildRoadMarkings } from '#/roads/markings/roadMarkings';
 import { parseRoadNetworkJson } from '#/persistence/roadNetworkFile';
 import { getJoinEdgeOffsets } from '#/roads/widening/roadTransition';
+import {
+    selectTurnLanePreview,
+    useRoadEditorStore,
+} from '#/state/roadEditorStore';
 import { upgradeRoadSection } from '#/state/roadUpgrade';
 import { editTurnLanes, removeUnusedTurnLanes } from '#/state/turnLaneEditing';
 import { buildLaneGraph, type LaneGraph } from '#/traffic/lanes/laneGraph';
@@ -75,6 +80,33 @@ function findTurnSegment(network: RoadNetwork) {
     if (segment === undefined) throw new Error('There is no turn lane.');
 
     return segment;
+}
+
+/** Measures how far through traffic on the main road moves sideways. */
+function getThroughShifts(network: RoadNetwork): readonly number[] {
+    const graph = buildLaneGraph(network);
+    const lanes = new Map(graph.lanes.map((lane) => [lane.id, lane]));
+
+    return graph.connections.flatMap(
+        ({ movement, nodeId, sourceLaneId, targetLaneId }) => {
+            const end = lanes.get(sourceLaneId)?.centerline.at(-1);
+            const start = lanes.get(targetLaneId)?.centerline.at(0);
+
+            return nodeId === 'center' &&
+                movement === 'straight' &&
+                end !== undefined &&
+                start !== undefined &&
+                Math.abs(end.x - start.x) > Math.abs(end.z - start.z)
+                ? [Math.abs(end.z - start.z)]
+                : [];
+        },
+    );
+}
+
+function countThroughLaneGuides(network: RoadNetwork): number {
+    return buildRoadMarkings(createRoadRenderLayout(network), {
+        laneGraph: buildLaneGraph(network),
+    }).markings.filter(({ id }) => id.includes(':through-lane:')).length;
 }
 
 describe('turn lanes', () => {
@@ -235,22 +267,7 @@ describe('turn lanes', () => {
 
     it('opens left-turn lanes on both sides of a junction', () => {
         const network = edit(createJunction(), 'left');
-        const graph = buildLaneGraph(network);
-        const lanes = new Map(graph.lanes.map((lane) => [lane.id, lane]));
-        const shifts = graph.connections
-            .filter(
-                ({ movement, nodeId, sourceLaneId }) =>
-                    nodeId === 'center' &&
-                    movement === 'straight' &&
-                    lanes.get(sourceLaneId)?.centerline[0].z ===
-                        lanes.get(sourceLaneId)?.centerline.at(-1)?.z,
-            )
-            .map(({ sourceLaneId, targetLaneId }) =>
-                Math.abs(
-                    lanes.get(sourceLaneId)!.centerline.at(-1)!.z -
-                        lanes.get(targetLaneId)!.centerline[0].z,
-                ),
-            );
+        const shifts = getThroughShifts(network);
 
         expect(
             network.segments
@@ -263,6 +280,129 @@ describe('turn lanes', () => {
         ]);
         expect(shifts).toHaveLength(2);
         for (const shift of shifts) expect(shift).toBeCloseTo(0);
+    });
+
+    it('faces a left-turn lane with an island where nobody can turn left', () => {
+        const network = edit(createJunction(['west', 'east', 'north']), 'left');
+        const profiles = network.segments.map(({ profile }) => profile);
+
+        expect(profiles).toContain('two-lane-left-turn-forward');
+        expect(profiles).toContain('two-lane-median-turn-backward');
+        for (const shift of getThroughShifts(network)) {
+            expect(shift).toBeCloseTo(0);
+        }
+        expect(countThroughLaneGuides(network)).toBe(0);
+        expect(buildLaneGraph(network).trajectoryIssues).toEqual([]);
+
+        const markings = buildRoadMarkings(
+            createRoadRenderLayout(network),
+        ).markings.map(({ id }) => id);
+        expect(
+            markings.filter((id) => id.endsWith(':median:island-hatching')),
+        ).toHaveLength(1);
+        // The hatching of the road goes on in front of it without a step.
+        const stations = buildRoadMarkings(createRoadRenderLayout(network))
+            .markings.filter(
+                ({ id }) =>
+                    id.endsWith(':island-hatching') && !id.includes('node-1'),
+            )
+            .map((marking) =>
+                marking.kind === 'pavement-symbol'
+                    ? marking.polygons.map((polygon) => {
+                          const center = polygon.reduce(
+                              (sum, { x, z }) => ({
+                                  x: sum.x + x / polygon.length,
+                                  z: sum.z + z / polygon.length,
+                              }),
+                              { x: 0, z: 0 },
+                          );
+
+                          // All lines have an angle of 45 degrees.
+                          return center.x - center.z;
+                      })
+                    : [],
+            );
+        expect(stations).toHaveLength(2);
+        const steps =
+            (stations[0][0] - stations[1][0]) / ISLAND_CROSSHATCH_SPACING;
+        expect(steps).toBeCloseTo(Math.round(steps));
+
+        const withRight = edit(network, 'right', { x: 5, z: 0 });
+        expect(withRight.segments.map(({ profile }) => profile)).toContain(
+            'two-lane-median-right-turn-backward',
+        );
+        expect(
+            edit(network, 'remove').segments.every(
+                ({ profile }) => profile === 'two-lane',
+            ),
+        ).toBe(true);
+    });
+
+    it('leads through traffic with lines where no island fits', () => {
+        const junction = createJunction(['west', 'east', 'north']);
+        const network = edit(
+            {
+                ...junction,
+                nodes: junction.nodes.map((node) =>
+                    node.id === 'east'
+                        ? { ...node, point: { x: 4, z: 0 } }
+                        : node,
+                ),
+            },
+            'left',
+        );
+
+        expect(
+            network.segments.some(({ profile }) => profile.includes('median')),
+        ).toBe(false);
+        expect(countThroughLaneGuides(network)).toBe(2);
+    });
+
+    it('describes every road that an edit changes', () => {
+        const wide = upgradeRoadSection(
+            createJunction(),
+            { x: -4, z: 0 },
+            'four-lane',
+        ).network;
+        if (wide === null) throw new Error('The road stays narrow.');
+
+        expect(
+            editTurnLanes(wide, NEAR_JUNCTION, 'left').sections.map(
+                ({ profile }) => profile,
+            ),
+        ).toEqual([
+            'four-lane',
+            'four-lane-left-turn-forward',
+            'two-lane-left-turn-backward',
+        ]);
+        expect(editTurnLanes(wide, { x: -38, z: 0 }, 'left').sections).toEqual(
+            [],
+        );
+    });
+
+    it('previews a click once for each approach', () => {
+        const network = createJunction(['west', 'east', 'north']);
+        const hover = (x: number): void => {
+            const store = useRoadEditorStore.getState();
+            store.setHoveredRoadSegment(
+                findNearestRoadSegment(network, { x, z: 0 }),
+            );
+            store.updateTurnLanePreview();
+        };
+        const getPreview = () =>
+            selectTurnLanePreview(useRoadEditorStore.getState());
+        useRoadEditorStore.setState({ depots: [], network, scenery: [] });
+        useRoadEditorStore.getState().selectRoadUpgradeMode('left');
+
+        hover(-5);
+        const preview = getPreview();
+        expect(preview?.result.sections).toHaveLength(2);
+        hover(-6);
+        expect(getPreview()).toBe(preview);
+        hover(5);
+        expect(getPreview()?.result.rejection).toContain('No road leads');
+        useRoadEditorStore.getState().selectRoadUpgradeMode('right');
+        expect(getPreview()).toBeNull();
     });
 
     it('makes a short wide road longer for a turn lane', () => {
@@ -356,6 +496,7 @@ describe('turn lanes', () => {
 
         // The southern road still gives the opposite approach a left turn.
         expect(profiles).not.toContain('two-lane-left-turn-forward');
+        expect(profiles).toContain('two-lane-median-turn-forward');
         expect(profiles).toContain('two-lane-left-turn-backward');
     });
 

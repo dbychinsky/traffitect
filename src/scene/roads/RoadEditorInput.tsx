@@ -197,6 +197,12 @@ export function RoadEditorInput(): ReactElement {
     const setHoveredRoadConnection: (
         connection: RoadConnection | null,
     ) => void = useRoadEditorStore((state) => state.setHoveredRoadConnection);
+    const isTurnLaneToolActive: boolean = useRoadEditorStore(
+        (state) => state.isRoadUpgradeMode && state.turnLaneEdit !== null,
+    );
+    const updateTurnLanePreview: () => void = useRoadEditorStore(
+        (state) => state.updateTurnLanePreview,
+    );
     const setHoveredRoadSegment: (segment: RoadSegmentHit | null) => void =
         useRoadEditorStore((state) => state.setHoveredRoadSegment);
     const setHoveredTrafficSignApproach: (
@@ -448,6 +454,13 @@ export function RoadEditorInput(): ReactElement {
                 setHoveredRoadSegment(
                     findNearestRoadSegment(network, pointerPoint),
                 );
+                // The preview tries the complete edit, which takes some time.
+                if (
+                    isTurnLaneToolActive &&
+                    previewValidationThrottle.request(updateTurnLanePreview)
+                ) {
+                    updateTurnLanePreview();
+                }
                 return;
             }
 
@@ -502,6 +515,8 @@ export function RoadEditorInput(): ReactElement {
             setHoveredPavementWord,
             setHoveredRoadConnection,
             setHoveredRoadSegment,
+            isTurnLaneToolActive,
+            updateTurnLanePreview,
             setHoveredTrafficControlMarking,
             setHoveredTrafficSignApproach,
         ],

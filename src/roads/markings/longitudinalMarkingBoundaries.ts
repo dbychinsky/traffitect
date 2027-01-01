@@ -81,7 +81,8 @@ export function getLongitudinalMarkingBoundaries(
         const offset: number =
             -layout.leftPavementOffset +
             layout.shoulderWidth +
-            lane * layout.laneWidth;
+            lane * layout.laneWidth +
+            (lane > layout.backwardLaneCount ? layout.medianWidth : 0);
         const isCenter: boolean =
             layout.directionMode === 'bidirectional' &&
             lane === layout.backwardLaneCount;

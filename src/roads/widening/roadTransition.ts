@@ -167,9 +167,12 @@ function planTurnLanes(
 
     const { isApproachForward } = turnLanes;
     const { laneWidth } = getRoadProfileDescriptor(turnLanes.base);
-    const shiftWidth: number = turnLanes.hasLeft ? laneWidth / 2 : 0;
+    const shiftWidth: number =
+        turnLanes.hasLeft || turnLanes.hasMedian ? laneWidth / 2 : 0;
     const lengths: readonly [opening: number, shift: number] = [
-        laneWidth * getOpeningTaperRate(speedLimit),
+        turnLanes.hasLeft || turnLanes.hasRight
+            ? laneWidth * getOpeningTaperRate(speedLimit)
+            : 0,
         shiftWidth * getMergeTaperRate(speedLimit),
     ];
     const room: number = Math.max(0, rooms[isApproachForward ? 0 : 1]);
@@ -362,8 +365,14 @@ export function isTransitionTooShort({
 
     if (transition.turnLanes !== null) {
         const { opening, shift, shiftWidth } = transition.turnLanes;
+        const parts = findOpeningTurnLanes(pathProfiles);
+        const isOpening: boolean =
+            parts?.hasLeft === true || parts?.hasRight === true;
 
-        return isShort(opening, start.laneWidth) || isShort(shift, shiftWidth);
+        return (
+            (isOpening && isShort(opening, start.laneWidth)) ||
+            isShort(shift, shiftWidth)
+        );
     }
 
     return (

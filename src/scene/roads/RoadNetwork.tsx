@@ -1,4 +1,4 @@
-import { planTurnLaneEdit, type TurnLaneEdit } from '#/roads/turnLanes';
+import type { TurnLaneEdit } from '#/roads/turnLanes';
 import { createPavementWordMarking } from '#/roads/markings/pavementWordMarking';
 import { Suspense, useMemo, type ReactElement } from 'react';
 import { Html } from '@react-three/drei';
@@ -56,7 +56,6 @@ import {
 } from '#/roads/markings/roadMarkingStandards';
 import {
     createRoadChangePath,
-    createRoadRangePath,
     resolveRoadSegmentPoints,
     type RoadConnection,
     type RoadNetwork as RoadNetworkData,
@@ -138,9 +137,11 @@ import { TrafficSignMeshes } from '#/scene/roads/TrafficSignMeshes';
 import { TrafficSignalMeshes } from '#/scene/roads/TrafficSignalMeshes';
 import { TrafficSignalMovementOverlay } from '#/scene/roads/TrafficSignalMovementOverlay';
 import {
+    selectTurnLanePreview,
     useRoadEditorStore,
     type CrosswalkEditMode,
     type RoadShape,
+    type TurnLanePreview,
 } from '#/state/roadEditorStore';
 import type { CrosswalkApproachSelection } from '#/roads/markings/crosswalkPlacement';
 import styles from './RoadNetwork.module.css';
@@ -559,17 +560,7 @@ export function RoadNetwork({
                     profile={selectedRoadProfile}
                 />
             ) : null}
-            {isRoadUpgradeActive &&
-            turnLaneEdit !== null &&
-            hoveredRoadSegment !== null ? (
-                <TurnLaneHighlight
-                    edit={turnLaneEdit}
-                    graph={laneGraph}
-                    hit={hoveredRoadSegment}
-                    layout={layout}
-                    network={network}
-                />
-            ) : null}
+            {isRoadUpgradeActive ? <TurnLaneHighlight /> : null}
             {speedLimitSection === undefined ? null : (
                 <SpeedLimitRoadHighlight section={speedLimitSection} />
             )}
@@ -689,11 +680,8 @@ function RoadJunction({
     );
     useResourceDisposal(geometry, disposeResource);
     const markingGeometries: readonly RoadMarkingGeometry[] = useMemo(
-        () =>
-            junction.pathPoints === null
-                ? []
-                : createRoadMarkingGeometries(markings),
-        [junction.pathPoints, markings],
+        () => createRoadMarkingGeometries(markings),
+        [markings],
     );
     useResourceDisposal(markingGeometries, disposeRoadMarkingGeometries);
 
@@ -714,9 +702,9 @@ function RoadJunction({
                 />
             </mesh>
             <RoadMarkingMeshes
-                isDepthTestEnabled={false}
+                isDepthTestEnabled={!isCurvedJoin}
                 markingGeometries={markingGeometries}
-                renderOrder={2}
+                {...(isCurvedJoin ? { renderOrder: 2 } : {})}
                 standard={standard}
             />
         </group>
@@ -1522,59 +1510,45 @@ function RoadRemovalMarker({ hit }: RoadRemovalMarkerProps): ReactElement {
     );
 }
 
-/** Shows the turn lanes that a click would add or remove. */
-function TurnLaneHighlight({
-    edit,
-    graph,
-    hit,
-    layout,
-    network,
-}: {
-    readonly edit: TurnLaneEdit;
-    readonly graph: LaneGraph;
-    readonly hit: RoadSegmentHit;
-    readonly layout: RoadRenderLayout;
-    readonly network: RoadNetworkData;
-}): ReactElement {
-    const targets = useMemo(() => {
-        const { opposite, plan } = planTurnLaneEdit(
-            network,
-            layout,
-            graph,
-            hit.point,
-            edit,
+/**
+ * Shows every part of the roads that a click with a turn-lane tool would change,
+ * or the road that the click cannot change.
+ */
+function TurnLaneHighlight(): ReactElement | null {
+    const preview: TurnLanePreview | null = useRoadEditorStore(
+        selectTurnLanePreview,
+    );
+    const hit: RoadSegmentHit | null = useRoadEditorStore(
+        (state) => state.hoveredRoadSegment,
+    );
+    const rejectedRoad = useMemo(() => {
+        const segment = preview?.network.segments.find(
+            ({ id }) => id === hit?.segmentId,
         );
 
-        return [plan, opposite].flatMap((target) => {
-            const points =
-                target === null
-                    ? null
-                    : resolveRoadSegmentPoints(network, target.segment);
+        return hit === null ||
+            preview === null ||
+            preview.result.rejection === null ||
+            segment === undefined
+            ? null
+            : {
+                  path: createRoadChangePath(preview.network, hit),
+                  profile: segment.profile,
+              };
+    }, [hit, preview]);
 
-            return target === null || points === null
-                ? []
-                : [
-                      {
-                          id: target.segment.id,
-                          path: createRoadRangePath(
-                              target.segment,
-                              points,
-                              target.range,
-                          ),
-                          // A removal shows the lanes that are still there.
-                          profile:
-                              edit === 'remove'
-                                  ? target.segment.profile
-                                  : target.profile,
-                      },
-                  ];
-        });
-    }, [edit, graph, hit, layout, network]);
+    if (rejectedRoad !== null) {
+        return <RoadUpgradeHighlight {...rejectedRoad} isValid={false} />;
+    }
 
     return (
         <>
-            {targets.map(({ id, path, profile }) => (
-                <RoadUpgradeHighlight key={id} path={path} profile={profile} />
+            {preview?.result.sections.map(({ path, profile }, index) => (
+                <RoadUpgradeHighlight
+                    key={index}
+                    path={path}
+                    profile={profile}
+                />
             ))}
         </>
     );
@@ -1582,9 +1556,11 @@ function TurnLaneHighlight({
 
 /** Shows the section that an upgrade would change, with its new width. */
 function RoadUpgradeHighlight({
+    isValid = true,
     path,
     profile,
 }: {
+    readonly isValid?: boolean;
     readonly path: readonly RoadPoint[] | null;
     readonly profile: RoadProfile;
 }): ReactElement | null {
@@ -1604,7 +1580,11 @@ function RoadUpgradeHighlight({
     return geometry === null ? null : (
         <mesh geometry={geometry} renderOrder={3}>
             <meshBasicMaterial
-                color={sceneColors.roadPreviewValid}
+                color={
+                    isValid
+                        ? sceneColors.roadPreviewValid
+                        : sceneColors.roadPreviewInvalid
+                }
                 depthWrite={false}
                 opacity={0.5}
                 side={DoubleSide}

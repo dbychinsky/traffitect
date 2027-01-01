@@ -174,8 +174,13 @@ See [Width transitions](./road-editor.md#width-transitions) for the geometry.
   The word and the second arrow disappear when the lane gets another movement.
 - Double yellow lines enclose the island in front of a left-turn lane, and yellow
   diagonal lines fill it.
+- An island in place of a left-turn lane has the same lines and hatching up to the
+  crosswalk.
+- White dotted lines cross the intersection when its through lanes do not face each
+  other.
 
-`src/roads/markings/turnLaneMarkings.ts` creates the lines of the transition.
+`src/roads/markings/turnLaneMarkings.ts` creates the lines of the transition, and
+`throughLaneGuides.ts` finds the lines across an intersection.
 
 ### Crosswalks
 
