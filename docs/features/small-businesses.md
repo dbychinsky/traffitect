@@ -7,7 +7,7 @@ roofs, and fronts.
 | Kind                | Building                                                       | Spaces |
 | ------------------- | -------------------------------------------------------------- | ------ |
 | `grocery-store`     | Long and low, flat roof, higher wooden entrance, delivery gate | 13     |
-| `pharmacy`          | Hipped roof, corner tower, covered window for pick-up          | 5      |
+| `pharmacy`          | Hipped-roof storefront, front parking, covered pick-up window  | 6      |
 | `family-restaurant` | Steep roof, stone chimney, wooden porch with tables            | 11     |
 | `hardware-store`    | Metal panels, stepped wooden front, fenced timber yard         | 6      |
 | Farm Supply         | Metal roof, front parking, equipment display, service yard     | 7      |
@@ -18,13 +18,18 @@ have two of a kind.
 Farm Supply is a separate, expanded appearance of the hardware store.
 The [asset gallery](./asset-gallery.md) shows both stores.
 
+The pharmacy has a direct driveway from the street into its front parking.
+The parking starts at the same line as the other sites, so the street can still
+become wider.
+Its larger entrance sign pairs `PHARMACY` with a red `RX` mark and a green cross.
+
 The Family Diner appearance has shingle courses, gutters, a distinctive sign,
 and a deeper furnished porch with two rows of outdoor tables.
 Its porch roof slopes to the street and has a light fascia and a string of
 lamps.
 The gable above the door has barge boards, a finial, and a round window.
-The clear space behind the last parking row gives vehicles an approach to its
-paved service yard; the parking aisle still ends at a curb.
+The open space behind the last parking row connects the aisle to its compact
+paved service yard without a dividing curb.
 Vehicles use the same street entrance to arrive and depart.
 The Grill House appearance retains its existing sign and a yard along the whole
 back wall.
@@ -87,7 +92,8 @@ Visitors from the highway park at all of them.
 
 ## Pine Creek
 
-A pharmacy stands behind the water tower, and `store-access` leads to its parking.
+A pharmacy stands behind the water tower, and `store-access` reaches the front
+parking through its direct driveway.
 
 ## Limitations
 

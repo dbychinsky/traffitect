@@ -26,6 +26,7 @@ import {
     BUSINESS_PATH_WIDTH,
     getBusinessGround,
     getGroceryGround,
+    getPharmacyGround,
     TIMBER_YARD,
     type BusinessGround,
 } from '#/scenery/localBusinessGround';
@@ -103,7 +104,7 @@ const GROUNDS: Partial<Record<SceneryKind, readonly SiteGround[]>> = {
     'hardware-store': [createHardwareStoreGround(), FARM_SUPPLY_GROUND],
     'local-shops': [createPlantedGround(BUSINESS_SITES['local-shops'])],
     'medical-center': [MEDICAL_CENTER_GROUND],
-    pharmacy: [createPlantedGround(BUSINESS_SITES.pharmacy)],
+    pharmacy: [getPharmacyGround(BUSINESS_SITES.pharmacy)],
     'police-station': [POLICE_STATION_GROUND],
 };
 

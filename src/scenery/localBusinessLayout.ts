@@ -62,6 +62,24 @@ export const GROCERY_REAR_PARKING_BACK: number = 5.9;
 export const GROCERY_DOCK_X: number = -3.25;
 /** Middle of the customer entrance at the right end of the store's back. */
 export const GROCERY_REAR_DOOR_X: number = -0.35;
+/** The parking aisle before the pharmacy's front row. */
+export const PHARMACY_AISLE_Z: number = -3.3;
+/** Left end of the pharmacy aisle, from which the row is entered. */
+export const PHARMACY_AISLE_START_X: number = -2.16;
+/** Front edge of the pharmacy parking, where the direct entrance opens. */
+export const PHARMACY_PARKING_FRONT: number = -3.84;
+/** The front row leaves a clear path to the pharmacy entrance. */
+const PHARMACY_SPACE_XS: readonly number[] = [
+    -1.56, -1.04, -0.52, 0.52, 1.04, 1.56,
+];
+const PHARMACY_SPACES: readonly BusinessSpace[] = PHARMACY_SPACE_XS.map(
+    (x) => ({
+        isAccessible: x === -0.52 || x === 0.52,
+        side: 1,
+        x,
+        z: -2.25,
+    }),
+);
 
 export const BUSINESS_SITES: Readonly<Record<LocalBusinessKind, BusinessSite>> =
     Object.freeze({
@@ -114,12 +132,14 @@ export const BUSINESS_SITES: Readonly<Record<LocalBusinessKind, BusinessSite>> =
             width: 8,
         },
         pharmacy: {
-            aisleX: 1.525,
-            building: { back: 0.8, front: -1.2, left: -2.75, right: -0.4 },
+            aisleX: 0,
+            building: { back: 0.9, front: -1.35, left: -2.205, right: 0.495 },
             buildingSide: -1,
-            depth: 4.8,
-            pathX: -0.95,
-            spaces: createRow(1.525, -1, -1.15, 5, 1),
+            // The parking reaches from the building to the sidewalk.
+            centerZ: -0.74,
+            depth: 6.28,
+            pathX: 0,
+            spaces: PHARMACY_SPACES,
             width: 5.8,
         },
     });

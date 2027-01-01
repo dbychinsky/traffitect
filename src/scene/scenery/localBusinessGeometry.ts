@@ -34,11 +34,14 @@ import {
     createWalls,
     measure,
 } from '#/scene/scenery/localBusinessParts';
+import { createLettering } from '#/scene/scenery/signLettering';
 import {
     createBusinessGround,
     createBusinessSurroundings,
     createGroceryGround,
     createGrocerySurroundings,
+    createPharmacyGround,
+    createPharmacySurroundings,
     createLitterBin,
 } from '#/scene/scenery/localBusinessSite';
 import {
@@ -115,17 +118,22 @@ function createBusiness(
     const site = isDiner
         ? { ...BUSINESS_SITES[kind], isDeadEnd: true }
         : BUSINESS_SITES[kind];
+    const ground =
+        kind === 'grocery-store'
+            ? createGroceryGround(site)
+            : kind === 'pharmacy'
+              ? createPharmacyGround(site)
+              : createBusinessGround(site, isDiner);
+    const surroundings =
+        kind === 'grocery-store'
+            ? createGrocerySurroundings(site)
+            : kind === 'pharmacy'
+              ? createPharmacySurroundings(site)
+              : createBusinessSurroundings(site, isDiner);
 
     return mergeGeometries([
-        ...(kind === 'grocery-store'
-            ? createGroceryGround(site)
-            : createBusinessGround(site, isDiner)),
-        assembleModel([
-            ...(kind === 'grocery-store'
-                ? createGrocerySurroundings(site)
-                : createBusinessSurroundings(site, isDiner)),
-            ...building,
-        ]),
+        ...ground,
+        assembleModel([...surroundings, ...building]),
     ]);
 }
 
@@ -320,8 +328,14 @@ export function createPharmacy(variant: number): BufferGeometry {
                 ...createStorefront(0.24, 0.42, 0.4),
                 ...createGlassDoor(-0.17, 0.26),
                 ...createCanopy(0, 0.58, 0.98, 0.24),
-                ...createShopSign(name, [0, 0.76], 0.94, 1.3),
-                ...createCross(0, 0.97),
+                ...createShopSign(name, [0, 0.76], 1.22, 1.3),
+                ...createLettering(
+                    'RX',
+                    [-0.43, 0.96, -0.07],
+                    0.25,
+                    CANVAS_RED,
+                ),
+                ...createCross(0.43, 0.96, 0.16),
             ],
             'front',
             [towerX, tower.front],
@@ -330,8 +344,14 @@ export function createPharmacy(variant: number): BufferGeometry {
             [
                 ...createStorefront(0, 0.68, 0.4),
                 ...createCanopy(0, 0.58, 0.86, 0.18),
-                ...createShopSign(name, [0, 0.76], 0.86, 1.2),
-                ...createCross(0, 0.97),
+                ...createShopSign(name, [0, 0.76], 1.06, 1.2),
+                ...createLettering(
+                    'RX',
+                    [-0.38, 0.96, -0.07],
+                    0.22,
+                    CANVAS_RED,
+                ),
+                ...createCross(0.38, 0.96, 0.15),
             ],
             'right',
             [tower.right, towerZ],
@@ -831,10 +851,10 @@ function createShopUnit(
 }
 
 /** Creates a plain cross on a round board. */
-function createCross(x: number, y: number): Parts {
+function createCross(x: number, y: number, size: number = 0.15): Parts {
     return [
-        box(CANVAS_GREEN, [0.15, 0.05, 0.03], [x, y, -0.02]),
-        box(CANVAS_GREEN, [0.05, 0.15, 0.032], [x, y, -0.02]),
+        box(CANVAS_GREEN, [size, size / 3, 0.03], [x, y, -0.02]),
+        box(CANVAS_GREEN, [size / 3, size, 0.032], [x, y, -0.02]),
     ];
 }
 

@@ -167,6 +167,7 @@ describe('New Town', () => {
         'department-store-1',
         'medical-center-1',
         'police-station-1',
+        'pharmacy-1',
         'grocery-store-1',
         'hardware-store-1',
     ])(

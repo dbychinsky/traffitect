@@ -15,6 +15,7 @@ import {
     createBrickPaving,
     createRaisedPaving,
 } from '#/scene/scenery/plazaPaving';
+import type { SiteArea } from '#/scenery/siteArea';
 import { createLamp } from '#/scene/scenery/shoppingCenterGeometry';
 import {
     createSiteAsphalt,
@@ -24,6 +25,7 @@ import { createSitePlanting } from '#/scene/scenery/sitePlantingGeometry';
 import {
     getBusinessGround,
     getGroceryGround,
+    getPharmacyGround,
     WASTE_ENCLOSURE_WIDTH,
     type BusinessGround,
 } from '#/scenery/localBusinessGround';
@@ -35,6 +37,7 @@ import {
     GROCERY_REAR_PARKING_FRONT,
     GROCERY_REAR_WALK,
     GROCERY_WASTE_YARD,
+    PHARMACY_AISLE_Z,
     type BusinessArea,
     type BusinessSite,
     type BusinessSpace,
@@ -62,6 +65,8 @@ const {
 
 /** Width of the brick before a door. */
 const DOOR_MAT_WIDTH: number = 0.68;
+const PHARMACY_CROSSWALK_STRIPE_COUNT: number = 5;
+const PHARMACY_CROSSWALK_STRIPE_SPACING: number = 0.17;
 
 /** Creates the side approach and the two rows behind the grocery store. */
 export function createGroceryGround(site: BusinessSite): Parts {
@@ -187,6 +192,87 @@ export function createBusinessGround(
         ...([-1, 1] as const).flatMap((side) =>
             createRowMarkings(spaces.filter((space) => space.side === side)),
         ),
+    ];
+}
+
+/** Creates parking marks and a direct pedestrian walk before the pharmacy. */
+export function createPharmacyGround(site: BusinessSite): Parts {
+    const ground = getPharmacyGround(site);
+
+    return [
+        ...createSiteAsphalt(ground),
+        ...createRaisedPaving(ground.walkway),
+        ...createPharmacyCrosswalk(ground.path),
+        ...createBrickPaving({
+            back: ground.walkway.back,
+            front: ground.walkway.front,
+            left: site.pathX - DOOR_MAT_WIDTH / 2,
+            right: site.pathX + DOOR_MAT_WIDTH / 2,
+        }),
+        ...createArrow([site.aisleX - 0.28, PHARMACY_AISLE_Z], [0, 1]),
+        ...createArrow([site.aisleX + 0.28, PHARMACY_AISLE_Z], [0, -1]),
+        ...site.spaces.flatMap(createPharmacySpaceMarkings),
+    ];
+}
+
+function createPharmacyCrosswalk(path: SiteArea): Parts {
+    const centerX: number = (path.left + path.right) / 2;
+    const firstZ: number = PHARMACY_AISLE_Z + 0.35;
+
+    return Array.from({ length: PHARMACY_CROSSWALK_STRIPE_COUNT }, (_, index) =>
+        flat(
+            LINE,
+            [path.right - path.left - 0.08, 0.055],
+            [centerX, firstZ + index * PHARMACY_CROSSWALK_STRIPE_SPACING],
+            'detail',
+        ),
+    );
+}
+
+/** Creates curbs and wheel stops around the pharmacy's front lot. */
+export function createPharmacySurroundings(site: BusinessSite): Parts {
+    return [
+        ...createSiteCurbs(getPharmacyGround(site)),
+        ...site.spaces.map(({ x, z }) =>
+            block(
+                CONCRETE,
+                [0.32, 0.05, 0.05],
+                [x, 0.045, z + BUSINESS_SPACE_DEPTH / 2 - 0.06],
+            ),
+        ),
+    ];
+}
+
+function createPharmacySpaceMarkings({
+    isAccessible,
+    x,
+    z,
+}: BusinessSpace): Parts {
+    return [
+        ...[-1, 1].map((side) =>
+            flat(
+                LINE,
+                [0.035, BUSINESS_SPACE_DEPTH],
+                [x + (side * BUSINESS_SPACE_WIDTH) / 2, z],
+                'detail',
+            ),
+        ),
+        ...(isAccessible
+            ? [
+                  flat(
+                      ACCESSIBLE,
+                      [
+                          BUSINESS_SPACE_WIDTH - 0.08,
+                          BUSINESS_SPACE_DEPTH - 0.04,
+                      ],
+                      [x, z],
+                      'water',
+                  ),
+                  ...createWheelchairSymbol(0, 0).map((part) =>
+                      part.rotateY(Math.PI).translate(x, 0, z),
+                  ),
+              ]
+            : []),
     ];
 }
 

@@ -14,6 +14,8 @@ import {
     BUSINESS_SITES,
     GROCERY_AISLE_Z,
     LOCAL_BUSINESS_KINDS,
+    PHARMACY_AISLE_START_X,
+    PHARMACY_AISLE_Z,
 } from '#/scenery/localBusinessLayout';
 import { FARM_AISLE_Z, FARM_SUPPLY_SITE } from '#/scenery/farmSupplyLayout';
 import {
@@ -162,6 +164,15 @@ const FIRE_STATION_EMERGENCY_LOT: LotLayout = createAisleLot(
         ({ z }) => ({ side: -1, x: FIRE_YARD_SIDE_ROW_X, z }),
     ),
 );
+const PHARMACY_LOT: LotLayout = {
+    entranceKind: 'station-apron',
+    spaces: BUSINESS_SITES.pharmacy.spaces.map(({ x, z }) => ({
+        aisle: [x, PHARMACY_AISLE_Z] as const,
+        aisleDirection: [1, 0] as const,
+        center: [x, z] as const,
+        direction: [0, 1] as const,
+    })),
+};
 
 const BUSINESS_LOTS: ReadonlyMap<SceneryKind, LotLayout> = new Map(
     LOCAL_BUSINESS_KINDS.map((kind) => {
@@ -179,7 +190,9 @@ const BUSINESS_LOTS: ReadonlyMap<SceneryKind, LotLayout> = new Map(
                           direction: [0, side] as const,
                       })),
                   }
-                : createAisleLot(aisleX, spaces),
+                : kind === 'pharmacy'
+                  ? PHARMACY_LOT
+                  : createAisleLot(aisleX, spaces),
         ];
     }),
 );
@@ -374,9 +387,11 @@ function resolveLot(
         laneOffset: LOT_LANE_OFFSET,
         ...(lot.kind === 'grocery-store'
             ? createGroceryWaypoints(lot)
-            : lot.kind === 'hardware-store' && lot.variant === 1
-              ? createFarmWaypoints(lot)
-              : {}),
+            : lot.kind === 'pharmacy'
+              ? createPharmacyWaypoints(lot)
+              : lot.kind === 'hardware-store' && lot.variant === 1
+                ? createFarmWaypoints(lot)
+                : {}),
         spaces: spaces.map(({ aisle, aisleDirection, center, direction }) => ({
             aisle: {
                 headingRadians:
@@ -450,6 +465,27 @@ function createFarmWaypoints(
                 building,
                 [aisleX + LOT_LANE_OFFSET, -2.3],
                 [0, -1],
+            ),
+        ],
+    };
+}
+
+function createPharmacyWaypoints(
+    building: SceneryObject,
+): Pick<ParkingPlace, 'arrivalWaypoints' | 'departureWaypoints'> {
+    return {
+        arrivalWaypoints: [
+            createParkingPose(
+                building,
+                [PHARMACY_AISLE_START_X, PHARMACY_AISLE_Z],
+                [1, 0],
+            ),
+        ],
+        departureWaypoints: [
+            createParkingPose(
+                building,
+                [PHARMACY_AISLE_START_X, PHARMACY_AISLE_Z],
+                [-1, 0],
             ),
         ],
     };

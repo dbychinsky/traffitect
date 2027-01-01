@@ -7,6 +7,8 @@ import {
     GROCERY_REAR_DOOR_X,
     GROCERY_REAR_PARKING_BACK,
     LOCAL_BUSINESS_KINDS,
+    PHARMACY_AISLE_START_X,
+    PHARMACY_AISLE_Z,
 } from '#/scenery/localBusinessLayout';
 import { resolveParkingPlaces } from '#/scenery/parking';
 import type { SceneryObject } from '#/scenery/scenery';
@@ -29,6 +31,14 @@ describe.each(LOCAL_BUSINESS_KINDS)('site of a %s', (kind) => {
     } = BUSINESS_SITES[kind];
 
     it('keeps the building and the aisle apart on the site', () => {
+        if (kind === 'pharmacy') {
+            expect(PHARMACY_AISLE_Z).toBeLessThan(
+                spaces[0].z - BUSINESS_SPACE_DEPTH / 2,
+            );
+            expect(spaces[0].z).toBeLessThan(building.front);
+            return;
+        }
+
         const wall: number =
             buildingSide === 1 ? building.left : building.right;
 
@@ -45,6 +55,15 @@ describe.each(LOCAL_BUSINESS_KINDS)('site of a %s', (kind) => {
     });
 
     it('has a small parking beside the building', () => {
+        if (kind === 'pharmacy') {
+            expect(spaces).toHaveLength(6);
+            expect(
+                spaces.filter(({ isAccessible }) => isAccessible),
+            ).toHaveLength(2);
+            expect(spaces.every(({ z }) => z < building.front)).toBe(true);
+            return;
+        }
+
         expect(spaces.length).toBeGreaterThanOrEqual(5);
         expect(spaces.length).toBeLessThanOrEqual(13);
         expect(spaces.some(({ isAccessible }) => isAccessible)).toBe(true);
@@ -91,6 +110,41 @@ describe.each(LOCAL_BUSINESS_KINDS)('site of a %s', (kind) => {
             resolveParkingPlaces([site, driveway]).get('site')?.spaces,
         ).toHaveLength(spaces.length);
     });
+});
+
+it('parks visitors in front of the pharmacy and drives straight from the street', () => {
+    const pharmacy: SceneryObject = {
+        id: 'pharmacy',
+        kind: 'pharmacy',
+        position: { x: 0, z: 0 },
+        rotationRadians: 0,
+        variant: 0,
+    };
+    const apron: SceneryObject = {
+        id: 'apron',
+        kind: 'station-apron',
+        position: { x: 0, z: -4.655 },
+        rotationRadians: 0,
+        variant: 2,
+    };
+    const place = resolveParkingPlaces([pharmacy, apron]).get(pharmacy.id);
+
+    expect(place?.spaces).toHaveLength(6);
+    expect(place?.entrance.position.x).toBe(0);
+    expect(place?.entrance.position.z).toBeCloseTo(-5.555);
+    expect(place?.arrivalWaypoints?.[0].position).toEqual({
+        x: PHARMACY_AISLE_START_X,
+        z: PHARMACY_AISLE_Z,
+    });
+    expect(place?.departureWaypoints?.[0].position).toEqual({
+        x: PHARMACY_AISLE_START_X,
+        z: PHARMACY_AISLE_Z,
+    });
+    for (const { aisle, pose } of place?.spaces ?? []) {
+        expect(aisle?.position.z).toBe(PHARMACY_AISLE_Z);
+        expect(pose.position.z).toBeGreaterThan(aisle?.position.z ?? Infinity);
+        expect(pose.headingRadians).toBeCloseTo(Math.PI / 2);
+    }
 });
 
 it('puts the accessible grocery spaces beside the rear entrance', () => {

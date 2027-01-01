@@ -7,6 +7,7 @@ import {
     GROCERY_REAR_DOOR_X,
     GROCERY_WASTE_YARD,
     LOCAL_BUSINESS_KINDS,
+    PHARMACY_PARKING_FRONT,
 } from '#/scenery/localBusinessLayout';
 
 describe('models of small businesses', () => {
@@ -54,6 +55,8 @@ describe('models of small businesses', () => {
             expect(heightAt(x, 1.5)).toBeGreaterThan(0.02);
             expect(heightAt(x, 1.5)).toBeLessThan(0.05);
         }
+        // The aisle remains connected to the yard without a dividing curb.
+        expect(heightAt(-1.05, 1.5)).toBeLessThan(0.05);
         for (const [x, z] of [
             [1.5, 1.5],
             [-0.1, -2.45],
@@ -65,6 +68,33 @@ describe('models of small businesses', () => {
         for (const x of [-1.6, -0.6]) {
             expect(heightAt(x, 2.46)).toBeGreaterThan(0.15);
         }
+        material.dispose();
+    });
+
+    it('adds porch rafters and detailed chairs to the Family Diner only', () => {
+        const material = new MeshBasicMaterial({ side: DoubleSide });
+        const heightAt = (
+            variant: number,
+            x: number,
+            originY: number,
+            z: number,
+        ): number => {
+            const mesh = new Mesh(
+                getSceneryModel('family-restaurant', variant).levels[0],
+                material,
+            );
+            return (
+                new Raycaster(
+                    new Vector3(x, originY, z),
+                    new Vector3(0, -1, 0),
+                ).intersectObject(mesh)[0]?.point.y ?? 0
+            );
+        };
+
+        expect(heightAt(0, 1.32, 0.575, -1.36)).toBeGreaterThan(0.56);
+        expect(heightAt(1, 1.32, 0.575, -1.36)).toBeLessThan(0.1);
+        expect(heightAt(0, 1.4, 0.2, -1.58)).toBeGreaterThan(0.1);
+        expect(heightAt(1, 1.4, 0.2, -1.58)).toBeLessThan(0.1);
         material.dispose();
     });
 
@@ -85,6 +115,25 @@ describe('models of small businesses', () => {
 
         expect(tableHeight(0)).toBeGreaterThan(0.15);
         expect(tableHeight(1)).toBeLessThan(0.15);
+        material.dispose();
+    });
+
+    it('adds a broad front lot and an Rx cross to the pharmacy', () => {
+        const geometry = getSceneryModel('pharmacy', 0).levels[0];
+        geometry.computeBoundingBox();
+        expect(geometry.boundingBox?.min.z).toBeCloseTo(
+            PHARMACY_PARKING_FRONT,
+            1,
+        );
+
+        const material = new MeshBasicMaterial({ side: DoubleSide });
+        const mesh = new Mesh(geometry, material);
+        const crossHeight =
+            new Raycaster(
+                new Vector3(-0.43, 1.4, -1.38),
+                new Vector3(0, -1, 0),
+            ).intersectObject(mesh)[0]?.point.y ?? 0;
+        expect(crossHeight).toBeGreaterThan(0.9);
         material.dispose();
     });
 

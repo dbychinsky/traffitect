@@ -441,7 +441,7 @@
             "kind": "pharmacy",
             "position": {
                 "x": -14.025,
-                "z": -4.7
+                "z": -6.18
             },
             "rotationRadians": 3.141592653589793,
             "variant": 0
@@ -450,7 +450,7 @@
             "id": "apron-pharmacy-1",
             "kind": "station-apron",
             "position": {
-                "x": -15.55,
+                "x": -14.025,
                 "z": -1.525
             },
             "rotationRadians": 3.141592653589793,
@@ -460,7 +460,7 @@
             "id": "path-pharmacy-1",
             "kind": "footpath",
             "position": {
-                "x": -13.075,
+                "x": -14.025,
                 "z": -1.4
             },
             "rotationRadians": 3.141592653589793,

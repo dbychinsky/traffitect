@@ -8,6 +8,7 @@ import {
     GROCERY_REAR_PARKING_FRONT,
     GROCERY_REAR_WALK,
     GROCERY_WASTE_YARD,
+    PHARMACY_PARKING_FRONT,
     type BusinessSite,
 } from '#/scenery/localBusinessLayout';
 import {
@@ -57,6 +58,13 @@ export interface BusinessGround extends SiteGround {
     /** Walk before the shop windows. */
     readonly walkway: SiteArea;
     readonly wasteEnclosure: SiteArea;
+}
+
+/** Ground areas of a pharmacy with parking across its front. */
+export interface PharmacyGround extends SiteGround {
+    readonly parking: SiteArea;
+    readonly path: SiteArea;
+    readonly walkway: SiteArea;
 }
 
 /** Returns the ground of a business with one row or two beside its way in. */
@@ -160,6 +168,46 @@ export function getBusinessGround(
         sideWalkway,
         walkway,
         wasteEnclosure,
+    };
+}
+
+/** Returns the front parking, entrance path, and walk of a pharmacy. */
+export function getPharmacyGround(site: BusinessSite): PharmacyGround {
+    const { building, pathX, width } = site;
+    const walkwayFront: number = building.front - BUSINESS_WALKWAY_DEPTH;
+    const parking: SiteArea = {
+        back: walkwayFront + 0.04,
+        front: PHARMACY_PARKING_FRONT,
+        left: -width / 2 + INSET * 2,
+        right: width / 2 - INSET * 2,
+    };
+    const walkway: SiteArea = {
+        back: building.front,
+        front: walkwayFront,
+        left: building.left,
+        right: building.right,
+    };
+    const path: SiteArea = {
+        back: walkwayFront,
+        front: parking.front,
+        left: pathX - BUSINESS_PATH_WIDTH / 2,
+        right: pathX + BUSINESS_PATH_WIDTH / 2,
+    };
+
+    return {
+        asphalt: [parking],
+        covered: [building, walkway, path],
+        entrances: [
+            {
+                back: parking.front + 0.14,
+                front: parking.front - 0.26,
+                left: -1.7,
+                right: 1.7,
+            },
+        ],
+        parking,
+        path,
+        walkway,
     };
 }
 
