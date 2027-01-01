@@ -15,6 +15,7 @@ import {
     isBuilding,
 } from '#/scenery/scenery';
 import { getUsedPolygons } from '#/scenery/siteGround';
+import { editTurnLanes } from '#/state/turnLaneEditing';
 import { buildLaneGraph } from '#/traffic/lanes/laneGraph';
 import { resolveParkingAccess } from '#/traffic/parking/parkingAccess';
 import { findShortestRoute } from '#/traffic/routing/routeFinder';
@@ -100,11 +101,45 @@ describe('New Town', () => {
             const nearestZ: number = Math.min(
                 ...getSceneryPolygon(building).map(({ z }) => Math.abs(z)),
             );
+            // A right-turn lane widens the street before these sites.
+            const isBesideTurnLane: boolean = [
+                'family-restaurant-2',
+                'fire-station-1',
+                'police-station-1',
+            ].includes(building.id);
 
             expect(nearestZ, building.id).toBeGreaterThanOrEqual(reserve);
-            expect(nearestZ, building.id).toBeLessThan(reserve + 0.15);
+            expect(nearestZ, building.id).toBeLessThan(
+                reserve + (isBesideTurnLane ? 0.45 : 0.15),
+            );
         }
     });
+
+    it.each([-4, 4])(
+        'leaves room for both turn lanes of a four-lane street at x = %s',
+        (x) => {
+            const { initialNetwork, initialScenery } = NEW_TOWN;
+            let network: RoadNetwork = {
+                ...initialNetwork,
+                segments: initialNetwork.segments.map((segment) =>
+                    segment.id.startsWith('main')
+                        ? { ...segment, profile: 'four-lane' }
+                        : segment,
+                ),
+            };
+
+            for (const side of ['left', 'right'] as const) {
+                const result = editTurnLanes(
+                    network,
+                    { x, z: 0 },
+                    side,
+                    initialScenery,
+                );
+                expect(result.rejection).toBeNull();
+                network = result.network ?? network;
+            }
+        },
+    );
 
     it('mixes the small businesses along both sides of Main Street', () => {
         const kinds: ReadonlySet<string> = new Set(LOCAL_BUSINESS_KINDS);

@@ -311,7 +311,7 @@
             "kind": "medical-center",
             "position": {
                 "x": 6.35,
-                "z": 5.3
+                "z": 4.9875
             },
             "rotationRadians": 0,
             "variant": 0
@@ -391,7 +391,7 @@
             "kind": "department-store",
             "position": {
                 "x": -6.4,
-                "z": -6.1
+                "z": -5.7875
             },
             "rotationRadians": 3.141592653589793,
             "variant": 0
@@ -401,7 +401,7 @@
             "kind": "footpath",
             "position": {
                 "x": -5.35,
-                "z": -1.42
+                "z": -1.1075
             },
             "rotationRadians": 3.141592653589793,
             "variant": 0
@@ -411,7 +411,7 @@
             "kind": "footpath",
             "position": {
                 "x": -8.18,
-                "z": -1.42
+                "z": -1.1075
             },
             "rotationRadians": 3.141592653589793,
             "variant": 0
@@ -421,7 +421,7 @@
             "kind": "driveway",
             "position": {
                 "x": -1.625,
-                "z": -7.725
+                "z": -7.4125
             },
             "rotationRadians": -1.5707963267948966,
             "variant": 0
@@ -431,7 +431,7 @@
             "kind": "footpath",
             "position": {
                 "x": 5.025,
-                "z": 1.4
+                "z": 1.0875
             },
             "rotationRadians": 0,
             "variant": 0
@@ -441,7 +441,7 @@
             "kind": "pharmacy",
             "position": {
                 "x": -14.025,
-                "z": -6.18
+                "z": -5.8675
             },
             "rotationRadians": 3.141592653589793,
             "variant": 0
@@ -457,21 +457,11 @@
             "variant": 2
         },
         {
-            "id": "path-pharmacy-1",
-            "kind": "footpath",
-            "position": {
-                "x": -14.025,
-                "z": -1.4
-            },
-            "rotationRadians": 3.141592653589793,
-            "variant": 0
-        },
-        {
             "id": "hardware-store-1",
             "kind": "hardware-store",
             "position": {
                 "x": -20.375,
-                "z": -5.1
+                "z": -4.7875
             },
             "rotationRadians": 3.141592653589793,
             "variant": 0
@@ -491,7 +481,7 @@
             "kind": "footpath",
             "position": {
                 "x": -21.2,
-                "z": -1.4
+                "z": -1.0875
             },
             "rotationRadians": 3.141592653589793,
             "variant": 0
@@ -501,7 +491,7 @@
             "kind": "local-shops",
             "position": {
                 "x": -28.525,
-                "z": -4.7
+                "z": -4.3875
             },
             "rotationRadians": 3.141592653589793,
             "variant": 0
@@ -521,7 +511,7 @@
             "kind": "footpath",
             "position": {
                 "x": -27.125,
-                "z": -1.4
+                "z": -1.0875
             },
             "rotationRadians": 3.141592653589793,
             "variant": 0
@@ -531,7 +521,7 @@
             "kind": "family-restaurant",
             "position": {
                 "x": -36.275,
-                "z": -4.9
+                "z": -4.5875
             },
             "rotationRadians": 3.141592653589793,
             "variant": 1
@@ -551,7 +541,7 @@
             "kind": "footpath",
             "position": {
                 "x": -37.325,
-                "z": -1.4
+                "z": -1.0875
             },
             "rotationRadians": 3.141592653589793,
             "variant": 0
@@ -561,7 +551,7 @@
             "kind": "family-restaurant",
             "position": {
                 "x": -13.25,
-                "z": 4.9
+                "z": 4.7
             },
             "rotationRadians": 0,
             "variant": 0
@@ -581,7 +571,7 @@
             "kind": "footpath",
             "position": {
                 "x": -12.2,
-                "z": 1.4
+                "z": 1.2
             },
             "rotationRadians": 0,
             "variant": 0
@@ -591,7 +581,7 @@
             "kind": "grocery-store",
             "position": {
                 "x": -20.8,
-                "z": 5.1
+                "z": 4.7875
             },
             "rotationRadians": 0,
             "variant": 0
@@ -611,7 +601,7 @@
             "kind": "footpath",
             "position": {
                 "x": -21.55,
-                "z": 1.4
+                "z": 1.0875
             },
             "rotationRadians": 0,
             "variant": 0
@@ -621,7 +611,7 @@
             "kind": "hardware-store",
             "position": {
                 "x": -29.825,
-                "z": 5.1
+                "z": 4.7875
             },
             "rotationRadians": 0,
             "variant": 1
@@ -641,7 +631,7 @@
             "kind": "footpath",
             "position": {
                 "x": -29.85,
-                "z": 1.4
+                "z": 1.0875
             },
             "rotationRadians": 0,
             "variant": 0
@@ -651,7 +641,7 @@
             "kind": "local-shops",
             "position": {
                 "x": -37.625,
-                "z": 4.7
+                "z": 4.3875
             },
             "rotationRadians": 0,
             "variant": 1
@@ -671,7 +661,7 @@
             "kind": "footpath",
             "position": {
                 "x": -39.025,
-                "z": 1.4
+                "z": 1.0875
             },
             "rotationRadians": 0,
             "variant": 0
