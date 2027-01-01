@@ -1,0 +1,3719 @@
+{
+    "nodes": [
+        {
+            "id": "highway-south-start",
+            "point": {
+                "x": -47,
+                "z": -100
+            }
+        },
+        {
+            "id": "highway-south-main",
+            "point": {
+                "x": -47,
+                "z": -6
+            }
+        },
+        {
+            "id": "highway-south-end",
+            "point": {
+                "x": -47,
+                "z": 100
+            }
+        },
+        {
+            "id": "highway-north-start",
+            "point": {
+                "x": -39,
+                "z": 100
+            }
+        },
+        {
+            "id": "highway-north-main",
+            "point": {
+                "x": -39,
+                "z": -6
+            }
+        },
+        {
+            "id": "highway-north-end",
+            "point": {
+                "x": -39,
+                "z": -100
+            }
+        },
+        {
+            "id": "center",
+            "point": {
+                "x": 0,
+                "z": -6
+            }
+        },
+        {
+            "id": "parking-main",
+            "point": {
+                "x": 13.2,
+                "z": -6
+            }
+        },
+        {
+            "id": "maple-main",
+            "point": {
+                "x": 25,
+                "z": -6
+            }
+        },
+        {
+            "id": "hill-main",
+            "point": {
+                "x": 38,
+                "z": -6
+            }
+        },
+        {
+            "id": "parking-end",
+            "point": {
+                "x": 13.2,
+                "z": -13.45
+            }
+        },
+        {
+            "id": "store-main",
+            "point": {
+                "x": -13.2,
+                "z": -6
+            }
+        },
+        {
+            "id": "store-end",
+            "point": {
+                "x": -13.2,
+                "z": -13.45
+            }
+        },
+        {
+            "id": "central-north-end",
+            "point": {
+                "x": 0,
+                "z": -50
+            }
+        },
+        {
+            "id": "central-first",
+            "point": {
+                "x": 0,
+                "z": -41.5
+            }
+        },
+        {
+            "id": "central-second",
+            "point": {
+                "x": 0,
+                "z": -33.5
+            }
+        },
+        {
+            "id": "central-park",
+            "point": {
+                "x": 0,
+                "z": -19.5
+            }
+        },
+        {
+            "id": "central-oak",
+            "point": {
+                "x": 0,
+                "z": 4
+            }
+        },
+        {
+            "id": "central-school",
+            "point": {
+                "x": 0,
+                "z": 16.5
+            }
+        },
+        {
+            "id": "central-short",
+            "point": {
+                "x": 0,
+                "z": 24
+            }
+        },
+        {
+            "id": "central-birch",
+            "point": {
+                "x": 0,
+                "z": 33
+            }
+        },
+        {
+            "id": "central-cedar",
+            "point": {
+                "x": 0,
+                "z": 42
+            }
+        },
+        {
+            "id": "central-south-end",
+            "point": {
+                "x": 0,
+                "z": 50
+            }
+        },
+        {
+            "id": "elm-north-end",
+            "point": {
+                "x": -11.5,
+                "z": -45.4
+            }
+        },
+        {
+            "id": "elm-first",
+            "point": {
+                "x": -11.5,
+                "z": -41.5
+            }
+        },
+        {
+            "id": "elm-second",
+            "point": {
+                "x": -11.5,
+                "z": -33.5
+            }
+        },
+        {
+            "id": "elm-south-end",
+            "point": {
+                "x": -11.5,
+                "z": -27.7
+            }
+        },
+        {
+            "id": "maple-north-end",
+            "point": {
+                "x": 25,
+                "z": -45.4
+            }
+        },
+        {
+            "id": "maple-first",
+            "point": {
+                "x": 25,
+                "z": -41.5
+            }
+        },
+        {
+            "id": "maple-second",
+            "point": {
+                "x": 25,
+                "z": -33.5
+            }
+        },
+        {
+            "id": "maple-park",
+            "point": {
+                "x": 25,
+                "z": -19.5
+            }
+        },
+        {
+            "id": "maple-oak",
+            "point": {
+                "x": 25,
+                "z": 4
+            }
+        },
+        {
+            "id": "maple-school",
+            "point": {
+                "x": 25,
+                "z": 16.5
+            }
+        },
+        {
+            "id": "first-west-end",
+            "point": {
+                "x": -20.8,
+                "z": -41.5
+            }
+        },
+        {
+            "id": "first-east-end",
+            "point": {
+                "x": 34.3,
+                "z": -41.5
+            }
+        },
+        {
+            "id": "second-west-end",
+            "point": {
+                "x": -16.3,
+                "z": -33.5
+            }
+        },
+        {
+            "id": "second-east-end",
+            "point": {
+                "x": 34.3,
+                "z": -33.5
+            }
+        },
+        {
+            "id": "park-west-end",
+            "point": {
+                "x": -18.3,
+                "z": -19.5
+            }
+        },
+        {
+            "id": "hill-park",
+            "point": {
+                "x": 38,
+                "z": -19.5
+            }
+        },
+        {
+            "id": "willow-oak",
+            "point": {
+                "x": -16,
+                "z": 4
+            }
+        },
+        {
+            "id": "willow-school",
+            "point": {
+                "x": -16,
+                "z": 16.5
+            }
+        },
+        {
+            "id": "willow-short",
+            "point": {
+                "x": -16,
+                "z": 24
+            }
+        },
+        {
+            "id": "willow-birch",
+            "point": {
+                "x": -16,
+                "z": 33
+            }
+        },
+        {
+            "id": "oak-west-end",
+            "point": {
+                "x": -22.3,
+                "z": 4
+            }
+        },
+        {
+            "id": "oak-east-end",
+            "point": {
+                "x": 35.3,
+                "z": 4
+            }
+        },
+        {
+            "id": "school-west-end",
+            "point": {
+                "x": -22.3,
+                "z": 16.5
+            }
+        },
+        {
+            "id": "school-east-end",
+            "point": {
+                "x": 40.3,
+                "z": 16.5
+            }
+        },
+        {
+            "id": "pine-school",
+            "point": {
+                "x": 18,
+                "z": 16.5
+            }
+        },
+        {
+            "id": "pine-birch",
+            "point": {
+                "x": 18,
+                "z": 33
+            }
+        },
+        {
+            "id": "pine-cedar",
+            "point": {
+                "x": 18,
+                "z": 42
+            }
+        },
+        {
+            "id": "aspen-school",
+            "point": {
+                "x": 32,
+                "z": 16.5
+            }
+        },
+        {
+            "id": "aspen-lane",
+            "point": {
+                "x": 32,
+                "z": 24
+            }
+        },
+        {
+            "id": "aspen-birch",
+            "point": {
+                "x": 32,
+                "z": 33
+            }
+        },
+        {
+            "id": "aspen-cedar",
+            "point": {
+                "x": 32,
+                "z": 42
+            }
+        },
+        {
+            "id": "lane-end",
+            "point": {
+                "x": 40.3,
+                "z": 24
+            }
+        },
+        {
+            "id": "birch-west-end",
+            "point": {
+                "x": -20.3,
+                "z": 33
+            }
+        },
+        {
+            "id": "birch-east-end",
+            "point": {
+                "x": 40.3,
+                "z": 33
+            }
+        },
+        {
+            "id": "cedar-west-end",
+            "point": {
+                "x": -21.3,
+                "z": 42
+            }
+        },
+        {
+            "id": "cedar-east-end",
+            "point": {
+                "x": 40.3,
+                "z": 42
+            }
+        },
+        {
+            "id": "first-west-circle-1",
+            "point": {
+                "x": -21.65,
+                "z": -42.972243186433545
+            }
+        },
+        {
+            "id": "first-west-circle-2",
+            "point": {
+                "x": -23.35,
+                "z": -42.972243186433545
+            }
+        },
+        {
+            "id": "first-west-circle-3",
+            "point": {
+                "x": -24.2,
+                "z": -41.5
+            }
+        },
+        {
+            "id": "first-west-circle-4",
+            "point": {
+                "x": -23.35,
+                "z": -40.027756813566455
+            }
+        },
+        {
+            "id": "first-west-circle-5",
+            "point": {
+                "x": -21.65,
+                "z": -40.027756813566455
+            }
+        },
+        {
+            "id": "first-east-circle-1",
+            "point": {
+                "x": 35.15,
+                "z": -40.027756813566455
+            }
+        },
+        {
+            "id": "first-east-circle-2",
+            "point": {
+                "x": 36.85,
+                "z": -40.027756813566455
+            }
+        },
+        {
+            "id": "first-east-circle-3",
+            "point": {
+                "x": 37.7,
+                "z": -41.5
+            }
+        },
+        {
+            "id": "first-east-circle-4",
+            "point": {
+                "x": 36.85,
+                "z": -42.972243186433545
+            }
+        },
+        {
+            "id": "first-east-circle-5",
+            "point": {
+                "x": 35.15,
+                "z": -42.972243186433545
+            }
+        },
+        {
+            "id": "second-west-circle-1",
+            "point": {
+                "x": -17.15,
+                "z": -34.972243186433545
+            }
+        },
+        {
+            "id": "second-west-circle-2",
+            "point": {
+                "x": -18.85,
+                "z": -34.972243186433545
+            }
+        },
+        {
+            "id": "second-west-circle-3",
+            "point": {
+                "x": -19.7,
+                "z": -33.5
+            }
+        },
+        {
+            "id": "second-west-circle-4",
+            "point": {
+                "x": -18.85,
+                "z": -32.027756813566455
+            }
+        },
+        {
+            "id": "second-west-circle-5",
+            "point": {
+                "x": -17.15,
+                "z": -32.027756813566455
+            }
+        },
+        {
+            "id": "second-east-circle-1",
+            "point": {
+                "x": 35.15,
+                "z": -32.027756813566455
+            }
+        },
+        {
+            "id": "second-east-circle-2",
+            "point": {
+                "x": 36.85,
+                "z": -32.027756813566455
+            }
+        },
+        {
+            "id": "second-east-circle-3",
+            "point": {
+                "x": 37.7,
+                "z": -33.5
+            }
+        },
+        {
+            "id": "second-east-circle-4",
+            "point": {
+                "x": 36.85,
+                "z": -34.972243186433545
+            }
+        },
+        {
+            "id": "second-east-circle-5",
+            "point": {
+                "x": 35.15,
+                "z": -34.972243186433545
+            }
+        },
+        {
+            "id": "park-west-circle-1",
+            "point": {
+                "x": -19.15,
+                "z": -20.972243186433545
+            }
+        },
+        {
+            "id": "park-west-circle-2",
+            "point": {
+                "x": -20.85,
+                "z": -20.972243186433545
+            }
+        },
+        {
+            "id": "park-west-circle-3",
+            "point": {
+                "x": -21.7,
+                "z": -19.5
+            }
+        },
+        {
+            "id": "park-west-circle-4",
+            "point": {
+                "x": -20.85,
+                "z": -18.027756813566455
+            }
+        },
+        {
+            "id": "park-west-circle-5",
+            "point": {
+                "x": -19.15,
+                "z": -18.027756813566455
+            }
+        },
+        {
+            "id": "elm-north-circle-1",
+            "point": {
+                "x": -10.027756813566455,
+                "z": -46.25
+            }
+        },
+        {
+            "id": "elm-north-circle-2",
+            "point": {
+                "x": -10.027756813566455,
+                "z": -47.95
+            }
+        },
+        {
+            "id": "elm-north-circle-3",
+            "point": {
+                "x": -11.5,
+                "z": -48.800000000000004
+            }
+        },
+        {
+            "id": "elm-north-circle-4",
+            "point": {
+                "x": -12.972243186433545,
+                "z": -47.95
+            }
+        },
+        {
+            "id": "elm-north-circle-5",
+            "point": {
+                "x": -12.972243186433545,
+                "z": -46.25
+            }
+        },
+        {
+            "id": "elm-south-circle-1",
+            "point": {
+                "x": -12.972243186433545,
+                "z": -26.85
+            }
+        },
+        {
+            "id": "elm-south-circle-2",
+            "point": {
+                "x": -12.972243186433547,
+                "z": -25.150000000000002
+            }
+        },
+        {
+            "id": "elm-south-circle-3",
+            "point": {
+                "x": -11.5,
+                "z": -24.3
+            }
+        },
+        {
+            "id": "elm-south-circle-4",
+            "point": {
+                "x": -10.027756813566455,
+                "z": -25.15
+            }
+        },
+        {
+            "id": "elm-south-circle-5",
+            "point": {
+                "x": -10.027756813566455,
+                "z": -26.85
+            }
+        },
+        {
+            "id": "maple-north-circle-1",
+            "point": {
+                "x": 26.472243186433545,
+                "z": -46.25
+            }
+        },
+        {
+            "id": "maple-north-circle-2",
+            "point": {
+                "x": 26.472243186433545,
+                "z": -47.95
+            }
+        },
+        {
+            "id": "maple-north-circle-3",
+            "point": {
+                "x": 25,
+                "z": -48.800000000000004
+            }
+        },
+        {
+            "id": "maple-north-circle-4",
+            "point": {
+                "x": 23.527756813566455,
+                "z": -47.95
+            }
+        },
+        {
+            "id": "maple-north-circle-5",
+            "point": {
+                "x": 23.527756813566455,
+                "z": -46.25
+            }
+        },
+        {
+            "id": "oak-west-circle-1",
+            "point": {
+                "x": -23.15,
+                "z": 2.5277568135664543
+            }
+        },
+        {
+            "id": "oak-west-circle-2",
+            "point": {
+                "x": -24.85,
+                "z": 2.5277568135664543
+            }
+        },
+        {
+            "id": "oak-west-circle-3",
+            "point": {
+                "x": -25.7,
+                "z": 4
+            }
+        },
+        {
+            "id": "oak-west-circle-4",
+            "point": {
+                "x": -24.85,
+                "z": 5.472243186433546
+            }
+        },
+        {
+            "id": "oak-west-circle-5",
+            "point": {
+                "x": -23.15,
+                "z": 5.472243186433546
+            }
+        },
+        {
+            "id": "oak-east-circle-1",
+            "point": {
+                "x": 36.15,
+                "z": 5.472243186433546
+            }
+        },
+        {
+            "id": "oak-east-circle-2",
+            "point": {
+                "x": 37.85,
+                "z": 5.472243186433546
+            }
+        },
+        {
+            "id": "oak-east-circle-3",
+            "point": {
+                "x": 38.7,
+                "z": 4
+            }
+        },
+        {
+            "id": "oak-east-circle-4",
+            "point": {
+                "x": 37.85,
+                "z": 2.5277568135664543
+            }
+        },
+        {
+            "id": "oak-east-circle-5",
+            "point": {
+                "x": 36.15,
+                "z": 2.5277568135664543
+            }
+        },
+        {
+            "id": "school-west-circle-1",
+            "point": {
+                "x": -23.15,
+                "z": 15.027756813566455
+            }
+        },
+        {
+            "id": "school-west-circle-2",
+            "point": {
+                "x": -24.85,
+                "z": 15.027756813566455
+            }
+        },
+        {
+            "id": "school-west-circle-3",
+            "point": {
+                "x": -25.7,
+                "z": 16.5
+            }
+        },
+        {
+            "id": "school-west-circle-4",
+            "point": {
+                "x": -24.85,
+                "z": 17.972243186433545
+            }
+        },
+        {
+            "id": "school-west-circle-5",
+            "point": {
+                "x": -23.15,
+                "z": 17.972243186433545
+            }
+        },
+        {
+            "id": "school-east-circle-1",
+            "point": {
+                "x": 41.15,
+                "z": 17.972243186433545
+            }
+        },
+        {
+            "id": "school-east-circle-2",
+            "point": {
+                "x": 42.85,
+                "z": 17.972243186433545
+            }
+        },
+        {
+            "id": "school-east-circle-3",
+            "point": {
+                "x": 43.7,
+                "z": 16.5
+            }
+        },
+        {
+            "id": "school-east-circle-4",
+            "point": {
+                "x": 42.85,
+                "z": 15.027756813566455
+            }
+        },
+        {
+            "id": "school-east-circle-5",
+            "point": {
+                "x": 41.15,
+                "z": 15.027756813566455
+            }
+        },
+        {
+            "id": "birch-west-circle-1",
+            "point": {
+                "x": -21.15,
+                "z": 31.527756813566455
+            }
+        },
+        {
+            "id": "birch-west-circle-2",
+            "point": {
+                "x": -22.85,
+                "z": 31.527756813566455
+            }
+        },
+        {
+            "id": "birch-west-circle-3",
+            "point": {
+                "x": -23.7,
+                "z": 33
+            }
+        },
+        {
+            "id": "birch-west-circle-4",
+            "point": {
+                "x": -22.85,
+                "z": 34.472243186433545
+            }
+        },
+        {
+            "id": "birch-west-circle-5",
+            "point": {
+                "x": -21.15,
+                "z": 34.472243186433545
+            }
+        },
+        {
+            "id": "birch-east-circle-1",
+            "point": {
+                "x": 41.15,
+                "z": 34.472243186433545
+            }
+        },
+        {
+            "id": "birch-east-circle-2",
+            "point": {
+                "x": 42.85,
+                "z": 34.472243186433545
+            }
+        },
+        {
+            "id": "birch-east-circle-3",
+            "point": {
+                "x": 43.7,
+                "z": 33
+            }
+        },
+        {
+            "id": "birch-east-circle-4",
+            "point": {
+                "x": 42.85,
+                "z": 31.527756813566455
+            }
+        },
+        {
+            "id": "birch-east-circle-5",
+            "point": {
+                "x": 41.15,
+                "z": 31.527756813566455
+            }
+        },
+        {
+            "id": "cedar-west-circle-1",
+            "point": {
+                "x": -22.15,
+                "z": 40.527756813566455
+            }
+        },
+        {
+            "id": "cedar-west-circle-2",
+            "point": {
+                "x": -23.85,
+                "z": 40.527756813566455
+            }
+        },
+        {
+            "id": "cedar-west-circle-3",
+            "point": {
+                "x": -24.7,
+                "z": 42
+            }
+        },
+        {
+            "id": "cedar-west-circle-4",
+            "point": {
+                "x": -23.85,
+                "z": 43.472243186433545
+            }
+        },
+        {
+            "id": "cedar-west-circle-5",
+            "point": {
+                "x": -22.15,
+                "z": 43.472243186433545
+            }
+        },
+        {
+            "id": "cedar-east-circle-1",
+            "point": {
+                "x": 41.15,
+                "z": 43.472243186433545
+            }
+        },
+        {
+            "id": "cedar-east-circle-2",
+            "point": {
+                "x": 42.85,
+                "z": 43.472243186433545
+            }
+        },
+        {
+            "id": "cedar-east-circle-3",
+            "point": {
+                "x": 43.7,
+                "z": 42
+            }
+        },
+        {
+            "id": "cedar-east-circle-4",
+            "point": {
+                "x": 42.85,
+                "z": 40.527756813566455
+            }
+        },
+        {
+            "id": "cedar-east-circle-5",
+            "point": {
+                "x": 41.15,
+                "z": 40.527756813566455
+            }
+        },
+        {
+            "id": "lane-circle-1",
+            "point": {
+                "x": 41.15,
+                "z": 25.472243186433545
+            }
+        },
+        {
+            "id": "lane-circle-2",
+            "point": {
+                "x": 42.85,
+                "z": 25.472243186433545
+            }
+        },
+        {
+            "id": "lane-circle-3",
+            "point": {
+                "x": 43.7,
+                "z": 24
+            }
+        },
+        {
+            "id": "lane-circle-4",
+            "point": {
+                "x": 42.85,
+                "z": 22.527756813566455
+            }
+        },
+        {
+            "id": "lane-circle-5",
+            "point": {
+                "x": 41.15,
+                "z": 22.527756813566455
+            }
+        }
+    ],
+    "segments": [
+        {
+            "id": "highway-south-1",
+            "startNodeId": "highway-south-start",
+            "endNodeId": "highway-south-main",
+            "profile": "highway",
+            "speedLimit": 45
+        },
+        {
+            "id": "highway-south-2",
+            "startNodeId": "highway-south-main",
+            "endNodeId": "highway-south-end",
+            "profile": "highway",
+            "speedLimit": 45
+        },
+        {
+            "id": "highway-north-1",
+            "startNodeId": "highway-north-start",
+            "endNodeId": "highway-north-main",
+            "profile": "highway",
+            "speedLimit": 45
+        },
+        {
+            "id": "highway-north-2",
+            "startNodeId": "highway-north-main",
+            "endNodeId": "highway-north-end",
+            "profile": "highway",
+            "speedLimit": 45
+        },
+        {
+            "id": "main-1",
+            "startNodeId": "highway-south-main",
+            "endNodeId": "highway-north-main",
+            "profile": "two-lane",
+            "speedLimit": 35
+        },
+        {
+            "id": "main-2",
+            "startNodeId": "highway-north-main",
+            "endNodeId": "store-main",
+            "profile": "two-lane",
+            "speedLimit": 35
+        },
+        {
+            "id": "main-3",
+            "startNodeId": "store-main",
+            "endNodeId": "center",
+            "profile": "two-lane",
+            "speedLimit": 35
+        },
+        {
+            "id": "main-4",
+            "startNodeId": "center",
+            "endNodeId": "parking-main",
+            "profile": "two-lane",
+            "speedLimit": 35
+        },
+        {
+            "id": "main-5",
+            "startNodeId": "parking-main",
+            "endNodeId": "maple-main",
+            "profile": "two-lane",
+            "speedLimit": 35
+        },
+        {
+            "id": "main-6",
+            "startNodeId": "maple-main",
+            "endNodeId": "hill-main",
+            "profile": "two-lane",
+            "speedLimit": 35
+        },
+        {
+            "id": "parking-access",
+            "startNodeId": "parking-main",
+            "endNodeId": "parking-end",
+            "profile": "two-lane"
+        },
+        {
+            "id": "store-access",
+            "startNodeId": "store-main",
+            "endNodeId": "store-end",
+            "profile": "two-lane"
+        },
+        {
+            "id": "central-1",
+            "startNodeId": "central-north-end",
+            "endNodeId": "central-first",
+            "profile": "two-lane",
+            "speedLimit": 30
+        },
+        {
+            "id": "central-2",
+            "startNodeId": "central-first",
+            "endNodeId": "central-second",
+            "profile": "two-lane",
+            "speedLimit": 30
+        },
+        {
+            "id": "central-3",
+            "startNodeId": "central-second",
+            "endNodeId": "central-park",
+            "profile": "two-lane",
+            "speedLimit": 30
+        },
+        {
+            "id": "central-4",
+            "startNodeId": "central-park",
+            "endNodeId": "center",
+            "profile": "two-lane",
+            "speedLimit": 30
+        },
+        {
+            "id": "central-5",
+            "startNodeId": "center",
+            "endNodeId": "central-oak",
+            "profile": "two-lane",
+            "speedLimit": 30
+        },
+        {
+            "id": "central-6",
+            "startNodeId": "central-oak",
+            "endNodeId": "central-school",
+            "profile": "two-lane",
+            "speedLimit": 30
+        },
+        {
+            "id": "central-7",
+            "startNodeId": "central-school",
+            "endNodeId": "central-short",
+            "profile": "two-lane",
+            "speedLimit": 30
+        },
+        {
+            "id": "central-8",
+            "startNodeId": "central-short",
+            "endNodeId": "central-birch",
+            "profile": "two-lane",
+            "speedLimit": 30
+        },
+        {
+            "id": "central-9",
+            "startNodeId": "central-birch",
+            "endNodeId": "central-cedar",
+            "profile": "two-lane",
+            "speedLimit": 30
+        },
+        {
+            "id": "central-10",
+            "startNodeId": "central-cedar",
+            "endNodeId": "central-south-end",
+            "profile": "two-lane",
+            "speedLimit": 30
+        },
+        {
+            "id": "elm-1",
+            "startNodeId": "elm-north-end",
+            "endNodeId": "elm-first",
+            "profile": "two-lane"
+        },
+        {
+            "id": "elm-2",
+            "startNodeId": "elm-first",
+            "endNodeId": "elm-second",
+            "profile": "two-lane"
+        },
+        {
+            "id": "elm-3",
+            "startNodeId": "elm-second",
+            "endNodeId": "elm-south-end",
+            "profile": "two-lane"
+        },
+        {
+            "id": "maple-1",
+            "startNodeId": "maple-north-end",
+            "endNodeId": "maple-first",
+            "profile": "two-lane"
+        },
+        {
+            "id": "maple-2",
+            "startNodeId": "maple-first",
+            "endNodeId": "maple-second",
+            "profile": "two-lane"
+        },
+        {
+            "id": "maple-3",
+            "startNodeId": "maple-second",
+            "endNodeId": "maple-park",
+            "profile": "two-lane"
+        },
+        {
+            "id": "maple-4",
+            "startNodeId": "maple-park",
+            "endNodeId": "maple-main",
+            "profile": "two-lane"
+        },
+        {
+            "id": "maple-5",
+            "startNodeId": "maple-main",
+            "endNodeId": "maple-oak",
+            "profile": "two-lane"
+        },
+        {
+            "id": "maple-6",
+            "startNodeId": "maple-oak",
+            "endNodeId": "maple-school",
+            "profile": "two-lane"
+        },
+        {
+            "id": "first-1",
+            "startNodeId": "first-west-end",
+            "endNodeId": "elm-first",
+            "profile": "two-lane"
+        },
+        {
+            "id": "first-2",
+            "startNodeId": "elm-first",
+            "endNodeId": "central-first",
+            "profile": "two-lane"
+        },
+        {
+            "id": "first-3",
+            "startNodeId": "central-first",
+            "endNodeId": "maple-first",
+            "profile": "two-lane"
+        },
+        {
+            "id": "first-4",
+            "startNodeId": "maple-first",
+            "endNodeId": "first-east-end",
+            "profile": "two-lane"
+        },
+        {
+            "id": "second-1",
+            "startNodeId": "second-west-end",
+            "endNodeId": "elm-second",
+            "profile": "two-lane"
+        },
+        {
+            "id": "second-2",
+            "startNodeId": "elm-second",
+            "endNodeId": "central-second",
+            "profile": "two-lane"
+        },
+        {
+            "id": "second-3",
+            "startNodeId": "central-second",
+            "endNodeId": "maple-second",
+            "profile": "two-lane"
+        },
+        {
+            "id": "second-4",
+            "startNodeId": "maple-second",
+            "endNodeId": "second-east-end",
+            "profile": "two-lane"
+        },
+        {
+            "id": "park-1",
+            "startNodeId": "park-west-end",
+            "endNodeId": "central-park",
+            "profile": "two-lane"
+        },
+        {
+            "id": "park-2",
+            "startNodeId": "central-park",
+            "endNodeId": "maple-park",
+            "profile": "two-lane"
+        },
+        {
+            "id": "park-3",
+            "startNodeId": "maple-park",
+            "endNodeId": "hill-park",
+            "profile": "two-lane"
+        },
+        {
+            "id": "hill",
+            "startNodeId": "hill-park",
+            "endNodeId": "hill-main",
+            "profile": "two-lane"
+        },
+        {
+            "id": "oak-1",
+            "startNodeId": "oak-west-end",
+            "endNodeId": "willow-oak",
+            "profile": "two-lane"
+        },
+        {
+            "id": "oak-2",
+            "startNodeId": "willow-oak",
+            "endNodeId": "central-oak",
+            "profile": "two-lane"
+        },
+        {
+            "id": "oak-3",
+            "startNodeId": "central-oak",
+            "endNodeId": "maple-oak",
+            "profile": "two-lane"
+        },
+        {
+            "id": "oak-4",
+            "startNodeId": "maple-oak",
+            "endNodeId": "oak-east-end",
+            "profile": "two-lane"
+        },
+        {
+            "id": "school-1",
+            "startNodeId": "school-west-end",
+            "endNodeId": "willow-school",
+            "profile": "two-lane"
+        },
+        {
+            "id": "school-2",
+            "startNodeId": "willow-school",
+            "endNodeId": "central-school",
+            "profile": "two-lane"
+        },
+        {
+            "id": "school-3",
+            "startNodeId": "central-school",
+            "endNodeId": "pine-school",
+            "profile": "two-lane"
+        },
+        {
+            "id": "school-4",
+            "startNodeId": "pine-school",
+            "endNodeId": "maple-school",
+            "profile": "two-lane"
+        },
+        {
+            "id": "school-5",
+            "startNodeId": "maple-school",
+            "endNodeId": "aspen-school",
+            "profile": "two-lane"
+        },
+        {
+            "id": "school-6",
+            "startNodeId": "aspen-school",
+            "endNodeId": "school-east-end",
+            "profile": "two-lane"
+        },
+        {
+            "id": "willow-1",
+            "startNodeId": "willow-oak",
+            "endNodeId": "willow-school",
+            "profile": "two-lane"
+        },
+        {
+            "id": "willow-2",
+            "startNodeId": "willow-school",
+            "endNodeId": "willow-short",
+            "profile": "two-lane"
+        },
+        {
+            "id": "willow-3",
+            "startNodeId": "willow-short",
+            "endNodeId": "willow-birch",
+            "profile": "two-lane"
+        },
+        {
+            "id": "short",
+            "startNodeId": "willow-short",
+            "endNodeId": "central-short",
+            "profile": "two-lane"
+        },
+        {
+            "id": "pine-1",
+            "startNodeId": "pine-school",
+            "endNodeId": "pine-birch",
+            "profile": "two-lane"
+        },
+        {
+            "id": "pine-2",
+            "startNodeId": "pine-birch",
+            "endNodeId": "pine-cedar",
+            "profile": "two-lane"
+        },
+        {
+            "id": "aspen-1",
+            "startNodeId": "aspen-school",
+            "endNodeId": "aspen-lane",
+            "profile": "two-lane"
+        },
+        {
+            "id": "aspen-2",
+            "startNodeId": "aspen-lane",
+            "endNodeId": "aspen-birch",
+            "profile": "two-lane"
+        },
+        {
+            "id": "aspen-3",
+            "startNodeId": "aspen-birch",
+            "endNodeId": "aspen-cedar",
+            "profile": "two-lane"
+        },
+        {
+            "id": "lane",
+            "startNodeId": "aspen-lane",
+            "endNodeId": "lane-end",
+            "profile": "two-lane"
+        },
+        {
+            "id": "birch-1",
+            "startNodeId": "birch-west-end",
+            "endNodeId": "willow-birch",
+            "profile": "two-lane"
+        },
+        {
+            "id": "birch-2",
+            "startNodeId": "willow-birch",
+            "endNodeId": "central-birch",
+            "profile": "two-lane"
+        },
+        {
+            "id": "birch-3",
+            "startNodeId": "central-birch",
+            "endNodeId": "pine-birch",
+            "profile": "two-lane"
+        },
+        {
+            "id": "birch-4",
+            "startNodeId": "pine-birch",
+            "endNodeId": "aspen-birch",
+            "profile": "two-lane"
+        },
+        {
+            "id": "birch-5",
+            "startNodeId": "aspen-birch",
+            "endNodeId": "birch-east-end",
+            "profile": "two-lane"
+        },
+        {
+            "id": "cedar-1",
+            "startNodeId": "cedar-west-end",
+            "endNodeId": "central-cedar",
+            "profile": "two-lane"
+        },
+        {
+            "id": "cedar-2",
+            "startNodeId": "central-cedar",
+            "endNodeId": "pine-cedar",
+            "profile": "two-lane"
+        },
+        {
+            "id": "cedar-3",
+            "startNodeId": "pine-cedar",
+            "endNodeId": "aspen-cedar",
+            "profile": "two-lane"
+        },
+        {
+            "id": "cedar-4",
+            "startNodeId": "aspen-cedar",
+            "endNodeId": "cedar-east-end",
+            "profile": "two-lane"
+        },
+        {
+            "id": "first-west-circle-1",
+            "startNodeId": "first-west-end",
+            "endNodeId": "first-west-circle-1",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -20.8,
+                "z": -42.481495457622366
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "first-west-circle-2",
+            "startNodeId": "first-west-circle-1",
+            "endNodeId": "first-west-circle-2",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -22.5,
+                "z": -43.462990915244724
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "first-west-circle-3",
+            "startNodeId": "first-west-circle-2",
+            "endNodeId": "first-west-circle-3",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -24.2,
+                "z": -42.481495457622366
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "first-west-circle-4",
+            "startNodeId": "first-west-circle-3",
+            "endNodeId": "first-west-circle-4",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -24.2,
+                "z": -40.518504542377634
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "first-west-circle-5",
+            "startNodeId": "first-west-circle-4",
+            "endNodeId": "first-west-circle-5",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -22.5,
+                "z": -39.537009084755276
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "first-west-circle-6",
+            "startNodeId": "first-west-circle-5",
+            "endNodeId": "first-west-end",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -20.8,
+                "z": -40.518504542377634
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "first-east-circle-1",
+            "startNodeId": "first-east-end",
+            "endNodeId": "first-east-circle-1",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": 34.3,
+                "z": -40.518504542377634
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "first-east-circle-2",
+            "startNodeId": "first-east-circle-1",
+            "endNodeId": "first-east-circle-2",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": 36,
+                "z": -39.537009084755276
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "first-east-circle-3",
+            "startNodeId": "first-east-circle-2",
+            "endNodeId": "first-east-circle-3",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": 37.7,
+                "z": -40.518504542377634
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "first-east-circle-4",
+            "startNodeId": "first-east-circle-3",
+            "endNodeId": "first-east-circle-4",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": 37.7,
+                "z": -42.481495457622366
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "first-east-circle-5",
+            "startNodeId": "first-east-circle-4",
+            "endNodeId": "first-east-circle-5",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": 36,
+                "z": -43.462990915244724
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "first-east-circle-6",
+            "startNodeId": "first-east-circle-5",
+            "endNodeId": "first-east-end",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": 34.3,
+                "z": -42.481495457622366
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "second-west-circle-1",
+            "startNodeId": "second-west-end",
+            "endNodeId": "second-west-circle-1",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -16.3,
+                "z": -34.481495457622366
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "second-west-circle-2",
+            "startNodeId": "second-west-circle-1",
+            "endNodeId": "second-west-circle-2",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -18,
+                "z": -35.462990915244724
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "second-west-circle-3",
+            "startNodeId": "second-west-circle-2",
+            "endNodeId": "second-west-circle-3",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -19.7,
+                "z": -34.481495457622366
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "second-west-circle-4",
+            "startNodeId": "second-west-circle-3",
+            "endNodeId": "second-west-circle-4",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -19.7,
+                "z": -32.518504542377634
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "second-west-circle-5",
+            "startNodeId": "second-west-circle-4",
+            "endNodeId": "second-west-circle-5",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -18,
+                "z": -31.537009084755272
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "second-west-circle-6",
+            "startNodeId": "second-west-circle-5",
+            "endNodeId": "second-west-end",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -16.3,
+                "z": -32.518504542377634
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "second-east-circle-1",
+            "startNodeId": "second-east-end",
+            "endNodeId": "second-east-circle-1",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": 34.3,
+                "z": -32.518504542377634
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "second-east-circle-2",
+            "startNodeId": "second-east-circle-1",
+            "endNodeId": "second-east-circle-2",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": 36,
+                "z": -31.537009084755272
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "second-east-circle-3",
+            "startNodeId": "second-east-circle-2",
+            "endNodeId": "second-east-circle-3",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": 37.7,
+                "z": -32.518504542377634
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "second-east-circle-4",
+            "startNodeId": "second-east-circle-3",
+            "endNodeId": "second-east-circle-4",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": 37.7,
+                "z": -34.481495457622366
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "second-east-circle-5",
+            "startNodeId": "second-east-circle-4",
+            "endNodeId": "second-east-circle-5",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": 36,
+                "z": -35.462990915244724
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "second-east-circle-6",
+            "startNodeId": "second-east-circle-5",
+            "endNodeId": "second-east-end",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": 34.3,
+                "z": -34.481495457622366
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "park-west-circle-1",
+            "startNodeId": "park-west-end",
+            "endNodeId": "park-west-circle-1",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -18.3,
+                "z": -20.481495457622362
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "park-west-circle-2",
+            "startNodeId": "park-west-circle-1",
+            "endNodeId": "park-west-circle-2",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -20,
+                "z": -21.462990915244728
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "park-west-circle-3",
+            "startNodeId": "park-west-circle-2",
+            "endNodeId": "park-west-circle-3",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -21.7,
+                "z": -20.481495457622362
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "park-west-circle-4",
+            "startNodeId": "park-west-circle-3",
+            "endNodeId": "park-west-circle-4",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -21.7,
+                "z": -18.518504542377638
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "park-west-circle-5",
+            "startNodeId": "park-west-circle-4",
+            "endNodeId": "park-west-circle-5",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -20,
+                "z": -17.537009084755272
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "park-west-circle-6",
+            "startNodeId": "park-west-circle-5",
+            "endNodeId": "park-west-end",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -18.3,
+                "z": -18.518504542377634
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "elm-north-circle-1",
+            "startNodeId": "elm-north-end",
+            "endNodeId": "elm-north-circle-1",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -10.518504542377636,
+                "z": -45.4
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "elm-north-circle-2",
+            "startNodeId": "elm-north-circle-1",
+            "endNodeId": "elm-north-circle-2",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -9.537009084755272,
+                "z": -47.1
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "elm-north-circle-3",
+            "startNodeId": "elm-north-circle-2",
+            "endNodeId": "elm-north-circle-3",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -10.518504542377636,
+                "z": -48.800000000000004
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "elm-north-circle-4",
+            "startNodeId": "elm-north-circle-3",
+            "endNodeId": "elm-north-circle-4",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -12.481495457622364,
+                "z": -48.800000000000004
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "elm-north-circle-5",
+            "startNodeId": "elm-north-circle-4",
+            "endNodeId": "elm-north-circle-5",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -13.462990915244728,
+                "z": -47.1
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "elm-north-circle-6",
+            "startNodeId": "elm-north-circle-5",
+            "endNodeId": "elm-north-end",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -12.481495457622364,
+                "z": -45.4
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "elm-south-circle-1",
+            "startNodeId": "elm-south-end",
+            "endNodeId": "elm-south-circle-1",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -12.481495457622364,
+                "z": -27.7
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "elm-south-circle-2",
+            "startNodeId": "elm-south-circle-1",
+            "endNodeId": "elm-south-circle-2",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -13.462990915244728,
+                "z": -26
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "elm-south-circle-3",
+            "startNodeId": "elm-south-circle-2",
+            "endNodeId": "elm-south-circle-3",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -12.481495457622362,
+                "z": -24.3
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "elm-south-circle-4",
+            "startNodeId": "elm-south-circle-3",
+            "endNodeId": "elm-south-circle-4",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -10.518504542377638,
+                "z": -24.3
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "elm-south-circle-5",
+            "startNodeId": "elm-south-circle-4",
+            "endNodeId": "elm-south-circle-5",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -9.537009084755272,
+                "z": -26
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "elm-south-circle-6",
+            "startNodeId": "elm-south-circle-5",
+            "endNodeId": "elm-south-end",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -10.518504542377634,
+                "z": -27.7
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "maple-north-circle-1",
+            "startNodeId": "maple-north-end",
+            "endNodeId": "maple-north-circle-1",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": 25.981495457622362,
+                "z": -45.4
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "maple-north-circle-2",
+            "startNodeId": "maple-north-circle-1",
+            "endNodeId": "maple-north-circle-2",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": 26.962990915244728,
+                "z": -47.1
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "maple-north-circle-3",
+            "startNodeId": "maple-north-circle-2",
+            "endNodeId": "maple-north-circle-3",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": 25.981495457622362,
+                "z": -48.800000000000004
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "maple-north-circle-4",
+            "startNodeId": "maple-north-circle-3",
+            "endNodeId": "maple-north-circle-4",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": 24.018504542377638,
+                "z": -48.800000000000004
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "maple-north-circle-5",
+            "startNodeId": "maple-north-circle-4",
+            "endNodeId": "maple-north-circle-5",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": 23.037009084755272,
+                "z": -47.1
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "maple-north-circle-6",
+            "startNodeId": "maple-north-circle-5",
+            "endNodeId": "maple-north-end",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": 24.018504542377634,
+                "z": -45.4
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "oak-west-circle-1",
+            "startNodeId": "oak-west-end",
+            "endNodeId": "oak-west-circle-1",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -22.3,
+                "z": 3.018504542377636
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "oak-west-circle-2",
+            "startNodeId": "oak-west-circle-1",
+            "endNodeId": "oak-west-circle-2",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -24,
+                "z": 2.0370090847552724
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "oak-west-circle-3",
+            "startNodeId": "oak-west-circle-2",
+            "endNodeId": "oak-west-circle-3",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -25.7,
+                "z": 3.018504542377636
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "oak-west-circle-4",
+            "startNodeId": "oak-west-circle-3",
+            "endNodeId": "oak-west-circle-4",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -25.7,
+                "z": 4.981495457622363
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "oak-west-circle-5",
+            "startNodeId": "oak-west-circle-4",
+            "endNodeId": "oak-west-circle-5",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -24,
+                "z": 5.962990915244728
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "oak-west-circle-6",
+            "startNodeId": "oak-west-circle-5",
+            "endNodeId": "oak-west-end",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -22.3,
+                "z": 4.981495457622365
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "oak-east-circle-1",
+            "startNodeId": "oak-east-end",
+            "endNodeId": "oak-east-circle-1",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": 35.3,
+                "z": 4.981495457622364
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "oak-east-circle-2",
+            "startNodeId": "oak-east-circle-1",
+            "endNodeId": "oak-east-circle-2",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": 37,
+                "z": 5.962990915244728
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "oak-east-circle-3",
+            "startNodeId": "oak-east-circle-2",
+            "endNodeId": "oak-east-circle-3",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": 38.7,
+                "z": 4.981495457622364
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "oak-east-circle-4",
+            "startNodeId": "oak-east-circle-3",
+            "endNodeId": "oak-east-circle-4",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": 38.7,
+                "z": 3.0185045423776367
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "oak-east-circle-5",
+            "startNodeId": "oak-east-circle-4",
+            "endNodeId": "oak-east-circle-5",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": 37,
+                "z": 2.0370090847552724
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "oak-east-circle-6",
+            "startNodeId": "oak-east-circle-5",
+            "endNodeId": "oak-east-end",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": 35.3,
+                "z": 3.0185045423776358
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "school-west-circle-1",
+            "startNodeId": "school-west-end",
+            "endNodeId": "school-west-circle-1",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -22.3,
+                "z": 15.518504542377636
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "school-west-circle-2",
+            "startNodeId": "school-west-circle-1",
+            "endNodeId": "school-west-circle-2",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -24,
+                "z": 14.537009084755272
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "school-west-circle-3",
+            "startNodeId": "school-west-circle-2",
+            "endNodeId": "school-west-circle-3",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -25.7,
+                "z": 15.518504542377636
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "school-west-circle-4",
+            "startNodeId": "school-west-circle-3",
+            "endNodeId": "school-west-circle-4",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -25.7,
+                "z": 17.481495457622362
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "school-west-circle-5",
+            "startNodeId": "school-west-circle-4",
+            "endNodeId": "school-west-circle-5",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -24,
+                "z": 18.462990915244728
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "school-west-circle-6",
+            "startNodeId": "school-west-circle-5",
+            "endNodeId": "school-west-end",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -22.3,
+                "z": 17.481495457622366
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "school-east-circle-1",
+            "startNodeId": "school-east-end",
+            "endNodeId": "school-east-circle-1",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": 40.3,
+                "z": 17.481495457622362
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "school-east-circle-2",
+            "startNodeId": "school-east-circle-1",
+            "endNodeId": "school-east-circle-2",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": 42,
+                "z": 18.462990915244728
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "school-east-circle-3",
+            "startNodeId": "school-east-circle-2",
+            "endNodeId": "school-east-circle-3",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": 43.7,
+                "z": 17.481495457622362
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "school-east-circle-4",
+            "startNodeId": "school-east-circle-3",
+            "endNodeId": "school-east-circle-4",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": 43.7,
+                "z": 15.518504542377636
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "school-east-circle-5",
+            "startNodeId": "school-east-circle-4",
+            "endNodeId": "school-east-circle-5",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": 42,
+                "z": 14.537009084755272
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "school-east-circle-6",
+            "startNodeId": "school-east-circle-5",
+            "endNodeId": "school-east-end",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": 40.3,
+                "z": 15.518504542377636
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "birch-west-circle-1",
+            "startNodeId": "birch-west-end",
+            "endNodeId": "birch-west-circle-1",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -20.3,
+                "z": 32.018504542377634
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "birch-west-circle-2",
+            "startNodeId": "birch-west-circle-1",
+            "endNodeId": "birch-west-circle-2",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -22,
+                "z": 31.037009084755272
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "birch-west-circle-3",
+            "startNodeId": "birch-west-circle-2",
+            "endNodeId": "birch-west-circle-3",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -23.7,
+                "z": 32.018504542377634
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "birch-west-circle-4",
+            "startNodeId": "birch-west-circle-3",
+            "endNodeId": "birch-west-circle-4",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -23.7,
+                "z": 33.981495457622366
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "birch-west-circle-5",
+            "startNodeId": "birch-west-circle-4",
+            "endNodeId": "birch-west-circle-5",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -22,
+                "z": 34.962990915244724
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "birch-west-circle-6",
+            "startNodeId": "birch-west-circle-5",
+            "endNodeId": "birch-west-end",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -20.3,
+                "z": 33.981495457622366
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "birch-east-circle-1",
+            "startNodeId": "birch-east-end",
+            "endNodeId": "birch-east-circle-1",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": 40.3,
+                "z": 33.981495457622366
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "birch-east-circle-2",
+            "startNodeId": "birch-east-circle-1",
+            "endNodeId": "birch-east-circle-2",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": 42,
+                "z": 34.962990915244724
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "birch-east-circle-3",
+            "startNodeId": "birch-east-circle-2",
+            "endNodeId": "birch-east-circle-3",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": 43.7,
+                "z": 33.981495457622366
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "birch-east-circle-4",
+            "startNodeId": "birch-east-circle-3",
+            "endNodeId": "birch-east-circle-4",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": 43.7,
+                "z": 32.018504542377634
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "birch-east-circle-5",
+            "startNodeId": "birch-east-circle-4",
+            "endNodeId": "birch-east-circle-5",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": 42,
+                "z": 31.037009084755272
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "birch-east-circle-6",
+            "startNodeId": "birch-east-circle-5",
+            "endNodeId": "birch-east-end",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": 40.3,
+                "z": 32.018504542377634
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "cedar-west-circle-1",
+            "startNodeId": "cedar-west-end",
+            "endNodeId": "cedar-west-circle-1",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -21.3,
+                "z": 41.018504542377634
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "cedar-west-circle-2",
+            "startNodeId": "cedar-west-circle-1",
+            "endNodeId": "cedar-west-circle-2",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -23,
+                "z": 40.037009084755276
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "cedar-west-circle-3",
+            "startNodeId": "cedar-west-circle-2",
+            "endNodeId": "cedar-west-circle-3",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -24.7,
+                "z": 41.018504542377634
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "cedar-west-circle-4",
+            "startNodeId": "cedar-west-circle-3",
+            "endNodeId": "cedar-west-circle-4",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -24.7,
+                "z": 42.981495457622366
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "cedar-west-circle-5",
+            "startNodeId": "cedar-west-circle-4",
+            "endNodeId": "cedar-west-circle-5",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -23,
+                "z": 43.962990915244724
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "cedar-west-circle-6",
+            "startNodeId": "cedar-west-circle-5",
+            "endNodeId": "cedar-west-end",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": -21.3,
+                "z": 42.981495457622366
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "cedar-east-circle-1",
+            "startNodeId": "cedar-east-end",
+            "endNodeId": "cedar-east-circle-1",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": 40.3,
+                "z": 42.981495457622366
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "cedar-east-circle-2",
+            "startNodeId": "cedar-east-circle-1",
+            "endNodeId": "cedar-east-circle-2",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": 42,
+                "z": 43.962990915244724
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "cedar-east-circle-3",
+            "startNodeId": "cedar-east-circle-2",
+            "endNodeId": "cedar-east-circle-3",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": 43.7,
+                "z": 42.981495457622366
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "cedar-east-circle-4",
+            "startNodeId": "cedar-east-circle-3",
+            "endNodeId": "cedar-east-circle-4",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": 43.7,
+                "z": 41.018504542377634
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "cedar-east-circle-5",
+            "startNodeId": "cedar-east-circle-4",
+            "endNodeId": "cedar-east-circle-5",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": 42,
+                "z": 40.037009084755276
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "cedar-east-circle-6",
+            "startNodeId": "cedar-east-circle-5",
+            "endNodeId": "cedar-east-end",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": 40.3,
+                "z": 41.018504542377634
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "lane-circle-1",
+            "startNodeId": "lane-end",
+            "endNodeId": "lane-circle-1",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": 40.3,
+                "z": 24.981495457622362
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "lane-circle-2",
+            "startNodeId": "lane-circle-1",
+            "endNodeId": "lane-circle-2",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": 42,
+                "z": 25.962990915244728
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "lane-circle-3",
+            "startNodeId": "lane-circle-2",
+            "endNodeId": "lane-circle-3",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": 43.7,
+                "z": 24.981495457622362
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "lane-circle-4",
+            "startNodeId": "lane-circle-3",
+            "endNodeId": "lane-circle-4",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": 43.7,
+                "z": 23.018504542377638
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "lane-circle-5",
+            "startNodeId": "lane-circle-4",
+            "endNodeId": "lane-circle-5",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": 42,
+                "z": 22.037009084755272
+            },
+            "isTurningCircle": true
+        },
+        {
+            "id": "lane-circle-6",
+            "startNodeId": "lane-circle-5",
+            "endNodeId": "lane-end",
+            "profile": "one-way-one-lane",
+            "controlPoint": {
+                "x": 40.3,
+                "z": 23.018504542377634
+            },
+            "isTurningCircle": true
+        }
+    ],
+    "trafficSigns": [
+        {
+            "headingRadians": 1.5707963267948966,
+            "id": "traffic-sign:aspen-birch:aspen-2",
+            "nodeId": "aspen-birch",
+            "position": {
+                "x": 31.195,
+                "z": 31.525
+            },
+            "segmentId": "aspen-2",
+            "type": "stop"
+        },
+        {
+            "headingRadians": -1.5707963267948966,
+            "id": "traffic-sign:aspen-birch:aspen-3",
+            "nodeId": "aspen-birch",
+            "position": {
+                "x": 32.805,
+                "z": 34.475
+            },
+            "segmentId": "aspen-3",
+            "type": "stop"
+        },
+        {
+            "headingRadians": 1.5707963267948966,
+            "id": "traffic-sign:aspen-cedar:aspen-3",
+            "nodeId": "aspen-cedar",
+            "position": {
+                "x": 31.195,
+                "z": 40.525
+            },
+            "segmentId": "aspen-3",
+            "type": "stop"
+        },
+        {
+            "headingRadians": 3.141592653589793,
+            "id": "traffic-sign:aspen-lane:lane",
+            "nodeId": "aspen-lane",
+            "position": {
+                "x": 33.475,
+                "z": 23.195
+            },
+            "segmentId": "lane",
+            "type": "stop"
+        },
+        {
+            "headingRadians": -1.5707963267948966,
+            "id": "traffic-sign:aspen-school:aspen-1",
+            "nodeId": "aspen-school",
+            "position": {
+                "x": 32.805,
+                "z": 17.975
+            },
+            "segmentId": "aspen-1",
+            "type": "stop"
+        },
+        {
+            "headingRadians": 0,
+            "id": "traffic-sign:central-birch:birch-2",
+            "nodeId": "central-birch",
+            "position": {
+                "x": -1.4749999999999996,
+                "z": 33.805
+            },
+            "segmentId": "birch-2",
+            "type": "stop"
+        },
+        {
+            "headingRadians": 3.141592653589793,
+            "id": "traffic-sign:central-birch:birch-3",
+            "nodeId": "central-birch",
+            "position": {
+                "x": 1.4749999999999996,
+                "z": 32.195
+            },
+            "segmentId": "birch-3",
+            "type": "stop"
+        },
+        {
+            "headingRadians": 0,
+            "id": "traffic-sign:central-cedar:cedar-1",
+            "nodeId": "central-cedar",
+            "position": {
+                "x": -1.4750000000000014,
+                "z": 42.805
+            },
+            "segmentId": "cedar-1",
+            "type": "stop"
+        },
+        {
+            "headingRadians": 3.141592653589793,
+            "id": "traffic-sign:central-cedar:cedar-2",
+            "nodeId": "central-cedar",
+            "position": {
+                "x": 1.4749999999999996,
+                "z": 41.195
+            },
+            "segmentId": "cedar-2",
+            "type": "stop"
+        },
+        {
+            "headingRadians": 0,
+            "id": "traffic-sign:central-first:first-2",
+            "nodeId": "central-first",
+            "position": {
+                "x": -1.4749999999999996,
+                "z": -40.695
+            },
+            "segmentId": "first-2",
+            "type": "stop"
+        },
+        {
+            "headingRadians": 3.141592653589793,
+            "id": "traffic-sign:central-first:first-3",
+            "nodeId": "central-first",
+            "position": {
+                "x": 1.4750000000000014,
+                "z": -42.305
+            },
+            "segmentId": "first-3",
+            "type": "stop"
+        },
+        {
+            "headingRadians": 0,
+            "id": "traffic-sign:central-oak:oak-2",
+            "nodeId": "central-oak",
+            "position": {
+                "x": -1.4749999999999996,
+                "z": 4.805
+            },
+            "segmentId": "oak-2",
+            "type": "stop"
+        },
+        {
+            "headingRadians": 3.141592653589793,
+            "id": "traffic-sign:central-oak:oak-3",
+            "nodeId": "central-oak",
+            "position": {
+                "x": 1.4750000000000014,
+                "z": 3.195
+            },
+            "segmentId": "oak-3",
+            "type": "stop"
+        },
+        {
+            "headingRadians": 0,
+            "id": "traffic-sign:central-park:park-1",
+            "nodeId": "central-park",
+            "position": {
+                "x": -1.4750000000000014,
+                "z": -18.695
+            },
+            "segmentId": "park-1",
+            "type": "stop"
+        },
+        {
+            "headingRadians": 3.141592653589793,
+            "id": "traffic-sign:central-park:park-2",
+            "nodeId": "central-park",
+            "position": {
+                "x": 1.4750000000000014,
+                "z": -20.305
+            },
+            "segmentId": "park-2",
+            "type": "stop"
+        },
+        {
+            "headingRadians": 0,
+            "id": "traffic-sign:central-school:school-2",
+            "nodeId": "central-school",
+            "position": {
+                "x": -1.4749999999999996,
+                "z": 17.305
+            },
+            "segmentId": "school-2",
+            "type": "stop"
+        },
+        {
+            "headingRadians": 3.141592653589793,
+            "id": "traffic-sign:central-school:school-3",
+            "nodeId": "central-school",
+            "position": {
+                "x": 1.4749999999999996,
+                "z": 15.695
+            },
+            "segmentId": "school-3",
+            "type": "stop"
+        },
+        {
+            "headingRadians": 0,
+            "id": "traffic-sign:central-second:second-2",
+            "nodeId": "central-second",
+            "position": {
+                "x": -1.4749999999999996,
+                "z": -32.695
+            },
+            "segmentId": "second-2",
+            "type": "stop"
+        },
+        {
+            "headingRadians": 3.141592653589793,
+            "id": "traffic-sign:central-second:second-3",
+            "nodeId": "central-second",
+            "position": {
+                "x": 1.4750000000000014,
+                "z": -34.305
+            },
+            "segmentId": "second-3",
+            "type": "stop"
+        },
+        {
+            "headingRadians": 0,
+            "id": "traffic-sign:central-short:short",
+            "nodeId": "central-short",
+            "position": {
+                "x": -1.4749999999999996,
+                "z": 24.805
+            },
+            "segmentId": "short",
+            "type": "stop"
+        },
+        {
+            "headingRadians": 1.5707963267948966,
+            "id": "traffic-sign:elm-first:elm-1",
+            "nodeId": "elm-first",
+            "position": {
+                "x": -12.305,
+                "z": -42.975
+            },
+            "segmentId": "elm-1",
+            "type": "stop"
+        },
+        {
+            "headingRadians": -1.5707963267948966,
+            "id": "traffic-sign:elm-first:elm-2",
+            "nodeId": "elm-first",
+            "position": {
+                "x": -10.695,
+                "z": -40.025
+            },
+            "segmentId": "elm-2",
+            "type": "stop"
+        },
+        {
+            "headingRadians": 1.5707963267948966,
+            "id": "traffic-sign:elm-second:elm-2",
+            "nodeId": "elm-second",
+            "position": {
+                "x": -12.305,
+                "z": -34.975
+            },
+            "segmentId": "elm-2",
+            "type": "stop"
+        },
+        {
+            "headingRadians": -1.5707963267948966,
+            "id": "traffic-sign:elm-second:elm-3",
+            "nodeId": "elm-second",
+            "position": {
+                "x": -10.695,
+                "z": -32.025
+            },
+            "segmentId": "elm-3",
+            "type": "stop"
+        },
+        {
+            "headingRadians": 0,
+            "id": "traffic-sign:highway-north-main:main-1",
+            "nodeId": "highway-north-main",
+            "position": {
+                "x": -40.7875,
+                "z": -5.195
+            },
+            "segmentId": "main-1",
+            "type": "stop"
+        },
+        {
+            "headingRadians": 3.141592653589793,
+            "id": "traffic-sign:highway-north-main:main-2",
+            "nodeId": "highway-north-main",
+            "position": {
+                "x": -37.2125,
+                "z": -6.805
+            },
+            "segmentId": "main-2",
+            "type": "stop"
+        },
+        {
+            "headingRadians": 3.141592653589793,
+            "id": "traffic-sign:highway-south-main:main-1",
+            "nodeId": "highway-south-main",
+            "position": {
+                "x": -45.2125,
+                "z": -6.805
+            },
+            "segmentId": "main-1",
+            "type": "stop"
+        },
+        {
+            "headingRadians": 0,
+            "id": "traffic-sign:maple-first:first-3",
+            "nodeId": "maple-first",
+            "position": {
+                "x": 23.525,
+                "z": -40.695
+            },
+            "segmentId": "first-3",
+            "type": "stop"
+        },
+        {
+            "headingRadians": 3.141592653589793,
+            "id": "traffic-sign:maple-first:first-4",
+            "nodeId": "maple-first",
+            "position": {
+                "x": 26.475,
+                "z": -42.305
+            },
+            "segmentId": "first-4",
+            "type": "stop"
+        },
+        {
+            "headingRadians": 1.5707963267948966,
+            "id": "traffic-sign:maple-main:maple-4",
+            "nodeId": "maple-main",
+            "position": {
+                "x": 24.195,
+                "z": -7.475
+            },
+            "segmentId": "maple-4",
+            "type": "stop"
+        },
+        {
+            "headingRadians": -1.5707963267948966,
+            "id": "traffic-sign:maple-main:maple-5",
+            "nodeId": "maple-main",
+            "position": {
+                "x": 25.805,
+                "z": -4.525
+            },
+            "segmentId": "maple-5",
+            "type": "stop"
+        },
+        {
+            "headingRadians": 0,
+            "id": "traffic-sign:maple-oak:oak-3",
+            "nodeId": "maple-oak",
+            "position": {
+                "x": 23.525,
+                "z": 4.805
+            },
+            "segmentId": "oak-3",
+            "type": "stop"
+        },
+        {
+            "headingRadians": 3.141592653589793,
+            "id": "traffic-sign:maple-oak:oak-4",
+            "nodeId": "maple-oak",
+            "position": {
+                "x": 26.475,
+                "z": 3.195
+            },
+            "segmentId": "oak-4",
+            "type": "stop"
+        },
+        {
+            "headingRadians": 0,
+            "id": "traffic-sign:maple-park:park-2",
+            "nodeId": "maple-park",
+            "position": {
+                "x": 23.525,
+                "z": -18.695
+            },
+            "segmentId": "park-2",
+            "type": "stop"
+        },
+        {
+            "headingRadians": 3.141592653589793,
+            "id": "traffic-sign:maple-park:park-3",
+            "nodeId": "maple-park",
+            "position": {
+                "x": 26.475,
+                "z": -20.305
+            },
+            "segmentId": "park-3",
+            "type": "stop"
+        },
+        {
+            "headingRadians": 1.5707963267948966,
+            "id": "traffic-sign:maple-school:maple-6",
+            "nodeId": "maple-school",
+            "position": {
+                "x": 24.195,
+                "z": 15.025
+            },
+            "segmentId": "maple-6",
+            "type": "stop"
+        },
+        {
+            "headingRadians": 0,
+            "id": "traffic-sign:maple-second:second-3",
+            "nodeId": "maple-second",
+            "position": {
+                "x": 23.525,
+                "z": -32.695
+            },
+            "segmentId": "second-3",
+            "type": "stop"
+        },
+        {
+            "headingRadians": 3.141592653589793,
+            "id": "traffic-sign:maple-second:second-4",
+            "nodeId": "maple-second",
+            "position": {
+                "x": 26.475,
+                "z": -34.305
+            },
+            "segmentId": "second-4",
+            "type": "stop"
+        },
+        {
+            "headingRadians": 1.5707963267948966,
+            "id": "traffic-sign:parking-main:parking-access",
+            "nodeId": "parking-main",
+            "position": {
+                "x": 12.395,
+                "z": -7.475
+            },
+            "segmentId": "parking-access",
+            "type": "stop"
+        },
+        {
+            "headingRadians": 1.5707963267948966,
+            "id": "traffic-sign:pine-birch:pine-1",
+            "nodeId": "pine-birch",
+            "position": {
+                "x": 17.195,
+                "z": 31.525
+            },
+            "segmentId": "pine-1",
+            "type": "stop"
+        },
+        {
+            "headingRadians": -1.5707963267948966,
+            "id": "traffic-sign:pine-birch:pine-2",
+            "nodeId": "pine-birch",
+            "position": {
+                "x": 18.805,
+                "z": 34.475
+            },
+            "segmentId": "pine-2",
+            "type": "stop"
+        },
+        {
+            "headingRadians": 1.5707963267948966,
+            "id": "traffic-sign:pine-cedar:pine-2",
+            "nodeId": "pine-cedar",
+            "position": {
+                "x": 17.195,
+                "z": 40.525
+            },
+            "segmentId": "pine-2",
+            "type": "stop"
+        },
+        {
+            "headingRadians": -1.5707963267948966,
+            "id": "traffic-sign:pine-school:pine-1",
+            "nodeId": "pine-school",
+            "position": {
+                "x": 18.805,
+                "z": 17.975
+            },
+            "segmentId": "pine-1",
+            "type": "stop"
+        },
+        {
+            "headingRadians": 1.5707963267948966,
+            "id": "traffic-sign:store-main:store-access",
+            "nodeId": "store-main",
+            "position": {
+                "x": -14.004999999999999,
+                "z": -7.475
+            },
+            "segmentId": "store-access",
+            "type": "stop"
+        },
+        {
+            "headingRadians": 1.5707963267948966,
+            "id": "traffic-sign:willow-birch:willow-3",
+            "nodeId": "willow-birch",
+            "position": {
+                "x": -16.805,
+                "z": 31.525
+            },
+            "segmentId": "willow-3",
+            "type": "stop"
+        },
+        {
+            "headingRadians": -1.5707963267948966,
+            "id": "traffic-sign:willow-oak:willow-1",
+            "nodeId": "willow-oak",
+            "position": {
+                "x": -15.195,
+                "z": 5.475
+            },
+            "segmentId": "willow-1",
+            "type": "stop"
+        },
+        {
+            "headingRadians": 1.5707963267948966,
+            "id": "traffic-sign:willow-school:willow-1",
+            "nodeId": "willow-school",
+            "position": {
+                "x": -16.805,
+                "z": 15.025
+            },
+            "segmentId": "willow-1",
+            "type": "stop"
+        },
+        {
+            "headingRadians": -1.5707963267948966,
+            "id": "traffic-sign:willow-school:willow-2",
+            "nodeId": "willow-school",
+            "position": {
+                "x": -15.195,
+                "z": 17.975
+            },
+            "segmentId": "willow-2",
+            "type": "stop"
+        },
+        {
+            "headingRadians": 3.141592653589793,
+            "id": "traffic-sign:willow-short:short",
+            "nodeId": "willow-short",
+            "position": {
+                "x": -14.525,
+                "z": 23.195
+            },
+            "segmentId": "short",
+            "type": "stop"
+        }
+    ],
+    "trafficSignalControllers": [
+        {
+            "allRedSeconds": 1,
+            "enabled": true,
+            "nodeId": "center",
+            "movementPermissions": [
+                {
+                    "connectionId": "center:central-5:backward:0:central-4:backward:0:straight",
+                    "kind": "protected"
+                },
+                {
+                    "connectionId": "center:main-3:forward:0:main-4:forward:0:straight",
+                    "kind": "protected"
+                },
+                {
+                    "connectionId": "center:central-4:forward:0:central-5:forward:0:straight",
+                    "kind": "protected"
+                },
+                {
+                    "connectionId": "center:main-4:backward:0:main-3:backward:0:straight",
+                    "kind": "protected"
+                },
+                {
+                    "connectionId": "center:central-5:backward:0:main-4:forward:0:right",
+                    "kind": "protected"
+                },
+                {
+                    "connectionId": "center:main-3:forward:0:central-5:forward:0:right",
+                    "kind": "protected"
+                },
+                {
+                    "connectionId": "center:central-4:forward:0:main-3:backward:0:right",
+                    "kind": "protected"
+                },
+                {
+                    "connectionId": "center:main-4:backward:0:central-4:backward:0:right",
+                    "kind": "protected"
+                },
+                {
+                    "connectionId": "center:central-5:backward:0:main-3:backward:0:left",
+                    "kind": "permissive"
+                },
+                {
+                    "connectionId": "center:main-3:forward:0:central-4:backward:0:left",
+                    "kind": "permissive"
+                },
+                {
+                    "connectionId": "center:central-4:forward:0:main-4:forward:0:left",
+                    "kind": "permissive"
+                },
+                {
+                    "connectionId": "center:main-4:backward:0:central-5:forward:0:left",
+                    "kind": "permissive"
+                }
+            ],
+            "phases": [
+                {
+                    "greenSeconds": 18,
+                    "id": "center:signal-phase:1",
+                    "movementConnectionIds": [
+                        "center:central-5:backward:0:central-4:backward:0:straight",
+                        "center:central-4:forward:0:central-5:forward:0:straight",
+                        "center:central-5:backward:0:main-4:forward:0:right",
+                        "center:central-4:forward:0:main-3:backward:0:right",
+                        "center:central-5:backward:0:main-3:backward:0:left",
+                        "center:central-4:forward:0:main-4:forward:0:left"
+                    ]
+                },
+                {
+                    "greenSeconds": 18,
+                    "id": "center:signal-phase:2",
+                    "movementConnectionIds": [
+                        "center:main-3:forward:0:main-4:forward:0:straight",
+                        "center:main-4:backward:0:main-3:backward:0:straight",
+                        "center:main-3:forward:0:central-5:forward:0:right",
+                        "center:main-4:backward:0:central-4:backward:0:right",
+                        "center:main-3:forward:0:central-4:backward:0:left",
+                        "center:main-4:backward:0:central-5:forward:0:left"
+                    ]
+                }
+            ],
+            "yellowSeconds": 3
+        }
+    ],
+    "markingConfiguration": {
+        "crosswalks": [
+            {
+                "mode": "disabled",
+                "nodeId": "first-west-end",
+                "segmentId": "first-1"
+            },
+            {
+                "mode": "disabled",
+                "nodeId": "first-west-end",
+                "segmentId": "first-west-circle-1"
+            },
+            {
+                "mode": "disabled",
+                "nodeId": "first-west-end",
+                "segmentId": "first-west-circle-6"
+            },
+            {
+                "mode": "disabled",
+                "nodeId": "first-east-end",
+                "segmentId": "first-4"
+            },
+            {
+                "mode": "disabled",
+                "nodeId": "first-east-end",
+                "segmentId": "first-east-circle-1"
+            },
+            {
+                "mode": "disabled",
+                "nodeId": "first-east-end",
+                "segmentId": "first-east-circle-6"
+            },
+            {
+                "mode": "disabled",
+                "nodeId": "second-west-end",
+                "segmentId": "second-1"
+            },
+            {
+                "mode": "disabled",
+                "nodeId": "second-west-end",
+                "segmentId": "second-west-circle-1"
+            },
+            {
+                "mode": "disabled",
+                "nodeId": "second-west-end",
+                "segmentId": "second-west-circle-6"
+            },
+            {
+                "mode": "disabled",
+                "nodeId": "second-east-end",
+                "segmentId": "second-4"
+            },
+            {
+                "mode": "disabled",
+                "nodeId": "second-east-end",
+                "segmentId": "second-east-circle-1"
+            },
+            {
+                "mode": "disabled",
+                "nodeId": "second-east-end",
+                "segmentId": "second-east-circle-6"
+            },
+            {
+                "mode": "disabled",
+                "nodeId": "park-west-end",
+                "segmentId": "park-1"
+            },
+            {
+                "mode": "disabled",
+                "nodeId": "park-west-end",
+                "segmentId": "park-west-circle-1"
+            },
+            {
+                "mode": "disabled",
+                "nodeId": "park-west-end",
+                "segmentId": "park-west-circle-6"
+            },
+            {
+                "mode": "disabled",
+                "nodeId": "elm-north-end",
+                "segmentId": "elm-1"
+            },
+            {
+                "mode": "disabled",
+                "nodeId": "elm-north-end",
+                "segmentId": "elm-north-circle-1"
+            },
+            {
+                "mode": "disabled",
+                "nodeId": "elm-north-end",
+                "segmentId": "elm-north-circle-6"
+            },
+            {
+                "mode": "disabled",
+                "nodeId": "elm-south-end",
+                "segmentId": "elm-3"
+            },
+            {
+                "mode": "disabled",
+                "nodeId": "elm-south-end",
+                "segmentId": "elm-south-circle-1"
+            },
+            {
+                "mode": "disabled",
+                "nodeId": "elm-south-end",
+                "segmentId": "elm-south-circle-6"
+            },
+            {
+                "mode": "disabled",
+                "nodeId": "maple-north-end",
+                "segmentId": "maple-1"
+            },
+            {
+                "mode": "disabled",
+                "nodeId": "maple-north-end",
+                "segmentId": "maple-north-circle-1"
+            },
+            {
+                "mode": "disabled",
+                "nodeId": "maple-north-end",
+                "segmentId": "maple-north-circle-6"
+            },
+            {
+                "mode": "disabled",
+                "nodeId": "oak-west-end",
+                "segmentId": "oak-1"
+            },
+            {
+                "mode": "disabled",
+                "nodeId": "oak-west-end",
+                "segmentId": "oak-west-circle-1"
+            },
+            {
+                "mode": "disabled",
+                "nodeId": "oak-west-end",
+                "segmentId": "oak-west-circle-6"
+            },
+            {
+                "mode": "disabled",
+                "nodeId": "oak-east-end",
+                "segmentId": "oak-4"
+            },
+            {
+                "mode": "disabled",
+                "nodeId": "oak-east-end",
+                "segmentId": "oak-east-circle-1"
+            },
+            {
+                "mode": "disabled",
+                "nodeId": "oak-east-end",
+                "segmentId": "oak-east-circle-6"
+            },
+            {
+                "mode": "disabled",
+                "nodeId": "school-west-end",
+                "segmentId": "school-1"
+            },
+            {
+                "mode": "disabled",
+                "nodeId": "school-west-end",
+                "segmentId": "school-west-circle-1"
+            },
+            {
+                "mode": "disabled",
+                "nodeId": "school-west-end",
+                "segmentId": "school-west-circle-6"
+            },
+            {
+                "mode": "disabled",
+                "nodeId": "school-east-end",
+                "segmentId": "school-6"
+            },
+            {
+                "mode": "disabled",
+                "nodeId": "school-east-end",
+                "segmentId": "school-east-circle-1"
+            },
+            {
+                "mode": "disabled",
+                "nodeId": "school-east-end",
+                "segmentId": "school-east-circle-6"
+            },
+            {
+                "mode": "disabled",
+                "nodeId": "birch-west-end",
+                "segmentId": "birch-1"
+            },
+            {
+                "mode": "disabled",
+                "nodeId": "birch-west-end",
+                "segmentId": "birch-west-circle-1"
+            },
+            {
+                "mode": "disabled",
+                "nodeId": "birch-west-end",
+                "segmentId": "birch-west-circle-6"
+            },
+            {
+                "mode": "disabled",
+                "nodeId": "birch-east-end",
+                "segmentId": "birch-5"
+            },
+            {
+                "mode": "disabled",
+                "nodeId": "birch-east-end",
+                "segmentId": "birch-east-circle-1"
+            },
+            {
+                "mode": "disabled",
+                "nodeId": "birch-east-end",
+                "segmentId": "birch-east-circle-6"
+            },
+            {
+                "mode": "disabled",
+                "nodeId": "cedar-west-end",
+                "segmentId": "cedar-1"
+            },
+            {
+                "mode": "disabled",
+                "nodeId": "cedar-west-end",
+                "segmentId": "cedar-west-circle-1"
+            },
+            {
+                "mode": "disabled",
+                "nodeId": "cedar-west-end",
+                "segmentId": "cedar-west-circle-6"
+            },
+            {
+                "mode": "disabled",
+                "nodeId": "cedar-east-end",
+                "segmentId": "cedar-4"
+            },
+            {
+                "mode": "disabled",
+                "nodeId": "cedar-east-end",
+                "segmentId": "cedar-east-circle-1"
+            },
+            {
+                "mode": "disabled",
+                "nodeId": "cedar-east-end",
+                "segmentId": "cedar-east-circle-6"
+            },
+            {
+                "mode": "disabled",
+                "nodeId": "lane-end",
+                "segmentId": "lane"
+            },
+            {
+                "mode": "disabled",
+                "nodeId": "lane-end",
+                "segmentId": "lane-circle-1"
+            },
+            {
+                "mode": "disabled",
+                "nodeId": "lane-end",
+                "segmentId": "lane-circle-6"
+            }
+        ],
+        "approachControls": [
+            {
+                "control": "stop",
+                "nodeId": "aspen-birch",
+                "segmentId": "aspen-2"
+            },
+            {
+                "control": "stop",
+                "nodeId": "aspen-birch",
+                "segmentId": "aspen-3"
+            },
+            {
+                "control": "stop",
+                "nodeId": "aspen-cedar",
+                "segmentId": "aspen-3"
+            },
+            {
+                "control": "stop",
+                "nodeId": "aspen-lane",
+                "segmentId": "lane"
+            },
+            {
+                "control": "stop",
+                "nodeId": "aspen-school",
+                "segmentId": "aspen-1"
+            },
+            {
+                "control": "stop",
+                "nodeId": "central-birch",
+                "segmentId": "birch-2"
+            },
+            {
+                "control": "stop",
+                "nodeId": "central-birch",
+                "segmentId": "birch-3"
+            },
+            {
+                "control": "stop",
+                "nodeId": "central-cedar",
+                "segmentId": "cedar-1"
+            },
+            {
+                "control": "stop",
+                "nodeId": "central-cedar",
+                "segmentId": "cedar-2"
+            },
+            {
+                "control": "stop",
+                "nodeId": "central-first",
+                "segmentId": "first-2"
+            },
+            {
+                "control": "stop",
+                "nodeId": "central-first",
+                "segmentId": "first-3"
+            },
+            {
+                "control": "stop",
+                "nodeId": "central-oak",
+                "segmentId": "oak-2"
+            },
+            {
+                "control": "stop",
+                "nodeId": "central-oak",
+                "segmentId": "oak-3"
+            },
+            {
+                "control": "stop",
+                "nodeId": "central-park",
+                "segmentId": "park-1"
+            },
+            {
+                "control": "stop",
+                "nodeId": "central-park",
+                "segmentId": "park-2"
+            },
+            {
+                "control": "stop",
+                "nodeId": "central-school",
+                "segmentId": "school-2"
+            },
+            {
+                "control": "stop",
+                "nodeId": "central-school",
+                "segmentId": "school-3"
+            },
+            {
+                "control": "stop",
+                "nodeId": "central-second",
+                "segmentId": "second-2"
+            },
+            {
+                "control": "stop",
+                "nodeId": "central-second",
+                "segmentId": "second-3"
+            },
+            {
+                "control": "stop",
+                "nodeId": "central-short",
+                "segmentId": "short"
+            },
+            {
+                "control": "stop",
+                "nodeId": "elm-first",
+                "segmentId": "elm-1"
+            },
+            {
+                "control": "stop",
+                "nodeId": "elm-first",
+                "segmentId": "elm-2"
+            },
+            {
+                "control": "stop",
+                "nodeId": "elm-second",
+                "segmentId": "elm-2"
+            },
+            {
+                "control": "stop",
+                "nodeId": "elm-second",
+                "segmentId": "elm-3"
+            },
+            {
+                "control": "stop",
+                "nodeId": "highway-north-main",
+                "segmentId": "main-1"
+            },
+            {
+                "control": "stop",
+                "nodeId": "highway-north-main",
+                "segmentId": "main-2"
+            },
+            {
+                "control": "stop",
+                "nodeId": "highway-south-main",
+                "segmentId": "main-1"
+            },
+            {
+                "control": "stop",
+                "nodeId": "maple-first",
+                "segmentId": "first-3"
+            },
+            {
+                "control": "stop",
+                "nodeId": "maple-first",
+                "segmentId": "first-4"
+            },
+            {
+                "control": "stop",
+                "nodeId": "maple-main",
+                "segmentId": "maple-4"
+            },
+            {
+                "control": "stop",
+                "nodeId": "maple-main",
+                "segmentId": "maple-5"
+            },
+            {
+                "control": "stop",
+                "nodeId": "maple-oak",
+                "segmentId": "oak-3"
+            },
+            {
+                "control": "stop",
+                "nodeId": "maple-oak",
+                "segmentId": "oak-4"
+            },
+            {
+                "control": "stop",
+                "nodeId": "maple-park",
+                "segmentId": "park-2"
+            },
+            {
+                "control": "stop",
+                "nodeId": "maple-park",
+                "segmentId": "park-3"
+            },
+            {
+                "control": "stop",
+                "nodeId": "maple-school",
+                "segmentId": "maple-6"
+            },
+            {
+                "control": "stop",
+                "nodeId": "maple-second",
+                "segmentId": "second-3"
+            },
+            {
+                "control": "stop",
+                "nodeId": "maple-second",
+                "segmentId": "second-4"
+            },
+            {
+                "control": "stop",
+                "nodeId": "parking-main",
+                "segmentId": "parking-access"
+            },
+            {
+                "control": "stop",
+                "nodeId": "pine-birch",
+                "segmentId": "pine-1"
+            },
+            {
+                "control": "stop",
+                "nodeId": "pine-birch",
+                "segmentId": "pine-2"
+            },
+            {
+                "control": "stop",
+                "nodeId": "pine-cedar",
+                "segmentId": "pine-2"
+            },
+            {
+                "control": "stop",
+                "nodeId": "pine-school",
+                "segmentId": "pine-1"
+            },
+            {
+                "control": "stop",
+                "nodeId": "store-main",
+                "segmentId": "store-access"
+            },
+            {
+                "control": "stop",
+                "nodeId": "willow-birch",
+                "segmentId": "willow-3"
+            },
+            {
+                "control": "stop",
+                "nodeId": "willow-oak",
+                "segmentId": "willow-1"
+            },
+            {
+                "control": "stop",
+                "nodeId": "willow-school",
+                "segmentId": "willow-1"
+            },
+            {
+                "control": "stop",
+                "nodeId": "willow-school",
+                "segmentId": "willow-2"
+            },
+            {
+                "control": "stop",
+                "nodeId": "willow-short",
+                "segmentId": "short"
+            }
+        ]
+    }
+}

@@ -83,7 +83,7 @@ describe('scenery models', () => {
     });
 });
 
-it.each(['home-driveway', 'shop-forecourt', 'station-apron'] as const)(
+it.each(['station-apron'] as const)(
     'keeps every %s below the sidewalk and off the road',
     (kind) => {
         const { footprint, variantCount } = SCENERY_KINDS[kind];

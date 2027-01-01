@@ -134,8 +134,6 @@ export const sceneColors = {
     sceneryHedge: '#668f5a',
     sceneryCropGold: '#dcc47c',
     sceneryDoor: '#7a4f42',
-    sceneryDriveway: '#c4beb2',
-    sceneryFence: '#f3eee2',
     sceneryGlass: '#93a8ab',
     sceneryGlassLight: '#c9d6d5',
     sceneryLot: '#7b7f82',
@@ -166,21 +164,7 @@ export const sceneColors = {
     sceneryWood: '#a8835f',
     sceneryWoodDark: '#7c6049',
     sceneryWater: '#78b3c4',
-    sceneryWaterLight: '#93c5cf',
 } as const;
-
-/**
- * Wall and roof colours of the house variants.
- */
-export const houseColors: readonly {
-    readonly roof: string;
-    readonly wall: string;
-}[] = [
-    { roof: '#b5614f', wall: '#f3e6cc' },
-    { roof: '#5f7d92', wall: '#e9e4d8' },
-    { roof: '#7d6355', wall: '#c9d6cb' },
-    { roof: '#6c7f6c', wall: '#ecd9a4' },
-];
 
 /**
  * Body colours of ordinary vehicles. Orange belongs to the road service.

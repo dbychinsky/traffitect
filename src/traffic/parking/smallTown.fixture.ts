@@ -3,8 +3,7 @@ import type {
     ScenarioTrafficRelationship,
 } from '#/gameplay/scenarioTraffic';
 import type { RoadNetwork } from '#/roads/network';
-import { resolveParkingPlaces } from '#/scenery/parking';
-import type { SceneryObject } from '#/scenery/scenery';
+import type { ParkingPlace } from '#/scenery/parking';
 
 /** One street with a home for two cars in the west and a shop in the east. */
 export const SMALL_TOWN_NETWORK: RoadNetwork = {
@@ -22,24 +21,33 @@ export const SMALL_TOWN_NETWORK: RoadNetwork = {
     ],
 };
 
-export const SMALL_TOWN_SCENERY: readonly SceneryObject[] = [
-    {
-        id: 'home',
-        kind: 'home-driveway',
-        position: { x: -20, z: 1.5 },
-        rotationRadians: 0,
-        variant: 1,
-    },
-    {
-        id: 'shop',
-        kind: 'shop-forecourt',
-        position: { x: 20, z: 1.675 },
-        rotationRadians: 0,
-        variant: 0,
-    },
-];
+/** Spaces beside the street, which vehicles leave by backing out. */
+export const SMALL_TOWN_PLACES: ReadonlyMap<string, ParkingPlace> = new Map(
+    [
+        createRoadsidePlace('home', 1.5, [-19.62, -19.14]),
+        createRoadsidePlace('shop', 2.195, [19.9, 20.4, 20.9]),
+    ].map((place) => [place.id, place]),
+);
 
-export const SMALL_TOWN_PLACES = resolveParkingPlaces(SMALL_TOWN_SCENERY);
+function createRoadsidePlace(
+    id: string,
+    spaceZ: number,
+    spaceXs: readonly number[],
+): ParkingPlace {
+    const headingRadians: number = Math.PI / 2;
+    const centerX: number =
+        spaceXs.reduce((total, x) => total + x, 0) / spaceXs.length;
+
+    return {
+        entrance: { headingRadians, position: { x: centerX, z: 0.625 } },
+        id,
+        laneOffset: 0,
+        spaces: spaceXs.map((x) => ({
+            aisle: null,
+            pose: { headingRadians, position: { x, z: spaceZ } },
+        })),
+    };
+}
 
 const CAPABILITIES = { canArrive: true, canDepart: true } as const;
 

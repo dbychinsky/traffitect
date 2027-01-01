@@ -97,10 +97,8 @@
   and efficiency history, for roads also by direction and lane.
 - A scenario can have [goals](../features/scenario-goals.md): completed trips and
   flow efficiency, without a time limit or failure.
-- [Pine Creek](../features/pine-creek.md) is the main bundled scenario: a town
-  beside a highway with homes, shops, public buildings, and turning circles.
-  Buildings and surroundings are saved in the map as scenery.
-  North Village is now test data and not part of the game.
+- New Town is the only bundled scenario. Its buildings are saved in the map as
+  scenery. North Village is test data and not part of the game.
 - Six [vehicle classes](../features/vehicle-routing.md#vehicle-classes-and-drivers)
   have their own speed and driver aggression.
   Drivers follow speed limits, join the flow, and overtake on roads with several
@@ -116,7 +114,7 @@
 - New Town has a [fire station site](../features/scenarios.md) with a yard before
   its gates. Two fire engines and a ladder truck with beacons are parked there;
   they have no calls or routes yet.
-- The [shopping center](../features/scenarios.md) of New Town and Pine Creek is a
+- The [shopping center](../features/scenarios.md) of New Town is a
   detailed two-storey building on Main Street with its parking and service yard
   behind it.
 - Eight [small businesses](../features/small-businesses.md) of five kinds line Main
@@ -284,7 +282,6 @@ The 021.4e.3c acceptance is complete.
 
 - [Architecture overview](../architecture/overview.md)
 - [Vehicle Routing and lane-change fixture](../features/vehicle-routing.md)
-- [Pine Creek](../features/pine-creek.md)
 - [Scenarios](../features/scenarios.md)
 - [Longitudinal marking management](./longitudinal-marking-management.md)
 - [Traffic Lights](../features/traffic-lights.md)

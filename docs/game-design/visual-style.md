@@ -94,10 +94,13 @@ Use `src/scene/models/modelParts.ts`:
 | `block`              | Default body with softened edges                   |
 | `hull`               | Cabins, bonnets, and roofs that become narrower    |
 | `cylinder`, `wheels` | Tanks, drums, posts, and tyres with light hubs     |
-| `blob`               | Shrubs, tree crowns, and heaps of material         |
+| `blob`               | Heaps of material and other round shapes           |
 | `box`                | Tiny details                                       |
 | `assembleModel`      | Merges the parts and darkens the base of the model |
 
+- `plantGeometry.ts` builds all plants of the map from folded leaves over a dark
+  core (`leafGeometry.ts`).
+  This is an interim style: its leaves are too coarse.
 - The front faces positive x, and the origin is on the ground.
 - Build a model with `createLodModel`, which creates its three
   [levels of detail](../architecture/level-of-detail.md) from the same parts.
@@ -219,7 +222,11 @@ A model that looks complete in the asset gallery can still look wrong in a town.
 - **A dense street.**
   Neighbouring commercial sites on an authored map leave about one unit between
   their ground in use.
-  The setback from the roadway stays, so a street can still become wider.
+  A site begins where the sidewalk of the widest street ends, 0.1 units behind it.
+  Sites beside a right-turn lane stand up to 0.3 units farther back, so both turn
+  lanes of a four-lane street fit.
+  Driveways keep their place at the road when a site moves, because vehicles wait
+  there for a gap in the traffic.
 - **Every building keeps its own planting.**
   Beds with clipped shrubs before the front, shrubs and young trees at the ends
   of parking rows, and a hedge at the back are part of the site.
@@ -286,14 +293,14 @@ A close view of a dense jam is slower, because the graphics card draws 100
 detailed vehicles.
 Frame times vary with the other load of the graphics card.
 
-The first Pine Creek map, which was replaced later, had about 970 scenery
+The first version of the former Pine Creek map had about 970 scenery
 objects with about 320,000 triangles.
 They added about 90 draw calls and, without a frame limit at 1600 by 900, about 1.5
 ms to a median frame: 5.8 instead of 4.4 ms without traffic.
 With traffic, the frame rate stayed at the limit of 60 FPS.
 
 With the greenery of streets and blocks, measured on 2026-12-31 at 1500 by 950
-without traffic, New Town with about 590 and Pine Creek with about 1,760
+without traffic, New Town with about 590 and the former town of Pine Creek with about 1,760
 generated objects both ran at 55 FPS on the same graphics card.
 There is no measurement of the previous version under the same conditions.
 
@@ -304,5 +311,5 @@ dominates there.
 
 - Physical phones were not tested; the phone view is an emulated viewport.
 - The backs of generated signs are plain and dark.
-- Only maps with scenery, such as Pine Creek, have buildings and trees.
+- Only maps with scenery, such as New Town, have buildings and trees.
   The player cannot place them.

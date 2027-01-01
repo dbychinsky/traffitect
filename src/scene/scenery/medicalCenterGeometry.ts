@@ -13,6 +13,7 @@ import {
 import { createWindow } from '#/scene/scenery/buildingWindows';
 import { createLettering } from '#/scene/scenery/signLettering';
 import { createPanel, flat } from '#/scene/scenery/groundGeometry';
+import { createBush, createPottedPlant } from '#/scene/scenery/plantGeometry';
 import {
     createAmbulanceSymbol,
     createArrow,
@@ -55,8 +56,6 @@ interface Block {
 }
 
 const {
-    foliageDark: HEDGE,
-    foliageLight: HEDGE_LIGHT,
     foliageMapleGold: FLOWER_GOLD,
     foliageTrunk: WOOD,
     roadCurbFace: JOINT,
@@ -505,15 +504,11 @@ function createGardens(): Parts {
             left: EMERGENCY_X - 0.46,
             right: EMERGENCY_X + 0.46,
         }),
-        ...[-0.28, 0.28].map((x) =>
-            cylinder(
-                CYPRESS,
-                0.11,
-                0.85,
+        ...[-0.28, 0.28].flatMap((x) =>
+            createPottedPlant(
                 [EMERGENCY_X + x, 0.48, -1.42],
-                8,
-                'y',
-                0.015,
+                [0.2, 0.84, 0.2],
+                CYPRESS,
             ),
         ),
         ...createBush(EMERGENCY_X, -1.42, 1),
@@ -619,24 +614,6 @@ function createFlowerBed(x: number, z: number, index: number): Parts {
                 [0.07, 0.07, 0.07],
                 [x + offsetX, 0.125, z + offsetZ],
             ),
-        ),
-    ];
-}
-
-/** Creates a round bush of two shades; the size changes along a row. */
-function createBush(x: number, z: number, index: number): Parts {
-    const size: number = [1, 0.84, 1.1, 0.92][index % 4];
-
-    return [
-        blob(
-            index % 2 === 0 ? HEDGE : CYPRESS,
-            [0.32 * size, 0.26 * size, 0.27 * size],
-            [x, 0.15, z],
-        ),
-        blob(
-            HEDGE_LIGHT,
-            [0.2 * size, 0.15 * size, 0.18 * size],
-            [x + 0.03, 0.15 + 0.08 * size, z - 0.03],
         ),
     ];
 }

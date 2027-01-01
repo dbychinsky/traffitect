@@ -3,7 +3,6 @@ import { calculateDistance } from '#/roads/roadNetworkPrimitives';
 import { findNearestRoadSegment } from '#/roads/network';
 import { describe, expect, it } from 'vitest';
 import { NEW_TOWN } from '#/gameplay/newTown';
-import { PINE_CREEK } from '#/gameplay/pineCreek';
 import type { ScenarioDefinition } from '#/gameplay/scenarioDefinition';
 import { resolveAddresses } from '#/scenery/addresses';
 import {
@@ -23,9 +22,7 @@ const STEP_SECONDS: number = 1 / 30;
 describe('emergency dispatch', () => {
     it.each([
         ['ambulances', 'New Town', NEW_TOWN, 'medical', 2],
-        ['ambulances', 'Pine Creek', PINE_CREEK, 'medical', 2],
         ['patrol cars', 'New Town', NEW_TOWN, 'police', 4],
-        ['patrol cars', 'Pine Creek', PINE_CREEK, 'police', 4],
     ] as const)('sends %s to calls and back in %s', (...parameters) => {
         const [, , scenario, service, count] = parameters;
         const { run, units } = createDispatch(scenario, [], service);
@@ -67,10 +64,7 @@ describe('emergency dispatch', () => {
         expect(returned.size).toBeGreaterThan(0);
     });
 
-    it.each([
-        ['New Town', NEW_TOWN],
-        ['Pine Creek', PINE_CREEK],
-    ])(
+    it.each([['New Town', NEW_TOWN]])(
         'keeps two patrol cars on the streets of %s without beacons',
         (_, scenario) => {
             const { run } = createDispatch(scenario, [], 'police');
@@ -88,7 +82,6 @@ describe('emergency dispatch', () => {
             const points = resolvePatrolPoints(
                 scenario.initialNetwork,
                 buildLaneGraph(scenario.initialNetwork),
-                scenario.initialScenery,
             );
             let steps: number = 0;
 
@@ -131,8 +124,8 @@ describe('emergency dispatch', () => {
     );
 
     it('stops beside a building', () => {
-        const { run } = createDispatch(PINE_CREEK);
-        const fronts = resolveAddresses(PINE_CREEK.initialScenery).map(
+        const { run } = createDispatch(NEW_TOWN);
+        const fronts = resolveAddresses(NEW_TOWN.initialScenery).map(
             ({ front }) => front,
         );
         const stops: number[] = [];

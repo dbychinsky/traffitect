@@ -7,7 +7,8 @@ import {
     cylinder,
     getModelDetail,
 } from '#/scene/models/modelParts';
-import { createBush, createTree, flat } from '#/scene/scenery/groundGeometry';
+import { flat } from '#/scene/scenery/groundGeometry';
+import { createBush, createTree } from '#/scene/scenery/plantGeometry';
 import { createSitePlanting } from '#/scene/scenery/sitePlantingGeometry';
 import {
     createArrow,
@@ -384,7 +385,7 @@ function createPlazaFurniture(): Parts {
         ...(
             [
                 [-1.5, -3.14, 1],
-                [-1.78, -3.64, 0],
+                [-1.78, -3.62, 0],
                 [-0.56, -3.16, 3],
                 [-0.14, -3.6, 2],
                 [0.2, -3.52, 1],

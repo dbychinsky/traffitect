@@ -1,5 +1,5 @@
 import { create, type StoreApi, type UseBoundStore } from 'zustand';
-import { PINE_CREEK } from '#/gameplay/pineCreek';
+import { NEW_TOWN } from '#/gameplay/newTown';
 import type { ScenarioDefinition } from '#/gameplay/scenarioDefinition';
 import type { ScenarioTrafficDemandWeights } from '#/gameplay/scenarioTraffic';
 import { replaceEditorMap } from '#/state/editorSession';
@@ -80,12 +80,12 @@ function createScenarioEditor(scenario: ScenarioDefinition): EditorSnapshot {
 export const useGameModeStore: UseBoundStore<StoreApi<GameModeState>> =
     create<GameModeState>()((set, get) => ({
         mode: 'sandbox',
-        scenario: PINE_CREEK,
+        scenario: NEW_TOWN,
         sandbox: null,
         cameraRevision: 0,
         isAutonomousLaneChangingEnabled: true,
         isTrafficLocationsVisible: true,
-        trafficDemandWeights: createDefaultTrafficDemandWeights(PINE_CREEK),
+        trafficDemandWeights: createDefaultTrafficDemandWeights(NEW_TOWN),
         loadScenario: (scenario) => {
             const { depots, network, scenery, undoStack, redoStack } =
                 useRoadEditorStore.getState();

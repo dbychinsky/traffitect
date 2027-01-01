@@ -1,7 +1,7 @@
 import { startWork } from '#/roadService/workZone';
 import { createStartingFleet } from '#/roadService/serviceVehicles';
 import { describe, expect, it } from 'vitest';
-import { PINE_CREEK } from '#/gameplay/pineCreek';
+import { NEW_TOWN } from '#/gameplay/newTown';
 import { getRoadSpeedLimit, setRoadSpeedLimit } from '#/roads/speedLimits';
 import { createHighwayNetwork } from '#/test/fixtures/highwayNetwork';
 import { NORTH_VILLAGE } from '#/test/fixtures/northVillage';
@@ -127,11 +127,11 @@ describe('map files', () => {
     it('round-trips the scenery of Sandbox and scenario maps', () => {
         const scenery = [
             {
-                id: 'cottage-1',
-                kind: 'cottage' as const,
+                id: 'maple-tree-1',
+                kind: 'maple-tree' as const,
                 position: { x: 4.5, z: -8 },
                 rotationRadians: 1.25,
-                variant: 3,
+                variant: 2,
             },
             {
                 id: 'round-tree-1',
@@ -162,7 +162,7 @@ describe('map files', () => {
         const scenery = [
             {
                 id: 'building-1',
-                kind: 'cottage',
+                kind: 'pharmacy',
                 position: { x: 4, z: 2 },
                 rotationRadians: 0,
                 variant: 0,
@@ -175,12 +175,32 @@ describe('map files', () => {
                 variant: 0,
             },
         ];
-        const modified = [{ ...scenery[0], kind: 'bungalow' }];
+        const modified = [{ ...scenery[0], kind: 'local-shops' }];
         const file = parseMapFile(editFile({ scenery: modified }));
 
         expect(file.kind).toBe('scenario');
         if (file.kind !== 'scenario') throw new Error('Expected a scenario.');
         expect(file.scenario.initialScenery).toEqual(modified);
+    });
+
+    it('opens earlier files without the kinds that the game removed', () => {
+        const tree = {
+            id: 'tree-1',
+            kind: 'round-tree',
+            position: { x: 1, z: 2 },
+            rotationRadians: 0,
+            variant: 0,
+        };
+        const removed = ['bungalow', 'home-driveway', 'church'].map((kind) => ({
+            ...tree,
+            id: kind,
+            kind,
+            variant: 3,
+        }));
+        const file = parseMapFile(editFile({ scenery: [...removed, tree] }));
+
+        if (file.kind !== 'scenario') throw new Error('Expected a scenario.');
+        expect(file.scenario.initialScenery).toEqual([tree]);
     });
 
     it('opens earlier files without scenery', () => {
@@ -193,12 +213,12 @@ describe('map files', () => {
 
     it.each([
         [{ kind: 'castle' }, 'scenery[0].kind must be one of'],
-        [{ variant: 4 }, 'scenery[0].variant must be an integer from 0 to 3.'],
+        [{ variant: 3 }, 'scenery[0].variant must be an integer from 0 to 2.'],
         [{ position: { x: 'a', z: 0 } }, 'scenery[0].position.x'],
     ])('rejects scenery with %j', (change, message) => {
         const object = {
-            id: 'cottage-1',
-            kind: 'cottage',
+            id: 'maple-tree-1',
+            kind: 'maple-tree',
             position: { x: 0, z: 0 },
             rotationRadians: 0,
         };
@@ -288,9 +308,9 @@ describe('map files', () => {
     });
 
     it('keeps parking places and turning circles of a town', () => {
-        expect(parseMapFile(serializeScenarioFile(PINE_CREEK))).toEqual({
+        expect(parseMapFile(serializeScenarioFile(NEW_TOWN))).toEqual({
             kind: 'scenario',
-            scenario: PINE_CREEK,
+            scenario: NEW_TOWN,
         });
     });
 

@@ -67,20 +67,13 @@ interface ProtectedLand {
     readonly id: string;
     readonly pose: MapPose;
     readonly site: LocalBounds;
-    /** The building on the site, or null when only an area is protected. */
-    readonly structure: LocalBounds | null;
+    /** The building on the site. */
+    readonly structure: LocalBounds;
 }
 
 /** Width of the sidewalk that every street needs beside its asphalt. */
 export const SIDEWALK_WIDTH: number = 0.325;
 
-/** Flat areas that only decorate the land. */
-const ADAPTABLE_GROUND: ReadonlySet<SceneryKind> = new Set([
-    'creek',
-    'field',
-    'house-yard',
-    'park',
-]);
 /**
  * Buildings that stand on a larger site with a parking. The footprint of every
  * other building is the building itself.
@@ -95,13 +88,6 @@ const STRUCTURES: Partial<Record<SceneryKind, LocalBounds>> = {
     pharmacy: BUSINESS_SITES.pharmacy.building,
     'police-station': POLICE_STATION_BUILDING,
 };
-
-/** Areas in use that a road must not enter. A path can lose its end. */
-const PROTECTED_AREAS: ReadonlySet<SceneryKind> = new Set([
-    'parking-lot',
-    'sports-field',
-    'storage-yard',
-]);
 
 const SAMPLE_STEP: number = 0.25;
 /** Two edges that only touch are no conflict. */
@@ -118,7 +104,7 @@ export function getSceneryRole(kind: SceneryKind): SceneryRole {
         case 'plant':
             return 'adaptable';
         case 'ground':
-            return ADAPTABLE_GROUND.has(kind) ? 'adaptable' : 'functional';
+            return 'functional';
     }
 }
 
@@ -168,8 +154,7 @@ export function findTerritoryConflict(
 }
 
 function createSceneryLand(object: SceneryObject): readonly ProtectedLand[] {
-    const isArea: boolean = PROTECTED_AREAS.has(object.kind);
-    if (!isArea && getSceneryRole(object.kind) !== 'permanent') return [];
+    if (getSceneryRole(object.kind) !== 'permanent') return [];
     const site: LocalBounds = getFootprintBounds(object);
 
     return [
@@ -177,11 +162,10 @@ function createSceneryLand(object: SceneryObject): readonly ProtectedLand[] {
             id: object.id,
             pose: object,
             site,
-            structure: isArea
-                ? null
-                : object.kind === 'hardware-store' && object.variant === 1
-                  ? FARM_SUPPLY_SITE.building
-                  : (STRUCTURES[object.kind] ?? site),
+            structure:
+                object.kind === 'hardware-store' && object.variant === 1
+                    ? FARM_SUPPLY_SITE.building
+                    : (STRUCTURES[object.kind] ?? site),
         },
     ];
 }
@@ -213,13 +197,10 @@ function findConflictReason(
     layout: RoadRenderLayout,
     { pose, site, structure }: ProtectedLand,
 ): TerritoryConflictReason | null {
-    if (structure !== null && isPavementNear(layout, pose, structure, 0)) {
+    if (isPavementNear(layout, pose, structure, 0)) {
         return 'blocked-by-building';
     }
-    if (
-        structure !== null &&
-        isPavementNear(layout, pose, structure, SIDEWALK_WIDTH)
-    ) {
+    if (isPavementNear(layout, pose, structure, SIDEWALK_WIDTH)) {
         return 'no-pedestrian-passage';
     }
 

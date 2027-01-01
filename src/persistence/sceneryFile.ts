@@ -19,34 +19,73 @@ const KINDS: readonly SceneryKind[] = Object.keys(
     SCENERY_KINDS,
 ) as SceneryKind[];
 
+/** Kinds that the game had earlier. Saved maps can still contain them. */
+const REMOVED_KINDS: ReadonlySet<unknown> = new Set([
+    'ambulance-station',
+    'bench',
+    'bungalow',
+    'church',
+    'city-hall',
+    'cottage',
+    'creek',
+    'diner',
+    'factory',
+    'family-house',
+    'field',
+    'fire-station',
+    'flower-bed',
+    'gas-station',
+    'home-driveway',
+    'house-yard',
+    'park',
+    'parking-entrance',
+    'parking-lot',
+    'school',
+    'shop',
+    'shop-forecourt',
+    'shop-row',
+    'sports-field',
+    'storage-tanks',
+    'storage-yard',
+    'supermarket',
+    'town-hall',
+    'warehouse',
+    'water-tower',
+]);
+
 /**
  * Validates the buildings and surroundings of a map file.
  *
  * Files of earlier versions have none. An object without a variant uses the
- * first one. Overlaps with roads are not checked, because the player can build
+ * first one. Objects of removed kinds are left out. Overlaps with roads are not checked, because the player can build
  * a road through the scenery.
  */
 export function parseScenery(value: unknown): readonly SceneryObject[] {
     if (value === undefined) return [];
 
-    const scenery: readonly SceneryObject[] = requireList(value, 'scenery').map(
-        (candidate, index) => {
-            const field: string = `scenery[${index}]`;
-            const object = requireRecord(candidate, field);
-            const kind: SceneryKind = requireOption(
-                object.kind,
-                KINDS,
-                `${field}.kind`,
-            );
+    const scenery: readonly SceneryObject[] = requireList(
+        value,
+        'scenery',
+    ).flatMap((candidate, index) => {
+        const field: string = `scenery[${index}]`;
+        const object = requireRecord(candidate, field);
+        if (REMOVED_KINDS.has(object.kind)) return [];
 
-            return {
+        const kind: SceneryKind = requireOption(
+            object.kind,
+            KINDS,
+            `${field}.kind`,
+        );
+
+        return [
+            {
                 id: requireString(object.id, `${field}.id`),
                 kind,
                 ...parsePose(object, field),
                 variant: parseVariant(object.variant, kind, `${field}.variant`),
-            };
-        },
-    );
+            },
+        ];
+    });
     requireUnique(
         scenery.map(({ id }) => id),
         'scenery must have unique ids.',

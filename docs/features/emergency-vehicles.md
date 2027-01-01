@@ -62,7 +62,6 @@ Not implemented:
   The [asset gallery](./asset-gallery.md) shows them flashing.
   In the game they are off, because beacons flash only on a call.
 - The trucks get no calls, have no routes, and never leave their spaces.
-  The small fire station of Pine Creek has no trucks.
 
 The rules below are the same for ambulances and patrol cars.
 At the fire station, both services can use the red emergency space.

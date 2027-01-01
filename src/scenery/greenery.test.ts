@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { NEW_TOWN } from '#/gameplay/newTown';
-import { PINE_CREEK } from '#/gameplay/pineCreek';
 import type { RoadNetwork } from '#/roads/network';
 import { getRoadLayout } from '#/roadService/roadsidePlacement';
 import { getGroupChance, plantBlocks, plantStreets } from '#/scenery/greenery';
@@ -19,13 +18,10 @@ describe('getGroupChance', () => {
 });
 
 describe('greenery of a town', () => {
-    it.each([
-        ['New Town', NEW_TOWN],
-        ['Pine Creek', PINE_CREEK],
-    ] as const)('mixes the kinds of plants in %s', (_, scenario) => {
+    it('mixes the kinds of plants', () => {
         const plants = collectPlants(
-            scenario.initialScenery,
-            scenario.initialNetwork,
+            NEW_TOWN.initialScenery,
+            NEW_TOWN.initialNetwork,
         );
         const kinds = new Set(plants.map(({ kind }) => kind));
 

@@ -1,22 +1,27 @@
 import { describe, expect, it } from 'vitest';
 import { NEW_TOWN } from '#/gameplay/newTown';
-import { PINE_CREEK } from '#/gameplay/pineCreek';
+import type { RoadNetwork } from '#/roads/network';
+import { TOWN_NETWORK } from '#/test/fixtures/townNetwork';
 import { resolvePatrolPoints } from '#/traffic/emergency/patrolPoints';
 import { buildLaneGraph } from '#/traffic/lanes/laneGraph';
 
 describe('patrol points', () => {
-    it.each([
-        ['New Town', NEW_TOWN, ['central-1', 'central-2', 'main-3']],
-        ['Pine Creek', PINE_CREEK, ['central-1', 'central-10', 'store-access']],
+    it.each<[string, RoadNetwork, readonly string[]]>([
+        [
+            'New Town',
+            NEW_TOWN.initialNetwork,
+            ['central-1', 'central-2', 'main-3'],
+        ],
+        [
+            'a street grid',
+            TOWN_NETWORK,
+            ['central-1', 'central-10', 'parking-access', 'store-access'],
+        ],
     ])(
         'lies near the dead ends of the streets of %s',
-        (_, scenario, streets) => {
-            const graph = buildLaneGraph(scenario.initialNetwork);
-            const segments = resolvePatrolPoints(
-                scenario.initialNetwork,
-                graph,
-                scenario.initialScenery,
-            ).map(
+        (_, network, streets) => {
+            const graph = buildLaneGraph(network);
+            const segments = resolvePatrolPoints(network, graph).map(
                 ({ laneId }) =>
                     graph.lanes.find(({ id }) => id === laneId)?.segmentId,
             );

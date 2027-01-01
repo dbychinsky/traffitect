@@ -3,7 +3,7 @@ import {
     createBush,
     createHedge,
     createTree,
-} from '#/scene/scenery/groundGeometry';
+} from '#/scene/scenery/plantGeometry';
 import { createPlantingBed } from '#/scene/scenery/siteGroundGeometry';
 import type { SitePlanting } from '#/scenery/siteArea';
 import { sceneColors } from '#/shared/theme/colors';

@@ -7,7 +7,6 @@ import type { DetailLevel } from '#/scene/lod/detailLevels';
 import type { LodModel } from '#/scene/lod/lodModel';
 import type { FlagMount } from '#/scene/scenery/sceneryFlag';
 import type { WorkZoneObjectKind } from '#/scene/roadService/workZone/workZoneObjectGeometry';
-import type { WideningConcept } from '#/roads/widening/wideningConcepts';
 import type { LaneMovementType } from '#/traffic/lanes/laneGraph';
 import type { TrafficSignalHeadIndication } from '#/traffic/signals/trafficSignalPlacement';
 import type { VehicleTypeId } from '#/traffic/vehicles/vehicleTypes';
@@ -60,10 +59,6 @@ export type AssetModel =
           readonly styleIndex: number;
           readonly typeId: VehicleTypeId;
       }
-    | {
-          readonly kind: 'widening';
-          readonly createConcept: () => WideningConcept;
-      }
     | { readonly kind: 'work-zone'; readonly object: WorkZoneObjectKind };
 
 /** Limits the first view of a road sample to its interesting part. */
@@ -94,8 +89,6 @@ export interface Asset {
     readonly subcategory: AssetSubcategoryId;
     /** Number of appearances. One by default. */
     readonly variantCount?: number;
-    /** Names of the appearances. They are numbered by default. */
-    readonly variantNames?: readonly string[];
     /** Direction from the model to the first camera position. */
     readonly viewDirection?: readonly [x: number, y: number, z: number];
 }
@@ -122,9 +115,7 @@ export const ASSET_CATEGORIES = [
         id: 'buildings',
         label: 'Buildings',
         subcategories: [
-            { id: 'buildings-residential', label: 'Residential' },
             { id: 'buildings-commercial', label: 'Commercial' },
-            { id: 'buildings-industrial', label: 'Industrial' },
             { id: 'buildings-services', label: 'Services' },
             { id: 'buildings-grounds', label: 'Yards and parking' },
         ],
@@ -135,7 +126,6 @@ export const ASSET_CATEGORIES = [
         subcategories: [
             { id: 'nature-trees', label: 'Trees' },
             { id: 'nature-bushes', label: 'Bushes' },
-            { id: 'nature-vegetation', label: 'Vegetation' },
         ],
     },
     {
@@ -146,7 +136,6 @@ export const ASSET_CATEGORIES = [
             { id: 'roads-highways', label: 'Highways' },
             { id: 'roads-junctions', label: 'Junctions' },
             { id: 'roads-transitions', label: 'Lane changes' },
-            { id: 'roads-widening', label: 'Widening prototypes' },
         ],
     },
     {

@@ -46,14 +46,7 @@ interface AssetControlsProps {
 
 /** Changes the camera and the look of the model on one card. */
 export function AssetControls({ asset }: AssetControlsProps): ReactElement {
-    const {
-        id,
-        levels,
-        model,
-        paints = [],
-        variantCount = 1,
-        variantNames,
-    } = asset;
+    const { id, levels, model, paints = [], variantCount = 1 } = asset;
     const look: AssetLook = useThumbnailStore((state) => getLook(state, asset));
     const { angle, isWireframe, options, zoom } = look;
     const lights: typeof LIGHTS =
@@ -160,8 +153,7 @@ export function AssetControls({ asset }: AssetControlsProps): ReactElement {
                         label="Variant"
                         options={Array.from(
                             { length: variantCount },
-                            (_, variant) =>
-                                variantNames?.[variant] ?? `${variant + 1}`,
+                            (_, variant) => `${variant + 1}`,
                         )}
                         value={options.variant}
                         onChange={(variant) => change({ variant })}

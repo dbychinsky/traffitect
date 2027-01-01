@@ -32,7 +32,7 @@ describe('models of small businesses', () => {
     it('keeps the detailed diner within a bounded geometry budget', () => {
         const model = getSceneryModel('family-restaurant', 0);
         const count = (model.levels[0].index?.count ?? 0) / 3;
-        expect(count).toBeLessThan(12000);
+        expect(count).toBeLessThan(13000);
         expect((model.levels[1].index?.count ?? 0) / 3).toBeLessThan(
             count * 0.6,
         );

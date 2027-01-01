@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { NEW_TOWN } from '#/gameplay/newTown';
-import { PINE_CREEK } from '#/gameplay/pineCreek';
 import type { RoadProfile } from '#/roads/model';
 import type { RoadNetwork } from '#/roads/network';
 import { doesCircleIntersectRenderedPavement } from '#/roads/roadPavement';
@@ -14,7 +13,6 @@ import { resolveLandscape } from '#/scenery/landscape';
 import {
     getSceneryPolygon,
     isBuilding,
-    SCENERY_KINDS,
     type SceneryObject,
 } from '#/scenery/scenery';
 import { getUsedAreas } from '#/scenery/siteGround';
@@ -23,38 +21,23 @@ import { getSceneryRole, SIDEWALK_WIDTH } from '#/scenery/territory';
 const { initialNetwork, initialScenery } = NEW_TOWN;
 
 describe('resolveLandscape', () => {
-    it.each([
-        ['New Town', NEW_TOWN, 950],
-        ['Pine Creek', PINE_CREEK, 2000],
-    ] as const)(
-        'keeps every object of %s and adds greenery',
-        (_, scenario, limit) => {
-            const objects = resolveLandscape(
-                scenario.initialScenery,
-                scenario.initialNetwork,
-            );
-            const added = getAdded(objects, scenario.initialScenery);
+    it('keeps every object of the town and adds greenery', () => {
+        const objects = resolveLandscape(initialScenery, initialNetwork);
+        const added = getAdded(objects, initialScenery);
 
-            expect(objects.slice(0, scenario.initialScenery.length)).toEqual(
-                scenario.initialScenery,
-            );
-            expect(added.length).toBeGreaterThan(limit / 2);
-            // More instances would cost too much on a large map.
-            expect(added.length).toBeLessThan(limit);
-            for (const kind of ['shrub', 'street-lamp']) {
-                expect(added.some((object) => object.kind === kind)).toBe(true);
-            }
-            // Lone benches and round flower beds on the grass looked out of place.
-            expect(
-                added.some(
-                    ({ kind }) => kind === 'bench' || kind === 'flower-bed',
-                ),
-            ).toBe(false);
-            expect(new Set(objects.map(({ id }) => id)).size).toBe(
-                objects.length,
-            );
-        },
-    );
+        expect(objects.slice(0, initialScenery.length)).toEqual(initialScenery);
+        expect(added.length).toBeGreaterThan(475);
+        // More instances would cost too much on a large map.
+        expect(added.length).toBeLessThan(950);
+        for (const kind of ['shrub', 'street-lamp']) {
+            expect(added.some((object) => object.kind === kind)).toBe(true);
+        }
+        expect(new Set(objects.map(({ id }) => id)).size).toBe(objects.length);
+    });
+
+    it('leaves a map without buildings empty', () => {
+        expect(resolveLandscape([], initialNetwork)).toEqual([]);
+    });
 
     it('keeps the lot and the driveways of a depot free', () => {
         const depot = {
@@ -232,10 +215,7 @@ function getAdded(
 }
 
 function isUpright({ kind }: SceneryObject): boolean {
-    return (
-        getSceneryRole(kind) === 'adaptable' &&
-        SCENERY_KINDS[kind].category !== 'ground'
-    );
+    return getSceneryRole(kind) === 'adaptable';
 }
 
 function getTrunk({ position: { x, z } }: SceneryObject) {

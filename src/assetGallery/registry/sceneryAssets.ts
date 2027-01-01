@@ -12,65 +12,44 @@ import {
     getSceneryAsphaltModel,
     getSceneryScale,
 } from '#/scene/scenery/sceneryGeometry';
-import {
-    SCENERY_KINDS,
-    type SceneryCategory,
-    type SceneryKind,
-} from '#/scenery/scenery';
+import { SCENERY_KINDS, type SceneryKind } from '#/scenery/scenery';
 
-/** Optional display names and gallery categories for existing scenery kinds. */
+/** Names and gallery categories. A test compares the kinds with the maps. */
 const SCENERY: Readonly<
-    Partial<Record<SceneryKind, readonly [name: string, AssetSubcategoryId]>>
+    Record<SceneryKind, readonly [name: string, AssetSubcategoryId]>
 > = {
-    'ambulance-station': ['Ambulance station', 'buildings-services'],
-    bench: ['Bench', 'buildings-grounds'],
     'birch-tree': ['Birch', 'nature-trees'],
-    bungalow: ['Bungalow', 'buildings-residential'],
-    church: ['Church', 'buildings-services'],
-    'city-hall': ['City hall', 'buildings-services'],
-    cottage: ['Cottage', 'buildings-residential'],
-    creek: ['Creek', 'nature-vegetation'],
     'department-store': ['Shopping center', 'buildings-commercial'],
-    diner: ['Diner', 'buildings-commercial'],
     driveway: ['Driveway', 'buildings-grounds'],
-    factory: ['Factory', 'buildings-industrial'],
-    'family-house': ['Family house', 'buildings-residential'],
     'family-restaurant': ['Family restaurant', 'buildings-commercial'],
-    field: ['Field', 'nature-vegetation'],
-    'fire-station': ['Small fire station', 'buildings-services'],
     'fire-station-complex': ['Fire station', 'buildings-services'],
-    'flower-bed': ['Flower bed', 'nature-vegetation'],
     footpath: ['Footpath', 'buildings-grounds'],
-    'gas-station': ['Gas station', 'buildings-commercial'],
     'grocery-store': ['Grocery store', 'buildings-commercial'],
     'hardware-store': ['Hardware store', 'buildings-commercial'],
-    'home-driveway': ['Home driveway', 'buildings-grounds'],
-    'house-yard': ['House yard', 'buildings-grounds'],
     'local-shops': ['Local shops', 'buildings-commercial'],
     'maple-tree': ['Maple', 'nature-trees'],
     'medical-center': ['Medical center', 'buildings-services'],
-    park: ['Park', 'nature-vegetation'],
-    'parking-entrance': ['Parking entrance', 'buildings-grounds'],
-    'parking-lot': ['Parking lot', 'buildings-grounds'],
     pharmacy: ['Pharmacy', 'buildings-commercial'],
     'pine-tree': ['Pine tree', 'nature-trees'],
     'police-station': ['Police station', 'buildings-services'],
     'round-tree': ['Round tree', 'nature-trees'],
-    school: ['School', 'buildings-services'],
-    shop: ['Shop', 'buildings-commercial'],
-    'shop-forecourt': ['Shop forecourt', 'buildings-grounds'],
-    'shop-row': ['Shop row', 'buildings-commercial'],
     shrub: ['Shrub', 'nature-bushes'],
     hedge: ['Hedge', 'nature-bushes'],
-    'sports-field': ['Sports field', 'buildings-grounds'],
     'station-apron': ['Station apron', 'buildings-grounds'],
-    'storage-tanks': ['Storage tanks', 'buildings-industrial'],
-    'storage-yard': ['Storage yard', 'buildings-grounds'],
     'street-lamp': ['Street lamp', 'buildings-grounds'],
-    supermarket: ['Supermarket', 'buildings-commercial'],
-    'town-hall': ['Town hall', 'buildings-services'],
-    warehouse: ['Warehouse', 'buildings-industrial'],
-    'water-tower': ['Water tower', 'buildings-industrial'],
+};
+
+/**
+ * Variants that the gallery shows, for kinds whose other variants stand on no
+ * map. Farm Supply is a variant with a card of its own.
+ */
+const SHOWN_VARIANTS: Readonly<
+    Partial<Record<SceneryKind, readonly number[]>>
+> = {
+    'grocery-store': [0],
+    'hardware-store': [0],
+    pharmacy: [0],
+    'station-apron': [1, 2],
 };
 
 /** First camera directions of buildings whose front would face away. */
@@ -85,31 +64,22 @@ const VIEW_DIRECTIONS: Readonly<
     pharmacy: [0.6, 0.65, -1],
 };
 
-const DEFAULT_SUBCATEGORY: Readonly<
-    Record<SceneryCategory, AssetSubcategoryId>
-> = {
-    building: 'buildings-services',
-    furniture: 'buildings-grounds',
-    ground: 'buildings-grounds',
-    plant: 'nature-vegetation',
-};
-
 export const sceneryAssets: readonly Asset[] = [
     ...(Object.keys(SCENERY_KINDS) as SceneryKind[]).map((kind): Asset => {
-        const [name, subcategory] = SCENERY[kind] ?? [
-            kind.charAt(0).toUpperCase() + kind.slice(1).replaceAll('-', ' '),
-            DEFAULT_SUBCATEGORY[SCENERY_KINDS[kind].category],
-        ];
+        const [name, subcategory] = SCENERY[kind];
+        const shown: readonly number[] | undefined = SHOWN_VARIANTS[kind];
+        const getVariant = (index: number): number =>
+            shown === undefined ? index : shown[index];
         const flagpole = getSceneryFlagpole(kind);
 
         return {
             id: `scenery-${kind}`,
             levels: [0, 1, 2],
             model: {
-                getModel: (variant) => getSceneryModel(kind, variant),
-                getAsphaltModel: (variant) =>
-                    getSceneryAsphaltModel(kind, variant),
-                getScale: (variant) => getSceneryScale(kind, variant),
+                getModel: (index) => getSceneryModel(kind, getVariant(index)),
+                getAsphaltModel: (index) =>
+                    getSceneryAsphaltModel(kind, getVariant(index)),
+                getScale: (index) => getSceneryScale(kind, getVariant(index)),
                 ...(flagpole === null
                     ? {}
                     : { flagpole, flagMount: getSceneryFlagMount(kind) }),
@@ -117,10 +87,7 @@ export const sceneryAssets: readonly Asset[] = [
             },
             name,
             subcategory,
-            variantCount:
-                kind === 'hardware-store'
-                    ? 1
-                    : SCENERY_KINDS[kind].variantCount,
+            variantCount: shown?.length ?? SCENERY_KINDS[kind].variantCount,
             viewDirection: VIEW_DIRECTIONS[kind],
         };
     }),

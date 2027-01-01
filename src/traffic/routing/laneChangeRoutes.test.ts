@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PINE_CREEK } from '#/gameplay/pineCreek';
+import { TOWN_NETWORK } from '#/test/fixtures/townNetwork';
 import type { RoadNetwork } from '#/roads/network';
 import { createRoadRenderLayout } from '#/roads/roadGeometry';
 import { createLaneChangeMarkingSnapshot } from '#/traffic/lanes/laneChangeMarkingSnapshot';
@@ -18,10 +18,10 @@ import { createVehicleDriver } from '#/traffic/vehicles/vehicleDrivers';
 import { VehicleSimulation } from '#/traffic/vehicles/vehicleSimulation';
 
 const WIDENED_SEGMENT_IDS: readonly string[] = ['main-4', 'main-5'];
-/** The center of Pine Creek after a player widened its main street. */
+/** The center of a town after a player widened its main street. */
 const NETWORK: RoadNetwork = {
-    ...PINE_CREEK.initialNetwork,
-    segments: PINE_CREEK.initialNetwork.segments.map((segment) =>
+    ...TOWN_NETWORK,
+    segments: TOWN_NETWORK.segments.map((segment) =>
         WIDENED_SEGMENT_IDS.includes(segment.id)
             ? { ...segment, profile: 'four-lane' }
             : segment,

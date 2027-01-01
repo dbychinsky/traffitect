@@ -25,6 +25,8 @@ import {
     getSceneryScale,
 } from '#/scene/scenery/sceneryGeometry';
 import { SCENARIOS } from '#/gameplay/scenarios';
+import type { LodModel } from '#/scene/lod/lodModel';
+import { resolveLandscape } from '#/scenery/landscape';
 import {
     getSceneryFlagMount,
     getSceneryFlagpole,
@@ -71,8 +73,8 @@ describe('asset registry', () => {
 
     it('finds all searched words in any order and case', () => {
         expect(
-            findAssets('all', ' STATION fire').map(({ name }) => name),
-        ).toEqual(['Small fire station', 'Fire station']);
+            findAssets('all', ' STORE hardware').map(({ name }) => name),
+        ).toEqual(['Hardware store']);
         expect(findAssets('vehicles', 'station')).toEqual([]);
         expect(findAssets('all', '')).toHaveLength(ASSETS.length);
     });
@@ -92,55 +94,78 @@ describe('asset registry', () => {
         }
     }, 10_000);
 
-    it('uses the map model and scale for every scenery kind and variant', () => {
+    it('shows exactly the scenery that stands on the bundled maps', () => {
+        const placed: Set<LodModel> = new Set();
+        for (const { initialNetwork, initialScenery } of SCENARIOS) {
+            const ids = initialScenery.map(({ id }) => id);
+            expect(new Set(ids).size).toBe(ids.length);
+            // The plants and the lamps of a town are calculated.
+            for (const { kind, variant } of resolveLandscape(
+                initialScenery,
+                initialNetwork,
+            )) {
+                placed.add(getSceneryModel(kind, variant));
+            }
+        }
+        const shown: Set<LodModel> = new Set(
+            sceneryAssets
+                // A player builds the depots.
+                .filter(({ id }) => id !== 'depot')
+                .flatMap(({ model, variantCount = 1 }) =>
+                    model.kind === 'lod'
+                        ? Array.from({ length: variantCount }, (_, index) =>
+                              model.getModel(index),
+                          )
+                        : [],
+                ),
+        );
+        const names: ReadonlyMap<LodModel, string> = new Map(
+            (Object.keys(SCENERY_KINDS) as SceneryKind[]).flatMap((kind) =>
+                Array.from(
+                    { length: SCENERY_KINDS[kind].variantCount },
+                    (_, variant) =>
+                        [
+                            getSceneryModel(kind, variant),
+                            `${kind} ${variant}`,
+                        ] as const,
+                ),
+            ),
+        );
+        const getNames = (models: ReadonlySet<LodModel>) =>
+            [...models].map((model) => names.get(model)).sort();
+
+        expect(getNames(shown)).toEqual(getNames(placed));
+    }, 20_000);
+
+    it('uses the scale, the asphalt, and the flag of the map', () => {
         for (const kind of Object.keys(SCENERY_KINDS) as SceneryKind[]) {
             const asset = sceneryAssets.find(
                 ({ id }) => id === `scenery-${kind}`,
             );
-            expect(asset).toBeDefined();
-            if (asset === undefined || asset.model.kind !== 'lod') {
-                throw new Error(`Missing scenery model for ${kind}`);
+            if (asset === undefined) throw new Error(`No card for ${kind}.`);
+            const { model, variantCount = 1 } = asset;
+            if (model.kind !== 'lod') throw new Error('Expected LOD model.');
+
+            expect(model.flagpole ?? null).toEqual(getSceneryFlagpole(kind));
+            if (model.flagpole) {
+                expect(model.flagMount).toBe(getSceneryFlagMount(kind));
             }
-            expect(asset.model.flagpole ?? null).toEqual(
-                getSceneryFlagpole(kind),
-            );
-            if (asset.model.flagpole) {
-                expect(asset.model.flagMount).toBe(getSceneryFlagMount(kind));
-            }
-            expect(asset.variantCount).toBe(
-                kind === 'hardware-store'
-                    ? 1
-                    : SCENERY_KINDS[kind].variantCount,
-            );
-            for (
-                let variant = 0;
-                variant <
-                (kind === 'hardware-store'
-                    ? 1
-                    : SCENERY_KINDS[kind].variantCount);
-                variant += 1
-            ) {
-                expect(asset.model.getModel(variant)).toBe(
-                    getSceneryModel(kind, variant),
+            for (let index = 0; index < variantCount; index += 1) {
+                const variant: number = Array.from(
+                    { length: SCENERY_KINDS[kind].variantCount },
+                    (_, candidate) => candidate,
+                ).findIndex(
+                    (candidate) =>
+                        getSceneryModel(kind, candidate) ===
+                        model.getModel(index),
                 );
-                expect(asset.model.getScale?.(variant)).toBe(
+                expect(variant).toBeGreaterThanOrEqual(0);
+                expect(model.getScale?.(index)).toBe(
                     getSceneryScale(kind, variant),
                 );
-                expect(asset.model.getAsphaltModel?.(variant)).toBe(
+                expect(model.getAsphaltModel?.(index)).toBe(
                     getSceneryAsphaltModel(kind, variant),
                 );
-            }
-        }
-    });
-
-    it('identifies every bundled scenery instance and its gallery asset', () => {
-        for (const scenario of SCENARIOS) {
-            const ids = scenario.initialScenery.map(({ id }) => id);
-            expect(new Set(ids).size).toBe(ids.length);
-            for (const { kind } of scenario.initialScenery) {
-                expect(
-                    sceneryAssets.filter(({ id }) => id === `scenery-${kind}`),
-                ).toHaveLength(1);
             }
         }
     });

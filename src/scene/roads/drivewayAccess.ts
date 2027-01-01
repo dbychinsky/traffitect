@@ -42,14 +42,8 @@ function getDrivewayDimensions(
     switch (object.kind) {
         case 'driveway':
             return [0, 1.1];
-        case 'parking-entrance':
-            return [0, 1.1];
         case 'station-apron':
             return [0, STATION_APRON_WIDTHS[object.variant]];
-        case 'home-driveway':
-            return [0.62, object.variant === 0 ? 0.54 : 1];
-        case 'shop-forecourt':
-            return [0.4, 1.6];
         default:
             return null;
     }

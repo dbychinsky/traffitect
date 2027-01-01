@@ -1,6 +1,8 @@
 # Asset Gallery
 
 The asset gallery is a visual catalogue of the 3D models that exist in the game.
+It shows the scenery that stands on a bundled map, and the vehicles, roads, signs,
+and equipment that traffic or the player can add to it.
 It is a page of its own at `/assets`.
 The **Asset Gallery** link beside the map menu opens it in a new tab.
 On a touch layout, the link is in the **Options** window.
@@ -39,8 +41,7 @@ On a touch layout, the link is in the **Options** window.
       Signs have two levels, other models have three.
     - **Display** switches to a wireframe of the triangles.
       Letters on signs stay solid, because a shader draws them.
-    - **Variant** shows the other appearances of a building or a plant, and the
-      driver paths of a widening prototype.
+    - **Variant** shows the other appearances of a building or a plant.
 - The number of triangles belongs to the shown level.
   It includes switched lamps, but not shadows or the ground.
 
@@ -78,10 +79,9 @@ A card keeps its choices until the page is closed.
 
 ## Add a model
 
-- **A new scenery kind:** add it to `SCENERY_KINDS` and its model builder.
-  The gallery automatically lists it as `scenery-<kind>`, using a name derived
-  from the kind and a default category.
-  An optional entry in `sceneryAssets.ts` can change its name and category.
+- **A new scenery kind:** add it to `SCENERY_KINDS` and its model builder, place it
+  on a bundled map, and give it a name and a category in `sceneryAssets.ts`.
+  A test fails when the gallery and the maps do not contain the same scenery.
 - **A new vehicle body style, service vehicle, road profile, work
   zone object, or pavement word:** the project does not compile until the kind has
   a name (and, where needed, a subcategory) in the matching file of
@@ -103,40 +103,6 @@ of the game.
 Four samples have the same width on both sides, one of them on a curve, so only the
 line between both directions moves.
 One sample becomes wider by one lane.
-
-## Widening prototypes
-
-**Roads > Widening prototypes** compares ways to widen a road.
-The reverse curve is the approved shape, and the road network builds it for
-[width transitions](./road-editor.md#width-transitions).
-The road editor also builds the [turn lanes](./road-editor.md#turn-lanes).
-The widening with two lanes on one side is a prototype only.
-
-| Prototype                      | Left curb            | Right curb           |
-| ------------------------------ | -------------------- | -------------------- |
-| Both sides                     | One lane ends        | One lane opens       |
-| One added lane                 | Straight             | One lane opens       |
-| One side only, 2 to 4 lanes    | Straight             | Two tapers           |
-| Right-turn lane                | Straight             | Turn lane opens      |
-| Left-turn lane, painted island | Moves by half a lane | Moves by half a lane |
-
-- `src/roads/widening/taperGeometry.ts` describes a curb, a painted line, or a
-  driver path as an offset from the road with tapers.
-  Outside its tapers, a line is parallel to the road.
-  A `straight` taper has rounded ends; a `reverse-curve` taper has two equal
-  curves.
-- A lane opens over 8 units of length for each unit of width.
-  A lane that ends, or that moves sideways, uses the longer US merging taper
-  `L = W * S^2 / 60` for 30 mph.
-- A dotted line crosses the opening of a new lane.
-  The dashed or solid lane line starts where the lane has its full width.
-  The line of a lane that ends stops before the taper.
-- The sidewalk comes from the roadside generator of the game.
-  Trees and hedges keep their distance from the curb, and houses do not move.
-- **Variant > Driver paths** shows the way of a driver through each lane.
-
-The prototypes are straight, their junction has no signals, and the notice before
-a lane ends is much shorter than on a real road.
 
 ## Limitations
 

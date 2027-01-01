@@ -285,7 +285,11 @@ describe('AssetGalleryPage', () => {
             'Detail',
             'Display',
         ]);
-        expect(getLists('Bungalow')).toEqual(['Detail', 'Display', 'Variant']);
+        expect(getLists('Local shops')).toEqual([
+            'Detail',
+            'Display',
+            'Variant',
+        ]);
         expect(getLists('Traffic cone')).toEqual(['Display']);
         expect(
             within(getCard('STOP sign')).getByRole('combobox', {

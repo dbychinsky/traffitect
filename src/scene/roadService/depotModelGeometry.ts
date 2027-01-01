@@ -11,13 +11,13 @@ import {
 import { createLodModel, type LodModel } from '#/scene/lod/lodModel';
 import {
     assembleModel,
-    foliage,
     block,
     box,
     cylinder,
     hull,
 } from '#/scene/models/modelParts';
 import { DEPOT_LOT_ELEVATION } from '#/scene/roadService/depotGeometry';
+import { createPottedPlant, createTree } from '#/scene/scenery/plantGeometry';
 import { createWorkZoneObjectGeometry } from '#/scene/roadService/workZone/workZoneObjectGeometry';
 import { sceneColors } from '#/shared/theme/colors';
 
@@ -327,15 +327,15 @@ function createPlantingParts(): readonly BufferGeometry[] {
                 [1.16, 0.2, foliageDark],
                 [1.9, 0.17, foliageLight],
             ] as const
-        ).map(([x, size, color]) =>
-            foliage(
-                color,
-                [size * 1.15, size * 0.85, size],
+        ).flatMap(([x, size, color]) =>
+            createPottedPlant(
                 [x, 0.05 + size * 0.3, z],
+                [size * 1.15, size * 0.85, size],
+                color,
             ),
         ),
-        ...createTreeParts(-1.55, z, 0.95),
-        ...createTreeParts(1.55, z, 1.08),
+        ...createTree(-1.55, z, 0, 0.56),
+        ...createTree(1.55, z, 0, 0.64),
         // The board shows the colours of the road service.
         ...[-0.26, 0.26].map((x) =>
             box(DARK, [0.025, 0.28, 0.025], [x, 0.14, z]),
@@ -344,28 +344,6 @@ function createPlantingParts(): readonly BufferGeometry[] {
         box(ACCENT, [0.6, 0.05, 0.039], [0, 0.2, z]),
         ...[-0.18, 0, 0.18].map((x) =>
             box(ROOF, [0.12, 0.06, 0.039], [x, 0.285, z]),
-        ),
-    ];
-}
-
-function createTreeParts(
-    x: number,
-    z: number,
-    scale: number,
-): readonly BufferGeometry[] {
-    const { foliageDark, foliageLight, foliageTrunk } = sceneColors;
-
-    return [
-        cylinder(foliageTrunk, 0.024, 0.24, [x, 0.14, z], 8, 'y', 0.018),
-        foliage(
-            foliageDark,
-            [0.32 * scale, 0.27 * scale, 0.31 * scale],
-            [x, 0.33, z],
-        ),
-        foliage(
-            foliageLight,
-            [0.24 * scale, 0.21 * scale, 0.23 * scale],
-            [x + 0.02, 0.33 + 0.12 * scale, z - 0.01],
         ),
     ];
 }

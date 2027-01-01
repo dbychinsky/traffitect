@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { NORTH_VILLAGE } from '#/test/fixtures/northVillage';
-import { PINE_CREEK } from '#/gameplay/pineCreek';
+import { NEW_TOWN } from '#/gameplay/newTown';
 import { useGameModeStore } from '#/gameplay/gameModeStore';
 import { createRoadNetwork } from '#/roads/network';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
@@ -65,12 +65,12 @@ describe('game mode switching', () => {
     it('shows the scenery of a scenario and removes it in Sandbox', () => {
         const getScenery = () => useRoadEditorStore.getState().scenery;
 
-        useGameModeStore.getState().loadScenario(PINE_CREEK);
-        expect(getScenery()).toBe(PINE_CREEK.initialScenery);
+        useGameModeStore.getState().loadScenario(NEW_TOWN);
+        expect(getScenery()).toBe(NEW_TOWN.initialScenery);
 
         useRoadEditorStore.setState({ scenery: [] });
         useGameModeStore.getState().restartScenario();
-        expect(getScenery()).toBe(PINE_CREEK.initialScenery);
+        expect(getScenery()).toBe(NEW_TOWN.initialScenery);
 
         useGameModeStore.getState().returnToSandbox();
         expect(getScenery()).toEqual([]);

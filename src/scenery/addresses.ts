@@ -30,11 +30,9 @@ export interface Address {
 /** Entrances farther away do not matter for a stop beside the building. */
 const NEARBY_DISTANCE: number = 12;
 
-/** Nobody calls from a technical structure, and patients are already here. */
+/** Patients are already at the medical center. */
 const KINDS_WITHOUT_ADDRESS: ReadonlySet<SceneryKind> = new Set([
     'medical-center',
-    'storage-tanks',
-    'water-tower',
     // Emergency vehicles that turn around before a row of shops would block
     // their street, so these sites get no calls yet.
     ...LOCAL_BUSINESS_KINDS,

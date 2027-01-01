@@ -134,10 +134,7 @@ export function resolveLandscape(
 
 /** A road simply covers flat ground, so only upright objects disappear. */
 function isRemovable(kind: SceneryKind): boolean {
-    return (
-        getSceneryRole(kind) === 'adaptable' &&
-        SCENERY_KINDS[kind].category !== 'ground'
-    );
+    return getSceneryRole(kind) === 'adaptable';
 }
 
 function overlapsArea(

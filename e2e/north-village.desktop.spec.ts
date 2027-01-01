@@ -7,7 +7,7 @@ import {
     selectRoadTool,
     startAndObserveAutomaticTraffic,
     loadNorthVillage,
-    loadPineCreek,
+    loadNewTown,
     restartScenario,
     returnToSandbox,
 } from './support/editor';
@@ -29,7 +29,7 @@ test('loads, edits and restarts North Village without losing Sandbox roads', asy
     const sandbox = await readExportedNetwork(page);
 
     page.on('dialog', (dialog) => void dialog.accept());
-    await loadPineCreek(page);
+    await loadNewTown(page);
     await returnToSandbox(page);
     expect(await readExportedNetwork(page)).toEqual(sandbox);
     await loadNorthVillage(page);

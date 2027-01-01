@@ -882,7 +882,7 @@ vehicle data.
   roads: they protect buildings and calculate the greenery, which is not stored.
   `src/scenery/siteGround.ts` describes the asphalt and the walks of sites for the
   models and for the greenery. See [Adaptive Landscaping](../features/adaptive-landscaping.md).
-- See [Pine Creek](../features/pine-creek.md) and
+- See [Scenarios](../features/scenarios.md) and
   [Map Files](../features/map-files.md#scenery).
 
 ### Asset Gallery

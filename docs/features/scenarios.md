@@ -1,8 +1,7 @@
 # Scenarios
 
-The scenario buttons in the top bar load a scenario into the existing road editor:
+The scenario button in the top bar loads a scenario into the existing road editor:
 
-- [Pine Creek](./pine-creek.md) is a complete town.
 - New Town is the start of a town: a highway, a narrow Main Street, and one crossing
   in the centre of the map with a shopping center, a medical center, the police,
   and the fire station.
@@ -160,6 +159,7 @@ A location with `parkingIds` consists of buildings.
 [`townTraffic.ts`](../../src/traffic/parking/townTraffic.ts) owns its cars:
 
 - Each parking space of a residential location owns one car.
+  The bundled map has no residential location.
   The vehicle keeps its ID, type, and colour for all trips.
 - A requested trip from homes starts with a parked car.
   Without a free car or a free space at the destination, the request waits.

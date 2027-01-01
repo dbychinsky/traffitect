@@ -60,10 +60,10 @@ export async function openGameModeMenu(page: Page): Promise<void> {
 /**
  * Loads the bundled town from the top bar.
  */
-export async function loadPineCreek(page: Page): Promise<void> {
-    await page.getByRole('button', { name: 'Pine Creek', exact: true }).click();
+export async function loadNewTown(page: Page): Promise<void> {
+    await page.getByRole('button', { name: 'New Town', exact: true }).click();
     await expect(
-        page.getByRole('button', { name: 'Game mode: Pine Creek' }),
+        page.getByRole('button', { name: 'Game mode: New Town' }),
     ).toBeVisible();
 }
 

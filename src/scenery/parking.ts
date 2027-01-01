@@ -57,7 +57,7 @@ export interface ParkingSpace {
 }
 
 /**
- * Describes a driveway, a forecourt, or a parking lot that traffic can use.
+ * Describes the parking of a site that traffic can use.
  */
 export interface ParkingPlace {
     /** Point at the edge of the road, looking away from the road. */
@@ -82,31 +82,6 @@ export interface ParkingPlace {
 
 type LocalPoint = readonly [x: number, z: number];
 
-/** Centre of the spaces beside a road, for each variant. */
-const ROADSIDE_SPACES: Partial<
-    Record<SceneryKind, readonly (readonly LocalPoint[])[]>
-> = {
-    'home-driveway': [
-        [[0.62, 0]],
-        [
-            [0.38, 0],
-            [0.86, 0],
-        ],
-    ],
-    'shop-forecourt': [
-        [
-            [-0.1, 0.52],
-            [0.4, 0.52],
-            [0.9, 0.52],
-        ],
-    ],
-};
-
-/** The lot variant without static cars. */
-const EMPTY_LOT_VARIANT: number = 2;
-const LOT_SPACES_IN_ROW: number = 9;
-const LOT_SPACE_WIDTH: number = 0.52;
-const LOT_ROW_OFFSET: number = 1.1;
 /** Vehicles that enter and leave a lot pass each other in the aisle. */
 const LOT_LANE_OFFSET: number = 0.28;
 const TO_BACK: LocalPoint = [0, 1];
@@ -122,22 +97,6 @@ interface LotLayout {
         readonly direction: LocalPoint;
     }[];
 }
-
-const EMPTY_LOT: LotLayout = {
-    entranceKind: 'parking-entrance',
-    spaces: ([-1, 1] as const).flatMap((side) =>
-        Array.from({ length: LOT_SPACES_IN_ROW }, (_, index) => {
-            const x: number =
-                (index - (LOT_SPACES_IN_ROW - 1) / 2) * LOT_SPACE_WIDTH;
-
-            return {
-                aisle: [x, 0],
-                center: [x, side * LOT_ROW_OFFSET],
-                direction: [0, side],
-            } as const;
-        }),
-    ),
-};
 
 const SHOPPING_CENTER_LOT: LotLayout = {
     // Flat, so a street that becomes wider covers its front.
@@ -220,9 +179,8 @@ const EMERGENCY_LOTS: Partial<Record<SceneryKind, LotLayout>> = {
 /**
  * Returns the objects of a map on which vehicles can park, by their ID.
  *
- * An empty parking lot needs a parking entrance that touches it, and a shopping
- * center needs a driveway. A medical center, a police station, and a small
- * business need a station apron.
+ * A shopping center needs a driveway that touches it. A medical center, a police
+ * station, and a small business need a station apron.
  */
 export function resolveParkingPlaces(
     scenery: readonly SceneryObject[],
@@ -233,7 +191,7 @@ export function resolveParkingPlaces(
                 const layout: LotLayout | null = getLotLayout(object);
 
                 return layout === null
-                    ? resolveRoadsidePlace(object)
+                    ? null
                     : resolveLot(object, layout, scenery);
             })
             .filter((place) => place !== null)
@@ -349,24 +307,6 @@ function createFireStationWaypoints(
                 [0, -1],
             ),
         ],
-    };
-}
-
-function resolveRoadsidePlace(object: SceneryObject): ParkingPlace | null {
-    const spaces = ROADSIDE_SPACES[object.kind]?.[object.variant];
-    if (spaces === undefined) return null;
-
-    const centerX: number =
-        spaces.reduce((total, [x]) => total + x, 0) / spaces.length;
-
-    return {
-        entrance: createEntrance(object, centerX),
-        id: object.id,
-        laneOffset: 0,
-        spaces: spaces.map((point) => ({
-            aisle: null,
-            pose: createParkingPose(object, point, TO_BACK),
-        })),
     };
 }
 
@@ -561,9 +501,7 @@ function getLotLayout({ kind, variant }: SceneryObject): LotLayout | null {
     if (kind === 'medical-center') return MEDICAL_CENTER_LOT;
     if (kind === 'police-station') return POLICE_VISITOR_LOT;
 
-    return kind === 'parking-lot' && variant === EMPTY_LOT_VARIANT
-        ? EMPTY_LOT
-        : (BUSINESS_LOTS.get(kind) ?? null);
+    return BUSINESS_LOTS.get(kind) ?? null;
 }
 
 function createEntrance(object: SceneryObject, x: number): ParkingPose {

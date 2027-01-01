@@ -346,6 +346,15 @@ yellow centre strokes share one conservative termination interval.
 Very short dashed fragments are omitted only on junction-facing intervals;
 ordinary short roads keep the standard short-road behavior.
 
+### Turning circles
+
+A turning circle is one paved area without an island, lane markings, or signs.
+In the road network it is a ring of short one-way segments with
+`isTurningCircle`, so vehicles use it like every other road and drive around it
+counterclockwise.
+When a player removes a part of the ring, the rest is an ordinary curved road.
+There is no tool to build a turning circle yet, and the bundled map has none.
+
 ### Width transitions
 
 Two roads of different widths meet in a transition, in which every edge follows a

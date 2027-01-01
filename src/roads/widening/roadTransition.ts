@@ -92,7 +92,7 @@ export interface PlannedTransition {
 }
 
 /** Returns the length of an opening taper for each unit of its shift. */
-export function getOpeningTaperRate(speedLimit: number): number {
+function getOpeningTaperRate(speedLimit: number): number {
     return interpolateNumber(
         OPENING_TAPER_RATE,
         FAST_OPENING_TAPER_RATE,
@@ -104,7 +104,7 @@ export function getOpeningTaperRate(speedLimit: number): number {
 }
 
 /** Returns the length of a taper that ends a lane, for each unit of its shift. */
-export function getMergeTaperRate(speedLimit: number): number {
+function getMergeTaperRate(speedLimit: number): number {
     return Math.max(
         OPENING_TAPER_RATE,
         speedLimit < LONG_MERGE_SPEED ? speedLimit ** 2 / 60 : speedLimit,

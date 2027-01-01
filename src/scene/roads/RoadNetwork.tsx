@@ -723,7 +723,7 @@ interface RoadMarkingMeshesProps {
 }
 
 /** Renders one mesh for each paint colour of prepared road markings. */
-export function RoadMarkingMeshes({
+function RoadMarkingMeshes({
     color,
     isDepthTestEnabled: depthTest = true,
     markingGeometries,

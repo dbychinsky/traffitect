@@ -7,7 +7,7 @@ import {
     cylinder,
     getModelDetail,
 } from '#/scene/models/modelParts';
-import { createFlowers, createPanel } from '#/scene/scenery/groundGeometry';
+import { createPanel } from '#/scene/scenery/groundGeometry';
 import { sceneColors } from '#/shared/theme/colors';
 
 type Parts = readonly BufferGeometry[];
@@ -16,18 +16,9 @@ const {
     depotRoof: BANNER,
     foliageTrunk: WOOD,
     policeFascia: DARK,
-    roadSidewalkTop: PAVING,
     roadSignRed: BANNER_RED,
     sceneryTrim: LIGHT,
 } = sceneColors;
-
-/** Creates a bench on a small paved place. */
-export function createBenchModel(): BufferGeometry {
-    return assembleModel([
-        block(PAVING, [0.46, 0.05, 0.3], [0, 0.025, 0.02]),
-        ...createBench(0, 0),
-    ]);
-}
 
 /** Creates a street lamp in one of two banner colours. */
 export function createStreetLampModel(variant: number): BufferGeometry {
@@ -44,11 +35,6 @@ export function createStreetLampModel(variant: number): BufferGeometry {
                 .translate(0, 0.38, 0),
         ),
     ]);
-}
-
-/** Creates a round bed with flowers. */
-export function createFlowerBed(): BufferGeometry {
-    return assembleModel(createFlowers(0, 0));
 }
 
 /** Creates parts of a bench whose back is on the side of the street. */

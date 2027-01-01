@@ -9,7 +9,6 @@ import { roadAssets } from '#/assetGallery/registry/roadAssets';
 import { sceneryAssets } from '#/assetGallery/registry/sceneryAssets';
 import { trafficControlAssets } from '#/assetGallery/registry/trafficControlAssets';
 import { vehicleAssets } from '#/assetGallery/registry/vehicleAssets';
-import { wideningAssets } from '#/assetGallery/registry/wideningAssets';
 import { agriculturalAssets } from '#/assetGallery/registry/agriculturalAssets';
 
 /** Selects everything, one category, or one of its parts. */
@@ -26,7 +25,6 @@ export const ASSETS: readonly Asset[] = [
     ...vehicleAssets,
     ...sceneryAssets,
     ...roadAssets,
-    ...wideningAssets,
     ...trafficControlAssets,
 ].sort(
     (first, second) =>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PINE_CREEK } from '#/gameplay/pineCreek';
+import { TOWN_NETWORK } from '#/test/fixtures/townNetwork';
 import { NEW_TOWN } from '#/gameplay/newTown';
 import { getDrivewayAccesses } from '#/scene/roads/drivewayAccess';
 import { ROAD_ELEVATION } from '#/scene/roads/roadRenderGeometry';
@@ -62,7 +62,7 @@ describe('createRoadsideGeometry with many curved roads', () => {
         'builds the %s of a town with turning circles',
         (treatment) => {
             const geometry = createRoadsideGeometry(
-                createRoadRenderLayout(PINE_CREEK.initialNetwork),
+                createRoadRenderLayout(TOWN_NETWORK),
                 treatment,
             );
             const positions = geometry.getAttribute('position');
@@ -147,19 +147,6 @@ describe('driveway crossings', () => {
             ),
         ).toBe(true);
     });
-
-    it('builds the larger town with its driveway crossings', () => {
-        const geometry = createRoadsideGeometry(
-            createRoadRenderLayout(PINE_CREEK.initialNetwork),
-            'sidewalk',
-            getDrivewayAccesses(PINE_CREEK.initialScenery),
-        );
-        expect(
-            Array.from(geometry.getAttribute('position').array).every(
-                Number.isFinite,
-            ),
-        ).toBe(true);
-    }, 30_000);
 });
 
 describe('createRoadsideGeometry texture mapping', () => {

@@ -258,7 +258,7 @@ The last condition below is still open:
 - 022.4: Existing models, materials, and light follow the
   [Stylized Miniature 3D](../game-design/visual-style.md) direction.
   Complete; physical-device review remains open.
-- 022.5: [Pine Creek](../features/pine-creek.md), a small town with static
+- 022.5: Pine Creek, a small town with static
   buildings that are saved in the map, is available for the first career
   scenario.
   Complete.
@@ -336,6 +336,10 @@ The last condition below is still open:
   mode adds [turn lanes](../features/road-editor.md#turn-lanes) to two-lane and
   four-lane roads. Roads of the same width keep their edges when lanes change
   their direction. Complete.
+- 022.24: The Pine Creek map and the scenery kinds that stood only on former maps
+  were removed from the game; older map files still open without these objects.
+  The [asset gallery](../features/asset-gallery.md) shows only scenery that stands
+  on a bundled map. Complete.
 
 ### Highway stages
 
@@ -348,7 +352,7 @@ Each one requires a separate request:
    vehicles use to merge, which needs a merge rule in the simulation.
 3. Bridges: roads at two heights, which need elevation in the road network, the
    geometry, the lane graph, and the map files.
-   Main Street of Pine Creek can then cross the highway without STOP signs.
+   Main Street of New Town can then cross the highway without STOP signs.
 
 ### Planned direction
 

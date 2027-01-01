@@ -20,25 +20,22 @@ describe('territory rules', () => {
     });
 
     it.each([
-        ['cottage', 'permanent'],
         ['medical-center', 'permanent'],
-        ['parking-lot', 'functional'],
         ['footpath', 'functional'],
         ['round-tree', 'adaptable'],
-        ['bench', 'adaptable'],
-        ['park', 'adaptable'],
+        ['street-lamp', 'adaptable'],
     ] as const)('treats %s as %s', (kind, role) => {
         expect(getSceneryRole(kind)).toBe(role);
     });
 
     it('protects a building and the sidewalk before it', () => {
-        // The front of the shop lies at z = -1.1, and the road is 1.25 wide.
-        const shop = createObject('shop');
+        // The front of the center lies at z = -3, and the road is 1.25 wide.
+        const center = createObject('medical-center');
 
-        expect(findConflict(shop, -1.5)).toBe('blocked-by-building');
-        expect(findConflict(shop, -1.9)).toBe('no-pedestrian-passage');
-        expect(findConflict(shop, -2.1)).toBeNull();
-        expect(findConflict(shop, -30)).toBeNull();
+        expect(findConflict(center, -3.4)).toBe('blocked-by-building');
+        expect(findConflict(center, -3.8)).toBe('no-pedestrian-passage');
+        expect(findConflict(center, -4)).toBeNull();
+        expect(findConflict(center, -30)).toBeNull();
     });
 
     it('protects the parking of a larger site', () => {
@@ -49,35 +46,29 @@ describe('territory rules', () => {
         expect(findConflict(center, -1.5)).toBe('blocked-by-building');
     });
 
-    it('protects a parking without a building', () => {
-        expect(findConflict(createObject('parking-lot'), 0)).toBe(
-            'blocked-by-site',
-        );
-    });
-
     it('lets roads take landscaping and the ends of paths', () => {
-        for (const kind of ['round-tree', 'bench', 'footpath'] as const) {
+        for (const kind of ['round-tree', 'street-lamp', 'footpath'] as const) {
             expect(findConflict(createObject(kind), 0), kind).toBeNull();
         }
     });
 
     it('protects a building beside the transition to a wider road', () => {
-        // The wide road ends before the shop, and its taper passes the shop.
-        const shop = createObject('shop');
+        // The wide road ends before the center, and its taper passes it.
+        const center = createObject('medical-center');
         const roads = (profile: RoadProfile): RoadNetwork =>
             (
                 [
-                    [-30, 3, 'two-lane'],
-                    [3, 20, profile],
+                    [-30, 5.8, 'two-lane'],
+                    [5.8, 23, profile],
                 ] as const
             ).reduce<RoadNetwork>((network, [start, end, roadProfile]) => {
                 const result = insertRoadSegment(
                     network,
                     network.nodes.find(({ point }) => point.x === start)?.id ??
                         null,
-                    { x: start, z: -2.1 },
+                    { x: start, z: -4 },
                     null,
-                    { x: end, z: -2.1 },
+                    { x: end, z: -4 },
                     roadProfile,
                 );
                 if (!result.success) throw new Error(result.error);
@@ -91,18 +82,18 @@ describe('territory rules', () => {
         );
 
         expect(
-            findTerritoryConflict(before, after, changed, [shop])?.reason,
+            findTerritoryConflict(before, after, changed, [center])?.reason,
         ).toBe('blocked-by-building');
     });
 
     it('ignores a conflict that existed before', () => {
-        const shop = createObject('shop');
-        const network = build(createRoadNetwork(), -1.5).network;
-        const changed = build(network, -4, 'two-lane');
+        const center = createObject('medical-center');
+        const network = build(createRoadNetwork(), -3.4).network;
+        const changed = build(network, -5.9, 'two-lane');
 
         expect(
             findTerritoryConflict(network, changed.network, changed.segments, [
-                shop,
+                center,
             ]),
         ).toBeNull();
     });

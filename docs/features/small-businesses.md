@@ -90,11 +90,6 @@ rows.
 Buildings of the same kind have different appearances and do not face each other.
 Visitors from the highway park at all of them.
 
-## Pine Creek
-
-A pharmacy stands behind the water tower, and `store-access` reaches the front
-parking through its direct driveway.
-
 ## Limitations
 
 - The sites get no [emergency calls](./emergency-vehicles.md).

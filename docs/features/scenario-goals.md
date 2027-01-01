@@ -25,7 +25,7 @@ A traffic reset clears the completed trips, because it removes all vehicles, but
 not reached goals.
 "Restart scenario" starts from the original roads and clears both.
 
-Pine Creek has no goals.
+New Town has no goals.
 A scenario file can define them, such as the North Village map of the automated
 tests with 125 completed trips and at least 80% flow.
 

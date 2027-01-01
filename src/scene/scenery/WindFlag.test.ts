@@ -52,7 +52,7 @@ describe('flag movement', () => {
         expect(getSceneryFlagpole('medical-center')).toEqual([
             0.45, 1.05, 1.12,
         ]);
-        expect(getSceneryFlagpole('cottage')).toBeNull();
+        expect(getSceneryFlagpole('pharmacy')).toBeNull();
         expect(getSceneryFlagMount('medical-center')).toBe('hanging');
         expect(getSceneryFlagMount('police-station')).toBe('pole');
         expect(getSceneryFlagMount('fire-station-complex')).toBe('pole');

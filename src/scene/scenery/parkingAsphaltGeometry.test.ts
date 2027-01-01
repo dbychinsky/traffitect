@@ -11,10 +11,7 @@ const PARKING_KINDS: readonly SceneryKind[] = [
     'department-store',
     'fire-station-complex',
     'medical-center',
-    'parking-lot',
-    'parking-entrance',
     'police-station',
-    'shop-forecourt',
     'station-apron',
     'driveway',
 ];
@@ -71,14 +68,8 @@ describe('parking asphalt surfaces', () => {
                     expect(geometry.boundingSphere).toEqual(
                         original.levels[level].boundingSphere,
                     );
-                    if (kind !== 'parking-entrance') {
-                        for (
-                            let index = 0;
-                            index < positions.count;
-                            index += 1
-                        ) {
-                            expect(positions.getY(index)).toBeLessThan(0.04);
-                        }
+                    for (let index = 0; index < positions.count; index += 1) {
+                        expect(positions.getY(index)).toBeLessThan(0.04);
                     }
                 }
             }
@@ -86,6 +77,6 @@ describe('parking asphalt surfaces', () => {
     );
 
     it('does not add asphalt to unrelated scenery', () => {
-        expect(getSceneryAsphaltModel('cottage', 0)).toBeNull();
+        expect(getSceneryAsphaltModel('round-tree', 0)).toBeNull();
     });
 });

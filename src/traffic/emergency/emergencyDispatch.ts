@@ -240,7 +240,7 @@ export class EmergencyDispatch {
         /** A patrol keeps away from parking entrances. */
         private readonly scenery: readonly SceneryObject[],
     ) {
-        this.patrolPoints = resolvePatrolPoints(network, graph, scenery);
+        this.patrolPoints = resolvePatrolPoints(network, graph);
         this.reset();
     }
 
@@ -248,7 +248,7 @@ export class EmergencyDispatch {
     updateNetwork(network: RoadNetwork, graph: LaneGraph): void {
         this.network = network;
         this.graph = graph;
-        this.patrolPoints = resolvePatrolPoints(network, graph, this.scenery);
+        this.patrolPoints = resolvePatrolPoints(network, graph);
         for (const state of this.states) {
             if (state.phase !== 'leaving-site') continue;
             state.phase = 'parked';

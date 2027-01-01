@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ScenarioDefinition } from '#/gameplay/scenarioDefinition';
 import { NEW_TOWN } from '#/gameplay/newTown';
-import { PINE_CREEK } from '#/gameplay/pineCreek';
 import { resolveAddresses } from '#/scenery/addresses';
 import { resolveEmergencyVehicles } from '#/scenery/emergencyVehicles';
 import { resolveParkingPlaces, type ParkingPose } from '#/scenery/parking';
@@ -190,7 +189,6 @@ describe('traffic beside the road', () => {
     it.each([
         ['New Town', NEW_TOWN, 1, 4, 100],
         ['New Town', NEW_TOWN, 2, 9, 150],
-        ['Pine Creek', PINE_CREEK, 1, 7, 75],
     ])(
         'never drives through another vehicle in %s (%#)',
         (_name, scenario, interval, seed, seconds) => {

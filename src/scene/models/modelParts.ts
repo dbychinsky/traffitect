@@ -31,8 +31,8 @@ export interface HullLevel {
 /** Share of the smallest side that a block edge is rounded by. */
 const BEVEL_SHARE: number = 0.28;
 const MAXIMUM_BEVEL: number = 0.022;
-/** Splits of the faces of a leaf ball at the two closer detail levels. */
-const FOLIAGE_SUBDIVISIONS: readonly [number, number] = [3, 1];
+/** Size from which the faces of a leaf ball are split once. */
+const SPLIT_FOLIAGE_SIZE: number = 0.34;
 /** Brightness of the lowest vertices, which imitates soft contact shading. */
 const BASE_SHADE: number = 0.72;
 /** Share of the model height over which the contact shading fades out. */
@@ -304,8 +304,8 @@ export function blob(
 }
 
 /**
- * Creates a ball for the leaves of a tree or a shrub. Crowns are large round
- * shapes, so they need more faces than other balls to look round.
+ * Creates a ball below the leaves of a tree or a shrub. The leaves hide its
+ * edges, so it has few faces.
  */
 export function foliage(
     color: string,
@@ -317,7 +317,10 @@ export function foliage(
     return createBall(
         detailLevel === 2
             ? createUnitBall(Math.max(...size))
-            : new IcosahedronGeometry(0.5, FOLIAGE_SUBDIVISIONS[detailLevel]),
+            : new IcosahedronGeometry(
+                  0.5,
+                  Math.max(...size) < SPLIT_FOLIAGE_SIZE ? 0 : 1,
+              ),
         color,
         size,
         center,

@@ -113,11 +113,10 @@ The [map file](./map-files.md) format did not change.
 They are ordinary scenery kinds, so they are drawn as instanced meshes with
 [levels of detail](../architecture/level-of-detail.md).
 
-New Town has about 870 generated objects, about 110 of them pieces of hedge, and
-Pine Creek about 1,790.
-Tests limit these numbers.
-On the development machine, an update takes about 10 ms in New Town and 45 ms in
-Pine Creek. It runs only when roads, depots, or scenery change.
+New Town has about 870 generated objects, about 110 of them pieces of hedge.
+A test limits this number.
+A map without buildings gets no greenery.
+On the development machine, an update takes about 10 ms in New Town. It runs only when roads, depots, or scenery change.
 
 ## Add a site
 
@@ -154,4 +153,5 @@ neighbours.
   `landNoise.ts` provides the repeatable noise.
 - `src/scene/groundMaterial.ts` shades the common ground.
 - `src/state/roadConstructionValidation.ts` applies the rules to road previews.
-- `src/scene/scenery/streetFurniture.ts` draws benches, lamps, and flower beds.
+- `src/scene/scenery/streetFurniture.ts` draws benches and lamps, and
+  `plantGeometry.ts` draws trees, shrubs, and hedges.

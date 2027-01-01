@@ -100,7 +100,7 @@ reflection of the sun.
 
 ## Performance
 
-Measured on the first Pine Creek map, which was replaced later, with 23 paused vehicles at the same simulation time and
+Measured on a former map, the first version of Pine Creek, with 23 paused vehicles at the same simulation time and
 with the same cameras, 1920 × 1080, without a frame rate limit, in headless
 Chromium on an NVIDIA GeForce GT 730.
 Draw calls and triangles include the shadow pass.
@@ -121,7 +121,7 @@ The values before the change belong to commit `d15677f`.
   limit.
   At most 0.22% of the pixels changed clearly.
 
-With transitions, on the current Pine Creek map with a limit of 60 FPS and
+With transitions, on the former Pine Creek map with a limit of 60 FPS and
 1500 × 1000 pixels:
 
 - Zooming across all levels keeps an average frame of 16.7 to 16.8 ms, and at

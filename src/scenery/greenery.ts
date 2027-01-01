@@ -50,15 +50,6 @@ const LAMP_INTERVAL: number = 4;
 /** Streets farther from the last building have no trees of their own. */
 const STREET_TREE_REACH: number = 5;
 
-/** Kinds of homes, whose streets have no decorated lamps. */
-const UNLIT_KINDS: ReadonlySet<SceneryKind> = new Set([
-    'bungalow',
-    'cottage',
-    'family-house',
-    // The store lights its own front.
-    'grocery-store',
-]);
-
 /** Sizes of the patches with more and with less greenery. */
 const PATCH_SIZE: number = 6.5;
 const SPECIES_SIZE: number = 11;
@@ -190,10 +181,11 @@ function plantStreetSlot(
 ): void {
     const cell: TownCell | undefined = land.getCell(point);
     if (cell === undefined || cell.distance > STREET_TREE_REACH) return;
+    // The grocery store lights its own front.
     const isLamp: boolean =
         (((number + (side === 1 ? 2 : 0)) % LAMP_INTERVAL) + LAMP_INTERVAL) %
             LAMP_INTERVAL ===
-            0 && !UNLIT_KINDS.has(cell.nearestKind);
+            0 && cell.nearestKind !== 'grocery-store';
     if (!isLamp && getNoise(`${id}:gap`) < STREET_GAP_SHARE) return;
 
     const [nearest, farthest] = STREET_SETBACKS;

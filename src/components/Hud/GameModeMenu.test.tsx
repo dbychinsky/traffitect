@@ -26,12 +26,11 @@ describe('GameModeMenu', () => {
     it('loads bundled scenarios directly without confirmation', async () => {
         const confirm = vi.spyOn(window, 'confirm');
         render(<TestMenu />);
-        expect(screen.getByRole('button', { name: 'New Town' })).toBeVisible();
-        fireEvent.click(screen.getByRole('button', { name: 'Pine Creek' }));
-        expect(useLoadingStore.getState().message).toBe('Loading Pine Creek…');
+        fireEvent.click(screen.getByRole('button', { name: 'New Town' }));
+        expect(useLoadingStore.getState().message).toBe('Loading New Town…');
         await waitFor(() =>
             expect(
-                screen.getByRole('button', { name: 'Game mode: Pine Creek' }),
+                screen.getByRole('button', { name: 'Game mode: New Town' }),
             ).toBeInTheDocument(),
         );
         expect(confirm).not.toHaveBeenCalled();

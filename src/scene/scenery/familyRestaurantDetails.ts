@@ -8,6 +8,7 @@ import {
     paint,
 } from '#/scene/models/modelParts';
 import { createPanel } from '#/scene/scenery/groundGeometry';
+import { createPottedPlant } from '#/scene/scenery/plantGeometry';
 import { createLettering } from '#/scene/scenery/signLettering';
 import type { BusinessArea } from '#/scenery/localBusinessLayout';
 import { sceneColors } from '#/shared/theme/colors';
@@ -428,12 +429,8 @@ export function createRestaurantEntranceDetails(
                 'y',
             ),
         ),
-        ...[pathX - 0.65, pathX + 1.5].map((x) =>
-            box(
-                sceneColors.foliageDark,
-                [0.14, 0.07, 0.14],
-                [x, 0.21, front - 0.22],
-            ),
+        ...[pathX - 0.65, pathX + 1.5].flatMap((x) =>
+            createPottedPlant([x, 0.23, front - 0.22], [0.18, 0.15, 0.18]),
         ),
     ];
 }

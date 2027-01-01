@@ -57,7 +57,7 @@ Road network JSON without the header is still accepted, because earlier versions
 copied networks in that form.
 
 The bundled map is such a file, and its content is not defined in code:
-[`pine-creek.json`](../../src/gameplay/scenarios/pine-creek.json).
+[`new-town.json`](../../src/gameplay/scenarios/new-town.json).
 
 Some optional fields were added later, and files without them stay valid:
 
@@ -66,7 +66,7 @@ Some optional fields were added later, and files without them stay valid:
   steps of 5.
   Without it, the road profile sets the limit.
 - `isTurningCircle` of a road segment is `true` for a part of a
-  [turning circle](./pine-creek.md#turning-circles).
+  [turning circle](./road-editor.md#turning-circles).
 - `parkingIds` of a traffic location lists the scenery objects where its cars
   park.
   The IDs must be unique, and an ID of a removed object has no effect.
@@ -75,13 +75,13 @@ Some optional fields were added later, and files without them stay valid:
 
 Each object in `scenery` has these fields:
 
-| Field             | Value                                                         |
-| ----------------- | ------------------------------------------------------------- |
-| `id`              | Unique text                                                   |
-| `kind`            | A name from `SCENERY_KINDS`, such as `cottage` or `warehouse` |
-| `position`        | Centre of the object, with `x` and `z`                        |
-| `rotationRadians` | Rotation; at zero, the front faces negative z                 |
-| `variant`         | Optional; the number of the appearance, 0 by default          |
+| Field             | Value                                                      |
+| ----------------- | ---------------------------------------------------------- |
+| `id`              | Unique text                                                |
+| `kind`            | A name from `SCENERY_KINDS`, such as `pharmacy` or `hedge` |
+| `position`        | Centre of the object, with `x` and `z`                     |
+| `rotationRadians` | Rotation; at zero, the front faces negative z              |
+| `variant`         | Optional; the number of the appearance, 0 by default       |
 
 [`scenery.ts`](../../src/scenery/scenery.ts) defines the category, the bounds,
 and the number of variants of each kind.
@@ -90,7 +90,10 @@ Objects may overlap roads and each other.
 Files without `scenery` were saved by earlier versions and contain none.
 
 The object `id` identifies one instance in the map.
-Its `kind` identifies a model in the asset gallery with the ID `scenery-<kind>`.
+Its `kind` identifies a model.
+The asset gallery shows it with the ID `scenery-<kind>`.
+Kinds that the game had earlier, such as homes, are left out when a file is opened;
+the rest of the map loads normally.
 Several instances can use the same kind.
 To remove an object, remove its entry from `scenery`.
 To replace it, change `kind` and select a valid `variant`, retaining the instance

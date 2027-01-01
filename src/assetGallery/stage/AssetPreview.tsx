@@ -4,7 +4,6 @@ import type { AssetPreviewOptions } from '#/assetGallery/stage/assetPreviewOptio
 import { RoadPreview, RoadsidePreview } from '#/assetGallery/stage/RoadPreview';
 import { SignPreview } from '#/assetGallery/stage/SignPreview';
 import { VehiclePreview } from '#/assetGallery/stage/VehiclePreview';
-import { WideningPreview } from '#/assetGallery/stage/WideningPreview';
 import type { LodModel } from '#/scene/lod/lodModel';
 import { miniatureMaterial } from '#/scene/models/modelParts';
 import { parkingAsphaltMaterial } from '#/scene/scenery/parkingAsphaltMaterial';
@@ -44,13 +43,6 @@ export function AssetPreview({
             return <SignalPreview indication={model.indication} />;
         case 'vehicle':
             return <VehiclePreview model={model} options={options} />;
-        case 'widening':
-            return (
-                <WideningPreview
-                    createConcept={model.createConcept}
-                    isPathVisible={options.variant === 1}
-                />
-            );
         case 'work-zone':
             return <WorkZoneObjectModel kind={model.object} />;
     }

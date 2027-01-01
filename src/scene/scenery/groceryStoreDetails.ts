@@ -7,6 +7,7 @@ import {
 } from '#/scene/models/modelParts';
 import { createLettering } from '#/scene/scenery/signLettering';
 import { flat } from '#/scene/scenery/groundGeometry';
+import { createPottedPlant } from '#/scene/scenery/plantGeometry';
 import type { BusinessArea } from '#/scenery/localBusinessLayout';
 import { sceneColors } from '#/shared/theme/colors';
 
@@ -265,13 +266,9 @@ export function createGroceryEntranceYard(
                 10,
                 'y',
             ),
-            cylinder(
-                sceneColors.foliageDark,
-                0.072,
-                0.05,
+            ...createPottedPlant(
                 [x, 0.18, walk.front + 0.14],
-                10,
-                'y',
+                [0.17, 0.1, 0.17],
             ),
             ...[-0.03, 0.03].map((offset) =>
                 box(
