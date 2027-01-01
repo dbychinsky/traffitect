@@ -404,14 +404,15 @@ right-hand lane direction supplied by the LaneGraph.
 
 At multi-road junctions, automatic narrowing may assign excess incoming
 through lanes to safe turns when fewer receiving lanes are available.
-The assignment is used only if effective connections still provide a safe turn
-and preserve access to every previously reachable receiving lane.
+The assignment is used only if every lane that stops going straight keeps a
+safe turn, and another lane of the same approach still leads into its receiving
+lane.
 The check includes manual lane movement settings.
-If an assignment is unsafe or loses access, the original automatic connections
-remain in place.
+If an assignment fails the check, or too few lanes have a turn, the original
+automatic connections remain in place and the lanes merge.
 Manual Lane Connector candidates remain available independently of narrowing.
-This check does not count on [lane changes](#lane-changes-in-a-route), so some
-otherwise plausible narrowing assignments must be skipped.
+A vehicle that starts in a lane that only turns cannot drive straight on unless
+it [changes lanes](#lane-changes-in-a-route) before the junction.
 
 Curved lane connections are checked against the rendered pavement before they
 become routable.

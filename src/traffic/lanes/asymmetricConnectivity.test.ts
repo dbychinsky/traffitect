@@ -23,6 +23,7 @@ import {
     type PhysicalLane,
     type PhysicalLaneConnectivity,
 } from '#/traffic/lanes/laneGraph';
+import { resolvePhysicalLaneConnections } from '#/traffic/lanes/laneConnectivity';
 import type { LaneMovementConfiguration } from '#/traffic/lanes/laneMovementConfiguration';
 import {
     getLaneEndTangent,
@@ -167,21 +168,7 @@ function expectAutomaticPolicy(
                 ).toHaveLength(1);
             }
         } else {
-            // Lanes beside a lane that only turns right keep their order.
-            const turnOnlyRight: number = lanes.filter(
-                (lane) =>
-                    lane.segmentId === source.segmentId &&
-                    lane.direction === source.direction &&
-                    lane.index < source.index &&
-                    !connections.some(
-                        (other) =>
-                            other.sourceLaneId === lane.id &&
-                            other.movement === 'straight',
-                    ),
-            ).length;
-            expect(target.index).toBe(
-                Math.min(source.index - turnOnlyRight, targetCount - 1),
-            );
+            expect(target.index).toBe(Math.min(source.index, targetCount - 1));
         }
     }
 }
@@ -613,7 +600,7 @@ describe('asymmetric junction lane connectivity', () => {
 
     it.each([
         ['asymmetric-t-junction', 7],
-        ['mixed-four-way', 12],
+        ['mixed-four-way', 11],
         ['angled-four-way', 14],
     ])(
         'builds a valid trajectory for every automatic connection of %s',
@@ -750,8 +737,9 @@ describe('asymmetric junction lane connectivity', () => {
         );
 
         expect(rejectedIds.size).toBeGreaterThan(0);
+        // Without a safe turn, no lane stops going straight.
         expect(result.automaticConnections).toEqual(
-            connected.automaticConnections,
+            resolvePhysicalLaneConnections(connected.lanes).connections,
         );
 
         for (const trajectory of result.trajectories) {
@@ -783,7 +771,7 @@ describe('asymmetric junction lane connectivity', () => {
         });
 
         expect(result.automaticConnections).toEqual(
-            connected.automaticConnections,
+            resolvePhysicalLaneConnections(connected.lanes).connections,
         );
         expect(result.candidateConnections).toEqual([]);
         expect(result.trajectories).toEqual([]);

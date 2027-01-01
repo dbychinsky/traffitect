@@ -1,10 +1,38 @@
 import { describe, expect, it } from 'vitest';
+import type { RoadProfile } from '#/roads/model';
+import type { RoadNetwork } from '#/roads/network';
 import { NARROWING_JUNCTION_NETWORK } from '#/traffic/lanes/narrowingJunction.fixture';
 import { resolveAutomaticNarrowing } from '#/traffic/lanes/automaticNarrowing';
 import { resolvePhysicalLaneConnections } from '#/traffic/lanes/laneConnectivity';
 import { buildLaneGraph } from '#/traffic/lanes/laneGraph';
 import { findShortestRoute } from '#/traffic/routing/routeFinder';
 import { generateAutomaticSignalProgram } from '#/traffic/signals/trafficSignalProgram';
+
+/** A crossing that three lanes of the west road approach. */
+function createWideCrossing(profileAhead: RoadProfile): RoadNetwork {
+    const road = (
+        id: string,
+        startNodeId: string,
+        endNodeId: string,
+        profile: RoadProfile,
+    ) => ({ id, startNodeId, endNodeId, profile });
+
+    return {
+        nodes: [
+            { id: 'center', point: { x: 0, z: 0 } },
+            { id: 'west', point: { x: -30, z: 0 } },
+            { id: 'east', point: { x: 30, z: 0 } },
+            { id: 'north', point: { x: 0, z: 30 } },
+            { id: 'south', point: { x: 0, z: -30 } },
+        ],
+        segments: [
+            road('west', 'west', 'center', 'asymmetric-3-forward-2-backward'),
+            road('east', 'center', 'east', profileAhead),
+            road('north', 'center', 'north', 'two-lane'),
+            road('south', 'center', 'south', 'two-lane'),
+        ],
+    };
+}
 
 describe('automatic narrowing', () => {
     it('narrows when a safe alternative route preserves the receiving lane', () => {
@@ -58,6 +86,29 @@ describe('automatic narrowing', () => {
                 .success,
         ).toBe(true);
     });
+
+    it.each<[RoadProfile, readonly string[]]>([
+        ['two-lane', ['right', 'straight', 'left']],
+        ['four-lane', ['right,straight', 'straight', 'left']],
+    ])(
+        'sends only as many of three lanes straight as a %s road ahead has',
+        (profileAhead, expectedMovements) => {
+            const graph = buildLaneGraph(createWideCrossing(profileAhead));
+
+            expect(
+                [0, 1, 2].map((index) =>
+                    graph.connections
+                        .filter(
+                            ({ sourceLaneId }) =>
+                                sourceLaneId === `west:forward:${index}`,
+                        )
+                        .map(({ movement }) => movement)
+                        .sort()
+                        .join(),
+                ),
+            ).toEqual(expectedMovements);
+        },
+    );
 
     it('applies a safe narrowing assignment when connectivity is preserved', () => {
         const graph = buildLaneGraph(NARROWING_JUNCTION_NETWORK);

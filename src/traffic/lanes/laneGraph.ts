@@ -519,6 +519,9 @@ function preservesNarrowingConnectivity(
         proposed,
     ).connections.filter((connection) => safeIds.has(connection.id));
     const afterIds = new Set(after.map((connection) => connection.id));
+    const segmentByLaneId = new Map(
+        lanes.map((lane) => [lane.id, lane.segmentId]),
+    );
     return removed
         .filter((connection) =>
             before.some((item) => item.id === connection.id),
@@ -532,32 +535,15 @@ function preservesNarrowingConnectivity(
                         item.nodeId === connection.nodeId &&
                         item.movement !== 'straight',
                 ) &&
-                canReachLane(
-                    connection.sourceLaneId,
-                    connection.targetLaneId,
-                    after,
+                // A lane beside it still leads into the receiving lane.
+                after.some(
+                    (item) =>
+                        item.targetLaneId === connection.targetLaneId &&
+                        item.nodeId === connection.nodeId &&
+                        segmentByLaneId.get(item.sourceLaneId) ===
+                            segmentByLaneId.get(connection.sourceLaneId),
                 ),
         );
-}
-
-function canReachLane(
-    sourceLaneId: LaneId,
-    targetLaneId: LaneId,
-    connections: readonly LaneConnection[],
-): boolean {
-    const visited = new Set<LaneId>([sourceLaneId]);
-    const pending: LaneId[] = [sourceLaneId];
-    for (let index = 0; index < pending.length; index += 1) {
-        for (const connection of connections) {
-            if (connection.sourceLaneId !== pending[index]) continue;
-            if (connection.targetLaneId === targetLaneId) return true;
-            if (!visited.has(connection.targetLaneId)) {
-                visited.add(connection.targetLaneId);
-                pending.push(connection.targetLaneId);
-            }
-        }
-    }
-    return false;
 }
 
 function resolveEffectiveLaneConnections(

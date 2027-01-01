@@ -732,7 +732,8 @@ describe('vehicle intersection stress scenarios', () => {
                 ),
             ]),
         );
-        const sourceLane: string = 'one-way-road:forward:0';
+        // The outer lane only turns, because one lane continues.
+        const sourceLane: string = 'one-way-road:forward:1';
         const targetLane: string = 'curved-road:forward:0';
         const route: VehicleRoute = createCrossingRoute(
             graph,

@@ -177,7 +177,24 @@ describe('automatic traffic signal audit fixtures', () => {
             ([name]) => name === 'mixed profile crossing',
         );
         if (fixture === undefined) throw new Error('Expected mixed fixture.');
-        const graph = buildLaneGraph(fixture[1]);
+        // The player keeps the inner lane going straight into the one lane.
+        const graph = buildLaneGraph({
+            ...fixture[1],
+            markingConfiguration: {
+                crosswalks: [],
+                laneMovements: [
+                    {
+                        nodeId: 'center',
+                        segmentId: 'west-road',
+                        direction: 'forward',
+                        laneIndex: 1,
+                        mode: 'custom',
+                        allowedMovements: ['straight', 'left'],
+                        arrowVisibility: 'visible',
+                    },
+                ],
+            },
+        });
         const result = generateAutomaticSignalProgram(graph, 'center');
         if (!result.success) throw new Error('Expected signal program.');
         const lanesById = new Map(graph.lanes.map((lane) => [lane.id, lane]));
