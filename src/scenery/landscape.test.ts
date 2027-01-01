@@ -24,7 +24,7 @@ const { initialNetwork, initialScenery } = NEW_TOWN;
 
 describe('resolveLandscape', () => {
     it.each([
-        ['New Town', NEW_TOWN, 850],
+        ['New Town', NEW_TOWN, 950],
         ['Pine Creek', PINE_CREEK, 2000],
     ] as const)(
         'keeps every object of %s and adds greenery',

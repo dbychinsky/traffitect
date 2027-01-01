@@ -22,10 +22,13 @@ import {
  */
 
 /** An item with the free radius around it. A crown can hang over a path. */
-export type GreeneryItem = 'hedge' | 'shrub' | 'street-lamp' | 'tree';
+export type GreeneryItem =
+    'hedge' | 'lawn-tree' | 'shrub' | 'street-lamp' | 'tree';
 
 export const ITEM_RADII: Readonly<Record<GreeneryItem, number>> = {
     hedge: 0.2,
+    // It fits between two driveways, and its crown hangs over their edges.
+    'lawn-tree': 0.21,
     shrub: 0.16,
     'street-lamp': 0.12,
     tree: 0.32,
@@ -96,12 +99,6 @@ export function plantStreets(
     isClaimed: (point: RoadPoint) => boolean = () => false,
 ): void {
     const visited: Set<string> = new Set();
-    // A composed row keeps its trees and lamps, but no scattered shrubs.
-    const placeOutsideRows: PlaceItem = (object, item) =>
-        item === 'shrub' && isClaimed(object.position)
-            ? false
-            : place(object, item);
-
     for (const { pathPoints, profile } of layout.sections) {
         const edge: number =
             getRoadMaximumPavementOffset(profile) + SIDEWALK_WIDTH;
@@ -117,7 +114,8 @@ export function plantStreets(
                     plantStreetSlot(
                         { ...slot, edge, id, side },
                         land,
-                        placeOutsideRows,
+                        place,
+                        isClaimed,
                     );
                 }
             }
@@ -188,6 +186,7 @@ function plantStreetSlot(
     }: StreetSlot & { readonly edge: number; readonly side: -1 | 1 },
     land: UsedLand,
     place: PlaceItem,
+    isClaimed: (point: RoadPoint) => boolean,
 ): void {
     const cell: TownCell | undefined = land.getCell(point);
     if (cell === undefined || cell.distance > STREET_TREE_REACH) return;
@@ -227,7 +226,11 @@ function plantStreetSlot(
         return;
     }
 
-    const item: GreeneryItem = getNoise(`${id}:item`) < 0.72 ? 'tree' : 'shrub';
+    // A composed row has no scattered shrubs, so a tree takes their place.
+    const item: GreeneryItem =
+        getNoise(`${id}:item`) < 0.72 || isClaimed(getPosition(0, farthest))
+            ? 'tree'
+            : 'shrub';
     const kind: SceneryKind =
         item === 'tree' ? getTreeKind(id, point, 0) : 'shrub';
     tryPlaces((attempt) => {

@@ -58,6 +58,26 @@ const FRONT_GROUP: readonly Member[] = [
     ['shrub', -0.22, 0.02],
     ['shrub', 0.22, -0.02],
 ];
+/** Sites whose front lawn has trees, also without neighbours. */
+const LAWN_KINDS: ReadonlySet<SceneryKind> = new Set([
+    ...ROW_KINDS,
+    'medical-center',
+    'police-station',
+]);
+/** Depth of a lawn on both sides of the front edge of a site. */
+const LAWN_RANGE: readonly [front: number, back: number] = [-1.05, 0.95];
+/** Distances between two trees on a lawn. */
+const LAWN_TREE_GAPS: readonly [shortest: number, longest: number] = [0.8, 1.5];
+/** The next place after one without room. */
+const LAWN_STEP: number = 0.2;
+/** Depths at which a tree looks for room. */
+const LAWN_ATTEMPTS: number = 8;
+/** Places for the shrubs beside a tree. */
+const LAWN_SHRUBS: readonly (readonly [x: number, z: number])[] = [
+    [0.5, 0.08],
+    [-0.42, 0.3],
+];
+
 /** Where the hedge meets the belt. */
 const END_GROUP: readonly Member[] = [
     ['tree', 0, 0.3],
@@ -128,7 +148,7 @@ export function plantRows(
             object,
             area: {
                 back: used.back + BELT_DEPTH,
-                front,
+                front: front + LAWN_RANGE[0],
                 left: left - OUTER_MARGIN,
                 right: right + OUTER_MARGIN,
             },
@@ -235,6 +255,78 @@ function plantBoundary(
         );
     }
     plantGroup(object, `${id}:end`, x, back, END_GROUP, place, 0.08);
+}
+
+/**
+ * Plants the lawns between the sidewalk and the sites. Driveways and walks
+ * divide them, so a tree stands wherever the next one has room.
+ */
+export function plantLawns(
+    scenery: readonly SceneryObject[],
+    place: PlaceItem,
+): void {
+    for (const object of scenery) {
+        if (!LAWN_KINDS.has(object.kind)) continue;
+        const { left, right } = getBounds(
+            object,
+            getUsedPolygons(object).flat(),
+        );
+        const { centerZ = 0, depth } = getSceneryFootprint(object);
+        const front: number = centerZ - depth / 2;
+        const [shortest, longest] = LAWN_TREE_GAPS;
+        const end: number = right + OUTER_MARGIN;
+
+        for (let x: number = left - OUTER_MARGIN; x <= end;) {
+            // The name follows the place, so a change nearby does not spread.
+            const id: string = `lawn:${object.id}:${Math.round(x / LAWN_STEP)}`;
+            x += plantLawnTree(object, id, x, front, place)
+                ? shortest + getNoise(`${id}:gap`) * (longest - shortest)
+                : LAWN_STEP;
+        }
+    }
+}
+
+/** Plants a tree with its shrubs, and returns whether it has room. */
+function plantLawnTree(
+    object: SceneryObject,
+    id: string,
+    x: number,
+    front: number,
+    place: PlaceItem,
+): boolean {
+    const [nearest, farthest] = LAWN_RANGE;
+    let trunk: number | null = null;
+    const first: number = getNoise(`${id}:z`);
+    for (let attempt: number = 0; attempt < LAWN_ATTEMPTS; attempt += 1) {
+        // Every try is at another depth, and together they cover the lawn.
+        const share: number = (first + attempt / LAWN_ATTEMPTS) % 1;
+        const z: number = front + nearest + share * (farthest - nearest);
+        const position: RoadPoint = toMapPoint(object, x, z);
+        const isPlaced: boolean = place(
+            createObject(id, getTreeKind(id, position, 0), position),
+            'lawn-tree',
+        );
+        if (isPlaced) {
+            trunk = z;
+            break;
+        }
+    }
+    if (trunk === null) return false;
+
+    for (const [index, [dx, dz]] of LAWN_SHRUBS.entries()) {
+        const shrubId: string = `${id}:shrub:${index}`;
+        if (getNoise(`${shrubId}:left-out`) < 0.4) continue;
+        place(
+            createObject(
+                shrubId,
+                'shrub',
+                toMapPoint(object, x + dx, trunk + dz),
+            ),
+            'shrub',
+        );
+    }
+
+    return true;
 }
 
 /** Closes the back of a site with overlapping groups of trees. */

@@ -82,14 +82,18 @@ An object without a described site covers its whole footprint.
 3. `plantStreets` follows the roads near buildings with informal trees and
    shrubs. Distances, setbacks, and gaps vary.
    Shopping streets also have street lamps; homes and grocery stores do not.
-4. `plantBlocks` fills the open land in cells of 2 by 2 units with single trees,
+4. `plantLawns` plants the lawns between the sidewalk and the shops and services.
+   It walks along each front and puts a tree wherever one has room between the
+   driveways and the walks, with shrubs only beside a tree.
+   The crowns can hang over the edge of a driveway.
+5. `plantBlocks` fills the open land in cells of 2 by 2 units with single trees,
    trees with shrubs, shrubs, and copses.
    Smooth noise decides where groups are frequent and where a lawn stays open.
    Land between two sites is planted more often.
    Outside of the blocks only groves continue, and they end 13 units from the last
    building.
 
-Steps 3 and 4 scatter no shrubs on the ground of a row, which step 2 composed.
+Steps 3 and 5 scatter no shrubs on the ground of a row, which step 2 composed.
 
 An item needs free land around it.
 It keeps away from asphalt, sidewalks, driveways, walks, buildings, and depots,
@@ -109,8 +113,8 @@ The [map file](./map-files.md) format did not change.
 They are ordinary scenery kinds, so they are drawn as instanced meshes with
 [levels of detail](../architecture/level-of-detail.md).
 
-New Town has about 760 generated objects, about 110 of them pieces of hedge, and
-Pine Creek about 1,760.
+New Town has about 870 generated objects, about 110 of them pieces of hedge, and
+Pine Creek about 1,790.
 Tests limit these numbers.
 On the development machine, an update takes about 10 ms in New Town and 45 ms in
 Pine Creek. It runs only when roads, depots, or scenery change.

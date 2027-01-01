@@ -22,7 +22,7 @@ import {
     type GreeneryItem,
     type PlaceItem,
 } from '#/scenery/greenery';
-import { plantRows } from '#/scenery/streetRows';
+import { plantLawns, plantRows } from '#/scenery/streetRows';
 import { getSceneryRole, SIDEWALK_WIDTH } from '#/scenery/territory';
 import { createUsedLand, type UsedLand } from '#/scenery/usedLand';
 
@@ -126,6 +126,7 @@ export function resolveLandscape(
     };
     const isInRow = plantRows(kept, place);
     plantStreets(layout, land, place, isInRow);
+    plantLawns(kept, place);
     plantBlocks(land, place, isInRow);
 
     return [...kept, ...added];

@@ -1,3 +1,4 @@
+import { STATION_APRON_WIDTHS } from '#/scenery/siteGround';
 import { toMapPoint } from '#/roadService/mapPose';
 import { SCENERY_KINDS, type SceneryObject } from '#/scenery/scenery';
 import type { RoadPoint } from '#/roads/model';
@@ -44,7 +45,7 @@ function getDrivewayDimensions(
         case 'parking-entrance':
             return [0, 1.1];
         case 'station-apron':
-            return [0, [3.3, 1.5, 1.25][object.variant]];
+            return [0, STATION_APRON_WIDTHS[object.variant]];
         case 'home-driveway':
             return [0.62, object.variant === 0 ? 0.54 : 1];
         case 'shop-forecourt':

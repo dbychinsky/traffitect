@@ -1,3 +1,4 @@
+import { STATION_APRON_WIDTHS } from '#/scenery/siteGround';
 import {
     BufferAttribute,
     BufferGeometry,
@@ -293,7 +294,7 @@ export function createShopForecourt(): BufferGeometry {
 export function createStationApron(variant: number): BufferGeometry {
     return flat(
         sceneryLot,
-        [[3.3, 1.5, 1.25][variant], 1.48],
+        [STATION_APRON_WIDTHS[variant], 1.48],
         [0, 0.16],
         'detail',
     );

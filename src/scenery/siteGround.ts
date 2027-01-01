@@ -89,6 +89,9 @@ export const MEDICAL_CENTER_GROUND: SiteGround = createMedicalCenterGround();
 export const POLICE_STATION_GROUND: SiteGround = createPoliceStationGround();
 export const SHOPPING_CENTER_GROUND: SiteGround = createShoppingCenterGround();
 
+/** Width of the asphalt of each station apron, which is a driveway. */
+export const STATION_APRON_WIDTHS: readonly number[] = [3.3, 1.5, 1.25];
+
 const GROUNDS: Partial<Record<SceneryKind, readonly SiteGround[]>> = {
     'department-store': [SHOPPING_CENTER_GROUND],
     'family-restaurant': [
@@ -105,6 +108,14 @@ const GROUNDS: Partial<Record<SceneryKind, readonly SiteGround[]>> = {
     'medical-center': [MEDICAL_CENTER_GROUND],
     pharmacy: [getPharmacyGround(BUSINESS_SITES.pharmacy)],
     'police-station': [POLICE_STATION_GROUND],
+    // Lawns begin at the asphalt, which can be narrower than the footprint.
+    'station-apron': STATION_APRON_WIDTHS.map((width) => ({
+        asphalt: [
+            { back: 0.9, front: -0.9, left: -width / 2, right: width / 2 },
+        ],
+        covered: [],
+        entrances: [],
+    })),
 };
 
 /** Returns the ground of a described site with its own planting. */

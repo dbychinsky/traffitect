@@ -10,7 +10,7 @@ import {
     getUsedPolygons,
 } from '#/scenery/siteGround';
 import { getPlantedAreas } from '#/scenery/sitePlanting';
-import { plantRows } from '#/scenery/streetRows';
+import { plantLawns, plantRows } from '#/scenery/streetRows';
 
 const { initialNetwork, initialScenery } = NEW_TOWN;
 
@@ -69,6 +69,44 @@ describe('plantRows', () => {
                 site.id,
             ).toBeGreaterThan(3);
         }
+    });
+});
+
+describe('plantLawns', () => {
+    it('plants trees on both sides of every driveway of Main Street', () => {
+        const trees = resolveLandscape(initialScenery, initialNetwork).filter(
+            ({ kind }) => kind.endsWith('-tree'),
+        );
+
+        for (const driveway of initialScenery.filter(({ id }) =>
+            id.startsWith('apron-'),
+        )) {
+            for (const side of [-1, 1]) {
+                expect(
+                    trees.some(({ position }) => {
+                        const along = side * (position.x - driveway.position.x);
+
+                        return (
+                            along > 0.6 &&
+                            along < 2 &&
+                            Math.abs(position.z - driveway.position.z) < 1.2
+                        );
+                    }),
+                    `${driveway.id}:${side}`,
+                ).toBe(true);
+            }
+        }
+    });
+
+    it('plants a shrub only beside a tree', () => {
+        const plants: SceneryObject[] = [];
+        plantLawns(initialScenery, (object, item) => {
+            if (item === 'lawn-tree') return false;
+            plants.push(object);
+            return true;
+        });
+
+        expect(plants).toEqual([]);
     });
 });
 
