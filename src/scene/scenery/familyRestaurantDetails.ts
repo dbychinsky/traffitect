@@ -8,7 +8,7 @@ import {
     paint,
 } from '#/scene/models/modelParts';
 import { createPanel } from '#/scene/scenery/groundGeometry';
-import { createPottedPlant } from '#/scene/scenery/plantGeometry';
+import { createPottedPlant } from '#/scene/scenery/plants/plantGeometry';
 import { createLettering } from '#/scene/scenery/signLettering';
 import type { BusinessArea } from '#/scenery/localBusinessLayout';
 import { sceneColors } from '#/shared/theme/colors';

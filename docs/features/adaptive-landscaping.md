@@ -154,4 +154,4 @@ neighbours.
 - `src/scene/groundMaterial.ts` shades the common ground.
 - `src/state/roadConstructionValidation.ts` applies the rules to road previews.
 - `src/scene/scenery/streetFurniture.ts` draws benches and lamps, and
-  `plantGeometry.ts` draws trees, shrubs, and hedges.
+  `plants/` draws [trees, shrubs, and hedges](./plants.md).

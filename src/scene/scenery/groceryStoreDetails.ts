@@ -7,7 +7,7 @@ import {
 } from '#/scene/models/modelParts';
 import { createLettering } from '#/scene/scenery/signLettering';
 import { flat } from '#/scene/scenery/groundGeometry';
-import { createPottedPlant } from '#/scene/scenery/plantGeometry';
+import { createPottedPlant } from '#/scene/scenery/plants/plantGeometry';
 import type { BusinessArea } from '#/scenery/localBusinessLayout';
 import { sceneColors } from '#/shared/theme/colors';
 

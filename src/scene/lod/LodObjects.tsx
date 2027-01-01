@@ -6,6 +6,7 @@ import {
     type LodInstances,
     type LodObject,
 } from '#/scene/lod/lodInstances';
+import type { DetailLimits } from '#/scene/lod/detailLevels';
 import { miniatureMaterial } from '#/scene/models/modelParts';
 import {
     disposeResource,
@@ -13,6 +14,8 @@ import {
 } from '#/scene/useResourceDisposal';
 
 interface LodObjectsProps {
+    /** Uses the limits of ordinary models by default. */
+    readonly limits?: DetailLimits;
     /** Uses the shared model material by default. */
     readonly material?: Material;
     readonly name: string;
@@ -26,13 +29,14 @@ interface LodObjectsProps {
  * loop then changes them directly, and only while the camera moves or a level changes.
  */
 export function LodObjects({
+    limits,
     material = miniatureMaterial,
     name,
     objects,
 }: LodObjectsProps): ReactElement {
     const instances: LodInstances = useMemo(
-        () => createLodInstances(objects, { material, name }),
-        [material, name, objects],
+        () => createLodInstances(objects, { limits, material, name }),
+        [limits, material, name, objects],
     );
     useResourceDisposal(instances, disposeResource);
     useFrame(({ camera, size }, deltaSeconds) => {

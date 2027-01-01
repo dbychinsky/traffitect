@@ -12,6 +12,12 @@ import {
     getSceneryAsphaltModel,
     getSceneryScale,
 } from '#/scene/scenery/sceneryGeometry';
+import {
+    getPlantSeasons,
+    getPlantTone,
+    isPlantKind,
+    type PlantKind,
+} from '#/scene/scenery/plants/plantLook';
 import { SCENERY_KINDS, type SceneryKind } from '#/scenery/scenery';
 
 /** Names and gallery categories. A test compares the kinds with the maps. */
@@ -30,9 +36,9 @@ const SCENERY: Readonly<
     'maple-tree': ['Maple', 'nature-trees'],
     'medical-center': ['Medical center', 'buildings-services'],
     pharmacy: ['Pharmacy', 'buildings-commercial'],
-    'pine-tree': ['Pine tree', 'nature-trees'],
+    'pine-tree': ['Conifer', 'nature-trees'],
     'police-station': ['Police station', 'buildings-services'],
-    'round-tree': ['Round tree', 'nature-trees'],
+    'round-tree': ['Broadleaf tree', 'nature-trees'],
     shrub: ['Shrub', 'nature-bushes'],
     hedge: ['Hedge', 'nature-bushes'],
     'station-apron': ['Station apron', 'buildings-grounds'],
@@ -66,6 +72,7 @@ const VIEW_DIRECTIONS: Readonly<
 
 export const sceneryAssets: readonly Asset[] = [
     ...(Object.keys(SCENERY_KINDS) as SceneryKind[]).map((kind): Asset => {
+        if (isPlantKind(kind)) return createPlantAsset(kind);
         const [name, subcategory] = SCENERY[kind];
         const shown: readonly number[] | undefined = SHOWN_VARIANTS[kind];
         const getVariant = (index: number): number =>
@@ -113,3 +120,29 @@ export const sceneryAssets: readonly Asset[] = [
         viewDirection: [0.75, 0.75, -1],
     },
 ];
+
+/** Shows all shapes of a plant in summer, then all of them in autumn. */
+function createPlantAsset(kind: PlantKind): Asset {
+    const [name, subcategory] = SCENERY[kind];
+    const seasons = getPlantSeasons(kind);
+    const { variantCount } = SCENERY_KINDS[kind];
+    const tones = seasons.flatMap((season) =>
+        Array.from({ length: variantCount }, (_, shape) =>
+            getPlantTone(kind, season, shape),
+        ),
+    );
+
+    return {
+        id: `scenery-${kind}`,
+        levels: [0, 1, 2],
+        model: {
+            getModel: (index) => getSceneryModel(kind, index % variantCount),
+            getScale: (index) => getSceneryScale(kind, index % variantCount),
+            getTone: (index) => tones[index],
+            kind: 'plant',
+        },
+        name,
+        subcategory,
+        variantCount: tones.length,
+    };
+}

@@ -13,7 +13,10 @@ import {
 import { createWindow } from '#/scene/scenery/buildingWindows';
 import { createLettering } from '#/scene/scenery/signLettering';
 import { createPanel, flat } from '#/scene/scenery/groundGeometry';
-import { createBush, createPottedPlant } from '#/scene/scenery/plantGeometry';
+import {
+    createBush,
+    createPottedPlant,
+} from '#/scene/scenery/plants/plantGeometry';
 import {
     createAmbulanceSymbol,
     createArrow,
@@ -58,6 +61,7 @@ interface Block {
 const {
     foliageMapleGold: FLOWER_GOLD,
     foliageTrunk: WOOD,
+    leafSpruce: CYPRESS,
     roadCurbFace: JOINT,
     roadCurbTop: CURB,
     roadMarking: LINE,
@@ -66,7 +70,6 @@ const {
     sceneryBrick: BRICK,
     sceneryBrickLight: FLOWER_ROSE,
     sceneryConcrete: CONCRETE,
-    sceneryPineDark: CYPRESS,
     scenerySoil: SOIL,
     sceneryTrim: TRIM,
     serviceMetal: METAL,

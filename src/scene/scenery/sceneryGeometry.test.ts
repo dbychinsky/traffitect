@@ -36,14 +36,16 @@ describe('scenery models', () => {
                 const scale: number = getSceneryScale(kind, variant);
                 expect(getSceneryModel(kind, variant)).toBe(model);
 
-                for (const level of LEVELS) {
-                    const { max, min } = getBounds(model.levels[level]);
+                for (const [level, geometry] of LEVELS.flatMap((item) =>
+                    [model, ...(model.plants ? [model.plants] : [])].map(
+                        ({ levels }) => [item, levels[item]] as const,
+                    ),
+                )) {
+                    const { max, min } = getBounds(geometry);
                     const tolerance: number =
                         level === 0 ? TOLERANCE : SIMPLIFIED_TOLERANCE;
 
-                    expect(model.levels[level].hasAttribute('color')).toBe(
-                        true,
-                    );
+                    expect(geometry.hasAttribute('color')).toBe(true);
                     expect(
                         Math.max(-min.x, max.x) * 2 * scale,
                     ).toBeLessThanOrEqual(footprint.width + tolerance);

@@ -1,4 +1,5 @@
 import {
+    Color,
     Matrix4,
     MeshBasicMaterial,
     PerspectiveCamera,
@@ -66,6 +67,23 @@ describe('createLodInstances', () => {
         expect(getMesh(instances, 'house-0').instanceMatrix.version).toBe(
             version,
         );
+    });
+
+    it('gives every instance its own paint', () => {
+        const house: LodModel = createHouse('house');
+        const paints = [new Color(1, 0, 0), new Color(0, 1, 0)];
+        const instances = create(
+            paints.map((paint, index) => ({
+                ...place(house, 0, index),
+                paint,
+            })),
+        );
+        instances.update(createCamera(20), VIEWPORT_HEIGHT, 0);
+
+        const colors = getMesh(instances, 'house-0').instanceColor;
+        expect(Array.from(colors?.array ?? []).slice(0, 6)).toEqual([
+            1, 0, 0, 0, 1, 0,
+        ]);
     });
 
     it('leaves out objects outside the view but keeps their shadows', () => {

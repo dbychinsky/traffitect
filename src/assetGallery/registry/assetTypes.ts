@@ -1,4 +1,4 @@
-import type { Material } from 'three';
+import type { Color } from 'three';
 import type { LaneUseControlSignType } from '#/roads/laneUseControlSigns';
 import type { RoadNetwork } from '#/roads/network';
 import type { RoadsideTreatment } from '#/roads/roadsideTreatment';
@@ -29,12 +29,6 @@ export interface LaneUseAssetSign {
     readonly type: LaneUseControlSignType;
 }
 
-/** Contains leaves and the material that draws them. */
-export interface AssetFoliage {
-    readonly material: Material;
-    readonly model: LodModel;
-}
-
 /**
  * Tells which existing game model an asset shows.
  *
@@ -46,11 +40,15 @@ export type AssetModel =
           readonly kind: 'lod';
           readonly getModel: (variant: number) => LodModel;
           readonly getAsphaltModel?: (variant: number) => LodModel | null;
-          /** Leaves that need a material of their own. */
-          readonly getFoliage?: (variant: number) => AssetFoliage;
           readonly getScale?: (variant: number) => number;
           readonly flagpole?: readonly [x: number, y: number, z: number];
           readonly flagMount?: FlagMount;
+      }
+    | {
+          readonly kind: 'plant';
+          readonly getModel: (variant: number) => LodModel;
+          readonly getScale: (variant: number) => number;
+          readonly getTone: (variant: number) => Color;
       }
     | { readonly kind: 'road'; readonly createNetwork: () => RoadNetwork }
     | {
@@ -135,7 +133,6 @@ export const ASSET_CATEGORIES = [
         subcategories: [
             { id: 'nature-trees', label: 'Trees' },
             { id: 'nature-bushes', label: 'Bushes' },
-            { id: 'nature-studies', label: 'Tree studies' },
         ],
     },
     {

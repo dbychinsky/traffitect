@@ -5,6 +5,7 @@ import {
     Vector3,
     type BufferGeometry,
     type Camera,
+    type Color,
     type Material,
 } from 'three';
 import {
@@ -44,6 +45,8 @@ import {
 export interface LodObject {
     readonly matrix: Matrix4;
     readonly model: LodModel;
+    /** Either all objects with the same model have a paint or none. */
+    readonly paint?: Color;
 }
 
 /** Keeps objects readable that would become too small on the screen. */
@@ -96,6 +99,7 @@ interface ObjectState {
     isTiny: boolean | null;
     readonly levels: LevelBatches;
     readonly matrix: Matrix4;
+    readonly paint: Color | undefined;
     readonly shadow: ShadowBatches | null;
 }
 
@@ -135,7 +139,7 @@ export function createLodInstances(
     const view: LodView = createLodView();
 
     function draw(state: ObjectState, id: number, deltaSeconds: number): void {
-        const { bounds, detail, levels, matrix, shadow } = state;
+        const { bounds, detail, levels, matrix, paint, shadow } = state;
         const pixelsPerUnit: number = getPixelsPerUnit(view, bounds.center);
         const diameter: number = bounds.radius * 2 * pixelsPerUnit;
         state.isTiny = isBelowLimit(
@@ -168,11 +172,16 @@ export function createLodInstances(
             isVisible,
         );
         if (isVisible && detail.previous === null) {
-            levels.full[level].add(placed, undefined, fixedId);
+            levels.full[level].add(placed, paint, fixedId);
         } else if (isVisible && detail.previous !== null) {
             isFading = true;
-            levels.fading[level].add(placed, detail.progress, 'in');
-            levels.fading[detail.previous].add(placed, detail.progress, 'out');
+            levels.fading[level].add(placed, detail.progress, 'in', paint);
+            levels.fading[detail.previous].add(
+                placed,
+                detail.progress,
+                'out',
+                paint,
+            );
         }
         if (
             shadow !== null &&
@@ -284,13 +293,14 @@ function createStates(
         return created;
     }
 
-    return objects.map(({ matrix, model }) => ({
+    return objects.map(({ matrix, model, paint }) => ({
         bounds: getBounds(model).applyMatrix4(matrix),
         detail: createDetailFade(),
         isShadowless: null,
         isTiny: null,
         levels: getLevelBatches(model),
         matrix,
+        paint,
         // Models with the same key can still cast different shadows.
         shadow: getShadowBatches(model),
     }));

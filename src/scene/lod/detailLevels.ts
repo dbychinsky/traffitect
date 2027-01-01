@@ -19,6 +19,12 @@ export const MODEL_DETAIL_LIMITS: DetailLimits = [27, 15];
 /** Vehicles are smaller and have finer details than all other models. */
 export const VEHICLE_DETAIL_LIMITS: DetailLimits = [64, 21];
 
+/**
+ * The cards of leaves cover each other, so simpler plants save more than
+ * triangles. A tree is about 50 pixels high at the first limit.
+ */
+export const PLANT_DETAIL_LIMITS: DetailLimits = [64, 28];
+
 /** Size on the screen in pixels below which an object is not drawn. */
 export const MINIMUM_OBJECT_PIXELS: number = 2.5;
 

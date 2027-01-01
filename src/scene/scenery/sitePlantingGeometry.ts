@@ -3,7 +3,7 @@ import {
     createBush,
     createHedge,
     createTree,
-} from '#/scene/scenery/plantGeometry';
+} from '#/scene/scenery/plants/plantGeometry';
 import { createPlantingBed } from '#/scene/scenery/siteGroundGeometry';
 import type { SitePlanting } from '#/scenery/siteArea';
 import { sceneColors } from '#/shared/theme/colors';
@@ -17,15 +17,15 @@ export function createSitePlanting({
 }: SitePlanting): readonly BufferGeometry[] {
     return [
         ...beds.flatMap(createPlantingBed),
-        ...hedges.flatMap(createHedge),
+        ...hedges.flatMap((hedge) => createHedge(hedge)),
         ...shrubs.flatMap(({ look, x, z }) =>
             createBush(
                 x,
                 z,
                 look,
                 look % 3 === 2
-                    ? sceneColors.foliageLight
-                    : sceneColors.foliageDark,
+                    ? sceneColors.leafShrubLight
+                    : sceneColors.leafShrub,
             ),
         ),
         ...trees.flatMap(({ look, x, z }) =>

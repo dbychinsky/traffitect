@@ -17,7 +17,10 @@ import {
     hull,
 } from '#/scene/models/modelParts';
 import { DEPOT_LOT_ELEVATION } from '#/scene/roadService/depotGeometry';
-import { createPottedPlant, createTree } from '#/scene/scenery/plantGeometry';
+import {
+    createPottedPlant,
+    createTree,
+} from '#/scene/scenery/plants/plantGeometry';
 import { createWorkZoneObjectGeometry } from '#/scene/roadService/workZone/workZoneObjectGeometry';
 import { sceneColors } from '#/shared/theme/colors';
 
@@ -313,19 +316,19 @@ function createStorageParts(): readonly BufferGeometry[] {
 /** Creates the planted bed between both gates. */
 function createPlantingParts(): readonly BufferGeometry[] {
     const z: number = -DEPOT_LOT.depth / 2 + 0.24;
-    const { foliageDark, foliageLight } = sceneColors;
+    const { leafShrub, leafShrubLight } = sceneColors;
 
     return [
         block(sceneColors.roadCurbTop, [4.3, 0.05, 0.32], [0, 0.025, z]),
         block(sceneColors.ground, [4.2, 0.03, 0.22], [0, 0.043, z]),
         ...(
             [
-                [-1.85, 0.18, foliageDark],
-                [-1.2, 0.2, foliageLight],
-                [-0.98, 0.15, foliageDark],
-                [0.95, 0.16, foliageLight],
-                [1.16, 0.2, foliageDark],
-                [1.9, 0.17, foliageLight],
+                [-1.85, 0.18, leafShrub],
+                [-1.2, 0.2, leafShrubLight],
+                [-0.98, 0.15, leafShrub],
+                [0.95, 0.16, leafShrubLight],
+                [1.16, 0.2, leafShrub],
+                [1.9, 0.17, leafShrubLight],
             ] as const
         ).flatMap(([x, size, color]) =>
             createPottedPlant(

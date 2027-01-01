@@ -112,7 +112,7 @@ describe('asset registry', () => {
                 // A player builds the depots.
                 .filter(({ id }) => id !== 'depot')
                 .flatMap(({ model, variantCount = 1 }) =>
-                    model.kind === 'lod'
+                    model.kind === 'lod' || model.kind === 'plant'
                         ? Array.from({ length: variantCount }, (_, index) =>
                               model.getModel(index),
                           )
@@ -144,6 +144,19 @@ describe('asset registry', () => {
             );
             if (asset === undefined) throw new Error(`No card for ${kind}.`);
             const { model, variantCount = 1 } = asset;
+            if (model.kind === 'plant') {
+                for (let index = 0; index < variantCount; index += 1) {
+                    const variant: number =
+                        index % SCENERY_KINDS[kind].variantCount;
+                    expect(model.getModel(index)).toBe(
+                        getSceneryModel(kind, variant),
+                    );
+                    expect(model.getScale(index)).toBe(
+                        getSceneryScale(kind, variant),
+                    );
+                }
+                continue;
+            }
             if (model.kind !== 'lod') throw new Error('Expected LOD model.');
 
             expect(model.flagpole ?? null).toEqual(getSceneryFlagpole(kind));

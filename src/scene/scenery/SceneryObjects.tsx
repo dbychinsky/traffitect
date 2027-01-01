@@ -1,5 +1,6 @@
 import { useMemo, type ReactElement } from 'react';
-import { Matrix4, Vector3 } from 'three';
+import { Color, Matrix4, Vector3 } from 'three';
+import { PLANT_DETAIL_LIMITS } from '#/scene/lod/detailLevels';
 import { LodObjects } from '#/scene/lod/LodObjects';
 import type { LodObject } from '#/scene/lod/lodInstances';
 import { resolveLandscape } from '#/scenery/landscape';
@@ -9,6 +10,8 @@ import {
     getSceneryAsphaltModel,
     getSceneryScale,
 } from '#/scene/scenery/sceneryGeometry';
+import { getPlantLook, isPlantKind } from '#/scene/scenery/plants/plantLook';
+import { plantMaterial } from '#/scene/scenery/plants/plantMaterial';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 import { parkingAsphaltMaterial } from '#/scene/scenery/parkingAsphaltMaterial';
 import {
@@ -32,7 +35,14 @@ export function SceneryObjects(): ReactElement {
         [depots, mapScenery, network],
     );
     const objects: readonly LodObject[] = useMemo(
-        () => scenery.map(createSceneryLodObject),
+        () =>
+            scenery
+                .filter(({ kind }) => !isPlantKind(kind))
+                .map(createSceneryLodObject),
+        [scenery],
+    );
+    const plants: readonly LodObject[] = useMemo(
+        () => scenery.flatMap(createPlantLodObjects),
         [scenery],
     );
     const asphaltObjects: readonly LodObject[] = useMemo(
@@ -52,6 +62,12 @@ export function SceneryObjects(): ReactElement {
     return (
         <>
             <LodObjects name="scenery" objects={objects} />
+            <LodObjects
+                limits={PLANT_DETAIL_LIMITS}
+                material={plantMaterial}
+                name="plants"
+                objects={plants}
+            />
             <LodObjects
                 name="scenery-asphalt"
                 objects={asphaltObjects}
@@ -76,6 +92,24 @@ export function SceneryObjects(): ReactElement {
             })}
         </>
     );
+}
+
+/** The plants of a building already have their colours. */
+const UNPAINTED: Color = new Color(1, 1, 1);
+
+/** Returns a plant, or the plants on the site of a building. */
+function createPlantLodObjects(object: SceneryObject): readonly LodObject[] {
+    const { id, kind } = object;
+    const { matrix, model } = createSceneryLodObject(object);
+    if (isPlantKind(kind)) {
+        const { scale, tone } = getPlantLook(id, kind);
+
+        return [{ matrix: matrix.scale(scale), model, paint: tone }];
+    }
+
+    return model.plants === undefined
+        ? []
+        : [{ matrix, model: model.plants, paint: UNPAINTED }];
 }
 
 function createSceneryLodObject({

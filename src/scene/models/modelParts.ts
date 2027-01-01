@@ -16,6 +16,7 @@ import {
     mergeVertices,
 } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { DetailLevel } from '#/scene/lod/detailLevels';
+import { separatePlantParts } from '#/scene/models/plantParts';
 
 /** Contains the x, y, and z components of a size or a position. */
 export type Vector = readonly [x: number, y: number, z: number];
@@ -31,8 +32,6 @@ export interface HullLevel {
 /** Share of the smallest side that a block edge is rounded by. */
 const BEVEL_SHARE: number = 0.28;
 const MAXIMUM_BEVEL: number = 0.022;
-/** Size from which the faces of a leaf ball are split once. */
-const SPLIT_FOLIAGE_SIZE: number = 0.34;
 /** Brightness of the lowest vertices, which imitates soft contact shading. */
 const BASE_SHADE: number = 0.72;
 /** Share of the model height over which the contact shading fades out. */
@@ -100,13 +99,14 @@ export function getModelDetail(): DetailLevel {
  * Merges coloured parts into one geometry and darkens its base softly.
  *
  * The parts are disposed. One geometry with `miniatureMaterial` is one draw
- * call.
+ * call. Plants have another material, so `createLodModel` receives them apart.
  */
 export function assembleModel(
     parts: readonly BufferGeometry[],
 ): BufferGeometry {
-    const geometry: BufferGeometry = mergeGeometries([...parts]);
-    parts.forEach((part) => part.dispose());
+    const ownParts = separatePlantParts(parts);
+    const geometry: BufferGeometry = mergeGeometries([...ownParts]);
+    ownParts.forEach((part) => part.dispose());
     shadeBase(geometry);
     geometry.computeBoundingSphere();
 
@@ -301,30 +301,6 @@ export function blob(
     return isTooSmall(size)
         ? createEmptyPart()
         : createBall(createUnitBall(Math.max(...size)), color, size, center);
-}
-
-/**
- * Creates a ball below the leaves of a tree or a shrub. The leaves hide its
- * edges, so it has few faces.
- */
-export function foliage(
-    color: string,
-    size: Vector,
-    center: Vector,
-): BufferGeometry {
-    if (isTooSmall(size)) return createEmptyPart();
-
-    return createBall(
-        detailLevel === 2
-            ? createUnitBall(Math.max(...size))
-            : new IcosahedronGeometry(
-                  0.5,
-                  Math.max(...size) < SPLIT_FOLIAGE_SIZE ? 0 : 1,
-              ),
-        color,
-        size,
-        center,
-    );
 }
 
 function createBall(

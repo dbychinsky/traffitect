@@ -26,7 +26,10 @@ const BLEND_DISTANCE: number = 0.045;
 const BUMP_HEIGHT: number = 0.014;
 const SAMPLE_OFFSET: number = 0.004;
 const OPENNESS_DISTANCES: readonly number[] = [0.04, 0.09, 0.15];
-const SEARCH_STEP: number = 0.012;
+/** Distance from the center to a place outside every crown. */
+const MAXIMUM_REACH: number = 0.8;
+const MAXIMUM_STEPS: number = 40;
+const SURFACE_TOLERANCE: number = 0.002;
 
 /** Joins groups of leaves into one soft volume without visible seams. */
 export function createCrownShape(clumps: readonly CrownClump[]): CrownShape {
@@ -34,29 +37,34 @@ export function createCrownShape(clumps: readonly CrownClump[]): CrownShape {
     for (const clump of clumps) center.add(new Vector3(...clump.center));
     center.divideScalar(clumps.length);
 
-    const getDistance = (point: Vector3): number => {
-        const distance: number = clumps.reduce(
-            (nearest, clump) =>
-                blendDistances(nearest, getClumpDistance(point, clump)),
-            1,
-        );
+    // Trees call this very often, so it creates no objects.
+    const getDistanceAt = (x: number, y: number, z: number): number => {
+        let distance: number = 1;
+        for (const clump of clumps) {
+            distance = blendDistances(
+                distance,
+                getClumpDistance(x, y, z, clump),
+            );
+        }
 
         return (
             distance -
             BUMP_HEIGHT *
-                Math.sin(point.x * 31 + point.y * 7) *
-                Math.sin(point.y * 27 + point.z * 9 + 1) *
-                Math.sin(point.z * 29 + point.x * 5 + 2)
+                Math.sin(x * 31 + y * 7) *
+                Math.sin(y * 27 + z * 9 + 1) *
+                Math.sin(z * 29 + x * 5 + 2)
         );
     };
+    const getDistance = ({ x, y, z }: Vector3): number =>
+        getDistanceAt(x, y, z);
 
     return {
         center,
         getDistance,
         getNormal: (point) => {
             const slope = (x: number, y: number, z: number): number =>
-                getDistance(point.clone().add(new Vector3(x, y, z))) -
-                getDistance(point.clone().sub(new Vector3(x, y, z)));
+                getDistanceAt(point.x + x, point.y + y, point.z + z) -
+                getDistanceAt(point.x - x, point.y - y, point.z - z);
 
             return new Vector3(
                 slope(SAMPLE_OFFSET, 0, 0),
@@ -87,21 +95,18 @@ export function findCrownSurface(
     { center, getDistance }: CrownShape,
     direction: Vector3,
 ): Vector3 {
-    const at = (reach: number): Vector3 =>
-        center.clone().addScaledVector(direction, reach);
-    let outside: number = 0.7;
-    while (outside > SEARCH_STEP && getDistance(at(outside)) > 0) {
-        outside -= SEARCH_STEP;
-    }
-    let inside: number = outside;
-    outside += SEARCH_STEP;
-    for (let step: number = 0; step < 6; step += 1) {
-        const middle: number = (inside + outside) / 2;
-        if (getDistance(at(middle)) > 0) outside = middle;
-        else inside = middle;
+    const point = new Vector3();
+    let reach: number = MAXIMUM_REACH;
+    for (let step: number = 0; step < MAXIMUM_STEPS; step += 1) {
+        const distance: number = getDistance(
+            point.copy(center).addScaledVector(direction, reach),
+        );
+        if (distance < SURFACE_TOLERANCE || reach <= 0) break;
+        // The surface is at least this far away, so a step cannot miss it.
+        reach = Math.max(reach - distance, 0);
     }
 
-    return at(inside);
+    return point;
 }
 
 /**
@@ -138,16 +143,19 @@ export function createCrownSurface(
 }
 
 function getClumpDistance(
-    point: Vector3,
+    x: number,
+    y: number,
+    z: number,
     { center, radii }: CrownClump,
 ): number {
-    const share: number = Math.hypot(
-        (point.x - center[0]) / radii[0],
-        (point.y - center[1]) / radii[1],
-        (point.z - center[2]) / radii[2],
-    );
+    const shareX: number = (x - center[0]) / radii[0];
+    const shareY: number = (y - center[1]) / radii[1];
+    const shareZ: number = (z - center[2]) / radii[2];
 
-    return (share - 1) * Math.min(...radii);
+    return (
+        (Math.sqrt(shareX ** 2 + shareY ** 2 + shareZ ** 2) - 1) *
+        Math.min(radii[0], radii[1], radii[2])
+    );
 }
 
 function blendDistances(first: number, second: number): number {

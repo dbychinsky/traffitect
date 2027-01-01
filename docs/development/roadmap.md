@@ -340,9 +340,9 @@ The last condition below is still open:
   were removed from the game; older map files still open without these objects.
   The [asset gallery](../features/asset-gallery.md) shows only scenery that stands
   on a bundled map. Complete.
-- 022.25: Natural style for plants. Three
-  [tree studies](../features/asset-gallery.md#tree-studies) are in the asset
-  gallery. The choice of one direction and the plants of the map are open.
+- 022.25: Natural style for [plants](../features/plants.md): dense and airy
+  crowns, autumn variants, shrubs, and hedges on the map and in the asset gallery.
+  Complete.
 
 ### Highway stages
 

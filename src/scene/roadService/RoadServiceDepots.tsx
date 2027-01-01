@@ -22,6 +22,7 @@ import type {
     WorkingServiceVehicle,
 } from '#/roadService/serviceVehicles';
 import { findWorkingVehicle } from '#/roadService/workZone';
+import { PLANT_DETAIL_LIMITS } from '#/scene/lod/detailLevels';
 import { LodObjects } from '#/scene/lod/LodObjects';
 import type { LodObject } from '#/scene/lod/lodInstances';
 import {
@@ -38,6 +39,7 @@ import { getWorkZoneLodObjects } from '#/scene/roadService/workZone/workZoneLodO
 import { ServiceVehicleModel } from '#/scene/roadService/vehicles/ServiceVehicleModel';
 import { getServiceVehicleModel } from '#/scene/roadService/vehicles/serviceVehicleGeometry';
 import { AsphaltMaterial } from '#/scene/roads/AsphaltMaterial';
+import { plantMaterial } from '#/scene/scenery/plants/plantMaterial';
 import { createPolygonGeometry } from '#/scene/roads/roadRenderGeometry';
 import {
     disposeResource,
@@ -79,10 +81,23 @@ export function RoadServiceDepots(): ReactElement {
                 .flatMap(getDepotLodObjects),
         [depots, removalTargetId],
     );
+    const plants: readonly LodObject[] = useMemo(
+        () =>
+            depots
+                .filter(({ id }) => id !== removalTargetId)
+                .flatMap(getDepotPlants),
+        [depots, removalTargetId],
+    );
 
     return (
         <group name="road-service-depots">
             <LodObjects name="road-service-models" objects={objects} />
+            <LodObjects
+                limits={PLANT_DETAIL_LIMITS}
+                material={plantMaterial}
+                name="road-service-plants"
+                objects={plants}
+            />
             {depots.map((depot) => (
                 <PlacedDepot
                     key={depot.id}
@@ -227,13 +242,7 @@ function getDepotLodObjects(depot: RoadServiceDepot): readonly LodObject[] {
 
     return [
         {
-            matrix: new Matrix4()
-                .makeRotationY(depot.rotationRadians)
-                .setPosition(
-                    depot.position.x,
-                    DEPOT_LOT_ELEVATION,
-                    depot.position.z,
-                ),
+            matrix: getDepotMatrix(depot),
             model: getDepotModel(),
         },
         ...getParkedVehicles(depot).map(({ kind, space }) => ({
@@ -250,6 +259,23 @@ function getDepotLodObjects(depot: RoadServiceDepot): readonly LodObject[] {
             ? []
             : getWorkZoneLodObjects(working.workZone, working.kind)),
     ];
+}
+
+function getDepotPlants(depot: RoadServiceDepot): readonly LodObject[] {
+    const { plants } = getDepotModel();
+
+    return plants === undefined
+        ? []
+        : [{ matrix: getDepotMatrix(depot), model: plants }];
+}
+
+function getDepotMatrix({
+    position,
+    rotationRadians,
+}: RoadServiceDepot): Matrix4 {
+    return new Matrix4()
+        .makeRotationY(rotationRadians)
+        .setPosition(position.x, DEPOT_LOT_ELEVATION, position.z);
 }
 
 interface ParkedVehicle {
@@ -284,19 +310,26 @@ function TintedDepotModels({
 
     return (
         <>
-            <mesh
-                castShadow
-                dispose={null}
-                geometry={getDepotModelGeometry()}
-                material={material}
-                position={[
-                    depot.position.x,
-                    DEPOT_LOT_ELEVATION,
-                    depot.position.z,
-                ]}
-                receiveShadow
-                rotation-y={depot.rotationRadians}
-            />
+            {[
+                getDepotModelGeometry(),
+                // One colour shows no leaves, so a simple shape is enough.
+                getDepotModel().plants?.shadow?.near,
+            ].map((geometry, index) => (
+                <mesh
+                    key={index}
+                    castShadow
+                    dispose={null}
+                    geometry={geometry}
+                    material={material}
+                    position={[
+                        depot.position.x,
+                        DEPOT_LOT_ELEVATION,
+                        depot.position.z,
+                    ]}
+                    receiveShadow
+                    rotation-y={depot.rotationRadians}
+                />
+            ))}
             {getParkedVehicles(depot).map(({ id, kind, space }) => (
                 <ServiceVehicleModel
                     key={id}

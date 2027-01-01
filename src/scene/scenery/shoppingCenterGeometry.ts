@@ -8,7 +8,7 @@ import {
     getModelDetail,
 } from '#/scene/models/modelParts';
 import { flat } from '#/scene/scenery/groundGeometry';
-import { createBush, createTree } from '#/scene/scenery/plantGeometry';
+import { createBush, createTree } from '#/scene/scenery/plants/plantGeometry';
 import { createSitePlanting } from '#/scene/scenery/sitePlantingGeometry';
 import {
     createArrow,

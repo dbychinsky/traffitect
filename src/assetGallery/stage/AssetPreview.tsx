@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react';
 import type { Asset, AssetModel } from '#/assetGallery/registry/assetTypes';
 import type { AssetPreviewOptions } from '#/assetGallery/stage/assetPreviewOptions';
+import { PlantPreview } from '#/assetGallery/stage/PlantPreview';
 import { RoadPreview, RoadsidePreview } from '#/assetGallery/stage/RoadPreview';
 import { SignPreview } from '#/assetGallery/stage/SignPreview';
 import { VehiclePreview } from '#/assetGallery/stage/VehiclePreview';
@@ -28,6 +29,16 @@ export function AssetPreview({
     switch (model.kind) {
         case 'lod':
             return <LodModelPreview model={model} options={options} />;
+        case 'plant':
+            return (
+                <group scale={model.getScale(options.variant)}>
+                    <PlantPreview
+                        level={options.level}
+                        model={model.getModel(options.variant)}
+                        tone={model.getTone(options.variant)}
+                    />
+                </group>
+            );
         case 'road':
             return <RoadPreview createNetwork={model.createNetwork} />;
         case 'roadside':
@@ -49,22 +60,14 @@ export function AssetPreview({
 }
 
 function LodModelPreview({
-    model: {
-        getModel,
-        getFoliage,
-        getScale,
-        getAsphaltModel,
-        flagpole,
-        flagMount,
-    },
+    model: { getModel, getScale, getAsphaltModel, flagpole, flagMount },
     options: { level, variant },
 }: {
     readonly model: Extract<AssetModel, { kind: 'lod' }>;
     readonly options: AssetPreviewOptions;
 }): ReactElement {
-    const { levels }: LodModel = getModel(variant);
+    const { levels, plants }: LodModel = getModel(variant);
     const asphalt = getAsphaltModel?.(variant);
-    const foliage = getFoliage?.(variant);
 
     return (
         <group scale={getScale?.(variant) ?? 1}>
@@ -83,15 +86,7 @@ function LodModelPreview({
                     dispose={null}
                 />
             ) : null}
-            {foliage ? (
-                <mesh
-                    castShadow
-                    dispose={null}
-                    geometry={foliage.model.levels[level]}
-                    material={foliage.material}
-                    receiveShadow
-                />
-            ) : null}
+            {plants ? <PlantPreview level={level} model={plants} /> : null}
             {flagpole ? (
                 <WindFlag
                     position={flagpole}

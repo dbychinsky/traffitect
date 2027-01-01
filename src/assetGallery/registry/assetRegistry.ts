@@ -6,7 +6,6 @@ import {
     type AssetSubcategoryId,
 } from '#/assetGallery/registry/assetTypes';
 import { roadAssets } from '#/assetGallery/registry/roadAssets';
-import { treeStudyAssets } from '#/assetGallery/registry/treeStudyAssets';
 import { sceneryAssets } from '#/assetGallery/registry/sceneryAssets';
 import { trafficControlAssets } from '#/assetGallery/registry/trafficControlAssets';
 import { vehicleAssets } from '#/assetGallery/registry/vehicleAssets';
@@ -25,7 +24,6 @@ export const ASSETS: readonly Asset[] = [
     ...agriculturalAssets,
     ...vehicleAssets,
     ...sceneryAssets,
-    ...treeStudyAssets,
     ...roadAssets,
     ...trafficControlAssets,
 ].sort(

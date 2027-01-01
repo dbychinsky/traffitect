@@ -32,7 +32,7 @@ describe('models of small businesses', () => {
     it('keeps the detailed diner within a bounded geometry budget', () => {
         const model = getSceneryModel('family-restaurant', 0);
         const count = (model.levels[0].index?.count ?? 0) / 3;
-        expect(count).toBeLessThan(13000);
+        expect(count).toBeLessThan(12000);
         expect((model.levels[1].index?.count ?? 0) / 3).toBeLessThan(
             count * 0.6,
         );
@@ -66,7 +66,9 @@ describe('models of small businesses', () => {
         }
         // A clipped hedge closes the back of the site.
         for (const x of [-1.6, -0.6]) {
-            expect(heightAt(x, 2.46)).toBeGreaterThan(0.15);
+            expect(
+                getPlantHeight('family-restaurant', 0, x, 2.46),
+            ).toBeGreaterThan(0.15);
         }
         material.dispose();
     });
@@ -151,9 +153,14 @@ describe('models of small businesses', () => {
                 ).intersectObject(mesh)[0]?.point.y ?? 0;
             const { depth, centerZ = 0 } = BUSINESS_SITES['grocery-store'];
             // A hedge closes the back of the site.
-            expect(heightAt(2.125, centerZ + depth / 2 - 0.1)).toBeGreaterThan(
-                0.15,
-            );
+            expect(
+                getPlantHeight(
+                    'grocery-store',
+                    variant,
+                    2.125,
+                    centerZ + depth / 2 - 0.1,
+                ),
+            ).toBeGreaterThan(0.15);
             // The common ground lies open beside the side way and on the
             // islands at both ends of the first row.
             for (const [x, z] of [
@@ -212,3 +219,22 @@ describe('models of small businesses', () => {
         },
     );
 });
+
+/** Returns the height of the plants on a site at a point. */
+function getPlantHeight(
+    kind: 'family-restaurant' | 'grocery-store',
+    variant: number,
+    x: number,
+    z: number,
+): number {
+    const { plants } = getSceneryModel(kind, variant);
+    if (plants === undefined) throw new Error('Expected plants.');
+    const material = new MeshBasicMaterial({ side: DoubleSide });
+    const [hit] = new Raycaster(
+        new Vector3(x, 2, z),
+        new Vector3(0, -1, 0),
+    ).intersectObject(new Mesh(plants.levels[1], material));
+    material.dispose();
+
+    return hit?.point.y ?? 0;
+}

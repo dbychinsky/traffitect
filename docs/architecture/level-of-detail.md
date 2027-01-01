@@ -76,6 +76,8 @@ Nothing becomes transparent, and nothing has to be sorted.
 - `lodModel.ts` builds all levels from one description of a model.
   `buildAtDetail` tells the functions in `modelParts.ts` to simplify or leave out
   small parts.
+  `createPlantModel` does the same for [plants](../features/plants.md), which have
+  their own material, limits, and shapes for shadows.
   A model that needs another shape at a distance, for example a tree, asks
   `getModelDetail`.
 
