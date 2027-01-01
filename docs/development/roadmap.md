@@ -334,7 +334,8 @@ The last condition below is still open:
 - 022.23: Roads change their width along
   [reverse curves](../features/road-editor.md#width-transitions), and the upgrade
   mode adds [turn lanes](../features/road-editor.md#turn-lanes) to two-lane and
-  four-lane roads. Complete.
+  four-lane roads. Roads of the same width keep their edges when lanes change
+  their direction. Complete.
 
 ### Highway stages
 

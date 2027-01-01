@@ -58,10 +58,10 @@ const CENTER_EDIT: Omit<LongitudinalMarkingEdit, 'configuration'> = {
 
 describe('longitudinal marking configuration', () => {
     it.each([
-        ['asymmetric-1-forward-2-backward', 'center', 0],
-        ['asymmetric-2-forward-1-backward', 'center', 0],
-        ['asymmetric-2-forward-3-backward', 'divider:1', -0.625],
-        ['asymmetric-3-forward-2-backward', 'divider:1', 0.625],
+        ['asymmetric-1-forward-2-backward', 'center', 0.3125],
+        ['asymmetric-2-forward-1-backward', 'center', -0.3125],
+        ['asymmetric-2-forward-3-backward', 'divider:1', -0.3125],
+        ['asymmetric-3-forward-2-backward', 'divider:1', 0.3125],
     ] as const)(
         'selects the profile-aware line on %s',
         (profile, expectedBoundary, expectedOffset) => {

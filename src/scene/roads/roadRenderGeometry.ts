@@ -23,11 +23,12 @@ import {
 import { getRoadEndCap, ROAD_END_CAP_SEGMENTS } from '#/roads/roadEndCaps';
 import type { RoadTransition } from '#/roads/roadGeometryTypes';
 import {
+    getJoinCenterOffsets,
     getJoinEdgeOffsets,
     getProfileEdgeOffsets,
     type RoadEdgeOffsets,
 } from '#/roads/widening/roadTransition';
-import { getTurnLaneCenterOffsets } from '#/roads/widening/turnLaneTransition';
+
 import type { CrosswalkStripeMarking } from '#/roads/markings/crosswalkMarkings';
 import { ASPHALT_TEXTURE_TILE_SIZE } from '#/scene/roads/asphaltTexture';
 import {
@@ -251,9 +252,7 @@ export function createJoinDirectionStripGeometry(
         points,
         selectDirectionEdges(
             getJoinEdgeOffsets(points, profiles, transition),
-            transition?.turnLanes == null
-                ? points.map(() => 0)
-                : getTurnLaneCenterOffsets(points, transition.turnLanes),
+            getJoinCenterOffsets(points, profiles, transition),
             direction,
             isOneWayProfile(profiles[half === 'start' ? 0 : 1]),
         ),

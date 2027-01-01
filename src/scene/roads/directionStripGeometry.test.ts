@@ -22,14 +22,14 @@ describe('createDirectionStripGeometry', () => {
         expectStrip(
             profile,
             'forward',
-            descriptor.forwardLaneCount * descriptor.laneWidth,
-            0,
+            descriptor.rightBoundaryOffset,
+            descriptor.centerOffset,
         );
         expectStrip(
             profile,
             'backward',
-            0,
-            -descriptor.backwardLaneCount * descriptor.laneWidth,
+            descriptor.centerOffset,
+            descriptor.leftBoundaryOffset,
         );
     });
 

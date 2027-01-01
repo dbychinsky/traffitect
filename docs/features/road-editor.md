@@ -353,10 +353,17 @@ reverse curve: two equal curves that meet in the middle.
 The rules are the same for a road that becomes wider and for one that becomes
 narrower, and for straight, curved, and angled connections.
 
-- The centre line keeps its place, and each side changes its own width.
-  A change from two to four lanes is therefore symmetric.
-  The asymmetric road types widen one side, or both sides by different widths.
-- The curve lies beside the narrower road, so a wide section has its full width
+- The reference path of a road is the middle of its pavement.
+  The line between both directions is a separate line with its own curve.
+  It lies beside the middle when the directions have different numbers of lanes.
+- Two roads of the same width have the same edges. Between 2+3 and 3+2 lanes, for
+  example, only the line between both directions moves, by one lane.
+  Curbs, sidewalks, and plants keep their place, and the outer lanes stay straight.
+  This curve lies in the middle of the connection and uses both roads.
+- Every change of the width is symmetric: both sides move by the same distance.
+  When the line between both directions moves as well, all three lines share one
+  curve.
+- A change of the width lies beside the narrower road, so a wide section has its full width
   from end to end.
   It uses a part of the wide road only when the narrow one is too short.
 - A lane opens over 8 units of length for each unit of width up to 30 mph, and
@@ -377,13 +384,18 @@ narrower, and for straight, curved, and angled connections.
 - A change of the width that would take the land of a building is rejected, see
   [Adaptive landscaping](./adaptive-landscaping.md#road-validation).
 
-`src/roads/widening/roadTransition.ts` plans the two edges of a transition.
+`src/roads/widening/roadTransition.ts` plans both edges of a transition and
+the line between both directions.
 The asphalt, curbs, sidewalks, [markings](./road-markings.md#width-transitions),
 traffic overlay, and [vehicle paths](./vehicle-routing.md#width-transitions) all
 read this one description.
 
-The profiles keep their centre line, so two lanes cannot be added on one side only.
-Only a left-turn lane moves this line, by half a lane.
+Two lanes cannot be added on one side only.
+Only turn lanes move a road sideways on purpose: a right-turn lane widens its own
+side, so the through lanes stay in line with the road behind the intersection.
+Asymmetric roads of maps that were saved before the reference path became the
+middle of the pavement lie half a lane beside their old place.
+There is no road type with 1+3 lanes.
 When the opposite approach has room for neither a left-turn lane nor an island,
 through traffic moves sideways by half a lane inside the intersection, and dotted
 lines lead it.

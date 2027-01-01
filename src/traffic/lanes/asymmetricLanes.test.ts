@@ -53,31 +53,31 @@ interface AsymmetricLaneExpectation {
 const ASYMMETRIC_EXPECTATIONS: readonly AsymmetricLaneExpectation[] = [
     {
         profile: 'asymmetric-1-forward-2-backward',
-        forwardOffsets: [0.3125],
-        backwardOffsets: [-0.9375, -0.3125],
-        leftBoundary: -1.25,
-        rightBoundary: 0.625,
+        forwardOffsets: [0.625],
+        backwardOffsets: [-0.625, 0],
+        leftBoundary: -0.9375,
+        rightBoundary: 0.9375,
     },
     {
         profile: 'asymmetric-2-forward-1-backward',
-        forwardOffsets: [0.9375, 0.3125],
-        backwardOffsets: [-0.3125],
-        leftBoundary: -0.625,
-        rightBoundary: 1.25,
+        forwardOffsets: [0.625, 0],
+        backwardOffsets: [-0.625],
+        leftBoundary: -0.9375,
+        rightBoundary: 0.9375,
     },
     {
         profile: 'asymmetric-2-forward-3-backward',
-        forwardOffsets: [0.9375, 0.3125],
-        backwardOffsets: [-1.5625, -0.9375, -0.3125],
-        leftBoundary: -1.875,
-        rightBoundary: 1.25,
+        forwardOffsets: [1.25, 0.625],
+        backwardOffsets: [-1.25, -0.625, 0],
+        leftBoundary: -1.5625,
+        rightBoundary: 1.5625,
     },
     {
         profile: 'asymmetric-3-forward-2-backward',
-        forwardOffsets: [1.5625, 0.9375, 0.3125],
-        backwardOffsets: [-0.9375, -0.3125],
-        leftBoundary: -1.25,
-        rightBoundary: 1.875,
+        forwardOffsets: [1.25, 0.625, 0],
+        backwardOffsets: [-1.25, -0.625],
+        leftBoundary: -1.5625,
+        rightBoundary: 1.5625,
     },
 ];
 
@@ -316,7 +316,10 @@ describe('createPhysicalSegmentLanes for asymmetric profiles', () => {
             const lanes = createPhysicalSegmentLanes(
                 createSegment(profile, STRAIGHT_PATH),
             );
-            const referencePoint: RoadPoint = { x: 0, z: 0 };
+            const referencePoint: RoadPoint = {
+                x: 0,
+                z: getRoadProfileDescriptor(profile).centerOffset,
+            };
 
             for (const lane of getLanes(lanes, 'forward')) {
                 expect(lane.startNodeId).toBe('start');

@@ -159,18 +159,12 @@ describe('asymmetric road profile model', () => {
     );
 
     it.each(ASYMMETRIC_ROAD_PROFILES)(
-        'measures the paved width and the widest pavement side of %s',
+        'keeps the reference path in the middle of the pavement of %s',
         (profile) => {
             const descriptor = getRoadProfileDescriptor(profile);
 
             expect(getRoadWidth(profile)).toBe(descriptor.pavedWidth);
             expect(getRoadMaximumPavementOffset(profile)).toBe(
-                Math.max(
-                    descriptor.leftPavementOffset,
-                    descriptor.rightPavementOffset,
-                ),
-            );
-            expect(getRoadMaximumPavementOffset(profile)).toBeGreaterThan(
                 descriptor.pavedWidth / 2,
             );
         },
@@ -224,7 +218,7 @@ describe('asymmetric roads in the production road network', () => {
         },
     );
 
-    it('places the extra lanes of a profile on the signed side of the reference path', () => {
+    it('keeps the pavement in place when the road changes its direction', () => {
         const profile = 'asymmetric-1-forward-2-backward';
         const [forwardMinimum, forwardMaximum] = getContourExtent(
             createRoadRenderLayout(
@@ -239,12 +233,10 @@ describe('asymmetric roads in the production road network', () => {
             'z',
         );
 
-        // West to east, the right-hand side is positive z and has one lane.
-        expect(forwardMinimum).toBeCloseTo(-1.25, 2);
-        expect(forwardMaximum).toBeCloseTo(0.625, 2);
-        // East to west, the sides swap.
-        expect(reversedMinimum).toBeCloseTo(-0.625, 2);
-        expect(reversedMaximum).toBeCloseTo(1.25, 2);
+        expect(forwardMinimum).toBeCloseTo(-0.9375, 2);
+        expect(forwardMaximum).toBeCloseTo(0.9375, 2);
+        expect(reversedMinimum).toBeCloseTo(forwardMinimum, 2);
+        expect(reversedMaximum).toBeCloseTo(forwardMaximum, 2);
     });
 
     it.each(['curb', 'sidewalk'] as const)(
@@ -395,15 +387,17 @@ describe('asymmetric roads in the production road network', () => {
 });
 
 describe('pointer snapping on asymmetric roads', () => {
-    it('hits the road anywhere on its wide pavement side', () => {
-        // West to east, the left side has two lanes and reaches z = -1.25.
+    it('hits the road up to both pavement edges', () => {
         const network: RoadNetwork = createStraightAsymmetricNetwork(
             'asymmetric-1-forward-2-backward',
         );
-        const widePoint: RoadPoint = { x: 0, z: -1.2 };
 
-        expect(findNearestRoadSegment(network, widePoint, 0)).not.toBeNull();
-        expect(findNearestRoadConnection(network, widePoint, 0)).not.toBeNull();
+        for (const z of [-0.9, 0.9]) {
+            const point: RoadPoint = { x: 0, z };
+
+            expect(findNearestRoadSegment(network, point, 0)).not.toBeNull();
+            expect(findNearestRoadConnection(network, point, 0)).not.toBeNull();
+        }
     });
 });
 

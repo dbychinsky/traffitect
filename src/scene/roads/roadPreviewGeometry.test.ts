@@ -43,11 +43,11 @@ describe('road preview strip geometry', () => {
             // The right-hand side of a road that runs along +x is +z.
             expect(maximum).toBeCloseTo(descriptor.rightBoundaryOffset, 6);
             expect(minimum).toBeCloseTo(descriptor.leftBoundaryOffset, 6);
-            expect(maximum + minimum).not.toBeCloseTo(0, 3);
+            expect(maximum + minimum).toBeCloseTo(0, 6);
         },
     );
 
-    it('puts the extra lane of the reversed orientation on the opposite side', () => {
+    it('keeps the pavement in place for the reversed orientation', () => {
         const normal = getZRange(
             createPreviewRoadStripGeometry(
                 STRAIGHT_PATH,
@@ -63,11 +63,7 @@ describe('road preview strip geometry', () => {
             )!.getAttribute('position').array,
         );
 
-        expect(normal[1] + normal[0]).toBeCloseTo(
-            -(reversed[1] + reversed[0]),
-            6,
-        );
-        expect(normal[1] + normal[0]).not.toBeCloseTo(0, 3);
+        expect(reversed).toEqual(normal);
     });
 
     it('matches the strip of the committed section', () => {

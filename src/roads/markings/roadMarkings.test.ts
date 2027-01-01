@@ -1,3 +1,4 @@
+import { getRoadProfileDescriptor } from '#/roads/model';
 import { describe, expect, it } from 'vitest';
 import {
     addRoadSegment,
@@ -130,17 +131,17 @@ describe('buildRoadMarkings', () => {
     );
 
     it.each([
-        ['asymmetric-1-forward-2-backward', [-1.18, 0.555], [-0.625]],
-        ['asymmetric-2-forward-1-backward', [-0.555, 1.18], [0.625]],
+        ['asymmetric-1-forward-2-backward', [-0.867, 0.867], [-0.3125]],
+        ['asymmetric-2-forward-1-backward', [-0.867, 0.867], [0.3125]],
         [
             'asymmetric-2-forward-3-backward',
-            [-1.805, 1.18],
-            [-1.25, -0.625, 0.625],
+            [-1.492, 1.492],
+            [-0.9375, -0.3125, 0.9375],
         ],
         [
             'asymmetric-3-forward-2-backward',
-            [-1.18, 1.805],
-            [-0.625, 0.625, 1.25],
+            [-1.492, 1.492],
+            [-0.9375, 0.3125, 0.9375],
         ],
     ] as const)(
         'places all US longitudinal lines on the signed boundaries of %s',
@@ -171,10 +172,15 @@ describe('buildRoadMarkings', () => {
             ).toEqual(expectedLaneDividers);
             expect(
                 opposingDivider.paths.map((path) => path.points[0].z),
-            ).toEqual([
-                -DEFAULT_ROAD_MARKING_STANDARD.doubleSolidLineGap / 2,
-                DEFAULT_ROAD_MARKING_STANDARD.doubleSolidLineGap / 2,
-            ]);
+            ).toEqual(
+                [-1, 1].map(
+                    (side) =>
+                        getRoadProfileDescriptor(profile).centerOffset +
+                        (side *
+                            DEFAULT_ROAD_MARKING_STANDARD.doubleSolidLineGap) /
+                            2,
+                ),
+            );
             expect(edges.every((marking) => marking.color === 'white')).toBe(
                 true,
             );
@@ -530,7 +536,7 @@ describe('buildRoadMarkings', () => {
             markings,
             'solid-line',
         ).filter((marking) => marking.role === 'road-edge');
-        const expectedOffsets: readonly number[] = [-1.805, 1.18];
+        const expectedOffsets: readonly number[] = [-1.4925, 1.4925];
 
         expect(edges).toHaveLength(2);
         for (const [edgeIndex, edge] of edges.entries()) {
@@ -548,7 +554,7 @@ describe('buildRoadMarkings', () => {
             const expected: RoadPoint = calculatePathOffsetPoint(
                 path,
                 pointIndex,
-                -1.25,
+                -0.9375,
             );
             expect(point.x).toBeCloseTo(expected.x);
             expect(point.z).toBeCloseTo(expected.z);
@@ -593,14 +599,14 @@ describe('buildRoadMarkings', () => {
             reversedEdges.map((marking) =>
                 Number(marking.path.points[0].z.toFixed(3)),
             ),
-        ).toEqual([0.555, -1.18]);
-        expect(reversedLaneDivider.path.points[0].z).toBeCloseTo(-0.625);
+        ).toEqual([0.867, -0.867]);
+        expect(reversedLaneDivider.path.points[0].z).toBeCloseTo(-0.3125);
         expect(
             rotatedEdges.map((marking) =>
                 Number(marking.path.points[0].x.toFixed(3)),
             ),
-        ).toEqual([1.805, -1.18]);
-        expect(rotatedLaneDivider.path.points[0].x).toBeCloseTo(1.25);
+        ).toEqual([1.492, -1.492]);
+        expect(rotatedLaneDivider.path.points[0].x).toBeCloseTo(0.9375);
     });
 
     it('reverses directional arrow orientation with its road path', () => {

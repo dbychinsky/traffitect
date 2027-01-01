@@ -2,6 +2,7 @@ import {
     getRoadProfileDescriptor,
     type RoadPoint,
     type RoadProfileDefinition,
+    type RoadProfileDescriptor,
 } from '#/roads/model';
 import type {
     EdgeTaper,
@@ -19,14 +20,17 @@ import { getTaperProgressAt } from '#/roads/widening/taperGeometry';
 import {
     createTurnLaneTransition,
     findOpeningTurnLanes,
+    getTurnLaneCenterOffsets,
     getTurnLaneEdgeOffsets,
 } from '#/roads/widening/turnLaneTransition';
 
 /*
  * A road changes its width in a taper. Each edge of the pavement has its own
  * taper, because one edge can open a lane while the other one ends a lane. The
- * asphalt, the sidewalks, the markings, and the ways of the vehicles all read
- * the same tapers.
+ * line between both directions is not the middle of the pavement. It has its own
+ * taper, so the directions can exchange a lane while the edges stay straight.
+ * The asphalt, the sidewalks, the markings, and the ways of the vehicles all
+ * read the same tapers.
  */
 
 /** Length of a taper that opens a lane, for each unit of its shift. */
@@ -50,6 +54,20 @@ const EPSILON: number = 0.000001;
 export interface RoadEdgeOffsets {
     readonly left: readonly number[];
     readonly right: readonly number[];
+}
+
+/** Describes how the cross section changes from one road to another one. */
+interface ProfileChange {
+    /** Movement of the line between both directions. */
+    readonly center: number;
+    /** Largest change of the width of one direction. */
+    readonly direction: number;
+    /** Added width of each direction; negative where lanes end. */
+    readonly backward: number;
+    readonly forward: number;
+    /** Added width of each side; negative for a narrowing. */
+    readonly left: number;
+    readonly right: number;
 }
 
 /** Describes the space that two joined roads have for a transition. */
@@ -110,16 +128,13 @@ export function planRoadTransition(
     const [first, second] = profiles.map(getRoadProfileDescriptor);
     const isOneWay: boolean =
         first.directionMode === 'one-way' && second.directionMode === 'one-way';
-    const right: EdgeTaper = planTaper(
-        second.rightBoundaryOffset - first.rightBoundaryOffset,
-        true,
-        space,
-    );
-    const left: EdgeTaper = planTaper(
-        first.leftBoundaryOffset - second.leftBoundaryOffset,
-        isOneWay,
-        space,
-    );
+    const change: ProfileChange = getProfileChange(profiles);
+    const center: EdgeTaper | null =
+        Math.abs(change.center) <= EPSILON
+            ? null
+            : planCenterTaper(change, space);
+    const right: EdgeTaper = center ?? planTaper(change.right, true, space);
+    const left: EdgeTaper = center ?? planTaper(change.left, isOneWay, space);
     const getExtents = (
         ranges: readonly PathRange[],
     ): readonly [number, number] => [
@@ -150,8 +165,95 @@ export function planRoadTransition(
     return {
         extents: reach(getExtents([left, right])),
         laneExtents: reach(getExtents([left.movement, right.movement])),
-        transition: { left, right, turnLanes: null },
+        transition: {
+            center: center ?? { endDistance: 0, startDistance: 0 },
+            left,
+            right,
+            turnLanes: null,
+        },
     };
+}
+
+/** Compares the cross sections of two joined roads. */
+function getProfileChange(
+    profiles: readonly [RoadProfileDefinition, RoadProfileDefinition],
+): ProfileChange {
+    const [first, second] = profiles.map(getRoadProfileDescriptor);
+    const [firstCenter, secondCenter] = getCenterOffsets(first, second);
+    const center: number = secondCenter - firstCenter;
+    const right: number =
+        second.rightBoundaryOffset - first.rightBoundaryOffset;
+    const left: number = first.leftBoundaryOffset - second.leftBoundaryOffset;
+    const forward: number = right - center;
+    const backward: number = left + center;
+
+    return {
+        backward,
+        center,
+        direction: Math.max(Math.abs(forward), Math.abs(backward)),
+        forward,
+        left,
+        right,
+    };
+}
+
+/** A one-way road has no such line, so it continues the one of a two-way road. */
+function getCenterOffsets(
+    first: RoadProfileDescriptor,
+    second: RoadProfileDescriptor,
+): readonly [number, number] {
+    return [
+        (first.directionMode === 'one-way' ? second : first).centerOffset,
+        (second.directionMode === 'one-way' ? first : second).centerOffset,
+    ];
+}
+
+/**
+ * Plans the one taper of a join that moves the line between both directions.
+ * Both edges share it, so every lane keeps its width. Roads of the same width
+ * have straight edges, and the taper lies in the middle of the join.
+ */
+function planCenterTaper(
+    { backward, direction, forward, left, right }: ProfileChange,
+    space: TransitionSpace,
+): EdgeTaper {
+    const { cornerLength, rooms, speedLimit } = space;
+    const openingRate: number = getOpeningTaperRate(speedLimit);
+    const mergeRate: number = getMergeTaperRate(speedLimit);
+    const desiredLength: number = Math.max(
+        forward * openingRate,
+        -forward * mergeRate,
+        // This direction travels from the second road to the first one.
+        -backward * openingRate,
+        backward * mergeRate,
+        Math.abs(left) * mergeRate,
+        Math.abs(right) * mergeRate,
+    );
+    const growth: number = left + right;
+    if (Math.abs(growth) > EPSILON) {
+        const range: PathRange = placeTaper(
+            desiredLength,
+            direction * OPENING_TAPER_RATE,
+            growth > 0,
+            space,
+        );
+
+        return { ...range, movement: range };
+    }
+
+    const from: number = -Math.max(0, rooms[0]);
+    const to: number = cornerLength + Math.max(0, rooms[1]);
+    const length: number = Math.min(desiredLength, to - from);
+    const startDistance: number = Math.max(
+        from,
+        Math.min((cornerLength - length) / 2, to - length),
+    );
+    const range: PathRange = {
+        endDistance: startDistance + length,
+        startDistance,
+    };
+
+    return { ...range, movement: range };
 }
 
 /**
@@ -194,6 +296,7 @@ function planTurnLanes(
         extents,
         laneExtents: extents,
         transition: {
+            center: range,
             left: edge,
             right: edge,
             turnLanes: createTurnLaneTransition({
@@ -211,7 +314,7 @@ function planTurnLanes(
 function planTaper(
     growth: number,
     isTravelledForward: boolean,
-    { cornerLength, rooms, speedLimit, wideRooms }: TransitionSpace,
+    space: TransitionSpace,
 ): EdgeTaper {
     const width: number = Math.abs(growth);
     const isWidening: boolean = growth > 0;
@@ -220,38 +323,60 @@ function planTaper(
         return { ...range, movement: range };
     }
 
-    const narrow: 0 | 1 = isWidening ? 0 : 1;
-    const wide: 0 | 1 = isWidening ? 1 : 0;
-    const openingLength: number = width * getOpeningTaperRate(speedLimit);
-    const desiredLength: number =
+    const openingLength: number = width * getOpeningTaperRate(space.speedLimit);
+    const range: PathRange = placeTaper(
         isWidening === isTravelledForward
             ? openingLength
-            : width * getMergeTaperRate(speedLimit);
+            : width * getMergeTaperRate(space.speedLimit),
+        width * OPENING_TAPER_RATE,
+        isWidening,
+        space,
+    );
+    const movementLength: number = Math.min(
+        range.endDistance - range.startDistance,
+        openingLength,
+    );
+
+    return {
+        ...range,
+        movement: isWidening
+            ? { ...range, startDistance: range.endDistance - movementLength }
+            : { ...range, endDistance: range.startDistance + movementLength },
+    };
+}
+
+/**
+ * Places a taper in the narrow road. It reaches into the wide road only as far
+ * as the shortest good length needs.
+ */
+function placeTaper(
+    desiredLength: number,
+    shortestLength: number,
+    isWidening: boolean,
+    { cornerLength, rooms, wideRooms }: TransitionSpace,
+): PathRange {
+    const narrow: 0 | 1 = isWidening ? 0 : 1;
+    const wide: 0 | 1 = isWidening ? 1 : 0;
     const room: number = Math.max(0, rooms[narrow]);
     const borrowed: number = Math.max(
         0,
         Math.min(
-            width * OPENING_TAPER_RATE - room,
+            shortestLength - room,
             cornerLength + Math.max(0, wideRooms[wide]),
         ),
     );
     const length: number = Math.min(desiredLength, room + borrowed);
     // The place where the wide road has its full width.
     const full: number = isWidening ? borrowed : cornerLength - borrowed;
-    const createRange = (rangeLength: number): PathRange =>
-        isWidening
-            ? { endDistance: full, startDistance: full - rangeLength }
-            : { endDistance: full + rangeLength, startDistance: full };
 
-    return {
-        ...createRange(length),
-        movement: createRange(Math.min(length, openingLength)),
-    };
+    return isWidening
+        ? { endDistance: full, startDistance: full - length }
+        : { endDistance: full + length, startDistance: full };
 }
 
-/** Moves both tapers along their path. */
+/** Moves all tapers along their path. */
 export function moveRoadTransition(
-    { left, right, turnLanes }: RoadTransition,
+    { center, left, right, turnLanes }: RoadTransition,
     distance: number,
 ): RoadTransition {
     const moveRange = ({
@@ -267,6 +392,7 @@ export function moveRoadTransition(
     });
 
     return {
+        center: moveRange(center),
         left: moveTaper(left),
         right: moveTaper(right),
         turnLanes:
@@ -329,6 +455,26 @@ export function getJoinEdgeOffsets(
     };
 }
 
+/** Returns the line between both directions of the pavement of a join. */
+export function getJoinCenterOffsets(
+    points: readonly RoadPoint[],
+    [startProfile, endProfile]: readonly [
+        RoadProfileDefinition,
+        RoadProfileDefinition,
+    ],
+    transition: RoadPavementJunction['transition'],
+): readonly number[] {
+    if (transition?.turnLanes != null) {
+        return getTurnLaneCenterOffsets(points, transition.turnLanes);
+    }
+    const [start, end] = getCenterOffsets(
+        getRoadProfileDescriptor(startProfile),
+        getRoadProfileDescriptor(endProfile),
+    );
+
+    return getTaperedOffsets(points, start, end, transition?.center);
+}
+
 /** Returns the offset of a line at every point of a path with a taper. */
 export function getTaperedOffsets(
     points: readonly RoadPoint[],
@@ -355,7 +501,7 @@ export function isTransitionTooShort({
     transition,
 }: Pick<RoadPavementJunction, 'pathProfiles' | 'transition'>): boolean {
     if (pathProfiles === null || transition == null) return false;
-    const [start, end] = pathProfiles.map(getRoadProfileDescriptor);
+    const { laneWidth } = getRoadProfileDescriptor(pathProfiles[0]);
     const isShort = (
         { endDistance, startDistance }: PathRange,
         shift: number,
@@ -370,20 +516,19 @@ export function isTransitionTooShort({
             parts?.hasLeft === true || parts?.hasRight === true;
 
         return (
-            (isOpening && isShort(opening, start.laneWidth)) ||
+            (isOpening && isShort(opening, laneWidth)) ||
             isShort(shift, shiftWidth)
         );
     }
 
+    const change: ProfileChange = getProfileChange(pathProfiles);
+    if (Math.abs(change.center) > EPSILON) {
+        return isShort(transition.center, change.direction);
+    }
+
     return (
-        isShort(
-            transition.left,
-            end.leftBoundaryOffset - start.leftBoundaryOffset,
-        ) ||
-        isShort(
-            transition.right,
-            end.rightBoundaryOffset - start.rightBoundaryOffset,
-        )
+        isShort(transition.left, change.left) ||
+        isShort(transition.right, change.right)
     );
 }
 

@@ -148,7 +148,8 @@ judgment.
 
 Asymmetric profiles derive directional dividers from their lane counts and
 place edge lines at the signed pavement boundaries.
-Their opposing-direction divider follows the reference path.
+Their opposing-direction divider lies beside the reference path, which is the
+middle of the pavement.
 The same sampled-path, junction-boundary, crosswalk, and traffic-control
 clipping pipeline is used as for balanced profiles.
 The longitudinal marking editor stores overrides against the existing
@@ -161,7 +162,8 @@ profile-aware line identities.
   The dashed line starts where the lane has its full width.
 - Where a lane ends, its lane line stops before the taper.
 - The edge lines follow the curbs, and the double centre line continues through
-  the transition.
+  the transition. It moves sideways when one direction takes a lane from the other.
+  The lane lines then keep their distance to the edge of the road.
 
 See [Width transitions](./road-editor.md#width-transitions) for the geometry.
 

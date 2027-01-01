@@ -59,9 +59,11 @@ export interface TurnLaneTransition {
 
 /** Describes how a road changes its width along the path of a join. */
 export interface RoadTransition {
+    /** Moves the line between both directions. */
+    readonly center: PathRange;
     readonly left: EdgeTaper;
     readonly right: EdgeTaper;
-    /** Replaces both tapers where turn lanes open. */
+    /** Replaces all tapers where turn lanes open. */
     readonly turnLanes: TurnLaneTransition | null;
 }
 

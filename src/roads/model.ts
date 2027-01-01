@@ -114,8 +114,9 @@ export interface RoadProfileDescriptor {
     readonly backwardLaneCount: number;
     readonly totalLaneCount: number;
     /**
-     * Signed offset of the line between both directions. It only differs from
-     * zero beside a left-turn lane.
+     * Signed offset of the line between both directions from the reference
+     * path. The path is the middle of the pavement, so this line lies beside it
+     * when the directions have different numbers of lanes.
      */
     readonly centerOffset: number;
     readonly laneWidth: number;
@@ -444,11 +445,12 @@ export function getRoadProfileDescriptor(
     const pavedWidth: number =
         totalLaneCount * laneWidth + medianWidth + 2 * shoulderWidth;
     const isOneWay: boolean = backwardLaneCount === 0;
-    // A left-turn lane takes half of its width from each side of the road.
     const centerOffset: number =
-        turnLanes?.hasLeft === true
-            ? (turnLanes.direction === 'forward' ? -laneWidth : laneWidth) / 2
-            : 0;
+        turnLanes === null
+            ? isOneWay
+                ? 0
+                : ((backwardLaneCount - forwardLaneCount) * laneWidth) / 2
+            : getTurnLaneCenterOffset(turnLanes, laneWidth);
     const leftPavementOffset: number = isOneWay
         ? pavedWidth / 2
         : backwardLaneCount * laneWidth + medianWidth / 2 - centerOffset;
@@ -490,6 +492,22 @@ export function getRoadProfileDescriptor(
                   ? 'forward-extra'
                   : 'backward-extra',
     };
+}
+
+/**
+ * Returns the line between both directions beside turn lanes.
+ *
+ * A left-turn lane takes half of its width from each side of the road. A
+ * right-turn lane widens its own side only, so the through lanes stay in line
+ * with the road behind the junction.
+ */
+function getTurnLaneCenterOffset(
+    { direction, hasLeft }: TurnLaneProfileParts,
+    laneWidth: number,
+): number {
+    if (!hasLeft) return 0;
+
+    return (direction === 'forward' ? -laneWidth : laneWidth) / 2;
 }
 
 /**

@@ -19,6 +19,7 @@ import {
 function createWidenedRoad(
     profile: RoadProfile,
     isCurved: boolean,
+    outerProfile: RoadProfile = 'two-lane',
 ): RoadNetwork {
     return {
         nodes: [
@@ -34,7 +35,7 @@ function createWidenedRoad(
             {
                 endNodeId: 'first',
                 id: 'a',
-                profile: 'two-lane',
+                profile: outerProfile,
                 startNodeId: 'west',
             },
             { endNodeId: 'second', id: 'b', profile, startNodeId: 'first' },
@@ -42,7 +43,7 @@ function createWidenedRoad(
                 ...(isCurved ? { controlPoint: { x: 26, z: 0 } } : {}),
                 endNodeId: 'east',
                 id: 'c',
-                profile: 'two-lane',
+                profile: outerProfile,
                 startNodeId: 'second',
             },
         ],
@@ -156,6 +157,26 @@ describe('traffic through road transitions', () => {
             const result = driveThrough(
                 createWidenedRoad(profile, isCurved),
                 60,
+            );
+
+            expect(result.firstOverlap).toBeNull();
+            expect(result.outside).toBe(0);
+            expect(result.usedCount).toBe(result.connectionCount);
+            expect(result.completedCount).toBeGreaterThan(4);
+        },
+        60_000,
+    );
+
+    it.each([false, true])(
+        'drives through an exchange of lanes without changing the width (curved: %s)',
+        (isCurved) => {
+            const result = driveThrough(
+                createWidenedRoad(
+                    'asymmetric-3-forward-2-backward',
+                    isCurved,
+                    'asymmetric-2-forward-3-backward',
+                ),
+                90,
             );
 
             expect(result.firstOverlap).toBeNull();

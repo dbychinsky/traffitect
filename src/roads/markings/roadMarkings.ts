@@ -8,10 +8,12 @@ import {
     getRoadPathPose,
     normalizeRoadPath,
     offsetRoadPath,
+    offsetRoadPathByPoint,
     type JunctionBoundarySet,
     type RoadPathPose,
     type RoadMarkingPathLimits,
 } from '#/roads/markings/roadMarkingPathGeometry';
+import { getJoinCenterOffsets } from '#/roads/widening/roadTransition';
 import type { RoadTransition } from '#/roads/roadGeometryTypes';
 import {
     trimRoadPath,
@@ -1281,6 +1283,10 @@ function buildProfileTransitionMarkings(
         isWideRoadProfile(endProfile)
             ? transitionPresentation.wideCentrePattern
             : transitionPresentation.narrowCentrePattern;
+    const centrePath: readonly RoadPoint[] = offsetRoadPathByPoint(
+        path,
+        getJoinCenterOffsets(path, [startProfile, endProfile], transition),
+    );
     const centreMarking: RoadMarking | null =
         isOneWayRoadProfile(startProfile) && isOneWayRoadProfile(endProfile)
             ? null
@@ -1288,13 +1294,13 @@ function buildProfileTransitionMarkings(
               ? createDoubleSolidLineMarking(
                     `junction:${junctionId}:profile-transition:centre`,
                     parent,
-                    path,
+                    centrePath,
                     [
                         -standard.doubleSolidLineGap / 2,
                         standard.doubleSolidLineGap / 2,
                     ],
                     0,
-                    fullPath.endDistance,
+                    calculateRoadPathLength(centrePath),
                     'profile-transition',
                     transitionPresentation.transitionCentreColor,
                     standard,
@@ -1305,9 +1311,9 @@ function buildProfileTransitionMarkings(
               : createSolidLineMarking(
                     `junction:${junctionId}:profile-transition:centre`,
                     parent,
-                    path,
+                    centrePath,
                     0,
-                    fullPath.endDistance,
+                    calculateRoadPathLength(centrePath),
                     'profile-transition',
                     transitionPresentation.transitionCentreColor,
                     standard,
@@ -1582,8 +1588,10 @@ function buildTransitionLaneLine(
 /**
  * Lists the lines between the lanes of each direction of two joined roads.
  *
- * Both roads share the centre line of a two-way road, or the middle of a
- * one-way road. A one-way road and a two-way road share no lane line.
+ * The lines follow the centre line of a two-way road, or the middle of a one-way
+ * road. Where the centre line takes a lane from one direction, they follow the
+ * edge of the road instead, because the outer lanes stay beside it. A one-way
+ * road and a two-way road share no lane line.
  */
 function createTransitionLaneLines(
     startProfile: RoadProfile,
@@ -1594,10 +1602,29 @@ function createTransitionLaneLines(
     if (isOneWay !== isOneWayRoadProfile(endProfile) || transition === null) {
         return [];
     }
-    const { laneWidth } = getRoadProfileDescriptor(startProfile);
+    const descriptors = [startProfile, endProfile].map(
+        getRoadProfileDescriptor,
+    );
+    const { laneWidth } = descriptors[0];
+    const centers: readonly number[] = descriptors.map(
+        ({ centerOffset }) => centerOffset,
+    );
+    const centerShift: number = Math.abs(centers[1] - centers[0]);
 
     return (['backward', 'forward'] as const).flatMap((direction) => {
         const isForward: boolean = direction === 'forward';
+        const side: -1 | 1 = isForward ? 1 : -1;
+        const edges: readonly number[] = descriptors.map(
+            ({ leftBoundaryOffset, rightBoundaryOffset }) =>
+                isForward ? rightBoundaryOffset : leftBoundaryOffset,
+        );
+        const isBesideEdge: boolean =
+            centerShift > MINIMUM_PATH_LENGTH &&
+            Math.abs(edges[1] - edges[0]) <= centerShift + MINIMUM_PATH_LENGTH;
+        const getPathOffset = (road: 0 | 1, offset: number): number =>
+            isBesideEdge
+                ? edges[road] - side * offset * laneWidth
+                : centers[road] + side * offset * laneWidth;
         const [start, end] = [startProfile, endProfile].map((profile) =>
             getRoadProfileLaneCount(profile, isOneWay ? 'forward' : direction),
         );
@@ -1630,7 +1657,10 @@ function createTransitionLaneLines(
                             isOneWay || isForward ? end > start : start > end,
                         laneWidth,
                         offset: offset * laneWidth,
-                        side: isForward ? (1 as const) : (-1 as const),
+                        pathOffsets: [
+                            getPathOffset(0, offset),
+                            getPathOffset(1, offset),
+                        ] as const,
                         startLaneEdge: startEdge * laneWidth,
                         taper: isForward ? transition.right : transition.left,
                     },

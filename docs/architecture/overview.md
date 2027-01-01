@@ -147,7 +147,9 @@ vehicle data.
 - `src/roads/widening/roadTransition.ts` plans how two joined roads change their
   width.
   The `RoadTransition` of a junction polygon stores one taper for each pavement
-  edge.
+  edge and one for the line between both directions.
+  The reference path of every road is the middle of its pavement, except beside
+  turn lanes, and `centerOffset` of a profile places that line.
   Rendering, pavement containment, markings, and
   `src/traffic/lanes/transitionTrajectory.ts` read it instead of deriving their own
   shapes.

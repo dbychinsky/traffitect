@@ -9,6 +9,7 @@ import {
     createCrosswalk,
     createDividedHighway,
     createPavementWord,
+    createProfileChange,
     createSignalizedJunction,
     createStraightRoad,
     createTJunction,
@@ -64,6 +65,53 @@ const roads: readonly RoadSample[] = (
           ];
 });
 
+const TRANSITION_FOCUS: Asset['focus'] = { radius: 7, x: 0, z: 0 };
+const TRANSITION_VIEW: Asset['viewDirection'] = [0, 1, 0.55];
+
+/** Shows that roads of the same width keep their edges. */
+const transitions: readonly RoadSample[] = (
+    [
+        [
+            '2-3-to-3-2',
+            'Lanes 2+3 to 3+2, same width',
+            'asymmetric-2-forward-3-backward',
+            'asymmetric-3-forward-2-backward',
+        ],
+        [
+            '3-2-to-2-3',
+            'Lanes 3+2 to 2+3, same width',
+            'asymmetric-3-forward-2-backward',
+            'asymmetric-2-forward-3-backward',
+        ],
+        [
+            '1-2-to-2-1',
+            'Lanes 1+2 to 2+1, same width',
+            'asymmetric-1-forward-2-backward',
+            'asymmetric-2-forward-1-backward',
+        ],
+        [
+            '2-3-to-3-2-curve',
+            'Lanes 2+3 to 3+2 on a curve',
+            'asymmetric-2-forward-3-backward',
+            'asymmetric-3-forward-2-backward',
+            true,
+        ],
+        [
+            '2-2-to-3-2',
+            'Lanes 2+2 to 3+2, wider road',
+            'four-lane',
+            'asymmetric-3-forward-2-backward',
+        ],
+    ] as const
+).map(([id, name, first, second, isCurved = false]) => [
+    `lanes-${id}`,
+    name,
+    'roads-transitions',
+    () => createProfileChange(first, second, isCurved),
+    TRANSITION_FOCUS,
+    TRANSITION_VIEW,
+]);
+
 const JUNCTION_FOCUS: Asset['focus'] = { radius: 4, x: 0, z: 0 };
 const APPROACH_FOCUS: Asset['focus'] = { radius: 0.8, x: 0.1, z: 1.3 };
 /** One word, or two words with the gap that the standard requires. */
@@ -81,6 +129,7 @@ const DRIVER_VIEW: Asset['viewDirection'] = [0.15, 1, 1];
 
 const samples: readonly RoadSample[] = [
     ...roads,
+    ...transitions,
     [
         'divided-highway',
         'Divided highway',

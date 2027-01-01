@@ -30,10 +30,10 @@ describe('profile pavement containment', () => {
     });
 
     it.each<[RoadProfileDefinition, number, number]>([
-        ['asymmetric-1-forward-2-backward', -1.25, 0.625],
-        ['asymmetric-2-forward-1-backward', -0.625, 1.25],
-        ['asymmetric-2-forward-3-backward', -1.875, 1.25],
-        ['asymmetric-3-forward-2-backward', -1.25, 1.875],
+        ['asymmetric-1-forward-2-backward', -0.9375, 0.9375],
+        ['asymmetric-2-forward-1-backward', -0.9375, 0.9375],
+        ['asymmetric-2-forward-3-backward', -1.5625, 1.5625],
+        ['asymmetric-3-forward-2-backward', -1.5625, 1.5625],
         ['two-lane', -0.625, 0.625],
         ['four-lane', -1.25, 1.25],
         ['one-way-one-lane', -0.3125, 0.3125],

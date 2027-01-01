@@ -10,6 +10,8 @@
 - Current checkpoint: 022.14 police station and patrol cars complete.
 - Road [width transitions](../features/road-editor.md#width-transitions) use the
   approved reverse curve in the editor, the renderer, and the simulation.
+  Roads of the same width keep their edges when the lanes of both directions
+  change.
   The upgrade mode adds and removes
   [turn lanes](../features/road-editor.md#turn-lanes) in front of intersections.
 - Next checkpoint: not selected; it requires a separate request.

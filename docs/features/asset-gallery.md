@@ -96,6 +96,14 @@ A card keeps its choices until the page is closed.
 `viewDirection` changes the first view of an asset, and `focus` limits it to a part
 of a road sample.
 
+## Lane changes
+
+**Roads > Lane changes** shows connections between road types with the road renderer
+of the game.
+Four samples have the same width on both sides, one of them on a curve, so only the
+line between both directions moves.
+One sample becomes wider by one lane.
+
 ## Widening prototypes
 
 **Roads > Widening prototypes** compares ways to widen a road.

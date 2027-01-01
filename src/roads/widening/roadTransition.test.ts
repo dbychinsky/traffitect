@@ -7,6 +7,7 @@ import {
     type RoadJunctionPolygon,
 } from '#/roads/roadGeometry';
 import {
+    getJoinCenterOffsets,
     getJoinEdgeOffsets,
     isTransitionTooShort,
 } from '#/roads/widening/roadTransition';
@@ -85,8 +86,8 @@ describe('road transitions', () => {
     it.each<[RoadProfile, RoadProfile, number, number]>([
         ['two-lane', 'four-lane', 1, 1],
         ['four-lane', 'two-lane', -1, -1],
-        ['two-lane', 'asymmetric-2-forward-1-backward', 0, 1],
-        ['two-lane', 'asymmetric-1-forward-2-backward', 1, 0],
+        ['two-lane', 'asymmetric-2-forward-1-backward', 0.5, 0.5],
+        ['two-lane', 'asymmetric-1-forward-2-backward', 0.5, 0.5],
     ])('changes a %s road to %s smoothly', (first, second, left, right) => {
         const { edges } = getJoin(createNetwork(first, second));
         for (const [offsets, lanes] of [
@@ -110,6 +111,76 @@ describe('road transitions', () => {
                 ),
             ).toBeLessThan(0.012);
         }
+    });
+
+    it.each<[RoadProfile, RoadProfile, number]>([
+        [
+            'asymmetric-2-forward-3-backward',
+            'asymmetric-3-forward-2-backward',
+            -LANE,
+        ],
+        [
+            'asymmetric-3-forward-2-backward',
+            'asymmetric-2-forward-3-backward',
+            LANE,
+        ],
+        [
+            'asymmetric-1-forward-2-backward',
+            'asymmetric-2-forward-1-backward',
+            -LANE,
+        ],
+    ])(
+        'moves only the centre line between %s and %s',
+        (first, second, shift) => {
+            for (const network of [
+                createNetwork(first, second),
+                createNetwork(
+                    first,
+                    second,
+                    { x: 20, z: 20 },
+                    { controlPoint: { x: 20, z: 0 } },
+                ),
+            ]) {
+                const { edges, junction, points } = getJoin(network);
+                const centers = getJoinCenterOffsets(
+                    points,
+                    junction.pathProfiles!,
+                    junction.transition,
+                );
+
+                expect(new Set(edges.left).size).toBe(1);
+                expect(new Set(edges.right).size).toBe(1);
+                expect(centers.at(-1)! - centers[0]).toBeCloseTo(shift);
+                expect(
+                    centers
+                        .slice(1)
+                        .every(
+                            (center, index) =>
+                                (center - centers[index]) * shift >= -1e-9,
+                        ),
+                ).toBe(true);
+                expect(isTransitionTooShort(junction)).toBe(false);
+            }
+        },
+    );
+
+    it('uses both roads for a centre line that moves', () => {
+        const { junction } = getJoin(
+            createNetwork(
+                'asymmetric-2-forward-3-backward',
+                'asymmetric-3-forward-2-backward',
+            ),
+        );
+        const { endDistance, startDistance } = junction.transition!.center;
+        const middle = junction.pathPoints!.findIndex(({ x }) => x >= 0);
+
+        expect(
+            Math.abs(
+                junction.pathPoints![middle].x -
+                    (junction.pathPoints![0].x +
+                        (startDistance + endDistance) / 2),
+            ),
+        ).toBeLessThan(0.01);
     });
 
     it('opens a lane faster than it ends one', () => {

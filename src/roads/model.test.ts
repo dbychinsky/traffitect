@@ -32,31 +32,31 @@ describe('road profile descriptors', () => {
         ],
         [
             'asymmetric-1-forward-2-backward',
-            [0.3125],
-            [-0.9375, -0.3125],
-            -1.25,
-            0.625,
+            [0.625],
+            [-0.625, 0],
+            -0.9375,
+            0.9375,
         ],
         [
             'asymmetric-2-forward-1-backward',
-            [0.9375, 0.3125],
-            [-0.3125],
-            -0.625,
-            1.25,
+            [0.625, 0],
+            [-0.625],
+            -0.9375,
+            0.9375,
         ],
         [
             'asymmetric-2-forward-3-backward',
-            [0.9375, 0.3125],
-            [-1.5625, -0.9375, -0.3125],
-            -1.875,
-            1.25,
+            [1.25, 0.625],
+            [-1.25, -0.625, 0],
+            -1.5625,
+            1.5625,
         ],
         [
             'asymmetric-3-forward-2-backward',
-            [1.5625, 0.9375, 0.3125],
-            [-0.9375, -0.3125],
-            -1.25,
-            1.875,
+            [1.25, 0.625, 0],
+            [-1.25, -0.625],
+            -1.5625,
+            1.5625,
         ],
     ])(
         'describes the lane centers and signed boundaries of %s',
@@ -89,6 +89,19 @@ describe('road profile descriptors', () => {
             );
         },
     );
+
+    it.each<[RoadProfile, RoadProfile]>([
+        ['asymmetric-2-forward-3-backward', 'asymmetric-3-forward-2-backward'],
+        ['asymmetric-1-forward-2-backward', 'asymmetric-2-forward-1-backward'],
+        ['four-lane', 'one-way-four-lane'],
+        ['two-lane', 'one-way-two-lane'],
+    ])('puts %s and %s of the same width on the same pavement', (...pair) => {
+        const [first, second] = pair.map(getRoadProfileDescriptor);
+
+        expect(second.pavedWidth).toBe(first.pavedWidth);
+        expect(second.leftBoundaryOffset).toBe(first.leftBoundaryOffset);
+        expect(second.rightBoundaryOffset).toBe(first.rightBoundaryOffset);
+    });
 
     it.each<[AsymmetricRoadProfile, AsymmetricRoadProfile]>([
         ['asymmetric-1-forward-2-backward', 'asymmetric-2-forward-1-backward'],

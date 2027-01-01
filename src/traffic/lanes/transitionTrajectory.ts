@@ -1,4 +1,8 @@
-import type { RoadPoint } from '#/roads/model';
+import {
+    getRoadProfileDescriptor,
+    type RoadPoint,
+    type RoadProfile,
+} from '#/roads/model';
 import { calculatePathOffsetPoint } from '#/roads/roadGeometryPrimitives';
 import type {
     RoadJunctionPolygon,
@@ -17,6 +21,7 @@ import { getTurnLaneLineOffset } from '#/roads/widening/turnLaneTransition';
 /** Describes the pavement on which a road changes its width. */
 export interface LaneTransition {
     readonly pathPoints: readonly RoadPoint[];
+    readonly pathProfiles: readonly [RoadProfile, RoadProfile];
     readonly transition: RoadTransition;
 }
 
@@ -35,10 +40,10 @@ export function findLaneTransitions(
     junctions: readonly RoadJunctionPolygon[],
 ): ReadonlyMap<string, LaneTransition> {
     return new Map(
-        junctions.flatMap(({ nodeId, pathPoints, transition }) =>
-            pathPoints === null || transition === null
+        junctions.flatMap(({ nodeId, pathPoints, pathProfiles, transition }) =>
+            pathPoints === null || pathProfiles === null || transition === null
                 ? []
-                : [[nodeId, { pathPoints, transition }] as const],
+                : [[nodeId, { pathPoints, pathProfiles, transition }] as const],
         ),
     );
 }
@@ -50,7 +55,7 @@ export function findLaneTransitions(
  * the edge of the pavement. Returns null for lanes that do not follow the road.
  */
 export function createTransitionTrajectory(
-    { pathPoints, transition }: LaneTransition,
+    { pathPoints, pathProfiles, transition }: LaneTransition,
     startPoint: RoadPoint,
     endPoint: RoadPoint,
 ): readonly RoadPoint[] | null {
@@ -58,7 +63,12 @@ export function createTransitionTrajectory(
     const target: PathPosition = findPathPosition(pathPoints, endPoint);
     const isForward: boolean = target.distance > source.distance;
     const [first, last] = isForward ? [source, target] : [target, source];
-    const getOffset = createLateralMovement(transition, first, last);
+    const getOffset = createLateralMovement(
+        transition,
+        pathProfiles,
+        first,
+        last,
+    );
     if (getOffset === null) return null;
 
     const points: RoadPoint[] = [];
@@ -91,6 +101,7 @@ export function createTransitionTrajectory(
 /** Returns how a lane moves sideways between two positions of a path. */
 function createLateralMovement(
     { left, right, turnLanes }: RoadTransition,
+    pathProfiles: LaneTransition['pathProfiles'],
     first: PathPosition,
     last: PathPosition,
 ): ((distance: number) => number) | null {
@@ -108,8 +119,14 @@ function createLateralMovement(
         return (distance) =>
             getTurnLaneLineOffset(turnLanes, line, side, distance);
     }
-    if (first.offset * last.offset < 0) return null;
-    const { movement } = first.offset + last.offset < 0 ? left : right;
+    // The side of a lane depends on the line between both directions, which is
+    // not the middle of the pavement.
+    const [firstSide, lastSide] = [first, last].map(
+        ({ offset }, index) =>
+            offset - getRoadProfileDescriptor(pathProfiles[index]).centerOffset,
+    );
+    if (firstSide * lastSide < 0) return null;
+    const { movement } = firstSide + lastSide < 0 ? left : right;
 
     return (distance) =>
         interpolateNumber(

@@ -36,42 +36,22 @@ describe('asymmetric road end caps', () => {
         },
     );
 
-    it('uses the correct endpoint and tangent for sampled curved paths', () => {
+    it('follows both endpoints of a sampled curved path', () => {
         const path = [
             { x: 0, z: 0 },
             { x: 2, z: 0 },
             { x: 2, z: 2 },
         ];
-        const startCap = getRoadEndCap(
-            path,
-            'asymmetric-1-forward-2-backward',
-            'start',
-        );
-        const endCap = getRoadEndCap(
-            path,
-            'asymmetric-1-forward-2-backward',
-            'end',
-        );
 
-        expect(startCap?.center.x).toBeCloseTo(0);
-        expect(startCap?.center.z).toBeCloseTo(-0.3125);
-        expect(endCap?.center.x).toBeCloseTo(2.3125);
-        expect(endCap?.center.z).toBeCloseTo(2);
-    });
-
-    it('rotates cap offset with the local endpoint tangent', () => {
-        const path = [
-            { x: 0, z: 0 },
-            { x: 0, z: 10 },
-        ];
-        const cap = getRoadEndCap(
-            path,
-            'asymmetric-1-forward-2-backward',
-            'start',
-        );
-
-        expect(cap?.center.x).toBeCloseTo(0.3125);
-        expect(cap?.center.z).toBeCloseTo(0);
+        for (const [endpoint, center] of [
+            ['start', path[0]],
+            ['end', path[2]],
+        ] as const) {
+            expect(
+                getRoadEndCap(path, 'asymmetric-1-forward-2-backward', endpoint)
+                    ?.center,
+            ).toEqual(center);
+        }
     });
 
     it.each(ASYMMETRIC_PROFILES)(

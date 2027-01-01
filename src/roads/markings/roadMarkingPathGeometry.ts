@@ -117,9 +117,10 @@ export interface TransitionLaneLine {
     /** True when the lane beside the line opens in the direction of travel. */
     readonly isOpening: boolean;
     readonly laneWidth: number;
-    /** Distance from the path; the edges of the lanes are on the same side. */
+    /** Width of the lanes on the side of the line that keeps all lanes. */
     readonly offset: number;
-    readonly side: -1 | 1;
+    /** Signed offsets of the line from the path on both roads. */
+    readonly pathOffsets: readonly [start: number, end: number];
     readonly startLaneEdge: number;
     readonly taper: PathRange;
 }
@@ -148,13 +149,22 @@ export function createTransitionLaneLinePaths(
     line: TransitionLaneLine,
 ): TransitionLaneLinePaths {
     const pathLength: number = calculateRoadPathLength(points);
-    const createPart = (from: number, to: number): TransitionPart =>
-        to - from <= MINIMUM_PATH_LENGTH
-            ? null
-            : offsetRoadPath(
-                  trimRoadPath(points, from, pathLength - to),
-                  line.offset * line.side,
-              );
+    const createPart = (from: number, to: number): TransitionPart => {
+        if (to - from <= MINIMUM_PATH_LENGTH) return null;
+        const part: readonly RoadPoint[] = trimRoadPath(
+            points,
+            from,
+            pathLength - to,
+        );
+
+        return offsetRoadPathByPoint(
+            part,
+            getTaperedOffsets(part, ...line.pathOffsets, {
+                endDistance: line.taper.endDistance - from,
+                startDistance: line.taper.startDistance - from,
+            }),
+        );
+    };
 
     if (line.hasLineAtStart && line.hasLineAtEnd) {
         return { dashed: createPart(0, pathLength), dotted: null };
@@ -226,10 +236,16 @@ export function createTransitionEdgePath(
                   side === -1 ? transition?.left : transition?.right,
               );
 
-    return normalizeRoadPath(
-        points.map((_, index) =>
-            calculatePathOffsetPoint(points, index, offsets[index]),
-        ),
+    return normalizeRoadPath(offsetRoadPathByPoint(points, offsets));
+}
+
+/** Moves every point of a path by its own offset. */
+export function offsetRoadPathByPoint(
+    points: readonly RoadPoint[],
+    offsets: readonly number[],
+): readonly RoadPoint[] {
+    return points.map((_, index) =>
+        calculatePathOffsetPoint(points, index, offsets[index]),
     );
 }
 

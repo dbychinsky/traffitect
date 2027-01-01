@@ -21,6 +21,8 @@ import { createTrafficSignPlacements } from '#/traffic/signs/trafficSignPlacemen
 /** Half of the length of a sample road. */
 const SAMPLE_HALF_LENGTH: number = 4;
 const ARM_LENGTH: number = 7;
+/** Leaves room for the complete change between two roads. */
+const TRANSITION_ROAD_LENGTH: number = 16;
 const TURNING_CIRCLE_RADIUS: number = 1.7;
 const TURNING_CIRCLE_SEGMENTS: number = 5;
 
@@ -59,6 +61,51 @@ export function createBend(): RoadNetwork {
     );
 
     return unwrap(result);
+}
+
+/** Joins two roads at the origin, so the lanes change between them. */
+export function createProfileChange(
+    first: RoadProfile,
+    second: RoadProfile,
+    isCurved: boolean = false,
+): RoadNetwork {
+    const center: RoadPoint = { x: 0, z: 0 };
+    const start: RoadPoint = { x: -TRANSITION_ROAD_LENGTH, z: 0 };
+    const network: RoadNetwork = unwrap(
+        insertRoadSegment(
+            createRoadNetwork(),
+            null,
+            start,
+            null,
+            center,
+            first,
+        ),
+    );
+    const { id } = getCenterNode(network);
+
+    return unwrap(
+        isCurved
+            ? insertCurvedRoadSegment(
+                  network,
+                  id,
+                  center,
+                  { x: TRANSITION_ROAD_LENGTH / 2, z: 0 },
+                  null,
+                  {
+                      x: TRANSITION_ROAD_LENGTH * 0.85,
+                      z: -TRANSITION_ROAD_LENGTH / 2,
+                  },
+                  second,
+              )
+            : insertRoadSegment(
+                  network,
+                  id,
+                  center,
+                  null,
+                  { x: TRANSITION_ROAD_LENGTH, z: 0 },
+                  second,
+              ),
+    );
 }
 
 export function createTJunction(

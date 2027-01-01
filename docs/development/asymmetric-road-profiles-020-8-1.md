@@ -51,12 +51,14 @@ Reversing twice restores the original identifier.
 ## Reference path and offsets
 
 The positive normal points right when looking from the segment start to its end.
-For bidirectional profiles, the reference path is the boundary between the two
-traffic directions.
-The left boundary is negative backward lane width and the right boundary is
-positive forward lane width.
+The reference path is the middle of the pavement, so profiles of the same width
+have the same boundaries.
+The boundary between the two traffic directions is a separate line.
+Its signed offset is `centerOffset`, half of the difference between the backward
+and the forward width.
+Profiles with turn lanes are the only exception: they widen a chosen side.
 Bidirectional lane center offsets are ordered from the outermost lane toward
-the center in each direction.
+the boundary between the directions.
 
 Existing one-way profiles retain their centered reference path.
 Their lane centers can lie on either side of the path even though all lanes
@@ -70,8 +72,8 @@ Existing profile identifiers, dimensions and offsets are unchanged.
 boundary offsets along a sampled path.
 The committed road section renderer uses the same function for existing roads.
 The same function renders asymmetric sections of a road network.
-The four left and right offsets are -1.25 and 0.625, -0.625 and 1.25,
--1.875 and 1.25, and -1.25 and 1.875 world units respectively.
+The left and right offsets are -0.9375 and 0.9375 world units with three lanes,
+and -1.5625 and 1.5625 with five lanes.
 
 Tests cover the strip vertices on straight and sampled curved paths and compare
 the existing profile strips with the previous centered strip implementation.
@@ -91,9 +93,8 @@ It checks the sampled geometry and does not certify the unsampled analytic curve
 - Curved road validation: implemented for sampled asymmetric strips.
 - Road end caps: implemented for asymmetric boundaries.
   Their diameter is the descriptor's total paved width, and their center is
-  offset from the reference path to the midpoint of the signed pavement edges.
-  The local sampled endpoint tangent determines that lateral offset at both
-  the start and end, including rotated and curved road paths.
+  the midpoint of the signed pavement edges, which is the end of the reference
+  path.
   Rendered caps and pavement containment use the same cap dimensions and
   24-segment circle tessellation. Pavement containment includes caps only at
   unconnected endpoints; junction endpoints remain uncapped.
@@ -170,17 +171,17 @@ Existing symmetric and one-way lanes are unchanged.
   The lane width remains 0.625 world units.
 - Center offsets for the four profiles:
 
-    | Profile                           | Forward                | Backward                  |
-    | --------------------------------- | ---------------------- | ------------------------- |
-    | `asymmetric-1-forward-2-backward` | 0.3125                 | -0.9375, -0.3125          |
-    | `asymmetric-2-forward-1-backward` | 0.9375, 0.3125         | -0.3125                   |
-    | `asymmetric-2-forward-3-backward` | 0.9375, 0.3125         | -1.5625, -0.9375, -0.3125 |
-    | `asymmetric-3-forward-2-backward` | 1.5625, 0.9375, 0.3125 | -0.9375, -0.3125          |
+    | Profile                           | Forward        | Backward         |
+    | --------------------------------- | -------------- | ---------------- |
+    | `asymmetric-1-forward-2-backward` | 0.625          | -0.625, 0        |
+    | `asymmetric-2-forward-1-backward` | 0.625, 0       | -0.625           |
+    | `asymmetric-2-forward-3-backward` | 1.25, 0.625    | -1.25, -0.625, 0 |
+    | `asymmetric-3-forward-2-backward` | 1.25, 0.625, 0 | -1.25, -0.625    |
 
 - Lane identity: `<segment id>:<direction>:<index>`.
   Forward lanes are listed before backward lanes.
   Index 0 is the outermost lane of its direction and indices increase toward
-  the reference path.
+  the boundary between the directions.
   Forward lanes run from the start node to the end node; backward lanes run
   from the end node to the start node, with reversed centerlines.
   IDs depend only on the segment ID, direction and index.
@@ -934,7 +935,7 @@ were not tested.
 The renderer uses `getRoadProfileDescriptor` through
 `getLongitudinalMarkingBoundaries` to resolve the divider and actual signed
 pavement-edge offsets.
-Opposing-direction dividers follow the reference path, same-direction lane
+Opposing-direction dividers lie at `centerOffset`, same-direction lane
 dividers follow adjacent lane boundaries, and edge lines use the US regional
 profile colors and patterns.
 All lines use the existing sampled-path geometry and clipping rules, including

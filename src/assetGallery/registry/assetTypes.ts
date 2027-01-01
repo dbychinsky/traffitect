@@ -145,6 +145,7 @@ export const ASSET_CATEGORIES = [
             { id: 'roads-urban', label: 'Urban' },
             { id: 'roads-highways', label: 'Highways' },
             { id: 'roads-junctions', label: 'Junctions' },
+            { id: 'roads-transitions', label: 'Lane changes' },
             { id: 'roads-widening', label: 'Widening prototypes' },
         ],
     },

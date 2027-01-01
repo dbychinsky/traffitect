@@ -63,6 +63,27 @@ describe('lanes through a road transition', () => {
         ['four-lane', 'two-lane', true],
         ['two-lane', 'asymmetric-2-forward-1-backward', false],
         ['two-lane', 'asymmetric-1-forward-2-backward', false],
+        [
+            'asymmetric-2-forward-3-backward',
+            'asymmetric-3-forward-2-backward',
+            false,
+        ],
+        [
+            'asymmetric-3-forward-2-backward',
+            'asymmetric-2-forward-3-backward',
+            false,
+        ],
+        [
+            'asymmetric-2-forward-3-backward',
+            'asymmetric-3-forward-2-backward',
+            true,
+        ],
+        [
+            'asymmetric-3-forward-2-backward',
+            'asymmetric-2-forward-3-backward',
+            true,
+        ],
+        ['four-lane', 'asymmetric-3-forward-2-backward', false],
         ['one-way-two-lane', 'one-way-four-lane', false],
     ])(
         'leads every lane from %s to %s on the pavement (curved: %s)',
@@ -101,4 +122,39 @@ describe('lanes through a road transition', () => {
             }
         },
     );
+
+    it('keeps the outer lanes straight while the centre line moves', () => {
+        const graph: LaneGraph = buildLaneGraph(
+            createNetwork(
+                'asymmetric-2-forward-3-backward',
+                'asymmetric-3-forward-2-backward',
+                false,
+            ),
+        );
+        const ways = new Map(
+            graph.trajectories.map(({ connectionId, points }) => [
+                connectionId,
+                points,
+            ]),
+        );
+        const getShifts = (isOuter: boolean): readonly number[] =>
+            graph.connections
+                .filter(
+                    ({ sourceLaneId, targetLaneId }) =>
+                        (sourceLaneId.split(':').at(-1) ===
+                            targetLaneId.split(':').at(-1)) ===
+                        isOuter,
+                )
+                .map(({ id }) => {
+                    const points = ways.get(id)!;
+
+                    return Math.abs(points.at(-1)!.z - points[0].z);
+                });
+
+        // Two lanes of each direction continue, and one lane opens in each.
+        expect(getShifts(true)).toHaveLength(4);
+        for (const shift of getShifts(true)) expect(shift).toBeCloseTo(0);
+        expect(getShifts(false)).toHaveLength(2);
+        for (const shift of getShifts(false)) expect(shift).toBeCloseTo(0.625);
+    });
 });

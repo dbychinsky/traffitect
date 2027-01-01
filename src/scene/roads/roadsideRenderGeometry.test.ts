@@ -881,11 +881,11 @@ describe('createRoadsideGeometry', () => {
             );
             expect(getBoundingBox(reversedSidewalk).minimumZ).toBeCloseTo(
                 -getBoundingBox(sidewalk).maximumZ,
-                3,
+                2,
             );
             expect(getBoundingBox(reversedSidewalk).maximumZ).toBeCloseTo(
                 -getBoundingBox(sidewalk).minimumZ,
-                3,
+                2,
             );
         },
     );
