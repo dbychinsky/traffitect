@@ -1,10 +1,7 @@
 import type { ReactElement } from 'react';
-import { MeshLambertMaterial, type DataTexture } from 'three';
-import {
-    createGroundTexture,
-    GROUND_TEXTURE_TILE_SIZE,
-} from '#/scene/textures/groundTexture';
-import { sceneLook } from '#/scene/look/sceneLook';
+import { PlaneGeometry } from 'three';
+import { getGroundMaterial } from '#/scene/groundMaterial';
+import { SCENE_VISUAL_SURFACE_SIZE } from '#/scene/sceneConstants';
 
 /** Size of the ground. Its edge is far behind every model. */
 const SIZE: number = 600;
@@ -12,7 +9,7 @@ const SIZE: number = 600;
 /** An odd number keeps the edges of the ground away from the shown model. */
 const SEGMENTS: number = 101;
 
-const groundMaterial: MeshLambertMaterial = createGroundMaterial();
+const groundGeometry: PlaneGeometry = createGroundGeometry();
 
 /**
  * Renders the grass of the game with smaller triangles.
@@ -24,18 +21,26 @@ export function GalleryGround(): ReactElement {
     return (
         <mesh
             dispose={null}
-            material={groundMaterial}
+            geometry={groundGeometry}
+            material={getGroundMaterial()}
             receiveShadow
             rotation-x={-Math.PI / 2}
-        >
-            <planeGeometry args={[SIZE, SIZE, SEGMENTS, SEGMENTS]} />
-        </mesh>
+        />
     );
 }
 
-function createGroundMaterial(): MeshLambertMaterial {
-    const map: DataTexture = createGroundTexture();
-    map.repeat.setScalar(SIZE / GROUND_TEXTURE_TILE_SIZE);
+/** Creates the middle part of the map with the same texture coordinates. */
+function createGroundGeometry(): PlaneGeometry {
+    const geometry = new PlaneGeometry(SIZE, SIZE, SEGMENTS, SEGMENTS);
+    const uv = geometry.getAttribute('uv');
+    const scale: number = SIZE / SCENE_VISUAL_SURFACE_SIZE;
+    for (let index: number = 0; index < uv.count; index += 1) {
+        uv.setXY(
+            index,
+            0.5 + (uv.getX(index) - 0.5) * scale,
+            0.5 + (uv.getY(index) - 0.5) * scale,
+        );
+    }
 
-    return new MeshLambertMaterial({ color: sceneLook.surfaces.ground, map });
+    return geometry;
 }

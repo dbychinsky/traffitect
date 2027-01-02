@@ -1,6 +1,10 @@
 import type { RoadPoint } from '#/roads/model';
 import type { RoadSegment } from '#/roads/network';
 import { getQuadraticCurvePoint } from '#/roads/roadCurveIntersections';
+import {
+    getRoadSidewalkType,
+    getSidewalkTypeData,
+} from '#/roads/sidewalkTypes';
 import { getRoadSpeedLimit } from '#/roads/speedLimits';
 import {
     calculateDistance,
@@ -13,10 +17,15 @@ import {
 /** Returns the data that a part of a road shares with the complete road. */
 export function getKeptSegmentData({
     isTurningCircle,
+    sidewalkType,
     speedLimit,
-}: RoadSegment): Pick<RoadSegment, 'isTurningCircle' | 'speedLimit'> {
+}: RoadSegment): Pick<
+    RoadSegment,
+    'isTurningCircle' | 'sidewalkType' | 'speedLimit'
+> {
     return {
         ...(isTurningCircle ? { isTurningCircle } : {}),
+        ...getSidewalkTypeData(sidewalkType),
         ...(speedLimit === undefined ? {} : { speedLimit }),
     };
 }
@@ -46,6 +55,7 @@ export function joinRoadSegments(
         first.startNodeId === second.endNodeId ||
         first.profile !== second.profile ||
         first.isTurningCircle !== second.isTurningCircle ||
+        getRoadSidewalkType(first) !== getRoadSidewalkType(second) ||
         getRoadSpeedLimit(first) !== getRoadSpeedLimit(second)
     ) {
         return null;

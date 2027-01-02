@@ -6,7 +6,7 @@ import {
     type SceneryKind,
     type SceneryObject,
 } from '#/scenery/scenery';
-import { SIDEWALK_WIDTH } from '#/scenery/territory';
+import { getRoadSidewalkType, ROADSIDE_WIDTHS } from '#/roads/sidewalkTypes';
 import {
     getCellCenter,
     TOWN_REACH,
@@ -90,9 +90,11 @@ export function plantStreets(
     isClaimed: (point: RoadPoint) => boolean = () => false,
 ): void {
     const visited: Set<string> = new Set();
-    for (const { pathPoints, profile } of layout.sections) {
+    for (const section of layout.sections) {
+        const { pathPoints, profile } = section;
         const edge: number =
-            getRoadMaximumPavementOffset(profile) + SIDEWALK_WIDTH;
+            getRoadMaximumPavementOffset(profile) +
+            ROADSIDE_WIDTHS[getRoadSidewalkType(section)];
 
         for (let index: number = 1; index < pathPoints.length; index += 1) {
             const start: RoadPoint = pathPoints[index - 1];

@@ -13,6 +13,7 @@ import {
     type RoadNode,
     type RoadSegment,
 } from '#/roads/network';
+import { setRoadSidewalkType, type SidewalkType } from '#/roads/sidewalkTypes';
 import { setTrafficSign, type TrafficSignType } from '#/roads/trafficSigns';
 import { buildLaneGraph } from '#/traffic/lanes/laneGraph';
 import { generateAutomaticSignalProgram } from '#/traffic/signals/trafficSignalProgram';
@@ -246,6 +247,39 @@ export function createPavementWord(
             templateId,
         }),
     );
+}
+
+/** Gives all roads of a sample the same sidewalk. */
+export function withSidewalks(
+    network: RoadNetwork,
+    type: SidewalkType,
+): RoadNetwork {
+    return network.segments.reduce(
+        (result, { id }) => setRoadSidewalkType(result, id, type),
+        network,
+    );
+}
+
+/** Joins two streets with different sidewalks at the origin. */
+export function createSidewalkChange(
+    first: SidewalkType,
+    second: SidewalkType,
+): RoadNetwork {
+    const network: RoadNetwork = createProfileChange('two-lane', 'two-lane');
+    const [firstRoad, secondRoad] = network.segments;
+
+    return setRoadSidewalkType(
+        setRoadSidewalkType(network, firstRoad.id, first),
+        secondRoad.id,
+        second,
+    );
+}
+
+/** Joins a side street with its own sidewalk to an urban street. */
+export function createSidewalkJunction(type: SidewalkType): RoadNetwork {
+    const network: RoadNetwork = createTJunction();
+
+    return setRoadSidewalkType(network, getSideRoad(network).id, type);
 }
 
 function createRoads(

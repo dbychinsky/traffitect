@@ -1,3 +1,4 @@
+import { supportsSidewalk, type SidewalkType } from '#/roads/sidewalkTypes';
 import {
     findNearestRoadConnection,
     findRoadDirectionAtHit,
@@ -216,6 +217,14 @@ export function resolveConstructionPoint(
     };
 }
 
+/** Returns the sidewalk of the road that the player draws. */
+export function getConstructionSidewalkType(
+    { selectedSidewalkType }: Pick<RoadEditorState, 'selectedSidewalkType'>,
+    profile: RoadProfile,
+): SidewalkType | undefined {
+    return supportsSidewalk(profile) ? selectedSidewalkType : undefined;
+}
+
 export function getPreviewValidation(
     state: RoadEditorState,
     preview: ReturnType<typeof resolveConstructionPoint>,
@@ -236,6 +245,7 @@ export function getPreviewValidation(
         endNodeId,
         endPoint: preview.point,
         profile: state.draft.profile,
+        sidewalkType: getConstructionSidewalkType(state, state.draft.profile),
         startNodeId: state.draft.startNodeId,
         startPoint: isCurvedFinalPoint
             ? state.draft.points[0]

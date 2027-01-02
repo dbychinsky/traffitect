@@ -1,12 +1,9 @@
-import {
-    getRoadMaximumPavementOffset,
-    type RoadPoint,
-    type RoadProfile,
-} from '#/roads/model';
+import { getRoadMaximumPavementOffset, type RoadPoint } from '#/roads/model';
 import {
     findNearestRoadSegment,
     findRoadDirectionAtHit,
     type RoadNetwork,
+    type RoadSegment,
     type RoadSegmentHit,
 } from '#/roads/network';
 import {
@@ -14,16 +11,17 @@ import {
     type RoadRenderLayout,
 } from '#/roads/roadGeometry';
 import { normalizeAngle } from '#/roads/roadNetworkPrimitives';
-import { doesCircleIntersectRenderedPavement } from '#/roads/roadPavement';
+import { isRoadsideNear } from '#/roads/roadsideClearance';
+import { getRoadSidewalkType, ROADSIDE_WIDTHS } from '#/roads/sidewalkTypes';
 import {
     toMapPoint,
     type MapFootprint,
     type MapPose,
 } from '#/roadService/mapPose';
 
-/** Keeps objects outside the sidewalk, which is 0.325 wide. */
-const ROAD_CLEARANCE: number = 0.45;
-const CLEARANCE_SAMPLE_RADIUS: number = 0.4;
+/** Keeps a small gap between objects and the sidewalk. */
+const ROADSIDE_GAP: number = 0.125;
+const ROADSIDE_GAP_TOLERANCE: number = 0.05;
 const CLEARANCE_SAMPLE_STEP: number = 0.5;
 /** Distance from a road edge within which a proposal aligns with the road. */
 const ALIGNMENT_DISTANCE: number = 6;
@@ -77,10 +75,10 @@ export function alignWithRoad(
     );
     const roadAngle: number | null =
         hit === null ? null : findRoadDirectionAtHit(network, hit);
-    const profile: RoadProfile | undefined = network.segments.find(
+    const road: RoadSegment | undefined = network.segments.find(
         (segment) => segment.id === hit?.segmentId,
-    )?.profile;
-    if (hit === null || roadAngle === null || profile === undefined) {
+    );
+    if (hit === null || roadAngle === null || road === undefined) {
         return null;
     }
 
@@ -100,7 +98,10 @@ export function alignWithRoad(
             2 -
         (footprint.centerZ ?? 0) * Math.cos(offset);
     const minimumDistance: number =
-        getRoadMaximumPavementOffset(profile) + ROAD_CLEARANCE + halfExtent;
+        getRoadMaximumPavementOffset(road.profile) +
+        ROADSIDE_WIDTHS[getRoadSidewalkType(road)] +
+        ROADSIDE_GAP +
+        halfExtent;
 
     function atDistance(distance: number): MapPose {
         return {
@@ -153,10 +154,10 @@ export function overlapsRoad(
                 centerZ + (row / rows - 0.5) * depth,
             );
             if (
-                doesCircleIntersectRenderedPavement(
+                isRoadsideNear(
                     layout,
                     point,
-                    CLEARANCE_SAMPLE_RADIUS,
+                    ROADSIDE_GAP - ROADSIDE_GAP_TOLERANCE,
                 )
             ) {
                 return true;

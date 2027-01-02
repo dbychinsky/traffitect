@@ -10,6 +10,7 @@ import type {
 } from '#/roads/roadGeometry';
 import { interpolatePoint } from '#/roads/roadNetworkPrimitives';
 import { doesCircleIntersectRenderedPavement } from '#/roads/roadPavement';
+import { getRoadSidewalkType, ROADSIDE_WIDTHS } from '#/roads/sidewalkTypes';
 import {
     DEPOT_LOT,
     getDepotGates,
@@ -46,6 +47,8 @@ export interface DepotDriveway {
     readonly road: RoadSegmentHit;
     readonly roadLeft: RoadPoint;
     readonly roadRight: RoadPoint;
+    /** Width of the land between the road and the far edge of its sidewalk. */
+    readonly roadsideWidth: number;
 }
 
 /**
@@ -147,16 +150,26 @@ export function resolveDepotDriveways(
             interpolatePoint(roadLeft, roadRight, 0.5),
         );
 
-        return road === null || isHighwaySegment(network, road.segmentId)
-            ? []
-            : [{ gate, kind: gate.kind, road, roadLeft, roadRight }];
-    });
-}
+        const segment = network.segments.find(
+            ({ id }) => id === road?.segmentId,
+        );
 
-function isHighwaySegment(network: RoadNetwork, segmentId: string): boolean {
-    return network.segments.some(
-        ({ id, profile }) => id === segmentId && isHighwayProfile(profile),
-    );
+        return road === null ||
+            segment === undefined ||
+            isHighwayProfile(segment.profile)
+            ? []
+            : [
+                  {
+                      gate,
+                      kind: gate.kind,
+                      road,
+                      roadLeft,
+                      roadRight,
+                      roadsideWidth:
+                          ROADSIDE_WIDTHS[getRoadSidewalkType(segment)],
+                  },
+              ];
+    });
 }
 
 /**

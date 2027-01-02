@@ -11,10 +11,7 @@ import {
 import type { DepotDriveway } from '#/roadService/depotPlacement';
 import { ASPHALT_TEXTURE_TILE_SIZE } from '#/scene/roads/asphaltTexture';
 import { ROAD_ELEVATION } from '#/scene/roads/roadRenderGeometry';
-import {
-    ROAD_CURB_HEIGHT,
-    ROAD_SIDEWALK_WIDTH,
-} from '#/scene/roads/roadsideRenderGeometry';
+import { ROAD_CURB_HEIGHT } from '#/scene/roads/roadsideRenderGeometry';
 
 /** Height of the paved lot, slightly above the ground and the road. */
 export const DEPOT_LOT_ELEVATION: number = 0.05;
@@ -31,9 +28,18 @@ export function createDepotDrivewayGeometry({
     gate,
     roadLeft,
     roadRight,
+    roadsideWidth,
 }: DepotDriveway): Geometry {
-    const left: readonly RoadPoint[] = createEdge(gate.left, roadLeft);
-    const right: readonly RoadPoint[] = createEdge(gate.right, roadRight);
+    const left: readonly RoadPoint[] = createEdge(
+        gate.left,
+        roadLeft,
+        roadsideWidth,
+    );
+    const right: readonly RoadPoint[] = createEdge(
+        gate.right,
+        roadRight,
+        roadsideWidth,
+    );
     const elevations: readonly number[] = [
         DEPOT_LOT_ELEVATION,
         DEPOT_LOT_ELEVATION,
@@ -79,13 +85,17 @@ export function createDepotDrivewayGeometry({
 }
 
 /** Returns the points of one side at which the driveway changes its height. */
-function createEdge(gate: RoadPoint, road: RoadPoint): readonly RoadPoint[] {
+function createEdge(
+    gate: RoadPoint,
+    road: RoadPoint,
+    roadsideWidth: number,
+): readonly RoadPoint[] {
     const length: number = calculateDistance(gate, road);
 
     return [
         0,
-        length - ROAD_SIDEWALK_WIDTH - RAMP_LENGTH,
-        length - ROAD_SIDEWALK_WIDTH,
+        length - roadsideWidth - RAMP_LENGTH,
+        length - roadsideWidth,
         length,
         length + RAMP_LENGTH,
     ].map((distance) =>

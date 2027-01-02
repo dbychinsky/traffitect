@@ -8,6 +8,7 @@ import { CURRENT_MAP_ROADSIDE_TREATMENT } from '#/config/roadsideTreatmentConfig
 import {
     createPreviewDraft,
     getPreviewValidation,
+    getConstructionSidewalkType,
     getMagnetDraftFields,
     isSameRoadConnection,
     isSameRoadSegmentHit,
@@ -43,7 +44,15 @@ import {
     type RoadProfileSupportIssue,
 } from '#/roads/roadProfileSupport';
 import { describeRoadRemovalRejection } from '#/state/roadEditMessages';
-import { upgradeRoadSection } from '#/state/roadUpgrade';
+import {
+    upgradeRoadSection,
+    type RoadUpgradeResult,
+} from '#/state/roadUpgrade';
+import { editRoadSidewalk } from '#/state/sidewalkEditing';
+import {
+    DEFAULT_SIDEWALK_TYPE,
+    type SidewalkType,
+} from '#/roads/sidewalkTypes';
 import {
     editTurnLanes,
     removeUnusedTurnLanes,
@@ -170,6 +179,8 @@ export interface RoadEditorState extends MapSnapshot {
     readonly isRoadUpgradeMode: boolean;
     /** Turn lane tool of the upgrade mode; null changes the road type. */
     readonly turnLaneEdit: TurnLaneEdit | null;
+    /** Sidewalk that the upgrade mode sets; null changes the road type. */
+    readonly sidewalkEdit: SidewalkType | null;
     /** Result of a click at the pointer with a turn-lane tool. */
     readonly turnLanePreview: TurnLanePreview | null;
     readonly isRoadRemovalToolActive: boolean;
@@ -207,6 +218,8 @@ export interface RoadEditorState extends MapSnapshot {
     readonly isAngleSnapEnabled: boolean;
     readonly selectedRoadShape: RoadShape;
     readonly selectedRoadProfile: RoadProfile;
+    /** Sidewalk of new roads. */
+    readonly selectedSidewalkType: SidewalkType;
     readonly hoveredRoadConnection: RoadConnection | null;
     readonly hoveredRoadSegment: RoadSegmentHit | null;
     /**
@@ -224,7 +237,15 @@ export interface RoadEditorState extends MapSnapshot {
     selectRoadShape: (shape: RoadShape) => void;
     selectRoadTool: (profile: RoadProfile, shape: RoadShape) => void;
     selectRoadUpgradeMode: (turnLaneEdit?: TurnLaneEdit | null) => void;
-    /** Gives the road section at a point the selected profile. */
+    /**
+     * Selects the sidewalk of new roads. In the upgrade mode, it selects the
+     * sidewalk that a click gives to an existing road.
+     */
+    selectSidewalkType: (type: SidewalkType) => void;
+    /**
+     * Applies the tool of the upgrade mode at a point: the selected profile,
+     * turn lanes, or a sidewalk.
+     */
     upgradeRoadAtPoint: (pointerPoint: RoadPoint) => void;
     toggleOneWayRoad: () => void;
     /**
@@ -405,6 +426,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
         isRoadToolActive: false,
         isRoadUpgradeMode: false,
         turnLaneEdit: null,
+        sidewalkEdit: null,
         turnLanePreview: null,
         isRoadRemovalToolActive: false,
         trafficSignEditMode: null,
@@ -421,6 +443,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
         isAngleSnapEnabled: true,
         selectedRoadShape: 'straight',
         selectedRoadProfile: 'two-lane',
+        selectedSidewalkType: DEFAULT_SIDEWALK_TYPE,
         hoveredRoadConnection: null,
         hoveredRoadSegment: null,
         roadEditNotice: null,
@@ -571,6 +594,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
         selectRoadUpgradeMode: (turnLaneEdit: TurnLaneEdit | null = null) =>
             set({
                 turnLaneEdit,
+                sidewalkEdit: null,
                 isRoadUpgradeMode: true,
                 isRoadToolActive: true,
                 isRoadRemovalToolActive: false,
@@ -579,24 +603,24 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                 hoveredRoadSegment: null,
                 roadEditNotice: null,
             }),
+        selectSidewalkType: (type: SidewalkType) =>
+            set((state) =>
+                state.isRoadUpgradeMode
+                    ? {
+                          sidewalkEdit: type,
+                          turnLaneEdit: null,
+                          isRoadToolActive: true,
+                          isRoadRemovalToolActive: false,
+                          roadEditNotice: null,
+                      }
+                    : { selectedSidewalkType: type },
+            ),
         upgradeRoadAtPoint: (pointerPoint: RoadPoint) =>
             set((state) => {
-                const { network, rejection } =
-                    state.turnLaneEdit === null
-                        ? upgradeRoadSection(
-                              state.network,
-                              pointerPoint,
-                              state.selectedRoadProfile,
-                              state.scenery,
-                              state.depots,
-                          )
-                        : editTurnLanes(
-                              state.network,
-                              pointerPoint,
-                              state.turnLaneEdit,
-                              state.scenery,
-                              state.depots,
-                          );
+                const { network, rejection } = applyUpgradeTool(
+                    state,
+                    pointerPoint,
+                );
 
                 return network === null
                     ? { roadEditNotice: rejection }
@@ -617,6 +641,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                     ? {
                           isRoadToolActive: true,
                           turnLaneEdit: null,
+                          sidewalkEdit: null,
                           isRoadRemovalToolActive: false,
                           hoveredRoadSegment: null,
                           crosswalkEditMode: null,
@@ -630,6 +655,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                           selectedRoadProfile: selectedProfile,
                           selectedRoadShape: shape,
                           turnLaneEdit: null,
+                          sidewalkEdit: null,
                           draft: null,
                           isRoadToolActive: true,
                           isRoadRemovalToolActive: false,
@@ -1182,6 +1208,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                         connectionNodeId,
                         preview.point,
                         state.draft.profile,
+                        getConstructionSidewalkType(state, state.draft.profile),
                     );
 
                     if (!result.success) {
@@ -1224,6 +1251,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                     connectionNodeId,
                     preview.point,
                     state.draft.profile,
+                    getConstructionSidewalkType(state, state.draft.profile),
                 );
 
                 if (!result.success) {
@@ -1907,4 +1935,31 @@ export function selectTurnLanePreview({
         turnLanePreview.segmentId === hoveredRoadSegment?.segmentId
         ? turnLanePreview
         : null;
+}
+
+/** Applies the active tool of the upgrade mode to the road at a point. */
+function applyUpgradeTool(
+    {
+        depots,
+        network,
+        scenery,
+        selectedRoadProfile,
+        sidewalkEdit,
+        turnLaneEdit,
+    }: RoadEditorState,
+    point: RoadPoint,
+): RoadUpgradeResult {
+    if (sidewalkEdit !== null) {
+        return editRoadSidewalk(network, point, sidewalkEdit, scenery, depots);
+    }
+
+    return turnLaneEdit === null
+        ? upgradeRoadSection(
+              network,
+              point,
+              selectedRoadProfile,
+              scenery,
+              depots,
+          )
+        : editTurnLanes(network, point, turnLaneEdit, scenery, depots);
 }

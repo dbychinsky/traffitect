@@ -30,7 +30,6 @@ import {
 import type { RoadNetwork } from '#/roads/network';
 import {
     createRoadsideGeometry,
-    filletReflexVertices,
     createExteriorPavementContours,
     ROAD_CURB_HEIGHT,
     ROAD_CURB_WIDTH,
@@ -40,6 +39,7 @@ import {
     ROADSIDE_TOP_MATERIAL_INDEX,
     ROADSIDE_TOP_MAX_STRETCH,
 } from './roadsideRenderGeometry';
+import { filletReflexVertices } from './roadsidePolygons';
 import {
     ROAD_CURB_TEXTURE_TILE_SIZE,
     ROAD_SIDEWALK_TEXTURE_TILE_LENGTH,

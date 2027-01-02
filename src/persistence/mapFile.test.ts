@@ -2,6 +2,7 @@ import { startWork } from '#/roadService/workZone';
 import { createStartingFleet } from '#/roadService/serviceVehicles';
 import { describe, expect, it } from 'vitest';
 import { NEW_TOWN } from '#/gameplay/newTown';
+import { getRoadSidewalkType } from '#/roads/sidewalkTypes';
 import { getRoadSpeedLimit, setRoadSpeedLimit } from '#/roads/speedLimits';
 import { createHighwayNetwork } from '#/test/fixtures/highwayNetwork';
 import { NORTH_VILLAGE } from '#/test/fixtures/northVillage';
@@ -61,6 +62,41 @@ describe('map files', () => {
             segments: network.segments,
         });
         expect(network.segments[0].speedLimit).toBe(45);
+    });
+
+    it('round-trips sidewalk types and omits the default', () => {
+        const [first, second, third, ...others] =
+            NEW_TOWN.initialNetwork.segments.slice(4);
+        const network = {
+            ...NEW_TOWN.initialNetwork,
+            segments: [
+                ...NEW_TOWN.initialNetwork.segments.slice(0, 4),
+                { ...first, sidewalkType: 'residential' as const },
+                { ...second, sidewalkType: 'none' as const },
+                { ...third, sidewalkType: 'urban' as const },
+                ...others,
+            ],
+        };
+        const file = parseMapFile(serializeRoadNetworkFile(network));
+
+        expect(
+            file.kind === 'road-network' &&
+                file.network.segments
+                    .slice(4, 7)
+                    .map(({ sidewalkType }) => sidewalkType),
+        ).toEqual(['residential', 'none', undefined]);
+    });
+
+    it('opens earlier files with urban sidewalks', () => {
+        expect(JSON.stringify(northVillageFile)).not.toContain('sidewalkType');
+        const file = parseMapFile(JSON.stringify(northVillageFile));
+
+        expect(
+            file.kind === 'scenario' &&
+                file.scenario.initialNetwork.segments.every(
+                    (segment) => getRoadSidewalkType(segment) === 'urban',
+                ),
+        ).toBe(true);
     });
 
     it('opens earlier files without speed limits', () => {
@@ -352,6 +388,17 @@ describe('map files', () => {
                 },
             }),
             'speedLimit must be a multiple of 5 mph from 15 to 70',
+        ]),
+        ...['rural', 1, null].map((sidewalkType): [string, string] => [
+            editFile({
+                network: {
+                    ...northVillageFile.network,
+                    segments: northVillageFile.network.segments.map(
+                        (segment) => ({ ...segment, sidewalkType }),
+                    ),
+                },
+            }),
+            'sidewalkType must be none, urban, residential, or absent',
         ]),
         ['{"format":"other"}', 'not a Traffitect map'],
         [editFile({ version: 2 }), 'version is not supported'],

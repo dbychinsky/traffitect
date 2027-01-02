@@ -1,3 +1,4 @@
+import { SIDEWALK_WIDTH } from '#/roads/sidewalkTypes';
 import { describe, expect, it } from 'vitest';
 import { NEW_TOWN } from '#/gameplay/newTown';
 import type { RoadPoint, RoadProfile } from '#/roads/model';
@@ -8,11 +9,7 @@ import {
 } from '#/roads/network';
 import { ROAD_SIDEWALK_WIDTH } from '#/scene/roads/roadsideRenderGeometry';
 import type { SceneryKind, SceneryObject } from '#/scenery/scenery';
-import {
-    findTerritoryConflict,
-    getSceneryRole,
-    SIDEWALK_WIDTH,
-} from '#/scenery/territory';
+import { findTerritoryConflict, getSceneryRole } from '#/scenery/territory';
 
 describe('territory rules', () => {
     it('uses the width of the rendered sidewalk', () => {

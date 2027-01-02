@@ -12,13 +12,12 @@ import {
 } from '#/roads/laneUseControlSigns';
 import { getRoadMarkingStandard } from '#/roads/markings/roadMarkingStandards';
 import { buildPedestrianCrossingSignAssemblies } from '#/roads/pedestrianCrossingSigns';
+import { getServedCrosswalks } from '#/roads/markings/servedCrosswalks';
+import { SIDEWALK_WIDTH } from '#/roads/sidewalkTypes';
 import { getTrafficSigns } from '#/roads/trafficSigns';
 import { buildMapCrosswalks } from '#/scene/roads/mapCrosswalks';
 import { createRoadRenderLayout } from '#/roads/roadGeometry';
 import type { LaneGraph } from '#/traffic/lanes/laneGraph';
-
-/** Sidewalk width that roadside signs must stay clear of. */
-const SIDEWALK_WIDTH: number = 0.325;
 
 /**
  * Creates the placement context of lane-use control signs.
@@ -59,7 +58,7 @@ export function resolveNetworkLaneUseControlSigns(
         getRoadMarkingStandard(region.roadMarkingStandardId),
     );
     const pedestrianSigns = buildPedestrianCrossingSignAssemblies(
-        crosswalks,
+        getServedCrosswalks(crosswalks, network),
         new Map(
             network.segments.map((segment) => [segment.id, segment.profile]),
         ),

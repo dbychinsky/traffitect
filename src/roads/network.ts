@@ -52,6 +52,7 @@ import {
     type RoadMarkingConfiguration,
 } from '#/roads/markings/roadMarkingConfiguration';
 import { getKeptSegmentData, joinRoadSegments } from '#/roads/roadSegmentJoin';
+import { getSidewalkTypeData, type SidewalkType } from '#/roads/sidewalkTypes';
 import { remapTrafficSignalsForReplacedSegment } from '#/roads/trafficSignalRemap';
 import type { JunctionTrafficSignalController } from '#/traffic/signals/trafficSignalProgram';
 
@@ -76,6 +77,8 @@ export interface RoadSegment {
     readonly isTurningCircle?: true;
     /** Posted limit in miles per hour. Without it, the profile sets one. */
     readonly speedLimit?: number;
+    /** Sidewalk on both sides. Without it, the road has an urban sidewalk. */
+    readonly sidewalkType?: SidewalkType;
 }
 
 /**
@@ -263,6 +266,7 @@ export function insertCurvedRoadSegment(
     endNodeId: RoadNodeId | null,
     endPoint: RoadPoint,
     profile: RoadProfile = 'two-lane',
+    sidewalkType?: SidewalkType,
 ): InsertCurvedRoadSegmentResult {
     if (
         !isValidNodeReference(network, startNodeId, startPoint) ||
@@ -290,7 +294,7 @@ export function insertCurvedRoadSegment(
         endNodeId,
         endPoint,
         crossings,
-        profile,
+        { profile, sidewalkType },
         curve,
     );
     return {
@@ -390,6 +394,7 @@ export function insertRoadSegment(
     endNodeId: RoadNodeId | null,
     endPoint: RoadPoint,
     profile: RoadProfile = 'two-lane',
+    sidewalkType?: SidewalkType,
 ): InsertRoadSegmentResult {
     const validationError: RoadNetworkError | null = validateRoadInsertion(
         network,
@@ -423,7 +428,7 @@ export function insertRoadSegment(
         endNodeId,
         endPoint,
         resolvedCrossings,
-        profile,
+        { profile, sidewalkType },
     );
 
     return {
@@ -1429,7 +1434,7 @@ function appendInsertedSegments(
     endNodeId: RoadNodeId | null,
     endPoint: RoadPoint,
     crossings: readonly ResolvedCrossing[],
-    profile: RoadProfile,
+    { profile, sidewalkType }: Pick<RoadSegment, 'profile' | 'sidewalkType'>,
     curve?: QuadraticCurve,
 ): readonly RoadSegment[] {
     // An end on an existing road uses the node of that crossing. The node can be
@@ -1468,7 +1473,7 @@ function appendInsertedSegments(
         firstSegmentId,
         profile,
         curve,
-    );
+    ).map((piece) => ({ ...piece, ...getSidewalkTypeData(sidewalkType) }));
 
     insertion.segments.push(...segments);
 

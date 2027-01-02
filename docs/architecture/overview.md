@@ -296,11 +296,23 @@ vehicle data.
   Sidewalk tops use long paving slabs; curb tops and all side faces use curb
   stones.
   The `roadSidewalk*` and `roadCurb*` colour tokens tint the textures.
+- `src/roads/sidewalkTypes.ts` owns the sidewalk of each road segment: `none`,
+  `urban`, or `residential`. A segment without the field is urban.
+  The render layout passes the type on to each section.
+- `src/scene/roads/sidewalkRegions.ts` assigns the land beside the asphalt to the
+  sidewalk types, including corners and the places where two types meet.
+  `roadsideRenderGeometry.ts` cuts the bands with these regions. Without a
+  residential road, only the urban band is built.
+  Residential streets add two material groups: curb tops and lawns. Lawns share
+  the material and the texture coordinates of the meadow.
+  `src/scene/roads/roadsidePolygons.ts` holds the polygon operations of both.
+- `src/roads/roadsideClearance.ts` tells plants, depots, and the road validation
+  how much land the sidewalk of the nearest road needs.
 - Roadside geometry is rendering-only.
   It does not alter road topology, lane geometry, markings, pavement
   containment, routing, or vehicle simulation.
-- The treatment configuration is intentionally independent of `RoadProfile` and
-  region settings.
+- The treatment configuration and the sidewalk type are intentionally independent
+  of `RoadProfile` and region settings.
   A future shoulder treatment can reuse the same exterior pavement union
   without changing lane geometry.
   The one exception is the `highway` profile, whose sides have no curb or

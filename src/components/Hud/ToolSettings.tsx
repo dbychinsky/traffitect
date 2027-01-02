@@ -50,6 +50,11 @@ import { SnappingControl } from '#/components/RoadToolbar/SnappingControl';
 import styles from './EditorHud.module.css';
 import type { RoadNetwork, RoadSegment } from '#/roads/network';
 import {
+    getRoadSidewalkType,
+    supportsSidewalk,
+    type SidewalkType,
+} from '#/roads/sidewalkTypes';
+import {
     DEFAULT_SPEED_LIMITS,
     getRoadSpeedLimit,
     SPEED_LIMITS,
@@ -593,6 +598,20 @@ const TURN_LANE_TOOLS: readonly {
     { edit: 'remove', icon: 'restore', label: 'Remove turn lanes' },
 ];
 
+const SIDEWALK_TOOLS: readonly {
+    readonly icon: RoadIconKind;
+    readonly label: string;
+    readonly type: SidewalkType;
+}[] = [
+    { icon: 'sidewalk-none', label: 'No sidewalk', type: 'none' },
+    { icon: 'sidewalk-urban', label: 'Urban sidewalk', type: 'urban' },
+    {
+        icon: 'sidewalk-residential',
+        label: 'Residential sidewalk',
+        type: 'residential',
+    },
+];
+
 function RoadSettings({
     layout,
 }: {
@@ -611,6 +630,22 @@ function RoadSettings({
         (state) => state.isRoadUpgradeMode,
     );
     const turnLaneEdit = useRoadEditorStore((state) => state.turnLaneEdit);
+    const sidewalkEdit = useRoadEditorStore((state) => state.sidewalkEdit);
+    const selectedSidewalkType = useRoadEditorStore(
+        (state) => state.selectedSidewalkType,
+    );
+    const selectSidewalkType = useRoadEditorStore(
+        (state) => state.selectSidewalkType,
+    );
+    // The sidewalk of an existing road does not depend on the selected type.
+    const canSelectSidewalk: boolean =
+        isRoadUpgradeMode || supportsSidewalk(selectedRoadProfile);
+    const activeSidewalkType: SidewalkType | null = isRoadUpgradeMode
+        ? sidewalkEdit
+        : getRoadSidewalkType({
+              profile: selectedRoadProfile,
+              sidewalkType: selectedSidewalkType,
+          });
     const selectRoadUpgradeMode = useRoadEditorStore(
         (state) => state.selectRoadUpgradeMode,
     );
@@ -657,7 +692,9 @@ function RoadSettings({
                             ariaLabel="Upgrade existing road"
                             icon="road-type"
                             isActive={
-                                isRoadUpgradeMode && turnLaneEdit === null
+                                isRoadUpgradeMode &&
+                                turnLaneEdit === null &&
+                                sidewalkEdit === null
                             }
                             onClick={() => selectRoadUpgradeMode()}
                         />
@@ -697,6 +734,24 @@ function RoadSettings({
                     enabled={isRoadMagnetEnabled}
                     onToggle={() => setRoadMagnetEnabled(!isRoadMagnetEnabled)}
                 />
+            </div>
+            <div
+                aria-label="Sidewalk type"
+                className={styles.settingGroup}
+                role="group"
+            >
+                <div className={styles.iconRow}>
+                    {SIDEWALK_TOOLS.map(({ icon, label, type }) => (
+                        <HudIconButton
+                            key={type}
+                            ariaLabel={label}
+                            icon={icon}
+                            isActive={activeSidewalkType === type}
+                            isDisabled={!canSelectSidewalk}
+                            onClick={() => selectSidewalkType(type)}
+                        />
+                    ))}
+                </div>
             </div>
             {isRoadUpgradeMode ? (
                 <div

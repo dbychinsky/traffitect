@@ -7,7 +7,11 @@
   Foundation, 021.4b marking eligibility, 021.4c turn planning, 021.4d
   discretionary passing, and 021.4e gameplay integration.
 - Handoff baseline: `a304b14` - Fix lane change trajectory visualization.
-- Current checkpoint: 023.3, all other
+- Current checkpoint: 023.4, the
+  [sidewalk types](../features/road-editor.md#sidewalk-types) No, Urban, and
+  Residential, is implemented and awaits visual approval.
+  Existing roads keep the urban sidewalk with unchanged geometry.
+- 023.3, all other
   [commercial buildings](../game-design/visual-style.md#commercial-buildings) at
   the level of the grocery store, is implemented and awaits visual approval.
 - 023.2, the grocery store as the

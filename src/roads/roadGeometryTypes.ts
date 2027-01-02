@@ -3,6 +3,7 @@ import type {
     RoadProfile,
     RoadProfileDefinition,
 } from '#/roads/model';
+import type { SidewalkType } from '#/roads/sidewalkTypes';
 import type { TurningCircle } from '#/roads/turningCircles';
 
 /**
@@ -11,6 +12,8 @@ import type { TurningCircle } from '#/roads/turningCircles';
 export interface RoadRenderSection {
     readonly id: string;
     readonly profile: RoadProfile;
+    /** Absent for the default sidewalk, like in the road network. */
+    readonly sidewalkType?: SidewalkType;
     readonly pathPoints: readonly RoadPoint[];
     /**
      * Part of the road where vehicles stay in their lanes. It can be longer
@@ -154,6 +157,7 @@ export interface RoadPavementLayout {
  */
 export interface RoadPavementSection {
     readonly profile: RoadProfileDefinition;
+    readonly sidewalkType?: SidewalkType;
     readonly pathPoints: readonly RoadPoint[];
     readonly hasStartCap: boolean;
     readonly hasEndCap: boolean;

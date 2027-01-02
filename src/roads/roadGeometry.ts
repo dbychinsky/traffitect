@@ -46,6 +46,7 @@ import type {
     RoadRenderSection,
     RoadTransition,
 } from '#/roads/roadGeometryTypes';
+import { getSidewalkTypeData } from '#/roads/sidewalkTypes';
 import { getRoadSpeedLimit } from '#/roads/speedLimits';
 import {
     moveRoadTransition,
@@ -197,6 +198,7 @@ function createRenderSection(
         {
             id: segment.id,
             profile: segment.profile,
+            ...getSidewalkTypeData(segment.sidewalkType),
             pathPoints: trimRoadPath(pathPoints, startTrim, endTrim),
             lanePathPoints: trimRoadPath(
                 pathPoints,

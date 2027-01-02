@@ -16,8 +16,17 @@ const BROAD_TURN_RADIANS: number = 0.62;
 /** Mean value of the texture, which keeps the ground colour unchanged. */
 const MEAN_TONE: number = 0.86;
 
+let sharedGroundMaterial: MeshLambertMaterial | null = null;
+
+/** Returns the material that all grass of the scene shares. */
+export function getGroundMaterial(): MeshLambertMaterial {
+    sharedGroundMaterial ??= createGroundMaterial();
+
+    return sharedGroundMaterial;
+}
+
 /** Creates the matte material of the meadow with two layers of shades. */
-export function createGroundMaterial(): MeshLambertMaterial {
+function createGroundMaterial(): MeshLambertMaterial {
     const map: DataTexture = createGroundTexture();
     const repeat: number = SCENE_VISUAL_SURFACE_SIZE / GROUND_TEXTURE_TILE_SIZE;
     map.repeat.set(repeat, repeat);

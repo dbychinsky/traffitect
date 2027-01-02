@@ -9,6 +9,11 @@ import { projectPointOntoRoadSegment } from '#/roads/roadNetworkPathGeometry';
 import { calculateDistance } from '#/roads/roadNetworkPrimitives';
 import { doesCircleIntersectRenderedPavement } from '#/roads/roadPavement';
 import {
+    isResidentialRoadsideNear,
+    isRoadsideNear,
+} from '#/roads/roadsideClearance';
+import { getRoadSidewalkType, ROADSIDE_WIDTHS } from '#/roads/sidewalkTypes';
+import {
     DEPOT_BUILDING,
     DEPOT_LOT,
     type DepotRectangle,
@@ -70,9 +75,6 @@ interface ProtectedLand {
     /** The building on the site. */
     readonly structure: LocalBounds;
 }
-
-/** Width of the sidewalk that every street needs beside its asphalt. */
-export const SIDEWALK_WIDTH: number = 0.325;
 
 /**
  * Buildings that stand on a larger site with a parking. The footprint of every
@@ -197,14 +199,33 @@ function findConflictReason(
     layout: RoadRenderLayout,
     { pose, site, structure }: ProtectedLand,
 ): TerritoryConflictReason | null {
-    if (isPavementNear(layout, pose, structure, 0)) {
+    const isPaved: LandTest = (point) =>
+        doesCircleIntersectRenderedPavement(layout, point, 0);
+    if (isLandUsed(pose, structure, isPaved)) {
         return 'blocked-by-building';
     }
-    if (isPavementNear(layout, pose, structure, SIDEWALK_WIDTH)) {
+    if (
+        isLandUsed(
+            pose,
+            structure,
+            // The distance only matters at the edge of the building.
+            (point, isEdge) =>
+                isEdge
+                    ? isRoadsideNear(layout, point, 0)
+                    : isPaved(point, false),
+        )
+    ) {
         return 'no-pedestrian-passage';
     }
 
-    return structure !== site && isPavementNear(layout, pose, site, 0)
+    return structure !== site &&
+        isLandUsed(
+            pose,
+            site,
+            (point, isEdge) =>
+                isPaved(point, isEdge) ||
+                (isEdge && isResidentialRoadsideNear(layout, point, 0)),
+        )
         ? 'blocked-by-site'
         : null;
 }
@@ -220,12 +241,14 @@ function getFootprintBounds(object: SceneryObject): LocalBounds {
     };
 }
 
-/** Returns whether asphalt lies in a rectangle or closer to it than a distance. */
-function isPavementNear(
-    layout: RoadRenderLayout,
+/** Tests one place of a rectangle on the map. */
+type LandTest = (point: RoadPoint, isEdge: boolean) => boolean;
+
+/** Returns whether a road uses a place of a rectangle. */
+function isLandUsed(
     pose: MapPose,
     { back, front, left, right }: LocalBounds,
-    distance: number,
+    isUsed: LandTest,
 ): boolean {
     const inset: number = EDGE_TOLERANCE;
     const columns: number = Math.ceil((right - left) / SAMPLE_STEP);
@@ -235,11 +258,8 @@ function isPavementNear(
         for (let row: number = 0; row <= rows; row += 1) {
             const isEdge: boolean =
                 column === 0 || column === columns || row === 0 || row === rows;
-            // The distance only matters at the edge of the rectangle.
-            const radius: number = isEdge ? distance : 0;
             if (
-                doesCircleIntersectRenderedPavement(
-                    layout,
+                isUsed(
                     toMapPoint(
                         pose,
                         left +
@@ -249,7 +269,7 @@ function isPavementNear(
                             inset +
                             (row / rows) * (back - front - 2 * inset),
                     ),
-                    radius,
+                    isEdge,
                 )
             ) {
                 return true;
@@ -283,7 +303,7 @@ function isNearRoad(
             ) <
                 radius +
                     getRoadMaximumPavementOffset(segment.profile) +
-                    SIDEWALK_WIDTH +
+                    ROADSIDE_WIDTHS[getRoadSidewalkType(segment)] +
                     JUNCTION_REACH
         );
     });

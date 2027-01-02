@@ -10,10 +10,13 @@ import {
     createDividedHighway,
     createPavementWord,
     createProfileChange,
+    createSidewalkChange,
+    createSidewalkJunction,
     createSignalizedJunction,
     createStraightRoad,
     createTJunction,
     createTurningCircle,
+    withSidewalks,
 } from '#/assetGallery/registry/roadSamples';
 import {
     SUPPORTED_PAVEMENT_WORD_TEMPLATE_IDS,
@@ -21,6 +24,7 @@ import {
 } from '#/roads/markings/pavementMarkingCatalog';
 import type { BaseRoadProfile } from '#/roads/model';
 import type { RoadNetwork } from '#/roads/network';
+import { SIDEWALK_TYPES, type SidewalkType } from '#/roads/sidewalkTypes';
 
 type RoadSample = readonly [
     id: string,
@@ -127,9 +131,68 @@ const WORD_FOCUS: Readonly<
 /** Words are read by drivers who come from the positive z axis. */
 const DRIVER_VIEW: Asset['viewDirection'] = [0.15, 1, 1];
 
+const SIDEWALK_NAMES: Readonly<Record<SidewalkType, string>> = {
+    none: 'No sidewalk',
+    residential: 'Residential sidewalk',
+    urban: 'Urban sidewalk',
+};
+
+const SIDEWALK_CHANGE_FOCUS: Asset['focus'] = { radius: 2.6, x: 0.6, z: 0 };
+
+/** Shows every sidewalk type on the same roads, and where two types meet. */
+const sidewalks: readonly RoadSample[] = [
+    ...SIDEWALK_TYPES.flatMap((type): readonly RoadSample[] => {
+        const name: string = SIDEWALK_NAMES[type];
+
+        return [
+            [
+                `${type}-straight`,
+                `${name}, straight road`,
+                'roads-sidewalks',
+                () => withSidewalks(createStraightRoad('two-lane'), type),
+                { radius: 2.4, x: 0, z: 0 },
+            ],
+            [
+                `${type}-curve`,
+                `${name}, curved road`,
+                'roads-sidewalks',
+                () => withSidewalks(createBend(), type),
+            ],
+            [
+                `${type}-crossroads`,
+                `${name}, intersection`,
+                'roads-sidewalks',
+                () => withSidewalks(createCrossroads(), type),
+                JUNCTION_FOCUS,
+            ],
+        ];
+    }),
+    ...(
+        [
+            ['urban', 'residential'],
+            ['urban', 'none'],
+            ['residential', 'none'],
+        ] as const
+    ).map(([first, second]): RoadSample => [
+        `${first}-to-${second}`,
+        `${SIDEWALK_NAMES[first]} to ${SIDEWALK_NAMES[second].toLowerCase()}`,
+        'roads-sidewalks',
+        () => createSidewalkChange(first, second),
+        SIDEWALK_CHANGE_FOCUS,
+    ]),
+    ...(['residential', 'none'] as const).map((type): RoadSample => [
+        `urban-${type}-junction`,
+        `Urban street and side street, ${SIDEWALK_NAMES[type].toLowerCase()}`,
+        'roads-sidewalks',
+        () => createSidewalkJunction(type),
+        JUNCTION_FOCUS,
+    ]),
+].map(([id, ...sample]): RoadSample => [`sidewalk-${id}`, ...sample]);
+
 const samples: readonly RoadSample[] = [
     ...roads,
     ...transitions,
+    ...sidewalks,
     [
         'divided-highway',
         'Divided highway',

@@ -16,7 +16,8 @@ import {
     type SceneryObject,
 } from '#/scenery/scenery';
 import { getUsedAreas } from '#/scenery/siteGround';
-import { getSceneryRole, SIDEWALK_WIDTH } from '#/scenery/territory';
+import { SIDEWALK_WIDTH } from '#/roads/sidewalkTypes';
+import { getSceneryRole } from '#/scenery/territory';
 
 const { initialNetwork, initialScenery } = NEW_TOWN;
 

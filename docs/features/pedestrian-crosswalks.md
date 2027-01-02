@@ -114,7 +114,14 @@ milestone does not provide a pedestrian-edge connection for those treatments.
 For sidewalk maps, semantic connection points are placed on both pavement
 edges.
 Stripe bars stop short of the raised sidewalk and curb boundary.
-No sidewalk mesh or additional asphalt is created for the crossing.
+At a [residential sidewalk](./road-editor.md#sidewalk-types), a paved way leads
+across the curb and the lawn.
+
+An automatic crossing of a road without a sidewalk is painted only when both
+neighbouring roads have one. Its pedestrian signs follow the same rule.
+Crossings that the player has placed always stay.
+Vehicles stop at the same place for every sidewalk type.
+`src/roads/markings/servedCrosswalks.ts` contains this rule.
 
 The current limitation is that curb ramps and detailed sidewalk transition
 geometry are not implemented.

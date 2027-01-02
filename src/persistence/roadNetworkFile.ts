@@ -6,6 +6,11 @@ import {
     type RoadProfile,
 } from '#/roads/model';
 import type { RoadNetwork, RoadNode, RoadSegment } from '#/roads/network';
+import {
+    getSidewalkTypeData,
+    isSidewalkType,
+    SIDEWALK_TYPES,
+} from '#/roads/sidewalkTypes';
 import { isSpeedLimit, SPEED_LIMITS } from '#/roads/speedLimits';
 import { findRoadProfileSupportIssues } from '#/roads/roadProfileSupport';
 import type { TrafficSign } from '#/roads/trafficSigns';
@@ -1133,6 +1138,12 @@ function parseSegments(
                 `segments[${index}].speedLimit must be a multiple of 5 mph from ${SPEED_LIMITS[0]} to ${SPEED_LIMITS.at(-1)}, or absent.`,
             );
         }
+        const sidewalkType: unknown = segment.sidewalkType;
+        if (sidewalkType !== undefined && !isSidewalkType(sidewalkType)) {
+            throw new Error(
+                `segments[${index}].sidewalkType must be ${SIDEWALK_TYPES.join(', ')}, or absent.`,
+            );
+        }
 
         return {
             ...(controlPoint === undefined ? {} : { controlPoint }),
@@ -1141,6 +1152,7 @@ function parseSegments(
             profile,
             startNodeId,
             ...(segment.isTurningCircle ? { isTurningCircle: true } : {}),
+            ...getSidewalkTypeData(sidewalkType),
             ...(speedLimit === undefined ? {} : { speedLimit }),
         };
     });

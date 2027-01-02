@@ -385,15 +385,18 @@ The game gets the look of a
   [commercial buildings](../game-design/visual-style.md#commercial-buildings) at the
   level of the grocery store.
   Implemented, awaiting visual approval.
+- 023.4: [Sidewalk types](../features/road-editor.md#sidewalk-types) No, Urban, and
+  Residential for every road, independent of its profile.
+  Implemented, awaiting visual approval.
 
 Further stages are planned only.
 Each one requires a separate request:
 
-- 023.4: Environment and urban assets: municipal buildings, street furniture, and
+- 023.5: Environment and urban assets: municipal buildings, street furniture, and
   depots.
-- 023.5: Vehicles and service equipment.
-- 023.6: Levels of detail and performance.
-- 023.7: User interface, separately from the scene.
+- 023.6: Vehicles and service equipment.
+- 023.7: Levels of detail and performance.
+- 023.8: User interface, separately from the scene.
 
 ## Deferred and unresolved
 

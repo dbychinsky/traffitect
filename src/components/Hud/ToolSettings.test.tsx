@@ -61,6 +61,69 @@ describe('lane-use sign presentation controls', () => {
     });
 });
 
+describe('sidewalk type of a road', () => {
+    const getPressed = (): readonly (string | null)[] =>
+        ['No sidewalk', 'Urban sidewalk', 'Residential sidewalk'].filter(
+            (name) =>
+                screen
+                    .getByRole('button', { name })
+                    .getAttribute('aria-pressed') === 'true',
+        );
+
+    beforeEach(() => {
+        useRoadEditorStore.setState({
+            isRoadUpgradeMode: false,
+            selectedRoadProfile: 'two-lane',
+            selectedSidewalkType: 'urban',
+            sidewalkEdit: null,
+            turnLaneEdit: null,
+        });
+        render(<ToolSettings category="roads" selectedTool="road-two-lane" />);
+    });
+
+    it('selects the sidewalk of new roads for every road type', () => {
+        expect(getPressed()).toEqual(['Urban sidewalk']);
+        fireEvent.click(
+            screen.getByRole('button', { name: 'Residential sidewalk' }),
+        );
+        act(() =>
+            useRoadEditorStore.setState({ selectedRoadProfile: 'four-lane' }),
+        );
+
+        expect(getPressed()).toEqual(['Residential sidewalk']);
+    });
+
+    it('offers no sidewalk for a new highway', () => {
+        act(() =>
+            useRoadEditorStore.setState({ selectedRoadProfile: 'highway' }),
+        );
+
+        expect(getPressed()).toEqual(['No sidewalk']);
+        expect(
+            screen.getByRole<HTMLButtonElement>('button', {
+                name: 'Urban sidewalk',
+            }).disabled,
+        ).toBe(true);
+    });
+
+    it('selects the sidewalk tool for existing roads', () => {
+        const upgrade = screen.getByRole('button', {
+            name: 'Upgrade existing road',
+        });
+        fireEvent.click(upgrade);
+        expect(getPressed()).toEqual([]);
+        fireEvent.click(screen.getByRole('button', { name: 'No sidewalk' }));
+
+        expect(getPressed()).toEqual(['No sidewalk']);
+        expect(upgrade.getAttribute('aria-pressed')).toBe('false');
+        expect(useRoadEditorStore.getState().selectedSidewalkType).toBe(
+            'urban',
+        );
+        fireEvent.click(upgrade);
+        expect(getPressed()).toEqual([]);
+    });
+});
+
 describe('speed limit tool', () => {
     beforeEach(() => {
         useRoadEditorStore.setState({

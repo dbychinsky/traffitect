@@ -28,6 +28,7 @@ import type { SceneryObject } from '#/scenery/scenery';
 import { findTerritoryConflict } from '#/scenery/territory';
 import { findShortestRoute } from '#/traffic/routing/routeFinder';
 import { findAcuteJunctionNodeIds } from '#/roads/junctionAngle';
+import type { SidewalkType } from '#/roads/sidewalkTypes';
 import { calculateRoadPathLength } from '#/roads/roadNetworkPrimitives';
 
 /**
@@ -44,6 +45,7 @@ export interface RoadConstructionCandidate {
     readonly endNodeId: RoadNodeId | null;
     readonly endPoint: RoadPoint;
     readonly profile: RoadProfile;
+    readonly sidewalkType?: SidewalkType;
     readonly startNodeId: RoadNodeId | null;
     readonly startPoint: RoadPoint;
 }
@@ -201,6 +203,7 @@ function isSameCandidate(
 ): boolean {
     return (
         first.profile === second.profile &&
+        first.sidewalkType === second.sidewalkType &&
         first.startNodeId === second.startNodeId &&
         first.endNodeId === second.endNodeId &&
         isSamePoint(first.startPoint, second.startPoint) &&
@@ -236,6 +239,7 @@ function insertCandidateRoad(
               candidate.endNodeId,
               candidate.endPoint,
               candidate.profile,
+              candidate.sidewalkType,
           )
         : insertCurvedRoadSegment(
               network,
@@ -245,6 +249,7 @@ function insertCandidateRoad(
               candidate.endNodeId,
               candidate.endPoint,
               candidate.profile,
+              candidate.sidewalkType,
           );
 }
 

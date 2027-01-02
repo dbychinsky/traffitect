@@ -139,6 +139,46 @@ intersection. "Remove turn lanes" gives a road its old width again.
 `src/roads/turnLanes.ts` plans the change, and `src/state/turnLaneEditing.ts`
 checks and applies it.
 
+## Sidewalk types
+
+The sidewalk of a road does not depend on its profile, number of lanes, or
+direction. Road settings offer three types:
+
+| Type                 | Beside the asphalt                                            |
+| -------------------- | ------------------------------------------------------------- |
+| No sidewalk          | The landscape, without a curb. For outskirts and countryside. |
+| Urban sidewalk       | A sidewalk directly at the asphalt. This is the default.      |
+| Residential sidewalk | A curb, a lawn of 0.39 units (about 2.3 m), and a sidewalk.   |
+
+- While building, the buttons select the sidewalk of new roads.
+- In the upgrade mode, they select a tool. A click gives the highlighted road
+  the sidewalk, from one node to the next one.
+  Undo and Redo restore it.
+- The type applies to both sides of the road.
+  Separate sides and free widths are not supported.
+- A road keeps its sidewalk when it is divided or gets another profile.
+  Two pieces with different sidewalks do not join into one road.
+- A highway never has a sidewalk.
+- A sidewalk changes no node, lane, route, or vehicle position.
+- A residential sidewalk needs more land. It is rejected where it would reach a
+  building or its yard.
+
+Where two types meet:
+
+- At a corner, the urban sidewalk has priority over the residential one. A road
+  without a sidewalk does not interrupt the corner of the other road.
+- From an urban road, the residential sidewalk leaves the asphalt along a smooth
+  curve of 3 units within the residential road.
+- At a road without a sidewalk, curb and sidewalk end straight.
+
+Driveways and crosswalks pave the curb and the lawn. The residential sidewalk
+continues across driveways.
+The lawn leaves room for trees, lamps, and mailboxes, and for a wider road later.
+None of them is placed there automatically yet.
+
+`src/roads/sidewalkTypes.ts` owns the types and their widths, and
+`src/state/sidewalkEditing.ts` changes an existing road.
+
 ## Undo and Redo
 
 Undo and redo operate on committed road actions and on

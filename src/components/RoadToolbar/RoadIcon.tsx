@@ -46,6 +46,9 @@ export type RoadIconKind =
     | 'restore'
     | 'road-type'
     | 'settings'
+    | 'sidewalk-none'
+    | 'sidewalk-residential'
+    | 'sidewalk-urban'
     | 'speed-limit'
     | 'stop-line'
     | 'stop-sign'
@@ -352,6 +355,31 @@ export function RoadIcon({
             <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
                 <path d="m16 8 16 0 8 8v16l-8 8H16l-8-8V16l8-8Z" />
                 <path d="M16 24h16" />
+            </svg>
+        );
+    }
+
+    if (
+        kind === 'sidewalk-none' ||
+        kind === 'sidewalk-residential' ||
+        kind === 'sidewalk-urban'
+    ) {
+        // The road is on the left, and its roadside follows to the right.
+        return (
+            <svg aria-hidden="true" className={styles.icon} viewBox="0 0 48 48">
+                <path d="M8 8v8M8 20v8M8 32v8M18 8v32" />
+                {kind === 'sidewalk-none' ? null : (
+                    <path
+                        d={
+                            kind === 'sidewalk-urban'
+                                ? 'M30 8v32M18 16h12M18 24h12M18 32h12'
+                                : 'M31 8v32M41 8v32M31 16h10M31 24h10M31 32h10M24.5 33v-7'
+                        }
+                    />
+                )}
+                {kind === 'sidewalk-residential' ? (
+                    <circle cx="24.5" cy="21" r="4" />
+                ) : null}
             </svg>
         );
     }

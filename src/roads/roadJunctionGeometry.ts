@@ -919,7 +919,7 @@ function createJunctionBoundary(
         };
     }
 
-    const convexFallback: readonly RoadPoint[] = createConvexFallbackContour(
+    const convexFallback: readonly RoadPoint[] = createConvexHull(
         boundaryEndpoints.map((endpoint) => endpoint.point),
     );
 
@@ -1408,7 +1408,8 @@ function sortPointsAroundNode(
     return deduplicateAdjacentPoints(sortedPoints);
 }
 
-function createConvexFallbackContour(
+/** Returns the smallest convex polygon around points. */
+export function createConvexHull(
     boundaryPoints: readonly RoadPoint[],
 ): readonly RoadPoint[] {
     const sortedPoints: readonly RoadPoint[] = [...boundaryPoints]

@@ -45,6 +45,10 @@ The preview of a road is red, and the road cannot be placed, when its asphalt:
 - would leave less than one sidewalk width (0.325 units) before a building, or
 - would enter a parking or the site of a building.
 
+The lawn and the sidewalk of a residential street count as well: they must not
+reach a building or its site.
+Plants keep away from the complete land of such a street.
+
 The rules include the [transitions](./road-editor.md#width-transitions) that reach
 into the neighbouring roads.
 The editor shows the reason.

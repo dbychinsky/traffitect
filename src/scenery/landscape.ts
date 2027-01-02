@@ -2,7 +2,7 @@ import { getRoadMaximumPavementOffset, type RoadPoint } from '#/roads/model';
 import type { RoadNetwork } from '#/roads/network';
 import type { RoadRenderLayout } from '#/roads/roadGeometryTypes';
 import { calculateDistance } from '#/roads/roadNetworkPrimitives';
-import { doesCircleIntersectRenderedPavement } from '#/roads/roadPavement';
+import { isRoadsideNear } from '#/roads/roadsideClearance';
 import { getDepotLotPolygon, type RoadServiceDepot } from '#/roadService/depot';
 import { resolveDepotDriveways } from '#/roadService/depotPlacement';
 import { getFootprintPolygon } from '#/roadService/mapPose';
@@ -23,7 +23,7 @@ import {
     type PlaceItem,
 } from '#/scenery/greenery';
 import { createFrontCheck, plantLawns, plantRows } from '#/scenery/streetRows';
-import { getSceneryRole, SIDEWALK_WIDTH } from '#/scenery/territory';
+import { getSceneryRole } from '#/scenery/territory';
 import { createUsedLand, type UsedLand } from '#/scenery/usedLand';
 
 /*
@@ -73,11 +73,7 @@ export function resolveLandscape(
     const kept: readonly SceneryObject[] = scenery.filter(
         (object) =>
             !isRemovable(object.kind) ||
-            (!doesCircleIntersectRenderedPavement(
-                layout,
-                object.position,
-                SIDEWALK_WIDTH,
-            ) &&
+            (!isRoadsideNear(layout, object.position, 0) &&
                 !overlapsArea(
                     depotAreas,
                     getFootprintPolygon(
@@ -103,11 +99,7 @@ export function resolveLandscape(
                     calculateDistance(junction.position, position) <
                     junction.radius,
             ) ||
-            doesCircleIntersectRenderedPavement(
-                layout,
-                position,
-                radius + SIDEWALK_WIDTH,
-            ) ||
+            isRoadsideNear(layout, position, radius) ||
             (depotAreas.length > 0 &&
                 overlapsArea(
                     depotAreas,

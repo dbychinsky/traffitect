@@ -86,6 +86,7 @@ import {
 import type { TrafficControlMarkingEditMode } from '#/state/trafficControlMarkingEditing';
 import { buildPedestrianCrossingSignAssemblies } from '#/roads/pedestrianCrossingSigns';
 import { buildLaneUseControlSigns } from '#/roads/laneUseControlSigns';
+import { getServedCrosswalks } from '#/roads/markings/servedCrosswalks';
 import { buildSpeedLimitSigns } from '#/roads/speedLimitSigns';
 import { resolveParkingPlaces } from '#/scenery/parking';
 import { createLaneUseControlSignContext } from '#/scene/roads/laneUseControlSignResolution';
@@ -169,6 +170,9 @@ export function RoadNetwork({
     const draft: RoadDraft | null = useRoadEditorStore((state) => state.draft);
     const isRoadToolActive: boolean = useRoadEditorStore(
         (state) => state.isRoadToolActive,
+    );
+    const isSidewalkEdit: boolean = useRoadEditorStore(
+        (state) => state.sidewalkEdit !== null,
     );
     const turnLaneEdit: TurnLaneEdit | null = useRoadEditorStore(
         (state) => state.turnLaneEdit,
@@ -302,14 +306,22 @@ export function RoadNetwork({
             pavementWordPlacements,
         ],
     );
+    const servedCrosswalks: readonly RoadCrosswalk[] = useMemo(
+        () => getServedCrosswalks(crosswalks, network),
+        [crosswalks, network],
+    );
     const crosswalkStripes: readonly CrosswalkStripeMarking[] = useMemo(
-        () => createCrosswalkStripeMarkings(crosswalks, markingLayout.standard),
-        [crosswalks, markingLayout.standard],
+        () =>
+            createCrosswalkStripeMarkings(
+                servedCrosswalks,
+                markingLayout.standard,
+            ),
+        [markingLayout.standard, servedCrosswalks],
     );
     const pedestrianSignAssemblies = useMemo(
         () =>
             buildPedestrianCrossingSignAssemblies(
-                crosswalks,
+                servedCrosswalks,
                 new Map(
                     network.segments.map((segment) => [
                         segment.id,
@@ -319,7 +331,7 @@ export function RoadNetwork({
                 activeRegion.trafficSignStandardId,
                 getTrafficSigns(network).map((sign) => sign.position),
             ),
-        [activeRegion.trafficSignStandardId, crosswalks, network],
+        [activeRegion.trafficSignStandardId, network, servedCrosswalks],
     );
     const laneUseControlSignResolution = useMemo(
         () =>
@@ -422,8 +434,8 @@ export function RoadNetwork({
             ? createRoadCurveGuide(draft.points, draft.previewPoint)
             : null;
     const draftStartPoint: RoadPoint | null = getDraftStartPoint(draft);
-    const speedLimitSection: RoadRenderSection | undefined =
-        isSpeedLimitToolActive
+    const highlightedSection: RoadRenderSection | undefined =
+        isSpeedLimitToolActive || (isRoadUpgradeActive && isSidewalkEdit)
             ? layout.sections.find(
                   ({ id }) => id === hoveredRoadSegment?.segmentId,
               )
@@ -481,6 +493,7 @@ export function RoadNetwork({
                 standard={markingLayout.standard}
             />
             <RoadsideSurfaceMesh
+                crosswalks={servedCrosswalks}
                 layout={layout}
                 scenery={scenery}
                 treatment={CURRENT_MAP_ROADSIDE_TREATMENT}
@@ -552,6 +565,7 @@ export function RoadNetwork({
             ) : null}
             {isRoadUpgradeActive &&
             turnLaneEdit === null &&
+            !isSidewalkEdit &&
             hoveredRoadSegment !== null ? (
                 <RoadUpgradeHighlight
                     path={createRoadChangePath(network, hoveredRoadSegment)}
@@ -559,8 +573,8 @@ export function RoadNetwork({
                 />
             ) : null}
             {isRoadUpgradeActive ? <TurnLaneHighlight /> : null}
-            {speedLimitSection === undefined ? null : (
-                <SpeedLimitRoadHighlight section={speedLimitSection} />
+            {highlightedSection === undefined ? null : (
+                <RoadHighlight section={highlightedSection} />
             )}
             <TrafficControlMarkingEditorPreview
                 standard={markingLayout.standard}
@@ -1586,8 +1600,8 @@ function RoadUpgradeHighlight({
     );
 }
 
-/** Marks the complete road that the speed limit tool would change. */
-function SpeedLimitRoadHighlight({
+/** Marks the complete road that a tool would change. */
+function RoadHighlight({
     section,
 }: Pick<CommittedRoadSectionProps, 'section'>): ReactElement {
     const geometry: BufferGeometry = useMemo(

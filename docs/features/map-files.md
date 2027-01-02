@@ -65,6 +65,9 @@ Some optional fields were added later, and files without them stay valid:
   [limit in mph](./highways-and-speed-limits.md#speed-limits) from 15 to 70 in
   steps of 5.
   Without it, the road profile sets the limit.
+- `sidewalkType` of a road segment is `none`, `urban`, or `residential`, see
+  [Sidewalk types](./road-editor.md#sidewalk-types).
+  Without it, the sidewalk is urban. Saved files omit this default.
 - `isTurningCircle` of a road segment is `true` for a part of a
   [turning circle](./road-editor.md#turning-circles).
 - `parkingIds` of a traffic location lists the scenery objects where its cars

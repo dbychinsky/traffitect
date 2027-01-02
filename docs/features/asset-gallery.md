@@ -106,9 +106,16 @@ Four samples have the same width on both sides, one of them on a curve, so only 
 line between both directions moves.
 One sample becomes wider by one lane.
 
+## Sidewalk types
+
+**Roads > Sidewalk types** shows the three
+[sidewalk types](./road-editor.md#sidewalk-types) on a straight road, a curve, and
+an intersection, and the places where two types meet.
+
 ## Limitations
 
-- There is no category for rural roads, because the game has no rural road model.
+- There is no category for rural roads. The game has roads without a sidewalk, but
+  no shoulders or other rural road models.
 - Curbs without a sidewalk exist in the road renderer, but the game map does not
   use them.
 - Signals have no program in the gallery, so they are red.
