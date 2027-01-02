@@ -10,7 +10,7 @@ describe('patrol points', () => {
         [
             'New Town',
             NEW_TOWN.initialNetwork,
-            ['central-1', 'central-2', 'main-3'],
+            ['central-1', 'central-3', 'main-3', 'maple-1'],
         ],
         [
             'a street grid',

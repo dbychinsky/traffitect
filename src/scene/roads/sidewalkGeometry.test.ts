@@ -12,6 +12,8 @@ import { NEW_TOWN } from '#/gameplay/newTown';
 import { getRoadProfileDescriptor } from '#/roads/model';
 import type { RoadNetwork } from '#/roads/network';
 import { createRoadRenderLayout } from '#/roads/roadGeometry';
+import { getJoinEdgeOffsets } from '#/roads/widening/roadTransition';
+import { upgradeRoadSection } from '#/state/roadUpgrade';
 import {
     RESIDENTIAL_CURB_WIDTH,
     RESIDENTIAL_SIDEWALK_OFFSET,
@@ -117,6 +119,87 @@ const getMaterials = (
     findSurfaces(triangles, x, z).map(({ material }) => material);
 
 describe('sidewalk types beside a road', () => {
+    it('stays beside a short residential road between urban sidewalks', () => {
+        const straight = createStraightRoad('two-lane');
+        const [road] = straight.segments;
+        const length: number = 5;
+        const network: RoadNetwork = {
+            ...straight,
+            nodes: [
+                { id: 'west', point: { x: -20, z: 0 } },
+                { id: 'start', point: { x: 0, z: 0 } },
+                { id: 'end', point: { x: length, z: 0 } },
+                { id: 'east', point: { x: 25, z: 0 } },
+            ],
+            segments: [
+                { ...road, id: 'a', startNodeId: 'west', endNodeId: 'start' },
+                {
+                    ...road,
+                    id: 'b',
+                    startNodeId: 'start',
+                    endNodeId: 'end',
+                    sidewalkType: 'residential',
+                },
+                { ...road, id: 'c', startNodeId: 'end', endNodeId: 'east' },
+            ],
+        };
+        const triangles = build(network);
+
+        for (const x of [0.5, length / 2, length - 0.5]) {
+            expect(getMaterials(triangles, x, ROAD_EDGE + 0.041)).toEqual([
+                ROADSIDE_TOP_MATERIAL_INDEX,
+            ]);
+        }
+    });
+
+    it('stays behind the lawn where a residential street becomes wider', () => {
+        const { network } = upgradeRoadSection(
+            NEW_TOWN.initialNetwork,
+            { x: -12, z: 23.2 },
+            'four-lane',
+            NEW_TOWN.initialScenery,
+        );
+        if (network === null) throw new Error('Expected a wider street.');
+        const layout = createRoadRenderLayout(network);
+        const triangles = build(network);
+        const joins = layout.junctions.filter(({ pathPoints }) =>
+            pathPoints?.every(
+                ({ x, z }) => Math.abs(z - 23.2) < 0.01 && x > -23 && x < -1,
+            ),
+        );
+
+        expect(joins.length).toBeGreaterThan(0);
+        for (const { pathPoints, pathProfiles, transition } of joins) {
+            if (pathPoints === null || pathProfiles === null) continue;
+            const edges = getJoinEdgeOffsets(
+                pathPoints,
+                pathProfiles,
+                transition,
+            );
+            const index: number = Math.floor(pathPoints.length / 2);
+            const [from, to] = [pathPoints[index - 1], pathPoints[index]];
+            const direction: number = Math.sign(to.x - from.x);
+
+            for (const [side, edge] of [
+                [-1, edges.left[index]],
+                [1, edges.right[index]],
+            ]) {
+                const at = (distance: number): readonly number[] =>
+                    getMaterials(
+                        triangles,
+                        to.x,
+                        to.z + direction * (edge + side * distance),
+                    );
+
+                expect(at(0.041)).toEqual([ROADSIDE_CURB_TOP_MATERIAL_INDEX]);
+                expect(at(LAWN_MIDDLE)).toEqual([ROADSIDE_LAWN_MATERIAL_INDEX]);
+                expect(at(SIDEWALK_MIDDLE)).toEqual([
+                    ROADSIDE_TOP_MATERIAL_INDEX,
+                ]);
+            }
+        }
+    });
+
     it.each([
         ['none', []],
         ['urban', [ROADSIDE_TOP_MATERIAL_INDEX]],

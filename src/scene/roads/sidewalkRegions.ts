@@ -5,6 +5,7 @@ import {
     type RoadPoint,
 } from '#/roads/model';
 import {
+    isRoadEndAtJoin,
     trimRoadPath,
     type RoadPavementJunction,
     type RoadPavementLayout,
@@ -214,6 +215,14 @@ export function createResidentialRegions(
                 ),
             );
             const length: number = calculateRoadPathLength(section.pathPoints);
+            // A short road between two urban sidewalks keeps one as well,
+            // instead of leaving the asphalt and returning at once.
+            if (
+                neighbours.every((type) => type === 'urban') &&
+                length < 2 * SHIFT_LENGTH
+            ) {
+                continue;
+            }
             const shiftLength: number = Math.min(
                 SHIFT_LENGTH,
                 length / neighbours.filter((type) => type === 'urban').length,
@@ -271,7 +280,8 @@ export function createResidentialRegions(
         }
     }
 
-    return { complete, land, shifts };
+    // Every side of a short road can stay urban, which leaves no land.
+    return land.length === 0 ? null : { complete, land, shifts };
 }
 
 /** Returns what a residential sidewalk meets at one end of its road. */
@@ -291,11 +301,7 @@ function getNeighbourType(
 
     for (const junction of layout.junctions) {
         if (junction.pathPoints !== null) {
-            if (
-                [junction.pathPoints[0], junction.pathPoints.at(-1)!].some(
-                    (end) => calculateDistance(end, point) < CONTACT_TOLERANCE,
-                )
-            ) {
+            if (isRoadEndAtJoin(junction.pathPoints, point)) {
                 return getJoinSidewalkType(junction, ends) ?? 'residential';
             }
             continue;
@@ -348,9 +354,7 @@ function getJoinSidewalkType(
 ): SidewalkType | null {
     if (pathPoints === null) return null;
     const joined: readonly RoadEnd[] = ends.filter(({ point }) =>
-        [pathPoints[0], pathPoints.at(-1)!].some(
-            (end) => calculateDistance(end, point) < CONTACT_TOLERANCE,
-        ),
+        isRoadEndAtJoin(pathPoints, point),
     );
 
     return joined.length === 0

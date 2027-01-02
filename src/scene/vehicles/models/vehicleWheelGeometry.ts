@@ -31,11 +31,14 @@ interface RimDesign {
 const RIM_DESIGNS: Readonly<Record<VehicleBodyStyleId, RimDesign>> = {
     ambulance: { count: 8, hubAngle: 0.4, rimAngle: 0.3 },
     bus: { count: 8, hubAngle: 0.4, rimAngle: 0.3 },
+    // Narrow bright spokes like a wire wheel.
+    'classic-sedan': { count: 14, hubAngle: 0.16, rimAngle: 0.07 },
     coupe: { count: 5, hubAngle: 0.3, rimAngle: 0.14 },
     crossover: { count: 5, hubAngle: 0.5, rimAngle: 0.26 },
     'fire-engine': { count: 10, hubAngle: 0.3, rimAngle: 0.2 },
     hatchback: { count: 5, hubAngle: 0.42, rimAngle: 0.2 },
     'ladder-truck': { count: 10, hubAngle: 0.3, rimAngle: 0.2 },
+    pickup: { count: 6, hubAngle: 0.38, rimAngle: 0.24 },
     // Black steel wheels with a light cap.
     'police-sedan': { count: 5, hubAngle: 0.5, isDark: true, rimAngle: 0.4 },
     'police-suv': { count: 5, hubAngle: 0.5, isDark: true, rimAngle: 0.4 },

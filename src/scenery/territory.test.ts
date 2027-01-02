@@ -1,3 +1,5 @@
+import { isResidentialRoadsideNear } from '#/roads/roadsideClearance';
+import { getRoadLayout } from '#/roadService/roadsidePlacement';
 import { SIDEWALK_WIDTH } from '#/roads/sidewalkTypes';
 import { describe, expect, it } from 'vitest';
 import { NEW_TOWN } from '#/gameplay/newTown';
@@ -81,6 +83,39 @@ describe('territory rules', () => {
         expect(
             findTerritoryConflict(before, after, changed, [center])?.reason,
         ).toBe('blocked-by-building');
+    });
+
+    it('does not treat a distant join as a part of a residential street', () => {
+        const roads = (
+            [
+                [-30, 0, 0, 'two-lane', undefined],
+                [0, 30, 0, 'four-lane', undefined],
+                [-30, 30, 60, 'two-lane', 'residential'],
+            ] as const
+        ).reduce<RoadNetwork>((network, [startX, endX, z, profile, type]) => {
+            const result = insertRoadSegment(
+                network,
+                network.nodes.find(
+                    ({ point }) => point.x === startX && point.z === z,
+                )?.id ?? null,
+                { x: startX, z },
+                null,
+                { x: endX, z },
+                profile,
+                type,
+            );
+            if (!result.success) throw new Error(result.error);
+
+            return result.network;
+        }, createRoadNetwork());
+        const layout = getRoadLayout(roads);
+
+        expect(isResidentialRoadsideNear(layout, { x: 0, z: 0.9 }, 0)).toBe(
+            false,
+        );
+        expect(isResidentialRoadsideNear(layout, { x: 0, z: 60.9 }, 0)).toBe(
+            true,
+        );
     });
 
     it('ignores a conflict that existed before', () => {

@@ -138,6 +138,7 @@ describe('AssetGalleryPage', () => {
         showCards(true);
         expect(useThumbnailStore.getState().queue).toEqual([
             'vehicle-sedan',
+            'vehicle-classic-sedan',
             'vehicle-police-sedan',
         ]);
 

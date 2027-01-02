@@ -161,7 +161,9 @@ describe('upgrading a road section', () => {
         upgrade('one-way-two-lane', { x: 20, z: 0 });
 
         expect(getEditor().network).toBe(network);
-        expect(getEditor().roadEditNotice).toMatch(/directions/i);
+        expect(getEditor().roadEditNotice).toMatch(
+            /select the two-way road button/i,
+        );
     });
 
     it.each(['four-lane', 'asymmetric-3-forward-2-backward'] as const)(

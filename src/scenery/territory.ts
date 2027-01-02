@@ -1,3 +1,7 @@
+import {
+    SINGLE_STOREY_HOUSE,
+    TWO_STOREY_HOUSE,
+} from '#/scenery/detachedHouseLayout';
 import { getRoadMaximumPavementOffset, type RoadPoint } from '#/roads/model';
 import {
     resolveRoadSegmentPoints,
@@ -82,6 +86,13 @@ interface ProtectedLand {
  */
 const STRUCTURES: Partial<Record<SceneryKind, LocalBounds>> = {
     'department-store': SHOPPING_CENTER_BUILDING,
+    // The house with its garage; the lawn in front of it belongs to the lot.
+    'detached-house': {
+        back: TWO_STOREY_HOUSE.garage.back,
+        front: TWO_STOREY_HOUSE.porch.front,
+        left: SINGLE_STOREY_HOUSE.building.left,
+        right: SINGLE_STOREY_HOUSE.garage.right,
+    },
     'family-restaurant': BUSINESS_SITES['family-restaurant'].building,
     'fire-station-complex': FIRE_STATION_BUILDING,
     'grocery-store': BUSINESS_SITES['grocery-store'].building,

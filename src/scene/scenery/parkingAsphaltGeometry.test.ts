@@ -45,11 +45,10 @@ describe('parking asphalt surfaces', () => {
     it.each(PARKING_KINDS)(
         'provides a textured surface for %s at every detail level',
         (kind) => {
-            for (
-                let variant = 0;
-                variant < SCENERY_KINDS[kind].variantCount;
-                variant += 1
-            ) {
+            // The second driveway variant is the concrete drive of a house.
+            const variantCount: number =
+                kind === 'driveway' ? 1 : SCENERY_KINDS[kind].variantCount;
+            for (let variant = 0; variant < variantCount; variant += 1) {
                 const model = getSceneryAsphaltModel(kind, variant);
                 expect(model).not.toBeNull();
                 if (model === null)

@@ -1,10 +1,6 @@
 import { DoubleSide, MeshBasicMaterial, type BufferGeometry } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { EMERGENCY_VEHICLE_MODELS } from '#/scene/vehicles/models/emergencyVehicleModels';
-import {
-    createEndPatcher,
-    sideRange,
-} from '#/scene/vehicles/models/vehicleBodyDetails';
 import { VEHICLE_FINISHES } from '#/scene/vehicles/models/vehicleBodyFinishes';
 import {
     VEHICLE_GROUND_Y,
@@ -15,6 +11,16 @@ import {
     type VehicleBodyShell,
 } from '#/scene/vehicles/models/vehicleBodyShell';
 import type { VehicleBodyStyle } from '#/scene/vehicles/models/vehicleBodyStyles';
+import {
+    createEndPatcher,
+    sideRange,
+} from '#/scene/vehicles/models/vehicleEndPatches';
+import { isSwept } from '#/scene/vehicles/models/vehicleFaceDetails';
+import {
+    VEHICLE_FACES,
+    type FaceArea,
+    type VehicleFace,
+} from '#/scene/vehicles/models/vehicleFaces';
 import {
     createSurfaceBuilder,
     type SurfaceBuilder,
@@ -110,10 +116,48 @@ export function createVehicleSignalLampMaterials(): VehicleSignalLampMaterials {
 /** Distance of a lit lamp from the body. It covers the unlit lamp. */
 const LIT_LAMP_OFFSET: number = 0.0062;
 
-/** Contains an area on an end: shares of the half width and of the height. */
-interface LampArea {
-    readonly heights: readonly [low: number, high: number];
-    readonly range: readonly [inner: number, outer: number];
+/** Lit lamps continue over the shoulder up to this height. */
+const LIT_LAMP_TOP: number = 1.3;
+/** Divides the outer turn signals from the lamps inside them. */
+const TURN_LAMP_INNER: number = 0.77;
+const TURN_LAMP_OUTER: number = 0.975;
+/** Upright tail lamps are narrow, so both lit lamps stand side by side. */
+const TALL_LAMP_RANGE: FaceArea['range'] = [0.74, 0.86];
+
+/** Returns the areas of the lit lamps of a face on one side. */
+function getLitAreas({
+    headlight,
+    tail,
+}: VehicleFace): Readonly<
+    Record<'brake' | 'flash' | 'turnFront' | 'turnRear', FaceArea>
+> {
+    const isTall: boolean = tail.shape === 'tall';
+    const rearLow: number = Math.min(
+        tail.brake.heights[0],
+        tail.turn.heights[0],
+    );
+    const over = (low: number, range: FaceArea['range']): FaceArea => ({
+        heights: [low, LIT_LAMP_TOP],
+        range,
+    });
+    const [inner, outer] = headlight.range;
+    const { heights, range } = headlight.indicator;
+
+    return {
+        brake: over(rearLow, isTall ? TALL_LAMP_RANGE : tail.brake.range),
+        flash: {
+            heights: headlight.heights,
+            range: [inner, Math.min(outer, TURN_LAMP_INNER - 0.01)],
+        },
+        turnFront: over(heights[0], [
+            Math.max(range[0], TURN_LAMP_INNER),
+            TURN_LAMP_OUTER,
+        ]),
+        turnRear: over(rearLow, [
+            isTall ? TALL_LAMP_RANGE[1] + 0.01 : tail.turn.range[0],
+            TURN_LAMP_OUTER,
+        ]),
+    };
 }
 
 /**
@@ -126,10 +170,12 @@ export function createVehicleSignalLampGeometries(
     definition: VehicleTypeDefinition,
 ): VehicleSignalLampGeometries {
     const shell: VehicleBodyShell = createVehicleBodyShell(style, definition);
+    const face: VehicleFace = VEHICLE_FACES[style.id];
+    const { brake, flash, turnFront, turnRear } = getLitAreas(face);
     const createLampGeometry = (
         end: BodyEnd,
         side: number,
-        { heights, range }: LampArea,
+        { heights, range }: FaceArea,
     ): BufferGeometry => {
         const surface: SurfaceBuilder = createSurfaceBuilder();
         createEndPatcher(surface, shell, end)(
@@ -137,25 +183,16 @@ export function createVehicleSignalLampGeometries(
             sideRange(side, ...range),
             heights,
             LIT_LAMP_OFFSET,
-            { isSwept: end === 'front' || !isVan },
+            {
+                isSwept:
+                    end === 'front'
+                        ? isSwept(face.headlight)
+                        : face.tail.shape === 'swept',
+            },
         );
 
         return surface.build().translate(0, VEHICLE_GROUND_Y, 0);
     };
-    const isVan: boolean = style.id === 'van';
-    const front: LampArea['heights'] = [0.62, 1.4];
-    const rear: LampArea['heights'] = isVan ? [0.42, 1.2] : [0.6, 1.2];
-    const turnFront: LampArea = { heights: front, range: [0.76, 0.975] };
-    const flash: LampArea = { heights: front, range: [0.5, 0.74] };
-    const brake: LampArea = {
-        heights: rear,
-        range: isVan ? [0.74, 0.86] : [0.44, 0.74],
-    };
-    const turnRear: LampArea = {
-        heights: rear,
-        range: [isVan ? 0.87 : 0.76, 0.98],
-    };
-
     const createTurnLamps = (side: number): BufferGeometry =>
         mergeGeometries([
             createLampGeometry('front', side, turnFront),

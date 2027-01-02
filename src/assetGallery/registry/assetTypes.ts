@@ -123,6 +123,7 @@ export const ASSET_CATEGORIES = [
         label: 'Buildings',
         subcategories: [
             { id: 'buildings-commercial', label: 'Commercial' },
+            { id: 'buildings-residential', label: 'Residential' },
             { id: 'buildings-services', label: 'Services' },
             { id: 'buildings-grounds', label: 'Yards and parking' },
         ],

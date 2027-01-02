@@ -99,6 +99,20 @@ The upgrade mode gives a part of an existing road another type.
 
 The signs at both ends of the section move to the new edge of the pavement.
 
+### Hints before a click
+
+While the pointer is over a road, the upgrade and removal tools try the click and
+explain its result:
+
+- A refused change shows the road in red with the reason and, where there is one,
+  what to do instead, such as the road direction button to select.
+- A click that would change nothing says that the road already has the chosen
+  type, sidewalk, or turn lane.
+
+A click shows the same text, so touch screens get it too.
+`createRoadEditPreview` in `src/state/roadEditorStore.ts` builds the preview,
+and `src/state/roadEditMessages.ts` holds the wording.
+
 ### Turn lanes
 
 The upgrade mode also adds turn lanes in front of an intersection.
@@ -169,6 +183,8 @@ Where two types meet:
   without a sidewalk does not interrupt the corner of the other road.
 - From an urban road, the residential sidewalk leaves the asphalt along a smooth
   curve of 3 units within the residential road.
+  A road shorter than 6 units between two urban sidewalks keeps an urban
+  sidewalk, because the curves would meet and form a wave.
 - At a road without a sidewalk, curb and sidewalk end straight.
 
 Driveways and crosswalks pave the curb and the lawn. The residential sidewalk

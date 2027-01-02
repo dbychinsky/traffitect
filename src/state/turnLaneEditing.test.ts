@@ -7,7 +7,7 @@ import { buildRoadMarkings } from '#/roads/markings/roadMarkings';
 import { parseRoadNetworkJson } from '#/persistence/roadNetworkFile';
 import { getJoinEdgeOffsets } from '#/roads/widening/roadTransition';
 import {
-    selectTurnLanePreview,
+    selectRoadEditPreview,
     useRoadEditorStore,
 } from '#/state/roadEditorStore';
 import { upgradeRoadSection } from '#/state/roadUpgrade';
@@ -387,20 +387,20 @@ describe('turn lanes', () => {
             store.setHoveredRoadSegment(
                 findNearestRoadSegment(network, { x, z: 0 }),
             );
-            store.updateTurnLanePreview();
+            store.updateRoadEditPreview();
         };
         const getPreview = () =>
-            selectTurnLanePreview(useRoadEditorStore.getState());
+            selectRoadEditPreview(useRoadEditorStore.getState());
         useRoadEditorStore.setState({ depots: [], network, scenery: [] });
         useRoadEditorStore.getState().selectRoadUpgradeMode('left');
 
         hover(-5);
         const preview = getPreview();
-        expect(preview?.result.sections).toHaveLength(2);
+        expect(preview?.sections).toHaveLength(2);
         hover(-6);
         expect(getPreview()).toBe(preview);
         hover(5);
-        expect(getPreview()?.result.rejection).toContain('No road leads');
+        expect(getPreview()?.rejection).toContain('No road leads');
         useRoadEditorStore.getState().selectRoadUpgradeMode('right');
         expect(getPreview()).toBeNull();
     });
@@ -479,7 +479,7 @@ describe('turn lanes', () => {
         expect(
             upgradeRoadSection(network, { x: -12, z: 0 }, 'four-lane')
                 .rejection,
-        ).toContain('Remove the turn lanes');
+        ).toContain('Remove turn lanes');
     });
 
     it('removes a turn lane when its road is gone', () => {

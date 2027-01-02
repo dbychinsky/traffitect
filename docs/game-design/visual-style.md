@@ -58,7 +58,7 @@ Do not write colours in components.
 | Shop windows     | Muted blue-green with visible goods     | `sceneryGlass*`                          |
 | Depot            | Cream walls, teal roofs, orange accents | `depot*`                                 |
 | Road service     | Orange and cream                        | `depotAccent`, `serviceVehicle*`         |
-| Ordinary traffic | Ten friendly paints                     | `vehiclePaintColors`                     |
+| Ordinary traffic | Twelve muted paints                     | `vehiclePaintColors`                     |
 | Glass, tyres     | Blue slate and soft charcoal, not black | `vehicleGlass`, `vehicleTyre`            |
 | Editor previews  | Mint is valid, red is invalid           | `roadPreviewValid`, `roadPreviewInvalid` |
 
@@ -120,11 +120,11 @@ Use `src/scene/models/modelParts.ts`:
 - Build a model with `createLodModel`, which creates its three
   [levels of detail](../architecture/level-of-detail.md) from the same parts.
   Each level is one geometry that all instances share.
-- Budget: 1,700 triangles for a service vehicle.
-  An ordinary vehicle has up to 9,000 triangles near the camera, up to 1,300 at a
-  distance, and up to 160 on an overview.
-- The glass of a service vehicle is one dark sloped hull below a painted roof.
-  This makes the direction of a vehicle visible from above.
+- Budget: 9,000 triangles for an ordinary or a service vehicle near the camera.
+  An ordinary vehicle has up to 1,300 at a distance, and up to 160 on an overview.
+- The service car and the cabs of the service trucks use the bodies of
+  [ordinary vehicles](#ordinary-vehicles) in fixed orange and cream.
+  Only their equipment and the road roller consist of the block parts above.
 - Give each machine one exaggerated feature: the sand in the dump truck, the
   drums and canopy of the roller, the tanks and arrow board of the line marker,
   the boom of the aerial platform, and the ladder on the service car.
@@ -141,8 +141,8 @@ They do not use the block parts above.
 | Vehicle type | Body styles          | Recognised by                                    |
 | ------------ | -------------------- | ------------------------------------------------ |
 | Hatchback    | Hatchback, crossover | Short tail; high body, dark cladding, roof rails |
-| Sedan        | Sedan                | Boot and arched roof                             |
-| Minivan      | Van                  | Tall closed body, short nose                     |
+| Sedan        | Sedan, classic sedan | Boot and arched roof; flat ends, chrome bumpers  |
+| Minivan      | Van, pickup          | Tall closed body, short nose; open covered bed   |
 | Coupe        | Coupe                | Very low roof, long nose, spoiler                |
 | Bus          | Bus                  | Long body with a band of large windows           |
 | Truck        | Truck                | Cab with a separate box                          |
@@ -156,6 +156,10 @@ They do not use the block parts above.
 - `vehicleBodyDetails.ts` places the details on this surface: door seams,
   handles, window frames, grilles, air intakes, lamps, plates, and wipers.
   `vehicleWheelGeometry.ts` creates the tyres and a rim design for each style.
+- `vehicleFaces.ts` gives every style a face: the bumper, the grille, the
+  headlights, the plate, and the tail lamps.
+  `vehicleFaceDetails.ts` draws it, and the lit lamps follow the same areas.
+  No two ordinary styles may share the same front; a test checks this.
 - Every style needs its own details: a glass roof and rails for the crossover, a
   spoiler for the hatchback, a boot lid and bright trim for the sedan, and roof
   ribs, pressed panels, and rear doors for the van.
@@ -187,6 +191,7 @@ never add a draw call.
   The visual height differs: about 0.21 for the sedan, 0.23 for the hatchback,
   0.25 for the crossover, 0.30 for the van, 0.18 for the coupe, 0.50 for the bus,
   and 0.51 for the truck, measured from the road.
+  The classic sedan has 0.21, and the pickup has 0.27.
   Every vehicle must fit below the signal heads.
 - The style and the paint follow from the vehicle id.
   They have no meaning for the simulation.
@@ -199,8 +204,15 @@ never add a draw call.
 - Silhouette and roof identify a building from above: gables for homes, flat
   roofs with a parapet for shops, long ribbed roofs for warehouses, and a
   saw-tooth roof with chimneys for the factory.
-- The four house variants change only wall and roof colours.
+- The detached house has four variants: two with two storeys and two with one,
+  each with its own siding colour.
   Neighbours should differ.
+  Every lot has a garage and a driveway for two cars side by side, a porch, a
+  mailbox, a patio, and a back fence.
+  `detachedHouseLayout.ts` contains its dimensions.
+
+    ![Residential street](./images/residential-street.jpg)
+
 - Teal and blue roofs are allowed; orange stays with the road service.
 - A model stays inside the bounds of its kind in `SCENERY_KINDS`; a test checks
   this.

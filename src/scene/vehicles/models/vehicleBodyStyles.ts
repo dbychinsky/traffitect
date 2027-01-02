@@ -4,11 +4,13 @@ import type { VehicleTypeId } from '#/traffic/vehicles/vehicleTypes';
 export type VehicleBodyStyleId =
     | 'ambulance'
     | 'bus'
+    | 'classic-sedan'
     | 'coupe'
     | 'crossover'
     | 'fire-engine'
     | 'hatchback'
     | 'ladder-truck'
+    | 'pickup'
     | 'police-sedan'
     | 'police-suv'
     | 'sedan'
@@ -71,6 +73,34 @@ export interface VehicleBodyStyle {
     readonly sill: number;
     readonly wheelRadius: number;
 }
+
+/** A flat end has an upright edge; a round one is rounded in plan. */
+type EndShape = 'flat' | 'round';
+
+/** Distance from the outer end, rise, and width of the sections as shares. */
+const END_SHAPES: Readonly<
+    Record<
+        EndShape,
+        readonly (readonly [distance: number, rise: number, width: number])[]
+    >
+> = {
+    flat: [
+        [0, 0, 0.85],
+        [0.07, 0.4, 0.91],
+        [0.18, 0.66, 0.95],
+        [0.38, 0.84, 0.98],
+        [0.65, 0.95, 0.993],
+        [1, 1, 1],
+    ],
+    round: [
+        [0, 0, 0.66],
+        [0.07, 0.24, 0.79],
+        [0.18, 0.5, 0.88],
+        [0.38, 0.74, 0.945],
+        [0.65, 0.9, 0.98],
+        [1, 1, 1],
+    ],
+};
 
 const HATCHBACK: VehicleBodyStyle = {
     axles: [0.31, -0.3],
@@ -145,6 +175,58 @@ const SEDAN: VehicleBodyStyle = {
     wheelRadius: 0.05,
 };
 
+const CLASSIC_SEDAN: VehicleBodyStyle = {
+    axles: [0.315, -0.29],
+    doors: { edges: [0.15, -0.081, -0.25], handles: [-0.045, -0.21] },
+    hasCladding: false,
+    id: 'classic-sedan',
+    mirror: { x: 0.145, y: 0.144 },
+    sections: [
+        ...createNose(0.114, 0.13, 0.41, 'flat'),
+        ...createCabin([
+            [0.195, 0.132, 0.141, 0.91, 'paint', 'glass'],
+            [0.165, 0.133, 0.154, 0.88, 'glass', 'glass'],
+            [0.075, 0.134, 0.2, 0.8, 'glass'],
+            [0.02, 0.134, 0.207, 0.81, 'glass'],
+            [-0.07, 0.135, 0.209, 0.81, 'pillar'],
+            [-0.092, 0.135, 0.209, 0.81, 'glass'],
+            [-0.185, 0.135, 0.203, 0.81, 'glass', 'glass'],
+            [-0.24, 0.135, 0.174, 0.84, 'paint', 'glass'],
+            [-0.27, 0.135, 0.148, 0.89],
+            [-0.42, 0.134, 0.144, 0.9],
+        ]),
+        ...createTail(0.122, 0.133, -0.445, 'flat'),
+    ],
+    sill: 0.03,
+    wheelRadius: 0.05,
+};
+
+const PICKUP: VehicleBodyStyle = {
+    axles: [0.32, -0.3],
+    doors: { edges: [0.175, 0.03, -0.125], handles: [0.06, -0.09] },
+    hasCladding: true,
+    id: 'pickup',
+    mirror: { x: 0.165, y: 0.18 },
+    sections: [
+        ...createNose(0.146, 0.16, 0.42, 'flat'),
+        ...createCabin([
+            [0.215, 0.164, 0.175, 0.9, 'paint', 'glass'],
+            [0.185, 0.165, 0.193, 0.88, 'glass', 'glass'],
+            [0.1, 0.166, 0.252, 0.81, 'glass'],
+            [0.06, 0.166, 0.26, 0.82, 'glass'],
+            [0.04, 0.166, 0.261, 0.82, 'pillar'],
+            [0.02, 0.166, 0.261, 0.82, 'glass'],
+            [-0.1, 0.166, 0.258, 0.82, 'paint', 'glass'],
+            [-0.14, 0.166, 0.186, 0.86],
+            [-0.155, 0.166, 0.173, 0.9],
+            [-0.42, 0.166, 0.173, 0.9],
+        ]),
+        ...createTail(0.156, 0.166, -0.45, 'flat'),
+    ],
+    sill: 0.048,
+    wheelRadius: 0.06,
+};
+
 const VAN: VehicleBodyStyle = {
     axles: [0.33, -0.285],
     doors: { edges: [0.245, 0.125, -0.11], handles: [0.15, 0.095] },
@@ -199,7 +281,7 @@ const BUS: VehicleBodyStyle = {
     id: 'bus',
     mirror: { x: 0.455, y: 0.36 },
     sections: [
-        ...createNose(0.17, 0.2, 0.464),
+        ...createNose(0.17, 0.2, 0.464, 'flat'),
         ...createCabin([
             [0.46, 0.2, 0.215, 0.94, 'paint', 'glass'],
             [0.456, 0.2, 0.25, 0.93, 'glass', 'glass'],
@@ -231,7 +313,7 @@ const TRUCK: VehicleBodyStyle = {
     id: 'truck',
     mirror: { x: 0.43, y: 0.3 },
     sections: [
-        ...createNose(0.19, 0.21, 0.455),
+        ...createNose(0.19, 0.21, 0.455, 'flat'),
         ...createCabin([
             [0.45, 0.21, 0.225, 0.93, 'paint', 'glass'],
             [0.445, 0.21, 0.25, 0.92, 'glass', 'glass'],
@@ -247,6 +329,42 @@ const TRUCK: VehicleBodyStyle = {
     sill: 0.05,
     wheelRadius: 0.078,
 };
+
+/** Describes the van of the road service, which is the ordinary van. */
+export const SERVICE_VAN_STYLE: VehicleBodyStyle = VAN;
+
+/**
+ * Describes a low truck of the road service without a box. The cab takes the
+ * given share of the length.
+ */
+export function createServiceTruckStyle(cabShare: number): VehicleBodyStyle {
+    /** Places a part of the cab: 0 is its front and 1 its rear. */
+    const place = (distance: number): number => 0.475 - distance * cabShare;
+
+    return {
+        axles: [place(0.56), -0.32],
+        doors: { edges: [place(0.25), place(0.84)], handles: [place(0.72)] },
+        hasCladding: true,
+        id: 'truck',
+        mirror: { x: place(0.2), y: 0.225 },
+        sections: [
+            ...createNose(0.132, 0.145, place(0.085), 'flat'),
+            ...createCabin([
+                [place(0.1), 0.145, 0.157, 0.93, 'paint', 'glass'],
+                [place(0.13), 0.145, 0.172, 0.92, 'glass', 'glass'],
+                [place(0.27), 0.145, 0.284, 0.87, 'glass'],
+                [place(0.38), 0.145, 0.298, 0.87, 'glass'],
+                [place(0.78), 0.145, 0.302, 0.87],
+                [place(0.97), 0.145, 0.298, 0.87],
+                [place(1), 0.112, 0.118, 0.87],
+                [-0.4, 0.112, 0.118, 0.87],
+            ]),
+            ...createTail(0.106, 0.112, -0.455),
+        ],
+        sill: 0.044,
+        wheelRadius: 0.062,
+    };
+}
 
 /**
  * Describes an ambulance.
@@ -359,10 +477,10 @@ export const VEHICLE_BODY_STYLES: Readonly<
     'fire-engine': [FIRE_TRUCK_BODY_STYLES['fire-engine']],
     hatchback: [HATCHBACK, CROSSOVER],
     'ladder-truck': [FIRE_TRUCK_BODY_STYLES['ladder-truck']],
-    minivan: [VAN],
+    minivan: [VAN, PICKUP],
     'police-sedan': [POLICE_BODY_STYLES['police-sedan']],
     'police-suv': [POLICE_BODY_STYLES['police-suv']],
-    sedan: [SEDAN],
+    sedan: [SEDAN, CLASSIC_SEDAN],
     truck: [TRUCK],
 };
 
@@ -387,46 +505,38 @@ function createCabin(rows: readonly CabinRow[]): readonly BodySection[] {
     }));
 }
 
-/** Creates a nose that is rounded in plan and rises towards the wheels. */
+/** Creates a nose that rises towards the wheels. */
 function createNose(
     low: number,
     high: number,
     rearX: number,
+    shape: EndShape = 'round',
 ): readonly BodySection[] {
-    return createRoundedEnd(low, high, 0.475, rearX);
+    return createEnd([low, high], [0.475, rearX], shape);
 }
 
-/** Creates a rounded tail below the rear window or the boot lid. */
+/** Creates a tail below the rear window or the boot lid. */
 function createTail(
     low: number,
     high: number,
     frontX: number,
+    shape: EndShape = 'round',
 ): readonly BodySection[] {
-    return [...createRoundedEnd(low, high, -0.475, frontX)].reverse();
+    return [...createEnd([low, high], [-0.475, frontX], shape)].reverse();
 }
 
 /** Number of sections that round the nose or the tail in plan. */
 export const END_SECTION_COUNT: number = 6;
 
 /** Creates sections from the outer end of a body towards its middle. */
-function createRoundedEnd(
-    low: number,
-    high: number,
-    outerX: number,
-    innerX: number,
+function createEnd(
+    [low, high]: readonly [number, number],
+    [outerX, innerX]: readonly [number, number],
+    shape: EndShape,
 ): readonly BodySection[] {
     const innerWidth: number = outerX > 0 ? 1 : 0.97;
 
-    return (
-        [
-            [0, 0, 0.66],
-            [0.07, 0.24, 0.79],
-            [0.18, 0.5, 0.88],
-            [0.38, 0.74, 0.945],
-            [0.65, 0.9, 0.98],
-            [1, 1, 1],
-        ] as const
-    ).map(([distance, rise, width]) => {
+    return END_SHAPES[shape].map(([distance, rise, width]) => {
         const belt: number = low + (high - low) * rise;
 
         return {

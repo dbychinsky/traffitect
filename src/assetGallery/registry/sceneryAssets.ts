@@ -27,6 +27,7 @@ const SCENERY: Readonly<
     'birch-tree': ['Birch', 'nature-trees'],
     'department-store': ['Shopping center', 'buildings-commercial'],
     driveway: ['Driveway', 'buildings-grounds'],
+    'detached-house': ['Detached house', 'buildings-residential'],
     'family-restaurant': ['Family restaurant', 'buildings-commercial'],
     'fire-station-complex': ['Fire station', 'buildings-services'],
     footpath: ['Footpath', 'buildings-grounds'],
@@ -63,6 +64,7 @@ const VIEW_DIRECTIONS: Readonly<
     Partial<Record<SceneryKind, Asset['viewDirection']>>
 > = {
     'department-store': [0.6, 0.65, -1],
+    'detached-house': [-0.6, 0.65, -1],
     'family-restaurant': [-0.6, 0.65, -1],
     'grocery-store': [0.6, 0.65, -1],
     'hardware-store': [-0.6, 0.65, -1],

@@ -1,14 +1,11 @@
 import type { RoadPoint } from '#/roads/model';
-import type { RoadRenderLayout } from '#/roads/roadGeometry';
-import { calculateDistance } from '#/roads/roadNetworkPrimitives';
+import { isRoadEndAtJoin, type RoadRenderLayout } from '#/roads/roadGeometry';
 import { doesCircleIntersectRenderedPavement } from '#/roads/roadPavement';
 import {
     getRoadSidewalkType,
     ROADSIDE_WIDTHS,
     SIDEWALK_WIDTH,
 } from '#/roads/sidewalkTypes';
-
-const CONTACT_TOLERANCE: number = 0.01;
 
 const residentialLayouts: WeakMap<RoadRenderLayout, RoadRenderLayout | null> =
     new WeakMap();
@@ -80,17 +77,10 @@ function getResidentialLayout(
                               }) =>
                                   startJunctionId === nodeId ||
                                   endJunctionId === nodeId ||
-                                  [path[0], path.at(-1)!].some((end) =>
-                                      [
-                                          pathPoints?.[0],
-                                          pathPoints?.at(-1),
-                                      ].some(
-                                          (joinEnd) =>
-                                              joinEnd !== undefined &&
-                                              calculateDistance(joinEnd, end) <
-                                                  CONTACT_TOLERANCE,
-                                      ),
-                                  ),
+                                  (pathPoints !== null &&
+                                      [path[0], path.at(-1)!].some((end) =>
+                                          isRoadEndAtJoin(pathPoints, end),
+                                      )),
                           ),
                   ),
                   sections,

@@ -22,7 +22,7 @@ export const VEHICLE_FINISHES = {
     glossBlack: { color: sceneColors.vehicleGlossBlack, gloss: 0.45 },
     headlight: { color: sceneColors.vehicleFront, gloss: 0.3 },
     lampHousing: { color: sceneColors.vehicleLampHousing, gloss: 0.8 },
-    paint: { color: '#ffffff', gloss: 0.5, isPainted: true },
+    paint: { color: '#ffffff', gloss: 0.36, isPainted: true },
     /** Marks pressed lines and panels in the colour of the body. */
     paintShade: { color: '#c9c9c9', gloss: 0.3, isPainted: true },
     plastic: { color: sceneColors.serviceVehicleDark, gloss: 0.1 },

@@ -21,11 +21,13 @@ const BODY_STYLES: Readonly<
 > = {
     ambulance: ['Ambulance', 'vehicles-emergency'],
     bus: ['City bus', 'vehicles-public'],
+    'classic-sedan': ['Classic sedan', 'vehicles-passenger'],
     coupe: ['Sports coupe', 'vehicles-passenger'],
     crossover: ['Crossover', 'vehicles-passenger'],
     'fire-engine': ['Fire engine', 'vehicles-emergency'],
     hatchback: ['Hatchback', 'vehicles-passenger'],
     'ladder-truck': ['Ladder truck', 'vehicles-emergency'],
+    pickup: ['Pickup', 'vehicles-passenger'],
     'police-sedan': ['Police sedan', 'vehicles-emergency'],
     'police-suv': ['Police SUV', 'vehicles-emergency'],
     sedan: ['Sedan', 'vehicles-passenger'],
@@ -50,9 +52,11 @@ export const PAINT_NAMES: readonly string[] = [
     'Yellow',
     'Grey',
     'Silver',
-    'Purple',
+    'Burgundy',
     'Light blue',
     'Green',
+    'Graphite',
+    'White',
 ];
 
 const PAINTS: readonly AssetPaint[] = vehiclePaintColors.map(

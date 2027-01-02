@@ -213,28 +213,36 @@ describe('traffic beside the road', () => {
         60_000,
     );
 
-    it('does not jam the street at an exit that a vehicle waits at', () => {
-        const stops: Map<string, { at: string; samples: number }> = new Map();
-        let longest: number = 0;
+    // With seed 3, a patrol car passes in the oncoming lane and meets a driver
+    // who has made room for it. Neither of them could move on.
+    it.each([1, 3])(
+        'does not jam the streets of New Town (seed %i)',
+        (seed) => {
+            const stops: Map<string, { at: string; samples: number }> =
+                new Map();
+            let longest: number = 0;
 
-        runTown(
-            NEW_TOWN,
-            { interval: 1.5, seconds: 260, seed: 1 },
-            (vehicles, roadIds) => {
-                for (const { id, position } of vehicles) {
-                    if (!roadIds.has(id) || position === null) continue;
-                    const at: string = `${position.x},${position.z}`;
-                    const before = stops.get(id);
-                    const samples: number =
-                        before?.at === at ? before.samples + 1 : 0;
-                    stops.set(id, { at, samples });
-                    longest = Math.max(longest, samples * 5 * STEP_SECONDS);
-                }
-            },
-        );
+            runTown(
+                NEW_TOWN,
+                { interval: 1.5, seconds: 260, seed },
+                (vehicles, roadIds) => {
+                    for (const { id, position } of vehicles) {
+                        if (!roadIds.has(id) || position === null) continue;
+                        const at: string = `${position.x},${position.z}`;
+                        const before = stops.get(id);
+                        const samples: number =
+                            before?.at === at ? before.samples + 1 : 0;
+                        stops.set(id, { at, samples });
+                        longest = Math.max(longest, samples * 5 * STEP_SECONDS);
+                    }
+                },
+            );
 
-        expect(longest).toBeLessThan(40);
-    }, 60_000);
+            // A left turn from a STOP sign waits up to 45 seconds for a gap.
+            expect(longest).toBeLessThan(60);
+        },
+        60_000,
+    );
 });
 
 function canStart(candidate: SiteBody, other: SiteBody): boolean {

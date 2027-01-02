@@ -25,8 +25,11 @@ const LAYERS = Object.freeze({
 });
 
 /** Creates a paved strip between a road and a parking or loading area. */
-export function createDriveway(): BufferGeometry {
-    return flat(sceneryLot, [1.1, 2], [0, 0], 'access');
+export function createDriveway(variant: number): BufferGeometry {
+    // The second variant is the concrete drive of a detached house.
+    return variant === 1
+        ? mergeModelParts([...createWalk(1.1, 2, [0, 0], [-0.5, 0, 0.5])])
+        : flat(sceneryLot, [1.1, 2], [0, 0], 'access');
 }
 
 /**
@@ -44,8 +47,13 @@ export function createStationApron(variant: number): BufferGeometry {
 }
 
 /** Creates a path from the sidewalk to the door of a building. */
-export function createFootpath(): BufferGeometry {
-    return mergeModelParts([...createWalk(0.56, 1.5, [0, 0.15], [-0.1, 0.4])]);
+export function createFootpath(variant: number): BufferGeometry {
+    // The second variant continues the narrow walk of a detached house.
+    return mergeModelParts(
+        variant === 1
+            ? createWalk(0.3, 1.8, [0, 0], [-0.45, 0, 0.45])
+            : createWalk(0.56, 1.5, [0, 0.15], [-0.1, 0.4]),
+    );
 }
 
 /** Creates a concrete walk along z, in the material of all paths of a town. */

@@ -83,7 +83,10 @@ export { FOUR_LANE_ROAD_WIDTH, getRoadWidth, TWO_LANE_ROAD_WIDTH };
 const MAXIMUM_CORNER_RADIUS: number = 2;
 const CURVE_SUBDIVISIONS: number = 8;
 const POINT_EQUALITY_EPSILON: number = 0.000001;
+/** Length of a straight road that the join at its end covers. */
 const CURVE_JOIN_OVERLAP: number = 0.12;
+/** Largest distance between two road parts that touch. */
+const JOIN_CONTACT_TOLERANCE: number = 0.01;
 /** Length of a curved road that a transition covers at its node. */
 const CURVE_NODE_COVER: number = 0.25;
 /** Roads that turn less than this angle continue each other. */
@@ -747,4 +750,19 @@ function createArcPoints(
             z: centrePoint.z + Math.sin(angle) * radius,
         };
     });
+}
+
+/**
+ * Returns whether a road ends at a join. The join covers a short part of a
+ * straight road, so their ends are not at the same point.
+ */
+export function isRoadEndAtJoin(
+    joinPath: readonly RoadPoint[],
+    roadEnd: RoadPoint,
+): boolean {
+    return [joinPath[0], joinPath[joinPath.length - 1]].some(
+        (joinEnd) =>
+            calculateDistance(joinEnd, roadEnd) <
+            CURVE_JOIN_OVERLAP + JOIN_CONTACT_TOLERANCE,
+    );
 }

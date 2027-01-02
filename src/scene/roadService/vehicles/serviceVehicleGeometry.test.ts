@@ -10,7 +10,8 @@ import { SERVICE_VEHICLE_KINDS } from '#/roadService/serviceVehicles';
 import { getServiceVehicleGeometry } from '#/scene/roadService/vehicles/serviceVehicleGeometry';
 
 const LANE_WIDTH: number = 0.625;
-const MAXIMUM_TRIANGLES: number = 1700;
+/** A few of them stand on a map, so they are as detailed as ordinary ones. */
+const MAXIMUM_TRIANGLES: number = 9000;
 
 describe('service vehicle geometry', () => {
     it.each(SERVICE_VEHICLE_KINDS)('fits %s in a parking space', (kind) => {

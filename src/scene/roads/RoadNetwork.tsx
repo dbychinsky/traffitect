@@ -136,11 +136,11 @@ import { TrafficSignMeshes } from '#/scene/roads/TrafficSignMeshes';
 import { TrafficSignalMeshes } from '#/scene/roads/TrafficSignalMeshes';
 import { TrafficSignalMovementOverlay } from '#/scene/roads/TrafficSignalMovementOverlay';
 import {
-    selectTurnLanePreview,
+    selectRoadEditPreview,
     useRoadEditorStore,
     type CrosswalkEditMode,
     type RoadShape,
-    type TurnLanePreview,
+    type RoadEditPreview,
 } from '#/state/roadEditorStore';
 import type { CrosswalkApproachSelection } from '#/roads/markings/crosswalkPlacement';
 import styles from './RoadNetwork.module.css';
@@ -440,6 +440,15 @@ export function RoadNetwork({
                   ({ id }) => id === hoveredRoadSegment?.segmentId,
               )
             : undefined;
+    const editPreview: RoadEditPreview | null = useRoadEditorStore(
+        selectRoadEditPreview,
+    );
+    // The upgrade of a road type and of turn lanes draw their own highlight.
+    const rejectedSection: RoadRenderSection | undefined =
+        (isRoadRemovalToolActive || isSidewalkEdit) &&
+        editPreview?.rejection != null
+            ? layout.sections.find(({ id }) => id === editPreview.segmentId)
+            : undefined;
 
     return (
         <group>
@@ -563,17 +572,23 @@ export function RoadNetwork({
             {isRoadRemovalToolActive && hoveredRoadSegment !== null ? (
                 <RoadRemovalMarker hit={hoveredRoadSegment} />
             ) : null}
+            {rejectedSection === undefined ? null : (
+                <RoadHighlight section={rejectedSection} isValid={false} />
+            )}
             {isRoadUpgradeActive &&
             turnLaneEdit === null &&
             !isSidewalkEdit &&
-            hoveredRoadSegment !== null ? (
+            hoveredRoadSegment !== null &&
+            editPreview?.hint == null ? (
                 <RoadUpgradeHighlight
+                    isValid={editPreview?.rejection == null}
                     path={createRoadChangePath(network, hoveredRoadSegment)}
                     profile={selectedRoadProfile}
                 />
             ) : null}
             {isRoadUpgradeActive ? <TurnLaneHighlight /> : null}
-            {highlightedSection === undefined ? null : (
+            {highlightedSection === undefined ||
+            rejectedSection !== undefined ? null : (
                 <RoadHighlight section={highlightedSection} />
             )}
             <TrafficControlMarkingEditorPreview
@@ -1521,8 +1536,8 @@ function RoadRemovalMarker({ hit }: RoadRemovalMarkerProps): ReactElement {
  * or the road that the click cannot change.
  */
 function TurnLaneHighlight(): ReactElement | null {
-    const preview: TurnLanePreview | null = useRoadEditorStore(
-        selectTurnLanePreview,
+    const preview: RoadEditPreview | null = useRoadEditorStore((state) =>
+        state.turnLaneEdit === null ? null : selectRoadEditPreview(state),
     );
     const hit: RoadSegmentHit | null = useRoadEditorStore(
         (state) => state.hoveredRoadSegment,
@@ -1534,7 +1549,7 @@ function TurnLaneHighlight(): ReactElement | null {
 
         return hit === null ||
             preview === null ||
-            preview.result.rejection === null ||
+            preview.rejection === null ||
             segment === undefined
             ? null
             : {
@@ -1549,7 +1564,7 @@ function TurnLaneHighlight(): ReactElement | null {
 
     return (
         <>
-            {preview?.result.sections.map(({ path, profile }, index) => (
+            {preview?.sections.map(({ path, profile }, index) => (
                 <RoadUpgradeHighlight
                     key={index}
                     path={path}
@@ -1602,8 +1617,11 @@ function RoadUpgradeHighlight({
 
 /** Marks the complete road that a tool would change. */
 function RoadHighlight({
+    isValid = true,
     section,
-}: Pick<CommittedRoadSectionProps, 'section'>): ReactElement {
+}: Pick<CommittedRoadSectionProps, 'section'> & {
+    readonly isValid?: boolean;
+}): ReactElement {
     const geometry: BufferGeometry = useMemo(
         () =>
             createProfileRoadStripGeometry(
@@ -1618,9 +1636,13 @@ function RoadHighlight({
     return (
         <mesh geometry={geometry} renderOrder={3}>
             <meshBasicMaterial
-                color={sceneColors.roadSignSelection}
+                color={
+                    isValid
+                        ? sceneColors.roadSignSelection
+                        : sceneColors.roadPreviewInvalid
+                }
                 depthWrite={false}
-                opacity={0.4}
+                opacity={isValid ? 0.4 : 0.6}
                 side={DoubleSide}
                 transparent
             />

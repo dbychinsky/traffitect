@@ -6,6 +6,7 @@ import {
     doConvexShapesOverlap,
     overlapsRoad,
 } from '#/roadService/roadsidePlacement';
+import { ROADSIDE_WIDTHS } from '#/roads/sidewalkTypes';
 import { ROAD_SIDEWALK_WIDTH } from '#/scene/roads/roadsideRenderGeometry';
 import { LOCAL_BUSINESS_KINDS } from '#/scenery/localBusinessLayout';
 import { resolveParkingPlaces } from '#/scenery/parking';
@@ -13,6 +14,7 @@ import {
     getSceneryPolygon,
     getSceneryFootprint,
     isBuilding,
+    type SceneryObject,
 } from '#/scenery/scenery';
 import { getUsedPolygons } from '#/scenery/siteGround';
 import { editTurnLanes } from '#/state/turnLaneEditing';
@@ -22,8 +24,14 @@ import { findShortestRoute } from '#/traffic/routing/routeFinder';
 import { AutomaticTrafficGenerator } from '#/traffic/vehicles/automaticTrafficGenerator';
 import { ScenarioTrafficDemandSession } from '#/traffic/vehicles/scenarioTrafficDemandSession';
 import { VehicleSimulation } from '#/traffic/vehicles/vehicleSimulation';
+import { upgradeRoadSection } from '#/state/roadUpgrade';
 
 const graph = buildLaneGraph(NEW_TOWN.initialNetwork);
+/** The street with the houses runs along this line. */
+const STREET_Z: number = 23.2;
+
+/** Houses stand on their own street, away from the central axes. */
+const isHouse = ({ kind }: SceneryObject): boolean => kind === 'detached-house';
 
 describe('New Town', () => {
     it('keeps buildings clear of roads and each other', () => {
@@ -33,13 +41,13 @@ describe('New Town', () => {
 
         buildings.forEach((building, index) => {
             expect(
-                overlapsRoad(
+                !overlapsRoad(
                     NEW_TOWN.initialNetwork,
                     building,
                     getSceneryFootprint(building),
                 ),
                 building.id,
-            ).toBe(false);
+            ).toBe(true);
             expect(
                 shapes
                     .slice(index + 1)
@@ -66,7 +74,7 @@ describe('New Town', () => {
         const widened: RoadNetwork = {
             ...NEW_TOWN.initialNetwork,
             segments: NEW_TOWN.initialNetwork.segments.map((segment) =>
-                segment.profile === 'two-lane'
+                /^(central|main|maple)-/.test(segment.id)
                     ? {
                           ...segment,
                           profile: segment.id.startsWith('main')
@@ -97,7 +105,9 @@ describe('New Town', () => {
             ROAD_SIDEWALK_WIDTH;
 
         // The streets run along the axes through the centre.
-        for (const building of NEW_TOWN.initialScenery.filter(isBuilding)) {
+        for (const building of NEW_TOWN.initialScenery.filter(
+            (object) => isBuilding(object) && !isHouse(object),
+        )) {
             const nearestZ: number = Math.min(
                 ...getSceneryPolygon(building).map(({ z }) => Math.abs(z)),
             );
@@ -140,6 +150,68 @@ describe('New Town', () => {
             }
         },
     );
+
+    it('has houses along a residential street behind the fire station', () => {
+        const street = NEW_TOWN.initialNetwork.segments.find(
+            ({ id }) => id === 'maple-1',
+        );
+        const houses = NEW_TOWN.initialScenery.filter(isHouse);
+        const reserve: number =
+            getRoadMaximumPavementOffset('asymmetric-3-forward-2-backward') +
+            ROADSIDE_WIDTHS.residential;
+
+        expect(street?.sidewalkType).toBe('residential');
+        expect(houses).toHaveLength(8);
+        // The corner lots leave room for the widest Central Avenue.
+        expect(
+            Math.max(
+                ...houses.flatMap((house) =>
+                    getSceneryPolygon(house).map(({ x }) => x),
+                ),
+            ),
+        ).toBeLessThan(
+            -getRoadMaximumPavementOffset('asymmetric-3-forward-2-backward') -
+                ROAD_SIDEWALK_WIDTH,
+        );
+        for (const side of [-1, 1]) {
+            const row = houses.filter(
+                ({ position }) => Math.sign(position.z - STREET_Z) === side,
+            );
+
+            expect(new Set(row.map(({ variant }) => variant)).size).toBe(4);
+            for (const house of row) {
+                const front: number = Math.min(
+                    ...getSceneryPolygon(house).map(({ z }) =>
+                        Math.abs(z - STREET_Z),
+                    ),
+                );
+                // The lot leaves room for the widest road and its sidewalk.
+                expect(front - reserve, house.id).toBeGreaterThanOrEqual(0);
+                expect(front - reserve, house.id).toBeLessThan(0.15);
+            }
+        }
+        for (const profile of [
+            'four-lane',
+            'asymmetric-3-forward-2-backward',
+        ] as const) {
+            expect(
+                upgradeRoadSection(
+                    NEW_TOWN.initialNetwork,
+                    { x: -12, z: STREET_Z },
+                    profile,
+                    NEW_TOWN.initialScenery,
+                ).rejection,
+                profile,
+            ).toBeNull();
+        }
+        expect(
+            findShortestRoute(
+                graph,
+                { distance: 0, laneId: 'highway-south-1:forward:1' },
+                { distance: 1, laneId: 'maple-1:forward:0' },
+            ).success,
+        ).toBe(true);
+    });
 
     it('mixes the small businesses along both sides of Main Street', () => {
         const kinds: ReadonlySet<string> = new Set(LOCAL_BUSINESS_KINDS);

@@ -5,8 +5,6 @@ import {
 } from '#/scene/vehicles/models/vehicleBodyFinishes';
 import {
     ARCH_GAP,
-    getEndDirection,
-    type BodyEnd,
     type VehicleBodyShell,
 } from '#/scene/vehicles/models/vehicleBodyShell';
 import {
@@ -18,7 +16,19 @@ import {
     type SurfaceBuilder,
     type SurfacePoint,
 } from '#/scene/vehicles/models/vehicleBodySurface';
-import type { BodySection } from '#/scene/vehicles/models/vehicleBodyStyles';
+import type {
+    BodySection,
+    VehicleBodyStyleId,
+} from '#/scene/vehicles/models/vehicleBodyStyles';
+import {
+    createEndPatcher,
+    sideRange,
+} from '#/scene/vehicles/models/vehicleEndPatches';
+import {
+    addDistantFace,
+    addFront,
+    addRear,
+} from '#/scene/vehicles/models/vehicleFaceDetails';
 
 /** Heights of details above the paint. Later layers cover earlier ones. */
 const SEAM: number = 0.0008;
@@ -27,6 +37,12 @@ const INLAY: number = 0.0019;
 const TOP_LAYER: number = 0.0026;
 const SEAM_WIDTH: number = 0.0026;
 const LARGEST_CAR_WHEEL_RADIUS: number = 0.07;
+/** Styles with handles and window lines of bright metal. */
+const BRIGHT_STYLES: ReadonlySet<VehicleBodyStyleId> = new Set([
+    'classic-sedan',
+    'pickup',
+    'sedan',
+]);
 
 /** Lengthwise range of a window, the front first. */
 interface WindowRange {
@@ -56,8 +72,8 @@ export function addBodyDetails(
     addSideWindows(context);
     addWindscreens(context);
     addBonnet(context);
-    addFront(context);
-    addRear(context);
+    addFront(surface, shell);
+    addRear(surface, shell);
     addMirrors(context);
 
     switch (shell.style.id) {
@@ -82,6 +98,12 @@ export function addBodyDetails(
         case 'police-suv':
             addRearSpoiler(context);
             break;
+        case 'classic-sedan':
+            addBootLid(context);
+            break;
+        case 'pickup':
+            addLoadBed(context);
+            break;
         case 'police-sedan':
         case 'sedan':
             addBootLid(context);
@@ -103,32 +125,9 @@ export function addDistantDetails(
 ): void {
     const context: DetailContext = { shell, surface };
     const { style } = shell;
-    const { glass, glossBlack, headlight, plastic, plate, rearLamp } =
-        VEHICLE_FINISHES;
-    const addToFront: EndPatcher = createEndPatcher(surface, shell, 'front');
-    const addToRear: EndPatcher = createEndPatcher(surface, shell, 'rear');
+    const { glass, glossBlack, plastic } = VEHICLE_FINISHES;
     const offset: number = 0.004;
-    const isVan: boolean = style.id === 'van';
-    addToFront(glossBlack, [-0.5, 0.5], [0.15, 0.9], offset);
-    addToRear(plate, [-0.2, 0.2], [0.5, 0.72], offset);
-    for (const side of [-1, 1]) {
-        addToFront(
-            headlight,
-            sideRange(side, 0.56, 0.95),
-            [0.66, 1.3],
-            offset,
-            {
-                isSwept: true,
-            },
-        );
-        addToRear(
-            rearLamp,
-            sideRange(side, isVan ? 0.8 : 0.46, 0.96),
-            isVan ? [0.42, 1.1] : [0.62, 1.1],
-            offset,
-            { isSwept: !isVan },
-        );
-    }
+    addDistantFace(surface, shell);
     if (style.hasCladding) {
         for (const axle of style.axles) {
             addPatch(surface, createArchMap(shell, axle), {
@@ -139,6 +138,17 @@ export function addDistantDetails(
                 stations: getSteps(-0.25, Math.PI + 0.25, 6),
             });
         }
+    }
+    if (style.id === 'pickup') {
+        const { front, rear } = getLoadBed(shell);
+        addAcross(surface, shell.top, {
+            finish: plastic,
+            front,
+            getHalf: (x) => shell.getSection(x).upper - 0.018,
+            offset,
+            rear,
+            step: 0.2,
+        });
     }
     if (style.id === 'crossover') {
         const { from, half, to } = getSunroof(shell);
@@ -229,6 +239,7 @@ function addDoors({ shell, surface }: DetailContext): void {
     const last: number = edges.length - 1;
     /** The doors end before the rear wheel arch. */
     const hasStraightDoors: boolean =
+        style.id === 'pickup' ||
         style.id === 'van' ||
         (style.cargoBox !== undefined && style.id !== 'truck');
 
@@ -289,7 +300,7 @@ function addDoors({ shell, surface }: DetailContext): void {
             stations: [x - 0.013, x + 0.013],
         });
         addPatch(surface, side, {
-            finish: style.id === 'sedan' ? chrome : paint,
+            finish: BRIGHT_STYLES.has(style.id) ? chrome : paint,
             high: () => y + 0.0024,
             isRaised: true,
             low: () => y - 0.0024,
@@ -336,9 +347,9 @@ function addSideWindows({ shell, surface }: DetailContext): void {
         offset: TRIM,
         stations,
     });
-    // A bright line under the windows belongs to the sedan.
+    // A bright line under the windows belongs to the cars with bright metal.
     addPatch(surface, side, {
-        finish: style.id === 'sedan' ? chrome : glossBlack,
+        finish: BRIGHT_STYLES.has(style.id) ? chrome : glossBlack,
         high: (x) => belt(x) + 0.0042,
         isRaised: true,
         low: (x) => belt(x) + 0.0004,
@@ -515,219 +526,6 @@ function addBonnet({ shell, surface }: DetailContext): void {
             offset: TRIM,
             stations: [rear + 0.012, rear + 0.02],
         });
-    }
-}
-
-/** Adds the grille, the air intakes, the headlights, and the plate. */
-function addFront(context: DetailContext): void {
-    const { shell, surface } = context;
-    const { halfWidth, style } = shell;
-    const { amber, chrome, glossBlack, headlight, lampHousing, plastic, seam } =
-        VEHICLE_FINISHES;
-    const end: BodyEnd = 'front';
-    const isTall: boolean = style.hasCladding;
-    const add = createEndPatcher(surface, shell, end);
-
-    // Lower intake with a splitter.
-    add(plastic, [-0.62, 0.62], [0.02, 0.13], 0.0035, { isRaised: true });
-    add(glossBlack, [-0.5, 0.5], [0.15, isTall ? 0.36 : 0.33], TRIM);
-    for (const height of isTall ? [0.22, 0.29] : [0.24]) {
-        add(plastic, [-0.48, 0.48], [height - 0.012, height + 0.012], 0.003);
-    }
-    // Side intakes with fog lamps.
-    for (const side of [-1, 1]) {
-        const outer = sideRange(side, 0.6, 0.86);
-        add(glossBlack, outer, [0.17, 0.4], TRIM);
-        add(headlight, sideRange(side, 0.65, 0.76), [0.25, 0.33], INLAY);
-    }
-
-    // Upper grille between the headlights.
-    const grille: readonly [number, number] = isTall ? [0.5, 0.9] : [0.6, 0.9];
-    const half: number = isTall ? 0.46 : 0.5;
-    add(
-        style.id === 'hatchback' ? glossBlack : chrome,
-        [-half - 0.025, half + 0.025],
-        [grille[0] - 0.035, grille[1] + 0.035],
-        TRIM,
-    );
-    add(glossBlack, [-half, half], grille, INLAY);
-    const slats: number = isTall ? 3 : 2;
-    getSteps(grille[0], grille[1], slats + 1)
-        .slice(1, -1)
-        .forEach((height) =>
-            add(
-                style.id === 'sedan' ? chrome : lampHousing,
-                [-half + 0.02, half - 0.02],
-                [height - 0.014, height + 0.014],
-                TOP_LAYER,
-            ),
-        );
-    // A neutral round badge without a brand.
-    addDisc(
-        surface,
-        shell.ends.front,
-        [0, shell.getEndHeight(end, 0, (grille[0] + grille[1]) / 2)],
-        [0.0085, 0.0075],
-        { finish: chrome, isMirrored: false, offset: 0.0034 },
-    );
-
-    for (const side of [-1, 1]) {
-        const range = (inner: number, outer: number) =>
-            sideRange(side, inner, outer);
-        // The headlights sweep back over the shoulder.
-        const [low, high] = isTall ? [0.58, 1.3] : [0.62, 1.4];
-        const size: number = high - low;
-        const at = (from: number, to: number) =>
-            [low + size * from, low + size * to] as const;
-        add(seam, range(0.525, 0.962), at(-0.05, 1.06), SEAM, {
-            isSwept: true,
-        });
-        add(lampHousing, range(0.54, 0.955), at(0, 1), TRIM, { isSwept: true });
-        // A running light below two lenses and an amber indicator.
-        add(headlight, range(0.55, 0.94), at(0.05, 0.17), INLAY, {
-            isSwept: true,
-        });
-        add(headlight, range(0.59, 0.69), at(0.33, 0.66), INLAY, {
-            isSwept: true,
-        });
-        add(chrome, range(0.72, 0.8), at(0.35, 0.64), INLAY, { isSwept: true });
-        add(amber, range(0.86, 0.94), at(0.28, 0.6), INLAY, { isSwept: true });
-    }
-
-    addPlate(context, end, 0.41, 0.13);
-    // The seam between the bumper and the wings.
-    addLine(surface, shell.ends.front, {
-        finish: seam,
-        offset: SEAM,
-        points: shell.endColumns.front
-            .filter((z) => z > halfWidth * 0.9)
-            .map((z): SurfacePoint => [z, shell.getEndHeight(end, z, 0.58)]),
-        width: 0.002,
-    });
-}
-
-/** Adds the tail lamps, the bumper insert, and the plate. */
-function addRear(context: DetailContext): void {
-    const { shell, surface } = context;
-    const { halfWidth, style } = shell;
-    const {
-        chrome,
-        glossBlack,
-        headlight,
-        plastic,
-        rearLamp,
-        rearLampHousing,
-        seam,
-    } = VEHICLE_FINISHES;
-    const end: BodyEnd = 'rear';
-    const add = createEndPatcher(surface, shell, end);
-    const isVan: boolean = style.id === 'van';
-
-    // Black bumper insert with reflectors.
-    add(plastic, [-0.8, 0.8], [0.02, style.hasCladding ? 0.34 : 0.24], 0.003, {
-        isRaised: true,
-    });
-    for (const side of [-1, 1]) {
-        add(rearLamp, sideRange(side, 0.6, 0.78), [0.27, 0.31], 0.0042);
-    }
-    if (style.id === 'crossover') {
-        add(chrome, [-0.42, 0.42], [0.05, 0.16], 0.0046);
-    }
-    if (style.id === 'sedan' || style.id === 'hatchback') {
-        const sides: readonly number[] = style.id === 'sedan' ? [-1, 1] : [1];
-        for (const side of sides) {
-            for (const share of style.id === 'sedan' ? [0.52, 0.64] : [0.56]) {
-                const z: number = side * share * halfWidth;
-                const y: number = shell.getEndHeight(end, z, 0.13);
-                addDisc(surface, shell.ends.rear, [z, y], [0.0075, 0.0055], {
-                    finish: chrome,
-                    isMirrored: false,
-                    offset: 0.0045,
-                });
-                addDisc(surface, shell.ends.rear, [z, y], [0.0052, 0.0036], {
-                    finish: glossBlack,
-                    isMirrored: false,
-                    offset: 0.0051,
-                });
-            }
-        }
-    }
-
-    for (const side of [-1, 1]) {
-        const range = (inner: number, outer: number) =>
-            sideRange(side, inner, outer);
-        if (isVan) continue;
-
-        const inner: number = style.id === 'sedan' ? 0.42 : 0.5;
-        const [low, high] = [0.6, style.id === 'sedan' ? 1.2 : 1.06];
-        add(
-            seam,
-            range(inner - 0.015, 0.962),
-            [low - 0.05, high + 0.05],
-            SEAM,
-            {
-                isSwept: true,
-            },
-        );
-        add(rearLampHousing, range(inner, 0.955), [low, high], TRIM, {
-            isSwept: true,
-        });
-        for (const strip of [low + 0.05, low + 0.32]) {
-            add(
-                rearLamp,
-                range(inner + 0.02, 0.935),
-                [strip, strip + 0.09],
-                INLAY,
-                { isSwept: true },
-            );
-        }
-        add(headlight, range(inner + 0.05, inner + 0.15), [0.75, 0.85], INLAY);
-    }
-    if (!isVan) {
-        // A light bar joins the lamps across the tailgate.
-        const inner: number = style.id === 'sedan' ? 0.42 : 0.5;
-        add(glossBlack, [-inner, inner], [0.84, 0.98], TRIM);
-        add(rearLamp, [-inner, inner], [0.88, 0.94], INLAY);
-        addLine(surface, shell.ends.rear, {
-            finish: seam,
-            offset: SEAM,
-            points: [
-                [0, shell.getEndHeight(end, 0, 0.42)],
-                [
-                    0.68 * halfWidth,
-                    shell.getEndHeight(end, 0.68 * halfWidth, 0.42),
-                ],
-                [
-                    0.76 * halfWidth,
-                    shell.getEndHeight(end, 0.76 * halfWidth, 0.62),
-                ],
-            ],
-            width: SEAM_WIDTH,
-        });
-    }
-
-    addPlate(context, end, style.id === 'van' ? 0.42 : 0.52, 0.2);
-}
-
-/** Adds a number plate with a dark frame and dark characters. */
-function addPlate(
-    context: DetailContext,
-    end: BodyEnd,
-    low: number,
-    height: number,
-): void {
-    const { glossBlack, plate, seam } = VEHICLE_FINISHES;
-    const { shell, surface } = context;
-    const add = createEndPatcher(surface, shell, end);
-    add(glossBlack, [-0.22, 0.22], [low - 0.02, low + height + 0.02], 0.0036);
-    add(plate, [-0.205, 0.205], [low, low + height], 0.0042);
-    for (const center of [-0.14, -0.085, -0.03, 0.035, 0.09, 0.145]) {
-        add(
-            seam,
-            [center - 0.018, center + 0.018],
-            [low + height * 0.24, low + height * 0.76],
-            0.0047,
-        );
     }
 }
 
@@ -909,21 +707,71 @@ function addBootLid({ shell, surface }: DetailContext): void {
     });
 }
 
+/** Adds the soft cover of a load bed with its bows and the bed rails. */
+function addLoadBed({ shell, surface }: DetailContext): void {
+    const { getSection, style, top } = shell;
+    const { glossBlack, plastic, seam } = VEHICLE_FINISHES;
+    const { front, rear } = getLoadBed(shell);
+    const half = (x: number): number => getSection(x).upper - 0.018;
+    addAcross(surface, top, {
+        finish: seam,
+        front: front + 0.003,
+        getHalf: (x) => half(x) + 0.003,
+        offset: SEAM,
+        rear: rear - 0.003,
+    });
+    addAcross(surface, top, {
+        finish: plastic,
+        front,
+        getHalf: half,
+        isRaised: true,
+        offset: 0.0036,
+        rear,
+    });
+    for (const x of getSteps(rear, front, 4).slice(1, -1)) {
+        addAcross(surface, top, {
+            finish: glossBlack,
+            front: x + 0.0022,
+            getHalf: (at) => half(at) - 0.004,
+            offset: 0.0044,
+            rear: x - 0.0022,
+        });
+    }
+    // The bed is a part of its own behind the cab.
+    const gap: number = front + 0.012;
+    addLine(surface, shell.side, {
+        finish: seam,
+        offset: SEAM,
+        points: shell
+            .getSideHeights(gap, style.sill + 0.02, getSection(gap).belt)
+            .map((y): SurfacePoint => [gap, y]),
+        width: SEAM_WIDTH,
+    });
+}
+
+/** Returns the lengthwise range of the cover behind the cab. */
+function getLoadBed({ length, style }: VehicleBodyShell): {
+    readonly front: number;
+    readonly rear: number;
+} {
+    const windows: readonly WindowRange[] = findWindows(
+        style.sections,
+        length,
+        (section) => section.upper === 'glass',
+    );
+
+    return {
+        front: windows[windows.length - 1].to - 0.012,
+        rear: -0.445 * length,
+    };
+}
+
 /** Adds roof ribs, pressed panels, a door rail, and rear doors to the van. */
 function addVanPanels(context: DetailContext): void {
     const { shell, surface } = context;
     const { getRoofEdge, getSection, length, side, style, top } = shell;
-    const {
-        amber,
-        glossBlack,
-        headlight,
-        paint,
-        paintShade,
-        plastic,
-        rearLamp,
-        rearLampHousing,
-        seam,
-    } = VEHICLE_FINISHES;
+    const { glossBlack, paint, paintShade, plastic, rearLamp, seam } =
+        VEHICLE_FINISHES;
     const [front, rear] = getRoofRange(style.sections, length);
     const upper: number = getSection(0).upper;
 
@@ -1025,108 +873,11 @@ function addVanPanels(context: DetailContext): void {
         offset: 0.004,
         rear: rearWindow + 0.001,
     });
-    for (const sign of [-1, 1]) {
-        const range = (inner: number, outer: number) =>
-            sideRange(sign, inner, outer);
-        add(glossBlack, range(0.03, 0.12), [0.62, 0.72], 0.003, {
+    for (const side of [-1, 1]) {
+        add(glossBlack, sideRange(side, 0.03, 0.12), [0.66, 0.76], 0.003, {
             isRaised: true,
         });
-        // Tall lamps stand at the corners, clear of the doors.
-        add(seam, range(0.79, 0.985), [0.4, 1.12], SEAM);
-        add(rearLampHousing, range(0.8, 0.975), [0.42, 1.1], TRIM);
-        add(rearLamp, range(0.82, 0.96), [0.74, 1.05], INLAY);
-        add(amber, range(0.82, 0.96), [0.6, 0.7], INLAY);
-        add(headlight, range(0.82, 0.96), [0.46, 0.56], INLAY);
     }
-}
-
-/** Lamps become lower beyond this share of the width of an end. */
-const LAMP_SWEEP_START: number = 0.6;
-const LAMP_BASE: number = 0.5;
-
-/** Adds one patch to the nose or the tail. */
-export type EndPatcher = (
-    finish: VehicleFinish,
-    /** Sideways range as shares of half the width of the end. */
-    range: readonly [from: number, to: number],
-    /** Height range: 0 is the sill, 1 the shoulder, above 1 the top. */
-    heights: readonly [low: number, high: number],
-    offset: number,
-    options?: {
-        readonly isRaised?: boolean;
-        /** Lowers the outer top edge, which gives a lamp a swept shape. */
-        readonly isSwept?: boolean;
-    },
-) => void;
-
-/**
- * Returns a function that adds patches to the nose or the tail.
- *
- * The patches bend exactly where the shell mesh bends.
- */
-export function createEndPatcher(
-    surface: SurfaceBuilder,
-    { endColumns, ends, getEndFolds, getEndHeight }: VehicleBodyShell,
-    end: BodyEnd,
-): EndPatcher {
-    const columns: readonly number[] = endColumns[end];
-    const width: number = columns[columns.length - 1];
-
-    return (
-        finish,
-        [fromShare, toShare],
-        [low, high],
-        offset,
-        { isRaised = false, isSwept = false } = {},
-    ) => {
-        const from: number = fromShare * width;
-        const to: number = toShare * width;
-        const getHeight = (z: number, share: number): number => {
-            const outer: number = Math.max(
-                (Math.abs(z) / width - LAMP_SWEEP_START) /
-                    (1 - LAMP_SWEEP_START),
-                0,
-            );
-            const swept: number =
-                isSwept && share > LAMP_BASE
-                    ? LAMP_BASE + (share - LAMP_BASE) * (1 - 0.35 * outer)
-                    : share;
-
-            // Only the rounded corner of a lamp continues above the shoulder.
-            const isCorner: boolean = Math.abs(z) > columns[0] + 0.001;
-
-            return getEndHeight(
-                end,
-                z,
-                isSwept && !isCorner ? Math.min(swept, 1) : swept,
-            );
-        };
-        const middle: number = (from + to) / 2;
-        const inside: number[] = [...columns.map((z) => -z), ...columns].filter(
-            (z) => z > from + 0.0005 && z < to - 0.0005,
-        );
-        addPatch(
-            surface,
-            {
-                at: ends[end].at,
-                outward: [
-                    getEndDirection(end),
-                    0.35,
-                    Math.abs(middle) > width * 0.6 ? Math.sign(middle) : 0,
-                ],
-            },
-            {
-                finish,
-                folds: (z) => getEndFolds(end, z),
-                high: (z) => getHeight(z, high),
-                isMirrored: false,
-                isRaised,
-                low: (z) => getHeight(z, low),
-                offset,
-                stations: [from, ...inside.sort((a, b) => a - b), to],
-            },
-        );
-    };
 }
 
 /** Adds a patch across the whole width between two lengthwise positions. */
@@ -1237,15 +988,6 @@ function addBox(
         [at(-1, 1, 1), at(1, 1, 1), at(1, 1, -1), at(-1, 1, -1)],
     ];
     faces.forEach((face) => surface.addMirrored(finish, face));
-}
-
-/** Returns a sideways range on the left (-1) or the right (1) side. */
-export function sideRange(
-    side: number,
-    inner: number,
-    outer: number,
-): readonly [from: number, to: number] {
-    return side < 0 ? [-outer, -inner] : [inner, outer];
 }
 
 function createEllipse(

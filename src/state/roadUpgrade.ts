@@ -13,7 +13,10 @@ import { areTurnLanesComplete } from '#/roads/turnLanes';
 import type { RoadServiceDepot } from '#/roadService/depot';
 import type { SceneryObject } from '#/scenery/scenery';
 import { validateChangedRoads } from '#/state/roadConstructionValidation';
-import { describeRoadPreviewRejection } from '#/state/roadEditMessages';
+import {
+    describeProfileChangeRejection,
+    describeRoadPreviewRejection,
+} from '#/state/roadEditMessages';
 import { refreshTrafficSigns } from '#/state/trafficSignRefresh';
 import { refreshTrafficSignals } from '#/state/trafficSignalRefresh';
 
@@ -45,8 +48,7 @@ export function upgradeRoadSection(
     if (!canChangeProfile(segment.profile, profile)) {
         return {
             network: null,
-            rejection:
-                'A road keeps its directions. Choose a road with the same traffic directions.',
+            rejection: describeProfileChangeRejection(segment.profile, profile),
         };
     }
 
@@ -63,7 +65,8 @@ export function upgradeRoadSection(
     if (!areTurnLanesComplete(change.network)) {
         return {
             network: null,
-            rejection: 'Remove the turn lanes before you change this road.',
+            rejection:
+                'This road has turn lanes. Remove them first with Remove turn lanes.',
         };
     }
 

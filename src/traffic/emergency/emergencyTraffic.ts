@@ -701,27 +701,55 @@ export class EmergencyTraffic {
         return speed;
     }
 
-    /** Steers a car that stands too close to a scene slowly to the left. */
+    /** Moves a standing vehicle slowly sideways, if the room is free. */
     private squeezeOut(runtime: VehicleRuntime, targetOffset: number): void {
         const { currentVehicle, dynamics } = runtime;
         const { headingRadians, length, position, width } = currentVehicle;
         if (position === null) return;
 
         const step: number = SQUEEZE_SPEED * this.options.fixedStepSeconds;
+        const shift: number =
+            Math.sign(targetOffset - (dynamics.lateral?.offset ?? 0)) *
+            (step + SIDE_MARGIN);
         const laneHeading: number =
             headingRadians - Math.atan(dynamics.lateral?.slope ?? 0);
         const body: FootprintPolygon = createFootprintPolygon({
             headingRadians,
             length,
             position: {
-                x: position.x + Math.sin(laneHeading) * (step + SIDE_MARGIN),
-                z: position.z - Math.cos(laneHeading) * (step + SIDE_MARGIN),
+                x: position.x - Math.sin(laneHeading) * shift,
+                z: position.z + Math.cos(laneHeading) * shift,
             },
             width,
         });
         if (!this.isAreaFree(runtime, [body])) return;
 
         squeezeAside(runtime, targetOffset, step);
+    }
+
+    /**
+     * Returns whether an oncoming vehicle is too close in front of this one to
+     * steer around it. Such a driver has made room and does not move either.
+     */
+    private facesOncomingVehicle(runtime: VehicleRuntime): boolean {
+        const { headingRadians, length, width } = runtime.currentVehicle;
+
+        return [...this.options.vehicles.values()].some((other) => {
+            const { x, z } = getOffset(runtime, other);
+            const ahead: number =
+                x * Math.cos(headingRadians) + z * Math.sin(headingRadians);
+            const side: number =
+                z * Math.cos(headingRadians) - x * Math.sin(headingRadians);
+            const vehicle: Vehicle = other.currentVehicle;
+
+            return (
+                ahead > 0 &&
+                ahead < (length + vehicle.length) / 2 + PASSING_GAP &&
+                Math.abs(side) < (width + vehicle.width) / 2 &&
+                Math.cos(vehicle.headingRadians - headingRadians) <
+                    -CROSSING_COSINE
+            );
+        });
     }
 
     /** Returns whether no other vehicle stands in one of the areas. */
@@ -1231,6 +1259,13 @@ export class EmergencyTraffic {
             emergency.blockedSeconds > SQUEEZE_DELAY_SECONDS
                 ? SQUEEZE_SECONDS
                 : Math.max(0, emergency.squeezeSeconds - fixedStepSeconds);
+        if (
+            emergency.blockedSeconds > SQUEEZE_DELAY_SECONDS &&
+            (runtime.dynamics.lateral?.offset ?? 0) < -BESIDE_LANE_OFFSET &&
+            this.facesOncomingVehicle(runtime)
+        ) {
+            this.squeezeOut(runtime, 0);
+        }
         // Cars that wait for this vehicle can be the ones that block it.
         if (emergency.blockedSeconds >= JAM_SECONDS) {
             emergency.blockedSeconds = 0;

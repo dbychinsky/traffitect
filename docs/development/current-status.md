@@ -7,7 +7,20 @@
   Foundation, 021.4b marking eligibility, 021.4c turn planning, 021.4d
   discretionary passing, and 021.4e gameplay integration.
 - Handoff baseline: `a304b14` - Fix lane change trajectory visualization.
-- Current checkpoint: 023.4, the
+- [GitHub Pages](https://dbychinsky.github.io/traffitect/) publishes this branch,
+  with the [asset gallery](https://dbychinsky.github.io/traffitect/assets) at
+  `/assets`.
+- The upgrade and removal tools explain under the pointer
+  [why a click would fail or change nothing](../features/road-editor.md#hints-before-a-click).
+- Current checkpoint: 023.6, vehicles and service equipment, is implemented and
+  awaits visual approval.
+  Every [body style](../game-design/visual-style.md#ordinary-vehicles) has its own
+  face, a classic sedan and a pickup are new, the paints are muted, and the road
+  service uses the same bodies.
+- New Town has a residential street with eight
+  [detached houses](../game-design/visual-style.md#buildings-and-surroundings).
+  It awaits visual approval.
+- 023.4, the
   [sidewalk types](../features/road-editor.md#sidewalk-types) No, Urban, and
   Residential, is implemented and awaits visual approval.
   Existing roads keep the urban sidewalk with unchanged geometry.

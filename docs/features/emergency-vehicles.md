@@ -115,6 +115,8 @@ result.
 - When the lane stays blocked, the ambulance passes beside it, partly or fully in
   the oncoming lane.
   It chooses the smallest offset that is free of other vehicles.
+- When it meets an oncoming vehicle there and neither can steer around the other,
+  it moves slowly sideways back into its own lane as soon as the lane is free.
 - It passes a red light or a STOP sign with reduced speed.
   A junction in front of it is kept free of other vehicles.
 - It also watches the vehicles that turn off the road or onto it, and stops for

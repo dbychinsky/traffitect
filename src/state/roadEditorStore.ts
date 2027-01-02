@@ -20,11 +20,9 @@ import {
     findNearestRoadSegment,
     insertCurvedRoadSegment,
     insertRoadSegment,
-    removeRoadSection,
     type RoadConnection,
     type RoadNetwork,
     type RoadSegmentHit,
-    type RemoveRoadSectionResult,
     type InsertRoadSegmentResult,
 } from '#/roads/network';
 import {
@@ -39,11 +37,8 @@ import {
     type RoadPoint,
     type RoadProfile,
 } from '#/roads/model';
-import {
-    findRoadProfileSupportIssues,
-    type RoadProfileSupportIssue,
-} from '#/roads/roadProfileSupport';
-import { describeRoadRemovalRejection } from '#/state/roadEditMessages';
+import { describeUnchangedRoad } from '#/state/roadEditMessages';
+import { removeRoad } from '#/state/roadRemoval';
 import {
     upgradeRoadSection,
     type RoadUpgradeResult,
@@ -55,7 +50,6 @@ import {
 } from '#/roads/sidewalkTypes';
 import {
     editTurnLanes,
-    removeUnusedTurnLanes,
     type TurnLaneEditResult,
 } from '#/state/turnLaneEditing';
 import { getTurnLaneApproach, type TurnLaneEdit } from '#/roads/turnLanes';
@@ -155,14 +149,20 @@ export interface MapSnapshot {
     readonly scenery: readonly SceneryObject[];
 }
 
-/** Describes the result of a turn-lane edit before the click. */
-export interface TurnLanePreview {
-    /** Every point of one approach has the same result. */
-    readonly approach: string;
-    readonly edit: TurnLaneEdit;
+/** Tells what a click with the active tool would do to the hovered road. */
+export interface RoadEditPreview {
+    /** Names the tool that made the preview. */
+    readonly edit: string;
+    /** Explains why a click would change nothing. */
+    readonly hint: string | null;
     readonly network: RoadNetwork;
-    readonly result: TurnLaneEditResult;
+    /** Explains why a click would fail, which the road shows in red. */
+    readonly rejection: string | null;
+    /** Parts of the roads that a turn-lane tool would change. */
+    readonly sections: TurnLaneEditResult['sections'];
     readonly segmentId: string;
+    /** Every point of one target has the same result. */
+    readonly target: string;
 }
 
 /**
@@ -181,8 +181,8 @@ export interface RoadEditorState extends MapSnapshot {
     readonly turnLaneEdit: TurnLaneEdit | null;
     /** Sidewalk that the upgrade mode sets; null changes the road type. */
     readonly sidewalkEdit: SidewalkType | null;
-    /** Result of a click at the pointer with a turn-lane tool. */
-    readonly turnLanePreview: TurnLanePreview | null;
+    /** Result of a click at the pointer on an existing road. */
+    readonly roadEditPreview: RoadEditPreview | null;
     readonly isRoadRemovalToolActive: boolean;
     readonly trafficSignEditMode: TrafficSignEditMode | null;
     readonly hoveredTrafficSignApproach: TrafficSignApproachSelection | null;
@@ -258,7 +258,7 @@ export interface RoadEditorState extends MapSnapshot {
     setHoveredRoadConnection: (connection: RoadConnection | null) => void;
     setHoveredRoadSegment: (segment: RoadSegmentHit | null) => void;
     /** Works out what a click at the hovered road would change. */
-    updateTurnLanePreview: () => void;
+    updateRoadEditPreview: () => void;
     removeRoadAtPoint: (pointerPoint: RoadPoint) => void;
     /**
      * Moves the road preview.
@@ -427,7 +427,7 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
         isRoadUpgradeMode: false,
         turnLaneEdit: null,
         sidewalkEdit: null,
-        turnLanePreview: null,
+        roadEditPreview: null,
         isRoadRemovalToolActive: false,
         trafficSignEditMode: null,
         hoveredTrafficSignApproach: null,
@@ -622,8 +622,19 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                     pointerPoint,
                 );
 
+                // A click on a road that stays as it is explains why, also
+                // without the hover preview of a pointer.
                 return network === null
-                    ? { roadEditNotice: rejection }
+                    ? {
+                          roadEditNotice:
+                              rejection ??
+                              (findNearestRoadSegment(
+                                  state.network,
+                                  pointerPoint,
+                              ) === null
+                                  ? null
+                                  : describeUnchangedRoad(state)),
+                      }
                     : {
                           network,
                           undoStack: pushHistoryEntry(state.undoStack, state),
@@ -688,42 +699,14 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
                           hoveredRoadConnection: null,
                       },
             ),
-        updateTurnLanePreview: () =>
+        updateRoadEditPreview: () =>
             set((state) => {
-                const { hoveredRoadSegment, network, turnLaneEdit } = state;
-                const approach: string | null =
-                    hoveredRoadSegment === null
-                        ? null
-                        : getTurnLaneApproach(
-                              network,
-                              hoveredRoadSegment.point,
-                          );
-                if (
-                    turnLaneEdit === null ||
-                    hoveredRoadSegment === null ||
-                    approach === null
-                ) {
-                    return { turnLanePreview: null };
-                }
+                const preview: RoadEditPreview | null =
+                    createRoadEditPreview(state);
 
-                return state.turnLanePreview?.approach === approach &&
-                    selectTurnLanePreview(state) !== null
+                return preview === state.roadEditPreview
                     ? state
-                    : {
-                          turnLanePreview: {
-                              approach,
-                              edit: turnLaneEdit,
-                              network,
-                              result: editTurnLanes(
-                                  network,
-                                  hoveredRoadSegment.point,
-                                  turnLaneEdit,
-                                  state.scenery,
-                                  state.depots,
-                              ),
-                              segmentId: hoveredRoadSegment.segmentId,
-                          },
-                      };
+                    : { roadEditPreview: preview };
             }),
         selectTrafficSignMode: (mode: TrafficSignEditMode | null) =>
             set({
@@ -1026,46 +1009,24 @@ export const useRoadEditorStore: UseBoundStore<StoreApi<RoadEditorState>> =
             set({ selectedPavementWordId: null, hoveredPavementWord: null }),
         removeRoadAtPoint: (pointerPoint: RoadPoint) =>
             set((state) => {
-                const hit: RoadSegmentHit | null = findNearestRoadSegment(
+                const { network, rejection } = removeRoad(
                     state.network,
                     pointerPoint,
                 );
 
-                if (hit === null) {
-                    return state;
+                if (network === null) {
+                    return rejection === null
+                        ? state
+                        : { roadEditNotice: rejection };
                 }
 
-                const result: RemoveRoadSectionResult = removeRoadSection(
-                    state.network,
-                    hit.segmentId,
-                    hit.point,
-                );
-
-                if (!result.success) {
-                    return state;
-                }
-                const network: RoadNetwork = removeUnusedTurnLanes(
-                    result.network,
-                );
-
-                // A deletion must not leave asymmetric roads that the network
-                // cannot represent, for example an unequal profile join.
-                const issues: readonly RoadProfileSupportIssue[] =
-                    findRoadProfileSupportIssues(network);
-
-                return issues.length === 0
-                    ? {
-                          network: refreshTrafficSignals(network),
-                          undoStack: pushHistoryEntry(state.undoStack, state),
-                          redoStack: [],
-                          hoveredRoadSegment: null,
-                          roadEditNotice: null,
-                      }
-                    : {
-                          roadEditNotice: describeRoadRemovalRejection(
-                              issues[0].reason,
-                          ),
-                      };
+                return {
+                    network,
+                    undoStack: pushHistoryEntry(state.undoStack, state),
+                    redoStack: [],
+                    hoveredRoadSegment: null,
+                    roadEditNotice: null,
+                };
             }),
         toggleOneWayRoad: () =>
             set((state) =>
@@ -1919,22 +1880,98 @@ function findEligibleCrosswalk(
     );
 }
 
-/** Returns the turn-lane preview, unless the tool or the roads have changed. */
-export function selectTurnLanePreview({
-    hoveredRoadSegment,
-    network,
+/** Returns the preview of a click, unless the tool or the roads changed. */
+export function selectRoadEditPreview(
+    state: Pick<
+        RoadEditorState,
+        | 'hoveredRoadSegment'
+        | 'isRoadRemovalToolActive'
+        | 'network'
+        | 'roadEditPreview'
+        | 'selectedRoadProfile'
+        | 'sidewalkEdit'
+        | 'turnLaneEdit'
+    >,
+): RoadEditPreview | null {
+    const { hoveredRoadSegment, network, roadEditPreview } = state;
+
+    return roadEditPreview !== null &&
+        roadEditPreview.network === network &&
+        roadEditPreview.edit === getRoadEditKey(state) &&
+        roadEditPreview.segmentId === hoveredRoadSegment?.segmentId
+        ? roadEditPreview
+        : null;
+}
+
+/** Names the active tool, so an old preview never explains another one. */
+function getRoadEditKey({
+    isRoadRemovalToolActive,
+    selectedRoadProfile,
+    sidewalkEdit,
     turnLaneEdit,
-    turnLanePreview,
 }: Pick<
     RoadEditorState,
-    'hoveredRoadSegment' | 'network' | 'turnLaneEdit' | 'turnLanePreview'
->): TurnLanePreview | null {
-    return turnLanePreview !== null &&
-        turnLanePreview.network === network &&
-        turnLanePreview.edit === turnLaneEdit &&
-        turnLanePreview.segmentId === hoveredRoadSegment?.segmentId
-        ? turnLanePreview
-        : null;
+    | 'isRoadRemovalToolActive'
+    | 'selectedRoadProfile'
+    | 'sidewalkEdit'
+    | 'turnLaneEdit'
+>): string {
+    if (isRoadRemovalToolActive) return 'removal';
+    if (turnLaneEdit !== null) return `turn-lane-${turnLaneEdit}`;
+
+    return sidewalkEdit === null
+        ? `profile-${selectedRoadProfile}`
+        : `sidewalk-${sidewalkEdit}`;
+}
+
+function isTurnLaneResult(
+    result: RoadUpgradeResult | TurnLaneEditResult,
+): result is TurnLaneEditResult {
+    return 'sections' in result;
+}
+
+/**
+ * Tries the click of the active upgrade or removal tool on the hovered road.
+ * Keeps the last preview while its result cannot change.
+ */
+function createRoadEditPreview(state: RoadEditorState): RoadEditPreview | null {
+    const {
+        hoveredRoadSegment: hit,
+        isRoadRemovalToolActive,
+        isRoadUpgradeMode,
+        network,
+        turnLaneEdit,
+    } = state;
+    if (hit === null || !(isRoadRemovalToolActive || isRoadUpgradeMode)) {
+        return null;
+    }
+    const approach: string | null =
+        turnLaneEdit === null ? null : getTurnLaneApproach(network, hit.point);
+    const target: string = approach ?? `${hit.point.x},${hit.point.z}`;
+    if (
+        state.roadEditPreview?.target === target &&
+        selectRoadEditPreview(state) !== null
+    ) {
+        return state.roadEditPreview;
+    }
+
+    const result: RoadUpgradeResult | TurnLaneEditResult =
+        isRoadRemovalToolActive
+            ? removeRoad(network, hit.point)
+            : applyUpgradeTool(state, hit.point);
+
+    return {
+        edit: getRoadEditKey(state),
+        hint:
+            result.network === null && result.rejection === null
+                ? describeUnchangedRoad(state)
+                : null,
+        network,
+        rejection: result.rejection,
+        sections: isTurnLaneResult(result) ? result.sections : [],
+        segmentId: hit.segmentId,
+        target,
+    };
 }
 
 /** Applies the active tool of the upgrade mode to the road at a point. */

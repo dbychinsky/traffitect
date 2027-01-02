@@ -4,6 +4,10 @@ import {
     type MapFootprint,
     type MapPose,
 } from '#/roadService/mapPose';
+import {
+    DETACHED_HOUSE_DEPTH,
+    DETACHED_HOUSE_WIDTH,
+} from '#/scenery/detachedHouseLayout';
 import { FARM_SUPPLY_SITE } from '#/scenery/farmSupplyLayout';
 import {
     FIRE_REAR_DEPTH,
@@ -26,6 +30,7 @@ export type SceneryKind =
     | 'birch-tree'
     | 'department-store'
     | 'driveway'
+    | 'detached-house'
     | 'family-restaurant'
     | 'fire-station-complex'
     | 'footpath'
@@ -89,7 +94,13 @@ export const SCENERY_KINDS: Readonly<
         SHOPPING_CENTER_DEPTH,
         1,
     ),
-    driveway: describe('ground', 1.1, 2, 1),
+    driveway: describe('ground', 1.1, 2, 2),
+    'detached-house': describe(
+        'building',
+        DETACHED_HOUSE_WIDTH,
+        DETACHED_HOUSE_DEPTH,
+        4,
+    ),
     'family-restaurant': describeBusiness('family-restaurant'),
     'fire-station-complex': {
         ...describe(
@@ -104,7 +115,7 @@ export const SCENERY_KINDS: Readonly<
             centerZ: FIRE_REAR_DEPTH / 2,
         }),
     },
-    footpath: describe('ground', 0.6, 1.8, 1),
+    footpath: describe('ground', 0.6, 1.8, 2),
     'grocery-store': describeBusiness('grocery-store'),
     'hardware-store': describeBusiness('hardware-store'),
     hedge: describe('plant', HEDGE_SEGMENT_LENGTH, 0.2, 2),

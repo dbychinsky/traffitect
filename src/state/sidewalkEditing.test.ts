@@ -70,7 +70,7 @@ describe('sidewalks in the road editor', () => {
         );
         expect(
             segments
-                .filter(({ id }) => id.startsWith('central-2'))
+                .filter(({ id }) => id.startsWith('central-3'))
                 .every(({ sidewalkType }) => sidewalkType === 'none'),
         ).toBe(true);
     });

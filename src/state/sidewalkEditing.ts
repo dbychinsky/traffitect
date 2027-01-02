@@ -35,7 +35,7 @@ export function editRoadSidewalk(
     if (!supportsSidewalk(segment.profile)) {
         return {
             network: null,
-            rejection: 'A highway cannot have a sidewalk.',
+            rejection: 'A highway cannot have a sidewalk. Point at a street.',
         };
     }
 
@@ -65,6 +65,6 @@ export function editRoadSidewalk(
         : {
               network: null,
               rejection:
-                  'There is no room for this sidewalk between the road and a building or its yard.',
+                  'There is no room for this sidewalk between the road and a building or its yard. Choose a narrower sidewalk.',
           };
 }

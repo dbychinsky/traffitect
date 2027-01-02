@@ -5,7 +5,7 @@ export const sceneColors = {
     background: '#18232d',
     blossomCream: '#e6dcc0',
     blossomPink: '#d8a39c',
-    depotAccent: '#ef8a33',
+    depotAccent: '#db8440',
     depotDoor: '#dfe3dd',
     depotRoof: '#4b8a8c',
     depotPlinth: '#98a09c',
@@ -132,7 +132,7 @@ export const sceneColors = {
     vehicleLampHousing: '#59646c',
     vehiclePlate: '#f4f2ea',
     vehicleRearHousing: '#7d2527',
-    vehicleSeam: '#4d5054',
+    vehicleSeam: '#6e7276',
     vehicleWindow: '#263742',
     vehicleHub: '#c9ced0',
     vehicleRear: '#c8443f',
@@ -152,6 +152,10 @@ export const sceneColors = {
     sceneryFrame: '#4b5054',
     sceneryRoof: '#62656a',
     sceneryRoofSeam: '#80858a',
+    sceneryHouseBlue: '#94a5ac',
+    sceneryHouseCream: '#e6dcc6',
+    sceneryHouseSage: '#a5ae97',
+    sceneryHouseSand: '#cdb894',
     sceneryGlass: '#7f989b',
     sceneryGlassLight: '#7d9496',
     sceneryLot: '#7b7f82',
@@ -183,17 +187,20 @@ export const sceneColors = {
 } as const;
 
 /**
- * Body colours of ordinary vehicles. Orange belongs to the road service.
+ * Body colours of ordinary vehicles. They are as muted as the walls and roofs
+ * of the town. Orange belongs to the road service.
  */
 export const vehiclePaintColors: readonly string[] = [
-    '#f3ede0',
-    '#d9553f',
-    '#4a90c4',
-    '#3fa596',
-    '#f0c84a',
-    '#7d8f9c',
-    '#c3d3d8',
-    '#a8648c',
-    '#5fb7d4',
-    '#7db35f',
+    '#e6dcc8',
+    '#b1523f',
+    '#4f7a99',
+    '#4b857b',
+    '#d6b25c',
+    '#76838a',
+    '#bcc6c8',
+    '#7f4a55',
+    '#86acb9',
+    '#738a5c',
+    '#454c51',
+    '#f2efe8',
 ];

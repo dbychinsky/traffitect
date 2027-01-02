@@ -33,6 +33,8 @@ const NEARBY_DISTANCE: number = 12;
 /** Patients are already at the medical center. */
 const KINDS_WITHOUT_ADDRESS: ReadonlySet<SceneryKind> = new Set([
     'medical-center',
+    // A house stands on a dead end, where emergency vehicles cannot turn yet.
+    'detached-house',
     // Emergency vehicles that turn around before a row of shops would block
     // their street, so these sites get no calls yet.
     ...LOCAL_BUSINESS_KINDS,

@@ -179,6 +179,20 @@
                     "x": 0,
                     "z": 63
                 }
+            },
+            {
+                "id": "maple-corner",
+                "point": {
+                    "x": 0,
+                    "z": 23.2
+                }
+            },
+            {
+                "id": "maple-west-end",
+                "point": {
+                    "x": -24,
+                    "z": 23.2
+                }
             }
         ],
         "segments": [
@@ -241,9 +255,23 @@
             {
                 "id": "central-2",
                 "startNodeId": "center",
+                "endNodeId": "maple-corner",
+                "profile": "two-lane",
+                "speedLimit": 30
+            },
+            {
+                "id": "central-3",
+                "startNodeId": "maple-corner",
                 "endNodeId": "central-south-end",
                 "profile": "two-lane",
                 "speedLimit": 30
+            },
+            {
+                "id": "maple-1",
+                "startNodeId": "maple-corner",
+                "endNodeId": "maple-west-end",
+                "profile": "two-lane",
+                "sidewalkType": "residential"
             }
         ],
         "trafficSigns": [
@@ -300,6 +328,17 @@
                     "z": 1.475
                 },
                 "segmentId": "central-2",
+                "type": "stop"
+            },
+            {
+                "headingRadians": 0,
+                "id": "traffic-sign:maple-corner:maple-1",
+                "nodeId": "maple-corner",
+                "position": {
+                    "x": -1.475,
+                    "z": 24.005
+                },
+                "segmentId": "maple-1",
                 "type": "stop"
             }
         ]
@@ -360,7 +399,7 @@
             "id": "police-station-1",
             "kind": "police-station",
             "position": {
-                "x": 6.0,
+                "x": 6,
                 "z": -6.3
             },
             "rotationRadians": 3.141592653589793,
@@ -380,7 +419,7 @@
             "id": "footpath-police",
             "kind": "footpath",
             "position": {
-                "x": 8.0,
+                "x": 8,
                 "z": -1.4
             },
             "rotationRadians": 3.141592653589793,
@@ -665,6 +704,246 @@
             },
             "rotationRadians": 0,
             "variant": 0
+        },
+        {
+            "id": "detached-house-1",
+            "kind": "detached-house",
+            "position": {
+                "x": -4.8,
+                "z": 18.31
+            },
+            "rotationRadians": 3.141592653589793,
+            "variant": 3
+        },
+        {
+            "id": "detached-house-2",
+            "kind": "detached-house",
+            "position": {
+                "x": -10.1,
+                "z": 18.31
+            },
+            "rotationRadians": 3.141592653589793,
+            "variant": 2
+        },
+        {
+            "id": "detached-house-3",
+            "kind": "detached-house",
+            "position": {
+                "x": -15.4,
+                "z": 18.31
+            },
+            "rotationRadians": 3.141592653589793,
+            "variant": 1
+        },
+        {
+            "id": "detached-house-4",
+            "kind": "detached-house",
+            "position": {
+                "x": -20.7,
+                "z": 18.31
+            },
+            "rotationRadians": 3.141592653589793,
+            "variant": 0
+        },
+        {
+            "id": "detached-house-5",
+            "kind": "detached-house",
+            "position": {
+                "x": -4.8,
+                "z": 28.09
+            },
+            "rotationRadians": 0,
+            "variant": 0
+        },
+        {
+            "id": "detached-house-6",
+            "kind": "detached-house",
+            "position": {
+                "x": -10.1,
+                "z": 28.09
+            },
+            "rotationRadians": 0,
+            "variant": 1
+        },
+        {
+            "id": "detached-house-7",
+            "kind": "detached-house",
+            "position": {
+                "x": -15.4,
+                "z": 28.09
+            },
+            "rotationRadians": 0,
+            "variant": 2
+        },
+        {
+            "id": "detached-house-8",
+            "kind": "detached-house",
+            "position": {
+                "x": -20.7,
+                "z": 28.09
+            },
+            "rotationRadians": 0,
+            "variant": 3
+        },
+        {
+            "id": "driveway-house-1",
+            "kind": "driveway",
+            "position": {
+                "x": -6.22,
+                "z": 21.575
+            },
+            "rotationRadians": 3.141592653589793,
+            "variant": 1
+        },
+        {
+            "id": "footpath-house-1",
+            "kind": "footpath",
+            "position": {
+                "x": -4.75,
+                "z": 21.6
+            },
+            "rotationRadians": 3.141592653589793,
+            "variant": 1
+        },
+        {
+            "id": "driveway-house-2",
+            "kind": "driveway",
+            "position": {
+                "x": -11.52,
+                "z": 21.575
+            },
+            "rotationRadians": 3.141592653589793,
+            "variant": 1
+        },
+        {
+            "id": "footpath-house-2",
+            "kind": "footpath",
+            "position": {
+                "x": -9.735,
+                "z": 21.6
+            },
+            "rotationRadians": 3.141592653589793,
+            "variant": 1
+        },
+        {
+            "id": "driveway-house-3",
+            "kind": "driveway",
+            "position": {
+                "x": -16.82,
+                "z": 21.575
+            },
+            "rotationRadians": 3.141592653589793,
+            "variant": 1
+        },
+        {
+            "id": "footpath-house-3",
+            "kind": "footpath",
+            "position": {
+                "x": -15.35,
+                "z": 21.6
+            },
+            "rotationRadians": 3.141592653589793,
+            "variant": 1
+        },
+        {
+            "id": "driveway-house-4",
+            "kind": "driveway",
+            "position": {
+                "x": -22.12,
+                "z": 21.575
+            },
+            "rotationRadians": 3.141592653589793,
+            "variant": 1
+        },
+        {
+            "id": "footpath-house-4",
+            "kind": "footpath",
+            "position": {
+                "x": -20.335,
+                "z": 21.6
+            },
+            "rotationRadians": 3.141592653589793,
+            "variant": 1
+        },
+        {
+            "id": "driveway-house-5",
+            "kind": "driveway",
+            "position": {
+                "x": -3.38,
+                "z": 24.825
+            },
+            "rotationRadians": 0,
+            "variant": 1
+        },
+        {
+            "id": "footpath-house-5",
+            "kind": "footpath",
+            "position": {
+                "x": -5.165,
+                "z": 24.8
+            },
+            "rotationRadians": 0,
+            "variant": 1
+        },
+        {
+            "id": "driveway-house-6",
+            "kind": "driveway",
+            "position": {
+                "x": -8.68,
+                "z": 24.825
+            },
+            "rotationRadians": 0,
+            "variant": 1
+        },
+        {
+            "id": "footpath-house-6",
+            "kind": "footpath",
+            "position": {
+                "x": -10.15,
+                "z": 24.8
+            },
+            "rotationRadians": 0,
+            "variant": 1
+        },
+        {
+            "id": "driveway-house-7",
+            "kind": "driveway",
+            "position": {
+                "x": -13.98,
+                "z": 24.825
+            },
+            "rotationRadians": 0,
+            "variant": 1
+        },
+        {
+            "id": "footpath-house-7",
+            "kind": "footpath",
+            "position": {
+                "x": -15.765,
+                "z": 24.8
+            },
+            "rotationRadians": 0,
+            "variant": 1
+        },
+        {
+            "id": "driveway-house-8",
+            "kind": "driveway",
+            "position": {
+                "x": -19.28,
+                "z": 24.825
+            },
+            "rotationRadians": 0,
+            "variant": 1
+        },
+        {
+            "id": "footpath-house-8",
+            "kind": "footpath",
+            "position": {
+                "x": -20.75,
+                "z": 24.8
+            },
+            "rotationRadians": 0,
+            "variant": 1
         }
     ]
 }

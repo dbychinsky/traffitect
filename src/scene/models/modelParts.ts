@@ -1,7 +1,6 @@
 import {
     BufferAttribute,
     BufferGeometry,
-    CircleGeometry,
     Color,
     CylinderGeometry,
     Float32BufferAttribute,
@@ -334,48 +333,6 @@ function createBall(
 
     return paint(geometry.translate(...center), color);
 }
-
-/** Creates tyres with light hubs on both sides of every axle. */
-export function wheels(
-    colors: { readonly hub: string; readonly tyre: string },
-    axles: readonly number[],
-    radius: number,
-    width: number,
-    groundY: number = 0,
-): BufferGeometry[] {
-    const thickness: number = 0.05;
-    const y: number = groundY + radius;
-    if (detailLevel === 2) {
-        // One dark bar for each axle keeps the gap below the body visible.
-        return axles.map((x) =>
-            box(colors.tyre, [radius * 1.8, radius * 1.8, width], [x, y, 0]),
-        );
-    }
-
-    return axles.flatMap((x) =>
-        [-1, 1].flatMap((side) => [
-            cylinder(
-                colors.tyre,
-                radius,
-                thickness,
-                [x, y, (side * (width - thickness)) / 2],
-                WHEEL_SEGMENTS,
-            ),
-            paint(
-                new CircleGeometry(
-                    radius * 0.56,
-                    detailLevel === 0 ? HUB_SEGMENTS : 5,
-                )
-                    .rotateY(side < 0 ? Math.PI : 0)
-                    .translate(x, y, side * (width / 2 + 0.001)),
-                colors.hub,
-            ),
-        ]),
-    );
-}
-
-const WHEEL_SEGMENTS: number = 12;
-const HUB_SEGMENTS: number = 8;
 
 function isTooSmall(size: Vector): boolean {
     const [, middle] = [...size].sort((a, b) => a - b);

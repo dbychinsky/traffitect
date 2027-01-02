@@ -6,6 +6,7 @@ import {
     type LodModel,
 } from '#/scene/lod/lodModel';
 import { buildAtDetail } from '#/scene/models/modelParts';
+import { createDetachedHouse } from '#/scene/scenery/detachedHouseGeometry';
 import { createFireStationSite } from '#/scene/scenery/fireStationSiteGeometry';
 import {
     createDriveway,
@@ -33,6 +34,7 @@ const BUILDERS: Readonly<
 > = {
     'department-store': createShoppingCenter,
     driveway: createDriveway,
+    'detached-house': createDetachedHouse,
     'family-restaurant': createFamilyRestaurant,
     'fire-station-complex': createFireStationSite,
     footpath: createFootpath,

@@ -388,13 +388,20 @@ The game gets the look of a
 - 023.4: [Sidewalk types](../features/road-editor.md#sidewalk-types) No, Urban, and
   Residential for every road, independent of its profile.
   Implemented, awaiting visual approval.
+- 023.6: Vehicles and service equipment: a face for every
+  [body style](../game-design/visual-style.md#ordinary-vehicles), a classic sedan, a
+  pickup, and service vehicles on the same bodies.
+  Implemented, awaiting visual approval.
+
+A residential street with detached houses in New Town was added on a separate
+request.
+It also awaits visual approval.
 
 Further stages are planned only.
 Each one requires a separate request:
 
 - 023.5: Environment and urban assets: municipal buildings, street furniture, and
   depots.
-- 023.6: Vehicles and service equipment.
 - 023.7: Levels of detail and performance.
 - 023.8: User interface, separately from the scene.
 

@@ -7,23 +7,40 @@ import {
     block,
     box,
     cylinder,
+    getModelDetail,
     hull,
-    wheels,
     type Vector,
 } from '#/scene/models/modelParts';
+import {
+    BODY_LEVELS,
+    paintBody,
+} from '#/scene/vehicles/models/emergencyLivery';
+import {
+    createVehicleBodyGeometry,
+    createVehicleBodyShell,
+    VEHICLE_GROUND_Y,
+    type VehicleBodySize,
+} from '#/scene/vehicles/models/vehicleBodyGeometry';
+import type { VehicleBodyShell } from '#/scene/vehicles/models/vehicleBodyShell';
+import {
+    createServiceTruckStyle,
+    SERVICE_VAN_STYLE,
+    type VehicleBodyStyle,
+} from '#/scene/vehicles/models/vehicleBodyStyles';
+import {
+    addPatch,
+    createSurfaceBuilder,
+    getSteps,
+    type SurfaceBuilder,
+} from '#/scene/vehicles/models/vehicleBodySurface';
 import { sceneColors } from '#/shared/theme/colors';
 
 const ORANGE: string = sceneColors.depotAccent;
 const LIGHT: string = sceneColors.serviceVehicleLight;
 const DARK: string = sceneColors.serviceVehicleDark;
 const METAL: string = sceneColors.serviceMetal;
-const GLASS: string = sceneColors.vehicleGlass;
 const BEACON: string = sceneColors.serviceVehicleBeacon;
 const CARGO: string = sceneColors.serviceCargo;
-const WHEEL_COLORS = {
-    hub: sceneColors.vehicleHub,
-    tyre: sceneColors.vehicleTyre,
-} as const;
 
 const ROUND_SEGMENTS: number = 10;
 const DRUM_SEGMENTS: number = 20;
@@ -68,51 +85,29 @@ export function getServiceVehicleModel(kind: ServiceVehicleKind): LodModel {
 
 /** Creates a compact van with a ladder on its roof rack. */
 function createServiceCarParts(): readonly BufferGeometry[] {
+    const size: VehicleBodySize = { length: 0.76, width: 0.335 };
+    const roof: number = 0.3;
+
     return [
-        ...wheels(WHEEL_COLORS, [-0.235, 0.235], 0.058, 0.325),
-        block(LIGHT, [0.75, 0.095, 0.31], [0, 0.095, 0]),
-        block(DARK, [0.765, 0.03, 0.29], [0, 0.058, 0]),
-        box(ORANGE, [0.62, 0.034, 0.314], [-0.03, 0.1, 0]),
-        // The short bonnet and the tall cargo area form the silhouette of a van.
-        hull(
-            ORANGE,
-            { maxX: 0.355, minX: 0.14, width: 0.29, y: 0.13 },
-            { maxX: 0.33, minX: 0.14, width: 0.26, y: 0.158 },
+        createPaintedBody(SERVICE_VAN_STYLE, size, () => LIGHT),
+        createSideStripe(SERVICE_VAN_STYLE, size, [0.1, 0.118]),
+        ...[-0.27, -0.01].map((x) =>
+            box(METAL, [0.016, 0.016, 0.22], [x, roof + 0.004, 0]),
         ),
-        hull(
-            GLASS,
-            { maxX: 0.25, minX: -0.35, width: 0.292, y: 0.135 },
-            { maxX: 0.12, minX: -0.335, width: 0.25, y: 0.225 },
+        ...[-0.055, 0.055].map((z) =>
+            box(ORANGE, [0.42, 0.014, 0.014], [-0.14, roof + 0.02, z]),
         ),
-        hull(
-            LIGHT,
-            { maxX: -0.07, minX: -0.362, width: 0.304, y: 0.13 },
-            { maxX: -0.07, minX: -0.348, width: 0.262, y: 0.23 },
+        ...[-0.31, -0.225, -0.14, -0.055, 0.03].map((x) =>
+            box(ORANGE, [0.014, 0.012, 0.11], [x, roof + 0.02, 0]),
         ),
-        hull(
-            LIGHT,
-            { maxX: 0.135, minX: -0.352, width: 0.268, y: 0.22 },
-            { maxX: 0.115, minX: -0.342, width: 0.246, y: 0.25 },
-        ),
-        ...[-0.06, 0.06].map((z) =>
-            box(ORANGE, [0.32, 0.012, 0.014], [-0.17, 0.268, z]),
-        ),
-        ...[-0.29, -0.21, -0.13, -0.05].map((x) =>
-            box(ORANGE, [0.014, 0.01, 0.12], [x, 0.268, 0]),
-        ),
-        ...beacon([0.055, 0.248, 0], 0.17),
-        ...lights(0.376, 0.105, 0.3),
-        ...tailLights(-0.376, 0.105, 0.3),
+        ...beacon([0.075, 0.288, 0], 0.17),
     ];
 }
 
-/** Creates a three-axle truck with a loaded body. */
+/** Creates a truck with a loaded body. */
 function createDumpTruckParts(): readonly BufferGeometry[] {
     return [
-        ...wheels(WHEEL_COLORS, [-0.36, -0.225, 0.32], 0.064, 0.35),
-        block(DARK, [0.98, 0.045, 0.22], [0, 0.095, 0]),
-        ...truckCabin(0.365),
-        ...tailLights(-0.488, 0.1, 0.3),
+        ...createTruckBody({ length: 0.98, width: 0.37 }),
         // The sides of the body lean outwards around a heap of sand.
         hull(
             ORANGE,
@@ -175,10 +170,7 @@ function createRoadRollerParts(): readonly BufferGeometry[] {
 /** Creates a line-marking truck with paint tanks and an arrow board. */
 function createLineMarkerParts(): readonly BufferGeometry[] {
     return [
-        ...wheels(WHEEL_COLORS, [-0.25, 0.28], 0.06, 0.325),
-        block(DARK, [0.84, 0.045, 0.22], [0, 0.09, 0]),
-        ...truckCabin(0.3, 0.325),
-        ...tailLights(-0.42, 0.128, 0.31),
+        ...createTruckBody({ length: 0.84, width: 0.35 }),
         block(ORANGE, [0.56, 0.045, 0.33], [-0.14, 0.135, 0]),
         // Paint tanks for white and yellow lines.
         ...(
@@ -232,10 +224,7 @@ function createLineMarkerParts(): readonly BufferGeometry[] {
 /** Creates a truck with a folded boom and a bucket above its cabin. */
 function createAerialPlatformParts(): readonly BufferGeometry[] {
     return [
-        ...wheels(WHEEL_COLORS, [-0.34, 0.36], 0.064, 0.35),
-        block(DARK, [1.08, 0.045, 0.22], [0, 0.095, 0]),
-        ...truckCabin(0.41),
-        ...tailLights(-0.538, 0.1, 0.3),
+        ...createTruckBody({ length: 1.08, width: 0.37 }),
         block(ORANGE, [0.74, 0.085, 0.36], [-0.17, 0.158, 0]),
         box(LIGHT, [0.66, 0.02, 0.364], [-0.17, 0.158, 0]),
         // Tool boxes and folded stabilisers.
@@ -260,37 +249,61 @@ function createAerialPlatformParts(): readonly BufferGeometry[] {
     ];
 }
 
-/** Creates the rounded cabin, beacon, and lamps shared by the trucks. */
-function truckCabin(x: number, width: number = 0.355): BufferGeometry[] {
+/** Length of the cab in world units, which is the same on every truck. */
+const CAB_LENGTH: number = 0.23;
+/** Faces above this height belong to the light roof of a cab. */
+const CAB_ROOF_BOTTOM: number = 0.27;
+
+/** Creates the cab and the chassis of a truck with its beacon. */
+function createTruckBody(size: VehicleBodySize): readonly BufferGeometry[] {
+    const style: VehicleBodyStyle = createServiceTruckStyle(
+        CAB_LENGTH / size.length,
+    );
+
     return [
-        block(ORANGE, [0.245, 0.06, width], [x, 0.135, 0]),
-        box(DARK, [0.012, 0.03, width * 0.5], [x + 0.122, 0.135, 0]),
-        block(LIGHT, [0.24, 0.07, width - 0.005], [x, 0.185, 0]),
-        hull(
-            GLASS,
-            { maxX: x + 0.115, minX: x - 0.11, width: width - 0.02, y: 0.205 },
-            { maxX: x + 0.075, minX: x - 0.105, width: width - 0.05, y: 0.29 },
+        createPaintedBody(style, size, ({ top }) =>
+            top > CAB_ROOF_BOTTOM ? LIGHT : ORANGE,
         ),
-        hull(
-            LIGHT,
-            { maxX: x - 0.035, minX: x - 0.12, width: width - 0.005, y: 0.2 },
-            { maxX: x - 0.035, minX: x - 0.112, width: width - 0.035, y: 0.29 },
-        ),
-        hull(
-            LIGHT,
-            { maxX: x + 0.088, minX: x - 0.118, width: width - 0.025, y: 0.28 },
-            { maxX: x + 0.07, minX: x - 0.11, width: width - 0.055, y: 0.315 },
-        ),
-        ...[-1, 1].map((side) =>
-            box(
-                DARK,
-                [0.014, 0.05, 0.016],
-                [x + 0.1, 0.23, side * (width / 2 + 0.008)],
-            ),
-        ),
-        ...beacon([x - 0.03, 0.313, 0], width * 0.5),
-        ...lights(x + 0.123, 0.135, width),
+        ...beacon([size.length * 0.475 - 0.14, 0.307, 0], 0.17),
     ];
+}
+
+/** Creates the body of an ordinary vehicle in the fixed colours of a service. */
+function createPaintedBody(
+    style: VehicleBodyStyle,
+    size: VehicleBodySize,
+    getColor: (face: { readonly top: number }) => string,
+): BufferGeometry {
+    const body: BufferGeometry = paintBody(
+        createVehicleBodyGeometry(style, size, BODY_LEVELS[getModelDetail()]),
+        getColor,
+    ).translate(0, -VEHICLE_GROUND_Y, 0);
+
+    return toMiniaturePart(body);
+}
+
+/** Creates a coloured stripe along both sides of a body. */
+function createSideStripe(
+    style: VehicleBodyStyle,
+    size: VehicleBodySize,
+    [low, high]: readonly [number, number],
+): BufferGeometry {
+    const shell: VehicleBodyShell = createVehicleBodyShell(style, size);
+    const surface: SurfaceBuilder = createSurfaceBuilder();
+    addPatch(surface, shell.side, {
+        finish: { color: ORANGE, gloss: 0 },
+        high: () => high,
+        low: () => low,
+        offset: 0.003,
+        stations: getSteps(-0.42 * size.length, 0.4 * size.length, 10),
+    });
+
+    return toMiniaturePart(surface.build());
+}
+
+/** Removes the finish, which only the material of ordinary vehicles reads. */
+function toMiniaturePart(part: BufferGeometry): BufferGeometry {
+    return part.deleteAttribute('finish');
 }
 
 /** Creates an orange beacon on a dark bar across the roof. */
@@ -309,17 +322,12 @@ function beacon([x, y, z]: Vector, barWidth: number): BufferGeometry[] {
     ];
 }
 
-function lights(
-    x: number,
-    y: number,
-    width: number,
-    color: string = sceneColors.vehicleFront,
-): BufferGeometry[] {
+function lights(x: number, y: number, width: number): BufferGeometry[] {
     return [-1, 1].map((side) =>
-        box(color, [0.016, 0.034, 0.06], [x, y, side * (width / 2 - 0.05)]),
+        box(
+            sceneColors.vehicleFront,
+            [0.016, 0.034, 0.06],
+            [x, y, side * (width / 2 - 0.05)],
+        ),
     );
-}
-
-function tailLights(x: number, y: number, width: number): BufferGeometry[] {
-    return lights(x, y, width, sceneColors.vehicleRear);
 }

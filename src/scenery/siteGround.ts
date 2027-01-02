@@ -1,3 +1,4 @@
+import { getDetachedHouseGround } from '#/scenery/detachedHouseLayout';
 import {
     FARM_SUPPLY_SITE,
     FARM_YARD_BACK,
@@ -95,6 +96,7 @@ export const STATION_APRON_WIDTHS: readonly number[] = [3.3, 1.5, 1.25];
 
 const GROUNDS: Partial<Record<SceneryKind, readonly SiteGround[]>> = {
     'department-store': [SHOPPING_CENTER_GROUND],
+    'detached-house': [0, 1].map(getDetachedHouseGround),
     'family-restaurant': [
         createPlantedGround(
             { ...BUSINESS_SITES['family-restaurant'], isDeadEnd: true },
@@ -131,7 +133,7 @@ export function getSiteGround(
 ): SiteGround & { readonly planting: SitePlanting } {
     const grounds: readonly SiteGround[] | undefined = GROUNDS[kind];
     if (grounds === undefined) throw new Error(`No ground for ${kind}.`);
-    const ground: SiteGround = grounds[variant] ?? grounds[0];
+    const ground: SiteGround = grounds[variant % grounds.length];
 
     return {
         ...ground,
@@ -154,7 +156,7 @@ export function getUsedAreas(
     const grounds: readonly SiteGround[] | undefined = GROUNDS[object.kind];
     if (grounds !== undefined) {
         const { asphalt, covered, planting } =
-            grounds[object.variant] ?? grounds[0];
+            grounds[object.variant % grounds.length];
 
         return [
             ...asphalt,

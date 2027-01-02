@@ -101,6 +101,7 @@ A work zone uses only the cones so far.
 `src/scene/roadService/vehicles/` contains static models of a service car, a dump
 truck, a road roller, a line-marking truck, and an aerial platform.
 They use the scale of ordinary vehicles and fit one lane.
+All except the road roller are built on the bodies of ordinary vehicles.
 
 - `<ServiceVehicleModel kind="dump-truck" position={…} headingRadians={…} />`
   renders one complete vehicle, for example in a preview.

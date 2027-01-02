@@ -53,7 +53,12 @@ The scenario button in the top bar loads a scenario into the existing road edito
   Visitors from the highway park at the store, at the small businesses, at the
   medical center, and at the police station.
   The medical center also has a small paved park with benches and flower beds.
-  Nobody lives there yet.
+- Maple Street is a quiet residential street behind the fire station.
+  It leaves the central street at a stop sign and has residential sidewalks.
+  Eight detached houses stand there, four on each side, each with a driveway for
+  two cars.
+  Their lots stand back from the street, so that it can become wider.
+  They are only scenery: no trips start or end there yet.
 
 Other scenarios can be imported as [map files](./map-files.md).
 A scenario uses the same road construction, intersection editing, and traffic
