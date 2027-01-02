@@ -40,9 +40,9 @@ There is no control that changes the season of a whole map.
 
 One plant is one instanced draw call with `plantMaterial`.
 
-- **Crowns.** A closed core carries low domes, the tufts.
-  Each tuft shows a painted mass of leaves, and its edge stays close to the core, so
-  no loose strip appears beside the crown.
+- **Crowns.** A closed dark core carries flat cards, the tufts.
+  The shader turns each tuft toward the camera, so a crown has a leafy outline from
+  every side.
   Tufts that look steeply down are left out, because the camera looks from above.
 - **Texture.** `plantTexture.ts` paints tufts, blossoms, boughs, leaves, and bark
   into one gray texture of 1024 by 512 pixels.
@@ -57,17 +57,18 @@ One plant is one instanced draw call with `plantMaterial`.
 - **Shadows.** A simple closed shape casts the shadow.
   The tufts do not take part, because a shadow map would need the texture for
   them.
+  Plants cast shadows but do not show shadows of other objects on their leaves.
 - **Levels.** Plants change to a simpler level earlier than other models
   (`PLANT_DETAIL_LIMITS`), because overlapping tufts cost more than their
   triangles.
 
 | Plant          | Triangles at levels 0, 1, 2 |
 | -------------- | --------------------------- |
-| Broadleaf tree | 1,010, 228, 48              |
-| Maple          | 902, 228, 48                |
-| Birch          | 1,008, 428, 56              |
+| Broadleaf tree | 770, 428, 40                |
+| Maple          | 766, 422, 42                |
+| Birch          | 696, 398, 44                |
 | Conifer        | 367, 98, 50                 |
-| Shrub          | 296, 125, 32                |
+| Shrub          | 142, 42, 28                 |
 | Hedge          | 146, 34, 22                 |
 
 The table shows the first shape of each plant.

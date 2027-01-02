@@ -62,6 +62,8 @@ export interface LodInstancesOptions {
     readonly magnification?: LodMagnification;
     readonly material: Material;
     readonly name: string;
+    /** Shows the shadows of other objects. True by default. */
+    readonly shouldReceiveShadow?: boolean;
 }
 
 /** Draws many static objects with a few instanced draw calls. */
@@ -115,6 +117,7 @@ export function createLodInstances(
         magnification,
         material,
         name,
+        shouldReceiveShadow = true,
     }: LodInstancesOptions,
 ): LodInstances {
     const group: Group = new Group();
@@ -133,6 +136,7 @@ export function createLodInstances(
         objects,
         material,
         fadeMaterial,
+        shouldReceiveShadow,
         addBatch,
     );
     let isFading: boolean = false;
@@ -225,6 +229,7 @@ function createStates(
     objects: readonly LodObject[],
     material: Material,
     fadeMaterial: Material,
+    receiveShadow: boolean,
     addBatch: <Batch extends InstanceBatch | FadeBatch>(batch: Batch) => Batch,
 ): readonly ObjectState[] {
     const modelCounts: ReadonlyMap<string, number> = countKeys(
@@ -268,7 +273,7 @@ function createStates(
                     model.levels[level],
                     material,
                     modelCounts.get(model.key) ?? 0,
-                    { name: `${model.key}-${level}`, receiveShadow: true },
+                    { name: `${model.key}-${level}`, receiveShadow },
                 ),
             );
         const createFading = (level: DetailLevel): FadeBatch =>
@@ -277,7 +282,7 @@ function createStates(
                     model.levels[level],
                     fadeMaterial,
                     modelCounts.get(model.key) ?? 0,
-                    { name: `${model.key}-${level}-fade`, receiveShadow: true },
+                    { name: `${model.key}-${level}-fade`, receiveShadow },
                 ),
             );
         const created: LevelBatches = {

@@ -17,6 +17,7 @@ import {
     type CrownShape,
 } from '#/scene/scenery/plants/crownShape';
 import { createPlantRandom } from '#/scene/scenery/plants/plantRandom';
+import { SPREAD_ATTRIBUTE } from '#/scene/models/plantParts';
 import {
     getPlantUv,
     type PlantPicture,
@@ -75,7 +76,7 @@ interface LeafLight {
     readonly share: number;
 }
 
-/** Describes a domed mass of leaves that lies on the crown. */
+/** Describes a small mass of leaves on the surface of a crown. */
 interface Tuft {
     readonly center: Vector3;
     readonly facing: Vector3;
@@ -84,10 +85,10 @@ interface Tuft {
     readonly openness: number;
     readonly pictureChoice: number;
     readonly radius: number;
-    readonly right: Vector3;
+    /** Mirrors the picture when it is negative. */
+    readonly side: -1 | 1;
     /** Height relative to the width. */
     readonly stretch: number;
-    readonly top: Vector3;
 }
 
 interface Card {
@@ -112,31 +113,19 @@ const CORE_GROWTH: ByDetail<number> = { 0: 1, 1: 1.02, 2: 1.06 };
  * The camera always looks from above, so nobody sees a tuft that looks more
  * steeply down than this.
  */
-const LOWEST_TUFT_FACING: number = -0.5;
-/** Number of corners of a tuft. */
-const TUFT_SIDES: ByDetail<number> = { 0: 6, 1: 5, 2: 4 };
-/** Height of the middle of a tuft relative to its radius. */
-const TUFT_MIDDLE: number = 0.16;
-/** Largest distance of the edge from the crown, relative to the radius. */
-const TUFT_LOOSENESS: number = 0.06;
-/**
- * Rings of a tuft: the distance from its middle and the height, relative to its
- * radius, and the distance in the picture, which follows the curve of the dome.
- * The edge bends down to the crown.
- */
-const TUFT_RINGS: ByDetail<
-    readonly (readonly [distance: number, height: number, picture: number])[]
-> = {
-    0: [
-        [0.62, 0.02, 0.52],
-        [1, -0.62, 1],
-    ],
-    1: [[1, -0.45, 1]],
-    2: [[1, -0.4, 1]],
-};
-const CORE_SUBDIVISIONS: ByDetail<number> = { 0: 1, 1: 1, 2: 0 };
+const LOWEST_TUFT_FACING: number = -0.6;
+const CARD_CORNERS: readonly (readonly [x: number, y: number])[] = [
+    [-1, -1],
+    [1, -1],
+    [1, 1],
+    [-1, 1],
+];
+/** Light on the upper and the lower edge of a tuft. */
+const TUFT_TOP: Color = new Color(1.45, 1.4, 1.22);
+const TUFT_BOTTOM: Color = new Color(0.66, 0.76, 0.76);
+const CORE_SUBDIVISIONS: ByDetail<number> = { 0: 1, 1: 0, 2: 0 };
 /** The core looks like the shade between the leaves. */
-const CORE_BRIGHTNESS: ByDetail<number> = { 0: 0.78, 1: 0.8, 2: 0.9 };
+const CORE_BRIGHTNESS: ByDetail<number> = { 0: 0.5, 1: 0.55, 2: 0.8 };
 /** Size of the picture of leaves on a core. */
 const CORE_PICTURE_SIZE: number = 0.34;
 /** The leaves around it let some light through to the crown. */
@@ -187,7 +176,7 @@ export function createCrown(
             );
             return [
                 paintCore(core, shape, getShare, tone),
-                createTuftSurface(
+                createTuftCards(
                     scatterTufts(shape, {
                         ...options,
                         count: Math.ceil(
@@ -196,7 +185,6 @@ export function createCrown(
                         name: `${name}:${index}`,
                         size: options.tuftSizes[detail],
                     }),
-                    shape,
                     getShare,
                     options,
                 ),
@@ -205,7 +193,16 @@ export function createCrown(
                     : [createCrownShadow(shape, isSplit || detail === 2)]),
             ];
         })
-        .map((part) => limitPoints(part, maximumRadius));
+        .map((part) =>
+            limitPoints(
+                part,
+                // The corners of a card reach beyond its middle.
+                maximumRadius -
+                    (part.hasAttribute(SPREAD_ATTRIBUTE)
+                        ? options.tuftSizes[detail] * 0.42
+                        : 0),
+            ),
+        );
 }
 
 /** No shadow shows the shape of the complete model, so level 0 has none. */
@@ -568,108 +565,75 @@ function scatterTufts(
             openness,
             pictureChoice: random(),
             radius,
-            // The lit side of the picture stays above.
-            ...getCardAxes(facing, (random() - 0.5) * 0.7),
+            side: random() < 0.5 ? -1 : 1,
             stretch: 1 + 0.45 * droop,
         };
     }).filter(({ facing }) => facing.y > LOWEST_TUFT_FACING);
 }
 
 /**
- * Creates a low dome for each tuft. The picture cuts its edge out, and the
- * normals spread to all sides, so the light shows a rounded mass.
+ * Creates one card for each tuft. All corners lie in its middle, and the shader
+ * moves them apart toward the viewer, so a tuft is round from every side.
  */
-function createTuftSurface(
+function createTuftCards(
     tufts: readonly Tuft[],
-    shape: CrownShape,
     getShare: (y: number) => number,
     { blossom, tone }: Pick<CrownOptions, 'blossom' | 'tone'>,
 ): BufferGeometry {
-    const detail: DetailLevel = getModelDetail();
-    const sides: number = TUFT_SIDES[detail];
     const positions: number[] = [];
     const normals: number[] = [];
     const colors: number[] = [];
     const uvs: number[] = [];
+    const spreads: number[] = [];
     const indices: number[] = [];
     const leafTone = new Color(tone);
     const blossomTone = new Color(blossom?.tone ?? tone);
-    for (const tuft of tufts) {
-        const { facing, hue, isBlossom, openness, radius } = tuft;
-        const first: number = positions.length / 3;
-        const addPoint = (
-            x: number,
-            y: number,
-            distance: number,
-            height: number,
-            picture: number,
-        ): void => {
-            const outward = new Vector3()
-                .addScaledVector(tuft.right, x)
-                .addScaledVector(tuft.top, y * tuft.stretch);
-            const point = tuft.center
-                .clone()
-                .addScaledVector(outward, radius)
-                .addScaledVector(facing, height * radius);
-            if (height < 0) {
-                // A loose edge would show as a thin strip beside the crown.
-                const excess: number =
-                    shape.getDistance(point) - TUFT_LOOSENESS * radius;
-                if (excess > 0) {
-                    point.addScaledVector(shape.getNormal(point), -excess);
-                }
-            }
-            const normal = facing.clone().addScaledVector(outward, 0.9);
-            normal.normalize();
+    tufts.forEach((tuft, index) => {
+        const { center, facing, hue, isBlossom, openness, radius } = tuft;
+        for (const [x, y] of CARD_CORNERS) {
             const color = getLeafColor({
                 hue,
-                normal,
+                normal: facing,
                 openness,
-                share: getShare(point.y),
-            }).multiply(isBlossom ? blossomTone : leafTone);
-            positions.push(point.x, point.y, point.z);
-            normals.push(normal.x, normal.y, normal.z);
+                share: getShare(center.y + y * radius),
+            })
+                .multiply(isBlossom ? blossomTone : leafTone)
+                // The light falls on the upper side of each mass of leaves.
+                .multiply(y > 0 ? TUFT_TOP : TUFT_BOTTOM);
+            positions.push(...center.toArray());
+            normals.push(...facing.toArray());
             colors.push(color.r, color.g, color.b);
+            spreads.push(x * radius * tuft.side, y * radius * tuft.stretch);
             uvs.push(
                 ...getPlantUv(
                     isBlossom ? 'blossom' : 'tuft',
-                    (x * picture + 1) / 2,
-                    (y * picture + 1) / 2,
+                    (x + 1) / 2,
+                    (y + 1) / 2,
                     tuft.pictureChoice,
                 ),
             );
-        };
-        addPoint(0, 0, 0, TUFT_MIDDLE, 1);
-        TUFT_RINGS[detail].forEach(([distance, height, picture], ring) => {
-            for (let side: number = 0; side < sides; side += 1) {
-                const angle: number = ((side + 0.5) / sides) * 2 * Math.PI;
-                addPoint(
-                    Math.cos(angle) * distance,
-                    Math.sin(angle) * distance,
-                    distance,
-                    height,
-                    picture / distance,
-                );
-                const start: number = first + 1 + ring * sides;
-                const next: number = (side + 1) % sides;
-                if (ring === 0) {
-                    indices.push(first, start + side, start + next);
-                } else {
-                    const inner: number = start - sides;
-                    indices.push(
-                        inner + side,
-                        start + side,
-                        start + next,
-                        inner + side,
-                        start + next,
-                        inner + next,
-                    );
-                }
-            }
-        });
-    }
+        }
+        const first: number = index * 4;
+        // A mirrored picture also turns the card around.
+        indices.push(
+            ...(tuft.side > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]).map(
+                (corner) => first + corner,
+            ),
+        );
+    });
+    const geometry = createLeafGeometry({
+        colors,
+        indices,
+        normals,
+        positions,
+        uvs,
+    });
+    geometry.setAttribute(
+        SPREAD_ATTRIBUTE,
+        new Float32BufferAttribute(spreads, 2),
+    );
 
-    return createLeafGeometry({ colors, indices, normals, positions, uvs });
+    return geometry;
 }
 
 /** Returns a direction near another one. */
@@ -710,12 +674,7 @@ function createCards(cards: readonly Card[], tone: string): BufferGeometry {
     const indices: number[] = [];
     const base = new Color(tone);
     cards.forEach((card, index) => {
-        for (const [x, y] of [
-            [-1, -1],
-            [1, -1],
-            [1, 1],
-            [-1, 1],
-        ] as const) {
+        for (const [x, y] of CARD_CORNERS) {
             const point = card.center
                 .clone()
                 .addScaledVector(card.right, x * card.halfWidth)

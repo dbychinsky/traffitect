@@ -32,7 +32,6 @@ export function PlantPreview({
         const instance = new InstancedMesh(geometry, plantMaterial, 1);
         instance.setMatrixAt(0, new Matrix4());
         instance.setColorAt(0, tone ?? new Color(1, 1, 1));
-        instance.receiveShadow = true;
 
         return instance;
     }, [geometry, tone]);

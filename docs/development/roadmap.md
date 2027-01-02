@@ -376,10 +376,11 @@ The game gets the look of a
 [stylized architectural miniature](../game-design/visual-style.md#art-direction-slice).
 
 - 023.1: The commercial block of New Town, with new light, palette, asphalt, ground,
-  and [plants](../features/plants.md). Implemented; the result awaits approval.
+  and [plants](../features/plants.md). Complete with the approved
+  look Balanced Miniature.
 
 Further stages are planned only.
-Each one requires approval of 023.1 and a separate request:
+Each one requires a separate request:
 
 - 023.2: Environment and urban assets: the other buildings, street furniture, and
   depots.

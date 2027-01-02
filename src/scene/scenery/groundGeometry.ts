@@ -5,9 +5,9 @@ import {
     getModelDetail,
     paint,
     type Vector,
+    mergeModelParts,
 } from '#/scene/models/modelParts';
 import { sceneColors } from '#/shared/theme/colors';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 type Parts = readonly BufferGeometry[];
 
@@ -45,7 +45,7 @@ export function createStationApron(variant: number): BufferGeometry {
 
 /** Creates a path from the sidewalk to the door of a building. */
 export function createFootpath(): BufferGeometry {
-    return mergeGeometries([...createWalk(0.56, 1.5, [0, 0.15], [-0.1, 0.4])]);
+    return mergeModelParts([...createWalk(0.56, 1.5, [0, 0.15], [-0.1, 0.4])]);
 }
 
 /** Creates a concrete walk along z, in the material of all paths of a town. */

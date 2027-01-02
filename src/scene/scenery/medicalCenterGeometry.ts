@@ -1,5 +1,4 @@
 import { CylinderGeometry, type BufferGeometry } from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
     assembleModel,
     blob,
@@ -9,6 +8,7 @@ import {
     getModelDetail,
     paint,
     type Vector,
+    mergeModelParts,
 } from '#/scene/models/modelParts';
 import { createWindow } from '#/scene/scenery/buildingWindows';
 import { createLettering } from '#/scene/scenery/signLettering';
@@ -126,7 +126,7 @@ const CANOPY_FRONT: number = -2.86;
  * Creates a medical center with one parking for visitors and ambulances.
  */
 export function createMedicalCenter(): BufferGeometry {
-    return mergeGeometries([
+    return mergeModelParts([
         ...createGround(),
         ...createParkPaving(),
         assembleModel([

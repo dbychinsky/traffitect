@@ -41,15 +41,16 @@ shops with calm graphite roofs, and an orange road service.
 
 ## Palette
 
-All colours are tokens in `src/shared/theme/colors.ts`.
+Colours are tokens in `src/shared/theme/colors.ts`.
+The meadow, the asphalt, and the sidewalk get their colour from `sceneLook.ts`.
 Do not write colours in components.
 
 | Area             | Direction                               | Tokens                                   |
 | ---------------- | --------------------------------------- | ---------------------------------------- |
-| Ground, lawns    | One muted sage meadow, broad patches    | `ground`                                 |
+| Ground, lawns    | One muted sage meadow, broad patches    | `surfaces.ground`                        |
 | Plants           | Related olive greens, darker conifers   | `leaf*`, `bark*`                         |
 | Blossoms         | Cream and dusty pink on a few shrubs    | `blossom*`                               |
-| Asphalt          | Neutral mid-grey, slightly cool         | `roadAsphaltTint`                        |
+| Asphalt          | Neutral mid-grey, slightly cool         | `surfaces.asphalt`                       |
 | Sidewalk, curb   | Warm light concrete                     | `roadSidewalk*`, `roadCurb*`             |
 | Paths, walkways  | Light concrete close to the sidewalk    | `sceneryWalk*`                           |
 | Shop walls       | Brick, warm plaster, muted panels       | `sceneryBrick`, `sceneryPlaster`         |
@@ -71,9 +72,15 @@ Do not write colours in components.
 
 `SceneLighting` contains the only lights of the game scene.
 
-- The renderer uses no tone mapping, so a sunlit surface shows its colour token.
-  The sum of the sun and the sky must stay close to pi; a higher sum clips light
-  colours.
+- `sceneLook.ts` keeps the light, the exposure, the tone mapping, and the colours of
+  the largest surfaces together, because they only work as a set.
+- The sun is at least 1.8 times as strong as the sky.
+  With equal strengths a shadow is only twice as dark as the light, and the scene
+  looks flat and gray.
+- Tone mapping changes a colour token on the screen: Khronos Neutral makes dark and
+  saturated colours deeper. Judge a colour in the game, not in the token.
+- `GroundOcclusionMap` renders the scenery once from above into a soft map.
+  The ground and paved surfaces read it as contact shade beside buildings and plants.
 - The shadow area follows the camera (`shadowView.ts`) and moves in whole texels,
   which keeps static shadows still.
   The shadow map has 2048 pixels, or 1024 on touch devices, and half of that when
@@ -85,6 +92,9 @@ Do not write colours in components.
 
 Models use `miniatureMaterial`: matte, with vertex colours.
 Ordinary vehicles use `vehicleBodyMaterial.ts` instead.
+`surfaceShading.ts` adds fine structure in the shader: brick courses, wood fibres,
+stains on concrete and roofs, and noise on asphalt, paving, and grass.
+`surfaceKinds.ts` finds the material of a part by its colour token.
 Asphalt uses only the colour of its scanned texture, without relief or gloss.
 The ground has a small generated texture in two layers of different size.
 Prefer vertex colours to a new texture.
@@ -277,11 +287,15 @@ whole game, because all models use them.
 
 Decisions:
 
-- Daylight is soft and only slightly warm. There is no colour filter.
-- Crowns are rounded masses of painted leaves, not single leaves and not plain balls.
+- The approved look is Balanced Miniature: a warm sun, a neutral sky, olive grass,
+  and neutral asphalt.
+  `sceneLook.ts` contains its values.
+- The first version looked gray and flat, because the sky was as strong as the sun and
+  surfaces had no structure or contact shade.
+- Crowns are masses of small leaves on visible branches.
 - Maps show summer, so no tree competes with a shop front.
 - Roofs and window frames are graphite, so their edges stay readable.
-- Surfaces differ by colour and shape, never by gloss.
+- Surfaces differ by colour, shape, and fine structure, never by gloss.
 
 | View   | Before and after                                  |
 | ------ | ------------------------------------------------- |
@@ -290,17 +304,19 @@ Decisions:
 | Normal | ![Normal view](./images/art-direction-normal.jpg) |
 | Far    | ![Far view](./images/art-direction-far.jpg)       |
 
-Median frame times without traffic and without a frame rate limit, compared with
-commit `c35fc37` on 2027-01-01.
-Development build, GeForce GT 730, 1850 by 900 pixels, one run per value directly
-after the other version:
+Median frame times without traffic and without a frame rate limit, compared on
+2027-01-02 with commit `7c5acfd`, the first version of this slice.
+Development build, GeForce GT 730, 1850 by 900 pixels, both versions in turns:
 
 | View   | Pixel ratio 1, ms | Pixel ratio 1.5, ms | Draw calls | Triangles, thousands |
 | ------ | ----------------- | ------------------- | ---------- | -------------------- |
-| Close  | 12.1 → 10.1       | 19.8 → 16.7         | 104 → 104  | 269 → 270            |
-| Normal | 12.4 → 11.1       | 20.0 → 17.5         | 168 → 168  | 358 → 359            |
-| Far    | 8.9 → 8.6         | 13.4 → 12.9         | 187 → 188  | 188 → 189            |
+| Close  | 10.1 → 10.2       | 17.1 → 17.1         | 104 → 104  | 270 → 259            |
+| Normal | 10.9 → 11.7       | 17.6 → 18.7         | 168 → 168  | 359 → 367            |
+| Far    | 8.1 → 9.1         | 12.9 → 14.2         | 188 → 188  | 189 → 186            |
 
+Buildings and plants are drawn before the ground and the roads, which saves the
+shading of covered pixels.
+Plants do not read the shadow map, because their crowns overlap many times.
 The number of pixels limits the frame rate on this graphics card.
 
 ## Measurements

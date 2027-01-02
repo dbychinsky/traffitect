@@ -198,6 +198,23 @@ describe('createLodInstances', () => {
         expect(getScale(15, 'sign-0')).toBeCloseTo(1);
         expect(getScale(90, 'sign-2')).toBeCloseTo(2);
     });
+
+    it.each([true, false])(
+        'follows the choice to receive shadows: %s',
+        (shouldReceiveShadow) => {
+            const { group } = createLodInstances(
+                [{ matrix: new Matrix4(), model: createHouse('house') }],
+                {
+                    material: new MeshBasicMaterial(),
+                    name: 'test',
+                    shouldReceiveShadow,
+                },
+            );
+            const level = group.getObjectByName('house-0');
+
+            expect(level?.receiveShadow).toBe(shouldReceiveShadow);
+        },
+    );
 });
 
 function create(objects: readonly LodObject[]): LodInstances {

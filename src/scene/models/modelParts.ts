@@ -17,6 +17,8 @@ import {
 } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { DetailLevel } from '#/scene/lod/detailLevels';
 import { separatePlantParts } from '#/scene/models/plantParts';
+import { getSurfaceKind, SURFACE_INDICES } from '#/scene/surfaces/surfaceKinds';
+import { createSurfaceShading } from '#/scene/surfaces/surfaceShading';
 
 /** Contains the x, y, and z components of a size or a position. */
 export type Vector = readonly [x: number, y: number, z: number];
@@ -56,6 +58,8 @@ const LARGE_BALL_SIZE: number = 0.5;
 const WIDE_CYLINDER_RADIUS: number = 0.25;
 
 let detailLevel: DetailLevel = 0;
+/** Remembers the material of a part until its model is assembled. */
+const surfaceIndices = new WeakMap<BufferGeometry, number>();
 
 const CORNER_SIGNS: readonly Vector[] = [-1, 1].flatMap((x) =>
     [-1, 1].flatMap((y) => [-1, 1].map((z): Vector => [x, y, z])),
@@ -65,6 +69,7 @@ const CORNER_SIGNS: readonly Vector[] = [-1, 1].flatMap((x) =>
  * Matte material shared by all miniature models. Colours come from vertices.
  */
 export const miniatureMaterial: MeshLambertMaterial = new MeshLambertMaterial({
+    ...createSurfaceShading('model'),
     vertexColors: true,
 });
 
@@ -96,6 +101,18 @@ export function getModelDetail(): DetailLevel {
 }
 
 /**
+ * Merges coloured parts and complete models into one geometry, which remembers
+ * what each part is made of.
+ */
+export function mergeModelParts(
+    parts: readonly BufferGeometry[],
+): BufferGeometry {
+    parts.forEach(markSurface);
+
+    return mergeGeometries([...parts]);
+}
+
+/**
  * Merges coloured parts into one geometry and darkens its base softly.
  *
  * The parts are disposed. One geometry with `miniatureMaterial` is one draw
@@ -105,7 +122,7 @@ export function assembleModel(
     parts: readonly BufferGeometry[],
 ): BufferGeometry {
     const ownParts = separatePlantParts(parts);
-    const geometry: BufferGeometry = mergeGeometries([...ownParts]);
+    const geometry: BufferGeometry = mergeModelParts(ownParts);
     ownParts.forEach((part) => part.dispose());
     shadeBase(geometry);
     geometry.computeBoundingSphere();
@@ -438,6 +455,7 @@ export function paint(geometry: BufferGeometry, value: string): BufferGeometry {
     const { b, g, r }: Color = new Color(value);
     const vertexCount: number = geometry.getAttribute('position').count;
 
+    surfaceIndices.set(geometry, SURFACE_INDICES[getSurfaceKind(value)]);
     geometry.deleteAttribute('uv');
     geometry.setAttribute(
         'color',
@@ -448,6 +466,19 @@ export function paint(geometry: BufferGeometry, value: string): BufferGeometry {
     );
 
     return geometry;
+}
+
+/** Tells `miniatureMaterial` what the vertices of a part are made of. */
+function markSurface(part: BufferGeometry): void {
+    if (part.hasAttribute('surface')) return;
+    const index: number = surfaceIndices.get(part) ?? SURFACE_INDICES.plain;
+    part.setAttribute(
+        'surface',
+        new Float32BufferAttribute(
+            new Float32Array(part.getAttribute('position').count).fill(index),
+            1,
+        ),
+    );
 }
 
 function shadeBase(geometry: BufferGeometry): void {

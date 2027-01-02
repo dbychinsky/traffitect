@@ -108,8 +108,6 @@ import {
 } from '#/roads/roadEndCaps';
 import type { TurningCircle } from '#/roads/turningCircles';
 import { AsphaltMaterial } from '#/scene/roads/AsphaltMaterial';
-import { asphaltTint } from '#/scene/roads/asphaltTexture';
-import { asphaltTextures } from '#/scene/roads/sharedAsphaltTextures';
 import {
     createCrosswalkMarkingGeometry,
     createDashedTrajectoryGeometry,
@@ -859,15 +857,20 @@ function RoadPathSurface({
                     receiveShadow
                     renderOrder={ROAD_SECTION_RENDER_ORDER}
                 >
-                    <meshLambertMaterial
-                        color={mode === 'built' ? asphaltTint : color}
-                        map={mode === 'built' ? asphaltTextures.map : null}
-                        opacity={
-                            mode === 'blueprint' ? ROAD_BLUEPRINT_OPACITY : 1
-                        }
-                        side={DoubleSide}
-                        transparent={mode === 'blueprint'}
-                    />
+                    {mode === 'built' ? (
+                        <AsphaltMaterial />
+                    ) : (
+                        <meshLambertMaterial
+                            color={color}
+                            opacity={
+                                mode === 'blueprint'
+                                    ? ROAD_BLUEPRINT_OPACITY
+                                    : 1
+                            }
+                            side={DoubleSide}
+                            transparent={mode === 'blueprint'}
+                        />
+                    )}
                 </mesh>
             )}
             <RoadMarkingMeshes
@@ -1014,13 +1017,16 @@ function LegacyRoadEndCap({
                     END_CAP_SEGMENTS,
                 ]}
             />
-            <meshLambertMaterial
-                color={mode === 'built' ? asphaltTint : color}
-                map={mode === 'built' ? asphaltTextures.map : null}
-                opacity={mode === 'blueprint' ? ROAD_BLUEPRINT_OPACITY : 1}
-                side={DoubleSide}
-                transparent={mode === 'blueprint'}
-            />
+            {mode === 'built' ? (
+                <AsphaltMaterial />
+            ) : (
+                <meshLambertMaterial
+                    color={color}
+                    opacity={mode === 'blueprint' ? ROAD_BLUEPRINT_OPACITY : 1}
+                    side={DoubleSide}
+                    transparent={mode === 'blueprint'}
+                />
+            )}
         </mesh>
     );
 }

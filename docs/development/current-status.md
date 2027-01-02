@@ -9,7 +9,8 @@
 - Handoff baseline: `a304b14` - Fix lane change trajectory visualization.
 - Current checkpoint: 023.1, the first slice of the
   [art direction](../game-design/visual-style.md#art-direction-slice), is
-  implemented and awaits approval.
+  implemented with the approved look Balanced Miniature: new light, surface
+  structure, contact shade, and tree crowns.
   No other building, vehicle, depot, or interface was redesigned.
 - Road [width transitions](../features/road-editor.md#width-transitions) use the
   approved reverse curve in the editor, the renderer, and the simulation.

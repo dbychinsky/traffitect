@@ -1,5 +1,5 @@
+import { mergeModelParts } from '#/scene/models/modelParts';
 import type { BufferGeometry } from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { DetailLevel } from '#/scene/lod/detailLevels';
 import {
     BODY_LEVELS,
@@ -93,7 +93,7 @@ export function createFireTruckBodyGeometry(
     if (id === 'ladder-truck') addAerialLadder(livery, layout, level);
     else addPumperBody(livery, layout, level);
 
-    return mergeGeometries([
+    return mergeModelParts([
         paintBody(
             createVehicleBodyGeometry(
                 FIRE_TRUCK_BODY_STYLES[id],

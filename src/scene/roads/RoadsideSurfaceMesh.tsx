@@ -10,6 +10,8 @@ import { getRoadsideTextures } from '#/scene/roads/roadsideTexture';
 import type { RoadPavementLayout } from '#/roads/roadGeometry';
 import type { SceneryObject } from '#/scenery/scenery';
 import { getDrivewayAccesses } from '#/scene/roads/drivewayAccess';
+import { sceneLook } from '#/scene/look/sceneLook';
+import { createSurfaceShading } from '#/scene/surfaces/surfaceShading';
 import { sceneColors } from '#/shared/theme/colors';
 import {
     disposeResource,
@@ -21,6 +23,8 @@ interface RoadsideSurfaceMeshProps {
     readonly treatment: RoadsideTreatment;
     readonly scenery?: readonly SceneryObject[];
 }
+
+const shading = createSurfaceShading('paving');
 
 /**
  * Renders the curb or sidewalk of one road layout with textured materials.
@@ -54,16 +58,18 @@ export function RoadsideSurfaceMesh({
     return (
         <mesh geometry={geometry} receiveShadow>
             <meshLambertMaterial
+                {...shading}
                 attach={`material-${ROADSIDE_TOP_MATERIAL_INDEX}`}
                 color={
                     isSidewalk
-                        ? sceneColors.roadSidewalkTop
+                        ? sceneLook.surfaces.sidewalk
                         : sceneColors.roadCurbTop
                 }
                 map={isSidewalk ? textures.sidewalk : textures.curb}
                 side={DoubleSide}
             />
             <meshLambertMaterial
+                {...shading}
                 attach={`material-${ROADSIDE_FACE_MATERIAL_INDEX}`}
                 color={
                     isSidewalk

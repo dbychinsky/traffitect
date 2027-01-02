@@ -12,6 +12,8 @@ import {
 } from '#/scene/scenery/sceneryGeometry';
 import { getPlantLook, isPlantKind } from '#/scene/scenery/plants/plantLook';
 import { plantMaterial } from '#/scene/scenery/plants/plantMaterial';
+import { GroundOcclusionMap } from '#/scene/surfaces/GroundOcclusionMap';
+import type { GroundOccluder } from '#/scene/surfaces/groundOcclusion';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 import { parkingAsphaltMaterial } from '#/scene/scenery/parkingAsphaltMaterial';
 import {
@@ -59,14 +61,34 @@ export function SceneryObjects(): ReactElement {
         [scenery],
     );
 
+    const occluders: readonly GroundOccluder[] = useMemo(
+        () => [
+            ...objects.map((object) => ({ ...object, weight: 1 })),
+            ...plants.map((object) => ({
+                ...object,
+                weight: CROWN_OCCLUSION,
+            })),
+        ],
+        [objects, plants],
+    );
+
     return (
         <>
-            <LodObjects name="scenery" objects={objects} />
+            <GroundOcclusionMap occluders={occluders} />
+            <LodObjects
+                name="scenery"
+                objects={objects}
+                renderOrder={RAISED_OBJECT_RENDER_ORDER}
+            />
             <LodObjects
                 limits={PLANT_DETAIL_LIMITS}
                 material={plantMaterial}
                 name="plants"
                 objects={plants}
+                renderOrder={RAISED_OBJECT_RENDER_ORDER}
+                // Crowns overlap many times, and painted shade already gives them
+                // depth, so reading the shadow map for each leaf is not worth it.
+                shouldReceiveShadow={false}
             />
             <LodObjects
                 name="scenery-asphalt"
@@ -94,6 +116,13 @@ export function SceneryObjects(): ReactElement {
     );
 }
 
+/**
+ * Buildings and plants come before the ground and the roads, so the graphics card
+ * skips the covered pixels of these large surfaces.
+ */
+const RAISED_OBJECT_RENDER_ORDER: number = -1;
+/** Light reaches the ground below a crown from the side. */
+const CROWN_OCCLUSION: number = 0.6;
 /** The plants of a building already have their colours. */
 const UNPAINTED: Color = new Color(1, 1, 1);
 

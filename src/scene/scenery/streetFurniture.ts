@@ -1,11 +1,11 @@
 import type { BufferGeometry } from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
     assembleModel,
     block,
     box,
     cylinder,
     getModelDetail,
+    mergeModelParts,
 } from '#/scene/models/modelParts';
 import { createPanel } from '#/scene/scenery/groundGeometry';
 import { sceneColors } from '#/shared/theme/colors';
@@ -26,7 +26,7 @@ export function createStreetLampModel(variant: number): BufferGeometry {
     if (getModelDetail() < 2) return lamp;
 
     // From far away the post is a flat strip on each side.
-    return mergeGeometries([
+    return mergeModelParts([
         lamp,
         ...[0, 1, 2, 3].map((side) =>
             createPanel(DARK, [0.045, 0.72], [0, 0, 0])

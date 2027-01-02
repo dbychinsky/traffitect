@@ -1,11 +1,11 @@
 import type { BufferGeometry } from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
     assembleModel,
     block,
     box,
     cylinder,
     getModelDetail,
+    mergeModelParts,
 } from '#/scene/models/modelParts';
 import { flat } from '#/scene/scenery/groundGeometry';
 import { createBush, createTree } from '#/scene/scenery/plants/plantGeometry';
@@ -118,7 +118,7 @@ const PROMENADE_BEDS: readonly (readonly [front: number, back: number])[] = [
  * parking and the place for deliveries behind it.
  */
 export function createShoppingCenter(): BufferGeometry {
-    return mergeGeometries([
+    return mergeModelParts([
         ...createGround(),
         assembleModel([
             ...createWalkways(),

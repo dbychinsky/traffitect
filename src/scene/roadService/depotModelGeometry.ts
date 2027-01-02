@@ -1,5 +1,4 @@
 import type { BufferGeometry } from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
     DEPOT_BUILDING,
     DEPOT_GATE_CENTERS,
@@ -15,6 +14,7 @@ import {
     box,
     cylinder,
     hull,
+    mergeModelParts,
 } from '#/scene/models/modelParts';
 import { DEPOT_LOT_ELEVATION } from '#/scene/roadService/depotGeometry';
 import {
@@ -66,7 +66,7 @@ export function getDepotModelGeometry(): BufferGeometry {
 /** Returns the shared depot model with all of its detail levels. */
 export function getDepotModel(): LodModel {
     model ??= createLodModel('depot', () =>
-        mergeGeometries([
+        mergeModelParts([
             // Each group receives its own contact shading.
             assembleModel([...createWorkshopParts(), ...createOfficeParts()]),
             assembleModel(createStorageParts()),
@@ -82,7 +82,7 @@ export function getDepotModel(): LodModel {
  * Returns the shared parking lines of a depot in depot coordinates.
  */
 export function getDepotMarkingGeometry(): BufferGeometry {
-    markingGeometry ??= mergeGeometries(createMarkingParts());
+    markingGeometry ??= mergeModelParts(createMarkingParts());
 
     return markingGeometry;
 }

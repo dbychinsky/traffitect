@@ -8,7 +8,6 @@ import {
     Vector2,
     type BufferGeometry,
 } from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { TrafficSignPresentation } from '#/config/regions/trafficSignPresentation';
 import type { SpeedLimitSignSize } from '#/roads/speedLimitSigns';
 import {
@@ -18,7 +17,13 @@ import {
 import type { DetailLimits } from '#/scene/lod/detailLevels';
 import type { LodMagnification } from '#/scene/lod/lodInstances';
 import type { LodModel } from '#/scene/lod/lodModel';
-import { assembleModel, box, cylinder, paint } from '#/scene/models/modelParts';
+import {
+    assembleModel,
+    box,
+    cylinder,
+    paint,
+    mergeModelParts,
+} from '#/scene/models/modelParts';
 import { sceneColors } from '#/shared/theme/colors';
 
 /** Height of the middle of a sign face, in the units of a sign model. */
@@ -233,7 +238,7 @@ function createShadowGeometry(
 }
 
 function mergeFace(parts: readonly BufferGeometry[]): BufferGeometry {
-    return mergeGeometries([...parts]).translate(
+    return mergeModelParts(parts).translate(
         0,
         SIGN_FACE_HEIGHT,
         SIGN_FACE_OFFSET,

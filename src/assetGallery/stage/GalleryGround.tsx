@@ -4,7 +4,7 @@ import {
     createGroundTexture,
     GROUND_TEXTURE_TILE_SIZE,
 } from '#/scene/textures/groundTexture';
-import { sceneColors } from '#/shared/theme/colors';
+import { sceneLook } from '#/scene/look/sceneLook';
 
 /** Size of the ground. Its edge is far behind every model. */
 const SIZE: number = 600;
@@ -37,5 +37,5 @@ function createGroundMaterial(): MeshLambertMaterial {
     const map: DataTexture = createGroundTexture();
     map.repeat.setScalar(SIZE / GROUND_TEXTURE_TILE_SIZE);
 
-    return new MeshLambertMaterial({ color: sceneColors.ground, map });
+    return new MeshLambertMaterial({ color: sceneLook.surfaces.ground, map });
 }

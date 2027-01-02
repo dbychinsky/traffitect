@@ -14,6 +14,12 @@ export const LEAF_SHADOW_PART: string = 'plant-leaf-shadow';
 /** Wood that is visible and casts a shadow. */
 export const WOOD_PART: string = 'plant-wood';
 
+/**
+ * Distance of a vertex from the middle of its card, across the view. Parts
+ * without this attribute have a fixed shape.
+ */
+export const SPREAD_ATTRIBUTE: string = 'spread';
+
 let collectedParts: BufferGeometry[] | null = null;
 
 /** Builds a model and returns the plants that its assembly left out. */
@@ -46,7 +52,17 @@ export function separatePlantParts(
 export function mergeVisiblePlants(
     parts: readonly BufferGeometry[],
 ): BufferGeometry {
-    return merge(parts.filter(({ name }) => name !== LEAF_SHADOW_PART));
+    const visible = parts.filter(({ name }) => name !== LEAF_SHADOW_PART);
+    for (const part of visible) {
+        if (part.hasAttribute(SPREAD_ATTRIBUTE)) continue;
+        const { count } = part.getAttribute('position');
+        part.setAttribute(
+            SPREAD_ATTRIBUTE,
+            new Float32BufferAttribute(new Float32Array(count * 2), 2),
+        );
+    }
+
+    return merge(visible);
 }
 
 /** Merges the simple shapes that cast the shadows. */

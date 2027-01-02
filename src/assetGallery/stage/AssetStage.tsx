@@ -9,13 +9,13 @@ import {
 } from 'react';
 import {
     Box3,
-    NoToneMapping,
     PCFShadowMap,
     PerspectiveCamera,
     Vector3,
     type Group,
 } from 'three';
 import type { Asset, AssetFocus } from '#/assetGallery/registry/assetTypes';
+import { sceneLook } from '#/scene/look/sceneLook';
 import { ASSETS } from '#/assetGallery/registry/assetRegistry';
 import { AssetPreview } from '#/assetGallery/stage/AssetPreview';
 import {
@@ -55,10 +55,12 @@ import {
     useResourceDisposal,
 } from '#/scene/useResourceDisposal';
 import { VEHICLE_LAMPS_OFF } from '#/scene/vehicles/models/vehicleSignalLamps';
-import { sceneColors } from '#/shared/theme/colors';
 
 /** The same output as in the game, see `CityScene`. */
-const RENDERER_OPTIONS = { toneMapping: NoToneMapping } as const;
+const RENDERER_OPTIONS = {
+    toneMapping: sceneLook.toneMapping,
+    toneMappingExposure: sceneLook.exposure,
+} as const;
 const SHADOW_OPTIONS = { type: PCFShadowMap } as const;
 
 /** Shares of the camera distance that keep thin road layers apart. */
@@ -97,7 +99,7 @@ export function AssetStage(): ReactElement {
             gl={RENDERER_OPTIONS}
             shadows={SHADOW_OPTIONS}
         >
-            <color attach="background" args={[sceneColors.ground]} />
+            <color attach="background" args={[sceneLook.surfaces.ground]} />
             <SceneLighting />
             <GalleryGround />
             {requested === undefined ? null : (

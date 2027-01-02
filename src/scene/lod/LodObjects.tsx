@@ -20,6 +20,9 @@ interface LodObjectsProps {
     readonly material?: Material;
     readonly name: string;
     readonly objects: readonly LodObject[];
+    /** Draws the whole group before or after other objects. */
+    readonly renderOrder?: number;
+    readonly shouldReceiveShadow?: boolean;
 }
 
 /**
@@ -33,15 +36,29 @@ export function LodObjects({
     material = miniatureMaterial,
     name,
     objects,
+    renderOrder = 0,
+    shouldReceiveShadow = true,
 }: LodObjectsProps): ReactElement {
     const instances: LodInstances = useMemo(
-        () => createLodInstances(objects, { limits, material, name }),
-        [limits, material, name, objects],
+        () =>
+            createLodInstances(objects, {
+                limits,
+                material,
+                name,
+                shouldReceiveShadow,
+            }),
+        [limits, material, name, objects, shouldReceiveShadow],
     );
     useResourceDisposal(instances, disposeResource);
     useFrame(({ camera, size }, deltaSeconds) => {
         instances.update(camera, size.height, deltaSeconds);
     });
 
-    return <primitive dispose={null} object={instances.group} />;
+    return (
+        <primitive
+            dispose={null}
+            object={instances.group}
+            renderOrder={renderOrder}
+        />
+    );
 }

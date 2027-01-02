@@ -1,3 +1,4 @@
+import { mergeModelParts } from '#/scene/models/modelParts';
 import {
     BoxGeometry,
     CircleGeometry,
@@ -6,10 +7,7 @@ import {
     type BufferGeometry,
     type Vector3Tuple,
 } from 'three';
-import {
-    mergeGeometries,
-    mergeVertices,
-} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { DetailLevel } from '#/scene/lod/detailLevels';
 import { LETTER_STROKES } from '#/scene/models/letterStrokes';
 import type { VehicleFinish } from '#/scene/vehicles/models/vehicleBodyFinishes';
@@ -58,7 +56,7 @@ export interface BeaconGeometries {
 
 /** Lowers parts to the ground of the pooled vehicles. */
 export function placeOnGround(parts: BufferGeometry[]): BufferGeometry {
-    return mergeGeometries(parts).translate(0, VEHICLE_GROUND_Y, 0);
+    return mergeModelParts(parts).translate(0, VEHICLE_GROUND_Y, 0);
 }
 
 /**

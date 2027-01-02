@@ -1,5 +1,5 @@
+import { mergeModelParts } from '#/scene/models/modelParts';
 import type { BufferGeometry } from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { DetailLevel } from '#/scene/lod/detailLevels';
 import {
     BODY_LEVELS,
@@ -62,7 +62,7 @@ export function createAmbulanceBodyGeometry(
     const livery: SurfaceBuilder = createSurfaceBuilder();
     addLivery(livery, shell, level);
 
-    return mergeGeometries([
+    return mergeModelParts([
         createVehicleBodyGeometry(
             AMBULANCE_BODY_STYLE,
             SIZE,

@@ -1,6 +1,11 @@
 import type { BufferGeometry } from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { assembleModel, block, box, cylinder } from '#/scene/models/modelParts';
+import {
+    assembleModel,
+    block,
+    box,
+    cylinder,
+    mergeModelParts,
+} from '#/scene/models/modelParts';
 import { createGable, createHipRoof } from '#/scene/scenery/buildingGeometry';
 import {
     createRestaurantEntranceDetails,
@@ -146,7 +151,7 @@ function createBusiness(
               ? createPharmacySurroundings(site)
               : createBusinessSurroundings(site, isDiner);
 
-    return mergeGeometries([
+    return mergeModelParts([
         ...ground,
         assembleModel([...surroundings, ...building]),
     ]);

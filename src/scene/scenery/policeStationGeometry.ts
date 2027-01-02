@@ -1,5 +1,4 @@
 import type { BufferGeometry } from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { TOWN_NAME } from '#/scenery/townName';
 import {
     assembleModel,
@@ -9,6 +8,7 @@ import {
     cylinder,
     getModelDetail,
     type Vector,
+    mergeModelParts,
 } from '#/scene/models/modelParts';
 import {
     createReflections,
@@ -120,7 +120,7 @@ function toModelArea(area: SiteArea): SiteArea {
 
 /** Creates a police station with a parking for patrol cars and visitors. */
 export function createPoliceStation(): BufferGeometry {
-    return mergeGeometries([
+    return mergeModelParts([
         ...createGround(),
         assembleModel([
             ...createBuilding(),

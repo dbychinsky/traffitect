@@ -1,6 +1,7 @@
 import { Canvas, useThree } from '@react-three/fiber';
 import { useEffect, type ReactElement } from 'react';
-import { NoToneMapping, PCFShadowMap, Vector3 } from 'three';
+import { PCFShadowMap, Vector3 } from 'three';
+import { sceneLook } from '#/scene/look/sceneLook';
 import { BuildAreaBoundary } from '#/scene/BuildAreaBoundary';
 import { GroundSurface } from '#/scene/GroundSurface';
 import { SceneErrorBoundary } from '#/scene/SceneErrorBoundary';
@@ -19,7 +20,6 @@ import {
     CAMERA_INITIAL_POSITION,
     CAMERA_NEAR_CLIP,
 } from '#/scene/camera/cameraConstants';
-import { sceneColors } from '#/shared/theme/colors';
 import { useRoadEditorStore } from '#/state/roadEditorStore';
 import { useViewStore } from '#/state/viewStore';
 import { TouchConstructionInput } from '#/scene/input/TouchConstructionInput';
@@ -45,7 +45,7 @@ function SceneContent({
 
     return (
         <>
-            <color attach="background" args={[sceneColors.ground]} />
+            <color attach="background" args={[sceneLook.surfaces.ground]} />
             <SceneLighting />
             <GroundSurface />
             <BuildAreaBoundary />
@@ -110,8 +110,10 @@ function SceneDevDiagnostics(): null {
     return null;
 }
 
-/** Without tone mapping, a sunlit surface shows its exact colour token. */
-const RENDERER_OPTIONS = { toneMapping: NoToneMapping } as const;
+const RENDERER_OPTIONS = {
+    toneMapping: sceneLook.toneMapping,
+    toneMappingExposure: sceneLook.exposure,
+} as const;
 const SHADOW_OPTIONS = { type: PCFShadowMap } as const;
 
 interface CitySceneProps {

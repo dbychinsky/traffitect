@@ -6,7 +6,7 @@ import {
     TextureLoader,
     type Texture,
 } from 'three';
-import { sceneColors } from '#/shared/theme/colors';
+import { sceneLook } from '#/scene/look/sceneLook';
 
 /**
  * World-space size in scene units covered by one asphalt texture tile.
@@ -26,7 +26,7 @@ export const ASPHALT_BRIGHTNESS: number = 2.8;
 
 /** Material colour that tints and brightens the asphalt colour map. */
 export const asphaltTint: Color = new Color(
-    sceneColors.roadAsphaltTint,
+    sceneLook.surfaces.asphalt,
 ).multiplyScalar(ASPHALT_BRIGHTNESS);
 
 const ASPHALT_TEXTURE_DIRECTORY: string = `${import.meta.env.BASE_URL}textures/asphalt/`;

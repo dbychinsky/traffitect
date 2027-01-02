@@ -4,7 +4,8 @@ import {
     createGroundTexture,
     GROUND_TEXTURE_TILE_SIZE,
 } from '#/scene/textures/groundTexture';
-import { sceneColors } from '#/shared/theme/colors';
+import { sceneLook } from '#/scene/look/sceneLook';
+import { createSurfaceShading } from '#/scene/surfaces/surfaceShading';
 
 /**
  * Size of the broad patches relative to one tile. Together with the turn below,
@@ -20,8 +21,9 @@ export function createGroundMaterial(): MeshLambertMaterial {
     const map: DataTexture = createGroundTexture();
     const repeat: number = SCENE_VISUAL_SURFACE_SIZE / GROUND_TEXTURE_TILE_SIZE;
     map.repeat.set(repeat, repeat);
+    const shading = createSurfaceShading('meadow');
     const material = new MeshLambertMaterial({
-        color: sceneColors.ground,
+        color: sceneLook.surfaces.ground,
         map,
     });
     const cosine: string = (Math.cos(BROAD_TURN_RADIANS) * BROAD_SCALE).toFixed(
@@ -31,7 +33,9 @@ export function createGroundMaterial(): MeshLambertMaterial {
         5,
     );
 
-    material.onBeforeCompile = (shader) => {
+    material.customProgramCacheKey = shading.customProgramCacheKey;
+    material.onBeforeCompile = (shader, renderer) => {
+        shading.onBeforeCompile(shader, renderer);
         shader.fragmentShader = shader.fragmentShader.replace(
             '#include <map_fragment>',
             `#include <map_fragment>

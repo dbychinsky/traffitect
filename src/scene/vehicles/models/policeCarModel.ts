@@ -1,5 +1,5 @@
+import { mergeModelParts } from '#/scene/models/modelParts';
 import type { BufferGeometry } from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { DetailLevel } from '#/scene/lod/detailLevels';
 import {
     BODY_LEVELS,
@@ -121,7 +121,7 @@ export function createPoliceBodyGeometry(
     addLightBar(livery, shell, LIVERIES[id], level);
     if (level < 2) addPushBumper(livery, shell);
 
-    return mergeGeometries([
+    return mergeModelParts([
         paintBody(
             createVehicleBodyGeometry(
                 POLICE_BODY_STYLES[id],

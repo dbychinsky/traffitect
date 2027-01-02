@@ -41,28 +41,27 @@ type DeciduousKind = 'birch-tree' | 'maple-tree' | 'round-tree';
 const { barkBirch, barkBrown, barkGray } = sceneColors;
 
 /** Number of branches that reach from the trunk into the crown. */
-const BRANCH_COUNT: number = 8;
+const BRANCH_COUNT: number = 7;
 
-/** Rounded masses of leaves on one closed crown. */
+/** Rounded groups of leaves that almost touch each other. */
 const DENSE: Omit<CrownOptions, 'maximumRadius' | 'name' | 'tone'> = {
-    coreScale: 1.04,
-    tuftCounts: { 0: 42, 1: 24, 2: 7 },
-    tuftSizes: { 0: 0.33, 1: 0.4, 2: 0.6 },
-};
-/** Separate masses of leaves with branches between them. */
-const AIRY: typeof DENSE = {
-    coreScale: 1.04,
+    coreScale: 0.84,
     isAiry: true,
-    tuftCounts: { 0: 42, 1: 30, 2: 7 },
-    tuftSizes: { 0: 0.27, 1: 0.34, 2: 0.58 },
+    tuftCounts: { 0: 96, 1: 44, 2: 9 },
+    tuftSizes: { 0: 0.175, 1: 0.22, 2: 0.42 },
+};
+/** Separate groups of leaves with branches between them. */
+const AIRY: typeof DENSE = {
+    ...DENSE,
+    coreScale: 0.78,
+    tuftCounts: { 0: 84, 1: 48, 2: 9 },
 };
 /** Small tufts that hang from thin twigs. */
 const HANGING: typeof DENSE = {
     ...AIRY,
-    coreScale: 1.02,
     droop: 0.75,
-    tuftCounts: { 0: 21, 1: 24, 2: 7 },
-    tuftSizes: { 0: 0.25, 1: 0.27, 2: 0.44 },
+    tuftCounts: { 0: 72, 1: 44, 2: 8 },
+    tuftSizes: { 0: 0.13, 1: 0.165, 2: 0.3 },
 };
 
 /**
@@ -133,10 +132,11 @@ export const TREE_SHAPES: Readonly<
                 flatness: 0.82,
                 name: 'maple:0',
                 rings: [
-                    [1, 0.64, 0.03, 0.19],
-                    [6, 0.55, 0.255, 0.125],
-                    [4, 0.73, 0.2, 0.13],
-                    [2, 0.88, 0.1, 0.12],
+                    [1, 0.68, 0.02, 0.16],
+                    [6, 0.56, 0.255, 0.115],
+                    [5, 0.73, 0.215, 0.115],
+                    [2, 0.89, 0.115, 0.11],
+                    [1, 0.99, 0.01, 0.1],
                 ],
             },
             { ...DENSE, maximumRadius: 0.38 },
@@ -153,10 +153,10 @@ export const TREE_SHAPES: Readonly<
                 flatness: 0.62,
                 name: 'maple:1',
                 rings: [
-                    [5, 0.5, 0.24, 0.15],
-                    [4, 0.67, 0.2, 0.15],
-                    [3, 0.82, 0.11, 0.14],
-                    [1, 0.93, 0, 0.13],
+                    [5, 0.52, 0.26, 0.115],
+                    [5, 0.69, 0.225, 0.115],
+                    [3, 0.83, 0.13, 0.115],
+                    [1, 0.94, 0, 0.115],
                 ],
             },
             { ...AIRY, maximumRadius: 0.38 },
@@ -172,10 +172,11 @@ export const TREE_SHAPES: Readonly<
                 flatness: 0.95,
                 name: 'maple:2',
                 rings: [
-                    [1, 0.66, 0, 0.2],
-                    [5, 0.55, 0.22, 0.13],
-                    [4, 0.74, 0.17, 0.13],
-                    [2, 0.91, 0.07, 0.12],
+                    [1, 0.7, 0, 0.17],
+                    [6, 0.58, 0.235, 0.115],
+                    [4, 0.76, 0.2, 0.12],
+                    [3, 0.92, 0.1, 0.11],
+                    [1, 1.02, 0.03, 0.09],
                 ],
             },
             { ...DENSE, maximumRadius: 0.38 },
@@ -194,11 +195,11 @@ export const TREE_SHAPES: Readonly<
                 flatness: 0.86,
                 name: 'round:0',
                 rings: [
-                    [1, 0.68, 0.02, 0.19],
-                    [5, 0.6, 0.235, 0.13],
-                    [4, 0.79, 0.195, 0.125],
-                    [2, 0.94, 0.09, 0.125],
-                    [4, 0.52, 0.13, 0.1],
+                    [1, 0.72, 0.02, 0.17],
+                    [6, 0.61, 0.245, 0.115],
+                    [5, 0.78, 0.215, 0.115],
+                    [2, 0.95, 0.11, 0.115],
+                    [1, 1.05, 0.01, 0.1],
                 ],
             },
             { ...DENSE, maximumRadius: 0.375 },
@@ -210,11 +211,11 @@ export const TREE_SHAPES: Readonly<
                 flatness: 1.15,
                 name: 'round:1',
                 rings: [
-                    [1, 0.72, 0, 0.19],
-                    [5, 0.56, 0.14, 0.11],
-                    [5, 0.74, 0.155, 0.11],
-                    [4, 0.91, 0.1, 0.1],
-                    [1, 1.05, 0, 0.1],
+                    [1, 0.76, 0, 0.15],
+                    [5, 0.57, 0.165, 0.1],
+                    [5, 0.74, 0.175, 0.105],
+                    [3, 0.91, 0.125, 0.1],
+                    [1, 1.06, 0, 0.1],
                 ],
             },
             { ...DENSE, maximumRadius: 0.33 },
@@ -226,10 +227,10 @@ export const TREE_SHAPES: Readonly<
                 flatness: 0.64,
                 name: 'round:2',
                 rings: [
-                    [4, 0.54, 0.22, 0.155],
-                    [4, 0.72, 0.19, 0.15],
-                    [2, 0.84, 0.11, 0.145],
-                    [1, 0.93, 0.01, 0.15],
+                    [5, 0.55, 0.25, 0.12],
+                    [4, 0.71, 0.215, 0.12],
+                    [3, 0.85, 0.12, 0.12],
+                    [1, 0.95, 0.01, 0.12],
                 ],
             },
             { ...AIRY, maximumRadius: 0.375 },
@@ -295,8 +296,8 @@ export const YOUNG_TREE_SHAPE: TreeShape = createTree(
     {
         ...DENSE,
         maximumRadius: 0.205,
-        tuftCounts: { 0: 26, 1: 16, 2: 5 },
-        tuftSizes: { 0: 0.21, 1: 0.26, 2: 0.38 },
+        tuftCounts: { 0: 48, 1: 28, 2: 6 },
+        tuftSizes: { 0: 0.12, 1: 0.15, 2: 0.26 },
     },
     { lean: 0.008, trunkHeight: 0.6, trunkRadius: 0.026 },
 );
@@ -384,6 +385,6 @@ function createBranches(
                 trunkHeight * 0.36,
                 trunkHeight * 0.9,
             ),
-            radius: trunkRadius * (0.5 - index * 0.025),
+            radius: trunkRadius * (0.62 - index * 0.03),
         }));
 }

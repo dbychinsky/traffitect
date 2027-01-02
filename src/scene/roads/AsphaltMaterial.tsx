@@ -1,7 +1,10 @@
 import type { ReactElement } from 'react';
 import { DoubleSide } from 'three';
 import { asphaltTint } from '#/scene/roads/asphaltTexture';
+import { createSurfaceShading } from '#/scene/surfaces/surfaceShading';
 import { asphaltTextures } from '#/scene/roads/sharedAsphaltTextures';
+
+const shading = createSurfaceShading('asphalt');
 
 interface AsphaltMaterialProps {
     readonly shouldDisableDepthWrite?: boolean;
@@ -17,6 +20,7 @@ export function AsphaltMaterial({
 }: AsphaltMaterialProps): ReactElement {
     return (
         <meshLambertMaterial
+            {...shading}
             color={asphaltTint}
             map={asphaltTextures.map}
             side={DoubleSide}

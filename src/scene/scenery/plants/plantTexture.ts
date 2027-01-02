@@ -130,11 +130,11 @@ const LOBE_RINGS: readonly (readonly [
     distance: number,
     radius: number,
 ])[] = [
-    [9, 0.3, 0.15],
-    [5, 0.15, 0.17],
-    [1, 0, 0.17],
+    [8, 0.31, 0.13],
+    [5, 0.17, 0.15],
+    [1, 0, 0.15],
 ];
-const LEAVES_PER_LOBE: number = 90;
+const LEAVES_PER_LOBE: number = 46;
 
 /**
  * Paints a tuft: a mass of leaves with a soft uneven outline. Each of its lobes
@@ -146,13 +146,13 @@ function paintTuft(image: Image, cell: Cell, name: string): void {
         for (let index: number = 0; index < LEAVES_PER_LOBE; index += 1) {
             const share: number = 1 - index / LEAVES_PER_LOBE;
             const direction: number = random() * 2 * Math.PI;
-            const distance: number = Math.sqrt(share) * radius * 0.8;
+            const distance: number = Math.sqrt(share) * radius * 0.85;
             const up: number = (Math.sin(direction) * distance) / radius;
             paintLeaf(image, cell, {
-                angle: direction + (random() - 0.5) * 1.6,
-                brightness: 0.69 + 0.2 * up + 0.13 * random(),
-                length: 0.072 * (0.85 + random() * 0.3),
-                width: 0.66,
+                angle: direction + (random() - 0.5) * 1.4,
+                brightness: 0.64 + 0.27 * up + 0.16 * random(),
+                length: 0.105 * (0.8 + random() * 0.4),
+                width: 0.6,
                 x: x + Math.cos(direction) * distance,
                 y: y + Math.sin(direction) * distance,
             });

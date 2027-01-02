@@ -88,12 +88,12 @@ function createShrub(variant: number): Parts {
                   { center: [0.08, 0.08, 0.05], radii: [0.08, 0.08, 0.08] },
               ],
         {
-            coreScale: 1.04,
+            coreScale: 0.88,
             maximumRadius: 0.2,
             name: `shrub:${variant}`,
             tone: NEUTRAL,
-            tuftCounts: { 0: 18, 1: 12, 2: 4 },
-            tuftSizes: { 0: 0.17, 1: 0.2, 2: 0.27 },
+            tuftCounts: { 0: 44, 1: 16, 2: 6 },
+            tuftSizes: { 0: 0.105, 1: 0.14, 2: 0.2 },
         },
     );
 }
@@ -124,12 +124,12 @@ export function createBush(
         ],
         {
             blossom: describeBlossom(blossomTone),
-            coreScale: 1.04,
+            coreScale: 0.88,
             maximumRadius: 0.17,
             name: `bush:${index}`,
             tone,
-            tuftCounts: { 0: 12, 1: 8, 2: 3 },
-            tuftSizes: { 0: 0.16, 1: 0.19, 2: 0.24 },
+            tuftCounts: { 0: 34, 1: 16, 2: 5 },
+            tuftSizes: { 0: 0.095, 1: 0.13, 2: 0.18 },
         },
     ).map((part) => part.translate(x, 0, z));
 }
@@ -148,7 +148,7 @@ export function createPottedPlant(
 ): Parts {
     const [width, height, depth] = size;
     // A tall plant needs more leaves.
-    const count: number = Math.round(8 * Math.max(height / width, 1));
+    const count: number = Math.round(16 * Math.max(height / width, 1));
 
     return createCrown(
         [
@@ -159,15 +159,15 @@ export function createPottedPlant(
         ],
         {
             blossom: describeBlossom(blossomTone),
-            coreScale: 1.04,
+            coreScale: 0.88,
             maximumRadius: Math.max(width, depth) * 0.56,
             name: 'potted-plant',
             tone,
             tuftCounts: { 0: count, 1: Math.ceil(count / 2), 2: 4 },
             tuftSizes: {
-                0: width * 0.78,
-                1: width * 0.95,
-                2: width,
+                0: width * 0.52,
+                1: width * 0.7,
+                2: width * 0.9,
             },
         },
     ).map((part) => part.translate(center[0], 0, center[2]));

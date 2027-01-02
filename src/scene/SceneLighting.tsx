@@ -8,10 +8,11 @@ import {
     SUN_DIRECTION,
     type ShadowView,
 } from '#/scene/shadowView';
-import { sceneColors } from '#/shared/theme/colors';
+import { sceneLook } from '#/scene/look/sceneLook';
 
-const SKY_INTENSITY: number = 1.7;
-const SUN_INTENSITY: number = 1.85;
+const { shadowRadius, sky, sun } = sceneLook;
+/** Offset of a shadow for each texel of its blur. */
+const SHADOW_BIAS_SHARE: number = 0.6;
 const DESKTOP_SHADOW_MAP_SIZE: number = 2048;
 const MOBILE_SHADOW_MAP_SIZE: number = 1024;
 
@@ -36,15 +37,15 @@ export function SceneLighting(): ReactElement {
     );
 
     useFrame(() => {
-        const sun: DirectionalLight | null = sunRef.current;
-        if (sun === null) return;
+        const light: DirectionalLight | null = sunRef.current;
+        if (light === null) return;
 
         const view: ShadowView = getShadowView(
             camera.position,
             camera.getWorldDirection(forward),
             maximumMapSize,
         );
-        const { shadow } = sun;
+        const { shadow } = light;
         const mapSize: number = getShadowMapSize(
             view,
             maximumMapSize,
@@ -59,7 +60,7 @@ export function SceneLighting(): ReactElement {
 
         target.position.copy(view.center);
         target.updateMatrixWorld();
-        sun.position
+        light.position
             .copy(SUN_DIRECTION)
             .multiplyScalar(SHADOW_CAMERA_DEPTH / 2)
             .add(view.center);
@@ -72,27 +73,26 @@ export function SceneLighting(): ReactElement {
             shadowCamera.bottom = -view.halfSize;
             shadowCamera.updateProjectionMatrix();
         }
-        shadow.normalBias = (view.halfSize / mapSize) * 2;
+        // A wider blur also reads the map farther away from a surface.
+        shadow.normalBias =
+            ((view.halfSize * 2) / mapSize) *
+            Math.max(shadowRadius * SHADOW_BIAS_SHARE, 1);
     });
 
     return (
         <>
             <hemisphereLight
-                args={[
-                    sceneColors.skyLight,
-                    sceneColors.groundLight,
-                    SKY_INTENSITY,
-                ]}
+                args={[sky.color, sky.groundColor, sky.intensity]}
             />
             <directionalLight
                 ref={sunRef}
                 castShadow
-                color={sceneColors.sunLight}
-                intensity={SUN_INTENSITY}
+                color={sun.color}
+                intensity={sun.intensity}
                 shadow-camera-far={SHADOW_CAMERA_DEPTH}
                 shadow-camera-near={0.1}
                 shadow-mapSize={[maximumMapSize, maximumMapSize]}
-                shadow-radius={3.5}
+                shadow-radius={shadowRadius}
                 target={target}
             />
             <primitive object={target} />
