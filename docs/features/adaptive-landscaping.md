@@ -86,6 +86,10 @@ An object without a described site covers its whole footprint.
    It walks along each front and puts a tree wherever one has room between the
    driveways and the walks, with shrubs only beside a tree.
    The crowns can hang over the edge of a driveway.
+   Trees of steps 3 and 4 do not stand before the front of a shop, only near its
+   ends; between two shops of a row there are slim birches.
+   At the pharmacy, this protects the entrance only.
+   The grocery store keeps its approved planting.
 5. `plantBlocks` fills the open land in cells of 2 by 2 units with single trees,
    trees with shrubs, shrubs, and copses.
    Smooth noise decides where groups are frequent and where a lawn stays open.

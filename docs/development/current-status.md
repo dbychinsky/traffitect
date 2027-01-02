@@ -7,10 +7,12 @@
   Foundation, 021.4b marking eligibility, 021.4c turn planning, 021.4d
   discretionary passing, and 021.4e gameplay integration.
 - Handoff baseline: `a304b14` - Fix lane change trajectory visualization.
-- Current checkpoint: 023.2, the grocery store as the
+- Current checkpoint: 023.3, all other
+  [commercial buildings](../game-design/visual-style.md#commercial-buildings) at
+  the level of the grocery store, is implemented and awaits visual approval.
+- 023.2, the grocery store as the
   [reference commercial building](../game-design/visual-style.md#reference-building-grocery),
-  is implemented and awaits visual approval.
-  Only this building and the plants of its site changed.
+  is complete and approved.
 - 023.1, the first slice of the
   [art direction](../game-design/visual-style.md#art-direction-slice), is complete.
   Its look Balanced Miniature is the approved main style of the game: light, surface

@@ -32,7 +32,7 @@ describe('models of small businesses', () => {
     it('keeps the detailed diner within a bounded geometry budget', () => {
         const model = getSceneryModel('family-restaurant', 0);
         const count = (model.levels[0].index?.count ?? 0) / 3;
-        expect(count).toBeLessThan(12000);
+        expect(count).toBeLessThan(16000);
         expect((model.levels[1].index?.count ?? 0) / 3).toBeLessThan(
             count * 0.6,
         );
@@ -214,8 +214,12 @@ describe('models of small businesses', () => {
 
             // The two-storey shopping center is 1.6 units high.
             expect(first?.max.y).toBeLessThan(1.5);
-            // Both appearances share one shadow, so their shapes are equal.
-            expect(second?.max.y).toBeCloseTo(first?.max.y ?? 0);
+            expect(second?.max.y).toBeLessThan(1.5);
+            // Appearances that share one shadow have equal shapes. The barn
+            // for farmers has a shadow of its own.
+            if (kind !== 'hardware-store') {
+                expect(second?.max.y).toBeCloseTo(first?.max.y ?? 0);
+            }
         },
     );
 });

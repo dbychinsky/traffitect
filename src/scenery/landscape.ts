@@ -22,7 +22,7 @@ import {
     type GreeneryItem,
     type PlaceItem,
 } from '#/scenery/greenery';
-import { plantLawns, plantRows } from '#/scenery/streetRows';
+import { createFrontCheck, plantLawns, plantRows } from '#/scenery/streetRows';
 import { getSceneryRole, SIDEWALK_WIDTH } from '#/scenery/territory';
 import { createUsedLand, type UsedLand } from '#/scenery/usedLand';
 
@@ -125,7 +125,15 @@ export function resolveLandscape(
         return true;
     };
     const isInRow = plantRows(kept, place);
-    plantStreets(layout, land, place, isInRow);
+    const isBeforeFront = createFrontCheck(kept);
+    plantStreets(
+        layout,
+        land,
+        (object, item) =>
+            !(item === 'tree' && isBeforeFront(object.position)) &&
+            place(object, item),
+        isInRow,
+    );
     plantLawns(kept, place);
     plantBlocks(land, place, isInRow);
 

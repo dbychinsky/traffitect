@@ -133,6 +133,42 @@ function getWalkBeds(
     };
 }
 
+/* The lawn behind the diner; the windows and the back door stay free. */
+const DINER_GARDEN: Pick<SitePlanting, 'shrubs' | 'trees'> = {
+    shrubs: [
+        { look: 2, x: 1.36, z: 1.96 },
+        { look: 1, x: 1.62, z: 2.14 },
+        { look: 0, x: 2.72, z: 1.62 },
+        { look: 4, x: 2.8, z: 1.34 },
+        { look: 3, x: 1.98, z: 2.2 },
+    ],
+    trees: [{ isSpreading: true, look: 1, x: 2.46, z: 2.02 }],
+};
+
+/** Returns low flowers between the shrubs of a bed. */
+function getBedFlowers(
+    beds: readonly SiteArea[],
+    garden: BusinessSite['garden'],
+): readonly SitePlant[] {
+    if (garden === undefined) return [];
+    const spacing: number = garden === 'cottage' ? 0.34 : 0.17;
+
+    return beds.flatMap(({ front, left, right }) => {
+        const count: number = Math.floor((right - left) / spacing);
+
+        return (
+            Array.from({ length: count }, (_, index) => ({
+                // Short drifts of one colour rather than a mix.
+                look: garden === 'cottage' ? 1 : Math.floor(index / 4),
+                x: left + ((index + 1) * (right - left)) / (count + 1),
+                z: front + 0.045,
+            }))
+                // Gaps keep the drifts apart.
+                .filter((_, index) => garden === 'cottage' || index % 4 !== 3)
+        );
+    });
+}
+
 /** Plants the front, the ends of the rows, and the back of a business. */
 export function getBusinessPlanting(
     site: BusinessSite,
@@ -178,12 +214,45 @@ export function getBusinessPlanting(
         ...ground.asphalt.map((area) => area.right),
     );
 
+    if (site.garden === 'cottage' && site.isDeadEnd) {
+        shrubs.push(...DINER_GARDEN.shrubs);
+        trees.push(...DINER_GARDEN.trees);
+    }
+
     return {
         beds: walk.beds,
+        flowers: getBedFlowers(walk.beds, site.garden),
         hedges: getBackHedges(back, [left, right], ground.asphalt),
         shrubs,
         trees,
     };
+}
+
+/* Low shrubs along the quiet walls of the pharmacy; its front stays open. */
+const PHARMACY_PLANTING: SitePlanting = {
+    beds: [],
+    flowers: [
+        { look: 1, x: -2.4, z: -1.02 },
+        { look: 1, x: -2.4, z: -0.1 },
+        { look: 1, x: -0.36, z: 1.1 },
+        { look: 1, x: 0.7, z: 0.86 },
+    ],
+    hedges: [],
+    shrubs: [
+        { look: 2, x: -2.46, z: -0.78 },
+        { look: 0, x: -2.44, z: -0.44 },
+        { look: 3, x: -2.46, z: 0.04 },
+        { look: 2, x: -0.72, z: 1.14 },
+        { look: 4, x: -0.06, z: 1.16 },
+        { look: 3, x: 0.28, z: 1.12 },
+        { look: 0, x: 0.74, z: 0.52 },
+    ],
+    trees: [],
+};
+
+/** Plants the pharmacy beside its building, clear of the parking. */
+export function getPharmacyPlanting(): SitePlanting {
+    return PHARMACY_PLANTING;
 }
 
 /* Uneven groups look grown rather than laid out. */

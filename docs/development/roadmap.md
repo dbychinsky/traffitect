@@ -380,16 +380,20 @@ The game gets the look of a
   look Balanced Miniature.
 - 023.2: The grocery store as the
   [reference commercial building](../game-design/visual-style.md#reference-building-grocery).
+  Complete and approved.
+- 023.3: The other
+  [commercial buildings](../game-design/visual-style.md#commercial-buildings) at the
+  level of the grocery store.
   Implemented, awaiting visual approval.
 
 Further stages are planned only.
 Each one requires a separate request:
 
-- 023.3: Environment and urban assets: the other buildings, street furniture, and
+- 023.4: Environment and urban assets: municipal buildings, street furniture, and
   depots.
-- 023.4: Vehicles and service equipment.
-- 023.5: Levels of detail and performance.
-- 023.6: User interface, separately from the scene.
+- 023.5: Vehicles and service equipment.
+- 023.6: Levels of detail and performance.
+- 023.7: User interface, separately from the scene.
 
 ## Deferred and unresolved
 

@@ -62,9 +62,9 @@ const {
     sceneryFrame: DARK,
     roadCurbTop: CURB,
     roadMarking: LINE,
-    roadSignRed: AWNING_RED,
     sceneryAccessibleParking: ACCESSIBLE,
     sceneryBrick: BRICK,
+    sceneryCanvasRed: PARASOL_RED,
     sceneryConcrete: CONCRETE,
     scenerySoil: PLANTER,
     sceneryTrim: TRIM,
@@ -375,22 +375,21 @@ function createPlazaFurniture(): Parts {
         // Groups of different sizes rather than one row.
         ...(
             [
-                [-1.66, -3.42, 2],
-                [-0.42, -3.48, 0],
-                [-0.08, -3.22, 1],
-                [2.42, -3.5, 0],
-                [3.6, -3.34, 2],
+                [-1.62, -3.42, 2],
+                [-0.5, -3.5, 1],
+                [1.3, -3.5, 1],
+                [2.3, -3.5, 1],
+                [3.68, -3.34, 2],
             ] as const
         ).flatMap(([x, z, variant]) => createTree(x, z, variant)),
         ...(
             [
                 [-1.5, -3.14, 1],
                 [-1.78, -3.62, 0],
-                [-0.56, -3.16, 3],
+                [-0.3, -3.24, 3],
                 [-0.14, -3.6, 2],
                 [0.2, -3.52, 1],
-                [1.2, -3.34, 0],
-                [1.32, -3.58, 2],
+                [0.96, -3.56, 0],
                 [2.26, -3.16, 3],
                 [2.72, -3.6, 1],
                 [3.4, -3.58, 0],
@@ -419,12 +418,12 @@ function createPlazaFurniture(): Parts {
         ...createStreetClock(-3.82, -3.66),
         ...(
             [
-                [-3.42, -3.52, AWNING_RED],
-                [-2.87, -3.48, CONTAINER],
-                [-2.3, -3.53, AWNING_RED],
-                [-3.4, -3.02, CONTAINER],
-                [-2.84, -2.98, AWNING_RED],
-                [-2.28, -3.03, CONTAINER],
+                [-3.42, -3.52, PARASOL_RED],
+                [-2.87, -3.48, TRIM],
+                [-2.3, -3.53, PARASOL_RED],
+                [-3.4, -3.02, TRIM],
+                [-2.84, -2.98, PARASOL_RED],
+                [-2.28, -3.03, TRIM],
             ] as const
         ).flatMap(([x, z, color]) => createCafeTable(x, z, color)),
         // Board with the menu of the cafe.
@@ -511,6 +510,14 @@ function createCafeTable(x: number, z: number, color: string): Parts {
         cylinder(METAL, 0.008, 0.36, [x, 0.24, z], 5, 'y'),
         cylinder(TRIM, 0.075, 0.014, [x, 0.17, z], 10, 'y'),
         cylinder(color, 0.19, 0.075, [x, 0.42, z], 8, 'y', 0.012),
+        cylinder(
+            color === TRIM ? PARASOL_RED : TRIM,
+            0.194,
+            0.016,
+            [x, 0.383, z],
+            8,
+            'y',
+        ),
         ...[-1, 1].flatMap((side) => [
             box(DARK, [0.065, 0.055, 0.065], [x + side * 0.13, 0.09, z]),
             box(DARK, [0.012, 0.07, 0.065], [x + side * 0.16, 0.145, z]),

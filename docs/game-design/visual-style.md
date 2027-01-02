@@ -325,7 +325,7 @@ The number of pixels limits the frame rate on this graphics card.
 
 The grocery store sets the level of detail and finish for further commercial
 buildings.
-It awaits visual approval.
+It is approved and does not change without a request.
 Its site, position, parking, driveway, and street reserve did not change.
 
 Rules that it demonstrates:
@@ -370,6 +370,85 @@ below about 1 ms are not significant:
 
 The model with its plants has 43,668, 10,974, and 3,898 triangles at its three
 levels of detail; before, it had 18,880, 6,398, and 2,356.
+
+## Commercial Buildings
+
+All other commercial buildings of New Town follow the level of the grocery store.
+They await visual approval.
+Sites, parking, driveways, walks, and the street reserve did not change, and
+neither did the light or the plant models.
+
+Each building has one idea of its own:
+
+| Building        | Outline and material                                        | Signs of its purpose                                |
+| --------------- | ----------------------------------------------------------- | --------------------------------------------------- |
+| Family Diner    | Light cottage, steep shingle roof with dormers              | Burger sign, porch with tables, lamps, a menu board |
+| Grill House     | Wooden lodge, seamed metal roof, stone chimney              | Flame sign, porch with tables                       |
+| Pharmacy        | Light plaster, hipped roofs, corner pavilion                | Green cross, show globes, medicine on shelves       |
+| Hardware        | Metal panels and roof, tall wooden front                    | Crossed tools, lumber, pipes, bricks, paint, ladder |
+| Farm Supply     | Red barn, gambrel roof, white crossed doors                 | Wheat sign, machines on sale, hay, sacks, and tires |
+| Laundry         | White steps, teal awning                                    | Washing machines behind the glass, a laundry cart   |
+| Florist         | Sage gable, scalloped pink awning                           | Flowers in the window, on stands, and in buckets    |
+| Barber          | Dark wooden front, flat cornice                             | Striped poles, red chairs before mirrors, scissors  |
+| Bakery          | Brick arch and chimney, round straw-coloured awning         | Bread on shelves, golden bread signs                |
+| Shopping center | Five different houses in one row, clock gable in the middle | A cup, a book, a note, a toy block, and a jacket    |
+
+Shared rules:
+
+- **The sign repeats a picture.**
+  The picture tells the purpose where the name is too small to read.
+- **Roofs differ first.**
+  The usual camera looks down, so every building has its own roof.
+- **The back is a side too.**
+  Back walls have doors, windows, signs, and goods for deliveries.
+- **Fronts stay visible.**
+  Trees stand at the ends of a building; see
+  [adaptive landscaping](../features/adaptive-landscaping.md).
+
+Each picture shows the state before on the left and after on the right, from the
+front, the back, the normal distance, and far away:
+[shopping center](./images/commercial-shopping-center.jpg),
+[pharmacy](./images/commercial-pharmacy.jpg),
+[hardware](./images/commercial-hardware.jpg),
+[farm supply](./images/commercial-farm-supply.jpg),
+[family diner](./images/commercial-family-diner.jpg),
+[grill house](./images/commercial-grill-house.jpg),
+[laundry, florist, barber, and bakery](./images/commercial-shops-laundry-florist-barber-bakery.jpg),
+[salon, gifts, deli, and books](./images/commercial-shops-salon-gifts-deli-books.jpg).
+
+![District before and after](./images/commercial-district.jpg)
+
+Triangles of a model with its plants in the asset gallery, at the three levels of
+detail:
+
+| Model             | Before                  | After                   |
+| ----------------- | ----------------------- | ----------------------- |
+| Shopping center   | 40,024 / 13,072 / 4,156 | 54,008 / 18,582 / 6,384 |
+| Family restaurant | 12,366 / 3,119 / 1,245  | 20,561 / 5,580 / 2,199  |
+| Hardware store    | 9,296 / 2,351 / 1,083   | 15,480 / 3,811 / 1,519  |
+| Local shops       | 14,462 / 3,593 / 1,663  | 26,868 / 8,481 / 3,251  |
+| Pharmacy          | 5,498 / 1,434 / 676     | 12,136 / 3,364 / 1,704  |
+| Farm Supply       | 18,352 / 5,827 / 2,563  | 24,588 / 7,547 / 3,211  |
+
+Frame times on 2027-01-02 without traffic and without a frame rate limit,
+compared with commit `05045c1`.
+Development build, GeForce GT 730, 1500 by 850 pixels, pixel ratio 1.
+Both versions ran in turns.
+The table shows the range of the runs; each one is a median of 94 frames.
+One run with 34 ms in every view was left out, because its repetitions did not
+confirm it:
+
+| View                    | Before, ms | After, ms | Draw calls | Triangles, thousands |
+| ----------------------- | ---------- | --------- | ---------- | -------------------- |
+| Shopping center, normal | 9.6        | 9.9–10.0  | 106 → 106  | 179 → 214            |
+| Local shops, normal     | 8.3        | 8.6–8.8   | 97 → 97    | 198 → 253            |
+| Family Diner, normal    | 8.9        | 9.4–9.5   | 96 → 97    | 203 → 235            |
+| West of Main Street     | 8.4–10.3   | 8.8–9.0   | 105 → 107  | 291 → 353            |
+| Main Street from above  | 10.1–11.1  | 10.7–11.3 | 156 → 158  | 426 → 505            |
+| Whole district          | 9.5–10.6   | 10.0      | 193 → 195  | 351 → 415            |
+
+Near views cost up to about 0.6 ms more; in the wide views the difference is
+within the spread of the runs.
 
 ## Measurements
 

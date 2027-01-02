@@ -5,7 +5,6 @@ import {
     cylinder,
     getModelDetail,
 } from '#/scene/models/modelParts';
-import { createSignBoard } from '#/scene/scenery/shoppingCenterFacade';
 import type { BusinessArea } from '#/scenery/localBusinessLayout';
 import { sceneColors } from '#/shared/theme/colors';
 
@@ -83,18 +82,6 @@ export function createRibs(
             [0.014, top - bottom, 0.02],
             [(index - count / 2) * spacing, (bottom + top) / 2, -0.004],
         ),
-    );
-}
-
-/** Creates a board with a name that is larger than the names of a mall. */
-export function createShopSign(
-    text: string,
-    [x, y]: readonly [x: number, y: number],
-    width: number,
-    scale: number,
-): Parts {
-    return createSignBoard([text], 0, 0, width / scale).map((part) =>
-        part.scale(scale, scale, 1).translate(x, y, 0),
     );
 }
 

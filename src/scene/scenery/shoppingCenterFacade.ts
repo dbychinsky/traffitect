@@ -1,9 +1,6 @@
 import type { BufferGeometry } from 'three';
 import { block, box } from '#/scene/models/modelParts';
-import {
-    createReflections,
-    createWindow,
-} from '#/scene/scenery/buildingWindows';
+import { createWindow } from '#/scene/scenery/buildingWindows';
 import { createLettering } from '#/scene/scenery/signLettering';
 import { sceneColors } from '#/shared/theme/colors';
 
@@ -20,7 +17,6 @@ export type Facing = 'back' | 'front' | 'left' | 'right';
 const {
     sceneryFrame: FRAME,
     sceneryConcrete: CONCRETE,
-    sceneryGlass: GLASS,
     sceneryTrim: TRIM,
     serviceMetal: METAL,
     vehicleFront: LIGHT,
@@ -34,7 +30,6 @@ const ROTATIONS: Readonly<Record<Facing, number>> = {
 };
 /** Top of the pavement on which the building stands. */
 const PAVING_Y: number = 0.06;
-const PANE_WIDTH: number = 0.2;
 
 /** Moves parts to a wall; the point lies on the surface of the wall. */
 export function placeOnWall(
@@ -45,61 +40,6 @@ export function placeOnWall(
     return parts.map((part) =>
         part.rotateY(ROTATIONS[facing]).translate(x, 0, z),
     );
-}
-
-/** Creates a shop window from the pavement up, divided by dark bars. */
-export function createStorefront(
-    x: number,
-    width: number,
-    height: number = 0.46,
-): Parts {
-    const y: number = PAVING_Y + 0.04 + height / 2;
-    const paneCount: number = Math.max(Math.round(width / PANE_WIDTH), 1);
-    const pane: number = width / paneCount;
-
-    return [
-        box(FRAME, [width + 0.06, height + 0.06, 0.05], [x, y, 0]),
-        box(GLASS, [width, height, 0.065], [x, y, 0]),
-        // Lamps behind the glass.
-        box(LIGHT, [width - 0.04, 0.022, 0.069], [x, y + height * 0.4, 0]),
-        ...Array.from({ length: paneCount }, (_, index) =>
-            createReflections([pane, height * 0.72]).map((part) =>
-                part
-                    .scale(1, 1, 1.38)
-                    .translate(
-                        x - width / 2 + (index + 0.5) * pane,
-                        y - height * 0.07,
-                        0,
-                    ),
-            ),
-        ).flat(),
-        ...Array.from({ length: paneCount - 1 }, (_, index) =>
-            box(
-                FRAME,
-                [0.018, height, 0.076],
-                [x - width / 2 + (index + 1) * pane, y, 0],
-            ),
-        ),
-        ...[0.3, -0.32].map((share) =>
-            box(FRAME, [width, 0.018, 0.076], [x, y + share * height, 0]),
-        ),
-    ];
-}
-
-/** Creates a glazed door in a dark frame with a mat before it. */
-export function createGlassDoor(x: number, width: number = 0.24): Parts {
-    const height: number = 0.4;
-    const y: number = PAVING_Y + height / 2;
-
-    return [
-        box(FRAME, [width + 0.07, height + 0.05, 0.05], [x, y + 0.02, 0]),
-        box(GLASS, [width, height - 0.06, 0.065], [x, y + 0.02, 0]),
-        ...createReflections([width, height - 0.08]).map((part) =>
-            part.scale(1, 1, 1.38).translate(x, y + 0.02, 0),
-        ),
-        box(METAL, [0.014, 0.13, 0.095], [x + width / 2 - 0.04, y, 0]),
-        box(FRAME, [width, 0.01, 0.14], [x, PAVING_Y + 0.006, -0.09]),
-    ];
 }
 
 /** Creates an office window with dark bars and a light sill. */

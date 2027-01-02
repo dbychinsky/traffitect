@@ -45,6 +45,7 @@ import {
 import {
     getBusinessPlanting,
     getGroceryPlanting,
+    getPharmacyPlanting,
     getPlantedAreas,
     getShoppingCenterPlanting,
 } from '#/scenery/sitePlanting';
@@ -106,7 +107,12 @@ const GROUNDS: Partial<Record<SceneryKind, readonly SiteGround[]>> = {
     'hardware-store': [createHardwareStoreGround(), FARM_SUPPLY_GROUND],
     'local-shops': [createPlantedGround(BUSINESS_SITES['local-shops'])],
     'medical-center': [MEDICAL_CENTER_GROUND],
-    pharmacy: [getPharmacyGround(BUSINESS_SITES.pharmacy)],
+    pharmacy: [
+        {
+            ...getPharmacyGround(BUSINESS_SITES.pharmacy),
+            planting: getPharmacyPlanting(),
+        },
+    ],
     'police-station': [POLICE_STATION_GROUND],
     // Lawns begin at the asphalt, which can be narrower than the footprint.
     'station-apron': STATION_APRON_WIDTHS.map((width) => ({

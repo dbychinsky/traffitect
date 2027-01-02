@@ -10,7 +10,7 @@ import {
     getUsedPolygons,
 } from '#/scenery/siteGround';
 import { getPlantedAreas } from '#/scenery/sitePlanting';
-import { plantLawns, plantRows } from '#/scenery/streetRows';
+import { createFrontCheck, plantLawns, plantRows } from '#/scenery/streetRows';
 
 const { initialNetwork, initialScenery } = NEW_TOWN;
 
@@ -96,6 +96,38 @@ describe('plantLawns', () => {
                 ).toBe(true);
             }
         }
+    });
+
+    it('keeps street trees away from the fronts of shops', () => {
+        const isBeforeFront = createFrontCheck(initialScenery);
+        const streetTrees = resolveLandscape(
+            initialScenery,
+            initialNetwork,
+        ).filter(
+            ({ id, kind }) =>
+                id.startsWith('street:') && kind.endsWith('-tree'),
+        );
+
+        expect(streetTrees.length).toBeGreaterThan(5);
+        for (const { id, position } of streetTrees) {
+            expect(isBeforeFront(position), id).toBe(false);
+        }
+    });
+
+    it('protects the front of a shop, but not its ends or its back', () => {
+        const shop: SceneryObject = {
+            id: 'shop',
+            kind: 'hardware-store',
+            position: { x: 10, z: 20 },
+            rotationRadians: Math.PI,
+            variant: 0,
+        };
+        const isBeforeFront = createFrontCheck([shop]);
+
+        expect(isBeforeFront(toMapPoint(shop, 1, -3))).toBe(true);
+        expect(isBeforeFront(toMapPoint(shop, -1.5, -3))).toBe(false);
+        expect(isBeforeFront(toMapPoint(shop, 1, 3))).toBe(false);
+        expect(isBeforeFront(toMapPoint(shop, 1, -8))).toBe(false);
     });
 
     it('plants a shrub only beside a tree', () => {

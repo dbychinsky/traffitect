@@ -41,6 +41,8 @@ export interface BusinessSite {
     readonly centerZ?: number;
     /** The parking aisle ends at a planted curb rather than a rear opening. */
     readonly isDeadEnd?: boolean;
+    /** Character of the beds before the building. Plain beds have no flowers. */
+    readonly garden?: 'cottage' | 'flowers';
     /** Middle of the path from the street to the door. */
     readonly pathX: number;
     readonly spaces: readonly BusinessSpace[];
@@ -88,6 +90,7 @@ export const BUSINESS_SITES: Readonly<Record<LocalBusinessKind, BusinessSite>> =
             building: { back: 1.05, front: -0.95, left: 0.25, right: 2.9 },
             buildingSide: 1,
             depth: 5.2,
+            garden: 'cottage',
             pathX: 1.05,
             spaces: [
                 ...createRow(-1.675, 1, -1.3, 5, 1),
@@ -127,6 +130,7 @@ export const BUSINESS_SITES: Readonly<Record<LocalBusinessKind, BusinessSite>> =
             building: { back: 0.75, front: -0.85, left: -3.85, right: 1.05 },
             buildingSide: -1,
             depth: 4.8,
+            garden: 'flowers',
             pathX: -1.4,
             spaces: createRow(2.975, -1, -1.15, 6, 1),
             width: 8,

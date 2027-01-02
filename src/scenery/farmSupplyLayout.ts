@@ -50,6 +50,13 @@ export const FARM_DISPLAY_AREA: BusinessArea = {
     left: 2.54,
     right: FARM_YARD_RIGHT,
 };
+/** Part of the yard with the goods in front of the back fence. */
+export const FARM_STORAGE_AREA: BusinessArea = {
+    back: FARM_YARD_BACK,
+    front: 4.05,
+    left: -3.28,
+    right: FARM_YARD_RIGHT,
+};
 /** Machines stand side by side, turned toward the parking and the street. */
 export const FARM_DISPLAY_TURN_RADIANS: number = Math.PI - 0.6;
 export const FARM_DISPLAY_X: number = 3.37;

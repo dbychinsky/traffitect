@@ -8,13 +8,18 @@ import {
     type PlaceItem,
 } from '#/scenery/greenery';
 import { getNoise } from '#/scenery/landNoise';
-import { LOCAL_BUSINESS_KINDS } from '#/scenery/localBusinessLayout';
+import { FARM_SUPPLY_SITE } from '#/scenery/farmSupplyLayout';
+import {
+    BUSINESS_SITES,
+    LOCAL_BUSINESS_KINDS,
+} from '#/scenery/localBusinessLayout';
 import {
     getSceneryFootprint,
     HEDGE_SEGMENT_LENGTH,
     type SceneryKind,
     type SceneryObject,
 } from '#/scenery/scenery';
+import { SHOPPING_CENTER_BUILDING } from '#/scenery/shoppingCenterLayout';
 import type { SiteArea } from '#/scenery/siteArea';
 import { getUsedPolygons } from '#/scenery/siteGround';
 
@@ -72,6 +77,21 @@ const LAWN_TREE_GAPS: readonly [shortest: number, longest: number] = [0.8, 1.5];
 const LAWN_STEP: number = 0.2;
 /** Depths at which a tree looks for room. */
 const LAWN_ATTEMPTS: number = 8;
+/** Trees stay this far inside the ends of a building, so its front shows. */
+const FRONT_TREE_MARGIN: number = 0.1;
+/** Distance from the middle of a site to the far edge of its sidewalk. */
+const FRONT_DEPTH: number = 5.5;
+/** Corner of the pharmacy with its doors and its sign. */
+const PHARMACY_ENTRANCE: Pick<SiteArea, 'left' | 'right'> = {
+    left: BUSINESS_SITES.pharmacy.building.right - 1.05,
+    right: BUSINESS_SITES.pharmacy.building.right,
+};
+/** Trees may stand this close to the wall between two shops of a row. */
+const PARTY_WALL_REACH: number = 0.18;
+/** Number of shops side by side in a building with separate fronts. */
+const SHOP_COUNTS: Partial<Record<SceneryKind, number>> = {
+    'local-shops': 4,
+};
 /** Places for the shrubs beside a tree. */
 const LAWN_SHRUBS: readonly (readonly [x: number, z: number])[] = [
     [0.5, 0.08],
@@ -279,11 +299,72 @@ export function plantLawns(
         for (let x: number = left - OUTER_MARGIN; x <= end;) {
             // The name follows the place, so a change nearby does not spread.
             const id: string = `lawn:${object.id}:${Math.round(x / LAWN_STEP)}`;
-            x += plantLawnTree(object, id, x, front, place)
-                ? shortest + getNoise(`${id}:gap`) * (longest - shortest)
-                : LAWN_STEP;
+            x +=
+                !isBeforeFront(object, x) &&
+                plantLawnTree(object, id, x, front, place)
+                    ? shortest + getNoise(`${id}:gap`) * (longest - shortest)
+                    : LAWN_STEP;
         }
     }
+}
+
+/**
+ * Returns a check whether a tree along the street would hide the front of a
+ * shop. Such a tree moves along the street or stays away.
+ */
+export function createFrontCheck(
+    scenery: readonly SceneryObject[],
+): (point: RoadPoint) => boolean {
+    const fronts = scenery.flatMap((object) => {
+        const building = getShopFront(object.kind, object.variant);
+
+        return building === undefined ? [] : [{ building, object }];
+    });
+
+    return (point) =>
+        fronts.some(({ building: { left, right }, object }) => {
+            const { x, z } = toLocalPoint(object, point);
+
+            return (
+                x > left + FRONT_TREE_MARGIN &&
+                x < right - FRONT_TREE_MARGIN &&
+                z < 0 &&
+                z > -FRONT_DEPTH
+            );
+        });
+}
+
+/** Returns whether a tree would hide the windows and the sign of a shop. */
+function isBeforeFront({ kind, variant }: SceneryObject, x: number): boolean {
+    const building = getShopFront(kind, variant);
+    if (building === undefined) return false;
+    const { left, right } = building;
+    if (x < left + FRONT_TREE_MARGIN || x > right - FRONT_TREE_MARGIN) {
+        return false;
+    }
+    const width: number = (right - left) / (SHOP_COUNTS[kind] ?? 1);
+    const distance: number = (x - left) % width;
+
+    return Math.min(distance, width - distance) > PARTY_WALL_REACH;
+}
+
+function getShopFront(
+    kind: SceneryKind,
+    variant: number,
+): Pick<SiteArea, 'left' | 'right'> | undefined {
+    // The approved grocery store keeps its own composition of trees.
+    if (kind === 'grocery-store') return undefined;
+    if (kind === 'department-store') return SHOPPING_CENTER_BUILDING;
+    if (kind === 'hardware-store' && variant === 1) {
+        return FARM_SUPPLY_SITE.building;
+    }
+    // The parking already opens the pharmacy; only its entrance needs a view.
+    if (kind === 'pharmacy') return PHARMACY_ENTRANCE;
+    const business = LOCAL_BUSINESS_KINDS.find((other) => other === kind);
+
+    return business === undefined
+        ? undefined
+        : BUSINESS_SITES[business].building;
 }
 
 /** Plants a tree with its shrubs, and returns whether it has room. */
@@ -303,7 +384,14 @@ function plantLawnTree(
         const z: number = front + nearest + share * (farthest - nearest);
         const position: RoadPoint = toMapPoint(object, x, z);
         const isPlaced: boolean = place(
-            createObject(id, getTreeKind(id, position, 0), position),
+            createObject(
+                id,
+                // Slim crowns stand between the fronts of two shops.
+                SHOP_COUNTS[object.kind] === undefined
+                    ? getTreeKind(id, position, 0)
+                    : 'birch-tree',
+                position,
+            ),
             'lawn-tree',
         );
         if (isPlaced) {

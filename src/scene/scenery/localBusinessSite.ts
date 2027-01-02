@@ -47,6 +47,7 @@ import {
 import {
     getBusinessPlanting,
     getGroceryPlanting,
+    getPharmacyPlanting,
 } from '#/scenery/sitePlanting';
 import { sceneColors } from '#/shared/theme/colors';
 
@@ -238,6 +239,7 @@ function createPharmacyCrosswalk(path: SiteArea): Parts {
 export function createPharmacySurroundings(site: BusinessSite): Parts {
     return [
         ...createSiteCurbs(getPharmacyGround(site)),
+        ...createSitePlanting(getPharmacyPlanting()),
         ...site.spaces.map(({ x, z }) =>
             block(
                 CONCRETE,
