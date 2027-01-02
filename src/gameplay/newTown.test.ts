@@ -198,6 +198,21 @@ describe('New Town', () => {
         }
     });
 
+    it('has marked and ordinary spaces at every parking', () => {
+        const places = resolveParkingPlaces(NEW_TOWN.initialScenery);
+
+        for (const { parkingIds = [] } of NEW_TOWN.trafficLocations) {
+            for (const id of parkingIds) {
+                const marks = places
+                    .get(id)
+                    ?.spaces.map(({ isAccessible }) => isAccessible === true);
+
+                expect(marks, id).toContain(true);
+                expect(marks, id).toContain(false);
+            }
+        }
+    });
+
     it.each([
         'department-store-1',
         'medical-center-1',

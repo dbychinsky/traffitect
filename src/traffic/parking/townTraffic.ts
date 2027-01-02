@@ -59,6 +59,7 @@ import type {
     TurnSignalSide,
     VehicleSignalState,
 } from '#/traffic/vehicles/signals/vehicleSignals';
+import { getStableVehicleFraction } from '#/traffic/vehicles/vehicleMotionPlanning';
 import type { Vehicle } from '#/traffic/vehicles/vehicleModel';
 import type { VehicleSimulation } from '#/traffic/vehicles/vehicleSimulation';
 import { createVehicleDriver } from '#/traffic/vehicles/vehicleDrivers';
@@ -125,6 +126,8 @@ type CarPhase =
     | 'away';
 
 interface TownCar {
+    /** May use the marked spaces for people with disabilities. */
+    readonly hasAccessiblePermit: boolean;
     readonly home: SpaceReference | null;
     readonly id: string;
     readonly typeId: VehicleTypeId;
@@ -158,6 +161,8 @@ interface DeparturePlan {
     readonly route: CalculatedRoute;
 }
 
+/** About one car of twenty. */
+const ACCESSIBLE_PERMIT_SHARE: number = 0.05;
 const MINIMUM_VISIT_SECONDS: number = 25;
 const MAXIMUM_VISIT_SECONDS: number = 90;
 const MINIMUM_REST_SECONDS: number = 15;
@@ -350,11 +355,9 @@ export class TownTraffic {
         }
         if (!generator.canSpawn(simulation)) return { status: 'blocked' };
 
-        const destination: SpaceReference | null =
-            target.parkingIds === undefined
-                ? null
-                : this.pickRandom(this.getFreeSpaces(target));
-        if (target.parkingIds !== undefined && destination === null) {
+        const freeSpaces: readonly SpaceReference[] =
+            this.getFreeSpaces(target);
+        if (target.parkingIds !== undefined && freeSpaces.length === 0) {
             return { status: 'unavailable' };
         }
 
@@ -364,6 +367,13 @@ export class TownTraffic {
                 : this.pickCarsAtHome(origin);
         let status: 'blocked' | 'unavailable' = 'unavailable';
         for (const car of candidates) {
+            const destination: SpaceReference | null = this.pickSpace(
+                car,
+                freeSpaces,
+            );
+            if (target.parkingIds !== undefined && destination === null) {
+                continue;
+            }
             // A route search costs much more than a look at the road.
             if (!this.hasGap(car, simulation)) {
                 status = 'blocked';
@@ -393,7 +403,10 @@ export class TownTraffic {
                 continue;
             }
 
-            if (car.home === null) this.cars.push(car);
+            if (car.home === null) {
+                this.cars.push(car);
+                this.nextVisitorSequence += 1;
+            }
             if (destination === null) car.outsideLocationId = target.id;
             if (destination !== null) {
                 this.occupiedSpaces.add(getSpaceId(destination));
@@ -549,6 +562,7 @@ export class TownTraffic {
         return {
             approachSignal: null,
             arrival: null,
+            hasAccessiblePermit: hasAccessiblePermit(id, this.seed),
             home,
             id,
             motion: null,
@@ -564,6 +578,10 @@ export class TownTraffic {
         };
     }
 
+    /**
+     * Creates the next visitor. It stays the next one until its trip starts, so
+     * repeated requests do not search for a visitor with a permit.
+     */
     private createVisitor(outsideLocationId: string): TownCar {
         const car: TownCar = this.createCar(
             `visitor-${this.nextVisitorSequence}`,
@@ -571,7 +589,6 @@ export class TownTraffic {
         );
         car.outsideLocationId = outsideLocationId;
         car.phase = 'away';
-        this.nextVisitorSequence += 1;
 
         return car;
     }
@@ -1026,6 +1043,25 @@ export class TownTraffic {
               );
     }
 
+    /**
+     * Returns a free space that a car may use. A car with a permit takes a marked
+     * space if there is one, and no other car stands there.
+     */
+    private pickSpace(
+        { hasAccessiblePermit }: TownCar,
+        freeSpaces: readonly SpaceReference[],
+    ): SpaceReference | null {
+        const marked: readonly SpaceReference[] = hasAccessiblePermit
+            ? freeSpaces.filter(isAccessibleSpace)
+            : [];
+
+        return this.pickRandom(
+            marked.length > 0
+                ? marked
+                : freeSpaces.filter((space) => !isAccessibleSpace(space)),
+        );
+    }
+
     private createMotion(path: ParkingPath): ParkingMotion {
         return createParkingMotion(path, this.simulationSeconds);
     }
@@ -1110,6 +1146,18 @@ export function isRoadClear(
             ? ahead > MINIMUM_ROAD_GAP
             : -ahead > MINIMUM_ROAD_GAP + vehicle.speed * ROAD_GAP_SECONDS;
     });
+}
+
+/** The same car of the same town always has a permit or never. */
+export function hasAccessiblePermit(carId: string, seed: number): boolean {
+    return (
+        getStableVehicleFraction(`${seed}:${carId}:permit`) <
+        ACCESSIBLE_PERMIT_SHARE
+    );
+}
+
+function isAccessibleSpace({ index, place }: SpaceReference): boolean {
+    return place.spaces[index].isAccessible === true;
 }
 
 function getSpaceId({ index, place }: SpaceReference): string {

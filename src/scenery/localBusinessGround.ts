@@ -84,6 +84,7 @@ export function getBusinessGround(
         back: back - (site.isDeadEnd ? DEAD_END_SETBACK : INSET),
         front,
         left: aisleX - BUSINESS_AISLE_HALF_WIDTH,
+        // The lawn begins at the driveway.
         right: aisleX + BUSINESS_AISLE_HALF_WIDTH,
     };
     const rows: readonly SiteArea[] = ([-1, 1] as const).flatMap((side) => {
@@ -173,13 +174,13 @@ export function getBusinessGround(
 
 /** Returns the front parking, entrance path, and walk of a pharmacy. */
 export function getPharmacyGround(site: BusinessSite): PharmacyGround {
-    const { building, pathX, width } = site;
+    const { aisleX, building, pathX, width } = site;
     const walkwayFront: number = building.front - BUSINESS_WALKWAY_DEPTH;
     const parking: SiteArea = {
         back: walkwayFront + 0.04,
         front: PHARMACY_PARKING_FRONT,
         left: -width / 2 + INSET * 2,
-        right: width / 2 - INSET * 2,
+        right: aisleX + BUSINESS_AISLE_HALF_WIDTH,
     };
     const walkway: SiteArea = {
         back: building.front,
@@ -198,12 +199,14 @@ export function getPharmacyGround(site: BusinessSite): PharmacyGround {
         asphalt: [parking],
         covered: [building, walkway, path],
         entrances: [
-            {
-                back: parking.front + 0.14,
-                front: parking.front - 0.26,
-                left: -1.7,
-                right: 1.7,
-            },
+            createThroat(
+                {
+                    ...parking,
+                    left: aisleX - BUSINESS_AISLE_HALF_WIDTH,
+                    right: aisleX + BUSINESS_AISLE_HALF_WIDTH,
+                },
+                parking.front + 0.14,
+            ),
         ],
         parking,
         path,

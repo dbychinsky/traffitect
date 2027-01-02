@@ -13,6 +13,7 @@ import {
 import { resolveParkingAccess } from '#/traffic/parking/parkingAccess';
 import {
     getCarId,
+    hasAccessiblePermit,
     TownTraffic,
     type TownTripResult,
 } from '#/traffic/parking/townTraffic';
@@ -201,14 +202,94 @@ describe('TownTraffic', () => {
     });
 });
 
-function createTown() {
+describe('accessible parking spaces', () => {
+    it.each([1, 5, 2024])(
+        'gives about one car of twenty a permit with seed %i',
+        (seed) => {
+            const count: number = 4000;
+            const permits: number = Array.from(
+                { length: count },
+                (_, index) => `visitor-${index + 1}`,
+            ).filter((id) => hasAccessiblePermit(id, seed)).length;
+
+            expect(permits / count).toBeGreaterThan(0.035);
+            expect(permits / count).toBeLessThan(0.065);
+        },
+    );
+
+    it('keeps marked spaces free from cars without a permit', () => {
+        const seed: number = findSeed(false);
+        // All spaces of this shop are marked.
+        const town = createTown({ markedCount: 3, seed });
+
+        for (let attempt: number = 0; attempt < 200; attempt += 1) {
+            expect(town.startTrip(HIGHWAY_TO_SHOP).status).toBe('unavailable');
+        }
+        expect(town.getCars()).toHaveLength(HOME_CAR_IDS.length);
+    });
+
+    it('sends a car with a permit to the marked space', () => {
+        const town = createTown({ markedCount: 1, seed: findSeed(true) });
+        const marked = SMALL_TOWN_PLACES.get('shop')?.spaces[0].pose.position;
+        expect(town.startTrip(HIGHWAY_TO_SHOP).status).toBe('started');
+
+        expect(
+            town.runUntil(
+                () =>
+                    town
+                        .getCars()
+                        .some(
+                            ({ id, position }) =>
+                                id === 'visitor-1' &&
+                                position?.x === marked?.x &&
+                                position?.z === marked?.z,
+                        ),
+                120,
+            ),
+        ).toBe(true);
+    });
+
+    it('lets a car with a permit use an ordinary space', () => {
+        const town = createTown({ markedCount: 0, seed: findSeed(true) });
+
+        expect(town.startTrip(HIGHWAY_TO_SHOP).status).toBe('started');
+    });
+});
+
+/** Returns a seed for which the first visitor has a permit or has none. */
+function findSeed(hasPermit: boolean): number {
+    let seed: number = 1;
+    while (hasAccessiblePermit('visitor-1', seed) !== hasPermit) seed += 1;
+
+    return seed;
+}
+
+function createPlaces(markedCount: number): typeof SMALL_TOWN_PLACES {
+    return new Map(
+        [...SMALL_TOWN_PLACES].map(([id, place]) => [
+            id,
+            {
+                ...place,
+                spaces: place.spaces.map((space, index) => ({
+                    ...space,
+                    isAccessible: id === 'shop' && index < markedCount,
+                })),
+            },
+        ]),
+    );
+}
+
+function createTown({
+    markedCount = 0,
+    seed = 5,
+}: { readonly markedCount?: number; readonly seed?: number } = {}) {
     let graph = buildLaneGraph(SMALL_TOWN_NETWORK);
     let simulation = new VehicleSimulation(graph);
     let generator = new AutomaticTrafficGenerator(graph);
     const town = new TownTraffic(SMALL_TOWN_NETWORK, graph, {
         locations: SMALL_TOWN_LOCATIONS,
-        places: SMALL_TOWN_PLACES,
-        seed: 5,
+        places: createPlaces(markedCount),
+        seed,
     });
     const completed: string[] = [];
 

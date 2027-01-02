@@ -70,13 +70,14 @@ export const PHARMACY_AISLE_Z: number = -3.3;
 export const PHARMACY_AISLE_START_X: number = -2.16;
 /** Front edge of the pharmacy parking, where the direct entrance opens. */
 export const PHARMACY_PARKING_FRONT: number = -3.84;
-/** The front row leaves a clear path to the pharmacy entrance. */
-const PHARMACY_SPACE_XS: readonly number[] = [
-    -1.56, -1.04, -0.52, 0.52, 1.04, 1.56,
-];
+/**
+ * The front row ends at the path to the pharmacy entrance. A car that backs out
+ * of a space swings towards the driveway, so no space lies beyond it.
+ */
+const PHARMACY_SPACE_XS: readonly number[] = [-1.56, -1.04, -0.52];
 const PHARMACY_SPACES: readonly BusinessSpace[] = PHARMACY_SPACE_XS.map(
     (x) => ({
-        isAccessible: x === -0.52 || x === 0.52,
+        isAccessible: x === -0.52,
         side: 1,
         x,
         z: -2.25,

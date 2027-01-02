@@ -163,6 +163,12 @@ A location with `parkingIds` consists of buildings.
   The vehicle keeps its ID, type, and colour for all trips.
 - A requested trip from homes starts with a parked car.
   Without a free car or a free space at the destination, the request waits.
+- About one car of twenty has a permit for people with disabilities.
+  It depends on the car and the seed, so a car keeps it for all trips.
+  A car with a permit takes a marked space, or an ordinary one when all marked
+  spaces are taken.
+  Other cars never take a marked space; their trip waits for an ordinary one.
+  The permit is not visible on the car.
 - A trip from an external connection creates a visitor, who leaves the map on the
   same connection after the visit.
 - The way back is a separate trip of the same relationship in the accounting.

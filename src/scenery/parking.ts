@@ -53,6 +53,8 @@ export interface ParkingPose {
 export interface ParkingSpace {
     /** Point in the aisle from which a vehicle turns into the space. */
     readonly aisle: ParkingPose | null;
+    /** Only for vehicles with a permit for people with disabilities. */
+    readonly isAccessible?: boolean;
     readonly pose: ParkingPose;
 }
 
@@ -95,16 +97,18 @@ interface LotLayout {
         readonly center: LocalPoint;
         /** Direction in which a parked vehicle looks. */
         readonly direction: LocalPoint;
+        readonly isAccessible?: boolean;
     }[];
 }
 
 const SHOPPING_CENTER_LOT: LotLayout = {
     // Flat, so a street that becomes wider covers its front.
     entranceKind: 'driveway',
-    spaces: SHOPPING_CENTER_SPACES.map(({ side, x, z }) => ({
+    spaces: SHOPPING_CENTER_SPACES.map(({ isAccessible, side, x, z }) => ({
         aisle: [x, SHOPPING_CENTER_AISLE_Z],
         center: [x, z],
         direction: [0, side],
+        isAccessible,
     })),
 };
 
@@ -125,11 +129,12 @@ const FIRE_STATION_EMERGENCY_LOT: LotLayout = createAisleLot(
 );
 const PHARMACY_LOT: LotLayout = {
     entranceKind: 'station-apron',
-    spaces: BUSINESS_SITES.pharmacy.spaces.map(({ x, z }) => ({
+    spaces: BUSINESS_SITES.pharmacy.spaces.map(({ isAccessible, x, z }) => ({
         aisle: [x, PHARMACY_AISLE_Z] as const,
         aisleDirection: [1, 0] as const,
         center: [x, z] as const,
         direction: [0, 1] as const,
+        isAccessible,
     })),
 };
 
@@ -142,11 +147,12 @@ const BUSINESS_LOTS: ReadonlyMap<SceneryKind, LotLayout> = new Map(
             kind === 'grocery-store'
                 ? {
                       entranceKind: 'station-apron',
-                      spaces: spaces.map(({ x, z, side }) => ({
+                      spaces: spaces.map(({ isAccessible, side, x, z }) => ({
                           aisle: [x, GROCERY_AISLE_Z] as const,
                           aisleDirection: [-1, 0] as const,
                           center: [x, z] as const,
                           direction: [0, side] as const,
+                          isAccessible,
                       })),
                   }
                 : kind === 'pharmacy'
@@ -157,11 +163,12 @@ const BUSINESS_LOTS: ReadonlyMap<SceneryKind, LotLayout> = new Map(
 );
 const FARM_SUPPLY_LOT: LotLayout = {
     entranceKind: 'station-apron',
-    spaces: FARM_SUPPLY_SITE.spaces.map(({ x, z }) => ({
+    spaces: FARM_SUPPLY_SITE.spaces.map(({ isAccessible, x, z }) => ({
         aisle: [x, FARM_AISLE_Z],
         aisleDirection: [1, 0],
         center: [x, z],
         direction: [0, 1],
+        isAccessible,
     })),
 };
 
@@ -332,17 +339,20 @@ function resolveLot(
               : lot.kind === 'hardware-store' && lot.variant === 1
                 ? createFarmWaypoints(lot)
                 : {}),
-        spaces: spaces.map(({ aisle, aisleDirection, center, direction }) => ({
-            aisle: {
-                headingRadians:
-                    aisleDirection === undefined
-                        ? entrancePose.headingRadians
-                        : createParkingPose(lot, aisle, aisleDirection)
-                              .headingRadians,
-                position: toMapPoint(lot, ...aisle),
-            },
-            pose: createParkingPose(lot, center, direction),
-        })),
+        spaces: spaces.map(
+            ({ aisle, aisleDirection, center, direction, isAccessible }) => ({
+                aisle: {
+                    headingRadians:
+                        aisleDirection === undefined
+                            ? entrancePose.headingRadians
+                            : createParkingPose(lot, aisle, aisleDirection)
+                                  .headingRadians,
+                    position: toMapPoint(lot, ...aisle),
+                },
+                isAccessible,
+                pose: createParkingPose(lot, center, direction),
+            }),
+        ),
     };
 }
 
@@ -472,7 +482,9 @@ function createPoliceStationLot(
 ): LotLayout {
     return createAisleLot(
         POLICE_STATION_AISLE_X,
-        POLICE_STATION_SPACES.filter(({ use }) => uses.includes(use)),
+        POLICE_STATION_SPACES.filter(({ use }) => uses.includes(use)).map(
+            (space) => ({ ...space, isAccessible: space.use === 'accessible' }),
+        ),
     );
 }
 
@@ -480,6 +492,7 @@ function createPoliceStationLot(
 function createAisleLot(
     aisleX: number,
     spaces: readonly {
+        readonly isAccessible?: boolean;
         readonly side: -1 | 1;
         readonly x: number;
         readonly z: number;
@@ -487,10 +500,11 @@ function createAisleLot(
 ): LotLayout {
     return {
         entranceKind: 'station-apron',
-        spaces: spaces.map(({ side, x, z }) => ({
+        spaces: spaces.map(({ isAccessible, side, x, z }) => ({
             aisle: [aisleX, z],
             center: [x, z],
             direction: [side, 0],
+            isAccessible,
         })),
     };
 }

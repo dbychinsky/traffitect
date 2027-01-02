@@ -246,8 +246,16 @@ const PHARMACY_PLANTING: SitePlanting = {
         { look: 4, x: -0.06, z: 1.16 },
         { look: 3, x: 0.28, z: 1.12 },
         { look: 0, x: 0.74, z: 0.52 },
+        // The lawn between the parking and the next site.
+        { look: 2, x: 1.28, z: -2.92 },
+        { look: 1, x: 1.2, z: -2.6 },
+        { look: 3, x: 1.52, z: 0.34 },
+        { look: 0, x: 1.16, z: 0.66 },
     ],
-    trees: [],
+    trees: [
+        { look: 1, x: 1.56, z: -2.52 },
+        { isSpreading: true, look: 0, x: 1.5, z: 0.84 },
+    ],
 };
 
 /** Plants the pharmacy beside its building, clear of the parking. */

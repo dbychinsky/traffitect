@@ -48,7 +48,7 @@ describe('pharmacy front parking', () => {
             position: { x: -0.28, z: -6.48 },
         };
 
-        expect(place.spaces).toHaveLength(6);
+        expect(place.spaces).toHaveLength(3);
         for (const [index, space] of place.spaces.entries()) {
             const departure = createLotExitPath(place, space);
             if (departure === null)

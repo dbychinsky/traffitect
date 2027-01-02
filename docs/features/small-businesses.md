@@ -7,7 +7,7 @@ roofs, and fronts.
 | Kind                | Building                                                     | Spaces |
 | ------------------- | ------------------------------------------------------------ | ------ |
 | `grocery-store`     | Brick hall, wooden gable at each entrance, delivery gate     | 13     |
-| `pharmacy`          | Hipped roofs, corner pavilion, front parking, delivery porch | 6      |
+| `pharmacy`          | Hipped roofs, corner pavilion, front parking, delivery porch | 3      |
 | `family-restaurant` | Steep roof with a gable, stone chimney, porch with tables    | 11     |
 | `hardware-store`    | Metal panels, tall wooden front, fenced timber yard          | 6      |
 | Farm Supply         | Red barn, front parking, equipment display, service yard     | 7      |
@@ -19,6 +19,8 @@ Farm Supply is a separate, expanded appearance of the hardware store.
 The [asset gallery](./asset-gallery.md) shows both stores.
 
 The pharmacy has a direct driveway from the street into its front parking.
+Its three spaces, one of them accessible, lie before the building, and a lawn with
+trees separates them from the next site.
 The parking starts at the same line as the other sites, so the street can still
 become wider.
 Its corner pavilion carries a green cross and the name on two sides.

@@ -56,10 +56,10 @@ describe.each(LOCAL_BUSINESS_KINDS)('site of a %s', (kind) => {
 
     it('has a small parking beside the building', () => {
         if (kind === 'pharmacy') {
-            expect(spaces).toHaveLength(6);
+            expect(spaces).toHaveLength(3);
             expect(
                 spaces.filter(({ isAccessible }) => isAccessible),
-            ).toHaveLength(2);
+            ).toHaveLength(1);
             expect(spaces.every(({ z }) => z < building.front)).toBe(true);
             return;
         }
@@ -129,7 +129,7 @@ it('parks visitors in front of the pharmacy and drives straight from the street'
     };
     const place = resolveParkingPlaces([pharmacy, apron]).get(pharmacy.id);
 
-    expect(place?.spaces).toHaveLength(6);
+    expect(place?.spaces).toHaveLength(3);
     expect(place?.entrance.position.x).toBe(0);
     expect(place?.entrance.position.z).toBeCloseTo(-5.555);
     expect(place?.arrivalWaypoints?.[0].position).toEqual({
