@@ -247,6 +247,8 @@ deck, and some of a pool, a playground, a shed, vegetable beds, a grill, and
 garden furniture.
 Flags, bicycles, a basketball hoop, bins, and parked cars appear on some lots
 only.
+Six of the eight newer lots have a mature tree beside the young ones, each at
+another place of the lot.
 The eight newer lots keep their fronts free of street and block trees, so that
 the facade can be seen.
 

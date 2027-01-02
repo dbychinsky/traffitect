@@ -39,6 +39,9 @@ function getParts(variant: number): readonly SiteArea[] {
     ].filter((part) => part !== undefined);
 }
 
+/** Radius of the crown of a grown tree of size 1. */
+const CROWN_RADIUS: number = 0.4;
+
 describe('detached house layout', () => {
     it.each(VARIANTS)('has room for two cars on lot %i', (variant) => {
         const { driveway, garage } = getDetachedHouseSite(variant);
@@ -61,6 +64,25 @@ describe('detached house layout', () => {
         // The cars do not stand on the sidewalk, which begins at the lot.
         expect(driveway.front).toBe(-DETACHED_HOUSE_DEPTH / 2);
         if (garage !== undefined) expect(driveway.back).toBe(garage.front);
+    });
+
+    it('has mature trees on most newer lots, clear of the house', () => {
+        const mature = VARIANTS.slice(4).map((variant) => {
+            const { building, planting } = getDetachedHouseSite(variant);
+            const trees = planting.trees.filter(({ size = 1 }) => size > 1.3);
+            for (const { size = 1, x, z } of trees) {
+                const distance: number = Math.hypot(
+                    Math.max(building.left - x, 0, x - building.right),
+                    Math.max(building.front - z, 0, z - building.back),
+                );
+
+                expect(distance).toBeGreaterThan(CROWN_RADIUS * size);
+            }
+
+            return trees.length;
+        });
+
+        expect(mature.filter((count) => count > 0)).toHaveLength(6);
     });
 
     it.each(VARIANTS)('keeps all parts of lot %i apart', (variant) => {

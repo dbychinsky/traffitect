@@ -55,19 +55,19 @@ export function createSitePlanting({
                     : sceneColors.blossomCream,
             ),
         ),
-        ...trees.flatMap(({ isSpreading = false, look, x, z }) =>
+        ...trees.flatMap(({ isSpreading = false, look, size = 1, x, z }) =>
             isSpreading
                 ? [
                       cylinder(
                           sceneColors.scenerySoil,
-                          MULCH_RADIUS,
+                          MULCH_RADIUS * size,
                           0.014,
                           [x, 0.007, z],
                           14,
                           'y',
-                          MULCH_RADIUS - 0.02,
+                          MULCH_RADIUS * size - 0.02,
                       ),
-                      ...createSpreadingTree(x, z, look),
+                      ...createSpreadingTree(x, z, look, size),
                   ]
                 : createTree(x, z, (look % 3) as 0 | 1 | 2),
         ),

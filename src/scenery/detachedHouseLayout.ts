@@ -132,7 +132,7 @@ export const AMERICAN_FOURSQUARE: DetachedHouseSite = {
             { look: 4, x: -2.2, z: -0.3 },
         ],
         trees: [
-            { isSpreading: true, look: 0, x: -1.85, z: -1.45 },
+            { isSpreading: true, look: 0, size: 1.5, x: -1.75, z: -1.5 },
             { look: 1, x: 0.9, z: 1.9 },
         ],
     },
@@ -161,7 +161,7 @@ export const TUDOR_HOUSE: DetachedHouseSite = {
         trees: [
             { isSpreading: true, look: 1, x: 1.9, z: -1.4 },
             { look: 2, x: -1.9, z: 1.5 },
-            { isSpreading: true, look: 0, x: 1.75, z: 1.7 },
+            { isSpreading: true, look: 0, size: 1.45, x: 1.75, z: 1.7 },
         ],
     },
 };
@@ -218,7 +218,7 @@ export const VICTORIAN_HOUSE: DetachedHouseSite = {
             { look: 4, x: 0.95, z: -1.35 },
         ],
         trees: [
-            { isSpreading: true, look: 0, x: -2.05, z: -1.9 },
+            { isSpreading: true, look: 0, size: 1.65, x: -1.7, z: -1.65 },
             { isSpreading: true, look: 1, x: -1.8, z: 0.4 },
             { look: 2, x: 1.3, z: 1.75 },
         ],
@@ -246,7 +246,7 @@ export const SMALL_BRICK_HOUSE: DetachedHouseSite = {
             { look: 2, x: 0.6, z: -0.88 },
         ],
         trees: [
-            { isSpreading: true, look: 0, x: -1.65, z: -0.7 },
+            { isSpreading: true, look: 0, size: 1.5, x: -1.65, z: -0.7 },
             { look: 1, x: -2.05, z: -1.95 },
             { look: 0, x: 2.05, z: -0.2 },
         ],
@@ -295,7 +295,7 @@ export const MANUFACTURED_HOME: DetachedHouseSite = {
             { look: 3, x: -0.15, z: -1.5 },
         ],
         trees: [
-            { isSpreading: true, look: 1, x: -1.75, z: -1.3 },
+            { isSpreading: true, look: 1, size: 1.55, x: -1.7, z: -1.35 },
             { isSpreading: true, look: 0, x: 0.75, z: 1.75 },
             { look: 2, x: -1.85, z: 1.85 },
         ],
@@ -327,7 +327,7 @@ export const TRADITIONAL_HOUSE: DetachedHouseSite = {
         trees: [
             { isSpreading: true, look: 0, x: 1.9, z: -1.35 },
             { look: 0, x: 0.9, z: -1.8 },
-            { isSpreading: true, look: 1, x: 1.9, z: 1.7 },
+            { isSpreading: true, look: 1, size: 1.45, x: 1.75, z: 1.65 },
         ],
     },
 };

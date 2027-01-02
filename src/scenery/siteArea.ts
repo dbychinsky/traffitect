@@ -11,6 +11,8 @@ export interface SitePlant {
     /** A grown tree with a broad crown instead of a young one. */
     readonly isSpreading?: boolean;
     readonly look: number;
+    /** Size of a grown tree; a mature one is larger than 1. */
+    readonly size?: number;
     readonly x: number;
     readonly z: number;
 }
