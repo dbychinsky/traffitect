@@ -34,7 +34,7 @@ const POST_SPACING: number = 0.56;
 const PICKET_SPACING: number = 0.075;
 
 /** Chooses the look of the fence. */
-export type FenceKind = 'boards' | 'pickets';
+export type FenceKind = 'boards' | 'none' | 'pickets';
 
 /** Creates the driveway, the walk to the door, and the patio of a house. */
 export function createHousePaving({
@@ -66,6 +66,7 @@ function createSlab(area: SiteArea): Parts {
 
 /** Creates the fence on three sides of the back yard. */
 export function createHouseFence(kind: FenceKind): Parts {
+    if (kind === 'none') return [];
     const { back, front, left, right } = DETACHED_HOUSE_FENCE;
     const sideLength: number = back - front;
     const middle: number = (front + back) / 2;

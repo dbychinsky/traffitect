@@ -27,10 +27,13 @@ import { VehicleSimulation } from '#/traffic/vehicles/vehicleSimulation';
 import { upgradeRoadSection } from '#/state/roadUpgrade';
 
 const graph = buildLaneGraph(NEW_TOWN.initialNetwork);
-/** The street with the houses runs along this line. */
-const STREET_Z: number = 23.2;
+/** The two streets with houses run along these lines. */
+const RESIDENTIAL_STREETS = [
+    { id: 'maple-1', z: 23.2 },
+    { id: 'birch-1', z: 38.8 },
+] as const;
 
-/** Houses stand on their own street, away from the central axes. */
+/** Houses stand on streets of their own, away from the central axes. */
 const isHouse = ({ kind }: SceneryObject): boolean => kind === 'detached-house';
 
 describe('New Town', () => {
@@ -74,7 +77,7 @@ describe('New Town', () => {
         const widened: RoadNetwork = {
             ...NEW_TOWN.initialNetwork,
             segments: NEW_TOWN.initialNetwork.segments.map((segment) =>
-                /^(central|main|maple)-/.test(segment.id)
+                /^(central|main|maple|birch)-/.test(segment.id)
                     ? {
                           ...segment,
                           profile: segment.id.startsWith('main')
@@ -151,17 +154,13 @@ describe('New Town', () => {
         },
     );
 
-    it('has houses along a residential street behind the fire station', () => {
-        const street = NEW_TOWN.initialNetwork.segments.find(
-            ({ id }) => id === 'maple-1',
-        );
+    it('has houses along two residential streets behind the fire station', () => {
         const houses = NEW_TOWN.initialScenery.filter(isHouse);
         const reserve: number =
             getRoadMaximumPavementOffset('asymmetric-3-forward-2-backward') +
             ROADSIDE_WIDTHS.residential;
 
-        expect(street?.sidewalkType).toBe('residential');
-        expect(houses).toHaveLength(8);
+        expect(houses).toHaveLength(16);
         // The corner lots leave room for the widest Central Avenue.
         expect(
             Math.max(
@@ -173,44 +172,67 @@ describe('New Town', () => {
             -getRoadMaximumPavementOffset('asymmetric-3-forward-2-backward') -
                 ROAD_SIDEWALK_WIDTH,
         );
-        for (const side of [-1, 1]) {
-            const row = houses.filter(
-                ({ position }) => Math.sign(position.z - STREET_Z) === side,
+        for (const { id, z: streetZ } of RESIDENTIAL_STREETS) {
+            const street = NEW_TOWN.initialNetwork.segments.find(
+                (segment) => segment.id === id,
             );
-
-            expect(new Set(row.map(({ variant }) => variant)).size).toBe(4);
-            for (const house of row) {
-                const front: number = Math.min(
-                    ...getSceneryPolygon(house).map(({ z }) =>
-                        Math.abs(z - STREET_Z),
-                    ),
+            expect(street?.sidewalkType, id).toBe('residential');
+            for (const side of [-1, 1]) {
+                const row = houses.filter(
+                    ({ position }) =>
+                        Math.abs(position.z - streetZ) < 6 &&
+                        Math.sign(position.z - streetZ) === side,
                 );
-                // The lot leaves room for the widest road and its sidewalk.
-                expect(front - reserve, house.id).toBeGreaterThanOrEqual(0);
-                expect(front - reserve, house.id).toBeLessThan(0.15);
+
+                expect(row, id).toHaveLength(4);
+                for (const house of row) {
+                    const front: number = Math.min(
+                        ...getSceneryPolygon(house).map(({ z }) =>
+                            Math.abs(z - streetZ),
+                        ),
+                    );
+                    // The lot leaves room for the widest road and sidewalk.
+                    expect(front - reserve, house.id).toBeGreaterThanOrEqual(0);
+                    expect(front - reserve, house.id).toBeLessThan(0.15);
+                }
             }
-        }
-        for (const profile of [
-            'four-lane',
-            'asymmetric-3-forward-2-backward',
-        ] as const) {
+            for (const profile of [
+                'four-lane',
+                'asymmetric-3-forward-2-backward',
+            ] as const) {
+                expect(
+                    upgradeRoadSection(
+                        NEW_TOWN.initialNetwork,
+                        { x: -12, z: streetZ },
+                        profile,
+                        NEW_TOWN.initialScenery,
+                    ).rejection,
+                    `${id} ${profile}`,
+                ).toBeNull();
+            }
             expect(
-                upgradeRoadSection(
-                    NEW_TOWN.initialNetwork,
-                    { x: -12, z: STREET_Z },
-                    profile,
-                    NEW_TOWN.initialScenery,
-                ).rejection,
-                profile,
-            ).toBeNull();
+                findShortestRoute(
+                    graph,
+                    { distance: 0, laneId: 'highway-south-1:forward:1' },
+                    { distance: 1, laneId: `${id}:forward:0` },
+                ).success,
+                id,
+            ).toBe(true);
         }
-        expect(
-            findShortestRoute(
-                graph,
-                { distance: 0, laneId: 'highway-south-1:forward:1' },
-                { distance: 1, laneId: 'maple-1:forward:0' },
-            ).success,
-        ).toBe(true);
+    });
+
+    it('builds every design of a house once on the newer street', () => {
+        const variants: readonly number[] = NEW_TOWN.initialScenery
+            .filter(
+                (object) =>
+                    isHouse(object) &&
+                    object.position.z > RESIDENTIAL_STREETS[0].z + 6,
+            )
+            .map(({ variant }) => variant);
+
+        expect([...variants].sort((a, b) => a - b)).toEqual([
+            4, 5, 6, 7, 8, 9, 10, 11,
+        ]);
     });
 
     it('mixes the small businesses along both sides of Main Street', () => {

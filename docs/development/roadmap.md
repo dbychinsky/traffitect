@@ -393,9 +393,12 @@ The game gets the look of a
   pickup, and service vehicles on the same bodies.
   Implemented, awaiting visual approval.
 
-A residential street with detached houses in New Town was added on a separate
-request.
-It also awaits visual approval.
+Residential streets in New Town were added on separate requests.
+Maple Street and its four house variants are approved in style.
+Birch Lane with eight further [house architectures](../game-design/visual-style.md#houses)
+is implemented and awaits visual approval.
+Simulation of residents and automatic generation of blocks are not planned by
+these requests.
 
 Further stages are planned only.
 Each one requires a separate request:

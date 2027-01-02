@@ -29,7 +29,7 @@ describe('resolveLandscape', () => {
         expect(objects.slice(0, initialScenery.length)).toEqual(initialScenery);
         expect(added.length).toBeGreaterThan(475);
         // More instances would cost too much on a large map.
-        expect(added.length).toBeLessThan(1100);
+        expect(added.length).toBeLessThan(1200);
         for (const kind of ['shrub', 'street-lamp']) {
             expect(added.some((object) => object.kind === kind)).toBe(true);
         }
@@ -128,7 +128,7 @@ describe('resolveLandscape', () => {
         expect(
             lamps.filter(
                 ({ position }) =>
-                    position.z > 0 &&
+                    Math.abs(position.z - store.position.z) < 6 &&
                     Math.abs(position.x - store.position.x) < 3,
             ),
         ).toEqual([]);

@@ -26,10 +26,18 @@ const LAYERS = Object.freeze({
 
 /** Creates a paved strip between a road and a parking or loading area. */
 export function createDriveway(variant: number): BufferGeometry {
-    // The second variant is the concrete drive of a detached house.
-    return variant === 1
-        ? mergeModelParts([...createWalk(1.1, 2, [0, 0], [-0.5, 0, 0.5])])
-        : flat(sceneryLot, [1.1, 2], [0, 0], 'access');
+    // The other variants are the concrete drives of detached houses, one for
+    // two cars side by side and one for a single lane.
+    return variant === 0
+        ? flat(sceneryLot, [1.1, 2], [0, 0], 'access')
+        : mergeModelParts([
+              ...createWalk(
+                  variant === 1 ? 1.1 : 0.68,
+                  2,
+                  [0, 0],
+                  [-0.5, 0, 0.5],
+              ),
+          ]);
 }
 
 /**

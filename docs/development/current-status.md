@@ -17,9 +17,12 @@
   Every [body style](../game-design/visual-style.md#ordinary-vehicles) has its own
   face, a classic sedan and a pickup are new, the paints are muted, and the road
   service uses the same bodies.
-- New Town has a residential street with eight
-  [detached houses](../game-design/visual-style.md#buildings-and-surroundings).
-  It awaits visual approval.
+- New Town has two residential streets, Maple Street and Birch Lane, with eight
+  [detached houses](../game-design/visual-style.md#houses) each.
+  Birch Lane shows eight separate architectures, and every house variant has its
+  own card in the [asset gallery](../features/asset-gallery.md).
+  The houses of Maple Street are approved in style; Birch Lane awaits visual
+  approval.
 - 023.4, the
   [sidewalk types](../features/road-editor.md#sidewalk-types) No, Urban, and
   Residential, is implemented and awaits visual approval.

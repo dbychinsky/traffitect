@@ -1,4 +1,7 @@
-import { getDetachedHouseGround } from '#/scenery/detachedHouseLayout';
+import {
+    DETACHED_HOUSE_VARIANT_COUNT,
+    getDetachedHouseGround,
+} from '#/scenery/detachedHouseLayout';
 import {
     FARM_SUPPLY_SITE,
     FARM_YARD_BACK,
@@ -96,7 +99,10 @@ export const STATION_APRON_WIDTHS: readonly number[] = [3.3, 1.5, 1.25];
 
 const GROUNDS: Partial<Record<SceneryKind, readonly SiteGround[]>> = {
     'department-store': [SHOPPING_CENTER_GROUND],
-    'detached-house': [0, 1].map(getDetachedHouseGround),
+    'detached-house': Array.from(
+        { length: DETACHED_HOUSE_VARIANT_COUNT },
+        (_, variant) => getDetachedHouseGround(variant),
+    ),
     'family-restaurant': [
         createPlantedGround(
             { ...BUSINESS_SITES['family-restaurant'], isDeadEnd: true },

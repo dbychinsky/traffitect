@@ -127,7 +127,17 @@ export function resolveLandscape(
         isInRow,
     );
     plantLawns(kept, place);
-    plantBlocks(land, place, isInRow);
+    // The greenery of a block leaves the fronts of the newer houses open.
+    const isBeforeHouse = createFrontCheck(
+        kept.filter(({ kind }) => kind === 'detached-house'),
+    );
+    plantBlocks(
+        land,
+        (object, item) =>
+            !(item === 'tree' && isBeforeHouse(object.position)) &&
+            place(object, item),
+        isInRow,
+    );
 
     return [...kept, ...added];
 }

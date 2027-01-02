@@ -6,6 +6,7 @@ import {
 } from '#/roadService/mapPose';
 import {
     DETACHED_HOUSE_DEPTH,
+    DETACHED_HOUSE_VARIANT_COUNT,
     DETACHED_HOUSE_WIDTH,
 } from '#/scenery/detachedHouseLayout';
 import { FARM_SUPPLY_SITE } from '#/scenery/farmSupplyLayout';
@@ -94,12 +95,12 @@ export const SCENERY_KINDS: Readonly<
         SHOPPING_CENTER_DEPTH,
         1,
     ),
-    driveway: describe('ground', 1.1, 2, 2),
+    driveway: describe('ground', 1.1, 2, 3),
     'detached-house': describe(
         'building',
         DETACHED_HOUSE_WIDTH,
         DETACHED_HOUSE_DEPTH,
-        4,
+        DETACHED_HOUSE_VARIANT_COUNT,
     ),
     'family-restaurant': describeBusiness('family-restaurant'),
     'fire-station-complex': {

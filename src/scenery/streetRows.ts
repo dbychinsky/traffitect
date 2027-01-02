@@ -1,3 +1,4 @@
+import { getDetachedHouseSite } from '#/scenery/detachedHouseLayout';
 import type { RoadPoint } from '#/roads/model';
 import { toMapPoint } from '#/roadService/mapPose';
 import {
@@ -81,6 +82,8 @@ const LAWN_ATTEMPTS: number = 8;
 const FRONT_TREE_MARGIN: number = 0.1;
 /** Distance from the middle of a site to the far edge of its sidewalk. */
 const FRONT_DEPTH: number = 5.5;
+/** First variant of the houses that keep their fronts free of trees. */
+const NEWER_HOUSE_VARIANT: number = 4;
 /** Corner of the pharmacy with its doors and its sign. */
 const PHARMACY_ENTRANCE: Pick<SiteArea, 'left' | 'right'> = {
     left: BUSINESS_SITES.pharmacy.building.right - 1.05,
@@ -310,13 +313,13 @@ export function plantLawns(
 
 /**
  * Returns a check whether a tree along the street would hide the front of a
- * shop. Such a tree moves along the street or stays away.
+ * shop or a house. Such a tree moves along the street or stays away.
  */
 export function createFrontCheck(
     scenery: readonly SceneryObject[],
 ): (point: RoadPoint) => boolean {
     const fronts = scenery.flatMap((object) => {
-        const building = getShopFront(object.kind, object.variant);
+        const building = getOpenFront(object.kind, object.variant);
 
         return building === undefined ? [] : [{ building, object }];
     });
@@ -336,7 +339,7 @@ export function createFrontCheck(
 
 /** Returns whether a tree would hide the windows and the sign of a shop. */
 function isBeforeFront({ kind, variant }: SceneryObject, x: number): boolean {
-    const building = getShopFront(kind, variant);
+    const building = getOpenFront(kind, variant);
     if (building === undefined) return false;
     const { left, right } = building;
     if (x < left + FRONT_TREE_MARGIN || x > right - FRONT_TREE_MARGIN) {
@@ -348,12 +351,19 @@ function isBeforeFront({ kind, variant }: SceneryObject, x: number): boolean {
     return Math.min(distance, width - distance) > PARTY_WALL_REACH;
 }
 
-function getShopFront(
+function getOpenFront(
     kind: SceneryKind,
     variant: number,
 ): Pick<SiteArea, 'left' | 'right'> | undefined {
     // The approved grocery store keeps its own composition of trees.
     if (kind === 'grocery-store') return undefined;
+    // The houses of the newer street show their fronts; the four older lots
+    // keep the trees that they were approved with.
+    if (kind === 'detached-house') {
+        return variant < NEWER_HOUSE_VARIANT
+            ? undefined
+            : getDetachedHouseSite(variant).building;
+    }
     if (kind === 'department-store') return SHOPPING_CENTER_BUILDING;
     if (kind === 'hardware-store' && variant === 1) {
         return FARM_SUPPLY_SITE.building;

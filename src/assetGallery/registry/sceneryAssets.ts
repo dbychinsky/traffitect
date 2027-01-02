@@ -46,6 +46,25 @@ const SCENERY: Readonly<
     'street-lamp': ['Street lamp', 'buildings-grounds'],
 };
 
+/** Kinds that have a card for each variant, with the names of the cards. */
+const VARIANT_CARDS: Readonly<Partial<Record<SceneryKind, readonly string[]>>> =
+    {
+        'detached-house': [
+            'Two-storey house, cream',
+            'One-storey house, sage',
+            'Two-storey house, blue',
+            'One-storey house, sand',
+            'American Foursquare',
+            'Tudor Revival house',
+            'Modern ranch house',
+            'Victorian house',
+            'Small brick house',
+            'Contemporary house',
+            'Manufactured home',
+            'Traditional two-storey house',
+        ],
+    };
+
 /**
  * Variants that the gallery shows, for kinds whose other variants stand on no
  * map. Farm Supply is a variant with a card of its own.
@@ -73,33 +92,7 @@ const VIEW_DIRECTIONS: Readonly<
 };
 
 export const sceneryAssets: readonly Asset[] = [
-    ...(Object.keys(SCENERY_KINDS) as SceneryKind[]).map((kind): Asset => {
-        if (isPlantKind(kind)) return createPlantAsset(kind);
-        const [name, subcategory] = SCENERY[kind];
-        const shown: readonly number[] | undefined = SHOWN_VARIANTS[kind];
-        const getVariant = (index: number): number =>
-            shown === undefined ? index : shown[index];
-        const flagpole = getSceneryFlagpole(kind);
-
-        return {
-            id: `scenery-${kind}`,
-            levels: [0, 1, 2],
-            model: {
-                getModel: (index) => getSceneryModel(kind, getVariant(index)),
-                getAsphaltModel: (index) =>
-                    getSceneryAsphaltModel(kind, getVariant(index)),
-                getScale: (index) => getSceneryScale(kind, getVariant(index)),
-                ...(flagpole === null
-                    ? {}
-                    : { flagpole, flagMount: getSceneryFlagMount(kind) }),
-                kind: 'lod',
-            },
-            name,
-            subcategory,
-            variantCount: shown?.length ?? SCENERY_KINDS[kind].variantCount,
-            viewDirection: VIEW_DIRECTIONS[kind],
-        };
-    }),
+    ...(Object.keys(SCENERY_KINDS) as SceneryKind[]).flatMap(createAssets),
     {
         id: 'scenery-farm-supply',
         levels: [0, 1, 2],
@@ -122,6 +115,69 @@ export const sceneryAssets: readonly Asset[] = [
         viewDirection: [0.75, 0.75, -1],
     },
 ];
+
+function createAssets(kind: SceneryKind): readonly Asset[] {
+    if (isPlantKind(kind)) return [createPlantAsset(kind)];
+    const [name, subcategory] = SCENERY[kind];
+    const names: readonly string[] | undefined = VARIANT_CARDS[kind];
+    if (names !== undefined) {
+        return names.map((cardName, variant) =>
+            createSceneryAsset(
+                kind,
+                `scenery-${kind}-${variant + 1}`,
+                cardName,
+                subcategory,
+                [variant],
+            ),
+        );
+    }
+    const variants: readonly number[] =
+        SHOWN_VARIANTS[kind] ??
+        Array.from(
+            { length: SCENERY_KINDS[kind].variantCount },
+            (_, variant) => variant,
+        );
+
+    return [
+        createSceneryAsset(
+            kind,
+            `scenery-${kind}`,
+            name,
+            subcategory,
+            variants,
+        ),
+    ];
+}
+
+/** Creates a card that offers some variants of a kind. */
+function createSceneryAsset(
+    kind: SceneryKind,
+    id: string,
+    name: string,
+    subcategory: AssetSubcategoryId,
+    variants: readonly number[],
+): Asset {
+    const flagpole = getSceneryFlagpole(kind);
+
+    return {
+        id,
+        levels: [0, 1, 2],
+        model: {
+            getModel: (index) => getSceneryModel(kind, variants[index]),
+            getAsphaltModel: (index) =>
+                getSceneryAsphaltModel(kind, variants[index]),
+            getScale: (index) => getSceneryScale(kind, variants[index]),
+            ...(flagpole === null
+                ? {}
+                : { flagpole, flagMount: getSceneryFlagMount(kind) }),
+            kind: 'lod',
+        },
+        name,
+        subcategory,
+        variantCount: variants.length,
+        viewDirection: VIEW_DIRECTIONS[kind],
+    };
+}
 
 /** Shows all shapes of a plant in summer, then all of them in autumn. */
 function createPlantAsset(kind: PlantKind): Asset {

@@ -204,16 +204,8 @@ never add a draw call.
 - Silhouette and roof identify a building from above: gables for homes, flat
   roofs with a parapet for shops, long ribbed roofs for warehouses, and a
   saw-tooth roof with chimneys for the factory.
-- The detached house has four variants: two with two storeys and two with one,
-  each with its own siding colour.
-  Neighbours should differ.
-  Every lot has a garage and a driveway for two cars side by side, a porch, a
-  mailbox, a patio, and a back fence.
-  `detachedHouseLayout.ts` contains its dimensions.
-
-    ![Residential street](./images/residential-street.jpg)
-
-- Teal and blue roofs are allowed; orange stays with the road service.
+- The detached house has twelve variants; see [houses](#houses).
+- Terracotta roofs are muted, so that orange stays with the road service.
 - A model stays inside the bounds of its kind in `SCENERY_KINDS`; a test checks
   this.
 - Flat ground lies below the road surface, so a road always covers it.
@@ -225,6 +217,47 @@ never add a draw call.
   Do not repeat an entire site layout or the same arrangement of parking, trees,
   lamps, signs, and decorative objects across different businesses.
   Preserve road clearance and adaptive landscaping when varying a site.
+
+## Houses
+
+The first four variants are two shapes in two colour schemes each: two storeys
+and one storey, with an attached garage on the left.
+Eight more variants are separate architectures.
+
+| House                 | Silhouette and roof                            | Facade        | Garage           |
+| --------------------- | ---------------------------------------------- | ------------- | ---------------- |
+| American Foursquare   | Compact cube, hipped roof with a dormer, porch | Muted mustard | Detached, behind |
+| Tudor Revival         | Steep asymmetric gables, brick and half-timber | Brick, cream  | Attached, right  |
+| Modern Ranch          | Long single storey, low roof                   | Taupe         | Attached, right  |
+| Victorian             | Two storeys, turret, bay, deep veranda         | Dusty blue    | None, long drive |
+| Small Brick           | Small single gable                             | Red brick     | None, long drive |
+| Contemporary Suburban | Flat roofs at three heights, large glazing     | Warm white    | Attached, left   |
+| Manufactured Home     | Narrow single storey, end to the street        | Light siding  | None, long drive |
+| Traditional Two-Story | Symmetric two storeys, dormer-free side gables | Terracotta    | Attached, right  |
+
+Roofs are graphite, grey, brown, or terracotta.
+`detachedHouseLayout.ts` contains the lot, the parts, and the room for two cars
+of every variant.
+`neighbourhoodHouseGeometry.ts` builds the eight separate architectures,
+`houseParts.ts` holds the parts that all houses share, and
+`houseYardExtras.ts` the objects of the yards.
+
+Every house is finished on all four sides and has its own yard: a patio or a
+deck, and some of a pool, a playground, a shed, vegetable beds, a grill, and
+garden furniture.
+Flags, bicycles, a basketball hoop, bins, and parked cars appear on some lots
+only.
+The eight newer lots keep their fronts free of street and block trees, so that
+the facade can be seen.
+
+A full model has 12,100 to 19,500 triangles.
+All houses with the same variant are one instanced mesh, and the levels of
+detail apply to them as to other buildings.
+
+![Maple Street](./images/residential-street.jpg)
+![Houses of the newer street](./images/residential-houses.jpg)
+![Back yards of the newer street](./images/residential-yards.jpg)
+![Both residential streets](./images/residential-streets.jpg)
 
 ## City Environment
 

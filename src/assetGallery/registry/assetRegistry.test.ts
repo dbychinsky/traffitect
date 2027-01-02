@@ -94,6 +94,18 @@ describe('asset registry', () => {
         }
     }, 10_000);
 
+    it('shows each detached house on a card of its own', () => {
+        const houses = findAssets('buildings-residential');
+
+        expect(houses).toHaveLength(
+            SCENERY_KINDS['detached-house'].variantCount,
+        );
+        const models = houses.map(({ model }) =>
+            model.kind === 'lod' ? model.getModel(0) : null,
+        );
+        expect(new Set(models).size).toBe(houses.length);
+    });
+
     it('shows exactly the scenery that stands on the bundled maps', () => {
         const placed: Set<LodModel> = new Set();
         for (const { initialNetwork, initialScenery } of SCENARIOS) {
@@ -139,46 +151,53 @@ describe('asset registry', () => {
 
     it('uses the scale, the asphalt, and the flag of the map', () => {
         for (const kind of Object.keys(SCENERY_KINDS) as SceneryKind[]) {
-            const asset = sceneryAssets.find(
-                ({ id }) => id === `scenery-${kind}`,
+            // A kind has one card, or one card for each variant.
+            const cards = sceneryAssets.filter(
+                ({ id }) =>
+                    id === `scenery-${kind}` ||
+                    id.startsWith(`scenery-${kind}-`),
             );
-            if (asset === undefined) throw new Error(`No card for ${kind}.`);
-            const { model, variantCount = 1 } = asset;
-            if (model.kind === 'plant') {
+            if (cards.length === 0) throw new Error(`No card for ${kind}.`);
+            for (const { model, variantCount = 1 } of cards) {
+                if (model.kind === 'plant') {
+                    for (let index = 0; index < variantCount; index += 1) {
+                        const variant: number =
+                            index % SCENERY_KINDS[kind].variantCount;
+                        expect(model.getModel(index)).toBe(
+                            getSceneryModel(kind, variant),
+                        );
+                        expect(model.getScale(index)).toBe(
+                            getSceneryScale(kind, variant),
+                        );
+                    }
+                    continue;
+                }
+                if (model.kind !== 'lod')
+                    throw new Error('Expected LOD model.');
+
+                expect(model.flagpole ?? null).toEqual(
+                    getSceneryFlagpole(kind),
+                );
+                if (model.flagpole) {
+                    expect(model.flagMount).toBe(getSceneryFlagMount(kind));
+                }
                 for (let index = 0; index < variantCount; index += 1) {
-                    const variant: number =
-                        index % SCENERY_KINDS[kind].variantCount;
-                    expect(model.getModel(index)).toBe(
-                        getSceneryModel(kind, variant),
+                    const variant: number = Array.from(
+                        { length: SCENERY_KINDS[kind].variantCount },
+                        (_, candidate) => candidate,
+                    ).findIndex(
+                        (candidate) =>
+                            getSceneryModel(kind, candidate) ===
+                            model.getModel(index),
                     );
-                    expect(model.getScale(index)).toBe(
+                    expect(variant).toBeGreaterThanOrEqual(0);
+                    expect(model.getScale?.(index)).toBe(
                         getSceneryScale(kind, variant),
                     );
+                    expect(model.getAsphaltModel?.(index)).toBe(
+                        getSceneryAsphaltModel(kind, variant),
+                    );
                 }
-                continue;
-            }
-            if (model.kind !== 'lod') throw new Error('Expected LOD model.');
-
-            expect(model.flagpole ?? null).toEqual(getSceneryFlagpole(kind));
-            if (model.flagpole) {
-                expect(model.flagMount).toBe(getSceneryFlagMount(kind));
-            }
-            for (let index = 0; index < variantCount; index += 1) {
-                const variant: number = Array.from(
-                    { length: SCENERY_KINDS[kind].variantCount },
-                    (_, candidate) => candidate,
-                ).findIndex(
-                    (candidate) =>
-                        getSceneryModel(kind, candidate) ===
-                        model.getModel(index),
-                );
-                expect(variant).toBeGreaterThanOrEqual(0);
-                expect(model.getScale?.(index)).toBe(
-                    getSceneryScale(kind, variant),
-                );
-                expect(model.getAsphaltModel?.(index)).toBe(
-                    getSceneryAsphaltModel(kind, variant),
-                );
             }
         }
     });

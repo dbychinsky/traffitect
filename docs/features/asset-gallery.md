@@ -17,6 +17,9 @@ On a touch layout, the link is in the **Options** window.
 - Each card shows a model with its name, category, and number of triangles, and
   contains all its controls.
   There is no separate view of a model.
+  A detached house has one card for each of its twelve variants, so that they can
+  be compared side by side. Other buildings with more than one design use the
+  **Variant** list.
 - The **Per row** switch in the top right corner shows three or five cards in a
   row.
   Five is the first choice, and the browser keeps the choice.

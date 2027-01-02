@@ -16,7 +16,12 @@ const c = sceneColors;
 const COLORS: Readonly<
     Record<Exclude<SurfaceKind, 'plain'>, readonly string[]>
 > = {
-    brick: [c.sceneryBrick, c.sceneryBrickBrown, c.sceneryBrickLight],
+    brick: [
+        c.sceneryBrick,
+        c.sceneryBrickBrown,
+        c.sceneryBrickLight,
+        c.sceneryHouseBrickRed,
+    ],
     concrete: [
         c.sceneryConcrete,
         c.sceneryPlaster,
@@ -25,7 +30,14 @@ const COLORS: Readonly<
         c.sceneryWalkLight,
         c.sceneryWalkShade,
     ],
-    roofing: [c.sceneryRoof, c.sceneryRoofBrown, c.sceneryRoofSlate],
+    roofing: [
+        c.sceneryRoof,
+        c.sceneryRoofBrown,
+        c.sceneryRoofGraphite,
+        c.sceneryRoofGrey,
+        c.sceneryRoofSlate,
+        c.sceneryRoofTerracotta,
+    ],
     wood: [c.sceneryWood, c.sceneryWoodDark],
 };
 

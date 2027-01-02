@@ -59,6 +59,12 @@ The scenario button in the top bar loads a scenario into the existing road edito
   two cars.
   Their lots stand back from the street, so that it can become wider.
   They are only scenery: no trips start or end there yet.
+- Birch Lane is the second residential street, next to Maple Street.
+  It leaves the extended central street at a stop sign, ends in a turning
+  circle, and has residential sidewalks.
+  The eight separate [house architectures](../game-design/visual-style.md#houses)
+  stand there, four on each side, each with a driveway and a footpath.
+  Their yards do not start trips either.
 
 Other scenarios can be imported as [map files](./map-files.md).
 A scenario uses the same road construction, intersection editing, and traffic
