@@ -189,30 +189,88 @@ export function getBusinessPlanting(
 /* Uneven groups look grown rather than laid out. */
 const GROCERY_TREES: readonly SitePlant[] = [
     // Behind the outer row.
-    { look: 0, x: 1.45, z: 5.45 },
-    { look: 1, x: 2.5, z: 5.55 },
-    // At the ends of the rows.
-    { look: 2, x: -3.55, z: 5.48 },
-    { look: 0, x: -3.6, z: 3.08 },
-    { look: 1, x: 1.12, z: 3.12 },
+    { isSpreading: true, look: 0, x: 1.72, z: 5.5 },
+    { look: 1, x: 2.72, z: 5.6 },
+    { isSpreading: true, look: 1, x: -3.55, z: 5.5 },
+    // At the ends of the row behind the store.
+    { look: 0, x: -3.62, z: 3.08 },
+    { isSpreading: true, look: 1, x: 1.02, z: 3.2 },
+    // Beside the side way.
+    { look: 2, x: 3.3, z: 1.38 },
 ];
-/* Beside the side way, then around the ends of the rows. */
+/* Groups beside the side way, then around the ends of the rows. */
 const GROCERY_SHRUBS: readonly SitePlant[] = [
-    { look: 0, x: 3.18, z: -2.45 },
-    { look: 1, x: 3.22, z: -2.14 },
-    { look: 2, x: 3.18, z: -0.62 },
-    { look: 3, x: 3.2, z: 0.42 },
-    { look: 2, x: 3.22, z: 1.22 },
-    { look: 1, x: 3.18, z: 1.52 },
-    { look: 0, x: 3.2, z: 2.62 },
-    { look: 3, x: 3.2, z: 3.4 },
-    { look: 0, x: 3.18, z: 4.72 },
-    { look: 3, x: 2.74, z: 5.36 },
-    { look: 1, x: -3.05, z: 5.18 },
-    { look: 0, x: -3.12, z: 5.66 },
-    { look: 3, x: -3.08, z: 3.38 },
-    { look: 0, x: 0.68, z: 3.36 },
+    { look: 4, x: 3.2, z: -2.42 },
+    { look: 2, x: 3.34, z: -2.16 },
+    { look: 0, x: 3.18, z: -0.42 },
+    { look: 1, x: 3.34, z: -0.18 },
+    { look: 3, x: 3.16, z: 0.02 },
+    { look: 4, x: 3.18, z: 1.7 },
+    { look: 2, x: 3.2, z: 3.1 },
+    { look: 1, x: 3.34, z: 3.34 },
+    { look: 0, x: 3.16, z: 3.56 },
+    { look: 3, x: 3.2, z: 4.9 },
+    { look: 4, x: 2.38, z: 5.42 },
+    { look: 2, x: 2.2, z: 5.72 },
+    { look: 1, x: -3.08, z: 5.2 },
+    { look: 0, x: -3.1, z: 5.72 },
+    { look: 4, x: -3.24, z: 3.4 },
+    { look: 2, x: -3.42, z: 2.84 },
+    { look: 1, x: 0.64, z: 3.44 },
+    { look: 2, x: 0.68, z: 3.14 },
 ];
+const GROCERY_FLOWERS: readonly SitePlant[] = [
+    { look: 0, x: 3.1, z: -2.2 },
+    { look: 1, x: 3.12, z: 0.2 },
+    { look: 1, x: 3.1, z: 3.3 },
+    { look: 0, x: 0.86, z: 3.5 },
+    { look: 1, x: 1.18, z: 3.46 },
+    { look: 0, x: 1.3, z: 2.86 },
+    { look: 1, x: -2.9, z: 5.46 },
+    { look: 0, x: 2.04, z: 5.38 },
+];
+
+const GROCERY_BED_DEPTH: number = 0.36;
+const GROCERY_BED_SETBACK: number = 0.06;
+/** Looks of the shrubs along a bed of the grocery store; 1 and 4 bloom. */
+const GROCERY_BED_LOOKS: readonly number[] = [2, 1, 0, 4, 3, 2, 1, 0];
+
+/** Returns beds with shrubs at the back and low flowers before them. */
+function getGroceryBeds(
+    { left, right }: BusinessArea,
+    walkwayFront: number,
+    path: SiteArea,
+): Required<Pick<SitePlanting, 'beds' | 'flowers' | 'shrubs'>> {
+    const back: number = walkwayFront - GROCERY_BED_SETBACK;
+    const front: number = back - GROCERY_BED_DEPTH;
+    const beds: readonly SiteArea[] = [
+        { back, front, left: left + 0.05, right: path.left - BED_PATH_GAP },
+        { back, front, left: path.right + BED_PATH_GAP, right: right + 0.9 },
+    ];
+    const fill = (spacing: number, z: number): readonly SitePlant[] =>
+        beds.flatMap((bed) => {
+            const length: number = bed.right - bed.left - 0.1;
+            const count: number = Math.floor(length / spacing);
+
+            return Array.from({ length: count }, (_, index) => ({
+                look: index,
+                x: bed.left + 0.05 + ((index + 0.5) * length) / count,
+                z,
+            }));
+        });
+
+    return {
+        beds,
+        // Every third place stays open, so the flowers form short drifts.
+        flowers: fill(0.17, front + 0.1)
+            .filter(({ look }) => look % 3 !== 2)
+            .map((plant) => ({ ...plant, look: Math.floor(plant.look / 3) })),
+        shrubs: fill(0.34, back - 0.13).map((plant) => ({
+            ...plant,
+            look: GROCERY_BED_LOOKS[plant.look % GROCERY_BED_LOOKS.length],
+        })),
+    };
+}
 
 /** Plants the grocery store: the front beds and the edges of its parking. */
 export function getGroceryPlanting(
@@ -224,17 +282,21 @@ export function getGroceryPlanting(
     centerZ: number,
     depth: number,
 ): SitePlanting {
-    const { building } = BUSINESS_SITES['grocery-store'];
-    const walk = getWalkBeds(building, ground.walkway.front, ground.path);
+    const { beds, flowers, shrubs } = getGroceryBeds(
+        BUSINESS_SITES['grocery-store'].building,
+        ground.walkway.front,
+        ground.path,
+    );
 
     return {
-        beds: walk.beds,
+        beds,
+        flowers: [...flowers, ...GROCERY_FLOWERS],
         hedges: getBackHedges(
             centerZ + depth / 2 - SITE_INSET,
             [-3.75, 3.3],
             ground.asphalt,
         ),
-        shrubs: [...walk.shrubs, ...GROCERY_SHRUBS],
+        shrubs: [...shrubs, ...GROCERY_SHRUBS],
         trees: GROCERY_TREES,
     };
 }

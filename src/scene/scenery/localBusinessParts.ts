@@ -5,7 +5,6 @@ import {
     cylinder,
     getModelDetail,
 } from '#/scene/models/modelParts';
-import { createAwning } from '#/scene/scenery/buildingGeometry';
 import { createSignBoard } from '#/scene/scenery/shoppingCenterFacade';
 import type { BusinessArea } from '#/scenery/localBusinessLayout';
 import { sceneColors } from '#/shared/theme/colors';
@@ -97,23 +96,6 @@ export function createShopSign(
     return createSignBoard([text], 0, 0, width / scale).map((part) =>
         part.scale(scale, scale, 1).translate(x, y, 0),
     );
-}
-
-/** Creates an awning of cloth with a lighter edge, before a wall at zero. */
-export function createClothAwning(
-    color: string,
-    [x, y]: readonly [x: number, y: number],
-    width: number,
-    depth: number = 0.24,
-): Parts {
-    return [
-        createAwning(color, [x, y, 0], width, depth),
-        box(
-            sceneColors.sceneryTrim,
-            [width, 0.022, 0.012],
-            [x, y - 0.035, -depth + 0.004],
-        ),
-    ];
 }
 
 /** Creates a roof unit with one fan. */

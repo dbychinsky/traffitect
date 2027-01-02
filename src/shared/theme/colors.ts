@@ -169,6 +169,7 @@ export const sceneColors = {
     sceneryBrickBrown: '#9b7462',
     sceneryBrickPale: '#c4ae98',
     sceneryCanvasGreen: '#7a9272',
+    sceneryMarketGreen: '#62785e',
     sceneryCanvasRed: '#985c4e',
     sceneryPanelGreen: '#a0a78f',
     sceneryPanelSlate: '#8f9696',

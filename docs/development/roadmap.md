@@ -378,15 +378,18 @@ The game gets the look of a
 - 023.1: The commercial block of New Town, with new light, palette, asphalt, ground,
   and [plants](../features/plants.md). Complete with the approved
   look Balanced Miniature.
+- 023.2: The grocery store as the
+  [reference commercial building](../game-design/visual-style.md#reference-building-grocery).
+  Implemented, awaiting visual approval.
 
 Further stages are planned only.
 Each one requires a separate request:
 
-- 023.2: Environment and urban assets: the other buildings, street furniture, and
+- 023.3: Environment and urban assets: the other buildings, street furniture, and
   depots.
-- 023.3: Vehicles and service equipment.
-- 023.4: Levels of detail and performance.
-- 023.5: User interface, separately from the scene.
+- 023.4: Vehicles and service equipment.
+- 023.5: Levels of detail and performance.
+- 023.6: User interface, separately from the scene.
 
 ## Deferred and unresolved
 

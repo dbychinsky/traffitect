@@ -17,10 +17,16 @@ import {
     createRestaurantSign,
 } from '#/scene/scenery/familyRestaurantDetails';
 import {
-    createGroceryCartShelter,
+    createGroceryBuilding,
+    type GroceryStyle,
+} from '#/scene/scenery/groceryStoreBuilding';
+import {
+    createCartShelter,
+    createChalkboard,
+    createFlowerStand,
     createGroceryLoadingDock,
-    createGrocerySign,
-} from '#/scene/scenery/groceryStoreDetails';
+    createProduceStand,
+} from '#/scene/scenery/groceryStoreYard';
 import {
     createFarmRoofDetails,
     createFarmSupplySign,
@@ -31,7 +37,6 @@ import {
     FARM_BUILDING_SHIFT_Z,
 } from '#/scenery/farmSupplyLayout';
 import {
-    createClothAwning,
     createRibs,
     createRoofUnit,
     createShopSign,
@@ -58,10 +63,7 @@ import {
     createPharmacySurroundings,
     createLitterBin,
 } from '#/scene/scenery/localBusinessSite';
-import {
-    createAirConditioner,
-    createRoof,
-} from '#/scene/scenery/shoppingCenterBuilding';
+import { createRoof } from '#/scene/scenery/shoppingCenterBuilding';
 import {
     createCanopy,
     createGlassDoor,
@@ -83,7 +85,6 @@ import {
     type BusinessArea,
     type LocalBusinessKind,
     GROCERY_DOCK_X,
-    GROCERY_REAR_DOOR_X,
 } from '#/scenery/localBusinessLayout';
 import { sceneColors } from '#/shared/theme/colors';
 
@@ -157,148 +158,29 @@ function createBusiness(
     ]);
 }
 
-/** Creates glass doors under a small roof at a position along a wall. */
-function createRearEntrance(x: number): Parts {
-    return [
-        ...createStorefront(x, 0.84, 0.42),
-        ...[-0.13, 0.13].flatMap((offset) => createGlassDoor(x + offset, 0.22)),
-        ...createCanopy(x, 0.6, 0.96, 0.3),
-        ...[-0.52, 0.52].flatMap((offset) => createWallLamp(x + offset, 0.54)),
-    ];
-}
-
 /**
- * Creates a long, low grocery store. A higher entrance of wood breaks the flat
- * roof, and deliveries arrive at a gate behind the building.
+ * Creates a grocery store of brick with a wooden gable at each entrance, produce
+ * before its windows, and deliveries at a gate behind it.
  */
 export function createGroceryStore(variant: number): BufferGeometry {
-    const { canvas, name, wall } = [
+    const style: GroceryStyle = [
         { canvas: CANVAS_GREEN, name: 'GROCERY', wall: BRICK },
         { canvas: CANVAS_RED, name: 'MARKET', wall: BRICK_PALE },
     ][variant];
-    const { building: area, pathX } = BUSINESS_SITES['grocery-store'];
-    const { depth, width, x, z } = measure(area);
-    const height: number = 0.86;
-    const roofY: number = height - ROOF_DROP;
-    const entrance: BusinessArea = {
-        back: area.front + 0.7,
-        front: area.front - 0.06,
-        left: pathX - 0.62,
-        right: pathX + 0.62,
-    };
-    const windowXs: readonly number[] = [-3.35, -2.5, -1.65 - 0.17];
+    const { building: area } = BUSINESS_SITES['grocery-store'];
 
     return createBusiness(
         'grocery-store',
         [
-            ...createWalls(area, height - 0.1, PLASTER, {
-                color: wall,
-                height: 0.6,
-            }),
-            ...createRoof(area, height, PLASTER),
-            // Entrance with a gate-like frame of wood.
-            ...createWalls(entrance, 1.06, WOOD),
-            ...createRoof(entrance, 1.16, WOOD),
-            ...placeOnWall(
-                [
-                    ...createRibs(WOOD_DARK, 1.12, [0.62, 1.03], 0.14),
-                    ...createStorefront(0, 0.98, 0.42),
-                    ...[-0.13, 0.13].flatMap((doorX) =>
-                        createGlassDoor(doorX, 0.22),
-                    ),
-                    ...createCanopy(0, 0.6, 1.2, 0.34),
-                    ...createGrocerySign(name),
-                    ...[-0.52, 0.52].flatMap((lampX) =>
-                        createWallLamp(lampX, 0.54),
-                    ),
-                ],
-                'front',
-                [pathX, entrance.front],
+            ...createGroceryBuilding(style),
+            ...[-3.47, -2.65, -1.83].flatMap((standX, index) =>
+                createProduceStand(standX, area.front, index * 2),
             ),
-            ...placeOnWall(
-                [
-                    ...windowXs.flatMap((windowX) => [
-                        ...createStorefront(windowX - x, 0.62, 0.38),
-                        ...createClothAwning(canvas, [windowX - x, 0.6], 0.74),
-                    ]),
-                    // Piers of brick between the windows.
-                    ...[-3.8, -2.93, -2.16].map((pierX) =>
-                        block(
-                            wall,
-                            [0.12, 0.68, 0.06],
-                            [pierX - x, 0.34, -0.02],
-                        ),
-                    ),
-                    ...createStorefront(0.12 - x, 0.3, 0.38),
-                    ...createWallLamp(-2.16 - x, 0.5),
-                ],
-                'front',
-                [x, area.front],
-            ),
-            // The side at the parking has a window and carts under a roof.
-            ...placeOnWall(
-                [
-                    ...createStorefront(-0.75, 0.7, 0.38),
-                    ...createClothAwning(canvas, [-0.75, 0.6], 0.8, 0.2),
-                    ...createOfficeWindow(0.85, 0.42, [0.36, 0.2]),
-                    ...[0.1, 0.4].map((lampX) => createWallLamp(lampX)).flat(),
-                    ...createGroceryCartShelter(0.26),
-                ],
-                'right',
-                [area.right, z],
-            ),
-            ...placeOnWall(
-                [
-                    ...createOfficeWindow(-0.7, 0.42, [0.36, 0.2]),
-                    ...createOfficeWindow(0.5, 0.42, [0.36, 0.2]),
-                ],
-                'left',
-                [area.left, z],
-            ),
-            ...placeOnWall(
-                [
-                    // Deliveries arrive at the left end, seen on a map.
-                    ...createRollerGate(x - GROCERY_DOCK_X, 0.66),
-                    block(
-                        METAL,
-                        [0.86, 0.03, 0.24],
-                        [x - GROCERY_DOCK_X, 0.62, -0.12],
-                    ),
-                    ...createServiceDoor(x - GROCERY_DOCK_X - 1),
-                    ...createOfficeWindow(
-                        x - GROCERY_DOCK_X - 1.8,
-                        0.44,
-                        [0.3, 0.16],
-                    ),
-                    // Customers from the parking enter at the right end.
-                    ...createRearEntrance(x - GROCERY_REAR_DOOR_X),
-                ],
-                'back',
-                [x, area.back],
-            ),
+            ...createChalkboard(-0.06, area.front - 0.28),
             ...createGroceryLoadingDock(GROCERY_DOCK_X, area.back),
-            ...createAirConditioner(-2.9, 0.1, roofY),
-            ...createAirConditioner(-1.5, 0.45, roofY),
-            block(METAL, [0.8, 0.08, 0.1], [-2.2, roofY + 0.05, 0.15]),
-            // Condensers of the cold shelves.
-            ...[-0.4, -0.05].flatMap((unitX) =>
-                createRoofUnit(unitX, roofY, 0.65),
-            ),
-            ...[-3.4, -2.3].map((lightX) =>
-                block(TRIM, [0.36, 0.05, 0.24], [lightX, roofY + 0.03, -0.8]),
-            ),
-            ...createVent(-0.6, roofY, 0.15),
-            // Boxes with vegetables under the awnings.
-            ...[-3.35, -2.5].flatMap((boxX, index) =>
-                createDisplay(boxX, area.front - 0.14, index),
-            ),
-            createLitterBin(0.12, area.front - 0.12),
-            // Edge of the plaster along the whole building.
-            box(
-                CONCRETE,
-                [width + 0.035, 0.02, depth + 0.035],
-                [x, height - 0.13, z],
-            ),
+            ...createCartShelter(area.right, 0),
+            ...createFlowerStand(area.right, -0.94),
+            createLitterBin(area.right + 0.12, 0.5),
         ],
         true,
     );

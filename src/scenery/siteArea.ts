@@ -8,6 +8,8 @@ export interface SiteArea {
 
 /** A tree or a shrub; `look` chooses the appearance. */
 export interface SitePlant {
+    /** A grown tree with a broad crown instead of a young one. */
+    readonly isSpreading?: boolean;
     readonly look: number;
     readonly x: number;
     readonly z: number;
@@ -16,6 +18,8 @@ export interface SitePlant {
 export interface SitePlanting {
     /** Curbed soil with shrubs along a walk. */
     readonly beds: readonly SiteArea[];
+    /** Low flowers at the edge of a bed or beside shrubs. */
+    readonly flowers?: readonly SitePlant[];
     /** Clipped hedges; the longer side gives their direction. */
     readonly hedges: readonly SiteArea[];
     readonly shrubs: readonly SitePlant[];

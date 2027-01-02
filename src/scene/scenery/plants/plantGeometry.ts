@@ -187,6 +187,18 @@ export function createTree(
     ).map((part) => part.scale(scale, scale, scale).translate(x, 0, z));
 }
 
+/** Creates a grown tree with a broad crown on strong branches. */
+export function createSpreadingTree(x: number, z: number, look: number): Parts {
+    const kind = look % 2 === 0 ? 'round-tree' : 'maple-tree';
+    const variant: number = look % 2 === 0 ? 2 : 0;
+
+    return createTreeParts(
+        TREE_SHAPES[kind][variant],
+        `${kind}:${variant}:site`,
+        look % 2 === 0 ? leafLinden : leafFresh,
+    ).map((part) => part.translate(x, 0, z));
+}
+
 /** Creates a clipped hedge along the longer side of an area. */
 export function createHedge(
     { back, front, left, right }: SiteArea,

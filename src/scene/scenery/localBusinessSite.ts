@@ -4,8 +4,10 @@ import { flat } from '#/scene/scenery/groundGeometry';
 import {
     createGroceryEntranceYard,
     createGroceryPallets,
+    createGroceryPlaza,
     createGroceryWasteYard,
-} from '#/scene/scenery/groceryStoreDetails';
+    createParkingLamp,
+} from '#/scene/scenery/groceryStoreYard';
 import {
     createArrow,
     createNoParkingZone,
@@ -63,6 +65,8 @@ const {
     sceneryWoodDark: FENCE,
 } = sceneColors;
 
+/** Middle of the beds and benches beside the driveway of the grocery store. */
+const GROCERY_PLAZA_X: number = 1.3;
 /** Width of the brick before a door. */
 const DOOR_MAT_WIDTH: number = 0.68;
 const PHARMACY_CROSSWALK_STRIPE_COUNT: number = 5;
@@ -139,8 +143,8 @@ export function createGrocerySurroundings(site: BusinessSite): Parts {
         ...createSitePlanting(
             getGroceryPlanting(ground, site.centerZ ?? 0, site.depth),
         ),
-        ...createLamp(1.42, 3.5, 0.86),
-        ...createLamp(1.12, 5.12, 0.86),
+        ...createParkingLamp(1.42, 3.5),
+        ...createParkingLamp(1.12, 5.12),
         ...createNoParkingZone(
             [GROCERY_DOCK_X + 0.15, site.building.back + 0.96],
             [1.8, 0.86],
@@ -154,7 +158,8 @@ export function createGrocerySurroundings(site: BusinessSite): Parts {
             ),
         ),
         ...createGroceryWasteYard(GROCERY_WASTE_YARD),
-        ...createGroceryPallets(-1.8, site.building.back + 0.24),
+        ...createGroceryPallets(-1.92, site.building.back + 0.24),
+        ...createGroceryPlaza(GROCERY_PLAZA_X),
         ...createGroceryEntranceYard(
             GROCERY_REAR_DOOR_X,
             GROCERY_REAR_WALK,

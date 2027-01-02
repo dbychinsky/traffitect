@@ -4,14 +4,14 @@ Five single-storey buildings give the main street of a small town its shops.
 They share materials, doors, windows, and signs, and differ in their proportions,
 roofs, and fronts.
 
-| Kind                | Building                                                       | Spaces |
-| ------------------- | -------------------------------------------------------------- | ------ |
-| `grocery-store`     | Long and low, flat roof, higher wooden entrance, delivery gate | 13     |
-| `pharmacy`          | Hipped-roof storefront, front parking, covered pick-up window  | 6      |
-| `family-restaurant` | Steep roof, stone chimney, wooden porch with tables            | 11     |
-| `hardware-store`    | Metal panels, stepped wooden front, fenced timber yard         | 6      |
-| Farm Supply         | Metal roof, front parking, equipment display, service yard     | 7      |
-| `local-shops`       | Four shops with separate fronts under one roof                 | 6      |
+| Kind                | Building                                                      | Spaces |
+| ------------------- | ------------------------------------------------------------- | ------ |
+| `grocery-store`     | Brick hall, wooden gable at each entrance, delivery gate      | 13     |
+| `pharmacy`          | Hipped-roof storefront, front parking, covered pick-up window | 6      |
+| `family-restaurant` | Steep roof, stone chimney, wooden porch with tables           | 11     |
+| `hardware-store`    | Metal panels, stepped wooden front, fenced timber yard        | 6      |
+| Farm Supply         | Metal roof, front parking, equipment display, service yard    | 7      |
+| `local-shops`       | Four shops with separate fronts under one roof                | 6      |
 
 Each kind has two appearances with different colours and names, so a street can
 have two of a kind.
@@ -34,14 +34,26 @@ Vehicles use the same street entrance to arrive and depart.
 The Grill House appearance retains its existing sign and a yard along the whole
 back wall.
 
-Grocery Store has a produce sign and a sheltered row of shopping carts.
+Grocery Store is the reference for the visual quality of other commercial
+buildings; see [visual style](../game-design/visual-style.md#reference-building-grocery).
+Brick piers and a stone cornice divide its walls, and a glazed lantern stands on
+its flat roof.
+A wooden gable with a metal roof and a painted sign marks the street entrance and
+the entrance from the parking.
+Striped awnings cover the shop windows.
+Goods show behind the glass, and produce stands below the awnings on the street.
+Carts stand under a metal roof at the side, next to raised brick beds, benches, and
+buckets of cut flowers.
+The Market appearance has pale brick and red awnings.
 At the back, the loading dock with a yellow hatched zone is at one end, and glass
 doors with a paved walk for customers from the parking are at the other.
 The accessible spaces are beside these doors.
 Its 13 parking spaces lie behind the building.
 Vehicles reach them by a side driveway and leave by the same street entrance.
-Shrubs and young trees stand at both ends of the row behind the store, beside
-the driveway, and around the outer row, and a hedge closes the back.
+Spreading trees, young trees, shrubs, and low flowers stand at both ends of the row
+behind the store, beside the driveway, and around the outer row, and a hedge closes
+the back.
+Two beds with shrubs and short drifts of flowers line the front walk.
 Fenced waste containers stand at the dead end of the rear aisle.
 A crossing, a bench, flower tubs, bollards, and two lamps are on the parking side.
 Roadside planting is adaptive and does not add a decorative street lamp.

@@ -1,7 +1,10 @@
 import type { BufferGeometry } from 'three';
+import { cylinder } from '#/scene/models/modelParts';
 import {
     createBush,
     createHedge,
+    createPottedPlant,
+    createSpreadingTree,
     createTree,
 } from '#/scene/scenery/plants/plantGeometry';
 import { createPlantingBed } from '#/scene/scenery/siteGroundGeometry';
@@ -17,9 +20,13 @@ const BLOSSOM_TONES: readonly (string | undefined)[] = [
     sceneColors.blossomCream,
 ];
 
+/** Radius of the open soil around the trunk of a grown tree. */
+const MULCH_RADIUS: number = 0.17;
+
 /** Creates the beds, hedges, shrubs, and young trees of a site. */
 export function createSitePlanting({
     beds,
+    flowers = [],
     hedges,
     shrubs,
     trees,
@@ -38,8 +45,31 @@ export function createSitePlanting({
                 BLOSSOM_TONES[look % BLOSSOM_TONES.length],
             ),
         ),
-        ...trees.flatMap(({ look, x, z }) =>
-            createTree(x, z, (look % 3) as 0 | 1 | 2),
+        ...flowers.flatMap(({ look, x, z }) =>
+            createPottedPlant(
+                [x, 0.095, z],
+                [0.16, 0.1, 0.15],
+                sceneColors.leafShrub,
+                look % 2 === 0
+                    ? sceneColors.blossomPink
+                    : sceneColors.blossomCream,
+            ),
+        ),
+        ...trees.flatMap(({ isSpreading = false, look, x, z }) =>
+            isSpreading
+                ? [
+                      cylinder(
+                          sceneColors.scenerySoil,
+                          MULCH_RADIUS,
+                          0.014,
+                          [x, 0.007, z],
+                          14,
+                          'y',
+                          MULCH_RADIUS - 0.02,
+                      ),
+                      ...createSpreadingTree(x, z, look),
+                  ]
+                : createTree(x, z, (look % 3) as 0 | 1 | 2),
         ),
     ];
 }

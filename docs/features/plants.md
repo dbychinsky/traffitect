@@ -87,6 +87,7 @@ frame times of the current plants together with the other changes of that stage.
 - Plants do not move in the wind.
 - The shadow of a tree has no single leaves.
 - All three young trees on the sites of buildings share one shape.
+  The grocery store also has grown trees with the spreading shapes of the landscape.
 
 ## Implementation
 

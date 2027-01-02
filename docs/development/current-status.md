@@ -7,11 +7,15 @@
   Foundation, 021.4b marking eligibility, 021.4c turn planning, 021.4d
   discretionary passing, and 021.4e gameplay integration.
 - Handoff baseline: `a304b14` - Fix lane change trajectory visualization.
-- Current checkpoint: 023.1, the first slice of the
-  [art direction](../game-design/visual-style.md#art-direction-slice), is
-  implemented with the approved look Balanced Miniature: new light, surface
+- Current checkpoint: 023.2, the grocery store as the
+  [reference commercial building](../game-design/visual-style.md#reference-building-grocery),
+  is implemented and awaits visual approval.
+  Only this building and the plants of its site changed.
+- 023.1, the first slice of the
+  [art direction](../game-design/visual-style.md#art-direction-slice), is complete.
+  Its look Balanced Miniature is the approved main style of the game: light, surface
   structure, contact shade, and tree crowns.
-  No other building, vehicle, depot, or interface was redesigned.
+  Global light and colour grading do not change without approval.
 - Road [width transitions](../features/road-editor.md#width-transitions) use the
   approved reverse curve in the editor, the renderer, and the simulation.
   Roads of the same width keep their edges when the lanes of both directions

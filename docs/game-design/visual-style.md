@@ -72,6 +72,8 @@ Do not write colours in components.
 
 `SceneLighting` contains the only lights of the game scene.
 
+- The look Balanced Miniature is the approved main style of the game.
+  Do not change the global light, exposure, or colour grading without approval.
 - `sceneLook.ts` keeps the light, the exposure, the tone mapping, and the colours of
   the largest surfaces together, because they only work as a set.
 - The sun is at least 1.8 times as strong as the sky.
@@ -318,6 +320,56 @@ Buildings and plants are drawn before the ground and the roads, which saves the
 shading of covered pixels.
 Plants do not read the shadow map, because their crowns overlap many times.
 The number of pixels limits the frame rate on this graphics card.
+
+## Reference Building: Grocery
+
+The grocery store sets the level of detail and finish for further commercial
+buildings.
+It awaits visual approval.
+Its site, position, parking, driveway, and street reserve did not change.
+
+Rules that it demonstrates:
+
+- **One clear idea for the outline.**
+  A low brick hall carries a wooden gable at each entrance, so both doors are
+  visible from above.
+- **Each material has its own job.**
+  Brick carries, stone protects edges and the foot of a wall, wood marks entrances,
+  and metal covers.
+- **Depth before decoration.**
+  Piers, sills, a cornice, and awnings cast real shadows.
+- **Windows show a shop.**
+  Packages, produce, and a warm line of light are tinted with the glass colour.
+- **Small things form groups.**
+  Produce, carts, flowers, and benches stand together and leave the walks clear.
+- **Plants in layers.**
+  Grown trees, shrubs, and low flowers stand on the common meadow.
+
+| View           | Before and after                           |
+| -------------- | ------------------------------------------ |
+| Far            | ![Far](./images/grocery-far.jpg)           |
+| Normal         | ![Normal](./images/grocery-normal.jpg)     |
+| Close, parking | ![Close](./images/grocery-close.jpg)       |
+| Close, street  | ![Street](./images/grocery-street.jpg)     |
+| Entrance       | ![Entrance](./images/grocery-entrance.jpg) |
+| Asset gallery  | ![Gallery](./images/grocery-gallery.jpg)   |
+
+Median frame times on 2027-01-02 without traffic and without a frame rate limit,
+compared with commit `59b4519`.
+Development build, GeForce GT 730, 1850 by 900 pixels, pixel ratio 1.
+The two versions were measured one after the other, not in turns, so differences
+below about 1 ms are not significant:
+
+| View           | Frame time, ms | Draw calls | Triangles, thousands |
+| -------------- | -------------- | ---------- | -------------------- |
+| Far            | 11.7 → 11.8    | 159 → 159  | 371 → 399            |
+| Normal         | 11.3 → 11.9    | 114 → 114  | 255 → 288            |
+| Close, parking | 11.3 → 12.5    | 104 → 104  | 185 → 217            |
+| Close, street  | 10.2 → 11.0    | 95 → 95    | 179 → 210            |
+| Entrance       | 10.1 → 11.2    | 78 → 79    | 123 → 157            |
+
+The model with its plants has 43,668, 10,974, and 3,898 triangles at its three
+levels of detail; before, it had 18,880, 6,398, and 2,356.
 
 ## Measurements
 
